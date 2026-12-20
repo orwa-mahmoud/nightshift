@@ -1199,13 +1199,13 @@ mod tests {
                 ),
                 (
                     Kind::AgentJoined,
-                    Some(AgentRole::Review),
+                    Some(AgentRole::Review(1)),
                     false,
                     "2026-11-18T07:00:00+04:00"
                 ),
                 (
                     Kind::AgentEnded,
-                    Some(AgentRole::Review),
+                    Some(AgentRole::Review(1)),
                     false,
                     "2026-11-18T07:20:00+04:00"
                 ),
@@ -1253,8 +1253,8 @@ mod tests {
             [
                 (Kind::ItemStarted, Some("n2co"), None),
                 (Kind::ItemStopped, Some("n2co"), None),
-                (Kind::AgentJoined, Some("t3re"), Some(AgentRole::Review)),
-                (Kind::AgentEnded, Some("t3re"), Some(AgentRole::Review)),
+                (Kind::AgentJoined, Some("t3re"), Some(AgentRole::Review(1))),
+                (Kind::AgentEnded, Some("t3re"), Some(AgentRole::Review(1))),
             ]
         );
     }
@@ -1313,7 +1313,7 @@ mod tests {
                 ("n2co", None, "claude", "claude-opus-5-5", taken, Some(end)),
                 (
                     "t3re",
-                    Some(AgentRole::Review),
+                    Some(AgentRole::Review(1)),
                     "codex",
                     "gpt-6-luna",
                     epoch("2026-11-18 06:30 +0400"),
@@ -1337,8 +1337,8 @@ mod tests {
         assert_eq!(
             kinds,
             [
-                (Kind::AgentJoined, Some(AgentRole::Review)),
-                (Kind::AgentEnded, Some(AgentRole::Review)),
+                (Kind::AgentJoined, Some(AgentRole::Review(1))),
+                (Kind::AgentEnded, Some(AgentRole::Review(1))),
             ]
         );
     }

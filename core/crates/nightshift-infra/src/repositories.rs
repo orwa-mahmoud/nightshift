@@ -215,6 +215,25 @@ pub fn none_chosen(folder: &Path) -> String {
     )
 }
 
+/// The repositories the item `id` of the site's punch list works in: none by name in a project with
+/// one repository.
+///
+/// # Errors
+/// The choice on record cannot be used, or the item names a repository that is not chosen.
+pub fn scope_of(site: &Site, id: &str) -> Result<Vec<Repository>, String> {
+    if crate::work_target::work_mode(site) != Some(crate::work_mode::WorkMode::Workspace) {
+        return Ok(Vec::new());
+    }
+    let chosen = selected(site).map_err(|why| why.join("; "))?;
+    let list = crate::punch_file::text(site);
+    let items = nightshift_domain::plan_records::plan("", &list, None).items;
+    let item = items.into_iter().find(|i| i.id.as_deref() == Some(id));
+    let body = item.map_or_default(|i| i.body);
+    nightshift_domain::repositories::scope(&body, &chosen)
+        .map(|of| of.into_iter().cloned().collect())
+        .map_err(|why| format!("item {id}: {why}"))
+}
+
 /// The repositories recorded for the workspace, each checked to be there still.
 ///
 /// # Errors

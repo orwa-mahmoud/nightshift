@@ -1,12 +1,16 @@
 //! `ns start-agent`: start an item's Builder, its Reviewer, or a Builder or Judge of its competition.
 //! One verdict per line; a refusal is followed by its repair. Exit 0 started, 1 refused, 2 usage.
 
+mod reader;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use nightshift_domain::leaving::Why;
 use nightshift_domain::punch::{items, ItemState};
+use nightshift_domain::reading::Read;
+use nightshift_domain::run_records::{agent_run_name, AgentRole};
 use nightshift_domain::team::Team;
 use nightshift_domain::worker_choice::launch_choice;
 use nightshift_infra::lock::PidLock;
@@ -17,6 +21,9 @@ use nightshift_infra::{
 };
 
 const USAGE: &str = include_str!("../../usage/start-agent.txt");
+
+/// How many times the site lock is tried, 0.2 seconds apart, before a start is refused.
+const LOCK_TRIES: u32 = 150;
 
 /// The role of a run that builds one item, as its name carries it.
 const AGENT_ROLE: &str = nightshift_domain::run_records::BUILDER;
@@ -94,11 +101,10 @@ impl Opts {
         }
     }
 
-    /// The role this agent runs as, as its folder and run name spell it.
-    fn role(&self) -> String {
-        use nightshift_domain::run_records::AgentRole;
+    /// The role this agent runs as; which review of its item a Reviewer makes is read later.
+    fn role(&self) -> AgentRole {
         if self.review {
-            AgentRole::Review
+            AgentRole::Review(1)
         } else if self.candidate > 0 {
             AgentRole::Candidate(self.candidate)
         } else if self.judge > 0 {
@@ -106,7 +112,6 @@ impl Opts {
         } else {
             AgentRole::Builder
         }
-        .word()
     }
 
     /// Whether the role reads and reports without changing the work: a reviewer or a judge.
@@ -293,9 +298,21 @@ fn quoted(arg: &str) -> String {
     })
 }
 
+/// Removes the folder `dir` when nothing is left in it.
+fn remove_empty(dir: &Path) {
+    if fs::read_dir(dir).is_ok_and(|mut e| e.next().is_none()) {
+        remove(dir);
+    }
+}
+
 /// The agent being started, and what it takes back when a step fails.
 struct Agent<'a> {
     o: &'a Opts,
+    role: AgentRole,
+    /// The checkouts a Reviewer or a Judge reads; none for a Builder.
+    reads: Vec<Read>,
+    /// The name of its item's receipt.
+    receipt: String,
     parent: Site,
     site: Site,
     name: String,
@@ -308,6 +325,11 @@ struct Agent<'a> {
 }
 
 impl Agent<'_> {
+    /// The shift that hands the item out.
+    fn shift(&self) -> String {
+        self.parent.selected_shift().unwrap_or_default()
+    }
+
     fn worktree_field(&self, key: &str) -> String {
         self.site
             .path("shift-worktree")
@@ -340,18 +362,20 @@ impl Agent<'_> {
         } else {
             String::new()
         };
+        self.drop_page();
         remove(&self.dir);
         if let Some(up) = self.dir.parent() {
-            if fs::read_dir(up).is_ok_and(|mut e| e.next().is_none()) {
-                remove(up);
-            }
+            remove_empty(up);
         }
         kept
     }
 
-    /// Whether the agent already there ended and left no work.
+    /// Whether the agent already there ended and left no work. A reader leaves what it found.
     fn spent(&self) -> bool {
-        if !nightshift_infra::state_dir::is_plain_folder(&self.dir) || self.site.is_live() {
+        if self.role.reads_only()
+            || !nightshift_infra::state_dir::is_plain_folder(&self.dir)
+            || self.site.is_live()
+        {
             return false;
         }
         let (wt, branch, base, checkout) = (
@@ -389,6 +413,24 @@ impl Agent<'_> {
             model: self.model.clone(),
             effort: self.effort.clone(),
         })
+    }
+
+    /// Who it is: the custom agent, or the host with its model and effort.
+    fn who(&self) -> String {
+        if self.o.custom.is_empty() {
+            self.seat_words()
+        } else {
+            self.o.custom.clone()
+        }
+    }
+
+    /// What it does in the folder it works from, as the shift log says it.
+    fn at(&self) -> &'static str {
+        if self.role.reads_only() {
+            "reading"
+        } else {
+            "worktree"
+        }
     }
 
     fn log(&self, line: &str) {
@@ -583,22 +625,34 @@ fn resume(h: &mut Agent, running: &str) -> Result<(), u8> {
     Ok(())
 }
 
+/// Ends the run of the agent `name` when its worker crashed, which ended nothing, so its item can
+/// go on.
+fn close_abandoned(h: &Agent, name: &str) -> Result<(), u8> {
+    if !agents::abandoned(&h.parent, name) {
+        return Ok(());
+    }
+    let site = h.parent.for_shift(name);
+    agents::left(&site, Why::Crashed, None);
+    h.log(&format!(
+        "helper {name} ended without clocking out; its item is handed out again"
+    ));
+    if nightshift_infra::shift_end::end(&site, "its worker ended early") {
+        return Ok(());
+    }
+    Err(super::refuse(
+        &format!("helper {name} ended early and could not be closed"),
+        Some("run ns doctor, then run this again"),
+    ))
+}
+
 /// The agent's run folder, made or resumed, and its record written.
 fn claim(h: &mut Agent, legacy: &Path) -> Result<(), u8> {
     let running = "check its status; a helper that is still running is left as it is";
-    // A worker that crashed ended nothing: its run is closed first, so the item can go on.
-    if nightshift_infra::agents::abandoned(&h.parent, &h.name) {
-        nightshift_infra::agents::left(&h.site, Why::Crashed, None);
-        h.log(&format!(
-            "helper {} ended without clocking out; its item is handed out again",
-            h.name
-        ));
-        if !nightshift_infra::shift_end::end(&h.site, "its worker ended early") {
-            return Err(super::refuse(
-                &format!("helper {} ended early and could not be closed", h.name),
-                Some("run ns doctor, then run this again"),
-            ));
-        }
+    close_abandoned(h, &h.name)?;
+    if let Some(before) = h.review().filter(|n| *n > 1) {
+        // A review that crashed while the work changed is over; this one starts fresh.
+        let earlier = agent_run_name(&h.shift(), AgentRole::Review(before - 1), &h.o.item);
+        close_abandoned(h, &earlier)?;
     }
     if h.spent() {
         h.undo();
@@ -666,7 +720,7 @@ fn record_text(h: &Agent) -> String {
         h.parent.selected_shift().unwrap_or_default(),
         h.o.item
     );
-    let role = h.o.role();
+    let role = h.role.word();
     if role != AGENT_ROLE {
         text.push_str("role=");
         text.push_str(&role);
@@ -674,13 +728,8 @@ fn record_text(h: &Agent) -> String {
     }
     if h.o.candidate > 0 || h.o.judge > 0 {
         // Who takes the seat, for the record of the item's competition.
-        let seat = if h.o.custom.is_empty() {
-            h.seat_words()
-        } else {
-            h.o.custom.clone()
-        };
         text.push_str("seat=");
-        text.push_str(&seat);
+        text.push_str(&h.who());
         text.push('\n');
     }
     if !h.o.custom.is_empty() {
@@ -688,6 +737,7 @@ fn record_text(h: &Agent) -> String {
         text.push_str(&h.o.custom);
         text.push('\n');
     }
+    text.push_str(&agents::starter_lines());
     text
 }
 
@@ -759,7 +809,7 @@ fn prompt(h: &Agent) -> String {
     }
     if h.o.judge > 0 {
         let number = h.o.judge;
-        return format!("Nightshift judge: you are run {name}, judge {number} of the candidates for item {item} of the shift {parent}, as the Helpers section of the nightshift skill says under Competitions. Read the item with ns punch-list item {item} and list the candidates with ns competition show --item {item}: each has a branch and its own account. Compare them against the item's criteria, checks and evidence, reading each branch's changes. Change no file of the work and make no commit. Record your verdict with ns competition judge --item {item} --recommend --candidate <n> [--with <n,n>] --by \"judge {number}\" --why \"<your reasons>\", then stop.");
+        return format!("Nightshift judge: you are run {name}, judge {number} of the candidates for item {item} of the shift {parent}, as the Helpers section of the nightshift skill says under Competitions. Read the item with ns punch-list item {item} and list the candidates with ns competition show --item {item}: each has a branch and its own account. Read the candidates' work where it is: {}. Compare them against the item's criteria, checks and evidence. Those checkouts belong to others: change no file in them, and do not commit, switch branch, stash or clean there. Record your verdict with ns competition judge --item {item} --recommend --candidate <n> [--with <n,n>] --by \"judge {number}\" --why \"<your reasons>\", then stop.", h.judge_places());
     }
     // The shift's own records are outside the agent's worktree, so it is told where they are.
     let receipt = format!(
@@ -768,11 +818,13 @@ fn prompt(h: &Agent) -> String {
     );
     let snags = h.parent.path("snag-log").unwrap_or_default();
     let snags = snags.display();
-    match (h.o.review, h.resume) {
-        (false, false) => format!("Nightshift helper: you are run {name}, a helper of the shift {parent}. Work only item {item} of its punch list, in this worktree, as the Helpers section of the nightshift skill says: read it with ns punch-list item {item}, commit on this branch, {receipt}, never tick it, then stop."),
-        (false, true) => format!("Nightshift helper: you are run {name}, a helper of the shift {parent}, resuming item {item}. Continue from the work already in this worktree, commits and uncommitted files included; do not start over. As the Helpers section of the nightshift skill says: read the item with ns punch-list item {item}, commit on this branch, {receipt}, never tick it, then stop."),
-        (true, false) => format!("Nightshift reviewer: you are run {name}, the reviewer of item {item} of the shift {parent}, as the Helpers section of the nightshift skill says. Read the item with ns punch-list item {item}, the changes that made it in this worktree, its receipt and any evidence. Change no file and make no commit. Append each finding, or that you found none, to the shift's snag log, {snags}, then stop."),
-        (true, true) => format!("Nightshift reviewer: you are run {name}, the reviewer of item {item} of the shift {parent}, resuming that review, as the Helpers section of the nightshift skill says. Continue from what is already in this worktree. Read the item with ns punch-list item {item}, the changes that made it in this worktree, its receipt and any evidence. Change no file and make no commit. Append each finding, or that you found none, to the shift's snag log, {snags}, then stop."),
+    if h.o.review {
+        return h.review_prompt(&snags.to_string());
+    }
+    if h.resume {
+        format!("Nightshift helper: you are run {name}, a helper of the shift {parent}, resuming item {item}. Continue from the work already in this worktree, commits and uncommitted files included; do not start over. As the Helpers section of the nightshift skill says: read the item with ns punch-list item {item}, commit on this branch, {receipt}, never tick it, then stop.")
+    } else {
+        format!("Nightshift helper: you are run {name}, a helper of the shift {parent}. Work only item {item} of its punch list, in this worktree, as the Helpers section of the nightshift skill says: read it with ns punch-list item {item}, commit on this branch, {receipt}, never tick it, then stop.")
     }
 }
 
@@ -796,7 +848,7 @@ fn launch(
             super::refuse(
                 "worker the custom worker could not be started",
                 Some(&format!(
-                    "check that {} is on PATH; the helper's worktree {} is left as it is",
+                    "check that {} is on PATH; {} is left as it is",
                     c.bin,
                     work.display()
                 )),
@@ -824,10 +876,7 @@ fn launch(
         let (why, repair) = e.words(&o.host, program);
         super::refuse(
             &format!("worker {why}"),
-            Some(&format!(
-                "{repair}; the helper's worktree {} is left as it is",
-                work.display()
-            )),
+            Some(&format!("{repair}; {} is left as it is", work.display())),
         )
     })
 }
@@ -867,6 +916,7 @@ fn settle(h: &Agent, pid: u32) -> Result<(), u8> {
         h.retry()
     );
     let repair = nightshift_infra::agents::taken_over_by(&punch, &h.o.item, &h.o.host)
+        .filter(|_| !h.role.reads_only())
         .map_or_else(|| retry.clone(), |fallback| format!("hand the item to its fallback: {fallback}; only when the message asks for an option, {retry}"));
     Err(super::refuse(&verdict, Some(&repair)))
 }
@@ -937,10 +987,11 @@ fn declare(h: &Agent, work: &Path) -> Result<(), u8> {
     }
     let verb = if h.resume { "resumed" } else { "started" };
     h.log(&format!(
-        "helper {} {verb} on item {} (subagent {}, worktree {}) · {}",
+        "helper {} {verb} on item {} (subagent {}, {} {}) · {}",
         h.name,
         o.item,
         o.subagent,
+        h.at(),
         work.display(),
         h.seat_words()
     ));
@@ -974,15 +1025,12 @@ fn finish(h: &Agent, custom: bool, pid: u32, work: &Path) -> Result<(), u8> {
     let verb = if h.resume { "resumed" } else { "started" };
     // Written before the worker has settled: one that leaves at once has still held the item.
     h.log(&format!(
-        "helper {} {verb} on item {} (pid {pid}, worktree {}){}",
+        "helper {} {verb} on item {} (pid {pid}, {} {}) · {}",
         h.name,
         o.item,
+        h.at(),
         work.display(),
-        if custom {
-            format!(" · {}", o.custom)
-        } else {
-            format!(" · {}", h.seat_words())
-        }
+        h.who()
     ));
     if !custom {
         settle(h, pid)?;
@@ -1006,7 +1054,7 @@ fn room_for(h: &Agent, list: &str) -> Result<(), u8> {
     let Some(allowed) = Team::of(list).builders else {
         return Ok(());
     };
-    if h.o.role() != AGENT_ROLE {
+    if h.role != AgentRole::Builder {
         return Ok(());
     }
     if allowed.at_once == 0 {
@@ -1068,9 +1116,96 @@ fn room_for(h: &Agent, list: &str) -> Result<(), u8> {
     Ok(())
 }
 
+/// The agent with its place taken: which review it makes, what it reads, and its run folder and
+/// record, all decided while the site lock is held.
+fn hand_out<'a>(
+    o: &'a Opts,
+    parent: Site,
+    label: String,
+    (model, effort): (String, String),
+    list: &str,
+) -> Result<Agent<'a>, u8> {
+    let parent_run = parent.selected_shift().unwrap_or_default();
+    let receipt = receipts::base(&parent, &label, Some(&o.item));
+    // Held from what is read and who is at work to the record that says so, so two starts never
+    // take the same work to write and to read.
+    let held = parent
+        .path("lock")
+        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
+        .ok_or_else(|| {
+            super::refuse(
+                "lock another change to the records holds the site lock",
+                Some("run this again in a moment"),
+            )
+        })?;
+    let (role, reads) = if o.reads_only() {
+        reader::plan(&parent, &parent_run, &o.item, &receipt, o.role()).map_err(|why| {
+            super::refuse(
+                &format!("reading {why}"),
+                Some("bring back or commit what it names, then run this again"),
+            )
+        })?
+    } else {
+        (o.role(), Vec::new())
+    };
+    let name = agent_run_name(&parent_run, role, &o.item);
+    if !nightshift_domain::layout::shift_name_ok(&name) {
+        return Err(super::refuse(
+            &format!("helper {name} is not a run folder name"),
+            None,
+        ));
+    }
+    let Some(parent_rel) = nightshift_domain::layout::shift_dir(parent.state(), &parent_run) else {
+        return Err(super::refuse(
+            &format!("run {parent_run} has no folder"),
+            Some("start the shift first; a helper works an item of a running shift"),
+        ));
+    };
+    if let Some(writer) = reader::writer(&parent, &parent_run, &reads) {
+        return Err(super::refuse(
+            &format!("reading {writer} is still working in the checkout to read"),
+            Some("start the review once that helper has ended, which ns status shows"),
+        ));
+    }
+    let readers = reader::readers_of(&parent, &parent_run, &name);
+    if !readers.is_empty() {
+        return Err(super::refuse(
+            &format!(
+                "worktree {} reads the work of {name} now",
+                readers.join(", ")
+            ),
+            Some("start it once that review has ended, which ns status shows"),
+        ));
+    }
+    let ns = parent.state().root().to_path_buf();
+    let mut h = Agent {
+        o,
+        site: parent.for_shift(&name),
+        dir: ns
+            .join(&parent_rel)
+            .join(nightshift_domain::layout::AGENTS_FOLDER)
+            .join(format!("{}-{}", role.word(), o.item)),
+        role,
+        reads,
+        receipt,
+        parent,
+        name,
+        label,
+        resume: false,
+        model,
+        effort,
+    };
+    room_for(&h, list)?;
+    let legacy = ns
+        .join(nightshift_domain::layout::SHIFTS_FOLDER)
+        .join(&h.name);
+    claim(&mut h, &legacy)?;
+    drop(held);
+    Ok(h)
+}
+
 fn start(o: &Opts) -> Result<(), u8> {
     let parent = parent_site(o)?;
-    let parent_run = parent.selected_shift().unwrap_or_default();
     let list = parent
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
@@ -1101,47 +1236,18 @@ fn start(o: &Opts) -> Result<(), u8> {
     } else {
         role_choice(&parent, o)?
     };
-    let role = o.role();
-    let name = format!("{parent_run}-{role}-{}", o.item);
-    if !nightshift_domain::layout::shift_name_ok(&name) {
-        return Err(super::refuse(
-            &format!("helper {name} is not a run folder name"),
-            None,
-        ));
-    }
-    let Some(parent_rel) = nightshift_domain::layout::shift_dir(parent.state(), &parent_run) else {
-        return Err(super::refuse(
-            &format!("run {parent_run} has no folder"),
-            Some("start the shift first; a helper works an item of a running shift"),
-        ));
-    };
-    let ns = parent.state().root().to_path_buf();
-    let mut h = Agent {
-        o,
-        site: parent.for_shift(&name),
-        dir: ns
-            .join(&parent_rel)
-            .join(nightshift_domain::layout::AGENTS_FOLDER)
-            .join(format!("{role}-{}", o.item)),
-        parent,
-        name,
-        label,
-        resume: false,
-        model,
-        effort,
-    };
-    room_for(&h, &list)?;
-    let legacy = ns
-        .join(nightshift_domain::layout::SHIFTS_FOLDER)
-        .join(&h.name);
-    claim(&mut h, &legacy)?;
+    let h = hand_out(o, parent, label, (model, effort), &list)?;
     let launched = if o.subagent.is_empty() {
         Some(host_program(&h, custom.as_ref())?)
     } else {
         None
     };
     ok(&format!("helper {}", h.name));
-    let work = worktree(&h)?;
+    let work = if h.role.reads_only() {
+        h.borrow()?
+    } else {
+        worktree(&h)?
+    };
     let armed = h.site.path("armed").unwrap_or_default();
     if fs::write(&armed, "").is_err() {
         return Err(super::refuse(

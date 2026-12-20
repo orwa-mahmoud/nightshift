@@ -11,13 +11,17 @@
     "--review"
   ],
   "stdout": {
-    "text": "ok helper night-review-aa11\nok worktree none - the shift works in the work target itself\nrefuse worktree night works without a worktree of its own, so a helper would write the same files\nrepair set shift.isolation to worktree in the run's rules file and start the shift again, or work the item in the shift itself\n"
+    "text": "refuse reading <root0.c> has no commit yet\nrepair bring back or commit what it names, then run this again\n"
   },
   "stderr": {
     "text": ""
   },
   "code": 1,
   "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/runtime"
+    },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/last-rules.json",

@@ -50,6 +50,31 @@ pub fn common_dir(dir: &Path) -> Option<PathBuf> {
     Some(dir.join(text.trim_end_matches(['\n', '\r'])))
 }
 
+/// The branch checked out in `dir`; `None` when it is on none.
+#[must_use]
+pub fn branch(dir: &Path) -> Option<String> {
+    exchange(
+        dir,
+        &["symbolic-ref", "--quiet", "--short", "HEAD"],
+        b"",
+        |code| code == 0,
+    )
+    .ok()
+    .map(|(_, out)| String::from_utf8_lossy(&out).trim().to_owned())
+    .filter(|b| !b.is_empty())
+}
+
+/// Whether the commit, branch or tag `of` is part of the history of `into` in the repository `dir`.
+///
+/// # Errors
+/// Git does not know one of the two, or cannot answer.
+pub fn contains(dir: &Path, into: &str, of: &str) -> Result<bool, String> {
+    exchange(dir, &["merge-base", "--is-ancestor", of, into], b"", |c| {
+        matches!(c, 0 | 1)
+    })
+    .map(|(code, _)| code == 0)
+}
+
 /// Whether `git -C <dir> <args>` succeeds, its output discarded.
 #[must_use]
 pub fn succeeds(dir: &Path, args: &[&str]) -> bool {

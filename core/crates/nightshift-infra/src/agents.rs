@@ -104,6 +104,35 @@ pub fn running(site: &Site, agent: &str) -> bool {
     !pid.is_empty() && !hosts::known(&host) && pid_alive(&pid) == Alive::Yes
 }
 
+/// The record's lines that name the process starting an agent, so others see it coming before its
+/// own worker runs.
+#[must_use]
+pub fn starter_lines() -> String {
+    let pid = std::process::id().to_string();
+    format!(
+        "starter={pid}\nstarterStart={}\n",
+        crate::process::start_time(&pid)
+    )
+}
+
+/// Whether an agent is at work, or a start of it is under way.
+#[must_use]
+pub fn busy(site: &Site, agent: &str) -> bool {
+    if running(site, agent) {
+        return true;
+    }
+    if site
+        .for_shift(agent)
+        .path("ended")
+        .is_some_and(|e| e.is_file())
+    {
+        return false;
+    }
+    let field = |key| site.layout().agent_field(agent, key).unwrap_or_default();
+    let (pid, start) = (field("starter"), field("starterStart"));
+    !pid.is_empty() && pid != std::process::id().to_string() && recorded(&pid, &start) == Alive::Yes
+}
+
 /// Whether an agent's worker ran and is gone without its run having ended: it crashed, was killed
 /// or failed. An agent whose worker was not started yet is not such a one.
 #[must_use]

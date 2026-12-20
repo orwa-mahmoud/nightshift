@@ -7,10 +7,12 @@ use super::archive_final::Whole;
 use super::is_link;
 use nightshift_domain::archive::review_label;
 use nightshift_domain::punch::count_boxes;
+use nightshift_domain::run_records::{agent_dir_parts, AgentRole};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::archive_files as files;
 use nightshift_infra::archive_filing::{Fatal, Filing, Leaves};
 use nightshift_infra::archive_journal;
+use nightshift_infra::checkouts;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{self, is_plain_file, is_plain_folder};
 use nightshift_infra::worktree_release::{release, Released};
@@ -426,17 +428,11 @@ fn report_release(r: Released) {
 /// The shift's own worktree leaves once its branch is in the owner's checkout. A record left by
 /// an earlier shift is never followed.
 pub(super) fn release_shift_worktree(site: &Site) {
-    let Some(record) = site.path("shift-worktree") else {
-        return;
-    };
-    let shift = records::field(&record, "shift").unwrap_or_default();
-    let current = work_target::policy_shift_id(site).unwrap_or_default();
-    if !shift.is_empty()
-        && (shift == current
-            || shift == ended_field(site, "shiftId")
-            || shift == work_target::SHIFT_CONTINUED)
-    {
-        report_release(release(site.workspace(), &record, "shift"));
+    for (_, record) in checkouts::records(site) {
+        let shift = records::field(&record, "shift").unwrap_or_default();
+        if work_target::is_current(site, &shift) {
+            report_release(release(site.workspace(), &record, "shift"));
+        }
     }
 }
 
@@ -455,16 +451,14 @@ pub(super) fn release_agents(workspace: &Path, run_dir: &Path) {
         .collect();
     dirs.sort();
     for dir in dirs {
-        let reviewer = dir
-            .file_name()
-            .is_some_and(|n| n.to_string_lossy().starts_with("review-"));
+        let name = dir.file_name().map_or_default(|n| n.to_string_lossy());
+        let reviewer =
+            agent_dir_parts(&name).is_some_and(|(role, _)| matches!(role, AgentRole::Review(_)));
         let kind = if reviewer { "reviewer" } else { "helper" };
-        report_release(release(
-            workspace,
-            &dir.join(nightshift_domain::layout::RUNTIME_FOLDER)
-                .join("shift-worktree"),
-            kind,
-        ));
+        let runtime = dir.join(nightshift_domain::layout::RUNTIME_FOLDER);
+        for record in checkouts::records_in(&runtime) {
+            report_release(release(workspace, &record, kind));
+        }
     }
 }
 

@@ -41,7 +41,7 @@ impl Role {
         match self {
             Self::Shift => value("RUN_ROLES", "shift"),
             Self::Agent(AgentRole::Builder) => value("RUN_ROLES", "helper"),
-            Self::Agent(AgentRole::Review) => value("RUN_ROLES", "review"),
+            Self::Agent(AgentRole::Review(_)) => value("RUN_ROLES", "review"),
             Self::Agent(AgentRole::Candidate(_)) => value("RUN_ROLES", "attempt"),
             Self::Agent(AgentRole::Judge(_)) => value("RUN_ROLES", "judge"),
         }

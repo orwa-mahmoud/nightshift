@@ -77,6 +77,7 @@ pub mod preflight_needs;
 pub mod progress;
 pub mod project;
 pub mod punch;
+pub mod reading;
 pub mod receipt_cells;
 pub mod receipt_sessions;
 pub mod receipt_text;

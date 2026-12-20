@@ -373,7 +373,7 @@ fn competition_line(site: &Site, label: &str) -> Option<String> {
         AgentRole::Judge(number) => Some(format!(
             "competition: you are judge {number} of the candidates for item {label}. Change no file of the work and write no receipt. List the candidates with `ns competition show --item {item}`, compare them against the item's criteria, checks and evidence, and record your verdict with `ns competition judge --item {item} --recommend --candidate <n> --by \"judge {number}\" --why \"<reasons>\"`, then stop."
         )),
-        AgentRole::Builder | AgentRole::Review => None,
+        AgentRole::Builder | AgentRole::Review(_) => None,
     }
 }
 
