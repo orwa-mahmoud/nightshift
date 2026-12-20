@@ -1,8 +1,9 @@
 //! Filing a shift's folder: what still works in it, the runtime markers that go, and the move of
 //! everything else into the archive.
 //!
-//! The folder moves whole, in one rename. Only when the archive already holds part of the shift
-//! are the two put together, file by file: what the archive has the same of leaves, what it lacks
+//! The folder moves whole, in one rename. Records the archive holds already that the live folder
+//! lacks, such as the policy filed when the shift ended, come back into it first. Only when both
+//! hold a record under one name are the two put together, file by file: what the archive has the same of leaves, what it lacks
 //! moves, and two records that differ both stay and are named.
 
 use std::fs;
@@ -234,11 +235,37 @@ impl Filing<'_> {
         path.display().to_string()
     }
 
-    /// Whether the archive holds nothing of the shift yet: no folder, or only its claim.
-    fn is_fresh(&self) -> bool {
-        fs::read_dir(self.filed).map_or(true, |e| {
-            e.filter_map(Result::ok).all(|e| e.file_name() == CLAIM)
-        })
+    /// The records the archive holds of the shift, when the live folder has none of them, so the
+    /// two are one folder once they are back in it; `None` when a record is on both sides.
+    fn parts_to_bring_back(&self) -> io::Result<Option<Vec<PathBuf>>> {
+        if fs::symlink_metadata(self.filed).is_err() {
+            return Ok(Some(Vec::new()));
+        }
+        let mut parts = entries(self.filed)?;
+        parts.retain(|rel| rel != Path::new(CLAIM));
+        let free = |rel: &PathBuf| {
+            rel != Path::new(IGNORE)
+                && fs::symlink_metadata(self.live.join(rel)).is_err()
+                && link_on_the_way(self.live, &self.live.join(rel)).is_none()
+        };
+        Ok(parts.iter().all(free).then_some(parts))
+    }
+
+    fn bring_back(&self, parts: &[PathBuf]) -> Result<(), Unfiled> {
+        for rel in parts {
+            let filed = self.filed.join(rel);
+            move_file(&filed, &self.live.join(rel))
+                .map_err(|why| Unfiled::new(Self::shown(&filed), why))?;
+        }
+        for dir in folders_in(self.filed) {
+            remove_empty(&dir).map_err(|e| {
+                Unfiled::new(
+                    Self::shown(&dir),
+                    format!("its empty folders could not be removed: {e}"),
+                )
+            })?;
+        }
+        Ok(())
     }
 
     /// Whether the folder in the archive is this shift's, or nobody's yet.
@@ -294,14 +321,27 @@ impl Filing<'_> {
         if !unmarked.is_empty() {
             return unmarked;
         }
-        let private = match self.keep_private() {
+        let parts = match self.parts_to_bring_back() {
+            Ok(parts) => parts,
+            Err(e) => {
+                return vec![Unfiled::new(
+                    Self::shown(self.filed),
+                    format!("it cannot be read: {e}"),
+                )]
+            }
+        };
+        let private = match self.keep_private(parts.is_some()) {
             Ok(private) => private,
             Err(e) => return vec![e],
         };
-        let mut left = if self.is_fresh() {
-            self.whole().err().into_iter().collect()
-        } else {
-            self.merge()
+        let mut left = match parts {
+            Some(parts) => self
+                .bring_back(&parts)
+                .and_then(|()| self.whole())
+                .err()
+                .into_iter()
+                .collect(),
+            None => self.merge(),
         };
         left.extend(self.seen_by_git(&private));
         left
@@ -309,7 +349,7 @@ impl Filing<'_> {
 
     /// Keep out of Git every record it ignores where it is live and would see in the archive: the
     /// filed folder's own ignore file names them, and itself.
-    fn keep_private(&self) -> Result<Vec<PathBuf>, Unfiled> {
+    fn keep_private(&self, whole: bool) -> Result<Vec<PathBuf>, Unfiled> {
         let failed =
             |why: String| Unfiled::new(Self::shown(self.live), format!("{why}; nothing was moved"));
         let files = entries(self.live).map_err(|e| failed(format!("it cannot be read: {e}")))?;
@@ -323,7 +363,7 @@ impl Filing<'_> {
         if private.is_empty() {
             return Ok(private);
         }
-        let file = if self.is_fresh() {
+        let file = if whole {
             self.live.join(IGNORE)
         } else {
             self.filed.join(IGNORE)
@@ -506,7 +546,7 @@ impl Filing<'_> {
                 Some(Unfiled::new(Self::shown(&self.live.join(rel)), why))
             })
             .collect();
-        if let Err(e) = self.remove_empty() {
+        if let Err(e) = remove_empty(self.live) {
             left.push(Unfiled::new(
                 Self::shown(self.live),
                 format!("its empty folders could not be removed: {e}"),
@@ -565,20 +605,6 @@ impl Filing<'_> {
         }
     }
 
-    /// Remove the live folder's empty folders, deepest first, and the folder itself once empty.
-    fn remove_empty(&self) -> io::Result<()> {
-        fn walk(dir: &Path) -> io::Result<()> {
-            for sub in folders_in(dir) {
-                walk(&sub)?;
-            }
-            if fs::read_dir(dir)?.next().is_none() {
-                fs::remove_dir(dir)?;
-            }
-            Ok(())
-        }
-        walk(self.live)
-    }
-
     /// Point the links of the filed pages at where what they name is now. A link that opens, and
     /// one that named nothing before, stays as written, so doing this twice changes nothing.
     /// Evidence beside a receipt stays as it was taken.
@@ -632,16 +658,19 @@ impl Filing<'_> {
 /// The markers cannot be told, or the folder cannot be read.
 pub fn retire_markers_of(site: &Site, live: &Path) -> Result<Vec<Unfiled>, String> {
     let left = retire(&markers(site, live)?);
-    let filing = Filing {
-        site,
-        live,
-        filed: live,
-        id: "",
-    };
-    filing
-        .remove_empty()
-        .map_err(|e| format!("{} could not be removed: {e}", live.display()))?;
+    remove_empty(live).map_err(|e| format!("{} could not be removed: {e}", live.display()))?;
     Ok(left)
+}
+
+/// Remove the empty folders under `dir`, deepest first, and `dir` itself once empty.
+fn remove_empty(dir: &Path) -> io::Result<()> {
+    for sub in folders_in(dir) {
+        remove_empty(&sub)?;
+    }
+    if fs::read_dir(dir)?.next().is_none() {
+        fs::remove_dir(dir)?;
+    }
+    Ok(())
 }
 
 /// One file or link moved to `to`, which is not there yet; copied, read back and then removed when

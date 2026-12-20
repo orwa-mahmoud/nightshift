@@ -143,7 +143,7 @@ fn destination(site: &Site, shift: String) -> Result<PathBuf, u8> {
     }
     let rel = site.layout().relative("evidence", "").unwrap_or_default();
     let dest = dated
-        .join(rel)
+        .join(nightshift_domain::layout::filed_rel(&rel))
         .join(nightshift_domain::layout::FINDINGS_FILE);
     if !archive_files::dest_ok(&dest) {
         return Err(die(
