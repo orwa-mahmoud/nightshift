@@ -19,7 +19,7 @@ or a total.
 
 A filed folder is a directory under the archive root (`ns path archive`) that holds a shift's
 records: it has a `.shift-id`, or a `punch-list.md`. That includes a folder an older layout filed
-as `archive/<YYYY-MM-DD>/`. Live runs are not filed folders.
+as `archive/<YYYY-MM-DD>/`. Live shifts are not filed folders.
 
 The index is `history-index.md` at the archive root, in the shape the history index page gives. Create
 it, with that heading, when it is missing. Rename an `index.md` that opens with `# Archived shifts`
@@ -38,7 +38,7 @@ lists more than one place, use the first that has it:
 - **verification** — the filed shift policy's verification profile, then the Gates section.
 - **sources** — the receipts and the evidence folder in that shift folder.
 - **limits** — the filed shift policy, then the contract.
-- **host, work target, mode** — the filed shift log, then `run/work-target` and `run/work-mode`.
+- **host, work target, mode** — the filed shift log, then `ns path work-target work-mode`.
 - **branch, and the commit it started from** — Git, on the branch the shift log names.
 - **outcome** — the punch list's ticks; Git for a pull request, a merge or a release.
 - **evidence** — the paths under the archive root that the folder's receipts name, including this folder.
