@@ -1,9 +1,10 @@
-import { cp, mkdir, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { API_PATHS, ERROR_CODES } from "../contracts/api.js";
 import type { ProjectHistory, UsageOverview } from "../contracts/history.js";
+import { SHIFT_PATHS, type ShiftsResponse } from "../contracts/shifts.js";
 import { call, projectIdOf, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
@@ -41,6 +42,23 @@ describe("history and usage over HTTP", () => {
       ["export-notes-helper-n2co", true, "mina"],
       ["tidy-logs", false, "jules"],
     ]);
+  });
+
+  it("shows the shifts a project files in a folder of its own choice, and opens one", async () => {
+    const state = join(project, ".nightshift");
+    const at = (path: string) => path.replace(":projectId", projectIdOf(project));
+    const filed = async () => ((await (await call(app, at(SHIFT_PATHS.shifts))).json()) as ShiftsResponse).shifts.filter((shift) => shift.archive !== null).map((shift) => shift.id);
+    const before = await filed();
+    expect(before).toContain("export-notes~export-notes");
+    const settings = join(state, "rules.json");
+    const rules = JSON.parse(await readFile(settings, "utf8")) as Record<string, unknown>;
+    await mkdir(join(state, "history"));
+    await rename(join(state, "archive"), join(state, "history", "filed"));
+    await writeFile(settings, JSON.stringify({ ...rules, archive: { root: "history/filed" } }));
+    expect(await filed()).toEqual(before);
+    expect((await call(app, `${at(SHIFT_PATHS.shifts)}/export-notes~export-notes`)).status).toBe(200);
+    const history = (await (await call(app, at(API_PATHS.projectHistory))).json()) as ProjectHistory;
+    expect(history.entries.map((entry) => entry.title)).toEqual(["Export notes to a folder"]);
   });
 
   it("narrows usage to a model but keeps every model to choose from, and refuses a backwards period", async () => {

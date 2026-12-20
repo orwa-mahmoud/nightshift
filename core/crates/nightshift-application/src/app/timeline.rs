@@ -13,8 +13,8 @@ use nightshift_infra::allowance;
 
 use super::contract::value;
 use super::records::{
-    agents_of, current_id, file_names, filed_shift, filed_shifts, has_extension, head, in_folder,
-    in_shift, layout, shared, shift_dir, Filed, RecordError, MORNING,
+    agents_of, archive_folder, current_id, file_names, filed_shift, filed_shifts, has_extension,
+    head, in_folder, in_shift, layout, shared, shift_dir, Filed, RecordError, MORNING,
 };
 
 /// A receipt file the timeline reads: a Markdown receipt that is not an index, a morning page, a
@@ -322,7 +322,7 @@ pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, R
     let table = layout()?;
     let state = format!("{STATE_FOLDER}/");
     let shifts = format!("{}/", shared(&table, "shifts")?);
-    let archive = format!("{}/", shared(&table, "archive")?);
+    let archive = format!("{}/", archive_folder(&table, project)?);
     let carried = format!("{}/", shared(&table, "project-decisions")?);
     let mut ids = Vec::new();
     for path in paths {

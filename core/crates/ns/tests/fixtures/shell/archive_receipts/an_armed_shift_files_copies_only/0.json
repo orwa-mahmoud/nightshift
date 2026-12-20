@@ -8,7 +8,7 @@
     "2026-12-12"
   ],
   "stdout": {
-    "text": "<root0.c>/.nightshift/archive/night\n"
+    "text": "<root0.c>/.nightshift/archive/night\narchive-receipts: night stays live: it has not ended, so only what is closed was copied\n"
   },
   "stderr": {
     "text": ""

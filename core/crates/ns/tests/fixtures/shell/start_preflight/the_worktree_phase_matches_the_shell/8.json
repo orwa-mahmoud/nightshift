@@ -16,13 +16,5 @@
     "text": ""
   },
   "code": 1,
-  "changes": [
-    {
-      "root": 0,
-      "path": ".nightshift/shifts/night/runtime/last-rules.json",
-      "bytes": {
-        "text": "{\"shift\": {\"isolation\": \"worktree\"}}\n"
-      }
-    }
-  ]
+  "changes": []
 }
