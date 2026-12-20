@@ -2,6 +2,7 @@
 //! that repository's own remote, Builders with worktrees only where their item works, and nothing
 //! else in the folder touched.
 
+use nightshift_infra::paths::shown;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -299,8 +300,11 @@ fn the_shift_and_its_builders_work_in_worktrees_of_the_repositories_in_scope() {
 
     let (status, _) = ns(&f, &["status"]);
     for line in [
-        format!("worktree api {} branch feat/later\n", api.display()),
-        format!("worktree web {} branch feat/later\n", web.display()),
+        format!("worktree api {} branch feat/later\n", shown(&api)),
+        format!(
+            "worktree web {} branch feat/later\n",
+            nightshift_infra::paths::shown(&web)
+        ),
     ] {
         assert!(status.contains(&line), "{status}");
     }
@@ -397,7 +401,7 @@ fn a_review_reads_every_repository_of_the_item_where_it_was_built() {
     for repository in ["api", "web"] {
         let wt = place(&f, "builder-bb22", repository);
         assert!(
-            said.contains(&format!("ok reading {repository}: {}", wt.display())),
+            said.contains(&format!("ok reading {repository}: {}", shown(&wt))),
             "{said}"
         );
     }
@@ -561,7 +565,10 @@ fn a_filed_shift_lets_each_repositorys_worktrees_go_by_themselves() {
     assert!(!theirs.exists());
     assert!(web.is_dir(), "{said}");
     assert!(
-        said.contains(&format!("kept the shift worktree {}", web.display())),
+        said.contains(&format!(
+            "kept the shift worktree {}",
+            nightshift_infra::paths::shown(&web)
+        )),
         "{said}"
     );
     assert_eq!(databases(&f), Vec::<String>::new());
@@ -579,12 +586,12 @@ fn each_repositorys_own_gates_are_tried_in_it_before_the_shift() {
     fs::write(&plan, text.replace("## Items", gates)).expect("the gates");
     let (said, code) = start(&f);
     assert_eq!(code, 0, "{said}");
-    assert!(
-        said.contains(
-            "warn gate-baseline red before the shift (exit 128): git rev-parse --verify nothing"
-        ),
-        "{said}"
+    // PowerShell, which runs a gate on Windows, says 1 for a program that failed with any status.
+    let exit = if cfg!(windows) { 1 } else { 128 };
+    let red = format!(
+        "warn gate-baseline red before the shift (exit {exit}): git rev-parse --verify nothing"
     );
+    assert!(said.contains(&red), "{said}");
     assert_eq!(said.matches("gate-baseline red").count(), 1, "{said}");
 }
 

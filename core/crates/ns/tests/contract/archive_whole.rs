@@ -640,6 +640,13 @@ pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
+/// A name Git's ignore rules read as a pattern. Windows allows no `*` in one.
+const ODD: &str = if cfg!(windows) {
+    "odd [name].txt"
+} else {
+    "odd [name]*.txt"
+};
+
 #[test]
 fn a_record_git_ignores_live_is_still_ignored_in_the_archive() {
     let f = night("whole-private");
@@ -648,7 +655,7 @@ fn a_record_git_ignores_live_is_still_ignored_in_the_archive() {
         ".gitignore",
         &fs::read_to_string(ignore).expect("the shipped rules"),
     );
-    f.file("shifts/night/odd [name]*.txt", "private\n");
+    f.file(&format!("shifts/night/{ODD}"), "private\n");
     git(&f.project, &["init", "-q", "-b", "main"]);
     git(&f.project, &["add", "-A", ".nightshift"]);
     let seen = |dir: &str| -> Vec<String> {
@@ -677,7 +684,7 @@ fn a_record_git_ignores_live_is_still_ignored_in_the_archive() {
     // A project that shares its records ends the folder's name with the shift's own tag.
     filed_once_as(&f, "night-abcdef");
     assert_eq!(
-        read(&f, "archive/night-abcdef/odd [name]*.txt"),
+        read(&f, &format!("archive/night-abcdef/{ODD}")),
         "private\n"
     );
     for path in seen(".nightshift/archive/night-abcdef/") {

@@ -1,6 +1,7 @@
 //! `ns integrate` merges a Builder's work into the shift repository by repository: only work nobody
 //! touches or reads any more, exactly as its review read it, once, and it says what is left.
 
+use nightshift_infra::paths::shown;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -83,7 +84,7 @@ fn reviewed_work_is_merged_once_and_only_as_it_was_read() {
         told.contains("Now do this: Name the file better."),
         "{told}"
     );
-    assert!(told.contains(&page.display().to_string()), "{told}");
+    assert!(told.replace('\\', "/").contains(&shown(&page)), "{told}");
     commit(&web, "c.txt", "the fix");
     let (said, code) = integrate(&f, &[]);
     assert_eq!(code, 1, "{said}");

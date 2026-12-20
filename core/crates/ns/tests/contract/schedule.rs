@@ -220,15 +220,18 @@ fn every_scheduler_starts_the_agent_in_the_project_and_bad_input_is_refused() {
         );
         assert!(!out.contains("Note:"), "{target}: {out}");
     }
-    let (out, err, code) = with_codex(
-        schedule_command(&f, "codex", &["--preflight", "--target", "cron"]),
-        &f,
-    );
-    assert_eq!(code, 0, "{out}{err}");
-    assert!(
-        out.contains("OK   recommended agent: codex exec -s workspace-write"),
-        "{out}"
-    );
+    // Only a POSIX shell can say whether an entry for one parses.
+    if cfg!(unix) {
+        let (out, err, code) = with_codex(
+            schedule_command(&f, "codex", &["--preflight", "--target", "cron"]),
+            &f,
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(
+            out.contains("OK   recommended agent: codex exec -s workspace-write"),
+            "{out}"
+        );
+    }
     for (rest, said) in [
         (&["--at", "4pm"][..], "--at needs a 24-hour HH:MM, got 4pm"),
         (

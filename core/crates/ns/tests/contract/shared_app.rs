@@ -3,7 +3,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::channel;
 use std::time::Duration;
@@ -25,6 +25,31 @@ impl Drop for Person {
             let _ = child.wait();
         }
     }
+}
+
+/// What a program on Windows finds the person's folders and the system by; nothing elsewhere.
+fn windows_person(home: &Path) -> Vec<(&'static str, std::ffi::OsString)> {
+    if !cfg!(windows) {
+        return Vec::new();
+    }
+    let system = [
+        "SystemRoot",
+        "SystemDrive",
+        "TEMP",
+        "TMP",
+        "PATHEXT",
+        "ComSpec",
+    ];
+    let mut all: Vec<_> = system
+        .into_iter()
+        .filter_map(|name| Some((name, std::env::var_os(name)?)))
+        .collect();
+    all.extend([
+        ("USERPROFILE", home.into()),
+        ("APPDATA", home.join("config").into()),
+        ("LOCALAPPDATA", home.join("data").into()),
+    ]);
+    all
 }
 
 /// The address, the page and the code of a link a start printed.
@@ -67,6 +92,7 @@ impl Person {
             .env("HOME", &home)
             .env("XDG_CONFIG_HOME", home.join("config"))
             .env("XDG_DATA_HOME", home.join("data"))
+            .envs(windows_person(&home))
             .env("NIGHTSHIFT_KEYCHAIN", "memory")
             .env("NIGHTSHIFT_UPDATES_INDEX", "file:///nowhere/{package}")
             .env("NIGHTSHIFT_UI_MIRROR", "file:///nowhere/{version}")

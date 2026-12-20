@@ -2,6 +2,7 @@
 //! one, each review has a record of its own and reads the work as it stands, nobody writes while
 //! one reads, and one that stops, fails or starts again leaves what it read as it was.
 
+use nightshift_infra::paths::shown;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -175,7 +176,7 @@ fn work_the_coordinator_built_or_merged_is_read_in_its_own_checkout() {
     let (said, code) = start(&f, &["--custom", "quick", "--review"]);
     assert_eq!(code, 0, "{said}");
     ended(&agent(&f, "review-aa11"));
-    let place = |wt: &Path, at: &str| format!("{} at commit {at}", wt.display());
+    let place = |wt: &Path, at: &str| format!("{} at commit {at}", shown(wt));
     assert!(told(&f, "review-aa11").contains(&place(&own, &commit_of)));
     assert_eq!(checkouts(&f), before);
 
@@ -183,7 +184,7 @@ fn work_the_coordinator_built_or_merged_is_read_in_its_own_checkout() {
     let wt = built(&f, "by a builder");
     fs::write(wt.join("new.txt"), "new\n").expect("a new file");
     let (said, _) = start(&f, &["--custom", "quick", "--review"]);
-    assert!(said.contains(&wt.display().to_string()), "{said}");
+    assert!(said.contains(&shown(&wt)), "{said}");
     ended(&agent(&f, "review2-aa11"));
     fs::remove_file(wt.join("new.txt")).expect("removed");
 
@@ -308,7 +309,7 @@ fn several_judges_read_the_candidates_where_they_are_at_the_same_time() {
         let (said, code) = start(&f, &["--custom", "slow", "--judge", judge]);
         assert_eq!(code, 0, "{said}");
         for place in &places {
-            assert!(said.contains(&place.display().to_string()), "{said}");
+            assert!(said.contains(&shown(place)), "{said}");
         }
     }
     // Both are at work, and no candidate is built on under them.

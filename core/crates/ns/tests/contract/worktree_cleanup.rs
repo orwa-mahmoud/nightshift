@@ -3,6 +3,7 @@
 //! commits and records stay, a refused or interrupted cleanup costs the merge nothing, and a
 //! cleanup never reads as progress.
 
+use nightshift_infra::paths::shown;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -622,7 +623,7 @@ fn an_interrupted_cleanup_is_finished_and_a_refused_one_leaves_the_merge() {
     assert_eq!(code, 0, "{said}");
     assert!(said.contains("its folder cannot be reached: "), "{said}");
     assert_eq!(worktrees(&f.project), 3, "Git's record stays");
-    let path = wt.display().to_string();
+    let path = shown(&wt);
     assert!(
         said.contains(&format!("worktree remove \"{path}\"`")),
         "{said}"
@@ -761,7 +762,7 @@ fn sources_in_an_ignored_folder_are_named_before_the_merge_and_never_go_with_the
     );
     let (said, code) = night(&f, &["integrate", "--item", "aa11"]);
     assert_eq!(code, 0, "{said}");
-    let add = format!("`git -C \"{}\" add -f \"src/build/\"`", wt.display());
+    let add = format!("`git -C \"{}\" add -f \"src/build/\"`", shown(&wt));
     let named = said.find(": src/build/, src/coverage/; ");
     assert!(
         named < said.find("ok the work merged") && named.is_some() && said.contains(&add),

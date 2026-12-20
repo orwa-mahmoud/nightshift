@@ -371,6 +371,10 @@ pub fn system_path(dir: &Path) -> String {
             root.clone(),
             root.join("System32/WindowsPowerShell/v1.0"),
         ]);
+        // Git, which the system's own folders hold elsewhere.
+        if let Some(programs) = std::env::var_os("ProgramFiles") {
+            dirs.push(PathBuf::from(programs).join("Git/cmd"));
+        }
     } else {
         dirs.extend([PathBuf::from("/usr/bin"), PathBuf::from("/bin")]);
     }
