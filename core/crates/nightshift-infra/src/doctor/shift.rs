@@ -61,7 +61,7 @@ pub(super) fn state(r: &mut Report, site: &Site, seen: &Seen, m: &Markers) {
         StateKind::Current | StateKind::Legacy => {
             version_fact(r, seen);
             if let Ok(plan) = migrate::plan(site) {
-                migrate_offer(r, &plan);
+                migrate_offer(r, &plan.records);
             }
         }
         StateKind::Future => {

@@ -67,6 +67,7 @@ impl Plan<'_> {
             }
         }
         if left == 0 {
+            moves.renamed.push((dir.clone(), PLANS_FOLDER.to_owned()));
             moves.emptied.push(dir);
         }
         placed
@@ -115,7 +116,10 @@ impl Plan<'_> {
         let Some(list) = self.plan_path("plan-list", &plan.key) else {
             return false;
         };
-        if entry(&self.abs(&folder)) {
+        // An empty folder of the plan's name is its place, waiting for it.
+        let taken = entry(&self.abs(&folder))
+            && !(is_plain_folder(&self.abs(&folder)) && ls(&self.abs(&folder)).is_empty());
+        if taken {
             if is_plain_file(&self.abs(&list))
                 && fs::read(self.abs(&list)).ok() == fs::read(self.abs(&plan.file)).ok()
             {
