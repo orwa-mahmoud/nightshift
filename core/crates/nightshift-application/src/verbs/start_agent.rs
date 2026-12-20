@@ -20,8 +20,8 @@ use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::{
-    agents, checkouts, control, gate_usage, hosts, prefs, receipts, recovery, resources, shift_log,
-    shift_records, subagent_work, usage, work_target, worker, workspace,
+    agents, checkouts, control, gate_usage, hosts, own_work, prefs, receipts, recovery, resources,
+    shift_log, shift_records, subagent_work, usage, work_target, worker, workspace,
 };
 
 const USAGE: &str = include_str!("../../usage/start-agent.txt");
@@ -96,14 +96,6 @@ fn drop_branch(co: &Path, branch: &str, base: &str) -> Option<String> {
         return None;
     }
     Some(branch.to_owned())
-}
-
-/// Whether the worktree holds changes, or its branch a commit past where it began.
-fn holds_work(w: &Worktree) -> bool {
-    let changed = w.path.is_dir()
-        && git(&w.path, &["status", "--porcelain"]).is_some_and(|said| !said.is_empty());
-    let tip = || tip(&w.checkout, &w.branch);
-    changed || w.checkout.is_dir() && !matches!(tip(), t if t.is_empty() || t == w.base)
 }
 
 impl Opts {
@@ -437,7 +429,29 @@ impl Agent<'_> {
             && !self.same_subagent()
             && nightshift_infra::state_dir::is_plain_folder(&self.dir)
             && !self.site.is_live()
-            && !self.own().iter().any(holds_work)
+            && !self.own().iter().any(own_work::any)
+    }
+
+    /// The worktree that does not stand on its own branch and holds a commit, with the command that
+    /// puts it there: going on in it would leave that commit behind.
+    fn astray(&self) -> Option<(String, String)> {
+        self.own().iter().find_map(|w| {
+            let head = nightshift_infra::git::head(&w.path)?;
+            let side = own_work::sides(w, None).ok()?.into_iter().find(|s| {
+                s.commit == head
+                    && nightshift_infra::git::branch(&w.path).as_ref() != Some(&w.branch)
+            })?;
+            Some((
+                format!(
+                    "commit {} in {} is {}, not on {}",
+                    side.short(),
+                    w.path.display(),
+                    side.place(),
+                    w.branch
+                ),
+                own_work::bring_back(w, &side),
+            ))
+        })
     }
 
     /// The agent, model and effort it runs on, as a `Builder:` line writes them.
@@ -693,6 +707,12 @@ fn claim(h: &mut Agent, legacy: &Path) -> Result<(), u8> {
         ok(&format!(
             "helper {} already done - it had ended with no work; cleared it to start again",
             h.name
+        ));
+    }
+    if let Some((what, back)) = h.astray() {
+        return Err(super::refuse(
+            &format!("worktree {what}"),
+            Some(&format!("put it there with `{back}`, then run this again")),
         ));
     }
     let exists = |p: &Path| fs::symlink_metadata(p).is_ok();

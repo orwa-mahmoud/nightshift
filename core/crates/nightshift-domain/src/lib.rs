@@ -22,6 +22,7 @@ pub mod attestation;
 pub mod base64;
 pub mod board;
 pub mod budget;
+pub mod builder_commits;
 pub mod calendar;
 pub mod carry;
 pub mod catalog;

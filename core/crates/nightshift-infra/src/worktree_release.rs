@@ -11,8 +11,10 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::worktree_keep::{is_build_output, Keep, Pending};
 
 use crate::git::{common_dir, exchange, succeeds, toplevel};
+use crate::own_work;
 use crate::records::field;
 use crate::state_dir::is_plain_file;
+use crate::work_target::Worktree;
 use crate::workspace::{workspace_root, LINK_FILE};
 
 /// What became of one recorded worktree: a line for the report, or one naming why it stays.
@@ -49,6 +51,20 @@ fn belongs(workspace: &Path, path: &Path, checkout: &Path) -> bool {
         || inside(checkout)
         || fs::symlink_metadata(checkout.join(LINK_FILE)).is_ok()
             && workspace_root(checkout).is_ok_and(|named| resolved(&named) == own)
+}
+
+/// Whether a branch, or `checkout`, holds every commit made in the worktree `record` names; else
+/// the one that only the worktree's own log still names.
+fn on_a_branch(record: &Path, checkout: &Path) -> Result<(), String> {
+    let Some(w) = Worktree::read(record)? else {
+        return Ok(());
+    };
+    let lost = own_work::sides(&w, Some(checkout))?
+        .into_iter()
+        .find(|s| s.branch.is_none() && !s.taken_back);
+    lost.map_or(Ok(()), |s| {
+        Err(format!("commit {} is on no branch", s.short()))
+    })
 }
 
 /// Release the worktree `record` names, when it belongs to `workspace`. `kind` (shift, agent or
@@ -102,6 +118,9 @@ pub fn release(workspace: &Path, record: &Path, kind: &str) -> Released {
             "kept the {kind} worktree {path}: it belongs to a project outside {}",
             workspace.display()
         ));
+    }
+    if let Err(why) = on_a_branch(record, co) {
+        return Released::Kept(format!("kept the {kind} worktree {path}: {why}"));
     }
     // Git deletes ignored files with the worktree without a word, a private one included.
     if let Err(why) = files(wt) {
@@ -284,8 +303,8 @@ fn made_by_a_build(folder: &Path, entry: &str) -> bool {
         || (is_link(&folder.join(entry)) && is_build_output(&format!("{entry}/")))
 }
 
-/// The build output `folder` holds, or why its files keep it.
-fn files(folder: &Path) -> Result<Vec<String>, Keep> {
+/// The changed files of `folder` and the ones Git ignores there.
+fn listed_files(folder: &Path) -> Result<(Vec<String>, Vec<String>), String> {
     let status = git(
         folder,
         &[
@@ -296,14 +315,13 @@ fn files(folder: &Path) -> Result<Vec<String>, Keep> {
             "--ignored=matching",
             "--ignore-submodules=none",
         ],
-    )
-    .map_err(Keep::Unreadable)?;
+    )?;
     let mut changed = Vec::new();
     let mut ignored = Vec::new();
     let mut entries = status.split_terminator('\0');
     while let Some(entry) = entries.next() {
         let Some((code, path)) = entry.split_at_checked(3) else {
-            return Err(Keep::Unreadable(format!("git status said {entry:?}")));
+            return Err(format!("git status said {entry:?}"));
         };
         if code == "!! " {
             ignored.push(path.to_owned());
@@ -315,6 +333,21 @@ fn files(folder: &Path) -> Result<Vec<String>, Keep> {
             entries.next();
         }
     }
+    Ok((changed, ignored))
+}
+
+/// What `folder` holds that Git cannot tell of as a change: ignored files no build makes again, and
+/// files it was told not to check.
+pub(crate) fn private_files(folder: &Path) -> Result<Vec<String>, String> {
+    let (_, mut own) = listed_files(folder)?;
+    own.retain(|entry| entry != LINK_FILE && !made_by_a_build(folder, entry));
+    own.extend(unchecked(folder)?);
+    Ok(own)
+}
+
+/// The build output `folder` holds, or why its files keep it.
+fn files(folder: &Path) -> Result<Vec<String>, Keep> {
+    let (changed, ignored) = listed_files(folder).map_err(Keep::Unreadable)?;
     if !changed.is_empty() {
         return Err(Keep::Changed(changed));
     }
