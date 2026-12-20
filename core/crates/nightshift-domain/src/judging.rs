@@ -169,6 +169,9 @@ pub enum Vote {
     Ranking(Vec<usize>),
 }
 
+/// Where a ballot says who recorded it, when that is not the Judge.
+const CAST_BY: &str = "castBy";
+
 /// One Judge's ballot, tied to the candidates it examined at the revisions it read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ballot {
@@ -178,6 +181,8 @@ pub struct Ballot {
     /// When it was cast, as the caller writes times. The order of ballots never depends on it.
     pub at: String,
     pub why: String,
+    /// The Coordinator recorded it for a Judge that had ended.
+    pub by_coordinator: bool,
 }
 
 /// Why a ballot does not count.
@@ -350,6 +355,21 @@ pub struct Settled {
     pub with: Vec<usize>,
 }
 
+/// The Coordinator's decision to go on without a Judge's vote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Without {
+    pub at: String,
+    pub why: String,
+}
+
+/// The result put to the owner, which stands when no answer comes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Recommended {
+    pub candidate: usize,
+    /// The other candidates whose parts are combined into it.
+    pub with: Vec<usize>,
+}
+
 /// How the candidates on offer changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Change {
@@ -396,8 +416,12 @@ pub struct Judging {
     pub candidates: Candidates,
     /// Every ballot cast, in the order recorded.
     pub ballots: Vec<Ballot>,
-    /// The Judges asked to vote on the candidates on offer now.
+    /// The Judges that started on the candidates on offer now. One that did not is owed a vote.
     pub asked: BTreeSet<usize>,
+    /// The Judges the Coordinator decided to go on without, for the candidates on offer now.
+    pub without: BTreeMap<usize, Without>,
+    /// What is recommended to the owner, of the candidates on offer now.
+    pub recommended: Option<Recommended>,
     /// Who decided, and what; `None` while nobody has.
     pub settled: Option<Settled>,
 }
@@ -420,19 +444,41 @@ impl Judging {
         if !changes.is_empty() {
             self.candidates = now;
             self.asked.clear();
+            self.without.clear();
+            self.recommended = None;
             self.settled = None;
         }
         changes
     }
 
-    /// The Judges still to come: without a ballot that counts, and not asked yet or still among
-    /// those at work, `running`.
+    /// What was taken and has commits `now` that no ballot and no decision is about.
+    #[must_use]
+    pub fn unexamined(&self, now: &Candidates) -> Vec<usize> {
+        let Some(settled) = &self.settled else {
+            return Vec::new();
+        };
+        // The owner can choose while every ballot is about earlier commits.
+        let outdated = settled.by == Authority::Owner
+            && !self.ballots.is_empty()
+            && self.sorted().0.is_empty();
+        std::iter::once(&settled.candidate)
+            .chain(&settled.with)
+            .filter(|n| {
+                now.get(n)
+                    .is_some_and(|at| outdated || self.candidates.get(n) != Some(at))
+            })
+            .copied()
+            .collect()
+    }
+
+    /// The Judges still to come: without a ballot that counts, not gone on without, and not
+    /// started yet or still among those at work, `running`.
     #[must_use]
     pub fn waiting(&self, running: &BTreeSet<usize>) -> Vec<usize> {
         let (standing, _) = self.sorted();
         self.judges
             .keys()
-            .filter(|n| !standing.contains_key(n))
+            .filter(|n| !standing.contains_key(n) && !self.without.contains_key(n))
             .filter(|n| !self.asked.contains(n) || running.contains(n))
             .copied()
             .collect()
@@ -645,6 +691,12 @@ impl Judging {
             "ballots": self.ballots.iter().map(Ballot::to_json).collect::<Vec<_>>(),
             "outcome": self.count().to_json(),
             "asked": self.asked,
+            "without": self.without.iter().map(|(judge, w)| json!({
+                "judge": judge, "at": w.at, "why": w.why,
+            })).collect::<Vec<_>>(),
+            "recommended": self.recommended.as_ref().map(|r| json!({
+                "candidate": r.candidate, "with": r.with,
+            })),
             "settled": self.settled.as_ref().map(|s| json!({
                 "by": s.by.key(), "candidate": s.candidate, "with": s.with,
             })),
@@ -683,6 +735,28 @@ impl Judging {
                 .map_or(Ok(Vec::new()), |_| numbers(v, "asked"))?
                 .into_iter()
                 .collect(),
+            without: v
+                .get("without")
+                .map_or(Ok(&Vec::new()), |_| list(v, "without"))?
+                .iter()
+                .map(|w| {
+                    let decided = Without {
+                        at: text_field(w, "at")?,
+                        why: text_field(w, "why")?,
+                    };
+                    Ok((number(w, "judge")?, decided))
+                })
+                .collect::<Result<_, String>>()?,
+            recommended: v
+                .get("recommended")
+                .filter(|r| !r.is_null())
+                .map(|r| {
+                    Ok::<_, String>(Recommended {
+                        candidate: number(r, "candidate")?,
+                        with: numbers(r, "with")?,
+                    })
+                })
+                .transpose()?,
             settled: v
                 .get("settled")
                 .filter(|s| !s.is_null())
@@ -723,13 +797,17 @@ impl Ballot {
             Vote::Single(choice) => ("choice", json!(choice)),
             Vote::Ranking(order) => ("ranking", json!(order)),
         };
-        json!({
+        let mut out = json!({
             "judge": self.judge,
             "examined": candidates_json(&self.examined),
             field: vote,
             "at": self.at,
             "why": self.why,
-        })
+        });
+        if self.by_coordinator {
+            out[CAST_BY] = json!(Authority::Coordinator.key());
+        }
+        out
     }
 
     /// The ballot a record or a Judge's answer holds.
@@ -748,6 +826,8 @@ impl Ballot {
             vote,
             at: text_field(v, "at")?,
             why: text_field(v, "why")?,
+            by_coordinator: v.get(CAST_BY).and_then(Value::as_str)
+                == Some(Authority::Coordinator.key()),
         })
     }
 }
@@ -890,6 +970,7 @@ mod tests {
                 vote,
                 at: "2026-12-20 10:00 (UTC+04:00)".into(),
                 why: "Its tests cover the failure path.".into(),
+                by_coordinator: false,
             });
         }
     }
