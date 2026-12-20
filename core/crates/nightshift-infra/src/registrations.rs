@@ -376,7 +376,11 @@ fn unit_lines(text: &str) -> Vec<String> {
 
 /// Each task in Task Scheduler's root folder with what it starts, the action in base64 of UTF-16
 /// so that no quote or line break is lost on the way.
-const TASKS: &str = "Get-ScheduledTask -TaskPath '\\' -ErrorAction SilentlyContinue | ForEach-Object { $name = $_.TaskName; $_.Actions | Where-Object { $_.Execute } | ForEach-Object { $name + \"`t\" + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($_.Execute + ' ' + $_.Arguments)) } }";
+///
+/// Task Scheduler is asked through its own interface: loading the module behind `Get-ScheduledTask`
+/// can take longer than a person waits for a page. An action of type 0 starts a program, and a
+/// listing of 1 holds the hidden tasks too.
+const TASKS: &str = "$s = New-Object -ComObject Schedule.Service; $s.Connect(); foreach ($t in $s.GetFolder('\\').GetTasks(1)) { foreach ($a in $t.Definition.Actions) { if ($a.Type -eq 0 -and $a.Path) { $t.Name + \"`t\" + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($a.Path + ' ' + $a.Arguments)) } } }";
 
 /// The tasks in Task Scheduler's root folder.
 fn task_scheduler() -> Read {

@@ -205,10 +205,7 @@ impl std::fmt::Display for Inside {
 pub fn inside(folder: &std::path::Path) -> Result<Vec<Inside>, String> {
     let folder = std::fs::canonicalize(folder)
         .map_err(|e| format!("{} cannot be opened: {e}", folder.display()))?;
-    #[cfg(unix)]
     let mut found = sys::inside(&folder)?;
-    #[cfg(windows)]
-    let mut found: Vec<Inside> = Vec::new();
     found.retain(|one| one.pid != std::process::id());
     found.sort_by_key(|one| one.pid);
     found.dedup_by_key(|one| one.pid);
@@ -973,6 +970,14 @@ mod sys {
     /// The fields one WMI row prints, tab separated: pid, parent, name, CPU in 100 ns units,
     /// command line.
     const ROW: &str = "ForEach-Object { \"{0}`t{1}`t{2}`t{3}`t{4}\" -f $_.ProcessId, $_.ParentProcessId, $_.Name, ($_.KernelModeTime + $_.UserModeTime), ($_.CommandLine -replace '[\\r\\n\\t]', ' ') }";
+
+    /// Nothing: Windows does not tell which folder another process works in. The folder has to be
+    /// one that can be read.
+    pub fn inside(folder: &std::path::Path) -> Result<Vec<super::Inside>, String> {
+        std::fs::read_dir(folder)
+            .map(|_| Vec::new())
+            .map_err(|e| format!("{} cannot be read: {e}", folder.display()))
+    }
 
     fn powershell(script: &str) -> Command {
         let mut cmd = super::windows_powershell_command();
