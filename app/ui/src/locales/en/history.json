@@ -106,7 +106,15 @@
   "subjects": {
     "title": "Decisions still in force",
     "about": "What the summarized shifts settled, by subject, with the reason, what it replaced and what is still open.",
-    "details": "Details: {{name}}"
+    "details": "Details",
+    "fields": {
+      "Now": "In force",
+      "Why": "Why",
+      "Replaced": "Replaced",
+      "Open": "Still open",
+      "Covers": "From the shifts",
+      "Removed": "Records removed"
+    }
   },
   "cleanup": {
     "title": "History cleanup",

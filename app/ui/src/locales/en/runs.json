@@ -16,7 +16,7 @@
     "stopped": "Paused",
     "ended": "Finished",
     "not-armed": "Not started",
-    "unfinished": "Filed with open work"
+    "unfinished": "Unfinished"
   },
   "item": {
     "open": "Open",
@@ -592,6 +592,7 @@
     "empty": "No shift is filed yet. A finished shift comes here once it is filed, with everything it recorded.",
     "summaryOnly": "Summary only",
     "recordsGone": "The shift's own records are no longer here. This summary is what the history index kept.",
-    "noDay": "Filing day not recorded"
+    "noDay": "Filing day not recorded",
+    "delivered": "See what it delivered in History"
   }
 }

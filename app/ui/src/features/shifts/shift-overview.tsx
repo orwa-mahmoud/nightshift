@@ -151,7 +151,7 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
         <Text fz={scaledText(TYPE_SCALE.figure)} fw={600}>
           {took === null && neverWorked(shift) ? t("hero.notStarted") : format.duration(took)}
         </Text>
-        {took !== null && (
+        {took !== null && shift.state !== SHIFT_STATES.armed && (
           <Text size="sm" c="dimmed">
             {t("hero.startToFinish")}
           </Text>
@@ -231,9 +231,9 @@ const useChips = (shift: ShiftDetail, cast: Cast) => {
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const workerName = useWorkerName();
   const agentName = useAgentName(cast);
-  const chip = (key: string, model: string | null, host: string) => ({
+  const chip = (key: string, model: string | null, host: string, role?: string) => ({
     key,
-    label: [...(model === null ? [] : [modelNameOf(model) ?? t("modelNotRecorded")]), tAgents(`hosts.${host}`, { defaultValue: host })].join(" · "),
+    label: [...(role === undefined ? [] : [role]), ...(model === null ? [] : [modelNameOf(model) ?? t("modelNotRecorded")]), tAgents(`hosts.${host}`, { defaultValue: host })].join(" · "),
     colour: modelColourOf(model ?? host),
   });
   return (item: ShiftItem, work: AtWork) => {
@@ -243,7 +243,10 @@ const useChips = (shift: ShiftDetail, cast: Cast) => {
       colour: figureAt(cast, worker, Number.MAX_SAFE_INTEGER)?.colour ?? modelColourOf(""),
     }));
     if (now.length > 0) return now;
-    const worked = shift.agents.filter((agent) => agent.itemId === item.id).flatMap((agent) => agent.models.map((model) => chip(`${agent.id}-${model.model}`, model.model, model.host)));
+    const worked = shift.agents.filter((agent) => agent.itemId === item.id).flatMap((agent) => {
+      const role = workerName(agent);
+      return agent.models.map((model) => chip(`${agent.id}-${model.model}`, model.model, model.host, role));
+    });
     if (worked.length > 0) return worked;
     // One left to the Coordinator shows the Coordinator.
     if (item.state === ITEM_STATES.open && item.builder !== null) return [chip("planned", item.builder.model ?? null, item.builder.host)];

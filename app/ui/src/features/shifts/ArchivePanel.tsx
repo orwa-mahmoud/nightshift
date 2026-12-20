@@ -3,10 +3,11 @@ import type { FiledShift } from "@contracts/history";
 import type { ShiftSummary } from "@contracts/shifts";
 import { AGENT_ROLES, SHIFT_PLACES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Group, Stack, Text } from "@mantine/core";
+import { Anchor, Badge, Group, Stack, Text } from "@mantine/core";
 import { fillPath } from "@shared/api/paths";
 import { useFormat } from "@shared/format";
 import { InlineText } from "@shared/markdown/InlineText";
+import { projectTabPath } from "@shared/project-tabs";
 import { useProjectHistory } from "@shared/records/api";
 import { READER_SURFACES, type RecordEntry, RecordReader } from "@shared/records/RecordReader";
 import { HistoryEntryCards } from "@shared/records/SummaryCards";
@@ -16,7 +17,7 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useShifts } from "./api";
 import { type ArchiveRow, archiveRows } from "./archive";
 import { SHIFTS_PAGE_PATHS } from "./paths";
@@ -116,9 +117,10 @@ export const ArchivePanel = ({ projectId }: Readonly<{ projectId: string }>) => 
   );
   const card = useCallback((row: ArchiveRow) => <ArchiveCard row={row} />, []);
   const indexPath = history.data?.indexPath ?? null;
+  const delivered = useMemo(() => new Set((history.data?.summaries ?? []).map((summary) => summary.folder)), [history.data]);
   const summaries = useMemo<readonly RecordEntry[]>(
-    () => rows.flatMap(({ key, title, shift, entry }) => (shift !== null || entry === null ? [] : [{ key, title, filePath: indexPath, render: () => <SummaryLeft entry={entry} /> }])),
-    [rows, indexPath],
+    () => rows.flatMap(({ key, title, shift, entry }) => (shift !== null || entry === null ? [] : [{ key, title, filePath: indexPath, render: () => <SummaryLeft projectId={projectId} entry={entry} delivered={delivered.has(entry.folder)} /> }])),
+    [projectId, rows, indexPath, delivered],
   );
   return (
     <QueryState
@@ -138,12 +140,17 @@ export const ArchivePanel = ({ projectId }: Readonly<{ projectId: string }>) => 
 };
 
 /** What the history index kept of a shift whose own records are gone. */
-const SummaryLeft = ({ entry }: Readonly<{ entry: FiledShift }>) => {
+const SummaryLeft = ({ projectId, entry, delivered }: Readonly<{ projectId: string; entry: FiledShift; /** History keeps what each of its items delivered. */ delivered: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   return (
     <Stack gap="md">
       <Text size="sm" c="dimmed">
-        {t("archive.recordsGone")}
+        {t("archive.recordsGone")}{" "}
+        {delivered && (
+          <Anchor component={Link} to={projectTabPath(projectId, "history")} size="sm">
+            {t("archive.delivered")}
+          </Anchor>
+        )}
       </Text>
       <HistoryEntryCards entry={entry} />
     </Stack>

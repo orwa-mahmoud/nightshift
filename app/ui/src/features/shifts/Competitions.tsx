@@ -71,7 +71,7 @@ const CandidateRow = ({ projectId, candidate, taken }: Readonly<{ projectId: str
         </Text>
       </Table.Td>
       <Table.Td>
-        <Badge size="sm" variant="light" color={STATE_COLOURS[candidate.state]}>
+        <Badge size="sm" variant="light" color={STATE_COLOURS[candidate.state]} style={{ flex: "none" }} miw="max-content">
           {t(`competition.states.${candidate.state}`)}
         </Badge>
       </Table.Td>
@@ -235,7 +235,7 @@ const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<{ proje
             {t("competition.asked", { count: competition.count, pace: t(`competition.pace.${competition.pace}`), strategy: t(`competition.strategies.${competition.strategy ?? STRATEGIES.coordinator}`), judge: judgeWords(competition.judge) })}
           </Text>
         </Group>
-        <Table.ScrollContainer minWidth={560}>
+        <Table.ScrollContainer minWidth={820}>
           <Table verticalSpacing={4} withRowBorders={false}>
             <Table.Thead>
               <Table.Tr>

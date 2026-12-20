@@ -106,7 +106,15 @@
   "subjects": {
     "title": "仍然有效的决定",
     "about": "已总结的班次按主题定下的内容，附原因、被取代的做法和仍未决的问题。",
-    "details": "详情：{{name}}"
+    "details": "详情",
+    "fields": {
+      "Now": "现行决定",
+      "Why": "原因",
+      "Replaced": "取代了",
+      "Open": "仍未决",
+      "Covers": "来自班次",
+      "Removed": "已移除的记录"
+    }
   },
   "cleanup": {
     "title": "历史清理",
