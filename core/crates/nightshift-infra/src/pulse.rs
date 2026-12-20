@@ -29,7 +29,7 @@ use crate::run_page::{parking_entries, REVIEW_DISPOSITIONS};
 use crate::shift_records::{receipts, receipts_enabled, session_line};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
-use crate::{active, architecture, gate_usage, helpers, receipt_files, receipt_ledger};
+use crate::{active, agents, architecture, gate_usage, receipt_files, receipt_ledger};
 use crate::{receipts as receipt_paths, shift_log, usage};
 
 /// The heading an owner's message opens with in the messages file.
@@ -66,7 +66,7 @@ fn armed(site: &Site) -> bool {
 }
 
 /// Whether `session` owns the shift: Cursor's CLI worker once one has run, otherwise the
-/// conversation the session record names. Helpers never pass.
+/// conversation the session record names. Agents never pass.
 #[must_use]
 pub fn owner_ok(site: &Site, session: &str) -> bool {
     if session.is_empty() {
@@ -187,17 +187,17 @@ pub fn marks(site: &Site, session: &str, transcript: Option<&Path>) -> std::io::
     Ok(())
 }
 
-/// Whether the contract, outside HTML comments, names helpers and does not say there are none.
-fn contract_allows_helpers(text: &str) -> bool {
-    if let Some(helpers) = nightshift_domain::team::Team::of(text).helpers {
-        return helpers.at_once > 0;
+/// Whether the contract, outside HTML comments, names agents and does not say there are none.
+fn contract_allows_agents(text: &str) -> bool {
+    if let Some(builders) = nightshift_domain::team::Team::of(text).builders {
+        return builders.at_once > 0;
     }
     let mut comment = false;
     for line in punch::contract_lines(text) {
         if line.contains("<!--") {
             comment = true;
         }
-        if !comment && line.to_lowercase().contains("helper") {
+        if !comment && (line.contains("Builder") || line.to_lowercase().contains("helper")) {
             return true;
         }
         if line.contains("-->") {
@@ -355,38 +355,38 @@ fn receipt_sections(site: &Site, label: &str) -> String {
     out
 }
 
-/// What an attempt or a judge of an item's several attempts is told in place of the receipt
-/// notice: the item's receipt is the coordinator's, so an attempt writes its own account and a
-/// judge records a verdict. `None` for every other run.
-fn lane_line(site: &Site, label: &str) -> Option<String> {
-    use nightshift_domain::run_records::HelperRole;
-    let (role, _, item) = crate::attempts::role_of(site)?;
+/// What a Builder or a Judge of an item's competition is told in place of the receipt notice: the
+/// item's receipt is the coordinator's, so a candidate's Builder writes its own account and a Judge
+/// records a verdict. `None` for everyone else.
+fn competition_line(site: &Site, label: &str) -> Option<String> {
+    use nightshift_domain::run_records::AgentRole;
+    let (role, _, item) = crate::competition::role_of(site)?;
     match role {
-        HelperRole::Attempt(lane) => {
+        AgentRole::Candidate(number) => {
             let base = receipt_paths::base(site, label, None);
             Some(format!(
-                "attempts: you are attempt {lane} at item {label}. The item's receipt is the coordinator's: do not write it. Write your own account (what you built, the checks you ran with their results, what you did not verify) in {}/{base}/{}, commit your work on this branch, never tick the item, then stop.",
+                "competition: you build candidate {number} of item {label}. The item's receipt is the coordinator's: do not write it. Write your own account (what you built, the checks you ran with their results, what you did not verify) in {}/{base}/{}, commit your work on this branch, never tick the item, then stop.",
                 site.name("receipts"),
-                crate::attempts::account_name(lane)
+                crate::competition::account_name(number)
             ))
         }
-        HelperRole::Judge(lane) => Some(format!(
-            "attempts: you are judge {lane} of the attempts at item {label}. Change no file of the work and write no receipt. List the attempts with `ns attempts show --item {item}`, compare them against the item's criteria, checks and evidence, and record your verdict with `ns attempts judge --item {item} --recommend --take <attempt> --by \"judge {lane}\" --why \"<reasons>\"`, then stop."
+        AgentRole::Judge(number) => Some(format!(
+            "competition: you are judge {number} of the candidates for item {label}. Change no file of the work and write no receipt. List the candidates with `ns competition show --item {item}`, compare them against the item's criteria, checks and evidence, and record your verdict with `ns competition judge --item {item} --recommend --candidate <n> --by \"judge {number}\" --why \"<reasons>\"`, then stop."
         )),
-        HelperRole::Helper | HelperRole::Review => None,
+        AgentRole::Builder | AgentRole::Review => None,
     }
 }
 
-/// What the coordinator is told about an item set for several attempts.
-fn attempts_notice(text: &str, label: &str) -> Option<String> {
-    let plan = nightshift_domain::attempts::of_label(text, label)?;
+/// What the coordinator is told about an item that holds a competition.
+fn competition_notice(text: &str, label: &str) -> Option<String> {
+    let plan = nightshift_domain::competition::of_label(text, label)?;
     let id = punch::items(text)
         .into_iter()
         .find(|i| i.label == label)
         .map(|i| i.id)
         .filter(|id| !id.is_empty())?;
     Some(format!(
-        "this item is set for {} attempts, {}, judged by {}: do not work it yourself; start them with `ns attempts start --item {id}`, carry on with other items while they work, and follow Several attempts in the Helpers section of the nightshift skill for the verdict, the merge and the tick",
+        "this item is a competition of {} candidates, {}, judged by {}: do not build it yourself; start them with `ns competition start --item {id}`, carry on with other items while they work, and follow Competitions in the Helpers section of the nightshift skill for the verdict, the merge and the tick",
         plan.count,
         plan.pace.words(),
         plan.judge.words()
@@ -395,7 +395,7 @@ fn attempts_notice(text: &str, label: &str) -> Option<String> {
 
 /// The notice for an item that has just started.
 fn start_line(site: &Site, label: &str) -> String {
-    if let Some(line) = lane_line(site, label) {
+    if let Some(line) = competition_line(site, label) {
         return line;
     }
     let text = crate::punch_file::text(site);
@@ -413,12 +413,12 @@ fn start_line(site: &Site, label: &str) -> String {
             site.name("receipts")
         );
     }
-    let helper_run = site
+    let agent_run = site
         .selected_shift()
-        .is_some_and(|run| site.layout().helper_field(&run, "parent").is_some());
-    if contract_allows_helpers(&text) && !helper_run {
+        .is_some_and(|run| site.layout().agent_field(&run, "parent").is_some());
+    if contract_allows_agents(&text) && !agent_run {
         strip_dot(&mut sections);
-        sections.push_str("; the contract allows helpers: before you start it, hand any open item that touches other files and needs nothing from this one to a helper with `ns start-helper --item <id> --host <host>`, then merge, gate and tick it as the Helpers section of the nightshift skill says.");
+        sections.push_str("; the contract allows helpers: before you start it, hand any open item that touches other files and needs nothing from this one to a helper with `ns start-agent --item <id> --host <host>`, then merge, gate and tick it as the Helpers section of the nightshift skill says.");
     }
     let criteria = nightshift_domain::done_criteria::of_label(&text, label).len();
     if criteria > 0 {
@@ -433,9 +433,9 @@ fn start_line(site: &Site, label: &str) -> String {
         strip_dot(&mut sections);
         nightshift_domain::put!(sections, "; {order}");
     }
-    if let Some(attempts) = attempts_notice(&text, label).filter(|_| !helper_run) {
+    if let Some(competition) = competition_notice(&text, label).filter(|_| !agent_run) {
         strip_dot(&mut sections);
-        nightshift_domain::put!(sections, "; {attempts}.");
+        nightshift_domain::put!(sections, "; {competition}.");
     }
     format!(
         "receipts: item {label} started — open {}/{}.md with one paragraph on the approach; {sections}",
@@ -498,9 +498,10 @@ fn receipts_notice(site: &Site) -> Option<String> {
     if !active.is_empty() && active != prev_active {
         lines.push(started_line(site, &active));
     }
-    // An attempt and a judge keep no receipt of their own to report progress in.
-    let lane = crate::attempts::role_of(site).is_some_and(|(role, _, _)| role.lane().is_some());
-    if let Some(due) = report_due(site).filter(|_| !lane) {
+    // A Builder and a Judge in a competition keep no receipt of their own to report progress in.
+    let competing =
+        crate::competition::role_of(site).is_some_and(|(role, _, _)| role.number().is_some());
+    if let Some(due) = report_due(site).filter(|_| !competing) {
         lines.push(due);
     }
     remember_pulse(&dir, (&active, ticked), &now_file, &labels_file);
@@ -569,20 +570,20 @@ fn remember_pulse(
     }
 }
 
-/// Every notice for the session that owns the shift: a helper that is gone, messages, unanswered phone questions, the
+/// Every notice for the session that owns the shift: an agent that is gone, messages, unanswered phone questions, the
 /// receipt lines, then a budget just spent.
 fn notices(site: &Site) -> String {
     let receipts_part = receipts_notice(site).unwrap_or_default();
     let budget_part = budget_check(site).unwrap_or_default();
-    let helper = site
+    let agent = site
         .selected_shift()
-        .is_some_and(|run| site.layout().helper_field(&run, "parent").is_some());
-    let checks_part = if armed(site) && !helper && !exists(site.path("stop")) {
+        .is_some_and(|run| site.layout().agent_field(&run, "parent").is_some());
+    let checks_part = if armed(site) && !agent && !exists(site.path("stop")) {
         checks::notice(site)
     } else {
         String::new()
     };
-    let gone_part = if armed(site) && !helper && !exists(site.path("stop")) {
+    let gone_part = if armed(site) && !agent && !exists(site.path("stop")) {
         gone::notice(site)
     } else {
         String::new()
@@ -595,9 +596,9 @@ fn notices(site: &Site) -> String {
     } else {
         String::new()
     };
-    // A person's choice among an item's attempts reaches the shift that merges it.
+    // A person's choice among an item's candidates reaches the shift that merges it.
     let verdicts = if armed(site) && !exists(site.path("stop")) {
-        crate::attempts::notice(site)
+        crate::competition::notice(site)
     } else {
         String::new()
     };
@@ -690,22 +691,22 @@ mod tests {
     }
 
     #[test]
-    fn an_item_set_for_several_attempts_is_named_with_the_command_that_starts_them() {
-        let list = "## Items\n\n- [ ] **1. Speed up.** <!-- id: aa11 -->\n  - Attempts: 3, one after the other\n  - Judge: person\n- [ ] **2. Tidy.** <!-- id: bb22 -->\n";
-        let said = attempts_notice(list, "1. Speed up.").expect("the item is set");
+    fn an_item_with_a_competition_is_named_with_the_command_that_starts_them() {
+        let list = "## Items\n\n- [ ] **1. Speed up.** <!-- id: aa11 -->\n  - Candidates: 3, one after the other\n  - Judge: person\n- [ ] **2. Tidy.** <!-- id: bb22 -->\n";
+        let said = competition_notice(list, "1. Speed up.").expect("the item is set");
         assert!(
-            said.starts_with("this item is set for 3 attempts, one after the other, judged by person: do not work it yourself; start them with `ns attempts start --item aa11`"),
+            said.starts_with("this item is a competition of 3 candidates, one after the other, judged by person: do not build it yourself; start them with `ns competition start --item aa11`"),
             "{said}"
         );
-        assert_eq!(attempts_notice(list, "2. Tidy."), None);
+        assert_eq!(competition_notice(list, "2. Tidy."), None);
     }
 
     #[test]
-    fn helpers_named_in_a_comment_do_not_count() {
-        assert!(contract_allows_helpers(
+    fn agents_named_in_a_comment_do_not_count() {
+        assert!(contract_allows_agents(
             "# P\n\nUse one helper.\n\n## Items\n"
         ));
-        assert!(!contract_allows_helpers(
+        assert!(!contract_allows_agents(
             "# P\n\n<!-- a helper\nline -->\n\n## Items\n"
         ));
     }

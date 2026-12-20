@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/agents.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "role coordinator host  model  effort \nrole builder host  model  effort \nrole reviewer host  model  effort \n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

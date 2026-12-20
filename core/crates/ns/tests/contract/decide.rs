@@ -77,7 +77,7 @@ fn tree(root: &Path) -> Vec<(String, String)> {
 fn call(command: &mut Command, project: &Path) -> (String, String, i32) {
     command
         .env("NIGHTSHIFT_PLUGIN_ROOT", repo().join("plugins/nightshift"))
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .current_dir(project);
     let run = std::mem::replace(command, Command::new("true"));
     let (out, err, code) = crate::support::execute(run, None);

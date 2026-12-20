@@ -1,7 +1,7 @@
 //! The parking lot and the snag log, read entry by entry. An entry is a top-level `- ` bullet with
 //! its wrapped lines, its indented lines and any `Default:` or `Rollback:` line, blank lines between
 //! them included. An unindented line after a blank line ends it, and so does a heading, a `---`
-//! rule, a `Filed:` pointer or the `(empty)` placeholder. Any other text is a paragraph.
+//! rule, a `Filed:` or `Carried forward:` pointer or the `(empty)` placeholder. Any other text is a paragraph.
 
 use std::sync::LazyLock;
 
@@ -10,7 +10,8 @@ use regex::Regex;
 static MARKER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^ *(- )?(\*\*)?(Default|Rollback):").expect("compiles"));
 static RULE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^--- *$").expect("compiles"));
-static POINTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(- )?Filed:").expect("compiles"));
+static POINTER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(- )?(Filed|Carried forward):").expect("compiles"));
 static JOIN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[ \t]*\r?\n[ \t]*").expect("compiles"));
 

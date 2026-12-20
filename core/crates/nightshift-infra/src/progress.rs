@@ -17,7 +17,7 @@ use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::work_mode::WorkMode;
 use crate::work_target::{self, Worktree};
-use crate::{clock, git, helpers, receipts, repositories};
+use crate::{agents, clock, git, receipts, repositories};
 
 /// One look at the work, and the repository each branch in it was read from.
 #[derive(Debug, Clone, Default)]
@@ -77,7 +77,7 @@ impl Reading {
 pub fn read(site: &Site) -> Reading {
     let mut out = Reading::default();
     let shift = site.selected_shift().unwrap_or_default();
-    let item = site.layout().helper_field(&shift, "item");
+    let item = site.layout().agent_field(&shift, "item");
     let list = records(site, &mut out, item.as_deref());
     read_receipts(site, &mut out, &list, item.as_deref());
     if work_target::work_mode(site) == Some(WorkMode::Artifact) {
@@ -99,7 +99,7 @@ pub fn read(site: &Site) -> Reading {
         }
     }
     if !shift.is_empty() {
-        for agent in helpers::of(site, &shift) {
+        for agent in agents::of(site, &shift) {
             let own = site.for_shift(&agent);
             let live = !own.path("ended").is_some_and(|e| is_plain_file(&e));
             match worktree(&own) {

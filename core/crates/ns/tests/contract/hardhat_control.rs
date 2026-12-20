@@ -34,7 +34,7 @@ fn refused(f: &Fixture, command: &str) -> bool {
         .env("CLAUDE_PROJECT_DIR", &f.project)
         .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root())
         .env("HOME", f.project.join(".home"))
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("NIGHTSHIFT_LEASE_NONCE")
         .current_dir(&f.project)
         .stdin(Stdio::piped())

@@ -247,7 +247,7 @@ pub fn conversation_bindings() -> Vec<String> {
             }
         }
     }
-    out.extend(["NIGHTSHIFT_WORKSPACE", "NIGHTSHIFT_RUN"].map(str::to_owned));
+    out.extend(["NIGHTSHIFT_WORKSPACE", "NIGHTSHIFT_SHIFT"].map(str::to_owned));
     out
 }
 

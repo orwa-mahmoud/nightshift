@@ -53,7 +53,7 @@ fn ns(f: &Fixture, args: &[&str]) -> (String, String, i32) {
         .env("HOME", f.project.join(".home"))
         .env("XDG_CONFIG_HOME", f.project.join(".home/.config"))
         .env("APPDATA", f.project.join(".home/AppData"))
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("CLAUDE_PROJECT_DIR")
         .env_remove("CODEX_PROJECT_DIR");
     execute(command, None)
@@ -157,7 +157,7 @@ fn live_shift(f: &Fixture) {
     );
     f.file(
         "runs/night/receipts/02-two-cd34.md",
-        "# 2. Two\n\n[the candidates](02-two-cd34/attempts.md) · [the evidence](../run/evidence/a.txt) · [the Builder](../helpers/helper-ab12/run/worker-output.log)\n",
+        "# 2. Two\n\n[the candidates](02-two-cd34/attempts.md) · [the evidence](../run/evidence/a.txt) · [the Builder](../helpers/helper-ab12/run/worker-output.log)\n\n## Attempts\n\n[attempt 2](./02-two-cd34/attempts/attempt-2.md)\n",
     );
     f.file(
         "decisions.md",
@@ -214,9 +214,13 @@ fn a_live_shift_moves_whole_with_its_agents_and_its_competition() {
         "parent=night\nitem=cd34\nrole=builder2\nseat=claude\n",
         "a candidate's Builder keeps its number"
     );
-    let record = read(&f, "shifts/night/receipts/02-two-cd34/attempts.md");
+    let record = read(&f, "shifts/night/receipts/02-two-cd34/competition.md");
     assert!(
-        record.contains("| 2 | claude | night-builder2-cd34 | night-attempt2-cd34 | 1 | ended | attempts/attempt-2.md |"),
+        record.starts_with("# Competition for 2. Two\n\n| Candidate | "),
+        "the record opens in the current words: {record}"
+    );
+    assert!(
+        record.contains("| 2 | claude | night-builder2-cd34 | night-attempt2-cd34 | 1 | ended | candidates/candidate-2.md |"),
         "the candidate names its Builder and keeps its branch: {record}"
     );
     assert!(record.contains("- take: 2"), "{record}");
@@ -224,20 +228,20 @@ fn a_live_shift_moves_whole_with_its_agents_and_its_competition() {
     // The competition reads back: candidate 2 is the chosen one, on its own branch.
     let (shown, err, code) = ns(
         &f,
-        &["attempts", "show", "--item", "cd34", "--run", "night"],
+        &["competition", "show", "--item", "cd34", "--shift", "night"],
     );
     assert_eq!(code, 0, "{shown}{err}");
-    for lane in [1, 2] {
+    for number in [1, 2] {
         let line = shown
             .lines()
-            .find(|l| l.starts_with(&format!("attempt {lane} ")))
-            .unwrap_or_else(|| panic!("candidate {lane} is listed: {shown}"));
+            .find(|l| l.starts_with(&format!("candidate {number} ")))
+            .unwrap_or_else(|| panic!("candidate {number} is listed: {shown}"));
         assert!(
-            line.contains(&format!("branch night-attempt{lane}-cd34,")),
-            "candidate {lane} opens its own branch: {line}"
+            line.contains(&format!("branch night-attempt{number}-cd34,")),
+            "candidate {number} opens its own branch: {line}"
         );
     }
-    assert!(shown.contains("verdict chosen Attempt 2"), "{shown}");
+    assert!(shown.contains("verdict chosen Candidate 2"), "{shown}");
 
     links_follow_the_moves(&f);
     settings_carry_over(&f);
@@ -269,7 +273,22 @@ fn links_follow_the_moves(f: &Fixture) {
     assert!(page.contains("(runtime/evidence/a.txt)"), "{page}");
     let receipt = read(f, "shifts/night/receipts/02-two-cd34.md");
     assert!(receipt.contains("(../runtime/evidence/a.txt)"), "{receipt}");
-    assert!(receipt.contains("(02-two-cd34/attempts.md)"), "{receipt}");
+    assert!(
+        receipt.contains("(02-two-cd34/competition.md)"),
+        "{receipt}"
+    );
+    assert!(
+        receipt.contains("\n## Competition\n")
+            && receipt.contains("(02-two-cd34/candidates/candidate-2.md)"),
+        "the next verdict finds the section it writes: {receipt}"
+    );
+    assert_eq!(
+        read(
+            f,
+            "shifts/night/receipts/02-two-cd34/candidates/candidate-2.md"
+        ),
+        "what 2 built\n"
+    );
     assert!(
         read(f, "decisions.md").contains("(shifts/night/runtime/shift-log.md)"),
         "a page every shift shares follows the move"
@@ -575,7 +594,7 @@ fn shared_ignore_rules_keep_the_same_records_private_at_their_new_places() {
     for private in [
         "shifts/night/runtime/shift-log.md",
         "shifts/night/agents/builder-ab12/runtime/worker-output.log",
-        "shifts/night/receipts/02-two-cd34/attempts.md",
+        "shifts/night/receipts/02-two-cd34/competition.md",
         "archive/night/runtime/evidence/p.txt",
         "archive/night/receipts/01-one-ab12/raw.log",
         "runtime/plan-room",

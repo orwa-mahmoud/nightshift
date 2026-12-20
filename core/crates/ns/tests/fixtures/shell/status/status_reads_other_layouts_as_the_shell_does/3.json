@@ -4,7 +4,7 @@
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/status.sh",
     "--project",
     "<root0.c>",
-    "--run",
+    "--shift",
     "b"
   ],
   "stdout": {

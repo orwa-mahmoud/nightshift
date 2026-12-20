@@ -1,5 +1,5 @@
 import { CORNERS, DENSITIES, HEX_COLOR, TEXT_SCALE, type AccentColor, type AppAppearance, type Corners, type Density } from "@contracts/settings";
-import { Autocomplete, Badge, createTheme, Drawer, Modal, MultiSelect, Select, TagsInput, DEFAULT_THEME, rem, type CSSVariablesResolver, type MantineColorsTuple, type MantinePrimaryShade } from "@mantine/core";
+import { Autocomplete, Badge, createTheme, Modal, MultiSelect, Select, TagsInput, DEFAULT_THEME, rem, type CSSVariablesResolver, type MantineColorsTuple, type MantinePrimaryShade } from "@mantine/core";
 import { MONO_STACK, SCRIPT_FONTS } from "./fonts";
 import { darkerShade, shadesOf } from "./palette";
 
@@ -97,8 +97,7 @@ export const themeWith = ({ colors, corners, density }: Pick<AppAppearance, "col
     components: {
       /** A badge is a short label: in a crowded row the text beside it gives way, never the badge. */
       Badge: Badge.extend({ defaultProps: { variant: "light" }, styles: { root: { flexShrink: 0 } } }),
-      /** A drawer's or dialog's close button is an icon; its name is what a screen reader says for it. */
-      Drawer: Drawer.extend({ defaultProps: { closeButtonProps: { "aria-label": closeLabel } } }),
+      /** A dialog's close button is an icon; its name is what a screen reader says for it. */
       Modal: Modal.extend({ defaultProps: { radius: "lg", centered: true, closeButtonProps: { "aria-label": closeLabel } } }),
       /** A list opens when the person presses its field or types in it, never because a dialog put the focus there. */
       Select: Select.extend({ defaultProps: { openOnFocus: false } }),

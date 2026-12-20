@@ -82,13 +82,13 @@ pub(super) fn message_notice(site: &Site) -> String {
 
 /// The notice for each parking-lot entry that waited for the owner's reply for the whole wait,
 /// once per entry, under the site lock. Nothing while not armed, under a stop-work order, with
-/// askOwner off, or in a helper run, which shares its parent's parking lot.
+/// askOwner off, or in an agent, which shares its parent's parking lot.
 pub(super) fn ask_owner_notice(site: &Site) -> String {
     if !armed(site) || exists(site.path("stop")) {
         return String::new();
     }
     if let Some(run) = site.selected_shift() {
-        if site.layout().helper_field(&run, "parent").is_some() {
+        if site.layout().agent_field(&run, "parent").is_some() {
             return String::new();
         }
     }

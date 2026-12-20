@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-agent.sh",
+    "--project",
+    "<root0.c>",
+    "--item"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "start-agent: --item needs a value\n"
+  },
+  "code": 2,
+  "changes": []
+}

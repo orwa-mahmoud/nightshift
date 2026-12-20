@@ -53,7 +53,7 @@ fn run_pages_match_the_shell() {
                     .arg(format!(". '{}'; ns_run_page_write \"$1\"", lib.display()))
                     .arg("bash")
                     .arg(theirs.join(".nightshift"))
-                    .env("NIGHTSHIFT_RUN", &run);
+                    .env("NIGHTSHIFT_SHIFT", &run);
                 crate::recorded::shell(&mut command)
             };
             let site = Site::open(&ours, Some(run.clone())).expect("the site opens");

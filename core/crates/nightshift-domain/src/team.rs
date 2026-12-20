@@ -1,4 +1,4 @@
-//! Who works a plan's run: the agent that coordinates it, how many helpers may work at once and
+//! Who works a plan's run: the agent that coordinates it, how many agents may work at once and
 //! which agents they are. Each is a line under the contract's `## Run`, so a plan starts with the
 //! same people from the app, a conversation and a terminal.
 
@@ -11,25 +11,32 @@ use serde_json::{json, Value};
 use crate::assignment::{self, Assignment, Unreadable};
 use crate::plan_edit::{self, Edit};
 use crate::plan_records::HostSeat;
-use crate::run_choices::{said, with_lines, HEADING};
+use crate::run_choices::{renamed, said, with_lines, HEADING};
 use crate::worker_seats::{self, Seat};
 
 pub(crate) const MAIN: &str = "Main";
-pub(crate) const HELPERS: &str = "Helpers";
+pub(crate) const BUILDERS: &str = "Builders";
+/// The word an earlier plan gives the line; read, and replaced when the line is written again.
+const EARLIER_BUILDERS: &str = "Helpers";
+
+/// What the section's line about its Builders says.
+pub(crate) fn builders_said(section: &str) -> Option<&str> {
+    said(section, BUILDERS).or_else(|| said(section, EARLIER_BUILDERS))
+}
 
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d+").expect("compiles"));
 static COUNTED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(?:(\d+)\s*[x×]?\s+)?(.+)$").expect("compiles"));
 
-/// How many helpers may work at once, and the agents they are, each with how many.
+/// How many Builders may work at once, and the agents they are, each with how many.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Helpers {
+pub struct Builders {
     pub at_once: u64,
     /// Empty when the plan leaves which agents to the coordinator.
     pub seats: Vec<(u64, Assignment)>,
 }
 
-impl fmt::Display for Helpers {
+impl fmt::Display for Builders {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.at_once == 0 {
             return f.write_str("none");
@@ -57,11 +64,11 @@ fn on<'a>(said: &'a Assignment, host: &str) -> Option<&'a HostSeat> {
     said.seat.as_ref().filter(|s| s.host == host)
 }
 
-/// How many helpers may work at once, and each entry after the colon, read on its own.
+/// How many agents may work at once, and each entry after the colon, read on its own.
 pub(crate) type Named = (u64, Vec<Result<(u64, Assignment), Unreadable>>);
 
-impl Helpers {
-    /// The helpers `words` name; `None` for words that give no number.
+impl Builders {
+    /// The agents `words` name; `None` for words that give no number.
     #[must_use]
     pub fn parse(words: &str) -> Option<Self> {
         let (at_once, named) = Self::read(words, &any, &any)?;
@@ -95,7 +102,7 @@ impl Helpers {
         Some((at_once, entries))
     }
 
-    /// How many of `host` on `model` the plan asks for; `None` when it names no such helper. A
+    /// How many of `host` on `model` the plan asks for; `None` when it names no such agent. A
     /// seat that names no model is any model of its host.
     #[must_use]
     pub fn wanted(&self, host: &str, model: &str) -> Option<u64> {
@@ -110,7 +117,7 @@ impl Helpers {
         (!named.is_empty()).then(|| named.iter().sum())
     }
 
-    /// Whether a helper of this plan on `host` and `model` counts as the seat `wanted` found for
+    /// Whether an agent of this plan on `host` and `model` counts as the seat `wanted` found for
     /// `asked`: the same host, and the same model unless the seat names none.
     #[must_use]
     pub fn same_seat(&self, host: &str, asked: &str, model: &str) -> bool {
@@ -128,14 +135,14 @@ pub struct Team {
     pub main: Option<Seat>,
     /// Everything its `Main` line says.
     pub coordinator: Option<Assignment>,
-    pub helpers: Option<Helpers>,
+    pub builders: Option<Builders>,
 }
 
 /// One change to who works a run; a part left out stays, and `Some(None)` takes its line off.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Change {
     pub main: Option<Option<Assignment>>,
-    pub helpers: Option<Option<Helpers>>,
+    pub builders: Option<Option<Builders>>,
 }
 
 /// The seat the app's contract shapes as `v`.
@@ -190,7 +197,7 @@ impl Change {
             Some(Value::Null) => Some(None),
             Some(said) => Some(Some(Assignment::from_json(said)?)),
         };
-        let helpers = match v.get("helpers") {
+        let builders = match v.get("helpers") {
             None => None,
             Some(Value::Null) => Some(None),
             Some(h) => {
@@ -212,16 +219,19 @@ impl Change {
                 if at_once == 0 && !seats.is_empty() {
                     return Err("with no helpers there are no helper models to name".to_owned());
                 }
-                Some(Some(Helpers { at_once, seats }))
+                Some(Some(Builders { at_once, seats }))
             }
         };
-        Ok(Self { main, helpers })
+        Ok(Self { main, builders })
     }
 
     /// The edit that writes this change into the plan `text`.
     #[must_use]
     pub fn edit(&self, text: &str) -> Edit {
-        let now = plan_edit::section_text(text, HEADING).unwrap_or_default();
+        let mut now = plan_edit::section_text(text, HEADING).unwrap_or_default();
+        if self.builders.is_some() {
+            now = renamed(&now, EARLIER_BUILDERS, BUILDERS);
+        }
         Edit::Section {
             heading: HEADING.to_owned(),
             text: with_lines(
@@ -234,8 +244,8 @@ impl Change {
                             .map(|m| m.as_ref().map_or_default(ToString::to_string)),
                     ),
                     (
-                        HELPERS,
-                        self.helpers
+                        BUILDERS,
+                        self.builders
                             .as_ref()
                             .map(|h| h.as_ref().map_or_default(ToString::to_string)),
                     ),
@@ -258,7 +268,7 @@ impl Team {
                 .and_then(|said| said.seat.as_ref())
                 .map(Seat::from),
             coordinator,
-            helpers: said(&section, HELPERS).and_then(Helpers::parse),
+            builders: builders_said(&section).and_then(Builders::parse),
         }
     }
 
@@ -267,7 +277,7 @@ impl Team {
     pub fn to_json(&self) -> Value {
         json!({
             "main": self.coordinator.as_ref().map(Assignment::to_json),
-            "helpers": self.helpers.as_ref().map(|h| json!({
+            "helpers": self.builders.as_ref().map(|h| json!({
                 "atOnce": h.at_once,
                 "seats": h.seats.iter().map(|(count, s)| json!({ "count": count, "seat": s.to_json() })).collect::<Vec<_>>(),
             })),
@@ -277,7 +287,7 @@ impl Team {
 
 #[cfg(test)]
 mod tests {
-    use super::{Change, Helpers, Team};
+    use super::{Builders, Change, Team};
     use crate::plan_edit;
     use serde_json::json;
 
@@ -294,12 +304,12 @@ mod tests {
         });
         let change = Change::from_json(&asked).expect("a change");
         let text = plan_edit::apply(PLAN, &change.edit(PLAN)).expect("written");
-        assert!(text.contains("- Checks: never\n- Main: claude model claude-opus-5-5 effort high\n- Helpers: at most 3 at once: 2 × cursor model grok-4.7; 1 × codex"));
+        assert!(text.contains("- Checks: never\n- Main: claude model claude-opus-5-5 effort high\n- Builders: at most 3 at once: 2 × cursor model grok-4.7; 1 × codex"));
         assert_eq!(Team::of(&text).to_json(), asked);
         let off = Change::from_json(&json!({ "main": null })).expect("a change");
         let text = plan_edit::apply(&text, &off.edit(&text)).expect("written");
         assert_eq!(Team::of(&text).main, None);
-        assert!(Team::of(&text).helpers.is_some());
+        assert!(Team::of(&text).builders.is_some());
     }
 
     #[test]
@@ -325,8 +335,8 @@ mod tests {
                 .as_deref(),
             Some("claude model opus")
         );
-        let helpers = team.helpers.expect("helpers");
-        assert_eq!(helpers.wanted("cursor", "grok"), Some(2));
+        let builders = team.builders.expect("helpers");
+        assert_eq!(builders.wanted("cursor", "grok"), Some(2));
         let again = Change::from_json(&json!({ "main": { "host": "claude", "model": "opus" } }))
             .expect("a change");
         let text = plan_edit::apply(&text, &again.edit(&text)).expect("written");
@@ -334,11 +344,22 @@ mod tests {
     }
 
     #[test]
-    fn helpers_read_as_a_person_writes_them() {
-        assert_eq!(Helpers::parse("none"), Some(Helpers::default()));
-        assert_eq!(Helpers::parse("2").map(|h| h.at_once), Some(2));
-        assert_eq!(Helpers::parse("as needed"), None);
-        let h = Helpers::parse("at most 3 at once: 2 cursor model grok; codex").expect("helpers");
+    fn a_plan_that_says_helpers_is_read_and_changed_in_its_one_line() {
+        let plan = PLAN.replace("- Checks: never", "- Helpers: at most 2 at once");
+        assert_eq!(Team::of(&plan).builders.map(|b| b.at_once), Some(2));
+        let change = Change::from_json(&json!({ "helpers": { "atOnce": 3, "seats": [] } }))
+            .expect("a change");
+        let text = plan_edit::apply(&plan, &change.edit(&plan)).expect("written");
+        assert_eq!(Team::of(&text).builders.map(|b| b.at_once), Some(3));
+        assert_eq!(text.matches("at once").count(), 1, "{text}");
+    }
+
+    #[test]
+    fn agents_read_as_a_person_writes_them() {
+        assert_eq!(Builders::parse("none"), Some(Builders::default()));
+        assert_eq!(Builders::parse("2").map(|h| h.at_once), Some(2));
+        assert_eq!(Builders::parse("as needed"), None);
+        let h = Builders::parse("at most 3 at once: 2 cursor model grok; codex").expect("helpers");
         assert_eq!(h.wanted("cursor", "grok"), Some(2));
         assert_eq!(h.wanted("codex", "any"), Some(1));
         assert_eq!(h.wanted("claude", ""), None);

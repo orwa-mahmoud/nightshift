@@ -37,11 +37,11 @@ fn parse(args: &[String]) -> Result<Args, String> {
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--unset" => a.unset = true,
-            flag @ ("--project" | "--run" | "--scope") => {
+            flag @ ("--project" | "--shift" | "--scope") => {
                 let value = rest.next().ok_or_else(|| format!("{flag} needs a value"))?;
                 match flag {
                     "--project" => a.project = Some(value.into()),
-                    "--run" => value.clone_into(&mut a.run),
+                    "--shift" => value.clone_into(&mut a.run),
                     _ => {
                         a.scope = Some(match value.as_str() {
                             "shift" => Scope::Shift,
@@ -113,7 +113,7 @@ fn work(args: &[String]) -> Result<String, String> {
     Ok(lines.join("\n") + "\n")
 }
 
-/// `ns set-rule RULE VALUE|--unset --scope shift|project [--run NAME] [--project DIR]`.
+/// `ns set-rule RULE VALUE|--unset --scope shift|project [--shift NAME] [--project DIR]`.
 pub fn run(args: &[String]) -> u8 {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         print!("{USAGE}");

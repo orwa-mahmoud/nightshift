@@ -10,8 +10,8 @@ terminal. Doctor reports it and names the command.
 Finishing it is a different act from starting an archive, and has its own command:
 
 ```bash
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" repair archive --run <name> --check   # compare only
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" repair archive --run <name>           # finish it
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" repair archive --shift <name> --check   # compare only
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" repair archive --shift <name>           # finish it
 ```
 
 It compares the archive folder with what is still live, record by record, against the shift the

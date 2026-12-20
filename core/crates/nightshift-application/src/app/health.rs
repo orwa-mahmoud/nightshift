@@ -165,7 +165,7 @@ fn clean(id: &str, run: Option<&str>, apply: bool) -> Result<Value, HealthError>
         "--json".to_owned(),
     ];
     if let Some(r) = run {
-        args.extend(["--run".to_owned(), r.to_owned()]);
+        args.extend(["--shift".to_owned(), r.to_owned()]);
     }
     if apply {
         args.push("--apply".to_owned());

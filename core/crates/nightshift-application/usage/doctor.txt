@@ -1,8 +1,8 @@
 ns doctor — read-only site diagnosis. Prints what Nightshift sees; never repairs.
 
-  ns doctor [--project DIR] [--run NAME] [--json]
+  ns doctor [--project DIR] [--shift NAME] [--json]
 
-In a workspace that keeps runs, Doctor checks the run named with --run, by NIGHTSHIFT_RUN, or the
+In a workspace that keeps runs, Doctor checks the run named with --shift, by NIGHTSHIFT_SHIFT, or the
 only one; with several runs and none named, it prints one report per run.
 
 --json prints the same findings for a page to list, one object per report: the run, and each

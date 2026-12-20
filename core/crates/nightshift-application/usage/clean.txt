@@ -1,6 +1,6 @@
 ns clean — find, and with --apply remove, the leftovers of temporary files.
 
-  ns clean [--project DIR] [--run NAME] [--preview | --apply] [--json]
+  ns clean [--project DIR] [--shift NAME] [--preview | --apply] [--json]
 
 Reads the lifecycle table and what is on disk. A temporary file's leftover may go once its release
 holds: its run finished or was filed, the process holding a lock is gone, no watchman runs, or no

@@ -30,7 +30,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
     let mut a = Args::default();
     let mut rest = args.iter();
     while let Some(flag) = rest.next() {
-        if !["--project", "--run", "--hours", "--until"].contains(&flag.as_str()) {
+        if !["--project", "--shift", "--hours", "--until"].contains(&flag.as_str()) {
             return Err(format!("unknown argument: {flag}"));
         }
         let value = rest.next().ok_or_else(|| format!("{flag} needs a value"))?;
@@ -39,7 +39,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
                 a.project = Some(value.into());
                 continue;
             }
-            "--run" => {
+            "--shift" => {
                 value.clone_into(&mut a.run);
                 continue;
             }
@@ -87,7 +87,7 @@ fn work(args: &[String]) -> Result<String, String> {
     ))
 }
 
-/// `ns extend (--hours N | --until TIME) [--run NAME] [--project DIR]`.
+/// `ns extend (--hours N | --until TIME) [--shift NAME] [--project DIR]`.
 pub fn run(args: &[String]) -> u8 {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         print!("{USAGE}");
@@ -113,7 +113,7 @@ mod tests {
             parse(&args)
         };
         assert_eq!(
-            of("--run night --hours 12"),
+            of("--shift night --hours 12"),
             Ok(Args {
                 run: "night".to_owned(),
                 ask: Some(Ask::Hours(12)),

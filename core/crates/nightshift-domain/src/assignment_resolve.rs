@@ -29,8 +29,8 @@ use crate::skill::SkillRef;
 pub enum Origin {
     /// The place's own line or entry.
     Assignment,
-    /// The `Worker` line of the item, for a candidate or a fallback of it.
-    Worker,
+    /// The `Builder` line of the item, for a candidate or a fallback of it.
+    Builder,
     /// The plan's line for every item.
     Plan,
     /// The project's default for the role.

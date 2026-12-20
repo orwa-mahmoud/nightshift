@@ -60,9 +60,9 @@ describe("the projects' health over HTTP", () => {
     const findings = findingsOf(health);
     expect(findings.some((finding) => finding.level === HEALTH_LEVELS.works)).toBe(true);
     const cut = findings.find((finding) => finding.text.includes("was started and did not finish"));
-    expect(cut).toMatchObject({ level: HEALTH_LEVELS.attention, area: HEALTH_AREAS.records, fix: ["repair", "archive", "--run", "night"] });
+    expect(cut).toMatchObject({ level: HEALTH_LEVELS.attention, area: HEALTH_AREAS.records, fix: ["repair", "archive", "--shift", "night"] });
     // The action spells the command as the person's system runs it: through PowerShell on Windows.
-    expect(cut?.action).toContain("repair archive --run night");
+    expect(cut?.action).toContain("repair archive --shift night");
     // Reading changes nothing.
     expect(await exists(join(ended, ".nightshift/runtime/filing-night.journal"))).toBe(true);
     expect(await exists(join(ended, ".nightshift/shifts/night/receipts/01-one-aa11.md"))).toBe(true);
@@ -74,12 +74,12 @@ describe("the projects' health over HTTP", () => {
   it("runs only a fix the project's own findings name, and shows the findings after it", async () => {
     const path = `/api/projects/${projectIdOf(ended)}/repairs`;
     // A command no finding offers is never run, however harmless it looks.
-    for (const fix of [["pages"], ["repair", "archive", "--run", "other"], ["stop-shift"], []]) {
+    for (const fix of [["pages"], ["repair", "archive", "--shift", "other"], ["stop-shift"], []]) {
       expect((await send(path, { fix })).status).toBe(400);
     }
     expect(await exists(join(ended, ".nightshift/runtime/filing-night.journal"))).toBe(true);
 
-    const repaired = await send(path, { fix: ["repair", "archive", "--run", "night"] });
+    const repaired = await send(path, { fix: ["repair", "archive", "--shift", "night"] });
     expect(repaired.status).toBe(200);
     const body = (await repaired.json()) as RepairResponse;
     expect(body.done).toBe(true);
@@ -91,7 +91,7 @@ describe("the projects' health over HTTP", () => {
     const filed = await run("find", [join(ended, ".nightshift/archive"), "-name", "01-one-aa11.md"]);
     expect(filed.stdout.trim().split("\n")).toHaveLength(1);
     // The fix is no longer on offer, so it cannot be run a second time.
-    expect((await send(path, { fix: ["repair", "archive", "--run", "night"] })).status).toBe(400);
+    expect((await send(path, { fix: ["repair", "archive", "--shift", "night"] })).status).toBe(400);
   });
 
   it("sets a project up with the choices of the setup screen, once", async () => {

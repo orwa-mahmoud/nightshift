@@ -90,10 +90,10 @@ fn decision_pages_match_the_shell() {
             .arg(format!(". '{}'; ns_decisions_build \"$1\"", lib.display()))
             .arg("bash")
             .arg(shell_site.project.join(".nightshift"))
-            .env("NIGHTSHIFT_RUN", "night");
+            .env("NIGHTSHIFT_SHIFT", "night");
         crate::recorded::shell(&mut command)
     };
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     let native =
         Site::open(&native_site.project, Some("night".to_owned())).expect("the site opens");
     let ours = build(&native);
