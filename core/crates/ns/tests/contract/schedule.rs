@@ -103,7 +103,8 @@ fn schedule(f: &Fixture, seat: &str, rest: &[&str]) -> (String, String, i32) {
     command
         .arg("schedule")
         .args(args(&f.project, rest))
-        .envs(env(&f.project));
+        .envs(env(&f.project))
+        .env_remove("NIGHTSHIFT_SHIFT");
     crate::support::execute(command, None)
 }
 
@@ -736,6 +737,7 @@ fn printed(home: &Path, project: &Path, path: &str, rest: &[&str]) -> (String, S
         .arg("schedule")
         .args(args(project, rest))
         .envs(env(home))
+        .env_remove("NIGHTSHIFT_SHIFT")
         .env("PATH", path);
     crate::support::execute(command, None)
 }
