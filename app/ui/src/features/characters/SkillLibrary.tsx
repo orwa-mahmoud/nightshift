@@ -11,7 +11,7 @@ import { IconPlus } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSourceName } from "./CharacterSkills";
+import { useSourceName } from "@shared/skills/choices";
 import { type SkillEditing, SkillForm } from "./SkillForm";
 import { useCall } from "./use-call";
 import { useSkillActions } from "./use-skill-actions";

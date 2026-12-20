@@ -70,11 +70,14 @@
     "setGates": "设置计划运行的检查",
     "setSection": "编写计划合约的一个部分",
     "setRun": "设置班次如何运行",
-    "setTeam": "选择主代理和助手",
+    "setTeam": "选择协调者和构建者",
     "acceptSuggestions": "在计划中采用建议",
     "tryAgent": "用一个很小的请求试用代理",
     "resumeShift": "继续已暂停的班次",
-    "stopAgent": "停止班次中的一个代理"
+    "stopAgent": "停止班次中的一个代理",
+    "setRoles": "选择谁负责计划的所有条目",
+    "setCompetition": "设置条目的竞赛",
+    "setRepositories": "选择条目工作的仓库"
   },
   "facts": {
     "trustFolder": "这个项目的文件夹",
@@ -109,9 +112,16 @@
     "checks": "何时运行检查",
     "questions": "只有你能决定时",
     "hours": "可以持续多久",
-    "coordinator": "主代理",
-    "builders": "助手",
-    "seat": "代理和模型"
+    "coordinator": "协调者",
+    "builders": "构建者",
+    "seat": "代理和模型",
+    "count": "候选数量",
+    "pace": "构建时机",
+    "groupSize": "每组数量",
+    "candidates": "谁构建每个候选",
+    "judge": "由谁评判",
+    "strategy": "如何选出胜者",
+    "names": "仓库"
   },
   "by": {
     "label": "允许者",

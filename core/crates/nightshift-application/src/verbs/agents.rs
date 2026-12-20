@@ -3,18 +3,24 @@
 //! With no role and no item it prints the three project defaults; `--role` with `--host`,
 //! `--model` or `--effort` sets one default in the rules file, refused while a shift is armed;
 //! `--item` with `--plan` or `--shift` prints that item's Builder, Review and Fallback lines, and
-//! with `--builder`, `--review` or `--fallback` sets them. Exit 0 done, 1 usage or not written,
-//! 2 refused.
+//! with `--builder`, `--review` or `--fallback` sets them. `--plan` without an item prints who works
+//! that plan's shift and who works every item that names nobody, and sets them the same way. Exit 0
+//! done, 1 usage or not written, 2 refused.
 
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::assignment::Assignment;
+use nightshift_domain::plan_edit::{self, Edit, Refused};
+use nightshift_domain::plan_records;
+use nightshift_domain::team::{Builders, Change};
 use nightshift_domain::worker_seats::{self, Role};
 use nightshift_infra::hosts::{known, worker_name_ok};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
+use nightshift_infra::worker;
 use nightshift_infra::workspace::workspace_root;
 use serde_json::{Map, Value};
 
@@ -45,11 +51,18 @@ struct Args {
     shift: String,
     item: String,
     seats: Vec<(Role, String)>,
+    /// The plan's own `Main` and `Builders` lines.
+    coordinator: Option<String>,
+    builders: Option<String>,
 }
 
 impl Args {
     fn item_flags(&self) -> bool {
         !self.plan.is_empty() || !self.shift.is_empty() || !self.seats.is_empty()
+    }
+
+    fn shift_flags(&self) -> bool {
+        self.coordinator.is_some() || self.builders.is_some()
     }
 }
 
@@ -74,6 +87,8 @@ fn parse(args: &[String]) -> Result<Args, Die> {
             "--builder",
             "--review",
             "--fallback",
+            "--coordinator",
+            "--builders",
         ];
         if !valued.contains(&flag) {
             return Err(die(1, format!("unknown argument: {flag}")));
@@ -93,6 +108,8 @@ fn parse(args: &[String]) -> Result<Args, Die> {
             "--item" => a.item = value,
             "--builder" => a.seats.push((Role::Builder, value)),
             "--review" => a.seats.push((Role::Review, value)),
+            "--coordinator" => a.coordinator = Some(value),
+            "--builders" => a.builders = Some(value),
             _ => a.seats.push((Role::Fallback, value)),
         }
         i += 2;
@@ -136,10 +153,16 @@ fn dispatch(a: &Args) -> Result<String, Die> {
     if !a.role.is_empty() && !a.item.is_empty() {
         return Err(die(1, "pass a role or an item, not both"));
     }
-    if !a.role.is_empty() && a.item_flags() {
+    if !a.role.is_empty() && (a.item_flags() || a.shift_flags()) {
         return Err(die(1, "a role and an item take different flags"));
     }
-    if a.item.is_empty() && a.item_flags() {
+    if a.shift_flags() && (a.plan.is_empty() || !a.item.is_empty()) {
+        return Err(die(
+            1,
+            "--coordinator and --builders are a plan's: pass --plan, and no item",
+        ));
+    }
+    if a.item.is_empty() && a.item_flags() && (a.plan.is_empty() || !a.shift.is_empty()) {
         return Err(die(1, "pass --item with --plan or --shift"));
     }
     let site = Site::open(&workspace, super::named_shift())
@@ -149,6 +172,9 @@ fn dispatch(a: &Args) -> Result<String, Die> {
     }
     if !a.item.is_empty() {
         return item(&site, a);
+    }
+    if !a.plan.is_empty() {
+        return plan(&site, a);
     }
     print_roles(&site)
 }
@@ -348,7 +374,10 @@ fn item(site: &Site, a: &Args) -> Result<String, Die> {
     let set = a
         .seats
         .iter()
-        .map(|(role, spec)| canon_line(*role, spec))
+        .map(|(role, spec)| {
+            let words = canon(site, *role, spec)?;
+            Ok((*role, (!words.is_empty()).then(|| role.line(&words))))
+        })
         .collect::<Result<Vec<_>, Die>>()?;
     let _held = site_lock(site)?;
     if !is_plain_file(&file) {
@@ -366,36 +395,116 @@ fn item(site: &Site, a: &Args) -> Result<String, Die> {
     ))
 }
 
-/// The line a role's spec becomes; `None` removes the line.
-fn canon_line(role: Role, spec: &str) -> Result<(Role, Option<String>), Die> {
+fn refusal(who: &str, why: &str, hint: Option<&'static str>) -> Die {
+    Die(2, format!("{who}: {why}"), hint)
+}
+
+/// A role's spec in its written form; empty when it takes the line off.
+fn canon(site: &Site, role: Role, spec: &str) -> Result<String, Die> {
     if spec.is_empty() {
-        return Ok((role, None));
+        return Ok(String::new());
     }
+    let known = |name: &str| known(name) || worker::custom_load(site, name).is_ok();
     let name_ok = |n: &str| worker_name_ok(n);
-    let (canon, refusal) = match role {
+    let why = || {
+        let read = match role {
+            Role::Fallback => worker_seats::fallbacks(spec, &known, &name_ok)
+                .into_iter()
+                .find_map(Result::err),
+            _ => Assignment::read(spec, &known, &name_ok).err(),
+        };
+        read.map(|e| e.to_string())
+    };
+    let (canon, otherwise, hint) = match role {
         Role::Builder => (
             worker_seats::canon_builder(spec, &known, &name_ok),
-            Die(
-                2,
-                "builder is a host, with an optional model and effort".into(),
-                Some("for example: cursor model grok effort xhigh"),
-            ),
+            "it is a host, with an optional model and effort",
+            Some("for example: cursor model grok effort xhigh"),
         ),
         Role::Review => (
             worker_seats::canon_review(spec, &known, &name_ok),
-            die(
-                2,
-                "review is none, or a host with an optional model and effort",
-            ),
+            "it is none, or a host with an optional model and effort",
+            None,
         ),
         Role::Fallback => (
             worker_seats::canon_fallback(spec, &known, &name_ok),
-            Die(
-                2,
-                "fallback is one or more hosts, separated by ';'".into(),
-                Some("for example: cursor model a; claude"),
-            ),
+            "it is one or more hosts, separated by ';'",
+            Some("for example: cursor model a; claude"),
         ),
     };
-    canon.map(|c| (role, Some(role.line(&c)))).ok_or(refusal)
+    canon.ok_or_else(|| refusal(role.word(), &why().unwrap_or(otherwise.to_owned()), hint))
+}
+
+/// What the flags ask of the plan's `Main` and `Builders` lines.
+fn shift_change(site: &Site, a: &Args) -> Result<Change, Die> {
+    let main = match a.coordinator.as_deref() {
+        None => None,
+        Some("") => Some(None),
+        Some(spec) => {
+            let known = |name: &str| known(name);
+            let said = Assignment::read(spec, &known, &|n| worker_name_ok(n));
+            Some(Some(
+                said.map_err(|e| refusal("coordinator", &e.to_string(), None))?,
+            ))
+        }
+    };
+    let builders = match a.builders.as_deref() {
+        None => None,
+        Some("") => Some(None),
+        Some(words) => {
+            let known = |name: &str| known(name) || worker::custom_load(site, name).is_ok();
+            let read = Builders::strict(words, &known, &|n| worker_name_ok(n));
+            Some(Some(read.map_err(|why| {
+                refusal(
+                    "builders",
+                    &why,
+                    Some("for example: at most 3 at once: 2 × claude model opus; 1 × codex"),
+                )
+            })?))
+        }
+    };
+    Ok(Change { main, builders })
+}
+
+/// The lines of the plan `text` that say who works its shift, then who works every item that names
+/// nobody.
+fn plan_report(text: &str) -> String {
+    let team = nightshift_domain::team::Team::of(text);
+    let words = |said: Option<String>| said.unwrap_or_default();
+    format!(
+        "coordinator {}\nbuilders {}\n{}",
+        words(team.coordinator.map(|c| c.to_string())),
+        words(team.builders.map(|b| b.to_string())),
+        worker_seats::report(&plan_records::contract_lines(text))
+    )
+}
+
+/// Who works a plan's shift and every item that names nobody, read or set on the plan itself.
+fn plan(site: &Site, a: &Args) -> Result<String, Die> {
+    let file = item_file(site, a)?;
+    let unread = |_| die(1, "could not read the plan");
+    if a.seats.is_empty() && !a.shift_flags() {
+        return Ok(plan_report(&fs::read_to_string(&file).map_err(unread)?));
+    }
+    let set = a
+        .seats
+        .iter()
+        .map(|(role, spec)| Ok((*role, canon(site, *role, spec)?)))
+        .collect::<Result<Vec<_>, Die>>()?;
+    let change = shift_change(site, a)?;
+    let _held = site_lock(site)?;
+    let mut text = fs::read_to_string(&file).map_err(unread)?;
+    let refused = |why: Refused| match why {
+        Refused::NoItem => die(2, "the plan has no such item"),
+        Refused::Invalid(why) => die(2, why),
+    };
+    if a.shift_flags() {
+        text = plan_edit::apply(&text, &change.edit(&text)).map_err(refused)?;
+    }
+    if !set.is_empty() {
+        text = plan_edit::apply(&text, &Edit::Roles { set }).map_err(refused)?;
+    }
+    nightshift_infra::write::replace(&file, &text)
+        .map_err(|_| die(1, "could not write the plan"))?;
+    Ok(format!("ok plan {}\n{}", a.plan, plan_report(&text)))
 }

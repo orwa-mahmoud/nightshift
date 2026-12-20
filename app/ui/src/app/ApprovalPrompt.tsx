@@ -1,5 +1,8 @@
 import type { Delegation } from "@contracts/delegation";
-import type { ShiftChecks, ShiftQuestions } from "@contracts/plans";
+import type { Assignment, ShiftChecks, ShiftQuestions } from "@contracts/plans";
+import { NO_CHARACTER, REVIEW_CHOICES } from "@contracts/plans";
+import { COMPETITION_PACES } from "@contracts/shifts";
+import { STRATEGIES } from "@contracts/timeline";
 import { isLasting } from "@contracts/catalog";
 import { DELEGATION_LEVELS } from "@contracts/delegation";
 import { NAMESPACES } from "@core/constants";
@@ -18,7 +21,9 @@ import { type Allowable, allowableOf, useChangeWords } from "@shared/delegation/
 import { OnBehalfLines } from "@shared/delegation/OnBehalf";
 import { seatOf } from "@contracts/agents";
 import { useAgentTitle } from "@shared/agents/use-agents";
+import { useAssignmentName } from "@shared/agents/use-assignment-name";
 import { useSeatName } from "@shared/agents/use-seat-name";
+import { useCharacterLookup } from "@shared/characters/characters";
 import { projectById, useProjects } from "@shared/projects/use-projects";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -27,7 +32,7 @@ import { readTarget, ShiftTarget, STOPS } from "./ShiftTarget";
 import classes from "./approval.module.css";
 
 /** The arguments with a name of their own in the window; another shows under the name it has. */
-const FACTS = ["answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "checks", "questions", "hours", "coordinator", "builders", "seat", "heading", "place", "builder", "review", "fallback", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "path", "as", "trustFolder"] as const;
+const FACTS = ["answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "checks", "questions", "hours", "coordinator", "builders", "seat", "heading", "place", "builder", "review", "fallback", "count", "pace", "groupSize", "candidates", "judge", "strategy", "names", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "path", "as", "trustFolder"] as const;
 type FactName = (typeof FACTS)[number];
 const isFact = (name: string): name is FactName => (FACTS as readonly string[]).includes(name);
 
@@ -44,6 +49,9 @@ const isAnswer = (value: unknown): value is (typeof ANSWERS)[number] => (ANSWERS
 const useArgumentWords = (projectId: string | null) => {
   const { t } = useTranslation(NAMESPACES.approval);
   const { t: tDecisions } = useTranslation(NAMESPACES.decisions);
+  const { t: tPlans } = useTranslation(NAMESPACES.plans);
+  const characterOf = useCharacterLookup();
+  const assignmentName = useAssignmentName(projectId ?? undefined);
   const lines = useShiftLines();
   const nameOf = useSeatName(projectId ?? undefined);
   /** An agent and its model by the names the pickers give them. */
@@ -51,19 +59,38 @@ const useArgumentWords = (projectId: string | null) => {
     const seat = typeof value === "string" ? seatOf(value) : null;
     return seat === null ? readable(value) : nameOf(seat);
   };
+  /** Who a line of a plan names: the agent, the character by name and the skills it switches. */
+  const agentWords = (value: unknown): string => {
+    if (value === null) return "—";
+    if (value === REVIEW_CHOICES.none) return tPlans("reviewNone");
+    if (!isRecord(value)) return seatWords(value);
+    const said = value as Assignment;
+    const id: unknown = value.character;
+    const character = typeof id === "string" && id !== NO_CHARACTER ? { id, name: characterOf(id)?.name ?? id } : said.character;
+    const skills = (said.skills ?? []).map((skill) => `${skill.on ? "+" : "−"} ${skill.key}`);
+    return [assignmentName(character === undefined ? said : { ...said, character }), ...skills].join(" · ");
+  };
+  const listWords = (value: unknown): string | null => (Array.isArray(value) ? value.map((each) => agentWords(each)).join("; ") : null);
   const builderWords = (value: Readonly<Record<string, unknown>>): string => {
     const seats = Array.isArray(value.seats) ? value.seats.filter(isRecord) : [];
-    return lines.helpers(Number(value.atOnce), seats.map((each) => `${String(each.count)} × ${seatWords(each.seat)}.`));
+    return lines.helpers(Number(value.atOnce), seats.map((each) => `${String(each.count)} × ${agentWords(each.seat)}.`));
   };
+  const judgeWords = (value: Readonly<Record<string, unknown>>): string =>
+    [...(value.coordinator === true ? [tPlans("agents.places.coordinator")] : []), ...(Array.isArray(value.agents) ? value.agents.map((each) => agentWords(each)) : []), ...(value.person === true ? [tPlans("competition.you")] : [])].join("; ");
   const words = new Map<string, (value: unknown) => string | null>([
     ["answer", (value) => (isAnswer(value) ? tDecisions(`answer.${value}`) : null)],
     ["checks", (value) => (isRecord(value) ? lines.checks({ count: null, ...value } as ShiftChecks) : null)],
     ["questions", (value) => (isRecord(value) ? lines.questions({ minutes: null, onTimeout: "default", ...value } as ShiftQuestions) : null)],
     ["builders", (value) => (isRecord(value) ? builderWords(value) : null)],
-    ["coordinator", seatWords],
-    ["builder", seatWords],
+    ["coordinator", agentWords],
+    ["builder", agentWords],
+    ["review", agentWords],
+    ["candidates", listWords],
+    ["judge", (value) => (isRecord(value) ? judgeWords(value) : null)],
+    ["strategy", (value) => { const strategy = Object.values(STRATEGIES).find((each) => each === value); return strategy === undefined ? null : tPlans(`competition.strategy.${strategy}.name`); }],
+    ["pace", (value) => { const pace = Object.values(COMPETITION_PACES).find((each) => each === value); return pace === undefined ? null : tPlans(`competition.pace.${pace}`); }],
     ["seat", seatWords],
-    ["fallback", (value) => (typeof value === "string" ? value.split(";").map((each) => seatWords(each.trim())).join(", ") : null)],
+    ["fallback", (value) => (typeof value === "string" ? value.split(";").map((each) => seatWords(each.trim())).join(", ") : listWords(value))],
     ["trustFolder", (value) => (value === true ? t("trusts") : "")],
     ["hours", (value) => (typeof value === "number" ? lines.hours(value) : null)],
   ]);

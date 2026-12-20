@@ -7,7 +7,8 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
-use nightshift_domain::plan_records::{Plan, PlanItem};
+use nightshift_domain::assignment_places::Said;
+use nightshift_domain::plan_records::{HostSeat, Plan, PlanItem};
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::review::Verdict;
 use nightshift_domain::shift_estimate::{median, MIN_READINGS};
@@ -321,12 +322,14 @@ fn read(v: &Value, items: &[PlanItem], text: &str) -> Result<Suggestion, PlansEr
 /// Writes one taken suggestion on its item: who builds it, and the files it touches.
 fn take(project: &Path, key: &str, s: &Suggestion) -> Result<(), PlansError> {
     if let Some(seat) = &s.seat {
-        plans::assign(
-            project,
-            key,
-            &s.item,
-            &json!({ "builder": team::seat_json(seat) }),
-        )?;
+        // The suggestion is about the agent alone: the character and the skills stay.
+        let plan = plans::plan(project, key)?;
+        let now = plan.items.iter().find(|i| i.id.as_ref() == Some(&s.item));
+        let mut said = now
+            .and_then(|i| Said::by_item(i).builder)
+            .unwrap_or_default();
+        said.seat = HostSeat::of(seat.clone());
+        plans::assign(project, key, &s.item, &json!({ "builder": said.to_json() }))?;
     }
     touches(project, key, s)
 }

@@ -15,7 +15,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "agents: builder is a host, with an optional model and effort\nagents: for example: cursor model grok effort xhigh\n"
+    "text": "agents: builder: \"none\" is no agent\nagents: for example: cursor model grok effort xhigh\n"
   },
   "code": 2,
   "changes": []

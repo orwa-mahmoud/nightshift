@@ -129,3 +129,112 @@ fn an_items_lines_read_and_set_as_the_shell_does() {
         });
     }
 }
+
+/// What `ns <verb>` says on the project, and its exit status.
+fn ns(f: &Fixture, verb: &str, rest: &[&str]) -> (String, Option<i32>) {
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_ns"))
+        .arg(verb)
+        .args(args(&f.project, rest))
+        .env("HOME", &f.project)
+        .output()
+        .expect("ns runs");
+    let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+    (text(&out.stdout) + &text(&out.stderr), out.status.code())
+}
+
+#[test]
+fn a_plans_agents_characters_and_competition_are_set_read_back_and_cleared() {
+    let f = Fixture::new("agents-characters");
+    site(&f);
+    let run = |verb: &str, rest: &[&str]| ns(&f, verb, rest);
+    let file = f.project.join(".nightshift/plans/later/punch-list.md");
+    let before = std::fs::read_to_string(&file).expect("the plan");
+    let ada = "claude model opus as \"Ada\" (k3x9) without personal/pdf";
+    let same = "cursor as \"Ada\" (k3x9) with personal/pdf";
+    let (said, code) = run(
+        "agents",
+        &[
+            "--plan",
+            "later",
+            "--coordinator",
+            ada,
+            "--builders",
+            "at most 2 at once: 1 × codex as no character",
+            "--review",
+            same,
+        ],
+    );
+    assert_eq!(code, Some(0), "{said}");
+    let (read, _) = run("agents", &["--plan", "later"]);
+    assert_eq!(read, format!("coordinator {ada}\nbuilders at most 2 at once: 1 × codex as no character\nbuilder \nreview {same}\nfallback \n"));
+    let (said, code) = run(
+        "competition",
+        &[
+            "set",
+            "--plan",
+            "later",
+            "--item",
+            "aa11",
+            "--candidates",
+            "3, one after the other",
+            "--candidate",
+            &format!("2={ada}"),
+            "--judge",
+            &format!("{same}; codex"),
+            "--judging",
+            "majority",
+        ],
+    );
+    assert_eq!(code, Some(0), "{said}");
+    let (read, _) = run(
+        "competition",
+        &["show", "--plan", "later", "--item", "aa11"],
+    );
+    assert_eq!(read, format!("plan 3 candidates, one after the other, judge {same}; codex\njudging majority vote\ncandidate 2 by {ada}\n"));
+    // A word at fault is named, and nothing is written.
+    let held = std::fs::read_to_string(&file).expect("the plan");
+    for rest in [
+        &["--plan", "later", "--coordinator", "claude as Ada"][..],
+        &["--plan", "later", "--builder", "vim"],
+        &["--plan", "later", "--builders", "2 × claude modle opus"],
+    ] {
+        let (said, code) = run("agents", rest);
+        assert_eq!(code, Some(2), "{said}");
+    }
+    assert!(run("agents", &["--plan", "later", "--builder", "vim"])
+        .0
+        .contains("\"vim\""));
+    assert_eq!(std::fs::read_to_string(&file).expect("the plan"), held);
+    run(
+        "competition",
+        &[
+            "set",
+            "--plan",
+            "later",
+            "--item",
+            "aa11",
+            "--candidates",
+            "none",
+        ],
+    );
+    let (_, code) = run(
+        "agents",
+        &[
+            "--plan",
+            "later",
+            "--coordinator",
+            "",
+            "--builders",
+            "",
+            "--review",
+            "",
+        ],
+    );
+    assert_eq!(code, Some(0));
+    assert_eq!(
+        std::fs::read_to_string(&file)
+            .expect("the plan")
+            .replace("\n\n\n", "\n\n"),
+        before
+    );
+}

@@ -11,7 +11,8 @@ import { agentOf, connectionOf, modelOf, overviewOf } from "../../../test/agents
 import { NO_LABELS, stubFetch } from "../../../test/fetch-stub";
 import { NO_PARTS, NO_ROLES, NOTHING_LACKS } from "../../../test/plans";
 import { renderWithProviders } from "../../../test/render";
-import { PLAN_ACTIONS, PlanActions } from "./PlanActions";
+import { PLAN_ACTIONS } from "./action-keys";
+import { PlanActions } from "./PlanActions";
 import { PlanPage } from "./PlanPage";
 
 const item = (number: number, id: string) => ({ id, number, title: `Note ${id}.`, body: "", state: ITEM_STATES.open, builder: null, review: null, fallback: [], competition: null, priority: null, ...NO_PARTS });
@@ -100,10 +101,10 @@ describe("who works on what in a plan", () => {
     await waitFor(() => { expect(changes).toEqual([{ op: "accept", items: ["i1aa"] }, { op: "ignore", items: ["i2bb"] }]); });
   });
 
-  it("writes one more helper on the plan, the number at once growing with it", async () => {
+  it("writes one more Builder on the plan, the number at once growing with it", async () => {
     start();
     const seats = await screen.findByTestId("builder-seats");
-    await userEvent.click(within(seats).getByRole("combobox", { name: "Add a model" }));
+    await userEvent.click(within(seats).getByRole("combobox", { name: "Add a Builder" }));
     await userEvent.click(await screen.findByRole("option", { name: /opus/ }));
     await waitFor(() => { expect(edits).toEqual([{ op: "team", builders: { atOnce: 3, seats: [{ count: 2, seat: { host: "codex", model: "gpt-5" } }, { count: 1, seat: { host: "claude", model: "opus" } }] } }]); });
   });

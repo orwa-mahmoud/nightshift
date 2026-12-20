@@ -21,6 +21,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { useContractTemplates } from "./api";
+import { AssignedAgents, assignedInAll } from "./assignments/AssignedAgents";
 import { PLANS_PAGE_PATHS } from "./paths";
 import { enumOf, projectIdField } from "@shared/catalog/arguments";
 import { SESSION_PURPOSES } from "@contracts/chat";
@@ -63,7 +64,9 @@ const OpenItems = ({ plan }: Readonly<{ plan: Plan }>) => {
 };
 const openCell = (plan: Plan) => <OpenItems plan={plan} />;
 
-/** One plan's card: its name, and how many of its items are still open. */
+const agentsCell = (plan: Plan) => <AssignedAgents assigned={plan.assigned} />;
+
+/** One plan's card: its name, how many of its items are still open, and the agents they are assigned to. */
 const PlanCard = ({ plan, onRead }: Readonly<{ plan: Plan; onRead: (plan: Plan) => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   return (
@@ -81,6 +84,7 @@ const PlanCard = ({ plan, onRead }: Readonly<{ plan: Plan; onRead: (plan: Plan) 
         </Text>
         <ReadPlan plan={plan} onRead={onRead} />
       </Group>
+      <AssignedAgents assigned={plan.assigned} />
     </Stack>
   );
 };
@@ -112,6 +116,7 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         sortValue: openItemsOf,
         accessor: openCell,
       },
+      { key: "agents", header: t("columns.agents"), sortable: true, sortValue: (plan) => assignedInAll(plan.assigned), accessor: agentsCell },
       { key: "actions", header: tCommon("columns.actions"), accessor: readCell(readPlan) },
     ],
     [t, tCommon, readPlan],

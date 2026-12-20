@@ -1,0 +1,167 @@
+//! Who each agent of a waiting plan would work as, for a person to read before Start: the host,
+//! the model, the character and the skills of every place the plan assigns, each with where it
+//! comes from, and what stands in its way. The answer is the launch's own, from [`casting`].
+
+use std::path::Path;
+
+use serde_json::{json, Map, Value};
+
+use nightshift_domain::assignment::Chosen;
+use nightshift_domain::assignment_places::{Misread, Place, Placed};
+use nightshift_domain::assignment_resolve::{Effective, Found, Origin, Problem};
+use nightshift_domain::skill::SkillRef;
+use nightshift_infra::site::Site;
+
+use super::contract::{self, value};
+use super::council::{NsPlans, PlanFiles};
+use super::plans::PlansError;
+use crate::casting::{self, Seen};
+
+fn origin(from: Origin) -> &'static str {
+    value(
+        "ASSIGNMENT_ORIGINS",
+        match from {
+            Origin::Command => "command",
+            Origin::Assignment => "assignment",
+            Origin::Builder => "builder",
+            Origin::Plan => "plan",
+            Origin::Project => "project",
+            Origin::Character => "character",
+        },
+    )
+}
+
+fn found(part: Option<&Found<String>>) -> Value {
+    part.map_or(
+        Value::Null,
+        |f| json!({ "value": f.value, "from": origin(f.from) }),
+    )
+}
+
+fn skill(s: &SkillRef) -> Value {
+    json!({ "source": s.source, "key": s.key })
+}
+
+/// What stands in the way of the place's character and skills. Whether its host runs and has the
+/// model is not in it: each host answers for itself, on its own request.
+fn problem(p: &Problem, who: &Effective) -> Option<Value> {
+    let (kind, from, named, what) = match p {
+        Problem::UnknownCharacter { id, name, from } => (
+            "unknownCharacter",
+            from,
+            "character",
+            json!({ "id": id, "name": name }),
+        ),
+        Problem::RetiredCharacter { id, name, from } => (
+            "retiredCharacter",
+            from,
+            "character",
+            json!({ "id": id, "name": name }),
+        ),
+        Problem::Untold { name, from, .. } => {
+            let id = match who.character.as_ref().map(|c| &c.value) {
+                Some(Chosen::Character { id, .. }) => id.as_str(),
+                _ => "",
+            };
+            (
+                "untoldCharacter",
+                from,
+                "character",
+                json!({ "id": id, "name": name }),
+            )
+        }
+        Problem::MissingSkill { skill: s, from } => ("missingSkill", from, "skill", skill(s)),
+        Problem::UnreadableSkill { skill: s, from, .. } => {
+            ("unreadableSkill", from, "skill", skill(s))
+        }
+        Problem::NoHost | Problem::HostUnavailable { .. } | Problem::ModelUnavailable { .. } => {
+            return None
+        }
+    };
+    Some(json!({
+        "kind": value("ASSIGNMENT_PROBLEMS", kind),
+        "from": origin(*from),
+        named: what,
+    }))
+}
+
+/// The place as the contract names it, with its number and how many agents it stands for.
+fn place(placed: &Placed) -> Map<String, Value> {
+    let (kind, number, count) = match placed.place {
+        Place::Coordinator => ("coordinator", None, 1),
+        Place::AnyBuilder { entry, count } => ("anyBuilder", Some(entry), count),
+        Place::Builder => ("builder", None, 1),
+        Place::Reviewer => ("reviewer", None, 1),
+        Place::Candidate(n) => ("candidate", Some(n), 1),
+        Place::Judge(n) => ("judge", Some(n), 1),
+        Place::Fallback(n) => ("fallback", Some(n), 1),
+    };
+    let mut out = Map::new();
+    out.insert("place".into(), json!(value("PLAN_PLACES", kind)));
+    out.insert("number".into(), json!(number));
+    out.insert("count".into(), json!(count));
+    out.insert("item".into(), json!(placed.item.as_ref().map(|i| i.number)));
+    out
+}
+
+fn agent_json(seen: &Seen) -> Value {
+    let who: &Effective = &seen.who;
+    let mut out = place(&seen.place);
+    out.insert("host".into(), found(who.host.as_ref()));
+    out.insert("model".into(), found(who.model.as_ref()));
+    out.insert("effort".into(), found(who.effort.as_ref()));
+    let character = who.character.as_ref().map(|c| {
+        let value = match &c.value {
+            Chosen::NoCharacter => json!(contract::text("NO_CHARACTER")),
+            Chosen::Character { id, name } => json!({ "id": id, "name": name }),
+        };
+        json!({ "value": value, "from": origin(c.from) })
+    });
+    out.insert("character".into(), json!(character));
+    out.insert("renamedFrom".into(), json!(who.renamed_from));
+    let skills: Vec<Value> = who
+        .skills
+        .iter()
+        .map(|s| {
+            let mut one = skill(&s.value);
+            one["from"] = json!(origin(s.from));
+            one
+        })
+        .collect();
+    out.insert("skills".into(), json!(skills));
+    let problems: Vec<Value> = who
+        .problems
+        .iter()
+        .filter_map(|p| problem(p, who))
+        .collect();
+    out.insert("problems".into(), json!(problems));
+    Value::Object(out)
+}
+
+fn misread_json(m: &Misread) -> Value {
+    json!({
+        "item": m.item.as_ref().map(|i| i.number),
+        "line": m.line,
+        "why": m.why.to_string(),
+    })
+}
+
+/// Every agent the open work of the plan `key` names, and every line of it that cannot be read.
+///
+/// # Errors
+/// No such plan, or the person's characters cannot be read.
+pub fn of(project: &Path, key: &str) -> Result<Value, PlansError> {
+    super::plans::plan_path(project, key)?;
+    let text = NsPlans
+        .read(project, key)
+        .map_err(PlansError::Unreadable)?
+        .text;
+    let site = Site::open(project, None)
+        .map_err(|e| PlansError::Unreadable(format!("the layout table: {e:?}")))?
+        .for_shift("");
+    let (seen, misread) = casting::all(&site, &text).map_err(PlansError::Unreadable)?;
+    Ok(json!({
+        "agents": seen.iter().map(agent_json).collect::<Vec<_>>(),
+        "misread": misread.iter().map(misread_json).collect::<Vec<_>>(),
+    }))
+}
