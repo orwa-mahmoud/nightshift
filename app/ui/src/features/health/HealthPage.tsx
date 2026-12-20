@@ -28,7 +28,7 @@ const ProjectHealthSection = ({ health }: Readonly<{ health: ProjectHealth }>) =
               {t(`levels.${worst}`)}
             </Badge>
           )}
-          <Anchor component={Link} size="sm" to={projectTabPath(health.projectId, health.state === HEALTH_STATES.notSetUp ? "runs" : "health")}>
+          <Anchor component={Link} size="sm" to={projectTabPath(health.projectId, health.state === HEALTH_STATES.notSetUp ? "shifts" : "health")}>
             {health.state === HEALTH_STATES.notSetUp ? t("setUp") : t("open")}
           </Anchor>
         </Group>

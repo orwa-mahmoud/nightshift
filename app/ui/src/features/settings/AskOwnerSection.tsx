@@ -9,14 +9,14 @@ import { useTranslation } from "react-i18next";
 import { ProjectSettings } from "./ProjectSettings";
 import { SettingRow } from "./SettingRow";
 
-/** The three settings of one project or one run, each changed as soon as it is chosen. */
+/** The three settings of one project or one shift, each changed as soon as it is chosen. */
 const AskOwnerRows = ({ projectId, shiftId, scope }: Readonly<{ projectId: string; shiftId: string | null; scope: string }>) => {
   const { t } = useTranslation(NAMESPACES.settings);
   const { t: tCommon } = useTranslation();
   const settings = useAskOwner(projectId, shiftId);
   const change = useSetAskOwner(projectId, shiftId);
   const set = (next: AskOwnerChange) => { change.mutate(next); };
-  /** For a run, a value of its own can be handed back so the project's answers again. */
+  /** For a shift, a value of its own can be handed back so the project's answers again. */
   const own = (key: AskKey, current: AskOwnerSettings) =>
     shiftId !== null && current[key].source === "shift" ? (
       <Button size="compact-xs" variant="subtle" onClick={() => { set({ unset: [key] }); }}>
@@ -93,7 +93,7 @@ const AskOwnerRows = ({ projectId, shiftId, scope }: Readonly<{ projectId: strin
 
 /**
  * How a shift asks about a decision it parks: whether it opens a live card, how long it waits,
- * and what happens when nobody answers. For a project, and for each of its runs that is not filed.
+ * and what happens when nobody answers. For a project, and for each of its shifts that is not filed.
  */
 export const AskOwnerSection = () => {
   const { t } = useTranslation(NAMESPACES.settings);

@@ -5,12 +5,32 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+/// What ends the name of a file on its way to its place, after the id of the process that writes it.
+const PART: &str = ".part";
+
+/// The record and the process that the `.<record>.<pid>` of a file on its way names.
+fn named(name: &str) -> Option<(&str, &str)> {
+    let (record, pid) = name.strip_prefix('.')?.rsplit_once('.')?;
+    let ours = !record.is_empty() && !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit());
+    ours.then_some((record, pid))
+}
+
+/// The record and the process of the file called `name` when it is one on its way to its place.
+pub(crate) fn part_of(name: &str) -> Option<(&str, &str)> {
+    named(name.strip_suffix(PART)?)
+}
+
+/// As [`part_of`], for the name earlier releases gave such a file.
+pub(crate) fn earlier_part_of(name: &str) -> Option<(&str, &str)> {
+    named(name)
+}
+
 fn sibling(path: &Path) -> io::Result<PathBuf> {
     let name = path
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "a file name is required"))?;
     Ok(path.with_file_name(format!(
-        ".{}.{}",
+        ".{}.{}{PART}",
         name.to_string_lossy(),
         std::process::id()
     )))
@@ -57,6 +77,18 @@ pub fn marker(path: &Path, text: &str) -> io::Result<()> {
 pub fn replace_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
     refuse_link(path)?;
     place(path, bytes, false)
+}
+
+/// Copy the file `from` to `to` with its permissions, so a copy cut short never stands under that
+/// name. A link at `to` is refused.
+///
+/// # Errors
+/// A link at `to`, or the copy or rename failing.
+pub fn copy(from: &Path, to: &Path) -> io::Result<()> {
+    refuse_link(to)?;
+    let tmp = sibling(to)?;
+    let copied = fs::copy(from, &tmp).and_then(|_| fs::rename(&tmp, to));
+    landed(&tmp, copied)
 }
 
 /// Replace `path` with `text`, atomically, readable by its owner alone: a record that names who
@@ -126,8 +158,13 @@ fn place(path: &Path, bytes: &[u8], private: bool) -> io::Result<()> {
         .and_then(|mut f| f.write_all(bytes))
         .and_then(|()| if private { restrict(&tmp) } else { Ok(()) })
         .and_then(|()| fs::rename(&tmp, path));
+    landed(&tmp, written)
+}
+
+/// What became of the write that went through `tmp`, which does not stay when it failed.
+fn landed(tmp: &Path, written: io::Result<()>) -> io::Result<()> {
     if let Err(error) = written {
-        if let Err(cleanup) = fs::remove_file(&tmp) {
+        if let Err(cleanup) = fs::remove_file(tmp) {
             if cleanup.kind() != io::ErrorKind::NotFound {
                 eprintln!(
                     "ns: the partial file {} was not removed: {cleanup}",

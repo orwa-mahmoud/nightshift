@@ -50,7 +50,7 @@ actually open. When it fits none, the agent offers once to draft a new entry for
 
 ## What comes back
 
-Evidence files land in the item's own folder, `.nightshift/receipts/<NN>-<slug>-<id>/`, beside its
+Evidence files land in the item's own folder, `.nightshift/shifts/<shift>/receipts/<NN>-<slug>-<id>/`, beside its
 receipt, and the receipt links each one. Name a file in backticks on the `Evidence:` line and the
 agent saves it under that name:
 
@@ -90,7 +90,7 @@ Three settings apply to every item:
 - `receipts.evidence.default` gives every item without its own line the same request, such as
   "before/after screenshots for UI items". Empty until you set it.
 - `receipts.evidence.fileMap` draws each item's changed files as a tree in its receipt, and the whole
-  shift's in `.nightshift/receipts/shift-map.md`. Off until you turn it on.
+  shift's in `.nightshift/shifts/<shift>/receipts/shift-map.md`. Off until you turn it on.
 - `receipts.evidence.architecture` keeps one diagram of the components the shift touched,
   updated by the item that changes the structure. On unless you turn it off.
 

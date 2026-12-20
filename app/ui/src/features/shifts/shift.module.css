@@ -1,0 +1,90 @@
+/* A shift at a glance: three summary panels, then one section at a time. */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(260px, 1.2fr) minmax(320px, 1.7fr);
+  gap: var(--mantine-spacing-md);
+}
+
+.panel {
+  border-radius: var(--mantine-radius-lg);
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+}
+
+.compare {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: var(--mantine-font-size-xs);
+}
+
+.agent {
+  display: grid;
+  grid-template-columns: minmax(150px, auto) 1fr auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.track {
+  height: 8px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--mantine-primary-color-filled) 10%, transparent);
+  overflow: hidden;
+}
+
+.fill { height: 100%; border-radius: 5px; }
+
+.swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  flex: none;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--mantine-spacing-sm);
+}
+
+/* An item with a receipt is a button: it takes the card's type and colour, not the browser's button look. */
+.card {
+  border-radius: var(--mantine-radius-md);
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  border-inline-start: 3px solid var(--state-colour);
+  cursor: pointer;
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+.card[data-receipt="none"] { cursor: default; }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--mantine-font-size-xs);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mantine-primary-color-filled) 8%, transparent);
+}
+
+.chipDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+@media (max-width: 1100px) {
+  .hero { grid-template-columns: 1fr; }
+}

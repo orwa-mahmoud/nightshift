@@ -14,7 +14,7 @@ use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_domain::{judging_words, punch, record};
 use serde_json::{json, Map, Value};
 
-use crate::competition::agents;
+use crate::competition::{self, agents};
 use crate::site::Site;
 use crate::{checkouts, decisions, events, git, named_files};
 
@@ -79,34 +79,93 @@ pub fn at_work(site: &Site, shift: &str, item: &str) -> std::collections::BTreeS
         .collect()
 }
 
-/// Who the count waits for, and how to go on: a Judge at work votes itself, and one that never
-/// started is started again or gone on without. `reach` is as in [`vote_command`].
-#[must_use]
-pub fn still_to_come(
-    judging: &Judging,
-    running: &std::collections::BTreeSet<usize>,
-    item: &str,
-    reach: &str,
-) -> String {
-    let (working, owed): (Vec<usize>, Vec<usize>) = judging
-        .waiting(running)
-        .into_iter()
-        .partition(|n| running.contains(n));
-    let mut out = Vec::new();
-    if !working.is_empty() {
-        out.push(format!("still at work: Judge {}; carry on with other items, the last vote runs the count, and once they have ended so does `ns competition count --item {item}{reach}`", listed(&working)));
-    }
-    if !owed.is_empty() {
-        let numbers: Vec<String> = owed.iter().map(usize::to_string).collect();
-        out.push(format!("never started on these candidates: Judge {}; start them with `ns competition start --item {item}{reach} --judges`, or go on without them with `ns competition count --item {item}{reach} --without {} --why \"<reason>\"`", listed(&owed), numbers.join(",")));
-    }
-    out.join(". ")
+/// The Judges of one item, as what brings their votes is said: the item in its shift, and what a
+/// command repeats for a caller whose surroundings name neither, as in [`vote_command`].
+#[derive(Clone, Copy)]
+pub struct Asking<'a> {
+    pub site: &'a Site,
+    pub shift: &'a str,
+    pub item: &'a str,
+    pub reach: &'a str,
 }
 
-/// What is said of a candidate that was taken and has commits nobody judged, in place of merging it.
-#[must_use]
-pub fn unexamined_words(candidates: &[usize], item: &str, reach: &str) -> String {
-    format!("candidate {} has new commits since it was taken, which no ballot examined: merge nothing yet; `ns competition start --item {item}{reach} --judges` asks the Judges again", listed(candidates))
+impl<'a> Asking<'a> {
+    /// The Judges of `item` as a caller is told whose surroundings name its project and its shift.
+    #[must_use]
+    pub fn of(site: &'a Site, shift: &'a str, item: &'a str) -> Self {
+        Self {
+            site,
+            shift,
+            item,
+            reach: "",
+        }
+    }
+
+    /// What starts the Judges that owe a vote, as a clause: at once, once the Builders at work have
+    /// ended, or without the candidates nobody built.
+    #[must_use]
+    pub fn again(&self) -> String {
+        let Self {
+            site,
+            shift,
+            item,
+            reach,
+        } = self;
+        let left = competition::left(site, shift, item, &crate::punch_file::text(site));
+        let command = format!("ns competition start --item {item}{reach}");
+        let ready = if left.running.is_empty() {
+            String::new()
+        } else {
+            format!("once Builder {} has ended, ", listed(&left.running))
+        };
+        if left.unstarted.is_empty() {
+            return format!("{ready}`{command} --judges`");
+        }
+        format!(
+            "{ready}`{command} --judges --without {} --why \"<reason>\"`, which goes on without candidate {}, whose Builder never started; `{command}` tries to start it first",
+            joined(&left.unstarted),
+            listed(&left.unstarted)
+        )
+    }
+
+    /// Who the count waits for, and how to go on: a Judge at work votes itself, and one that never
+    /// started is started again or gone on without.
+    #[must_use]
+    pub fn still_to_come(
+        &self,
+        judging: &Judging,
+        running: &std::collections::BTreeSet<usize>,
+    ) -> String {
+        let Self { item, reach, .. } = self;
+        let (working, owed): (Vec<usize>, Vec<usize>) = judging
+            .waiting(running)
+            .into_iter()
+            .partition(|n| running.contains(n));
+        let mut out = Vec::new();
+        if !working.is_empty() {
+            out.push(format!("still at work: Judge {}; carry on with other items, the last vote runs the count, and once they have ended so does `ns competition count --item {item}{reach}`", listed(&working)));
+        }
+        if !owed.is_empty() {
+            out.push(format!("never started on these candidates: Judge {}; start them with {}. To go on without their votes: `ns competition count --item {item}{reach} --without {} --why \"<reason>\"`", listed(&owed), self.again(), joined(&owed)));
+        }
+        out.join(". ")
+    }
+
+    /// What is said of a candidate that was taken and has commits nobody judged, in place of
+    /// merging it.
+    #[must_use]
+    pub fn unexamined(&self, candidates: &[usize]) -> String {
+        format!("candidate {} has new commits since it was taken, which no ballot examined: merge nothing yet; ask the Judges again with {}", listed(candidates), self.again())
+    }
+}
+
+/// Numbers as an option takes them.
+fn joined(numbers: &[usize]) -> String {
+    numbers
+        .iter()
+        .map(usize::to_string)
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// The options that name a project and a shift to a command whose surroundings do not.
@@ -489,7 +548,7 @@ pub(crate) fn news(
             ),
             format!(
                 "competition: the count of item {item} waits, {}.",
-                still_to_come(judging, &running, item, "")
+                Asking::of(site, shift, item).still_to_come(judging, &running)
             ),
         ));
     }

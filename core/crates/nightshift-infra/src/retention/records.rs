@@ -5,6 +5,8 @@ use super::{
     LAYOUT_VERSION, STATE_FOLDER,
 };
 
+use nightshift_domain::url_text::percent_decoded;
+
 /// Every link between records under the state folder, every attributed action in its event
 /// streams, and the items each item id is marked in.
 #[derive(Default)]
@@ -65,7 +67,9 @@ pub(super) fn records(site: &Site, indexes: &BTreeSet<String>) -> Records {
         let name = rel.rsplit('/').next().unwrap_or_default();
         if has_extension(name, "md") {
             if let Ok(text) = fs::read_to_string(ns.join(&rel)) {
-                read_record(&rel, &text, (indexes.contains(name), &mark), &mut out);
+                let there = |to: &str| fs::symlink_metadata(ns.join(to)).is_ok();
+                let reading = (indexes.contains(name), &mark);
+                read_record((&rel, &text), reading, &there, &mut out);
             }
         } else if has_extension(name, "jsonl")
             && rel.rsplit('/').nth(1) == Some(events_folder.as_str())
@@ -77,17 +81,20 @@ pub(super) fn records(site: &Site, indexes: &BTreeSet<String>) -> Records {
 }
 
 /// The links of the Markdown record at `rel` and the item ids it marks, into `out`; `index` says
-/// whether its name is an index's.
-pub(super) fn read_record(
-    rel: &str,
-    text: &str,
+/// whether its name is an index's. A link is read as a browser reads it, its escapes as what they
+/// stand for, unless only the name as written is `there`.
+fn read_record(
+    (rel, text): (&str, &str),
     (index, mark): (bool, &regex::Regex),
+    there: &dyn Fn(&str) -> bool,
     out: &mut Records,
 ) {
     for target in nightshift_domain::archive::relative_links(text) {
-        if let Some(to) = resolve(rel, target) {
-            out.links.push((rel.to_owned(), to, index));
-        }
+        let written = resolve(rel, target);
+        let read = percent_decoded(target).and_then(|target| resolve(rel, &target));
+        let as_written = written.as_deref().is_some_and(there);
+        let to = read.filter(|to| !as_written || there(to)).or(written);
+        out.links.extend(to.map(|to| (rel.to_owned(), to, index)));
     }
     for id in mark.captures_iter(text).filter_map(|c| c.get(1)) {
         out.marks

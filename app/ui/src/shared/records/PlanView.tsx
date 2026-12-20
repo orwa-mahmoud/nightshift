@@ -37,7 +37,7 @@ const listsOnly = (block: Block, commands: readonly string[]): boolean =>
 /** A plan's gates: what the contract says about them, and each command it names by category. */
 export const PlanGates = ({ plan }: Readonly<{ plan: Plan }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const { t: tRuns } = useTranslation(NAMESPACES.runs);
+  const { t: tShifts } = useTranslation(NAMESPACES.runs);
   const { gates } = useMemo(() => planContractParts(plan.contract), [plan.contract]);
   // What the gates section says beyond the commands, which are listed below by category.
   const said = (gates?.blocks ?? []).filter((block) => !listsOnly(block, plan.gates));
@@ -52,7 +52,7 @@ export const PlanGates = ({ plan }: Readonly<{ plan: Plan }>) => {
         byCategory(plan.gates, (command) => command).map(([category, commands]) => (
           <Group key={category} gap="xs" align="flex-start" wrap="nowrap" data-category={category}>
             <Text size="xs" c="dimmed" tt="uppercase" fw={500} w={120} style={{ flex: "none" }}>
-              {tRuns(`checks.categories.${category}`)}
+              {tShifts(`checks.categories.${category}`)}
             </Text>
             <Stack gap={4}>
               {commands.map((command) => (
@@ -107,7 +107,7 @@ export const seatLabel = (seat: Seat): string => [seat.host, seat.model, seat.ef
 /** A plan's items as they stand: each one's place, state and who it names. An item not yet given an id shows like any other. */
 export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const { t: tRuns } = useTranslation(NAMESPACES.runs);
+  const { t: tShifts } = useTranslation(NAMESPACES.runs);
   const nameOf = useAssignmentName();
   const judgedBy = ({ judge, strategy }: PlanCompetition): string => {
     const names = [...(judge.coordinator ? [t("agents.places.coordinator")] : []), ...judge.agents.map(nameOf), ...(judge.person ? [t("competition.you")] : [])].join(", ");
@@ -139,7 +139,7 @@ export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) =
             </Text>
           </Stack>
           <Badge variant="light" color={ITEM_STATE_COLOURS[item.state]} style={{ flex: "none" }}>
-            {tRuns(`item.${item.state}`)}
+            {tShifts(`item.${item.state}`)}
           </Badge>
         </Group>
       ))}

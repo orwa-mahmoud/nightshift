@@ -75,11 +75,10 @@ fn its_worker(site: &Site) -> bool {
 pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
     // Another Start launched a worker after this conversation's preflight: the shift is that
     // worker's, so nothing of it is taken back.
-    if let Some(Occupant::Worker(pid)) = fence::occupant(site).filter(|_| !its_worker(site)) {
-        v.refuse(&format!(
-            "session a headless worker already works this shift (process {pid})"
-        ));
-        v.repair("leave the shift to that worker; see how it goes with ns status, or pause it with ns stop-shift");
+    let by = fence::occupant(site).filter(|by| matches!(by, Occupant::Worker(_)));
+    if let Some(by) = by.filter(|_| !its_worker(site)) {
+        v.refuse(&format!("session {}", by.works("this shift")));
+        v.repair(&by.gives_way(site));
         return 1;
     }
     let sid = shift_records::session_line(site, 1);

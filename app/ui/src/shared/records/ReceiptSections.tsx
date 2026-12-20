@@ -111,7 +111,7 @@ export const Outputs = ({ blocks, context }: Readonly<{ blocks: readonly Block[]
   return (
     <Stack gap={6} data-testid="receipt-outputs">
       {withKeys(lines, (line) => JSON.stringify(line)).map(({ key, item: line }) => {
-        const commit = line.find((run) => run.kind === "code" && isCommit(run.text));
+        const commit = line.find((shift) => shift.kind === "code" && isCommit(shift.text));
         return (
           <Group key={key} gap="xs" wrap="nowrap" align="flex-start" data-output={commit === undefined ? "file" : "commit"}>
             {commit === undefined ? <IconFile size={16} style={{ flex: "none", marginTop: 2 }} /> : <IconGitCommit size={16} style={{ flex: "none", marginTop: 2 }} aria-label={t("receipt.commit")} />}

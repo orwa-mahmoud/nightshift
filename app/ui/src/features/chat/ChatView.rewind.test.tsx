@@ -168,7 +168,7 @@ describe("quoting, replying to and rewinding messages", () => {
     await waitFor(() => { expect(within(message(4)).getByRole("button", { name: "Edit" })).toHaveFocus(); });
   });
 
-  it("offers no edit in a conversation with a run's agent", async () => {
+  it("offers no edit in a conversation with a shift's agent", async () => {
     session = { ...SESSION, purpose: "shift", projectId: "p1", shiftId: "night" };
     start();
     await screen.findByText("Fourth answer.");

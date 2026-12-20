@@ -4,6 +4,7 @@
 //! append-only streams, one per writer and machine, as the event logs are; actions are lines of
 //! the writer's own event stream, a shift's or the workspace's.
 
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -16,6 +17,7 @@ use nightshift_domain::roster::{HandTrust, KeyKind, Line};
 use serde_json::{json, Value};
 
 use crate::events::{append_in, Note};
+use crate::older_records::ShiftAt;
 use crate::scratch::Scratch;
 use crate::site::Site;
 
@@ -566,6 +568,60 @@ enum Found {
     File(PathBuf),
 }
 
+/// Every record a target can name in one project, with the filed shifts read once, when first needed.
+pub struct Targets<'a> {
+    site: &'a Site,
+    filed: OnceCell<Vec<ShiftAt>>,
+}
+
+impl<'a> Targets<'a> {
+    #[must_use]
+    pub fn of(site: &'a Site) -> Self {
+        Self {
+            site,
+            filed: OnceCell::new(),
+        }
+    }
+
+    /// The filed shifts of the project.
+    pub fn filed(&self) -> &[ShiftAt] {
+        self.filed.get_or_init(|| {
+            let mut all = crate::older_records::shifts(self.site);
+            all.retain(|s| s.filed);
+            all
+        })
+    }
+
+    /// The revision the plan `target` names is at in the archive; `None` when it names no plan, or
+    /// no shift started from it is filed here.
+    fn filed_plan(&self, target: &str) -> Option<String> {
+        let name = target.strip_prefix("plan:")?;
+        self.filed()
+            .iter()
+            .find(|s| !s.list.is_empty() && s.started_as() == name)
+            .map(|s| crate::plan_record::revision(&s.list))
+    }
+
+    /// Where the first of `targets` that names a record stands against `revision`: a plan that
+    /// waits or runs, else the one its filed shift keeps.
+    #[must_use]
+    pub fn current(&self, targets: &[String], revision: &str) -> Current {
+        for t in targets {
+            let at = match revision_of(self.site, t) {
+                Revision::NotARecord => continue,
+                Revision::Missing => self.filed_plan(t),
+                Revision::At(now) => Some(now),
+            };
+            return match at {
+                None => Current::Missing,
+                Some(now) if now == revision => Current::Same,
+                Some(now) => Current::Moved(now),
+            };
+        }
+        Current::NotARecord
+    }
+}
+
 fn record_of(site: &Site, target: &str) -> Found {
     let Some((kind, id)) = target.split_once(':') else {
         return Found::NotARecord;
@@ -621,20 +677,6 @@ pub fn revision_of(site: &Site, target: &str) -> Revision {
             .map(|b| nightshift_domain::punch::digest_bytes(&b)),
     };
     read.map_or(Revision::Missing, Revision::At)
-}
-
-/// Where the first target that names a record stands against `revision`.
-#[must_use]
-pub fn current(site: &Site, targets: &[String], revision: &str) -> Current {
-    for t in targets {
-        match revision_of(site, t) {
-            Revision::NotARecord => {}
-            Revision::Missing => return Current::Missing,
-            Revision::At(r) if r == revision => return Current::Same,
-            Revision::At(r) => return Current::Moved(r),
-        }
-    }
-    Current::NotARecord
 }
 
 /// Where an action's line came from in Git, apart from who signed it.

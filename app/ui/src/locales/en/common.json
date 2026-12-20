@@ -90,7 +90,7 @@
   },
   "project": {
     "tabs": {
-      "runs": "Runs",
+      "shifts": "Shifts",
       "plans": "Plans",
       "drafts": "Drafts",
       "decisions": "Decisions",
@@ -110,7 +110,7 @@
     "gone": "This record is no longer in the list it was opened from.",
     "summary": "Summary",
     "image": {
-      "missing": "This file is not in the run's records.",
+      "missing": "This file is not in the shift's records.",
       "failed": "The image is there but did not load."
     }
   },
@@ -133,7 +133,7 @@
       },
       "project": {
         "name": "A project's page",
-        "body": "Its runs with their receipts, the plans waiting to start, the decisions parked for you, its catalogs and its health. Everything is a Markdown file in the project; the app shows it and changes it only through Nightshift's own commands."
+        "body": "Its shifts with their receipts, the plans waiting to start, the decisions parked for you, its catalogs and its health. Everything is a Markdown file in the project; the app shows it and changes it only through Nightshift's own commands."
       },
       "assistant": {
         "name": "The assistant",

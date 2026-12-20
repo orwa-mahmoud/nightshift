@@ -26,9 +26,3 @@ leftover campaign text (a finished branch, release, or issue-close list), put on
 screen that shows the diff and offers to restore the template contract. The owner's
 wording wins every conflict, and a punch list with open boxes is never touched at all.
 Never rewrite without an explicit yes.
-
-**A receipts repo on a site at version `1`.** A site still at version `1` keeps the runtime's files at the top of `$NS/`, so there it
-names the transient markers instead: `STOP`, `.stall`, `.notified`, `deadline`, `.session-end`,
-`.shift-pulse`, `.mint-failed`, `.shift-session`, `.shift-session.tmp.*`, `.shift-worker`,
-`.shift-lease`, `.shift-lease.tmp.*`, `.mutex-scope`, `.mutex-scope.tmp.*`, `.watchman`,
-`.watchman-tick`, `.budget.tsv`, `.item-sessions/`, `.plan-room`, `.lock.d/`, and `.lease-lock.d/`; migrate-state adds `/run/` with the move.

@@ -11,7 +11,6 @@ use nightshift_domain::punch::{contract_lines, digest, gates_block, items_normal
 use crate::clock::{local_now, Precision};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
-use crate::write;
 
 /// The actions a plan's record holds, in the order a plan goes through them.
 pub const ACTIONS: [&str; 4] = ["proposed", "approved", "started", "reviewed"];
@@ -128,43 +127,23 @@ pub fn append(
     fs::write(record, text)
 }
 
-/// Fold the record an earlier layout staged for the plan `key` into the shift the site names, and
-/// return the shift's record. A plan whose record already lives in its folder has nothing staged,
-/// and the shift's record is returned as it is.
+/// The record of the shift the site names, with the one an earlier layout staged for the plan `key`
+/// in it when that one is this shift's by what it says. Any other staged record stays where it is:
+/// one of another plan of the same name, or one the project's repository holds.
 ///
 /// # Errors
 /// The layout keeps no shift record, the shift's record is not a plain file, or the move failed.
 pub fn take(site: &Site, key: &str) -> io::Result<PathBuf> {
-    let run = site
+    let own = site
         .path("shift-plan-record")
         .ok_or_else(|| io::Error::other("this layout keeps no shift plan record"))?;
-    let Some(staged) = staged_file(site, key).filter(|s| is_plain_file(s)) else {
-        return Ok(run);
-    };
-    if let Some(dir) = run.parent() {
-        fs::create_dir_all(dir)?;
+    let dir = site
+        .selected_shift()
+        .and_then(|name| nightshift_domain::layout::shift_dir(site.state(), &name));
+    if let Some(dir) = dir.filter(|_| staged_file(site, key).is_some_and(|s| is_plain_file(&s))) {
+        crate::older_records::settle::take(site, key, &dir).map_err(io::Error::other)?;
     }
-    if fs::symlink_metadata(&run).is_ok() {
-        if !is_plain_file(&run) {
-            return Err(io::Error::other(format!(
-                "{} is not a plain file",
-                run.display()
-            )));
-        }
-        let mut text = fs::read_to_string(&run)?;
-        for line in fs::read_to_string(&staged)?
-            .lines()
-            .filter(|l| l.starts_with("- "))
-        {
-            text.push_str(line);
-            text.push('\n');
-        }
-        write::replace(&run, &text)?;
-        fs::remove_file(&staged)?;
-    } else {
-        fs::rename(&staged, &run)?;
-    }
-    Ok(run)
+    Ok(own)
 }
 
 /// The record's action lines: `(action, name, revision)`; `unknown` for a line without a name.

@@ -10,10 +10,10 @@ import { stubFetch } from "../../../test/fetch-stub";
 import { ChatView } from "./ChatView";
 
 const DETAIL: SessionDetail = {
-  session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Which runs ended?", state: "working", createdAt: "2026-12-06T05:00:00Z", character: { character: null, from: null } },
+  session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Which shifts ended?", state: "working", createdAt: "2026-12-06T05:00:00Z", character: { character: null, from: null } },
   entries: [
-    { kind: "message", role: "person", host: null, at: "2026-12-06T05:00:00Z", text: "Which runs ended?" },
-    { kind: "message", role: "agent", host: "codex", at: "2026-12-06T05:00:05Z", text: "Two runs ended." },
+    { kind: "message", role: "person", host: null, at: "2026-12-06T05:00:00Z", text: "Which shifts ended?" },
+    { kind: "message", role: "agent", host: "codex", at: "2026-12-06T05:00:05Z", text: "Two shifts ended." },
     { kind: "note", at: "2026-12-06T05:01:00Z", text: "moved from codex to claude" },
   ],
   pending: [{ requestId: "r1", tool: "Write", input: { file_path: "note.txt" }, questions: null }],
@@ -71,7 +71,7 @@ describe("a conversation", () => {
 
   it("shows each reply under the agent that wrote it, and the move between agents", async () => {
     start();
-    expect(await screen.findByText("Two runs ended.")).toBeInTheDocument();
+    expect(await screen.findByText("Two shifts ended.")).toBeInTheDocument();
     expect(screen.getByText(/^codex ·/)).toBeInTheDocument();
     expect(screen.getByTestId("chat-note")).toHaveTextContent("moved from codex to claude");
   });
@@ -93,7 +93,7 @@ describe("a conversation", () => {
 
   it("moves the conversation to another agent from the picker", async () => {
     start();
-    await screen.findByText("Two runs ended.");
+    await screen.findByText("Two shifts ended.");
     await userEvent.click(screen.getByTestId("chat-seat"));
     const [picker] = await screen.findAllByLabelText("Agent");
     if (picker === undefined) throw new Error("the agent picker is missing");
@@ -123,12 +123,12 @@ describe("a conversation", () => {
   });
 });
 
-describe("a session about a run", () => {
+describe("a session about a shift", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("asks which run when several are going, and starts bound to the one picked", async () => {
+  it("asks which shift when several are going, and starts bound to the one picked", async () => {
     const started: unknown[] = [];
-    const run = (id: string, title: string) => ({ id, title, role: "coordinator", archive: null, state: "armed" });
+    const shift = (id: string, title: string) => ({ id, title, role: "coordinator", archive: null, state: "armed" });
     stubFetch(({ url, method, body }) => {
       if (method === "POST" && url === "/api/chat/sessions") {
         started.push(body);
@@ -139,7 +139,7 @@ describe("a session about a run", () => {
       if (url === "/api/agents") return json(OVERVIEW);
       if (url === "/api/agents/claude") return json(CLAUDE);
       if (url === "/api/settings") return json({ settings: { voice: DEFAULT_VOICE, showToolCalls: true }, hasOwnBackground: false });
-      if (url === "/api/projects/p1/shifts") return json({ shifts: [run("export-notes", "Export notes"), run("tidy-logs", "Tidy logs"), { ...run("old", "Old"), state: "ended" }] });
+      if (url === "/api/projects/p1/shifts") return json({ shifts: [shift("export-notes", "Export notes"), shift("tidy-logs", "Tidy logs"), { ...shift("old", "Old"), state: "ended" }] });
       return json(DETAIL);
     });
     renderWithProviders(
@@ -150,9 +150,9 @@ describe("a session about a run", () => {
     const user = userEvent.setup();
     await user.type(await screen.findByRole("textbox", { name: "Write a message" }), "How is it going?");
     // A project alone does not say which run: nothing is sent until one is picked.
-    await screen.findByTestId("chat-run-pick");
+    await screen.findByTestId("chat-shift-pick");
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
-    await user.click(screen.getByRole("combobox", { name: "Which run is this about?" }));
+    await user.click(screen.getByRole("combobox", { name: "Which shift is this about?" }));
     await user.click(await screen.findByRole("option", { name: "Tidy logs" }));
     expect(screen.queryByRole("option", { name: "Old" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Send" }));

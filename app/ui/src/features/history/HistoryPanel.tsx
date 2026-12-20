@@ -22,7 +22,7 @@ import { UsageBoard } from "./UsageBoard";
 import { byWorkingTime, modelEntries } from "./usage-views";
 import { InlineText } from "@shared/markdown/InlineText";
 
-const VIEWS = { shifts: "shifts", runs: "runs", models: "models" } as const;
+const VIEWS = { shifts: "shifts", time: "time", models: "models" } as const;
 type View = (typeof VIEWS)[keyof typeof VIEWS];
 
 const titleCell = (shift: FiledShift) => <InlineText text={shift.title} />;
@@ -82,7 +82,7 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
     () => (data?.entries ?? []).map((entry) => ({ key: entry.folder, title: entry.title, filePath: data?.indexPath ?? null, render: () => <HistoryEntryCards entry={entry} /> })),
     [data],
   );
-  const icons = { [VIEWS.shifts]: <IconArchive size={16} />, [VIEWS.runs]: <IconListCheck size={16} />, [VIEWS.models]: <IconSparkles size={16} /> };
+  const icons = { [VIEWS.shifts]: <IconArchive size={16} />, [VIEWS.time]: <IconListCheck size={16} />, [VIEWS.models]: <IconSparkles size={16} /> };
   return (
     <QueryState isPending={history.isPending} error={history.error} hasData={history.data !== undefined} onRetry={() => void history.refetch()}>
       {data !== undefined && (
@@ -108,12 +108,12 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
                 card={shiftCard}
               />
             ))}
-          {view === VIEWS.runs && (
+          {view === VIEWS.time && (
             <UsageBoard
-              title={t("board.runs")}
-              nameHeader={t("board.run")}
+              title={t("board.shifts")}
+              nameHeader={t("board.shift")}
               unnamed={t("unnamed")}
-              entries={byWorkingTime(data.usage.byShift.map((run) => ({ key: run.shift, name: run.shift, colour: null, hosts: [], totals: run.totals })))}
+              entries={byWorkingTime(data.usage.byShift.map((shift) => ({ key: shift.shift, name: shift.shift, colour: null, hosts: [], totals: shift.totals })))}
             />
           )}
           <RecordReader projectId={projectId} entries={entries} openKey={openFolder} onOpen={setOpenFolder} surface={READER_SURFACES.dialog} />

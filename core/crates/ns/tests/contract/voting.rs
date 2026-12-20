@@ -307,7 +307,7 @@ fn the_winner_is_revised(f: &Fixture) {
     assert_eq!(code, 2, "{judge}");
     for said in [&shown, &count, &judge] {
         assert!(
-            said.contains("merge nothing yet; `ns competition start --item aa11 --judges`"),
+            said.contains("merge nothing yet; ask the Judges again with `ns competition start --item aa11 --judges`"),
             "{said}"
         );
         assert!(!said.contains("keep the merge"), "{said}");
@@ -1138,4 +1138,72 @@ fn a_subagent_that_judges_votes_with_the_command_its_declaration_gives() {
         code == 0 && out.contains("ok ballot of Judge 1 for candidate 2 recorded\n"),
         "{out}"
     );
+}
+
+#[test]
+fn the_candidates_there_are_go_to_the_judges_when_a_builder_cannot_start() {
+    let items = "- [ ] **1. Speed up the export.** <!-- id: aa11 -->\n  - Candidates: 3, one after the other\n    - missing\n    - builds\n    - builds\n  - Judge: votes\n  - Judging: majority vote\n  - Verify: `true`\n";
+    let votes = VOTES.replace("$NS_BIN", &env!("CARGO_BIN_EXE_ns").replace('\\', "/"));
+    let f = shift_with(
+        "voting-unbuilt",
+        items,
+        &[("builds", BUILDS), ("votes", &votes)],
+    );
+    fs::write(f.project.join("choices"), "1 2\n").expect("the choices");
+    // The first cannot start, and the next one takes its turn.
+    let mut last = String::new();
+    for built in ["2=", "3="] {
+        let (out, code) = competition(&f, &["start"]);
+        assert_eq!(code, 1, "{out}");
+        assert!(out.contains("refuse candidate 1 did not start"), "{out}");
+        wait_for(&f, |shown| {
+            let offered = shown.lines().find_map(|l| l.strip_prefix("examined "));
+            !shown.contains(" running on ") && offered.is_some_and(|l| l.contains(built))
+        });
+        last = out;
+    }
+
+    let site = nightshift_infra::site::Site::open(&f.project, Some("night".into()));
+    let punch = fs::read_to_string(f.project.join(".nightshift/shifts/night/punch-list.md"));
+    let left = nightshift_infra::competition::left(
+        &site.expect("a site"),
+        "night",
+        "aa11",
+        &punch.expect("the list"),
+    );
+    assert_eq!(left.unstarted, [1]);
+    assert!(left.startable.is_empty(), "the last try failed: {left:?}");
+
+    let (refused, code) = competition(&f, &["start", "--judges"]);
+    assert_eq!(code, 2, "{refused}");
+    assert!(
+        refused.contains("no Builder of candidate 1 ever started"),
+        "{refused}"
+    );
+    // Every message that says how the Judges are asked gives a command that asks them.
+    assert!(last.contains("--judges --without 1"), "{last}");
+    let (waits, code) = competition(&f, &["count"]);
+    assert_eq!(code, 2, "{waits}");
+    assert!(waits.contains("--judges --without 1"), "{waits}");
+    let (out, code) = as_printed(
+        &f,
+        &refused,
+        "ns competition start",
+        "its agent is not installed",
+    );
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("goes on without candidate 1"), "{out}");
+    let shown = wait_for(&f, |shown| {
+        !shown.contains(" running on ") && !shown.contains("count waits for")
+    });
+    assert!(shown.contains("count Candidate 2 won the vote."), "{shown}");
+    assert!(
+        shown.contains("its agent is not installed"),
+        "the reason is on record: {shown}"
+    );
+    assert!(record(&f).contains("its agent is not installed"));
+
+    // One that is built is not gone on without.
+    let (out, code) = competition(&f, &["start", "--without", "3", "--why", "x"]);
+    assert_eq!(code, 2, "{out}");
 }

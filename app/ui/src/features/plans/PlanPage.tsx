@@ -201,7 +201,7 @@ export const PlanPage = () => {
         if (coordinator?.host === "") throw new Error("the project has no coordinator default; name the seat the shift starts on");
         const seat = coordinator ?? startSeatOfChoice(named);
         const result = await startPlan(projectId, planKey, { seat, branch: textArgument(args.branch) || null, settings: textArgument(args.settings) || null, trustFolder: args.trustFolder === true });
-        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.runs(projectId) });
+        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shifts(projectId) });
         return result;
       },
     }),
@@ -229,7 +229,7 @@ export const PlanPage = () => {
             busy={start.busy !== null}
             error={start.error}
             untrusted={start.code === SHIFT_ERROR_CODES.folderUntrusted}
-            onStart={(args) => { start.call("plan.start", args, () => void navigate(projectTabPath(projectId, "runs"))); }}
+            onStart={(args) => { start.call("plan.start", args, () => void navigate(projectTabPath(projectId, "shifts"))); }}
           />
           <Group justify="space-between" align="center">
             {plan.data.plan.path === null ? <span /> : <OpenFileLink projectId={projectId} path={plan.data.plan.path} />}

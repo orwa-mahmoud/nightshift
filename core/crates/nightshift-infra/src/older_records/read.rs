@@ -6,10 +6,11 @@ use std::fs;
 
 use nightshift_domain::inbox;
 use nightshift_domain::naming::slug;
-use nightshift_domain::punch::shift_name;
+use nightshift_domain::punch::{items, shift_name};
 
 use super::shifts::{files_in, ShiftAt};
 use super::Owner;
+use crate::archive_files::PLAN_RECORD_CLOSED;
 use crate::plan_record::{revision, revisions_in, unnumbered_revision, ACTIONS};
 use crate::plans;
 use crate::site::Site;
@@ -25,7 +26,7 @@ const CAPTURED: &str = " · captured: ";
 /// One action line of a plan record.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Act {
-    action: String,
+    pub(super) action: String,
     revision: String,
     /// The shift it names.
     pub(super) run: Option<String>,
@@ -136,11 +137,12 @@ fn at_revision(shift: &ShiftAt, at: &str) -> bool {
 }
 
 /// Whether the shift called as the start `act` names it works from the plan that start had. The
-/// owner may have edited the contract or the gates since, so the items speak for the list.
+/// owner may have edited the contract or the gates since, so the items speak for the list. A start
+/// that names no revision has only a name to tell its shift by, which proves nothing.
 fn started_by(shift: &ShiftAt, act: &Act) -> bool {
-    act.revision.is_empty()
-        || at_revision(shift, &act.revision)
-        || !shift.list.is_empty()
+    at_revision(shift, &act.revision)
+        || !act.revision.is_empty()
+            && !items(&shift.list).is_empty()
             && [revision(&shift.list), unnumbered_revision(&shift.list)]
                 .iter()
                 .any(|r| items_of(r) == items_of(&act.revision))
@@ -216,6 +218,14 @@ fn never_started(key: &str, held: &BTreeSet<String>, known: &[ShiftAt]) -> Owner
     }
 }
 
+/// What a start that names no revision says of itself.
+fn no_revision(act: &Act) -> String {
+    format!(
+        "it names no revision shift {} started from",
+        act.run.as_deref().unwrap_or("with no name")
+    )
+}
+
 /// The owner of a record whose last start is `acts[last]`.
 fn started(acts: &[Act], last: usize, known: &[ShiftAt]) -> Owner {
     let mut proven: Vec<&ShiftAt> = Vec::new();
@@ -249,6 +259,15 @@ fn started(acts: &[Act], last: usize, known: &[ShiftAt]) -> Owner {
     let run = acts[last].run.as_deref().unwrap_or("with no name");
     match proven.as_slice() {
         [one] => {
+            if let Some(act) = acts
+                .iter()
+                .find(|a| a.action == "started" && a.revision.is_empty())
+            {
+                return unsure(
+                    format!("{}, only a name", no_revision(act)),
+                    &proven,
+                );
+            }
             if !here {
                 return unsure(
                     "it names more than one start, and only one of those shifts is in this project"
@@ -282,6 +301,13 @@ fn started(acts: &[Act], last: usize, known: &[ShiftAt]) -> Owner {
         [] if alike.is_empty() => {
             Owner::Open(format!("shift {run}, which started from it, is not in this project"))
         }
+        [] if acts[last].revision.is_empty() => unsure(
+            format!(
+                "{}, and only the name is that of a shift",
+                no_revision(&acts[last])
+            ),
+            &alike,
+        ),
         [] => unsure(
             format!(
                 "it says shift {run} started at revision {}, and the shift of that name works from another",
@@ -342,14 +368,25 @@ fn plan_places(key: &str) -> [String; 2] {
     [format!("plans/{key}.md"), format!("plans/{key}")]
 }
 
-/// What the notebook's `entry` about `topic` belongs to; `alone` when no other entry is about it.
-pub(super) fn entry(
-    (text, topic, alone): (&str, &str, bool),
-    known: &[ShiftAt],
-    waiting: &[Waiting],
-) -> Owner {
+/// Every revision the notebook's `entry` names, on any of its lines.
+fn revisions_named(entry: &str) -> BTreeSet<String> {
+    let lines: Vec<&str> = entry.lines().map(str::trim_start).collect();
+    revisions_in(&lines.join("\n"))
+}
+
+/// What the notebook's entry `text` about `topic` belongs to. Only what it says itself proves it a
+/// shift's: a revision that shift works from, or the shift's filed folder as what it was captured to.
+/// A topic a list names, a title or the name of a folder may be another's. An entry nobody closed is
+/// a discussion that goes on, whatever it names.
+pub(super) fn entry((text, topic): (&str, &str), known: &[ShiftAt], waiting: &[Waiting]) -> Owner {
     let names_plan = |key: &str| plan_places(key).iter().any(|p| names_path(text, p));
-    if let Some(w) = waiting.iter().find(|w| names_entry(&w.text, topic)) {
+    let held = revisions_named(text);
+    let at_held =
+        |list: &str| held.contains(&revision(list)) || held.contains(&unnumbered_revision(list));
+    if let Some(w) = waiting
+        .iter()
+        .find(|w| names_entry(&w.text, topic) || !w.text.is_empty() && at_held(&w.text))
+    {
         return Owner::Plan(w.place.clone());
     }
     let captured = text
@@ -358,56 +395,48 @@ pub(super) fn entry(
         .map(|(_, to)| to.trim())
         .next_back()
         .unwrap_or_default();
-    let held = revisions_in(text);
-    let of = |proof: &dyn Fn(&ShiftAt) -> bool| -> Vec<&ShiftAt> {
-        known.iter().filter(|s| proof(s)).collect()
+    let of = |tie: &dyn Fn(&ShiftAt) -> bool| -> Vec<&ShiftAt> {
+        known.iter().filter(|s| tie(s)).collect()
     };
     let proven = of(&|s| {
-        names_entry(&s.list, topic)
-            || places(s).iter().any(|p| names_path(captured, p))
-            || held.iter().any(|r| at_revision(s, r))
+        // A live folder's name may be a later shift's; a filed one is that shift's alone.
+        s.filed && names_path(captured, &s.dir) || held.iter().any(|r| at_revision(s, r))
     });
     let unsure = |why: &str, shifts: &[&ShiftAt]| Owner::Unsure {
         why: why.to_owned(),
         shifts: folders(shifts),
     };
-    // A newer plan may have the file name an earlier one was written to.
-    if let Some(w) = waiting.iter().find(|w| names_plan(&w.key)) {
-        return if proven.is_empty() {
-            Owner::Plan(w.place.clone())
-        } else {
-            unsure(
-                &format!(
-                    "a shift names it, and it names the plan that waits in {}",
-                    w.place
-                ),
-                &proven,
-            )
-        };
+    // A newer plan may have the file name an earlier one was written to, which what is proven tells.
+    if let Some(w) = waiting
+        .iter()
+        .find(|w| proven.is_empty() && names_plan(&w.key))
+    {
+        return Owner::Plan(w.place.clone());
     }
-    match proven.as_slice() {
-        [one] if !alone && names_entry(&one.list, topic) => {
-            unsure("the notebook has more than one entry of this name", &proven)
-        }
+    let key = slug(topic);
+    let ties = if proven.is_empty() {
+        of(&|s| {
+            names_entry(&s.list, topic)
+                || names_plan(s.name())
+                || places(s).iter().any(|p| names_path(text, p))
+                || !key.is_empty() && s.called(&key)
+        })
+    } else {
+        proven.clone()
+    };
+    match ties.as_slice() {
+        [] => Owner::Open("no shift or waiting plan names it".into()),
         [one] if !one.finished => Owner::AtWork(one.dir.clone()),
-        [one] => Owner::Shift(one.dir.clone()),
-        [] => {
-            let key = slug(topic);
-            let alike = of(&|s| {
-                names_plan(s.name())
-                    || places(s).iter().any(|p| names_path(text, p))
-                    || !key.is_empty() && s.called(&key)
-            });
-            if alike.is_empty() {
-                Owner::Open("no shift or waiting plan names it".into())
-            } else {
-                unsure(
-                    "only a name or a mention ties it to a shift, and no list names it",
-                    &alike,
-                )
-            }
-        }
-        several => unsure("more than one shift names it", several),
+        _ if !inbox::handled(text, PLAN_RECORD_CLOSED) => unsure(
+            "it is still open, so it may go on after the shift it names",
+            &ties,
+        ),
+        [one] if !proven.is_empty() => Owner::Shift(one.dir.clone()),
+        _ if !proven.is_empty() => unsure("more than one shift is at what it names", &ties),
+        _ => unsure(
+            "only a topic, a name or a mention ties it to a shift",
+            &ties,
+        ),
     }
 }
 

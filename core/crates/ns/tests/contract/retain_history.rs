@@ -410,6 +410,38 @@ fn a_kept_record_that_links_into_a_candidate_keeps_it_until_it_goes_too() {
 }
 
 #[test]
+fn an_escaped_link_is_read_as_the_name_it_stands_for() {
+    let f = Fixture::new("rh-escaped");
+    shift(&f, "2024-01-01", false);
+    f.file("archive/2024-01-01/my notes.md", "It went well.\n");
+    f.file("archive/2024-01-01/100%25.md", "As it is written.\n");
+    f.file(
+        "archive/history/export-notes.md",
+        "[a](../2024-01-01/my%20notes.md) [b](../2024-01-01/100%25.md) [c](../2024-01-01/no%20such.md)\n",
+    );
+    rules(&f, r#"{ "archiveDays": 30 }"#);
+    let p = preview(&f);
+    let missing: Vec<&str> = p["missing"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["from"].as_str().unwrap().ends_with("export-notes.md"))
+        .map(|m| m["to"].as_str().unwrap().rsplit('/').next().unwrap())
+        .collect();
+    assert_eq!(missing, ["no such.md"]);
+    // The link alone keeps the shift.
+    f.file(
+        "archive/history/export-notes.md",
+        "[a](../2024-01-01/my%20notes.md)\n",
+    );
+    let p = preview(&f);
+    assert_eq!(
+        find(&f, &p["protected"], "archive/2024-01-01")["why"],
+        "referenced"
+    );
+}
+
+#[test]
 fn an_apply_removes_only_the_approved_that_still_qualify_and_records_each() {
     let f = Fixture::new("rh-apply");
     for name in ["2024-01-01", "2024-02-01", "2024-03-01", "2024-04-01"] {
