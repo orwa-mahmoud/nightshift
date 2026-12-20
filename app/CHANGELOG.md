@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.2.0...app-v0.2.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* name the chat that changed the screen in quotes ([fa62c4b](https://github.com/orwa-mahmoud/nightshift/commit/fa62c4bb8105710a6edcbe0a5efee2305d0e2080))
+
 ## [0.2.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.1.0...app-v0.2.0) (2026-12-20)
 
 
