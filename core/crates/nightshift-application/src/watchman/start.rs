@@ -5,6 +5,7 @@ use super::{
     StateKind, Watch, WatchHost,
 };
 use nightshift_infra::cast;
+use nightshift_infra::prompt::Prompt;
 
 fn usage_error(message: &str) -> ExitCode {
     eprintln!("watchman: {message}");
@@ -122,8 +123,8 @@ struct Knobs {
     agent: String,
     agent_is_default: bool,
     retry_spacing: String,
-    prompt_resume: String,
-    prompt_fresh: String,
+    prompt_resume: Prompt,
+    prompt_fresh: Prompt,
 }
 
 /// The knobs from the command line and the rules; a rule the watch cannot arm without is refused,
@@ -171,7 +172,7 @@ fn knobs(
         agent,
         agent_is_default,
         retry_spacing: rule(site, "watchRetrySeconds", "NIGHTSHIFT_WATCH_RETRY"),
-        prompt_resume: resumed(ordered("revivalPrompt", "NIGHTSHIFT_REVIVAL_PROMPT")),
+        prompt_resume: resumed(ordered("revivalPrompt", "NIGHTSHIFT_REVIVAL_PROMPT")).into(),
         // A session started fresh is told who it acts as; one that goes on was told already.
         prompt_fresh: cast::told(
             site,
@@ -180,8 +181,8 @@ fn knobs(
     };
     for (key, value) in [
         ("watchRetrySeconds", &k.retry_spacing),
-        ("revivalPrompt", &k.prompt_resume),
-        ("freshRevivalPrompt", &k.prompt_fresh),
+        ("revivalPrompt", &k.prompt_resume.text),
+        ("freshRevivalPrompt", &k.prompt_fresh.text),
     ] {
         if value.is_empty() {
             watch::note(site, "unreadable-rules", key);

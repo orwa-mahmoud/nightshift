@@ -184,7 +184,7 @@
     "stallMax": {
       "type": "integer",
       "minimum": 0,
-      "description": "0 holds a stuck run (default). N clocks the shift out after N stuck stop attempts."
+      "description": "0 holds a stuck shift (default). N clocks the shift out after N stuck stop attempts."
     },
     "stallWarnEvery": {
       "type": "integer",
@@ -318,7 +318,7 @@
     "shift": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Remembered composition choices. These decide what a shift is composed with when nothing overrides them for the night; the resolved snapshot for a running shift is .nightshift/run/shift-policy.json, which is a record rather than a second settings file. Absent keys keep the documented default.",
+      "description": "Remembered composition choices. These decide what a shift is composed with when nothing overrides them for the night; the resolved snapshot for a running shift is .nightshift/shifts/<shift>/runtime/shift-policy.json, which is a record rather than a second settings file. Absent keys keep the documented default.",
       "properties": {
         "verificationProfile": {
           "type": "string",
@@ -716,7 +716,7 @@
         "runtimeLogDays": {
           "type": "integer",
           "minimum": 0,
-          "description": "Expire the historical logs the agent's host writes outside any run (today the log of scheduled starts) once they are this many whole days old. 0 keeps forever."
+          "description": "Expire the historical logs the agent's host writes outside any shift (today the log of scheduled starts) once they are this many whole days old. 0 keeps forever."
         },
         "archiveDays": {
           "type": "integer",
@@ -734,7 +734,7 @@
               "category": {
                 "type": "string",
                 "enum": ["filedShifts", "runtimeLogs", "evidence", "receipts", "historyDetail"],
-                "description": "filedShifts: shift folders under the archive root. runtimeLogs: host-written logs outside any run. evidence: one item's evidence inside a filed shift. receipts: one receipt inside a filed shift. historyDetail: one condensed-history file beside the history index."
+                "description": "filedShifts: shift folders under the archive root. runtimeLogs: host-written logs outside any shift. evidence: one item's evidence inside a filed shift. receipts: one receipt inside a filed shift. historyDetail: one condensed-history file beside the history index."
               },
               "scope": {
                 "type": "string",
@@ -924,7 +924,7 @@
             "waitMinutes": {
               "type": "integer",
               "minimum": 0,
-              "description": "How long the watchman waits for this host to clear a usage limit before the coordinator starts on the next fallback entry. A missing value means 20. The run's own rules file overrides the shared one."
+              "description": "How long the watchman waits for this host to clear a usage limit before the coordinator starts on the next fallback entry. A missing value means 20. The shift's own rules file overrides the shared one."
             }
           }
         },
@@ -1038,11 +1038,11 @@
                 "usage": {
                   "type": "object",
                   "additionalProperties": false,
-                  "description": "Where this worker prints token counts. Without it, a receipt says tokens are unavailable.",
+                  "description": "Where this agent prints token counts. Without it, a receipt says tokens are unavailable.",
                   "properties": {
                     "format": {
                       "type": "string",
-                      "description": "How tokens are read. json-line reads the last JSON line of the worker's output."
+                      "description": "How tokens are read. json-line reads the last JSON line of the agent's output."
                     },
                     "inputTokens": {
                       "type": "string",

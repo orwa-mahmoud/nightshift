@@ -155,40 +155,78 @@ pub fn copy(from: &Path, personal: &Path, key: &str) -> Result<PathBuf, String> 
 /// # Errors
 /// A file cannot be read or written.
 pub fn copy_for_reading(from: &Path, to: &Path) -> Result<Vec<String>, String> {
-    let root =
-        fs::canonicalize(from).map_err(|e| format!("opening {} failed: {e}", from.display()))?;
+    own_files(from, &mut |source, inside, is_folder| {
+        let target = to.join(inside);
+        if is_folder {
+            return fs::create_dir(&target)
+                .map_err(|e| format!("making {} failed: {e}", target.display()));
+        }
+        fs::copy(source, &target).map(drop).map_err(|e| {
+            format!(
+                "copying {} to {} failed: {e}",
+                source.display(),
+                target.display()
+            )
+        })
+    })
+}
+
+/// Whether [`copy_for_reading`] can give an agent the package in `folder`.
+///
+/// # Errors
+/// Its `SKILL.md` leads out of it or holds no skill, or a file cannot be read.
+pub fn readable(folder: &Path) -> Result<(), String> {
+    let left_out = own_files(folder, &mut |source, _, is_folder| {
+        if is_folder {
+            return Ok(());
+        }
+        fs::File::open(source)
+            .map(drop)
+            .map_err(|e| format!("reading {} failed: {e}", source.display()))
+    })?;
+    if left_out.iter().any(|f| f == SKILL_FILE) {
+        return Err(format!(
+            "{} is a link to a file outside the skill's own folder",
+            folder.join(SKILL_FILE).display()
+        ));
+    }
+    read(folder).map(drop)
+}
+
+/// What [`own_files`] does with one file or folder: where it is, its path in the package, and
+/// whether it is a folder.
+type Each<'a> = dyn FnMut(&Path, &Path, bool) -> Result<(), String> + 'a;
+
+/// Hand `each` the package's own folders and files, a folder before what is in it. Returns what is
+/// left out, by its path in the package.
+fn own_files(folder: &Path, each: &mut Each<'_>) -> Result<Vec<String>, String> {
+    let root = fs::canonicalize(folder)
+        .map_err(|e| format!("opening {} failed: {e}", folder.display()))?;
     let mut left_out = Vec::new();
-    copy_readable(&root, &root, to, &mut left_out)?;
+    walk_own(&root, &root, each, &mut left_out)?;
     Ok(left_out)
 }
 
-fn copy_readable(
+fn walk_own(
     root: &Path,
     from: &Path,
-    to: &Path,
+    each: &mut Each<'_>,
     left_out: &mut Vec<String>,
 ) -> Result<(), String> {
     let listing = |e: std::io::Error| format!("listing {} failed: {e}", from.display());
     for entry in fs::read_dir(from).map_err(listing)? {
         let entry = entry.map_err(listing)?;
         let kind = entry.file_type().map_err(listing)?;
-        let (source, target) = (entry.path(), to.join(entry.file_name()));
+        let source = entry.path();
+        let inside = source.strip_prefix(root).unwrap_or(&source);
         let is_own_file =
             || fs::canonicalize(&source).is_ok_and(|real| real.starts_with(root) && real.is_file());
         if kind.is_dir() && !passed_over(&entry.file_name().to_string_lossy()) {
-            fs::create_dir(&target)
-                .map_err(|e| format!("making {} failed: {e}", target.display()))?;
-            copy_readable(root, &source, &target, left_out)?;
+            each(&source, inside, true)?;
+            walk_own(root, &source, each, left_out)?;
         } else if kind.is_file() || kind.is_symlink() && is_own_file() {
-            fs::copy(&source, &target).map_err(|e| {
-                format!(
-                    "copying {} to {} failed: {e}",
-                    source.display(),
-                    target.display()
-                )
-            })?;
+            each(&source, inside, false)?;
         } else {
-            let inside = source.strip_prefix(root).unwrap_or(&source);
             left_out.push(inside.display().to_string());
         }
     }

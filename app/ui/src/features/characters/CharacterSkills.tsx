@@ -1,25 +1,13 @@
 import type { CharacterSkill } from "@contracts/characters";
-import type { SkillRef, SkillSource, SkillsResponse, SkillSummary } from "@contracts/skills";
+import type { SkillsResponse, SkillSummary } from "@contracts/skills";
 import { SKILL_SOURCE_KINDS } from "@contracts/skills";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Group, Select, Stack, Switch, Text } from "@mantine/core";
 import { sameSkill } from "@shared/skills/api";
+import { skillOfValue, skillValueOf, useSkillGroups, useSourceName } from "@shared/skills/choices";
 import { IconTrash } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { CustomizeSkill } from "./CustomizeSkill";
-
-/** A source's name as the person reads it: their own skills by that name, a library by the one they gave it. */
-export const useSourceName = (): ((source: SkillSource | undefined, id: string) => string) => {
-  const { t } = useTranslation(NAMESPACES.characters);
-  return (source, id) => (source === undefined ? id : source.kind === SKILL_SOURCE_KINDS.personal ? t("skills.yourOwn") : source.name);
-};
-
-const valueOf = (skill: SkillRef): string => JSON.stringify([skill.source, skill.key]);
-
-const refOf = (value: string): SkillRef => {
-  const [source, key] = JSON.parse(value) as [string, string];
-  return { source, key };
-};
 
 /** One skill of the character: what it is, whether it is in use, and why it cannot be offered when it cannot. */
 const SkillRow = ({ skill, listing, onChange, onRemove }: Readonly<{
@@ -88,14 +76,7 @@ export const CharacterSkills = ({ skills, listing, onChange }: Readonly<{
   onChange: (skills: readonly CharacterSkill[]) => void;
 }>) => {
   const { t } = useTranslation(NAMESPACES.characters);
-  const sourceName = useSourceName();
-  const offered = (listing?.skills ?? []).filter((candidate) => !skills.some((had) => sameSkill(had, candidate)));
-  const groups = (listing?.sources ?? [])
-    .map((source) => ({
-      group: sourceName(source, source.id),
-      items: offered.filter((candidate) => candidate.source === source.id).map((candidate) => ({ value: valueOf(candidate), label: `${candidate.key} — ${candidate.description}` })),
-    }))
-    .filter((group) => group.items.length > 0);
+  const groups = useSkillGroups(listing, skills);
   return (
     <Stack gap={6} data-testid="character-skills">
       <Text size="sm" fw={500}>
@@ -107,7 +88,7 @@ export const CharacterSkills = ({ skills, listing, onChange }: Readonly<{
       {listing !== undefined &&
         skills.map((skill) => (
           <SkillRow
-            key={valueOf(skill)}
+            key={skillValueOf(skill)}
             skill={skill}
             listing={listing}
             onChange={(next) => { onChange(skills.map((candidate) => (sameSkill(candidate, skill) ? next : candidate))); }}
@@ -116,13 +97,13 @@ export const CharacterSkills = ({ skills, listing, onChange }: Readonly<{
         ))}
       <Select
         // A new picker after each change, so the words that found the last skill do not stay in it.
-        key={skills.map(valueOf).join(" ")}
+        key={skills.map(skillValueOf).join(" ")}
         aria-label={t("skills.add")}
         placeholder={groups.length === 0 ? t("skills.noneToAdd") : t("skills.add")}
         data={groups}
         value={null}
         disabled={groups.length === 0}
-        onChange={(value) => { if (value !== null) onChange([...skills, { ...refOf(value), enabled: true }]); }}
+        onChange={(value) => { if (value !== null) onChange([...skills, { ...skillOfValue(value), enabled: true }]); }}
         searchable
         comboboxProps={{ withinPortal: false }}
       />

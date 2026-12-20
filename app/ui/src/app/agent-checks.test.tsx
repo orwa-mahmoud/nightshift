@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../test/agents";
 import { stubFetch } from "../../test/fetch-stub";
-import { NO_PARTS, NO_ROLES, NOTHING_LACKS, NO_WORK } from "../../test/plans";
+import { NO_PARTS, NO_ROLES, NOTHING_LACKS, NO_WORK, planAgent } from "../../test/plans";
 import { renderWithProviders } from "../../test/render";
 import { AgentChecks } from "@features/plans/AgentChecks";
 
@@ -33,6 +33,7 @@ describe("whether a plan's agents can work", () => {
       if (url === "/api/agents/claude") return Response.json(agentOf("claude"));
       if (url === "/api/agents/antigravity") return Response.json(antigravity);
       if (url.endsWith("/plans/tides/work")) return Response.json({ work: NO_WORK });
+      if (url.endsWith("/plans/tides/agents")) return Response.json({ agents: [planAgent("coordinator", "claude"), planAgent("builder", "antigravity", { item: 1, model: { value: "hydrogen", from: "assignment" } })], misread: [] });
       return Response.json({});
     });
     renderWithProviders(<><AgentActions /><AgentChecks projectId="p1" plan={PLAN} /></>, { catalog: new ActionCatalog() });

@@ -1,0 +1,92 @@
+import type { PlanItem } from "@contracts/plans";
+import { ITEM_STATES, PLAN_PLACES } from "@contracts/plans";
+import { STRATEGIES } from "@contracts/timeline";
+import { NAMESPACES } from "@core/constants";
+import { Button, Group, Stack, Text } from "@mantine/core";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { AssignedAgents } from "./AssignedAgents";
+import { AssignmentRow, AssignmentSummary } from "./AssignmentRow";
+import { Competition } from "./Competition";
+import { usePlanInHand } from "./context";
+import { Fallbacks, numbered } from "./Fallbacks";
+import type { LineRef } from "./lines";
+import { saidAt } from "./lines";
+import { useAgentWords } from "./use-words";
+
+/** The places of one item to read at a glance: who builds it, and every other one its own lines or the plan's name someone for. */
+const useNamedPlaces = (item: PlanItem): readonly LineRef[] => {
+  const { plan } = usePlanInHand();
+  const builder = item.competition === null ? [{ place: PLAN_PLACES.builder, item: item.number } as const] : [];
+  const candidates = numbered(item.competition?.candidates ?? []).map(({ entry }) => ({ place: PLAN_PLACES.candidate, item: item.number, entry }) as const);
+  const judges = numbered(item.competition?.judge.agents ?? []).map(({ entry }) => ({ place: PLAN_PLACES.judge, item: item.number, entry }) as const);
+  const reviewer = item.review !== null || plan.roles.review !== null ? [{ place: PLAN_PLACES.reviewer, item: item.number } as const] : [];
+  const fallback = numbered(item.fallback.length > 0 ? item.fallback : plan.roles.fallback).map(({ entry }) => ({ place: PLAN_PLACES.fallback, item: item.number, entry }) as const);
+  return [...builder, ...candidates, ...judges, ...reviewer, ...fallback];
+};
+
+/** What a place says when its item is silent: the plan's line for it. */
+const useSaid = () => {
+  const { plan } = usePlanInHand();
+  return (line: LineRef) => saidAt(plan, line) ?? ("item" in line && (line.place === PLAN_PLACES.reviewer || line.place === PLAN_PLACES.builder || line.place === PLAN_PLACES.fallback) ? saidAt(plan, { ...line, item: null }) : null);
+};
+
+/**
+ * Who works on one item: read at a glance, and on demand every role, candidate and Judge with the
+ * model, character and skills it has for this item alone.
+ */
+export const ItemAgents = ({ item, openAsk }: Readonly<{ item: PlanItem; /** Grows each time something elsewhere asks to change who works it. */ openAsk: number | undefined }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const { t: tCommon } = useTranslation();
+  const { projectId } = usePlanInHand();
+  const words = useAgentWords(projectId);
+  const places = useNamedPlaces(item);
+  const said = useSaid();
+  const [changing, setChanging] = useState(false);
+  const [answered, setAnswered] = useState<number | undefined>(undefined);
+  if (openAsk !== answered) {
+    setAnswered(openAsk);
+    if (openAsk !== undefined) setChanging(true);
+  }
+  return (
+    <Stack gap="sm" data-testid="item-agents">
+      <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm">
+        {item.state === ITEM_STATES.open ? <AssignedAgents assigned={item.assigned} /> : <span />}
+        <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-expanded={changing} aria-label={`${changing ? tCommon("actions.close") : t("changeRoles")}: ${t("agents.of", { title: item.title })}`} onClick={() => { setChanging(!changing); }}>
+          {changing ? tCommon("actions.close") : t("changeRoles")}
+        </Button>
+      </Group>
+      {!changing && (
+        <Group gap="lg" style={{ rowGap: 6 }} data-testid="plan-item-roles">
+          {places.map((line) => (
+            <Group key={JSON.stringify(line)} gap={6} data-place={line.place}>
+              <Text size="xs" c="dimmed">{words.role(line)}:</Text>
+              <AssignmentSummary line={line} said={said(line)} />
+            </Group>
+          ))}
+          {item.competition !== null && (
+            <Group gap={6}>
+              <Text size="xs" c="dimmed">{t("competition.strategy.label")}:</Text>
+              <Text size="sm">{t(`competition.strategy.${item.competition.strategy ?? STRATEGIES.coordinator}.name`)}</Text>
+            </Group>
+          )}
+        </Group>
+      )}
+      {changing && (
+        <Stack gap="md">
+          <Stack gap="xs">
+            <AssignmentRow line={{ place: PLAN_PLACES.builder, item: item.number }} {...(openAsk === undefined || item.competition !== null ? {} : { openAsk })}>
+              {item.competition !== null && <Text size="xs" c="dimmed">{t("competition.ownBuilder")}</Text>}
+            </AssignmentRow>
+            <AssignmentRow line={{ place: PLAN_PLACES.reviewer, item: item.number }} offersNobody />
+          </Stack>
+          <Stack gap="xs">
+            <Text size="sm" fw={500}>{t("fallback")}</Text>
+            <Fallbacks item={item.number} entries={item.fallback} />
+          </Stack>
+          <Competition item={item} />
+        </Stack>
+      )}
+    </Stack>
+  );
+};

@@ -33,36 +33,17 @@ impl Antigravity {
             return Spawned::Failed;
         }
         let sid = w.session();
-        let project = w.project.display().to_string();
-        let argv: Vec<String> = if !w.agent_is_default {
-            let prompt = if rung == 1 {
-                &w.prompt_resume
-            } else {
-                &w.prompt_fresh
-            };
-            w.agent
-                .split_whitespace()
-                .map(str::to_owned)
-                .chain(std::iter::once(prompt.clone()))
-                .collect()
-        } else if rung == 1 && !sid.is_empty() {
+        let is_resumed = rung == 1 && !(w.agent_is_default && sid.is_empty());
+        let argv: Vec<String> = if w.agent_is_default {
             w.log(&format!("watchman: reviving under launch scope {scope}"));
-            vec![
-                "agy".into(),
-                "--conversation".into(),
-                sid.clone(),
-                "--add-dir".into(),
-                project,
-                format!("-p={}", w.prompt_resume),
-            ]
+            let mut argv = vec!["agy".to_owned()];
+            if is_resumed {
+                argv.extend(["--conversation".to_owned(), sid.clone()]);
+            }
+            argv.extend(["--add-dir".to_owned(), w.project.display().to_string()]);
+            argv
         } else {
-            w.log(&format!("watchman: reviving under launch scope {scope}"));
-            vec![
-                "agy".into(),
-                "--add-dir".into(),
-                project,
-                format!("-p={}", w.prompt_fresh),
-            ]
+            w.agent.split_whitespace().map(str::to_owned).collect()
         };
         let child = revival::run_child(
             &w.site,
@@ -73,6 +54,12 @@ impl Antigravity {
                 project_env: "NIGHTSHIFT_PROJECT_DIR",
                 project: &w.project,
                 argv,
+                is_owners: !w.agent_is_default,
+                prompt: if is_resumed {
+                    &w.prompt_resume
+                } else {
+                    &w.prompt_fresh
+                },
             },
         );
         if child == Child::LeaseRefused {

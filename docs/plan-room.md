@@ -84,7 +84,8 @@ the winner is found. The plan marks the item:
   - Judging: majority vote
 ```
 
-An item you do not mark is built once. [Competitions](agents.md#competitions) explains the three ways to judge
+The plan's page in the app sets the same: the candidates, who builds each, the Judges and how the winner is
+found. An item you do not mark is built once. [Competitions](agents.md#competitions) explains the three ways to judge
 and what happens when nobody wins.
 
 The question also covers [who builds and who reviews](agents.md#say-who-works) each item, and which of your

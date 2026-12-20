@@ -21,6 +21,7 @@ use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_domain::team::Team;
 use nightshift_domain::worker_choice::launch_choice;
 use nightshift_infra::lock::PidLock;
+use nightshift_infra::prompt::Prompt;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::{
@@ -344,10 +345,15 @@ struct Agent<'a> {
     label: String,
     dir: PathBuf,
     resume: bool,
+    /// For one that is resumed: its records as they stood, which a start that comes to nothing
+    /// puts back.
+    before: Vec<worker::Before>,
     model: String,
     effort: String,
     /// The character it acts as and its skills, as its record names them; empty for neither.
     acts: String,
+    /// The plan's words its place came from.
+    place: String,
     /// When this start began: a worktree that was there before is no work of its own.
     began: SystemTime,
 }
@@ -403,8 +409,8 @@ impl Agent<'_> {
     }
 
     /// Take back the agent's folder, its worktrees, and each branch that has no commit of its own. A
-    /// resumed agent keeps everything but its resources, which it gets again when it goes on, and a
-    /// reader has nothing of its own but its records.
+    /// resumed agent keeps everything, its records as they stood, but its resources, which it gets
+    /// again when it goes on. A reader has nothing of its own but its records.
     fn undo(&self) {
         // Nobody works in its worktrees now, so what was prepared for it goes first. What cannot
         // be torn down stays on record with the worktrees it belongs to.
@@ -416,6 +422,7 @@ impl Agent<'_> {
             if let Some(armed) = self.site.path("armed") {
                 remove(&armed);
             }
+            self.before.iter().for_each(worker::Before::put_back);
             return;
         }
         let folder = checkouts::folder(&self.site);
@@ -627,7 +634,8 @@ impl Agent<'_> {
     }
 }
 
-/// The parent shift, checked: a run that keeps runs, on shift, not an agent, with no stop order.
+/// The parent shift, checked: a live shift in a project that keeps several, not an agent, with no stop
+/// order.
 fn parent_site(o: &Opts) -> Result<Site, u8> {
     let Ok(ws) = workspace::workspace_root(&o.project) else {
         return Err(super::refuse(
@@ -736,6 +744,11 @@ fn resume(h: &mut Agent, running: &str) -> Result<(), u8> {
             Some(running),
         ));
     }
+    h.before = ["ended", "stop", AGENT_RECORD, "follow-ups"]
+        .iter()
+        .filter_map(|key| h.site.path(key))
+        .map(|file| worker::Before::of(&file))
+        .collect();
     for key in ["ended", "stop"] {
         if let Some(p) = h.site.path(key) {
             remove(&p);
@@ -744,6 +757,7 @@ fn resume(h: &mut Agent, running: &str) -> Result<(), u8> {
     let armed = h.site.path("armed").unwrap_or_default();
     if fs::write(&armed, "").is_err() {
         drop(held);
+        h.before.iter().for_each(worker::Before::put_back);
         h.resume = false;
         return Err(super::refuse(
             &format!("armed could not write {}", armed.display()),
@@ -837,6 +851,7 @@ fn claim(h: &mut Agent, legacy: &Path) -> Result<(), u8> {
         }
     }
     if h.keep_follow_up().is_err() {
+        h.undo();
         return Err(super::refuse(
             "agent the instruction could not be kept with its records",
             Some("check that .nightshift/ is writable, then run this again"),
@@ -890,7 +905,8 @@ fn make_agent_dir(h: &Agent, running: &str) -> Result<(), u8> {
 }
 
 /// The agent's record: its shift and item, its role when it is not the item's only Builder, the
-/// seat it takes in a competition, and its custom agent.
+/// seat it takes in a competition, its custom agent, and what it was given: the agent it runs on,
+/// its character and skills, and the plan's words they came from.
 fn record_text(h: &Agent) -> String {
     let mut text = format!(
         "parent={}\nitem={}\n",
@@ -914,8 +930,21 @@ fn record_text(h: &Agent) -> String {
         text.push_str(&h.o.custom);
         text.push('\n');
     }
-    if !h.acts.is_empty() {
-        nightshift_domain::put!(text, "{}={}\n", cast::ACTS_FIELD, h.acts);
+    let runs_on = if h.o.custom.is_empty() {
+        &h.o.host
+    } else {
+        &h.o.custom
+    };
+    for (field, value) in [
+        (cast::HOST_FIELD, runs_on),
+        (cast::MODEL_FIELD, &h.model),
+        (cast::EFFORT_FIELD, &h.effort),
+        (cast::ACTS_FIELD, &h.acts),
+        (cast::PLACE_FIELD, &h.place),
+    ] {
+        if !value.is_empty() {
+            nightshift_domain::put!(text, "{field}={value}\n");
+        }
     }
     if let Some(index) = h.index {
         nightshift_domain::put!(text, "{}={index}\n", resources::INDEX_FIELD);
@@ -989,31 +1018,37 @@ fn launch(
     let o = h.o;
     let exe = std::env::current_exe().unwrap_or_default();
     let parent = h.parent.selected_shift().unwrap_or_default();
-    let acts = cast::brief(&h.site).map_err(|why| {
+    let prompt = cast::prompt(&h.site, h.prompt()).map_err(|why| {
         let left = h.withdraw(work);
         super::refuse(
             &format!("character {why}"),
             Some(&format!("run this again; {left}")),
         )
     })?;
-    let mut text = h.prompt();
-    if !acts.is_empty() {
-        text.push_str("\n\n");
-        text.push_str(&acts);
-    }
     let env: Vec<(String, String)> = h
         .serves()
         .map(|index| (resources::INDEX.to_owned(), index.to_string()))
         .into_iter()
         .collect();
+    // The log keeps why, since nothing else is left of an agent that never ran.
+    let refused = |why: &str, repair: &str| {
+        h.log(&agent_line::line(
+            &h.name,
+            &format!("could not be started: {why}"),
+        ));
+        let left = h.withdraw(work);
+        super::refuse(&format!("worker {why}"), Some(&format!("{repair}; {left}")))
+    };
     if let Some(c) = custom {
-        return worker::custom_launch(&h.site, &exe, c, work, &text, &parent, &env).map_err(|_| {
-            let left = h.withdraw(work);
-            super::refuse(
-                "worker the custom worker could not be started",
-                Some(&format!("check that {} is on PATH; {left}", c.bin)),
-            )
-        });
+        let pid =
+            worker::custom_launch(&h.site, &exe, c, work, &prompt, &parent, &env).map_err(|e| {
+                refused(
+                    &format!("the custom agent {} could not be started: {e}", c.name),
+                    &format!("check that {} is on PATH and can run", c.bin),
+                )
+            })?;
+        tell_held_back(&prompt, &c.name);
+        return Ok(pid);
     }
     let project_env = hosts::field(&o.host, "PROJECT_ENV").unwrap_or_default();
     let project_env = project_env.split_whitespace().next().unwrap_or("");
@@ -1025,21 +1060,31 @@ fn launch(
         project_env,
         output: &out,
         scope,
-        prompt: &text,
+        prompt: &prompt,
         model: &h.model,
         effort: &h.effort,
         extra: &o.extra,
         env: &env,
         connection: "",
     };
-    worker::start_background(&h.site, &spec).map_err(|e| {
-        let left = h.withdraw(work);
+    let pid = worker::start_background(&h.site, &spec).map_err(|e| {
         let (why, repair) = e.words(&o.host, program);
-        super::refuse(&format!("worker {why}"), Some(&format!("{repair}; {left}")))
-    })
+        refused(&why, &repair)
+    })?;
+    if !worker::owner_agent(&h.site).is_empty() {
+        tell_held_back(&prompt, program);
+    }
+    Ok(pid)
 }
 
-/// Close the run of an agent whose worker is gone, its records and worktrees kept.
+/// Say what `program`, which takes its prompt as an argument, was not given there.
+fn tell_held_back(prompt: &Prompt, program: &str) {
+    if let Some(said) = prompt.held_back(program) {
+        ok(&format!("private {said}"));
+    }
+}
+
+/// Close the records of an agent whose worker is gone, its records and worktrees kept.
 fn agents_close(h: &Agent) {
     if let Err(e) = control::agent_close(&h.parent, &h.name) {
         eprintln!("start-agent: {} was not closed: {e}", h.words());
@@ -1096,17 +1141,20 @@ fn settle(h: &Agent, pid: u32, before: &[Option<String>]) -> Result<(), u8> {
     Err(super::refuse(&verdict, Some(&repair)))
 }
 
-/// The host program an agent's worker runs, at the launch scope; a custom worker has none.
-fn host_program(h: &Agent, custom: Option<&worker::Custom>) -> Result<(String, String), u8> {
-    let o = h.o;
+/// The host program an agent of the shift `parent` runs, at the launch scope; a custom agent has
+/// none.
+fn host_program(
+    parent: &Site,
+    o: &Opts,
+    custom: Option<&worker::Custom>,
+) -> Result<(String, String), u8> {
     Ok(if custom.is_some() {
         (String::new(), String::new())
     } else {
-        let scope = recovery::effective_scope(&h.parent, &o.host);
-        let program = match worker::program(&h.parent, &o.host, &scope) {
+        let scope = recovery::effective_scope(parent, &o.host);
+        let program = match worker::program(parent, &o.host, &scope) {
             Ok(p) => p,
             Err(e) => {
-                h.undo();
                 return Err(super::refuse(
                     &format!("worker {e}"),
                     Some("work the item in the shift itself"),
@@ -1114,7 +1162,6 @@ fn host_program(h: &Agent, custom: Option<&worker::Custom>) -> Result<(String, S
             }
         };
         if hosts::on_path(&program).is_none() {
-            h.undo();
             return Err(super::refuse(
                 &format!("worker {program} is not installed or not on PATH"),
                 Some(&format!(
@@ -1319,16 +1366,50 @@ fn room_for(h: &Agent, list: &str) -> Result<(), u8> {
     Ok(())
 }
 
-/// The agent with its place taken: which review it makes, what it reads, and its run folder and
+/// Refuses work that another agent holds: a checkout to read that its Builder still writes in, and
+/// one to write in that is being read.
+fn refuse_shared_work(parent: &Site, shift: &str, name: &str, reads: &[Read]) -> Result<(), u8> {
+    if let Some(writer) = reader::writer(parent, shift, reads) {
+        return Err(super::refuse(
+            &format!(
+                "reading {} is still working in the checkout to read",
+                agent_line::words(writer)
+            ),
+            Some("start the review once that agent has ended, which ns status shows"),
+        ));
+    }
+    let readers = reader::readers_of(parent, shift, name);
+    if !readers.is_empty() {
+        return Err(super::refuse(
+            &format!(
+                "worktree the work of {} is being read now, by {}",
+                agent_line::words(name),
+                readers
+                    .iter()
+                    .map(|reader| agent_line::words(reader))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            Some("start it once that review has ended, which ns status shows"),
+        ));
+    }
+    Ok(())
+}
+
+/// The launch scope and the program of an agent's worker; `None` for a subagent, which runs already.
+type Launched = Option<(String, String)>;
+
+/// The agent with its place taken: which review it makes, what it reads, and its folder and
 /// record, all decided while the site lock is held. `None` when the subagent it is declared with works
 /// it already.
 fn hand_out<'a>(
     o: &'a Opts,
     parent: Site,
     label: String,
-    acts: String,
+    settled: &seat::Settled,
+    custom: Option<&worker::Custom>,
     list: &str,
-) -> Result<Option<Agent<'a>>, u8> {
+) -> Result<Option<(Agent<'a>, Launched)>, u8> {
     let parent_run = parent.selected_shift().unwrap_or_default();
     let receipt = receipts::base(&parent, &label, Some(&o.item));
     // Held from what is read and who is at work to the record that says so, so two starts never
@@ -1365,30 +1446,7 @@ fn hand_out<'a>(
             Some("start the shift first; an agent works an item of a running shift"),
         ));
     };
-    if let Some(writer) = reader::writer(&parent, &parent_run, &reads) {
-        return Err(super::refuse(
-            &format!(
-                "reading {} is still working in the checkout to read",
-                agent_line::words(writer)
-            ),
-            Some("start the review once that agent has ended, which ns status shows"),
-        ));
-    }
-    let readers = reader::readers_of(&parent, &parent_run, &name);
-    if !readers.is_empty() {
-        return Err(super::refuse(
-            &format!(
-                "worktree the work of {} is being read now, by {}",
-                agent_line::words(&name),
-                readers
-                    .iter()
-                    .map(|reader| agent_line::words(reader))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-            Some("start it once that review has ended, which ns status shows"),
-        ));
-    }
+    refuse_shared_work(&parent, &parent_run, &name, &reads)?;
     let ns = parent.state().root().to_path_buf();
     let index = (!role.reads_only()).then(|| {
         resources::index(&parent.for_shift(&name))
@@ -1411,12 +1469,20 @@ fn hand_out<'a>(
         name,
         label,
         resume: false,
+        before: Vec::new(),
         model: o.model.clone(),
         effort: o.effort.clone(),
-        acts,
+        acts: settled.acts.clone(),
+        place: settled.words.clone(),
         began: SystemTime::now(),
     };
     room_for(&h, list)?;
+    // Asked before the agent's records change.
+    let launched = if o.subagent.is_empty() {
+        Some(host_program(&h.parent, o, custom)?)
+    } else {
+        None
+    };
     let legacy = ns
         .join(nightshift_domain::layout::SHIFTS_FOLDER)
         .join(&h.name);
@@ -1430,7 +1496,7 @@ fn hand_out<'a>(
     }
     claim(&mut h, &legacy)?;
     drop(held);
-    Ok(Some(h))
+    Ok(Some((h, launched)))
 }
 
 fn start(mut o: Opts) -> Result<(), u8> {
@@ -1453,7 +1519,7 @@ fn start(mut o: Opts) -> Result<(), u8> {
             Some("pass the id of an open item, from its <!-- id: --> comment"),
         ));
     };
-    let acts = seat::settle(&parent, &mut o)?;
+    let settled = seat::settle(&parent, &mut o)?;
     if o.custom.is_empty() && !hosts::known(&o.host) {
         return Err(usage_error(&format!(
             "the plan names nobody for this agent. {}",
@@ -1469,14 +1535,17 @@ fn start(mut o: Opts) -> Result<(), u8> {
             super::refuse(&format!("worker {e}"), Some("define it under agents.custom in rules.json, or work the item in the shift itself"))
         })?)
     };
-    let Some(h) = hand_out(o, parent, label, acts, &list)? else {
+    let given = hand_out(o, parent, label, &settled, custom.as_ref(), &list)?;
+    let Some((h, launched)) = given else {
         return Ok(());
     };
-    let launched = if o.subagent.is_empty() {
-        Some(host_program(&h, custom.as_ref())?)
-    } else {
-        None
-    };
+    if let Err(why) = settled.keep(&h.parent) {
+        h.undo();
+        return Err(super::refuse(
+            &format!("character {why}"),
+            Some("fix what it names, then run this again"),
+        ));
+    }
     ok(&format!("agent {}: {}", h.name, h.words()));
     if let Some(index) = h.index {
         ok(&format!(
