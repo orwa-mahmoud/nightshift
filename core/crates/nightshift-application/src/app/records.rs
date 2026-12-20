@@ -360,6 +360,16 @@ pub fn filed_shifts(table: &LayoutTable, project: &Path) -> Result<Vec<Filed>, R
     Ok(out)
 }
 
+/// The shift among `called` whose identity is `identity`; `None` when none has it.
+fn with_identity(called: Vec<Filed>, identity: &str) -> Result<Option<Filed>, RecordError> {
+    for filed in called {
+        if filed.identity()?.as_deref() == Some(identity) {
+            return Ok(Some(filed));
+        }
+    }
+    Ok(None)
+}
+
 /// The filed shift an earlier id named, when the folder `archive` held the shift `name`: the same
 /// folder, or the one that holds that shift now. A folder named by the shift's identity names it
 /// outright; of several shifts with one name, the day the old folder opens with tells which, and
@@ -381,12 +391,7 @@ fn filed_as(
         return Ok(Some(called.swap_remove(at)));
     }
     if let Some(identity) = archive.strip_prefix(BY_IDENTITY) {
-        for filed in called {
-            if filed.identity()?.as_deref() == Some(identity) {
-                return Ok(Some(filed));
-            }
-        }
-        return Ok(None);
+        return with_identity(called, identity);
     }
     let day = records::archive_date(archive);
     let mut then = Vec::new();

@@ -61,31 +61,39 @@ fn parent() -> u32 {
     0
 }
 
+/// What ends the wait on this look; `None` while agents still run and none has news.
+fn look(site: &Site, shift: &str, asked_by: u32) -> Option<String> {
+    if let Some(why) = over(site) {
+        return Some(format!("the shift {shift} {why}"));
+    }
+    if parent() != asked_by {
+        return Some("the session that waited is gone".to_owned());
+    }
+    // Counted first: an agent that ends in between is still told.
+    let running = agent_news::running(site);
+    let news = agent_news::untold(site);
+    if !news.is_empty() {
+        for one in &news {
+            if let Err(e) = agent_news::tell(site, one) {
+                eprintln!("wait-agents: this may be told again: {e}");
+            }
+        }
+        let lines: Vec<&str> = news.iter().map(|n| n.line.as_str()).collect();
+        return Some(lines.join("; "));
+    }
+    if running == 0 {
+        return Some(format!("no agent of the shift {shift} is left to wait for"));
+    }
+    None
+}
+
 /// Wait, and answer what ended it.
 fn wait(site: &Site) -> String {
     let shift = site.selected_shift().unwrap_or_default();
     let asked_by = parent();
     loop {
-        if let Some(why) = over(site) {
-            return format!("the shift {shift} {why}");
-        }
-        if parent() != asked_by {
-            return "the session that waited is gone".to_owned();
-        }
-        // Counted first: an agent that ends in between is still told.
-        let running = agent_news::running(site);
-        let news = agent_news::untold(site);
-        if !news.is_empty() {
-            for one in &news {
-                if let Err(e) = agent_news::tell(site, one) {
-                    eprintln!("wait-agents: this may be told again: {e}");
-                }
-            }
-            let lines: Vec<&str> = news.iter().map(|n| n.line.as_str()).collect();
-            return lines.join("; ");
-        }
-        if running == 0 {
-            return format!("no agent of the shift {shift} is left to wait for");
+        if let Some(answer) = look(site, &shift, asked_by) {
+            return answer;
         }
         std::thread::sleep(LOOK);
     }

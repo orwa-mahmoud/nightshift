@@ -31,6 +31,15 @@ struct Opts {
     keep_merged: bool,
 }
 
+/// Whether a yes-or-no flag is yes.
+fn yes_or_no(flag: &str, value: &str) -> Result<bool, String> {
+    match value {
+        "yes" => Ok(true),
+        "no" => Ok(false),
+        other => Err(format!("{flag} is yes or no, not {other}")),
+    }
+}
+
 fn parse(args: &[String]) -> Result<Opts, String> {
     let mut o = Opts::default();
     let mut i = 0;
@@ -52,16 +61,8 @@ fn parse(args: &[String]) -> Result<Opts, String> {
             "--hours" => o.hours = value,
             "--execution" => o.execution = value,
             "--toolingPolicy" => o.tooling = value,
-            "--worktree" => match value.as_str() {
-                "yes" => o.worktree = true,
-                "no" => o.worktree = false,
-                other => return Err(format!("--worktree is yes or no, not {other}")),
-            },
-            "--autoRemoveMergedWorktrees" => match value.as_str() {
-                "yes" => o.keep_merged = false,
-                "no" => o.keep_merged = true,
-                other => return Err(format!("{flag} is yes or no, not {other}")),
-            },
+            "--worktree" => o.worktree = yes_or_no("--worktree", &value)?,
+            "--autoRemoveMergedWorktrees" => o.keep_merged = !yes_or_no(flag, &value)?,
             other => return Err(format!("unknown argument: {other}")),
         }
         i += 2;
@@ -150,6 +151,15 @@ fn isolate(site: &Site) -> Result<(), String> {
     Ok(())
 }
 
+/// The choice `given` names, or `shipped` when it names none.
+fn pick(given: &str, shipped: &str) -> String {
+    if given.is_empty() {
+        shipped.to_owned()
+    } else {
+        given.to_owned()
+    }
+}
+
 fn work(o: &Opts) -> Result<PathBuf, String> {
     let project = nightshift_infra::paths::resolved(&o.project)
         .map_err(|_| format!("{} is not a folder", o.project.display()))?;
@@ -181,13 +191,6 @@ fn work(o: &Opts) -> Result<PathBuf, String> {
     step("work-target", &target)?;
     // A folder of notes has no repository toolchain: it keeps the fast profile and its own tools.
     let artifact = mode == WorkMode::Artifact.as_str();
-    let pick = |given: &str, shipped: &str| {
-        if given.is_empty() {
-            shipped.to_owned()
-        } else {
-            given.to_owned()
-        }
-    };
     let profile = if artifact {
         "fast".to_owned()
     } else {

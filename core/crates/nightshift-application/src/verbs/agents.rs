@@ -136,20 +136,8 @@ pub fn run(args: &[String]) -> u8 {
     }
 }
 
-fn dispatch(a: &Args) -> Result<String, Die> {
-    let project = a.project.clone().unwrap_or_else(super::host_project);
-    let workspace = workspace_root(&project)
-        .map_err(|_| die(1, format!("no workspace at {}", project.display())))?;
-    let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
-    if !ns.is_dir() || ns.is_symlink() {
-        return Err(die(
-            1,
-            format!(
-                "no .nightshift/ at {} — run Setup first",
-                workspace.display()
-            ),
-        ));
-    }
+/// Refuses flags that name two jobs at once, or an item without the plan or shift that holds it.
+fn check_flags(a: &Args) -> Result<(), Die> {
     if !a.role.is_empty() && !a.item.is_empty() {
         return Err(die(1, "pass a role or an item, not both"));
     }
@@ -165,6 +153,24 @@ fn dispatch(a: &Args) -> Result<String, Die> {
     if a.item.is_empty() && a.item_flags() && (a.plan.is_empty() || !a.shift.is_empty()) {
         return Err(die(1, "pass --item with --plan or --shift"));
     }
+    Ok(())
+}
+
+fn dispatch(a: &Args) -> Result<String, Die> {
+    let project = a.project.clone().unwrap_or_else(super::host_project);
+    let workspace = workspace_root(&project)
+        .map_err(|_| die(1, format!("no workspace at {}", project.display())))?;
+    let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
+    if !ns.is_dir() || ns.is_symlink() {
+        return Err(die(
+            1,
+            format!(
+                "no .nightshift/ at {} — run Setup first",
+                workspace.display()
+            ),
+        ));
+    }
+    check_flags(a)?;
     let site = Site::open(&workspace, super::named_shift())
         .map_err(|e| die(1, format!("the layout table cannot be read: {e}")))?;
     if !a.role.is_empty() {

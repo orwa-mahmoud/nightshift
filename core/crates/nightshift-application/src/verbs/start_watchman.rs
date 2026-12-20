@@ -4,7 +4,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 use nightshift_infra::site::Site;
@@ -203,6 +203,53 @@ pub fn run(args: &[String]) -> u8 {
     launch(&site, &core, &host, &run, &extra)
 }
 
+/// Waits until the watchman `id` arms, another start holds the pid file, or it exits; then stops a
+/// watchman that never armed.
+fn wait_until_armed(
+    child: &mut Child,
+    id: &str,
+    pidfile: &Path,
+    log: &Path,
+    log_from: u64,
+    output: &Path,
+    output_from: usize,
+) -> u8 {
+    for _ in 0..150 {
+        let named = nightshift_infra::control::pidfile(pidfile).is_some_and(|[pid, ..]| pid == id);
+        if named && nightshift_infra::watchman_start::armed_since(log, log_from) {
+            println!("watchman started (pid {id})");
+            return 0;
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            // Another start came first: its watchman watches the shift.
+            if let Some(pid) = holder(pidfile) {
+                println!("watchman already watching (pid {pid})");
+                return 0;
+            }
+            let code = status
+                .code()
+                .map_or_else(|| "signal".to_owned(), |c| c.to_string());
+            return did_not_arm(
+                &format!("the watchman exited before it armed (status {code})"),
+                output,
+                output_from,
+            );
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    if !id
+        .parse()
+        .is_ok_and(|n| process::signal(n, process::Signal::Term))
+    {
+        eprintln!("start-watchman: the watchman {id} was not stopped");
+    }
+    did_not_arm(
+        "the watchman did not arm within 15 seconds and was stopped",
+        output,
+        output_from,
+    )
+}
+
 fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) -> u8 {
     let (Some(pidfile), Some(log), Some(output)) = (
         site.path("watchman"),
@@ -273,37 +320,12 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
         }
     };
     let id = child.id().to_string();
-    for _ in 0..150 {
-        let named = nightshift_infra::control::pidfile(&pidfile).is_some_and(|[pid, ..]| pid == id);
-        if named && nightshift_infra::watchman_start::armed_since(&log, log_from) {
-            println!("watchman started (pid {id})");
-            return 0;
-        }
-        if let Ok(Some(status)) = child.try_wait() {
-            // Another start came first: its watchman watches the shift.
-            if let Some(pid) = holder(&pidfile) {
-                println!("watchman already watching (pid {pid})");
-                return 0;
-            }
-            let code = status
-                .code()
-                .map_or_else(|| "signal".to_owned(), |c| c.to_string());
-            return did_not_arm(
-                &format!("the watchman exited before it armed (status {code})"),
-                &output,
-                output_from,
-            );
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    if !id
-        .parse()
-        .is_ok_and(|n| process::signal(n, process::Signal::Term))
-    {
-        eprintln!("start-watchman: the watchman {id} was not stopped");
-    }
-    did_not_arm(
-        "the watchman did not arm within 15 seconds and was stopped",
+    wait_until_armed(
+        &mut child,
+        &id,
+        &pidfile,
+        &log,
+        log_from,
         &output,
         output_from,
     )
