@@ -15,13 +15,12 @@ use nightshift_domain::worker_choice::launch_choice;
 use nightshift_domain::worker_seats::{render, Seat};
 use nightshift_infra::plans::Waiting;
 use nightshift_infra::process::{recorded, Alive};
-use nightshift_infra::repositories::CANNOT_START;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::{
-    archive, clock, folder_move, hosts, lease, plan_record, plans, records, recovery, rules_check,
-    scaffold, shift_history, shift_log, shifts, trail, work_target, worker, workspace,
+    archive, clock, folder_move, hosts, lease, plan_record, plans, records, recovery, resources,
+    rules_check, scaffold, shift_history, shift_log, shifts, trail, work_target, worker, workspace,
 };
 
 const USAGE: &str = include_str!("../../usage/start-shift.txt");
@@ -431,6 +430,23 @@ fn free_folder(site: &Site, name: &str) -> Result<(PathBuf, String), u8> {
     Ok((dest, shift))
 }
 
+/// Refuses, before anything moves, a workspace's shift whose branch cannot start in each repository
+/// the plan `list` works in.
+fn branch_ready(site: &Site, o: &Opts, list: &str) -> Result<(), u8> {
+    if o.branch.is_empty() || work_target::work_mode(site) != Some(WorkMode::Workspace) {
+        return Ok(());
+    }
+    let wrong = super::start_preflight::unready(site, &o.branch, list);
+    if wrong.is_empty() {
+        return Ok(());
+    }
+    for why in wrong {
+        println!("refuse branch {why}");
+    }
+    println!("repair settle each one, then run this again; the plan stays where it waits");
+    Err(1)
+}
+
 /// Moves the waiting plan's whole folder into `shifts/`, once, and returns the shift's name and
 /// the plan as it was read. The preflight runs first, without writing, on the revision read; the
 /// move then runs under the site lock, only while the plan still reads as it did, and is checked
@@ -460,6 +476,7 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<(String, String), u8> {
             Some("add an item to the plan, then run this again"),
         ));
     }
+    branch_ready(site, o, &snapshot)?;
     let name = shift_name(&snapshot);
     let name = if name.is_empty() { w.key.clone() } else { name };
     let (_, shift) = free_folder(site, &name)?;
@@ -959,7 +976,7 @@ fn launch(
         model: &o.model,
         effort: &o.effort,
         extra: &o.extra,
-        env: &[],
+        env: &[(resources::INDEX.to_owned(), "0".to_owned())],
         connection: &connection,
     };
     let pid = match worker::start_background(site, &spec) {
@@ -1180,9 +1197,6 @@ fn find(site: &Site, o: &Opts, key: &str) -> Result<Located, u8> {
 
 fn start(o: &Opts) -> Result<(), u8> {
     let site = opening(o)?;
-    if work_target::work_mode(&site) == Some(WorkMode::Workspace) {
-        return Err(super::refuse(CANNOT_START, None));
-    }
     let key = slug(if o.shift.is_empty() {
         &o.plan
     } else {

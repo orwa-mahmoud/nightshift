@@ -14,6 +14,7 @@ use std::time::SystemTime;
 use nightshift_domain::cleanup::{judge, Facts, Guard, Standing, Verdict};
 use nightshift_domain::lifecycle::{FileClass, Lifecycle as Kind, Release};
 use nightshift_domain::run_records::RunState;
+use nightshift_infra::checkouts;
 use nightshift_infra::lock::{alive, PidLock};
 use nightshift_infra::rules_loader::{ingest, json_text};
 use nightshift_infra::site::Site;
@@ -197,9 +198,12 @@ impl Scan {
             }
         }
         if matches!(s, Standing::Finished | Standing::Filed) {
-            if let Some(tree) = worktree(site, run) {
-                self.pass.worktrees.push(tree);
-            }
+            let runtime = run_path(site, run, "shift-worktree")
+                .and_then(|record| record.parent().map(Path::to_path_buf));
+            let records = runtime.map_or_default(|dir| checkouts::records_in(&dir));
+            self.pass
+                .worktrees
+                .extend(records.iter().filter_map(|record| worktree(record)));
         }
     }
 
@@ -315,9 +319,8 @@ pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
     Ok(scan.pass)
 }
 
-/// The worktree a done run left, with its branch and the changes still in it.
-fn worktree(site: &Site, run: &Run) -> Option<Worktree> {
-    let record = run_path(site, run, "shift-worktree")?;
+/// The worktree `record` names, that a done run left, with its branch and the changes still in it.
+fn worktree(record: &Path) -> Option<Worktree> {
     let path = fs::read_to_string(record)
         .ok()?
         .lines()

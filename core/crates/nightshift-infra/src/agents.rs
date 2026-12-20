@@ -10,7 +10,6 @@ use nightshift_domain::plan_records::{self, HostSeat};
 use crate::hosts;
 use crate::lease;
 use crate::process::{pid_alive, recorded, Alive};
-use crate::records;
 use crate::site::Site;
 
 /// The agents whose record names `parent`.
@@ -98,6 +97,35 @@ pub fn running(site: &Site, agent: &str) -> bool {
     let pid = worker_result(site, agent, "pid").unwrap_or_default();
     let host = worker_result(site, agent, "host").unwrap_or_default();
     !pid.is_empty() && !hosts::known(&host) && pid_alive(&pid) == Alive::Yes
+}
+
+/// The record's lines that name the process starting an agent, so others see it coming before its
+/// own worker runs.
+#[must_use]
+pub fn starter_lines() -> String {
+    let pid = std::process::id().to_string();
+    format!(
+        "starter={pid}\nstarterStart={}\n",
+        crate::process::start_time(&pid)
+    )
+}
+
+/// Whether an agent is at work, or a start of it is under way.
+#[must_use]
+pub fn busy(site: &Site, agent: &str) -> bool {
+    if running(site, agent) {
+        return true;
+    }
+    if site
+        .for_shift(agent)
+        .path("ended")
+        .is_some_and(|e| e.is_file())
+    {
+        return false;
+    }
+    let field = |key| site.layout().agent_field(agent, key).unwrap_or_default();
+    let (pid, start) = (field("starter"), field("starterStart"));
+    !pid.is_empty() && pid != std::process::id().to_string() && recorded(&pid, &start) == Alive::Yes
 }
 
 /// Whether an agent is known to have ended: its run or its worker says so, or no process of it is
@@ -376,45 +404,34 @@ pub fn may_write(site: &Site, agent: &str) -> bool {
     }
 }
 
-/// A field of an agent's worktree record.
-fn worktree_field(run: &Site, field: &str) -> Option<String> {
-    records::field(&run.path("shift-worktree")?, field)
-}
-
-/// The branch an agent works on, from its worktree record.
+/// The branch an agent works on, from its worktree records: the same in every repository, or each
+/// one's when they differ.
 #[must_use]
 pub fn branch(site: &Site, agent: &str) -> Option<String> {
-    worktree_field(&site.for_shift(agent), "branch")
+    let own = crate::checkouts::recorded(&site.for_shift(agent)).unwrap_or_default();
+    let mut names: Vec<String> = own.into_iter().map(|c| c.worktree.branch).collect();
+    names.dedup();
+    (!names.is_empty()).then(|| names.join(", "))
 }
 
-/// The commits an agent made on its branch since it left its parent's, and whether its worktree
-/// holds changes not committed; `None` when its worktree is gone or cannot be read.
+/// The commits an agent made since it left its parent's branch, in all of its repositories, and
+/// whether a worktree of it holds changes not committed; `None` when one is gone or cannot be read.
 #[must_use]
 pub fn commits(site: &Site, agent: &str) -> Option<(String, bool)> {
-    let run = site.for_shift(agent);
-    let wt = worktree_field(&run, "path").unwrap_or_default();
-    let base = worktree_field(&run, "base").unwrap_or_default();
-    let wt = std::path::Path::new(&wt);
-    if base.is_empty() || !wt.is_dir() {
-        return None;
+    let own = crate::checkouts::recorded(&site.for_shift(agent)).ok()?;
+    let (mut count, mut dirty) = (0_u64, false);
+    for c in &own {
+        let w = &c.worktree;
+        if w.base.is_empty() || !w.path.is_dir() {
+            return None;
+        }
+        let range = format!("{}..HEAD", w.base);
+        let args = ["rev-list", "--count", &range];
+        let (_, said) = crate::git::exchange(&w.path, &args, b"", |code| code == 0).ok()?;
+        count += String::from_utf8_lossy(&said).trim().parse::<u64>().ok()?;
+        dirty |= crate::revision::dirty(&w.path).ok()?;
     }
-    let count = std::process::Command::new("git")
-        .arg("-C")
-        .arg(wt)
-        .args(["rev-list", "--count", &format!("{base}..HEAD")])
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()
-        .filter(|o| o.status.success())?;
-    let n = String::from_utf8_lossy(&count.stdout).trim().to_owned();
-    let dirty = std::process::Command::new("git")
-        .arg("-C")
-        .arg(wt)
-        .args(["status", "--porcelain"])
-        .stderr(std::process::Stdio::null())
-        .output()
-        .is_ok_and(|o| !o.stdout.is_empty());
-    Some((n, dirty))
+    (!own.is_empty()).then(|| (count.to_string(), dirty))
 }
 
 /// How far a running agent has got: commits on its branch, whether its worktree is clean, and
@@ -492,6 +509,6 @@ pub fn status_line(site: &Site, agent: &str) -> String {
             state.push_str(", item still open");
         }
     }
-    let branch = worktree_field(&run, "branch").map_or_default(|b| format!(", branch {b}"));
+    let branch = branch(site, agent).map_or_default(|b| format!(", branch {b}"));
     format!("{agent}, item {item}, {state}{branch}")
 }

@@ -713,6 +713,7 @@ pub fn custom_launch(
     work: &Path,
     prompt: &str,
     parent: &str,
+    env: &[(String, String)],
 ) -> std::io::Result<u32> {
     let argv = custom_argv(&custom.command, prompt, &work.display().to_string());
     if argv.is_empty() {
@@ -752,7 +753,7 @@ pub fn custom_launch(
     // worker and hands its status to `ns custom-done`.
     let full = process::supervised(
         &argv,
-        &[],
+        env,
         &[
             "NIGHTSHIFT_REVIVAL",
             "NIGHTSHIFT_LEASE_GENERATION",

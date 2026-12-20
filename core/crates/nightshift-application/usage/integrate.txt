@@ -1,0 +1,27 @@
+ns integrate — merge a Builder's finished work into the shift, one repository at a time.
+
+  ns integrate --project DIR --item ID [--shift NAME] [--candidate N]
+               [--repository NAME ...] [--without-review REASON]
+
+Run by the Coordinator. It merges the branch of the item's Builder, or of the candidate named or
+chosen, into the shift's own worktree in every repository the Builder worked in, or in the ones
+named with --repository. Work already merged is left as it is, so running it again after a
+conflict or a stop goes on with what is missing.
+
+Nothing is merged while the Builder is at work, while a review reads the work or the checkout it
+would go into, or while edits in the Builder's worktree are not committed. When the plan asks for
+a review of the item, a finished one must have read exactly the files that are there now; a commit
+of the edits it read is the same work, and any later change needs a new review. --without-review
+merges without one, when the reviewer could not do it, and keeps the reason in the shift log.
+
+A conflict stays in the shift's worktree: settle it, commit, and run this again. The other
+repositories are still merged. The receipt then lists the commits by repository, with who built
+each and who committed it.
+
+Last come the checks of the `## Gates` block this item's changes call for, each with the folder to
+run it in: the shared ones, and a repository's own, on a line `- <repository>: ` with the command in
+backticks, only where something changed, conflicts settled there included. An item the Coordinator
+built itself has nothing to merge, and gets the same list.
+
+Prints one verdict per line; a refusal is followed by its repair.
+Exit: 0 everything named is merged · 1 something is not · 2 usage

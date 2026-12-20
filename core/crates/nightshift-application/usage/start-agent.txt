@@ -2,7 +2,7 @@ ns start-agent — start an agent on one item of a running shift: its Builder, i
 Builder or a Judge of its competition.
 
   ns start-agent --project DIR --item ID --host claude|codex|cursor [--shift NAME]
-                 [--review | --candidate N | --judge N]
+                 [--review | --candidate N | --judge N] [--follow-up TEXT]
                  [--model NAME] [--effort LEVEL] [-- CLI-arg...]
   ns start-agent --project DIR --item ID --custom NAME [--shift NAME]
                  [--review | --candidate N | --judge N]
@@ -17,17 +17,24 @@ parked decisions and shift-log lines go into the shift's records: those keys res
 folder (state-layout.tsv marks them). Its own folder keeps its record and its output log. It works
 in a worktree of its own, on a branch made from the commit the shift's worktree stands on now, and
 a headless session of the host works it. An agent folder already at shifts/<shift>-builder-<id>/
-is left there and still found.
+is left there and still found. In a workspace of several repositories a Builder gets a worktree in
+each one the item's `Repositories:` line names, or in all the shift's when it has none, side by side
+in the folder it works from.
 
 With --review it is the item's Reviewer instead, <shift>-review-<id>, with role=review in its
-record: it reads the item, its diff, its receipt and its evidence in a worktree of its own, changes
-nothing, and appends what it finds to the shift's snag log.
+record. It gets no checkout and no branch: it reads the work where it is, in the Builder's own
+worktree until that work is merged, and in the shift's own checkout for what the Coordinator built
+or merged. It changes nothing there, writes what it finds to reviews/review-<n>.md beside the item's
+receipt and appends it to the shift's snag log. Each review is a new one that reads the work as it
+stands, the second named <shift>-review2-<id> and so on; only a review cut short while the work
+stayed the same goes on in its own record. A review does not start while the Builder is at work, and
+no Builder starts in a worktree that is being read.
 
 With --candidate N it is the Builder of one candidate of the item's competition,
 <shift>-builder<N>-<id>, with role=builder<N> in its record: it builds the item on a branch and in
 a worktree of its own, apart from the other candidates, and writes its own account in place of the
 item's receipt. With --judge N it is one of the Judges of those candidates, <shift>-judge<N>-<id>:
-it reads them, changes nothing and records a verdict. `ns competition start` starts both from the
+it reads every candidate's worktree in place, changes nothing and records a verdict. `ns competition start` starts both from the
 item's own lines.
 
 The record is written before the host starts, so a stop-work order written while the agent is
@@ -41,6 +48,14 @@ A Builder beyond the total, or beyond the number the line gives its host and mod
 one ends. One the line does not name, such as a fallback, counts in the total alone. Reviewers and
 the agents of a competition are not counted. `none` starts no Builder, and no line sets no limit
 here. A plan that says `Helpers:` in its place is read the same.
+
+--follow-up TEXT asks a Builder that has ended for more: it goes on in its own worktrees, with their
+commits and edits, and is told TEXT, what it was asked before and where its reviews' findings are.
+Another host or model can take it over the same way. The instructions are kept with its records.
+
+When the plan says `- Commits: coordinator` under `## Run`, a Builder leaves its changes uncommitted
+in its worktree for the Coordinator to commit there once they are reviewed. The Builder of a
+candidate always commits, since votes go to commits. `ns integrate` merges the work of any.
 
 --custom NAME runs the agent CLI that agents.custom.NAME names in rules.json. The command is
 that template, with {prompt} and {workdir} filled in. It is never the Coordinator: no

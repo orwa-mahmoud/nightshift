@@ -14,6 +14,7 @@ use std::process::{Command, Stdio};
 use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::count_boxes;
+use nightshift_domain::repositories::Repository;
 use nightshift_domain::shift_history::PauseWhy;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::fence::{self, Fence};
@@ -225,6 +226,28 @@ impl Main<'_> {
         }
     }
 
+    /// The gate lines of the punch list, each a command alone, and those a repository has of its own.
+    fn gate_lines(&self, repositories: &[Repository]) -> Vec<(Option<String>, String)> {
+        let text = self.punch_text().unwrap_or_default();
+        let mut out: Vec<(Option<String>, String)> = nightshift_domain::punch::gates_block(&text)
+            .lines()
+            .filter_map(|l| {
+                let rest = l.trim_start().strip_prefix("- `")?;
+                let inner = rest.trim_end().strip_suffix('`')?;
+                Some((None, inner.to_owned()))
+            })
+            .filter(|(_, c)| !c.is_empty())
+            .collect();
+        let names: Vec<&str> = repositories.iter().map(|r| r.name.as_str()).collect();
+        out.extend(
+            nightshift_domain::gates::of(&text, &names)
+                .into_iter()
+                .filter(|g| g.repository.is_some())
+                .map(|g| (g.repository, g.command)),
+        );
+        out
+    }
+
     /// With `baselineGates` on, each gate runs once before arming, so a gate already red is the
     /// baseline and not tonight's failure.
     fn gate_baseline(&self, v: &mut Verdicts) {
@@ -238,21 +261,21 @@ impl Main<'_> {
         if rules_check::rule(&self.site, "baselineGates", None) != "true" {
             return;
         }
-        let block = self
-            .punch_text()
-            .map_or_default(|t| nightshift_domain::punch::gates_block(&t));
-        let commands: Vec<String> = block
-            .lines()
-            .filter_map(|l| {
-                let rest = l.trim_start().strip_prefix("- `")?;
-                let inner = rest.trim_end().strip_suffix('`')?;
-                Some(inner.to_owned())
-            })
-            .filter(|c| !c.is_empty())
-            .collect();
-        for cmd in &commands {
+        let repositories = match self.mode {
+            Some(WorkMode::Workspace) => {
+                nightshift_infra::repositories::selected(&self.site).unwrap_or_default()
+            }
+            _ => Vec::new(),
+        };
+        // A repository's own gate runs in the owner's checkout of it: no worktree is there yet.
+        let folder = |name: Option<&str>| {
+            name.and_then(|n| repositories.iter().find(|r| r.name == n))
+                .map_or_else(|| target.clone(), |r| self.site.workspace().join(&r.path))
+        };
+        let commands = self.gate_lines(&repositories);
+        for (name, cmd) in &commands {
             let status = nightshift_infra::process::owner_command(cmd, &[])
-                .current_dir(target)
+                .current_dir(folder(name.as_deref()))
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
