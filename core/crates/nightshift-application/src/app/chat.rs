@@ -846,8 +846,7 @@ impl Chat {
         Ok(())
     }
 
-    /// Keep what the person wrote as the proof of a change it may ask for, when a shift of the
-    /// conversation's project is armed.
+    /// Keep what the person wrote as the proof of a change of an armed shift it may ask for.
     fn keep_request(&self, id: &str, text: &str) {
         let folder = self
             .lock()
@@ -857,7 +856,7 @@ impl Chat {
         let site = folder
             .and_then(|f| nightshift_infra::workspace::workspace_root(&f).ok())
             .and_then(|w| nightshift_infra::site::Site::open(&w, None).ok())
-            .filter(nightshift_infra::site::Site::is_live);
+            .filter(|site| site.path("owner-requests").is_some());
         if let Some(site) = site {
             if let Err(e) = owner_request::keep(&site, &owner_request::chat(id), text, false) {
                 eprintln!("ns ui: the message of the conversation {id} was not kept, so it proves no change of a shift's rules or deadline: {e}");

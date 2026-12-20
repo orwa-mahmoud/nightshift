@@ -219,6 +219,18 @@ pub fn note_copy(hook: &Hook, site: &Site) {
     }
 }
 
+/// Keep what the owner wrote, which the hook `name` was handed, as the proof of a change of an
+/// armed shift they may ask for.
+pub fn hear(hook: &Hook, site: &Site, name: &str, said: &str) {
+    use nightshift_infra::owner_request;
+    if site.path("owner-requests").is_none() {
+        return;
+    }
+    if let Err(e) = owner_request::hear(site, hook.host, name, &hook.input.session_id, said) {
+        eprintln!("nightshift: the owner's message was not kept, so it proves no change of the shift's rules or deadline: {e}");
+    }
+}
+
 /// What the ownership protocol knows about this hook call: the host, the conversation, its
 /// process where the host vouches for its ancestry, and a revival's nonce and generation.
 pub fn caller(hook: &Hook, site: &Site) -> nightshift_infra::ownership::Caller {

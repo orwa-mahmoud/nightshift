@@ -10,7 +10,7 @@ use nightshift_application::app::contract::{
     number as contract_number, path_match, status, text, value,
 };
 use nightshift_application::app::projects;
-use nightshift_application::app::run_actions;
+use nightshift_application::app::run_actions::{self, ChangeError, Changed};
 use nightshift_application::app::runs::{self, Run, RunError};
 use nightshift_application::app::verbs::{self, VerbError};
 use nightshift_domain::observed::Observation;
@@ -18,6 +18,7 @@ use nightshift_domain::owner_request::{EXTEND, SET_RULE};
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::run_records::{RunState, Sender};
 use nightshift_domain::run_review::{Check, Review};
+use nightshift_infra::owner_request::InApp;
 
 use super::{internal, item_state, Call};
 use crate::Answer;
@@ -287,6 +288,14 @@ fn one(project_id: &str, run_id: &str) -> Answer {
         let attempts = runs::attempts(&project, &run).unwrap_or_default();
         let mut body = detail(&run, &agents, &checks, &review, &attempts);
         body["checking"] = runs::checking(&project, &run)?.unwrap_or(Value::Null);
+        body["waitingChanges"] = if run.archive.is_none() {
+            run_actions::waiting_changes(&project, &run.run_name)
+                .iter()
+                .map(waiting_json)
+                .collect()
+        } else {
+            json!([])
+        };
         Ok(body)
     });
     match read {
@@ -554,10 +563,52 @@ fn watch(project_id: &str, run_id: &str, body: &[u8]) -> Answer {
     }
 }
 
-/// Extend a shift's deadline or set one rule, the person's click being the owner's request.
+/// A change of a shift that waits for the person's click, as the contract shapes it.
+fn waiting_json(w: &InApp) -> Value {
+    let after = |flag: &str| {
+        let at = w.args.iter().position(|a| a == flag)?;
+        w.args.get(at + 1)
+    };
+    let mut out = json!({
+        "id": w.id,
+        "question": w.waiting.question,
+        "at": w.waiting.at,
+        "kind": value("WAITING_CHANGES", if w.verb == EXTEND { "extend" } else { "rule" }),
+    });
+    let more = if w.verb == EXTEND {
+        json!({
+            "hours": after("--hours").and_then(|n| n.parse::<i64>().ok()),
+            "until": after("--until"),
+        })
+    } else {
+        json!({
+            "rule": w.args.first(),
+            "value": w.args.get(1).filter(|v| *v != "--unset"),
+            "scope": after("--scope"),
+        })
+    };
+    if let (Value::Object(o), Value::Object(m)) = (&mut out, more) {
+        o.extend(m);
+    }
+    out
+}
+
+/// What a change asked for without the person's click is told when nothing can wait for it.
+const NOT_BY_PERSON: &str = "only the person's own click in the app changes this";
+
+fn not_by_person() -> Answer {
+    Answer::error(
+        status("forbidden"),
+        value("RUN_ERROR_CODES", "notByPerson"),
+        Some(NOT_BY_PERSON),
+    )
+}
+
+/// Extend a shift's deadline or set one rule: at once for the person's own click, and for any
+/// other call once they accept it in the app.
 fn change(
+    call: &Call,
     (project_id, run_id): (&str, &str),
-    body: &[u8],
     verb: &str,
     parse: fn(&Value) -> Result<Vec<String>, run_actions::Invalid>,
 ) -> Answer {
@@ -565,7 +616,7 @@ fn change(
         Ok(p) => p,
         Err(a) => return a,
     };
-    let parsed = match body_json(body) {
+    let parsed = match body_json(call.body) {
         Ok(v) => v.unwrap_or(Value::Null),
         Err(a) => return a,
     };
@@ -576,8 +627,42 @@ fn change(
         Ok(n) => n,
         Err(e) => return run_error("finding a run to change", e),
     };
-    match run_actions::change_by_click(&project, &name, verb, &asked) {
-        Ok(()) => acted("changed", run_id),
+    match run_actions::change(&project, &name, verb, &asked, call.by_person) {
+        Ok(Changed::Made) => acted("changed", run_id),
+        Ok(Changed::Waiting(waiting)) => {
+            let mut answer = receipt_of("waiting", run_id);
+            answer["change"] = waiting_json(&waiting);
+            Answer::json(status("accepted"), &answer)
+        }
+        Err(ChangeError::NotByPerson) => not_by_person(),
+        Err(ChangeError::Verb(e)) => verb_error(&e),
+    }
+}
+
+/// The person's answer to a change that waits for them.
+fn answer_change(call: &Call, project_id: &str, run_id: &str, change_id: &str) -> Answer {
+    if !call.by_person {
+        return not_by_person();
+    }
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let accept = match body_json(call.body) {
+        Ok(v) => v.and_then(|v| v.get("accept").and_then(Value::as_bool)),
+        Err(a) => return a,
+    };
+    let Some(accept) = accept else {
+        return invalid_action();
+    };
+    let name = match runs::action_name(&project, run_id) {
+        Ok(n) => n,
+        Err(e) => return run_error("finding a run to change", e),
+    };
+    match run_actions::answer_change(&project, &name, change_id, accept) {
+        Ok(true) if accept => acted("changed", run_id),
+        Ok(true) => acted("declined", run_id),
+        Ok(false) => Answer::not_found(),
         Err(e) => verb_error(&e),
     }
 }
@@ -726,11 +811,14 @@ fn change_route(call: &Call, path: &str) -> Option<Answer> {
     }
     if let Some(h) = at("extend") {
         let parse = run_actions::parse_extend;
-        return Some(change((&h[0], &h[1]), call.body, EXTEND, parse));
+        return Some(change(call, (&h[0], &h[1]), EXTEND, parse));
     }
     if let Some(h) = at("rule") {
         let parse = run_actions::parse_rule;
-        return Some(change((&h[0], &h[1]), call.body, SET_RULE, parse));
+        return Some(change(call, (&h[0], &h[1]), SET_RULE, parse));
+    }
+    if let Some(h) = at("waitingChange") {
+        return Some(answer_change(call, &h[0], &h[1], &h[2]));
     }
     if let Some(h) = at("watchman") {
         return Some(watch(&h[0], &h[1], call.body));
