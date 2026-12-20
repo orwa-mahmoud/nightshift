@@ -163,7 +163,7 @@ fn a_started_run_holds_the_plan_its_record_and_its_worktree() {
     site(&f);
     let text = start(&f);
     let ns = f.project.join(".nightshift");
-    assert!(text.contains("ok run night-work\n"), "{text}");
+    assert!(text.contains("ok shift night-work\n"), "{text}");
     assert!(text.contains("ok worktree "), "{text}");
     assert!(
         text.contains("ok plan night-work moved to .nightshift/shifts/night-work\n"),
@@ -179,7 +179,7 @@ fn a_started_run_holds_the_plan_its_record_and_its_worktree() {
     let record =
         std::fs::read_to_string(ns.join("shifts/night-work/plan-record.md")).unwrap_or_default();
     assert!(
-        record.contains("- started · Runner · ") && record.contains(" · run night-work"),
+        record.contains("- started · Runner · ") && record.contains(" · shift night-work"),
         "{record}"
     );
 }
@@ -212,7 +212,7 @@ fn a_second_start_of_the_same_plan_finishes_its_shift_and_starts_no_other() {
     let first = start(&f);
     let id = identity(&ns.join("shifts/night-work"));
     let again = start(&f);
-    assert!(again.contains("ok run night-work\n"), "{again}");
+    assert!(again.contains("ok shift night-work\n"), "{again}");
     assert!(!again.contains("moved"), "{again}");
     let shifts: Vec<_> = std::fs::read_dir(ns.join("shifts"))
         .expect("the shifts folder")
@@ -240,7 +240,7 @@ fn a_second_start_of_the_same_plan_finishes_its_shift_and_starts_no_other() {
         .output()
         .expect("ns runs");
     let by_id = String::from_utf8_lossy(&by_id.stdout).into_owned();
-    assert!(by_id.contains("ok run night-work\n"), "{by_id}");
+    assert!(by_id.contains("ok shift night-work\n"), "{by_id}");
 }
 
 #[test]
@@ -321,7 +321,7 @@ fn a_move_cut_short_is_settled_before_start_goes_on() {
     .expect("the journal");
     let text = start(&f);
     assert!(text.contains("ok move rolled back"), "{text}");
-    assert!(text.contains("ok run night-work\n"), "{text}");
+    assert!(text.contains("ok shift night-work\n"), "{text}");
     assert!(
         !partial.exists() && !ns.join("plans/night-work").exists(),
         "{text}"
@@ -391,7 +391,7 @@ fn a_start_that_names_no_agent_runs_on_the_one_the_plan_names() {
         out.contains("ok main codex model gpt effort high\n"),
         "{out}"
     );
-    assert!(out.contains("ok run night-work\n"), "{out}");
+    assert!(out.contains("ok shift night-work\n"), "{out}");
 }
 
 #[test]

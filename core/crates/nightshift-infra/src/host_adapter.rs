@@ -244,8 +244,8 @@ fn cli(host: &str) -> String {
 /// The plugin id a host's own records file Nightshift under, before the marketplace.
 const PLUGIN_KEY: &str = "nightshift@";
 
-/// Record the usage of the run's headless worker once it has ended: its host and log from the
-/// worker-result record, else the session record's host and the run's worker output. A failure is
+/// Record the usage of the shift's headless worker once it has ended: its host and log from the
+/// worker-result record, else the session record's host and the shift's worker output. A failure is
 /// named on stderr; it never stops the clock-out.
 pub fn worker_usage_record(site: &Site) {
     let result = site.path("worker-result").filter(|p| is_plain_file(p));

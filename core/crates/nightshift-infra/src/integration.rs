@@ -4,13 +4,14 @@
 
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::agent_line;
 use nightshift_domain::morning_read::gate_commands;
 use nightshift_domain::observed::Outcome;
 use nightshift_domain::plan_records::{self, Review};
 use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::reading::{Read, Revision};
-use nightshift_domain::run_choices::gate_runs;
-use nightshift_domain::run_records::{agent_run_name, AgentRole};
+use nightshift_domain::shift_choices::gate_runs;
+use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_domain::worktree_keep::Pending;
 
 use crate::site::Site;
@@ -148,7 +149,7 @@ fn finished(site: &Site, shift: &str, item: &str) -> Vec<String> {
     let mut all: Vec<String> = reading::reviews(site, shift, item)
         .into_iter()
         .rev()
-        .map(|n| agent_run_name(shift, AgentRole::Review(n), item))
+        .map(|n| agent_name(shift, AgentRole::Review(n), item))
         .collect();
     all.extend(
         competition::agents(site, shift, item, true)
@@ -268,9 +269,13 @@ pub fn lines(site: &Site, agent: &str) -> Vec<String> {
             };
             let review = match reviewed(site, (&shift, agent, &item), p) {
                 Reviewed::No => String::new(),
-                Reviewed::As(reader) => format!(", reviewed by {reader}"),
+                Reviewed::As(reader) => format!(", reviewed by {}", agent_line::words(&reader)),
                 Reviewed::Changed(reader, at) => {
-                    format!(", changed since {reader} read it at {}", at.short())
+                    format!(
+                        ", changed since {} read it at {}",
+                        agent_line::words(&reader),
+                        at.short()
+                    )
                 }
             };
             let name = if p.repository.is_empty() {
@@ -279,7 +284,8 @@ pub fn lines(site: &Site, agent: &str) -> Vec<String> {
                 format!(" {}", p.repository)
             };
             format!(
-                "{agent}{name}: branch {} at {}, {} commit(s){changes}, {state}{review}",
+                "{}{name}: branch {} at {}, {} commit(s){changes}, {state}{review}",
+                agent_line::title(agent),
                 p.branch,
                 p.now.short(),
                 p.commits
@@ -349,6 +355,7 @@ pub fn releases(site: &Site, agent: &str) -> Result<Vec<Release>, String> {
             if in_use_by.is_empty() && !agents::surely_ended(site, agent) {
                 in_use_by.push(agent.to_owned());
             }
+            let in_use_by = in_use_by.iter().map(|a| agent_line::words(a)).collect();
             Ok(Release {
                 record: p.record.clone(),
                 commit: p.now.commit.clone(),

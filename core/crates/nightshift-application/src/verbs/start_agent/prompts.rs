@@ -5,7 +5,7 @@ use std::io::Write as _;
 use std::path::PathBuf;
 
 use nightshift_domain::commit_policy::Commits;
-use nightshift_domain::run_records::AgentRole;
+use nightshift_domain::shift_records::AgentRole;
 use nightshift_infra::clock::{local_now, Precision};
 use nightshift_infra::{receipts, review_record};
 
@@ -96,7 +96,7 @@ impl Agent<'_> {
     }
 
     fn builder_prompt(&self) -> String {
-        let (name, item, shift) = (&self.name, &self.o.item, self.shift());
+        let (you, item) = (self.you(), &self.o.item);
         // The shift's own records are outside the agent's worktree, so it is told where they are.
         let receipt = format!(
             "write the item's receipt in the file {}",
@@ -104,29 +104,29 @@ impl Agent<'_> {
         );
         let (leaves, places) = (self.leaves(), self.repositories());
         if self.resume {
-            format!("Nightshift helper: you are run {name}, a helper of the shift {shift}, resuming item {item}. Continue from the work already in this worktree, commits and uncommitted files included; do not start over.{places} As the Helpers section of the nightshift skill says: read the item with ns punch-list item {item}, {leaves}, {receipt}, never tick it, then stop.{}", self.to_do())
+            format!("{you}. You are resuming the item: continue from the work already in this worktree, commits and uncommitted files included, and do not start over.{places} As the Agents section of the nightshift skill says: read the item with ns punch-list item {item}, {leaves}, {receipt}, never tick it, then stop.{}", self.to_do())
         } else {
-            format!("Nightshift helper: you are run {name}, a helper of the shift {shift}. Work only item {item} of its punch list, in this worktree, as the Helpers section of the nightshift skill says: read it with ns punch-list item {item}, {leaves}, {receipt}, never tick it, then stop.{places}")
+            format!("{you}. Work only that item of its punch list, in this worktree, as the Agents section of the nightshift skill says: read it with ns punch-list item {item}, {leaves}, {receipt}, never tick it, then stop.{places}")
         }
     }
 
     fn candidate_prompt(&self, number: u32) -> String {
-        let (name, item, shift) = (&self.name, &self.o.item, self.shift());
+        let (you, item) = (self.you(), &self.o.item);
         let begin = if self.resume {
-            format!("resuming candidate {number} of item {item}. Continue from the work already in this worktree, commits and uncommitted files included; do not start over")
+            format!("You are resuming candidate {number} of the item's competition: continue from the work already in this worktree, commits and uncommitted files included, and do not start over")
         } else {
-            format!("building candidate {number} of item {item}, one of several built apart from each other")
+            format!("You build candidate {number} of the item's competition, apart from the other candidates")
         };
         let more = if self.resume {
             self.to_do()
         } else {
             String::new()
         };
-        format!("Nightshift candidate: you are run {name}, a helper of the shift {shift}, {begin}. As the Helpers section of the nightshift skill says under Competitions: read the item with ns punch-list item {item}, work it fully in this worktree and {}.{} Do not write the item's receipt and never tick it: write your own account, what you built, the checks you ran with their results and what you did not verify, to the file ns competition account --item {item} --candidate {number} prints. Then stop.{more}", self.leaves(), self.repositories())
+        format!("{you}. {begin}. As the Agents section of the nightshift skill says under Competitions: read the item with ns punch-list item {item}, work it fully in this worktree and {}.{} Do not write the item's receipt and never tick it: write your own account, what you built, the checks you ran with their results and what you did not verify, to the file ns competition account --item {item} --candidate {number} prints. Then stop.{more}", self.leaves(), self.repositories())
     }
 
     fn judge_prompt(&self, number: u32) -> String {
-        let (name, item, shift) = (&self.name, &self.o.item, self.shift());
-        format!("Nightshift judge: you are run {name}, judge {number} of the candidates for item {item} of the shift {shift}, as the Helpers section of the nightshift skill says under Competitions. Read the item with ns punch-list item {item} and list the candidates with ns competition show --item {item}: each has a branch and its own account. Read the candidates' work where it is: {}. Compare them against the item's criteria, checks and evidence. Those checkouts belong to others: change no file in them, and do not commit, switch branch, stash or clean there. {} Then stop.", self.judge_places(), nightshift_infra::judging::orders(&self.parent, &shift, item, number))
+        let (you, item) = (self.you(), &self.o.item);
+        format!("{you}. You compare the candidates of the item's competition, as the Agents section of the nightshift skill says under Competitions. Read the item with ns punch-list item {item} and list the candidates with ns competition show --item {item}: each has a branch and its own account. Read the candidates' work where it is: {}. Compare them against the item's criteria, checks and evidence. Those checkouts belong to others: change no file in them, and do not commit, switch branch, stash or clean there. {} Then stop.", self.judge_places(), nightshift_infra::judging::orders(&self.parent, &self.shift(), item, number))
     }
 }

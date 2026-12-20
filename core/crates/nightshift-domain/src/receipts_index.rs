@@ -4,7 +4,8 @@
 use std::fmt::Write as _;
 
 use crate::receipt_cells::time_cell;
-use crate::session_words::{is_count, scale};
+use crate::session_words::{is_count, scale, shift_of, EARLIER_SHIFT_FIELD, SHIFT_FIELD};
+use crate::shift_records::{agent_name_parts, AgentRole};
 
 /// The sort key of an item name: numbered items by value, then letter-and-number ids by letters
 /// and value, then the rest by name; tab-separated and compared bytewise.
@@ -52,7 +53,7 @@ pub fn nav_line(previous: &str, next: &str, morning: &str) -> String {
     line
 }
 
-/// One session interval of an index: its item, span, working seconds and whose run it was, then
+/// One session interval of an index: its item, span, working seconds and whose shift it was, then
 /// what the timeline draws: how it ended, its host and its token figures.
 #[derive(Debug, Clone, Default)]
 pub struct Interval {
@@ -123,7 +124,7 @@ pub fn intervals(label: &str, owner: &str, data: &str) -> Vec<Interval> {
             } else {
                 "0".to_owned()
             };
-            let run = extra(line, "run");
+            let run = shift_of(line);
             let own = turns(line).into_iter().fold(String::new(), |own, turn| {
                 let mut parts = turn.splitn(3, '/');
                 match (parts.next(), parts.next(), parts.next()) {
@@ -246,7 +247,10 @@ impl Session {
         for x in f.iter().skip(7) {
             if let Some(h) = x.strip_prefix("host=") {
                 h.clone_into(&mut one.host);
-            } else if let Some(r) = x.strip_prefix("run=") {
+            } else if let Some(r) = [SHIFT_FIELD, EARLIER_SHIFT_FIELD]
+                .iter()
+                .find_map(|f| x.strip_prefix(f)?.strip_prefix('='))
+            {
                 r.clone_into(&mut one.run);
             }
         }
@@ -335,10 +339,10 @@ fn known(v: &str) -> &str {
     }
 }
 
-/// Who worked a session: the main worker, or a reviewer or agent with its first host.
+/// Who worked a session: the Coordinator, or another agent by its role with its first host.
 fn worker_name(s: &Session, mine: bool) -> String {
     if mine {
-        return "main worker".to_owned();
+        return "Coordinator".to_owned();
     }
     let first_host = s
         .host
@@ -349,12 +353,10 @@ fn worker_name(s: &Session, mine: bool) -> String {
         .next()
         .unwrap_or("");
     let h = known(first_host);
-    let role = if crate::run_records::agent_name_parts(&s.run)
-        .is_some_and(|(_, role, _)| matches!(role, crate::run_records::AgentRole::Review(_)))
-    {
-        "reviewer"
-    } else {
-        "helper"
+    let role = match agent_name_parts(&s.run) {
+        Some((_, AgentRole::Review(_), _)) => "Reviewer",
+        Some((_, AgentRole::Judge(_), _)) => "Judge",
+        _ => "Builder",
     };
     if h.is_empty() {
         role.to_owned()
@@ -363,7 +365,7 @@ fn worker_name(s: &Session, mine: bool) -> String {
     }
 }
 
-/// An index row's Worker cell.
+/// An index row's Agent cell.
 #[must_use]
 pub fn workers_cell(facts: &[String; 4]) -> String {
     let (models, workers) = (&facts[2], &facts[3]);

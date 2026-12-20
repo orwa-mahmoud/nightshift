@@ -2,8 +2,8 @@
 
 use std::fmt::Write as _;
 
+use nightshift_domain::agent_line::AgentLine;
 use nightshift_domain::layout::shifts;
-
 use nightshift_domain::leaving::{Left, Why};
 use nightshift_domain::plan_records::{self, HostSeat};
 
@@ -74,7 +74,7 @@ fn orphaned(site: &Site, agent: &str) -> bool {
         && worker_result(site, agent, "session").is_some_and(|its| its != now)
 }
 
-/// Whether an agent is working: its run has not ended and the worker its lease names is alive,
+/// Whether an agent is working: it has not ended and the worker its lease names is alive,
 /// or, for a custom worker with no lease, its recorded process is.
 #[must_use]
 pub fn running(site: &Site, agent: &str) -> bool {
@@ -149,7 +149,7 @@ pub fn surely_ended(site: &Site, agent: &str) -> bool {
         .any(|pid| pid_alive(pid) == Alive::Unknown)
 }
 
-/// Whether an agent's worker ran and is gone without its run having ended: it crashed, was killed
+/// Whether an agent's worker ran and is gone without the agent having ended: it crashed, was killed
 /// or failed. An agent whose worker was not started yet is not such a one.
 #[must_use]
 pub fn abandoned(site: &Site, agent: &str) -> bool {
@@ -160,14 +160,17 @@ pub fn abandoned(site: &Site, agent: &str) -> bool {
     run.is_live() && started && !running(site, agent)
 }
 
-/// The last thing a shift log says of an agent.
-pub(crate) fn last_said<'a>(log: &'a str, agent: &str) -> Option<&'a str> {
-    let mine = format!("helper {agent} ");
+/// What the shift log's `log` says of an agent, line by line.
+fn said_of<'a>(log: &'a str, agent: &'a str) -> impl DoubleEndedIterator<Item = AgentLine> + 'a {
     log.lines()
-        .rev()
         .filter_map(|l| l.split_once(" · "))
-        .map(|(_, message)| message)
-        .find(|m| m.starts_with(&mine))
+        .filter_map(|(_, message)| AgentLine::parse(message))
+        .filter(move |line| line.is_about(agent))
+}
+
+/// The last thing a shift log says of an agent.
+pub(crate) fn last_said(log: &str, agent: &str) -> Option<AgentLine> {
+    said_of(log, agent).next_back()
 }
 
 /// The options that name a seat to `ns start-agent`.
@@ -213,20 +216,9 @@ pub fn taken_over_by(punch: &str, item: &str, host: &str) -> Option<String> {
 /// on it since.
 #[must_use]
 pub fn dropped_out(log: &str, agent: &str) -> bool {
-    let (mine, mut out) = (format!("helper {agent} "), false);
-    for message in log
-        .lines()
-        .filter_map(|l| l.split_once(" · "))
-        .map(|(_, message)| message)
-        .filter(|m| m.starts_with(&mine))
-    {
-        if Left::parse(message).is_some() {
-            out = true;
-        } else if message.contains(" started on item ") || message.contains(" resumed on item ") {
-            out = false;
-        }
-    }
-    out
+    said_of(log, agent).fold(false, |out, line| {
+        Left::of_line(&line).is_some() || (out && !line.took_up())
+    })
 }
 
 /// An agent whose worker is gone before its item was done.
@@ -240,10 +232,7 @@ pub struct Gone {
 fn gone(site: &Site, run: &str, log: &str) -> Vec<Gone> {
     of(site, run)
         .into_iter()
-        .filter(|h| {
-            last_said(log, h)
-                .is_some_and(|m| m.contains(" started on item ") || m.contains(" resumed on item "))
-        })
+        .filter(|h| last_said(log, h).is_some_and(|line| line.took_up()))
         .filter(|h| abandoned(site, h))
         .filter_map(|agent| {
             let item = site.layout().agent_field(&agent, "item")?;
@@ -253,7 +242,7 @@ fn gone(site: &Site, run: &str, log: &str) -> Vec<Gone> {
 }
 
 /// The shift log's lines for the agents of `run` whose worker is gone and that `log` still has at
-/// work, each with the agent and at the time its worker last wrote: whoever looks at the run sees
+/// work, each with the agent and at the time its worker last wrote: whoever looks at the shift sees
 /// it at once, and it is the same moment once the log has the line.
 #[must_use]
 pub fn gone_unsaid(site: &Site, run: &str, log: &str) -> Vec<(Gone, String)> {
@@ -277,26 +266,24 @@ pub fn gone_unsaid(site: &Site, run: &str, log: &str) -> Vec<(Gone, String)> {
                 crate::clock::Precision::Second,
             )?;
             let line = Left {
-                agent: gone.agent.clone(),
-                item: gone.item.clone(),
                 why: Why::Crashed,
                 said: None,
             }
-            .line();
+            .line(&gone.agent);
             Some((gone, format!("{at} · {line}")))
         })
         .collect()
 }
 
 /// Says in the shift log why the agent of `site` left its item before it was done, once for each
-/// time it took it up. A run that is no agent, or one that has clocked out, says nothing.
+/// time it took it up. A shift that is no agent, or one that has clocked out, says nothing.
 pub fn left(site: &Site, why: Why, said: Option<String>) {
     let Some(run) = site.selected_shift() else {
         return;
     };
-    let Some(item) = site.layout().agent_field(&run, "item") else {
+    if site.layout().agent_field(&run, "item").is_none() {
         return;
-    };
+    }
     if site.path("ended").is_some_and(|e| e.is_file()) {
         return;
     }
@@ -304,19 +291,10 @@ pub fn left(site: &Site, why: Why, said: Option<String>) {
         .path("shift-log")
         .and_then(|log| std::fs::read_to_string(log).ok())
         .unwrap_or_default();
-    if last_said(&told, &run).and_then(Left::parse).is_some() {
+    if last_said(&told, &run).is_some_and(|line| Left::of_line(&line).is_some()) {
         return;
     }
-    crate::shift_log::note(
-        site,
-        &Left {
-            agent: run,
-            item,
-            why,
-            said,
-        }
-        .line(),
-    );
+    crate::shift_log::note(site, &Left { why, said }.line(&run));
 }
 
 /// Why a worker that exited with `rc` left its item, and the line it said why on, from its last
@@ -492,7 +470,7 @@ pub fn status_line(site: &Site, agent: &str) -> String {
     };
     if !state.starts_with("running") {
         if let Some(code) = worker_result(site, agent, "exit") {
-            put!(state, ", worker exit {code}");
+            put!(state, ", its process exited {code}");
             if let Some(sig) = worker_result(site, agent, "signal") {
                 put!(state, " (signal {sig})");
             }
@@ -516,5 +494,8 @@ pub fn status_line(site: &Site, agent: &str) -> String {
         }
     }
     let branch = branch(site, agent).map_or_default(|b| format!(", branch {b}"));
-    format!("{agent}, item {item}, {state}{branch}")
+    format!(
+        "{}, {state}{branch} ({agent})",
+        nightshift_domain::agent_line::title(agent)
+    )
 }

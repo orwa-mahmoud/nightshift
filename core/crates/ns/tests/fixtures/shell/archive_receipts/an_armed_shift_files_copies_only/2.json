@@ -82,7 +82,7 @@
       "root": 0,
       "path": ".nightshift/archive/night/receipts/README.md",
       "bytes": {
-        "text": "# Receipts — 2026-12-11\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. One | ticked | — | **—** | **—** | [./01-one-aa11.md](./01-one-aa11.md) · [evidence](./01-one-aa11/) |\n| **Totals** |  |  | **—** | **—** |  |\n"
+        "text": "# Receipts — 2026-12-11\n\n| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. One | ticked | — | **—** | **—** | [./01-one-aa11.md](./01-one-aa11.md) · [evidence](./01-one-aa11/) |\n| **Totals** |  |  | **—** | **—** |  |\n"
       }
     },
     {
@@ -138,7 +138,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/receipts/README.md",
       "bytes": {
-        "text": "# Receipts — 2026-12-11\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. One. | ticked | — | **—** | **—** | [./01-one-aa11.md](./01-one-aa11.md) · [evidence](./01-one-aa11/) |\n| 2. Two. | open | — | **—** | **—** | [./02-two-bb22.md](./02-two-bb22.md) |\n| **Totals** |  |  | **—** | **—** |  |\n"
+        "text": "# Receipts — 2026-12-11\n\n| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. One. | ticked | — | **—** | **—** | [./01-one-aa11.md](./01-one-aa11.md) · [evidence](./01-one-aa11/) |\n| 2. Two. | open | — | **—** | **—** | [./02-two-bb22.md](./02-two-bb22.md) |\n| **Totals** |  |  | **—** | **—** |  |\n"
       }
     },
     {

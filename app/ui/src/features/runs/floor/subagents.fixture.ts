@@ -43,6 +43,7 @@ const seat = (from: string, to: string | null, itemId: string, subagent: boolean
   host: "claude",
   model: MODEL,
   subagent,
+  character: null,
 });
 
 const ITEMS = SUBAGENT_ITEMS.map((item) => item.id);
@@ -71,4 +72,5 @@ export const SUBAGENT_TIMELINE: TimelineResponse = {
     ...ITEMS.map((itemId) => seat("09:00:00", "09:00:04", itemId, false)),
     ...ITEMS.map((itemId) => seat("09:00:30", itemId === "a1aa" ? "09:20:00" : null, itemId, true)),
   ],
+  records: [],
 };

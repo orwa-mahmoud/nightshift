@@ -1,8 +1,8 @@
-//! `ns ask-owner`: how the owner is asked about a parked decision, for a project and for one run.
+//! `ns ask-owner`: how the owner is asked about a parked decision, for a project and for one shift.
 //!
 //! With no change it prints the mode, the wait and what happens on a timeout, each with where it
 //! comes from. `--mode`, `--wait`, `--on-timeout` and `--unset` change the shared rules file, or
-//! with `--shift` that run's own. Exit 0 done, 1 usage or not written.
+//! with `--shift` that shift's own. Exit 0 done, 1 usage or not written.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -89,7 +89,7 @@ fn block(file: &Path) -> Map<String, Value> {
         .unwrap_or_default()
 }
 
-/// Write the changes into `file`, keeping everything else it holds; a run's file that is missing
+/// Write the changes into `file`, keeping everything else it holds; a shift's file that is missing
 /// starts with the block alone.
 fn write(file: &Path, a: &Args, whole_file: bool) -> Result<(), String> {
     let mut doc = match fs::read_to_string(file) {
@@ -128,15 +128,15 @@ fn shown(site: &Site, shared: &Path, run: Option<&Path>, for_run: bool) -> Strin
     let (run_block, shared_block) = (run.map_or_default(block), block(shared));
     let source = |key: &str| {
         if run_block.contains_key(key) {
-            "run"
+            "shift"
         } else if shared_block.contains_key(key) {
             "rules"
         } else {
             "built-in"
         }
     };
-    // A run's settings are the ones its shift reads. The project's are the shared file's own,
-    // whatever run happens to be selected.
+    // A shift's settings are the ones its shift reads. The project's are the shared file's own,
+    // whatever shift happens to be selected.
     let own = |key: &str| shared_block.get(key);
     let values = if for_run {
         [
@@ -186,7 +186,9 @@ fn work(a: &Args) -> Result<String, String> {
         .path("rules")
         .ok_or("this layout names no rules file")?;
     let run = (!a.run.is_empty())
-        .then(|| rules_loader::run_file_path(&site).ok_or("this layout keeps no rules for a run"))
+        .then(|| {
+            rules_loader::shift_file_path(&site).ok_or("this layout keeps no rules for a shift")
+        })
         .transpose()?;
     if !a.set.is_empty() || !a.unset.is_empty() {
         let _held = site

@@ -26,7 +26,7 @@ fn fixed_protections(
         if let Some((_, run)) = live.iter().find(|(f, _)| *f == u.rel) {
             return Some((
                 Why::Active,
-                format!("the shift of {run} is still live and files into it"),
+                format!("the shift {run} is still live and files into it"),
             ));
         }
         if let Some(j) = journals

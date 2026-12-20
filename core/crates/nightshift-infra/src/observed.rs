@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::events::Kind;
 use nightshift_domain::morning_read::gate_commands;
 use nightshift_domain::observed::{self, Observation, Reported};
-use nightshift_domain::run_choices::RAN_GATES;
+use nightshift_domain::shift_choices::RAN_GATES;
 use serde_json::Value;
 
 use crate::hook_io::field;
@@ -128,7 +128,7 @@ fn all(events: &[nightshift_domain::events::Event]) -> Vec<Observation> {
 }
 
 /// The commands observed for the item `label`, in the order they ran: the shift's own, and those
-/// of each agent that was given the item, whose whole run is that item.
+/// of each agent that was given the item, whose whole work is that item.
 #[must_use]
 pub fn of_item(site: &Site, label: &str) -> Vec<Observation> {
     let mut found = sorted(&crate::events::read(site).events, label);
@@ -152,7 +152,7 @@ pub fn of_item(site: &Site, label: &str) -> Vec<Observation> {
     found
 }
 
-/// Every command the events folder `dir` holds, in the order they ran: an agent's run is one item.
+/// Every command the events folder `dir` holds, in the order they ran: an agent works one item.
 #[must_use]
 pub fn whole_folder(dir: &Path) -> Vec<Observation> {
     let mut found = all(&crate::events::read_folder(dir).events);

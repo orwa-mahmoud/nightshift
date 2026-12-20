@@ -4,8 +4,9 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use nightshift_domain::agent_line;
 use nightshift_domain::gates;
-use nightshift_domain::run_records::{agent_run_name, AgentRole};
+use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_infra::integration::{self, Part, Reviewed};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
@@ -125,7 +126,7 @@ fn open(o: &Opts) -> Result<Work<'_>, u8> {
         })?;
     let base = receipts::base(&site, &label, Some(&o.item));
     let agent = if o.candidate > 0 {
-        let name = agent_run_name(&shift, AgentRole::Candidate(o.candidate), &o.item);
+        let name = agent_name(&shift, AgentRole::Candidate(o.candidate), &o.item);
         if site.layout().agent_field(&name, "item").is_none() {
             return Err(super::refuse(
                 &format!("candidate item {} has no candidate {}", o.item, o.candidate),
@@ -163,7 +164,10 @@ impl Work<'_> {
             .find(|name| !all.iter().any(|p| p.repository == **name));
         if let Some(name) = unknown {
             return Err(super::refuse(
-                &format!("repository {agent} has no work in {name}"),
+                &format!(
+                    "repository {} has no work in {name}",
+                    agent_line::words(agent)
+                ),
                 Some("see each Builder's repositories with ns status"),
             ));
         }
@@ -207,14 +211,16 @@ impl Work<'_> {
             match integration::reviewed(site, (&self.shift, agent, &o.item), p) {
                 Reviewed::Changed(reader, at) if needed => out.push((
                     format!(
-                        "{name} changed since {reader} read it: {} then, {} now",
+                        "{name} changed since {} read it: {} then, {} now",
+                        agent_line::words(&reader),
                         at.short(),
                         p.now.short()
                     ),
                     again,
                 )),
                 Reviewed::Changed(reader, at) => println!(
-                    "warn {name} changed since {reader} read it at {}",
+                    "warn {name} changed since {} read it at {}",
+                    agent_line::words(&reader),
                     at.short()
                 ),
                 Reviewed::No if needed => {
@@ -313,7 +319,11 @@ impl Work<'_> {
         if !waiting.is_empty() && !self.o.unreviewed.is_empty() {
             shift_log::note(
                 &self.site,
-                &format!("merging {agent} without its review: {}", self.o.unreviewed),
+                &format!(
+                    "merging the work of {} without its review: {}",
+                    agent_line::words(agent),
+                    self.o.unreviewed
+                ),
             );
         }
         let mut good = true;

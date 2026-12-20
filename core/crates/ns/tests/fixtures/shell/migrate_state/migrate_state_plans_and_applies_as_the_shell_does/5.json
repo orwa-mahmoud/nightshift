@@ -6,7 +6,7 @@
     "<root0.c>"
   ],
   "stdout": {
-    "text": "migrate-state: <root0.c>/.nightshift is state-version 2; version 4 is the current layout\n  move      run/shift-log.md -> shifts/2026-12-12/runtime/shift-log.md\n  move      inbox -> shifts/2026-12-12/inbox\n  move      run -> runtime\n  note      staging/records/p.md stays: shift night has no single live or filed folder to take it\n  marker    state-version 2 -> 4\nPreview only - nothing was changed. Run it again with --apply to make these changes; no file is deleted or overwritten.\n"
+    "text": "migrate-state: <root0.c>/.nightshift is state-version 2; version 4 is the current layout\n  move      run/shift-log.md -> shifts/2026-12-12/runtime/shift-log.md\n  move      inbox -> shifts/2026-12-12/inbox\n  move      run -> runtime\n  note      staging/records/p.md stays: shift night, which started from it, is not in this project\n  marker    state-version 2 -> 4\nPreview only - nothing was changed. Run it again with --apply to make these changes; no file is deleted or overwritten.\n"
   },
   "stderr": {
     "text": ""

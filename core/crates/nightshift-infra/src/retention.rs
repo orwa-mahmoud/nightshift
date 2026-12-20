@@ -167,7 +167,7 @@ fn block_list(block: &[&Row], key: &str) -> Vec<String> {
 
 /// The run that is armed, `workspace` for a single-shift layout, `None` when nothing is.
 #[must_use]
-pub fn armed_run(site: &Site) -> Option<String> {
+pub fn armed_shift(site: &Site) -> Option<String> {
     let rel = site.table().path_at(
         nightshift_domain::layout::layout_version(site.state()),
         "armed",
@@ -460,7 +460,7 @@ fn shift_age(site: &Site, dir: &Path, name: &str) -> Option<(u64, AgeFrom)> {
     if let Some(at) = ended {
         return Some((age_from_epoch(at), AgeFrom::Ended));
     }
-    nightshift_domain::run_records::archive_date(name)
+    nightshift_domain::shift_records::archive_date(name)
         .and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
         .and_then(|d| d.and_hms_opt(0, 0, 0))
         .and_then(|d| d.and_local_timezone(chrono::Local).earliest())
@@ -1018,7 +1018,7 @@ fn preview_of(site: &Site, considered: &dyn Fn(&Unit) -> bool) -> Preview {
     let mut settings = settings;
     settings.problems.extend(problems);
     Preview {
-        armed: armed_run(site),
+        armed: armed_shift(site),
         missing: dangling(site, &log),
         archive: found.archive,
         skipped: found.skipped,

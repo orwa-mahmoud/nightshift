@@ -42,7 +42,7 @@ being launched still finds it: Stop on the shift stops every agent whose record 
 command stops the agent itself when an order has appeared by the time it is running. A shift with
 a stop-work order starts no agent.
 
-The shift's `Builders:` line, under `## Run` in its punch list, is the most Builders that may work
+The shift's `Builders:` line, under `## Shift` in its punch list, is the most Builders that may work
 at once, and can name who they are: `- Builders: at most 3 at once: 2 × cursor model grok; 1 × codex`.
 A Builder beyond the total, or beyond the number the line gives its host and model, is refused until
 one ends. One the line does not name, such as a fallback, counts in the total alone. Reviewers and
@@ -53,14 +53,14 @@ here. A plan that says `Helpers:` in its place is read the same.
 commits and edits, and is told TEXT, what it was asked before and where its reviews' findings are.
 Another host or model can take it over the same way. The instructions are kept with its records.
 
-When the plan says `- Commits: coordinator` under `## Run`, a Builder leaves its changes uncommitted
+When the plan says `- Commits: coordinator` under `## Shift`, a Builder leaves its changes uncommitted
 in its worktree for the Coordinator to commit there once they are reviewed. The Builder of a
 candidate always commits, since votes go to commits. `ns integrate` merges the work of any.
 
 --custom NAME runs the agent CLI that agents.custom.NAME names in rules.json. The command is
 that template, with {prompt} and {workdir} filled in. It is never the Coordinator: no
-Nightshift hooks, lease, gate or revival. --model, --effort and arguments after -- are not added. A command written on an item line is never read. A custom agent that finishes
-at once keeps its worktree; its worker-result records the exit.
+Nightshift hooks, lease, gate or revival. --model, --effort and arguments after -- are not added. A
+command written on an item line is never read. A custom agent that finishes at once keeps its worktree; its worker-result file records the exit.
 
 --subagent AGENT-ID records a subagent of the Coordinator's own Claude Code session as the
 agent on the item: the agent id the Agent tool returned when the Coordinator started it. Nothing is
@@ -77,13 +77,13 @@ Anything after -- is passed to the host CLI as written, just before its prompt, 
 that spelling. A flag the command omits comes from agents.builder, or from agents.reviewer
 when --review is set. An empty value there leaves that flag off. An explicit flag wins over
 the role, and anything after -- wins over both.
-A first launch whose worker exits at once is cleared: its worktree goes, and its branch too
+A first launch whose process exits at once is cleared: its worktree goes, and its branch too
 when that branch has no commit of its own, and the refusal prints the CLI's own message and
 the command to retry with. Starting an agent that has ended resumes it: the same worktree and
-branch, commits and uncommitted files kept, and a fresh worker told to continue from what is
+branch, commits and uncommitted files kept, and a fresh session told to continue from what is
 there. An agent that is still running is refused. No refusal tells anyone to delete a worktree
-or an agent's folder. A resume whose worker exits at once leaves that worktree and branch as they are.
+or an agent's folder. A resume whose process exits at once leaves that worktree and branch as they are.
 
-Prints one verdict per line: `ok helper <name>`, then `ok`, `warn` or `refuse` lines, each refusal
+Prints one verdict per line: `ok agent <name>: <who it is>`, then `ok`, `warn` or `refuse` lines, each refusal
 followed by its `repair`.
 Exit: 0 started · 1 refused · 2 usage

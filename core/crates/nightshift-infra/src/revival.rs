@@ -23,7 +23,7 @@ fn worker_program(program: &str) -> bool {
     })
 }
 
-/// The model and effort a revival carries from the run's worker-result record, with the flags
+/// The model and effort a revival carries from the shift's worker-result record, with the flags
 /// that pass them; nothing when the command already names a model, or for another program.
 fn revival_choice(site: &Site, host: &str, argv: &[String]) -> (Vec<String>, String, String) {
     let Some(program) = argv.first() else {

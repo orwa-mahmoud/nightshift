@@ -4,7 +4,7 @@ ns files — every file and folder a workspace's layout names, with its lifecycl
 
 Each key is one of: temporary (scratch a step makes and needs no more once it ends), operational
 (what a running or interrupted shift needs to go on, restart or recover), historical (the record
-of what happened, kept and filed with its run), derived (rebuilt from other files at any time) or
+of what happened, kept and filed with its shift), derived (rebuilt from other files at any time) or
 personal (the owner's own settings and writing). The writer is the owner, the model, the core or
 the host CLI. Cleaner reads this list; a file no key names is never touched.
 

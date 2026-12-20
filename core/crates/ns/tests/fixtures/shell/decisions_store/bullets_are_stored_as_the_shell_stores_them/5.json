@@ -19,7 +19,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/inbox/decisions/notice-2026-12-12-revived-the-shift-after-a-crash-bkes.md",
       "bytes": {
-        "text": "---\nkind: notice\nrun: night\nduring: Item 2 — Second item.\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# [notice] 2026-12-12 revived the shift after a crash\n"
+        "text": "---\nkind: notice\nshift: night\nduring: Item 2 — Second item.\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# [notice] 2026-12-12 revived the shift after a crash\n"
       },
       "keptTime": false
     }

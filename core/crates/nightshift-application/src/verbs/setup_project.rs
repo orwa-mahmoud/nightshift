@@ -115,7 +115,7 @@ fn step(verb: &str, args: &[String]) -> Result<(), String> {
     }
 }
 
-/// Write the rules file from the shipped template when the project has none. Whether this run
+/// Write the rules file from the shipped template when the project has none. Whether this command
 /// wrote it.
 fn rules(site: &Site) -> Result<bool, String> {
     let file = site
@@ -136,7 +136,7 @@ fn rules(site: &Site) -> Result<bool, String> {
     Ok(true)
 }
 
-/// Turn the shift's own worktree on in a rules file this run just wrote from the template.
+/// Turn the shift's own worktree on in a rules file this command just wrote from the template.
 fn isolate(site: &Site) -> Result<(), String> {
     const OFF: &str = "\"isolation\": \"none\"";
     let file = site.path("rules").unwrap_or_default();

@@ -27,7 +27,7 @@ Every entry opens with an H1, and that header is the metadata, so there is no se
 of entries to keep in step: a new file is listed the moment it exists. A symlink is skipped.
 
 Reads the catalog and nothing else, writes nothing, and decides nothing — which entry suits an
-item is the model's judgement, not a score this helper computes.
+item is the model's judgement, not a score this command computes.
 
 Exit: 0 listed · 1 usage, or a draft that fails its check · 2 no catalog to read, no such key,
 a draft that cannot be read, or a template path that is not a file

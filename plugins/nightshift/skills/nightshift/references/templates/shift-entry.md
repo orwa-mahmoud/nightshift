@@ -20,4 +20,4 @@ When an owner would choose this shift, what they wake up to, and a typical-hours
 
 ## Example
 
-What a finished run of this entry leaves for review: the receipt's opening lines, or the change a person sees. Optional.
+What a finished shift from this entry leaves for review: the receipt's opening lines, or the change a person sees. Optional.

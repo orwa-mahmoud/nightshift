@@ -10,7 +10,7 @@
     "claude"
   ],
   "stdout": {
-    "text": "refuse stop a stop-work order is in place for night, so no helper starts\nrepair start the shift again first\n"
+    "text": "refuse stop shift night has a stop-work order, so it starts no agent\nrepair start the shift again first\n"
   },
   "stderr": {
     "text": ""

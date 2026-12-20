@@ -10,7 +10,7 @@
     "worktree"
   ],
   "stdout": {
-    "text": "ok host claude\nok workspace <root0.c>\nok worktree none - the run works on main in the checkout itself\n"
+    "text": "ok host claude\nok workspace <root0.c>\nok worktree none - the shift works on main in the checkout itself\n"
   },
   "stderr": {
     "text": ""

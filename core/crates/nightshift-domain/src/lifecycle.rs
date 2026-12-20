@@ -13,7 +13,7 @@ pub enum Lifecycle {
     Temporary,
     /// What a running or interrupted shift needs to go on, restart or recover.
     Operational,
-    /// The record of what happened, kept and filed with its run.
+    /// The record of what happened, kept and filed with its shift.
     Historical,
     /// Rebuilt from other files at any time.
     Derived,
@@ -84,7 +84,7 @@ impl Writer {
 pub enum Release {
     /// Never: only its producer or the owner removes it.
     Kept,
-    /// Its run finished or was filed, and nothing works on it.
+    /// Its shift finished or was filed, and nothing works on it.
     ShiftEnded,
     /// The process that holds it is gone.
     HolderExited,

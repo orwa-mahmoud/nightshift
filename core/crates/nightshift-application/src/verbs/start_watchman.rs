@@ -182,11 +182,12 @@ pub fn run(args: &[String]) -> u8 {
     let mut run = String::new();
     if site.keeps_shifts() {
         let Some(r) = site.selected_shift() else {
-            let runs = nightshift_domain::layout::shifts(site.state())
+            let runs = site
+                .planned_shifts()
                 .iter()
                 .fold(String::new(), |s, r| s + r + " ");
             return fail(
-                &format!("several runs and none named - set NIGHTSHIFT_SHIFT to one of: {runs}"),
+                &format!("there are several shifts - set NIGHTSHIFT_SHIFT to one of: {runs}"),
                 1,
             );
         };

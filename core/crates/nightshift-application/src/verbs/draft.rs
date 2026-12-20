@@ -342,20 +342,20 @@ fn settle(site: &Site, a: &Args) -> Result<String, Stop> {
     Ok(format!("ok {} {}\n", a.action, a.id))
 }
 
-/// Put a draft into the punch list of the run in hand.
+/// Put a draft into the punch list of the shift in hand.
 fn punch_list(site: &Site, kept: &mut Kept) -> Result<(String, PathBuf), Stop> {
     let file = site
         .path("punch-list")
         .filter(|p| p.is_file())
         .ok_or_else(|| {
             refuse(
-                "no run in hand holds a punch list",
+                "no shift in hand holds a punch list",
                 "name a plan with --plan instead",
             )
         })?;
     let name = site
         .selected_shift()
-        .map_or_else(|| "the punch list".to_owned(), |run| format!("run {run}"));
+        .map_or_else(|| "the punch list".to_owned(), |run| format!("shift {run}"));
     let id = drafts::put_in(site, kept, &file, &name).map_err(unwritten)?;
     Ok((id, file))
 }

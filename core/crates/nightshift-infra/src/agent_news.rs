@@ -8,8 +8,8 @@ use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use nightshift_domain::agent_line;
 use nightshift_domain::leaving::Left;
-use nightshift_domain::run_records::{agent_name_parts, AgentRole};
 
 use crate::agents;
 use crate::site::Site;
@@ -30,18 +30,6 @@ pub struct News {
     pub line: String,
 }
 
-/// An agent by its role, its item and, in a competition, its candidate number.
-#[must_use]
-pub fn title(agent: &str) -> String {
-    match agent_name_parts(agent) {
-        Some((_, AgentRole::Builder, item)) => format!("the Builder of item {item}"),
-        Some((_, AgentRole::Review(_), item)) => format!("the Reviewer of item {item}"),
-        Some((_, AgentRole::Candidate(n), item)) => format!("Builder {n} of item {item}"),
-        Some((_, AgentRole::Judge(n), item)) => format!("Judge {n} of item {item}"),
-        None => format!("the agent {agent}"),
-    }
-}
-
 fn plain(site: &Site, key: &str) -> bool {
     site.path(key).is_some_and(|p| is_plain_file(&p))
 }
@@ -53,7 +41,7 @@ fn why(site: &Site, agent: &str, exit: Option<&str>) -> String {
         .path("shift-log")
         .and_then(|log| fs::read_to_string(log).ok())
         .unwrap_or_default();
-    if let Some(left) = agents::last_said(&log, agent).and_then(Left::parse) {
+    if let Some(left) = agents::last_said(&log, agent).and_then(|line| Left::of_line(&line)) {
         let said = left.said.map_or_default(|s| format!(": {s}"));
         return format!("{}{said}", left.why.words());
     }
@@ -90,7 +78,7 @@ fn of(site: &Site, agent: &str) -> Option<News> {
         (told.as_deref() != Some(key.as_str())).then(|| News {
             agent: agent.to_owned(),
             key,
-            line: format!("{} {what}", title(agent)),
+            line: format!("{} {what}", agent_line::words(agent)),
         })
     };
     if let Some(how) = end(site, agent) {

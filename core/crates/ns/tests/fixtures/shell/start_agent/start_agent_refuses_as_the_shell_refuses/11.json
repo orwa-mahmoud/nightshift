@@ -10,7 +10,7 @@
     "echoer"
   ],
   "stdout": {
-    "text": "ok helper night-builder-aa11\nok index 1 - NIGHTSHIFT_BUILDER_INDEX for its own ports, databases and caches\nok worktree none - the shift works in the work target itself\nrefuse worktree night works without a worktree of its own, so a helper would write the same files\nrepair set shift.isolation to worktree in the run's rules file and start the shift again, or work the item in the shift itself\n"
+    "text": "ok agent night-builder-aa11: the Builder of item aa11\nok index 1 - NIGHTSHIFT_BUILDER_INDEX for its own ports, databases and caches\nok worktree none - the shift works in the work target itself\nrefuse worktree shift night works without a worktree of its own, so an agent would write the same files\nrepair set shift.isolation to worktree in the shift's rules file and start the shift again, or work the item in the shift itself\n"
   },
   "stderr": {
     "text": ""

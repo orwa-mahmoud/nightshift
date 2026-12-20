@@ -10,7 +10,7 @@ use nightshift_domain::events::{Event, Kind};
 use nightshift_domain::judging::{
     Ballot, Candidates, Change, Judging, Outcome, Revisions, Strategy,
 };
-use nightshift_domain::run_records::AgentRole;
+use nightshift_domain::shift_records::AgentRole;
 use nightshift_domain::{judging_words, punch, record};
 use serde_json::{json, Map, Value};
 
@@ -19,7 +19,7 @@ use crate::site::Site;
 use crate::{checkouts, decisions, events, git, named_files};
 
 /// What the stream a competition's steps are written to opens with.
-const STREAM: &str = "competition";
+pub const STREAM: &str = "competition";
 
 /// What the agent `agent` committed, when a branch of its is there and holds a commit of its own:
 /// the last commit in each repository it works in, those it left unchanged included, so a vote

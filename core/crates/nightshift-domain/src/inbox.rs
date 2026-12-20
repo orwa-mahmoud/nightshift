@@ -169,6 +169,12 @@ impl Inbox {
     /// `lift`, the open ones are.
     #[must_use]
     pub fn split(&self, dispositions: &str, lift: bool) -> (String, String) {
+        self.part(|entry| handled(entry, dispositions) != lift)
+    }
+
+    /// Split into what stays and the entries `goes` picks.
+    #[must_use]
+    pub fn part(&self, goes: impl Fn(&str) -> bool) -> (String, String) {
         let (mut stays, mut filed) = (String::new(), String::new());
         for piece in &self.pieces {
             match piece {
@@ -177,8 +183,7 @@ impl Inbox {
                     stays.push('\n');
                 }
                 Piece::Entry { text, .. } => {
-                    let goes = handled(text, dispositions) != lift;
-                    let out = if goes { &mut filed } else { &mut stays };
+                    let out = if goes(text) { &mut filed } else { &mut stays };
                     out.push_str(text);
                     out.push('\n');
                 }
@@ -240,7 +245,8 @@ impl Inbox {
             .collect()
     }
 
-    fn entries(&self) -> impl Iterator<Item = (usize, &String)> {
+    /// Every entry, with the line it starts on.
+    pub fn entries(&self) -> impl Iterator<Item = (usize, &String)> {
         self.pieces.iter().filter_map(|p| match p {
             Piece::Entry { start, text } => Some((*start, text)),
             Piece::Kept(_) => None,

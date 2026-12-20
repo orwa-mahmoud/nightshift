@@ -7,7 +7,7 @@ use super::archive_final::{Whole, INCOMPLETE};
 use super::is_link;
 use nightshift_domain::archive::review_label;
 use nightshift_domain::punch::count_boxes;
-use nightshift_domain::run_records::{agent_dir_parts, AgentRole};
+use nightshift_domain::shift_records::{agent_dir_parts, AgentRole};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::archive_files as files;
 use nightshift_infra::archive_filing::{Fatal, Filing, Leaves};
@@ -19,7 +19,7 @@ use nightshift_infra::worktree_cleanup::{enabled, sweep, Fate, When, SETTING};
 use nightshift_infra::worktree_release::{release, Released};
 use nightshift_infra::{
     archive, control, decision_pages, drafts, gate_usage, lock, prefs, receipts, receipts_index,
-    records, run_page, shift_folder, shift_history, work_target,
+    records, shift_folder, shift_history, shift_page, work_target,
 };
 
 const USAGE: &str = include_str!("../../usage/archive-receipts.txt");
@@ -483,8 +483,8 @@ pub(super) fn release_agents(site: &Site, run_dir: &Path) {
         let name = dir.file_name().map_or_default(|n| n.to_string_lossy());
         // Earlier releases gave a Reviewer and a Judge a worktree too.
         let reader = match agent_dir_parts(&name) {
-            Some((AgentRole::Review(_), _)) => "reviewer",
-            Some((AgentRole::Judge(_), _)) => "judge",
+            Some((AgentRole::Review(_), _)) => "Reviewer",
+            Some((AgentRole::Judge(_), _)) => "Judge",
             _ => continue,
         };
         let runtime = dir.join(nightshift_domain::layout::RUNTIME_FOLDER);
@@ -616,7 +616,7 @@ fn redraw_live(site: &Site, group: &Path, run_rel: &str) {
 fn report(f: &Filing, retire: &[String], lines: &[String]) {
     let unmatched: Vec<&String> = retire.iter().filter(|w| !f.filed.contains(w)).collect();
     if !unmatched.is_empty() {
-        eprintln!("{VERB}: refused to retire — this run filed no such record:");
+        eprintln!("{VERB}: refused to retire — this shift filed no such record:");
         for w in unmatched {
             eprintln!("  {w}");
         }
@@ -780,7 +780,7 @@ fn note_started(site: &Site, run: &str, t: &Target, date: &str, (o, whole): (&Op
 fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     let run = site.selected_shift().unwrap_or_default();
     if let Some(parent) = site.parent_shift() {
-        println!("{VERB}: nothing to file for {run}: it is a helper of {parent}, whose records hold its work and are filed with that shift");
+        println!("{VERB}: nothing to file for {run}: it is {} in the shift {parent}, whose records hold its work and are filed with it", nightshift_domain::agent_line::words(&run));
         return Ok(());
     }
     let date = if o.date.is_empty() {
@@ -1015,8 +1015,8 @@ fn prepare(
         return;
     }
     if !resumed_page(site, run, t) {
-        if let Err(e) = run_page::write_page(site) {
-            eprintln!("{VERB}: the run page was not written: {e}");
+        if let Err(e) = shift_page::write_page(site) {
+            eprintln!("{VERB}: the shift's page was not written: {e}");
         }
     }
     note_started(site, run, t, date, (o, whole));

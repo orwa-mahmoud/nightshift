@@ -104,10 +104,7 @@ fn each_review_reads_the_latest_fix_in_the_builders_worktree() {
     let old = agent(&f, "review-aa11");
     fs::create_dir_all(&old).expect("the old record");
     for (file, text) in [
-        (
-            "helper",
-            "parent=night\nitem=aa11\nrole=review\n".to_owned(),
-        ),
+        ("agent", "parent=night\nitem=aa11\nrole=review\n".to_owned()),
         (
             "shift-worktree",
             format!(
@@ -124,7 +121,10 @@ fn each_review_reads_the_latest_fix_in_the_builders_worktree() {
     let before = checkouts(&f);
     let (said, code) = start(&f, &["--custom", "quick", "--review"]);
     assert_eq!(code, 0, "{said}");
-    assert!(said.contains("ok helper night-review2-aa11\n"), "{said}");
+    assert!(
+        said.contains("ok agent night-review2-aa11: the Reviewer of item aa11 (review 2)\n"),
+        "{said}"
+    );
     assert_eq!(
         checkouts(&f),
         before,
@@ -141,7 +141,10 @@ fn each_review_reads_the_latest_fix_in_the_builders_worktree() {
     // The review is over, so the next one is new again, whether or not anything was left behind.
     let again = commit(&wt, "another fix");
     let (said, _) = start(&f, &["--custom", "quick", "--review"]);
-    assert!(said.contains("ok helper night-review3-aa11\n"), "{said}");
+    assert!(
+        said.contains("ok agent night-review3-aa11: the Reviewer of item aa11 (review 3)\n"),
+        "{said}"
+    );
     ended(&agent(&f, "review3-aa11"));
     assert!(told(&f, "review3-aa11").contains(&again));
     assert_eq!(checkouts(&f).matches("worktree ").count(), 4);
@@ -205,7 +208,9 @@ fn nobody_writes_while_a_review_reads_and_a_stopped_one_leaves_the_work_alone() 
     let (said, code) = start(&f, &["--custom", "quick"]);
     assert_eq!(code, 1, "{said}");
     assert!(
-        said.contains("night-review-aa11 reads the work of night-builder-aa11 now"),
+        said.contains(
+            "the work of the Builder of item aa11 is being read now, by the Reviewer of item aa11"
+        ),
         "{said}"
     );
     let (said, code) = start(&f, &["--custom", "quick", "--review"]);
@@ -222,11 +227,17 @@ fn nobody_writes_while_a_review_reads_and_a_stopped_one_leaves_the_work_alone() 
 
     // Cut short and the work unchanged, it goes on in its own record; once it changed, it is new.
     let (said, _) = start(&f, &["--custom", "slow", "--review"]);
-    assert!(said.contains("ok helper night-review-aa11\n"), "{said}");
+    assert!(
+        said.contains("ok agent night-review-aa11: the Reviewer of item aa11\n"),
+        "{said}"
+    );
     stop("night-review-aa11");
     let fix = commit(&wt, "the fix");
     let (said, _) = start(&f, &["--custom", "quick", "--review"]);
-    assert!(said.contains("ok helper night-review2-aa11\n"), "{said}");
+    assert!(
+        said.contains("ok agent night-review2-aa11: the Reviewer of item aa11 (review 2)\n"),
+        "{said}"
+    );
     assert!(said.contains(&fix), "{said}");
     ended(&agent(&f, "review2-aa11"));
     assert_eq!(half(), "half\n");
@@ -237,7 +248,7 @@ fn nobody_writes_while_a_review_reads_and_a_stopped_one_leaves_the_work_alone() 
     let (said, code) = start(&f, &["--custom", "quick", "--review"]);
     assert_eq!(code, 1, "{said}");
     assert!(
-        said.contains("night-builder-aa11 is still working"),
+        said.contains("the Builder of item aa11 is still working"),
         "{said}"
     );
     stop("night-builder-aa11");
@@ -304,7 +315,7 @@ fn several_judges_read_the_candidates_where_they_are_at_the_same_time() {
     let (said, code) = start(&f, &["--custom", "quick", "--candidate", "1"]);
     assert_eq!(code, 1, "{said}");
     assert!(
-        said.contains("night-judge1-aa11, night-judge2-aa11 reads"),
+        said.contains("being read now, by Judge 1 of item aa11, Judge 2 of item aa11"),
         "{said}"
     );
     for judge in ["night-judge1-aa11", "night-judge2-aa11"] {

@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::agent_line;
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::worktree_keep::{Keep, Pending};
@@ -138,7 +139,11 @@ impl std::fmt::Display for Looked {
             Fate::Gone => "already gone:",
             Fate::Kept(_) | Fate::Failed(_) => "kept",
         };
-        write!(f, "{verb} the worktree of {}", self.agent)?;
+        write!(
+            f,
+            "{verb} the worktree of {}",
+            agent_line::words(&self.agent)
+        )?;
         if !self.repository.is_empty() {
             write!(f, " in {}", self.repository)?;
         }
@@ -367,10 +372,11 @@ pub fn lines(site: &Site, agent: &str) -> Vec<String> {
         .into_iter()
         .filter_map(|(repository, record)| {
             let field = |name| records::field(&record, name);
+            let who = agent_line::words(agent);
             let place = if repository.is_empty() {
-                agent.to_owned()
+                who
             } else {
-                format!("{agent} {repository}")
+                format!("{who} in {repository}")
             };
             let there = field("path").is_some_and(|p| Path::new(&p).is_dir());
             if let (false, Some(at)) = (there, field(REMOVED)) {

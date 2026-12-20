@@ -22,7 +22,7 @@
 # shift.
 #
 # An optional fifth column, `parent`, marks a per-shift key an item's agent reads from the shift it
-# works for: an agent whose `helper` record names a parent resolves that key inside the parent's
+# works for: an agent whose `agent` record names a parent resolves that key inside the parent's
 # folder, so the agent works under the shift's contract, deadline and policy and keeps no copy of
 # them, and writes its item's receipt, evidence, snags, parked decisions and shift-log lines into
 # the shift's records, where the item belongs. The agent's own folder keeps its runtime files.
@@ -85,7 +85,7 @@ snag-log	0	snag-log.md	file
 snag-log	2	inbox/snag-log.md	file
 snag-log	3	runs/*/inbox/snag-log.md	file	parent
 snag-log	4	shifts/*/inbox/snag-log.md	file	parent
-# Open decisions and open snags carried forward from a finished run. On layout 3 these paths are
+# Open decisions and open snags carried forward from a finished shift. On layout 3 these paths are
 # also where layout 2 kept the inbox; a workspace already on layout 3 leaves a file here in place,
 # and one still moving up treats it as the old inbox and moves it.
 project-inbox	3	inbox	group
@@ -287,8 +287,8 @@ member-settings	3	runs/*/run/member-settings	file
 member-settings	4	shifts/*/runtime/member-settings	file
 shift-branch	3	runs/*/run/branch	file
 shift-branch	4	shifts/*/runtime/branch	file
-helper	3	runs/*/run/helper	file
-helper	4	shifts/*/runtime/helper	file
+agent	3	runs/*/run/helper	file
+agent	4	shifts/*/runtime/agent	file
 worker-output	0	worker-output.log	file
 worker-output	2	run/worker-output.log	file
 worker-output	3	runs/*/run/worker-output.log	file
@@ -374,9 +374,9 @@ policy-builder	4	shift-policy#agents.builder	field
 legacy-item-receipts	0	rules#receipts.legacyItemReceipts	retired
 policy-legacy-item-receipts	0	shift-policy#receipts.legacyItemReceipts	retired
 # The key roster: one append-only stream per writer and machine, every key a person registered,
-# endorsed or revoked, each entry signed. Shared by every run and every clone.
+# endorsed or revoked, each entry signed. Shared by every shift and every clone.
 roster	3	roster	dir
-# Actions taken on the workspace as a whole, outside any run: one stream per writer and machine.
+# Actions taken on the workspace as a whole, outside any shift: one stream per writer and machine.
 workspace-events	3	events	dir
 # The owner's latest messages in the project's conversations while a shift is armed, kept for an hour,
 # and the passes they give the two commands that change a rule or the deadline.

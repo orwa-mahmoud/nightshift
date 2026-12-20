@@ -27,8 +27,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::{
-    shift_dir, shifts, Row, RowKind, AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER,
-    LAYOUT_3_RUNTIME_FOLDER, LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, SHIFTS_FOLDER,
+    shifts, Row, RowKind, AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER,
+    LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, SHIFTS_FOLDER,
 };
 use nightshift_domain::migrate::{Change, Links, Record, Whole};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
@@ -457,7 +457,7 @@ impl Plan<'_> {
             if self.several && nightshift_domain::layout::is_per_shift(&cur) {
                 if let Some(p) = self.leftover(&key, &cur) {
                     out.push(Record::Note(format!(
-                        "{p} stays: runs/ holds several runs, so it has no single run to move into"
+                        "{p} stays: runs/ holds several shifts, so it has no single shift to move into"
                     )));
                 }
                 continue;
@@ -762,7 +762,7 @@ fn record_started(file: &Path) -> Option<(String, String)> {
         let (mut run, mut revision) = (None, None);
         for part in line.split(" · ").skip(1) {
             let part = part.trim_end_matches('\r');
-            if let Some(r) = part.strip_prefix("run ") {
+            if let Some(r) = crate::plan_record::shift_named(part) {
                 run = Some(r.to_owned());
             } else if let Some(r) = part.strip_prefix("revision ") {
                 revision = Some(r.to_owned());
@@ -826,23 +826,6 @@ fn planned_moves(plan: &[Record]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The run a plan record's last `started` line names.
-fn record_run(file: &Path) -> Option<String> {
-    let text = fs::read_to_string(file).ok()?;
-    let mut run = None;
-    for line in text.lines() {
-        if !line.starts_with("- started · ") {
-            continue;
-        }
-        for part in line.split(" · ").skip(1) {
-            if let Some(r) = part.strip_prefix("run ") {
-                run = Some(r.trim_end_matches('\r').to_owned());
-            }
-        }
-    }
-    run.filter(|r| !r.is_empty())
-}
-
 /// Whether a path names a Markdown file, by its extension as written.
 fn is_md(path: &str) -> bool {
     Path::new(path).extension().is_some_and(|e| e == "md")
@@ -899,7 +882,7 @@ fn resolving_keys(rows: &[Row]) -> Vec<String> {
 /// The text the project's own rules file holds at `block.key`, as the owner wrote it, read as
 /// plain JSON: the file may still hold the settings of an earlier layout, which the rules reader
 /// no longer takes.
-fn rules_value(site: &Site, block: &str, key: &str) -> Option<String> {
+pub(crate) fn rules_value(site: &Site, block: &str, key: &str) -> Option<String> {
     let path = site.path("rules").filter(|p| is_plain_file(p))?;
     let doc: Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
     doc.get(block)?
@@ -1060,7 +1043,7 @@ impl Plan<'_> {
             .is_some_and(|f| self.abs(&f).is_dir())
             && !moves.is_empty()
         {
-            out.push(Record::Note("the receipts repository shows each move once you commit; run/ is left out of it from now on".into()));
+            out.push(Record::Note("the receipts repository shows each move once you commit; runtime/ is left out of it from now on".into()));
         }
         let mut list = steps_of(&out);
         list.extend(edits);

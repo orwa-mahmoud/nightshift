@@ -134,7 +134,7 @@ fn a_comment_reaches_the_next_shift_once_and_its_reply_shows_under_it() {
     // The shift that runs next is told about the question, once; the note asks nothing of it.
     let next = Site::open(&f.project, Some("next".into())).expect("the site opens");
     let told = nightshift_infra::pulse::notices_for(&next, "s1", "claude");
-    assert!(told.contains("The owner asks about the receipt of '1. Keep the heading.' (run done), on \"Evidence — The export\": Is this the new heading?"), "{told}");
+    assert!(told.contains("The owner asks about the receipt of '1. Keep the heading.' (shift done), on \"Evidence — The export\": Is this the new heading?"), "{told}");
     assert!(
         told.contains(&format!(
             "ns review reply --shift done --item aa11 --comment {id}"
@@ -296,7 +296,7 @@ fn sending_back_opens_a_revision_where_the_person_chose_and_keeps_every_one() {
     let at = format!("drafts/revision-of-1-keep-the-heading-{first}.md");
     assert!(table.contains(&format!("]({at})")), "{table}");
     let draft = nightshift_domain::nav::without(&read(&f, &format!("staging/{at}")));
-    assert!(draft.contains("# Revision of 1. Keep the heading\n\n- Revises [item aa11 of run done](../../shifts/done/receipts/01-keep-the-heading-aa11.md).\n- Sent back by Sam: The PDF still shows the old heading.\n- Done when:\n  1. The export keeps its heading.\n  2. The old file still opens.\n  3. The PDF still shows the old heading.\n"), "{draft}");
+    assert!(draft.contains("# Revision of 1. Keep the heading\n\n- Revises [item aa11 of shift done](../../shifts/done/receipts/01-keep-the-heading-aa11.md).\n- Sent back by Sam: The PDF still shows the old heading.\n- Done when:\n  1. The export keeps its heading.\n  2. The old file still opens.\n  3. The PDF still shows the old heading.\n"), "{draft}");
 
     // To a place in a plan.
     let (out, _, code) = ns(
@@ -381,7 +381,7 @@ fn a_revision_goes_into_a_running_shift_and_the_record_keeps_each_in_order() {
         ),
     );
     assert_eq!(code, 1, "{out}");
-    assert!(out.starts_with("refuse run done has no shift on"), "{out}");
+    assert!(out.starts_with("refuse shift done is not running"), "{out}");
     f.file("shifts/next/receipts/01-warm-up-cc33.md", "# 1. Warm up.\n");
     let (out, _, code) = ns(
         &f,

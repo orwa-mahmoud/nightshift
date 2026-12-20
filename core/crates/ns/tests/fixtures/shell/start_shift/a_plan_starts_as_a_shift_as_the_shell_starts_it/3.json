@@ -10,7 +10,7 @@
     "Night Work"
   ],
   "stdout": {
-    "text": "ok plan night-work moved to .nightshift/shifts/night-work-shift-2\nok run night-work-shift-2\nok punch-list the plan is active as .nightshift/shifts/night-work-shift-2/punch-list.md\nwarn permissions no frictionless grant in the new worktree's .claude (committed in <root0.c>) or <root0.c>/.home/.claude/settings.json, the settings a headless worker or revival reads - a permission prompt mid-shift freezes the night and a headless revival is denied outright; Setup offers the fix\nexplain permissions A prompt mid-shift could freeze the night. Say the cost once and proceed: the choice stays the owner's.\nok worktree <root0.c>/.nightshift/worktrees/d45885c07ec250ca branch shift/2026-12-12-night-work from 98e69d1 - work there; the owner's checkout stays untouched\nok record started by Runner\nok next run Start in this conversation with NIGHTSHIFT_SHIFT=night-work-shift-2\n"
+    "text": "ok plan night-work moved to .nightshift/shifts/night-work-shift-2\nok shift night-work-shift-2\nok punch-list the plan is active as .nightshift/shifts/night-work-shift-2/punch-list.md\nwarn permissions no frictionless grant in the new worktree's .claude (committed in <root0.c>) or <root0.c>/.home/.claude/settings.json, the settings a headless worker or revival reads - a permission prompt mid-shift freezes the night and a headless revival is denied outright; Setup offers the fix\nexplain permissions A prompt mid-shift could freeze the night. Say the cost once and proceed: the choice stays the owner's.\nok worktree <root0.c>/.nightshift/worktrees/e61e1b11553f3395 branch shift/2026-12-12-night-work from 98e69d1 - work there; the owner's checkout stays untouched\nok record started by Runner\nok next run Start in this conversation with NIGHTSHIFT_SHIFT=night-work-shift-2\n"
   },
   "stderr": {
     "text": ""
@@ -51,7 +51,7 @@
     },
     {
       "root": 0,
-      "dir": ".nightshift/worktrees/d45885c07ec250ca"
+      "dir": ".nightshift/worktrees/e61e1b11553f3395"
     },
     {
       "root": 0,
@@ -64,7 +64,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night-work-shift-2/.plan-id",
       "bytes": {
-        "text": "id=ca46e356ae8bbf92\n"
+        "text": "id=e764dd84e7df6d75\n"
       }
     },
     {
@@ -85,14 +85,14 @@
       "root": 0,
       "path": ".nightshift/shifts/night-work-shift-2/inbox/snag-log.md",
       "bytes": {
-        "text": "# Snag Log\n\n> Findings ledger across runs. Read this before reporting findings; dedupe against every entry,\n> open and closed, so no cycle re-reports an earlier one. A finding already here is a duplicate: link\n> it to the existing entry and carry that entry's disposition forward; a closed entry stays closed\n> unless new evidence shows the behaviour changed, and an open one stays open. A duplicate is not a\n> new owner decision. Append dispositions after acting.\n> A bug found on a shift is fixed on that shift and recorded here with the fix as its disposition;\n> it is never staged for later or left for the owner to decide. Only a fix that would change\n> behaviour users rely on becomes a decision file, with the default chosen and\n> applied.\n\n**Each entry** is one `- ` bullet below the rule: `finding · evidence · disposition · date`. Wrapped\nand indented lines belong to the bullet. Archive files only bullets: text written as a paragraph\nstays here for good, and Doctor names it.\n\n**Dispositions:** `fixed`, `ignored`, `answered`, `rejected-because`, `accepted-tradeoff`.\nWrite `fixed in <commit>`, or the disposition followed by its reason. An entry with no disposition\nis open and waits for the owner; Archive files an entry once it carries one.\n\nRead live entries first. A `Filed:` line points at filed history — follow it and search that file\nby topic or identifier; do not open every archive. Historical dispositions are evidence, not a\nfresh authorization. A broken pointer is reported here; never guess, and keep history intact.\n\n---\n\n(empty — the first walkthrough appends here)\n"
+        "text": "# Snag Log\n\n> Findings ledger across shifts. Read this before reporting findings; dedupe against every entry,\n> open and closed, so no cycle re-reports an earlier one. A finding already here is a duplicate: link\n> it to the existing entry and carry that entry's disposition forward; a closed entry stays closed\n> unless new evidence shows the behaviour changed, and an open one stays open. A duplicate is not a\n> new owner decision. Append dispositions after acting.\n> A bug found on a shift is fixed on that shift and recorded here with the fix as its disposition;\n> it is never staged for later or left for the owner to decide. Only a fix that would change\n> behaviour users rely on becomes a decision file, with the default chosen and\n> applied.\n\n**Each entry** is one `- ` bullet below the rule: `finding · evidence · disposition · date`. Wrapped\nand indented lines belong to the bullet. Archive files only bullets: text written as a paragraph\nstays here for good, and Doctor names it.\n\n**Dispositions:** `fixed`, `ignored`, `answered`, `rejected-because`, `accepted-tradeoff`.\nWrite `fixed in <commit>`, or the disposition followed by its reason. An entry with no disposition\nis open and waits for the owner; Archive files an entry once it carries one.\n\nRead live entries first. A `Filed:` line points at filed history — follow it and search that file\nby topic or identifier; do not open every archive. Historical dispositions are evidence, not a\nfresh authorization. A broken pointer is reported here; never guess, and keep history intact.\n\n---\n\n(empty — the first walkthrough appends here)\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night-work-shift-2/plan-record.md",
       "bytes": {
-        "text": "# Record — Night Work\n\n- started · Runner · 2026-12-12 05:56 (UTC+04:00) · revision 630fe36a48cb.e3b0c44298fc.c1075ce68552 · run night-work-shift-2\n"
+        "text": "# Record — Night Work\n\n- started · Runner · 2026-12-12 06:00 (UTC+04:00) · revision 630fe36a48cb.e3b0c44298fc.c1075ce68552 · shift night-work-shift-2\n"
       }
     },
     {
@@ -118,7 +118,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/shifts/night-work-shift-2/runtime/last-rules-run.json",
+      "path": ".nightshift/shifts/night-work-shift-2/runtime/last-rules-shift.json",
       "bytes": {
         "text": "{\n  \"shift\": {\n    \"isolation\": \"worktree\"\n  }\n}\n"
       }
@@ -141,14 +141,14 @@
       "root": 0,
       "path": ".nightshift/shifts/night-work-shift-2/runtime/shift-policy.json",
       "bytes": {
-        "text": "{\n  \"agents\": {\n    \"builder\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    },\n    \"coordinator\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    },\n    \"reviewer\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    }\n  },\n  \"archive\": {\n    \"automatic\": false,\n    \"historyTemplatePath\": \"\",\n    \"layout\": \"name\",\n    \"root\": \"archive\",\n    \"templatePath\": \"\"\n  },\n  \"catalogs\": {\n    \"edge-cases\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"evidence\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"gates\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"receipts\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"shifts\": {\n      \"paths\": [],\n      \"template\": \"\"\n    }\n  },\n  \"contractDigest\": \"630fe36a48cbb94c600d9ad3ea7ee4fac7d46305450878e2dcdd7ad73bd4d35c\",\n  \"createdAt\": \"2026-12-12T01:56:48Z\",\n  \"deadlineEpoch\": null,\n  \"handoff\": {\n    \"detail\": \"concise\",\n    \"enabled\": true,\n    \"language\": \"auto\",\n    \"sections\": [],\n    \"templatePath\": \"\",\n    \"view\": \"owner\"\n  },\n  \"itemsDigest\": \"c1075ce685520fb6ee10f1971b210eb9ec9f5122989b5f3e481a1188a9769d26\",\n  \"launchProvenance\": \"unavailable\",\n  \"launchScope\": \"unknown\",\n  \"receipts\": {\n    \"duration\": \"on\",\n    \"enabled\": true,\n    \"evidence\": {\n      \"architecture\": \"on\",\n      \"check\": \"off\",\n      \"default\": \"\",\n      \"fileMap\": \"off\",\n      \"review\": \"off\",\n      \"unavailable\": \"\"\n    },\n    \"progressMinutes\": 20,\n    \"progressMode\": \"time\",\n    \"progressTokens\": 100000,\n    \"templatePath\": \"\",\n    \"usage\": \"when-available\"\n  },\n  \"recovery\": {\n    \"launchScope\": \"host-default\"\n  },\n  \"schemaVersion\": 1,\n  \"shift\": {\n    \"autoRemoveMergedWorktrees\": true,\n    \"copyIn\": [],\n    \"execution\": \"run-direct\",\n    \"hours\": null,\n    \"isolation\": \"worktree\",\n    \"itemBudget\": \"\",\n    \"prepare\": \"\",\n    \"prepareBuilder\": \"\",\n    \"teardown\": \"\",\n    \"toolingPolicy\": \"auto-add\",\n    \"verificationEvery\": \"\",\n    \"verificationProfile\": \"fast\",\n    \"worktreeRoot\": \".nightshift/worktrees\"\n  },\n  \"shiftId\": \"d45885c07ec250ca\",\n  \"source\": \"start-defaults\",\n  \"toolingPolicy\": \"auto-add\",\n  \"verificationLevel\": \"none\"\n}\n"
+        "text": "{\n  \"agents\": {\n    \"builder\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    },\n    \"coordinator\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    },\n    \"reviewer\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    }\n  },\n  \"archive\": {\n    \"automatic\": false,\n    \"historyTemplatePath\": \"\",\n    \"layout\": \"name\",\n    \"root\": \"archive\",\n    \"templatePath\": \"\"\n  },\n  \"catalogs\": {\n    \"edge-cases\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"evidence\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"gates\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"receipts\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"shifts\": {\n      \"paths\": [],\n      \"template\": \"\"\n    }\n  },\n  \"contractDigest\": \"630fe36a48cbb94c600d9ad3ea7ee4fac7d46305450878e2dcdd7ad73bd4d35c\",\n  \"createdAt\": \"2026-12-12T02:00:18Z\",\n  \"deadlineEpoch\": null,\n  \"handoff\": {\n    \"detail\": \"concise\",\n    \"enabled\": true,\n    \"language\": \"auto\",\n    \"sections\": [],\n    \"templatePath\": \"\",\n    \"view\": \"owner\"\n  },\n  \"itemsDigest\": \"c1075ce685520fb6ee10f1971b210eb9ec9f5122989b5f3e481a1188a9769d26\",\n  \"launchProvenance\": \"unavailable\",\n  \"launchScope\": \"unknown\",\n  \"receipts\": {\n    \"duration\": \"on\",\n    \"enabled\": true,\n    \"evidence\": {\n      \"architecture\": \"on\",\n      \"check\": \"off\",\n      \"default\": \"\",\n      \"fileMap\": \"off\",\n      \"review\": \"off\",\n      \"unavailable\": \"\"\n    },\n    \"progressMinutes\": 20,\n    \"progressMode\": \"time\",\n    \"progressTokens\": 100000,\n    \"templatePath\": \"\",\n    \"usage\": \"when-available\"\n  },\n  \"recovery\": {\n    \"launchScope\": \"host-default\"\n  },\n  \"schemaVersion\": 1,\n  \"shift\": {\n    \"autoRemoveMergedWorktrees\": true,\n    \"copyIn\": [],\n    \"execution\": \"run-direct\",\n    \"hours\": null,\n    \"isolation\": \"worktree\",\n    \"itemBudget\": \"\",\n    \"prepare\": \"\",\n    \"prepareBuilder\": \"\",\n    \"teardown\": \"\",\n    \"toolingPolicy\": \"auto-add\",\n    \"verificationEvery\": \"\",\n    \"verificationProfile\": \"fast\",\n    \"worktreeRoot\": \".nightshift/worktrees\"\n  },\n  \"shiftId\": \"e61e1b11553f3395\",\n  \"source\": \"start-defaults\",\n  \"toolingPolicy\": \"auto-add\",\n  \"verificationLevel\": \"none\"\n}\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night-work-shift-2/runtime/shift-worktree",
       "bytes": {
-        "text": "path=<root0.c>/.nightshift/worktrees/d45885c07ec250ca\nbranch=shift/2026-12-12-night-work\nbase=98e69d11b9374020a440234e17d25ad88c1cd017\ncheckout=<root0.c>\nshift=d45885c07ec250ca\n"
+        "text": "path=<root0.c>/.nightshift/worktrees/e61e1b11553f3395\nbranch=shift/2026-12-12-night-work\nbase=98e69d11b9374020a440234e17d25ad88c1cd017\ncheckout=<root0.c>\nshift=e61e1b11553f3395\n"
       }
     },
     {
@@ -160,14 +160,14 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/worktrees/d45885c07ec250ca/.git",
+      "path": ".nightshift/worktrees/e61e1b11553f3395/.git",
       "bytes": {
-        "text": "gitdir: <root0.c>/.git/worktrees/d45885c07ec250ca\n"
+        "text": "gitdir: <root0.c>/.git/worktrees/e61e1b11553f3395\n"
       }
     },
     {
       "root": 0,
-      "path": ".nightshift/worktrees/d45885c07ec250ca/.gitignore",
+      "path": ".nightshift/worktrees/e61e1b11553f3395/.gitignore",
       "bytes": {
         "text": ".nightshift/\n"
       }

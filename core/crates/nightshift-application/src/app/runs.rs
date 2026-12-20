@@ -6,11 +6,11 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::{LayoutTable, FINDINGS_FILE, SEGMENTS_FILE, STATE_FOLDER};
 use nightshift_domain::punch::ItemState;
-use nightshift_domain::run_records::{
-    self as records, AgentRole, RunItem, RunState, Sender, Tokens,
-};
-use nightshift_domain::run_review as review;
 use nightshift_domain::shift_history::History;
+use nightshift_domain::shift_records::{
+    self as records, AgentRole, Sender, ShiftItem, ShiftState, Tokens,
+};
+use nightshift_domain::shift_review as review;
 use nightshift_infra::checkouts;
 use nightshift_infra::{record_files, shift_history};
 use serde_json::{json, Value};
@@ -129,9 +129,9 @@ pub struct Run {
     pub role: Role,
     pub parent_id: Option<String>,
     pub item_id: Option<String>,
-    pub state: RunState,
+    pub state: ShiftState,
     pub title: String,
-    pub items: Vec<RunItem>,
+    pub items: Vec<ShiftItem>,
     pub receipts: Vec<ReceiptLink>,
     pub evidence: Vec<EvidenceLink>,
     pub snags: Option<Snags>,
@@ -159,7 +159,7 @@ impl Run {
     #[must_use]
     pub fn is_empty_and_unstarted(&self) -> bool {
         self.archive.is_none()
-            && self.state == RunState::NotArmed
+            && self.state == ShiftState::NotArmed
             && self.items.is_empty()
             && self.working_seconds == 0
     }
@@ -354,7 +354,7 @@ fn load(
         ended: present(&at("ended")?)?,
         armed: present(&at("armed")?)?,
     };
-    let state = records::run_state(
+    let state = records::shift_state(
         markers,
         who.archive.is_some(),
         records::unfinished(items.iter().map(|i| i.state)),
@@ -399,7 +399,7 @@ fn shift_and_agents(
     filed: Option<&Filed>,
     out: &mut Vec<Run>,
 ) -> Result<(), RunError> {
-    if !records::is_run_name(name) {
+    if !records::is_shift_name(name) {
         return Ok(());
     }
     let archive = filed.map(|f| f.archive.as_str());
@@ -407,7 +407,7 @@ fn shift_and_agents(
         Some(f) => (f.live_name(table)?, f.day(table)?),
         None => (name.to_owned(), None),
     };
-    let id = records::shift_run_id(archive, name);
+    let id = records::listed_shift_id(archive, name);
     // An agent writes its sessions into its shift's receipts, so both read them from there.
     let sessions: Vec<String> = receipts_of(table, project, dir)?
         .into_iter()
@@ -424,9 +424,9 @@ fn shift_and_agents(
     };
     out.push(load(table, project, dir, who, &sessions)?);
     for (role, item, folder) in agents_of(dir)? {
-        let run_name = records::agent_run_name(&called, role, &item);
+        let run_name = records::agent_name(&called, role, &item);
         let who = Identity {
-            id: records::shift_run_id(archive, &records::agent_run_name(name, role, &item)),
+            id: records::listed_shift_id(archive, &records::agent_name(name, role, &item)),
             archive: archive.map(str::to_owned),
             filed_on: filed_on.clone(),
             role: Role::Agent(role),
@@ -571,8 +571,8 @@ pub fn checking(project: &Path, run: &Run) -> Result<Option<Value>, RunError> {
     // The first thing the log says happened: a background start records none of its own.
     let started = events.iter().map(|e| e.at).min().unwrap_or(now);
     let at =
-        nightshift_domain::run_choices::standing(checks, &events, &gates, &ticked, started, now);
-    let live = run.state == RunState::Armed;
+        nightshift_domain::shift_choices::standing(checks, &events, &gates, &ticked, started, now);
+    let live = run.state == ShiftState::Armed;
     Ok(Some(json!({
         "checks": checks.to_json(),
         "lastRanAt": at.last.map(nightshift_domain::calendar::utc_text),
@@ -601,7 +601,7 @@ pub fn insight(
     let merged = nightshift_domain::events::merge(&streams);
     for line in &merged.unreadable {
         eprintln!(
-            "ns ui: a line of the event log of run {} is not an event: {line}",
+            "ns ui: a line of the event log of shift {} is not an event: {line}",
             run.id
         );
     }
@@ -635,7 +635,7 @@ pub fn history(run: &Run) -> Result<Option<History>, RunError> {
         usage: &at("usage")?,
         policy: &at("shift-policy")?,
         ended: &at("ended")?,
-        finished: run.state == RunState::Ended,
+        finished: run.state == ShiftState::Ended,
     })))
 }
 
@@ -740,7 +740,7 @@ pub fn diff(project: &Path, run_id: &str) -> Result<Result<Diff, NoDiff>, RunErr
         let worktree = text(&only)?;
         let branch = text(&in_folder(&table, &run.dir, "shift-branch")?)?;
         return Ok(
-            match records::run_branch(worktree.as_deref(), branch.as_deref()) {
+            match records::shift_branch(worktree.as_deref(), branch.as_deref()) {
                 Some(at) => diff_of(project, &at, ""),
                 None => Err(NoDiff::NoBranch),
             },
@@ -751,7 +751,7 @@ pub fn diff(project: &Path, run_id: &str) -> Result<Result<Diff, NoDiff>, RunErr
         let name = record
             .file_name()
             .map_or_default(|n| n.to_string_lossy().into_owned());
-        let Some(at) = records::run_branch(text(&record)?.as_deref(), None) else {
+        let Some(at) = records::shift_branch(text(&record)?.as_deref(), None) else {
             continue;
         };
         let one = match diff_of(project, &at, &name) {
@@ -775,7 +775,7 @@ pub fn diff(project: &Path, run_id: &str) -> Result<Result<Diff, NoDiff>, RunErr
 }
 
 /// The diff of the branch `at`, with the paths in its patch under `repository` when it is named.
-fn diff_of(project: &Path, at: &records::RunBranch, repository: &str) -> Result<Diff, NoDiff> {
+fn diff_of(project: &Path, at: &records::ShiftBranch, repository: &str) -> Result<Diff, NoDiff> {
     let cwd = at
         .checkout
         .as_deref()

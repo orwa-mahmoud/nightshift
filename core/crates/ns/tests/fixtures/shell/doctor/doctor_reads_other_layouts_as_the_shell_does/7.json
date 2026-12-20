@@ -11,7 +11,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "doctor: no shift named c; shifts: a b\n"
+    "text": "doctor: there is no shift named c; shifts: a b\n"
   },
   "code": 1,
   "changes": []

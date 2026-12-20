@@ -2,7 +2,7 @@ ns verify — check every attributed action this clone holds against the key ros
 
   ns verify [--project DIR] [--json] [--alerts]
 
-Reads the workspace's and every run's event streams, the roster and the plan records. Each action
+Reads the workspace's and every shift's event streams, the roster and the plan records. Each action
 is unsigned, unknown (a key nobody you trust vouched for, or none in the roster), invalid (changed
 after signing, another workspace, a time before its key existed, a name its key does not carry),
 revoked, verified, disputed, or stale (its record has moved to another revision). Authority, an

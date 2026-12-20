@@ -279,7 +279,7 @@ impl Seatbelt {
         Ok(format!("{contained}\t{existed}\t{digest}\n"))
     }
 
-    /// Discards the baseline taken so far, then answers how the run ends.
+    /// Discards the baseline taken so far, then answers how the command ends.
     fn abandon(&self, end: impl FnOnce() -> u8) -> u8 {
         self.discard();
         end()

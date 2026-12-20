@@ -5,7 +5,8 @@ use std::fmt::Write as _;
 
 use super::{
     armed, epoch_now, exists, fs, inbox, is_plain_file, parking_entries, plain, Path, PidLock,
-    Site, ASK_OWNER_WAITING, LOCK_TRIES, MESSAGE_OWNER, MESSAGE_WORKER, REVIEW_DISPOSITIONS,
+    Site, ASK_OWNER_WAITING, LOCK_TRIES, MESSAGE_AGENT, MESSAGE_EARLIER_AGENT, MESSAGE_OWNER,
+    REVIEW_DISPOSITIONS,
 };
 
 /// The owner's messages this session has not been shown, from the messages file's unseen bytes:
@@ -44,7 +45,10 @@ pub(super) fn message_unseen(site: &Site) -> String {
             }
             shown = true;
             out.push(line);
-        } else if line.starts_with(MESSAGE_WORKER) {
+        } else if [MESSAGE_AGENT, MESSAGE_EARLIER_AGENT]
+            .iter()
+            .any(|heading| line.starts_with(heading))
+        {
             owner = false;
         } else if owner {
             out.push(line);
@@ -75,7 +79,7 @@ pub(super) fn message_notice(site: &Site) -> String {
         return String::new();
     }
     format!(
-        "The owner sent this shift a message in {}:\n\n{text}\n\nAnswer each one once, by appending a \"{MESSAGE_WORKER}<time>\" block with your answer to that file (skip a message you already answered there), then carry on with the item.",
+        "The owner sent this shift a message in {}:\n\n{text}\n\nAnswer each one once, by appending a \"{MESSAGE_AGENT}<time>\" block with your answer to that file (skip a message you already answered there), then carry on with the item.",
         file.display()
     )
 }

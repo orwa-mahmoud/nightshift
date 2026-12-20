@@ -365,8 +365,8 @@ fn hold_for_later(site: &Site, file: &Path, text: &str) -> Result<String, String
     ))
 }
 
-/// The site whose pages show the decision at `file`: its run's, or the project's for a decision
-/// of the project inbox, which is not under a run and would name the wrong folder.
+/// The site whose pages show the decision at `file`: its shift's, or the project's for a decision
+/// of the project inbox, which is not under a shift and would name the wrong folder.
 fn pages_site(site: Site, ns: &Path, file: &Path) -> Site {
     let run = file
         .strip_prefix(ns.join(nightshift_domain::layout::SHIFTS_FOLDER))
@@ -443,7 +443,7 @@ fn resolve(c: &Call) -> Result<(Site, PathBuf, String), u8> {
     if site.path("decision-index").is_none() {
         return Err(refuse(
             "layout the workspace keeps no decision files",
-            "preview the move to run folders with ns migrate-state, make it with --apply",
+            "preview the move to the current layout with ns migrate-state, make it with --apply",
         ));
     }
     let by = if c.by.is_empty() {

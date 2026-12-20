@@ -120,7 +120,7 @@ pub enum StatedBy {
 pub fn stated_by(site: &Site, name: &str) -> Result<StatedBy, String> {
     let schema = schema()?;
     let rule = rule_schema::find(&schema, name).ok_or_else(|| format!("{name} is not a rule"))?;
-    let own = rules_loader::run_file_path(site);
+    let own = rules_loader::shift_file_path(site);
     for file in rules_loader::layers(site)? {
         if rule.of(&document(&file)?).is_some() {
             return Ok(if own.as_ref() == Some(&file) {
@@ -149,7 +149,7 @@ fn usable(rule: &Rule, value: Option<&Value>) -> Result<(), String> {
 /// The rules file a change of `scope` is written to.
 fn target(site: &Site, scope: Scope) -> Result<PathBuf, String> {
     match scope {
-        Scope::Shift => rules_loader::run_file_path(site).ok_or_else(|| {
+        Scope::Shift => rules_loader::shift_file_path(site).ok_or_else(|| {
             "no shift is named to keep a rule of its own; name one, or change the rule for the project".to_owned()
         }),
         Scope::Project => site

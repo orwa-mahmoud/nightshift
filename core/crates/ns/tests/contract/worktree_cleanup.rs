@@ -83,7 +83,7 @@ fn kept(f: &Fixture, wt: &Path) -> String {
     assert_eq!(code, 0, "{said}");
     assert!(wt.join("b.txt").is_file(), "{said}");
     assert!(
-        said.contains("kept the worktree of night-builder-aa11"),
+        said.contains("kept the worktree of the Builder of item aa11"),
         "{said}"
     );
     said
@@ -123,7 +123,7 @@ fn a_ticked_and_merged_items_worktree_goes_and_its_history_stays() {
     let (said, code) = night(&f, &["release-worktrees"]);
     assert_eq!(code, 0, "{said}");
     assert!(
-        said.contains("ok removed the worktree of night-builder-aa11, "),
+        said.contains("ok removed the worktree of the Builder of item aa11, "),
         "{said}"
     );
     assert!(!wt.exists());
@@ -196,7 +196,7 @@ fn every_repository_is_merged_before_any_worktree_goes() {
     let (said, code) = ns(&f, &["integrate", "--item", "aa11"]);
     assert_eq!(code, 0, "{said}");
     for repository in ["api", "web"] {
-        let line = format!("ok removed the worktree of later-builder-aa11 in {repository}, ");
+        let line = format!("ok removed the worktree of the Builder of item aa11 in {repository}, ");
         assert!(said.contains(&line), "{said}");
         let top = f.project.join(if repository == "web" {
             "web app"
@@ -246,7 +246,7 @@ fn with_the_setting_off_they_stay_at_archive_too_and_resources_still_go() {
     let (said, code) = ns(&f, &["archive-receipts"]);
     assert_eq!(code, 0, "{said}");
     for repository in ["api", "web"] {
-        let line = format!("kept the worktree of later-builder-aa11 in {repository}, ");
+        let line = format!("kept the worktree of the Builder of item aa11 in {repository}, ");
         assert!(said.contains(&line), "{said}");
     }
     assert!(api.join("b.txt").is_file());
@@ -347,7 +347,10 @@ fn unsaved_locked_unmerged_and_busy_worktrees_stay_and_say_why() {
     assert_eq!(code, 0, "{said}");
     tick(&f, "night", "aa11");
     let said = kept(&f, &wt);
-    assert!(said.contains("still used by night-builder-aa11"), "{said}");
+    assert!(
+        said.contains("still used by the Builder of item aa11"),
+        "{said}"
+    );
     night(&f, &["stop-shift", "--shift", "night-builder-aa11"]);
     let (said, code) = night(&f, &["release-worktrees"]);
     assert_eq!(code, 0, "{said}");
@@ -485,7 +488,7 @@ fn the_candidate_taken_goes_and_the_one_not_merged_stays() {
         "{said}"
     );
     assert!(
-        said.contains("warn kept the worktree of night-builder1-aa11"),
+        said.contains("warn kept the worktree of Builder 1 of item aa11"),
         "{said}"
     );
     // The competition still shows what the one that went had made.
@@ -573,7 +576,7 @@ fn the_pulse_after_a_tick_starts_it_and_it_is_no_progress() {
     let (_, err, code) = native_hook(&f, &call);
     assert_eq!(code, 0, "{err}");
     let deadline = Instant::now() + Duration::from_secs(30);
-    let gone = || log(&f, "night").contains("removed the worktree of night-builder-aa11");
+    let gone = || log(&f, "night").contains("removed the worktree of the Builder of item aa11");
     while !gone() {
         assert!(Instant::now() < deadline, "{err}{}", log(&f, "night"));
         std::thread::sleep(Duration::from_millis(100));
@@ -618,7 +621,7 @@ fn archive_tries_again_and_names_what_stays() {
     assert!(!api.exists() && !web.exists(), "{said}");
     assert!(second.join("c.txt").is_file(), "{said}");
     assert!(
-        said.contains("kept the worktree of later-builder-bb22 in web, ")
+        said.contains("kept the worktree of the Builder of item bb22 in web, ")
             && said.contains(" is not in feat/later"),
         "{said}"
     );

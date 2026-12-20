@@ -176,10 +176,7 @@ fn agent_worker(name: &str, agent: &str) -> Fixture {
         "shifts/night-h1/punch-list.md",
         "# Punch List — night-h1\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
     );
-    f.file(
-        "shifts/night-h1/runtime/helper",
-        "parent=night\nitem=aa11\n",
-    );
+    f.file("shifts/night-h1/runtime/agent", "parent=night\nitem=aa11\n");
     f.file("shifts/night-h1/runtime/.shift-armed", "");
     f.file("rules.json", &format!("{{\"watchAgent\": \"{agent}\"}}\n"));
     let site = Site::open(&f.project, Some("night-h1".to_owned())).expect("the site opens");
@@ -230,7 +227,7 @@ fn an_agent_whose_worker_finishes_is_clocked_out_to_its_parent() {
     )
     .unwrap_or_default();
     assert!(
-        parent_log.contains("helper night-h1 clocked out: the worker finished"),
+        parent_log.contains("night-h1 clocked out: its process finished"),
         "{parent_log}"
     );
 }

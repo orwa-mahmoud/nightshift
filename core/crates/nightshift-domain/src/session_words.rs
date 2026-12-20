@@ -215,6 +215,19 @@ pub fn extra<'a>(line: &'a str, key: &str) -> &'a str {
         .unwrap_or("")
 }
 
+/// The field of a session line that names the shift or the agent that worked it.
+pub const SHIFT_FIELD: &str = "shift";
+/// What lines written before layout 4 call that field.
+pub const EARLIER_SHIFT_FIELD: &str = "run";
+
+/// The shift or the agent that worked a session line, whichever layout wrote it.
+#[must_use]
+pub fn shift_of(line: &str) -> &str {
+    Some(extra(line, SHIFT_FIELD))
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| extra(line, EARLIER_SHIFT_FIELD))
+}
+
 /// Every Cursor turn a session line carries.
 #[must_use]
 pub fn turns(line: &str) -> Vec<&str> {

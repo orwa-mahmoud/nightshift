@@ -1,4 +1,4 @@
-//! Time and tokens added up from session lines: in all, by project, run, model and teammate. A
+//! Time and tokens added up from session lines: in all, by project, shift, model and teammate. A
 //! figure no line reported stays `None`, which is not zero.
 
 use std::cmp::Ordering;
@@ -74,7 +74,7 @@ fn by_text(a: &str, b: &str) -> Ordering {
         .then_with(|| a.cmp(b))
 }
 
-/// A session placed in the project, run and teammate its records name.
+/// A session placed in the project, shift and teammate its records name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Placed {
     pub project_id: String,
@@ -88,7 +88,7 @@ pub struct Placed {
     pub totals: Totals,
 }
 
-/// Where a run's sessions belong.
+/// Where a shift's sessions belong.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Place {
     pub project_id: String,
@@ -98,7 +98,7 @@ pub struct Place {
     pub teammate: Option<String>,
 }
 
-/// The session in its place; a line that names its run keeps that run.
+/// The session in its place; a line that names its shift keeps that shift.
 #[must_use]
 pub fn place(s: &Spend, at: &Place) -> Placed {
     Placed {
@@ -114,9 +114,9 @@ pub fn place(s: &Spend, at: &Place) -> Placed {
     }
 }
 
-/// A run's usage.
+/// A shift's usage.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RunTotals {
+pub struct ShiftTotals {
     pub project_id: String,
     pub run: String,
     pub filed: bool,
@@ -130,7 +130,7 @@ pub struct Overview {
     pub total: Totals,
     /// `(project id, name, totals)`, by name.
     pub by_project: Vec<(String, String, Totals)>,
-    pub by_run: Vec<RunTotals>,
+    pub by_run: Vec<ShiftTotals>,
     /// `(model, host when every session named one host, totals)`, by model.
     pub by_model: Vec<(String, Option<String>, Totals)>,
     /// By teammate, the sessions no teammate ran last.
@@ -196,7 +196,7 @@ fn add_project(o: &mut Overview, s: &Placed) {
     }
 }
 
-/// Adds a session to its run's totals.
+/// Adds a session to its shift's totals.
 fn add_run(o: &mut Overview, s: &Placed) {
     match o
         .by_run
@@ -204,7 +204,7 @@ fn add_run(o: &mut Overview, s: &Placed) {
         .find(|r| r.project_id == s.project_id && r.run == s.run)
     {
         Some(r) => r.totals = r.totals.plus(&s.totals),
-        None => o.by_run.push(RunTotals {
+        None => o.by_run.push(ShiftTotals {
             project_id: s.project_id.clone(),
             run: s.run.clone(),
             filed: s.filed,

@@ -27,7 +27,7 @@
       "root": 0,
       "path": "1-shell/README.md",
       "bytes": {
-        "text": "# Receipts — 2026-12-12\n\nShift summary: [morning-2026-10-02-c33df003e9703303.md](./morning-2026-10-02-c33df003e9703303.md)\n\n![Timeline](./timeline.svg)\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. Count the lines in each note. | ticked | helper · claude · Sonnet | **input 100 · cache_write 10 · cache_read 200 · output 40 · reasoning 5** | **15m 0s working** | [./01-count-the-lines-in-each-note-c0un.md](./01-count-the-lines-in-each-note-c0un.md) |\n| **Totals** |  |  | **input 100 · cache_write 10 · cache_read 200 · output 40 · reasoning 5** | **15m 0s working** |  |\n\nTook 15m 0s. One after another it would have taken 15m 0s.\nIn includes cached context re-read on every turn.\n"
+        "text": "# Receipts — 2026-12-12\n\nShift summary: [morning-2026-10-02-c33df003e9703303.md](./morning-2026-10-02-c33df003e9703303.md)\n\n![Timeline](./timeline.svg)\n\n| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. Count the lines in each note. | ticked | Builder · claude · Sonnet | **input 100 · cache_write 10 · cache_read 200 · output 40 · reasoning 5** | **15m 0s working** | [./01-count-the-lines-in-each-note-c0un.md](./01-count-the-lines-in-each-note-c0un.md) |\n| **Totals** |  |  | **input 100 · cache_write 10 · cache_read 200 · output 40 · reasoning 5** | **15m 0s working** |  |\n\nTook 15m 0s. One after another it would have taken 15m 0s.\nIn includes cached context re-read on every turn.\n"
       },
       "keptTime": false
     },
