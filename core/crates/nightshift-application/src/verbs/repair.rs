@@ -134,7 +134,7 @@ fn reconcile(filing: &Filing<'_>) -> Reconciled {
         match filing.pair(&rel) {
             Pair::Same => r.same += counted,
             Pair::Differs => r.differ.push(rel.to_string_lossy().replace('\\', "/")),
-            Pair::Missing | Pair::Mergeable => {}
+            Pair::Missing | Pair::Mergeable | Pair::Earlier => {}
         }
     }
     r

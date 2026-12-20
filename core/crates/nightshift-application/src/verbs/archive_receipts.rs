@@ -13,6 +13,7 @@ use nightshift_infra::archive_files as files;
 use nightshift_infra::archive_filing::{Fatal, Filing, Leaves};
 use nightshift_infra::archive_journal;
 use nightshift_infra::checkouts;
+use nightshift_infra::filed_copies::Copies;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{self, is_plain_file, is_plain_folder};
 use nightshift_infra::worktree_cleanup::{enabled, sweep, Fate, Swept, When, BUSY, SETTING};
@@ -645,12 +646,20 @@ fn report(f: &Filing, retire: &[String], lines: &[String]) {
     }
 }
 
-fn filing(site: &Site, t: &Target, rotate: bool, retire: &[String]) -> Filing {
-    Filing {
+fn filing(site: &Site, t: &Target, rotate: bool, retire: &[String]) -> Result<Filing, u8> {
+    let root = site.state().root();
+    let copies = Copies::read(site.path("filed-copies"), root).map_err(|e| {
+        fail(
+            &format!("the notes of what was copied before cannot be read: {e}"),
+            2,
+        )
+    })?;
+    Ok(Filing {
         src: receipts::dir(site),
         dest: t.group.join(filed(site, "receipts")),
         group: t.group.clone(),
-        ns: site.state().root().to_path_buf(),
+        ns: root.to_path_buf(),
+        copies,
         rotate,
         retire: retire.to_vec(),
         ticked: receipts::item_names(site, true),
@@ -658,7 +667,7 @@ fn filing(site: &Site, t: &Target, rotate: bool, retire: &[String]) -> Filing {
         kept: Vec::new(),
         copied: 0,
         removed: 0,
-    }
+    })
 }
 
 /// The label a review file's Filed pointer gives this shift's folder.
@@ -929,7 +938,7 @@ fn file_closed(
     t: &Target,
 ) -> Result<(), u8> {
     prepare(site, run, t, (date, o), (rotate, false));
-    let mut f = filing(site, t, rotate, &o.retire);
+    let mut f = filing(site, t, rotate, &o.retire)?;
     if let Err((code, message)) = file_closed_records(site, &mut f, (run, rotate), (o, t)) {
         // A filing that has ended its shift and begun to move records is one to finish.
         if !rotate {
@@ -988,7 +997,10 @@ fn file_closed_records(
         release_shift_worktree(site);
     }
     // Before the index, which writes each filed receipt's links as they read from the archive.
+    let copies = f.copies.standing();
+    let unnoted = |e: std::io::Error| (2, format!("{VERB}: the copies were not noted: {e}"));
     repoint(f, site, &prefiled, &repointed);
+    f.copies.renew(&copies).map_err(unnoted)?;
     if f.dest.is_dir() {
         if let Err(e) =
             receipts_index::write_archive_index(&f.dest, &receipts_index::shift_date(site), &open)
@@ -996,10 +1008,21 @@ fn file_closed_records(
             eprintln!("{VERB}: the archive index was not written: {e}");
         }
     }
+    f.copies.renew(&copies).map_err(unnoted)?;
     let run_rel = nightshift_domain::layout::shift_dir(site.state(), run)
         .unwrap_or_else(|| format!("{}/{run}", nightshift_domain::layout::SHIFTS_FOLDER));
     redraw_live(site, &t.group, &run_rel);
     report(f, &o.retire, &lines);
+    if !rotate {
+        let shift = if run.is_empty() {
+            String::new()
+        } else {
+            format!(" --shift {run}")
+        };
+        println!(
+            "{VERB}: the shift has not ended, so this is no finished filing: its receipts were copied as they are now, and its folder stays live. File it once it has ended, with: ns {VERB}{shift}"
+        );
+    }
     Ok(())
 }
 

@@ -9,9 +9,10 @@ use nightshift_domain::archive::evidence_folders;
 
 use crate::archive::{relocate, same};
 use crate::archive_files::dest_ok;
+use crate::filed_copies::Copies;
 use crate::receipt_ledger::{forget_sessions, refresh};
 use crate::revise::{revise, Revised};
-use crate::shift_folder::{entries, one_page};
+use crate::shift_folder::{entries, is_drawn, one_page};
 use crate::state_dir::is_plain_file;
 use crate::write;
 
@@ -64,6 +65,8 @@ pub struct Filing {
     pub filed: Vec<String>,
     /// Records left live, each with its reason.
     pub kept: Vec<String>,
+    /// What earlier filings of the live shift copied, and this one.
+    pub copies: Copies,
     /// Records copied.
     pub copied: usize,
     /// Records removed from live storage.
@@ -139,12 +142,17 @@ impl Filing {
     /// The copy failed.
     fn copy_to(&mut self, f: &Path, to: &Path, base: &str) -> Result<bool, Fatal> {
         if to.exists() {
-            if !same(f, to, Some((&self.group, &self.ns))) && !self.brought_up_to_date(f, to)? {
+            if same(f, to, Some((&self.group, &self.ns))) || self.brought_up_to_date(f, to)? {
+                self.note(to, to)?;
+                return Ok(true);
+            }
+            let drawn = to.strip_prefix(&self.dest).is_ok_and(is_drawn);
+            if !drawn && !self.copies.holds(to) {
                 self.keep(base, "a different record is already filed under that name");
                 return Ok(false);
             }
-            return Ok(true);
         }
+        self.note(to, f)?;
         if write::copy(f, to).is_err() {
             return Err((2, format!("archive-receipts: failed to copy {base}")));
         }
@@ -154,6 +162,21 @@ impl Filing {
             return Ok(false);
         }
         Ok(true)
+    }
+
+    /// Note that the filed copy `to` reads as `from`.
+    ///
+    /// # Errors
+    /// One cannot be read, or the note cannot be written.
+    fn note(&mut self, to: &Path, from: &Path) -> Result<(), Fatal> {
+        fs::read(from)
+            .and_then(|bytes| self.copies.note(to, &bytes))
+            .map_err(|e| {
+                (
+                    2,
+                    format!("archive-receipts: {} was not noted: {e}", to.display()),
+                )
+            })
     }
 
     /// Whether the filed copy `to` differs from `f` only in what the runtime writes into it: it then
