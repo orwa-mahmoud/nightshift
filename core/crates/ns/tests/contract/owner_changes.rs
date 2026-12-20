@@ -586,30 +586,19 @@ fn nobody_but_the_owner_changes_an_armed_shift() {
     assert!(ask(none.clone(), forged, &[]).contains("only the host"));
     let planted = "echo x > .nightshift/runtime/owner-requests/heard.json";
     let answer = ask(none.clone(), planted, &[]);
-    let seen = site(&f, "night");
-    let reader =
-        nightshift_infra::hardhat::Guard::new(&seen, &f.project.display().to_string(), "claude");
+    let mut payload = json!({ "session_id": COORDINATOR, "tool_name": "Bash", "tool_input": { "command": planted }, "cwd": f.project });
+    let raw = execute(
+        command(&f, &["hook", "claude", "hardhat"], &[]),
+        Some(payload.to_string().as_bytes()),
+    );
+    payload["tool_input"]["command"] = json!("systemctl start x");
+    let other = execute(
+        command(&f, &["hook", "claude", "hardhat"], &[]),
+        Some(payload.to_string().as_bytes()),
+    );
     assert!(
         answer.contains("control files"),
-        "{answer} targeted {} as {:?} under {:?} there {} session {:?} {:?}",
-        reader.control_targeted(planted),
-        reader.canon(".nightshift/runtime/owner-requests/heard.json"),
-        seen.path("owner-requests").map(|p| (
-            p.is_dir(),
-            reader.canon(&p.display().to_string()),
-            p
-        )),
-        f.project
-            .join(".nightshift/runtime/owner-requests")
-            .is_dir(),
-        fs::read_to_string(
-            f.project
-                .join(".nightshift/shifts/night/runtime/.shift-session")
-        ),
-        fs::read_to_string(
-            f.project
-                .join(".nightshift/shifts/night/runtime/shift-log.md")
-        ),
+        "{answer} raw {raw:?} other {other:?}"
     );
     // The folder need not be there yet: the same command can make it.
     fs::remove_dir_all(f.project.join(".nightshift/runtime/owner-requests")).expect("removed");
