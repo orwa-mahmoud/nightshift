@@ -709,7 +709,8 @@ impl Scheduler {
     fn fire_plan(s: &Schedule, started: i64) {
         let shift = match (&s.project_path, &s.plan) {
             (Some(project), Some(plan)) => check(&Wanted::of(s)).and_then(|seat| {
-                let env = super::agents::environment_for(&seat.host, seat.connection.as_deref())?;
+                let env =
+                    super::agents::worker_environment(&seat.host, seat.connection.as_deref())?;
                 let request = super::run_actions::Start {
                     plan: plan.clone(),
                     host: seat.host,

@@ -360,7 +360,13 @@ export interface RunChecking {
   readonly due: boolean;
 }
 
+/** Whether a running shift is brought back when its session stops: a watchman watches it, none does, or its rules turn the watchman off. */
+export const SHIFT_WATCH = { watched: "watched", unwatched: "unwatched", off: "off" } as const;
+export type ShiftWatch = (typeof SHIFT_WATCH)[keyof typeof SHIFT_WATCH];
+
 export interface RunDetail extends RunSummary {
+  /** How it is watched, as `ns status` and `ns doctor` say it; only on a shift that is running. */
+  readonly watch?: ShiftWatch;
   readonly items: readonly RunItem[];
   readonly receipts: readonly ReceiptLink[];
   readonly evidence: readonly EvidenceLink[];
@@ -490,7 +496,7 @@ export type RuleChangeRequest = { rule: string; scope: "shift" | "project" } & (
   | { unset: true }
 );
 
-/** What arming a shift's watchman takes: the connection a revived worker runs on, when it is not its agent's default. */
+/** What arming a shift's watchman takes: the connection a revived worker runs on, when it is not the one the shift was started on. */
 export interface WatchmanRequest {
   readonly connection?: string;
 }

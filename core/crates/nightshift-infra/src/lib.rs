@@ -5,6 +5,7 @@
 extern crate nightshift_domain;
 
 pub mod active;
+pub mod agent_news;
 pub mod agent_process;
 pub mod agents;
 pub mod agents_config;
@@ -126,11 +127,13 @@ pub mod trail;
 pub mod updates;
 pub mod usage;
 pub mod verdicts;
+pub mod waiting;
 pub mod watch;
 pub mod watchman_start;
 pub mod work_mode;
 pub mod work_target;
 pub mod worker;
+pub mod worker_block;
 pub mod workspace;
 pub mod worktree_release;
 pub mod write;
