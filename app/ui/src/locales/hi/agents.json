@@ -29,7 +29,7 @@
     "current": "{{version}}",
     "currentNoVersion": "इंस्टॉल है",
     "old": "{{min}} या उससे नया संस्करण चाहिए",
-    "missing": "इंस्टॉल नहीं",
+    "missing": "Nightshift नहीं है",
     "installedLine": "Nightshift {{version}} इंस्टॉल है।",
     "oldLine": "Nightshift {{version}} इस ऐप के लिए पुराना है ({{min}} या उससे नया चाहिए)।",
     "missingLine": "{{agent}} में Nightshift इंस्टॉल नहीं है।",

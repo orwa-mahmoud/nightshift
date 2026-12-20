@@ -1352,10 +1352,7 @@ fn launch(
                 o.host,
                 worker::cli_text(&out)
             ),
-            Some(&format!(
-                "read the message and the CLI's --help, add the option after --, and retry: {}",
-                retry_run(o)
-            )),
+            Some(&format!("{}: {}", super::CLI_OPTION, retry_run(o))),
         ));
     }
     Ok(pid)

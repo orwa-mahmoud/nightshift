@@ -10,7 +10,7 @@ import { useChatPanel } from "@shared/chat/panel";
 import { sendMessage, startSession } from "@shared/chat/api";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
 import { PathText } from "@shared/ui/PathText";
@@ -24,7 +24,8 @@ import { IconFolder } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router";
+import { SET_UP_PARAM } from "@shared/project-tabs";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { addProject, removeProject, setUpProject, useFoundProjects, usePlugin } from "./api";
 import { OlderProject } from "@shared/projects/OlderProject";
@@ -256,6 +257,14 @@ export const ProjectsPage = () => {
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState<{ kind: "added" | "settingUp" | "needsPlugin" | "setUpDone"; name: string } | null>(null);
   const [settingUp, setSettingUp] = useState<ProjectSummary | null>(null);
+  // A link elsewhere in the app opens a project's setup here, once.
+  const [search, setSearch] = useSearchParams();
+  const asked = projects.data === undefined ? null : search.get(SET_UP_PARAM);
+  useEffect(() => {
+    if (asked === null) return;
+    setSettingUp(waiting.find((project) => project.id === asked) ?? null);
+    setSearch((current) => { current.delete(SET_UP_PARAM); return current; }, { replace: true });
+  }, [asked]);
   const setupHost = pluginHost(agents);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.projects });
   const idEnum = (values: readonly ProjectSummary[]) => enumOf(values.map((project) => project.id));

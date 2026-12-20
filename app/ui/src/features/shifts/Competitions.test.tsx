@@ -63,6 +63,13 @@ describe("an item's competition on its shift's page", () => {
     expect(item.getByTestId("competition-waits")).toHaveTextContent("This item waits for your choice.");
   });
 
+  it("asks for no choice while nothing has been built or recommended", async () => {
+    const waiting: ItemCompetition = { ...COMPETITION, verdicts: [], candidates: COMPETITION.candidates.map((candidate) => ({ ...candidate, state: CANDIDATE_STATES.waiting })) };
+    renderWithProviders(<Competitions projectId="p1" shift={shiftWith([waiting])} />);
+    expect(await screen.findByTestId("item-competition")).toBeInTheDocument();
+    expect(screen.queryByTestId("competition-waits")).toBeNull();
+  });
+
   it("records the person's choice of one candidate with parts of another", async () => {
     const sent: unknown[] = [];
     stubFetch(({ url, method, body }) => {

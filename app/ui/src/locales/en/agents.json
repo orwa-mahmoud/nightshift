@@ -29,7 +29,7 @@
     "current": "{{version}}",
     "currentNoVersion": "Installed",
     "old": "Update to {{min}} or later",
-    "missing": "Not installed",
+    "missing": "No Nightshift",
     "installedLine": "Nightshift {{version}} is installed.",
     "oldLine": "Nightshift {{version}} is older than this app needs ({{min}} or later).",
     "missingLine": "Nightshift is not installed in {{agent}}.",

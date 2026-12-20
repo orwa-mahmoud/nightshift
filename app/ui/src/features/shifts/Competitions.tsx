@@ -222,8 +222,15 @@ const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<{ proje
   const shown = chosen ?? competition.verdicts.at(-1);
   const earlier = competition.verdicts.filter((verdict) => verdict !== shown);
   const votes = votesOf(competition);
+  const strategy = competition.strategy ?? STRATEGIES.coordinator;
+  const rules = { count: competition.count, pace: t(`competition.pace.${competition.pace}`), judge: judgeWords(competition.judge) };
+  // Where the person has the last word, the Coordinator does not decide.
+  const asked = competition.judge.person && strategy === STRATEGIES.coordinator ? t("competition.askedPlain", rules) : t("competition.asked", { ...rules, strategy: t(`competition.strategies.${strategy}`) });
   const live = shift.place === SHIFT_PLACES.live;
-  const waits = live && chosen === undefined && competition.judge.person;
+  // The person is asked once there is something to choose: whoever judges first has recommended one, or, when nobody does, every candidate has ended.
+  const judgedFirst = competition.judge.coordinator || competition.judge.models.length > 0;
+  const ready = competition.verdicts.length > 0 || (!judgedFirst && competition.candidates.every((candidate) => candidate.state === CANDIDATE_STATES.ended || candidate.state === CANDIDATE_STATES.stopped));
+  const waits = live && chosen === undefined && competition.judge.person && ready;
   return (
     <Paper withBorder radius="md" p="md" component="section" data-testid="item-competition" data-item={competition.itemId}>
       <Stack gap="sm">
@@ -232,7 +239,7 @@ const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<{ proje
             {item === undefined ? competition.itemId : `${String(item.number)}. ${item.title}`}
           </Text>
           <Text size="xs" c="dimmed">
-            {t("competition.asked", { count: competition.count, pace: t(`competition.pace.${competition.pace}`), strategy: t(`competition.strategies.${competition.strategy ?? STRATEGIES.coordinator}`), judge: judgeWords(competition.judge) })}
+            {asked}
           </Text>
         </Group>
         <Table.ScrollContainer minWidth={820}>

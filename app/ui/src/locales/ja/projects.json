@@ -110,6 +110,7 @@
   },
   "now": {
     "running": "{{shift}} を実行中 · {{total}} 件中 {{done}} 件完了",
+    "deserted": "作業者なし：{{shift}} · {{total}} 件中 {{done}} 件完了",
     "decisions_other": "回答待ちの判断 {{count}} 件",
     "findings_other": "未解決の指摘 {{count}} 件",
     "plans_other": "開始できる計画 {{count}} 件",

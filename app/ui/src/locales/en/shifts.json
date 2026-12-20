@@ -482,6 +482,7 @@
   "competition": {
     "title": "Competitions",
     "asked": "{{count}} candidates, {{pace}}. {{strategy}}, judged by {{judge}}.",
+    "askedPlain": "{{count}} candidates, {{pace}}. Judged by {{judge}}.",
     "pace": {
       "together": "all at once",
       "groups": "a few at a time",
@@ -586,12 +587,21 @@
     },
     "since": "Paused since {{when}}.",
     "keeps": "Its folder, worktrees and list stay as they are. Resume goes on from there.",
+    "notStarted": "No agent has worked on this shift yet. Its list and settings are ready.",
     "deadlineDropped": "The deadline that passed no longer counts once it resumes.",
     "raiseBudget": "To go on with what is left, raise its budget in the shift's list first.",
     "resume": "Resume",
+    "start": "Start the shift",
     "agent": "Agent that goes on with it",
+    "startAgent": "Agent that works it",
     "sameAgent": "The one that worked it",
+    "chosenAgent": "The one chosen at its start",
     "trustAndResume": "Trust the folder and resume"
+  },
+  "goneCard": {
+    "why": "The shift should be running, but its Coordinator is gone: it crashed, or its session was closed. Finished items and receipts are safe.",
+    "next": "Its watchman brings it back by itself. To go on yourself, stop the shift and then resume it.",
+    "unwatched": "Nothing watches this shift, so nothing brings it back by itself. To go on, stop the shift and then resume it."
   },
   "pauses": {
     "title": "Pauses",

@@ -110,6 +110,7 @@
   },
   "now": {
     "running": "{{shift}} 正在运行 · 已完成 {{done}}/{{total}}",
+    "deserted": "无人工作：{{shift}} · 已完成 {{done}}/{{total}}",
     "decisions_other": "{{count}} 个决定等待你处理",
     "findings_other": "{{count}} 个未关闭的发现项",
     "plans_other": "{{count}} 个计划可以开始",

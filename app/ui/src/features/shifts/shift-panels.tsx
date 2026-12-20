@@ -3,7 +3,7 @@ import type { ShiftDetail, ShiftMessage } from "@contracts/shifts";
 import { AGENT_ROLES, MESSAGE_SENDERS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Button, Group, Paper, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { Button, Divider, Group, Paper, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
@@ -103,14 +103,15 @@ export const ShiftActions = ({ shift, projectId, work }: Readonly<{ shift: Shift
       {live && (
         <>
           <Textarea value={message} onChange={(event) => { setMessage(event.currentTarget.value); }} placeholder={t("actions.messagePlaceholder")} autosize minRows={2} />
-          <Group justify="space-between">
-            <Group gap="xs">
-              <TextInput size="xs" value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} placeholder={t("actions.stopReason")} />
-              <ConfirmButton size="xs" variant="light" {...stopWords} onConfirm={() => { call("shift.stop", reason === "" ? {} : { reason }, () => { setReason(""); }); }} />
-            </Group>
+          <Group justify="flex-end">
             <Button size="xs" disabled={message.trim() === ""} onClick={() => { call("shift.message", { text: message }, () => { setMessage(""); }); }}>
               {t("actions.send")}
             </Button>
+          </Group>
+          <Divider />
+          <Group gap="xs" wrap="nowrap">
+            <TextInput size="xs" style={{ flex: 1 }} value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} placeholder={t("actions.stopReason")} />
+            <ConfirmButton size="xs" variant="light" {...stopWords} onConfirm={() => { call("shift.stop", reason === "" ? {} : { reason }, () => { setReason(""); }); }} />
           </Group>
         </>
       )}

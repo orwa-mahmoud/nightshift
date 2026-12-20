@@ -1,6 +1,10 @@
 import { fillPath } from "@shared/api/paths";
 
 export const PROJECTS_LIST_PATH = "/";
+/** Names the project whose setup the list opens. */
+export const SET_UP_PARAM = "setup";
+/** The link that opens a project's setup. */
+export const projectSetUpPath = (projectId: string): string => `${PROJECTS_LIST_PATH}?${new URLSearchParams({ [SET_UP_PARAM]: projectId }).toString()}`;
 /** The folder every project sits under; on its own it leads to the list. */
 export const PROJECTS_FOLDER_PATH = "/projects";
 export const PROJECT_PATH = "/projects/:projectId";

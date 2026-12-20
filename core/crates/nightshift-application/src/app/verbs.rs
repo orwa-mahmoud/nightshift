@@ -153,7 +153,8 @@ fn refusal_words(ran: &Ran) -> String {
 }
 
 /// A refused verb's reason and repair as a person reads them, without the words that mark and sort
-/// each verdict; `None` when it printed no verdict.
+/// each verdict; `None` when it printed no verdict. A repair that is only for who types the command
+/// is left out.
 #[must_use]
 pub fn reason(said: &str) -> Option<String> {
     let after = |mark: &str| said.lines().find_map(|line| line.strip_prefix(mark));
@@ -165,7 +166,8 @@ pub fn reason(said: &str) -> Option<String> {
     };
     // A refusal opens with its topic, as in `refuse worker <why>`.
     let why = after("refuse ")?.split_once(' ')?.1;
-    let parts = [sentence(why), after("repair ").and_then(sentence)];
+    let repair = after("repair ").filter(|r| !r.starts_with(crate::verbs::CLI_OPTION));
+    let parts = [sentence(why), repair.and_then(sentence)];
     Some(parts.into_iter().flatten().collect::<Vec<_>>().join(" "))
 }
 
@@ -256,5 +258,11 @@ mod tests {
             Some("Codex's own Nightshift copy cannot run a shift. Update Nightshift in codex, then run this again.")
         );
         assert_eq!(reason("thread panicked at src/lib.rs"), None);
+        // What only a command line can do is not told in the app.
+        let said = format!(
+            "refuse worker the agent ended\nrepair {}: ns start-shift",
+            crate::verbs::CLI_OPTION
+        );
+        assert_eq!(reason(&said).as_deref(), Some("The agent ended."));
     }
 }

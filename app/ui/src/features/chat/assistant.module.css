@@ -18,6 +18,7 @@
 }
 
 .launcher {
+  z-index: var(--layer-assistant-button);
   display: grid;
   place-items: center;
   border: 0;

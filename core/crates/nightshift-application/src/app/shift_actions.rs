@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Map, Value};
 
+use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::team::Team;
 use nightshift_infra::hosts;
@@ -507,15 +508,27 @@ pub fn arm_watchman(
         })
 }
 
-/// Go on with the paused `shift` in the background, on the agent its list names, else the one that
+/// Whether `shift` can be started where it stands: it is paused, or it never started and has items
+/// to do, as after a start whose agent did not come up.
+fn startable(shift: &Shift) -> bool {
+    match shift.state {
+        ShiftState::Stopped => true,
+        ShiftState::NotArmed => shift.count(ItemState::Open) > 0,
+        ShiftState::Armed | ShiftState::Ended => false,
+    }
+}
+
+/// Go on with the paused `shift`, or one that never started, in the background, on the agent its list names, else the one that
 /// worked it, unless the request names another.
 ///
 /// # Errors
-/// The shift is not paused, no agent is known for it, or the start itself was refused.
+/// The shift runs or is over, no agent is known for it, or the start itself was refused.
 pub fn resume(project: &Path, shift: &Shift, request: Resume) -> Result<Started, StartError> {
     let refused = |why: &str| StartError::Unavailable(why.to_owned());
-    if shift.role != Role::Shift || shift.archive.is_some() || shift.state != ShiftState::Stopped {
-        return Err(refused("only a paused shift can be resumed"));
+    if shift.role != Role::Shift || shift.archive.is_some() || !startable(shift) {
+        return Err(refused(
+            "only a paused shift, or one that never started, can be started",
+        ));
     }
     let site = Site::open(project, None)
         .map_err(|e| refused(&format!("the project's records cannot be read: {e}")))?

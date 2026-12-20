@@ -22,6 +22,10 @@ pub(super) fn session(r: &mut Report, site: &Site, seen: &mut Seen) {
         r.fact("no .shift-session yet");
         if seen.armed && seen.open > 0 {
             r.warn("armed shift has no session record — a 500 can land before first work");
+            r.say(
+                "The shift is marked as running, and no agent has worked on it yet.",
+                "If its agent is gone, stop the shift and start it again.",
+            );
         }
         return;
     }
@@ -88,6 +92,10 @@ pub(super) fn lease_lines(r: &mut Report, site: &Site, origin: &Origin, seen: &m
     if fs::symlink_metadata(&file).is_err() {
         if seen.armed && !seen.sid.is_empty() {
             r.warn("armed shift has no process lease — the bound session's next tool call must bootstrap it");
+            r.say(
+                "No agent holds the running shift at this moment. Its agent takes it up again with its next step.",
+                "If its agent is gone, stop the shift and start it again.",
+            );
         }
         return;
     }
@@ -205,6 +213,10 @@ pub(super) fn watchman(r: &mut Report, site: &Site, seen: &Seen) {
     if uncovered && watchman_start::wanted(site) {
         r.warn("shift is armed with open boxes and no watchman — a crash or usage limit will not be revived");
         r.act(Act::Confirm, format!("arm it again with {}: it changes nothing else about the shift, and says why if it cannot arm (its output is in {}); or work the list in the live session", watchman_start::command(site, None), site.name("watchman-log")));
+        r.say(
+            "The shift runs without a watchman, so nothing brings its agent back after a crash or a usage limit.",
+            &format!("Start its watchman on the shift's page, or with {}. Nothing else about the shift changes.", super::in_short(&watchman_start::command(site, None))),
+        );
     }
 }
 

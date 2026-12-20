@@ -37,5 +37,6 @@ export const departuresOf = (shift: Pick<ShiftDetail, "items" | "models">, timel
   // Who left is told by agent, so no character is needed.
   const cast = castOf(timeline.events, timeline.seats.map((seat) => ({ ...seat, character: null })), shift.models[0]);
   const at = Number.MAX_SAFE_INTEGER;
-  return { cast, departures: stageAt(floorAt(shift.items, timeline.events, at, timeline.after), cast, at).departures };
+  // A line about an item needs no number to tell an agent from another of its model.
+  return { cast: { ...cast, figures: cast.figures.map((figure) => ({ ...figure, twin: null })) }, departures: stageAt(floorAt(shift.items, timeline.events, at, timeline.after), cast, at).departures };
 };

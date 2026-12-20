@@ -474,6 +474,7 @@
   "competition": {
     "title": "竞赛",
     "asked": "{{count}} 个候选方案，{{pace}}。{{strategy}}，评委：{{judge}}。",
+    "askedPlain": "{{count}} 个候选方案，{{pace}}。评委：{{judge}}。",
     "pace": {
       "together": "全部同时进行",
       "groups": "分组进行",
@@ -573,12 +574,21 @@
     },
     "since": "自 {{when}} 起暂停。",
     "keeps": "它的文件夹、工作树和列表都保持原样，继续时会从中断处接着做。",
+    "notStarted": "还没有智能体处理过这个班次。它的列表和设置都已就绪。",
     "deadlineDropped": "继续后，已过的截止时间不再生效。",
     "raiseBudget": "要继续剩下的条目，请先在班次的列表里提高它的预算。",
     "resume": "继续",
+    "start": "开始班次",
     "agent": "继续它的智能体",
+    "startAgent": "执行班次的智能体",
     "sameAgent": "原来的智能体",
+    "chosenAgent": "开始时选定的智能体",
     "trustAndResume": "信任该文件夹并继续"
+  },
+  "goneCard": {
+    "why": "班次本应在运行，但它的协调者已经不在：可能崩溃了，也可能会话被关闭。已完成的条目和回执都还在。",
+    "next": "班次的看守会自动恢复它。要自己继续，请先停止班次，再点继续。",
+    "unwatched": "这个班次没有看守，因此不会自动恢复。要继续，请先停止班次，再点继续。"
   },
   "pauses": {
     "title": "暂停记录",

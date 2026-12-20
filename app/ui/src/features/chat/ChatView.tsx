@@ -384,7 +384,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
             />
           )}
           {!fromEvents && legacy.map(({ key, item }) => <Entry key={key} entry={item} host={session?.host ?? ""} {...(sessionId === null ? {} : { readKey: readKeyOf(sessionId, key) })} />)}
-          {sessionId !== null && pending.map((ask) => <AskCard key={ask.requestId} sessionId={sessionId} ask={ask} agent={session?.host ?? ""} />)}
+          {sessionId !== null && pending.map((ask) => <AskCard key={ask.requestId} sessionId={sessionId} ask={ask} agent={agentTitle(session?.host ?? "")} />)}
           {working && streaming === "" && pending.length === 0 && (
             <Group gap="xs">
               <Loader size="xs" />

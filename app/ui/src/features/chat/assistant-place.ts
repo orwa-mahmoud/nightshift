@@ -31,12 +31,15 @@ export const placeOf = (x: number, y: number, width: number, height: number, dir
 /** An offset that never pushes something of the given size past the window's far edge. */
 const within = (offset: number, size: string, axis: "vw" | "vh"): string => `min(${String(offset)}px, calc(100${axis} - ${size} - ${String(EDGE_ROOM)}px))`;
 
+/** An offset from the bottom that stays clear of a dock spanning that edge. */
+const offFloor = (offset: string): string => `max(var(--assistant-floor), ${offset})`;
+
 /** The button's spot: its offsets from its two edges, kept inside the window when the window shrinks. */
 export const launcherStyle = (place: AssistantPlace): CSSProperties => {
   const size = `${String(LAUNCHER_SIZE)}px`;
   return {
     [place.inline === INLINE_EDGES.end ? "insetInlineEnd" : "insetInlineStart"]: within(place.inlineOffset, size, "vw"),
-    [place.block === BLOCK_EDGES.bottom ? "insetBlockEnd" : "insetBlockStart"]: within(place.blockOffset, size, "vh"),
+    ...(place.block === BLOCK_EDGES.bottom ? { insetBlockEnd: offFloor(within(place.blockOffset, size, "vh")) } : { insetBlockStart: within(place.blockOffset, size, "vh") }),
   };
 };
 
@@ -45,11 +48,13 @@ export const launcherStyle = (place: AssistantPlace): CSSProperties => {
  * button's nearer top or bottom, toward the middle of the window.
  */
 export const panelStyle = (place: AssistantPlace, width: string): CSSProperties => {
-  const past = place.blockOffset + LAUNCHER_SIZE + PANEL_GAP;
+  const atBottom = place.block === BLOCK_EDGES.bottom;
+  const offset = `${String(place.blockOffset)}px`;
+  const past = `(${atBottom ? offFloor(offset) : offset} + ${String(LAUNCHER_SIZE + PANEL_GAP)}px)`;
   return {
     width,
     [place.inline === INLINE_EDGES.end ? "insetInlineEnd" : "insetInlineStart"]: within(place.inlineOffset, width, "vw"),
-    [place.block === BLOCK_EDGES.bottom ? "insetBlockEnd" : "insetBlockStart"]: `${String(past)}px`,
-    height: `min(640px, calc(100vh - ${String(past + EDGE_ROOM * 2)}px))`,
+    [atBottom ? "insetBlockEnd" : "insetBlockStart"]: `calc${past}`,
+    height: `min(640px, calc(100vh - ${past} - ${String(EDGE_ROOM * 2)}px))`,
   };
 };

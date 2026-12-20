@@ -29,7 +29,7 @@
     "current": "{{version}}",
     "currentNoVersion": "مثبّت",
     "old": "يلزم الإصدار {{min}} أو أحدث",
-    "missing": "غير مثبّت",
+    "missing": "بلا Nightshift",
     "installedLine": "Nightshift {{version}} مثبّت.",
     "oldLine": "إصدار Nightshift المثبّت، {{version}}، أقدم مما يحتاج إليه هذا التطبيق ({{min}} أو أحدث).",
     "missingLine": "Nightshift غير مثبّت في {{agent}}.",

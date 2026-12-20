@@ -72,7 +72,8 @@ const AgentCard = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
           <IconRobot size={18} color="var(--mantine-primary-color-filled)" />
           <CardTitle fw={600}>{title(entry.host)}</CardTitle>
         </Group>
-        <AgentCell entry={entry}>{(agent) => <PluginState agent={agent} />}</AgentCell>
+        {/* An agent that is not on the computer has no Nightshift to speak of. */}
+        <AgentCell entry={entry}>{(agent) => (agent.installed ? <PluginState agent={agent} /> : null)}</AgentCell>
       </Group>
       {entry.query.isError ? (
         <AgentFailure entry={entry} />

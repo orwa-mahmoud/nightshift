@@ -29,7 +29,7 @@
     "current": "{{version}}",
     "currentNoVersion": "已安装",
     "old": "请更新到 {{min}} 或更高版本",
-    "missing": "未安装",
+    "missing": "未装 Nightshift",
     "installedLine": "已安装 Nightshift {{version}}。",
     "oldLine": "Nightshift {{version}} 低于这个应用的要求（需要 {{min}} 或更高版本）。",
     "missingLine": "{{agent}} 里没有安装 Nightshift。",

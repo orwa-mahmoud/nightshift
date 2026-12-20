@@ -110,6 +110,7 @@
   },
   "now": {
     "running": "{{shift}}: идёт · готово {{done}} из {{total}}",
+    "deserted": "Никто не работает: {{shift}} · готово {{done}} из {{total}}",
     "decisions_one": "{{count}} решение ждёт вас",
     "decisions_few": "{{count}} решения ждут вас",
     "decisions_many": "{{count}} решений ждут вас",

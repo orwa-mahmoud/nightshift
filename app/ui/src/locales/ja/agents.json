@@ -29,7 +29,7 @@
     "current": "{{version}}",
     "currentNoVersion": "インストール済み",
     "old": "{{min}} 以降への更新が必要",
-    "missing": "未インストール",
+    "missing": "Nightshift なし",
     "installedLine": "Nightshift {{version}} がインストールされています。",
     "oldLine": "Nightshift {{version}} は、このアプリに必要なバージョン（{{min}} 以降）より古いです。",
     "missingLine": "{{agent}} に Nightshift はインストールされていません。",

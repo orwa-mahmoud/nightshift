@@ -17,7 +17,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { resumeShift } from "./api";
-import { isPaused } from "./standing";
+import { isPaused, isUnstarted, standingKey } from "./standing";
 
 /** Since when a shift is paused and why, in one line for a list. */
 export const PauseLine = ({ pause }: Readonly<{ pause: ShiftPause | null }>) => {
@@ -34,7 +34,7 @@ export const PauseLine = ({ pause }: Readonly<{ pause: ShiftPause | null }>) => 
 /** The agent the shift's own list names, else the one that worked it, goes on with it. */
 const SAME_AGENT = "";
 
-/** A paused shift: since when and why, what stays as it is, and the button that goes on with it in place. Nothing for any other shift. */
+/** A paused shift: since when and why, what stays as it is, and the button that goes on with it in place; or one that never started, and the button that starts it. Nothing for any other shift. */
 export const PausedShift = ({ projectId, shift }: Readonly<{ projectId: string; shift: ShiftDetail }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tPlans } = useTranslation(NAMESPACES.plans);
@@ -43,13 +43,14 @@ export const PausedShift = ({ projectId, shift }: Readonly<{ projectId: string; 
   const { call, busy, error, code } = useClick();
   const choices = useModelChoices({ connections: true, needs: "shift", role: MODEL_ROLES.coordinator, projectId });
   const [seat, setSeat] = useState(SAME_AGENT);
-  const paused = isPaused(shift);
+  const unstarted = isUnstarted(shift);
+  const startable = isPaused(shift) || unstarted;
   useAction(
     () => ({
       descriptor: {
         key: "shift.resume",
         kind: ACTION_KINDS.write,
-        description: "Go on with the open paused shift where it stands: the same folder, worktrees, list and history. Left out, the agent its list names goes on with it, else the one that worked it.",
+        description: "Go on with the open paused shift where it stands, or start it when it never started: the same folder, worktrees, list and history. Left out, the agent its list names goes on with it, else the one that worked it.",
         on: { projectId, shiftId: shift.id },
         arguments: {
           type: "object",
@@ -61,7 +62,7 @@ export const PausedShift = ({ projectId, shift }: Readonly<{ projectId: string; 
           additionalProperties: false,
         },
       },
-      isAvailable: () => paused,
+      isAvailable: () => startable,
       run: async (args) => {
         const named = typeof args.seat === "string" ? seatOf(args.seat) : null;
         const result = await resumeShift(projectId, shift.id, { ...named, ...(args.trustFolder === true ? { trustFolder: true } : {}) });
@@ -69,14 +70,14 @@ export const PausedShift = ({ projectId, shift }: Readonly<{ projectId: string; 
         return result;
       },
     }),
-    [projectId, shift.id, paused, choices.map((choice) => choice.value).join("|")],
+    [projectId, shift.id, startable, choices.map((choice) => choice.value).join("|")],
   );
-  if (!paused) return null;
+  if (!startable) return null;
   const { pause } = shift;
   const resume = (trustFolder: boolean) => { call("shift.resume", { ...(seat === SAME_AGENT ? {} : { seat }), ...(trustFolder ? { trustFolder } : {}) }); };
   const untrusted = code === SHIFT_ERROR_CODES.folderUntrusted;
   return (
-    <Section title={t("state.stopped")}>
+    <Section title={t(standingKey(shift))}>
       <Stack gap="sm" data-testid="paused-shift">
         {pause !== null && (
           <Stack gap={2}>
@@ -92,18 +93,18 @@ export const PausedShift = ({ projectId, shift }: Readonly<{ projectId: string; 
           </Stack>
         )}
         <Text size="sm" c="dimmed">
-          {[t("pause.keeps"), ...(pause?.why === PAUSE_REASONS.deadline ? [t("pause.deadlineDropped")] : []), ...(pause?.why === PAUSE_REASONS.budget ? [t("pause.raiseBudget")] : [])].join(" ")}
+          {unstarted ? t("pause.notStarted") : [t("pause.keeps"), ...(pause?.why === PAUSE_REASONS.deadline ? [t("pause.deadlineDropped")] : []), ...(pause?.why === PAUSE_REASONS.budget ? [t("pause.raiseBudget")] : [])].join(" ")}
         </Text>
-        <Select size="xs" label={t("pause.agent")} data={[{ value: SAME_AGENT, label: t("pause.sameAgent") }, ...choices]} value={seat} onChange={(value) => { setSeat(value ?? SAME_AGENT); }} allowDeselect={false} searchable />
+        <Select size="xs" label={t(unstarted ? "pause.startAgent" : "pause.agent")} data={[{ value: SAME_AGENT, label: t(unstarted ? "pause.chosenAgent" : "pause.sameAgent") }, ...choices]} value={seat} onChange={(value) => { setSeat(value ?? SAME_AGENT); }} allowDeselect={false} searchable />
         <Button leftSection={<IconPlayerPlay size={16} />} loading={busy !== null} onClick={() => { resume(false); }}>
-          {t("pause.resume")}
+          {t(unstarted ? "pause.start" : "pause.resume")}
         </Button>
         {untrusted && (
           <Alert color="yellow" variant="light" title={tPlans("start.trustTitle")}>
             <Stack gap="xs" align="flex-start">
               <Text size="sm">{tPlans("start.trust")}</Text>
               <Button size="xs" variant="light" color="yellow" loading={busy !== null} onClick={() => { resume(true); }}>
-                {t("pause.trustAndResume")}
+                {unstarted ? tPlans("start.trustAndStart") : t("pause.trustAndResume")}
               </Button>
             </Stack>
           </Alert>
