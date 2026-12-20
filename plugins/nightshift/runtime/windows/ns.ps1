@@ -53,6 +53,18 @@ if ($null -eq $core) {
     $core = $stored
 }
 
+# Windows PowerShell hands a program its arguments as one line and drops the quotes inside them, and an
+# empty one altogether; later versions do so when asked to behave like it.
+$legacy = $true
+if (Test-Path -LiteralPath 'variable:PSNativeCommandArgumentPassing') { $legacy = "$PSNativeCommandArgumentPassing" -eq 'Legacy' }
+if ($legacy) {
+    $Rest = @($Rest | ForEach-Object {
+        if ($_ -eq '' -or $_.Contains('"') -or $_ -match '\s.*\\$') {
+            '"' + (($_ -replace '(\\*)"', '$1$1""') -replace '(\\+)$', '$1$1') + '"'
+        } else { $_ }
+    })
+}
+
 $env:NIGHTSHIFT_PLUGIN_ROOT = $pluginRoot
 if (@('hook', 'watchman', 'worker-done', 'custom-done', 'ui', 'install-ui', 'version') -ccontains $first) {
     & $core @Rest
