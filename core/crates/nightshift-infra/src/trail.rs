@@ -362,6 +362,9 @@ impl Records {
         let filed = moves
             .iter()
             .filter_map(|(from, filed)| {
+                if path == from {
+                    return Some(filed.clone());
+                }
                 let rest = path.strip_prefix(&format!("{from}/"))?;
                 Some(format!("{filed}/{rest}"))
             })
@@ -578,7 +581,7 @@ fn write_now(
 }
 
 /// Bring every record's links up to date: point the ones that no longer open at where the record
-/// is now, with `moves` naming folders that just moved, and write the navigation of each decision
+/// is now, with `moves` naming folders and records that just moved, and write the navigation of each decision
 /// and draft. The caller holds the site lock.
 ///
 /// # Errors

@@ -763,23 +763,6 @@ fn planned_moves(plan: &[Record]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The run a plan record's last `started` line names.
-fn record_run(file: &Path) -> Option<String> {
-    let text = fs::read_to_string(file).ok()?;
-    let mut run = None;
-    for line in text.lines() {
-        if !line.starts_with("- started · ") {
-            continue;
-        }
-        for part in line.split(" · ").skip(1) {
-            if let Some(r) = part.strip_prefix("run ") {
-                run = Some(r.trim_end_matches('\r').to_owned());
-            }
-        }
-    }
-    run.filter(|r| !r.is_empty())
-}
-
 /// Whether a path names a Markdown file, by its extension as written.
 fn is_md(path: &str) -> bool {
     Path::new(path).extension().is_some_and(|e| e == "md")
@@ -836,7 +819,7 @@ fn resolving_keys(rows: &[Row]) -> Vec<String> {
 /// The text the project's own rules file holds at `block.key`, as the owner wrote it, read as
 /// plain JSON: the file may still hold the settings of an earlier layout, which the rules reader
 /// no longer takes.
-fn rules_value(site: &Site, block: &str, key: &str) -> Option<String> {
+pub(crate) fn rules_value(site: &Site, block: &str, key: &str) -> Option<String> {
     let path = site.path("rules").filter(|p| is_plain_file(p))?;
     let doc: Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
     doc.get(block)?

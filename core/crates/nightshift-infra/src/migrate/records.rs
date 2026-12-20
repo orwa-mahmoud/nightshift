@@ -2,10 +2,8 @@
 
 use nightshift_domain::migrate::carried;
 
-use super::{
-    carried_first, is_plain_file, is_plain_folder, ls, record_run, shift_dir, Moves, Path, Plan,
-    Record, LAYOUT_VERSION,
-};
+use super::{carried_first, under, Moves, Path, Plan, Record};
+use crate::older_records::{self, Older};
 
 impl Plan<'_> {
     /// The owner's top-level catalog entries, in the project and in the user folder, bound for the
@@ -55,99 +53,36 @@ impl Plan<'_> {
         }
     }
 
-    /// A plan record left in staging by a shift that took its plan with it joins that shift, in
-    /// the folder the moves of `map` give it. The records in `placed` already moved with their
-    /// waiting plan.
+    /// What an earlier layout left of the planning outside a plan's folder: the record of a started
+    /// plan joins its shift, in the folder the moves of `map` give it, and everything else is said
+    /// with what it belongs to. The records in `placed` already moved with their waiting plan.
     pub(super) fn plan_records(&self, map: &Moves, placed: &[String], out: &mut Vec<Record>) {
-        let table = self.site.table();
-        let (Some(dir), Some(to), Some(page_rel)) = (
-            table.path_at(LAYOUT_VERSION, "plan-records"),
-            table.path_at(LAYOUT_VERSION, "shift-plan-record"),
-            table.path_at(LAYOUT_VERSION, "shift-page"),
-        ) else {
-            return;
+        let older = match older_records::read(self.site) {
+            Ok(older) => older,
+            Err(why) => {
+                out.push(Record::Note(format!("older planning records: {why}")));
+                return;
+            }
         };
-        if !is_plain_folder(&self.abs(dir)) {
-            return;
-        }
-        let rests = (
-            nightshift_domain::layout::shift_tail(to).unwrap_or(to),
-            nightshift_domain::layout::shift_tail(page_rel).unwrap_or(page_rel),
-        );
-        for name in ls(&self.abs(dir))
-            .into_iter()
-            .filter(|n| !n.starts_with('.'))
-        {
-            if !placed.contains(&format!("{dir}/{name}")) {
-                self.plan_record(&name, dir, (rests, map), out);
+        let now = |dir: &str| carried(map, dir);
+        for one in older.iter().filter(|o| !placed.contains(&o.name())) {
+            match self.record_home(one) {
+                Some((from, dest)) => match self.judge(&from, &dest, &[]) {
+                    "move" => out.push(Record::Move(from, now(&dest))),
+                    "same" => out.push(Record::Leave(from, now(&dest), "same".into())),
+                    _ => out.push(Record::Note(one.said(&now))),
+                },
+                None => out.push(Record::Note(one.said(&now))),
             }
         }
     }
 
-    /// The record for one file `name` in the staging folder `dir`, whose plan waits no more.
-    pub(super) fn plan_record(
-        &self,
-        name: &str,
-        dir: &str,
-        (rests, map): ((&str, &str), &Moves),
-        out: &mut Vec<Record>,
-    ) {
-        let Some(key) = name.strip_suffix(".md") else {
-            return;
-        };
-        let file = self.abs(&format!("{dir}/{name}"));
-        if !is_plain_file(&file) {
-            return;
-        }
-        let Some(run) = record_run(&file).filter(|r| nightshift_domain::layout::shift_name_ok(r))
-        else {
-            return;
-        };
-        let from = format!("{dir}/{key}.md");
-        let Some(dest) = self.record_home(&run, rests) else {
-            out.push(Record::Note(format!(
-                "{from} stays: shift {run} has no single live or filed folder to take it"
-            )));
-            return;
-        };
-        let to = carried(map, &dest);
-        match self.judge(&from, &dest, &[]) {
-            "move" => out.push(Record::Move(from, to)),
-            "same" => out.push(Record::Leave(from, to, "same".into())),
-            _ => out.push(Record::Conflict(from, to, String::new())),
-        }
-    }
-
-    /// Where a plan record of the shift `run` goes, as the folders are now: its live folder, else
-    /// the one filed folder that holds its page. `rests` are the record's and the page's paths
-    /// inside a shift's folder.
-    pub(super) fn record_home(
-        &self,
-        run: &str,
-        (to_rest, page_rest): (&str, &str),
-    ) -> Option<String> {
-        if let Some(rdir) = shift_dir(self.site.state(), run).filter(|d| self.abs(d).is_dir()) {
-            return Some(format!("{rdir}/{to_rest}"));
-        }
-        let root = self.archive_root();
-        if super::layout4::outside(&root) {
-            return None;
-        }
-        let shifts = nightshift_domain::layout::LAYOUT_3_SHIFTS_FOLDER;
-        let found: Vec<String> = ls(&self.abs(&root))
-            .into_iter()
-            .filter(|f| !f.starts_with('.'))
-            .flat_map(|f| {
-                let flat = (f == run).then(|| format!("{root}/{f}/{page_rest}"));
-                std::iter::once(format!("{root}/{f}/{shifts}/{run}/{page_rest}")).chain(flat)
-            })
-            .filter(|c| is_plain_file(&self.abs(c)))
-            .collect();
-        let [one] = found.as_slice() else {
-            return None;
-        };
-        let folder = one.rsplit_once('/').map_or("", |(d, _)| d);
-        Some(format!("{folder}/{to_rest}"))
+    /// Where the plan record `one` is and where its one shift keeps it, as the folders are now;
+    /// `None` for a record of no one shift and for an entry of the notebook.
+    fn record_home(&self, one: &Older) -> Option<(String, String)> {
+        let dir = one.shift().filter(|_| one.is_record())?;
+        let tail = crate::shift_folder::tail(self.site, "shift-plan-record")?;
+        Some((one.name(), under(dir, tail)))
     }
 
     /// The archive folder the project's rules name, else the layout's.

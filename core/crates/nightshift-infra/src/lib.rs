@@ -70,6 +70,7 @@ pub mod morning;
 pub mod named_files;
 pub mod observed;
 pub mod old_versions;
+pub mod older_records;
 pub mod owner_request;
 pub mod ownership;
 pub mod paths;

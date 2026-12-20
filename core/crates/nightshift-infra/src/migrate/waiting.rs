@@ -9,6 +9,8 @@ use nightshift_domain::layout::{LAYOUT_VERSION, PLANS_FOLDER};
 
 use super::layout4::Moves;
 use super::{entry, fs, is_plain_file, is_plain_folder, ls, record_started, under, Plan, Record};
+use crate::older_records;
+use crate::plan_record::{revisions_in, unnumbered_revision};
 
 /// Pairs of names: a thread and the plan it belongs to, or a revision and the shift started at it.
 type Pairs = [(String, String)];
@@ -19,6 +21,8 @@ struct Staged {
     file: String,
     text: String,
     record: Option<String>,
+    /// The record is the history of a shift, and this plan is a newer one of the same name.
+    of_shift: bool,
 }
 
 impl Plan<'_> {
@@ -33,6 +37,7 @@ impl Plan<'_> {
             .table()
             .path_at(LAYOUT_VERSION, "plan-records")
             .map(str::to_owned);
+        let of_shifts = older_records::of_shifts(self.site);
         let mut staged = Vec::new();
         let mut left = 0;
         for name in ls(&self.abs(&dir)) {
@@ -55,6 +60,7 @@ impl Plan<'_> {
                 key: key.to_owned(),
                 text: fs::read_to_string(self.abs(&file)).unwrap_or_default(),
                 file,
+                of_shift: record.as_ref().is_some_and(|r| of_shifts.contains(r)),
                 record,
             });
         }
@@ -142,8 +148,8 @@ impl Plan<'_> {
                 plan.file
             )));
         }
-        if let (Some(record), Some(to)) = (&plan.record, self.plan_path("plan-history", &plan.key))
-        {
+        let record = plan.record.as_ref().filter(|_| !plan.of_shift);
+        if let (Some(record), Some(to)) = (record, self.plan_path("plan-history", &plan.key)) {
             moves.add(record.clone(), to, out);
             placed.push(record.clone());
         }
@@ -216,38 +222,16 @@ impl Plan<'_> {
     /// The revision of every started shift's punch list, live or filed, with the folder that
     /// holds it: a staged plan at one of these revisions is that shift's plan, already started.
     fn started_revisions(&self) -> Vec<(String, String)> {
-        let mut lists: Vec<String> = Vec::new();
-        for root in [
-            nightshift_domain::layout::LAYOUT_3_SHIFTS_FOLDER,
-            nightshift_domain::layout::SHIFTS_FOLDER,
-        ] {
-            lists.extend(
-                ls(&self.abs(root))
-                    .into_iter()
-                    .map(|s| format!("{root}/{s}")),
-            );
-        }
-        let live = lists.len();
-        let archive = self.archive_root();
-        if !archive.is_empty() && !super::layout4::outside(&archive) {
-            for group in ls(&self.abs(&archive)) {
-                let at = under(&archive, &group);
-                let runs = under(&at, nightshift_domain::layout::LAYOUT_3_SHIFTS_FOLDER);
-                lists.extend(ls(&self.abs(&runs)).into_iter().map(|s| under(&runs, &s)));
-                lists.push(at);
-            }
-        }
-        lists
+        older_records::shifts(self.site)
             .into_iter()
-            .enumerate()
-            .filter_map(|(n, folder)| {
-                let text = fs::read_to_string(self.abs(&under(&folder, "punch-list.md"))).ok()?;
-                let name = if n < live {
-                    format!("shift {}", folder.rsplit('/').next().unwrap_or_default())
+            .filter(|s| !s.list.is_empty())
+            .map(|s| {
+                let name = if s.filed {
+                    format!("the shift filed in {}", s.dir)
                 } else {
-                    format!("the shift filed in {folder}")
+                    format!("shift {}", s.name())
                 };
-                Some((unnumbered_revision(&text), name))
+                (unnumbered_revision(&s.list), name)
             })
             .collect()
     }
@@ -262,38 +246,5 @@ impl Plan<'_> {
             ));
         }
         revs
-    }
-}
-
-/// The revision of a plan with the item ids Start gives each item left out, so a staged plan and
-/// the punch list a shift started from it compare alike.
-fn unnumbered_revision(text: &str) -> String {
-    let plain: Vec<&str> = text
-        .split('\n')
-        .map(nightshift_domain::punch::without_id)
-        .collect();
-    crate::plan_record::revision(&plain.join("\n"))
-}
-
-/// Every revision a record's lines name, ` · revision <r>`.
-fn revisions_in(text: &str) -> BTreeSet<String> {
-    text.lines()
-        .filter(|l| l.starts_with("- "))
-        .flat_map(|l| l.split(" · "))
-        .filter_map(|part| part.strip_prefix("revision "))
-        .map(|r| r.trim_end_matches('\r').to_owned())
-        .filter(|r| !r.is_empty())
-        .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::revisions_in;
-
-    #[test]
-    fn a_record_names_each_revision_it_was_written_at() {
-        let text = "# Record — Night\n\n- proposed · A · 2026-12-01 10:00 · revision a.b.c\n- started · A · 2026-12-02 10:00 · revision d.e.f · run night\nrevision x.y.z in prose\n";
-        let revs: Vec<String> = revisions_in(text).into_iter().collect();
-        assert_eq!(revs, ["a.b.c", "d.e.f"]);
     }
 }

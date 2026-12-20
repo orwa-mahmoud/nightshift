@@ -22,6 +22,7 @@ use crate::{
     shift_records, status, work_target,
 };
 
+mod older;
 mod records;
 mod registered;
 mod rules;
@@ -351,6 +352,7 @@ pub fn examine(site: &Site, origin: &Origin) -> (String, Vec<Finding>) {
     let staged = punch(&mut r, site, origin.link, &mut seen, unusable_receipts);
     r.area = "records";
     inbox_lines(&mut r, site);
+    older::older_records(&mut r, site);
     damaged(&mut r, site, origin);
     r.area = "runs";
     let marks = markers(&mut r, site, &mut seen);
