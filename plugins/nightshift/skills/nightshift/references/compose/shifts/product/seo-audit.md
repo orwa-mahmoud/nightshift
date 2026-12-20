@@ -99,5 +99,5 @@ performance/accessibility, then editorial experiments.
     leftover local edits (direct mode only) are behind the item gate.
   - Verify: `<audit.md>` meets every Verification rule of `cited-research.md` against
     `<sources.tsv>`; the item gate is green at
-    every commit or artifact receipt (artifact mode: `$NS/receipts/`).
+    every commit or artifact receipt (artifact mode: `$SHIFT/receipts/`).
 ```

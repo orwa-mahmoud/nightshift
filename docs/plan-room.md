@@ -7,17 +7,18 @@ its edit tools write only the plan's own files, and `git commit`, `git push` and
 blocked. The room is bound to the conversation that opened it, so every other conversation in the
 project keeps working normally.
 
-## One file per plan
+## One folder per plan
 
-Each plan is its own file in `.nightshift/staging/plans/`: a complete punch list with its own
-contract, checks, notes and items, so plans never mix. When you enter the room, the agent lists your
+Each plan is its own folder in `.nightshift/plans/`: a complete punch list with its own contract, checks,
+notes and items, beside its discussion and the record of who proposed and approved it, so plans never mix.
+A plan may begin under a working title; its folder takes the title's name when you leave the room. When you enter the room, the agent lists your
 plans with their open items and asks whether to continue one or start a new one. A new plan takes
 the name you give it and starts from the shipped contract with no checks; the agent writes the
 plan's own contract and checks with you, so nothing carries over from the last shift.
 
-Prepare as many plans as you like. When the punch list is empty, `/nightshift:start` offers them by
-name and runs the one you pick; the next one waits its turn. The drafting table stays for loose
-items you want to keep for later.
+Prepare as many plans as you like. `/nightshift:start` offers them by name, and the one you pick
+[becomes a shift](shift-lifecycle.md#a-shift-from-plan-to-archive): its whole folder moves, once. The next one
+waits its turn. The drafting table stays for loose items you want to keep for later.
 
 ## Design the work together
 
@@ -33,9 +34,9 @@ restated in one line so it is not reopened by accident.
 Saying "just build it" does not leave the room. The agent tells you the room is still open and how
 to leave it.
 
-## The plan record
+## The planning discussion
 
-Every decision lands in `.nightshift/staging/plan-record.md` as the conversation moves: where the
+Every decision lands in the plan's own notebook, `discussion.md`, as the conversation moves: where the
 discussion stands, what was decided and why, the options rejected with the reason, and the
 questions still open.
 
@@ -48,7 +49,7 @@ questions still open.
 ```
 
 Compaction, a closed tab or a new day loses nothing. The next time you open the room, the agent
-reads the record first and picks up where it left off. A rejected option stays rejected unless new
+reads the discussion first and picks up where it left off. A rejected option stays rejected unless new
 evidence appears, and then the agent names the evidence next to the original reason.
 
 ## Stress-test the plan
@@ -63,7 +64,7 @@ or drop.
 | Option | What you get |
 | --- | --- |
 | **Evidence lines** | An `Evidence:` line on each item naming what you will open to judge it: screenshots at named widths, before-and-after figures, a schema diff. Suggested from the [evidence catalog](evidence.md#the-evidence-catalog). |
-| **Edge-case pass** | WHEN/THEN lines for the cases each item can meet, drawn from the shipped packs, among them concurrency, environment, failure partway through, untrusted input, security, state a later run will read, dates and times, numbers and money, and data pipelines. Your own packs are used first. |
+| **Edge-case pass** | WHEN/THEN lines for the cases each item can meet, drawn from the shipped packs, among them concurrency, environment, failure partway through, untrusted input, security, state a later session will read, dates and times, numbers and money, and data pipelines. Your own packs are used first. |
 | **Pre-mortem** | The agent answers "this shipped and failed a week later: why?" with two to five failure stories, each naming what broke, for whom, and what would have caught it. Each story you keep becomes a WHEN/THEN line, a new item, or a recorded non-goal. |
 | **Ordering and risk check** | The item whose failure would break the most others, such as a shared contract, a data shape or a migration. The agent proposes moving it first or adding a checkpoint item right after it that proves the contract. |
 | **Research** | Cited research on the questions the plan actually has, from the sources you name. Every source the plan relies on is cited in its design notes. |
@@ -71,24 +72,25 @@ or drop.
 The same question asks whether any item deserves a competition of several candidates: one where the best way is
 not clear ahead of time, or where a wrong result costs the most. For each item you name, you say
 how many candidates, on which hosts and models, whether they are built all at once, in groups or one
-after the other, and who judges: the coordinator, one or more models, you, or you after the
-others have given their verdict. The plan marks the item:
+after the other, who judges (the Coordinator, one or more agents, you, or you after the others), and how
+the winner is found. The plan marks the item:
 
 ```text
   - Candidates: 3, all at once
     - claude model <name>
     - codex
     - cursor model <name> effort high
-  - Judge: person after claude model <name>
+  - Judge: claude model <name>; codex; cursor model <name>
+  - Judging: majority vote
 ```
 
-Each candidate is built in its own worktree, as any item a Builder takes is. The shift's page shows
-the candidates and the verdict, and when you are the judge you choose there; the shift merges your
-choice. The item's receipt says which candidate was taken and why, with every candidate linked. An
-item you do not mark is built once. [Agents](../plugins/nightshift/skills/nightshift/references/shift/agents.md#competitions)
-has the steps the shift follows.
+An item you do not mark is built once. [Competitions](agents.md#competitions) explains the three ways to judge
+and what happens when nobody wins.
 
-Your answer is recorded in the plan record, so the question is never repeated for the same plan.
+The question also covers [who builds and who reviews](agents.md#say-who-works) each item, and which of your
+[characters](characters.md#in-a-shift) an agent acts as.
+
+Your answer is recorded in the discussion, so the question is never repeated for the same plan.
 
 ## Size it from your own history
 
@@ -119,7 +121,7 @@ Why: exports over 500 MB time out and users lose the download.
 Scope: the export endpoint and its CLI command.
 Non-goals: archived rows; a background job queue.
 Design notes: stream rows; a partial export ends with an error trailer.
-Record: `staging/plan-record.md` — Session export
+Record: `discussion.md` — Session export
 Estimate: about 1h 40m and 3.1M tokens for 2 items
 
 - [ ] **1. Stream the export endpoint.**
@@ -142,7 +144,7 @@ that does not parse. It refuses nothing: whether to start is your call.
 
 When a shift has run since you last planned, the room opens with what it left for you: the morning
 receipt, the receipts index, each parked decision, each snag without a disposition, and every item
-still open or stopped at its hard limit. The agent walks you through them one at a time. A parked
+still open or stopped at its hard limit. What a filed shift left open is there too. The agent walks you through them one at a time. A parked
 decision gets your answer, a snag gets its disposition, and work to redo is drafted for the next
 shift. The punch list stays yours to edit.
 

@@ -1,7 +1,7 @@
 # Receipts and token usage
 
 Receipts answer three questions: what did the agent deliver, how was it checked, and what did each
-item consume? They live under `.nightshift/receipts/`: a runtime-written index, one model-written
+item consume? They live under `.nightshift/shifts/<shift>/receipts/`: a runtime-written index, one model-written
 file per punch-list item, and the morning receipt. You can read an unfinished item's progress
 without waiting for the whole shift to end.
 
@@ -17,7 +17,7 @@ Each item is a row. Each session is a bar in that model's colour. Sessions that 
 sit on one line and meet: a bar runs on to the next session's start. Sessions at the same time
 stack on the next line. A thin grey border wraps the item, on the edge of the fill. The bars do not name
 the model. Point at a bar to see the item, the model, the clock times, and the tokens. A
-coordinator's closing tick, recorded after a helper worked the item, is not drawn as its own bar.
+coordinator's closing tick, recorded after a Builder worked the item, is not drawn as its own bar.
 The caption under the title says the same rule the chart follows: work done one after another
 sits on one line; work done at the same time stacks. The axis is local time.
 
@@ -57,7 +57,7 @@ section, marking one whose `database.md` is missing; the clock-out evidence chec
 as missing too. A shift that changes no database has no section anywhere. An owner's receipt
 template decides its own sections.
 
-A decision is its own file, under the run's `inbox/decisions/`. `ns pages` rebuilds that run's
+A decision is its own file, under the shift's `inbox/decisions/`. `ns pages` rebuilds that shift's
 parking lot from those files, and `.nightshift/decisions.md` lists every decision of the project.
 The decision table's item link points at the item's receipt.
 
@@ -97,11 +97,11 @@ Accept marks the item reviewed. Send back needs a reason and never changes the f
 or its criteria: it opens a revision, a new open item that links to the finished one and carries
 its done criteria with your reason added as one more. You choose where the revision goes: first
 for the next shift (the drafting table), a place in a plan, or the shift that is running. The item
-keeps every time it was sent back, in order, and the run page counts comments still open and
+keeps every time it was sent back, in order, and the shift's page counts comments still open and
 items reviewed, sent back and waiting.
 
 All of it is kept in the item's review record, `review.md` in the receipt's own folder, written
-by `ns review` and shared through Git like the receipt. A filed run's records are closed.
+by `ns review` and shared through Git like the receipt. A filed shift's records are closed.
 
 ## What ran is recorded by the runtime
 
@@ -242,9 +242,9 @@ the evidence ledger and the archive are kept.
 ## Keep the receipts useful after the shift
 
 Review the actual outputs and checks alongside the receipts. When you [archive the shift](archive.md#archive-and-continue),
-the receipt of every ticked item is filed with the shift's records, the timeline with the index,
-links are adjusted for the new location, and an untouched original is preserved. An item that is still open keeps its receipt
-live, so the next shift extends the same file.
+every receipt is filed with the shift's folder, the timeline and the index included, and links are adjusted for
+the new place. A paused shift keeps its receipts with it, so Start goes on in the same files. An unfinished item
+of a shift you file for good becomes a draft that links to its receipt.
 
 [Review the underlying evidence](evidence-capabilities.md#reviewing-a-shift) ·
 [Choose the next shift](shift-modes.md#shift-modes) · [Documentation index](README.md#documentation)

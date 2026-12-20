@@ -17,7 +17,7 @@ const LONG_TEXT_HEIGHT = 66;
 const FindingRow = ({ placed, onFix, fixing }: Readonly<{ placed: PlacedFinding; onFix: (fix: readonly string[]) => void; fixing: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const { t: tCommon } = useTranslation(NAMESPACES.common);
-  const { finding, run } = placed;
+  const { finding, shift } = placed;
   return (
     <Paper withBorder radius="md" p="sm" data-testid="health-finding" data-level={finding.level} data-area={finding.area}>
       <Stack gap={6}>
@@ -28,9 +28,9 @@ const FindingRow = ({ placed, onFix, fixing }: Readonly<{ placed: PlacedFinding;
           <Badge size="sm" variant="default" tt="none">
             {t(`areas.${finding.area}`)}
           </Badge>
-          {run !== null && (
+          {shift !== null && (
             <Text size="xs" c="dimmed">
-              {t("run", { run })}
+              {t("shift", { shift })}
             </Text>
           )}
         </Group>
@@ -103,7 +103,7 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
         </Alert>
       )}
       {shown.map((placed, index) => (
-        <FindingRow key={`${placed.run ?? ""}-${String(index)}-${placed.finding.text}`} placed={placed} onFix={(fix) => { repair.mutate(fix); }} fixing={repair.isPending && repair.variables === placed.finding.fix} />
+        <FindingRow key={`${placed.shift ?? ""}-${String(index)}-${placed.finding.text}`} placed={placed} onFix={(fix) => { repair.mutate(fix); }} fixing={repair.isPending && repair.variables === placed.finding.fix} />
       ))}
     </Stack>
   );

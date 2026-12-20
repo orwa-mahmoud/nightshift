@@ -1,5 +1,4 @@
-//! Why a Builder's worktree stays, in words a person can read, and which ignored files a build
-//! makes again and so never hold one.
+//! Why a Builder's worktree stays, in words a person can read, and what moves each one on.
 
 use std::fmt;
 
@@ -65,6 +64,13 @@ pub enum Keep {
     ShiftBranch(String),
     /// The folder is a link, or not a worktree of the recorded repository.
     NotAWorktree,
+    /// Git lists the worktree and its folder cannot be reached: the disk is away, the folder was
+    /// moved, or nobody may read it. What it holds is not known.
+    Unreachable(String),
+    /// This Git command was begun there and is not finished.
+    Unfinished(String),
+    /// These processes, by name and id, have it as their folder or a file of it open.
+    Occupied(Vec<String>),
     /// Another branch is checked out there, or none.
     OtherBranch {
         recorded: String,
@@ -84,7 +90,7 @@ pub enum Keep {
     Changed(Vec<String>),
     /// Files Git was told not to check, so it cannot say whether they changed.
     Unchecked(Vec<String>),
-    /// Ignored files that no build makes again, as far as their names tell.
+    /// Ignored files, or repositories inside it, that no tool is known to make again.
     Ignored(Vec<String>),
     /// Files copied in from the owner's checkout that no longer read as they do there.
     CopyChanged(Vec<String>),
@@ -111,6 +117,198 @@ impl Keep {
                         | Pending::SetOff
                 )
         )
+    }
+}
+
+/// Where a worktree is and what it was made for, as the commands that move it on name them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Place<'a> {
+    pub path: &'a str,
+    pub repository: &'a str,
+    pub branch: &'a str,
+    /// The shift that handed the work out, and the item.
+    pub shift: &'a str,
+    pub item: &'a str,
+    /// The shift is filed, so no command of it looks at the worktree any more.
+    pub filed: bool,
+}
+
+/// One word of a shell command.
+fn quoted(word: &str) -> String {
+    format!("\"{word}\"")
+}
+
+impl Place<'_> {
+    fn git(&self, rest: &str) -> String {
+        format!("`git -C {} {rest}`", quoted(self.path))
+    }
+
+    /// Git's own removal. It refuses while the worktree holds anything that is not committed and not
+    /// ignored, and the branch stays.
+    fn remove(&self, force: bool) -> String {
+        let force = if force { "--force " } else { "" };
+        format!(
+            "`git -C {} worktree remove {force}{}`",
+            quoted(self.repository),
+            quoted(self.path)
+        )
+    }
+
+    fn ns(&self, verb: &str, rest: &str) -> String {
+        format!("`ns {verb} --shift {}{rest}`", self.shift)
+    }
+
+    fn of_item(&self, verb: &str) -> String {
+        self.ns(verb, &format!(" --item {}", self.item))
+    }
+
+    fn again(&self) -> String {
+        self.ns("release-worktrees", "")
+    }
+}
+
+impl Pending {
+    fn next(&self, at: &Place) -> String {
+        match self {
+            Self::Review => format!(
+                "{} names what the review lacks and the way on",
+                at.of_item("integrate")
+            ),
+            Self::Decision => format!(
+                "{} shows where the competition stands",
+                at.of_item("competition show")
+            ),
+            Self::Retry => format!("{} goes on with it", at.of_item("start-agent")),
+            Self::Tick => "tick the item once its checks pass".to_owned(),
+            Self::Check(_) => {
+                "run that check again in the shift's checkout; it has to pass there".to_owned()
+            }
+            Self::Merge(_) => format!("{} merges it", at.of_item("integrate")),
+            Self::Astray(_) => format!(
+                "bring it onto {} with the command {} gives, or, when it is not needed, remove the worktree yourself with {}",
+                at.branch,
+                at.of_item("integrate"),
+                at.remove(false)
+            ),
+            Self::Teardown => format!("put that right, then {} tries again", at.again()),
+            Self::SetOff => format!(
+                "remove it yourself when you need it no more, with {}",
+                at.remove(false)
+            ),
+        }
+    }
+}
+
+impl Keep {
+    /// What moves a worktree kept for this on, with each command ready to run.
+    #[must_use]
+    pub fn next(&self, at: &Place) -> String {
+        let first = |files: &[String]| {
+            let inside = |file: &String| format!("{}/{file}", at.path);
+            quoted(&files.first().map_or_else(|| at.path.to_owned(), inside))
+        };
+        match self {
+            Self::Waiting(Pending::Astray(commit)) if at.filed => {
+                let commit = commit.split(' ').next().unwrap_or_default();
+                format!(
+                    "keep it with {}, then remove the worktree yourself with {}",
+                    at.git(&format!("branch kept-{commit} {commit}")),
+                    at.remove(false)
+                )
+            }
+            Self::Waiting(_) | Self::NotMerged { .. } | Self::InUse(_) | Self::Unreadable(_)
+                if at.filed =>
+            {
+                format!(
+                    "the shift is filed, so remove it yourself when you need it no more, with {}; its branch stays",
+                    at.remove(false)
+                )
+            }
+            Self::Waiting(pending) => pending.next(at),
+            Self::NotRecorded => {
+                "bring its record back, or look at the folder and remove it yourself".to_owned()
+            }
+            Self::NotABuilders | Self::OwnCheckout | Self::ShiftBranch(_) => {
+                "nothing has to be done; this cleanup never removes it".to_owned()
+            }
+            Self::Elsewhere => "clean it up from the project it belongs to".to_owned(),
+            Self::NotAWorktree => format!(
+                "look at the folder; `git -C {} worktree repair {}` links a worktree that lost its way to its repository",
+                quoted(at.repository),
+                quoted(at.path)
+            ),
+            Self::Unreachable(_) => format!(
+                "bring the disk or the folder back; only when it was deleted for good, {} drops Git's record of it",
+                at.remove(false)
+            ),
+            Self::Unfinished(command) => format!(
+                "finish it with {}, or give it up with {}",
+                at.git(&finish(command)),
+                at.git(&give_up(command))
+            ),
+            Self::Occupied(_) => {
+                "end it, or have it leave that folder; on macOS and Linux `kill <id>` ends one".to_owned()
+            }
+            Self::OtherBranch { recorded, .. } => format!(
+                "go back with {}",
+                at.git(&format!("checkout {recorded}"))
+            ),
+            Self::Locked(_) => format!(
+                "unlock it with `git -C {} worktree unlock {}`",
+                quoted(at.repository),
+                quoted(at.path)
+            ),
+            Self::InUse(_) => format!("{} shows when it has ended", at.ns("status", "")),
+            Self::NotMerged { .. } => format!(
+                "{} merges it; when it is not wanted, remove the worktree yourself with {} and its branch stays",
+                at.of_item("integrate"),
+                at.remove(false)
+            ),
+            Self::Changed(_) => format!(
+                "{} lists them; commit or take away each one",
+                at.git("status")
+            ),
+            Self::Unchecked(files) => {
+                let file = quoted(files.first().map_or("", String::as_str));
+                format!(
+                    "have Git check it again with {} and {}",
+                    at.git(&format!("update-index --no-skip-worktree -- {file}")),
+                    at.git(&format!("update-index --no-assume-unchanged -- {file}"))
+                )
+            }
+            Self::Ignored(_) => format!(
+                "copy what you need out of it, then remove the worktree with {}",
+                at.remove(false)
+            ),
+            Self::CopyChanged(files) => format!(
+                "take over what you need of it, then delete that copy with `rm {}`",
+                first(files)
+            ),
+            Self::Submodules(_) => format!(
+                "make sure their commits are pushed, then remove it with {}",
+                at.remove(true)
+            ),
+            Self::Unreadable(_) => format!(
+                "put right what it names, then {} looks again",
+                at.again()
+            ),
+        }
+    }
+}
+
+/// The rest of the Git command that finishes `command`.
+fn finish(command: &str) -> String {
+    match command {
+        "bisect" => "bisect reset".to_owned(),
+        "merge" => "commit --no-edit".to_owned(),
+        other => format!("{other} --continue"),
+    }
+}
+
+fn give_up(command: &str) -> String {
+    match command {
+        "bisect" => "bisect reset".to_owned(),
+        other => format!("{other} --abort"),
     }
 }
 
@@ -141,6 +339,9 @@ impl fmt::Display for Keep {
             Self::NotAWorktree => {
                 f.write_str("the folder is not a worktree of the recorded repository")
             }
+            Self::Unreachable(why) => write!(f, "its folder cannot be reached: {why}"),
+            Self::Unfinished(command) => write!(f, "git {command} is not finished there"),
+            Self::Occupied(by) => write!(f, "still the working folder of {}", named(by)),
             Self::OtherBranch {
                 recorded,
                 found: Some(found),
@@ -178,7 +379,7 @@ impl fmt::Display for Keep {
             ),
             Self::Submodules(paths) => write!(
                 f,
-                "it has submodules, which Git removes only by force ({}); make sure their commits are pushed, then remove it with git worktree remove --force",
+                "it has submodules, which Git removes only by force: {}",
                 named(paths)
             ),
             Self::Unreadable(why) => write!(f, "its state could not be read: {why}"),
@@ -186,89 +387,44 @@ impl fmt::Display for Keep {
     }
 }
 
-/// Folders that package managers, compilers and test tools fill and can fill again.
-const BUILD_FOLDERS: [&str; 24] = [
-    "target",
-    "node_modules",
-    "dist",
-    "build",
-    ".next",
-    ".nuxt",
-    ".output",
-    ".svelte-kit",
-    ".angular",
-    ".astro",
-    ".turbo",
-    ".vite",
-    ".parcel-cache",
-    ".gradle",
-    ".dart_tool",
-    "__pycache__",
-    ".pytest_cache",
-    ".mypy_cache",
-    ".ruff_cache",
-    ".tox",
-    ".venv",
-    "coverage",
-    ".nyc_output",
-    ".eggs",
-];
-
-/// Files the same tools and the desktop write beside a person's own.
-const BUILD_FILES: [&str; 5] = [
-    ".DS_Store",
-    "Thumbs.db",
-    ".eslintcache",
-    ".coverage",
-    "next-env.d.ts",
-];
-const BUILD_ENDINGS: [&str; 2] = [".pyc", ".tsbuildinfo"];
-
-/// Whether an ignored entry, as Git lists it (a folder ends in `/`), is build output. Only its own
-/// name counts: a file listed by itself inside a `build` folder may be a person's.
-#[must_use]
-pub fn is_build_output(entry: &str) -> bool {
-    let name = |path: &str| path.rsplit('/').next().unwrap_or_default().to_owned();
-    if let Some(folder) = entry.strip_suffix('/') {
-        return BUILD_FOLDERS.contains(&name(folder).as_str());
-    }
-    let file = name(entry);
-    BUILD_FILES.contains(&file.as_str()) || BUILD_ENDINGS.iter().any(|end| file.ends_with(end))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_what_a_build_makes_again_is_build_output() {
-        for entry in [
-            "target/",
-            "app/node_modules/",
-            "src/__pycache__/",
-            "a/b.pyc",
-            ".DS_Store",
-        ] {
-            assert!(is_build_output(entry), "{entry}");
-        }
-        for entry in [
-            ".env",
-            ".env.local",
-            "build/local.cfg",
-            "dist/.env",
-            "target/notes/",
-            "data/",
-            "target",
-            "key.pem",
-        ] {
-            assert!(!is_build_output(entry), "{entry}");
-        }
-    }
 
     #[test]
     fn a_long_list_of_files_is_named_in_part_and_counted() {
         let files: Vec<String> = (1..=7).map(|n| format!("f{n}")).collect();
         let said = Keep::Ignored(files).to_string();
         assert!(said.ends_with("f1, f2, f3, f4, f5 and 2 more"), "{said}");
+    }
+
+    #[test]
+    fn every_command_names_where_it_runs() {
+        let at = Place {
+            path: "/w/a b",
+            repository: "/r",
+            branch: "later-builder-aa11",
+            shift: "later",
+            item: "aa11",
+            filed: false,
+        };
+        let submodules = Keep::Submodules(vec!["sub".into()]).next(&at);
+        assert!(
+            submodules.ends_with("`git -C \"/r\" worktree remove --force \"/w/a b\"`"),
+            "{submodules}"
+        );
+        let merge = Keep::NotMerged {
+            commit: "c".into(),
+            into: "later".into(),
+        };
+        assert!(merge
+            .next(&at)
+            .starts_with("`ns integrate --shift later --item aa11`"));
+        let filed = Place { filed: true, ..at };
+        assert!(
+            !merge.next(&filed).contains("ns "),
+            "{}",
+            merge.next(&filed)
+        );
     }
 }

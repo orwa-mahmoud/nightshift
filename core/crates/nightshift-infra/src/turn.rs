@@ -1,0 +1,107 @@
+//! Whether the conversation that has a shift is in a turn. Its process lives on between two turns
+//! and nothing happens there until somebody types, so a live process alone works nothing.
+//!
+//! The stop hook says that a turn ended, and the session-end hook that the conversation did. A turn
+//! a person cut off fires neither on every host, so the host's own transcript is asked next, and
+//! where there is none a turn that shows no sign of life for a while is over.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use crate::clock::epoch_now;
+use crate::shift_records::{pulse_epoch, session_line};
+use crate::site::Site;
+use crate::state_dir::is_plain_file;
+use crate::{hosts, open_calls, records};
+
+/// How long a turn nothing tells the end of counts after its last tool call, in seconds: longer than
+/// a model thinks before its next one.
+const THINKS: i64 = 300;
+
+/// The turn of `session` ended now.
+///
+/// # Errors
+/// The record could not be written.
+pub fn ended(site: &Site, session: &str) -> io::Result<()> {
+    let Some(file) = site.path("turn-end") else {
+        return Ok(());
+    };
+    crate::write::replace(&file, &format!("{} {session}\n", epoch_now()))
+}
+
+/// A turn began.
+///
+/// # Errors
+/// The record of the last one's end could not be removed.
+pub fn began(site: &Site) -> io::Result<()> {
+    match site.path("turn-end") {
+        Some(file) if fs::symlink_metadata(&file).is_ok() => crate::write::drop_path(&file),
+        _ => Ok(()),
+    }
+}
+
+/// When the last turn on record ended, and whose it was.
+fn last_end(site: &Site) -> Option<(i64, String)> {
+    let file = site.path("turn-end").filter(|f| is_plain_file(f))?;
+    let line = records::first_line(&file)?;
+    let (at, session) = line.split_once(' ')?;
+    Some((at.parse().ok()?, session.to_owned()))
+}
+
+/// When the conversation said it was closed for good.
+fn closed(site: &Site) -> Option<i64> {
+    seconds(&site.path("session-end").filter(|f| is_plain_file(f))?)
+}
+
+/// When `file` was last written.
+fn seconds(file: &Path) -> Option<i64> {
+    let at = fs::metadata(file).ok()?.modified().ok()?;
+    let at = at.duration_since(std::time::UNIX_EPOCH).ok()?;
+    i64::try_from(at.as_secs()).ok()
+}
+
+/// The last sign of `session` at work: its last tool call, or the moment it took the shift when it
+/// made none yet.
+fn last_sign(site: &Site) -> i64 {
+    let taken = || {
+        ["lease", "session"]
+            .into_iter()
+            .filter_map(|key| seconds(&site.path(key)?))
+            .max()
+    };
+    pulse_epoch(site).or_else(taken).unwrap_or(0)
+}
+
+/// Where the transcript of `session` is: the conversation record says, or, once a stop-work order
+/// dropped it, what its tool calls left on record.
+#[must_use]
+pub fn transcript(site: &Site, session: &str) -> Option<PathBuf> {
+    Some(PathBuf::from(session_line(site, 2)))
+        .filter(|t| !t.as_os_str().is_empty())
+        .or_else(|| crate::observed::transcript_of(session))
+}
+
+/// Whether `session`, a conversation on `host` that has the shift, is between two turns or closed.
+#[must_use]
+pub fn over(site: &Site, host: &str, session: &str) -> bool {
+    let said = hosts::adapter(host)
+        .zip(transcript(site, session))
+        .and_then(|(adapter, transcript)| adapter.turn_over(&transcript));
+    if said == Some(true) {
+        return !open_calls::in_background(site);
+    }
+    if open_calls::any(site) {
+        return false;
+    }
+    let last = last_sign(site);
+    let told = last_end(site)
+        .filter(|(_, whose)| session.is_empty() || whose == session)
+        .map(|(at, _)| at);
+    if told.into_iter().chain(closed(site)).any(|at| at >= last) {
+        return true;
+    }
+    // A transcript that ends inside a turn counts for as long as a silent session does.
+    let patience = said.map_or(THINKS, |_| crate::idle::window(site) * 60);
+    epoch_now() - last >= patience
+}

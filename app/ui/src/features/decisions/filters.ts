@@ -28,7 +28,7 @@ export const FILTER_PARAMS = {
   state: "state",
   words: "q",
   project: "project",
-  shift: "run",
+  shift: "shift",
   item: "item",
   by: "by",
   priorities: "priority",
@@ -42,6 +42,9 @@ export const FILTER_PARAMS = {
   group: "group",
   view: "view",
 } as const;
+
+/** The name the shift had in an address before; a saved one is read, and the next choice writes it under its own name. */
+const FORMER_SHIFT_PARAM = "run";
 
 export interface DecisionFilters {
   readonly state: StateChoice;
@@ -91,7 +94,7 @@ const read = (params: URLSearchParams): DecisionFilters => {
     state: oneOf(STATE_CHOICES, params.get(FILTER_PARAMS.state), DEFAULT_FILTERS.state),
     words: text("words"),
     project: text("project"),
-    shift: text("shift"),
+    shift: params.get(FILTER_PARAMS.shift) ?? params.get(FORMER_SHIFT_PARAM) ?? "",
     item: text("item"),
     by: text("by"),
     priorities: text("priorities"),
@@ -119,6 +122,11 @@ export const useDecisionFilters = (): { readonly filters: DecisionFilters; reado
     (change: Partial<DecisionFilters>) => {
       setParams((current) => {
         const next = new URLSearchParams(current);
+        const former = next.get(FORMER_SHIFT_PARAM);
+        if (former !== null) {
+          next.delete(FORMER_SHIFT_PARAM);
+          next.set(FILTER_PARAMS.shift, former);
+        }
         for (const [name, value] of Object.entries(change) as [keyof DecisionFilters, string][]) {
           if (value === DEFAULT_FILTERS[name]) next.delete(FILTER_PARAMS[name]);
           else next.set(FILTER_PARAMS[name], value);
@@ -131,7 +139,7 @@ export const useDecisionFilters = (): { readonly filters: DecisionFilters; reado
   const clear = useCallback(() => {
     setParams((current) => {
       const next = new URLSearchParams(current);
-      for (const name of Object.values(FILTER_PARAMS)) next.delete(name);
+      for (const name of [...Object.values(FILTER_PARAMS), FORMER_SHIFT_PARAM]) next.delete(name);
       return next;
     });
   }, [setParams]);

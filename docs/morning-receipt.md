@@ -11,7 +11,7 @@ nothing. A check that did not run is never described as passed, and the agent's 
 work never counts as proof. A record that is missing reads `absent`; one that cannot be read reads
 `malformed`, and the rest of the page still renders.
 
-The clock-out gate writes it to `.nightshift/receipts/morning-<YYYY-MM-DD>-<shiftId>.md`, linked
+The clock-out gate writes it to `.nightshift/shifts/<shift>/receipts/morning-<YYYY-MM-DD>-<shiftId>.md`, linked
 from the top of the receipts index. `ns morning-receipt [--view owner|reviewer|release|artifact]`
 renders it again on demand, and `/nightshift:archive` files it with the shift.
 
@@ -115,7 +115,7 @@ receipts index, every parked decision and snag still open, and every item still 
 agent walks you through them one at a time and writes each answer where it belongs: in the decision
 file, or with `ns decide`, a disposition on a snag, and a drafted item for work to carry into the next
 shift. Nothing is written without your answer, and the punch list stays yours to edit. After
-Archive, the review reads what Archive left live.
+Archive, the review reads what the filed shift left to the project.
 
 ## Every line has a source
 

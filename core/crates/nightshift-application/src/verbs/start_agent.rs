@@ -9,6 +9,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::SystemTime;
 
 use nightshift_domain::agent_line;
 use nightshift_domain::commit_policy::Commits;
@@ -26,6 +27,7 @@ use nightshift_infra::work_target::Worktree;
 use nightshift_infra::{
     agents, cast, checkouts, control, gate_usage, hosts, own_work, receipts, recovery, resources,
     review_steps, shift_log, shift_records, subagent_work, usage, work_target, worker, workspace,
+    worktree_release,
 };
 
 const USAGE: &str = include_str!("../../usage/start-agent.txt");
@@ -58,7 +60,8 @@ struct Opts {
     extra: Vec<String>,
 }
 
-/// Removes the agent's worktree at `wt`, through the checkout `co` when it is there.
+/// Removes the worktree at `wt` that this start just made and no agent worked in, through the
+/// checkout `co` when it is there.
 fn remove_worktree(co: &Path, wt: &Path) {
     if co.as_os_str().is_empty() || !co.is_dir() {
         remove(wt);
@@ -70,8 +73,9 @@ fn remove_worktree(co: &Path, wt: &Path) {
     );
     if wt.exists() {
         remove(wt);
+        // The folder is gone, so this only drops Git's record of it, and of no other.
+        git(co, &["worktree", "remove", &wt.display().to_string()]);
     }
-    git(co, &["worktree", "prune"]);
 }
 
 /// The last commit of `branch` in the checkout `co`; empty when it has no such branch.
@@ -350,6 +354,15 @@ struct Agent<'a> {
     acts: String,
     /// The plan's words its place came from.
     place: String,
+    /// When this start began: a worktree that was there before is no work of its own.
+    began: SystemTime,
+}
+
+/// Whether the worktree at `wt` was made after `began`, by the link file Git writes with it.
+fn made_since(wt: &Path, began: SystemTime) -> bool {
+    fs::symlink_metadata(wt.join(nightshift_infra::git::GIT_FOLDER))
+        .and_then(|m| m.modified())
+        .is_ok_and(|made| made >= began)
 }
 
 impl Agent<'_> {
@@ -416,6 +429,10 @@ impl Agent<'_> {
         for w in self.own() {
             let co = w.checkout.as_path();
             if w.path != self.site.workspace() && w.path != co && w.path.exists() {
+                if !made_since(&w.path, self.began) {
+                    // It was found, not made, and nobody looked at what it holds.
+                    continue;
+                }
                 remove_worktree(co, &w.path);
             }
             if co.is_dir() && !w.base.is_empty() {
@@ -470,6 +487,25 @@ impl Agent<'_> {
             && nightshift_infra::state_dir::is_plain_folder(&self.dir)
             && !self.site.is_live()
             && !self.own().iter().any(own_work::any)
+    }
+
+    /// Take away the worktrees of an agent that ended with no work, each looked at once more. Answers
+    /// why one stays; what it holds is then gone on from.
+    fn clear_spent(&self) -> Result<(), String> {
+        for w in self.own().iter().filter(|w| w.path.exists()) {
+            if w.path != self.site.workspace() && w.path != w.checkout {
+                worktree_release::clear_spent(w)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The worktree Git still lists whose folder cannot be reached, and why: what it holds is not
+    /// known, and starting again would make another in its place.
+    fn unreachable(&self) -> Option<(Worktree, String)> {
+        self.own()
+            .into_iter()
+            .find_map(|w| worktree_release::unreachable(&w).map(|why| (w, why)))
     }
 
     /// What its worktrees hold, told apart from what they hold later: each commit they stood on and
@@ -646,6 +682,7 @@ fn parent_site(o: &Opts) -> Result<Site, u8> {
             Some("start the shift first; an agent works an item of a running shift"),
         ));
     }
+    worktree_release::ours(&site).map_err(|(why, repair)| super::refuse(&why, Some(&repair)))?;
     if site.path("stop").is_some_and(|s| s.exists()) {
         return Err(super::refuse(
             &format!("stop shift {parent} has a stop-work order, so it starts no agent"),
@@ -764,12 +801,27 @@ fn claim(h: &mut Agent, legacy: &Path) -> Result<(), u8> {
         let earlier = agent_name(&h.shift(), AgentRole::Review(before - 1), &h.o.item);
         close_abandoned(h, &earlier)?;
     }
-    if h.spent() {
-        h.undo();
-        ok(&format!(
-            "agent {} already done - it had ended with no work; its folder was cleared to start again",
-            h.words()
+    if let Some((w, why)) = h.unreachable() {
+        return Err(super::refuse(
+            &format!("worktree of {} cannot be reached, so what it holds is not known: {why}", h.words()),
+            Some(&format!(
+                "bring the disk or the folder back, then run this again; only when it was deleted for good, `git -C \"{}\" worktree remove \"{}\"` drops Git's record of it",
+                w.checkout.display(),
+                w.path.display()
+            )),
         ));
+    }
+    if h.spent() {
+        match h.clear_spent() {
+            Ok(()) => {
+                h.undo();
+                ok(&format!(
+                    "agent {} already done - it had ended with no work; its folder was cleared to start again",
+                    h.words()
+                ));
+            }
+            Err(why) => println!("warn worktree of {} is gone on with: {why}", h.words()),
+        }
     }
     if let Some((what, back)) = h.astray() {
         return Err(super::refuse(
@@ -1414,6 +1466,7 @@ fn hand_out<'a>(
         effort: o.effort.clone(),
         acts: settled.acts.clone(),
         place: settled.words.clone(),
+        began: SystemTime::now(),
     };
     room_for(&h, list)?;
     // Asked before the agent's records change.

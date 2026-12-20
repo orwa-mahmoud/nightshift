@@ -16,7 +16,7 @@ import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, narrowedBy, SORTS, STATE
 /** What each narrowing filter can be set to, from the decisions there are. */
 export interface FilterOptions {
   readonly projects: readonly { readonly value: string; readonly label: string }[];
-  readonly runs: readonly string[];
+  readonly shifts: readonly string[];
   readonly items: readonly string[];
   readonly people: readonly string[];
   /** The labels a decision can carry, and the decisions there are. */
@@ -64,7 +64,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
       data={[...choices]}
       value={filters[name] === "" ? null : filters[name]}
       onChange={(value) => {
-        // A run belongs to a project and an item to a run, so a wider choice lets go of the narrower ones.
+        // A shift belongs to a project and an item to a shift, so a wider choice lets go of the narrower ones.
         onChange({ [name]: value ?? "", ...(name === "project" ? { shift: "", item: "" } : {}), ...(name === "shift" ? { item: "" } : {}) });
       }}
       clearable
@@ -107,7 +107,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
           <FilterPopover active={narrowed > 0}>
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm" w={{ base: 260, sm: 460 }}>
               {showProject && <div className={styles.wide}>{pick("project", options.projects)}</div>}
-              {pick("shift", options.runs)}
+              {pick("shift", options.shifts)}
               {pick("item", options.items)}
               <LabelFilters
                 labels={options.labels}

@@ -1,13 +1,14 @@
 //! A coordinator with nothing to do but wait: every open item of its shift is with an agent at
-//! work, or comes after one that is by its own `After item` line.
+//! work, or comes after one that is by its own `After item` line. An item of several candidates is
+//! with its agents unless another of them could start now.
 
 use std::fs;
 
 use nightshift_domain::item_order::{self, Open};
-use nightshift_domain::punch::{self, ItemState};
+use nightshift_domain::punch::ItemState;
 
 use crate::agents;
-use crate::competition::{self, AgentState};
+use crate::competition;
 use crate::site::Site;
 
 /// The agents whose work a wait counts.
@@ -26,24 +27,6 @@ pub struct Waiting {
     pub agents: usize,
     /// The open items that come after theirs.
     pub behind: usize,
-}
-
-/// Whether another candidate of `item`, a competition among the shift's items, could be started
-/// now: one has no Builder yet, and the item's pace leaves room for it.
-fn candidate_could_start(site: &Site, shift: &str, item: &str, list: &str) -> bool {
-    let Some(plan) = punch::items(list)
-        .into_iter()
-        .find(|i| i.id == item)
-        .and_then(|i| nightshift_domain::competition::of_label(list, &i.label))
-    else {
-        return false;
-    };
-    let candidates = competition::agents(site, shift, item, false);
-    let running = candidates
-        .iter()
-        .filter(|c| c.state == AgentState::Running)
-        .count();
-    candidates.len() < plan.count && running < plan.pace.at_once(plan.count)
 }
 
 /// The items of the site's shift that `which` agents are at work on now. One that went quiet for the
@@ -77,7 +60,9 @@ pub fn only_for(site: &Site, which: Agents) -> Option<Waiting> {
         .map(|item| Open {
             number: item.number,
             at_work: worked.contains(&item.id)
-                && !candidate_could_start(site, &shift, &item.id, &list),
+                && competition::left(site, &shift, &item.id, &list)
+                    .startable
+                    .is_empty(),
             after: item.after,
         })
         .collect();

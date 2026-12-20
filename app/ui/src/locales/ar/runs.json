@@ -1,7 +1,7 @@
 {
-  "table": "التشغيلات",
+  "table": "الورديات",
   "columns": {
-    "title": "التشغيل",
+    "title": "الوردية",
     "state": "الحالة",
     "items": "البنود",
     "working": "العمل",
@@ -27,7 +27,7 @@
   "notFiled": "لم يُؤرشف بعد",
   "timeAndTokens": "{{time}} من العمل · {{tokens}} رمز",
   "timeNoTokens": "{{time}} من العمل · الرموز غير مسجلة",
-  "empty": "لا تشغيلات في هذا المشروع بعد.",
+  "empty": "لا ورديات في هذا المشروع بعد.",
   "sections": {
     "items": "البنود",
     "receipts": "الإيصالات",
@@ -41,7 +41,7 @@
   "changes": {
     "range": "{{branch}} منذ {{base}}",
     "none": "لم يتغير شيء على الفرع.",
-    "noBranch": "لم يسجّل هذا التشغيل فرعًا، فلا شيء للمقارنة.",
+    "noBranch": "لم تسجّل هذه الوردية فرعًا، فلا شيء للمقارنة.",
     "unreadable": "لم يستطع Git قراءة الفرع {{branch}} في {{folder}}. تأكد أن المجلد مستودع Git وأن الفرع ما زال موجودًا."
   },
   "from": {
@@ -79,17 +79,17 @@
     "item": "البند {{number}}",
     "noReceipt": "لا إيصال لهذا البند بعد.",
     "onItem": "{{who}} على البند {{number}}",
-    "openHelper": "فتح تشغيل المعاون",
+    "openAgent": "فتح صفحة هذا الوكيل",
     "camera": "تتبّع الحركة",
     "planBoard": "قائمة المهام",
     "parkingBoard": "أسئلة معلّقة",
-    "noHelperRun": "السجلات لا تحمل تشغيلًا خاصًا لهذا العامل بعد.",
+    "noAgentPage": "لا تحتوي السجلات على صفحة لهذا الوكيل بعد.",
     "kinds": {
       "start": "بدأت الوردية",
       "item-started": "بدأ البند",
       "item-finished": "انتهى البند",
-      "agent-joined": "انضمّ معاون",
-      "agent-ended": "انتهى المعاون",
+      "agent-joined": "انضمّ وكيل",
+      "agent-ended": "انتهى وكيل",
       "item-stopped": "توقف البند",
       "usage-limit": "حدّ الاستخدام",
       "revival": "أُعيدت الوردية",
@@ -99,9 +99,9 @@
     },
     "roles": {
       "coordinator": "المنسّق",
-      "builder": "المعاون",
+      "builder": "البنّاء",
       "reviewer": "المراجع",
-      "candidate": "المحاولة {{lane}}",
+      "candidate": "البنّاء {{lane}}",
       "judge": "الحكم {{lane}}"
     },
     "glance": {
@@ -123,7 +123,7 @@
     "atOnce_many": "{{count}} بندًا في اليد دفعة واحدة",
     "atOnce_other": "{{count}} بند في اليد دفعة واحدة",
     "betweenItems": "بين البنود",
-    "waitingOnHelpers": "ينتظر مساعديه",
+    "waitingOnAgents": "ينتظر الوكلاء الآخرين",
     "noItem": "بلا بند",
     "waitsOn": "ينتظر {{items}}",
     "returns_zero": "أُعيد {{count}} مرة",
@@ -260,7 +260,7 @@
   },
   "meta": {
     "crew": "{{coordinator}} ينسّق",
-    "helpers": "المساعدون على {{hosts}}",
+    "agents": "وكلاء آخرون على {{hosts}}",
     "decisions_zero": "لا قرارات",
     "decisions_one": "أُجيب عن {{answered}} من قرار واحد",
     "decisions_two": "أُجيب عن {{answered}} من قرارين",
@@ -376,7 +376,7 @@
     "attempt": "المحاولة {{number}}",
     "exit": "خروج {{code}}",
     "noAttempt": "لا محاولة مسجّلة لهذا الفحص.",
-    "none": "هذا التشغيل لا يسجّل فحوصات بوابات.",
+    "none": "لا تسجّل هذه الوردية أي فحوصات.",
     "wholeShift": "الوردية كلها",
     "stated": "ما يقوله الإيصال؛ لا محاولة مسجّلة تسنده.",
     "showOutput": "أظهر المخرجات",
@@ -390,7 +390,7 @@
     "progress": "التقدّم حتى الآن",
     "morning": "مراجعة الصباح",
     "first": "راجع أولًا",
-    "recordedOrder": "ترتيب التشغيل نفسه",
+    "recordedOrder": "ترتيب الوردية نفسها",
     "suggestedOrder": "ترتيب مقترح",
     "nothingYet": "لا إيصال للقراءة بعد.",
     "kinds": {

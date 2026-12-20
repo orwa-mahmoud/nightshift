@@ -19,7 +19,7 @@ const fileIcon = (file: EvidenceFile, present: boolean) => {
   return file.form === "clip" ? IconMovie : IconFile;
 };
 
-/** A file the receipt names that the app does not draw: its name, where it is, and whether the run still has it. */
+/** A file the receipt names that the app does not draw: its name, where it is, and whether the shift still has it. */
 const FileEntry = ({ file, present }: Readonly<{ file: EvidenceFile; present: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const Icon = fileIcon(file, present);

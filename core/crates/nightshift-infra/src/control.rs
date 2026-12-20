@@ -288,11 +288,13 @@ pub fn lease_reset_stale(site: &Site) -> std::io::Result<()> {
     Ok(())
 }
 
-const RUNTIME_MARKERS: [&str; 16] = [
+const RUNTIME_MARKERS: [&str; 18] = [
     "armed",
     "ended",
     "session-end",
     "pulse",
+    "open-calls",
+    "turn-end",
     "mint-failed",
     "idle-watch",
     "list-seen",

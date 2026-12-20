@@ -23,7 +23,7 @@ holds no file, process, clock or transport code.
   usage recording; the receipt timeline and the time states behind it.
 - **An application operation** is a deterministic action the app, the CLI or an unattended
   process relies on to give the same result every time, done at once without a model: answering
-  a decision, moving a plan item, a schedule, a recovery, filing a run. It lives in
+  a decision, moving a plan item, a schedule, a recovery, filing a shift. It lives in
   `nightshift-application`, calls domain logic, and reaches disk and processes through
   infrastructure adapters.
 - **The model** does judgement, planning and writing: composing a shift, reviewing work,
@@ -40,10 +40,10 @@ These rules decide where code lives, never whether an approved change is built.
 
 - A record is Markdown: a short header code writes (identity, links, status and the few fields
   the app reads) and a body the model writes freely. No code reads the body as a source of facts.
-- Checks, attempts, usage and activity are events, appended to the run's
+- Checks, competitions, usage and activity are events, appended to the shift's
   `events/<writer>.jsonl`, one stream per writer and machine, every event with a unique id. Readers
   keep one copy of an event seen twice and flag ids whose copies disagree. The streams are the
-  history and are filed with the run.
+  history and are filed with the shift.
 - `plugins/nightshift/lib/state-layout.tsv` says where every file lives;
   `plugins/nightshift/lib/file-lifecycle.tsv` says what each one is (temporary, operational,
   historical, derived or personal), who writes it and what proves it kept. Both are compiled in,

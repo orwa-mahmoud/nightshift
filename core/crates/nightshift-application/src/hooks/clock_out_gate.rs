@@ -11,6 +11,7 @@ use std::path::Path;
 use nightshift_domain::punch;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::lock::PidLock;
+use nightshift_infra::open_calls::Over;
 use nightshift_infra::ownership::{self, Caller, Mode, Verdict};
 use nightshift_infra::shift_end::{self, rule};
 use nightshift_infra::shift_page::REVIEW_DISPOSITIONS;
@@ -490,8 +491,28 @@ fn answer(hook: &Hook, a: &Answer) {
 
 pub fn run(hook: &Hook) -> u8 {
     let a = decide(hook);
+    // A turn that waits for a call of its own goes on by itself.
+    if !hook.input.waits_on_itself {
+        turn_stopped(hook, matches!(a, Answer::Release));
+    }
     answer(hook, &a);
     0
+}
+
+/// The conversation that has the shift stopped its turn: no call of it is under way, and the turn
+/// is over when it was `released`.
+fn turn_stopped(hook: &Hook, released: bool) {
+    let session = hook.input.session_id.as_str();
+    let Some(site) = hook.workspace().and_then(|w| hook.site(&w)) else {
+        return;
+    };
+    if !site.is_live() || !pulse::holds(&site, session) {
+        return;
+    }
+    super::cut_calls(hook, &site, Over::Turn);
+    if released {
+        super::end_turn(&site, session);
+    }
 }
 
 /// The answer for a conversation that does not own the shift, or for an agent, which is let

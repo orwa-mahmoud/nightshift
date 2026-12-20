@@ -127,7 +127,7 @@ fn a_private_file_git_ignores_is_kept_and_reported() {
     let exclude = git(&api, &["rev-parse", "--git-path", "info/exclude"]);
     fs::write(api.join(exclude), "notes.local\ntarget/\n").expect("what Git ignores");
     fs::create_dir_all(api.join("target")).expect("build output");
-    fs::write(api.join("target/out.txt"), "made again\n").expect("build output");
+    fs::write(api.join("target/app.o"), "made again\n").expect("build output");
     fs::write(api.join("notes.local"), "the only copy\n").expect("a private file");
 
     let (said, code) = integrate(&f);

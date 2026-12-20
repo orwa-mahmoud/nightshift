@@ -717,6 +717,9 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
         Ok(held) => held,
         Err(code) => return code,
     };
+    if let Err(code) = super::worktrees::ours(site, v) {
+        return code;
+    }
     if work_target::work_mode(site) == Some(WorkMode::Workspace) {
         return super::worktrees::run(site, o, v, &shift_id);
     }

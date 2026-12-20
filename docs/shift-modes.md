@@ -1,6 +1,6 @@
 # Shift modes
 
-Already have an approved task list? Put it under `## Items` in the punch list and Start works it.
+Already have an approved task list? Put it under `## Items` in a plan and Start works it.
 Use Hunt when you want help choosing or composing the work. Use Quality when the objective is
 project quality debt. Run Setup first in the Git repository or persistent folder you want changed.
 
@@ -149,7 +149,7 @@ the objective, avoids overlapping entries, and follows each entry's ending condi
 ## After the shift
 
 Every mode ends the same way. Read the [morning receipt](morning-receipt.md#the-morning-receipt) at
-`.nightshift/receipts/morning-<YYYY-MM-DD>-<shiftId>.md`, then follow its links to each item's
+`.nightshift/shifts/<shift>/receipts/morning-<YYYY-MM-DD>-<shiftId>.md`, then follow its links to each item's
 receipt.
 
 ## How an entry ends
@@ -196,16 +196,16 @@ documentation drift, TODO and FIXME debt, the coverage hunt, and the tooling qua
 
 Review local commits in repository mode and output files plus the receipts in artifact mode.
 [Evidence and receipts](evidence-capabilities.md#reviewing-a-shift) explains the records under
-`.nightshift/receipts/` and how they are archived.
+`.nightshift/shifts/<shift>/receipts/` and how they are archived.
 
 ## Continue
 
 - [Read the receipts and token usage](receipts.md#receipts-and-token-usage) while the work runs or after clock-out.
-- [Archive finished work](archive.md#archive-and-continue) and keep the next shift's open items and decisions live.
+- [Archive finished work](archive.md#archive-and-continue) and carry its open work to the next one.
 - [Run the first-night safety checklist](first-night-checklist.md#first-night-safety-checklist) before leaving work unattended.
 - [Choose owner settings](knobs.md#owner-knobs) for verification, permissions, and the receipts.
 - [Use the command reference](commands.md#command-reference) for scheduling, stopping, and offline controls.
-- [Read a completed run](../examples/adapttable-overnight.md#example--an-overnight-run-on-a-production-library) to see the contract and its review.
+- [Read a completed shift](../examples/adapttable-overnight.md#example--an-overnight-shift-on-a-production-library) to see the contract and its review.
 
 The exact composition contract is in
 [selection and launch modes](../plugins/nightshift/skills/nightshift/references/compose/execution-modes.md#selection-and-launch-modes).

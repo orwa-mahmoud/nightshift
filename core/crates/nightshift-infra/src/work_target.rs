@@ -90,7 +90,7 @@ impl Worktree {
         }
         let field = |name| records::field(record, name).unwrap_or_default();
         let found = Self {
-            path: field("path").into(),
+            path: crate::worktree_aside::place(record, Path::new(&field("path"))),
             branch: field("branch"),
             base: field("base"),
             checkout: field("checkout").into(),
@@ -113,6 +113,15 @@ impl Worktree {
             checkout: dir.to_path_buf(),
             shift: String::new(),
             record: PathBuf::new(),
+        }
+    }
+
+    /// The same worktree with its folder at `path`.
+    #[must_use]
+    pub fn at(&self, path: &Path) -> Self {
+        Self {
+            path: path.to_path_buf(),
+            ..self.clone()
         }
     }
 

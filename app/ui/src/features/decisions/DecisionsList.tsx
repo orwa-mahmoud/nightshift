@@ -40,7 +40,7 @@ const Words = ({ text }: Readonly<{ text: string }>) => (
 
 const titleCell = wordsCell((decision: ProjectDecision) => decision.title, 220);
 const answerCell = wordsCell((decision: ProjectDecision) => decision.answer);
-const runCell = (decision: ProjectDecision) => <Words text={decision.shift} />;
+const shiftCell = (decision: ProjectDecision) => <Words text={decision.shift} />;
 const itemCell = (decision: ProjectDecision) => <Words text={decision.item} />;
 const stateCell = (decision: ProjectDecision) => <DecisionStateBadge decision={decision} />;
 const labelsCell = (labelsOf: (projectId: string) => LabelsResponse) => (decision: ProjectDecision) => <DecisionLabels decision={decision} labels={labelsOf(decision.projectId)} />;
@@ -68,7 +68,7 @@ const grouped = (decisions: readonly ProjectDecision[], by: Grouping, stateName:
 
 /**
  * A project's decisions, or every project's: every state, with the open ones shown first, found by
- * state, project, run, item, who answered, the days parked and answered, and words; sorted,
+ * state, project, shift, item, who answered, the days parked and answered, and words; sorted,
  * grouped, as cards or a table. Notices sit apart. An open decision is answered where it shows.
  */
 export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ tableId: string; projectId?: string; showProject: boolean }>) => {
@@ -102,7 +102,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
   const options = useMemo<FilterOptions>(
     () => ({
       projects: found.projects.map((project) => ({ value: project.id, label: project.name })),
-      runs: sorted(every.decisions.filter(inProject).map((decision) => decision.shift)),
+      shifts: sorted(every.decisions.filter(inProject).map((decision) => decision.shift)),
       items: sorted(every.decisions.filter((decision) => inProject(decision) && (filters.shift === "" || decision.shift === filters.shift)).map((decision) => decision.item)),
       people: sorted(every.decisions.map((decision) => decision.by)),
       labels: labels.all,
@@ -138,7 +138,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
         if (decision === null) onOpen(null);
         else openCard(decision);
         // The agent gets what the person now sees: the question, its default and how to undo it.
-        return decision === null ? null : { title: decision.title, state: decision.state, project: decision.projectName, run: decision.shift, item: decision.item, text: readableMarkdown(decision.text), answer: decision.answer };
+        return decision === null ? null : { title: decision.title, state: decision.state, project: decision.projectName, shift: decision.shift, item: decision.item, text: readableMarkdown(decision.text), answer: decision.answer };
       },
     }),
     [ids.join("|")],
@@ -208,7 +208,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
                 { key: "state", header: t("columns.status"), accessor: stateCell },
                 { key: "labels", header: t("columns.labels"), accessor: labelsCell(labels.of) },
                 ...(showProject ? [{ key: "projectName", header: t("columns.project") }] : []),
-                { key: "run", header: t("columns.run"), accessor: runCell },
+                { key: "shift", header: t("columns.shift"), accessor: shiftCell },
                 { key: "item", header: t("columns.item"), accessor: itemCell },
                 { key: "created", header: t("columns.created"), accessor: lineCell((decision: ProjectDecision) => format.dateTime(decision.created)) },
                 // Open decisions have no answer, so its columns come only with a list that holds answered ones.

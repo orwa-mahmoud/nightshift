@@ -1,4 +1,4 @@
-/** The kinds of check a receipt and a run group their checks by, in the order they are shown. */
+/** The kinds of check a receipt and a shift group their checks by, in the order they are shown. */
 export const CHECK_CATEGORIES = {
   formatLint: "formatLint",
   types: "types",

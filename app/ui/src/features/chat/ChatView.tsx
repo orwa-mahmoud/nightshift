@@ -8,7 +8,7 @@ import { Dialog } from "@shared/ui/Dialog";
 import { connectionOf, readyHost, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { sendJson } from "@shared/api/client";
 import { reportUnexplained, useFailureText } from "@shared/api/failure";
-import { useProjectRuns } from "@shared/decisions/ask-owner";
+import { useProjectShifts } from "@shared/decisions/ask-owner";
 import { useFormat } from "@shared/format";
 import { EffectiveCharacterTag, usePlainView } from "@shared/characters/characters";
 import { useSettings } from "@shared/settings/use-settings";
@@ -32,7 +32,7 @@ import { useLiveSession } from "./use-live-session";
 import { withKeys } from "@shared/ui/keys";
 import { readKeyOf, useAutoRead } from "./voice/ReadAloud";
 import { type Attached, Composer, NOTHING_ATTACHED } from "./Composer";
-import { type Chosen, destinationConnection, destinationModel, nextChosen, runFor, startingChoice } from "./session-choice";
+import { type Chosen, destinationConnection, destinationModel, nextChosen, shiftFor, startingChoice } from "./session-choice";
 import { SeatPicker } from "./SeatPicker";
 import { AllowedHere } from "./AllowedHere";
 import { ChatHeader } from "./ChatHeader";
@@ -50,7 +50,7 @@ interface Props {
   /** What a new conversation is for, and its project. */
   readonly purpose?: SessionPurpose;
   readonly projectId?: string;
-  /** For a run session: the run it is for, when the place that opened it knows. */
+  /** For a shift session: the shift it is for, when the place that opened it knows. */
   readonly shiftId?: string;
   readonly onStarted?: (sessionId: string) => void;
   readonly onMove?: (place: ChatPlace, sessionId: string) => void;
@@ -77,13 +77,13 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const [error, setError] = useState<string | null>(null);
   /** What the message being written answers and quotes. */
   const [attached, setAttached] = useState<Attached>(NOTHING_ATTACHED);
-  // A run session is about one run. A project alone does not say which, so with several going the person picks.
-  const choosesRun = sessionId === null && purpose === SESSION_PURPOSES.shift && shiftId === undefined;
-  const projectRuns = useProjectRuns(choosesRun ? (projectId ?? null) : null);
-  const going = (projectRuns.data?.shifts ?? []).filter((run) => run.role === AGENT_ROLES.coordinator && run.archive === null && run.state !== SHIFT_STATES.ended);
-  const [pickedRun, setPickedRun] = useState<string | null>(null);
-  const forRun = runFor(shiftId, going, pickedRun);
-  const needsRun = choosesRun && going.length > 1 && forRun === null;
+  // A shift session is about one shift. A project alone does not say which, so with several going the person picks.
+  const choosesShift = sessionId === null && purpose === SESSION_PURPOSES.shift && shiftId === undefined;
+  const projectShifts = useProjectShifts(choosesShift ? (projectId ?? null) : null);
+  const going = (projectShifts.data?.shifts ?? []).filter((shift) => shift.role === AGENT_ROLES.coordinator && shift.archive === null && shift.state !== SHIFT_STATES.ended);
+  const [pickedShift, setPickedShift] = useState<string | null>(null);
+  const forShift = shiftFor(shiftId, going, pickedShift);
+  const needsShift = choosesShift && going.length > 1 && forShift === null;
   const bottom = useRef<HTMLDivElement>(null);
   const session = detail.data?.session ?? null;
   const { agents } = useAgents();
@@ -189,7 +189,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
           host,
           purpose,
           ...(projectId === undefined ? {} : { projectId }),
-          ...(purpose === SESSION_PURPOSES.shift && forRun !== null ? { shiftId: forRun } : {}),
+          ...(purpose === SESSION_PURPOSES.shift && forShift !== null ? { shiftId: forShift } : {}),
           ...(chosen.connection === null ? {} : { connection: chosen.connection }),
           ...(chosen.model === null ? {} : { model: chosen.model }),
           ...(chosen.effort === null ? {} : { effort: chosen.effort }),
@@ -205,7 +205,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     };
     starting.current ??= begin();
     return starting.current;
-  }, [sessionId, host, purpose, projectId, forRun, chosen, queryClient, onStarted]);
+  }, [sessionId, host, purpose, projectId, forShift, chosen, queryClient, onStarted]);
   const files = useDraftAttachments(ensureSession, failure);
   /** The conversation the attachments are kept in: the one open, or the one started here for them. */
   const [startedId, setStartedId] = useState<string | null>(null);
@@ -225,14 +225,14 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     });
   // Records belong to a project: the assistant's conversations have none to attach.
   const recordProject = session?.projectId ?? projectId ?? null;
-  const recordRun = session?.shiftId ?? shiftId ?? null;
+  const recordShift = session?.shiftId ?? shiftId ?? null;
   useAction(
     () => ({
       descriptor: {
         key: "chat.attachRecord",
         kind: ACTION_KINDS.write,
         description:
-          "Attach one of the project's records to the message being written in the open conversation: a receipt, a decision, a plan, a run's evidence or a run's shift log. The record stays where it is and goes to the agent by its path when the person sends the message. Name it by its path inside the project, as the run, decision and plan screens name it.",
+          "Attach one of the project's records to the message being written in the open conversation: a receipt, a decision, a plan, a shift's evidence or a shift's shift log. The record stays where it is and goes to the agent by its path when the person sends the message. Name it by its path inside the project, as the shift, decision and plan screens name it.",
         arguments: {
           type: "object",
           properties: {
@@ -284,7 +284,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
       onStarted?.(carried.session.id);
       return carried;
     });
-  // A run has one agent: its conversation is never rewound into a second one.
+  // A shift has one agent: its conversation is never rewound into a second one.
   const rewinds = sessionId !== null && (session?.purpose ?? purpose) !== SESSION_PURPOSES.shift;
   useAction(
     () => ({
@@ -397,15 +397,15 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
         </Stack>
       </ScrollArea>
       <Stack gap="xs" className={classes.column}>
-        {choosesRun && going.length > 1 && (
+        {choosesShift && going.length > 1 && (
           <Select
             size="xs"
-            label={t("run.pick")}
-            data={going.map((run) => ({ value: run.id, label: run.title === "" ? run.id : run.title }))}
-            value={forRun}
-            onChange={setPickedRun}
+            label={t("shift.pick")}
+            data={going.map((shift) => ({ value: shift.id, label: shift.title === "" ? shift.id : shift.title }))}
+            value={forShift}
+            onChange={setPickedShift}
             allowDeselect={false}
-            data-testid="chat-run-pick"
+            data-testid="chat-shift-pick"
           />
         )}
         {error !== null && <StateView state={{ kind: "failed", message: error }} />}
@@ -419,13 +419,13 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
         <Composer
           onSend={send}
           busy={busy}
-          blocked={needsRun}
+          blocked={needsShift}
           attached={attached}
           onAttached={setAttached}
           files={files}
           sessionId={attachmentSession}
           onFiles={attachFiles}
-          {...(recordProject === null ? {} : { records: <RecordMenu projectId={recordProject} shiftId={recordRun} onPick={(choice) => void attachChoice(choice)} disabled={needsRun} /> })}
+          {...(recordProject === null ? {} : { records: <RecordMenu projectId={recordProject} shiftId={recordShift} onPick={(choice) => void attachChoice(choice)} disabled={needsShift} /> })}
           {...(host === null ? {} : { seat: <SeatPicker seat={{ host, connection: seat.connection, model: seat.model, effort: seat.effort }} projectId={session?.projectId ?? projectId ?? null} onChange={change} /> })}
           {...(working && sessionId !== null ? { onStop: () => void run(() => stopSession(sessionId)) } : {})}
           aside={host === null ? undefined : <ContextRing sessionId={sessionId} agent={agentTitle(host)} context={context} window={window} canCompact={canCompact} />}

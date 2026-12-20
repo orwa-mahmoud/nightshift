@@ -4,7 +4,7 @@ import type { BlockContext } from "@shared/markdown/Blocks";
 
 const encodeSegments = (path: string): string => path.split("/").map(encodeURIComponent).join("/");
 
-/** The address of an image in the run's receipts folder, by its path inside that folder. */
+/** The address of an image in the shift's receipts folder, by its path inside that folder. */
 export const receiptImageUrl = (projectId: string, shiftId: string, path: string): string =>
   fillPath(SHIFT_PATHS.image, { projectId, shiftId }).replace("*", encodeSegments(path));
 

@@ -1,0 +1,71 @@
+# The app
+
+The app shows the same records the plugin writes, for all your projects in one place: plans, shifts,
+receipts, decisions and history. It is optional, runs on your computer, and changes a project only through
+the `ns` commands.
+
+## Open it
+
+Ask the agent to open Nightshift, or run this in a terminal, in a project's folder:
+
+```bash
+ns ui
+ns ui --plan "Night Work"
+```
+
+It opens your browser at that project, or at the waiting plan you name, and adds a project the app does not
+list yet. Opening a page starts no work.
+
+One app serves every project and every agent. When it is running already, `ns ui` opens that one and ends.
+When none runs, the command becomes the app and stays until you stop it. The link it prints signs your
+browser in, so keep it to yourself.
+
+When an app of another version is running, the command says so and leaves it alone: close that one, then run
+the command again. `--no-open` prints the link without opening the browser, `--port` picks another port, and
+`--isolated` starts a separate app that later starts do not find, for tests.
+[Install](install.md#the-apps-screens) covers the app's screens and their updates.
+
+## Where things are
+
+A project opens on its own pages: **Plans** holds the work that waits for Start, **Shifts** every shift that
+is not filed yet, paused and finished ones included, and **History** what was filed. A shift's page has its
+items, receipts, decisions, messages, log and timeline, and **Stop the shift**.
+
+When an agent asks for a longer shift or another rule, its page shows the change with **Accept** and
+**Decline**. Nothing changes until you accept. [Which messages count](shift-lifecycle.md#which-messages-count)
+explains why it asks.
+
+## The 3D Floor
+
+**Show on the floor**, on a shift's page, draws the shift as a room. It only watches: nothing on the Floor
+changes what an agent does, except the controls you open by clicking the Coordinator.
+
+| You see | It means |
+| --- | --- |
+| A desk | One item in hand. Its Builder, Reviewer, Judges or Coordinator sit around it, each with a role and the character it acts as |
+| The paper on the desk | The item's work. A red pen marks findings, a stamp an approval, and the Coordinator collects it once it is merged |
+| Numbered papers and a board | A competition. Votes open only after every candidate was presented, and the trophy comes with the final verdict |
+| A dispenser with a level | What is left of one subscription allowance, with its reset time when the host gives it. Tubes lead to the agents that draw on it |
+| An agent by an empty cup | It waits at a usage limit |
+| The boards on the wall | The punch list and the parking lot |
+
+Click a desk for its item's receipt, an agent for its page, or a lit decision to answer it. Drag to turn the
+room.
+
+**Live and replayed.** A running shift is followed as it happens. Move the slider, pick a moment in the list
+or press **Play** to see any earlier one, at three speeds, and **Follow live** to return. A filed shift replays
+the same way. **Follow action** moves the camera to what happens.
+
+**Without motion, or without 3D.** The lists beside the room say everything it shows in words: who works on
+what, each review and vote, the allowances and every moment in order. They work in a browser that cannot draw
+the room. With **Motion** set to **Reduce** in Settings, or reduced motion on in your system, figures and the
+camera stand in their place and each scene shows how it ends.
+
+**What it cannot show.** The Floor draws what the records hold. A shift from an earlier version has no
+findings, votes or allowances to replay. Claude Code reports how much is left only to the sessions Nightshift
+starts in the background or the app runs, and Cursor and Antigravity report no level at all: their dispenser
+says it is not known. An allowance is the whole account's, so other work on the same account moves it too.
+
+---
+
+[Install](install.md#install) · [Receipts and token usage](receipts.md#receipts-and-token-usage) · [Documentation index](README.md#documentation)

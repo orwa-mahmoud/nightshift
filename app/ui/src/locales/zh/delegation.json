@@ -89,7 +89,7 @@
     "label": "代理请求了什么",
     "empty": "自这个窗口打开以来，没有代理请求过任何东西。",
     "takeOver": "接手",
-    "stopRun": "停止运行",
+    "stopShift": "停止班次",
     "outcomes": {
       "queued": "正在排队",
       "running": "正在运行",
@@ -103,7 +103,7 @@
   },
   "kinds": {
     "project": "项目",
-    "run": "运行",
+    "shift": "班次",
     "item": "条目",
     "receipt": "回执",
     "evidence": "证据",

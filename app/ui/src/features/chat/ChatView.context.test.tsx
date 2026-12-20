@@ -149,13 +149,13 @@ describe("how much room a conversation has left, by its composer", () => {
     await waitFor(() => { expect(calls).toHaveLength(2); });
   });
 
-  it("moves a run's session to another agent without weighing the conversation, and says it starts from the run's files", async () => {
+  it("moves a shift's session to another agent without weighing the conversation, and says it starts from the shift's files", async () => {
     // However large the conversation, the fresh session is sent none of it.
     detail = detailOf({ model: "claude-fable-5-2", purpose: "shift", projectId: "p1", shiftId: "night" }, [...SAID, report(900_000, 1_000_000)]);
     await start();
     await pick("Agent", "Codex");
     await waitFor(() => { expect(calls).toEqual([{ method: "PATCH", url: "/api/chat/sessions/s1", body: { host: "codex" } }]); });
-    expect(await screen.findByTestId("switch-fresh")).toHaveTextContent("The new session starts from the run's own files.");
+    expect(await screen.findByTestId("switch-fresh")).toHaveTextContent("The new session starts from the shift's own files.");
     expect(screen.queryByRole("dialog", { name: "This conversation is larger than that model's window" })).toBeNull();
   });
 });

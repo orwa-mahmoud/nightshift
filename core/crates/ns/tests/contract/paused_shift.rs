@@ -100,12 +100,34 @@ impl Night {
     }
 
     fn hook(&self, name: &str) -> String {
-        let say = format!(
-            r#"{{"session_id":"{SESSION}","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{{"command":"true"}}}}"#
-        );
+        self.hook_with(name, &serde_json::json!({}))
+    }
+
+    /// The hook `name` as a shell call of the conversation fires it, with `more` in its payload.
+    fn hook_with(&self, name: &str, more: &serde_json::Value) -> String {
+        let mut say = serde_json::json!({
+            "session_id": SESSION, "hook_event_name": "PostToolUse",
+            "tool_name": "Bash", "tool_input": { "command": "true" },
+        });
+        for (key, value) in more.as_object().into_iter().flatten() {
+            say[key] = value.clone();
+        }
+        let say = say.to_string();
         let (out, code) = self.ns_with(&["hook", "claude", name], Some(say.as_bytes()));
         assert_eq!(code, 0, "{out}");
         out
+    }
+
+    /// A call begins, or ends: `id` is the host's own, `agent` the subagent that makes it.
+    fn call(&self, begins: bool, id: &str, agent: &str) {
+        let name = if begins { "hardhat" } else { "pulse" };
+        let mut more = serde_json::json!({});
+        for (key, value) in [("tool_use_id", id), ("agent_id", agent)] {
+            if !value.is_empty() {
+                more[key] = value.into();
+            }
+        }
+        self.hook_with(name, &more);
     }
 
     /// Start prepares the shift: its preflight, then its policy.
@@ -231,6 +253,15 @@ impl Night {
         let (at, rest) = text.split_once(' ').expect("a tool call was made");
         let at: i64 = at.parse().expect("an epoch");
         self.0.file(rel, &format!("{} {rest}", at - seconds));
+        let calls = "shifts/night/runtime/.open-calls";
+        let dir = self.0.project.join(".nightshift").join(calls);
+        for call in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let rel = format!("{calls}/{}", call.file_name().to_string_lossy());
+            let text = self.text(&rel);
+            let (at, rest) = text.split_once('\t').expect("a call on record");
+            let at: i64 = at.parse().expect("an epoch");
+            self.0.file(&rel, &format!("{}\t{rest}", at - seconds));
+        }
     }
 
     /// The seconds `ns time-states` gives the shift in `state`.
@@ -432,6 +463,113 @@ fn a_long_tool_call_is_work() {
     n.unworked(3 * HOUR);
     n.hook("hardhat");
     assert_eq!(n.history().pauses.len(), 1, "nothing ran before this call");
+}
+
+#[test]
+fn a_long_call_is_work_whatever_ends_beside_it() {
+    for (name, ids) in [("ids", ["build", "read"]), ("none", ["", ""])] {
+        let n = Night::new(&format!("paused-beside-{name}"), LIST);
+        n.prepare();
+        n.work();
+        n.call(true, ids[0], "");
+        n.call(true, ids[1], "");
+        n.call(false, ids[1], "");
+        n.unworked(HOUR);
+        n.call(false, ids[0], "");
+        assert_eq!(n.history().pauses, [], "{name}");
+        // Nothing is left under way: a silence counts again.
+        n.unworked(HOUR);
+        n.call(true, ids[1], "");
+        assert_eq!(n.history().pauses.len(), 1, "{name}");
+    }
+}
+
+#[test]
+fn a_long_call_of_a_subagent_is_work_with_or_without_an_item() {
+    let n = Night::new("paused-subagent", LIST);
+    n.prepare();
+    n.work();
+    // A subagent with no item builds, alone and while the call that started it runs.
+    for task in [false, true] {
+        if task {
+            n.call(true, "task", "");
+        }
+        n.call(true, "build", "a1");
+        n.unworked(HOUR);
+        n.call(true, "read", "");
+        n.call(false, "read", "");
+        n.unworked(HOUR);
+        n.call(false, "build", "a1");
+        if task {
+            n.call(false, "task", "");
+        }
+        assert_eq!(n.history().pauses, [], "its Task call runs: {task}");
+    }
+
+    // One that works an item as the shift's agent.
+    let agent = "shifts/night/agents/builder-bb22";
+    for (rel, text) in [
+        (
+            "runtime/agent",
+            "parent=night\nitem=bb22\nrole=builder\n".to_owned(),
+        ),
+        ("runtime/.shift-armed", String::new()),
+        (
+            "runtime/worker-result",
+            format!("host=claude\nsubagent=b2\nsession={SESSION}\n"),
+        ),
+        (
+            "punch-list.md",
+            "# Punch List\n\n## Items\n\n- [ ] **2. Two.** <!-- id: bb22 -->\n".to_owned(),
+        ),
+    ] {
+        n.0.file(&format!("{agent}/{rel}"), &text);
+    }
+    n.call(true, "its-build", "b2");
+    n.unworked(HOUR);
+    n.call(true, "look", "");
+    n.call(false, "look", "");
+    assert_eq!(n.history().pauses, []);
+    n.call(false, "its-build", "b2");
+}
+
+#[test]
+fn a_call_whose_end_never_came_does_not_hide_the_time_nobody_worked() {
+    let prompt = serde_json::json!({ "hook_event_name": "UserPromptSubmit", "prompt": "go on" });
+    let n = Night::new("paused-cut-off", LIST);
+    n.prepare();
+    n.work();
+    // A person cut the turn off, and went on hours later.
+    n.call(true, "cut", "");
+    n.call(true, "its-own", "a1");
+    n.unworked(HOUR);
+    n.hook_with("prompt-submit", &prompt);
+    n.call(true, "next", "");
+    assert_eq!(n.history().pauses.len(), 1);
+    n.call(false, "next", "");
+
+    // A message that comes while a call runs does not end it: its own end says it ran.
+    n.call(true, "build", "");
+    n.hook_with("prompt-submit", &prompt);
+    n.unworked(HOUR);
+    n.call(false, "build", "");
+    assert_eq!(n.history().pauses.len(), 1);
+
+    // The process that made the call is gone.
+    let mut gone = crate::support::sleeper();
+    let pid = gone.id().to_string();
+    let start = nightshift_infra::process::start_time(&pid);
+    gone.kill().expect("it stops");
+    gone.wait().expect("it is reaped");
+    n.call(true, "crashed", "");
+    let call = "shifts/night/runtime/.open-calls/crashed";
+    let text = n.text(call);
+    let cells: Vec<&str> = text.trim_end_matches('\n').split('\t').collect();
+    let of_it = [&cells[..4], &[pid.as_str(), start.as_str()]].concat();
+    n.0.file(call, &format!("{}\n", of_it.join("\t")));
+    n.unworked(HOUR);
+    n.call(true, "after", "");
+    assert_eq!(n.history().pauses.len(), 2);
 }
 
 #[test]

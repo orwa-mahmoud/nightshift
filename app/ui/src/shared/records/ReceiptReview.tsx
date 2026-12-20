@@ -26,12 +26,12 @@ export interface ReviewTarget {
   readonly receiptId: string;
 }
 
-/** Sends one review action for a receipt's item, and has the run read again so every count follows. */
+/** Sends one review action for a receipt's item, and has the shift read again so every count follows. */
 const useReviewAction = ({ projectId, shiftId, receiptId }: ReviewTarget) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (action: ReviewAction) => sendJson<ReviewResponse>(fillPath(SHIFT_PATHS.receiptReview, { projectId, shiftId, receiptId }), "POST", action),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.run(projectId, shiftId) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shift(projectId, shiftId) }),
   });
 };
 

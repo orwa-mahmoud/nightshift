@@ -1,7 +1,7 @@
 # Characters and skills
 
-A character is a persistent identity you give the agents you work with in the app. It is optional:
-a conversation without one works as it always has. A character changes what the agent is told,
+A character is a persistent identity you give the agents you work with, in the app's conversations and in
+shifts. It is optional: an agent without one works as it always has. A character changes what the agent is told,
 never which agent, connection or model runs, and it confers no right.
 
 ## A character
@@ -87,7 +87,8 @@ that assignment alone:
 
 `ns character list` prints every agent the plan names with the model, the character and the skills
 it would work with, and what stands in its way. A character's preferred model is used when no line
-names one, and only on the agent it is for. No default you set for conversations applies.
+names one, and only on the agent it is for. No default you set for conversations applies. The app's [3D Floor](app.md#the-3d-floor) shows each agent with its
+character's name and mark.
 
 The shift takes each character and a copy of each skill once, when it starts or when an agent first
 needs them, and keeps them with its private runtime files. Retries, a resumed shift and a revived
@@ -101,7 +102,7 @@ An agent started again on its item keeps the host, model, effort, character and 
 until you change its line in the plan or the command that starts it names another.
 
 An agent Nightshift launches is told its role, the character's text, and each skill by its key and
-description. It reads a skill with `ns character skill <source>/<key>`, and a file of it by adding
+description. It reads a skill, only when the work calls for it, with `ns character skill <source>/<key>`, and a file of it by adding
 the file's path. Only a skill switched on for its own assignment is read. A Coordinator in your
 conversation, and a subagent it starts, are told with `ns character`. The role keeps its limits: a
 Reviewer or a Judge changes nothing, whoever it acts as. The agent's own tools, permissions and
@@ -114,4 +115,5 @@ command `watchAgent` names, take their prompt as an argument: that prompt tells 
 
 What the shift shares, its plan, receipts and log, names the character and its skills and never
 holds the character's text. The limit on skills is what the command answers. It is not a wall
-between agents that run as the same user on one computer.
+between agents that run as the same user on one computer. After a long conversation is compacted, Claude Code is
+reminded of its character; on another host, `ns character` prints it again.

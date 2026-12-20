@@ -87,6 +87,12 @@ pub fn recorded(pid: &str, start: &str) -> Alive {
     }
 }
 
+/// When a process started, in UNIX seconds, to the second or so; `None` when the system cannot say.
+#[must_use]
+pub fn started(pid: &str) -> Option<i64> {
+    numeric(pid).then(|| sys::started(pid)).flatten()
+}
+
 /// Windows PowerShell, from the system folder every Windows install keeps it in, so a `PATH`
 /// without it still finds it; the bare name, found on `PATH`, when `SystemRoot` is not set.
 #[must_use]
@@ -176,6 +182,53 @@ pub fn command_line(pid: &str) -> Option<String> {
 #[must_use]
 pub fn cwd(pid: &str) -> Option<String> {
     numeric(pid).then(|| sys::cwd(pid)).flatten()
+}
+
+/// A process with a folder as its working folder, or a file in it open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Inside {
+    pub pid: u32,
+    pub name: String,
+}
+
+impl std::fmt::Display for Inside {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} (process {})", self.name, self.pid)
+    }
+}
+
+/// The processes at work inside `folder`, this one left out. Windows does not tell another
+/// process's folder and answers none, and refuses to move or remove a folder one works in.
+///
+/// # Errors
+/// The system cannot list what processes have open.
+pub fn inside(folder: &std::path::Path) -> Result<Vec<Inside>, String> {
+    let folder = std::fs::canonicalize(folder)
+        .map_err(|e| format!("{} cannot be opened: {e}", folder.display()))?;
+    #[cfg(unix)]
+    let mut found = sys::inside(&folder)?;
+    #[cfg(windows)]
+    let mut found: Vec<Inside> = Vec::new();
+    found.retain(|one| one.pid != std::process::id());
+    found.sort_by_key(|one| one.pid);
+    found.dedup_by_key(|one| one.pid);
+    Ok(found)
+}
+
+/// This process and every one it descends from; only itself when the table cannot be read.
+#[must_use]
+pub fn line() -> Vec<u32> {
+    let rows = table().unwrap_or_default();
+    let mut all = vec![std::process::id()];
+    while let Some(up) = all
+        .last()
+        .and_then(|pid| rows.iter().find(|r| r.pid == *pid))
+        .map(|r| r.parent)
+        .filter(|up| *up > 1 && !all.contains(up))
+    {
+        all.push(up);
+    }
+    all
 }
 
 /// The pids of processes whose program is exactly `name`; `None` when the table cannot be read.
@@ -562,8 +615,9 @@ pub fn centiseconds(raw: &str) -> Option<i64> {
 
 #[cfg(unix)]
 mod sys {
-    use super::{program, Alive, Row, Signal};
+    use super::{program, Alive, Inside, Row, Signal};
     use std::fmt::Write as _;
+    use std::path::Path;
     use std::process::{Command, Stdio};
 
     fn quiet(mut cmd: Command) -> Option<std::process::Output> {
@@ -610,6 +664,11 @@ mod sys {
         quiet(cmd).map_or_default(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
     }
 
+    pub fn started(pid: &str) -> Option<i64> {
+        let lived = super::centiseconds(&ps(pid, &["-o", "etime="])?)? / 100;
+        Some(crate::clock::epoch_now() - lived)
+    }
+
     pub fn name(pid: &str) -> Option<String> {
         ps(pid, &["-o", "comm="]).map(|c| program(&c))
     }
@@ -632,6 +691,61 @@ mod sys {
         String::from_utf8_lossy(&out.stdout)
             .lines()
             .find_map(|l| l.strip_prefix('n').map(str::to_owned))
+    }
+
+    /// As `/proc` has it: what may not be read belongs to another user.
+    fn inside_proc(folder: &Path) -> Vec<Inside> {
+        let leads_in = |link: &Path| std::fs::read_link(link).is_ok_and(|p| p.starts_with(folder));
+        let mut out = Vec::new();
+        for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+            let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
+                continue;
+            };
+            let own = entry.path();
+            let open = || {
+                std::fs::read_dir(own.join("fd"))
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .any(|fd| leads_in(&fd.path()))
+            };
+            if leads_in(&own.join("cwd")) || leads_in(&own.join("exe")) || open() {
+                let name = std::fs::read_to_string(own.join("comm")).unwrap_or_default();
+                out.push(Inside {
+                    pid,
+                    name: name.trim().to_owned(),
+                });
+            }
+        }
+        out
+    }
+
+    pub fn inside(folder: &Path) -> Result<Vec<Inside>, String> {
+        if std::fs::symlink_metadata("/proc/self/cwd").is_ok() {
+            return Ok(inside_proc(folder));
+        }
+        // A start by the system's scheduler may have no `/usr/sbin` on its path.
+        let said = ["lsof", "/usr/sbin/lsof"].into_iter().find_map(|program| {
+            let mut cmd = Command::new(program);
+            cmd.args(["-n", "-P", "-w", "-Fpcn"])
+                .env("LC_ALL", "en_US.UTF-8");
+            quiet(cmd).filter(|o| !o.stdout.is_empty())
+        });
+        let said = said.ok_or("lsof did not say what processes have open")?;
+        let (mut pid, mut name) = (0, String::new());
+        let mut out = Vec::new();
+        for line in String::from_utf8_lossy(&said.stdout).lines() {
+            match line.split_at_checked(1) {
+                Some(("p", id)) => pid = id.parse().unwrap_or(0),
+                Some(("c", command)) => command.clone_into(&mut name),
+                Some(("n", path)) if Path::new(path).starts_with(folder) => out.push(Inside {
+                    pid,
+                    name: name.clone(),
+                }),
+                _ => {}
+            }
+        }
+        Ok(out)
     }
 
     pub fn named(name: &str) -> Option<Vec<String>> {
@@ -918,6 +1032,10 @@ mod sys {
             .ok()
             .and_then(native::start_time)
             .unwrap_or_default()
+    }
+
+    pub fn started(pid: &str) -> Option<i64> {
+        nightshift_domain::calendar::utc_epoch(&start_time(pid))
     }
 
     /// The checks Windows answers itself, through a handle to the process or to a snapshot of
@@ -1355,6 +1473,52 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(700));
         assert_eq!(super::pid_alive(&pid), super::Alive::No);
         child.wait().unwrap();
+    }
+
+    #[test]
+    fn a_process_started_about_when_it_did() {
+        let now = crate::clock::epoch_now();
+        let mine = super::started(&std::process::id().to_string()).expect("its start");
+        assert!((now - 600..=now + 2).contains(&mine), "{mine} at {now}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn what_a_supervised_program_is_given_is_no_argument_and_stays_with_it() {
+        let dir = std::env::temp_dir().join(format!("ns-supervised-{}", crate::ids::random_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (input, out) = (dir.join("it's input"), dir.join("out"));
+        std::fs::write(&input, "the prompt").unwrap();
+        let says = "cat; echo \" $KEY\"; exit 3";
+        let run = ["sh", "-c", says].map(str::to_owned);
+        let then = [
+            "sh",
+            "-c",
+            "echo after $1 ${KEY-none}",
+            "sh",
+            super::EXIT_STATUS,
+        ];
+        let env = [("KEY".to_owned(), "it's $ecret".to_owned())];
+        let given = super::Given {
+            env: &env,
+            input: Some(&input),
+            ..super::Given::default()
+        };
+        let made = super::supervised(&run, given, &then.map(str::to_owned));
+        assert!(
+            !made.argv.iter().any(|a| a.contains("$ecret")),
+            "{:?}",
+            made.argv
+        );
+        let code = made.detach(&dir, &out).unwrap().wait().unwrap().code();
+        let said = std::fs::read_to_string(&out).unwrap();
+        assert_eq!(code, Some(3), "{said}");
+        assert!(
+            said.ends_with("the prompt it's $ecret\nafter 3 none\n"),
+            "{said}"
+        );
+        assert!(!input.exists(), "its input is gone");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

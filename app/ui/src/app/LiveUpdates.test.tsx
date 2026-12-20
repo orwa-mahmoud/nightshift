@@ -13,15 +13,15 @@ describe("live updates", () => {
 
   it("refreshes what reads a project's records when they change, and leaves the agents and the settings", () => {
     const client = new QueryClient();
-    const keys = [QUERY_KEYS.runs("p1"), QUERY_KEYS.decisions("p1"), QUERY_KEYS.agents, QUERY_KEYS.agent("cursor"), QUERY_KEYS.settings, QUERY_KEYS.plugin];
+    const keys = [QUERY_KEYS.shifts("p1"), QUERY_KEYS.decisions("p1"), QUERY_KEYS.agents, QUERY_KEYS.agent("cursor"), QUERY_KEYS.settings, QUERY_KEYS.plugin];
     for (const key of keys) client.setQueryData(key, { held: true });
     render(
       <QueryClientProvider client={client}>
         <LiveUpdates />
       </QueryClientProvider>,
     );
-    act(() => { heard.at(-1)?.({ type: EVENT_TYPES.recordsChanged, projectId: "p1", paths: ["runs/a/punch-list.md"], at: "2026-12-15T00:00:00Z" }); });
+    act(() => { heard.at(-1)?.({ type: EVENT_TYPES.recordsChanged, projectId: "p1", paths: ["shifts/a/punch-list.md"], at: "2026-12-15T00:00:00Z" }); });
     const stale = keys.filter((key) => client.getQueryState(key)?.isInvalidated === true);
-    expect(stale).toEqual([QUERY_KEYS.runs("p1"), QUERY_KEYS.decisions("p1")]);
+    expect(stale).toEqual([QUERY_KEYS.shifts("p1"), QUERY_KEYS.decisions("p1")]);
   });
 });

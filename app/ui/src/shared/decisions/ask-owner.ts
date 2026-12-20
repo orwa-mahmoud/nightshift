@@ -26,7 +26,7 @@ export const answerOnce = (projectId: string, decisionId: string, answer: CardAn
     ...(note === "" ? {} : { note }),
   });
 
-/** Every decision of every project that a run put on the owner's screen, each with its project. */
+/** Every decision of every project that a shift put on the owner's screen, each with its project. */
 export const useCardDecisions = (): readonly ProjectDecision[] => {
   const projects = useProjects();
   const listed = useMemo(() => projects.data?.projects ?? [], [projects.data]);
@@ -50,7 +50,7 @@ const askOwnerPath = (projectId: string, shiftId: string | null): string => {
   return shiftId === null ? path : `${path}?${ASK_OWNER_SHIFT}=${encodeURIComponent(shiftId)}`;
 };
 
-/** How the owner is asked about a parked decision, for a project, or for one run when `shiftId` names it. */
+/** How the owner is asked about a parked decision, for a project, or for one shift when `shiftId` names it. */
 export const useAskOwner = (projectId: string, shiftId: string | null = null) =>
   useQuery({
     queryKey: QUERY_KEYS.askOwner(projectId, shiftId),
@@ -58,7 +58,7 @@ export const useAskOwner = (projectId: string, shiftId: string | null = null) =>
     enabled: projectId !== "",
   });
 
-/** Changes how the owner is asked, for a project or for one run. */
+/** Changes how the owner is asked, for a project or for one shift. */
 export const useSetAskOwner = (projectId: string, shiftId: string | null = null) => {
   const queryClient = useQueryClient();
   return useMutation({
@@ -67,9 +67,9 @@ export const useSetAskOwner = (projectId: string, shiftId: string | null = null)
   });
 };
 
-/** A project's runs, for the settings each one keeps for itself. */
-export const useProjectRuns = (projectId: string | null) =>
+/** A project's shifts, for the settings each one keeps for itself. */
+export const useProjectShifts = (projectId: string | null) =>
   useQuery({
-    queryKey: QUERY_KEYS.runs(projectId ?? ""),
+    queryKey: QUERY_KEYS.shifts(projectId ?? ""),
     queryFn: projectId === null ? skipToken : ({ signal }) => getJson<ShiftsResponse>(fillPath(SHIFT_PATHS.shifts, { projectId }), signal),
   });
