@@ -261,6 +261,60 @@ pub fn read_cursor(payload: &str) -> Option<String> {
     usage_read::cursor(payload)
 }
 
+/// Where the subagent `id` of the session whose transcript is `transcript` writes its own.
+#[must_use]
+pub fn subagent_file(transcript: &Path, id: &str) -> PathBuf {
+    transcript
+        .with_extension("")
+        .join("subagents")
+        .join(format!("agent-{id}.jsonl"))
+}
+
+/// Leave the transcript `id` to the run that counts it from here on, as [`domain::hand_over`] does.
+/// Nothing when it was left to one before.
+///
+/// # Errors
+/// The table could not be written.
+pub fn hand_over(site: &Site, id: &str) -> io::Result<()> {
+    let now = table(site).unwrap_or_default();
+    if domain::handed_over(&now).any(|given| given == id) {
+        return Ok(());
+    }
+    let dir = dir(site).ok_or_else(missing)?;
+    let marks = marks_text(site);
+    let counted = marks
+        .lines()
+        .last()
+        .and_then(|l| l.split('\t').nth(2))
+        .unwrap_or("");
+    fs::create_dir_all(&dir)?;
+    write::replace(&dir.join(SEGMENTS), &domain::hand_over(&now, id, counted))
+}
+
+/// The transcripts other runs count.
+#[must_use]
+pub fn handed_over(site: &Site) -> Vec<PathBuf> {
+    domain::handed_over(&table(site).unwrap_or_default())
+        .map(PathBuf::from)
+        .collect()
+}
+
+/// The transcripts the run's readings came from.
+#[must_use]
+pub fn sources(site: &Site) -> Vec<PathBuf> {
+    rows(site)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|r| PathBuf::from(r.path))
+        .collect()
+}
+
+/// When the run's last mark was made.
+#[must_use]
+pub fn last_mark_at(site: &Site) -> Option<i64> {
+    digits(marks_text(site).lines().last()?.split('\t').next()?)
+}
+
 /// The subagent transcripts beside a session transcript, in byte order.
 #[must_use]
 pub fn subagents(transcript: &Path) -> Vec<PathBuf> {

@@ -202,6 +202,10 @@ pub fn agent_close(site: &Site, agent: &str) -> std::io::Result<()> {
     if !ended.is_file() {
         fs::write(&ended, "")?;
     }
+    // No process of its own closes the span of a subagent's work.
+    if let Err(e) = crate::subagent_work::close(&one) {
+        eprintln!("ns: what helper {agent} spent was not recorded: {e}");
+    }
     crate::write::drop_path(&armed)
 }
 

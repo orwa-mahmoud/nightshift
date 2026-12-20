@@ -99,6 +99,7 @@ mod start_preflight;
 mod start_shift;
 mod start_watchman;
 mod status;
+mod subagent_records;
 mod subagents;
 mod usage;
 mod usage_pauses;

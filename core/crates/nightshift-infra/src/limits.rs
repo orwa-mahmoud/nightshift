@@ -216,6 +216,13 @@ pub fn claude_subagent_finished(agent: &Path) -> bool {
         .is_some_and(|l| ASSISTANT.is_match(l) && END_TURN.is_match(l))
 }
 
+/// Whether a Claude transcript ends where its turn did: at a finished reply, or at the API error
+/// that ended it.
+#[must_use]
+pub fn claude_turn_over(transcript: &Path) -> bool {
+    claude_subagent_finished(transcript) || claude_errored_tail(transcript)
+}
+
 /// The last API error of a Claude transcript names a rate or usage limit, a 429 or 529, or the
 /// API itself: failed revivals back off.
 #[must_use]

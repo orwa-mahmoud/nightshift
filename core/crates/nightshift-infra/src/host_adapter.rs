@@ -316,6 +316,24 @@ fn record_line(
     )
 }
 
+/// Take the reading of what the Claude Code transcript `path` gained since the last one.
+pub(crate) fn read_transcript(site: &Site, path: &Path) -> io::Result<()> {
+    let id = path.display().to_string();
+    let Some(reading) =
+        usage::read_claude(path, &usage::offset(site, &id), &usage::carry(site, &id))
+    else {
+        return Ok(());
+    };
+    record_line(
+        site,
+        "claude",
+        "transcript-incremental",
+        &id,
+        &reading,
+        false,
+    )
+}
+
 /// Claude Code.
 pub struct Claude;
 /// Codex.
@@ -499,28 +517,23 @@ impl HostAdapter for Claude {
     }
 
     /// The transcript's appended bytes, and each subagent transcript beside it as a segment of
-    /// its own, so a child that replays history it did not spend cannot inflate the shift.
+    /// its own, so a child that replays history it did not spend cannot inflate the shift. One an
+    /// agent of the shift answers for is charged to that agent, not to this session.
     fn read_usage(&self, site: &Site, _session: &str, source: &str) -> io::Result<()> {
         let transcript = Path::new(source);
-        let agents = usage::subagents(transcript);
+        let given = crate::subagent_work::answered_for(site, transcript);
+        for (path, agent) in &given {
+            usage::hand_over(site, &path.display().to_string())?;
+            crate::subagent_work::catch_up(site, agent)?;
+        }
+        let elsewhere = usage::handed_over(site);
+        let mut agents = usage::subagents(transcript);
+        agents.retain(|path| !elsewhere.contains(path));
         let mut armed: Vec<&Path> = vec![transcript];
         armed.extend(agents.iter().map(PathBuf::as_path));
         gate_usage::mark_arm(site, &armed)?;
         for path in std::iter::once(transcript).chain(agents.iter().map(PathBuf::as_path)) {
-            let id = path.display().to_string();
-            let Some(reading) =
-                usage::read_claude(path, &usage::offset(site, &id), &usage::carry(site, &id))
-            else {
-                continue;
-            };
-            record_line(
-                site,
-                "claude",
-                "transcript-incremental",
-                &id,
-                &reading,
-                false,
-            )?;
+            read_transcript(site, path)?;
         }
         Ok(())
     }

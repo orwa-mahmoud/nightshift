@@ -13,7 +13,9 @@ use crate::prefs::pref;
 use crate::shift_records::{receipts_enabled, session_present};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
-use crate::{archive, control, decision_pages, gate_usage, lease, receipts_index, shift_log};
+use crate::{
+    archive, control, decision_pages, gate_usage, lease, receipts_index, shift_log, subagent_work,
+};
 
 /// A rules-file knob: the session override when one is set, else the file's top-level value.
 #[must_use]
@@ -305,7 +307,10 @@ fn agent_end(site: &Site, parent: &str, summary: &str) -> bool {
         return false;
     }
     crate::host_adapter::worker_usage_record(site);
-    if gate_usage::handback(site).is_err() {
+    if subagent_work::close(site)
+        .and_then(|()| gate_usage::handback(site))
+        .is_err()
+    {
         shift_log::note(
             site,
             &format!("helper {agent} could not close its item's session"),

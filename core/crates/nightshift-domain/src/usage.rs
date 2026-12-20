@@ -2,6 +2,8 @@
 //! segment is one continuous counter, and a mark is the running total at one moment. Nothing here
 //! reads a file: callers hand in the segment table's text and get the new text back.
 
+use std::fmt::Write as _;
+
 /// The dimensions a reading may carry, in the order every sum writes them.
 pub const DIMENSIONS: [&str; 5] = ["input", "cache_write", "cache_read", "output", "reasoning"];
 
@@ -190,6 +192,55 @@ pub fn total(table: &str) -> Option<String> {
     (!sum.is_empty()).then_some(sum)
 }
 
+/// The source of a segment another run counts: the transcript is never read into this table again.
+pub const HANDED_OVER: &str = "handed-over";
+
+/// The table once another run counts the transcript `id`. What it spent leaves the total, unless
+/// `counted`, the total a mark already holds, could then no longer be reached.
+#[must_use]
+pub fn hand_over(table: &str, id: &str, counted: &str) -> String {
+    let opened = format!("{id}#");
+    let (mine, others): (Vec<&str>, Vec<&str>) = lines(table)
+        .filter(|line| !line.is_empty())
+        .partition(|line| {
+            let first = column(line, 1);
+            first == id || first.starts_with(&opened)
+        });
+    let mut kept = String::new();
+    for line in others {
+        crate::put!(kept, "{line}\n");
+    }
+    let left = total(&kept).unwrap_or_default();
+    let covered = DIMENSIONS.iter().all(|dim| {
+        let of = |fields: &str| field(fields, dim).map_or(0, number);
+        of(&left) >= of(counted)
+    });
+    if covered || mine.is_empty() {
+        crate::put!(kept, "{id}\tclaude\t\t{HANDED_OVER}\t0\t\t\t\n");
+        return kept;
+    }
+    for line in mine {
+        let mut cells: Vec<&str> = line.split('\t').collect();
+        if let Some(source) = cells.get_mut(3) {
+            *source = HANDED_OVER;
+        }
+        crate::put!(kept, "{}\n", cells.join("\t"));
+    }
+    kept
+}
+
+/// The transcripts other runs count.
+pub fn handed_over(table: &str) -> impl Iterator<Item = &str> {
+    lines(table)
+        .filter(|line| column(line, 4) == HANDED_OVER)
+        .map(|line| {
+            let id = column(line, 1);
+            id.rsplit_once('#')
+                .filter(|(_, opened)| opened.starts_with(|c: char| c.is_ascii_digit()))
+                .map_or(id, |(transcript, _)| transcript)
+        })
+}
+
 /// How many segments the table holds.
 #[must_use]
 pub fn segments(table: &str) -> usize {
@@ -330,4 +381,25 @@ pub fn span_marked(marks: &str, start: i64, end: i64) -> bool {
             && label != "arm"
             && at.parse::<i64>().is_ok_and(|a| a > start && a <= end)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{hand_over, handed_over, total};
+
+    const TABLE: &str = "/s1\tclaude\topus\ttranscript-incremental\t90\tinput=0,output=0\tinput=5,output=50\tr1\n/a1\tclaude\topus\ttranscript-incremental\t80\tinput=0,output=0\tinput=7,output=70\tr2\n";
+
+    #[test]
+    fn a_transcript_another_run_counts_leaves_the_total() {
+        let next = hand_over(TABLE, "/a1", "input=5,output=20");
+        assert_eq!(total(&next).as_deref(), Some("input=5,output=50"));
+        assert_eq!(handed_over(&next).collect::<Vec<_>>(), ["/a1"]);
+    }
+
+    #[test]
+    fn what_a_mark_already_holds_stays_in_the_total() {
+        let next = hand_over(TABLE, "/a1", "input=6,output=20");
+        assert_eq!(total(&next).as_deref(), Some("input=12,output=120"));
+        assert_eq!(handed_over(&next).collect::<Vec<_>>(), ["/a1"]);
+    }
 }
