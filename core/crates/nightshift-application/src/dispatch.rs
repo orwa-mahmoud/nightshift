@@ -186,8 +186,27 @@ fn workspace(task: &Path) -> Result<(PathBuf, &'static str), u8> {
     Ok((bound_root, "bound"))
 }
 
+/// In place of the verb and its arguments: they are on the standard input, as a JSON list.
+pub const ARGS_ON_INPUT: &str = "--args-on-input";
+
 /// `ns dispatch <verb> [args…]`.
 pub fn run(args: &[String]) -> u8 {
+    if args != [ARGS_ON_INPUT] {
+        return dispatched(args);
+    }
+    let read = std::io::read_to_string(std::io::stdin())
+        .map_err(|e| e.to_string())
+        .and_then(|text| serde_json::from_str::<Vec<String>>(&text).map_err(|e| e.to_string()));
+    match read {
+        Ok(args) => dispatched(&args),
+        Err(e) => {
+            eprintln!("ns: the arguments on the standard input cannot be read: {e}");
+            2
+        }
+    }
+}
+
+fn dispatched(args: &[String]) -> u8 {
     let Some((verb, rest)) = args.split_first() else {
         eprintln!("ns: usage: ns <verb> [args…] — run ns help for this host's verbs");
         return 1;

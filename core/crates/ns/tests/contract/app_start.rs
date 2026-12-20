@@ -326,3 +326,40 @@ fn a_shift_the_owner_runs_without_a_watchman_is_not_reported_as_unwatched() {
     assert_eq!(answer["unwatched"], Value::Null, "{answer}");
     assert!(person.watchman().is_none());
 }
+
+#[test]
+fn what_a_person_writes_in_the_app_never_stands_among_a_programs_arguments() {
+    let p = Person::new("app-private", &[CLAUDE_COPY]);
+    // The copy's core, which keeps what it is started with.
+    let core = p.home.join(CLAUDE_COPY).join("bin/ns");
+    let seen = p.home.join("arguments");
+    std::fs::remove_file(&core).expect("the link goes");
+    crate::support::fake_program(core.parent().expect("a folder"), "ns", &[]);
+    std::fs::write(
+        &core,
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >>'{}'\nexec '{}' \"$@\"\n",
+            seen.display(),
+            env!("CARGO_BIN_EXE_ns")
+        ),
+    )
+    .expect("the core");
+    let app = App::opened_from(&p, CLAUDE_COPY);
+    let (status, said) = app.call(
+        "POST",
+        "/api/schedules",
+        &json!({ "target": { "scope": "person" }, "fields": {
+            "name": "Morning check", "cadence": "daily", "time": "07:30",
+            "prompt": "PRIVATE ask about\nthe merger", "context": "PRIVATE context" } }),
+    );
+    assert_eq!(status, 201, "{said}");
+    let file = said["schedules"][0]["file"].as_str().expect("its record");
+    let kept = std::fs::read_to_string(file).expect("the record");
+    assert!(
+        kept.contains("PRIVATE ask about\nthe merger") && kept.contains("PRIVATE context"),
+        "{kept}"
+    );
+    let arguments = std::fs::read_to_string(&seen).expect("it ran");
+    assert!(arguments.contains("dispatch"), "{arguments}");
+    assert!(!arguments.contains("PRIVATE"), "{arguments}");
+}
