@@ -7,6 +7,7 @@ extern crate nightshift_domain;
 
 pub mod app;
 pub mod attestation;
+pub mod casting;
 
 pub use nightshift_infra::process::keep_own_handles;
 
@@ -41,6 +42,10 @@ mod watchman;
 pub fn run(verb: &str, args: &[String]) -> Option<u8> {
     if verb == "dispatch" {
         return Some(dispatch::run(args));
+    }
+    if let Some(line) = verbs::replaced::line(verb, args) {
+        eprintln!("{line}");
+        return Some(verbs::replaced::USAGE);
     }
     verbs::find(verb).map(|operation| operation(args))
 }

@@ -5,6 +5,20 @@ use std::collections::HashSet;
 
 use crate::naming::slug;
 
+/// How a shift's folder is named when the settings name no layout: by the name on its plan's
+/// title line, as `shifts/<name>/` and `archive/<name>/`.
+pub const DEFAULT_FOLDER_LAYOUT: &str = "name";
+
+/// The folder layout a setting names, or the default when it names none or one there is not.
+#[must_use]
+pub fn folder_layout(setting: &str) -> &str {
+    if matches!(setting, "date" | "shift" | "name" | "date-name") {
+        setting
+    } else {
+        DEFAULT_FOLDER_LAYOUT
+    }
+}
+
 /// The first folder name a layout gives a shift, before any `-shift-N`: `shift-<id>`, the name's
 /// slug, `<date>-<slug>`, or the date for a shift with no name.
 #[must_use]
@@ -47,11 +61,14 @@ pub fn resolve(dir: &str, path: &str) -> String {
 }
 
 /// Where a filed record's relative links point: `back` climbs from the filed copy to the state
-/// folder, `dir` is the copy's folder inside the archive folder, and `moved` holds every path
-/// filed there.
+/// folder, `dir` is the copy's folder inside the archive folder, `live` the folder the record
+/// was kept in live (relative to the state folder), and `moved` holds every path filed there. A
+/// link resolves from `live`; what it names that is filed is linked inside the archive folder,
+/// and anything else where it is live.
 pub struct Relocation<'a> {
     pub back: String,
     pub dir: String,
+    pub live: String,
     pub moved: &'a HashSet<String>,
 }
 
@@ -66,9 +83,18 @@ impl Relocation<'_> {
         if has_scheme(path) {
             return target.to_owned();
         }
-        let rel = resolve(&self.dir, path);
-        if rel.is_empty() || self.moved.contains(&rel) {
+        let rel = resolve(&self.live, path);
+        if rel.is_empty() {
             return target.to_owned();
+        }
+        let filed = crate::layout::filed_rel(&rel);
+        if self.moved.contains(filed) {
+            let inside = crate::migrate::relative(&self.dir, filed);
+            return if inside == path {
+                target.to_owned()
+            } else {
+                format!("{inside}{frag}")
+            };
         }
         format!("{}{rel}{frag}", self.back)
     }
@@ -82,9 +108,11 @@ impl Relocation<'_> {
             format!("{}/", self.back)
         };
         let dir = self.dir.strip_suffix('/').unwrap_or(&self.dir).to_owned();
+        let live = self.live.strip_suffix('/').unwrap_or(&self.live).to_owned();
         let me = Relocation {
             back,
             dir,
+            live,
             moved: self.moved,
         };
         links(text, |target| me.repoint(target))

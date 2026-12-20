@@ -158,7 +158,7 @@
   },
   "done": {
     "used": "Added to the plan {{plan}}.",
-    "huntStarted": "A session is composing the shift. It is open in the panel.",
+    "huntStarted": "An agent is composing the shift. Its conversation is open in the panel.",
     "needsAgent": "No agent with the Nightshift plugin is installed, so a hunt cannot start from the app. Install one from the Agents page."
   },
   "hunt": {

@@ -1,0 +1,97 @@
+//! `ns release-worktrees`: remove the Builders' worktrees a shift needs no more. The hooks start it
+//! beside the work; a person runs it to try again at once.
+
+use std::path::PathBuf;
+
+use nightshift_infra::site::Site;
+use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::worktree_cleanup::{sweep, Fate, Swept, When, BUSY, VERB};
+
+const USAGE: &str = include_str!("../../usage/release-worktrees.txt");
+
+struct Opts {
+    project: PathBuf,
+    shift: Option<String>,
+    when: When,
+}
+
+fn usage_error(message: &str) -> u8 {
+    eprintln!("{VERB}: {message}");
+    2
+}
+
+fn parse(args: &[String]) -> Result<Opts, u8> {
+    let mut o = Opts {
+        project: super::host_project(),
+        shift: None,
+        when: When::Working,
+    };
+    let mut rest = args.iter();
+    while let Some(flag) = rest.next() {
+        match flag.as_str() {
+            "-h" | "--help" => {
+                print!("{USAGE}");
+                return Err(2);
+            }
+            "--check" => o.when = When::Asked,
+            "--project" | "--shift" => {
+                let value = rest
+                    .next()
+                    .cloned()
+                    .ok_or_else(|| usage_error(&format!("{flag} needs a value")))?;
+                if flag == "--shift" {
+                    o.shift = Some(value);
+                } else {
+                    o.project = value.into();
+                }
+            }
+            _ => return Err(usage_error(&format!("unknown argument: {flag}"))),
+        }
+    }
+    Ok(o)
+}
+
+fn release(o: Opts) -> Result<bool, String> {
+    let workspace = workspace_root(&o.project)
+        .map_err(|_| format!("no workspace at {}", o.project.display()))?;
+    let site = Site::choose(&workspace, o.shift)?;
+    let site = nightshift_infra::rule_change::of_shift(&site);
+    let looked = match sweep(&site, o.when)? {
+        Swept::Looked(looked) => looked,
+        Swept::Busy => {
+            println!("ok {BUSY}");
+            return Ok(true);
+        }
+    };
+    let mut good = true;
+    for one in &looked {
+        match &one.fate {
+            Fate::Removed if o.when == When::Asked => println!("ok would have {one}"),
+            Fate::Failed(_) => {
+                good = false;
+                println!("warn {one}");
+            }
+            _ if one.needs_attention() => println!("warn {one}"),
+            _ => println!("ok {one}"),
+        }
+    }
+    if looked.is_empty() {
+        println!("ok no Builder's worktree to look at");
+    }
+    Ok(good)
+}
+
+/// `ns release-worktrees [--project DIR] [--shift NAME] [--check]`.
+pub fn run(args: &[String]) -> u8 {
+    let o = match parse(args) {
+        Ok(o) => o,
+        Err(code) => return code,
+    };
+    match release(o) {
+        Ok(good) => u8::from(!good),
+        Err(why) => {
+            eprintln!("{VERB}: {why}");
+            1
+        }
+    }
+}

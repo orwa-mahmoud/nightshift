@@ -8,14 +8,14 @@ import { COUNCIL_PATHS } from "@contracts/council";
 import type { OnBehalf } from "@contracts/delegation";
 import type { ProjectsResponse } from "@contracts/projects";
 import { PROJECT_STATES } from "@contracts/projects";
-import type { RunDetail, RunsResponse } from "@contracts/runs";
-import { RUN_PATHS, RUN_ROLES, RUN_STATES } from "@contracts/runs";
+import type { ShiftDetail, ShiftsResponse } from "@contracts/shifts";
+import { SHIFT_PATHS, AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
 import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
 import { TIMELINE_PATH } from "@contracts/timeline";
 import { QUERY_KEYS } from "@core/constants";
 import { addParticipant, startCouncil } from "@features/plans/council/api";
 import { readPlan, readStartOptions, startPlan } from "@features/plans/api";
-import { stopRun } from "@features/runs/api";
+import { stopShift } from "@features/shifts/api";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { isRecord, requiredTextArgument, textArgument } from "@shared/catalog/arguments";
@@ -23,19 +23,19 @@ import { useAction, useCatalog } from "@shared/catalog/context";
 import { type SessionsResponse, sendMessage, startSession } from "@shared/chat/api";
 import { ASSISTANT, useChatPanel } from "@shared/chat/panel";
 import { findDestinations } from "@shared/delegation/api";
-import { dispatchAllowed, isAppPath, REPRESENTATIVE_KEYS, runOnPage, runPagePath } from "@shared/delegation/guidance";
-import { runQuery } from "@shared/records/api";
+import { dispatchAllowed, isAppPath, REPRESENTATIVE_KEYS, shiftOnPage, shiftPagePath } from "@shared/delegation/guidance";
+import { shiftQuery } from "@shared/records/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
 import { until } from "./FrameActions";
-import { progressOf, reportOf } from "./run-report";
+import { progressOf, reportOf } from "./shift-report";
 import { useBeside } from "./use-beside";
 
-/** The two ways a run is shown. */
-const RUN_VIEWS = { list: "list", floor: "floor" } as const;
+/** The two ways a shift is shown. */
+const SHIFT_VIEWS = { list: "list", floor: "floor" } as const;
 
 const PROJECT = { type: "string", description: "The project it acts on, by id. Always named, so the project is never guessed." } as const;
-const RUN = { type: "string", description: "The run, by id." } as const;
+const SHIFT = { type: "string", description: "The shift, by id." } as const;
 
 const schema = (properties: ArgumentSchema["properties"], required: readonly string[]): ArgumentSchema => ({ type: "object", properties, required, additionalProperties: false });
 
@@ -68,15 +68,15 @@ const PARTICIPANT_FIELDS = {
 } as const;
 
 /** Every shift now at work, of one project or of them all. */
-const liveRuns = async (projectId: string): Promise<readonly { readonly projectId: string; readonly project: string; readonly runId: string; readonly title: string }[]> => {
+const liveShifts = async (projectId: string): Promise<readonly { readonly projectId: string; readonly project: string; readonly shiftId: string; readonly title: string }[]> => {
   const { projects } = await getJson<ProjectsResponse>(API_PATHS.projects);
   const asked = projects.filter((project) => project.state === PROJECT_STATES.ready && (projectId === "" || project.id === projectId));
-  const runs = await Promise.all(asked.map(async (project) => (await getJson<RunsResponse>(fillPath(RUN_PATHS.runs, { projectId: project.id }))).runs.filter((run) => run.state === RUN_STATES.armed && run.role === RUN_ROLES.shift).map((run) => ({ projectId: project.id, project: project.name, runId: run.id, title: run.title }))));
-  return runs.flat();
+  const shifts = await Promise.all(asked.map(async (project) => (await getJson<ShiftsResponse>(fillPath(SHIFT_PATHS.shifts, { projectId: project.id }))).shifts.filter((shift) => shift.state === SHIFT_STATES.armed && shift.role === AGENT_ROLES.coordinator).map((shift) => ({ projectId: project.id, project: project.name, shiftId: shift.id, title: shift.title }))));
+  return shifts.flat();
 };
 
 /**
- * What a representative finds, guides and works with, on every page. Each names the project, run
+ * What a representative finds, guides and works with, on every page. Each names the project, shift
  * and session it is for, and goes through the same catalog as a click, so the delegations decide an
  * agent's call when it would run. A replay dispatches nothing: there, only finding and guiding stay.
  */
@@ -87,16 +87,16 @@ export const RepresentativeActions = () => {
   const panel = useChatPanel();
   const beside = useBeside();
   const queryClient = useQueryClient();
-  const readRun = (projectId: string, runId: string) => queryClient.query({ ...runQuery(projectId, runId), staleTime: 0 });
-  const readEvents = async (projectId: string, runId: string) => (await getJson<TimelineResponse>(fillPath(TIMELINE_PATH, { projectId, runId }))).events;
-  /** A run with its moments, as `told` says it. */
-  const tellRun = async <T,>(args: Readonly<Record<string, unknown>>, told: (run: RunDetail, events: readonly TimelineEvent[]) => T): Promise<T> => {
-    const [projectId, runId] = [requiredTextArgument(args, "projectId"), requiredTextArgument(args, "runId")];
-    const [run, events] = await Promise.all([readRun(projectId, runId), readEvents(projectId, runId)]);
-    return told(run, events);
+  const readShift = (projectId: string, shiftId: string) => queryClient.query({ ...shiftQuery(projectId, shiftId), staleTime: 0 });
+  const readEvents = async (projectId: string, shiftId: string) => (await getJson<TimelineResponse>(fillPath(TIMELINE_PATH, { projectId, shiftId }))).events;
+  /** A shift with its moments, as `told` says it. */
+  const tellShift = async <T,>(args: Readonly<Record<string, unknown>>, told: (shift: ShiftDetail, events: readonly TimelineEvent[]) => T): Promise<T> => {
+    const [projectId, shiftId] = [requiredTextArgument(args, "projectId"), requiredTextArgument(args, "shiftId")];
+    const [shift, events] = await Promise.all([readShift(projectId, shiftId), readEvents(projectId, shiftId)]);
+    return told(shift, events);
   };
-  // Read when asked: the run on the Floor may have ended since the page opened.
-  const allowed = () => dispatchAllowed(location.pathname, (projectId, runId) => queryClient.getQueryData<RunDetail>(QUERY_KEYS.run(projectId, runId))?.state === RUN_STATES.armed);
+  // Read when asked: the shift on the Floor may have ended since the page opened.
+  const allowed = () => dispatchAllowed(location.pathname, (projectId, shiftId) => queryClient.getQueryData<ShiftDetail>(QUERY_KEYS.shift(projectId, shiftId))?.state === SHIFT_STATES.armed);
   const show = async (path: string, onBehalf: OnBehalf) => {
     beside(onBehalf);
     await navigate(path);
@@ -108,7 +108,7 @@ export const RepresentativeActions = () => {
       descriptor: {
         key: REPRESENTATIVE_KEYS.find,
         kind: ACTION_KINDS.read,
-        description: "Find the places a request in the person's words may mean: projects, runs, items, receipts, evidence, decisions, plans, sessions and councils, best first, each with its path and when it happened. Several mean the person picks.",
+        description: "Find the places a request in the person's words may mean: projects, shifts, items, receipts, evidence, decisions, plans, sessions and councils, best first, each with its path and when it happened. Several mean the person picks.",
         arguments: schema({ request: { type: "string", description: "The request, in the person's words." } }, ["request"]),
       },
       run: (args) => findDestinations(requiredTextArgument(args, "request")),
@@ -272,12 +272,12 @@ export const RepresentativeActions = () => {
       descriptor: {
         key: REPRESENTATIVE_KEYS.progress,
         kind: ACTION_KINDS.read,
-        description: "How far one run of a project is: its state, items open, ticked and stopped, the item it is on, and what each helper does now.",
-        arguments: schema({ projectId: PROJECT, runId: RUN }, ["projectId", "runId"]),
+        description: "How far one shift of a project is: its state, items open, ticked and stopped, the item it is on, and what each agent does now.",
+        arguments: schema({ projectId: PROJECT, shiftId: SHIFT }, ["projectId", "shiftId"]),
         projectArgument: "projectId",
       },
       isAvailable: allowed,
-      run: (args) => tellRun(args, progressOf),
+      run: (args) => tellShift(args, progressOf),
     }),
     [location.pathname],
   );
@@ -285,15 +285,16 @@ export const RepresentativeActions = () => {
   useAction(
     () => ({
       descriptor: {
-        key: REPRESENTATIVE_KEYS.startRun,
+        key: REPRESENTATIVE_KEYS.startShift,
         kind: ACTION_KINDS.write,
-        description: "Start a waiting plan of a project as a shift, in the background, and take the person to the live run. Left out, the agent is the plan's main one, else the project's coordinator, and the branch is the one the project is on. Before it, offer to try an agent whose sign-in cannot be read. Answers with the run it began and its Floor; report its actual result with the report action.",
+        description: "Start a waiting plan of a project as a shift, in the background, and take the person to the live shift. Left out, the agent is the plan's own, else the project's Coordinator, and the Coordinator names the branch, as branchInstruction says when given. Before it, offer to try an agent whose sign-in cannot be read. Answers with the shift it began and its Floor; report its actual result with the report action.",
         arguments: schema(
           {
             projectId: PROJECT,
             planKey: { type: "string", description: "The waiting plan, by key." },
-            branch: { type: "string", description: "The branch the shift works on; left out, the project's own now." },
-            host: { type: "string", description: "The agent that coordinates; left out, the plan's main one." },
+            branch: { type: "string", description: "The branch to work on, used as written; left out, the Coordinator names it from the plan." },
+            branchInstruction: { type: "string", description: "How the Coordinator should name the branch, in the person's words; only without branch." },
+            host: { type: "string", description: "The agent that coordinates; left out, the plan's own." },
             model: { type: "string", description: "Its model; left out, its default." },
             trustFolder: { type: "boolean", description: "Only when the person said they trust the project's folder, after a start answered folder-untrusted: the agent may then run code there." },
           },
@@ -305,17 +306,17 @@ export const RepresentativeActions = () => {
       run: async (args, _signal, onBehalf) => {
         const projectId = requiredTextArgument(args, "projectId");
         const planKey = requiredTextArgument(args, "planKey");
-        const [{ plan }, options] = await Promise.all([readPlan(projectId, planKey), readStartOptions(projectId)]);
+        const [{ plan }, options] = await Promise.all([readPlan(projectId, planKey), readStartOptions(projectId, planKey)]);
         if (options.planRoomOpen) throw new Error("the project's plan room is open, and no shift starts while it is; the person leaves it in the plan's Start window");
         const host = textArgument(args.host);
         const model = textArgument(args.model);
-        const own = plan.team.main ?? plan.roles.worker ?? options.coordinator;
+        const own = [plan.team.coordinator, plan.roles.builder].find((said) => said?.host !== undefined) ?? options.coordinator;
         const seat = host === "" ? own : { host, ...(model === "" ? {} : { model }) };
-        if (seat.host === "") throw new Error("neither the plan nor the project names an agent to start on; ask which one");
-        const result = await startPlan(projectId, planKey, { seat, branch: textArgument(args.branch) || options.branch, settings: null, trustFolder: args.trustFolder === true });
-        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.runs(projectId) });
-        await show(runPagePath(projectId, result.runId, false), onBehalf);
-        return { ...result, link: runPagePath(projectId, result.runId, false), floor: runPagePath(projectId, result.runId, true), say: "The same work shows in 3D on the Floor; offer it." };
+        if (seat.host === undefined || seat.host === "") throw new Error("neither the plan nor the project names an agent to start on; ask which one");
+        const result = await startPlan(projectId, planKey, { seat: { ...seat, host: seat.host }, branch: textArgument(args.branch) || null, branchInstruction: textArgument(args.branchInstruction), settings: null, trustFolder: args.trustFolder === true });
+        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shifts(projectId) });
+        await show(shiftPagePath(projectId, result.shiftId, false), onBehalf);
+        return { ...result, link: shiftPagePath(projectId, result.shiftId, false), floor: shiftPagePath(projectId, result.shiftId, true), say: "The same work shows in 3D on the Floor; offer it." };
       },
     }),
     [location.pathname],
@@ -326,12 +327,12 @@ export const RepresentativeActions = () => {
       descriptor: {
         key: REPRESENTATIVE_KEYS.report,
         kind: ACTION_KINDS.read,
-        description: "What one run of a project actually came to, read from its records: its state, each item's state and who it is meant for, what each helper does or why it left, and each check's result.",
-        arguments: schema({ projectId: PROJECT, runId: RUN }, ["projectId", "runId"]),
+        description: "What one shift of a project actually came to, read from its records: its state, each item's state and who it is meant for, what each agent does or why it left, and each check's result.",
+        arguments: schema({ projectId: PROJECT, shiftId: SHIFT }, ["projectId", "shiftId"]),
         projectArgument: "projectId",
       },
       isAvailable: allowed,
-      run: (args) => tellRun(args, reportOf),
+      run: (args) => tellShift(args, reportOf),
     }),
     [location.pathname],
   );
@@ -339,19 +340,19 @@ export const RepresentativeActions = () => {
   useAction(
     () => ({
       descriptor: {
-        key: REPRESENTATIVE_KEYS.stopRun,
+        key: REPRESENTATIVE_KEYS.stopShift,
         kind: ACTION_KINDS.destructive,
-        description: "Issue a stop-work order to one run of a project; unfinished items stay open. Answers with what the run came to, read once it stopped.",
-        arguments: schema({ projectId: PROJECT, runId: RUN, reason: { type: "string", description: "Why, in one line; empty for none." } }, ["projectId", "runId"]),
+        description: "Issue a stop-work order to one shift of a project; unfinished items stay open. Answers with what the shift came to, read once it stopped.",
+        arguments: schema({ projectId: PROJECT, shiftId: SHIFT, reason: { type: "string", description: "Why, in one line; empty for none." } }, ["projectId", "shiftId"]),
         projectArgument: "projectId",
       },
       isAvailable: allowed,
       run: async (args) => {
         const projectId = requiredTextArgument(args, "projectId");
         const reason = textArgument(args.reason);
-        const result = await stopRun(projectId, requiredTextArgument(args, "runId"), reason === "" ? null : reason);
-        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.runs(projectId) });
-        return { ...result, ...(await tellRun(args, reportOf)) };
+        const result = await stopShift(projectId, requiredTextArgument(args, "shiftId"), reason === "" ? null : reason);
+        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shifts(projectId) });
+        return { ...result, ...(await tellShift(args, reportOf)) };
       },
     }),
     [location.pathname],
@@ -360,23 +361,23 @@ export const RepresentativeActions = () => {
   useAction(
     () => ({
       descriptor: {
-        key: REPRESENTATIVE_KEYS.showRun,
+        key: REPRESENTATIVE_KEYS.showShift,
         kind: ACTION_KINDS.navigate,
-        description: "Show a run as its list or on the Floor, the same work in 3D, from any page, when the person asks for either. Left out, the run is the one on their page, else the only one live; with several live nothing moves and the answer lists them, so ask which one.",
-        arguments: schema({ view: { type: "string", enum: Object.values(RUN_VIEWS), description: "list, or floor." }, projectId: { type: "string", description: "The run's project, by id, when they named one." }, runId: RUN }, ["view"]),
+        description: "Show a shift as its list or on the Floor, the same work in 3D, from any page, when the person asks for either. Left out, the shift is the one on their page, else the only one live; with several live nothing moves and the answer lists them, so ask which one.",
+        arguments: schema({ view: { type: "string", enum: Object.values(SHIFT_VIEWS), description: "list, or floor." }, projectId: { type: "string", description: "The shift's project, by id, when they named one." }, shiftId: SHIFT }, ["view"]),
       },
       run: async (args, _signal, onBehalf) => {
-        const floor = args.view === RUN_VIEWS.floor;
-        const runId = textArgument(args.runId);
+        const floor = args.view === SHIFT_VIEWS.floor;
+        const shiftId = textArgument(args.shiftId);
         const projectId = textArgument(args.projectId);
-        const here = runOnPage(location.pathname);
-        if (runId !== "" && projectId === "") throw new Error("projectId must name the run's project");
-        const named = runId === "" ? here : { projectId, runId };
-        const live = named === null ? await liveRuns(projectId) : [];
+        const here = shiftOnPage(location.pathname);
+        if (shiftId !== "" && projectId === "") throw new Error("projectId must name the shift's project");
+        const named = shiftId === "" ? here : { projectId, shiftId };
+        const live = named === null ? await liveShifts(projectId) : [];
         const only = live.length === 1 ? live[0] : undefined;
-        const run = named ?? only;
-        if (run === undefined) return { shown: null, live: live.map(({ project, title, ...each }) => ({ project, title, link: runPagePath(each.projectId, each.runId, floor) })) };
-        const path = runPagePath(run.projectId, run.runId, floor);
+        const shift = named ?? only;
+        if (shift === undefined) return { shown: null, live: live.map(({ project, title, ...each }) => ({ project, title, link: shiftPagePath(each.projectId, each.shiftId, floor) })) };
+        const path = shiftPagePath(shift.projectId, shift.shiftId, floor);
         await show(path, onBehalf);
         return { shown: path };
       },

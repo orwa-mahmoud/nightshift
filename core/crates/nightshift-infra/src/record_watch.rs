@@ -11,8 +11,10 @@ use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 
 /// Whether the system reports a whole tree through one watch. It then costs a watch for each
 /// project and not for each folder: on macOS every watched path holds it and all the folders
-/// above it open, which for a few hundred folders is thousands of open files.
-const WHOLE_TREES: bool = cfg!(target_os = "macos");
+/// above it open, which for a few hundred folders is thousands of open files. On Windows a watched
+/// folder is open too, and no folder above it can move, so a shift could be neither started from
+/// its plan nor filed.
+const WHOLE_TREES: bool = cfg!(any(target_os = "macos", windows));
 
 /// Watches folders and sends each path that changed in one of them.
 pub struct Watcher {
@@ -59,7 +61,9 @@ impl Watcher {
         let inner =
             notify::recommended_watcher(move |event: notify::Result<notify::Event>| match event {
                 Ok(e) => {
-                    for path in e.paths {
+                    // More changed at once than the system kept: any named folder may have.
+                    let lost = e.need_rescan().then(|| held(&wanted).clone());
+                    for path in e.paths.into_iter().chain(lost.into_iter().flatten()) {
                         if WHOLE_TREES && !is_named(&held(&wanted), &path) {
                             continue;
                         }

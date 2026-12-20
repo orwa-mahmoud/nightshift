@@ -41,6 +41,11 @@ export interface ActionDescriptor {
   /** The argument naming the project the action acts on; a project session binds it to its own project. */
   readonly projectArgument?: string;
   /**
+   * The records an action of the open screen acts on that its arguments do not name, such as the open
+   * shift by `projectId` and `shiftId`, so the person who is asked about a call sees what it is about.
+   */
+  readonly on?: Readonly<Record<string, string>>;
+  /**
    * A full JSON schema for actions whose arguments nest, such as a table's filters. Its owner checks
    * such arguments itself, so the catalog passes them through.
    */
@@ -119,7 +124,7 @@ export const APPROVAL_POLICIES = { writes: "writes", destructive: "destructive",
 export type ApprovalPolicy = (typeof APPROVAL_POLICIES)[keyof typeof APPROVAL_POLICIES];
 
 /** The actions that start or stop a shift: asked about each on its own, and as what cannot be undone. */
-export const SHIFT_ACTIONS = ["assistant.run.start", "assistant.run.stop", "plan.start", "run.stop", "schedule.run", "board.dispatch"] as const;
+export const SHIFT_ACTIONS = ["assistant.shift.start", "assistant.shift.stop", "plan.start", "shift.stop", "shift.resume", "schedule.run", "board.dispatch"] as const;
 
 /** Whether an action's change cannot simply be undone: it says so, or it starts or stops a shift. */
 export const isLasting = (action: Pick<ActionDescriptor, "key" | "kind">): boolean => action.kind === ACTION_KINDS.destructive || (action.kind === ACTION_KINDS.write && (SHIFT_ACTIONS as readonly string[]).includes(action.key));
@@ -173,8 +178,31 @@ export const NO_ARGUMENTS: ArgumentSchema = { type: "object", properties: {}, re
 /** The three MCP tools every door onto the catalog offers; they stay the same while the screen changes. */
 export const CATALOG_TOOLS = { catalog: "catalog", describe: "describe", execute: "execute" } as const;
 
+/** The keys of actions that go by another name now, so a call that still uses one is told the key to use. */
+export const REPLACED_ACTIONS = {
+  "assistant.run.start": "assistant.shift.start",
+  "assistant.run.stop": "assistant.shift.stop",
+  "assistant.run.show": "assistant.shift.show",
+  "assistant.run.progress": "assistant.shift.progress",
+  "assistant.run.report": "assistant.shift.report",
+  "run.open": "shift.open",
+  "run.stop": "shift.stop",
+  "run.message": "shift.message",
+  "run.receipt": "shift.receipt",
+  "run.diff": "shift.diff",
+  "run.floor": "shift.floor",
+  "run.extend": "shift.extend",
+  "run.rule": "shift.rule",
+  "run.change.answer": "shift.change.answer",
+  "plan.set-run": "plan.set-shift",
+  "workers.set": "agents.set",
+} as const;
+
 /** The tools a conversation's agent answers from: the projects' own records, read by the server with or without a screen, and the way to a place they name. */
-export const LOOK_UP_TOOLS = { overview: "overview", runs: "runs", decisions: "decisions", drafts: "drafts", findings: "findings", find: "find", read: "read", projectCommands: "project_commands", takeThere: "take_there" } as const;
+export const LOOK_UP_TOOLS = { overview: "overview", shifts: "shifts", decisions: "decisions", drafts: "drafts", findings: "findings", find: "find", read: "read", projectCommands: "project_commands", takeThere: "take_there" } as const;
+
+/** The tools among them that go by another name now. */
+export const REPLACED_TOOLS = { runs: "shifts" } as const;
 
 export const toolNameOf = (key: string): string => key.replaceAll(".", "_");
 

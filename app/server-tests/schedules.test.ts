@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
-import type { ScheduleRunSummary, ScheduleSummary, SchedulesResponse } from "../contracts/schedules.js";
+import type { ScheduleStart, ScheduleSummary, SchedulesResponse } from "../contracts/schedules.js";
 import { SCHEDULE_PATHS } from "../contracts/schedules.js";
 import { nsChildEnv, nsCommand, personEnv, projectIdOf, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
@@ -20,9 +20,9 @@ const DAILY = { name: "Morning check", cadence: "daily", time: "07:30", prompt: 
 const seedProject = async (root: string): Promise<string> => {
   const project = join(root, "work");
   const state = join(project, ".nightshift");
-  await mkdir(join(state, "staging/plans"), { recursive: true });
-  await mkdir(join(state, "run"), { recursive: true });
-  await writeFile(join(state, "state-version"), "3\n");
+  await mkdir(join(state, "plans"), { recursive: true });
+  await mkdir(join(state, "runtime"), { recursive: true });
+  await writeFile(join(state, "state-version"), "4\n");
   await writeFile(join(state, "rules.json"), await readFile(template));
   await run("git", ["init", "-q"], { cwd: project });
   return project;
@@ -59,7 +59,7 @@ describe("schedules over HTTP, written through ns schedule", () => {
     await mkdir(join(config, "nightshift"), { recursive: true });
     await writeFile(join(config, "nightshift", "projects.md"), `${project}\n`);
     env = { HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: plugin };
-    app = await startServer(env);
+    app = await startServer(env, ["--schedules"]);
   });
 
   afterEach(async () => {
@@ -95,14 +95,29 @@ describe("schedules over HTTP, written through ns schedule", () => {
     const schedule = await only();
     expect(schedule).toMatchObject({ scope: "project", projectPath: project, projectId: projectIdOf(project), cadence: "weekly" });
 
-    const none = (await (await call("POST", SCHEDULE_PATHS.runs, { target, id: schedule.id })).json()) as { runs: ScheduleRunSummary[] };
-    expect(none.runs).toEqual([]);
+    const none = (await (await call("POST", SCHEDULE_PATHS.starts, { target, id: schedule.id })).json()) as { starts: ScheduleStart[] };
+    expect(none.starts).toEqual([]);
     await run(...nsCommand(["schedule", "add", "--schedule", schedule.id, "--outcome", "done", "--started", "2026-12-01T07:30:00Z", "--ended", "2026-12-01T07:42:00Z", "--tokens", "1200"]), {
       cwd: project,
       env: personEnv({ ...nsChildEnv(), ...env }),
     });
-    const recorded = (await (await call("POST", SCHEDULE_PATHS.runs, { target, id: schedule.id })).json()) as { runs: ScheduleRunSummary[] };
-    expect(recorded.runs).toEqual([expect.objectContaining({ started: "2026-12-01T07:30:00Z", ended: "2026-12-01T07:42:00Z", outcome: "done", tokens: 1200 })]);
+    const recorded = (await (await call("POST", SCHEDULE_PATHS.starts, { target, id: schedule.id })).json()) as { starts: ScheduleStart[] };
+    expect(recorded.starts).toEqual([expect.objectContaining({ started: "2026-12-01T07:30:00Z", ended: "2026-12-01T07:42:00Z", outcome: "done", tokens: 1200 })]);
+  });
+
+  it("leaves a plan's shift going when the app closes, and records its prompts as stopped", async () => {
+    const target = { scope: "project", projectId: projectIdOf(project) };
+    expect((await call("POST", SCHEDULE_PATHS.schedules, { target, fields: DAILY })).status).toBe(201);
+    const schedule = await only();
+    for (const [began, name] of [["--shift", "night"], ["--session", "a-conversation"]] as const) {
+      await run(...nsCommand(["schedule", "add", "--schedule", schedule.id, began, name]), { cwd: project, env: personEnv({ ...nsChildEnv(), ...env }) });
+    }
+    await app.close();
+    app = await startServer(env, ["--schedules"]);
+    const { starts: runs } = (await (await call("POST", SCHEDULE_PATHS.starts, { target, id: schedule.id })).json()) as { starts: ScheduleStart[] };
+    expect(runs).toHaveLength(2);
+    expect(runs.find((start) => start.shift === "night")).toMatchObject({ ended: null, outcome: null });
+    expect(runs.find((start) => start.session === "a-conversation")).toMatchObject({ outcome: "stopped" });
   });
 
   it("records the times a closed app missed as one stretch, none dropped, however long it was closed", async () => {
@@ -112,12 +127,38 @@ describe("schedules over HTTP, written through ns schedule", () => {
     // Made a week ago and never run: the app was closed for every hourly time since.
     await writeFile(schedule.file, record.replace(/^created: .*$/m, "created: 2026-12-01 00:00 (UTC+00:00)"));
     await app.close();
-    app = await startServer(env);
+    app = await startServer(env, ["--schedules"]);
     const target = { scope: "person" };
-    const missed = async () => ((await (await call("POST", SCHEDULE_PATHS.runs, { target, id: schedule.id })).json()) as { runs: ScheduleRunSummary[] }).runs;
+    const missed = async () => ((await (await call("POST", SCHEDULE_PATHS.starts, { target, id: schedule.id })).json()) as { starts: ScheduleStart[] }).starts;
     await expect.poll(missed, { timeout: 15_000 }).toHaveLength(1);
     const [stretch] = await missed();
     expect(stretch).toMatchObject({ outcome: "missed", started: "2026-12-01T01:00:00Z" });
     expect(Date.parse(stretch?.ended ?? "") - Date.parse("2026-12-01T01:00:00Z")).toBeGreaterThan(50 * 3_600_000);
+  });
+
+  it("is run by one app alone, and by an isolated one only when asked", async () => {
+    const target = { scope: "project", projectId: projectIdOf(project) };
+    expect((await call("POST", SCHEDULE_PATHS.schedules, { target, fields: DAILY })).status).toBe(201);
+    const schedule = await only();
+    await run(...nsCommand(["schedule", "add", "--schedule", schedule.id, "--session", "at-work"]), { cwd: project, env: personEnv({ ...nsChildEnv(), ...env }) });
+    const outcome = async (at: RunningServer): Promise<string | null | undefined> => {
+      const reply = await fetch(`${at.url}${SCHEDULE_PATHS.starts}`, { method: "POST", headers: { [AUTH.headerName]: at.key, "content-type": "application/json" }, body: JSON.stringify({ target, id: schedule.id }) });
+      return ((await reply.json()) as { starts: ScheduleStart[] }).starts[0]?.outcome;
+    };
+    // The first app runs it: neither an isolated one nor another that asks closes its start.
+    const isolated = await startServer(env);
+    const asking = await startServer(env, ["--schedules"]);
+    try {
+      expect(asking.log()).toContain("another app runs your schedules");
+      expect([await outcome(isolated), await outcome(asking)]).toEqual([null, null]);
+      expect((await only()).id).toBe(schedule.id);
+      // Once the first is gone the one that asked takes over, and settles what was left.
+      await app.close();
+      await expect.poll(() => outcome(asking), { timeout: 10_000 }).toBe("stopped");
+      expect(isolated.log()).not.toContain("schedule");
+    } finally {
+      await isolated.close();
+      await asking.close();
+    }
   });
 });

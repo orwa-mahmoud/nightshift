@@ -13,16 +13,18 @@ use nightshift_domain::punch::{count_boxes, open_boxes_anywhere};
 use nightshift_domain::state_kind::{layout_note, StateKind};
 
 use crate::records::first_line;
-use crate::run_page::REVIEW_DISPOSITIONS;
+use crate::shift_page::REVIEW_DISPOSITIONS;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder, kind, version_text};
 use crate::work_mode::WorkMode;
 use crate::{
-    hosts, installs, migrate, plugin, policy_view, provision, receipts, shift_records, status,
-    work_target,
+    hosts, installs, migrate, plugin, policy_view, provision, receipts, repositories,
+    shift_records, status, work_target,
 };
 
+mod older;
 mod records;
+mod registered;
 mod rules;
 mod session;
 mod shift;
@@ -84,6 +86,9 @@ pub struct Finding {
     pub action: Option<String>,
     /// The arguments of the `ns` command that makes the fix, without the project.
     pub fix: Option<Vec<String>>,
+    /// What the owner can choose between, when only they can say: the shift each choice is about,
+    /// and the arguments of the command that makes it.
+    pub choices: Vec<(String, Vec<String>)>,
 }
 
 #[derive(Default)]
@@ -104,6 +109,7 @@ impl Report {
             text: text.to_owned(),
             action: None,
             fix: None,
+            choices: Vec::new(),
         });
     }
     fn fact(&mut self, text: impl Into<String>) {
@@ -140,14 +146,32 @@ impl Report {
             .last_mut()
             .filter(|f| f.level != Level::Works && f.action.is_none())
         {
-            last.action = Some(text.clone());
+            last.action = Some(in_short(&text));
         }
         self.actions.push(format!("[{tag}] {text}"));
+    }
+    /// How a page words the last warning and what to do about it; the text report keeps its own.
+    fn say(&mut self, text: impl Into<String>, action: &str) {
+        if let Some(last) = self.findings.last_mut().filter(|f| f.level != Level::Works) {
+            last.text = text.into();
+            last.action = Some(action).filter(|a| !a.is_empty()).map(str::to_owned);
+        }
+    }
+    /// Leaves the last warning to the text report: nothing about it wants a person's look.
+    fn unlisted(&mut self) {
+        self.findings.pop();
     }
     /// The `ns` command that makes the fix the last warning asks for.
     fn fix(&mut self, command: &[&str]) {
         if let Some(last) = self.findings.last_mut().filter(|f| f.level != Level::Works) {
             last.fix = Some(command.iter().map(|w| (*w).to_owned()).collect());
+        }
+    }
+    /// The choice about `shift` that `command` makes, for what the last warning leaves to the owner.
+    fn choice(&mut self, shift: &str, command: &[&str]) {
+        if let Some(last) = self.findings.last_mut().filter(|f| f.level != Level::Works) {
+            let command = command.iter().map(|w| (*w).to_owned()).collect();
+            last.choices.push((shift.to_owned(), command));
         }
     }
     /// The lines the link check gave, as findings.
@@ -188,6 +212,11 @@ fn block(out: &mut String, title: &str, lines: &[String]) {
     for l in lines {
         put!(out, "{l}\n");
     }
+}
+
+/// `text` with the commands it names as a person types them, without the program's own folder.
+fn in_short(text: &str) -> String {
+    text.replace(&plugin::ns_command(plugin::root().as_deref()), "ns")
 }
 
 /// The command a message names for `verb`.
@@ -345,17 +374,19 @@ pub fn examine(site: &Site, origin: &Origin) -> (String, Vec<Finding>) {
     let policy_lines = policy(&mut r, site);
     r.area = "project";
     provisioning(&mut r, site);
-    r.area = "runs";
+    registered::registered(&mut r, site, origin);
+    r.area = "shifts";
     let staged = punch(&mut r, site, origin.link, &mut seen, unusable_receipts);
     r.area = "records";
     inbox_lines(&mut r, site);
+    older::older_records(&mut r, site);
     damaged(&mut r, site, origin);
-    r.area = "runs";
+    r.area = "shifts";
     let marks = markers(&mut r, site, &mut seen);
     state(&mut r, site, &seen, &marks);
     r.area = "deadline";
     deadline(&mut r, site);
-    r.area = "runs";
+    r.area = "shifts";
     shift_state(&mut r, site, origin, &seen, staged);
     r.area = "rules";
     rules::rules(&mut r, site, origin);
@@ -465,8 +496,7 @@ fn hooks_finding(host: &str) -> Finding {
     let (action, fix) = match (installs, installable) {
         (true, true) => (
             Some(format!(
-                "install the Nightshift plugin into {title}, or update the copy it has, with {} --host {host}",
-                command("repair hooks")
+                "install the Nightshift plugin into {title}, or update the copy it has, with ns repair hooks --host {host}"
             )),
             Some(vec![
                 "repair".to_owned(),
@@ -476,9 +506,15 @@ fn hooks_finding(host: &str) -> Finding {
             ]),
         ),
         (true, false) => (
-            Some(format!(
-                "install the Nightshift plugin into {title} from its own guide; Doctor does not install it"
-            )),
+            Some(
+                hosts::field(host, "PLUGIN_INSTALL_STEPS")
+                    .filter(|steps| !steps.is_empty())
+                    .unwrap_or_else(|| {
+                        format!(
+                            "install the Nightshift plugin into {title} from its own guide; Doctor does not install it"
+                        )
+                    }),
+            ),
             None,
         ),
         (false, _) => (action, None),
@@ -489,6 +525,7 @@ fn hooks_finding(host: &str) -> Finding {
         text,
         action,
         fix,
+        choices: Vec::new(),
     }
 }
 

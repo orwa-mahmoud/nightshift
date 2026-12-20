@@ -26,6 +26,8 @@ pub struct HookInput {
     pub session_id: String,
     pub transcript: String,
     pub tool: String,
+    /// The host's own id of the tool call; empty where it gives none.
+    pub call: String,
     /// The command a shell tool runs; the raw payload when none could be read, so a broken parse
     /// never disables a string guard.
     pub command: String,
@@ -39,6 +41,8 @@ pub struct HookInput {
     pub prompt: String,
     pub source: String,
     pub command_name: String,
+    /// What the owner typed after the command.
+    pub command_args: String,
     /// The subagent a subagent hook fired for, and its own transcript.
     pub agent_id: String,
     pub agent_transcript: String,
@@ -220,6 +224,7 @@ pub fn parse_input(host: &str, raw: String) -> HookInput {
         session_id: get(&desc(host, "IN_SESSION")),
         transcript: get(&desc(host, "IN_TRANSCRIPT")),
         tool: get(&desc(host, "IN_TOOL")),
+        call: get(&desc(host, "IN_CALL")),
         command: get(&desc(host, "IN_COMMAND")),
         cwd: get(&desc(host, "IN_CWD")),
         stop_status: get(&desc(host, "IN_STOP_STATUS")),
@@ -231,6 +236,7 @@ pub fn parse_input(host: &str, raw: String) -> HookInput {
         prompt: get(&desc(host, "IN_PROMPT")),
         source: get(".source"),
         command_name: get(".command_name"),
+        command_args: get(".command_args"),
         agent_id: get(".agent_id"),
         agent_transcript: get(".agent_transcript_path"),
         raw,

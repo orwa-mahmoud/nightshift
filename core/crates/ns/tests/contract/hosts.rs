@@ -12,7 +12,7 @@ fn run(mut command: Command, path: &str, project: &Path) -> (String, String, i32
         // Each host's plugin folders and the person's own configuration are read under the home.
         .env("HOME", project.parent().expect("the test's folder"))
         .env_remove("XDG_CONFIG_HOME")
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .env("CLAUDE_PROJECT_DIR", project)
         .current_dir(project);
     crate::support::execute(command, None)
@@ -26,7 +26,7 @@ fn hosts_matches_the_shell_runtime() {
     std::fs::create_dir_all(root.join("project/.nightshift")).expect("the project is created");
     std::fs::write(
         root.join("project/.nightshift/rules.json"),
-        "{\"workers\": {\"custom\": {\"my-cli\": {\"command\": \"mycli --run\"}, \"gone\": {\"command\": \"nope x\"}}}}\n",
+        "{\"agents\": {\"custom\": {\"my-cli\": {\"command\": \"mycli --shift\"}, \"gone\": {\"command\": \"nope x\"}}}}\n",
     )
     .expect("the rules are written");
     fake_program(&bin, "mycli", &[]);

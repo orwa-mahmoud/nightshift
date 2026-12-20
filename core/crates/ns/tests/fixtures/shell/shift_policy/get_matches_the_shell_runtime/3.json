@@ -7,7 +7,7 @@
     "get"
   ],
   "stdout": {
-    "text": "{\"budgets\":{\"item-1\":3600},\"catalogs\":{\"gates\":{\"template\":\"\\u00e9\"}},\"createdAt\":\"2026-12-12T00:00:00Z\",\"deadlineEpoch\":1765500000,\"launchScope\":\"bypassPermissions\",\"receipts\":{\"evidence\":{\"check\":\"block\"}},\"schemaVersion\":1,\"shiftId\":\"0123456789abcdef\",\"source\":\"composition\",\"toolingPolicy\":\"existing-tools\",\"verificationLevel\":\"final\",\"workers\":{\"coordinator\":{\"model\":\"opus\"}}}\n"
+    "text": "{\"agents\":{\"coordinator\":{\"model\":\"opus\"}},\"budgets\":{\"item-1\":3600},\"catalogs\":{\"gates\":{\"template\":\"\\u00e9\"}},\"createdAt\":\"2026-12-12T00:00:00Z\",\"deadlineEpoch\":1765500000,\"launchScope\":\"bypassPermissions\",\"receipts\":{\"evidence\":{\"check\":\"block\"}},\"schemaVersion\":1,\"shiftId\":\"0123456789abcdef\",\"source\":\"composition\",\"toolingPolicy\":\"existing-tools\",\"verificationLevel\":\"final\"}\n"
   },
   "stderr": {
     "text": ""

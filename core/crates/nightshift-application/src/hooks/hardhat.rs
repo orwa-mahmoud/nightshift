@@ -6,13 +6,17 @@
 use std::path::Path;
 
 use nightshift_domain::hardhat_heredoc::scrub;
+use nightshift_domain::owner_request::{self, Shell};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::hardhat::Guard;
 use nightshift_infra::hardhat_command::{self, Knobs};
+use nightshift_infra::owner_request as proof;
 use nightshift_infra::ownership::{self, Mode, Verdict};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::{hook_io, hosts, lease, plan_room, shift_log, shift_records};
+use nightshift_infra::{
+    hook_io, hosts, lease, open_calls, plan_room, pulse, shift_log, shift_records, subagent_work,
+};
 
 use super::Hook;
 
@@ -52,8 +56,8 @@ fn plan_probe(host: &str, tool: &str, cmd: &str) -> bool {
         && (cmd == ": nightshift-plan-probe" || cmd == "$null = 'nightshift-plan-probe'")
 }
 
-/// The run the site resolves is armed, not ended, and has open boxes or a standing stop-work
-/// order; with several runs and none selected, any of them.
+/// The shift the site resolves is armed, not ended, and has open boxes or a standing stop-work
+/// order; with several shifts and none selected, any of them.
 fn run_active(site: &Site) -> bool {
     let (Some(ended), Some(punch), Some(armed), Some(stop)) = (
         site.path("ended"),
@@ -73,10 +77,10 @@ fn run_active(site: &Site) -> bool {
 }
 
 fn active(site: &Site) -> bool {
-    if site.keeps_runs() && site.selected_run().is_none() {
-        return nightshift_domain::layout::runs(site.state())
+    if site.keeps_shifts() && site.selected_shift().is_none() {
+        return nightshift_domain::layout::shifts(site.state())
             .iter()
-            .any(|r| run_active(&site.for_run(r)));
+            .any(|r| run_active(&site.for_shift(r)));
     }
     run_active(site)
 }
@@ -98,7 +102,7 @@ fn refuse_unreadable(site: &Site) -> String {
     UNREADABLE_DENY.into()
 }
 
-/// The owner's emergency helpers, run through the plugin's own launcher on this workspace: stop,
+/// The owner's emergency commands, run through the plugin's own launcher on this workspace: stop,
 /// reset and purge (purge only with its confirmation path).
 fn trusted_shift_control(cmd: &str, plugin: &Path, workspace: &Path) -> bool {
     if cmd.is_empty() || cmd.contains(['\n', '\r', ';', '&', '|', '`', '$', '<', '>']) {
@@ -143,12 +147,20 @@ fn regular_file(p: &str) -> Option<std::path::PathBuf> {
     )
 }
 
+/// Whether `word` is the path of the plugin's own launcher.
+fn is_launcher(word: &str, plugin: &Path) -> bool {
+    let Ok(plugin) = nightshift_infra::paths::resolved(plugin) else {
+        return false;
+    };
+    regular_file(word).is_some_and(|launcher| {
+        regular_file(&plugin.join("runtime/ns").display().to_string()) == Some(launcher)
+    })
+}
+
 /// The shift-control verb `tokens` run, when the first is the plugin's own launcher and the
 /// second one of its emergency verbs.
 fn launcher_verb<'a>(tokens: &'a [String], plugin: &Path) -> Option<&'a str> {
-    let launcher = regular_file(tokens.first()?)?;
-    let plugin = nightshift_infra::paths::resolved(plugin).ok()?;
-    if regular_file(&plugin.join("runtime/ns").display().to_string()).as_ref() != Some(&launcher) {
+    if !is_launcher(tokens.first()?, plugin) {
         return None;
     }
     tokens
@@ -269,7 +281,7 @@ fn repeated(hook: &Hook) -> Option<String> {
     }
     let site = hook.site(&workspace)?;
     let session = hook.input.session_id.as_str();
-    if !nightshift_infra::pulse::owner_ok(&site, session) {
+    if !pulse::owner_ok(&site, session) {
         return None;
     }
     nightshift_infra::loop_guard::refuse(&site, hook.host, session, &hook.input.raw)
@@ -285,7 +297,7 @@ pub fn run(hook: &Hook) -> u8 {
         let reason = hook
             .workspace()
             .and_then(|w| {
-                Site::open(&w, crate::verbs::named_run())
+                Site::open(&w, crate::verbs::named_shift())
                     .ok()
                     .map(|s| (w, s))
             })
@@ -295,13 +307,38 @@ pub fn run(hook: &Hook) -> u8 {
                     site.table(),
                     &w.display().to_string(),
                     nightshift_domain::layout::layout_version(site.state()),
-                    &site.selected_run().unwrap_or_default(),
+                    &site.selected_shift().unwrap_or_default(),
                     &reason,
                 )
             });
         Hook::say(&hook_io::deny(hook.host, &reason));
+    } else {
+        begun(hook);
     }
     0
+}
+
+/// The record and the pulse of a call that begins, so the time it runs is told from a session that
+/// sits still. A subagent's call is its own conversation's, and beats the pulse of the item it works.
+fn begun(hook: &Hook) {
+    let site = hook.workspace().and_then(|w| hook.site(&w));
+    let Some(site) = site.filter(active) else {
+        return;
+    };
+    let (id, who) = super::call(hook);
+    if !pulse::holds(&site, who.session) {
+        return;
+    }
+    let beaten = match subagent_work::agent_of(&site, who.agent).filter(|_| !who.agent.is_empty()) {
+        Some(agent) => pulse::begin(
+            &site.for_shift(&agent),
+            &nightshift_domain::subagent::session(who.agent),
+        ),
+        None => pulse::begin(&site, who.session),
+    };
+    if let Err(e) = beaten.and(open_calls::begin(&site, id, who)) {
+        eprintln!("nightshift: this call was not recorded: {e}");
+    }
 }
 
 fn decide(hook: &Hook) -> Answer {
@@ -407,12 +444,125 @@ fn runtime_owned(
     if guard.targets_lease(call.tool, call.raw, &lease_command) {
         return Some(Answer::Deny("BLOCKED: the process lease is runtime-owned, as is its mutex identity. Do not read, delete, or rewrite either file; issue STOP from another session if ownership must be reset.".into()));
     }
+    let owners = if shell {
+        owner_command(call, site, workspace)
+    } else {
+        owner_command_elsewhere(call)
+    };
+    if owners.is_some() {
+        return owners;
+    }
     let trusted = shell
         && hook
             .plugin_root
             .as_ref()
             .is_some_and(|root| trusted_shift_control(call.cmd, root, workspace));
     trusted.then_some(Answer::Allow)
+}
+
+const FORGED_DENY: &str = "BLOCKED: only the host runs the hook that keeps the owner's messages. A message an agent writes there is not the owner's, and changes nothing. Any other ns command has its verb written out, not held in a variable.";
+
+/// The answer for one of the owner's two commands, which change the armed shift's rules or
+/// deadline, or for a call that feeds the hook keeping the owner's messages; `None` for any other
+/// call. A command the owner asked for gets its pass here, where the host says which conversation
+/// and which agent makes the call; any other waits for their yes.
+fn owner_command(c: &Call<'_>, site: &Site, workspace: &Path) -> Option<Answer> {
+    let call = match owner_request::in_shell(c.cmd) {
+        Shell::Other => return None,
+        Shell::Forged => return Some(Answer::Deny(FORGED_DENY.into())),
+        Shell::Mixed => return Some(Answer::Deny("BLOCKED: ns extend and ns set-rule change what the owner set for an armed shift, so each runs alone: one command, its values written out, with nothing before or after it. Name the shift with --shift.".into())),
+        Shell::Alone(call) => call,
+    };
+    // The command of another project finds no pass there and refuses itself.
+    if !names_workspace(c.cmd, workspace) {
+        return None;
+    }
+    let asked = match crate::verbs::owner_change(&call, workspace) {
+        Ok(asked) => asked,
+        Err(why) => {
+            return Some(Answer::Deny(format!(
+                "BLOCKED: {}: {why}. Nothing was changed.",
+                call[0]
+            )))
+        }
+    };
+    if let Some(asked) = asked.filter(|a| !a.settled) {
+        let input = &c.hook.input;
+        let own = nightshift_infra::rule_change::of_shift(site).selected_shift();
+        let caller = proof::Caller {
+            session: c.session,
+            agent: &input.agent_id,
+            transcript: &input.transcript,
+            shift: own.as_deref(),
+        };
+        match proof::pass(site, caller, &asked) {
+            Ok(Ok(())) => {}
+            Ok(Err(missing)) => {
+                return Some(Answer::Deny(format!(
+                    "BLOCKED: {}. Until it is theirs, park the need in {} and keep working.",
+                    proof::refusal(&missing, &call),
+                    site.name("parking-lot")
+                )))
+            }
+            Err(e) => {
+                return Some(Answer::Deny(format!(
+                    "BLOCKED: the owner's request cannot be checked: {e}. Nothing was changed."
+                )))
+            }
+        }
+    }
+    // Only the plugin's own launcher is let past the rules that follow.
+    let ours = c.hook.plugin_root.as_ref().is_some_and(|root| {
+        nightshift_domain::hardhat_text::split_tokens(c.cmd)
+            .is_some_and(|t| t.iter().take(2).any(|word| is_launcher(word, root)))
+    });
+    ours.then_some(Answer::Allow)
+}
+
+/// The answer for a tool that is not the host's own shell and runs commands or types them into a
+/// terminal, such as a server's: an owner command there runs where no conversation's proof reaches
+/// it, so it is refused, as is one that feeds the hook keeping the owner's messages.
+fn owner_command_elsewhere(c: &Call<'_>) -> Option<Answer> {
+    if !owner_request::shell_like(c.tool) {
+        return None;
+    }
+    let mut said = nightshift_infra::hardhat::payload_texts(c.raw, c.hook.host);
+    said.push(c.cmd.to_owned());
+    let read: Vec<Shell> = said.iter().map(|t| owner_request::in_shell(t)).collect();
+    if read.contains(&Shell::Forged) {
+        return Some(Answer::Deny(FORGED_DENY.into()));
+    }
+    read.iter().any(|r| *r != Shell::Other).then(|| {
+        Answer::Deny("BLOCKED: ns extend and ns set-rule change what the owner set for an armed shift, so an agent runs them only with the host's own shell tool, where the owner's request is checked. Nothing was changed.".into())
+    })
+}
+
+/// Whether the project `cmd` names, if it names one, is `workspace`.
+fn names_workspace(cmd: &str, workspace: &Path) -> bool {
+    let tokens = nightshift_domain::hardhat_text::split_tokens(cmd).unwrap_or_default();
+    tokens
+        .iter()
+        .position(|t| t == "--project")
+        .is_none_or(|i| {
+            tokens
+                .get(i + 1)
+                .is_some_and(|p| is_workspace(p, workspace))
+        })
+}
+
+/// How the owner's two commands are written, through this plugin's own launcher.
+fn owner_commands(hook: &Hook) -> (String, String) {
+    let ns = hook.plugin_root.as_ref().map_or_else(
+        || "ns".to_owned(),
+        |root| format!("\"{}\"", root.join("runtime/ns").display()),
+    );
+    (
+        format!("{ns} {} --hours N (or --until TIME)", owner_request::EXTEND),
+        format!(
+            "{ns} {} RULE VALUE --scope shift (or project)",
+            owner_request::SET_RULE
+        ),
+    )
 }
 
 /// Start's probe is also its compare-and-set result: a Start that could not bind `session`, or
@@ -521,10 +671,12 @@ fn unreadable_tool_rules(site: &Site) -> String {
 /// wrap-up once an item reached its hard budget.
 fn owner_files_denial(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Option<String> {
     if guard.targets_rules(c.tool, c.raw, &c.scrubbed) {
-        return Some(format!("BLOCKED: the rules file is the owner's — the night does not rewrite its own rules. Park the need in {} and keep working.", site.name("parking-lot")));
+        let (_, set_rule) = owner_commands(c.hook);
+        return Some(format!("BLOCKED: the rules file is the owner's — the night does not rewrite its own rules. Park the need in {} and keep working. When the owner asks for the change in this conversation, run {set_rule} on its own.", site.name("parking-lot")));
     }
     if guard.targets_control(c.tool, c.raw, &c.scrubbed) {
-        return Some(CONTROL_DENY.replace("{lot}", &site.name("parking-lot")));
+        let (extend, set_rule) = owner_commands(c.hook);
+        return Some(format!("{} When the owner asks in this conversation for a later deadline, run {extend} on its own; for another rule, {set_rule}.", CONTROL_DENY.replace("{lot}", &site.name("parking-lot"))));
     }
     let label = shift_records::budget_hard_open(site)?;
     (!guard.restricted_allows(c.tool, c.raw, &c.scrubbed, "wrapup")).then(|| format!("BLOCKED: {label} reached its hard budget. From the next tool call only wrap-up is allowed: commit the work in progress (git add, then git commit -m \"wip: ...\"), write the item's receipt, then close {label} as stopped: change its box to `- [-]` and add a `Stopped:` sub-bullet naming the limit, what was spent and the commit. Never tick it. Then move to the next item."))

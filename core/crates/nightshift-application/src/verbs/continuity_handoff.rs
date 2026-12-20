@@ -24,7 +24,7 @@ fn site_of(project: &str) -> Option<Site> {
     if !ns.is_dir() || link {
         return None;
     }
-    Site::open(&ws, super::named_run()).ok()
+    Site::open(&ws, super::named_shift()).ok()
 }
 
 /// `ns continuity-handoff <subcommand> [--project DIR] [--input PATH]`.

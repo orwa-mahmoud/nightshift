@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::observed;
 use crate::session_words::{fields, parse_seconds};
 use crate::usage_scan::epoch_of;
 
@@ -210,8 +211,8 @@ impl<'a> Redraw<'a> {
     }
 }
 
-/// The lines the model wrote: everything outside the runtime section, the generated blocks, the
-/// stacked usage blocks of older receipts and the gate-written heading.
+/// The lines the model wrote: everything outside the runtime section, the commands section, the
+/// generated blocks, the stacked usage blocks of older receipts and the gate-written heading.
 #[must_use]
 pub fn model_lines(text: &str) -> String {
     let mut scan = ModelScan::default();
@@ -220,51 +221,93 @@ pub fn model_lines(text: &str) -> String {
         .fold(String::new(), |out, line| out + line + "\n")
 }
 
+/// The text without the blocks the runtime writes into it and its line that names the item, and
+/// with each run of blank lines as one: what a person or an agent wrote. A block that never closes
+/// is text like any other.
+#[must_use]
+pub fn authored(text: &str) -> String {
+    let all: Vec<&str> = lines(text).map(bare).collect();
+    let mut out: Vec<&str> = Vec::new();
+    let mut at = 0;
+    while at < all.len() {
+        let line = all[at];
+        let end = Written::ALL
+            .into_iter()
+            .find(|b| b.opens(line))
+            .and_then(|b| (at + 1..all.len()).find(|&end| b.closes(all[end])));
+        if let Some(end) = end {
+            at = end + 1;
+            continue;
+        }
+        at += 1;
+        let named = line.starts_with("<!-- item: ") && line.ends_with("-->");
+        let extra = blank(line) && out.last().is_none_or(|l| blank(l));
+        if !named && !extra {
+            out.push(line);
+        }
+    }
+    while out.last().is_some_and(|l| blank(l)) {
+        out.pop();
+    }
+    out.join("\n")
+}
+
+/// Whether the text holds what the runtime measured: a usage or a commands block.
+#[must_use]
+pub fn is_measured(text: &str) -> bool {
+    lines(text).any(|l| Written::Usage.opens(l) || Written::Commands.opens(l))
+}
+
+/// A block the runtime writes into a receipt.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Written {
+    Usage,
+    Commands,
+    Generated,
+    Sessions,
+}
+
+impl Written {
+    const ALL: [Self; 4] = [Self::Usage, Self::Commands, Self::Generated, Self::Sessions];
+
+    fn opens(self, line: &str) -> bool {
+        match self {
+            Self::Usage => line.starts_with("<!-- usage -->"),
+            Self::Commands => line.starts_with(observed::OPEN),
+            Self::Generated => NIGHTSHIFT_OPEN.is_match(line),
+            Self::Sessions => line.starts_with("<!-- sessions -->"),
+        }
+    }
+
+    fn closes(self, line: &str) -> bool {
+        match self {
+            Self::Usage => line.starts_with("<!-- /usage -->"),
+            Self::Commands => line.starts_with(observed::CLOSE),
+            Self::Generated => NIGHTSHIFT_CLOSE.is_match(line),
+            Self::Sessions => line.starts_with("<!-- /sessions -->"),
+        }
+    }
+}
+
 /// Which written block a scan for the model's lines is inside.
 #[derive(Default)]
 struct ModelScan {
-    usage: bool,
-    generated: bool,
-    sessions: bool,
+    inside: Option<Written>,
 }
 
 impl ModelScan {
     /// Whether `line` is not the model's, updating which block the scan is inside.
     fn skips(&mut self, line: &str) -> bool {
-        if let Some(open) = toggles(line, "<!-- usage -->", "<!-- /usage -->") {
-            self.usage = open;
+        if let Some(block) = self.inside {
+            if block.closes(line) {
+                self.inside = None;
+            }
             return true;
         }
-        if self.usage {
-            return true;
-        }
-        if NIGHTSHIFT_OPEN.is_match(line) {
-            self.generated = true;
-            return true;
-        }
-        if NIGHTSHIFT_CLOSE.is_match(line) {
-            self.generated = false;
-            return true;
-        }
-        if self.generated {
-            return true;
-        }
-        if let Some(open) = toggles(line, "<!-- sessions -->", "<!-- /sessions -->") {
-            self.sessions = open;
-            return true;
-        }
-        self.sessions || written_by_runtime(line)
-    }
-}
-
-/// `Some(true)` when `line` opens a block, `Some(false)` when it closes one.
-fn toggles(line: &str, open: &str, close: &str) -> Option<bool> {
-    if line.starts_with(open) {
-        Some(true)
-    } else if line.starts_with(close) {
-        Some(false)
-    } else {
-        None
+        self.inside = Written::ALL.into_iter().find(|b| b.opens(line));
+        self.inside.is_some()
+            || Written::ALL.into_iter().any(|b| b.closes(line))
+            || written_by_runtime(line)
     }
 }
 

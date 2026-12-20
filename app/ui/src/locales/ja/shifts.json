@@ -1,0 +1,640 @@
+{
+  "table": "シフト",
+  "columns": {
+    "title": "シフト",
+    "state": "状態",
+    "items": "項目",
+    "working": "作業",
+    "tokens": "トークン",
+    "models": "モデル",
+    "when": "アーカイブ日",
+    "agents": "作業中のエージェント",
+    "standing": "現在の状況"
+  },
+  "state": {
+    "armed": "実行中",
+    "stopped": "一時停止中",
+    "ended": "完了",
+    "not-armed": "未開始",
+    "unfinished": "未完了",
+    "gone": "作業者なし"
+  },
+  "item": {
+    "open": "未完了",
+    "ticked": "完了",
+    "stopped": "停止",
+    "working": "作業中",
+    "since": "{{time}} から"
+  },
+  "itemCount": "{{total}} 件中 {{ticked}} 件完了",
+  "notFiled": "未アーカイブ",
+  "timeAndTokens": "作業 {{time}} · {{tokens}} トークン",
+  "timeNoTokens": "作業 {{time}} · トークン未記録",
+  "empty": "このプロジェクトにはまだシフトがありません。計画を開始すると、そのシフトがここに出ます。",
+  "sections": {
+    "items": "項目",
+    "receipts": "レシート",
+    "evidence": "証拠",
+    "snags": "指摘",
+    "log": "シフトログ",
+    "messages": "メッセージ",
+    "changes": "変わったこと",
+    "gates": "ゲート"
+  },
+  "changes": {
+    "range": "{{base}} からの {{branch}} の変更",
+    "none": "ブランチに変更はありません。",
+    "noBranch": "このシフトにはブランチの記録がないため、比較できません。",
+    "unreadable": "Git は {{folder}} のブランチ {{branch}} を読み取れませんでした。フォルダーが Git リポジトリで、ブランチが存在することを確認してください。"
+  },
+  "from": {
+    "owner": "あなた",
+    "agent": "シフト"
+  },
+  "actions": {
+    "stop": "シフトを停止",
+    "stopReason": "理由（任意）",
+    "message": "シフトにメッセージを送る",
+    "messagePlaceholder": "シフトに何を伝えますか？",
+    "send": "送信",
+    "openReceipt": "レシートを開く",
+    "stopBody": "各エージェントは今の手順を終えてから停止します。未完了の項目はそのまま残り、ここからシフトを再開できます。",
+    "stopAgent": "このエージェントを停止",
+    "stopAgentTitle": "{{who}}を停止しますか？",
+    "stopAgentBody": "停止するのはこのエージェントだけです。シフトとほかのエージェントは作業を続けます。項目を誰が引き継ぐかはコーディネーターが決めます。",
+    "stopTitle": "シフト {{title}} を停止しますか？",
+    "stopsWith": "一緒に停止するエージェント: {{agents}}。"
+  },
+  "filed": "{{date}} にアーカイブ",
+  "none": "なし",
+  "floor": {
+    "word": "フロア",
+    "back": "一覧に戻る",
+    "play": "再生",
+    "pause": "一時停止",
+    "live": "ライブで追う",
+    "speed": "速度",
+    "speeds": {
+      "slow": "ゆっくり",
+      "normal": "標準",
+      "fast": "速い"
+    },
+    "noWebgl": "このブラウザーではフロアを表示できません。フロアの内容はすべて一覧で確認できます。",
+    "empty": "このシフトにはまだ記録された出来事がありません。",
+    "paused": "使用量の上限がリセットされるのを待っています",
+    "ended": "終業",
+    "moments": "出来事",
+    "item": "項目 {{number}}",
+    "noReceipt": "この項目にはまだレシートがありません。",
+    "onItem": "{{who}}: 項目 {{number}}",
+    "openAgent": "このエージェントのページを開く",
+    "camera": "動きを追う",
+    "planBoard": "作業リスト",
+    "parkingBoard": "保留中の判断",
+    "noAgentPage": "記録には、このエージェントのページがまだありません。",
+    "kinds": {
+      "start": "シフト開始",
+      "item-started": "項目開始",
+      "item-finished": "項目完了",
+      "agent-joined": "エージェントが参加",
+      "agent-ended": "エージェントが終了",
+      "item-stopped": "項目を停止",
+      "usage-limit": "使用量の上限",
+      "revival": "作業を再開",
+      "decision-parked": "判断を保留",
+      "decision-answered": "判断に回答",
+      "clock-out": "終業"
+    },
+    "roles": {
+      "coordinator": "コーディネーター",
+      "builder": "ビルダー",
+      "reviewer": "レビュアー",
+      "candidate": "ビルダー {{lane}}",
+      "judge": "ジャッジ {{lane}}"
+    },
+    "glance": {
+      "workers": "担当",
+      "active": "作業中",
+      "blocked": "別の項目を待機中",
+      "review": "レビュー中",
+      "returned": "レビューから差し戻し",
+      "decisions": "回答待ち",
+      "failed": "失敗",
+      "retried": "再試行",
+      "finished": "完了",
+      "nothing": "現在、進行中の項目はありません。"
+    },
+    "atOnce_other": "同時に進行中の項目 {{count}} 件",
+    "betweenItems": "次の項目の前",
+    "waitingOnAgents": "ほかのエージェントを待機中",
+    "noItem": "項目なし",
+    "waitsOn": "{{items}} を待機中",
+    "returns_other": "差し戻し {{count}} 回",
+    "tries_other": "{{count}} 回目の試行",
+    "lastRecord": "最後の記録 {{time}}",
+    "noRecord": "記録なし",
+    "failedExit": "エラーで終了",
+    "decision": "判断 {{id}}",
+    "left": {
+      "out-of-usage": "使用量の上限に到達",
+      "signed-out": "サインアウト",
+      "crashed": "クラッシュ",
+      "stuck": "行き詰まり",
+      "taken-off": "担当を外れた"
+    },
+    "departed": {
+      "out-of-usage": "{{who}}が項目 {{number}} の途中で使用量の上限に達しました。",
+      "signed-out": "{{who}}が項目 {{number}} の途中でサインアウトしました。",
+      "crashed": "{{who}}が項目 {{number}} の途中でクラッシュしました。",
+      "stuck": "{{who}}が項目 {{number}} で行き詰まりました。",
+      "taken-off": "{{who}}は項目 {{number}} の担当を外れました。"
+    },
+    "tookOver": "{{who}}が引き継ぎました。",
+    "subagent": "{{name}}（サブエージェント）",
+    "nobodyYet": "まだ誰も引き継いでいません。",
+    "energy": {
+      "unknown": "不明",
+      "stale": "古い測定値",
+      "limited": "上限に到達",
+      "resetsIn": "{{time}}後にリセット",
+      "resetDue": "リセット予定時刻を経過、未確認",
+      "title": "使用量の枠",
+      "windows": {
+        "five-hour": "5 時間",
+        "weekly": "1 週間",
+        "monthly": "1 か月",
+        "unspecified": "上限"
+      },
+      "draws": "使用中: {{who}}。",
+      "waits": "上限で待機中: {{who}}。",
+      "unreadBy": "使用量の枠が不明: {{who}}。"
+    },
+    "competition": {
+      "presenting": "候補 {{candidate}} を発表中です。",
+      "unpresented": "未発表: {{candidates}}。",
+      "presented": "発表済み: {{candidates}}。",
+      "ballot": {
+        "none": "ジャッジ {{judge}} はまだ投票していません。",
+        "sealed": "ジャッジ {{judge}} は投票済みです。票は全候補の発表後に公開されます。",
+        "stale": "ジャッジ {{judge}} の投票後に候補が変わったため、再投票が必要です。",
+        "invalid": "ジャッジ {{judge}} の票は無効です。",
+        "choice": "ジャッジ {{judge}} は候補 {{candidate}} に投票しました。",
+        "ranking": "ジャッジ {{judge}} の順位: {{candidates}}。",
+        "recommends": "ジャッジ {{judge}} は候補 {{candidate}} を推奨しています。",
+        "leftOut": "コーディネーターはジャッジ {{judge}} なしで進めます。"
+      },
+      "total": "第 {{round}} ラウンド、候補 {{candidate}}、票数: {{votes}}。",
+      "eliminated": "候補 {{candidate}} は第 {{round}} ラウンドで脱落しました。",
+      "transfer": "ジャッジ {{judge}} の票は候補 {{candidate}} に移ります。",
+      "needed": "勝利に必要な票数: {{votes}}。",
+      "noMajority": "過半数を得た候補はありません。",
+      "tied": "最下位で同数: {{candidates}}。どの候補も脱落しません。",
+      "noValidBallots": "有効な票がありません。",
+      "recommended": {
+        "vote": "投票では候補 {{candidate}} が優勢です。",
+        "coordinator": "コーディネーターは候補 {{candidate}} を推奨しています。"
+      },
+      "recommendedCombined": "コーディネーターは候補 {{candidates}} の組み合わせを推奨しています。",
+      "pending": {
+        "vote": "最終判定はまだ記録されていません。",
+        "coordinator": "コーディネーターの決定を待っています。",
+        "owner": "あなたの選択を待っています。"
+      },
+      "final": {
+        "vote": "投票による最終判定。",
+        "coordinator": "コーディネーターによる最終判定。",
+        "owner": "あなたによる最終判定。"
+      },
+      "winner": "候補 {{candidate}} が勝ちました。",
+      "combined": "結果は候補 {{candidates}} を組み合わせたものです。",
+      "noWinner": "どの候補も選ばれませんでした。",
+      "voteDiffers": "投票では候補 {{candidate}} が優勢でした。",
+      "standing": {
+        "none": "未投票",
+        "sealed": "投票済み",
+        "stale": "再投票が必要",
+        "invalid": "無効",
+        "leftOut": "除外"
+      },
+      "withdrawn": "コンペから除外: {{candidates}}。"
+    },
+    "scene": "シフトのフロアの 3D 表示です。表示内容は横の一覧で確認できます。",
+    "atDesks": "デスクの様子",
+    "review": {
+      "made": "作業が終わり、デスクに置かれています。",
+      "reading": "レビュアーが作業内容を読んでいます。",
+      "found": "レビュアーが問題を見つけました。",
+      "foundSerious": "レビュアーが重大な問題を見つけました。",
+      "returned": "レビュアーが修正を求め、作業を差し戻しました。",
+      "fixing": "修正中です。",
+      "approved": "レビュアーが作業を承認しました。",
+      "integrated": "承認された作業をマージしました。",
+      "ended": "レビューは終わりましたが、判定の記録はありません。",
+      "checkFailed": "チェックに失敗しました。",
+      "mergeFailed": "作業をマージできませんでした。",
+      "cancelled": "レビューは途中で中止されました。",
+      "round": "レビュー {{round}} 回目。",
+      "merged": "作業がシフトにマージされました。"
+    },
+    "steps": {
+      "paused": "一時停止",
+      "resumed": "作業を再開",
+      "findings": "指摘",
+      "seriousFindings": "重大な指摘",
+      "changesRequested": "修正依頼",
+      "approved": "承認",
+      "integrated": "シフトにマージ",
+      "checkFailed": "チェック失敗",
+      "mergeFailed": "マージ失敗",
+      "presented": "発表",
+      "revised": "修正",
+      "withdrawn": "コンペから除外",
+      "withoutJudge": "投票なしで続行",
+      "ballot": "投票",
+      "recommended": "推奨",
+      "verdict": "最終判定"
+    }
+  },
+  "hero": {
+    "items": "項目",
+    "allDone": "すべて完了",
+    "toGo": "残り {{count}} 件",
+    "ticked": "{{total}} 件中 {{ticked}} 件完了",
+    "rest": "停止 {{stopped}} 件 · 未完了 {{open}} 件",
+    "time": "時間",
+    "atOnce": "同時に最大 {{count}} 件",
+    "sideBySide": "同時進行",
+    "oneAfterAnother": "1 件ずつ",
+    "saved": "{{percent}} 短縮",
+    "agents": "エージェント",
+    "out": "出力 {{amount}}",
+    "coordinator": "コーディネーター",
+    "notStarted": "未開始",
+    "noAgent": "まだどのエージェントも作業していません。",
+    "startToFinish": "開始から終了まで"
+  },
+  "meta": {
+    "crew": "コーディネーター: {{coordinator}}",
+    "agents": "ほかのエージェント: {{hosts}}",
+    "decisions_other": "{{count}} 件中 {{answered}} 件の判断に回答済み",
+    "branch": "ブランチ",
+    "branchDefault": "既定の名前",
+    "watchman": "監視役が付いています: {{agent}} が止まると再開し、{{minutes}} 分ごとに確認します",
+    "watchmanOff": "監視役は設定でオフになっています"
+  },
+  "tabs": {
+    "timeline": "タイムライン",
+    "decisions": "判断"
+  },
+  "noDecisions": "このシフトで保留された判断はありません。",
+  "decisionMissing": "この判断の記録が見つかりません。移動または削除された可能性があります。",
+  "noMoments": "記録された出来事はまだありません。",
+  "modelNotRecorded": "モデルの記録なし",
+  "receipt": {
+    "when": "日時",
+    "time": "時間",
+    "agents": "担当",
+    "worked": "作業 {{time}}",
+    "paused": "一時停止 {{time}}",
+    "commit": "コミット",
+    "tokens": {
+      "input": "入力",
+      "cacheWrite": "キャッシュ書き込み",
+      "cacheRead": "キャッシュ読み取り",
+      "output": "出力",
+      "reasoning": "推論"
+    },
+    "parts": {
+      "summary": "進め方と結果",
+      "gates": "ゲートの結果",
+      "sessions": "セッション",
+      "ran": "実行したコマンド",
+      "criteria": "完了の条件"
+    },
+    "evidence": {
+      "before": "前",
+      "after": "後",
+      "measure": "測定",
+      "change": "変化",
+      "missing": "なし"
+    },
+    "ran": {
+      "note": "エージェントのホストが報告したコマンドの記録です。コマンドが正常に終わっても、すべてのテストに合格したとは限りません。",
+      "outcomes": {
+        "passed": "合格",
+        "failed": "失敗",
+        "stopped": "停止",
+        "unknown": "報告なし"
+      },
+      "exit": "終了コード {{code}}",
+      "in": "場所: {{scope}}",
+      "attempts_other": "{{count}} 回実行",
+      "afterFailures_other": "{{count}} 回失敗した後に合格しました。",
+      "failing": "失敗:",
+      "appeared": "新たに失敗:",
+      "cleared": "失敗しなくなったもの:",
+      "persisted": "引き続き失敗:",
+      "showOutput": "出力を表示",
+      "hideOutput": "出力を隠す",
+      "loading": "出力を読んでいます…",
+      "unavailable": "出力を表示できません。実行したセッションがこのコンピューターにないか、出力がもう残っていません。",
+      "cutByHost": "エージェントのホストには、この出力の一部しか残っていません。",
+      "more": "さらに表示",
+      "shown": "{{total}} 文字中 {{shown}} 文字",
+      "discrepancy": "レシートと実際の記録が一致しません。{{command}} の最後の結果は「{{outcome}}」です。"
+    },
+    "criteria": {
+      "met": "達成",
+      "not-met": "未達成",
+      "not-checked": "未確認",
+      "numbered": "基準 {{number}}"
+    },
+    "ended": {
+      "ticked": "完了",
+      "switched-away": "別の項目へ移動",
+      "stopped": "停止",
+      "interrupted": "中断",
+      "limit": "使用量の上限で停止",
+      "ended": "終了"
+    }
+  },
+  "checks": {
+    "results": {
+      "passed": "合格",
+      "failed": "失敗",
+      "skipped": "スキップ",
+      "pending": "待機中",
+      "unavailable": "利用不可",
+      "not-verified": "未検証"
+    },
+    "categories": {
+      "formatLint": "フォーマットとリント",
+      "types": "型",
+      "tests": "テスト",
+      "build": "ビルド",
+      "coverage": "カバレッジ",
+      "deadCode": "未使用コード",
+      "security": "セキュリティ",
+      "other": "その他のチェック"
+    },
+    "attempt": "試行 {{number}}",
+    "exit": "終了コード {{code}}",
+    "noAttempt": "このチェックの試行の記録はありません。",
+    "none": "このシフトにはチェックの記録がありません。",
+    "wholeShift": "シフト全体",
+    "stated": "レシートの記載です。裏付ける試行の記録はありません。",
+    "showOutput": "出力を表示",
+    "hideOutput": "出力を隠す",
+    "notYet": "まだ実行されていません。",
+    "lastRan": "前回: {{when}}。",
+    "due": "実行の時期です",
+    "left": "次のチェックまで {{number}} 項目"
+  },
+  "review": {
+    "progress": "ここまでの進捗",
+    "morning": "朝のレビュー",
+    "first": "先にレビュー",
+    "recordedOrder": "シフトの順序",
+    "suggestedOrder": "提案された順序",
+    "nothingYet": "読めるレシートはまだありません。",
+    "kinds": {
+      "failed": "失敗",
+      "needs-decision": "判断が必要",
+      "unverified": "未検証",
+      "finished": "完了"
+    },
+    "showItems": "項目を表示",
+    "showDecisions": "判断を表示",
+    "nothing": "何もありません",
+    "nothingLeft": "この一覧に残っているものはありません。",
+    "why": {
+      "finished": "シフトが完了にしました。",
+      "stopped": "完了する前に停止されました。",
+      "failed": "失敗したチェック:",
+      "noReceipt": "レシートがないため、どのようにチェックされたか分かりません。",
+      "unverified": "チェックされていないこと:"
+    }
+  },
+  "log": {
+    "empty": "シフトログにはまだ何もありません。"
+  },
+  "itemReview": {
+    "title": "レビュー",
+    "standings": {
+      "waiting": "レビュー待ち",
+      "reviewed": "レビュー済み",
+      "sent-back": "差し戻し"
+    },
+    "openComments_other": "エージェントの対応待ちのコメント {{count}} 件",
+    "accept": "承認",
+    "sendBack": "差し戻し",
+    "sendBackConfirm": "差し戻す",
+    "cancel": "キャンセル",
+    "acceptedBy": "{{who}} が {{when}} に承認しました。",
+    "sentBackBy": "{{who}} が {{when}} に差し戻しました: {{reason}} 修正 {{revision}} の追加先: {{to}}。",
+    "reason": "差し戻す理由",
+    "reasonHint": "修正では、これが完了の条件に加わります。完成済みのレシートはそのまま残ります。",
+    "where": "修正の追加先",
+    "places": {
+      "next": "次のシフトの先頭",
+      "plan": "計画へ",
+      "now": "実行中のシフトへ"
+    },
+    "plan": "計画",
+    "position": "計画での位置",
+    "positionHint": "1 から数えます。空欄にすると最後に入ります。",
+    "comment": "コメント",
+    "commentOn": "{{section}} にコメント",
+    "about": "対象: {{on}}",
+    "kind": "種類",
+    "kindChoices": {
+      "note": "メモ（残すだけ）",
+      "question": "エージェントへの質問",
+      "request": "依頼: この項目に取り組む"
+    },
+    "kinds": {
+      "note": "メモ",
+      "question": "質問",
+      "request": "依頼"
+    },
+    "states": {
+      "open": "対応待ち",
+      "resolved": "解決",
+      "kept": "保存済み"
+    },
+    "text": "あなたのコメント",
+    "send": "コメントを追加",
+    "reply": "返信",
+    "resolvedBy": "解決した人",
+    "counts": {
+      "open_other": "未解決のコメント {{count}} 件",
+      "reviewed": "レビュー済み {{count}}",
+      "sentBack": "差し戻し {{count}}",
+      "waiting": "レビュー待ち {{count}}"
+    }
+  },
+  "competition": {
+    "title": "コンペ",
+    "asked": "候補 {{count}} 件、{{pace}}。{{strategy}}、判定は{{judge}}。",
+    "askedPlain": "候補 {{count}} 件、{{pace}}。判定は{{judge}}。",
+    "pace": {
+      "together": "すべて同時に",
+      "groups": "グループごとに",
+      "sequential": "一つずつ"
+    },
+    "judge": {
+      "person": "あなた",
+      "coordinator": "コーディネーター",
+      "personAfter": "あなた（{{others}} の後）"
+    },
+    "candidate": "候補 {{number}}",
+    "judgeNumber": "ジャッジ {{number}}",
+    "ownBuilder": "項目のビルダー",
+    "states": {
+      "waiting": "未開始",
+      "running": "作業中",
+      "ended": "終了",
+      "stopped": "停止"
+    },
+    "columns": {
+      "candidate": "候補",
+      "by": "ビルダー",
+      "state": "状態",
+      "branch": "ブランチ",
+      "commits": "コミット",
+      "account": "作業の説明"
+    },
+    "account": "説明を読む",
+    "noAccount": "説明なし",
+    "taken": "候補 {{take}} を採用しました",
+    "takenWith": "候補 {{take}} を採用し、{{with}} の一部を組み合わせました",
+    "recommended": "候補 {{take}} が推奨されています",
+    "recommendedWith": "候補 {{take}} と、{{with}} の一部の組み合わせが推奨されています",
+    "by": "{{by}} · {{at}}",
+    "noVerdict": "まだ判定がありません。",
+    "waitsForYou": "この項目はあなたの選択を待っています。",
+    "earlier": "ほかの判定（古い順）",
+    "choose": "候補を選ぶ",
+    "take": "採用",
+    "with": "一部を組み合わせる候補",
+    "why": "理由",
+    "whyHelp": "シフトは選んだ候補をマージします。ほかの候補から取り込みたいものを書いてください。",
+    "confirm": "選択を記録",
+    "cancel": "キャンセル",
+    "chosen": "選択を記録しました。シフトに伝えられ、マージされます。",
+    "failed": "選択は記録されませんでした。",
+    "strategies": {
+      "coordinator": "コーディネーターが決定",
+      "majority": "多数決",
+      "ranked": "順位投票"
+    },
+    "votes": "投票とラウンド"
+  },
+  "waitingChanges": {
+    "title": "エージェントが変更を求めています",
+    "extend": "このシフトの終了を{{length}}遅らせる",
+    "until": "このシフトを{{when}}まで続ける",
+    "set": {
+      "shift": "ルール {{rule}} をこのシフトだけ {{value}} にする",
+      "project": "ルール {{rule}} をプロジェクト全体で {{value}} にする"
+    },
+    "unset": {
+      "shift": "ルール {{rule}} の値をこのシフトだけ取り消す",
+      "project": "ルール {{rule}} の値をプロジェクト全体で取り消す"
+    },
+    "accept": "承認",
+    "decline": "断る",
+    "note": "承認するまで何も変わりません。"
+  },
+  "agentState": {
+    "armed": "作業中",
+    "stopped": "停止",
+    "ended": "終了",
+    "not-armed": "未開始"
+  },
+  "emptyArchived": "このプロジェクトのシフトはすべてアーカイブにあります。",
+  "openArchive": "アーカイブを開く",
+  "atWork": {
+    "total_other": "{{count}} 件のエージェントが作業中",
+    "roles": {
+      "coordinator_other": "コーディネーター {{count}}",
+      "builder_other": "ビルダー {{count}}",
+      "reviewer_other": "レビュアー {{count}}",
+      "judge_other": "ジャッジ {{count}}"
+    },
+    "title": "作業中",
+    "nobody": "現在、作業中のエージェントはありません。"
+  },
+  "pause": {
+    "why": {
+      "owner": "手動で停止しました。",
+      "deadline": "期限が過ぎました。",
+      "stalled": "進捗がありませんでした。",
+      "budget": "残りの項目が予算に達しました。",
+      "broke-off": "作業が終わる前にセッションが終了しました。",
+      "quiet": "作業が進みませんでした。コンピューターがスリープしていたか、セッションに動きがありませんでした。"
+    },
+    "since": "{{when}} から一時停止中。",
+    "keeps": "フォルダー、作業ツリー、リストはそのまま残ります。再開するとそこから続きます。",
+    "notStarted": "まだどのエージェントもこのシフトで作業していません。リストと設定は準備できています。",
+    "deadlineDropped": "再開すると、過ぎた期限は適用されなくなります。",
+    "raiseBudget": "残りを続けるには、先にシフトのリストで予算を引き上げてください。",
+    "resume": "再開",
+    "start": "シフトを開始",
+    "agent": "引き継ぐエージェント",
+    "startAgent": "担当するエージェント",
+    "sameAgent": "これまでのエージェント",
+    "chosenAgent": "開始時に選んだエージェント",
+    "trustAndResume": "フォルダーを信頼して再開"
+  },
+  "goneCard": {
+    "why": "シフトは実行中のはずですが、コーディネーターがいません。異常終了したか、セッションが閉じられました。完了した項目とレシートは残っています。",
+    "next": "監視役が自動で復帰させます。自分で続けるには、シフトを停止してから再開してください。",
+    "unwatched": "このシフトには監視役がいないため、自動では復帰しません。続けるには、シフトを停止してから再開してください。"
+  },
+  "pauses": {
+    "title": "一時停止の履歴",
+    "elapsed": "全体で {{elapsed}}、うち一時停止 {{paused}}",
+    "ongoing": "{{when}} から"
+  },
+  "carried": {
+    "title": "プロジェクトへ引き継いだ未完了の作業",
+    "about": "このシフトは、未完了の作業を残してアーカイブされました。それぞれプロジェクトに移され、そこから続けられます。",
+    "kinds": {
+      "item": "未完了の項目",
+      "decision": "未決の判断",
+      "snag": "未解決の指摘"
+    },
+    "openIn": "{{place}}で開く"
+  },
+  "agentPage": {
+    "of": "項目 {{number}} の{{who}}",
+    "shift": "シフト {{title}} の一部"
+  },
+  "archive": {
+    "table": "アーカイブ済みのシフト",
+    "empty": "アーカイブ済みのシフトはまだありません。完了したシフトは、アーカイブすると記録と一緒にここに入ります。",
+    "summaryOnly": "要約のみ",
+    "recordsGone": "このシフト自身の記録はもうありません。この要約は、履歴の索引に残っている内容です。",
+    "noDay": "アーカイブ日の記録なし",
+    "delivered": "成果を履歴で見る"
+  },
+  "watch": {
+    "title": "このシフトには監視役が付いていません",
+    "about": "作業が終わる前にエージェントのセッションが終わっても、再開する者がいません。シフト自体はいつもどおり続きます。",
+    "retry": "監視役を付ける",
+    "why": "理由: {{reason}}",
+    "started": "シフトが始まり、エージェントが作業しています。",
+    "openShifts": "シフトを開く"
+  },
+  "file": {
+    "label": "このシフトをアーカイブする",
+    "about": "再開する代わりに、このシフトをアーカイブして終わりにできます。失われるものはありません。",
+    "title": "{{title}} をアーカイブしますか？",
+    "before": "アーカイブへ移す前に、未完了のものはプロジェクトへ引き継がれます:",
+    "items": "未完了の項目（{{count}}）は、それぞれ下書きになります。",
+    "decisions": "未決の判断は、プロジェクトの判断へ移ります。",
+    "snags": "未解決の指摘は、プロジェクトの指摘ログへ移ります。",
+    "after": "アーカイブしたシフトは再開できません。下書きは新しい計画に取り込めます。"
+  }
+}

@@ -184,7 +184,7 @@
     "stallMax": {
       "type": "integer",
       "minimum": 0,
-      "description": "0 holds a stuck run (default). N clocks the shift out after N stuck stop attempts."
+      "description": "0 holds a stuck shift (default). N clocks the shift out after N stuck stop attempts."
     },
     "stallWarnEvery": {
       "type": "integer",
@@ -204,7 +204,7 @@
     "longUnitWarnMinutes": {
       "type": "integer",
       "minimum": 0,
-      "description": "0 disables (default). When positive, warn in the shift log that a live unit has run this many minutes without a durable checkpoint. Never resets or replaces the stall counter."
+      "description": "0 disables (default). When positive, warn in the shift log that a live unit has run this many minutes without progress. Never resets or replaces the stall counter."
     },
     "watchRetrySeconds": {
       "type": "string",
@@ -240,7 +240,7 @@
         "codexAccess": {
           "type": "string",
           "enum": ["project", "full"],
-          "description": "project lets a scheduled Codex run edit, test and commit in the project and never ask for an approval; what reaches past it, the network included, is refused. full runs it without the sandbox. Missing is treated as project; ns schedule --access overrides it."
+          "description": "project lets Codex, started on a schedule, edit, test and commit in the project and never ask for an approval; what reaches past it, the network included, is refused. full runs it without the sandbox. Missing is treated as project; ns schedule --access overrides it."
         },
         "accessNote": {
           "type": "string",
@@ -318,7 +318,7 @@
     "shift": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Remembered composition choices. These decide what a shift is composed with when nothing overrides them for the night; the resolved snapshot for a running shift is .nightshift/run/shift-policy.json, which is a record rather than a second settings file. Absent keys keep the documented default.",
+      "description": "Remembered composition choices. These decide what a shift is composed with when nothing overrides them for the night; the resolved snapshot for a running shift is .nightshift/shifts/<shift>/runtime/shift-policy.json, which is a record rather than a second settings file. Absent keys keep the documented default.",
       "properties": {
         "verificationProfile": {
           "type": "string",
@@ -354,6 +354,18 @@
         "prepare": {
           "type": "string",
           "description": "One command run in a new shift worktree before the first item, for example \"pnpm install --frozen-lockfile\". Setup proposes one from the stack's lockfile. A failure stops Start and arms nothing. Empty runs nothing."
+        },
+        "prepareBuilder": {
+          "type": "string",
+          "description": "One command run in each worktree of a Builder in place of prepare, for what only a Builder needs, for example its own database. It runs with NIGHTSHIFT_BUILDER_INDEX, a number no other Builder of the shift has, NIGHTSHIFT_ASSIGNMENT, NIGHTSHIFT_ITEM and NIGHTSHIFT_REPOSITORY, and may name what it made, a line for each, in the file NIGHTSHIFT_RESOURCES names. Empty runs prepare there too."
+        },
+        "teardown": {
+          "type": "string",
+          "description": "One command that takes away what prepare or prepareBuilder made, for example a database or a container. It runs in the same worktree with the same variables, once for each worktree that was prepared, when the work is integrated, when the shift ends, stops or is archived, and when a start fails part way. It must be safe to run again. Empty leaves everything as it is."
+        },
+        "autoRemoveMergedWorktrees": {
+          "type": "boolean",
+          "description": "Remove a Builder's worktree by itself once its item is ticked, its work reviewed, merged in every repository and checked, and nobody uses it. Branches, commits, receipts, reviews and votes stay, and so does a worktree that holds anything not committed. false keeps every Builder's worktree, also when the shift is archived; what prepare made is still torn down. Absent means true."
         },
         "copyIn": {
           "type": "array",
@@ -471,7 +483,7 @@
             "name",
             "date-name"
           ],
-          "description": "How a shift's archive folder is named: date by the day (YYYY-MM-DD, then YYYY-MM-DD-shift-2 for a later shift that day), shift by its id (shift-<id>), name by the name on the punch list's title line, and date-name by both (YYYY-MM-DD-<name>). A shift with no name files by date under name and date-name. Every shift gets a folder of its own either way, laid out like the live site."
+          "description": "How a shift's archive folder is named: name by the name on the punch list's title line (the default), date by the day (YYYY-MM-DD, then YYYY-MM-DD-shift-2 for a later shift that day), shift by its id (shift-<id>), and date-name by both (YYYY-MM-DD-<name>). A shift with no name files by date under name and date-name. Each shift's folder moves into the archive whole, holding its punch list, receipts, agents and runtime files directly."
         },
         "templatePath": {
           "type": "string",
@@ -483,10 +495,10 @@
         }
       }
     },
-    "runs": {
+    "shifts": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Where each shift's live state is kept while it runs: one folder per run under .nightshift/runs/.",
+      "description": "Where each shift is kept from Start until it is filed: one folder per shift under .nightshift/shifts/, the plan's own folder moved there whole.",
       "properties": {
         "layout": {
           "type": "string",
@@ -496,7 +508,7 @@
             "name",
             "date-name"
           ],
-          "description": "How a run's folder is named, with the same choices as archive.layout: name by the name on the plan's title line (the default), date by the day (then -shift-2 for a later run that day), shift by its id, and date-name by both. A run with no name is named by date."
+          "description": "How a shift's folder is named, with the same choices as archive.layout: name by the name on the plan's title line (the default), date by the day (then -shift-2 for a later shift that day), shift by its id, and date-name by both. A shift with no name is named by date."
         }
       }
     },
@@ -704,7 +716,7 @@
         "runtimeLogDays": {
           "type": "integer",
           "minimum": 0,
-          "description": "Expire the historical logs the agent's host writes outside any run (today the scheduled-run log) once they are this many whole days old. 0 keeps forever."
+          "description": "Expire the historical logs the agent's host writes outside any shift (today the log of scheduled starts) once they are this many whole days old. 0 keeps forever."
         },
         "archiveDays": {
           "type": "integer",
@@ -722,7 +734,7 @@
               "category": {
                 "type": "string",
                 "enum": ["filedShifts", "runtimeLogs", "evidence", "receipts", "historyDetail"],
-                "description": "filedShifts: shift folders under the archive root. runtimeLogs: host-written logs outside any run. evidence: one item's evidence inside a filed shift. receipts: one receipt inside a filed shift. historyDetail: one condensed-history file beside the history index."
+                "description": "filedShifts: shift folders under the archive root. runtimeLogs: host-written logs outside any shift. evidence: one item's evidence inside a filed shift. receipts: one receipt inside a filed shift. historyDetail: one condensed-history file beside the history index."
               },
               "scope": {
                 "type": "string",
@@ -861,10 +873,10 @@
         }
       }
     },
-    "workers": {
+    "agents": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Host, model and effort recorded for the coordinator, a helper and a reviewer, and an ordered fallback list for each role. workers.custom names agent CLIs the owner added; a plan names one by its key, and the command is that entry's template only. An empty string records nothing for that field. A member settings file overrides these the same way it overrides any other key. An explicit flag on the command wins over the file.",
+      "description": "Host, model and effort recorded for the Coordinator, a Builder and a Reviewer, and an ordered fallback list for each role. agents.custom names agent CLIs the owner added; a plan names one by its key, and the command is that entry's template only. An empty string records nothing for that field. A member settings file overrides these the same way it overrides any other key. An explicit flag on the command wins over the file.",
       "properties": {
         "coordinator": {
           "type": "object",
@@ -912,14 +924,14 @@
             "waitMinutes": {
               "type": "integer",
               "minimum": 0,
-              "description": "How long the watchman waits for this host to clear a usage limit before the coordinator starts on the next fallback entry. A missing value means 20. The run's own rules file overrides the shared one."
+              "description": "How long the watchman waits for this host to clear a usage limit before the coordinator starts on the next fallback entry. A missing value means 20. The shift's own rules file overrides the shared one."
             }
           }
         },
-        "helper": {
+        "builder": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Read by start-helper when the command names no model or effort.",
+          "description": "Read by start-agent when the command names no model or effort.",
           "properties": {
             "host": {
               "type": "string",
@@ -964,7 +976,7 @@
         "reviewer": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Read by start-helper --review when the command names no model or effort.",
+          "description": "Read by start-agent --review when the command names no model or effort.",
           "properties": {
             "host": {
               "type": "string",
@@ -1026,11 +1038,11 @@
                 "usage": {
                   "type": "object",
                   "additionalProperties": false,
-                  "description": "Where this worker prints token counts. Without it, a receipt says tokens are unavailable.",
+                  "description": "Where this agent prints token counts. Without it, a receipt says tokens are unavailable.",
                   "properties": {
                     "format": {
                       "type": "string",
-                      "description": "How tokens are read. json-line reads the last JSON line of the worker's output."
+                      "description": "How tokens are read. json-line reads the last JSON line of the agent's output."
                     },
                     "inputTokens": {
                       "type": "string",

@@ -128,7 +128,7 @@ expected() { printf '%s' "$FIX/$1/expected.json"; }
   jq -e '.handoff.language == "auto" and .handoff.detail == "concise"' "$TEMPLATE" >/dev/null
   jq -e '.handoff.sections == [] and .handoff.templatePath == ""' "$TEMPLATE" >/dev/null
   jq -e '.archive.automatic == false and .archive.root == "archive"' "$TEMPLATE" >/dev/null
-  jq -e '.archive.layout == "date" and .archive.templatePath == ""' "$TEMPLATE" >/dev/null
+  jq -e '.archive.layout == "name" and .archive.templatePath == ""' "$TEMPLATE" >/dev/null
   # Retention keeps forever, and filing an archive never implies pruning one.
   jq -e '.retention.runtimeLogDays == 0 and .retention.archiveDays == 0' "$TEMPLATE" >/dev/null
 }

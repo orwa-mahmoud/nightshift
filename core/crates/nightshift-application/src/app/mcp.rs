@@ -5,7 +5,7 @@
 use serde_json::{json, Map, Value};
 
 use super::catalog::{Tool, NO_SCREEN};
-use super::contract::value;
+use super::contract::{replaced, value};
 
 /// The protocol versions the servers speak, newest first.
 const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -117,7 +117,11 @@ fn call_tool(
     if name == value("CATALOG_TOOLS", "execute") {
         return Ok(execute(door, name, args));
     }
-    Err((INVALID_PARAMS, format!("Tool {name} not found")))
+    let why = replaced("REPLACED_TOOLS", name).map_or_else(
+        || format!("Tool {name} not found"),
+        |now| format!("Tool {name} is now {now}"),
+    );
+    Err((INVALID_PARAMS, why))
 }
 
 /// The text argument `key` of a tool call, when it is text.
@@ -152,11 +156,26 @@ fn catalog(door: &dyn Door) -> Value {
     }
 }
 
+/// What a call that names an action by an earlier key is told; `None` for any other key.
+fn renamed(key: &str) -> Option<Value> {
+    let now = replaced("REPLACED_ACTIONS", key)?;
+    let describe = value("CATALOG_TOOLS", "describe");
+    Some(text(
+        &json!(format!(
+            "{key} is now {now}; {describe} {now} says what it takes"
+        )),
+        true,
+    ))
+}
+
 /// One action of the open screen with the arguments it takes.
 fn describe(door: &dyn Door, name: &str, args: &Map<String, Value>) -> Value {
     let Some(key) = text_arg(args, "key") else {
         return invalid(name, "key must be text");
     };
+    if let Some(said) = renamed(key) {
+        return said;
+    }
     let offered = door
         .tools()
         .into_iter()
@@ -184,6 +203,9 @@ fn execute(door: &dyn Door, name: &str, args: &Map<String, Value>) -> Value {
     let (Some(key), Some(idem)) = (text_arg(args, "key"), text_arg(args, "idempotencyKey")) else {
         return invalid(name, "key and idempotencyKey must be text");
     };
+    if let Some(said) = renamed(key) {
+        return said;
+    }
     let expected = match args.get("expectedRevision") {
         None => None,
         Some(v) if v.is_i64() || v.is_u64() => Some(v.clone()),
@@ -266,5 +288,73 @@ pub fn handle(door: &dyn Door, permission: bool, body: &Value) -> Option<Value> 
             (!out.is_empty()).then_some(Value::Array(out))
         }
         message => respond(door, permission, message),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use serde_json::{json, Map, Value};
+
+    use super::{handle, Door, Tool};
+    use crate::app::contract::entries;
+
+    /// A door with no action of its own, which counts the calls that reach the screen.
+    struct Screen {
+        open: bool,
+        reached: Cell<usize>,
+    }
+
+    impl Door for Screen {
+        fn has_screen(&self) -> bool {
+            self.open
+        }
+        fn tools(&self) -> Vec<Tool> {
+            Vec::new()
+        }
+        fn call(&self, call: Value) -> Result<Value, String> {
+            self.reached.set(self.reached.get() + 1);
+            Ok(call)
+        }
+        fn ask(&self, _: &str, _: &Value) -> Option<Value> {
+            None
+        }
+    }
+
+    fn call(door: &Screen, tool: &str, args: &Value) -> Value {
+        let asked = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": { "name": tool, "arguments": args } });
+        handle(door, false, &asked).expect("an answer")
+    }
+
+    #[test]
+    fn a_call_by_an_earlier_name_is_told_the_current_one_and_changes_nothing() {
+        for open in [true, false] {
+            let door = Screen {
+                open,
+                reached: Cell::new(0),
+            };
+            for (earlier, now) in entries("REPLACED_ACTIONS") {
+                for (tool, more) in [("describe", None), ("execute", Some("k1"))] {
+                    let mut args = Map::from_iter([("key".to_owned(), json!(earlier))]);
+                    args.extend(more.map(|k| ("idempotencyKey".to_owned(), json!(k))));
+                    let said = call(&door, tool, &Value::Object(args));
+                    assert_eq!(said["result"]["isError"], true, "{earlier}: {said}");
+                    let text = said["result"]["content"][0]["text"].as_str().unwrap_or("");
+                    assert!(
+                        text.starts_with(&format!("{earlier} is now {now};")),
+                        "{text}"
+                    );
+                }
+            }
+            assert_eq!(door.reached.get(), 0);
+        }
+        let door = Screen {
+            open: true,
+            reached: Cell::new(0),
+        };
+        let said = call(&door, "runs", &json!({}));
+        assert_eq!(said["error"]["message"], "Tool runs is now shifts");
     }
 }

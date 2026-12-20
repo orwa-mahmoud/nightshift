@@ -9,7 +9,7 @@ export type StateChoice = DecisionState | typeof ALL_STATES;
 export const STATE_CHOICES: readonly StateChoice[] = [DECISION_STATES.open, ALL_STATES, DECISION_STATES.answered, DECISION_STATES.approved, DECISION_STATES.rejected, DECISION_STATES.followUp, DECISION_STATES.later, DECISION_STATES.ignored];
 
 /** What the list can be grouped by; none is one list. */
-export const GROUPS = ["none", "project", "run", "state"] as const;
+export const GROUPS = ["none", "project", "shift", "state"] as const;
 export type Group = (typeof GROUPS)[number];
 
 export const ORDERS = ["asc", "desc"] as const;
@@ -28,7 +28,7 @@ export const FILTER_PARAMS = {
   state: "state",
   words: "q",
   project: "project",
-  run: "run",
+  shift: "shift",
   item: "item",
   by: "by",
   priorities: "priority",
@@ -43,11 +43,14 @@ export const FILTER_PARAMS = {
   view: "view",
 } as const;
 
+/** The name the shift had in an address before; a saved one is read, and the next choice writes it under its own name. */
+const FORMER_SHIFT_PARAM = "run";
+
 export interface DecisionFilters {
   readonly state: StateChoice;
   readonly words: string;
   readonly project: string;
-  readonly run: string;
+  readonly shift: string;
   readonly item: string;
   readonly by: string;
   /** The priorities and the tags asked for, as keys between commas; the mark for "not set" among them. */
@@ -68,7 +71,7 @@ export const DEFAULT_FILTERS: DecisionFilters = {
   state: DECISION_STATES.open,
   words: "",
   project: "",
-  run: "",
+  shift: "",
   item: "",
   by: "",
   priorities: "",
@@ -91,7 +94,7 @@ const read = (params: URLSearchParams): DecisionFilters => {
     state: oneOf(STATE_CHOICES, params.get(FILTER_PARAMS.state), DEFAULT_FILTERS.state),
     words: text("words"),
     project: text("project"),
-    run: text("run"),
+    shift: params.get(FILTER_PARAMS.shift) ?? params.get(FORMER_SHIFT_PARAM) ?? "",
     item: text("item"),
     by: text("by"),
     priorities: text("priorities"),
@@ -119,6 +122,11 @@ export const useDecisionFilters = (): { readonly filters: DecisionFilters; reado
     (change: Partial<DecisionFilters>) => {
       setParams((current) => {
         const next = new URLSearchParams(current);
+        const former = next.get(FORMER_SHIFT_PARAM);
+        if (former !== null) {
+          next.delete(FORMER_SHIFT_PARAM);
+          next.set(FILTER_PARAMS.shift, former);
+        }
         for (const [name, value] of Object.entries(change) as [keyof DecisionFilters, string][]) {
           if (value === DEFAULT_FILTERS[name]) next.delete(FILTER_PARAMS[name]);
           else next.set(FILTER_PARAMS[name], value);
@@ -131,7 +139,7 @@ export const useDecisionFilters = (): { readonly filters: DecisionFilters; reado
   const clear = useCallback(() => {
     setParams((current) => {
       const next = new URLSearchParams(current);
-      for (const name of Object.values(FILTER_PARAMS)) next.delete(name);
+      for (const name of [...Object.values(FILTER_PARAMS), FORMER_SHIFT_PARAM]) next.delete(name);
       return next;
     });
   }, [setParams]);
@@ -140,13 +148,13 @@ export const useDecisionFilters = (): { readonly filters: DecisionFilters; reado
 
 /** The filters other than the state, the words and how the list is laid out: how many a person has set. */
 export const narrowedBy = (filters: DecisionFilters): number =>
-  [filters.project, filters.run, filters.item, filters.by, filters.priorities, filters.tags, filters.parkedFrom, filters.parkedTo, filters.answeredFrom, filters.answeredTo].filter((value) => value !== "").length;
+  [filters.project, filters.shift, filters.item, filters.by, filters.priorities, filters.tags, filters.parkedFrom, filters.parkedTo, filters.answeredFrom, filters.answeredTo].filter((value) => value !== "").length;
 
 /** The decisions request the filters ask one project for: real decisions only, notices are read apart. */
 export const decisionQuery = (filters: DecisionFilters): string => {
   const query = new URLSearchParams({ [DECISION_QUERY.kind]: "decision", [DECISION_QUERY.sort]: filters.sort === "priority" ? DEFAULT_FILTERS.sort : filters.sort, [DECISION_QUERY.order]: filters.order });
   if (filters.state !== ALL_STATES) query.set(DECISION_QUERY.state, filters.state);
-  for (const name of ["run", "item", "by", "parkedFrom", "parkedTo", "answeredFrom", "answeredTo", "words"] as const) {
+  for (const name of ["shift", "item", "by", "parkedFrom", "parkedTo", "answeredFrom", "answeredTo", "words"] as const) {
     if (filters[name] !== "") query.set(DECISION_QUERY[name], filters[name]);
   }
   return query.toString();

@@ -3,13 +3,13 @@ import { ANSWER_ACTION, type OnBehalf } from "@contracts/delegation";
 import type { LabelsResponse } from "@contracts/drafts";
 import type { DecisionResponse } from "@contracts/plans";
 import { DECISION_STATES, PLAN_PATHS } from "@contracts/plans";
-import { QUERY_KEYS } from "@core/constants";
 import { sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { projectIdField, requiredTextArgument, textArgument, textListArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { type Answer, answerDecision, type AnswerFields, ANSWERS, decisionKey, type ProjectDecision } from "@shared/decisions/answer";
 import { LABEL_ACTION } from "@shared/decisions/DecisionLabels";
+import { refreshDecisions } from "@shared/decisions/refresh";
 import { labelKeyOf, labelsQuery, priorityRank } from "@shared/labels/use-labels";
 import { projectById, projectsQuery } from "@shared/projects/use-projects";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
@@ -69,7 +69,7 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
   const client = useQueryClient();
   const navigate = useNavigate();
 
-  const changed = (projectId: string) => Promise.all([client.invalidateQueries({ queryKey: QUERY_KEYS.decisions(projectId) }), client.invalidateQueries({ queryKey: QUERY_KEYS.plans(projectId) }), client.invalidateQueries({ queryKey: QUERY_KEYS.drafts(projectId) })]);
+  const changed = (projectId: string) => refreshDecisions(client, projectId);
   const setLabels = (projectId: string, decisionId: string, labels: { readonly priority?: string; readonly tags?: readonly string[] }) => sendJson<DecisionResponse>(fillPath(PLAN_PATHS.decisionLabels, { projectId, decisionId }), "POST", labels);
 
   useAction(

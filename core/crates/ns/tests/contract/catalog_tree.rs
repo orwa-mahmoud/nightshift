@@ -22,7 +22,7 @@ pub struct Trees {
 impl Trees {
     pub fn new(name: &str) -> Self {
         let fixture = Fixture::new(name);
-        fixture.file("state-version", "3\n");
+        fixture.file("state-version", "4\n");
         let plugin = fixture.project.join("plugin");
         let user = fixture.project.join("user-config");
         fs::create_dir_all(plugin.join("skills/nightshift/references/compose/gates"))
@@ -83,7 +83,7 @@ impl Trees {
             .env("APPDATA", &self.user)
             .env("HOME", self.fixture.project.join(".home"))
             .env("USERPROFILE", self.fixture.project.join(".home"))
-            .env_remove("NIGHTSHIFT_RUN")
+            .env_remove("NIGHTSHIFT_SHIFT")
             .env_remove("CLAUDE_PROJECT_DIR")
             .env_remove("CODEX_PROJECT_DIR");
         execute(command, None)
@@ -239,7 +239,7 @@ fn a_top_level_owner_entry_still_loads_and_answers_to_its_name() {
 fn migrate_state_moves_a_top_level_gate_into_its_folder_and_names_one_it_cannot_place() {
     let t = Trees::new("tree-migrate");
     t.fixture
-        .file("runs/night/punch-list.md", "# Punch List — night\n");
+        .file("shifts/night/punch-list.md", "# Punch List — night\n");
     t.shipped("languages/README.md", "# Languages\n");
     t.shipped(
         "languages/php/general.md",

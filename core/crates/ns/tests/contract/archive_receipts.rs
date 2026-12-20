@@ -1,6 +1,6 @@
 //! `ns archive-receipts` answers and leaves the same files as the shell's: an armed shift files
-//! copies and removes nothing, an ended one moves its closed records and keeps its open ones, a
-//! finished run moves whole, open work is carried forward, and every refusal reads the same.
+//! copies and removes nothing, an ended one moves its closed records and keeps its open ones,
+//! and every refusal reads the same. A shift filed whole has its own tests in `archive_whole`.
 
 use std::path::Path;
 
@@ -31,37 +31,37 @@ const LIST: &str = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n#
 const RULE: &str = "\n---\n\n";
 
 fn site(f: &Fixture, list: &str) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", list);
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", list);
     f.file(
-        "runs/night/receipts/01-one-aa11.md",
+        "shifts/night/receipts/01-one-aa11.md",
         "# 1. One\n\nDone. See [shot](01-one-aa11/shot.txt) and [notes](notes/n.txt).\n",
     );
-    f.file("runs/night/receipts/01-one-aa11/shot.txt", "a shot\n");
-    f.file("runs/night/receipts/01-one-aa11/.hidden", "x\n");
-    f.file("runs/night/receipts/notes/n.txt", "notes\n");
+    f.file("shifts/night/receipts/01-one-aa11/shot.txt", "a shot\n");
+    f.file("shifts/night/receipts/01-one-aa11/.hidden", "x\n");
+    f.file("shifts/night/receipts/notes/n.txt", "notes\n");
     f.file(
-        "runs/night/receipts/02-two-bb22.md",
+        "shifts/night/receipts/02-two-bb22.md",
         "# 2. Two\n\nWorking.\n",
     );
     f.file(
-        "runs/night/run/shift-log.md",
+        "shifts/night/runtime/shift-log.md",
         "# Shift Log\n- 01:00 shift started\n",
     );
     f.file(
-        "runs/night/run/usage/marks.tsv",
+        "shifts/night/runtime/usage/marks.tsv",
         "1797000000\tarm\t\t\t\t\n",
     );
     f.file(
-        "runs/night/inbox/snag-log.md",
+        "shifts/night/inbox/snag-log.md",
         &format!("# Snag Log\n{RULE}- a flake · fixed in abc123\n- open one · evidence\n"),
     );
     f.file(
-        "runs/night/inbox/parking-lot.md",
+        "shifts/night/inbox/parking-lot.md",
         &format!("# Parking Lot\n{RULE}- a choice · answered with A\n"),
     );
     f.file(
-        "runs/night/inbox/decisions/two.md",
+        "shifts/night/inbox/decisions/two.md",
         "---\nstatus: open\n---\n# Two\n\nWhich?\n",
     );
 }
@@ -69,7 +69,7 @@ fn site(f: &Fixture, list: &str) {
 fn ended(f: &Fixture, list: &str) {
     site(f, list);
     f.file(
-        "runs/night/run/.ended",
+        "shifts/night/runtime/.ended",
         "shiftId=abcdef0123456789\nshiftName=night\n",
     );
 }
@@ -91,28 +91,23 @@ fn with(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<String> {
     }
 }
 
-const DONE: &str = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n\
-- [x] **1. One.** <!-- id: aa11 -->\n\
-- [x] **2. Two.** <!-- id: bb22 -->\n";
-
 #[test]
-fn a_nested_archive_keeps_links_to_filed_evidence() {
+fn a_filed_page_keeps_links_to_filed_evidence_and_to_what_stays_live() {
     let fixture = Fixture::new("arc-evidence-links");
-    fixture.file(
-        "archive/2026-12-12/runs/night/receipts/one/file.txt",
-        "evidence",
-    );
-    fixture.file("archive/2026-12-12/runs/night/receipts/one.md", "receipt");
-    fixture.file("runs/night/live.md", "live");
+    fixture.file("archive/night/receipts/one/file.txt", "evidence");
+    fixture.file("archive/night/receipts/one.md", "receipt");
+    fixture.file("shifts/night/live.md", "live");
     let ns = fixture.project.join(".nightshift");
-    let group = ns.join("archive").join("2026-12-12");
-    let page = group.join("runs").join("night").join("README.md");
+    let group = ns.join("archive").join("night");
+    // The shift's page, kept live at shifts/night/README.md, filed directly in its folder.
+    let page = group.join("README.md");
     let text = "[Evidence](receipts/one/file.txt) [Receipt](receipts/one.md) [Live](live.md)\n";
     let relocated =
-        nightshift_infra::archive::relocate_text(text, &page, &group, &ns).expect("valid archive");
+        nightshift_infra::archive::relocate_text(text, "shifts/night", &page, &group, &ns)
+            .expect("valid archive");
     assert_eq!(
         relocated,
-        "[Evidence](receipts/one/file.txt) [Receipt](receipts/one.md) [Live](../../../../runs/night/live.md)\n"
+        "[Evidence](receipts/one/file.txt) [Receipt](receipts/one.md) [Live](../../shifts/night/live.md)\n"
     );
 }
 
@@ -123,7 +118,7 @@ fn an_armed_shift_files_copies_only() {
         "arc-armed",
         |f| {
             site(f, LIST);
-            f.file("runs/night/run/.shift-armed", "");
+            f.file("shifts/night/runtime/.shift-armed", "");
         },
         with(&[]),
         &normal,
@@ -133,7 +128,7 @@ fn an_armed_shift_files_copies_only() {
         "arc-armed-retire",
         |f| {
             site(f, LIST);
-            f.file("runs/night/run/.shift-armed", "");
+            f.file("shifts/night/runtime/.shift-armed", "");
         },
         with(&["--retire", "01-one-aa11.md"]),
         &normal,
@@ -163,34 +158,6 @@ fn an_ended_shift_moves_its_closed_records() {
         with(&["--retire", "nothing.md"]),
         &normal,
     );
-    compare_writes_as(
-        "archive-receipts",
-        "arc-carry",
-        |f| ended(f, LIST),
-        with(&["--carry-forward"]),
-        &normal,
-    );
-}
-
-#[test]
-fn a_finished_run_moves_whole() {
-    compare_writes_as(
-        "archive-receipts",
-        "arc-finished",
-        |f| ended(f, DONE),
-        with(&[]),
-        &normal,
-    );
-    compare_writes_as(
-        "archive-receipts",
-        "arc-finished-twice",
-        |f| {
-            ended(f, DONE);
-            f.file("runs/day/punch-list.md", "# Punch List — day\n");
-        },
-        with(&["--run", "night"]),
-        &normal,
-    );
 }
 
 #[test]
@@ -201,7 +168,7 @@ fn refusals_match_the_shell() {
         ("arc-bogus", &["--bogus"][..]),
         ("arc-help", &["--help"][..]),
         ("arc-no-value", &["--retire"][..]),
-        ("arc-no-run", &["--run", "nope"][..]),
+        ("arc-no-run", &["--shift", "nope"][..]),
     ] {
         compare_writes_as(
             "archive-receipts",
@@ -220,7 +187,7 @@ fn refusals_match_the_shell() {
         "arc-several",
         |f| {
             ended(f, LIST);
-            f.file("runs/day/punch-list.md", "# Punch List — day\n");
+            f.file("shifts/day/punch-list.md", "# Punch List — day\n");
         },
         with(&[]),
         &normal,

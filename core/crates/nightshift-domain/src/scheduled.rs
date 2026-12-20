@@ -1,5 +1,5 @@
 //! Schedules as the app runs them while it is open: a schedule record read into what the timer
-//! needs, its run records, and when it is next due. Wall-clock times are a zone's, so the cadence
+//! needs, the records of its starts, and when it is next due. Wall-clock times are a zone's, so the cadence
 //! logic works through a [`Zone`] the caller supplies.
 
 use std::sync::LazyLock;
@@ -45,7 +45,7 @@ pub trait Zone {
     fn instant(&self, wall: Wall) -> i64;
 }
 
-/// How often a schedule runs.
+/// How often a schedule is due.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cadence {
     Minutes,
@@ -112,9 +112,9 @@ pub struct Schedule {
     /// The access the agent works with: `full` lifts its sandbox; anything else keeps it to the
     /// project.
     pub access: Option<String>,
-    /// Queue a run that comes due while one is running, instead of skipping it.
+    /// Queue a start that comes due while a prompt still works, instead of skipping it.
     pub queue: bool,
-    /// Run once for the times a closed app missed, instead of recording them missed.
+    /// Start once for the times a closed app missed, instead of recording them missed.
     pub run_missed: bool,
     pub limit_minutes: Option<i64>,
     /// Paused until this day, inclusive.
@@ -327,9 +327,10 @@ pub fn parse(text: &str, file: &str, project_path: Option<&str>) -> Result<Sched
     })
 }
 
-/// One run record of a schedule.
+/// The record of one start of a schedule: `session` names the conversation a prompt's start began,
+/// `shift` the shift a plan's did.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Run {
+pub struct Start {
     pub id: String,
     pub started: String,
     pub ended: Option<String>,
@@ -339,9 +340,19 @@ pub struct Run {
     pub shift: Option<String>,
 }
 
-/// A run record; `None` for one that records no start. `outcomes` are the words a run may end in.
+impl Start {
+    /// Whether the app stopped before it could say how this start ended. One recorded with its
+    /// outcome ended when it was recorded, and a plan's shift goes on without the app.
+    #[must_use]
+    pub fn left_open(&self) -> bool {
+        self.ended.is_none() && self.outcome.is_none() && self.shift.is_none()
+    }
+}
+
+/// The record of a start; `None` for one that does not say when. `outcomes` are the words one may
+/// end in.
 #[must_use]
-pub fn parse_run(text: &str, outcomes: &[&str]) -> Option<Run> {
+pub fn parse_start(text: &str, outcomes: &[&str]) -> Option<Start> {
     let (header, _) = read_record(text);
     let get = |k: &str| {
         header
@@ -350,7 +361,7 @@ pub fn parse_run(text: &str, outcomes: &[&str]) -> Option<Run> {
             .find(|(n, _)| n == k)
             .map(|(_, v)| v.clone())
     };
-    Some(Run {
+    Some(Start {
         id: get("id").unwrap_or_default(),
         started: get("started")?,
         ended: get("ended"),
@@ -560,5 +571,27 @@ mod tests {
             parse_stamp("2026-12-06 00:00 (UTC+04:00)").unwrap(),
             &Fixed(240)
         ));
+    }
+
+    #[test]
+    fn only_a_prompt_with_no_word_of_its_end_was_left_open() {
+        let left_open = |fields: &str| {
+            let record = format!(
+                "---\nid: r1\nschedule: ab12\nstarted: 2026-12-12T00:05:00Z\n{fields}---\n"
+            );
+            super::parse_start(&record, &["done", "failed", "skipped"])
+                .expect("a start")
+                .left_open()
+        };
+        assert!(left_open("session: s1\n"));
+        for settled in [
+            "outcome: done\n",
+            "outcome: failed\n",
+            "outcome: skipped\n",
+            "session: s1\nended: 2026-12-12T00:06:00Z\noutcome: done\n",
+            "shift: night\n",
+        ] {
+            assert!(!left_open(settled), "{settled}");
+        }
     }
 }

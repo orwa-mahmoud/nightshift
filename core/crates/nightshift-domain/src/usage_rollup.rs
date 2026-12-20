@@ -1,4 +1,4 @@
-//! Time and tokens added up from session lines: in all, by project, run, model and teammate. A
+//! Time and tokens added up from session lines: in all, by project, shift, model and teammate. A
 //! figure no line reported stays `None`, which is not zero.
 
 use std::cmp::Ordering;
@@ -74,12 +74,12 @@ fn by_text(a: &str, b: &str) -> Ordering {
         .then_with(|| a.cmp(b))
 }
 
-/// A session placed in the project, run and teammate its records name.
+/// A session placed in the project, shift and teammate its records name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Placed {
     pub project_id: String,
     pub project_name: String,
-    pub run: String,
+    pub shift: String,
     pub filed: bool,
     pub teammate: Option<String>,
     pub host: Option<String>,
@@ -88,23 +88,23 @@ pub struct Placed {
     pub totals: Totals,
 }
 
-/// Where a run's sessions belong.
+/// Where a shift's sessions belong.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Place {
     pub project_id: String,
     pub project_name: String,
-    pub run: String,
+    pub shift: String,
     pub filed: bool,
     pub teammate: Option<String>,
 }
 
-/// The session in its place; a line that names its run keeps that run.
+/// The session in its place. A line may name the agent it was: its sessions are its shift's.
 #[must_use]
 pub fn place(s: &Spend, at: &Place) -> Placed {
     Placed {
         project_id: at.project_id.clone(),
         project_name: at.project_name.clone(),
-        run: s.run.clone().unwrap_or_else(|| at.run.clone()),
+        shift: at.shift.clone(),
         filed: at.filed,
         teammate: at.teammate.clone(),
         host: s.host.clone(),
@@ -114,11 +114,11 @@ pub fn place(s: &Spend, at: &Place) -> Placed {
     }
 }
 
-/// A run's usage.
+/// A shift's usage.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RunTotals {
+pub struct ShiftTotals {
     pub project_id: String,
-    pub run: String,
+    pub shift: String,
     pub filed: bool,
     pub teammate: Option<String>,
     pub totals: Totals,
@@ -130,7 +130,7 @@ pub struct Overview {
     pub total: Totals,
     /// `(project id, name, totals)`, by name.
     pub by_project: Vec<(String, String, Totals)>,
-    pub by_run: Vec<RunTotals>,
+    pub by_shift: Vec<ShiftTotals>,
     /// `(model, host when every session named one host, totals)`, by model.
     pub by_model: Vec<(String, Option<String>, Totals)>,
     /// By teammate, the sessions no teammate ran last.
@@ -163,8 +163,8 @@ pub fn roll_up(sessions: &[Placed]) -> Overview {
     }
     o.by_project
         .sort_by(|a, b| by_text(&a.1, &b.1).then_with(|| by_text(&a.0, &b.0)));
-    o.by_run.sort_by(|a, b| {
-        by_text(&a.run, &b.run).then_with(|| by_text(&a.project_id, &b.project_id))
+    o.by_shift.sort_by(|a, b| {
+        by_text(&a.shift, &b.shift).then_with(|| by_text(&a.project_id, &b.project_id))
     });
     o.by_model.sort_by(|a, b| by_text(&a.0, &b.0));
     teammates.sort_by(|a, b| by_text(&a.0, &b.0));
@@ -196,17 +196,17 @@ fn add_project(o: &mut Overview, s: &Placed) {
     }
 }
 
-/// Adds a session to its run's totals.
+/// Adds a session to its shift's totals.
 fn add_run(o: &mut Overview, s: &Placed) {
     match o
-        .by_run
+        .by_shift
         .iter_mut()
-        .find(|r| r.project_id == s.project_id && r.run == s.run)
+        .find(|r| r.project_id == s.project_id && r.shift == s.shift)
     {
         Some(r) => r.totals = r.totals.plus(&s.totals),
-        None => o.by_run.push(RunTotals {
+        None => o.by_shift.push(ShiftTotals {
             project_id: s.project_id.clone(),
-            run: s.run.clone(),
+            shift: s.shift.clone(),
             filed: s.filed,
             teammate: s.teammate.clone(),
             totals: s.totals.clone(),
@@ -296,7 +296,7 @@ mod tests {
         let at = Place {
             project_id: "p".into(),
             project_name: "harbor".into(),
-            run: run.into(),
+            shift: run.into(),
             filed: false,
             teammate: teammate.map(str::to_owned),
         };

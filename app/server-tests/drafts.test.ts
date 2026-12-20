@@ -57,10 +57,11 @@ describe("drafts over HTTP", () => {
 
     const overview = (await (await fetch(`${server.url}${PROJECT_PATHS.overview}`, { headers })).json()) as ProjectsOverview;
     expect(overview.projects[0]?.draftsWaiting).toMatchObject({ ideas: 1, orders: 1 });
+    expect(overview.projects[0]?.lastShift?.link).toContain("/shifts/");
 
     const planned = (await (await post("/drafts-to-plan", { drafts: [lamp.id], plan: "Lights" })).json()) as DraftsResponse;
     expect(planned.drafts.find((draft) => draft.id === lamp.id)).toMatchObject({ state: "planned" });
-    expect(await readFile(join(staging, "plans/lights.md"), "utf8")).toContain("- [ ] **Fix the lamp.**");
+    expect(await readFile(join(project, ".nightshift/plans/lights/punch-list.md"), "utf8")).toContain("- [ ] **Fix the lamp.**");
     expect((await post("/drafts-to-plan", { drafts: [lamp.id], plan: "Lights" })).status).toBe(409);
 
     // The item keeps the draft's priority, and the plan shows it apart from its lines.
@@ -82,7 +83,7 @@ describe("drafts over HTTP", () => {
 
     // A finding the project's log leaves open is closed there, or kept once as a draft.
     await writeFile(join(project, ".nightshift/inbox/snag-log.md"), "# Snag Log\n\n---\n\n- A door sticks · at night\n- The bell rings · twice\n- Old · fixed in abc1234\n");
-    const findings = async () => ((await (await fetch(`${base}/findings`, { headers })).json()) as FindingsResponse).findings.filter((finding) => finding.run === "");
+    const findings = async () => ((await (await fetch(`${base}/findings`, { headers })).json()) as FindingsResponse).findings.filter((finding) => finding.shift === "");
     const [door, bell] = await findings();
     expect([door?.title, bell?.title]).toEqual(["A door sticks", "The bell rings"]);
     expect((await post(`/findings/${door?.id ?? ""}/close`, { as: "gone" })).status).toBe(400);

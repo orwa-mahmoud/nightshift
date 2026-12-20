@@ -3,7 +3,7 @@
     "awk",
     "-f",
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-receipt-session-data.awk",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/receipts/02-keep-the-column-heading-n2co.md"
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/export-notes/receipts/02-keep-the-column-heading-n2co.md"
   ],
   "stdout": {
     "text": "a11ce001e9701101 1794971400 1794975300 2700 800 300 ticked cw=100 cr=2000 rea=40 paused=1200 why=usage%20limit host=cursor/composer-2.5 run=export-notes-helper-n2co checkpoint=a11ce001e9701101:3\n"

@@ -1,7 +1,8 @@
 import type { ProjectSummary, SetupChoice, SetupRequest, SetupResponse } from "@contracts/projects";
 import { SETUP_CHOICES } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Button, Code, Group, Modal, NumberInput, Select, Stack, Switch, Text } from "@mantine/core";
+import { Alert, Button, Code, Group, NumberInput, Select, Stack, Switch, Text } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -36,9 +37,9 @@ const OPTION_WORDS = {
 } as const satisfies { [C in SetupChoice]: Record<(typeof SETUP_CHOICES)[C][number], string> & Record<string, string> };
 
 /** Only what differs from the shipped values is sent, so the command decides everything else. */
-const requestOf = (projectId: string, chosen: Chosen, hours: number | null, worktree: boolean): SetupRequest => {
+const requestOf = (projectId: string, chosen: Chosen, hours: number | null, worktree: boolean, removeMerged: boolean): SetupRequest => {
   const differing = Object.fromEntries(ORDER.filter((choice) => chosen[choice] !== SHIPPED[choice]).map((choice) => [choice, chosen[choice]]));
-  return { projectId, ...differing, ...(hours === null ? {} : { hours }), ...(worktree ? { worktree: true } : {}) };
+  return { projectId, ...differing, ...(hours === null ? {} : { hours }), ...(worktree ? { worktree: true } : {}), ...(removeMerged ? {} : { autoRemoveMergedWorktrees: false }) };
 };
 
 interface SetupDialogProps {
@@ -60,6 +61,7 @@ export const SetupDialog = ({ project, onClose, onSetUp, onChat }: SetupDialogPr
   const [chosen, setChosen] = useState<Chosen>(SHIPPED);
   const [hours, setHours] = useState<number | null>(null);
   const [worktree, setWorktree] = useState(false);
+  const [removeMerged, setRemoveMerged] = useState(true);
   const [working, setWorking] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
@@ -70,7 +72,7 @@ export const SetupDialog = ({ project, onClose, onSetUp, onChat }: SetupDialogPr
     setWorking(true);
     setRefusal(null);
     try {
-      const answer = await onSetUp(requestOf(project.id, chosen, hours, worktree));
+      const answer = await onSetUp(requestOf(project.id, chosen, hours, worktree, removeMerged));
       if (answer === undefined) return;
       if (answer.done) onClose();
       else setRefusal(answer.said);
@@ -80,7 +82,7 @@ export const SetupDialog = ({ project, onClose, onSetUp, onChat }: SetupDialogPr
   };
 
   return (
-    <Modal opened={project !== null} onClose={onClose} title={project === null ? "" : t("setup.title", { name: project.name })} size="lg">
+    <Dialog opened={project !== null} onClose={onClose} title={project === null ? "" : t("setup.title", { name: project.name })} size="lg">
       {project !== null && (
         <Stack gap="md" data-testid="project-setup">
           <Text size="sm" c="dimmed">
@@ -113,6 +115,12 @@ export const SetupDialog = ({ project, onClose, onSetUp, onChat }: SetupDialogPr
             checked={worktree}
             onChange={(event) => { setWorktree(event.currentTarget.checked); }}
           />
+          <Switch
+            label={t("setup.autoRemoveMergedWorktrees.label")}
+            description={t("setup.autoRemoveMergedWorktrees.hint")}
+            checked={removeMerged}
+            onChange={(event) => { setRemoveMerged(event.currentTarget.checked); }}
+          />
           <Text size="xs" c="dimmed">
             {t("setup.later")}
           </Text>
@@ -133,6 +141,6 @@ export const SetupDialog = ({ project, onClose, onSetUp, onChat }: SetupDialogPr
           </Group>
         </Stack>
       )}
-    </Modal>
+    </Dialog>
   );
 };

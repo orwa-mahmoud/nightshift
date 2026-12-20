@@ -4,7 +4,7 @@
     "-c",
     ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_cell \"$1\" \"$2\"",
     "bash",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/runs/tidy-logs/receipts",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/shifts/tidy-logs/receipts",
     "01-drop-empty-log-lines-t1dy.md"
   ],
   "stdout": {

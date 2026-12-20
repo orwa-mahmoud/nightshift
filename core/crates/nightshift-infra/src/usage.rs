@@ -1,4 +1,4 @@
-//! The usage records of a shift, under the run's `usage/` folder: the segment table, the marks,
+//! The usage records of a shift, under the shift's `usage/` folder: the segment table, the marks,
 //! and the item the running span is charged to.
 
 use std::fs;
@@ -105,16 +105,17 @@ pub fn mark(
         .append(true)
         .open(dir.join(MARKS))?;
     file.write_all(format!("{at}\t{label}\t{total}\t{kind}\t{hosts}\n").as_bytes())?;
-    if matches!(kind, "arm" | "resume") {
-        let reason = if kind == "arm" {
-            "the shift armed"
-        } else {
-            "the shift resumed"
-        };
+    // A paused shift is resumed by the first tool call, which records it.
+    if kind == "resume" && !crate::shift_history::is_open(site) {
         crate::events::record(
             site,
             &crate::events::writer("runtime"),
-            crate::events::note(nightshift_domain::events::Kind::Started, "", label, reason),
+            crate::events::note(
+                nightshift_domain::events::Kind::Started,
+                "",
+                label,
+                "the shift resumed",
+            ),
         );
     }
     Ok(())
@@ -261,6 +262,60 @@ pub fn read_cursor(payload: &str) -> Option<String> {
     usage_read::cursor(payload)
 }
 
+/// Where the subagent `id` of the session whose transcript is `transcript` writes its own.
+#[must_use]
+pub fn subagent_file(transcript: &Path, id: &str) -> PathBuf {
+    transcript
+        .with_extension("")
+        .join("subagents")
+        .join(format!("agent-{id}.jsonl"))
+}
+
+/// Leave the transcript `id` to the run that counts it from here on, as [`domain::hand_over`] does.
+/// Nothing when it was left to one before.
+///
+/// # Errors
+/// The table could not be written.
+pub fn hand_over(site: &Site, id: &str) -> io::Result<()> {
+    let now = table(site).unwrap_or_default();
+    if domain::handed_over(&now).any(|given| given == id) {
+        return Ok(());
+    }
+    let dir = dir(site).ok_or_else(missing)?;
+    let marks = marks_text(site);
+    let counted = marks
+        .lines()
+        .last()
+        .and_then(|l| l.split('\t').nth(2))
+        .unwrap_or("");
+    fs::create_dir_all(&dir)?;
+    write::replace(&dir.join(SEGMENTS), &domain::hand_over(&now, id, counted))
+}
+
+/// The transcripts other runs count.
+#[must_use]
+pub fn handed_over(site: &Site) -> Vec<PathBuf> {
+    domain::handed_over(&table(site).unwrap_or_default())
+        .map(PathBuf::from)
+        .collect()
+}
+
+/// The transcripts the run's readings came from.
+#[must_use]
+pub fn sources(site: &Site) -> Vec<PathBuf> {
+    rows(site)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|r| PathBuf::from(r.path))
+        .collect()
+}
+
+/// When the run's last mark was made.
+#[must_use]
+pub fn last_mark_at(site: &Site) -> Option<i64> {
+    digits(marks_text(site).lines().last()?.split('\t').next()?)
+}
+
 /// The subagent transcripts beside a session transcript, in byte order.
 #[must_use]
 pub fn subagents(transcript: &Path) -> Vec<PathBuf> {
@@ -356,7 +411,8 @@ pub fn limit_intervals(path: &Path, source: &str) -> String {
 
 const PAUSES: &str = nightshift_domain::layout::PAUSES_FILE;
 const RESUMES: &str = nightshift_domain::layout::RESUMES_FILE;
-const PAUSE_OPEN: &str = "pause-open";
+/// The marker of a pause nothing has worked since.
+pub(crate) const PAUSE_OPEN: &str = "pause-open";
 
 fn is_link(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
@@ -379,32 +435,32 @@ fn append(path: &Path, line: &str) -> io::Result<()> {
         .write_all(format!("{line}\n").as_bytes())
 }
 
-/// Record a gap that was not work, starting at `at` or now.
+/// Record a gap that was not work, starting at `at` or now. A shift that is itself paused has no
+/// gap to add: it is paused until something works on it.
 ///
 /// # Errors
 /// The records could not be written, or the open-pause marker is a link.
 pub fn pause(site: &Site, reason: &str, at: Option<i64>) -> io::Result<()> {
-    let dir = dir(site).ok_or_else(missing)?;
-    fs::create_dir_all(&dir)?;
+    if crate::shift_history::is_open(site) {
+        return Ok(());
+    }
     let reason = if reason.is_empty() { "paused" } else { reason };
-    append(
-        &dir.join(PAUSES),
-        &format!("{}\t{reason}", at.unwrap_or_else(epoch_now)),
-    )?;
-    let kind = if reason.contains("usage limit") {
-        Some(nightshift_domain::events::Kind::UsageLimit)
-    } else if reason.contains("stop") {
-        Some(nightshift_domain::events::Kind::OwnerStop)
-    } else {
-        None
-    };
-    if let Some(kind) = kind {
+    open_pause(site, reason, at.unwrap_or_else(epoch_now))?;
+    if reason.contains("usage limit") {
         crate::events::record(
             site,
             &crate::events::writer("runtime"),
-            crate::events::note(kind, "", "", reason),
+            crate::events::note(nightshift_domain::events::Kind::UsageLimit, "", "", reason),
         );
     }
+    Ok(())
+}
+
+/// Append the pause `line` says, from `at`, and leave it open until the next work.
+pub(crate) fn open_pause(site: &Site, line: &str, at: i64) -> io::Result<()> {
+    let dir = dir(site).ok_or_else(missing)?;
+    fs::create_dir_all(&dir)?;
+    append(&dir.join(PAUSES), &format!("{at}\t{line}"))?;
     let open = dir.join(PAUSE_OPEN);
     if is_link(&open) {
         return Err(refused("the open-pause marker"));
@@ -434,6 +490,21 @@ pub fn resume(site: &Site, at: Option<i64>) -> io::Result<()> {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
     }
+}
+
+/// Every moment the marks and the resumes name.
+pub(crate) fn recorded_moments(site: &Site) -> impl Iterator<Item = i64> {
+    let resumes = dir(site).map(|d| d.join(RESUMES)).filter(|f| !is_link(f));
+    let text = marks_text(site)
+        + "\n"
+        + &resumes
+            .and_then(|f| fs::read_to_string(f).ok())
+            .unwrap_or_default();
+    let all: Vec<i64> = text
+        .lines()
+        .filter_map(|l| digits(l.split('\t').next()?))
+        .collect();
+    all.into_iter()
 }
 
 /// The most recent recorded pause.
@@ -857,20 +928,6 @@ fn live_readings(site: &Site) -> Option<PathBuf> {
     dir(site).filter(|d| crate::state_dir::is_plain_folder(d))
 }
 
-fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
-    std::fs::create_dir_all(to)?;
-    for e in std::fs::read_dir(from)? {
-        let e = e?;
-        let target = to.join(e.file_name());
-        if e.file_type()?.is_dir() {
-            copy_tree(&e.path(), &target)?;
-        } else {
-            std::fs::copy(e.path(), &target)?;
-        }
-    }
-    Ok(())
-}
-
 /// Move the live readings aside as the ended shift `id`'s. `None` when there are none.
 ///
 /// # Errors
@@ -882,21 +939,6 @@ pub fn retire(site: &Site, id: &str) -> io::Result<Option<PathBuf>> {
     let dest = handover_dest(site, id)
         .ok_or_else(|| io::Error::other("no usage-shift path in this layout"))?;
     std::fs::rename(&live, &dest)?;
-    Ok(Some(dest))
-}
-
-/// Copy the live readings to the ended shift `id`'s folder and keep them live for the shift that
-/// continues its items. `None` when there are none.
-///
-/// # Errors
-/// The copy failed.
-pub fn snapshot(site: &Site, id: &str) -> io::Result<Option<PathBuf>> {
-    let Some(live) = live_readings(site) else {
-        return Ok(None);
-    };
-    let dest = handover_dest(site, id)
-        .ok_or_else(|| io::Error::other("no usage-shift path in this layout"))?;
-    copy_tree(&live, &dest)?;
     Ok(Some(dest))
 }
 
@@ -932,6 +974,13 @@ fn segment_cell(site: &Site, id: &str, column: usize) -> Option<String> {
         .lines()
         .find(|l| l.split('\t').next() == Some(id))
         .map(|l| l.split('\t').nth(column).unwrap_or("").to_owned())
+}
+
+/// The name a run's table of readings keeps the transcript at `path` under: its path, spelled one way,
+/// as Windows takes both `/` and `\\` between folders and a host may write either.
+#[must_use]
+pub fn transcript_id(path: &Path) -> String {
+    path.components().collect::<PathBuf>().display().to_string()
 }
 
 /// The byte offset the transcript `id` was last read to; `0` for one never read.

@@ -2,7 +2,7 @@ import type { ProjectHealth } from "@contracts/health";
 import { HEALTH_STATES } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Badge, Button, Group, Loader, Stack, Text } from "@mantine/core";
-import { projectTabPath } from "@shared/project-tabs";
+import { projectSetUpPath, projectTabPath } from "@shared/project-tabs";
 import { PageHeading } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
@@ -28,7 +28,7 @@ const ProjectHealthSection = ({ health }: Readonly<{ health: ProjectHealth }>) =
               {t(`levels.${worst}`)}
             </Badge>
           )}
-          <Anchor component={Link} size="sm" to={projectTabPath(health.projectId, health.state === HEALTH_STATES.notSetUp ? "runs" : "health")}>
+          <Anchor component={Link} size="sm" to={health.state === HEALTH_STATES.notSetUp ? projectSetUpPath(health.projectId) : projectTabPath(health.projectId, "health")}>
             {health.state === HEALTH_STATES.notSetUp ? t("setUp") : t("open")}
           </Anchor>
         </Group>

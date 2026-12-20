@@ -5,16 +5,21 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::assignment::Assignment;
 use crate::punch::{item_line, ItemState};
-use crate::worker_seats::{self, Seat};
+use crate::worker_seats::{self, Seat, EARLIER_BUILDER};
 
 static PLAN_TITLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^#\s+Punch List\s*[\u{2014}\u{2013}:-](.*)$").expect("compiles"));
-static ITEM_FIELD: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^\s*- (Worker|Review|Fallback):(.*)$").expect("compiles"));
-/// The same lines written in the contract, where they name the roles of every item.
-static PLAN_FIELD: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(Worker|Review|Fallback):(.*)$").expect("compiles"));
+pub(crate) static ITEM_FIELD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^\s*- (Builder|Worker|Review|Fallback):(.*)$").expect("compiles")
+});
+/// The same lines written in the contract, where they name the roles of every item: as a bullet or
+/// without one, like its other lines.
+pub(crate) static PLAN_FIELD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^ {0,3}(?:[-*+]\s+)?\**(Builder|Worker|Review|Fallback)\**:\**(.*?)\**$")
+        .expect("compiles")
+});
 static ITEMS_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^##[ \t]*Items[ \t]*\r?$").expect("compiles"));
 /// An item's own `- Priority: High` line, which it keeps from the draft it came from.
@@ -62,8 +67,8 @@ pub struct PlanItem {
     pub roles: Roles,
     /// Its priority as its own line says it; empty when it names none.
     pub priority: String,
-    /// The several attempts it asks for; `None` for an item worked once.
-    pub attempts: Option<crate::attempts::Plan>,
+    /// The competition it asks for; `None` for an item built once.
+    pub competition: Option<crate::competition::Plan>,
     /// The lines under its item line, as written.
     pub body: Vec<String>,
 }
@@ -110,40 +115,47 @@ fn seat(spec: &str) -> Option<Seat> {
     worker_seats::parse(spec, &any, &any)
 }
 
-fn host_seat(s: Seat) -> Option<HostSeat> {
-    match s {
-        Seat::None => None,
-        Seat::Host {
-            host,
-            model,
-            effort,
-        } => Some(HostSeat {
-            host,
-            model: Some(model).filter(|m| !m.is_empty()),
-            effort: Some(effort).filter(|e| !e.is_empty()),
-        }),
+impl HostSeat {
+    /// The host a seat names; `None` for a seat that names nobody.
+    #[must_use]
+    pub fn of(seat: Seat) -> Option<Self> {
+        match seat {
+            Seat::None => None,
+            Seat::Host {
+                host,
+                model,
+                effort,
+            } => Some(Self {
+                host,
+                model: Some(model).filter(|m| !m.is_empty()),
+                effort: Some(effort).filter(|e| !e.is_empty()),
+            }),
+        }
     }
 }
 
-/// Reads one `Worker:`, `Review:` or `Fallback:` line that `field` matches into `roles`.
+/// Reads one `Builder:`, `Review:` or `Fallback:` line that `field` matches into `roles`.
 fn apply_field(roles: &mut Roles, field: &Regex, line: &str) {
     let Some(c) = field.captures(line) else {
         return;
     };
     let value = c[2].trim_start();
+    // A sentence that only opens like the line says nothing of who, and takes back no line that does.
+    if &c[1] != "Fallback" && seat(value).is_none() {
+        return;
+    }
     match &c[1] {
-        "Worker" => roles.worker = seat(value).and_then(host_seat),
+        "Builder" | EARLIER_BUILDER => roles.worker = seat(value).and_then(HostSeat::of),
         "Review" => {
             roles.review = seat(value).map(|s| match s {
                 Seat::None => Review::None,
-                host @ Seat::Host { .. } => host_seat(host).map_or(Review::None, Review::Seat),
+                host @ Seat::Host { .. } => HostSeat::of(host).map_or(Review::None, Review::Seat),
             });
         }
         _ => {
-            roles.fallback = value
-                .replace(" then ", ";")
-                .split(';')
-                .filter_map(|p| seat(p).and_then(host_seat))
+            roles.fallback = worker_seats::fallbacks(value, &any, &any)
+                .into_iter()
+                .filter_map(|entry| entry.ok()?.seat)
                 .collect();
         }
     }
@@ -156,6 +168,53 @@ fn contract_roles(contract: &str) -> Roles {
         apply_field(&mut roles, &PLAN_FIELD, line.trim_end_matches('\r'));
     }
     roles
+}
+
+/// The words of the contract's own `Builder`, `Review` and `Fallback` lines, each empty when it has
+/// none, as [`worker_seats::read`] gives an item's.
+#[must_use]
+pub fn contract_lines(markdown: &str) -> [String; 3] {
+    let mut out: [String; 3] = Default::default();
+    for line in split(markdown).0.lines() {
+        if let Some(c) = PLAN_FIELD.captures(line.trim_end_matches('\r')) {
+            if let Some(role) = worker_seats::Role::named(&c[1]) {
+                c[2].trim().clone_into(&mut out[role as usize]);
+            }
+        }
+    }
+    out
+}
+
+/// Whether the lines that `field` matches ask for a review: `None` when none of them says. One that
+/// names only a character leaves the agent to a wider line, and asks for a review all the same.
+fn asks_for_review<'a>(field: &Regex, lines: impl Iterator<Item = &'a str>) -> Option<bool> {
+    lines
+        .filter_map(|line| {
+            let c = field.captures(line.trim_end_matches('\r'))?;
+            if &c[1] != "Review" {
+                return None;
+            }
+            let said = c[2].trim();
+            if said == "none" {
+                return Some(false);
+            }
+            Assignment::read(said, &any, &any).is_ok().then_some(true)
+        })
+        .last()
+}
+
+/// Whether the punch list asks for a review of the item `id`: by the item's own line, else by the
+/// contract's.
+#[must_use]
+pub fn review_wanted(markdown: &str, id: &str) -> bool {
+    let plan = plan("", markdown, None);
+    let own = plan
+        .items
+        .iter()
+        .find(|i| i.id.as_deref() == Some(id))
+        .and_then(|i| asks_for_review(&ITEM_FIELD, i.body.iter().map(String::as_str)));
+    own.or_else(|| asks_for_review(&PLAN_FIELD, plan.contract.lines()))
+        .unwrap_or(false)
 }
 
 /// Who the contract says builds every item, when it names someone.
@@ -191,11 +250,11 @@ pub fn split(markdown: &str) -> (String, Option<Vec<String>>) {
 fn plan_items(lines: &[String]) -> Vec<PlanItem> {
     let mut out = Vec::new();
     let mut current: Option<PlanItem> = None;
-    // The lines under the item being read, which hold its attempts when it asks for several.
+    // The lines under the item being read, which hold its competition when it asks for one.
     let mut body: Vec<&str> = Vec::new();
     let close = |current: &mut Option<PlanItem>, body: &mut Vec<&str>, out: &mut Vec<PlanItem>| {
         if let Some(mut item) = current.take() {
-            item.attempts = crate::attempts::in_body(body);
+            item.competition = crate::competition::in_body(body);
             item.body = body.iter().map(|l| (*l).to_owned()).collect();
             out.push(item);
         }
@@ -211,7 +270,7 @@ fn plan_items(lines: &[String]) -> Vec<PlanItem> {
                 state,
                 roles: Roles::default(),
                 priority: String::new(),
-                attempts: None,
+                competition: None,
                 body: Vec::new(),
             });
         } else if !line.is_empty() && !line.starts_with(char::is_whitespace) {
@@ -255,7 +314,7 @@ pub struct Decision {
     pub title: String,
     pub kind: String,
     pub status: String,
-    pub run: String,
+    pub shift: String,
     pub item: String,
     pub by: String,
     pub created: String,
@@ -275,7 +334,7 @@ pub struct Decision {
     /// Relative to the records folder.
     pub path: String,
     pub receipt: Option<String>,
-    /// Its live card, when a run put it to the owner in the app.
+    /// Its live card, when a shift put it to the owner in the app.
     pub card: Option<crate::ask::Card>,
     /// Whether its answer came after the default had shipped.
     pub follow_up: bool,
@@ -354,7 +413,9 @@ pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
         answer,
         text,
         status: field("status"),
-        run: field("run"),
+        shift: Some(field("shift"))
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| field("run")),
         item: field("item"),
         by: field("by"),
         created: field("created"),
@@ -389,25 +450,41 @@ pub fn receipt_item_id(file_name: &str) -> Option<String> {
 /// Where filed shifts live, relative to the records folder.
 const FILED_PREFIX: &str = "archive/";
 
-/// The receipt that names the decision's item and belongs to its run, a live one first;
-/// `receipts` are `(item id, records-relative path)` pairs.
+/// The receipt that names the decision's item and belongs to its shift, a live one first;
+/// `receipts` are `(item id, records-relative path)` pairs, and `filed` each filed shift's name
+/// while it was live with its records-relative folder, whatever that folder is called.
 #[must_use]
-pub fn linked_receipt(d: &Decision, receipts: &[(String, String)]) -> Option<String> {
-    if d.run.is_empty() || d.item.is_empty() {
+pub fn linked_receipt(
+    d: &Decision,
+    receipts: &[(String, String)],
+    filed: &[(String, String)],
+) -> Option<String> {
+    if d.shift.is_empty() || d.item.is_empty() {
         return None;
     }
-    // Each path is read with a leading `/`, so a folder at the top matches as any other.
-    let run = format!("/runs/{}/", d.run);
-    let filed = format!("/{FILED_PREFIX}");
+    // Each path is read with a leading `/`, so a folder at the top matches as any other. The
+    // shift's receipts are in its own folder, live or filed under its name.
+    let live = format!("/{}/{}/", crate::layout::SHIFTS_FOLDER, d.shift);
+    let archive = format!("/{FILED_PREFIX}");
+    let filed_here: Vec<String> = filed
+        .iter()
+        .filter(|(name, _)| *name == d.shift)
+        .map(|(_, folder)| format!("/{folder}/"))
+        .chain([format!("{archive}{}/", d.shift)])
+        .collect();
     let mut matches: Vec<&String> = receipts
         .iter()
-        .filter(|(item, path)| *item == d.item && format!("/{path}").contains(&run))
+        .filter(|(item, path)| {
+            let path = format!("/{path}");
+            *item == d.item
+                && (path.contains(&live) || filed_here.iter().any(|f| path.starts_with(f)))
+        })
         .map(|(_, path)| path)
         .collect();
     matches.sort();
     matches
         .iter()
-        .find(|p| !format!("/{p}").contains(&filed))
+        .find(|p| !format!("/{p}").contains(&archive))
         .or_else(|| matches.first())
         .map(|p| (*p).clone())
 }
@@ -415,13 +492,15 @@ pub fn linked_receipt(d: &Decision, receipts: &[(String, String)]) -> Option<Str
 /// A role's default seat in the rules: host, model and effort, each empty when unset.
 pub type RoleSeat = [String; 3];
 
-/// The coordinator's, helper's and reviewer's defaults from the rules' `workers`; a missing or
+/// The Coordinator's, Builder's and Reviewer's defaults from the rules' `agents`; a missing or
 /// unreadable rules file gives three empty seats.
 #[must_use]
 pub fn role_defaults(rules: Option<&str>) -> [RoleSeat; 3] {
     let parsed: Option<serde_json::Value> = rules.and_then(|t| serde_json::from_str(t).ok());
-    let workers = parsed.as_ref().and_then(|v| v.get("workers"));
-    ["coordinator", "helper", "reviewer"].map(|role| {
+    let workers = parsed
+        .as_ref()
+        .and_then(|v| v.get(crate::rules::AGENTS_BLOCK));
+    ["coordinator", crate::shift_records::BUILDER, "reviewer"].map(|role| {
         let seat = workers.and_then(|w| w.get(role));
         ["host", "model", "effort"].map(|f| {
             seat.and_then(|s| s.get(f))
@@ -435,8 +514,8 @@ pub fn role_defaults(rules: Option<&str>) -> [RoleSeat; 3] {
 #[cfg(test)]
 mod tests {
     use super::{
-        decision, linked_receipt, names_workers, plan, receipt_item_id, role_defaults, HostSeat,
-        Review,
+        decision, linked_receipt, names_workers, plan, receipt_item_id, review_wanted,
+        role_defaults, HostSeat, Review,
     };
 
     #[test]
@@ -529,30 +608,73 @@ mod tests {
         let receipts = vec![
             (
                 "cc33".to_owned(),
-                "archive/2026-11-18/runs/live/receipts/01-x-cc33.md".to_owned(),
+                "archive/live/receipts/01-x-cc33.md".to_owned(),
             ),
             (
                 "cc33".to_owned(),
-                "runs/live/receipts/01-x-cc33.md".to_owned(),
+                "archive/other/receipts/01-x-cc33.md".to_owned(),
+            ),
+            (
+                "cc33".to_owned(),
+                "shifts/live/receipts/01-x-cc33.md".to_owned(),
             ),
         ];
         assert_eq!(
-            linked_receipt(&d, &receipts).as_deref(),
-            Some("runs/live/receipts/01-x-cc33.md")
+            linked_receipt(&d, &receipts, &[]).as_deref(),
+            Some("shifts/live/receipts/01-x-cc33.md")
         );
+        // Once the shift is filed, its own archive folder holds the receipt, not another's.
+        assert_eq!(
+            linked_receipt(&d, &receipts[..2], &[]).as_deref(),
+            Some("archive/live/receipts/01-x-cc33.md")
+        );
+        // A folder named by the day it was filed is the shift's all the same.
+        let filed = [("live".to_owned(), "archive/2026-11-18".to_owned())];
+        let by_day = [(
+            "cc33".to_owned(),
+            "archive/2026-11-18/receipts/01-x-cc33.md".to_owned(),
+        )];
+        assert_eq!(
+            linked_receipt(&d, &by_day, &filed).as_deref(),
+            Some("archive/2026-11-18/receipts/01-x-cc33.md")
+        );
+        assert_eq!(linked_receipt(&d, &by_day, &[]), None);
         assert_eq!(receipt_item_id("01-x-cc33.md").as_deref(), Some("cc33"));
     }
 
     #[test]
     fn role_defaults_read_the_rules_or_stay_empty() {
-        let [_, helper, _] = role_defaults(Some(
-            r#"{"workers":{"helper":{"host":"cursor","model":"g"}}}"#,
+        let [_, agent, _] = role_defaults(Some(
+            r#"{"agents":{"builder":{"host":"cursor","model":"g"}}}"#,
         ));
-        assert_eq!(helper, ["cursor".to_owned(), "g".to_owned(), String::new()]);
+        assert_eq!(agent, ["cursor".to_owned(), "g".to_owned(), String::new()]);
         assert_eq!(
             role_defaults(None)[0],
             [String::new(), String::new(), String::new()]
         );
+    }
+
+    #[test]
+    fn a_review_line_counts_with_or_without_a_bullet() {
+        let asks = |contract: &str, own: &str| {
+            let text = format!("# Punch List — A\n\n{contract}\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n{own}");
+            review_wanted(&text, "aa11")
+        };
+        for line in [
+            "Review: claude model opus",
+            "- Review: claude model opus",
+            "* **Review:** claude",
+            "## Shift\n\n- Main: claude\n- Review: as \"Bo\" (b2b2)",
+            "- Review: claude\n\n- Review: every finished item is read by somebody else.",
+        ] {
+            assert!(asks(line, ""), "{line}");
+            assert!(!asks(line, "  - Review: none\n"), "{line}");
+        }
+        assert!(!asks("- Review: none", ""));
+        assert!(!asks("Keep.", ""));
+        assert!(asks("Keep.", "  - Review: codex\n"));
+        let plan = plan("", "- Review: claude model opus\n\n## Items\n", None);
+        assert!(matches!(plan.roles.review, Some(Review::Seat(s)) if s.host == "claude"));
     }
 }
 
@@ -605,8 +727,8 @@ mod card_tests {
     #[test]
     fn a_decision_reads_its_card_and_whether_its_answer_was_a_follow_up() {
         let asked = "---\nkind: decision\nstatus: answered\nby: Ana\nask-until: 1700000600\non-timeout: wait\nask-state: waiting\nfollow-up: after the default was applied\n---\n# Which store?\n";
-        let d =
-            decision("runs/night/inbox/decisions/which-store-qq11.md", asked).expect("a decision");
+        let d = decision("shifts/night/inbox/decisions/which-store-qq11.md", asked)
+            .expect("a decision");
         let card = d.card.expect("it carries its card");
         assert_eq!(
             (card.until, card.on_timeout, card.state),
@@ -614,8 +736,8 @@ mod card_tests {
         );
         assert!(d.follow_up);
         let parked = "---\nkind: decision\nstatus: open\n---\n# Which store?\n";
-        let d =
-            decision("runs/night/inbox/decisions/which-store-qq11.md", parked).expect("a decision");
+        let d = decision("shifts/night/inbox/decisions/which-store-qq11.md", parked)
+            .expect("a decision");
         assert_eq!((d.card, d.follow_up), (None, false));
     }
 }

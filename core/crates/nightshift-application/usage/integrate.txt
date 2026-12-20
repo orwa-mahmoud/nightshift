@@ -1,0 +1,49 @@
+ns integrate — merge a Builder's finished work into the shift, one repository at a time.
+
+  ns integrate --project DIR --item ID [--shift NAME] [--candidate N]
+               [--repository NAME ...] [--without-review REASON] [--commits-of ID]
+  ns integrate --project DIR --item ID [--shift NAME] --check-failed TEXT
+
+Run by the Coordinator. It merges the branch of the item's Builder, or of the candidate its
+competition took, into the shift's own worktree in every repository the Builder worked in, or in the
+ones named with --repository. Work already merged is left as it is, so running it again after a
+conflict or a stop goes on with what is missing. --candidate names the candidate expected to be
+merged; one the verdict did not take is refused.
+
+Nothing is merged, and nothing prepared for the Builder is torn down, while the Builder is at work or
+a review reads the work or the checkout it would go into. Nor is it while a merge, a rebase or an
+`am` is not finished there, or its folder cannot be reached. Any other process in that folder, such
+as a terminal, holds nothing up: the merge reads the branch, and only the folder stays until it has
+left. Edits that are not committed, and commits the Builder made on another branch or on none, have
+to come onto its branch first: the refusal gives the command. Files Git ignores that may be
+somebody's work are named first, since a merge cannot carry them, with the command that adds one; a
+file that looks like a secret is never that one.
+
+When the plan asks for a review of the item, a Reviewer's verdict on exactly the files that are there
+now must be on record: a commit of the edits it read is the same work, and any later change needs a
+new review. A Judge's reading is no review. Every finding must be settled, by a fix that was read
+again or by `ns review set-aside`. --without-review goes on without a review that could not be made,
+and keeps the reason in the shift log; it settles no finding. Work that came into the shift by hand
+needs the same review, and so does a candidate the verdict did not take.
+
+What the Coordinator built itself has nothing to merge, and passes the same review. Commit an item
+before its review: the item is then what the shift had changed at the commit the Reviewer read. Later
+commits that leave those files alone belong to other items and change nothing; they are named. One
+that changes them, also through a merge, asks for a new review, or for --commits-of with the item
+it belongs to, which goes to the shift log. The refusal names that item where a Builder made the
+change, and writes ID where nothing on record says whose it is.
+
+A conflict stays in the shift's worktree: settle it, commit, and run this again. The other
+repositories are still merged. The receipt then lists the commits by repository, with who built
+each and who committed it.
+
+Last come the checks of the `## Gates` block this item's changes call for, each with the folder to
+run it in: the shared ones, and a repository's own, on a line `- <repository>: ` with the command in
+backticks, only where something changed, conflicts settled there included. A line that names no
+repository of the workspace is refused. When one of the checks fails, --check-failed keeps that with
+the item's review.
+
+In a copy of a project, whose records name the original's worktrees, nothing is done.
+
+Prints one verdict per line; a refusal is followed by its repair.
+Exit: 0 everything named is merged · 1 something is not · 2 usage

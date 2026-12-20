@@ -101,8 +101,8 @@ describe("the delegations page", () => {
 
   it("shows who stood behind each call an agent made: the person, the representative and the agent, apart", async () => {
     const catalog = new ActionCatalog();
-    catalog.register({ descriptor: { key: "assistant.run.progress", kind: ACTION_KINDS.read, description: "Progress.", arguments: { type: "object", properties: {}, required: [], additionalProperties: false } }, run: () => ({ ticked: 1 }) });
-    await catalog.execute({ key: "assistant.run.progress", args: {}, idempotencyKey: "k1" }, { onBehalf: { requester: REQUESTER, representative: "ana", delegation: null, agent: { sessionId: "s1", host: "claude", model: "opus" } }, projectId: "p1" });
+    catalog.register({ descriptor: { key: "assistant.shift.progress", kind: ACTION_KINDS.read, description: "Progress.", arguments: { type: "object", properties: {}, required: [], additionalProperties: false } }, run: () => ({ ticked: 1 }) });
+    await catalog.execute({ key: "assistant.shift.progress", args: {}, idempotencyKey: "k1" }, { onBehalf: { requester: REQUESTER, representative: "ana", delegation: null, agent: { sessionId: "s1", host: "claude", model: "opus" } }, projectId: "p1" });
     open(catalog);
     const record = await screen.findByTestId("call-record");
     expect(record).toHaveAttribute("data-outcome", "done");

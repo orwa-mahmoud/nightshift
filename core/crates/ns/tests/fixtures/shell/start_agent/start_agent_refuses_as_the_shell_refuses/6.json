@@ -1,0 +1,21 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-agent.sh",
+    "--project",
+    "<root0.c>",
+    "--item",
+    "aa11",
+    "--host",
+    "claude",
+    "--bogus"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "start-agent: unknown argument: --bogus\n"
+  },
+  "code": 2,
+  "changes": []
+}

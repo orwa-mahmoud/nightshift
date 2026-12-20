@@ -1,19 +1,19 @@
 {
-  "assistant": "助理",
-  "openAssistant": "打开助理",
+  "assistant": "助手",
+  "openAssistant": "打开助手",
   "dragAnywhere": "可拖到任意位置",
   "fullScreen": "全屏",
   "exitFullScreen": "退出全屏",
   "closePanel": "关闭面板",
-  "allSessions": "全部会话",
+  "allSessions": "全部对话",
   "newAssistant": "新对话",
-  "sessions": "会话",
+  "sessions": "对话",
   "empty": {
-    "assistant": "可以询问你的项目的任何事。助理能在应用里把意思指给你看。",
-    "plan": "说出你想在这个项目里完成什么。代理和你一起做计划并写下来；计划运行之前什么都不会动。",
-    "run": "代理逐项运行这个项目的一个计划，并为每一项留下凭据。",
-    "review": "代理阅读这个项目已结束的一次运行，告诉你哪些站得住、哪些站不住。",
-    "setup": "代理在这个项目里设置 Nightshift，并询问它需要的内容。"
+    "assistant": "可以询问关于项目的任何问题。助手能直接在应用中指给你看。",
+    "plan": "说说你想在这个项目里完成什么。智能体会和你一起规划并写出计划；运行计划之前，不会构建任何内容。",
+    "shift": "智能体逐个条目运行这个项目的计划，并为每个条目留下回执。",
+    "review": "智能体会阅读这个项目中已结束的班次，告诉你哪些可靠、哪些有问题。",
+    "setup": "智能体会在这个项目中设置 Nightshift，并向你询问所需的信息。"
   },
   "noSessions": "还没有对话。",
   "placeholder": "写一条消息",
@@ -21,23 +21,23 @@
   "working": "正在工作…",
   "you": "你",
   "agent": "{{host}}",
-  "host": "代理",
+  "host": "智能体",
   "model": "模型",
-  "defaultModel": "它的默认",
-  "effort": "力度",
-  "defaultEffort": "模型自己的",
-  "effortInModel": "由代理设定",
+  "defaultModel": "智能体默认",
+  "effort": "推理强度",
+  "defaultEffort": "模型默认",
+  "effortInModel": "由智能体设定",
   "actions": {
     "popOut": "在独立窗口中打开",
     "fullPage": "作为页面打开",
     "toPanel": "在面板中显示",
-    "stop": "停止代理"
+    "stop": "停止智能体"
   },
   "purpose": {
-    "assistant": "助理",
+    "assistant": "助手",
     "plan": "计划",
-    "run": "运行",
-    "review": "复查",
+    "shift": "班次",
+    "review": "审阅",
     "setup": "设置"
   },
   "state": {
@@ -55,167 +55,167 @@
   },
   "columns": {
     "title": "对话",
-    "host": "代理",
+    "host": "智能体",
     "state": "状态",
-    "started": "开始于"
+    "started": "开始时间"
   },
   "projectSession": {
-    "start": "开始会话",
-    "plan": "和代理一起做计划",
-    "run": "和代理一起运行计划",
-    "review": "和代理一起复查一次运行"
+    "start": "开始对话",
+    "plan": "和智能体一起规划",
+    "shift": "让智能体运行计划",
+    "review": "和智能体一起审阅班次"
   },
   "marks": {
-    "moved": "{{title}} 改变了画面。",
-    "movedOutside": "有代理改变了画面。",
-    "takeBack": "收回画面",
+    "moved": "{{title}} 更改了页面。",
+    "movedOutside": "有智能体更改了页面。",
+    "takeBack": "恢复页面",
     "dismiss": "关闭"
   },
   "voice": {
     "engines": {
-      "browser": "浏览器自己的语音引擎"
+      "browser": "浏览器自带的语音引擎"
     },
     "dictate": {
       "ask": "用麦克风听写",
       "hold": "按住听写",
       "start": "开始听写",
       "stop": "停止听写",
-      "off": "麦克风已关闭。请再选一次",
-      "unavailable": "这个浏览器不能把语音变成文字，所以这里不能听写。请在有语音识别的浏览器里打开应用来听写。",
-      "listening": "正在听。请现在说。",
-      "paused": "听写在答案被朗读时等待。",
-      "saveFailed": "你的回答无法保存，所以麦克风保持关闭。请再试一次。",
+      "off": "麦克风已关闭。点按可重新选择",
+      "unavailable": "这个浏览器不支持语音识别，因此无法听写。请在支持语音识别的浏览器中打开应用。",
+      "listening": "正在聆听，请说话。",
+      "paused": "朗读回答时，听写会暂停。",
+      "saveFailed": "无法保存你的选择，因此麦克风保持关闭。请重试。",
       "consent": {
-        "title": "把你的声音发送到 {{engine}}？",
+        "title": "将你的语音发送到 {{engine}}？",
         "where": {
-          "browser": "你的浏览器把你说的变成文字。许多浏览器会把声音发给其制造者的语音服务来做到这一点。Nightshift 不保留录音，在你开始听写之前什么都不会被听到。"
+          "browser": "浏览器会把你说的话转换成文字。许多浏览器为此会把声音发送到开发商的语音服务。Nightshift 不保留录音，在你开始听写之前也不会采集声音。"
         },
         "allow": "允许听写",
         "refuse": "保持麦克风关闭",
-        "refused": "麦克风已关闭，因为你选择不把声音发送到 {{engine}}。"
+        "refused": "麦克风已关闭，因为你选择不将语音发送到 {{engine}}。"
       },
       "problems": {
-        "blocked": "浏览器不让这个页使用麦克风。请在浏览器的网站设置里允许这个网站使用麦克风，然后再试。",
-        "no-microphone": "无法打开麦克风。请接上一个，或关闭正在使用它的另一个应用，然后再试。",
-        "network": "无法联系语音引擎。请检查连接，然后再试。",
-        "language": "语音引擎不识别 {{language}}。请在设置里另选一种语音语言。",
-        "failed": "听写意外停止了。请再试一次。"
+        "blocked": "浏览器禁止这个页面使用麦克风。请在浏览器的网站设置中允许，然后重试。",
+        "no-microphone": "无法打开麦克风。请连接麦克风，或关闭正在使用它的其他应用，然后重试。",
+        "network": "无法连接语音引擎。请检查网络连接，然后重试。",
+        "language": "语音引擎无法识别{{language}}。请在设置中另选一种语音语言。",
+        "failed": "听写意外停止。请重试。"
       }
     },
     "read": {
       "start": "朗读",
       "stop": "停止朗读",
-      "skip": "跳到下一个答案",
+      "skip": "跳到下一个回答",
       "dismiss": "关闭",
       "reading": "正在朗读。",
-      "waiting_other": "还有 {{count}} 个答案在等待。",
-      "unavailable": "这个浏览器不能把文字读出来。请在有语音合成的浏览器里打开应用来听答案。",
+      "waiting_other": "还有 {{count}} 个回答等待朗读。",
+      "unavailable": "这个浏览器不支持朗读文字。请在支持语音合成的浏览器中打开应用，即可收听回答。",
       "problems": {
-        "blocked": "浏览器只在你点击或打字之后才让页面说话。请先点一下任意处，然后再朗读。",
-        "network": "无法联系这个声音。请检查连接，或在设置里选一个在这台设备上能用的声音。",
-        "language": "语音引擎没有 {{language}} 的声音。请在设置里另选一个声音或语音语言。",
-        "failed": "朗读意外停止了。请再试一次。"
+        "blocked": "浏览器要求先在页面中点击或输入，才能播放语音。请点击任意位置，然后重新朗读。",
+        "network": "无法加载这个语音。请检查网络连接，或在设置中选择可在本设备上使用的语音。",
+        "language": "语音引擎没有{{language}}语音。请在设置中另选语音或语音语言。",
+        "failed": "朗读意外停止。请重试。"
       }
     },
     "settings": {
       "title": "语音",
       "engine": {
         "label": "语音引擎",
-        "hint": "把你的声音变成文字并朗读答案的东西。"
+        "hint": "用于把语音转换成文字，并朗读回答。"
       },
       "consent": {
-        "label": "发送你的声音",
+        "label": "发送语音",
         "ask": "先问我",
         "granted": "已允许",
         "refused": "已拒绝"
       },
       "mode": {
         "label": "麦克风",
-        "hint": "说话时按住麦克风，或者打开它，说到你关掉它为止。",
+        "hint": "按住麦克风按钮说话，或按一次开始、再按一次停止。",
         "push-to-talk": "按住说话",
         "hands-free": "免提"
       },
       "language": {
         "label": "语音语言",
-        "hint": "你听写所用、答案朗读所用的语言。",
+        "hint": "听写和朗读回答所用的语言。",
         "app": "跟随应用的语言"
       },
       "voice": {
-        "label": "{{language}} 的声音",
-        "hint": "朗读答案所用的声音。在线声音会把文字发给其制造者的服务来念出。",
-        "engine": "引擎自己的选择",
+        "label": "{{language}}语音",
+        "hint": "朗读回答所用的语音。在线语音会把文字发送到开发商的服务进行合成。",
+        "engine": "由引擎选择",
         "online": "{{name}}（在线）",
-        "unavailable": "这个浏览器不能把文字读出来，所以没有可选的声音。"
+        "unavailable": "这个浏览器不支持朗读文字，因此没有可选的语音。"
       },
       "autoRead": {
-        "label": "朗读答案",
-        "hint": "每个答案一到就朗读。"
+        "label": "朗读回答",
+        "hint": "收到回答后立即朗读。"
       }
     }
   },
   "thread": {
-    "thinking": "思考中",
+    "thinking": "思考",
     "thinkingNow": "思考中…",
-    "compacted": "对话已被压缩。代理从一份摘要继续。",
-    "interrupted": "代理在写完这条回复之前停了。",
+    "compacted": "对话已压缩。智能体根据摘要继续。",
+    "interrupted": "智能体在回复完成之前停止了。",
     "signIn": {
       "needed": "{{agent}} 没有回答：它尚未登录，或登录已过期。",
       "run": "在终端运行下面的命令并登录，然后重新发送消息：",
       "guide": "查看如何登录 {{agent}}，然后重新发送消息",
       "keyRefused": "{{agent}} 没有回答：它的 API 密钥被拒绝。请保存有效的密钥，然后重新发送消息。",
-      "openAgents": "打开代理页面"
+      "openAgents": "打开智能体页面"
     },
     "trust": {
       "needed": "{{agent}} 没有回答：你还没有让它信任文件夹 {{folder}}。",
       "run": "在终端中运行以下命令并选择信任该文件夹，然后重新发送消息："
     },
-    "failed": "这一轮失败了：{{text}}",
+    "failed": "本轮失败：{{text}}",
     "theDefault": "默认",
     "switch": {
-      "host": "从 {{from}} 移到了 {{to}}。",
+      "host": "已从 {{from}} 切换到 {{to}}。",
       "connection": "连接从 {{from}} 改为 {{to}}。",
       "model": "模型从 {{from}} 改为 {{to}}。",
-      "effort": "力度从 {{from}} 改为 {{to}}。"
+      "effort": "推理强度从 {{from}} 改为 {{to}}。"
     },
     "reply": "回复",
     "quote": "引用所选",
     "edit": "编辑",
     "inReplyTo": "回复：{{excerpt}}",
-    "editLabel": "你的消息，重新写下",
-    "editHint": "发送这个会从这条消息开始一次新的对话。回去的只有对话：文件、提交和代理已经做的都保持原样，而这次对话仍留在你的列表里。",
+    "editLabel": "重新编写你的消息",
+    "editHint": "发送后会从这条消息开始新的对话。只有对话会回退：文件、提交和智能体已经做的工作都保持不变，当前对话也会留在列表中。",
     "editSend": "作为新对话发送",
     "editCancel": "取消",
     "rewind": {
-      "fork": "这次对话从另一次对话里更早的一条消息继续。代理在那一点分叉了自己的对话。",
-      "history": "这次对话从另一次对话里更早的一条消息继续。代理重新开始，并被告知直到那一点说过的话。",
-      "open": "打开更早的对话"
+      "fork": "这个对话从另一个对话中较早的一条消息继续。智能体在该处分叉了自己的对话。",
+      "history": "这个对话从另一个对话中较早的一条消息继续。智能体重新开始，并已获知此前的内容。",
+      "open": "打开之前的对话"
     },
     "character": {
-      "now": "现在充当 {{name}}",
-      "none": "没有角色",
-      "plain": "现在在 {{seat}}"
+      "now": "当前角色：{{name}}",
+      "none": "无角色",
+      "plain": "当前使用 {{seat}}"
     }
   },
   "options": "对话选项",
-  "runsOn": "运行于：{{seat}}",
+  "runsOn": "智能体和模型：{{seat}}",
   "tools": {
     "running": "已运行 {{time}}",
     "failed": "失败",
-    "searched": "搜索了",
+    "searched": "搜索内容",
     "show": "显示工具调用",
-    "used_other": "使用了 {{count}} 个工具",
-    "failedCount": "{{count}} 个失败"
+    "used_other": "使用了 {{count}} 次工具",
+    "failedCount": "失败 {{count}} 次"
   },
-  "run": {
-    "bound": "运行 {{run}}",
-    "pick": "这是关于哪次运行？"
+  "shift": {
+    "bound": "班次 {{shift}}",
+    "pick": "这是关于哪个班次？"
   },
   "queue": {
-    "title_other": "{{count}} 条消息在等待",
+    "title_other": "{{count}} 条消息等待发送",
     "mode": {
       "label": "等待的消息如何发送",
-      "each": "一轮一条",
-      "together": "全部一起"
+      "each": "每轮一条",
+      "together": "一起发送"
     },
     "edit": "编辑",
     "editing": "编辑等待的消息",
@@ -228,72 +228,72 @@
     "clear": "全部清除",
     "clearConfirm_other": "移除全部 {{count}} 条消息",
     "going": "正在发送…",
-    "uncertain": "应用在这条消息发送过程中停了，所以无法判断代理是否收到了它。除非你说要，否则不会再发送。",
-    "sendAgain": "再发送一次",
-    "arrived": "它到了",
-    "goesNext": "不能在一轮进行中把这个代理引向别处。这条消息排在最前，轮次结束时就发出。",
-    "changedElsewhere": "队列在另一个窗口里变了。现在按它的现状显示；请重新做你的更改。",
-    "held": "这条消息在等待，因为它携带的一个文件去不了：{{names}}。它后面的消息也在等，而且它什么都还没发出。",
-    "takeOff": "去掉 {{name}}",
+    "uncertain": "应用在发送这条消息时停止了，无法确定智能体是否收到。除非你要求，否则不会重新发送。",
+    "sendAgain": "重新发送",
+    "arrived": "已收到",
+    "goesNext": "这个智能体不能在一轮中途改变方向。这条消息排在最前，本轮结束后发送。",
+    "changedElsewhere": "等待列表已在另一个窗口中更改。现在显示的是最新内容，请重新进行更改。",
+    "held": "这条消息正在等待，因为它的一个文件无法发送：{{names}}。后面的消息也在等待，这条消息的内容尚未发送。",
+    "takeOff": "移除 {{name}}",
     "tryAgain": "重试"
   },
   "context": {
     "open": "对话还剩多少空间",
     "share": "{{window}} 已用 {{percent}}%",
-    "unknownWindow": "没有人给出这个模型的窗口，所以不显示份额。",
-    "unknownUse": "{{agent}} 还没有说窗口用了多少。",
+    "unknownWindow": "没有这个模型的窗口大小信息，因此不显示占比。",
+    "unknownUse": "{{agent}} 尚未报告窗口已用多少。",
     "unknown": "已用空间未知",
-    "title": "模型窗口里的空间",
-    "inUse": "现在在窗口里",
-    "inUseOf": "{{window}} 个词元中的 {{used}}（{{percent}}%）",
+    "title": "模型窗口的空间",
+    "inUse": "窗口当前用量",
+    "inUseOf": "{{used}}/{{window}} 个词元（{{percent}}%）",
     "inUseAlone": "{{used}} 个词元",
-    "window": "窗口",
+    "window": "窗口大小",
     "windowTokens": "{{tokens}} 个词元",
     "sources": {
-      "person": "你给这个模型的数字",
+      "person": "你为这个模型设置的数值",
       "host": "{{agent}} 报告的",
       "table": "来自 Nightshift 的模型表"
     },
     "parts": {
-      "cache": "其中，从缓存读取的",
+      "cache": "其中从缓存读取",
       "tools": "工具",
-      "last-turn": "上一轮写下了",
-      "session-total": "会话至今所用，每次请求都计入"
+      "last-turn": "上一轮输出",
+      "session-total": "会话累计用量（计入每次请求）"
     },
     "notReported": "{{agent}} 未报告",
     "compact": "立即压缩",
-    "compactHint": "{{agent}} 总结到目前的对话，并从摘要继续。",
-    "compactAsked": "已请 {{agent}} 压缩。圆环会在它再次报告后跟上。",
-    "noCompact": "{{agent}} 没有办法应请求压缩一次对话。",
+    "compactHint": "{{agent}} 会总结目前的对话，并根据摘要继续。",
+    "compactAsked": "已请求 {{agent}} 压缩。圆环会在它下次报告后更新。",
+    "noCompact": "{{agent}} 不支持按需压缩对话。",
     "switch": {
-      "overTitle": "这次对话比那个模型的窗口更大",
-      "over": "对话大约有 {{carried}} 个词元，而你选的模型能容纳 {{window}}。它可能拒绝这次对话，或丢掉最旧的部分。",
+      "overTitle": "这个对话超出了该模型的窗口",
+      "over": "对话约有 {{carried}} 个词元，而你选择的模型最多容纳 {{window}}。它可能拒绝这个对话，或丢弃最早的部分。",
       "compactFirst": "先压缩",
       "anyway": "仍然切换",
-      "cancel": "留在原地",
-      "fresh": "新会话从这次运行自己的文件开始。到目前的对话留在你的屏幕上，不会发给它，所以不计入它的窗口。"
+      "cancel": "不切换",
+      "fresh": "新会话从班次自己的文件开始。目前的对话会留在屏幕上，但不会发送给它，因此不占用它的窗口。"
     }
   },
   "compose": {
     "replyingTo": "正在回复：{{excerpt}}",
-    "removeReply": "不要回复它",
-    "quoted": "已引用：{{excerpt}}",
+    "removeReply": "取消回复",
+    "quoted": "引用：{{excerpt}}",
     "removeQuote": "移除这条引用"
   },
   "attachments": {
     "attachFiles": "附加文件",
-    "attachRecord": "附加一条记录",
-    "dropHere": "把文件拖到这里来附加",
+    "attachRecord": "附加记录",
+    "dropHere": "将文件拖到这里以附加",
     "uploading": "正在上传…",
     "removing": "正在移除…",
     "remove": "移除 {{name}}",
     "asImage": "作为图片发送",
-    "asPath": "作为代理读取的路径发送",
-    "byPath": "按路径",
+    "asPath": "以路径发送，由智能体读取",
+    "byPath": "以路径发送",
     "refusal": {
-      "person-limit": "大于你的限制 {{limit}}",
-      "missing": "文件不见了",
-      "unreachable": "这个代理够不到这台电脑上的文件"
+      "person-limit": "超过你设置的上限 {{limit}}",
+      "missing": "文件已不存在",
+      "unreachable": "这个智能体无法访问这台电脑上的文件"
     },
     "kind": {
       "receipt": "回执",
@@ -308,14 +308,14 @@
       "plan": "计划",
       "evidence": "证据",
       "shift-log": "班次日志",
-      "inRun": "{{run}}：{{name}}",
+      "inShift": "{{shift}}：{{name}}",
       "loading": "正在加载项目的记录…",
       "none": "这个项目还没有可附加的记录。",
       "failed": "无法读取项目的记录。"
     }
   },
   "character": {
-    "label": "这次对话的角色",
-    "place": "这次对话"
+    "label": "这个对话的角色",
+    "place": "这个对话"
   }
 }

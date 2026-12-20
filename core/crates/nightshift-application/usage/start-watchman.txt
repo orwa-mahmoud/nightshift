@@ -1,11 +1,13 @@
 ns start-watchman — launch this host's watchman in the background and confirm it armed.
 
-  ns start-watchman --project DIR --host claude|codex|cursor [-- WATCHMAN-ARGS…]
+  ns start-watchman --project DIR --host claude|codex|cursor [--shift NAME] [-- WATCHMAN-ARGS…]
 
 The watchman is given the workspace explicitly, never the working directory, and runs in a
 session of its own so the host's process cleanup cannot end it. Its own output is appended to
-run/watchman.log. Success means the watchman's pid file names the launched process
+the shift's runtime/watchman.log. Success means the watchman's pid file names the launched process
 and the shift log gained its `armed` line; anything short of that is reported with the
 watchman's own words, and a launched process that did not arm is stopped.
 
-Exit: 0 armed, or a live watchman already watches the site · 1 usage/resolve · 2 did not arm
+A worker the watchman revives runs on the provider connection the shift was started on.
+
+Exit: 0 armed, a live watchman already watches the site, or watchMinutes is 0 · 1 usage/resolve · 2 did not arm

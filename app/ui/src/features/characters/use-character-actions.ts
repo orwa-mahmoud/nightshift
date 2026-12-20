@@ -19,7 +19,7 @@ export const useCharacterActions = (response: CharactersResponse | undefined, ch
       descriptor: {
         key: "character.create",
         kind: ACTION_KINDS.write,
-        description: "Make a character the person can give an agent: a name, and any of its description, instructions, specialties, style, mark and preferred seats. An example is only a starting point; none is required.",
+        description: "Make a character the person can give an agent: a name, and any of its instructions, mark, preferred seats and skills. An example is only a starting point; none is required.",
         arguments: NO_ARGUMENTS,
         jsonSchema: {
           type: "object",

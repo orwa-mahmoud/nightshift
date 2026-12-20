@@ -20,7 +20,7 @@ use serde_json::Value;
 
 use crate::clock::{local_time, Precision};
 use crate::receipt_ledger::{overlap, session_data};
-use crate::run_page::REVIEW_DISPOSITIONS;
+use crate::shift_page::REVIEW_DISPOSITIONS;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
 use crate::{
@@ -590,34 +590,41 @@ impl Page<'_> {
     }
 
     fn worktree_lines(&self, sec: &mut Vec<String>) {
-        if work_target::shift_worktree_current(self.site).is_none() {
-            return;
+        for c in crate::checkouts::recorded(self.site).unwrap_or_default() {
+            let w = c.worktree;
+            if !w.path.is_dir() || w.checkout.as_os_str().is_empty() {
+                continue;
+            }
+            let (branch, checkout) = (&w.branch, w.checkout.display());
+            let short_base: String = w.base.chars().take(7).collect();
+            let place = if c.repository.is_empty() {
+                String::new()
+            } else {
+                format!("{}: ", c.repository)
+            };
+            sec.push(format!(
+                "- Isolation: {place}worktree, branch {branch} from {short_base}"
+            ));
+            let stat =
+                git(&w.checkout, &["diff", "--shortstat", &w.base, branch]).unwrap_or_default();
+            let stat = stat.trim_end_matches('\n').trim_start_matches(' ');
+            sec.push(format!(
+                "- Branch: {place}{}",
+                if stat.is_empty() { "no changes" } else { stat }
+            ));
+            sec.push(format!(
+                "- Merge: git -C \"{checkout}\" merge --ff-only {branch}"
+            ));
         }
-        let Some(record) = self.site.path("shift-worktree") else {
-            return;
-        };
-        let f = |k: &str| records::field(&record, k);
-        let (Some(branch), Some(checkout)) = (f("branch"), f("checkout")) else {
-            return;
-        };
-        let base = f("base").unwrap_or_default();
-        let short_base: String = base.chars().take(7).collect();
-        sec.push(format!(
-            "- Isolation: worktree, branch {branch} from {short_base}"
-        ));
-        let stat = git(
-            Path::new(&checkout),
-            &["diff", "--shortstat", &base, &branch],
-        )
-        .unwrap_or_default();
-        let stat = stat.trim_end_matches('\n').trim_start_matches(' ');
-        sec.push(format!(
-            "- Branch: {}",
-            if stat.is_empty() { "no changes" } else { stat }
-        ));
-        sec.push(format!(
-            "- Merge: git -C \"{checkout}\" merge --ff-only {branch}"
-        ));
+    }
+
+    /// The checkouts the shift works in, one for each repository.
+    fn checkouts(&self) -> Vec<PathBuf> {
+        crate::checkouts::worked(self.site)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|c| c.worktree.path)
+            .collect()
     }
 
     fn log(&self) -> String {
@@ -701,13 +708,19 @@ impl Page<'_> {
         if self.since.is_empty() {
             return None;
         }
-        let target = self.target()?;
-        let n = git(
-            &target,
-            &["rev-list", "--count", "--since", &self.since, "HEAD"],
-        )?;
-        let n = n.trim_end_matches('\n').to_owned();
-        (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).then_some(n)
+        let targets = self.checkouts();
+        if targets.is_empty() {
+            return None;
+        }
+        let mut count = 0_u64;
+        for target in targets {
+            let n = git(
+                &target,
+                &["rev-list", "--count", "--since", &self.since, "HEAD"],
+            )?;
+            count += n.trim().parse::<u64>().ok()?;
+        }
+        Some(count.to_string())
     }
 
     fn policy_lines(&self, sec: &mut Vec<String>) {
@@ -1028,13 +1041,19 @@ pub fn redraw(site: &Site) {
                 })
         })
         .collect();
+    pages.sort();
+    redraw_pages(site, &pages);
+}
+
+/// Redraw these morning pages from the records as they stand now; a page that cannot be written is
+/// named in the shift log.
+pub fn redraw_pages(site: &Site, pages: &[PathBuf]) {
     if pages.is_empty() {
         return;
     }
-    pages.sort();
     let md = Page::gather(site, "").markdown();
     for page in pages {
-        if let Err(e) = crate::write::replace(&page, &md) {
+        if let Err(e) = crate::write::replace(page, &md) {
             let line = format!("usage: morning page not redrawn ({e})");
             if let Err(log) = crate::shift_log::append(site, &line) {
                 eprintln!("ns: {line}; the shift log was not written either: {log}");

@@ -15,6 +15,33 @@ testing, and quality standards apply regardless of which tools are used.
 - Treat generated work as untrusted until it has been reviewed for correctness,
   security, licensing, and repository fit.
 
+## Words
+
+Nightshift uses one word for each thing, in commands, flags, folders, code, screens, messages,
+skills and docs.
+
+- **Shift** — the work a person plans, starts, pauses, stops, files and reads: a punch list worked
+  to completion. "Run" is only a verb ("run a shift", "the app runs"); it never names a thing.
+- **Agents** — any mix of the roles below. Identify one by its role, its item and, in a
+  competition, its candidate number: "the Reviewer of item ab12", "Builder 2 of item ab12".
+- **Coordinator** — directs the shift, hands out items and integrates them. It can do the whole
+  shift alone.
+- **Builder** — produces one assigned item, or one candidate in a competition.
+- **Reviewer** — examines completed work before it is integrated.
+- **Judge** — evaluates the candidates of a competition.
+- **Competition** — producing and evaluating alternative solutions for one item. An ordinary item
+  has none.
+- **Candidate** — one solution in a competition, assigned to a Builder, whether candidates are
+  built at the same time or one after another. A retry of the same assignment keeps its candidate
+  number.
+
+A role names the job and its permissions. A character is separate: the instructions and skills
+the owner gives an agent in that role.
+
+The app ships in six languages, and each has one word for each of these too:
+[the words in each language](docs/vocabulary.md#words-in-each-language). Use them for every new
+string.
+
 ## How Nightshift is built
 
 - **The model decides; the runtime does only what a model cannot.** Mechanics are for what the

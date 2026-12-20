@@ -1,14 +1,19 @@
 //! The app's HTTP server: `ns ui`. It listens on the loopback address only, refuses requests from
-//! other sites, needs the app's private key on every `/api/` call, serves the UI's files, and turns
+//! other sites, needs the app's private key or a signed-in browser on every `/api/` call, serves the UI's files, and turns
 //! each request into an application operation. The server runs while the app is open; nothing
 //! about it runs in the background otherwise.
 
 mod answer;
 mod events;
 pub mod guard;
+mod instance;
 mod routes;
+mod sign_in;
 mod ui;
 
+pub use routes::timeline::timeline_json;
+
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use nightshift_application::app::board::{Boards, NsStarts, Parts};
@@ -18,10 +23,14 @@ use nightshift_application::app::council::{Councils, NsPlans, PlanFiles};
 use nightshift_application::app::delegations::Delegations;
 use nightshift_application::app::look_up::LookUp;
 use nightshift_application::app::schedules::Scheduler;
-use nightshift_application::app::{catalog, connectors, contract, settings};
+use nightshift_application::app::skills::Skills;
+use nightshift_application::app::{catalog, connectors, contract, find, plans, projects, settings};
+use nightshift_infra::site::Site;
+use nightshift_infra::{migrate, workspace};
 use tiny_http::{Request, Server};
 
 pub use answer::Answer;
+use instance::{Found, Instance, Launch};
 
 /// How many ports past the first one the server tries when one is taken.
 const PORT_TRIES: u16 = 50;
@@ -32,6 +41,8 @@ const DEFAULT_PORT: u16 = 4100;
 pub struct Shared {
     pub port: u16,
     pub key: String,
+    /// The browsers signed in to this server.
+    pub sign_ins: sign_in::SignIns,
     /// The screens served, which an update replaces while the app runs.
     pub screens: RwLock<ui::Found>,
     pub events: Arc<events::Hub>,
@@ -39,11 +50,15 @@ pub struct Shared {
     pub councils: Arc<Councils>,
     pub boards: Arc<Boards>,
     pub characters: Arc<Characters>,
+    pub skills: Arc<Skills>,
     pub delegations: Arc<Delegations>,
     /// What the conversations' agents answer from; they reach it for as long as it is kept.
     pub look_up: Arc<LookUp>,
     pub scheduler: Arc<Scheduler>,
 }
+
+/// The file in the person's app folder that the one app holds which runs their schedules.
+const SCHEDULES_TURN: &str = "schedules.lock";
 
 /// The size of the app's private key.
 const KEY_BYTES: usize = 32;
@@ -58,7 +73,7 @@ const USAGE_EXIT: u8 = 2;
 
 fn help() -> String {
     format!(
-        "Usage: ns ui [--port <number>] [--no-open] [--screens <version>] [--list-screens]\n\nStarts the Nightshift app and opens it in your browser.\nAn agent on the same computer uses the catalog over MCP at {}, with the\nheader {} and the key from the link the command prints.\n\n  --port <number>  the first port to try (the next free one is used when it is taken)\n  --no-open        print the link without opening the browser\n  --screens <version>\n                   serve that installed version of the screens for this start, over the\n                   pinned one and the newest that fits this core\n  --list-screens   print the installed screens and the ones this core serves, then exit\n  --help           show this help\n",
+        "Usage: ns ui [--project <folder>] [--plan <name>] [--port <number>] [--no-open]\n             [--screens <version>] [--list-screens] [--isolated | --schedules]\n\nOpens the Nightshift app in your browser, at the project of this folder when it holds one.\nOne app serves all your projects: when it is running already, this opens that one.\nOpening a page starts no work.\nAn agent on the same computer uses the catalog over MCP at {}, with the\nheader {} and the key the command prints.\n\n  --project <folder>\n                   open this project; a project not in the app yet is added to its list\n  --plan <name>    open this waiting plan of the project\n  --port <number>  the first port to try (the next free one is used when it is taken)\n  --no-open        print the link without opening the browser\n  --screens <version>\n                   serve that installed version of the screens for this start, over the\n                   pinned one and the newest that fits this core\n  --list-screens   print the installed screens and the ones this core serves, then exit\n  --isolated       start an app of its own beside the one that is running, which later starts\n                   do not find and which leaves your schedules alone; for tests\n  --schedules      an isolated app that runs your schedules while no other app does\n  --help           show this help\n",
         contract::text("CATALOG_MCP_PATH"),
         contract::value("AUTH", "headerName")
     )
@@ -92,6 +107,23 @@ struct Options<'a> {
     screens: Option<&'a str>,
     /// Only say which screens are installed and served.
     list_screens: bool,
+    /// The folder of the project to open, when one is named.
+    project: Option<&'a str>,
+    /// The waiting plan to open.
+    plan: Option<&'a str>,
+    server: Own,
+}
+
+/// Which server a start is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Own {
+    /// The person's one app.
+    Shared,
+    /// One of its own, whatever runs already and unknown to later starts. It leaves the person's
+    /// schedules alone.
+    Isolated,
+    /// The same, and it runs the schedules while no other app does.
+    IsolatedWithSchedules,
 }
 
 /// The options `args` name, or the exit status when they ask for the help or cannot be used.
@@ -101,6 +133,9 @@ fn options(args: &[String]) -> Result<Options<'_>, u8> {
         open: true,
         screens: None,
         list_screens: false,
+        project: None,
+        plan: None,
+        server: Own::Shared,
     };
     let mut i = 0;
     while i < args.len() {
@@ -125,6 +160,28 @@ fn options(args: &[String]) -> Result<Options<'_>, u8> {
                 options.screens = Some(version.as_str());
                 i += 2;
             }
+            flag @ ("--project" | "--plan") => {
+                let Some(value) = args.get(i + 1).filter(|v| !v.is_empty()) else {
+                    eprintln!("{flag} needs a value");
+                    return Err(usage());
+                };
+                if flag == "--plan" {
+                    options.plan = Some(value.as_str());
+                } else {
+                    options.project = Some(value.as_str());
+                }
+                i += 2;
+            }
+            "--isolated" => {
+                if options.server == Own::Shared {
+                    options.server = Own::Isolated;
+                }
+                i += 1;
+            }
+            "--schedules" => {
+                options.server = Own::IsolatedWithSchedules;
+                i += 1;
+            }
             "--list-screens" => {
                 options.list_screens = true;
                 i += 1;
@@ -142,110 +199,204 @@ fn options(args: &[String]) -> Result<Options<'_>, u8> {
     Ok(options)
 }
 
-/// `ns ui [--port N] [--no-open] [--screens V] [--list-screens]`: start the app's server and print
-/// its link, or only say which screens it would serve.
+/// Print every version of the screens `ns ui --screens` can serve, one a line.
+fn print_screens(screens: Option<&str>) -> u8 {
+    match ui::list(screens) {
+        Ok(lines) => {
+            for line in lines {
+                println!("{line}");
+            }
+            0
+        }
+        Err(e) => {
+            eprintln!("ns ui: {e}");
+            1
+        }
+    }
+}
+
+/// The page a start opens: the waiting plan asked for, the project of the folder asked for or of the
+/// one it was run in, else the app's first page. A project the app does not list yet is listed, so
+/// its page is there.
+fn page_to_open(options: &Options) -> Result<String, String> {
+    let home = || Ok("/".to_owned());
+    let folder = match options.project {
+        Some(named) => PathBuf::from(named),
+        // A start of its own, such as a test's, opens what it is told and nothing around it.
+        None if options.server != Own::Shared => return home(),
+        None => std::env::current_dir().map_err(|e| format!("this folder cannot be read: {e}"))?,
+    };
+    let held = workspace::workspace_root(&folder)
+        .ok()
+        .filter(|root| root.join(nightshift_domain::layout::STATE_FOLDER).is_dir());
+    let Some(root) = held else {
+        return if options.project.is_some() || options.plan.is_some() {
+            Err(format!("{} holds no Nightshift project", folder.display()))
+        } else {
+            home()
+        };
+    };
+    let path = root.to_string_lossy();
+    let listed = projects::list()?.1.into_iter().find(|p| p.path == path);
+    let project = if let Some(project) = listed {
+        project
+    } else {
+        let added = projects::add(&path)?;
+        println!("Added {} to the app's projects.", added.name);
+        added
+    };
+    let Some(wanted) = options.plan else {
+        return Ok(find::project_path(&project.id));
+    };
+    let site = Site::open(&root, None)
+        .map_err(|e| format!("the records of {} cannot be read: {e}", project.name))?;
+    if let Some(why) = migrate::due(&site)? {
+        return Err(why);
+    }
+    let waiting = plans::plans(&root)
+        .map_err(|e| format!("the plans of {} cannot be read: {e:?}", project.name))?;
+    let plan = waiting
+        .iter()
+        .find(|p| p.key == wanted)
+        .or_else(|| waiting.iter().find(|p| p.name == wanted))
+        .ok_or_else(|| format!("{} has no waiting plan {wanted}", project.name))?;
+    Ok(find::plan_path(&project.id, &plan.key))
+}
+
+/// Print where the app is and a link that signs a browser in at `page`, and open another, so the
+/// one printed is still good for a second browser.
+fn show(port: u16, key: &str, page: &str, already: bool, open: bool) -> Result<(), String> {
+    let url = guard::app_origin(port);
+    let link = || {
+        sign_in::code(key, port).map(|code| {
+            format!(
+                "{url}{page}?{}={code}",
+                contract::value("AUTH", "codeParam")
+            )
+        })
+    };
+    let already = if already { "already " } else { "" };
+    println!("Nightshift is {already}running at {url}\nOpen it with this link (it signs one browser in, once; run ns ui again for another):\n{}", link()?);
+    println!(
+        "An agent on the same computer reaches the catalog at {url}{} with the header {}: {key}",
+        contract::text("CATALOG_MCP_PATH"),
+        contract::value("AUTH", "headerName")
+    );
+    if open {
+        ui::open_in_browser(&link()?);
+    }
+    Ok(())
+}
+
+/// Open the person's running server, when there is one: the exit status then. Otherwise the launch
+/// that holds other starts off until this one's server is on record.
+fn join(folder: &Path, options: &Options, page: &str) -> Result<Launch, u8> {
+    let stopped = |why: String| {
+        eprintln!("ns ui: {why}");
+        1
+    };
+    let launch = Launch::begin(folder).map_err(stopped)?;
+    match launch.find().map_err(stopped)? {
+        Found::None => Ok(launch),
+        Found::Incompatible(why) | Found::Silent(why) => Err(stopped(why)),
+        Found::Running(known) => {
+            show(known.port, &known.key, page, true, options.open).map_err(stopped)?;
+            if options.screens.is_some() {
+                eprintln!(
+                    "ns ui: --screens is for a start; the app that is running keeps its screens"
+                );
+            }
+            Err(0)
+        }
+    }
+}
+
+/// `ns ui [--project DIR] [--plan NAME] [--port N] [--no-open] [--screens V] [--list-screens]
+/// [--isolated | --schedules]`: open the person's app, starting its server when none runs, or only say which
+/// screens it would serve.
 #[must_use]
 pub fn run(args: &[String]) -> u8 {
-    let Options {
-        port,
-        open,
-        screens,
-        list_screens,
-    } = match options(args) {
+    let options = match options(args) {
         Ok(options) => options,
         Err(code) => return code,
     };
-    if list_screens {
-        return match ui::list(screens) {
-            Ok(lines) => {
-                for line in lines {
-                    println!("{line}");
-                }
-                0
-            }
-            Err(e) => {
-                eprintln!("ns ui: {e}");
-                1
-            }
-        };
+    if options.list_screens {
+        return print_screens(options.screens);
     }
-    let screens = match ui::prepare(screens) {
-        Ok(found) => found,
-        Err(e) => {
-            eprintln!("ns ui: {e}");
-            return 1;
-        }
+    match start(&options) {
+        Ok(()) => 0,
+        Err(code) => code,
+    }
+}
+
+fn start(options: &Options) -> Result<(), u8> {
+    let stopped = |why: String| {
+        eprintln!("ns ui: {why}");
+        1
     };
-    let server = match listen(port) {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("Nightshift could not start: {e}");
-            return 1;
-        }
+    let not_started = |why: String| {
+        eprintln!("Nightshift could not start: {why}");
+        1
     };
-    let port = server.server_addr().to_ip().map_or(port, |a| a.port());
-    let key = match new_key() {
-        Ok(k) => k,
-        Err(e) => {
-            eprintln!("Nightshift could not start: {e}");
-            return 1;
+    let page = page_to_open(options).map_err(stopped)?;
+    let app_folder = settings::folder().map_err(not_started)?;
+    let launch = if options.server == Own::Shared {
+        match join(&app_folder, options, &page) {
+            Ok(launch) => Some(launch),
+            Err(0) => return Ok(()),
+            Err(code) => return Err(code),
         }
+    } else {
+        None
     };
-    let app_folder = match settings::folder() {
-        Ok(f) => f,
-        Err(e) => {
-            eprintln!("Nightshift could not start: {e}");
-            return 1;
-        }
-    };
+    let screens = ui::prepare(options.screens).map_err(stopped)?;
+    let server = listen(options.port).map_err(not_started)?;
+    let port = server
+        .server_addr()
+        .to_ip()
+        .map_or(options.port, |a| a.port());
+    let key = new_key().map_err(not_started)?;
     let hub = Arc::new(events::Hub::default());
-    let kept = match conversations(&hub, app_folder, port) {
-        Ok(all) => all,
-        Err(e) => {
-            eprintln!("Nightshift could not start: {e}");
-            return 1;
-        }
-    };
+    let turn = app_folder.join(SCHEDULES_TURN);
+    let kept = conversations(&hub, app_folder, port).map_err(not_started)?;
     let start_lines = ui::start_lines(&screens.lines);
     let scheduler = Scheduler::new(Box::new(ChatPrompts(Arc::clone(&kept.chat))));
-    scheduler.start();
+    if options.server == Own::Isolated {
+        // Its screens list them; the person's own app runs them.
+        scheduler.reload();
+    } else {
+        scheduler.start(&turn);
+    }
     let shared = Arc::new(Shared {
         port,
         key,
+        sign_ins: sign_in::SignIns::default(),
         screens: RwLock::new(screens),
         events: hub,
         chat: kept.chat,
         councils: kept.councils,
         boards: kept.boards,
         characters: kept.characters,
+        skills: kept.skills,
         delegations: kept.delegations,
         look_up: kept.look_up,
         scheduler,
     });
+    if let Some(launch) = launch {
+        launch
+            .keep(&Instance::this(port, &shared.key))
+            .map_err(not_started)?;
+    }
     events::watch_projects(Arc::clone(&shared));
-    let url = guard::app_origin(port);
-    let open_url = format!(
-        "{url}/?{}={}",
-        contract::value("AUTH", "queryParam"),
-        shared.key
-    );
-    println!("Nightshift is running at {url}\nOpen it with this link (it signs this browser in):\n{open_url}");
-    println!(
-        "An agent on the same computer reaches the catalog at {url}{} with the header {} and the key from that link.",
-        contract::text("CATALOG_MCP_PATH"),
-        contract::value("AUTH", "headerName")
-    );
+    show(port, &shared.key, &page, false, options.open).map_err(not_started)?;
     for line in start_lines {
         println!("{line}");
-    }
-    if open {
-        ui::open_in_browser(&open_url);
     }
     for request in server.incoming_requests() {
         let shared = Arc::clone(&shared);
         std::thread::spawn(move || handle(&shared, request));
     }
-    0
+    Ok(())
 }
 
 fn header<'a>(request: &'a Request, name: &str) -> Option<&'a str> {
@@ -257,7 +408,7 @@ fn header<'a>(request: &'a Request, name: &str) -> Option<&'a str> {
 }
 
 /// One request, start to finish.
-fn handle(shared: &Shared, mut request: Request) {
+fn handle(shared: &Shared, request: Request) {
     let method = request.method().as_str().to_owned();
     let url = request.url().to_owned();
     let refused = guard::check(
@@ -270,59 +421,108 @@ fn handle(shared: &Shared, mut request: Request) {
             fetch_mode: header(&request, "sec-fetch-mode"),
             fetch_dest: header(&request, "sec-fetch-dest"),
             key_header: header(&request, contract::value("AUTH", "headerName")),
-            cookie: header(&request, "cookie"),
+            session_header: header(&request, contract::value("AUTH", "sessionHeader")),
         },
         shared.port,
-        &shared.key,
+        &guard::Keys {
+            key: &shared.key,
+            sign_ins: &shared.sign_ins,
+        },
     );
     if let Some(r) = refused {
         return answer::send(request, &Answer::error(r.status, r.code, None));
     }
-    if method == "GET" && !url.starts_with("/api/") {
-        if let Some(answer) = key_redirect(shared, &url) {
-            return answer::send(request, &answer);
-        }
-    }
     if url.starts_with("/api/") {
-        if method == "GET" && path_of(&url) == contract::value("API_PATHS", "events") {
-            return events::stream(shared, request);
-        }
-        let content_type = header(&request, "content-type")
-            .and_then(|t| t.split(';').next())
-            .unwrap_or("")
-            .trim()
-            .to_ascii_lowercase();
-        // A file attached to a message is written as it arrives, whatever its size.
-        if routes::is_upload(&method, &url, &content_type) {
-            let length = header(&request, "content-length").and_then(|v| v.trim().parse().ok());
-            let answer = routes::upload(shared, &url, &content_type, length, request.as_reader());
-            return answer::send(request, &answer);
-        }
-        let image = nightshift_application::app::settings::is_image_type(&content_type);
-        let body = match read_body(&mut request, image) {
-            Ok(b) => b,
-            Err(answer) => {
-                eprintln!("ns ui: {method} {url}: the request body was refused");
-                return answer::send(request, &answer);
-            }
-        };
-        let authorization = header(&request, "authorization").map(str::to_owned);
-        let by_person = guard::by_person(
-            header(&request, contract::text("PERSON_CLICK_HEADER")),
-            header(&request, "sec-fetch-site"),
+        return answer_api(shared, request, &method, &url);
+    }
+    let page = ui::page(shared, &method, path_of(&url));
+    answer::send(
+        request,
+        &page.with_header("content-security-policy", UNFRAMED),
+    );
+}
+
+/// One request to the API, whose key and sender were checked.
+fn answer_api(shared: &Shared, mut request: Request, method: &str, url: &str) {
+    if method == "GET" && path_of(url) == contract::value("API_PATHS", "instance") {
+        let word = nightshift_domain::url_text::query_value(url, "word").unwrap_or_default();
+        let proved = instance::answer(&shared.key, &word, shared.port);
+        return answer::send(
+            request,
+            &proved.map_or_else(Answer::not_found, |body| {
+                Answer::json(contract::status("ok"), &body)
+            }),
         );
-        let call = routes::Call {
-            method: &method,
-            url: &url,
-            content_type: &content_type,
-            authorization: authorization.as_deref(),
-            by_person,
-            body: &body,
-        };
-        let answer = routes::route(shared, &call);
+    }
+    if method == "GET" && path_of(url) == contract::value("API_PATHS", "events") {
+        return events::stream(shared, request);
+    }
+    let content_type = header(&request, "content-type")
+        .and_then(|t| t.split(';').next())
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    // A file attached to a message is written as it arrives, whatever its size.
+    if routes::is_upload(method, url, &content_type) {
+        let length = header(&request, "content-length").and_then(|v| v.trim().parse().ok());
+        let answer = routes::upload(shared, url, &content_type, length, request.as_reader());
         return answer::send(request, &answer);
     }
-    answer::send(request, &ui::page(shared, &method, path_of(&url)));
+    let image = nightshift_application::app::settings::is_image_type(&content_type);
+    let body = match read_body(&mut request, image) {
+        Ok(b) => b,
+        Err(answer) => {
+            eprintln!("ns ui: {method} {url}: the request body was refused");
+            return answer::send(request, &answer);
+        }
+    };
+    if method == "POST" && path_of(url) == contract::value("API_PATHS", "signIn") {
+        return answer::send(request, &signed_in(shared, &body));
+    }
+    let authorization = header(&request, "authorization").map(str::to_owned);
+    let by_person = guard::by_person(
+        header(&request, contract::text("PERSON_CLICK_HEADER")),
+        header(&request, "sec-fetch-site"),
+    );
+    let call = routes::Call {
+        method,
+        url,
+        content_type: &content_type,
+        authorization: authorization.as_deref(),
+        by_person,
+        body: &body,
+    };
+    let mut answer = routes::route(shared, &call);
+    if method == "GET" && sign_in::is_loaded(path_of(url)) {
+        answer = answer.with_header("content-security-policy", INERT);
+    }
+    answer::send(request, &answer);
+}
+
+/// A file of a record or a picture, opened in a tab of its own: no script in it runs, so nothing in
+/// it can read what the page of the same address keeps.
+const INERT: &str = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:";
+/// No other page, also one another port of this computer serves, holds the app's page in a frame.
+const UNFRAMED: &str = "frame-ancestors 'none'";
+
+/// What a browser gets for the code of its link.
+fn signed_in(shared: &Shared, body: &[u8]) -> Answer {
+    let code = serde_json::from_slice::<serde_json::Value>(body)
+        .ok()
+        .and_then(|b| b["code"].as_str().map(str::to_owned))
+        .unwrap_or_default();
+    match shared.sign_ins.redeem(&code, &shared.key, shared.port) {
+        Ok(Some(s)) => Answer::json(
+            contract::status("ok"),
+            &serde_json::json!({ "session": s.session, "pass": s.pass }),
+        ),
+        Ok(None) => Answer::error(
+            contract::status("unauthorized"),
+            contract::error("unauthorized"),
+            None,
+        ),
+        Err(e) => routes::internal("signing a browser in", &e),
+    }
 }
 
 /// The app's conversations, planning councils, proposal boards, characters and delegations.
@@ -331,6 +531,7 @@ struct Conversations {
     councils: Arc<Councils>,
     boards: Arc<Boards>,
     characters: Arc<Characters>,
+    skills: Arc<Skills>,
     delegations: Arc<Delegations>,
     look_up: Arc<LookUp>,
 }
@@ -366,7 +567,8 @@ fn conversations(
         Arc::clone(&plans),
     );
     councils.load().map_err(|e| format!("{e:?}"))?;
-    let characters = Characters::new(&chat, &councils, app_folder.clone());
+    let skills = Skills::new(app_folder.clone());
+    let characters = Characters::new(&chat, &councils, &skills, app_folder.clone());
     characters.load().map_err(|e| format!("{e:?}"))?;
     let delegations = Delegations::new(&chat, app_folder.clone());
     let look_up = LookUp::new(&chat, &councils);
@@ -385,6 +587,7 @@ fn conversations(
         councils,
         boards,
         characters,
+        skills,
         delegations,
         look_up,
     })
@@ -432,34 +635,4 @@ fn read_body(request: &mut Request, image: bool) -> Result<Vec<u8>, Answer> {
 #[must_use]
 pub fn path_of(url: &str) -> &str {
     url.split_once('?').map_or(url, |(p, _)| p)
-}
-
-/// A page address that carries the key: the key moves into a cookie and leaves the address bar.
-fn key_redirect(shared: &Shared, url: &str) -> Option<Answer> {
-    let (path, query) = url.split_once('?')?;
-    let name = contract::value("AUTH", "queryParam");
-    let mut given = None;
-    let rest: Vec<&str> = query
-        .split('&')
-        .filter(|pair| {
-            let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
-            if k == name {
-                given = Some(v.to_owned());
-                false
-            } else {
-                true
-            }
-        })
-        .collect();
-    let given = given?;
-    let location = if rest.is_empty() {
-        path.to_owned()
-    } else {
-        format!("{path}?{}", rest.join("&"))
-    };
-    let mut answer = Answer::redirect(&location);
-    if guard::keys_match(Some(&given), &shared.key) {
-        answer = answer.with_header("set-cookie", &guard::key_cookie(&shared.key));
-    }
-    Some(answer)
 }

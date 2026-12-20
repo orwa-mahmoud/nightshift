@@ -4,14 +4,14 @@
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-new.sh",
     "--project",
     "<root0.c>",
-    "--from-run",
+    "--from-shift",
     "night"
   ],
   "stdout": {
     "text": ""
   },
   "stderr": {
-    "text": "plan-new: --from-run needs a workspace that keeps named runs\n"
+    "text": "plan-new: this project keeps its plans in an older layout; preview the move with ns migrate-state, then make it with --apply\n"
   },
   "code": 2,
   "changes": []

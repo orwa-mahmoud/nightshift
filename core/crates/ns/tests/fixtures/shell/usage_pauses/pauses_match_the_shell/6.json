@@ -18,7 +18,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/pauses.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/pauses.tsv",
       "bytes": {
         "text": "1300\t\n1300\tdouble\n1000\trevival\n1500\tstop\n2600\tpaused\n3000\tusage limit\n"
       },
@@ -26,7 +26,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/resumes.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/resumes.tsv",
       "bytes": {
         "text": "1200\n2000\n3400\n"
       },

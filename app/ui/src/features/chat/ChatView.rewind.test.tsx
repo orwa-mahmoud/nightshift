@@ -31,7 +31,7 @@ const TALK: readonly KeptEvent[] = [
   kept(12, 4, { kind: "turn-end", isError: false, text: "" }),
 ];
 
-const SESSION: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, runId: null, title: "Four questions", state: "idle", createdAt: AT, character: { character: null, from: null } };
+const SESSION: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Four questions", state: "idle", createdAt: AT, character: { character: null, from: null } };
 
 let session: SessionDetail["session"];
 let posts: { url: string; body: unknown }[];
@@ -168,8 +168,8 @@ describe("quoting, replying to and rewinding messages", () => {
     await waitFor(() => { expect(within(message(4)).getByRole("button", { name: "Edit" })).toHaveFocus(); });
   });
 
-  it("offers no edit in a conversation with a run's agent", async () => {
-    session = { ...SESSION, purpose: "run", projectId: "p1", runId: "night" };
+  it("offers no edit in a conversation with a shift's agent", async () => {
+    session = { ...SESSION, purpose: "shift", projectId: "p1", shiftId: "night" };
     start();
     await screen.findByText("Fourth answer.");
     expect(within(message(4)).getByRole("button", { name: "Reply" })).toBeInTheDocument();

@@ -322,17 +322,6 @@ enum Inside {
 
 const BOX_PREFIX: &str = "- [ ] **";
 
-fn verifies(line: &str) -> bool {
-    let text = line.trim_start();
-    let text = text
-        .strip_prefix("- ")
-        .or_else(|| text.strip_prefix("* "))
-        .unwrap_or(text);
-    text.trim_start()
-        .strip_prefix("Verify:")
-        .is_some_and(|value| !value.trim().is_empty())
-}
-
 /// The first boxed block is the one copied into the plan.
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum Pasteable {
@@ -409,18 +398,7 @@ impl Scan {
             self.heading(line);
             return;
         }
-        let trimmed = line.trim();
-        if !trimmed.is_empty() && !line.starts_with("```") {
-            self.body |= match self.inside {
-                Inside::Check => false,
-                Inside::Text { .. } | Inside::Block => true,
-                Inside::Prose => {
-                    !(is_heading(trimmed)
-                        || (rule == "match" && line.starts_with("Match:"))
-                        || (rule == "label" && line.starts_with(COLOR)))
-                }
-            };
-        }
+        self.note_body(line, rule);
         match self.inside {
             Inside::Check if fence_line(line, "") => self.close_check(),
             Inside::Check => check_line(line, &mut self.keys, &mut self.out),
@@ -428,7 +406,7 @@ impl Scan {
             Inside::Text { boxed, verify } => {
                 self.inside = Inside::Text {
                     boxed: boxed || line.starts_with(BOX_PREFIX),
-                    verify: verify || (boxed && verifies(line)),
+                    verify: verify || (boxed && crate::plan_edit::names_a_check(line)),
                 };
             }
             Inside::Block => {}
@@ -440,6 +418,23 @@ impl Scan {
                 }
             }
         }
+    }
+
+    /// Note whether `line` is content beyond headings and catalog metadata.
+    fn note_body(&mut self, line: &str, rule: &str) {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || line.starts_with("```") {
+            return;
+        }
+        self.body |= match self.inside {
+            Inside::Check => false,
+            Inside::Text { .. } | Inside::Block => true,
+            Inside::Prose => {
+                !(is_heading(trimmed)
+                    || (rule == "match" && line.starts_with("Match:"))
+                    || (rule == "label" && line.starts_with(COLOR)))
+            }
+        };
     }
 
     /// A shift entry's H1, which must name its ending.

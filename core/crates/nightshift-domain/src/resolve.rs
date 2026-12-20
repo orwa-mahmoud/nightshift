@@ -30,6 +30,18 @@ const TOP: &[&str] = &[
 
 /// The block settings the view reports, as `block.key`.
 pub const GROUP_KEYS: &[&str] = &[
+    "agents.builder.effort",
+    "agents.builder.fallback",
+    "agents.builder.host",
+    "agents.builder.model",
+    "agents.coordinator.effort",
+    "agents.coordinator.fallback",
+    "agents.coordinator.host",
+    "agents.coordinator.model",
+    "agents.reviewer.effort",
+    "agents.reviewer.fallback",
+    "agents.reviewer.host",
+    "agents.reviewer.model",
     "archive.automatic",
     "archive.historyTemplatePath",
     "archive.layout",
@@ -65,28 +77,19 @@ pub const GROUP_KEYS: &[&str] = &[
     "receipts.progressTokens",
     "receipts.templatePath",
     "receipts.usage",
+    "shift.autoRemoveMergedWorktrees",
     "shift.copyIn",
     "shift.execution",
     "shift.hours",
     "shift.isolation",
     "shift.itemBudget",
     "shift.prepare",
+    "shift.prepareBuilder",
+    "shift.teardown",
     "shift.toolingPolicy",
     "shift.verificationEvery",
     "shift.verificationProfile",
     "shift.worktreeRoot",
-    "workers.coordinator.effort",
-    "workers.coordinator.fallback",
-    "workers.coordinator.host",
-    "workers.coordinator.model",
-    "workers.helper.effort",
-    "workers.helper.fallback",
-    "workers.helper.host",
-    "workers.helper.model",
-    "workers.reviewer.effort",
-    "workers.reviewer.fallback",
-    "workers.reviewer.host",
-    "workers.reviewer.model",
 ];
 
 /// The preference fields a snapshot freezes, per block.
@@ -94,12 +97,15 @@ const FROZEN: &[(&str, &[&str])] = &[
     (
         "shift",
         &[
+            "autoRemoveMergedWorktrees",
             "copyIn",
             "execution",
             "hours",
             "isolation",
             "itemBudget",
             "prepare",
+            "prepareBuilder",
+            "teardown",
             "toolingPolicy",
             "verificationEvery",
             "verificationProfile",
@@ -162,16 +168,16 @@ const FROZEN: &[(&str, &[&str])] = &[
         ],
     ),
     (
-        "workers",
+        crate::rules::AGENTS_BLOCK,
         &[
+            "builder.effort",
+            "builder.fallback",
+            "builder.host",
+            "builder.model",
             "coordinator.effort",
             "coordinator.fallback",
             "coordinator.host",
             "coordinator.model",
-            "helper.effort",
-            "helper.fallback",
-            "helper.host",
-            "helper.model",
             "reviewer.effort",
             "reviewer.fallback",
             "reviewer.host",
@@ -198,10 +204,10 @@ pub fn builtin(name: &str) -> Option<&'static str> {
         "stallMax" => "0",
         "watchMinutes" => "10",
         "archive.automatic" => "false",
-        "archive.layout" => "\"date\"",
+        "archive.layout" => "\"name\"",
         "archive.root" => "\"archive\"",
         "handoff.detail" => "\"concise\"",
-        "handoff.enabled" | "receipts.enabled" => "true",
+        "handoff.enabled" | "receipts.enabled" | "shift.autoRemoveMergedWorktrees" => "true",
         "handoff.language" => "\"auto\"",
         "handoff.sections" | "shift.copyIn" => "[]",
         n if n.starts_with("catalogs.") && block_field("paths") => "[]",
@@ -220,17 +226,19 @@ pub fn builtin(name: &str) -> Option<&'static str> {
         "shift.isolation" => "\"none\"",
         "shift.itemBudget"
         | "shift.prepare"
+        | "shift.prepareBuilder"
+        | "shift.teardown"
         | "shift.verificationEvery"
         | "receipts.evidence.default"
         | "receipts.evidence.unavailable" => "\"\"",
         "shift.worktreeRoot" => "\".nightshift/worktrees\"",
         "shift.verificationProfile" => "\"fast\"",
-        n if n.starts_with("workers.")
+        n if n.starts_with("agents.")
             && (block_field("host") || block_field("model") || block_field("effort")) =>
         {
             "\"\""
         }
-        n if n.starts_with("workers.") && block_field("fallback") => "[]",
+        n if n.starts_with("agents.") && block_field("fallback") => "[]",
         "archive.historyTemplatePath"
         | "archive.templatePath"
         | "handoff.templatePath"

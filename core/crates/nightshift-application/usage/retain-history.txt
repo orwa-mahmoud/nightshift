@@ -6,13 +6,18 @@ Default is a preview that writes nothing: storage by category, each candidate th
 and recoverability, and each item kept anyway with why. Pins and protections come first, then
 exclusions, then the strictest policy; 0 or no limit keeps everything.
 
-  ns retain-history [--project DIR] [--json]
-  ns retain-history --apply --approve FINGERPRINT:PATH ... [--export DIR] [--json]
+With --condensed the candidates are instead the filed shifts the condensed history has a delivery
+summary of, whatever the policies say. One whose summary leaves out an item it completed is kept,
+with the items named. Links from the condensed history keep no original; every other protection,
+pin and exclusion holds.
+
+  ns retain-history [--project DIR] [--condensed] [--json]
+  ns retain-history --apply --approve FINGERPRINT:PATH ... [--condensed] [--export DIR] [--json]
   ns retain-history --export DIR [--approve FINGERPRINT:PATH ...] [--json]
   ns retain-history --restore ARCHIVE [--json]
 
 --apply removes only the candidates named with --approve, as the preview prints them, while no
-run is armed. Under the site lock each is judged again; one that changed, is protected now or is
+shift is armed. Under the site lock each is judged again; one that changed, is protected now or is
 no longer eligible is skipped with its reason. Every removal, skip and already-missing candidate
 is recorded in the archive's retention log. Removal is local: it never runs git rm and never
 rewrites Git history, so tracked copies stay in history and in other clones.

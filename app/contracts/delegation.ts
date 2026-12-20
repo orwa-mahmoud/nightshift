@@ -57,7 +57,7 @@ export const CHANGE_KINDS = {
   decisions: ["decision.answer", "decision.label", "decision.rest-later"],
   drafts: ["draft.save", "draft.move"],
   findings: ["finding.close", "finding.keep"],
-  plans: ["plan.create", "draft.to-plan", "plan.add-item", "plan.change-item", "plan.move-item", "plan.set-gates", "plan.set-section", "plan.set-run", "plan.set-team", "plan.accept-suggestions", "plan.assign"],
+  plans: ["plan.create", "draft.to-plan", "plan.add-item", "plan.change-item", "plan.move-item", "plan.set-gates", "plan.set-section", "plan.set-shift", "plan.set-team", "plan.set-roles", "plan.set-competition", "plan.set-repositories", "plan.accept-suggestions", "plan.assign"],
 } as const;
 export type ChangeKind = keyof typeof CHANGE_KINDS;
 
@@ -95,7 +95,7 @@ export interface OnBehalf {
 }
 
 /** The kinds of place a request can resolve to. */
-export const DESTINATION_KINDS = { project: "project", run: "run", item: "item", receipt: "receipt", evidence: "evidence", decision: "decision", finding: "finding", draft: "draft", plan: "plan", session: "session", council: "council" } as const;
+export const DESTINATION_KINDS = { project: "project", shift: "shift", item: "item", receipt: "receipt", evidence: "evidence", decision: "decision", finding: "finding", draft: "draft", plan: "plan", session: "session", council: "council" } as const;
 export type DestinationKind = (typeof DESTINATION_KINDS)[keyof typeof DESTINATION_KINDS];
 
 /** The query a destination's path carries to name what its screen highlights: `<kind>:<id>`. */
@@ -105,7 +105,7 @@ export const HIGHLIGHT_PARAM = "highlight" as const;
 export interface Destination {
   readonly kind: DestinationKind;
   readonly projectId: string | null;
-  readonly runId: string | null;
+  readonly shiftId: string | null;
   readonly title: string;
   /** The screen's own path for it, with any query that opens and highlights it. */
   readonly path: string;

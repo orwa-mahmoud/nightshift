@@ -1,7 +1,6 @@
 //! The shift's live state as Doctor reads it: the session on shift, its lease, recovery and the watchman.
 
 use std::fs;
-use std::path::Path;
 
 use nightshift_domain::watch_reason;
 
@@ -9,7 +8,8 @@ use super::{command, is_link, Act, Origin, Report, Seen};
 use crate::process::{pid_alive, recorded, Alive};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
-use crate::{lease, rules_check, shift_records, status, worker};
+use crate::watchman_start::{self, Watching};
+use crate::{lease, shift_records, status, worker};
 
 /// The recorded session: its host, identity and process.
 pub(super) fn session(r: &mut Report, site: &Site, seen: &mut Seen) {
@@ -22,6 +22,10 @@ pub(super) fn session(r: &mut Report, site: &Site, seen: &mut Seen) {
         r.fact("no .shift-session yet");
         if seen.armed && seen.open > 0 {
             r.warn("armed shift has no session record — a 500 can land before first work");
+            r.say(
+                "The shift is marked as running, and no agent has worked on it yet.",
+                "If its agent is gone, stop the shift and start it again.",
+            );
         }
         return;
     }
@@ -88,6 +92,10 @@ pub(super) fn lease_lines(r: &mut Report, site: &Site, origin: &Origin, seen: &m
     if fs::symlink_metadata(&file).is_err() {
         if seen.armed && !seen.sid.is_empty() {
             r.warn("armed shift has no process lease — the bound session's next tool call must bootstrap it");
+            r.say(
+                "No agent holds the running shift at this moment. Its agent takes it up again with its next step.",
+                "If its agent is gone, stop the shift and start it again.",
+            );
         }
         return;
     }
@@ -175,19 +183,21 @@ fn recovery_lines(
 
 /// The watchman: alive, stale, from a removed install, or missing while it is needed.
 pub(super) fn watchman(r: &mut Report, site: &Site, seen: &Seen) {
-    let file = site.path("watchman").unwrap_or_default();
-    let unusable = is_link(&file);
-    let (mut alive, mut removed) = (false, false);
-    let pid = if unusable {
-        r.warn("watchman pidfile path is not a usable file");
-        String::new()
-    } else {
-        pidfile_pid(&file)
-    };
-    if is_pid(&pid) {
-        (alive, removed) = watchman_pid(r, site, (&file, &pid), seen.armed);
-    } else if !unusable {
-        r.fact("no live watchman pid file");
+    let watching = watchman_start::watching(site);
+    match &watching {
+        Watching::Alive(pid) => r.fact(format!("watchman pid {pid} is alive")),
+        Watching::Removed(_, sentence) => r.warn(sentence.clone()),
+        Watching::Stale(pid) => {
+            r.fact(format!("watchman pid {pid} is stale"));
+            if !seen.armed {
+                r.act(
+                    Act::Safe,
+                    "remove leftover .watchman — the recorded process is gone and no shift is armed",
+                );
+            }
+        }
+        Watching::Unusable => r.warn("watchman pidfile path is not a usable file"),
+        Watching::None => r.fact("no live watchman pid file"),
     }
     let code = crate::fence::reason_code(site);
     if !code.is_empty() {
@@ -199,56 +209,15 @@ pub(super) fn watchman(r: &mut Report, site: &Site, seen: &Seen) {
     if let Some(stuck) = status::stuck_sentence(site) {
         r.warn(stuck);
     }
-    let minutes = rules_check::rule(
-        site,
-        "watchMinutes",
-        std::env::var("NIGHTSHIFT_WATCH").ok().as_deref(),
-    );
-    if seen.armed && seen.open > 0 && !alive && !unusable && !removed && minutes != "0" {
+    let uncovered = matches!(watching, Watching::Stale(_) | Watching::None);
+    if uncovered && watchman_start::wanted(site) {
         r.warn("shift is armed with open boxes and no watchman — a crash or usage limit will not be revived");
-        r.act(Act::Confirm, format!("arm it again with ns start-watchman --host <this host>: it changes nothing else about the shift, and says why if it cannot arm (its output is in {}); or work the list in the live session", site.name("watchman-log")));
+        r.act(Act::Confirm, format!("arm it again with {}: it changes nothing else about the shift, and says why if it cannot arm (its output is in {}); or work the list in the live session", watchman_start::command(site, None), site.name("watchman-log")));
+        r.say(
+            "The shift runs without a watchman, so nothing brings its agent back after a crash or a usage limit.",
+            &format!("Start its watchman on the shift's page, or with {}. Nothing else about the shift changes.", super::in_short(&watchman_start::command(site, None))),
+        );
     }
-}
-
-/// The pid on the first line of the watchman pidfile, blanks removed; empty when it is no file.
-fn pidfile_pid(file: &Path) -> String {
-    if !file.is_file() {
-        return String::new();
-    }
-    fs::read_to_string(file)
-        .unwrap_or_default()
-        .lines()
-        .next()
-        .unwrap_or_default()
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .collect()
-}
-
-/// Whether the watchman `pid` recorded in `file` is alive, and whether it runs from a removed
-/// install; a stale one is told, and is safe to remove when no shift is `armed`.
-fn watchman_pid(
-    r: &mut Report,
-    site: &Site,
-    (file, pid): (&Path, &str),
-    armed: bool,
-) -> (bool, bool) {
-    if pid_alive(pid) != Alive::Yes {
-        r.fact(format!("watchman pid {pid} is stale"));
-        if !armed {
-            r.act(
-                Act::Safe,
-                "remove leftover .watchman — the recorded process is gone and no shift is armed",
-            );
-        }
-        return (false, false);
-    }
-    if let Some(sentence) = status::removed_install(site, file, pid) {
-        r.warn(sentence);
-        return (false, true);
-    }
-    r.fact(format!("watchman pid {pid} is alive"));
-    (true, false)
 }
 
 /// Evidence, liveness, activity, the checkpoint, stalls and the tooling cache.

@@ -9,36 +9,38 @@
   },
   "runRefused": "Nightshift 没有执行。{{why}}",
   "errors": {
-    "unauthorized": "这个浏览器还没有登录到应用。请用启动时终端打印的链接打开它。",
+    "unauthorized": "这个浏览器还没有登录应用。请用启动应用时终端显示的链接打开它。",
     "forbidden-origin": "这个请求来自另一个网站，应用拒绝了它。",
-    "forbidden-host": "应用只在这台电脑自己的地址上响应。",
-    "not-found": "没有这个页面。",
-    "internal": "应用这边出了问题。详情在运行它的终端里。",
+    "forbidden-host": "应用只响应来自这台电脑本机地址的请求。",
+    "not-found": "页面不存在。",
+    "internal": "应用出了问题。详情见运行它的终端。",
     "network": "应用没有响应。请确认它仍在终端里运行。",
-    "invalid-settings": "这个设置无法保存。请从显示的选项里选一个。",
+    "invalid-settings": "设置没有保存，因为应用不接受这个值。请选择或输入其他值。",
     "unsupported-image": "请使用 WebP、PNG 或 JPEG 图片。",
     "image-too-large": "这张图片太大。请使用小于 15 MB 的图片。",
     "page": "这个页面无法显示。应用的其余部分仍可使用。",
-    "invalid-request": "这个请求缺了什么，或者有应用不接受的值。",
-    "no-screen": "没有打开的应用画面可以执行这个操作。请在浏览器里打开应用后再试。",
+    "invalid-request": "这个请求缺少内容，或包含应用不接受的值。",
+    "no-screen": "没有打开的应用页面可以执行这个操作。请在浏览器中打开应用后重试。",
     "unknown-project": "这个项目不在你的项目列表里。",
-    "plugin-missing": "Nightshift 插件还没有安装。请先在代理里安装它，然后再试。",
+    "plugin-missing": "尚未安装 Nightshift 插件。请先在智能体中安装，然后重试。",
     "ns-refused": "Nightshift 拒绝了该更改。",
-    "run-action-failed": "Nightshift 没有执行。原因在运行应用的终端里。",
-    "folder-untrusted": "代理只在你信任的文件夹中工作，而这个项目的文件夹还没有被信任。请在开始计划时信任它。",
-    "plan-room-open": "这个项目的计划室还开着，开着时不会开始班次。请离开计划室，然后再开始计划。",
-    "decision-answered": "另一个回答先对这个决定生效了。",
+    "shift-action-failed": "Nightshift 没有执行。原因见运行应用的终端。",
+    "folder-untrusted": "智能体只在你信任的文件夹中工作，而这个项目的文件夹还没有被信任。请在开始计划时信任它。",
+    "plan-room-open": "这个项目的计划室还开着，此时无法开始班次。请先离开计划室，再开始计划。",
+    "decision-answered": "这个决定已先采用了另一个回答。",
     "plan-changed": "计划的这一部分在打开后已被更改。",
-    "line-changed": "等待中的消息在另一个窗口里变了。",
-    "catalog-refused": "Nightshift 没有对目录做那项更改。",
-    "catalog-broken": "这条条目的文本没有通过它所属目录的检查，所以没有保存。",
-    "attachments-refused": "消息没有发出：有附件去不了。每一项都标了出来；去掉它，或把文件放回去再发一次。",
-    "update-failed": "新界面未能安装，因此保留你现有的界面。原因在运行应用的终端里。"
+    "line-changed": "等待发送的消息已在另一个窗口中更改。",
+    "catalog-refused": "Nightshift 没有对目录做出这项更改。",
+    "catalog-broken": "条目内容没有通过所属目录的检查，因此没有保存。",
+    "attachments-refused": "消息没有发出，因为有附件无法随它发送。有问题的附件都已标出：请移除它，或把文件放回原处后重新发送。",
+    "update-failed": "无法安装新界面，因此保留现有界面。原因见运行应用的终端。",
+    "invalid-branch": "这个分支名称不可用，因此什么都没有开始。请另选一个，或让智能体决定。",
+    "plan-not-saved": "计划未保存，因为无法写入其文件。请确认项目文件夹可写且有空间，然后重试。"
   },
   "tableTools": {
     "search": "搜索",
     "sort": "排序",
-    "sortBy": "排序依据",
+    "sortBy": "排序方式",
     "order": "顺序",
     "ascending": "升序",
     "descending": "降序",
@@ -75,77 +77,78 @@
     "grip": "拖动以移动停靠栏"
   },
   "nav": {
-    "sessions": "会话",
+    "sessions": "对话",
     "projects": "项目",
     "settings": "设置",
     "decisions": "决定",
     "history": "历史",
-    "agents": "代理",
+    "agents": "智能体",
     "characters": "角色",
     "delegations": "委托",
     "attestation": "签名",
-    "schedules": "日程",
-    "health": "健康",
+    "schedules": "定时任务",
+    "health": "健康状况",
     "catalogs": "目录"
   },
   "project": {
     "tabs": {
-      "runs": "运行",
+      "shifts": "班次",
       "plans": "计划",
       "drafts": "草稿",
       "decisions": "决定",
-      "findings": "发现",
+      "findings": "发现项",
       "history": "历史",
-      "health": "健康"
+      "health": "健康状况",
+      "archive": "归档"
     },
     "missing": "这个项目不在你的项目列表里。"
   },
   "record": {
     "openFile": "打开文件",
     "full": "完整视图",
-    "leaveFull": "返回小窗口视图",
+    "leaveFull": "返回小视图",
     "previous": "上一条记录",
     "next": "下一条记录",
     "place": "{{position}} / {{total}}",
-    "gone": "这条记录已经不在打开它的那个列表里。",
+    "gone": "打开这条记录的列表里已经没有它了。",
     "summary": "摘要",
     "image": {
-      "missing": "这个文件不在这次运行的记录里。",
-      "failed": "图片在，但没有加载出来。"
+      "missing": "这个班次的记录里没有这个文件。",
+      "failed": "图片存在，但未能加载。"
     }
   },
   "models": {
-    "flagDisabled": "{{model}} 在设置里被关掉了。请另选一个模型。",
+    "flagDisabled": "{{model}} 已在设置中关闭。请另选一个模型。",
     "flagUnreported": "{{agent}} 不再列出 {{model}}。它仍按你的选择保留，但可能无法运行。"
   },
   "tour": {
     "title": "简短导览",
     "step": "{{at}} / {{of}}",
     "next": "下一步",
-    "back": "返回",
+    "back": "上一步",
     "done": "完成",
     "skip": "跳过导览",
     "close": "关闭导览",
     "stops": {
       "projects": {
         "name": "项目",
-        "body": "Nightshift 工作的每个文件夹都列在这里。添加一个，在一个画面里设置它，然后打开它看它的工作。"
+        "body": "Nightshift 工作过的文件夹都列在这里。添加一个，在一个页面里完成设置，然后打开它查看其中的工作。"
       },
       "project": {
-        "name": "项目的页面",
-        "body": "它的运行和回执、等待开始的计划、为你搁置的决定、它的目录和健康。一切都是项目里的 Markdown 文件；应用展示它，并且只通过 Nightshift 自己的命令去改它。"
+        "name": "项目页面",
+        "body": "这里有项目的班次和回执、等待开始的计划、搁置给你的决定，以及目录和健康状况。一切都是项目里的 Markdown 文件：应用负责展示，只通过 Nightshift 自己的命令修改。"
       },
       "assistant": {
         "name": "助手",
-        "body": "从任何画面打开和你的一个代理的对话。它可以和你一起计划工作、开始班次，并做画面能做的任何事；你希望它先问时，它会在更改前询问。"
+        "body": "在任何页面都可以打开与智能体的对话。它可以和你一起规划工作、开始班次，也能完成页面上的任何操作；你要求时，它会先询问再更改。"
       },
       "health": {
-        "name": "健康",
-        "body": "每个项目里什么正常、什么需要留意、什么坏了；能用一条命令修好的地方有一个修复按钮。只是查看不会改变任何东西。"
+        "name": "健康状况",
+        "body": "每个项目中哪些正常、哪些需要留意、哪些已损坏；一条命令就能修好的，旁边有修复按钮。查看不会改变任何内容。"
       },
       "settings": {
         "name": "设置",
-        "body": "语言、外观、模型以及应用如何表现，都由你来改。这次导览可以从那里再次打开。"
+        "body": "语言、外观、模型以及应用的行为方式，都可以更改。也可以从那里重新打开导览。"
       }
     }
   },
@@ -165,23 +168,23 @@
     "ready": "更新",
     "screens": {
       "name": "应用界面",
-      "line": "版本 {{newest}} 已就绪。你现在看到的是 {{version}}。",
+      "line": "版本 {{newest}} 已就绪。你正在使用 {{version}}。",
       "first": "版本 {{newest}} 已就绪。",
       "update": "更新并重新加载"
     },
     "plugin": {
       "name": "{{agent}} 中的 Nightshift",
-      "line": "版本 {{newest}} 已发布。这一份是 {{version}}。",
-      "manual": "请在 {{agent}} 自己的插件设置中更新。",
+      "line": "版本 {{newest}} 已发布。你使用的是 {{version}}。",
+      "manual": "应用无法自行更新 {{agent}}。",
       "update": "更新",
-      "done": "{{agent}} 中的 Nightshift 已更新。新会话会使用它。重新启动应用，这里也会使用它。"
+      "done": "{{agent}} 中的 Nightshift 已更新，新会话会使用新版本。重新启动应用后，这里也会使用新版本。"
     }
   },
   "labels": {
     "priority": "优先级",
     "priorities": "优先级",
     "tags": "标签",
-    "any": "任意",
+    "any": "不限",
     "notSet": "未设置",
     "set": "设置优先级",
     "change": "优先级：{{name}}。更改",

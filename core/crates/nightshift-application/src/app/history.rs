@@ -1,20 +1,26 @@
-//! What a project's filed shifts were and what every run spent: the archive's history index, its
-//! condensed subjects, and time and tokens from each run's sessions. A record that cannot be read
+//! What a project's filed shifts were and what every shift spent: the archive's history index, its
+//! condensed subjects, and time and tokens from each shift's sessions. A record that cannot be read
 //! is reported to the log and left out, so one damaged file never hides the rest.
 
+use std::collections::HashSet;
 use std::path::Path;
 
+use nightshift_domain::delivery::{self, Coverage, Delivery};
 use nightshift_domain::history_index::{self, FiledShift};
 use nightshift_domain::layout::{
-    HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER, LEGACY_HISTORY_HEADING, LEGACY_HISTORY_INDEX_FILE,
-    STATE_FOLDER,
+    HISTORY_DELIVERY_FOLDER, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER, LEGACY_HISTORY_HEADING,
+    LEGACY_HISTORY_INDEX_FILE, STATE_FOLDER,
 };
+use nightshift_domain::naming::slug;
 use nightshift_domain::session_spend;
 use nightshift_domain::usage_rollup::{self, Filter, Overview, Place, Placed};
 
+use nightshift_infra::shift_folder::CLAIM;
+
 use super::projects::{self, State, Summary};
 use super::records::{
-    file_names, folder_names, has_extension, head, in_run, layout, shared, RunError,
+    archive_folder, file_names, filed_shifts, folder_names, has_extension, head, in_folder, layout,
+    shared, Filed, RecordError,
 };
 use super::timeline::is_receipt;
 
@@ -23,22 +29,44 @@ use super::timeline::is_receipt;
 pub struct History {
     /// The index file the entries were read from, relative to the project.
     pub index_path: Option<String>,
-    pub entries: Vec<FiledShift>,
+    pub entries: Vec<Entry>,
+    /// What each condensed shift delivered, the newest folder first.
+    pub summaries: Vec<Summarized>,
     pub condensed: Option<String>,
     /// Each condensed subject's name and text.
     pub subjects: Vec<(String, String)>,
     pub usage: Overview,
 }
 
+/// A filed shift's index entry, and its id in the app while its own records are still there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    pub shift: FiledShift,
+    pub records: Option<String>,
+}
+
+/// A shift's delivery summary, with how far it covers what the shift completed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Summarized {
+    /// The shift's archive folder.
+    pub folder: String,
+    /// The summary's file, relative to the project.
+    pub path: String,
+    pub delivery: Delivery,
+    pub coverage: Coverage,
+    /// The shift's id in the app while its own records are still there.
+    pub records: Option<String>,
+}
+
 /// What a read that should not hide the rest gives when it fails: nothing, and a log line.
-fn kept<T: Default>(what: &str, read: Result<T, RunError>) -> T {
+fn kept<T: Default>(what: &str, read: Result<T, RecordError>) -> T {
     read.unwrap_or_else(|e| {
         eprintln!("ns ui: reading {what} for the history failed: {e:?}");
         T::default()
     })
 }
 
-/// A teammate's name from a run's member settings: one word on its first line.
+/// A teammate's name from a shift's member settings: one word on its first line.
 fn member_name(text: &str) -> Option<String> {
     let line = text.lines().next().unwrap_or("").trim();
     (!line.is_empty()
@@ -47,7 +75,7 @@ fn member_name(text: &str) -> Option<String> {
     .then(|| line.to_owned())
 }
 
-/// The session lines of the receipt file `name`: its ledger once the run keeps one, which the
+/// The session lines of the receipt file `name`: its ledger once the shift keeps one, which the
 /// runtime owns, else the copy in the receipt.
 pub(super) fn receipt_lines(receipts: &Path, ledgers: &Path, name: &str) -> Vec<String> {
     let owned = |lines: Vec<&str>| lines.into_iter().map(str::to_owned).collect();
@@ -61,11 +89,11 @@ pub(super) fn receipt_lines(receipts: &Path, ledgers: &Path, name: &str) -> Vec<
     }
 }
 
-/// A run's session lines, every item's.
-fn run_lines(table: &nightshift_domain::layout::LayoutTable, dir: &Path) -> Vec<String> {
-    let read = || -> Result<Vec<String>, RunError> {
-        let receipts = dir.join(in_run(table, "receipts")?);
-        let ledgers = dir.join(in_run(table, "item-sessions")?);
+/// A shift's session lines, every item's.
+fn session_lines(table: &nightshift_domain::layout::LayoutTable, dir: &Path) -> Vec<String> {
+    let read = || -> Result<Vec<String>, RecordError> {
+        let receipts = in_folder(table, dir, "receipts")?;
+        let ledgers = in_folder(table, dir, "item-sessions")?;
         let skipped = super::timeline::receipts_pages(table)?;
         let mut lines = Vec::new();
         for name in file_names(&receipts, |n| is_receipt(n, &skipped))? {
@@ -78,37 +106,37 @@ fn run_lines(table: &nightshift_domain::layout::LayoutTable, dir: &Path) -> Vec<
 
 fn sessions_of(project: &Summary) -> Vec<Placed> {
     let path = Path::new(&project.path);
-    let read = || -> Result<Vec<Placed>, RunError> {
+    let read = || -> Result<Vec<Placed>, RecordError> {
         let table = layout()?;
         let root = path.join(STATE_FOLDER);
-        let runs = shared(&table, "runs")?;
-        let archive = root.join(shared(&table, "archive")?);
-        let mut dirs: Vec<(String, std::path::PathBuf, bool)> = folder_names(&root.join(&runs))?
+        let shifts = shared(&table, "shifts")?;
+        let mut dirs: Vec<(String, std::path::PathBuf, bool)> = folder_names(&root.join(&shifts))?
             .into_iter()
-            .map(|n| (n.clone(), root.join(&runs).join(n), false))
+            .map(|n| (n.clone(), root.join(&shifts).join(n), false))
             .collect();
-        for bucket in kept("the archive", folder_names(&archive)) {
-            let filed = archive.join(&bucket).join(&runs);
-            dirs.extend(
-                kept("a filed day", folder_names(&filed))
-                    .into_iter()
-                    .map(|n| (n.clone(), filed.join(n), true)),
-            );
+        for filed in kept("the archive", filed_shifts(&table, path)) {
+            let name = kept("a filed shift's name", filed.live_name(&table).map(Some))
+                .unwrap_or_else(|| filed.name.clone());
+            dirs.push((name, filed.dir, true));
         }
         let mut out = Vec::new();
+        // A shift part of which is filed already has the same sessions in both places.
+        let mut counted = HashSet::new();
         for (name, dir, filed) in dirs {
             let member = kept(
                 "member settings",
-                head(&dir.join(in_run(&table, "member-settings")?)),
+                head(&in_folder(&table, &dir, "member-settings")?),
             );
             let at = Place {
                 project_id: project.id.clone(),
                 project_name: project.name.clone(),
-                run: name,
+                shift: name,
                 filed,
                 teammate: member.as_deref().and_then(member_name),
             };
-            let lines = run_lines(&table, &dir);
+            let mut lines = session_lines(&table, &dir);
+            lines.retain(|line| !counted.contains(&(at.shift.clone(), line.clone())));
+            counted.extend(lines.iter().map(|line| (at.shift.clone(), line.clone())));
             let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
             out.extend(
                 session_spend::dedupe(&refs)
@@ -118,7 +146,7 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
         }
         Ok(out)
     };
-    kept(&format!("the runs of {}", project.path), read())
+    kept(&format!("the shifts of {}", project.path), read())
 }
 
 /// The history index's text and the file it came from.
@@ -148,6 +176,93 @@ fn subjects(archive: &Path) -> Vec<(String, String)> {
     .collect()
 }
 
+/// A filed shift and the identity its folder records.
+type Kept = (Filed, Option<String>);
+/// Whether an index entry is about a filed shift.
+type Same<'a> = &'a dyn Fn(&FiledShift, &Kept) -> bool;
+
+/// The shifts whose own records the archive still holds, each with the identity it records.
+fn kept_shifts(project: &Path) -> Vec<Kept> {
+    let found = layout().and_then(|table| filed_shifts(&table, project));
+    kept("the archive", found)
+        .into_iter()
+        .map(|filed| {
+            let identity = kept("a shift's identity", head(&filed.dir.join(CLAIM)))
+                .and_then(|text| text.lines().next().map(str::to_owned));
+            (filed, identity)
+        })
+        .collect()
+}
+
+/// The index `entries`, each with the filed shift whose records it is about, which no two share: the
+/// one with its identity, since a folder may have been renamed since, else one in its folder that no
+/// identity tells apart from it, the one named as its title first. Several shifts may share a folder.
+fn entries_of(entries: Vec<FiledShift>, shifts: &[Kept]) -> Vec<Entry> {
+    let same_id = |e: &FiledShift, (_, id): &Kept| id.is_some() && *id == e.shift_id;
+    let same_folder = |e: &FiledShift, (filed, id): &Kept| {
+        filed.archive == e.folder && (id.is_none() || e.shift_id.is_none())
+    };
+    let same_name = |e: &FiledShift, of: &Kept| same_folder(e, of) && of.0.name == slug(&e.title);
+    let ways: [Same; 3] = [&same_id, &same_name, &same_folder];
+    let mut own: Vec<Option<usize>> = vec![None; entries.len()];
+    for same in ways {
+        for (at, entry) in entries.iter().enumerate() {
+            if own[at].is_none() {
+                own[at] = (0..shifts.len())
+                    .find(|i| !own.contains(&Some(*i)) && same(entry, &shifts[*i]));
+            }
+        }
+    }
+    entries
+        .into_iter()
+        .zip(own)
+        .map(|(shift, own)| Entry {
+            records: own.map(|i| shifts[i].0.id()),
+            shift,
+        })
+        .collect()
+}
+
+/// The items the filed shift's own list has ticked, each `(id, label)`; `None` without a list.
+fn completed(filed: &Filed) -> Option<Vec<(String, String)>> {
+    let list = layout().and_then(|table| head(&in_folder(&table, &filed.dir, "punch-list")?));
+    let text = kept("a filed punch list", list)?;
+    Some(delivery::completed(&text))
+}
+
+/// The delivery summaries the archive keeps, the newest folder first.
+fn summaries(project: &Path, archive: &Path, shifts: &[Kept]) -> Vec<Summarized> {
+    let folder = archive
+        .join(HISTORY_SUBJECTS_FOLDER)
+        .join(HISTORY_DELIVERY_FOLDER);
+    let names = file_names(&folder, |n| has_extension(n, "md"));
+    let mut out: Vec<Summarized> = kept("the delivery summaries", names)
+        .into_iter()
+        .filter_map(|name| {
+            let file = folder.join(&name);
+            let delivery = delivery::parse(&kept("a delivery summary", head(&file))?);
+            let folder = Path::new(&name).file_stem()?.to_string_lossy().into_owned();
+            let own = shifts.iter().find(|(f, _)| f.archive == folder);
+            // The summary is the folder's, and so are the items of every shift in it.
+            let done: Vec<_> = shifts
+                .iter()
+                .filter(|(f, _)| f.archive == folder)
+                .filter_map(|(filed, _)| completed(filed))
+                .collect();
+            let done = (!done.is_empty()).then(|| done.concat());
+            Some(Summarized {
+                path: super::records::relative(project, &file),
+                coverage: delivery.coverage(done.as_deref()),
+                records: own.map(|(filed, _)| filed.id()),
+                folder,
+                delivery,
+            })
+        })
+        .collect();
+    out.reverse();
+    out
+}
+
 /// The history of project `id`; `None` for no such project. A project not set up has none yet.
 ///
 /// # Errors
@@ -160,6 +275,7 @@ pub fn of(id: &str) -> Result<Option<(Summary, History)>, String> {
         let empty = History {
             index_path: None,
             entries: Vec::new(),
+            summaries: Vec::new(),
             condensed: None,
             subjects: Vec::new(),
             usage: usage_rollup::roll_up(&[]),
@@ -167,7 +283,7 @@ pub fn of(id: &str) -> Result<Option<(Summary, History)>, String> {
         return Ok(Some((project, empty)));
     }
     let archive = layout()
-        .and_then(|t| shared(&t, "archive"))
+        .and_then(|t| archive_folder(&t, Path::new(&project.path)))
         .map(|a| Path::new(&project.path).join(STATE_FOLDER).join(a))
         .map_err(|e| format!("{e:?}"))?;
     let index = index_text(&archive);
@@ -177,11 +293,15 @@ pub fn of(id: &str) -> Result<Option<(Summary, History)>, String> {
     let (entries, condensed) =
         index.map_or_else(|| (Vec::new(), None), |(t, _)| history_index::parse(&t));
     let usage = usage_rollup::roll_up(&sessions_of(&project));
+    let path = Path::new(&project.path);
+    let shifts = kept_shifts(path);
+    let summaries = summaries(path, &archive, &shifts);
     Ok(Some((
         project,
         History {
             index_path,
-            entries,
+            entries: entries_of(entries, &shifts),
+            summaries,
             condensed,
             subjects: subjects(&archive),
             usage,

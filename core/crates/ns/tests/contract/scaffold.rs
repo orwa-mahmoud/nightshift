@@ -4,8 +4,8 @@
 use crate::support::{compare_writes, project_args, Fixture};
 
 fn one_run(f: &Fixture) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/.shift-id", "unknown\n");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/.shift-id", "unknown\n");
 }
 
 #[test]
@@ -16,8 +16,8 @@ fn scaffold_matches_the_shell() {
         "sc-kept",
         |f| {
             one_run(f);
-            f.file("runs/night/punch-list.md", "mine\n");
-            f.file("runs/night/inbox/snag-log.md", "mine too\n");
+            f.file("shifts/night/punch-list.md", "mine\n");
+            f.file("shifts/night/inbox/snag-log.md", "mine too\n");
         },
         project_args(&[]),
     );
@@ -30,7 +30,7 @@ fn scaffold_matches_the_shell() {
     compare_writes(
         "scaffold",
         "sc-first-run",
-        |f| f.file("state-version", "3\n"),
+        |f| f.file("state-version", "4\n"),
         project_args(&[]),
     );
     compare_writes(
@@ -44,7 +44,7 @@ fn scaffold_matches_the_shell() {
         "sc-several",
         |f| {
             one_run(f);
-            f.file("runs/day/.shift-id", "unknown\n");
+            f.file("shifts/day/.shift-id", "unknown\n");
         },
         project_args(&[]),
     );

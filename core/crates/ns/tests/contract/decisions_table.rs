@@ -47,11 +47,11 @@ fn decision_tables_match_the_shell() {
         }
         let mut cases: Vec<(PathBuf, Vec<&str>, Page, &str)> = vec![(
             ns.clone(),
-            vec!["runs", "archive", "inbox"],
+            vec!["shifts", "archive", "inbox"],
             Page::Project,
             "project",
         )];
-        if let Ok(runs) = std::fs::read_dir(ns.join("runs")) {
+        if let Ok(runs) = std::fs::read_dir(ns.join("shifts")) {
             for run in runs.filter_map(Result::ok).filter(|r| r.path().is_dir()) {
                 cases.push((
                     run.path(),

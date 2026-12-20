@@ -1,12 +1,18 @@
 import { fillPath } from "@shared/api/paths";
 
 export const PROJECTS_LIST_PATH = "/";
+/** Names the project whose setup the list opens. */
+export const SET_UP_PARAM = "setup";
+/** The link that opens a project's setup. */
+export const projectSetUpPath = (projectId: string): string => `${PROJECTS_LIST_PATH}?${new URLSearchParams({ [SET_UP_PARAM]: projectId }).toString()}`;
 /** The folder every project sits under; on its own it leads to the list. */
 export const PROJECTS_FOLDER_PATH = "/projects";
 export const PROJECT_PATH = "/projects/:projectId";
-export const PROJECT_RUN_PATH = "/projects/:projectId/runs/:runId";
+export const PROJECT_SHIFT_PATH = "/projects/:projectId/shifts/:shiftId";
+/** The address a shift's page had before, with whatever follows it; a saved link to it goes to the shift's page. */
+export const FORMER_SHIFT_PATH = "/projects/:projectId/runs/:shiftId/*";
 export const PROJECT_PLAN_PATH = "/projects/:projectId/plans/:planKey";
-export const PROJECT_TABS = ["runs", "plans", "drafts", "decisions", "findings", "history", "health"] as const;
+export const PROJECT_TABS = ["shifts", "plans", "drafts", "decisions", "findings", "archive", "history", "health"] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 export const PROJECT_TAB_PARAM = "tab";
 
@@ -19,8 +25,8 @@ export const isProjectTab = (value: string | null): value is ProjectTab => value
 export const projectTabPath = (projectId: string, tab: ProjectTab): string =>
   `${fillPath(PROJECT_PATH, { projectId })}?${new URLSearchParams({ [PROJECT_TAB_PARAM]: tab }).toString()}`;
 
-/** The link to one run's page. */
-export const projectRunPath = (projectId: string, runId: string): string => fillPath(PROJECT_RUN_PATH, { projectId, runId });
+/** The link to one shift's page. */
+export const projectShiftPath = (projectId: string, shiftId: string): string => fillPath(PROJECT_SHIFT_PATH, { projectId, shiftId });
 
 /** The link to one plan's page. */
 export const projectPlanPath = (projectId: string, planKey: string): string => fillPath(PROJECT_PLAN_PATH, { projectId, planKey });

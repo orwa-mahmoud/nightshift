@@ -1,5 +1,6 @@
 import type { OldCopy, UpdatesReport } from "@contracts/updates";
 import { Button, Group, Stack, Text } from "@mantine/core";
+import { FixSteps, FIXES } from "@shared/agents/FixSteps";
 import { useClick } from "@shared/catalog/use-click";
 import { StateView } from "@shared/ui/StateView";
 import type { ReactNode } from "react";
@@ -33,13 +34,13 @@ export const UpdateList = ({ report, onUpdated = reload }: Readonly<{ report: Up
   /** The update under way: the screens, or an agent by its id. */
   const [at, setAt] = useState<string | null>(null);
   /** The agents updated from this list; they leave the report once they are. */
-  const [updated, setUpdated] = useState<readonly string[]>([]);
+  const [updated, setUpdated] = useState<readonly OldCopy[]>([]);
   const { ready, version } = report.screens;
   const { newest, old } = report.plugin;
 
   const updateCopy = (copy: OldCopy) => {
     setAt(copy.host);
-    call(UPDATE_ACTIONS.plugin, { host: copy.host }, () => { setUpdated((all) => [...all, copy.title]); });
+    call(UPDATE_ACTIONS.plugin, { host: copy.host }, () => { setUpdated((all) => [...all, copy]); });
   };
 
   if (ready === null && old.length === 0 && updated.length === 0 && error === null) return null;
@@ -53,22 +54,27 @@ export const UpdateList = ({ report, onUpdated = reload }: Readonly<{ report: Up
         </Row>
       )}
       {old.map((copy) => (
-        <Row
-          key={copy.host}
-          name={t("updates.plugin.name", { agent: copy.title })}
-          line={[t("updates.plugin.line", { newest, version: copy.version }), ...(copy.updatable ? [] : [t("updates.plugin.manual", { agent: copy.title })])].join(" ")}
-        >
-          {copy.updatable && (
-            <Button size="xs" style={{ flex: "none" }} loading={busy !== null && at === copy.host} disabled={busy !== null} onClick={() => { updateCopy(copy); }}>
-              {t("updates.plugin.update")}
-            </Button>
-          )}
-        </Row>
+        <Stack key={copy.host} gap="xs">
+          <Row
+            name={t("updates.plugin.name", { agent: copy.title })}
+            line={[t("updates.plugin.line", { newest, version: copy.version }), ...(copy.updatable ? [] : [t("updates.plugin.manual", { agent: copy.title })])].join(" ")}
+          >
+            {copy.updatable && (
+              <Button size="xs" style={{ flex: "none" }} loading={busy !== null && at === copy.host} disabled={busy !== null} onClick={() => { updateCopy(copy); }}>
+                {t("updates.plugin.update")}
+              </Button>
+            )}
+          </Row>
+          {!copy.updatable && <FixSteps fix={FIXES.update} host={copy.host} />}
+        </Stack>
       ))}
-      {updated.map((agent) => (
-        <Text key={agent} size="sm" role="status">
-          {t("updates.plugin.done", { agent })}
-        </Text>
+      {updated.map(({ host, title }) => (
+        <Stack key={host} gap="xs">
+          <Text size="sm" role="status">
+            {t("updates.plugin.done", { agent: title })}
+          </Text>
+          <FixSteps fix={FIXES.updated} host={host} />
+        </Stack>
       ))}
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}
     </Stack>

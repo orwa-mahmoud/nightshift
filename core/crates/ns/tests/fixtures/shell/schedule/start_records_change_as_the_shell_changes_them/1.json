@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/schedule.sh",
+    "list",
+    "--schedule",
+    "abcd",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "r123\tdone\t2026-12-12T00:05:00Z\t\t\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

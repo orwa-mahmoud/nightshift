@@ -77,7 +77,7 @@ export const UsageFilters = ({ filter, choices, reversed }: Readonly<Props>) => 
   const chosen = choices.some((choice) => choice.name === state.model) ? state.model : null;
   const narrowed = state.period !== PERIODS.all || state.model !== null;
   return (
-    <Group gap="xs" wrap="wrap">
+    <Group gap="xs" wrap="nowrap">
       <Select
         size="sm"
         w={176}

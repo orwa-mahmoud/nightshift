@@ -1,6 +1,6 @@
 //! A project's record index: `index.db`, built from the decision records, safe to delete and
 //! rebuilt whenever it is missing or behind the files. It answers what reading every file each
-//! time would: which decisions match a state, a run, an item, a person, a date or some words, in
+//! time would: which decisions match a state, a shift, an item, a person, a date or some words, in
 //! what order. Nothing is kept only here.
 
 use std::path::{Path, PathBuf};
@@ -28,7 +28,7 @@ pub enum Sort {
     #[default]
     Parked,
     Answered,
-    Run,
+    Shift,
     Title,
     State,
 }
@@ -40,7 +40,7 @@ impl Sort {
         match word {
             "parked" => Some(Self::Parked),
             "answered" => Some(Self::Answered),
-            "run" => Some(Self::Run),
+            "shift" => Some(Self::Shift),
             "title" => Some(Self::Title),
             "state" => Some(Self::State),
             _ => None,
@@ -51,7 +51,7 @@ impl Sort {
         match self {
             Self::Parked => "created",
             Self::Answered => "answered_at",
-            Self::Run => "run",
+            Self::Shift => "run",
             Self::Title => "title",
             Self::State => "state",
         }
@@ -65,7 +65,7 @@ pub struct Query {
     pub states: Vec<String>,
     /// `Some(true)` only notices, `Some(false)` only decisions, `None` both.
     pub notice: Option<bool>,
-    pub run: String,
+    pub shift: String,
     pub item: String,
     pub by: String,
     /// The first and last day parked, `YYYY-MM-DD`.
@@ -227,7 +227,7 @@ impl Index {
                 "INSERT INTO decisions VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
                 params![
                     stamp.path, stamp.modified_ns, stamp.size, d.id, d.title, d.kind, d.status,
-                    d.state.word(), d.run, d.item, d.by, d.created, d.answered, d.answered_at,
+                    d.state.word(), d.shift, d.item, d.by, d.created, d.answered, d.answered_at,
                     d.answer, d.notice, d.archived, d.text,
                     d.card.map(|c| c.until),
                     d.card.map_or("", |c| c.on_timeout.word()),
@@ -260,7 +260,7 @@ impl Index {
             wheres.push(clause.replace('?', &format!("?{}", values.len())));
         };
         for (clause, value) in [
-            ("d.run = ?", &query.run),
+            ("d.run = ?", &query.shift),
             ("d.item = ?", &query.item),
             ("d.by = ?", &query.by),
             ("substr(d.created, 1, 10) >= ?", &query.parked_from),
@@ -328,7 +328,7 @@ impl Index {
                     kind: r.get(3)?,
                     state: nightshift_domain::decision::State::of(&status),
                     status,
-                    run: r.get(6)?,
+                    shift: r.get(6)?,
                     item: r.get(7)?,
                     by: r.get(8)?,
                     created: r.get(9)?,
@@ -360,7 +360,7 @@ mod tests {
     fn filled(dir: &Path) -> (Index, Vec<(String, String)>) {
         let files = vec![
             (
-                "runs/night/inbox/decisions/keep-a.md".to_owned(),
+                "shifts/night/inbox/decisions/keep-a.md".to_owned(),
                 record(
                     "a",
                     "open",
@@ -370,7 +370,7 @@ mod tests {
                 ),
             ),
             (
-                "runs/night/inbox/decisions/ship-bb.md".to_owned(),
+                "shifts/night/inbox/decisions/ship-bb.md".to_owned(),
                 record(
                     "bb",
                     "approved",
@@ -380,7 +380,7 @@ mod tests {
                 ),
             ),
             (
-                "archive/2026-11-18/runs/old/inbox/decisions/note-ccc.md".to_owned(),
+                "archive/2026-11-18/inbox/decisions/note-ccc.md".to_owned(),
                 record(
                     "ccc",
                     "ignored",

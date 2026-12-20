@@ -31,8 +31,10 @@ Everything Organize History takes, and:
 
 Once the two layers are written, propose the originals that can go. List each one by path with
 one line: why it can go, and where its useful facts now live (`history/<subject>.md`, or "nothing
-in it still applies"). Never propose a record of a live run, an open decision, a
-snag with no disposition, or a record the review did not read.
+in it still applies"). Never propose a record of a live shift, an open decision, a
+snag with no disposition, or a record the review did not read. Never propose a filed shift, or a record
+in it, while its delivery summary leaves out an item the shift completed: complete the summary first, or
+keep the shift and name the missing items in the report. `ns retain-history` refuses such a shift too.
 
 Before asking, check whether each proposed record is tracked in Git (`git -C <its folder> ls-files
 --error-unmatch <file>`, in the project repository or the receipts repository `ns path receipts-repo`).
@@ -46,8 +48,8 @@ run deletes only when its order says to apply directly; otherwise it writes the 
 report and stops there.
 
 Delete exactly the approved paths and nothing else, and only while no shift is armed in this
-workspace. Where the owner approved a whole shift folder, run `ns retain-history` first: for each
-approved folder its preview lists as a candidate, `ns retain-history --apply` with that folder's
+workspace. Where the owner approved a whole shift folder, run `ns retain-history --condensed` first: for each
+approved folder its preview lists as a candidate, `ns retain-history --condensed --apply` with that folder's
 `--approve` value deletes it and records it; delete each other approved path by name. Never delete by pattern or loop over a listing; name each path.
 
 Then record the removal, and repoint every mention of a deleted path.

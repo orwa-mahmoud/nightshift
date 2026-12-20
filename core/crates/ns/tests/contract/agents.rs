@@ -1,0 +1,240 @@
+//! `ns agents` answers and writes as the shell does: the project defaults, setting a role's host,
+//! model and effort (and each refusal), and an item's Builder, Review and Fallback lines read and
+//! set in a run's punch list or a plan.
+
+use std::path::Path;
+
+use crate::support::{compare_writes, Fixture};
+
+fn rules() -> String {
+    let template = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../plugins/nightshift/config/nightshift-rules-template.json");
+    std::fs::read_to_string(template).expect("the rules template reads")
+}
+
+const LIST: &str = "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Worker: claude\n  - Done when: it works.\n- [ ] **2. Two.** <!-- id: bb22 -->\n";
+
+fn site(f: &Fixture) {
+    f.file("state-version", "4\n");
+    f.file("rules.json", &rules());
+    f.file("shifts/night/punch-list.md", LIST);
+    f.file("plans/later/punch-list.md", LIST);
+}
+
+fn args(project: &Path, rest: &[&str]) -> Vec<String> {
+    let mut a = vec!["--project".to_owned(), project.display().to_string()];
+    a.extend(rest.iter().map(|s| (*s).to_owned()));
+    a
+}
+
+#[test]
+fn project_defaults_read_and_set_as_the_shell_does() {
+    let cases: [(&str, &[&str]); 9] = [
+        ("roles", &[]),
+        (
+            "set-builder",
+            &[
+                "--role", "builder", "--host", "cursor", "--model", "grok", "--effort", "xhigh",
+            ],
+        ),
+        ("clear-model", &["--role", "coordinator", "--model", ""]),
+        ("effort-alone", &["--role", "reviewer", "--effort", "high"]),
+        ("unknown-host", &["--role", "builder", "--host", "vim"]),
+        ("bad-model", &["--role", "builder", "--model", "-x"]),
+        ("bad-role", &["--role", "boss", "--host", "claude"]),
+        ("nothing-named", &["--role", "builder"]),
+        ("unknown-flag", &["--colour", "red"]),
+    ];
+    for (name, rest) in cases {
+        compare_writes("agents", &format!("agents-{name}"), site, |p| args(p, rest));
+    }
+}
+
+#[test]
+fn a_default_is_not_changed_while_a_shift_is_armed() {
+    compare_writes(
+        "agents",
+        "agents-armed",
+        |f| {
+            site(f);
+            f.file("shifts/night/runtime/.shift-armed", "");
+        },
+        |p| args(p, &["--role", "builder", "--host", "codex"]),
+    );
+}
+
+#[test]
+fn an_items_lines_read_and_set_as_the_shell_does() {
+    let cases: [(&str, &[&str]); 11] = [
+        ("read", &["--shift", "night", "--item", "aa11"]),
+        ("read-plan", &["--plan", "later", "--item", "bb22"]),
+        (
+            "set-all",
+            &[
+                "--shift",
+                "night",
+                "--item",
+                "bb22",
+                "--builder",
+                "cursor model grok effort xhigh",
+                "--review",
+                "none",
+                "--fallback",
+                "cursor model a then claude",
+            ],
+        ),
+        (
+            "replace-remove",
+            &[
+                "--shift",
+                "night",
+                "--item",
+                "aa11",
+                "--builder",
+                "",
+                "--review",
+                "codex model gpt",
+            ],
+        ),
+        (
+            "set-plan",
+            &["--plan", "later", "--item", "aa11", "--builder", "codex"],
+        ),
+        (
+            "bad-builder",
+            &["--shift", "night", "--item", "aa11", "--builder", "none"],
+        ),
+        (
+            "bad-fallback",
+            &[
+                "--shift",
+                "night",
+                "--item",
+                "aa11",
+                "--fallback",
+                "claude effort high",
+            ],
+        ),
+        ("no-item", &["--shift", "night", "--item", "zz99"]),
+        ("bad-id", &["--shift", "night", "--item", "AA-1"]),
+        ("no-run", &["--shift", "day", "--item", "aa11"]),
+        (
+            "both",
+            &["--shift", "night", "--plan", "later", "--item", "aa11"],
+        ),
+    ];
+    for (name, rest) in cases {
+        compare_writes("agents", &format!("agents-item-{name}"), site, |p| {
+            args(p, rest)
+        });
+    }
+}
+
+/// What `ns <verb>` says on the project, and its exit status.
+fn ns(f: &Fixture, verb: &str, rest: &[&str]) -> (String, Option<i32>) {
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_ns"))
+        .arg(verb)
+        .args(args(&f.project, rest))
+        .env("HOME", &f.project)
+        .output()
+        .expect("ns runs");
+    let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+    (text(&out.stdout) + &text(&out.stderr), out.status.code())
+}
+
+#[test]
+fn a_plans_agents_characters_and_competition_are_set_read_back_and_cleared() {
+    let f = Fixture::new("agents-characters");
+    site(&f);
+    let run = |verb: &str, rest: &[&str]| ns(&f, verb, rest);
+    let file = f.project.join(".nightshift/plans/later/punch-list.md");
+    let before = std::fs::read_to_string(&file).expect("the plan");
+    let ada = "claude model opus as \"Ada\" (k3x9) without personal/pdf";
+    let same = "cursor as \"Ada\" (k3x9) with personal/pdf";
+    let (said, code) = run(
+        "agents",
+        &[
+            "--plan",
+            "later",
+            "--coordinator",
+            ada,
+            "--builders",
+            "at most 2 at once: 1 × codex as no character",
+            "--review",
+            same,
+        ],
+    );
+    assert_eq!(code, Some(0), "{said}");
+    let (read, _) = run("agents", &["--plan", "later"]);
+    assert_eq!(read, format!("coordinator {ada}\nbuilders at most 2 at once: 1 × codex as no character\nbuilder \nreview {same}\nfallback \n"));
+    let (said, code) = run(
+        "competition",
+        &[
+            "set",
+            "--plan",
+            "later",
+            "--item",
+            "aa11",
+            "--candidates",
+            "3, one after the other",
+            "--candidate",
+            &format!("2={ada}"),
+            "--judge",
+            &format!("{same}; codex"),
+            "--judging",
+            "majority",
+        ],
+    );
+    assert_eq!(code, Some(0), "{said}");
+    let (read, _) = run(
+        "competition",
+        &["show", "--plan", "later", "--item", "aa11"],
+    );
+    assert_eq!(read, format!("plan 3 candidates, one after the other, judge {same}; codex\njudging majority vote\ncandidate 2 by {ada}\n"));
+    // A word at fault is named, and nothing is written.
+    let held = std::fs::read_to_string(&file).expect("the plan");
+    for rest in [
+        &["--plan", "later", "--coordinator", "claude as Ada"][..],
+        &["--plan", "later", "--builder", "vim"],
+        &["--plan", "later", "--builders", "2 × claude modle opus"],
+    ] {
+        let (said, code) = run("agents", rest);
+        assert_eq!(code, Some(2), "{said}");
+    }
+    assert!(run("agents", &["--plan", "later", "--builder", "vim"])
+        .0
+        .contains("\"vim\""));
+    assert_eq!(std::fs::read_to_string(&file).expect("the plan"), held);
+    run(
+        "competition",
+        &[
+            "set",
+            "--plan",
+            "later",
+            "--item",
+            "aa11",
+            "--candidates",
+            "none",
+        ],
+    );
+    let (_, code) = run(
+        "agents",
+        &[
+            "--plan",
+            "later",
+            "--coordinator",
+            "",
+            "--builders",
+            "",
+            "--review",
+            "",
+        ],
+    );
+    assert_eq!(code, Some(0));
+    assert_eq!(
+        std::fs::read_to_string(&file)
+            .expect("the plan")
+            .replace("\n\n\n", "\n\n"),
+        before
+    );
+}

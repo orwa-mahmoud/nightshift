@@ -9,7 +9,7 @@ import { useFormat } from "@shared/format";
 import { Blocks } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
 import { parseBlocks } from "@shared/markdown/parse";
-import { projectRunPath, projectTabPath } from "@shared/project-tabs";
+import { projectShiftPath, projectTabPath } from "@shared/project-tabs";
 import { recordLinks } from "@shared/records/paths";
 import type { RecordEntry } from "@shared/records/RecordReader";
 import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
@@ -26,16 +26,16 @@ import { useFindings } from "./api";
 import { CloseDialog } from "./CloseDialog";
 import { FINDING_ACTIONS } from "./FindingActions";
 
-/** Where a finding was made: its run, linked, and the item it names. */
+/** Where a finding was made: its shift, linked, and the item it names. */
 const Place = ({ projectId, finding }: Readonly<{ projectId: string; finding: OpenFinding }>) => {
   const { t } = useTranslation(NAMESPACES.findings);
   return (
     <Text size="xs" c="dimmed" component="div" style={{ position: "relative", zIndex: 1 }}>
-      {finding.runId === null ? (
+      {finding.shiftId === null ? (
         t("project")
       ) : (
-        <Anchor component={Link} to={projectRunPath(projectId, finding.runId)} size="xs" onClick={(event) => { event.stopPropagation(); }}>
-          {finding.run}
+        <Anchor component={Link} to={projectShiftPath(projectId, finding.shiftId)} size="xs" onClick={(event) => { event.stopPropagation(); }}>
+          {finding.shift}
         </Anchor>
       )}
       {finding.item !== null && <bdi>{` · ${finding.item.title}`}</bdi>}
@@ -120,7 +120,7 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
     () => [
       { key: "title", header: t("columns.finding"), sortable: true, accessor: titleCell },
       { key: "evidence", header: t("columns.evidence"), accessor: evidenceCell },
-      { key: "run", header: t("columns.run"), sortable: true, accessor: placeCell(projectId) },
+      { key: "shift", header: t("columns.shift"), sortable: true, accessor: placeCell(projectId) },
       { key: "day", header: t("columns.day"), sortable: true, accessor: lineCell(day) },
       { key: "actions", header: tCommon("columns.actions"), accessor: actions },
     ],

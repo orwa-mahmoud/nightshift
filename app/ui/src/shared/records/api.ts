@@ -1,38 +1,44 @@
-import type { CommandOutput, ReceiptCommands, ReceiptDocument, RunDetail } from "@contracts/runs";
-import { COMMAND_OUTPUT_PORTION, RUN_PATHS } from "@contracts/runs";
+import type { ProjectHistory } from "@contracts/history";
+import { API_PATHS } from "@contracts/api";
+import type { CommandOutput, ReceiptCommands, ReceiptDocument, ShiftDetail } from "@contracts/shifts";
+import { COMMAND_OUTPUT_PORTION, SHIFT_PATHS } from "@contracts/shifts";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
-/** One run with its records: its receipts, evidence, logs and the rest, for every screen that reads them. */
-export const runQuery = (projectId: string, runId: string) =>
-  queryOptions({ queryKey: QUERY_KEYS.run(projectId, runId), queryFn: ({ signal }) => getJson<RunDetail>(fillPath(RUN_PATHS.run, { projectId, runId }), signal) });
+/** One shift with its records: its receipts, evidence, logs and the rest, for every screen that reads them. */
+export const shiftQuery = (projectId: string, shiftId: string) =>
+  queryOptions({ queryKey: QUERY_KEYS.shift(projectId, shiftId), queryFn: ({ signal }) => getJson<ShiftDetail>(fillPath(SHIFT_PATHS.shift, { projectId, shiftId }), signal) });
 
-/** One file of a run's receipts folder: an item's receipt, the morning page, or another of the shift's pages. */
-export const useReceipt = (projectId: string, runId: string, receiptId: string | null) =>
+/** One file of a shift's receipts folder: an item's receipt, the morning page, or another of the shift's pages. */
+export const useReceipt = (projectId: string, shiftId: string, receiptId: string | null) =>
   useQuery({
-    queryKey: QUERY_KEYS.receipt(projectId, runId, receiptId ?? ""),
-    queryFn: ({ signal }) => getJson<ReceiptDocument>(fillPath(RUN_PATHS.receipt, { projectId, runId, receiptId: receiptId ?? "" }), signal),
+    queryKey: QUERY_KEYS.receipt(projectId, shiftId, receiptId ?? ""),
+    queryFn: ({ signal }) => getJson<ReceiptDocument>(fillPath(SHIFT_PATHS.receipt, { projectId, shiftId, receiptId: receiptId ?? "" }), signal),
     enabled: receiptId !== null,
   });
 
 /** The commands observed for the item a receipt belongs to. */
-export const useReceiptCommands = (projectId: string, runId: string, receiptId: string) =>
+export const useReceiptCommands = (projectId: string, shiftId: string, receiptId: string) =>
   useQuery({
-    queryKey: QUERY_KEYS.receiptCommands(projectId, runId, receiptId),
-    queryFn: ({ signal }) => getJson<ReceiptCommands>(fillPath(RUN_PATHS.receiptCommands, { projectId, runId, receiptId }), signal),
+    queryKey: QUERY_KEYS.receiptCommands(projectId, shiftId, receiptId),
+    queryFn: ({ signal }) => getJson<ReceiptCommands>(fillPath(SHIFT_PATHS.receiptCommands, { projectId, shiftId, receiptId }), signal),
   });
 
 /** One command's output, a portion at a time: the next portion is fetched only when asked for. */
-export const useCommandOutput = (projectId: string, runId: string, callId: string) =>
+export const useCommandOutput = (projectId: string, shiftId: string, callId: string) =>
   useInfiniteQuery({
-    queryKey: QUERY_KEYS.commandOutput(projectId, runId, callId),
+    queryKey: QUERY_KEYS.commandOutput(projectId, shiftId, callId),
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
-      getJson<CommandOutput>(`${fillPath(RUN_PATHS.commandOutput, { projectId, runId, callId })}?offset=${String(pageParam)}&limit=${String(COMMAND_OUTPUT_PORTION)}`),
+      getJson<CommandOutput>(`${fillPath(SHIFT_PATHS.commandOutput, { projectId, shiftId, callId })}?offset=${String(pageParam)}&limit=${String(COMMAND_OUTPUT_PORTION)}`),
     getNextPageParam: (last) => {
       const end = last.offset + last.text.length;
       return last.available && last.text.length > 0 && end < last.total ? end : undefined;
     },
   });
+
+/** A project's history: its index entries, what each condensed shift delivered, its subjects and its usage. */
+export const useProjectHistory = (projectId: string) =>
+  useQuery({ queryKey: QUERY_KEYS.history(projectId), queryFn: ({ signal }) => getJson<ProjectHistory>(fillPath(API_PATHS.projectHistory, { projectId }), signal) });

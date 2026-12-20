@@ -1,4 +1,4 @@
-//! What a request in the person's words means, as places the screens open: every project, run,
+//! What a request in the person's words means, as places the screens open: every project, shift,
 //! item, receipt, evidence, decision, plan, conversation and council the app already reads, each
 //! scored against the request's words, outcomes, dates and kinds, best first. It only reads.
 
@@ -9,19 +9,19 @@ use serde_json::{json, Value};
 use nightshift_domain::calendar::{utc_epoch, utc_text};
 use nightshift_domain::find::{self as domain, Candidate, Facet, Kind, Outcome};
 use nightshift_domain::punch::ItemState;
-use nightshift_domain::run_records::RunState;
-use nightshift_domain::run_review::{Check, FindingKind, Review};
+use nightshift_domain::shift_records::ShiftState;
+use nightshift_domain::shift_review::{Check, FindingKind, Review};
 use nightshift_domain::url_text::percent_encoded;
 
 use super::chat::{Chat, Summary};
 use super::contract::text;
 use super::council::Councils;
-use super::records::{in_run, layout, RunError};
-use super::runs::{self, ReceiptKind, Run};
+use super::records::{in_folder, layout, RecordError};
+use super::shifts::{self, ReceiptKind, Shift};
 
 /// The screens' own paths, as the app's routes write them.
 pub(super) const PROJECT_PAGE: &str = "/projects/";
-pub(super) const RUNS_SEGMENT: &str = "/runs/";
+pub(super) const SHIFTS_SEGMENT: &str = "/shifts/";
 pub(super) const PLANS_SEGMENT: &str = "/plans/";
 const COUNCILS_SEGMENT: &str = "/councils/";
 const SESSIONS_PAGE: &str = "/sessions/";
@@ -33,7 +33,7 @@ pub(super) const DRAFTS_TAB: &str = "?tab=drafts";
 pub(super) const FINDINGS_TAB: &str = "?tab=findings";
 /// The project page's tab that shows its health.
 pub(super) const HEALTH_TAB: &str = "?tab=health";
-/// The run page's section that lists its evidence.
+/// The shift page's section that lists its evidence.
 const EVIDENCE_SECTION: &str = "?section=receipts";
 /// An answered decision's status.
 const ANSWERED: &str = "answered";
@@ -43,7 +43,7 @@ const ANSWERED: &str = "answered";
 pub struct Destination {
     pub kind: Kind,
     pub project_id: Option<String>,
-    pub run_id: Option<String>,
+    pub shift_id: Option<String>,
     pub title: String,
     pub path: String,
     /// When what it names happened, UNIX seconds, when the records say.
@@ -56,7 +56,7 @@ impl Destination {
     #[must_use]
     pub fn to_json(&self) -> Value {
         json!({
-            "kind": self.kind.key(), "projectId": self.project_id, "runId": self.run_id,
+            "kind": self.kind.key(), "projectId": self.project_id, "shiftId": self.shift_id,
             "title": self.title, "path": self.path, "at": self.at.map(utc_text),
             "matched": self.matched,
         })
@@ -83,12 +83,24 @@ pub(super) fn segment(id: &str) -> String {
     percent_encoded(id)
 }
 
-pub(super) fn project_path(project: &str) -> String {
+/// The page of a project.
+#[must_use]
+pub fn project_path(project: &str) -> String {
     format!("{PROJECT_PAGE}{}", segment(project))
 }
 
-pub(super) fn run_path(project: &str, run: &str) -> String {
-    format!("{}{RUNS_SEGMENT}{}", project_path(project), segment(run))
+/// The page of the waiting plan `key` of a project.
+#[must_use]
+pub fn plan_path(project: &str, key: &str) -> String {
+    format!("{}{PLANS_SEGMENT}{}", project_path(project), segment(key))
+}
+
+pub(super) fn shift_path(project: &str, shift: &str) -> String {
+    format!(
+        "{}{SHIFTS_SEGMENT}{}",
+        project_path(project),
+        segment(shift)
+    )
 }
 
 /// A page's path with the query that highlights `kind` `id` on it.
@@ -105,7 +117,7 @@ pub(super) fn highlighted(path: &str, kind: Kind, id: &str) -> String {
 struct Place {
     kind: Kind,
     project_id: Option<String>,
-    run_id: Option<String>,
+    shift_id: Option<String>,
     title: String,
     path: String,
     at: Option<i64>,
@@ -123,51 +135,47 @@ fn candidate(place: Place, text: &[&str], facets: Vec<Facet>) -> Candidate<Place
     }
 }
 
-fn run_outcome(state: RunState) -> Vec<Outcome> {
+fn shift_outcome(state: ShiftState) -> Vec<Outcome> {
     match state {
-        RunState::Armed => vec![Outcome::Running],
-        RunState::Stopped => vec![Outcome::Stopped],
-        RunState::Ended => vec![Outcome::Done],
-        RunState::NotArmed => Vec::new(),
+        ShiftState::Armed => vec![Outcome::Running],
+        ShiftState::Stopped => vec![Outcome::Stopped],
+        ShiftState::Ended => vec![Outcome::Done],
+        ShiftState::NotArmed => Vec::new(),
     }
 }
 
-/// The receipt `id`'s text, from the run's receipts folder.
-fn receipt_text(run: &Run, id: &str) -> Result<Option<String>, RunError> {
+/// The receipt `id`'s text, from the shift's receipts folder.
+fn receipt_text(shift: &Shift, id: &str) -> Result<Option<String>, RecordError> {
     let table = layout()?;
-    super::records::text(
-        &run.dir
-            .join(in_run(&table, "receipts")?)
-            .join(format!("{id}.md")),
-    )
+    super::records::text(&in_folder(&table, &shift.dir, "receipts")?.join(format!("{id}.md")))
 }
 
-/// One run as its candidates name it: its project, its page and the words it is searched by.
-struct RunScope<'a> {
+/// One shift as its candidates name it: its project, its page and the words it is searched by.
+struct ShiftScope<'a> {
     project: &'a Project,
-    run: &'a Run,
+    shift: &'a Shift,
     page: String,
 }
 
-impl RunScope<'_> {
+impl ShiftScope<'_> {
     fn words(&self) -> [&str; 4] {
         [
             self.project.name.as_str(),
-            &self.run.title,
-            &self.run.run_name,
-            &self.run.id,
+            &self.shift.title,
+            &self.shift.live_name,
+            &self.shift.id,
         ]
     }
 
-    /// A place on the run's page: the page itself for a run, else the page highlighting `id`.
+    /// A place on the shift's page: the page itself for a shift, else the page highlighting `id`.
     fn place(&self, kind: Kind, title: &str, id: &str, at: Option<i64>) -> Place {
         Place {
             kind,
             project_id: Some(self.project.id.clone()),
-            run_id: Some(self.run.id.clone()),
+            shift_id: Some(self.shift.id.clone()),
             title: title.to_owned(),
             path: match kind {
-                Kind::Run => self.page.clone(),
+                Kind::Shift => self.page.clone(),
                 Kind::Evidence => {
                     highlighted(&format!("{}{EVIDENCE_SECTION}", self.page), kind, id)
                 }
@@ -180,14 +188,14 @@ impl RunScope<'_> {
 
 /// Each item's candidate and its receipt's, and how each item turned out and when.
 fn item_candidates(
-    scope: &RunScope<'_>,
+    scope: &ShiftScope<'_>,
     insight: &(Vec<Check>, Review),
     day_of: &dyn Fn(i64) -> Option<String>,
     out: &mut Vec<Candidate<Place>>,
-) -> Result<Vec<(Facet, Option<i64>)>, RunError> {
+) -> Result<Vec<(Facet, Option<i64>)>, RecordError> {
     let (checks, review) = insight;
     let mut turned = Vec::new();
-    for item in &scope.run.items {
+    for item in &scope.shift.items {
         let mut outcomes = match item.state {
             ItemState::Open => vec![Outcome::Waiting],
             ItemState::Ticked => vec![Outcome::Done],
@@ -206,7 +214,9 @@ fn item_candidates(
             .flat_map(|c| c.attempts.iter().map(|a| a.at))
             .max();
         let receipt = match &item.receipt_id {
-            Some(id) => receipt_text(scope.run, id)?.map(|t| (id.clone(), domain::receipt_end(&t))),
+            Some(id) => {
+                receipt_text(scope.shift, id)?.map(|t| (id.clone(), domain::receipt_end(&t)))
+            }
             None => None,
         };
         let item_at = checked.max(receipt.as_ref().and_then(|(_, at)| *at));
@@ -238,27 +248,27 @@ fn item_candidates(
     Ok(turned)
 }
 
-/// The run's own candidates: itself, each item, each receipt and each piece of evidence.
-fn run_candidates(
+/// The shift's own candidates: itself, each item, each receipt and each piece of evidence.
+fn shift_candidates(
     project: &Project,
-    run: &Run,
-    helpers: &[Run],
+    shift: &Shift,
+    agents: &[Shift],
     day_of: &dyn Fn(i64) -> Option<String>,
     out: &mut Vec<Candidate<Place>>,
-) -> Result<(), RunError> {
-    let scope = RunScope {
+) -> Result<(), RecordError> {
+    let scope = ShiftScope {
         project,
-        run,
-        page: run_path(&project.id, &run.id),
+        shift,
+        page: shift_path(&project.id, &shift.id),
     };
-    let insight = runs::insight(&project.path, run, helpers)?;
+    let insight = shifts::insight(&project.path, shift, agents)?;
     let turned = item_candidates(&scope, &insight, day_of, out)?;
-    let pages = run
+    let pages = shift
         .receipts
         .iter()
         .filter(|r| r.kind != ReceiptKind::Receipt)
         .map(|r| (Kind::Receipt, r.id.as_str(), r.id.as_str()));
-    let evidence = run
+    let evidence = shift
         .evidence
         .iter()
         .map(|e| (Kind::Evidence, e.id.as_str(), e.path.as_str()));
@@ -271,14 +281,14 @@ fn run_candidates(
             Vec::new(),
         ));
     }
-    let run_at = turned.iter().filter_map(|(_, at)| *at).max();
+    let turned_at = turned.iter().filter_map(|(_, at)| *at).max();
     let mut facets: Vec<Facet> = turned.into_iter().map(|(f, _)| f).collect();
     facets.push(Facet {
-        outcomes: run_outcome(run.state),
-        day: run_at.and_then(day_of),
+        outcomes: shift_outcome(shift.state),
+        day: turned_at.and_then(day_of),
     });
     out.push(candidate(
-        scope.place(Kind::Run, &run.title, &run.id, run_at),
+        scope.place(Kind::Shift, &shift.title, &shift.id, turned_at),
         &scope.words(),
         facets,
     ));
@@ -301,12 +311,12 @@ fn finding_candidates(
             Place {
                 kind: Kind::Finding,
                 project_id: Some(project.id.clone()),
-                run_id: f.run_id.clone(),
+                shift_id: f.shift_id.clone(),
                 title: said.title.clone(),
                 path: highlighted(&format!("{page}{FINDINGS_TAB}"), Kind::Finding, &said.id),
                 at,
             },
-            &[&said.title, &said.evidence, &f.found.run, &project.name],
+            &[&said.title, &said.evidence, &f.found.shift, &project.name],
             vec![Facet {
                 outcomes: vec![Outcome::Waiting],
                 day: at.and_then(day_of),
@@ -337,7 +347,7 @@ fn draft_candidates(
             Place {
                 kind: Kind::Draft,
                 project_id: Some(project.id.clone()),
-                run_id: None,
+                shift_id: None,
                 title: d.title.clone(),
                 path: highlighted(&format!("{page}{DRAFTS_TAB}"), Kind::Draft, &d.id),
                 at,
@@ -358,20 +368,20 @@ fn draft_candidates(
     Ok(())
 }
 
-/// Every candidate of one project: itself, its runs, its decisions, its open
+/// Every candidate of one project: itself, its shifts, its decisions, its open
 /// findings, its drafts and its plans.
 fn project_candidates(
     project: &Project,
     day_of: &dyn Fn(i64) -> Option<String>,
     out: &mut Vec<Candidate<Place>>,
 ) -> Result<(), String> {
-    let unreadable = |e: RunError| format!("the records of the project {}: {e:?}", project.name);
+    let unreadable = |e: RecordError| format!("the records of the project {}: {e:?}", project.name);
     let page = project_path(&project.id);
     out.push(candidate(
         Place {
             kind: Kind::Project,
             project_id: Some(project.id.clone()),
-            run_id: None,
+            shift_id: None,
             title: project.name.clone(),
             path: page.clone(),
             at: None,
@@ -379,14 +389,14 @@ fn project_candidates(
         &[&project.name],
         Vec::new(),
     ));
-    let all = runs::all(&project.path).map_err(unreadable)?;
-    for run in &all {
-        let helpers: Vec<Run> = all
+    let all = shifts::all(&project.path).map_err(unreadable)?;
+    for shift in &all {
+        let agents: Vec<Shift> = all
             .iter()
-            .filter(|h| h.parent_id.as_deref() == Some(&run.id))
+            .filter(|h| h.parent_id.as_deref() == Some(&shift.id))
             .cloned()
             .collect();
-        run_candidates(project, run, &helpers, day_of, out).map_err(unreadable)?;
+        shift_candidates(project, shift, &agents, day_of, out).map_err(unreadable)?;
     }
     let decisions = super::plans::all_decisions(&project.path)
         .map_err(|e| format!("the decisions of the project {}: {e:?}", project.name))?;
@@ -401,17 +411,17 @@ fn project_candidates(
         } else {
             Outcome::Waiting
         };
-        let run = all.iter().find(|r| r.run_name == d.run);
+        let shift = all.iter().find(|r| r.live_name == d.shift);
         out.push(candidate(
             Place {
                 kind: Kind::Decision,
                 project_id: Some(project.id.clone()),
-                run_id: run.map(|r| r.id.clone()),
+                shift_id: shift.map(|r| r.id.clone()),
                 title: d.title.clone(),
                 path: highlighted(&format!("{page}{DECISIONS_TAB}"), Kind::Decision, &d.id),
                 at,
             },
-            &[&d.title, &d.id, &d.run, &d.item, &project.name],
+            &[&d.title, &d.id, &d.shift, &d.item, &project.name],
             vec![Facet {
                 outcomes: vec![outcome],
                 day: at.and_then(day_of),
@@ -427,9 +437,9 @@ fn project_candidates(
             Place {
                 kind: Kind::Plan,
                 project_id: Some(project.id.clone()),
-                run_id: None,
+                shift_id: None,
                 title: p.name.clone(),
-                path: format!("{page}{PLANS_SEGMENT}{}", segment(&p.key)),
+                path: plan_path(&project.id, &p.key),
                 at: None,
             },
             &[&p.name, &p.key, &project.name],
@@ -469,7 +479,7 @@ pub fn among(
             Place {
                 kind: Kind::Session,
                 project_id: s.project_id.clone(),
-                run_id: s.run_id.clone(),
+                shift_id: s.shift_id.clone(),
                 title: s.title.clone(),
                 path: format!("{SESSIONS_PAGE}{}", segment(&s.id)),
                 at,
@@ -494,7 +504,7 @@ pub fn among(
             Place {
                 kind: Kind::Council,
                 project_id: Some(project.to_owned()),
-                run_id: None,
+                shift_id: None,
                 title: field("title").to_owned(),
                 path: format!(
                     "{}{PLANS_SEGMENT}{}{COUNCILS_SEGMENT}{}",
@@ -516,7 +526,7 @@ pub fn among(
         .map(|f| Destination {
             kind: f.place.kind,
             project_id: f.place.project_id,
-            run_id: f.place.run_id,
+            shift_id: f.place.shift_id,
             title: f.place.title,
             path: f.place.path,
             at: f.place.at,

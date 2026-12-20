@@ -1,5 +1,5 @@
 //! `ns send-message`: send a running shift a question or an answer, appended under
-//! `## Owner · <time>` in the run's messages file, then print that file's path. Without `--text`
+//! `## Owner · <time>` in the shift's messages file, then print that file's path. Without `--text`
 //! the message is read from stdin. Exit 0 sent, 1 usage or refused.
 
 use std::io::Read as _;
@@ -16,20 +16,20 @@ fn fail(message: &str) -> u8 {
     1
 }
 
-/// `ns send-message --project DIR [--run NAME] [--text TEXT]`.
+/// `ns send-message --project DIR [--shift NAME] [--text TEXT]`.
 pub fn run(args: &[String]) -> u8 {
     let mut project: PathBuf = super::host_project();
     let (mut run, mut text) = (String::new(), None);
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            a @ ("--project" | "--run" | "--text") => {
+            a @ ("--project" | "--shift" | "--text") => {
                 let Some(v) = args.get(i + 1) else {
                     return fail(&format!("{a} needs a value"));
                 };
                 match a {
                     "--project" => project = v.into(),
-                    "--run" => v.clone_into(&mut run),
+                    "--shift" => v.clone_into(&mut run),
                     _ => text = Some(v.clone()),
                 }
                 i += 2;

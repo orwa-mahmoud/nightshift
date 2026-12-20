@@ -1,0 +1,22 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-shift.sh",
+    "--project",
+    "<root0.c>",
+    "--host",
+    "claude",
+    "--plan",
+    "Night Work",
+    "--branch",
+    "a..b"
+  ],
+  "stdout": {
+    "text": "refuse branch \"a..b\" cannot be used as a branch name: it ends with a dot, has two dots in a row, or a part of it starts with one\nrepair pass another name, or leave --branch out and the Coordinator names it\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

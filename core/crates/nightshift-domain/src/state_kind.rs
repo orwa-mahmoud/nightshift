@@ -79,10 +79,10 @@ pub fn refuse_message(kind: StateKind) -> String {
 /// What an older layout version keeps where, as Doctor and Start describe it.
 #[must_use]
 pub fn layout_note(version: &str) -> &'static str {
-    if matches!(version, "0" | "1") {
-        "keeps every state file at the top of .nightshift/"
-    } else {
-        "keeps the shift's own files beside the shared ones, not in a run folder"
+    match version {
+        "0" | "1" => "keeps every state file at the top of .nightshift/",
+        "3" => "keeps its shifts under runs/ and its plans as files under staging/plans/",
+        _ => "keeps the shift's own files beside the shared ones, not in a shift folder",
     }
 }
 
@@ -95,13 +95,14 @@ mod tests {
         for (marker, kind) in [
             (None, StateKind::Legacy),
             (Some(None), StateKind::Malformed),
-            (Some(Some("3\n")), StateKind::Current),
-            (Some(Some("3\r\n")), StateKind::Current),
+            (Some(Some("4\n")), StateKind::Current),
+            (Some(Some("4\r\n")), StateKind::Current),
+            (Some(Some("3\n")), StateKind::Legacy),
             (Some(Some("2\n")), StateKind::Legacy),
             (Some(Some("0\n")), StateKind::Legacy),
             (Some(Some("9\n")), StateKind::Future),
-            (Some(Some("03\n")), StateKind::Malformed),
-            (Some(Some("3\n\n")), StateKind::Malformed),
+            (Some(Some("04\n")), StateKind::Malformed),
+            (Some(Some("4\n\n")), StateKind::Malformed),
             (Some(Some("")), StateKind::Malformed),
             (Some(Some("x\n")), StateKind::Malformed),
             (Some(Some("123456789\n")), StateKind::Malformed),

@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 /// The entry that makes a folder a repository of its own: a folder, or a worktree's link file.
 pub const GIT_FOLDER: &str = ".git";
 
-/// Whether `dir` holds a repository of its own, such as a run's worktree, whose files are that
+/// Whether `dir` holds a repository of its own, such as a shift's worktree, whose files are that
 /// repository's rather than the folder above it.
 #[must_use]
 pub fn holds_repository(dir: &Path) -> bool {
@@ -30,6 +30,88 @@ pub fn toplevel(dir: &Path) -> Option<PathBuf> {
     let text = String::from_utf8(out.stdout).ok()?;
     let top = text.trim_end_matches(['\n', '\r']);
     (!top.is_empty()).then(|| PathBuf::from(top))
+}
+
+/// The Git folder of the repository that holds `dir`, shared by all its linked worktrees.
+#[must_use]
+pub fn common_dir(dir: &Path) -> Option<PathBuf> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["rev-parse", "--git-common-dir"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8(out.stdout).ok()?;
+    Some(dir.join(text.trim_end_matches(['\n', '\r'])))
+}
+
+/// The Git command that was begun in the checkout `dir` and is not finished, such as a merge with
+/// conflicts or an `am` with patches still to come.
+///
+/// # Errors
+/// Git cannot say where it keeps the checkout's state.
+pub fn unfinished(dir: &Path) -> Result<Option<&'static str>, String> {
+    let (_, said) = exchange(dir, &["rev-parse", "--absolute-git-dir"], b"", |c| c == 0)?;
+    let own = PathBuf::from(String::from_utf8_lossy(&said).trim_end_matches(['\n', '\r']));
+    let has = |name: &str| std::fs::symlink_metadata(own.join(name)).is_ok();
+    // Each may leave a head of its own while it runs, so the one that drives the others is first.
+    let picking = || {
+        std::fs::read_to_string(own.join("sequencer/todo"))
+            .is_ok_and(|todo| !todo.starts_with("revert"))
+    };
+    Ok(if has("rebase-apply/applying") {
+        Some("am")
+    } else if has("rebase-apply") || has("rebase-merge") {
+        Some("rebase")
+    } else if has("MERGE_HEAD") {
+        Some("merge")
+    } else if has("CHERRY_PICK_HEAD") || picking() {
+        Some("cherry-pick")
+    } else if has("REVERT_HEAD") || has("sequencer") {
+        Some("revert")
+    } else if has("BISECT_LOG") {
+        Some("bisect")
+    } else {
+        None
+    })
+}
+
+/// The branch checked out in `dir`; `None` when it is on none.
+#[must_use]
+pub fn branch(dir: &Path) -> Option<String> {
+    exchange(
+        dir,
+        &["symbolic-ref", "--quiet", "--short", "HEAD"],
+        b"",
+        |code| code == 0,
+    )
+    .ok()
+    .map(|(_, out)| String::from_utf8_lossy(&out).trim().to_owned())
+    .filter(|b| !b.is_empty())
+}
+
+/// The commit checked out in `dir`; `None` when it has none or cannot be read.
+#[must_use]
+pub fn head(dir: &Path) -> Option<String> {
+    exchange(dir, &["rev-parse", "--verify", "HEAD"], b"", |c| c == 0)
+        .ok()
+        .map(|(_, out)| String::from_utf8_lossy(&out).trim().to_owned())
+}
+
+/// Whether the commit, branch or tag `of` is part of the history of `into` in the repository `dir`.
+///
+/// # Errors
+/// Git does not know one of the two, or cannot answer.
+pub fn contains(dir: &Path, into: &str, of: &str) -> Result<bool, String> {
+    exchange(dir, &["merge-base", "--is-ancestor", of, into], b"", |c| {
+        matches!(c, 0 | 1)
+    })
+    .map(|(code, _)| code == 0)
 }
 
 /// Whether `git -C <dir> <args>` succeeds, its output discarded.
@@ -67,6 +149,15 @@ pub fn user_name(site: &crate::site::Site) -> String {
                 .filter(|c| *c != '\r' && *c != '\n')
                 .collect()
         })
+}
+
+/// The email Git puts on a commit made in `dir` now; `None` when it has none to put.
+#[must_use]
+pub fn committer_email(dir: &Path) -> Option<String> {
+    let (_, ident) = exchange(dir, &["var", "GIT_COMMITTER_IDENT"], b"", |code| code == 0).ok()?;
+    let ident = String::from_utf8_lossy(&ident);
+    let (_, rest) = ident.split_once('<')?;
+    rest.split_once('>').map(|(email, _)| email.to_owned())
 }
 
 /// How long one read-only Git command may take before it is stopped.

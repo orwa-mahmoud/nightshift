@@ -20,7 +20,7 @@ fn shell(site: &Fixture, call: &str, args: &[&str]) -> (String, bool) {
             .arg("bash")
             .arg(site.project.join(".nightshift"))
             .args(args)
-            .env("NIGHTSHIFT_RUN", "night");
+            .env("NIGHTSHIFT_SHIFT", "night");
         crate::recorded::shell(&mut command)
     };
     (
@@ -65,8 +65,8 @@ fn transcript() -> String {
 
 /// One site holding the rollout and the session, read through the shell's own writers.
 fn readings(site: &Fixture, model: &str) {
-    site.file("state-version", "3\n");
-    site.file("runs/night/punch-list.md", "# Punch List — night\n");
+    site.file("state-version", "4\n");
+    site.file("shifts/night/punch-list.md", "# Punch List — night\n");
     site.file("rollout.jsonl", &rollout());
     site.file("session.jsonl", &transcript());
     let ns = site.project.join(".nightshift");
@@ -126,7 +126,7 @@ fn windows_and_late_ticks_match_the_shell() {
         for site in [&shell_site, &native_site] {
             readings(site, model);
         }
-        std::env::set_var("NIGHTSHIFT_RUN", "night");
+        std::env::set_var("NIGHTSHIFT_SHIFT", "night");
         let native =
             Site::open(&native_site.project, Some("night".to_owned())).expect("the site opens");
         let since = at("2026-11-30T10:05:00");
@@ -168,7 +168,7 @@ fn windows_and_late_ticks_match_the_shell() {
         let pauses = std::fs::read_to_string(
             shell_site
                 .project
-                .join(".nightshift/runs/night/run/usage/pauses.tsv"),
+                .join(".nightshift/shifts/night/runtime/usage/pauses.tsv"),
         )
         .unwrap_or_default();
         assert!(
@@ -179,7 +179,7 @@ fn windows_and_late_ticks_match_the_shell() {
             let read = |s: &Fixture| {
                 std::fs::read_to_string(
                     s.project
-                        .join(".nightshift/runs/night/run/usage")
+                        .join(".nightshift/shifts/night/runtime/usage")
                         .join(name),
                 )
                 .ok()
@@ -196,7 +196,7 @@ fn windows_and_late_ticks_match_the_shell() {
 #[test]
 fn host_helpers_match_the_shell() {
     let site = Fixture::new("host-helpers");
-    site.file("state-version", "3\n");
+    site.file("state-version", "4\n");
     let base = "codex/gpt:input=5;claude/opus:input=1";
     for (key, add) in [
         ("claude/opus", "input=2,output=1"),

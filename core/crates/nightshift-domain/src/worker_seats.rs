@@ -1,6 +1,13 @@
-//! Who does an item's work: its `Worker`, `Review` and `Fallback` lines. A seat is a host with an
+//! Who does an item's work: its `Builder`, `Review` and `Fallback` lines. A seat is a host with an
 //! optional model and effort (`cursor model grok effort xhigh`); a review may be `none`; a
-//! fallback is one or more seats joined by `;` or the word `then`.
+//! fallback is one or more seats joined by `;` or the word `then`. A line can also name the
+//! character and the skills its agent works with, as [`Assignment`] reads them.
+
+use std::ops::Range;
+
+use crate::assignment::{Assignment, Unreadable};
+use crate::plan_records::HostSeat;
+use crate::written_list;
 
 /// One seat, as written after its line's colon.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,43 +20,29 @@ pub enum Seat {
     },
 }
 
-/// Read a seat. `known` says whether a host is one this plugin knows, `name_ok` whether a model
-/// or effort is a name a host accepts. An effort with no model is refused.
+impl From<&HostSeat> for Seat {
+    fn from(seat: &HostSeat) -> Self {
+        Self::Host {
+            host: seat.host.clone(),
+            model: seat.model.clone().unwrap_or_default(),
+            effort: seat.effort.clone().unwrap_or_default(),
+        }
+    }
+}
+
+/// Read the seat a line names. `known` says whether a host is one this plugin knows, `name_ok`
+/// whether a model or effort is a name a host accepts. `None` for a line that cannot be read, or
+/// that leaves the agent to a wider one.
 pub fn parse(
     spec: &str,
     known: &dyn Fn(&str) -> bool,
     name_ok: &dyn Fn(&str) -> bool,
 ) -> Option<Seat> {
-    let spec = spec.trim();
-    if spec.is_empty() || spec.contains(['\n', '\r']) {
-        return None;
-    }
-    if spec == "none" {
+    if spec.trim() == "none" {
         return Some(Seat::None);
     }
-    let mut words = spec.split_whitespace();
-    let host = words.next()?.to_owned();
-    if !known(&host) {
-        return None;
-    }
-    let (mut model, mut effort) = (String::new(), String::new());
-    while let Some(word) = words.next() {
-        let slot = match word {
-            "model" => &mut model,
-            "effort" => &mut effort,
-            _ => return None,
-        };
-        let value = words.next().filter(|v| name_ok(v))?;
-        value.clone_into(slot);
-    }
-    if !effort.is_empty() && model.is_empty() {
-        return None;
-    }
-    Some(Seat::Host {
-        host,
-        model,
-        effort,
-    })
+    let said = Assignment::read(spec, known, name_ok).ok()?;
+    said.seat.as_ref().map(Seat::from)
 }
 
 /// The seat as its line writes it.
@@ -76,67 +69,101 @@ pub fn render(seat: &Seat) -> String {
     }
 }
 
-/// A worker seat in its written form; `none` is not a worker.
-pub fn canon_worker(
+/// A Builder's line in its written form; `none` is not one.
+pub fn canon_builder(
     spec: &str,
     known: &dyn Fn(&str) -> bool,
     name_ok: &dyn Fn(&str) -> bool,
 ) -> Option<String> {
-    match parse(spec, known, name_ok)? {
-        Seat::None => None,
-        seat @ Seat::Host { .. } => Some(render(&seat)),
-    }
+    let said = Assignment::read(spec, known, name_ok).ok()?;
+    Some(said.to_string())
 }
 
-/// A review seat in its written form, `none` included.
+/// A review line in its written form, `none` included.
 pub fn canon_review(
     spec: &str,
     known: &dyn Fn(&str) -> bool,
     name_ok: &dyn Fn(&str) -> bool,
 ) -> Option<String> {
-    parse(spec, known, name_ok).map(|s| render(&s))
+    if spec.trim() == "none" {
+        return Some(render(&Seat::None));
+    }
+    canon_builder(spec, known, name_ok)
 }
 
-/// A fallback list in its written form: worker seats joined by `; `.
+/// The entries of a fallback line, in order, each read on its own. An entry names its agent: it
+/// takes over from one that is gone, so there is no other to leave the choice to.
+pub fn fallbacks(
+    spec: &str,
+    known: &dyn Fn(&str) -> bool,
+    name_ok: &dyn Fn(&str) -> bool,
+) -> Vec<Result<Assignment, Unreadable>> {
+    fallback_entries(spec)
+        .into_iter()
+        .map(|at| fallback(&spec[at], known, name_ok))
+        .collect()
+}
+
+/// Where the entries of a fallback line's words are.
+pub(crate) fn fallback_entries(spec: &str) -> Vec<Range<usize>> {
+    written_list::entries(spec, &[';'], &[" then "])
+}
+
+/// One entry of a fallback line.
+pub(crate) fn fallback(
+    entry: &str,
+    known: &dyn Fn(&str) -> bool,
+    name_ok: &dyn Fn(&str) -> bool,
+) -> Result<Assignment, Unreadable> {
+    let said = Assignment::read(entry, known, name_ok)?;
+    if said.seat.is_none() {
+        return Err(Unreadable::WithoutAgent(entry.to_owned()));
+    }
+    Ok(said)
+}
+
+/// A fallback list in its written form: its entries joined by `; `.
 pub fn canon_fallback(
     spec: &str,
     known: &dyn Fn(&str) -> bool,
     name_ok: &dyn Fn(&str) -> bool,
 ) -> Option<String> {
-    let spec = spec.replace(" then ", ";");
-    let seats = spec
-        .split(';')
-        .map(str::trim)
-        .filter(|p| !p.is_empty())
-        .map(|p| canon_worker(p, known, name_ok))
+    let entries = fallbacks(spec, known, name_ok)
+        .into_iter()
+        .map(|said| said.ok().map(|a| a.to_string()))
         .collect::<Option<Vec<String>>>()?;
-    (!seats.is_empty()).then(|| seats.join("; "))
+    (!entries.is_empty()).then(|| entries.join("; "))
 }
+
+/// The word an earlier plan's line gives an item's Builder.
+pub const EARLIER_BUILDER: &str = "Worker";
 
 /// Which of an item's lines a seat line is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
-    Worker,
+    Builder,
     Review,
     Fallback,
 }
 
 impl Role {
-    const ALL: [Self; 3] = [Self::Worker, Self::Review, Self::Fallback];
+    const ALL: [Self; 3] = [Self::Builder, Self::Review, Self::Fallback];
 
-    fn label(self) -> &'static str {
+    /// The word its line opens with, on an item and in the contract.
+    #[must_use]
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Worker => "Worker",
+            Self::Builder => "Builder",
             Self::Review => "Review",
             Self::Fallback => "Fallback",
         }
     }
 
-    /// The word the `workers` report names the line by.
+    /// The word the `agents` report names the line by.
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
-            Self::Worker => "worker",
+            Self::Builder => "builder",
             Self::Review => "review",
             Self::Fallback => "fallback",
         }
@@ -148,13 +175,20 @@ impl Role {
         format!("  - {}: {spec}", self.label())
     }
 
-    /// The role and the spec of an item line, when it is a seat line.
+    /// The role and the spec of an item line, when it is a seat line. A plan written earlier names
+    /// its Builder in a `Worker:` line.
     fn of(line: &str) -> Option<(Self, &str)> {
         let rest = line.trim_start().strip_prefix("- ")?;
-        Self::ALL.into_iter().find_map(|r| {
-            let spec = rest.strip_prefix(r.label())?.strip_prefix(':')?;
-            Some((r, spec.trim_start()))
-        })
+        let (label, spec) = rest.split_once(':')?;
+        Some((Self::named(label)?, spec.trim_start()))
+    }
+
+    /// The role whose line opens with `label`, an earlier plan's word for it included.
+    #[must_use]
+    pub fn named(label: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|r| r.label() == label || (*r == Self::Builder && label == EARLIER_BUILDER))
     }
 }
 
@@ -226,32 +260,77 @@ pub fn rewrite(text: &str, id: &str, set: &[(Role, Option<String>)]) -> Option<S
             .any(|l| Role::of(l.strip_suffix('\r').unwrap_or(l)).is_some_and(|(r, _)| r == role))
     };
     let mut out = String::new();
+    // A new line stands in as the item's others do, and ends as the item's own does.
+    let lead = bare[start + 1..=end]
+        .iter()
+        .find(|l| !l.trim().is_empty())
+        .map(|l| &l[..l.len() - l.trim_start().len()]);
     for (i, raw) in lines.iter().enumerate() {
         if i == start {
             push_line(&mut out, raw);
-            for role in Role::ALL.into_iter().filter(|role| !has(*role)) {
-                if let Some(Some(line)) = wanted(set, role) {
-                    out.push_str(line);
-                    out.push('\n');
-                }
-            }
+            add_missing(&mut out, set, has, lead, end_of(raw));
             continue;
         }
-        let t = bare[i].strip_suffix('\r').unwrap_or(bare[i]);
-        let next = (i > start && i <= end)
-            .then(|| Role::of(t))
-            .flatten()
-            .and_then(|(role, _)| wanted(set, role));
-        match next {
-            Some(Some(line)) => {
-                out.push_str(line);
-                out.push('\n');
-            }
-            Some(None) => {}
-            None => push_line(&mut out, raw),
-        }
+        write_seat(&mut out, raw, bare[i], i, start, end, set);
     }
     Some(out)
+}
+
+/// How the line `raw` ends.
+fn end_of(raw: &str) -> &'static str {
+    if raw.ends_with("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    }
+}
+
+/// Seat lines the item had none of, added under its box in role order.
+fn add_missing(
+    out: &mut String,
+    set: &[(Role, Option<String>)],
+    has: impl Fn(Role) -> bool,
+    lead: Option<&str>,
+    ending: &str,
+) {
+    for role in Role::ALL.into_iter().filter(|role| !has(*role)) {
+        if let Some(Some(line)) = wanted(set, role) {
+            match lead {
+                Some(lead) => {
+                    out.push_str(lead);
+                    out.push_str(line.trim_start());
+                }
+                None => out.push_str(line),
+            }
+            out.push_str(ending);
+        }
+    }
+}
+
+/// One later line: a seat line of the item replaced or taken out when `set` names it.
+fn write_seat(
+    out: &mut String,
+    raw: &str,
+    bare: &str,
+    i: usize,
+    start: usize,
+    end: usize,
+    set: &[(Role, Option<String>)],
+) {
+    let t = bare.strip_suffix('\r').unwrap_or(bare);
+    let next = (i > start && i <= end)
+        .then(|| Role::of(t))
+        .flatten()
+        .and_then(|(role, _)| wanted(set, role));
+    match next {
+        Some(Some(line)) => {
+            out.push_str(&t[..t.len() - t.trim_start().len()]);
+            out.push_str(line.trim_start());
+            out.push_str(end_of(raw));
+        }
+        Some(None) => {}
+        None => push_line(out, raw),
+    }
 }
 
 /// The line `set` gives `role`: `Some(None)` to remove it, `None` when `set` leaves it alone.
@@ -284,25 +363,47 @@ mod tests {
     #[test]
     fn seats_read_and_write_as_the_items_carry_them() {
         assert_eq!(
-            canon_worker("  cursor model grok effort xhigh ", &known, &name_ok).as_deref(),
+            canon_builder("  cursor model grok effort xhigh ", &known, &name_ok).as_deref(),
             Some("cursor model grok effort xhigh")
         );
-        assert_eq!(canon_worker("none", &known, &name_ok), None);
+        assert_eq!(canon_builder("none", &known, &name_ok), None);
         assert_eq!(
             canon_review("none", &known, &name_ok).as_deref(),
             Some("none")
         );
         assert_eq!(
-            canon_worker("claude effort high", &known, &name_ok),
+            canon_builder("claude effort high", &known, &name_ok),
             None,
             "an effort needs a model"
         );
-        assert_eq!(canon_worker("vim", &known, &name_ok), None);
+        assert_eq!(canon_builder("vim", &known, &name_ok), None);
         assert_eq!(
             canon_fallback("cursor model a then claude; ; codex", &known, &name_ok).as_deref(),
             Some("cursor model a; claude; codex")
         );
         assert_eq!(canon_fallback(" ; ", &known, &name_ok), None);
+    }
+
+    #[test]
+    fn a_character_stays_on_its_line_and_its_seat_is_read_apart() {
+        let line = r#"claude model opus as "Ada; then" (k3x9) without personal/pdf"#;
+        let canon = [canon_builder, canon_review, canon_fallback]
+            .map(|canon| canon(&format!("  {line} "), &known, &name_ok));
+        assert_eq!(canon, [(); 3].map(|()| Some(line.to_owned())));
+        assert_eq!(
+            parse(line, &known, &name_ok).map(|s| render(&s)).as_deref(),
+            Some("claude model opus")
+        );
+        assert_eq!(
+            canon_fallback(&format!("{line} then codex"), &known, &name_ok),
+            Some(format!("{line}; codex"))
+        );
+        assert_eq!(
+            canon_fallback("codex; as no character", &known, &name_ok),
+            None,
+            "a fallback names its agent"
+        );
+        assert_eq!(canon_review("none as no character", &known, &name_ok), None);
     }
 
     #[test]
@@ -312,7 +413,7 @@ mod tests {
             list,
             "aa11",
             &[
-                (Role::Worker, None),
+                (Role::Builder, None),
                 (Role::Review, Some(Role::Review.line("none"))),
             ],
         )
@@ -320,7 +421,7 @@ mod tests {
         assert_eq!(next, "## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Review: none\n  - Done when: x\n- [ ] **2. Two.** <!-- id: bb22 -->\n");
         assert_eq!(
             report(&read(&next, "aa11").expect("found")),
-            "worker \nreview none\nfallback \n"
+            "builder \nreview none\nfallback \n"
         );
         assert!(rewrite(list, "zz99", &[]).is_none());
     }

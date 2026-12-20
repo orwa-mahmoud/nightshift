@@ -10,9 +10,11 @@
   "listFile": "Read from {{path}}",
   "state": {
     "ready": "Ready",
+    "older": "Needs migrating",
     "missing": "Folder missing",
     "not-set-up": "Not set up"
   },
+  "older": "An earlier version of Nightshift set this project up. Stop any shift at work in it, then run this in its folder:",
   "plugin": {
     "installed": "Nightshift {{version}} found",
     "installedNoVersion": "Nightshift found",
@@ -23,7 +25,7 @@
     "name": "Project",
     "path": "Folder",
     "state": "State",
-    "runs": "Shifts",
+    "shifts": "Shifts",
     "waiting": "Waiting for you",
     "plans": "Plans",
     "drafts": "Drafts"
@@ -43,7 +45,7 @@
     "unreadable": "Nightshift cannot open that folder. Check that it exists and that the path is whole, starting with / or ~.",
     "added": "{{name}} is on your list.",
     "setUp": "Set up Nightshift in {{name}}",
-    "settingUp": "A setup session for {{name}} is open in the panel.",
+    "settingUp": "A conversation that sets up {{name}} is open in the panel.",
     "needsPlugin": "None of your agents has the Nightshift plugin yet, so none can set this project up. Install it from the agents screen first.",
     "toAgents": "Open the agents screen",
     "setUpDone": "{{name}} is set up and ready."
@@ -97,13 +99,18 @@
       "label": "Give each shift its own worktree",
       "hint": "The shift works in a separate checkout on its own branch, so your open files are never touched."
     },
+    "autoRemoveMergedWorktrees": {
+      "label": "Automatically remove merged Builder worktrees",
+      "hint": "A Builder works on its item in a Git worktree, a folder of its own. With this on, that folder is removed once the item is done, its work is reviewed, merged in every repository and checked, and no agent uses it. Branches, commits, receipts, reviews and votes are kept, and so is a worktree that holds anything not committed. With this off, every Builder's worktree stays, also when the shift is archived."
+    },
     "later": "The project's checks are not detected on this screen. Their place stays empty until you fill it in, or ask an agent to propose them in a chat.",
     "go": "Set up",
     "chat": "Set up in a chat with an agent instead",
     "refused": "Setup did not finish. This is what it said:"
   },
   "now": {
-    "running": "{{run}} is running · {{done}} of {{total}} done",
+    "running": "{{shift}} is running · {{done}} of {{total}} done",
+    "deserted": "Nobody at work on {{shift}} · {{done}} of {{total}} done",
     "decisions_one": "{{count}} decision waits for you",
     "decisions_other": "{{count}} decisions wait for you",
     "findings_one": "{{count}} open finding",

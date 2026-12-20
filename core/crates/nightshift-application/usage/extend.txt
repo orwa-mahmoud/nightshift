@@ -1,0 +1,30 @@
+ns extend — move an armed shift's deadline later, at the owner's request.
+
+  ns extend --hours N [--shift NAME] [--project DIR]
+  ns extend --until TIME [--shift NAME] [--project DIR]
+
+--hours adds whole hours to the current deadline. --until names the new one: an ISO time such as
+2026-12-20T18:00 on this computer's clock, the same with an offset (2026-12-20T18:00+04:00), or a
+UNIX epoch. Prints the shift, the new deadline with its time zone, and the old one. The deadline
+file and the shift policy change together and nothing else in the policy does; the shift log gets
+one line with both times and the owner's words.
+
+The shift is the one named with --shift, by NIGHTSHIFT_SHIFT, or the only one; with several and none
+named, nothing changes and they are listed.
+
+Only the owner's own request extends a shift: their latest message in this conversation, a click in
+the app, or the command typed in a terminal no agent runs in. A message counts when the whole of it
+asks for exactly this length or time ("extend by 2 hours", "two more hours", "extend until 18:00"),
+in any of the app's six languages. With anything more in it, a question, a condition, a reason or a
+second sentence, the change waits instead: the refusal gives the one question to put to the owner,
+word for word and last. Their plain yes to it lets the same command run; a no drops the change; any
+other message leaves it waiting, and the question is put again. It waits half an hour at most, and
+never past the shift. One message allows one change, once. An agent runs this as one command on its
+own, with the host's shell tool. A worker no person answers, a revived session and an item's agent
+are refused.
+
+Refused, with nothing changed: a time that is not after the current deadline, or that has passed;
+a shift with no deadline, not armed, ended, or under a stop-work order. If a write fails halfway
+the new deadline holds, and the same command again finishes it without adding to it.
+
+Exit: 0 extended · 1 usage or refused

@@ -56,39 +56,39 @@ pub type Refusal = (u8, String);
 /// One file's outcome: `wrote <rel>` or `kept <rel>`.
 pub type Line = String;
 
-/// The site a per-run file lands in: the run named or the only one, else the first run, claimed
+/// The site a per-shift file lands in: the shift named or the only one, else the first shift, claimed
 /// now and named by date.
 ///
 /// # Errors
-/// The caller named no run folder, several runs and none named, or no run could be claimed.
-fn first_run(site: &Site) -> Result<Site, Refusal> {
-    if let Some(run) = site.selected_run() {
-        return Ok(site.for_run(&run));
+/// The caller named no shift folder, several shifts and none named, or no shift could be claimed.
+fn first_shift(site: &Site) -> Result<Site, Refusal> {
+    if let Some(run) = site.selected_shift() {
+        return Ok(site.for_shift(&run));
     }
-    if let Some(named) = std::env::var("NIGHTSHIFT_RUN")
+    if let Some(named) = std::env::var("NIGHTSHIFT_SHIFT")
         .ok()
         .filter(|n| !n.is_empty())
     {
         return Err((
             2,
-            format!("scaffold: NIGHTSHIFT_RUN is not a run folder name: {named}"),
+            format!("scaffold: NIGHTSHIFT_SHIFT cannot name a shift: {named}"),
         ));
     }
-    let runs = nightshift_domain::layout::runs(site.state());
+    let runs = site.planned_shifts();
     if !runs.is_empty() {
         return Err((
             2,
             format!(
-                "scaffold: several runs and none named - set NIGHTSHIFT_RUN to one of: {}",
+                "scaffold: there are several shifts - set NIGHTSHIFT_SHIFT to one of: {}",
                 runs.join(" ")
             ),
         ));
     }
-    let dir = crate::runs::claim(site, &crate::clock::today(), "unknown", "").map_err(|_| {
+    let dir = crate::shifts::claim(site, &crate::clock::today(), "unknown", "").map_err(|_| {
         (
             2,
             format!(
-                "scaffold: cannot create a run folder under {}/runs",
+                "scaffold: cannot create a shift folder under {}/shifts",
                 site.state().root().display()
             ),
         )
@@ -96,7 +96,7 @@ fn first_run(site: &Site) -> Result<Site, Refusal> {
     let run = dir
         .file_name()
         .map_or_default(|n| n.to_string_lossy().into_owned());
-    Ok(site.for_run(&run))
+    Ok(site.for_shift(&run))
 }
 
 fn write(site: &Site, key: &str, body: Option<&str>) -> Result<Line, Refusal> {
@@ -106,12 +106,12 @@ fn write(site: &Site, key: &str, body: Option<&str>) -> Result<Line, Refusal> {
     if site
         .table()
         .path_at(version, key)
-        .is_some_and(|p| p.starts_with("runs/*/"))
+        .is_some_and(nightshift_domain::layout::is_per_shift)
     {
-        site = first_run(&site)?;
-        if let Some(run) = site.selected_run() {
-            let rel = nightshift_domain::layout::run_dir(site.state(), &run)
-                .unwrap_or_else(|| format!("runs/{run}"));
+        site = first_shift(&site)?;
+        if let Some(run) = site.selected_shift() {
+            let rel = nightshift_domain::layout::shift_dir(site.state(), &run)
+                .unwrap_or_else(|| format!("{}/{run}", nightshift_domain::layout::SHIFTS_FOLDER));
             home = site.state().root().join(rel);
         }
     }
@@ -147,7 +147,7 @@ fn write(site: &Site, key: &str, body: Option<&str>) -> Result<Line, Refusal> {
 /// Write the named keys, or what every shift uses. Returns one line per file.
 ///
 /// # Errors
-/// A file or folder could not be written, or a per-run file has no run to live in.
+/// A file or folder could not be written, or a per-shift file has no shift to live in.
 pub fn scaffold(site: &Site, keys: &[String]) -> Result<Vec<Line>, Refusal> {
     let defaults: Vec<String> = DEFAULT.iter().map(|k| (*k).to_owned()).collect();
     let keys = if keys.is_empty() { &defaults } else { keys };

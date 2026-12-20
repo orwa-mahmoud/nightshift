@@ -23,9 +23,9 @@ fn normal(t: &str) -> String {
 }
 
 fn runs(f: &Fixture) {
-    f.file("state-version", "3\n");
+    f.file("state-version", "4\n");
     f.file(
-        "runs/night/punch-list.md",
+        "shifts/night/punch-list.md",
         "## Items\n\n- [ ] **1. One.**\n",
     );
 }
@@ -42,7 +42,7 @@ fn send_message_answers_as_the_shell_does() {
     let existing = |f: &Fixture| {
         runs(f);
         f.file(
-            "runs/night/inbox/messages.md",
+            "shifts/night/inbox/messages.md",
             "# Messages\n\n## Worker · earlier\n\nhello\n",
         );
     };
@@ -55,7 +55,7 @@ fn send_message_answers_as_the_shell_does() {
     );
     let two = |f: &Fixture| {
         runs(f);
-        f.file("runs/day/punch-list.md", "## Items\n");
+        f.file("shifts/day/punch-list.md", "## Items\n");
     };
     compare_writes_as(
         "send-message",
@@ -68,14 +68,14 @@ fn send_message_answers_as_the_shell_does() {
         "send-message",
         "sm-named",
         two,
-        project_args(&["--run", "day", "--text", "x"]),
+        project_args(&["--shift", "day", "--text", "x"]),
         &normal,
     );
     compare_writes_as(
         "send-message",
         "sm-unknown",
         two,
-        project_args(&["--run", "nope", "--text", "x"]),
+        project_args(&["--shift", "nope", "--text", "x"]),
         &normal,
     );
     compare_writes_named(
@@ -117,7 +117,7 @@ fn send_message_reads_stdin_as_the_shell_does() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let send = |mut c: Command, f: &Fixture| {
         c.args(["--project", &f.project.display().to_string()])
-            .env_remove("NIGHTSHIFT_RUN");
+            .env_remove("NIGHTSHIFT_SHIFT");
         let (out, _, code) = crate::support::execute(c, Some(b"line one\n  line two\n\n\n"));
         (
             Some(code),
@@ -140,7 +140,7 @@ fn send_message_reads_stdin_as_the_shell_does() {
     assert_eq!(send(native, &b), send(shell, &a));
     let file = |f: &Fixture| {
         normal(
-            &std::fs::read_to_string(f.project.join(".nightshift/runs/night/inbox/messages.md"))
+            &std::fs::read_to_string(f.project.join(".nightshift/shifts/night/inbox/messages.md"))
                 .expect("written"),
         )
     };
@@ -148,10 +148,10 @@ fn send_message_reads_stdin_as_the_shell_does() {
 }
 
 fn items(f: &Fixture) {
-    f.file("state-version", "3\n");
+    f.file("state-version", "4\n");
     f.file("rules.json", TEMPLATE);
     f.file(
-        "runs/night/punch-list.md",
+        "shifts/night/punch-list.md",
         "## Items\n\n- [ ] **1. Hold me.** <!-- id: aa11 -->\n  - Evidence: screenshot.png unavailable: hold\n- [ ] **2. Park me.** <!-- id: bb22 -->\n  - Evidence: a.png unavailable: park\n- [ ] **3. Note me.** <!-- id: cc33 -->\n  - Evidence: b.png\n",
     );
 }

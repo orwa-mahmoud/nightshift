@@ -65,6 +65,9 @@ impl Ran {
 
 thread_local! {
     static CALLS: Cell<usize> = const { Cell::new(0) };
+    /// How many calls of each argument list a test has made, for reordering its recordings.
+    static SEEN: std::cell::RefCell<std::collections::HashMap<Vec<String>, usize>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
 fn fixture_file() -> PathBuf {
@@ -305,14 +308,229 @@ fn args_of(cmd: &Command, tokens: &Tokens) -> Vec<String> {
     out
 }
 
-/// Answer `cmd` from its fixture: see the module's note.
+/// Answer `cmd` from its fixture: see the module's note. With `NIGHTSHIFT_RERECORD` set, a call
+/// to a retired runtime script is answered by the core's own verb instead, and that answer is
+/// written as the call's fixture: the way an expected answer is brought up to a change the core
+/// makes on purpose, to be read in the fixture's diff before it is kept.
 pub fn shell(cmd: &mut Command) -> Ran {
     crate::support::git_identity();
     let file = fixture_file();
     let roots = roots(cmd);
     let tokens = Tokens::new(&roots);
     let args = args_of(cmd, &tokens);
+    if std::env::var_os("NIGHTSHIFT_RERECORD").is_some() {
+        if let Some(ran) = rerecord(cmd, &file, &roots, &tokens, &args) {
+            return ran;
+        }
+    }
+    if let Some(from) = std::env::var_os("NIGHTSHIFT_REORDER_FROM") {
+        take_matching(Path::new(&from), &file, &args);
+    }
     replay(&file, &roots, &tokens, &args)
+}
+
+/// With `NIGHTSHIFT_REORDER_FROM` naming a copy of the fixtures, the recording of this test whose
+/// call is this one is written as this call's fixture: the way recordings follow a change in the
+/// order a test makes its calls, such as files listed in a new order. Nothing is re-recorded.
+fn take_matching(from: &Path, file: &Path, args: &[String]) {
+    let Some(dir) = file.parent() else { return };
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/shell");
+    let Ok(rel) = dir.strip_prefix(&base) else {
+        return;
+    };
+    let token = regex::Regex::new(r"<(root[0-9]+|repo|home)\.c>").expect("compiles");
+    let one = |a: &[String]| -> Vec<String> {
+        a.iter()
+            .map(|x| {
+                token
+                    .replace_all(&crate::support::spelled(x), "<$1>")
+                    .into_owned()
+            })
+            .collect()
+    };
+    let want = one(args);
+    // The k-th call with these arguments takes the k-th recording of them, in recorded order.
+    let k = SEEN.with(|s| {
+        let mut s = s.borrow_mut();
+        let n = s.entry(want.clone()).or_insert(0);
+        *n += 1;
+        *n - 1
+    });
+    let mut files: Vec<PathBuf> = fs::read_dir(from.join(rel))
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .collect();
+    let number = |p: &PathBuf| {
+        p.file_stem()
+            .and_then(|s| s.to_string_lossy().parse::<usize>().ok())
+            .unwrap_or(usize::MAX)
+    };
+    files.sort_by_key(number);
+    let mut matched = 0;
+    for path in files {
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(doc) = serde_json::from_str::<Value>(&text) else {
+            continue;
+        };
+        let got: Vec<String> = doc["args"].as_array().map_or_default(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        });
+        if one(&got) == want {
+            if matched == k {
+                fs::write(file, text).expect("the fixture is written");
+                return;
+            }
+            matched += 1;
+        }
+    }
+}
+
+/// Every file and folder under `root`, with each file's bytes.
+fn snapshot(root: &Path) -> (std::collections::BTreeMap<String, Vec<u8>>, Vec<String>) {
+    let mut files = std::collections::BTreeMap::new();
+    let mut dirs = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in fs::read_dir(&d)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+        {
+            let path = e.path();
+            let rel = crate::support::fixture_path(path.strip_prefix(root).unwrap_or(&path));
+            if rel == ".git" || rel.starts_with(".git/objects") || rel.starts_with(".git/hooks") {
+                continue;
+            }
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                dirs.push(rel);
+                stack.push(path);
+            } else {
+                files.insert(rel, fs::read(&path).unwrap_or_default());
+            }
+        }
+    }
+    dirs.sort();
+    (files, dirs)
+}
+
+fn bytes_value(bytes: &[u8], tokens: &Tokens) -> Value {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => serde_json::json!({ "text": crate::support::dated(&portable(text, tokens)) }),
+        Err(_) => serde_json::json!({
+            "hex": bytes.iter().fold(String::new(), |mut s, b| {
+                use std::fmt::Write as _;
+                write!(s, "{b:02x}").expect("a string takes text");
+                s
+            })
+        }),
+    }
+}
+
+/// The core's verb, with the script call's arguments, environment and folder.
+fn native_call(cmd: &Command) -> Option<Command> {
+    let mut given = cmd.get_args();
+    let script = given.next()?.to_string_lossy().into_owned();
+    let verb = script
+        .strip_suffix(".sh")?
+        .rsplit_once("/runtime/")?
+        .1
+        .to_owned();
+    let mut native = Command::new(env!("CARGO_BIN_EXE_ns"));
+    native.arg(&verb).args(given);
+    for (k, v) in cmd.get_envs() {
+        match v {
+            Some(v) => native.env(k, v),
+            None => native.env_remove(k),
+        };
+    }
+    if let Some(dir) = cmd.get_current_dir() {
+        native.current_dir(dir);
+    }
+    if !cmd.get_envs().any(|(k, _)| k == std::ffi::OsStr::new("TZ")) {
+        native.env("TZ", crate::support::RECORDED_ZONE);
+    }
+    Some(native)
+}
+
+/// What changed under `root` since `before`: new folders, new or rewritten files, then removals.
+fn root_changes(
+    i: usize,
+    before: &(std::collections::BTreeMap<String, Vec<u8>>, Vec<String>),
+    root: &Path,
+    tokens: &Tokens,
+) -> Vec<Value> {
+    let mut changes = Vec::new();
+    let (old_files, old_dirs) = before;
+    let (new_files, new_dirs) = snapshot(root);
+    for d in new_dirs.iter().filter(|d| !old_dirs.contains(d)) {
+        changes.push(
+            serde_json::json!({ "root": i, "dir": crate::support::dated(&portable(d, tokens)) }),
+        );
+    }
+    for (path, bytes) in &new_files {
+        if old_files.get(path) != Some(bytes) {
+            changes.push(serde_json::json!({
+                "root": i,
+                "path": crate::support::dated(&portable(path, tokens)),
+                "bytes": bytes_value(bytes, tokens),
+            }));
+        }
+    }
+    for path in old_files.keys().filter(|p| !new_files.contains_key(*p)) {
+        changes.push(serde_json::json!({
+            "root": i, "path": portable(path, tokens), "removed": true
+        }));
+    }
+    for d in old_dirs.iter().filter(|d| !new_dirs.contains(d)) {
+        changes.push(serde_json::json!({
+            "root": i, "dir": portable(d, tokens), "removed": true
+        }));
+    }
+    changes
+}
+
+/// Run the core's verb in place of the runtime script `cmd` names, record what it printed and
+/// every change it made under the call's folders as the fixture `file`, and answer with it.
+fn rerecord(
+    cmd: &Command,
+    file: &Path,
+    roots: &[PathBuf],
+    tokens: &Tokens,
+    args: &[String],
+) -> Option<Ran> {
+    let mut native = native_call(cmd)?;
+    let before: Vec<_> = roots.iter().map(|r| snapshot(r)).collect();
+    let out = native
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("the core runs");
+    let mut changes = Vec::new();
+    for (i, root) in roots.iter().enumerate() {
+        changes.extend(root_changes(i, &before[i], root, tokens));
+    }
+    let doc = serde_json::json!({
+        "args": args,
+        "stdout": bytes_value(&out.stdout, tokens),
+        "stderr": bytes_value(&out.stderr, tokens),
+        "code": out.status.code().unwrap_or(-1),
+        "changes": changes,
+    });
+    if let Some(dir) = file.parent() {
+        fs::create_dir_all(dir).expect("the fixture folder is made");
+    }
+    let text = serde_json::to_string_pretty(&doc).expect("a fixture serializes") + "\n";
+    fs::write(file, text).expect("the fixture is written");
+    Some(Ran::new(
+        out.stdout,
+        out.stderr,
+        out.status.code().unwrap_or(-1),
+    ))
 }
 
 fn replay(file: &Path, roots: &[PathBuf], tokens: &Tokens, args: &[String]) -> Ran {

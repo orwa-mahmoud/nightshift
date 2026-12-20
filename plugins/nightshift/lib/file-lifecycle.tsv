@@ -2,23 +2,25 @@
 #
 # lifecycle: temporary (scratch a step makes and needs no more once it ends), operational (what a
 # running or interrupted shift needs to go on, restart or recover), historical (the record of what
-# happened, kept and filed with its run), derived (rebuilt from other files at any time) or
+# happened, kept and filed with its shift), derived (rebuilt from other files at any time) or
 # personal (the owner's own settings and writing; nothing but the owner removes it).
 # writer: who produces it: owner, model, core, or host (the agent's host CLI).
 # persisted: what proves the file is safely kept, or when it may go.
 # depends: the keys it is made from, space separated; - for none.
-# release: when Cleaner may take a leftover of it: shift-ended (its run finished or was filed, and
+# release: when Cleaner may take a leftover of it: shift-ended (its shift finished or was filed, and
 # nothing works on it), holder-exited (the process that holds it is gone), provision-settled (no
 # provisioning transaction is open), watchman-gone (no watchman runs), or kept (Cleaner never
 # takes it). Only a temporary key is ever released.
 #
 # key	lifecycle	writer	persisted	depends	release
+agent	operational	core	filed with the shift by Archive	-	kept
 architecture	derived	core	rebuilt with the receipts index	architecture-state receipts	kept
-architecture-state	operational	model	filed with the run by Archive	-	kept
+architecture-state	operational	model	filed with the shift by Archive	-	kept
 archive	historical	core	the archive folder is the kept copy	-	kept
 armed	operational	model	removed when the shift ends	-	kept
 ask-owner-seen	temporary	core	the shift ends	messages	shift-ended
-budget	operational	core	filed with the run by Archive	punch-list	kept
+branch-choice	operational	core	the shift is filed	-	kept
+budget	operational	core	filed with the shift by Archive	punch-list	kept
 capabilities	derived	model	rebuilt from the work target's manifests	work-target	kept
 catalog-edge-cases	personal	owner	the owner's own folder	-	kept
 catalog-evidence	personal	owner	the owner's own folder	-	kept
@@ -27,46 +29,59 @@ catalog-priorities	personal	owner	the owner's own folder	-	kept
 catalog-receipts	personal	owner	the owner's own folder	-	kept
 catalog-shifts	personal	owner	the owner's own folder	-	kept
 catalog-tags	personal	owner	the owner's own folder	-	kept
+characters	temporary	core	the shift ends	punch-list	shift-ended
 clock-out-reminder	temporary	core	the shift ends	-	shift-ended
 context-reset	temporary	core	the next session starts	-	shift-ended
 coordinator-stall	temporary	core	the coordinator works again	-	shift-ended
 cursor-launch	operational	core	the shift ends	-	kept
 deadline	operational	owner	the shift ends	shift-policy	kept
+deadline-change	operational	core	removed once the deadline file and the shift policy both hold it	deadline shift-policy	kept
 decision-index	derived	core	rebuilt by ns pages	parked project-decisions	kept
-decisions	historical	model	filed with the run by Archive	-	kept
+decisions	historical	model	filed with the shift by Archive	-	kept
 drafting-table	personal	owner	the owner's own file	drafts	kept
 drafts	personal	owner	the owner's own folder	-	kept
 edge-case-packs	personal	owner	the owner's own folder	-	kept
 ended	operational	core	Start replaces it	-	kept
-events	historical	core	filed with the run by Archive	-	kept
-evidence	historical	core	filed with the run by Archive	-	kept
+events	historical	core	filed with the shift by Archive	-	kept
+evidence	historical	core	filed with the shift by Archive	-	kept
 evidence-kinds	personal	owner	the owner's own folder	-	kept
+filed-copies	operational	core	removed once the shift is filed whole	-	kept
 file-map	derived	core	rebuilt with the item's receipt	receipts	kept
+follow-ups	historical	core	filed with the shift by Archive	-	kept
 gates-stacks	personal	owner	the owner's own folder	-	kept
 gitattributes	personal	owner	the owner's own file	-	kept
 gitignore	personal	owner	the owner's own file	-	kept
-helper	operational	core	filed with the run by Archive	-	kept
 hook-copies	temporary	core	the next session starts	-	shift-ended
 idle-watch	temporary	core	the worker is busy again or the shift ends	-	shift-ended
-item-sessions	historical	core	filed with the run by Archive	-	kept
+item-sessions	historical	core	filed with the shift by Archive	-	kept
 lease	operational	core	removed when the shift ends	session	kept
 lease-lock	temporary	core	released when its holder exits	-	holder-exited
 list-seen	temporary	core	the shift ends	punch-list	shift-ended
 lock	temporary	core	released when its holder exits	-	holder-exited
 member-settings	operational	core	the shift ends	settings	kept
-messages	historical	model	filed with the run by Archive	-	kept
+messages	historical	model	filed with the shift by Archive	-	kept
 messages-seen	temporary	core	the shift ends	messages	shift-ended
 mint-failed	temporary	core	the next revival	-	shift-ended
+migration-moves	temporary	core	removed once the migration it journals completes	-	kept
+moves	temporary	core	removed once the move it journals is verified	-	kept
+starting	temporary	core	released when its holder exits	-	kept
 mutex-scope	operational	core	removed by Reset	-	kept
 notified	temporary	core	the shift ends	-	shift-ended
+open-calls	temporary	core	a call's file goes as it ends, the rest with the shift	-	shift-ended
 opportunity-map	personal	model	the owner's own file	-	kept
-parked	historical	model	filed with the run by Archive	-	kept
+owner-requests	temporary	core	an hour after the owner last wrote	-	shift-ended
+parked	historical	model	filed with the shift by Archive	-	kept
 parking-entries	temporary	core	the parking lot is rebuilt by ns pages	parking-lot	shift-ended
-parking-lot	historical	model	filed with the run by Archive	parked	kept
-pending-filing	operational	core	Archive files the run	-	kept
+parking-lot	historical	model	filed with the shift by Archive	parked	kept
+pending-filing	operational	core	Archive files the shift	-	kept
+plan-discussion	historical	model	moves with the plan into its shift	-	kept
+plan-history	historical	core	moves with the plan into its shift	-	kept
+plan-identity	historical	core	moves with the plan into its shift	-	kept
+plan-list	personal	owner	the plan's own folder	-	kept
 plan-record	historical	core	filed with the plan	-	kept
 plan-records	historical	core	kept with the plans	-	kept
 plan-room	operational	core	the plan room closes	-	kept
+plan-threads	historical	model	moves with the plan into its shift	-	kept
 plans	personal	owner	the owner's own folder	-	kept
 previous-report	derived	core	rebuilt with the receipts index	archive	kept
 product-research	personal	model	the owner's own file	-	kept
@@ -76,45 +91,56 @@ provision-baseline	temporary	core	the provisioning transaction commits or rolls 
 provision-surface	temporary	core	the provisioning transaction commits or rolls back	provision-transaction	provision-settled
 provision-transaction	operational	core	committed or rolled back	-	kept
 pulse	temporary	core	the shift ends	-	shift-ended
-punch-list	historical	owner	filed with the run by Archive	-	kept
+punch-list	historical	owner	filed with the shift by Archive	-	kept
+reading	operational	core	filed with the shift by Archive	-	kept
 receipt-due	temporary	core	the receipt is refreshed	-	shift-ended
-receipts	historical	model	filed with the run by Archive	-	kept
+receipts	historical	model	filed with the shift by Archive	-	kept
 receipts-index	derived	core	rebuilt from the receipts	receipts usage	kept
 receipts-repo	historical	core	the receipts repository is the kept copy	-	kept
 report-due	temporary	core	the report is written	-	shift-ended
+repository-worktrees	operational	core	each worktree is released	-	kept
+resources	operational	core	filed with the shift by Archive	-	kept
+roster	historical	core	kept with the project, never rewritten	-	kept
 rules	personal	owner	the owner's own file	-	kept
-run-branch	operational	core	the run is filed	-	kept
-run-page	derived	core	rebuilt by ns pages	punch-list receipts	kept
-run-plan-record	historical	core	filed with the run by Archive	-	kept
-runs	historical	core	each run's folder is filed by Archive	-	kept
 scheduled-log	historical	host	kept until the owner clears it	schedules	kept
+schedule-starts	historical	core	kept until the owner removes the schedule	schedules	kept
 schedules	personal	owner	the owner's own folder	-	kept
 session	operational	core	removed when the shift ends	-	kept
 session-end	temporary	core	the next session starts	-	shift-ended
 settings	personal	owner	the owner's own folder	-	kept
+shift-branch	operational	core	the shift is filed	-	kept
 shift-defaults	personal	owner	the owner's own file	-	kept
 shift-defaults-backup	temporary	core	the defaults write succeeds	shift-defaults	kept
-shift-log	historical	core	filed with the run by Archive	-	kept
+shift-discussion	historical	model	filed with the shift by Archive	-	kept
+shift-identity	historical	core	filed with the shift by Archive	-	kept
+shift-log	historical	core	filed with the shift by Archive	-	kept
+shift-log-own	operational	core	filed with the shift by Archive	shift-log	kept
 shift-map	derived	core	rebuilt with the receipts index	receipts	kept
-shift-policy	operational	core	filed with the run by Archive	rules shift-defaults	kept
+shift-page	derived	core	rebuilt by ns pages	punch-list receipts	kept
+shift-plan-record	historical	core	filed with the shift by Archive	-	kept
+shift-policy	operational	core	filed with the shift by Archive	rules shift-defaults	kept
+shift-threads	historical	model	filed with the shift by Archive	-	kept
 shift-worktree	operational	core	the worktree is released	-	kept
-snag-log	historical	model	filed with the run by Archive	-	kept
+shifts	historical	core	each shift's folder is filed by Archive	-	kept
+snag-log	historical	model	filed with the shift by Archive	-	kept
 stall	temporary	core	the shift works again or ends	-	shift-ended
 state-version	operational	core	the migration that writes it completes	-	kept
 stop	operational	owner	Start of the next shift clears it	-	kept
 support	temporary	core	the owner has sent or deleted the bundle	-	kept
-usage	historical	core	filed with the run by Archive	-	kept
-usage-shift	historical	core	filed with the run by Archive	-	kept
+turn-end	temporary	core	the next turn begins or the shift ends	-	shift-ended
+usage	historical	core	filed with the shift by Archive	-	kept
+usage-shift	historical	core	filed with the shift by Archive	-	kept
 watch-reason	temporary	core	the next watchman wake	-	watchman-gone
 watchman	operational	core	removed when the watchman exits	-	kept
-watchman-log	historical	core	filed with the run by Archive	-	kept
+watchman-log	historical	core	filed with the shift by Archive	-	kept
 watchman-tick	temporary	core	the next watchman wake	-	watchman-gone
 work-mode	personal	owner	the owner's own record	-	kept
 work-orders	personal	owner	the owner's own file	-	kept
 work-target	personal	owner	the owner's own record	-	kept
 worker	operational	core	the worker's result is recorded	-	kept
 worker-blocked	operational	core	the worker works again or is released	-	kept
-worker-output	historical	host	filed with the run by Archive	-	kept
-worker-result	historical	core	filed with the run by Archive	-	kept
-roster	historical	core	kept with the project, never rewritten	-	kept
+worker-mark	temporary	core	the worker it was taken for ends	-	shift-ended
+worker-output	historical	host	filed with the shift by Archive	-	kept
+worker-result	historical	core	filed with the shift by Archive	-	kept
 workspace-events	historical	core	kept with the project, never rewritten	-	kept
+worktree-cleanup	temporary	core	released when its holder exits	-	holder-exited

@@ -6,7 +6,7 @@
     "pulse"
   ],
   "stdout": {
-    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"A stop-work order is in place for this shift. Start nothing new: commit the work in hand as a wip: commit (in artifact mode, mark the item's receipt in progress), add one handover line to the shift log, and end your turn.\\nreceipts: item 1. Done one. is ticked — write its closing paragraph in .nightshift/runs/night/receipts/01-done-one-aa11.md now, before starting the next item.\\nreceipts: item 2. Open two. started — open .nightshift/runs/night/receipts/02-open-two-bb22.md with one paragraph on the approach; sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Evidence · Check it yourself · Outputs · Parked decisions and snags; short evidence inline, large files in .nightshift/runs/night/receipts/02-open-two-bb22/ linked relatively, and evidence that could not be produced written as `unavailable — <reason>`; if this item changes a database, write database.md in its receipt folder under .nightshift/runs/night/receipts and add a Database changes section after Verification, as the database-changes guide of the nightshift skill says; Nightshift draws the diagrams from that file; the contract allows helpers: before you start it, hand any open item that touches other files and needs nothing from this one to a helper with `ns start-helper --item <id> --host <host>`, then merge, gate and tick it as the Helpers section of the nightshift skill says; order: this item says \\\"After items 1 and 3.\\\" — item 3 is still open.\\nreceipts: progress update due for 2. Open two. — refresh the progress paragraph in .nightshift/runs/night/receipts/02-open-two-bb22.md: where it stands, what is left.\"}}\n"
+    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"A stop-work order is in place for this shift. Start nothing new: commit the work in hand as a wip: commit (in artifact mode, mark the item's receipt in progress), add one handover line to the shift log, and end your turn.\\nreceipts: item 1. Done one. is ticked — write its closing paragraph in .nightshift/shifts/night/receipts/01-done-one-aa11.md now, before starting the next item.\\nreceipts: item 2. Open two. started — open .nightshift/shifts/night/receipts/02-open-two-bb22.md with one paragraph on the approach; sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Evidence · Check it yourself · Outputs · Parked decisions and snags; short evidence inline, large files in .nightshift/shifts/night/receipts/02-open-two-bb22/ linked relatively, and evidence that could not be produced written as `unavailable — <reason>`; if this item changes a database, write database.md in its receipt folder under .nightshift/shifts/night/receipts and add a Database changes section after Verification, as the database-changes guide of the nightshift skill says; Nightshift draws the diagrams from that file; the contract allows Builders: before you start it, hand any open item that touches other files and needs nothing from this one to a Builder with `ns start-agent --item <id> --host <host>`, then merge, gate and tick it as the Agents section of the nightshift skill says; order: this item says \\\"After items 1 and 3.\\\" — item 3 is still open.\\nreceipts: progress update due for 2. Open two. — refresh the progress paragraph in .nightshift/shifts/night/receipts/02-open-two-bb22.md: where it stands, what is left.\"}}\n"
   },
   "stderr": {
     "text": ""
@@ -19,7 +19,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/run/hook-copies",
+      "path": ".nightshift/runtime/hook-copies",
       "bytes": {
         "text": "1797086509\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
       },
@@ -27,15 +27,15 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.receipt-due",
+      "path": ".nightshift/shifts/night/runtime/.receipt-due",
       "bytes": {
-        "text": "receipts: progress update due for 2. Open two. — refresh the progress paragraph in .nightshift/runs/night/receipts/02-open-two-bb22.md: where it stands, what is left."
+        "text": "receipts: progress update due for 2. Open two. — refresh the progress paragraph in .nightshift/shifts/night/receipts/02-open-two-bb22.md: where it stands, what is left."
       },
       "keptTime": false
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.shift-pulse",
+      "path": ".nightshift/shifts/night/runtime/.shift-pulse",
       "bytes": {
         "text": "1797086509 s1\n"
       },
@@ -43,7 +43,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/previous-pulse",
+      "path": ".nightshift/shifts/night/runtime/usage/previous-pulse",
       "bytes": {
         "text": "active\t2. Open two.\nticked\t1\n"
       },
@@ -51,7 +51,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/previous-ticked",
+      "path": ".nightshift/shifts/night/runtime/usage/previous-ticked",
       "bytes": {
         "text": "1. Done one.\n"
       },
@@ -59,7 +59,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/shift-log.md",
+      "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
         "text": "2026-12-14 03:30:00 (UTC+04:00) · item 2 started\n"
       },

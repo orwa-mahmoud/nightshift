@@ -13,7 +13,7 @@ const MARKS = [TEXT_SCALE.min, TEXT_SCALE.default, 125, TEXT_SCALE.max] as const
 interface Props {
   readonly value: number;
   readonly labelId: string;
-  /** The reading text's size on screen now, in pixels, measured from the preview. */
+  /** The reading text's size on screen now, in pixels, measured from text on the page. */
   readonly bodyPixels: number | null;
   /** Saves the size; false when it could not be saved. */
   readonly onSave: (percent: number) => Promise<boolean>;

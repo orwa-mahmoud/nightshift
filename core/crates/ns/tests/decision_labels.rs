@@ -20,8 +20,8 @@ impl Place {
             std::fs::remove_dir_all(&root).unwrap();
         }
         let place = Self { root };
-        place.file("state-version", "3\n");
-        place.file("runs/night/punch-list.md", "# Punch List\n\n## Items\n");
+        place.file("state-version", "4\n");
+        place.file("shifts/night/punch-list.md", "# Punch List\n\n## Items\n");
         place
     }
 
@@ -42,7 +42,7 @@ impl Place {
             .arg("--project")
             .arg(self.root.join("project"))
             .env("NIGHTSHIFT_PLUGIN_ROOT", plugin)
-            .env("NIGHTSHIFT_RUN", "night")
+            .env("NIGHTSHIFT_SHIFT", "night")
             .env("HOME", &self.root)
             .env("USERPROFILE", &self.root)
             .env("XDG_CONFIG_HOME", self.root.join("config"))
@@ -59,7 +59,7 @@ impl Place {
     fn decisions(&self) -> Vec<(String, String)> {
         let dir = self
             .root
-            .join("project/.nightshift/runs/night/inbox/decisions");
+            .join("project/.nightshift/shifts/night/inbox/decisions");
         let mut all: Vec<(String, String)> = std::fs::read_dir(dir)
             .unwrap()
             .map(|e| e.unwrap().path())
@@ -102,7 +102,7 @@ impl Drop for Place {
 fn parked_decisions_are_listed_by_priority_and_a_label_can_be_changed_later() {
     let place = Place::new("listed");
     place.file(
-        "runs/night/inbox/parking-lot.md",
+        "shifts/night/inbox/parking-lot.md",
         "# Parking lot\n\n---\n\n\
          - Keep the old name · Rename it now or later? · later\n\
          - Drop the cache · priority: low · Is it worth its memory? · keep it\n\
@@ -115,7 +115,7 @@ fn parked_decisions_are_listed_by_priority_and_a_label_can_be_changed_later() {
         ("Keep the old name".to_owned(), String::new()),
     ];
     assert_eq!(place.listed("decisions.md"), order);
-    assert_eq!(place.listed("runs/night/inbox/parking-lot.md"), order);
+    assert_eq!(place.listed("shifts/night/inbox/parking-lot.md"), order);
 
     let all = place.decisions();
     let hash = all.iter().find(|d| d.0.starts_with("hash")).unwrap();
@@ -174,7 +174,7 @@ fn parked_decisions_are_listed_by_priority_and_a_label_can_be_changed_later() {
 fn a_page_without_priorities_has_no_column_for_them_and_an_old_heading_is_shown_short() {
     let place = Place::new("plain");
     let record = "---\nkind: decision\nrun: night\nitem: Item 25 — Setup.\nstatus: open\ncreated: 2026-12-13 10:00 (UTC+04:00)\n---\n# Item 25\n\ndoes deleting a chat delete its files? · yes\n";
-    place.file("runs/night/inbox/decisions/item-25-g26t.md", record);
+    place.file("shifts/night/inbox/decisions/item-25-g26t.md", record);
     assert_eq!(place.ns(&["pages"]).0, 0);
     let page = place.read("decisions.md");
     assert!(page.contains("| Decision | Shift | Status |"), "{page}");
@@ -183,7 +183,7 @@ fn a_page_without_priorities_has_no_column_for_them_and_an_old_heading_is_shown_
         "{page}"
     );
     assert_eq!(
-        without(&place.read("runs/night/inbox/decisions/item-25-g26t.md")),
+        without(&place.read("shifts/night/inbox/decisions/item-25-g26t.md")),
         record
     );
 }

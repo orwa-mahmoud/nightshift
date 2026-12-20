@@ -5,6 +5,7 @@ use super::{
     command, fs, is_link, layout_note, migrate, offer, policy_view, Act, Origin, Record, Report,
     Seen, ShiftPolicy, Site, StateKind, LAYOUT_VERSION,
 };
+use crate::{deadline as deadlines, progress, status};
 
 /// The runtime markers as read, reported after the state version.
 pub(super) struct Markers {
@@ -37,11 +38,10 @@ pub(super) fn markers(r: &mut Report, site: &Site, seen: &mut Seen) -> Markers {
     if is_link(&stall_path) {
         r.warn("stall path is not a usable file");
     } else if stall_path.is_file() {
-        stall = fs::read_to_string(&stall_path)
-            .unwrap_or_default()
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
+        stall = status::stall_attempts(site);
+        for why in progress::unread(site) {
+            r.warn(format!("progress could not be read in full: {why}"));
+        }
     }
     r.fact(if seen.armed {
         "shift is armed"
@@ -61,7 +61,7 @@ pub(super) fn state(r: &mut Report, site: &Site, seen: &Seen, m: &Markers) {
         StateKind::Current | StateKind::Legacy => {
             version_fact(r, seen);
             if let Ok(plan) = migrate::plan(site) {
-                migrate_offer(r, &plan);
+                migrate_offer(r, &plan.records);
             }
         }
         StateKind::Future => {
@@ -129,6 +129,13 @@ pub(super) fn marker_facts(r: &mut Report, seen: &Seen, m: &Markers) {
 
 /// The move a plan would make, as one offer, or why it waits.
 pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
+    for record in plan {
+        if let Record::Stays(a, b) = record {
+            r.warn(format!(
+                "{a} is still at its earlier place: {b} is another file - keep one by hand"
+            ));
+        }
+    }
     let Some(text) = offer(plan, &command("migrate-state"), LAYOUT_VERSION) else {
         return;
     };
@@ -137,6 +144,10 @@ pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
             "the move into layout {LAYOUT_VERSION} waits: {why}"
         ));
         r.act(Act::Blocked, text);
+        r.say(
+            format!("Some of the project's records are in an earlier layout, and they cannot move yet: {why}"),
+            "Once that is settled, preview the move with ns migrate-state, then run it again with --apply. No file is deleted or overwritten.",
+        );
         return;
     }
     let conflicts: Vec<String> = plan
@@ -166,36 +177,13 @@ pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
 
 /// The deadline file against the policy's deadline.
 pub(super) fn deadline(r: &mut Report, site: &Site) {
-    let path = site.path("deadline").unwrap_or_default();
-    let mut raw = String::new();
-    if is_link(&path) {
-        r.warn("deadline path is not a usable file");
-    } else if !path.is_file() {
-        r.fact("deadline=none");
-    } else {
-        raw = fs::read_to_string(&path)
-            .unwrap_or_default()
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
-        if !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit()) {
-            let at: i64 = raw.parse().unwrap_or(i64::MAX);
-            let now = crate::clock::epoch_now();
-            if now >= at {
-                r.fact(format!("deadline={raw} remaining=0s (elapsed)"));
-            } else {
-                r.fact(format!("deadline={raw} remaining={}s", at - now));
-            }
-        } else {
-            r.warn("deadline is not a UNIX epoch — watchmen compare integer seconds");
-            raw.clear();
-        }
-    }
+    let raw = deadline_file(r, site);
     let policy = match policy_view::shift_policy(site) {
         ShiftPolicy::Ok(s) => s
             .document
             .get("deadlineEpoch")
             .and_then(serde_json::Value::as_u64)
+            .and_then(|_| deadlines::in_policy(site))
             .map(|v| v.to_string()),
         _ => None,
     };
@@ -203,6 +191,40 @@ pub(super) fn deadline(r: &mut Report, site: &Site) {
         r.warn(format!("deadline file {raw} does not match shift-policy deadlineEpoch {p}; the gate honours the earlier value"));
         r.act(Act::Confirm, "synchronize the deadline projection with the policy before the next arm; Doctor rewrites neither");
     }
+}
+
+/// The deadline file's digits, reported as a fact or a warning; empty when there is none to compare.
+fn deadline_file(r: &mut Report, site: &Site) -> String {
+    let path = site.path("deadline").unwrap_or_default();
+    if is_link(&path) {
+        r.warn("deadline path is not a usable file");
+        return String::new();
+    }
+    if !path.is_file() {
+        r.fact("deadline=none");
+        return String::new();
+    }
+    let mut raw: String = fs::read_to_string(&path)
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
+        r.warn("deadline is not a UNIX epoch — watchmen compare integer seconds");
+        return String::new();
+    }
+    // While an extension is being written, both places already hold the new deadline.
+    if let Some(at) = deadlines::in_file(site) {
+        raw = at.to_string();
+    }
+    let at: i64 = raw.parse().unwrap_or(i64::MAX);
+    let now = crate::clock::epoch_now();
+    if now >= at {
+        r.fact(format!("deadline={raw} remaining=0s (elapsed)"));
+    } else {
+        r.fact(format!("deadline={raw} remaining={}s", at - now));
+    }
+    raw
 }
 
 /// What the armed, stopped, ended and staged state means for the next step.
@@ -219,6 +241,10 @@ pub(super) fn shift_state(
             Act::Confirm,
             "ask Nightshift for status, or start so the watchman can spawn the clock-out",
         );
+        r.say(
+            "Every item is done, and the shift has not ended yet.",
+            "Its agent ends it with its next step. If its agent is gone, start the shift again and it ends.",
+        );
     }
     stop_lines(r, origin, seen);
     if site.path("punch-list").is_some_and(|p| p.is_file()) && seen.open == 0 {
@@ -226,6 +252,7 @@ pub(super) fn shift_state(
         if !seen.armed {
             r.warn("empty punch list will inherit the current contract");
             r.act(Act::Confirm, "review punch-list.md contract and Gates before composing a new campaign; Archive files ticked items but never resets them");
+            r.unlisted();
         }
     }
     staged_lines(r, seen, staged);
@@ -239,6 +266,10 @@ pub(super) fn stop_lines(r: &mut Report, origin: &Origin, seen: &Seen) {
     if seen.armed {
         r.warn("stop-work order is pending until the next stop attempt");
         r.act(Act::Confirm, format!("run {} --project {} to disarm immediately; a bare STOP file waits for the next Stop event; do not delete STOP by hand", command("stop-shift"), origin.host.display()));
+        r.say(
+            "The shift was told to stop, and stops when its agent next ends a turn.",
+            "Nothing to do. To stop it at once, stop it on the shift's page.",
+        );
     } else {
         r.warn("STOP leftover while no shift is armed — start will clear it");
         r.act(

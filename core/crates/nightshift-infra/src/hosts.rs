@@ -206,13 +206,6 @@ pub fn schedule_access_narrowed(host: &str) -> bool {
     field(host, "SCHEDULE_AGENT_FULL").is_some_and(|a| !a.is_empty())
 }
 
-/// The headless command a scheduled entry runs when the owner names none, at the access the host
-/// ships with.
-#[must_use]
-pub fn default_schedule_agent() -> String {
-    schedule_host().map_or_else(String::new, |host| schedule_agent(host, false))
-}
-
 /// The variables that name a project under any registered host, each once, in host order: the
 /// bindings a conversation carries, which a command aimed at another project must not inherit.
 #[must_use]
@@ -232,7 +225,7 @@ pub fn project_bindings() -> Vec<String> {
 }
 
 /// What ties a command to the conversation it runs in, under any registered host: the variables
-/// that name its project and its session, and Nightshift's own for its workspace and run. An
+/// that name its project and its session, and Nightshift's own for its workspace and shift. An
 /// agent the app starts for another conversation is started without them.
 #[must_use]
 pub fn conversation_bindings() -> Vec<String> {
@@ -247,7 +240,7 @@ pub fn conversation_bindings() -> Vec<String> {
             }
         }
     }
-    out.extend(["NIGHTSHIFT_WORKSPACE", "NIGHTSHIFT_RUN"].map(str::to_owned));
+    out.extend(["NIGHTSHIFT_WORKSPACE", "NIGHTSHIFT_SHIFT"].map(str::to_owned));
     out
 }
 
@@ -719,6 +712,9 @@ pub fn env_names(host: &str) -> bool {
     !masked.split_whitespace().any(env_set) && env_set(host)
 }
 
+/// What a copy answers to that no host installed, such as a checkout's.
+const ANY_HOST: &str = "any";
+
 /// The host whose plugin directory holds the copy at `root`, or `any`.
 #[must_use]
 pub fn installing_host(root: &std::path::Path) -> String {
@@ -734,7 +730,7 @@ pub fn installing_host(root: &std::path::Path) -> String {
             }
         }
     }
-    "any".to_owned()
+    ANY_HOST.to_owned()
 }
 
 /// The refusal a state-changing verb prints from a copy installed for another host: the copy and
@@ -743,35 +739,37 @@ pub fn installing_host(root: &std::path::Path) -> String {
 pub fn ownership_refusal(root: &std::path::Path, host: &str) -> String {
     let owner = installing_host(root);
     let shown = crate::paths::resolved(root).unwrap_or_else(|_| root.to_path_buf());
-    let repair = if host == "unknown" {
-        "repair Run this from a checkout, or from the copy installed for the host this session is. Set NIGHTSHIFT_HOST to match the installed copy if the host is not detected.".to_owned()
-    } else {
-        format!(
-            "repair Use the copy installed for {host}, under the user profile's {} directory.",
-            field(host, "PLUGIN_DIR").unwrap_or_default()
-        )
-    };
+    let repair = format!(
+        "repair Use the copy installed for {host}, under the user profile's {} directory.",
+        field(host, "PLUGIN_DIR").unwrap_or_default()
+    );
     format!("refuse ownership this copy was installed for {owner} ({}); this session is {host}\n{repair}\n", shown.display())
 }
 
+/// The variable that names the host a command runs for, whatever else its environment says.
+pub const HOST_ENV: &str = "NIGHTSHIFT_HOST";
+
 /// The host this process runs under: `NIGHTSHIFT_HOST` when set, else the one host the
 /// environment names, the copy's installing host breaking a tie, then a host that wins
-/// detection. Never from searching.
+/// detection. A terminal with no agent around it names none: what runs there is the copy's own
+/// host's, and `unknown` only from a copy no host installed. Never from searching.
 #[must_use]
 pub fn env_host() -> String {
-    if let Some(h) = std::env::var("NIGHTSHIFT_HOST")
-        .ok()
-        .filter(|h| !h.is_empty())
-    {
+    if let Some(h) = std::env::var(HOST_ENV).ok().filter(|h| !h.is_empty()) {
         return h;
     }
     let named: Vec<&str> = names().into_iter().filter(|h| env_names(h)).collect();
-    match named.as_slice() {
-        [] => return "unknown".to_owned(),
-        [one] => return (*one).to_owned(),
-        _ => {}
+    if let [one] = named.as_slice() {
+        return (*one).to_owned();
     }
-    let owner = crate::plugin::root().map_or_else(|| "any".to_owned(), |r| installing_host(&r));
+    let owner = crate::plugin::root().map_or_else(|| ANY_HOST.to_owned(), |r| installing_host(&r));
+    if named.is_empty() {
+        return if owner == ANY_HOST {
+            "unknown".to_owned()
+        } else {
+            owner
+        };
+    }
     named
         .iter()
         .find(|h| **h == owner)

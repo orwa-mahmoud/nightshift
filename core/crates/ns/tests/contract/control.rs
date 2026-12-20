@@ -34,33 +34,56 @@ fn normal(text: &str) -> String {
 const LIST: &str = "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.** <!-- id: bb22 -->\n  - [ ] a sub-box\n";
 
 fn armed(f: &Fixture) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", LIST);
-    f.file("runs/night/run/.shift-armed", "");
-    f.file("runs/night/run/deadline", "1797000000\n");
-    f.file("runs/night/run/.shift-session", "sid\n/t.jsonl\n");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", LIST);
+    f.file("shifts/night/runtime/.shift-armed", "");
+    f.file("shifts/night/runtime/deadline", "1797000000\n");
+    f.file("shifts/night/runtime/.shift-session", "sid\n/t.jsonl\n");
     f.file(
-        "runs/night/run/.watchman",
+        "shifts/night/runtime/.watchman",
         "999999\nstart:Thu Jan  1 00:00:00 1970\n",
     );
-    f.file("runs/night/run/.watchman-tick", "");
-    f.file("runs/night/run/shift-policy.json", "{}\n");
+    f.file("shifts/night/runtime/.watchman-tick", "");
+    f.file("shifts/night/runtime/shift-policy.json", "{}\n");
     // Item 1's tick is already marked, so the stop only closes the open item's span, which ends at
     // the stop itself: nothing depends on which second each run reads.
     f.file(
-        "runs/night/run/usage/marks.tsv",
+        "shifts/night/runtime/usage/marks.tsv",
         "1797000000\tarm\t\t\t\tabcdef0123456789\n1797000100\t1. One.\t\ttick\t\n",
     );
-    f.file("runs/night/run/usage/segments.tsv", "");
-    f.file("runs/night/run/usage/active", "2. Two.\n");
+    f.file("shifts/night/runtime/usage/segments.tsv", "");
+    f.file("shifts/night/runtime/usage/active", "2. Two.\n");
     f.file(
-        "runs/night/receipts/02-two-bb22.md",
+        "shifts/night/receipts/02-two-bb22.md",
         "# 2. Two\n\nWorking.\n",
     );
 }
 
 fn p(path: &Path) -> String {
     path.display().to_string()
+}
+
+#[test]
+fn one_stop_ordered_from_several_windows_at_once_is_one_line_of_the_log() {
+    let f = Fixture::new("stop-at-once");
+    armed(&f);
+    let orders: Vec<_> = (0..3)
+        .map(|_| {
+            std::process::Command::new(env!("CARGO_BIN_EXE_ns"))
+                .args(["stop-shift", "--project"])
+                .arg(&f.project)
+                .env("HOME", f.project.join(".home"))
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .expect("ns starts")
+        })
+        .collect();
+    for mut order in orders {
+        assert!(order.wait().expect("it ends").success());
+    }
+    let site = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
+    let log = std::fs::read_to_string(site.path("shift-log").expect("its path")).expect("a log");
+    assert_eq!(log.matches("stopped by owner").count(), 1, "{log}");
 }
 
 #[test]
@@ -84,7 +107,7 @@ fn stop_matches_the_shell() {
         "stop-several",
         |f| {
             armed(f);
-            f.file("runs/day/punch-list.md", "# Punch List — day\n");
+            f.file("shifts/day/punch-list.md", "# Punch List — day\n");
         },
         |r| vec!["--project".into(), p(r)],
         &normal,
@@ -94,16 +117,16 @@ fn stop_matches_the_shell() {
         "stop-named",
         |f| {
             armed(f);
-            f.file("runs/day/punch-list.md", "# Punch List — day\n");
+            f.file("shifts/day/punch-list.md", "# Punch List — day\n");
         },
-        |r| vec!["--project".into(), p(r), "--run".into(), "night".into()],
+        |r| vec!["--project".into(), p(r), "--shift".into(), "night".into()],
         &normal,
     );
     compare_writes_as(
         "stop-shift",
         "stop-unknown",
         armed,
-        |r| vec!["--project".into(), p(r), "--run".into(), "nope".into()],
+        |r| vec!["--project".into(), p(r), "--shift".into(), "nope".into()],
         &normal,
     );
     compare_writes_as(
@@ -145,7 +168,7 @@ fn reset_matches_the_shell() {
         "reset-txn",
         |f| {
             armed(f);
-            f.file("runs/night/run/provision-transaction.json", "{}\n");
+            f.file("shifts/night/runtime/provision-transaction.json", "{}\n");
         },
         |r| vec!["--project".into(), p(r)],
         &normal,

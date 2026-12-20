@@ -1,0 +1,22 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-agent.sh",
+    "--project",
+    "<root0.c>",
+    "--item",
+    "aa11",
+    "--host",
+    "claude",
+    "--custom",
+    "echoer"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "start-agent: --custom and --host cannot both be set\n"
+  },
+  "code": 2,
+  "changes": []
+}

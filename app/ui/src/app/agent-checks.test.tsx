@@ -7,15 +7,18 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../test/agents";
 import { stubFetch } from "../../test/fetch-stub";
-import { NO_PARTS, NO_ROLES, NOTHING_LACKS, NO_WORK } from "../../test/plans";
+import { NO_PARTS, NO_ROLES, NOTHING_LACKS, NO_WORK, planAgent } from "../../test/plans";
 import { renderWithProviders } from "../../test/render";
 import { AgentChecks } from "@features/plans/AgentChecks";
+import { PlanInHandProvider } from "@features/plans/assignments/context";
 
 const PLAN: Plan = {
   key: "tides", name: "Tides", path: null, contract: "", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS,
-  team: { main: { host: "claude" }, helpers: null },
-  items: [{ id: "t1de", number: 1, title: "Note the tide.", body: "", state: ITEM_STATES.open, worker: { host: "antigravity", model: "hydrogen" }, review: null, fallback: [], attempts: null, priority: null, ...NO_PARTS }],
+  team: { coordinator: { host: "claude" }, builders: null, commits: { value: "builders", source: "built-in" } },
+  items: [{ id: "t1de", number: 1, title: "Note the tide.", body: "", state: ITEM_STATES.open, builder: { host: "antigravity", model: "hydrogen" }, review: null, fallback: [], competition: null, priority: null, ...NO_PARTS }],
 };
+
+const AGENTS = [planAgent("coordinator", "claude"), planAgent("builder", "antigravity", { item: 1, model: { value: "hydrogen", from: "assignment" } })];
 
 describe("whether a plan's agents can work", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -35,7 +38,7 @@ describe("whether a plan's agents can work", () => {
       if (url.endsWith("/plans/tides/work")) return Response.json({ work: NO_WORK });
       return Response.json({});
     });
-    renderWithProviders(<><AgentActions /><AgentChecks projectId="p1" plan={PLAN} /></>, { catalog: new ActionCatalog() });
+    renderWithProviders(<><AgentActions /><PlanInHandProvider value={{ projectId: "p1", plan: PLAN, agents: AGENTS, choices: { coordinator: [], builder: [], reviewer: [] } }}><AgentChecks projectId="p1" plan={PLAN} /></PlanInHandProvider></>, { catalog: new ActionCatalog() });
     const check = await screen.findByTestId("try-agent");
     expect(check).toHaveAttribute("data-standing", "unknown");
     expect(tries).toEqual([]);

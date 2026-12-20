@@ -16,7 +16,7 @@ const ASKED: Decision = {
   kind: "decision",
   status: "open",
   state: DECISION_STATES.open,
-  run: "export-notes",
+  shift: "export-notes",
   item: "n2co",
   by: "",
   created: "2026-12-13 06:00 (UTC+04:00)",
@@ -26,12 +26,12 @@ const ASKED: Decision = {
   archived: false,
   notice: false,
   text: "Renaming it would break the one reader. Default: keep the heading.",
-  path: "runs/export-notes/inbox/decisions/keep-the-column-name-k7qm.md",
+  path: "shifts/export-notes/inbox/decisions/keep-the-column-name-k7qm.md",
   receipt: null,
   ask: { until: UNTIL, onTimeout: "default", state: "shown" },
   followUp: false, priority: null, tags: [],
 };
-/** A decision parked by a run that does not ask live. */
+/** A decision parked by a shift that does not ask live. */
 const PARKED: Decision = { ...ASKED, id: "p0rk", title: "Rename the folder", ask: null };
 
 const PROJECTS: ProjectsResponse = { listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] };
@@ -139,7 +139,7 @@ describe("a decision a shift asks about, live", () => {
     expect(names.size).toBe(1);
   });
 
-  it("says what the run did when the time ran out, and still takes a late answer", async () => {
+  it("says what the shift did when the time ran out, and still takes a late answer", async () => {
     const out = { ...ASKED, ask: { until: NOW / 1000 - 30, onTimeout: "default" as const, state: "default-applied" as const } };
     const waiting: Decision = { ...ASKED, id: "w8it", title: "Pick the store", ask: { until: NOW / 1000 - 30, onTimeout: "wait", state: "waiting" } };
     serve([out, waiting]);

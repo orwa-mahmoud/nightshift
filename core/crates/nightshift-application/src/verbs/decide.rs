@@ -365,16 +365,16 @@ fn hold_for_later(site: &Site, file: &Path, text: &str) -> Result<String, String
     ))
 }
 
-/// The site whose pages show the decision at `file`: its run's, or the project's for a decision
-/// of the project inbox, which is not under a run and would name the wrong folder.
+/// The site whose pages show the decision at `file`: its shift's, or the project's for a decision
+/// of the project inbox, which is not under a shift and would name the wrong folder.
 fn pages_site(site: Site, ns: &Path, file: &Path) -> Site {
     let run = file
-        .strip_prefix(ns.join("runs"))
+        .strip_prefix(ns.join(nightshift_domain::layout::SHIFTS_FOLDER))
         .ok()
         .and_then(|r| r.components().next())
         .map(|r| r.as_os_str().to_string_lossy().into_owned());
     match run {
-        Some(run) => site.for_run(&run),
+        Some(run) => site.for_shift(&run),
         None => site,
     }
 }
@@ -434,7 +434,7 @@ fn resolve(c: &Call) -> Result<(Site, PathBuf, String), u8> {
             "run Setup in the project first",
         ));
     }
-    let Ok(site) = Site::open(&workspace, super::named_run()) else {
+    let Ok(site) = Site::open(&workspace, super::named_shift()) else {
         return Err(refuse(
             &format!("workspace no .nightshift/ at {}", workspace.display()),
             "run Setup in the project first",
@@ -443,7 +443,7 @@ fn resolve(c: &Call) -> Result<(Site, PathBuf, String), u8> {
     if site.path("decision-index").is_none() {
         return Err(refuse(
             "layout the workspace keeps no decision files",
-            "preview the move to run folders with ns migrate-state, make it with --apply",
+            "preview the move to the current layout with ns migrate-state, make it with --apply",
         ));
     }
     let by = if c.by.is_empty() {
@@ -498,7 +498,7 @@ fn decision_files(ns: &Path) -> Vec<PathBuf> {
         v.sort();
         v
     };
-    let mut runs: Vec<PathBuf> = fs::read_dir(ns.join("runs"))
+    let mut runs: Vec<PathBuf> = fs::read_dir(ns.join(nightshift_domain::layout::SHIFTS_FOLDER))
         .map_or_default(|e| e.filter_map(Result::ok).map(|e| e.path()).collect());
     runs.sort();
     let mut out: Vec<PathBuf> = runs

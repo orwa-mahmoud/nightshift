@@ -88,14 +88,14 @@ describe("the models in Settings", () => {
     const sent = serve(NONE);
     renderWithProviders(<ModelsSection />);
     const signIn = await connection("claude/sign-in");
-    fireEvent.click(within(signIn).getByRole("switch", { name: "Show haiku in pickers" }));
+    fireEvent.click(within(signIn).getByRole("switch", { name: "Show haiku in lists" }));
     await waitFor(() => { expect(sent[0]).toEqual({ models: { connections: { "claude/sign-in": { hidden: ["haiku"] } } } }); });
-    fireEvent.click(within(signIn).getByRole("switch", { name: "Offer opus for new choices" }));
+    fireEvent.click(within(signIn).getByRole("switch", { name: "Make opus available for new choices" }));
     await waitFor(() => { expect(sent[1]).toEqual({ models: { connections: { "claude/sign-in": { disabled: ["opus"] } } } }); });
     await waitFor(() => { expect(within(signIn).getAllByTestId("model-row").map((row) => row.getAttribute("data-standing"))).toEqual(["disabled", "shown", "hidden", "shown"]); });
     expect(rows(signIn)).toEqual(["opus", "sonnet", "haiku", "retired"]);
     // Turning it back on puts it back, in its place.
-    fireEvent.click(within(signIn).getByRole("switch", { name: "Show haiku in pickers" }));
+    fireEvent.click(within(signIn).getByRole("switch", { name: "Show haiku in lists" }));
     await waitFor(() => { expect(sent[2]).toEqual({ models: { connections: { "claude/sign-in": { hidden: [] } } } }); });
   });
 
@@ -104,16 +104,16 @@ describe("the models in Settings", () => {
     renderWithProviders(<ModelsSection />);
     const signIn = await connection("claude/sign-in");
     expect(rows(signIn)).toEqual(["sonnet", "opus", "haiku", "retired"]);
-    fireEvent.click(screen.getByRole("combobox", { name: "Order for" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Set the order for" }));
     fireEvent.click(await screen.findByRole("option", { name: "Reviewers" }));
-    expect(await within(signIn).findByText("It follows the order of every picker.")).toBeInTheDocument();
+    expect(await within(signIn).findByText("Uses the same order as all model lists.")).toBeInTheDocument();
     fireEvent.click(within(signIn).getByRole("button", { name: "Move haiku up" }));
     await waitFor(() => { expect(sent).toEqual([{ models: { roles: { reviewer: { "claude/sign-in": ["sonnet", "haiku", "opus", "retired"] } } } }]); });
-    expect(await within(signIn).findByText("This has its own order.")).toBeInTheDocument();
+    expect(await within(signIn).findByText("Has its own order.")).toBeInTheDocument();
     expect(rows(signIn)).toEqual(["sonnet", "haiku", "opus", "retired"]);
     // Back to every picker: the general order is as it was.
-    fireEvent.click(screen.getByRole("combobox", { name: "Order for" }));
-    fireEvent.click(await screen.findByRole("option", { name: "Every picker" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Set the order for" }));
+    fireEvent.click(await screen.findByRole("option", { name: "All model lists" }));
     await waitFor(() => { expect(rows(signIn)).toEqual(["sonnet", "opus", "haiku", "retired"]); });
   });
 });

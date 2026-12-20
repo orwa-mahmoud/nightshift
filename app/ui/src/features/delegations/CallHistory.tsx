@@ -28,14 +28,14 @@ const outcomeOf = (record: CallRecord): Outcome => {
 
 const COLORS: Readonly<Record<Outcome, string>> = { queued: "gray", running: "blue", waiting: "yellow", done: "green", declined: "gray", refused: "red", stale: "orange", failed: "red" };
 
-/** The run a delegated start began, from its receipt, so the person can stop it. */
-const startedRun = (record: CallRecord): { projectId: string; runId: string } | null => {
+/** The shift a delegated start began, from its receipt, so the person can stop it. */
+const startedShift = (record: CallRecord): { projectId: string; shiftId: string } | null => {
   const receipt: Receipt | null = record.receipt;
-  if (record.key !== REPRESENTATIVE_KEYS.startRun || receipt?.status !== RECEIPT_STATUSES.executed) return null;
+  if (record.key !== REPRESENTATIVE_KEYS.startShift || receipt?.status !== RECEIPT_STATUSES.executed) return null;
   const result = receipt.result;
   const projectId = record.args.projectId;
-  if (typeof result !== "object" || result === null || !("runId" in result) || typeof result.runId !== "string" || typeof projectId !== "string") return null;
-  return { projectId, runId: result.runId };
+  if (typeof result !== "object" || result === null || !("shiftId" in result) || typeof result.shiftId !== "string" || typeof projectId !== "string") return null;
+  return { projectId, shiftId: result.shiftId };
 };
 
 const Entry = ({ record }: Readonly<{ record: CallRecord }>) => {
@@ -45,9 +45,9 @@ const Entry = ({ record }: Readonly<{ record: CallRecord }>) => {
   const says = useChangeWords();
   const outcome = outcomeOf(record);
   const open = outcome === "queued" || outcome === "running" || outcome === "waiting";
-  const run = startedRun(record);
-  const stopRun = (target: { projectId: string; runId: string }) => {
-    catalog.execute(clickCall(REPRESENTATIVE_KEYS.stopRun, { ...target, reason: "" })).catch((error: unknown) => { reportError(error, REPRESENTATIVE_KEYS.stopRun); });
+  const shift = startedShift(record);
+  const stopShift = (target: { projectId: string; shiftId: string }) => {
+    catalog.execute(clickCall(REPRESENTATIVE_KEYS.stopShift, { ...target, reason: "" })).catch((error: unknown) => { reportError(error, REPRESENTATIVE_KEYS.stopShift); });
   };
   return (
     <Paper p="sm" radius="md" className={surfaces.solid} data-testid="call-record" data-key={record.key} data-outcome={outcome}>
@@ -70,9 +70,9 @@ const Entry = ({ record }: Readonly<{ record: CallRecord }>) => {
               {t("history.takeOver")}
             </Button>
           )}
-          {run !== null && (
-            <Button size="compact-xs" variant="subtle" color="red" onClick={() => { stopRun(run); }}>
-              {t("history.stopRun")}
+          {shift !== null && (
+            <Button size="compact-xs" variant="subtle" color="red" onClick={() => { stopShift(shift); }}>
+              {t("history.stopShift")}
             </Button>
           )}
         </Group>

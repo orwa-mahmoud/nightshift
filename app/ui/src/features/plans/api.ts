@@ -1,7 +1,7 @@
-import type { ItemAssignment, PlanEdit, PlanEditResponse, PlanResponse, PlanWorkChange, PlanWorkResponse, Seat, StartOptions, TemplatesResponse, WorkerRole, WorkersResponse } from "@contracts/plans";
+import type { Assignment, ItemAssignment, PlanAgentsResponse, PlanEdit, PlanEditResponse, PlanResponse, PlanWorkChange, PlanWorkResponse, Seat, StartOptions, TemplatesResponse, SeatRole, AgentDefaultsResponse } from "@contracts/plans";
 import { type Seat as StartSeat, seatOf, seatText } from "@contracts/agents";
-import { PLAN_PATHS } from "@contracts/plans";
-import { RUN_PATHS, type RunActionReceipt } from "@contracts/runs";
+import { PLAN_AGENTS_QUERY, PLAN_PATHS } from "@contracts/plans";
+import { SHIFT_PATHS, type BranchNameResponse, type ShiftActionReceipt, type StartShiftRequest } from "@contracts/shifts";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
@@ -14,7 +14,7 @@ export const useContractTemplates = (projectId: string) =>
   useQuery({ queryKey: QUERY_KEYS.contractTemplates(projectId), queryFn: ({ signal }) => getJson<TemplatesResponse>(fillPath(PLAN_PATHS.templates, { projectId }), signal) });
 
 export const useWorkers = (projectId: string) =>
-  useQuery({ queryKey: QUERY_KEYS.workers(projectId), queryFn: ({ signal }) => getJson<WorkersResponse>(fillPath(PLAN_PATHS.workers, { projectId }), signal) });
+  useQuery({ queryKey: QUERY_KEYS.workers(projectId), queryFn: ({ signal }) => getJson<AgentDefaultsResponse>(fillPath(PLAN_PATHS.agentDefaults, { projectId }), signal) });
 
 /** Makes one edit to a waiting plan, from its page or a conversation. */
 export const editPlan = (projectId: string, planKey: string, edit: PlanEdit) => sendJson<PlanEditResponse>(fillPath(PLAN_PATHS.planEdit, { projectId, planKey }), "POST", edit);
@@ -34,39 +34,51 @@ export const readPlan = (projectId: string, planKey: string) => getJson<PlanResp
 export const assignItem = (projectId: string, planKey: string, itemId: string, update: Partial<ItemAssignment>) =>
   sendJson<PlanResponse>(fillPath(PLAN_PATHS.assignment, { projectId, planKey, itemId }), "POST", update);
 
-export const setRoleDefault = (projectId: string, role: WorkerRole, seat: Seat) =>
-  sendJson<WorkersResponse>(fillPath(PLAN_PATHS.workers, { projectId }), "POST", { role, host: seat.host, model: seat.model ?? "", effort: seat.effort ?? "" });
+export const setRoleDefault = (projectId: string, role: SeatRole, seat: Seat) =>
+  sendJson<AgentDefaultsResponse>(fillPath(PLAN_PATHS.agentDefaults, { projectId }), "POST", { role, host: seat.host, model: seat.model ?? "", effort: seat.effort ?? "" });
 
-/** What Start offers for the project: its branches, its member settings and the coordinator default. */
-export const useStartOptions = (projectId: string, enabled: boolean) =>
-  useQuery({ queryKey: QUERY_KEYS.startOptions(projectId), queryFn: ({ signal }) => getJson<StartOptions>(fillPath(PLAN_PATHS.startOptions, { projectId }), signal), enabled });
+/** What Start offers for the plan: its branches, its member settings and the coordinator default. */
+export const useStartOptions = (projectId: string, planKey: string, enabled: boolean) =>
+  useQuery({ queryKey: QUERY_KEYS.startOptions(projectId, planKey), queryFn: ({ signal }) => getJson<StartOptions>(fillPath(PLAN_PATHS.startOptions, { projectId, planKey }), signal), enabled });
 
-export const readStartOptions = (projectId: string) => getJson<StartOptions>(fillPath(PLAN_PATHS.startOptions, { projectId }));
+export const readStartOptions = (projectId: string, planKey: string) => getJson<StartOptions>(fillPath(PLAN_PATHS.startOptions, { projectId, planKey }));
+
+/** What is wrong with `name` as the branch of a shift, asked of the project's own repository; nothing is asked for an empty name. */
+export const useBranchProblem = (projectId: string, name: string | null) =>
+  useQuery({
+    queryKey: QUERY_KEYS.branchName(projectId, name ?? ""),
+    queryFn: ({ signal }) => getJson<BranchNameResponse>(`${fillPath(SHIFT_PATHS.branchName, { projectId })}?name=${encodeURIComponent(name ?? "")}`, signal),
+    enabled: name !== null && name !== "",
+  });
 
 /** The person leaves the project's plan room; whether it was open. */
-export const leavePlanRoom = (projectId: string) => sendJson<{ left: boolean }>(fillPath(RUN_PATHS.leavePlanRoom, { projectId }), "POST", {});
+export const leavePlanRoom = (projectId: string) => sendJson<{ left: boolean }>(fillPath(SHIFT_PATHS.leavePlanRoom, { projectId }), "POST", {});
 
 /** The choices a start is made with: the seat that coordinates (its agent, and the connection, model and effort chosen with it), and the branch and member settings when one is chosen. */
 export interface StartChoices {
   readonly seat: StartSeat;
+  /** The branch to work on, as written; null or empty leaves its name to the Coordinator. */
   readonly branch: string | null;
+  /** How the Coordinator should name the branch, in the person's words. */
+  readonly branchInstruction?: string;
   readonly settings: string | null;
   /** The person trusts the project's folder, for an agent that asks before it works in one. */
   readonly trustFolder?: boolean;
 }
 
 export const startPlan = (projectId: string, plan: string, choices: StartChoices) =>
-  sendJson<RunActionReceipt>(fillPath(RUN_PATHS.runs, { projectId }), "POST", {
+  sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.shifts, { projectId }), "POST", {
     plan,
     host: choices.seat.host,
     background: true,
     ...(choices.seat.connection === undefined || choices.seat.connection === "" ? {} : { connection: choices.seat.connection }),
     ...(choices.seat.model === undefined || choices.seat.model === "" ? {} : { model: choices.seat.model }),
     ...(choices.seat.effort === undefined || choices.seat.effort === "" ? {} : { effort: choices.seat.effort }),
-    ...(choices.branch === null ? {} : { branch: choices.branch }),
+    ...(choices.branch === null || choices.branch === "" ? {} : { branch: choices.branch }),
+    ...(choices.branchInstruction === undefined || choices.branchInstruction === "" ? {} : { branchInstruction: choices.branchInstruction }),
     ...(choices.settings === null ? {} : { settings: choices.settings }),
     ...(choices.trustFolder === true ? { trustFolder: true } : {}),
-  });
+  } satisfies StartShiftRequest);
 
 /** Gives every item of the plan that has none its id, as Start would, and answers the plan as it then stands. */
 export const assignItemIds = (projectId: string, planKey: string) => sendJson<PlanResponse>(fillPath(PLAN_PATHS.itemIds, { projectId, planKey }), "POST", {});
@@ -80,7 +92,20 @@ export const seatOfChoice = (value: string): Seat => {
   return { host, ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) };
 };
 
-export const choiceOfSeat = (seat: Seat | null | undefined): string | null => {
-  if (seat === null || seat === undefined || seat.host === "") return null;
+export const choiceOfSeat = (seat: Pick<Assignment, "host" | "model"> | null | undefined): string | null => {
+  if (seat?.host === undefined || seat.host === "") return null;
   return seatText({ host: seat.host, ...(seat.model === undefined ? {} : { model: seat.model }) });
 };
+
+const agentsPath = (projectId: string, planKey: string, asked: StartSeat | null): string => {
+  const path = fillPath(PLAN_PATHS.planAgents, { projectId, planKey });
+  if (asked === null) return path;
+  const query = new URLSearchParams({ [PLAN_AGENTS_QUERY.host]: asked.host, ...(asked.model === undefined ? {} : { [PLAN_AGENTS_QUERY.model]: asked.model }), ...(asked.effort === undefined ? {} : { [PLAN_AGENTS_QUERY.effort]: asked.effort }) });
+  return `${path}?${query.toString()}`;
+};
+
+/** Who each agent of a plan would work as once the start is asked to run on `asked`, and what stands in its way; read again whenever the plan is. */
+export const usePlanAgents = (projectId: string, planKey: string, asked: StartSeat | null = null) =>
+  useQuery({ queryKey: QUERY_KEYS.planAgents(projectId, planKey, asked === null ? "" : seatText(asked)), queryFn: ({ signal }) => getJson<PlanAgentsResponse>(agentsPath(projectId, planKey, asked), signal) });
+
+export const readPlanAgents = (projectId: string, planKey: string) => getJson<PlanAgentsResponse>(fillPath(PLAN_PATHS.planAgents, { projectId, planKey }));

@@ -7,10 +7,14 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::archive::evidence_folders;
 
-use crate::archive::same;
-use crate::archive_files::{dest_ok, page_stub};
+use crate::archive::{relocate, same};
+use crate::archive_files::dest_ok;
+use crate::filed_copies::Copies;
 use crate::receipt_ledger::{forget_sessions, refresh};
+use crate::revise::{revise, Revised};
+use crate::shift_folder::{entries, is_drawn, one_page};
 use crate::state_dir::is_plain_file;
+use crate::write;
 
 /// A refusal that ends the filing: the exit status and the message.
 pub type Fatal = (u8, String);
@@ -35,6 +39,12 @@ fn name_of(path: &Path) -> String {
         .map_or_default(|n| n.to_string_lossy().into_owned())
 }
 
+/// The refusal of a folder that cannot be read, which nothing is then removed from.
+fn unread(dir: &Path, e: &std::io::Error) -> Fatal {
+    let why = format!("archive-receipts: {} cannot be read: {e}", dir.display());
+    (2, why)
+}
+
 /// The state of one filing run.
 pub struct Filing {
     /// The live receipts folder.
@@ -55,12 +65,12 @@ pub struct Filing {
     pub filed: Vec<String>,
     /// Records left live, each with its reason.
     pub kept: Vec<String>,
+    /// What earlier filings of the live shift copied, and this one.
+    pub copies: Copies,
     /// Records copied.
     pub copied: usize,
     /// Records removed from live storage.
     pub removed: usize,
-    /// Whether a record of a finished run could not be filed, so its folder stays.
-    pub blocked: bool,
 }
 
 impl Filing {
@@ -99,7 +109,7 @@ impl Filing {
                 format!("archive-receipts: receipt redraw failed: {base}"),
             ));
         }
-        if base.is_empty() || base.starts_with('.') {
+        if base.is_empty() {
             return Ok(false);
         }
         Self::ensure_dir(dir)?;
@@ -111,12 +121,16 @@ impl Filing {
             );
             return Ok(false);
         }
+        // What is filed is what is read here: the live one leaves only while it still reads so.
+        let Ok(seen) = fs::read(f) else {
+            return Err((2, format!("archive-receipts: failed to read {base}")));
+        };
         if !self.copy_to(f, &to, &base)? {
             return Ok(false);
         }
         self.filed.push(base.clone());
         if self.rotate && self.leaves_live(leaves, &base) {
-            self.remove_live(f, &base, is_receipt);
+            self.remove_live(f, &seen, &base, is_receipt);
         }
         Ok(true)
     }
@@ -128,13 +142,18 @@ impl Filing {
     /// The copy failed.
     fn copy_to(&mut self, f: &Path, to: &Path, base: &str) -> Result<bool, Fatal> {
         if to.exists() {
-            if !same(f, to, Some((&self.group, &self.ns))) {
+            if same(f, to, Some((&self.group, &self.ns))) || self.brought_up_to_date(f, to)? {
+                self.note(to, to)?;
+                return Ok(true);
+            }
+            let drawn = to.strip_prefix(&self.dest).is_ok_and(is_drawn);
+            if !drawn && !self.copies.holds(to) {
                 self.keep(base, "a different record is already filed under that name");
                 return Ok(false);
             }
-            return Ok(true);
         }
-        if fs::copy(f, to).is_err() {
+        self.note(to, f)?;
+        if write::copy(f, to).is_err() {
             return Err((2, format!("archive-receipts: failed to copy {base}")));
         }
         self.copied += 1;
@@ -142,6 +161,45 @@ impl Filing {
             self.keep(base, "the archived copy does not match the source");
             return Ok(false);
         }
+        Ok(true)
+    }
+
+    /// Note that the filed copy `to` reads as `from`.
+    ///
+    /// # Errors
+    /// One cannot be read, or the note cannot be written.
+    fn note(&mut self, to: &Path, from: &Path) -> Result<(), Fatal> {
+        fs::read(from)
+            .and_then(|bytes| self.copies.note(to, &bytes))
+            .map_err(|e| {
+                (
+                    2,
+                    format!("archive-receipts: {} was not noted: {e}", to.display()),
+                )
+            })
+    }
+
+    /// Whether the filed copy `to` differs from `f` only in what the runtime writes into it: it then
+    /// holds what the runtime wrote last.
+    ///
+    /// # Errors
+    /// The filed copy was not written.
+    fn brought_up_to_date(&self, f: &Path, to: &Path) -> Result<bool, Fatal> {
+        let (Some(live), Ok(filed)) = (
+            relocate(f, to, &self.group, &self.ns),
+            fs::read_to_string(to),
+        ) else {
+            return Ok(false);
+        };
+        let Some(page) = one_page(&live, &filed) else {
+            return Ok(false);
+        };
+        write::replace(to, page).map_err(|e| {
+            (
+                2,
+                format!("archive-receipts: {} was not written: {e}", to.display()),
+            )
+        })?;
         Ok(true)
     }
 
@@ -156,11 +214,13 @@ impl Filing {
         }
     }
 
-    /// A filed record removed from live storage, a receipt's pending sessions with it.
-    fn remove_live(&mut self, f: &Path, base: &str, is_receipt: bool) {
-        if fs::remove_file(f).is_err() {
-            self.keep(base, "could not be removed from live storage");
-            return;
+    /// A filed record that read `seen` removed from live storage, a receipt's pending sessions with
+    /// it.
+    fn remove_live(&mut self, f: &Path, seen: &[u8], base: &str, is_receipt: bool) {
+        match revise(f, seen, None) {
+            Ok(Revised::Done) if fs::symlink_metadata(f).is_err() => {}
+            Ok(_) => return self.keep(base, "it changed while it was filed"),
+            Err(_) => return self.keep(base, "could not be removed from live storage"),
         }
         if is_receipt {
             if let Err(e) = forget_sessions(f) {
@@ -171,20 +231,16 @@ impl Filing {
         self.removed += 1;
     }
 
-    /// One folder of readings filed as one record under `name`: only when every record in it was,
-    /// and removed from live storage only then.
+    /// One folder of readings filed as one record under `name`: only when every file in it was,
+    /// hidden ones too, and removed from live storage only then.
     ///
     /// # Errors
     /// A record in it could not be copied.
     pub fn file_folder(&mut self, live: &Path, to: &Path, name: &str) -> Result<(), Fatal> {
         let mut whole = true;
         let mut entries: Vec<PathBuf> = fs::read_dir(live)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .map(|e| e.path())
-            .filter(|p| !name_of(p).starts_with('.'))
-            .collect();
+            .and_then(|all| all.map(|e| e.map(|e| e.path())).collect())
+            .map_err(|e| unread(live, &e))?;
         entries.sort();
         for f in entries {
             if is_plain_file(&f) {
@@ -225,9 +281,9 @@ impl Filing {
             return Ok(());
         }
         let mut whole = true;
-        for rel in evidence_files(live) {
+        for rel in entries(live).map_err(|e| unread(live, &e))? {
             let f = live.join(&rel);
-            let sub = Path::new(&rel)
+            let sub = rel
                 .parent()
                 .filter(|p| !p.as_os_str().is_empty())
                 .map_or_else(|| to.to_path_buf(), |p| to.join(p));
@@ -284,202 +340,4 @@ impl Filing {
         }
         Ok(())
     }
-
-    /// Copy what is left in a finished run into the archive at the path it has live. The snag log
-    /// and a parking lot with entries stay for the pass that files every remaining entry; a
-    /// receipts index is a view and goes; a stub already filed goes.
-    ///
-    /// # Errors
-    /// A copy failed.
-    pub fn file_finished_run(
-        &mut self,
-        run_dir: &Path,
-        snag: Option<&Path>,
-        park: Option<&Path>,
-    ) -> Result<(), Fatal> {
-        for f in ordinary_files(run_dir) {
-            if !is_plain_file(&f) {
-                continue;
-            }
-            let has_entries = || {
-                fs::read_to_string(&f)
-                    .unwrap_or_default()
-                    .lines()
-                    .any(|l| l.starts_with("- "))
-            };
-            if snag == Some(f.as_path()) || (park == Some(f.as_path()) && has_entries()) {
-                continue;
-            }
-            let Ok(rel) = f.strip_prefix(&self.ns).map(Path::to_path_buf) else {
-                continue;
-            };
-            if rel.ends_with("receipts/README.md") && rel.components().count() > 2 {
-                drop_file(&f);
-                continue;
-            }
-            if self.group.join(&rel).exists() && page_stub(&f) {
-                drop_file(&f);
-                continue;
-            }
-            let dir = rel
-                .parent()
-                .filter(|p| !p.as_os_str().is_empty())
-                .map_or_else(|| self.group.clone(), |p| self.group.join(p));
-            self.file_one(&f, &dir, Leaves::Own)?;
-            if f.exists() {
-                self.blocked = true;
-            }
-        }
-        Ok(())
-    }
-
-    /// Drop a finished run's stubs, hidden and staging files and links, and remove the folder.
-    /// A real file that could not be filed keeps it. Returns the line that reports the folder
-    /// filed, when it is gone.
-    pub fn clear_finished_run(&mut self, run_dir: &Path) -> Option<String> {
-        if self.blocked {
-            return None;
-        }
-        let shown = |p: &Path| {
-            p.strip_prefix(&self.ns)
-                .map_or_default(|r| r.display().to_string())
-        };
-        for f in ordinary_files(run_dir) {
-            if page_stub(&f) {
-                drop_file(&f);
-                continue;
-            }
-            let what = shown(&f);
-            self.keep(&what, "left in the run folder");
-            return None;
-        }
-        sweep(run_dir);
-        if run_dir.exists() {
-            let what = shown(run_dir);
-            self.keep(&what, "could not be removed from live storage");
-            None
-        } else {
-            Some(format!(
-                "archive-receipts: filed the run folder {}",
-                shown(run_dir)
-            ))
-        }
-    }
-}
-
-fn drop_file(f: &Path) {
-    if let Err(e) = fs::remove_file(f) {
-        eprintln!("archive-receipts: could not remove {}: {e}", f.display());
-    }
-}
-
-fn hidden_or_staging(name: &str) -> bool {
-    name.starts_with('.') || name.contains(".tmp.")
-}
-
-/// A run's ordinary files, in path order: hidden files and folders, and `*.tmp.*` staging, are
-/// not records.
-fn ordinary_files(run_dir: &Path) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    let mut stack = vec![run_dir.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        for e in fs::read_dir(&d)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-        {
-            let p = e.path();
-            if hidden_or_staging(&name_of(&p)) {
-                continue;
-            }
-            match e.file_type() {
-                Ok(t) if t.is_dir() => stack.push(p),
-                Ok(t) if t.is_file() => out.push(p),
-                _ => {}
-            }
-        }
-    }
-    out.sort();
-    out
-}
-
-/// Remove hidden and staging entries and links under `dir`, then every folder left empty,
-/// deepest first.
-fn sweep(dir: &Path) {
-    let mut folders = Vec::new();
-    let mut stack = vec![dir.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        folders.push(d.clone());
-        for e in fs::read_dir(&d)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-        {
-            let p = e.path();
-            let link = e.file_type().is_ok_and(|t| t.is_symlink());
-            if link || hidden_or_staging(&name_of(&p)) {
-                remove_entry(&p, link);
-            } else if e.file_type().is_ok_and(|t| t.is_dir()) {
-                stack.push(p);
-            }
-        }
-    }
-    remove_empty(folders);
-}
-
-/// Every folder of `folders` that is empty removed, deepest first.
-fn remove_empty(mut folders: Vec<PathBuf>) {
-    folders.sort_by_key(|f| std::cmp::Reverse(f.components().count()));
-    for f in folders {
-        // A folder that still holds a record stays; the caller names it.
-        if fs::read_dir(&f).is_ok_and(|mut e| e.next().is_none()) {
-            if let Err(e) = fs::remove_dir(&f) {
-                eprintln!("archive-receipts: could not remove {}: {e}", f.display());
-            }
-        }
-    }
-}
-
-/// One swept entry removed, a folder with all it holds; a failure is reported and the sweep goes
-/// on.
-fn remove_entry(p: &Path, link: bool) {
-    let gone = if !link && p.is_dir() {
-        fs::remove_dir_all(p)
-    } else {
-        fs::remove_file(p)
-    };
-    if let Err(e) = gone {
-        eprintln!("archive-receipts: could not remove {}: {e}", p.display());
-    }
-}
-
-/// Every file under an evidence folder, relative to it, in byte order; nothing under a hidden
-/// name, and links listed so the caller can refuse them.
-fn evidence_files(live: &Path) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut stack = vec![(live.to_path_buf(), String::new())];
-    while let Some((d, rel)) = stack.pop() {
-        for e in fs::read_dir(&d)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-        {
-            let name = e.file_name().to_string_lossy().into_owned();
-            if name.starts_with('.') {
-                continue;
-            }
-            let r = if rel.is_empty() {
-                name
-            } else {
-                format!("{rel}/{name}")
-            };
-            if e.file_type().is_ok_and(|t| t.is_dir()) {
-                stack.push((e.path(), r));
-            } else {
-                out.push(r);
-            }
-        }
-    }
-    out.sort_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
-    out
 }

@@ -6,7 +6,7 @@
     "hardhat"
   ],
   "stdout": {
-    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"BLOCKED: the command matches the owner's forbidden list for this shift. Find another way, or park the task with a note in <root0.c>/.nightshift/runs/night/inbox/parking-lot.md and keep working. Do not retry a rephrased form.\"}}\n"
+    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"BLOCKED: the command matches the owner's forbidden list for this shift. Find another way, or park the task with a note in <root0.c>/.nightshift/shifts/night/inbox/parking-lot.md and keep working. Do not retry a rephrased form.\"}}\n"
   },
   "stderr": {
     "text": ""
@@ -19,7 +19,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/run/hook-copies",
+      "path": ".nightshift/runtime/hook-copies",
       "bytes": {
         "text": "1797086482\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
       },
@@ -27,7 +27,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.shift-lease",
+      "path": ".nightshift/shifts/night/runtime/.shift-lease",
       "bytes": {
         "text": "s1\nclaude\n1\n\n15876\nSat Dec 12 15:42:57 2026\n"
       },
@@ -35,7 +35,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.shift-session",
+      "path": ".nightshift/shifts/night/runtime/.shift-session",
       "bytes": {
         "text": "s1\n\n15876\nSat Dec 12 15:42:57 2026\nclaude\n"
       },
@@ -43,7 +43,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/last-rules.json",
+      "path": ".nightshift/shifts/night/runtime/last-rules.json",
       "bytes": {
         "text": "{\"forbiddenCommands\":\"git .*push\",\"toolDeny\":{\"AskUserQuestion\":\"BLOCKED: park the question instead.\",\"WebFetch\":\"\"}}"
       },

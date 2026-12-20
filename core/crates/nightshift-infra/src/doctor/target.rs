@@ -2,11 +2,12 @@
 //! receipts kept outside a repository, duplicate plugin copies and where the target points.
 
 use super::{
-    command, fs, is_plain_file, is_plain_folder, project_hooks, receipts, shift_records, status,
-    work_target, Act, Origin, Path, PathBuf, Report, Seen, Site, WorkMode,
+    command, fs, is_plain_file, is_plain_folder, project_hooks, receipts, repositories,
+    shift_records, status, work_target, Act, Origin, Path, PathBuf, Report, Seen, Site, WorkMode,
 };
+use nightshift_domain::repositories::names;
 
-/// The archives that were cut short and the primary records of the run that cannot be read as
+/// The archives that were cut short and the primary records of the shift that cannot be read as
 /// text. Each line appears only when there is one to report.
 pub(super) fn damaged(r: &mut Report, site: &Site, origin: &Origin) {
     for j in crate::archive_journal::all(site) {
@@ -22,7 +23,7 @@ pub(super) fn damaged(r: &mut Report, site: &Site, origin: &Origin) {
         let run_flag = if j.run.is_empty() {
             String::new()
         } else {
-            format!(" --run {}", j.run)
+            format!(" --shift {}", j.run)
         };
         r.act(
             Act::Confirm,
@@ -33,7 +34,7 @@ pub(super) fn damaged(r: &mut Report, site: &Site, origin: &Origin) {
         );
         let mut fix = vec!["repair", "archive"];
         if !j.run.is_empty() {
-            fix.extend(["--run", j.run.as_str()]);
+            fix.extend(["--shift", j.run.as_str()]);
         }
         r.fix(&fix);
     }
@@ -120,7 +121,7 @@ pub(super) fn work(r: &mut Report, site: &Site, origin: &Origin, seen: &mut Seen
     unusable
 }
 
-/// The work mode, whether Setup would propose another, and an artifact run's receipts. Returns
+/// The work mode, whether Setup would propose another, and an artifact shift's receipts. Returns
 /// whether the artifact receipts path is unusable.
 pub(super) fn work_mode_lines(r: &mut Report, site: &Site, mode: WorkMode) -> bool {
     r.fact(format!("work mode {}", mode.as_str()));
@@ -135,10 +136,53 @@ pub(super) fn work_mode_lines(r: &mut Report, site: &Site, mode: WorkMode) -> bo
             "persist the proposed artifact mode with Setup; Doctor does not write work-mode",
         );
     }
+    match mode {
+        WorkMode::Workspace => chosen_repositories(r, site),
+        WorkMode::Artifact if !unset => unused_repositories(r, site),
+        _ => {}
+    }
     mode == WorkMode::Artifact && artifact_receipts(r, site)
 }
 
-/// An artifact run's receipt count and latest receipt. Returns whether the receipts path is
+/// The repositories a workspace works on, or what is wrong with the choice on record.
+fn chosen_repositories(r: &mut Report, site: &Site) {
+    match repositories::selected(site) {
+        Ok(chosen) => r.fact(format!("repositories {}", names(&chosen))),
+        Err(wrong) => {
+            for why in wrong {
+                r.broken(format!(
+                    "the workspace's repositories cannot be used: {why}"
+                ));
+                r.act(
+                    Act::Confirm,
+                    "put the repository back, or choose the repositories again with Setup; Doctor does not change the choice",
+                );
+            }
+        }
+    }
+}
+
+/// A folder of several repositories whose shifts are recorded to write files in it, and commit
+/// in none of them.
+fn unused_repositories(r: &mut Report, site: &Site) {
+    let whole = crate::paths::resolved(site.workspace()).ok();
+    if whole.is_none() || work_target::work_target(site).ok() != whole {
+        return;
+    }
+    if crate::work_mode::propose(site.workspace()).ok() != Some(WorkMode::Workspace) {
+        return;
+    }
+    r.warn(format!(
+        "work mode is artifact and this folder holds several Git repositories ({}); a shift writes files here and commits in none of them",
+        names(&repositories::offered(site.workspace()))
+    ));
+    r.act(
+        Act::Confirm,
+        "to work in the repositories, run Setup again and choose workspace mode with the ones to work on, or repository mode with one; to keep writing files only, leave it as it is",
+    );
+}
+
+/// An artifact shift's receipt count and latest receipt. Returns whether the receipts path is
 /// unusable.
 pub(super) fn artifact_receipts(r: &mut Report, site: &Site) -> bool {
     let dir = receipts::dir(site);
@@ -174,6 +218,17 @@ pub(super) fn duplicate_copies(r: &mut Report, site: &Site) {
     }
 }
 
+/// The folders of the checkouts in the workspace, linked worktrees included, for a person to read.
+fn child_checkouts(site: &Site) -> String {
+    repositories::children(site.workspace())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|top| top.file_name())
+        .map(|name| name.to_string_lossy())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// The work target, the workspace standing in when it cannot be resolved.
 pub(super) fn target_lines(r: &mut Report, site: &Site, seen: &mut Seen) {
     match work_target::work_target(site) {
@@ -183,10 +238,25 @@ pub(super) fn target_lines(r: &mut Report, site: &Site, seen: &mut Seen) {
         }
         Err(e) => {
             seen.target = site.workspace().display().to_string();
-            if matches!(e, work_target::TargetError::Scratch) {
-                r.warn("work target is a disposable scratch workspace");
-            } else {
-                r.warn("work target could not be resolved; treating workspace as the code root");
+            match e {
+                work_target::TargetError::Scratch => {
+                    r.warn("work target is a disposable scratch workspace");
+                }
+                work_target::TargetError::Ambiguous => {
+                    r.warn(format!(
+                        "work target is ambiguous: this folder holds several Git checkouts ({}) and none is chosen",
+                        child_checkouts(site)
+                    ));
+                    r.act(
+                        Act::Confirm,
+                        "run Setup and choose one repository as the work target, or workspace mode with the ones to work on; Doctor does not choose",
+                    );
+                }
+                work_target::TargetError::Unresolved => {
+                    r.warn(
+                        "work target could not be resolved; treating workspace as the code root",
+                    );
+                }
             }
         }
     }

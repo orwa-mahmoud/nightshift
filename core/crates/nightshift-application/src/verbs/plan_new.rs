@@ -1,4 +1,4 @@
-//! `ns plan-new`: start a named plan from the shipped template, or from a run's open items.
+//! `ns plan-new`: start a named plan from the shipped template, or from a shift's open items.
 
 use nightshift_infra::plans::{start, Source};
 use nightshift_infra::site::Site;
@@ -43,8 +43,8 @@ pub fn run(args: &[String]) -> u8 {
     }
 }
 
-/// What `ns plan-new` is asked: the project, the plan's name, and the run whose open items it
-/// starts from, with whether `--from-run` was given at all.
+/// What `ns plan-new` is asked: the project, the plan's name, and the shift whose open items it
+/// starts from, with whether `--from-shift` was given at all.
 struct Asked {
     project: String,
     name: String,
@@ -65,7 +65,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
     while i < args.len() {
         let arg = args[i].as_str();
         match arg {
-            "--project" | "--name" | "--from-run" => {
+            "--project" | "--name" | "--from-shift" => {
                 let Some(value) = args.get(i + 1) else {
                     return Err(fail(&format!("{arg} needs a value"), 1));
                 };
@@ -89,15 +89,15 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
     Ok(asked)
 }
 
-/// Where the plan starts: from the run named, or from the template under the name given; exactly
+/// Where the plan starts: from the shift named, or from the template under the name given; exactly
 /// one of the two.
 fn source<'a>(name: &'a str, from_run: &'a str, from_set: bool) -> Result<Source<'a>, u8> {
     let blank = |s: &str| s.trim().is_empty();
     if from_set && blank(from_run) {
-        return Err(fail("--from-run needs a value", 1));
+        return Err(fail("--from-shift needs a value", 1));
     }
     if !blank(from_run) && !blank(name) {
-        return Err(fail("pass --name or --from-run, not both", 1));
+        return Err(fail("pass --name or --from-shift, not both", 1));
     }
     if blank(from_run) && blank(name) {
         return Err(fail("--name is required", 1));
@@ -127,5 +127,5 @@ fn site(project: &str) -> Result<Site, u8> {
     if !ns.is_dir() || std::fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(no_state());
     }
-    Site::open(&workspace, super::named_run()).map_err(|_| no_state())
+    Site::open(&workspace, super::named_shift()).map_err(|_| no_state())
 }

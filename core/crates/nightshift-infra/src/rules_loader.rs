@@ -1,14 +1,15 @@
-//! The effective rules a caller reads: the team's `rules.json`, the member settings the run
-//! selected laid over it, and the run's own `rules.json` over both. A read whose elevation patterns
-//! are usable is copied into the run folder; while a shift is armed, a read that fails falls back
-//! to that copy and says so once. A strict read, the one Start makes, never takes the copy.
+//! The effective rules a caller reads: the team's `rules.json`, the member settings the shift
+//! selected laid over it, and the shift's own `rules.json` over both. A read whose elevation patterns
+//! are usable is copied into the shift folder by Start and while the shift is armed; a read that
+//! fails then falls back to that copy and says so once. A strict read, the one Start makes, never
+//! takes the copy. With no shift at work nothing is written.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
-use nightshift_domain::layout::{run_dir, LAYOUT_VERSION};
+use nightshift_domain::layout::{shift_dir, LAYOUT_VERSION};
 use nightshift_domain::rules::{overlay, scan, Kind, Row};
 
 use crate::records;
@@ -18,8 +19,10 @@ use crate::state_dir::is_plain_file;
 
 const LAST: &str = "last-rules.json";
 const LAST_MEMBER: &str = "last-rules-member.json";
-const LAST_RUN: &str = "last-rules-run.json";
+pub const LAST_SHIFT: &str = "last-rules-shift.json";
 const NOTED: &str = "last-rules-noted";
+/// Every file the loader keeps beside a shift at work, written again whenever the rules are read.
+pub const COPIES: [&str; 4] = [LAST, LAST_MEMBER, LAST_SHIFT, NOTED];
 
 /// How a read treats a file that fails.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -145,21 +148,22 @@ fn relative_name(site: &Site, path: &Path) -> String {
         .map_or_else(|_| path.display().to_string(), |p| p.display().to_string())
 }
 
-/// The run this read is for, when the layout keeps runs and one is selected.
-fn the_run(site: &Site) -> Option<String> {
-    if !site.keeps_runs() {
+/// The shift this read is for, when the layout keeps shifts and one is selected: an item's agent reads
+/// the rules of the shift it works for.
+fn the_shift(site: &Site) -> Option<String> {
+    if !site.keeps_shifts() {
         return None;
     }
-    site.selected_run()
+    site.parent_shift().or_else(|| site.selected_shift())
 }
 
-/// Where the selected run keeps its own rules, whether or not it has written any; `None` when the
-/// layout keeps no runs or none is selected.
+/// Where the selected shift keeps its own rules, whether or not it has written any; `None` when the
+/// layout keeps no shifts or none is selected.
 #[must_use]
-pub fn run_file_path(site: &Site) -> Option<PathBuf> {
-    let run = the_run(site)?;
+pub fn shift_file_path(site: &Site) -> Option<PathBuf> {
+    let run = the_shift(site)?;
     let rules = site.table().path_at(LAYOUT_VERSION, "rules")?;
-    let dir = run_dir(site.state(), &run)?;
+    let dir = shift_dir(site.state(), &run)?;
     Some(site.state().root().join(dir).join(rules))
 }
 
@@ -167,17 +171,17 @@ fn run_file(site: &Site, shared: &Path) -> Option<PathBuf> {
     if site.path("rules").as_deref() != Some(shared) {
         return None;
     }
-    run_file_path(site).filter(|file| is_plain_file(file))
+    shift_file_path(site).filter(|file| is_plain_file(file))
 }
 
 fn member_file(site: &Site, shared: &Path) -> Result<Option<PathBuf>, String> {
     if site.path("rules").as_deref() != Some(shared) {
         return Ok(None);
     }
-    let Some(run) = the_run(site) else {
+    let Some(run) = the_shift(site) else {
         return Ok(None);
     };
-    let Some(record) = site.path("member-settings") else {
+    let Some(record) = site.for_shift(&run).path("member-settings") else {
         return Ok(None);
     };
     if !is_plain_file(&record) {
@@ -193,13 +197,30 @@ fn member_file(site: &Site, shared: &Path) -> Result<Option<PathBuf>, String> {
     let file = dir.join(format!("{name}.json"));
     if !is_plain_file(&file) {
         return Err(format!(
-            "settings/{name}.json is selected for run {run} but is not there"
+            "settings/{name}.json is selected for shift {run} but is not there"
         ));
     }
     Ok(Some(file))
 }
 
-/// The run folder that keeps the last rules that read: the armed marker's `run/` folder, for the
+/// The rules files this site reads, the narrowest first: the shift's own, the member settings it
+/// selected, the shared one.
+///
+/// # Errors
+/// The member settings the shift selected are not there.
+pub fn layers(site: &Site) -> Result<Vec<PathBuf>, String> {
+    let Some(shared) = site.path("rules") else {
+        return Ok(Vec::new());
+    };
+    let member = member_file(site, &shared)?;
+    Ok([run_file(site, &shared), member, Some(shared)]
+        .into_iter()
+        .flatten()
+        .filter(|f| f.is_file())
+        .collect())
+}
+
+/// The shift folder that keeps the last rules that read: the armed marker's `run/` folder, for the
 /// shared rules file.
 fn copy_dir(site: &Site, shared: &Path) -> Option<PathBuf> {
     if site.path("rules").as_deref() != Some(shared) {
@@ -207,7 +228,9 @@ fn copy_dir(site: &Site, shared: &Path) -> Option<PathBuf> {
     }
     let armed = site.path("armed")?;
     let dir = armed.parent()?.to_path_buf();
-    let is_run_dir = dir.file_name().is_some_and(|n| n == "run");
+    let is_run_dir = dir
+        .file_name()
+        .is_some_and(|n| n == nightshift_domain::layout::RUNTIME_FOLDER);
     (is_run_dir && fs::symlink_metadata(&dir).is_ok_and(|m| m.file_type().is_dir())).then_some(dir)
 }
 
@@ -250,7 +273,7 @@ fn remember(site: &Site, shared: &Path, member: Option<&Path>, run: Option<&Path
     if !copy_if_changed(shared, &dir.join(LAST)) {
         return;
     }
-    for (layer, name) in [(member, LAST_MEMBER), (run, LAST_RUN)] {
+    for (layer, name) in [(member, LAST_MEMBER), (run, LAST_SHIFT)] {
         match layer {
             Some(file) => {
                 if !copy_if_changed(file, &dir.join(name)) {
@@ -299,7 +322,7 @@ fn use_last(site: &Site, shared: &Path, reason: &str, notice: &dyn Notice) -> Op
         return None;
     }
     let mut rows = ingest(&dir.join(LAST)).ok()?;
-    for layer in [LAST_MEMBER, LAST_RUN] {
+    for layer in [LAST_MEMBER, LAST_SHIFT] {
         let file = dir.join(layer);
         if is_plain_file(&file) {
             rows = overlay(&ingest(&file).ok()?, &rows);
@@ -324,8 +347,8 @@ fn keep_or_fail(
     Err(reason)
 }
 
-/// Read the effective rules of `site`, keeping a copy of the layers that read for a later
-/// fallback.
+/// Read the effective rules of `site`; for a shift at work or being started, a copy of the layers
+/// that read is kept for a later fallback.
 ///
 /// # Errors
 /// The reason the rules cannot be read, when no fallback applies.
@@ -362,25 +385,16 @@ fn load_as(
         Ok(member) => member,
         Err(reason) => return keep_or_fail(site, &shared, reason, strictness, notice),
     };
-    let mut rows = match ingest(&shared) {
+    let rows = match ingest(&shared) {
         Ok(rows) => rows,
         Err(reason) => return keep_or_fail(site, &shared, reason, strictness, notice),
     };
-    let mut pattern_err = pattern_problem(&rows);
-    for layer in [member.as_deref(), run.as_deref()].into_iter().flatten() {
-        let name = relative_name(site, layer);
-        let layer_rows = match ingest(layer) {
-            Ok(layer_rows) => layer_rows,
-            Err(reason) => {
-                let reason = format!("{name}: {reason}");
-                return keep_or_fail(site, &shared, reason, strictness, notice);
-            }
+    let pattern_err = pattern_problem(&rows);
+    let (rows, pattern_err) =
+        match layered(site, rows, pattern_err, [member.as_deref(), run.as_deref()]) {
+            Ok(layered) => layered,
+            Err(reason) => return keep_or_fail(site, &shared, reason, strictness, notice),
         };
-        if pattern_err.is_none() {
-            pattern_err = pattern_problem(&layer_rows).map(|p| format!("{name}: {p}"));
-        }
-        rows = overlay(&layer_rows, &rows);
-    }
     if let Some(problem) = pattern_err {
         if strictness == Strictness::Strict {
             return Err(problem);
@@ -390,8 +404,26 @@ fn load_as(
         }
         return Ok(Rules { rows });
     }
-    if keep {
+    if keep && (strictness == Strictness::Strict || site.is_live()) {
         remember(site, &shared, member.as_deref(), run.as_deref());
     }
     Ok(Rules { rows })
+}
+
+/// The member settings and the shift's rules laid over `rows`; the first elevation pattern problem.
+fn layered(
+    site: &Site,
+    mut rows: Vec<Row>,
+    mut pattern_err: Option<String>,
+    layers: [Option<&Path>; 2],
+) -> Result<(Vec<Row>, Option<String>), String> {
+    for layer in layers.into_iter().flatten() {
+        let name = relative_name(site, layer);
+        let layer_rows = ingest(layer).map_err(|reason| format!("{name}: {reason}"))?;
+        if pattern_err.is_none() {
+            pattern_err = pattern_problem(&layer_rows).map(|p| format!("{name}: {p}"));
+        }
+        rows = overlay(&layer_rows, &rows);
+    }
+    Ok((rows, pattern_err))
 }

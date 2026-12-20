@@ -55,7 +55,7 @@ describe("newer versions", () => {
 
   it("updates one agent's copy and leaves the one only its own settings can update", async () => {
     const list = await open();
-    expect(within(list).getByText(/Update it in Cursor's own plugin settings/)).toBeInTheDocument();
+    expect(within(list).getByTestId("fix-steps")).toHaveTextContent("agent plugin marketplace update");
     await userEvent.click(within(list).getByRole("button", { name: "Update" }));
     expect(await within(list).findByRole("status")).toHaveTextContent("Claude Code");
     expect(sent.map((one) => one.url)).toEqual(["/api/agents/claude/plugin"]);
@@ -84,7 +84,7 @@ describe("newer versions", () => {
     report = BEHIND;
     looks = false;
     renderWithProviders(<><UpdateActions /><UpdatePill /><UpdatesSection /></>);
-    await waitFor(() => { expect(screen.getByRole("switch", { name: "Look by itself" })).not.toBeChecked(); });
+    await waitFor(() => { expect(screen.getByRole("switch", { name: "Check automatically" })).not.toBeChecked(); });
     await screen.findByRole("button", { name: "Update and reload" });
     expect(screen.queryByTestId("updates")).toBeNull();
     // The one in Settings is there to press; the one in the strip is not.
@@ -96,9 +96,9 @@ describe("newer versions", () => {
     renderWithProviders(<><UpdateActions /><UpdatesSection /></>);
     expect(await screen.findByText(/did not get through/)).toBeInTheDocument();
     report = UP_TO_DATE;
-    await userEvent.click(screen.getByRole("button", { name: "Look now" }));
+    await userEvent.click(screen.getByRole("button", { name: "Check now" }));
     expect(await screen.findByText("Everything is up to date.")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("switch", { name: "Look by itself" }));
+    await userEvent.click(screen.getByRole("switch", { name: "Check automatically" }));
     await waitFor(() => { expect(sent.at(-1)).toEqual({ method: "PUT", url: "/api/settings", body: { updateChecks: false } }); });
   });
 });

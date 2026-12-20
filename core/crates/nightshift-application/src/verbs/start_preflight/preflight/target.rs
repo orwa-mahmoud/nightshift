@@ -1,27 +1,33 @@
-//! Where a shift would run: the workspace's state, the plan room, the run and its work target.
+//! Where a shift would run: the workspace's state, the plan room, the shift and its work target.
 
 use super::{
-    count_boxes, exists_or_link, fs, prefs, propose, receipts, refuse_message, run_page, setup,
-    state_dir, work_mode, work_target, Command, Main, StateKind, Stdio, TargetError, Verdicts,
-    WorkMode, LAYOUT_VERSION,
+    count_boxes, exists_or_link, fs, migrate, prefs, propose, receipts, refuse_message, setup,
+    shift_page, state_dir, work_mode, work_target, Command, Main, StateKind, Stdio, TargetError,
+    Verdicts, WorkMode,
 };
 
+use nightshift_domain::plan_records::plan;
+use nightshift_domain::punch::ItemState;
+use nightshift_domain::repositories::{names, scope};
+use nightshift_infra::repositories;
+
 impl Main<'_> {
-    pub(super) fn state(&self, v: &mut Verdicts) {
+    /// The layout of the project's records. One that has to be migrated is refused before anything
+    /// else is read: what this version would say of its earlier files is no help to its owner.
+    pub(super) fn state(&self, v: &mut Verdicts) -> Result<(), u8> {
+        match migrate::due(&self.site) {
+            Ok(None) => {}
+            Ok(Some(why)) | Err(why) => {
+                v.refuse(&format!("layout {why}"));
+                return Err(1);
+            }
+        }
         let kind = state_dir::kind(self.site.workspace());
         match kind {
             StateKind::Current => v.ok(&format!(
                 "state-version {} (current)",
                 state_dir::version_text(&self.site).unwrap_or_default()
             )),
-            StateKind::Legacy => {
-                let ver = state_dir::version_text(&self.site).unwrap_or_default();
-                v.ok(&format!("state-version {ver} (legacy)"));
-                v.warn(&format!(
-                    "state-version {ver} {} - Doctor offers the move to version {LAYOUT_VERSION}, previewed by ns migrate-state and made only with --apply",
-                    nightshift_domain::state_kind::layout_note(&ver)
-                ));
-            }
             other => {
                 v.refuse(&format!("state-version {}", refuse_message(other)));
                 v.repair(
@@ -29,6 +35,7 @@ impl Main<'_> {
                 );
             }
         }
+        Ok(())
     }
 
     pub(super) fn plan_room(&self, v: &mut Verdicts) {
@@ -52,22 +59,22 @@ impl Main<'_> {
         ));
     }
 
-    /// One run with open work is the run; several are listed and refused.
-    pub(super) fn select_run(&mut self, v: &mut Verdicts) -> Result<(), u8> {
+    /// One shift with open work is the one; several are listed and refused.
+    pub(super) fn select_shift(&mut self, v: &mut Verdicts) -> Result<(), u8> {
         if v.refused
-            || crate::verbs::named_run().is_some_and(|r| !r.is_empty())
-            || !self.site.keeps_runs()
+            || crate::verbs::named_shift().is_some_and(|r| !r.is_empty())
+            || !self.site.keeps_shifts()
         {
             return Ok(());
         }
         let layout = self.site.layout();
         let mut facts = Vec::new();
         let mut open_run = String::new();
-        for run in nightshift_domain::layout::runs(self.site.state()) {
-            if layout.helper_field(&run, "parent").is_some() {
+        for run in nightshift_domain::layout::shifts(self.site.state()) {
+            if layout.agent_field(&run, "parent").is_some() {
                 continue;
             }
-            let site = self.site.for_run(&run);
+            let site = self.site.for_shift(&run);
             let open = site
                 .path("punch-list")
                 .filter(|p| state_dir::is_plain_file(p))
@@ -77,8 +84,8 @@ impl Main<'_> {
                 continue;
             }
             facts.push(format!(
-                "run {run}: {}, {open} open",
-                run_page::run_state(&site)
+                "shift {run}: {}, {open} open",
+                shift_page::shift_state(&site)
             ));
             open_run = run;
         }
@@ -86,14 +93,16 @@ impl Main<'_> {
             0 => Ok(()),
             1 => {
                 v.ok(&facts[0]);
-                self.site = self.site.for_run(&open_run);
+                self.site = self.site.for_shift(&open_run);
                 Ok(())
             }
             _ => {
                 for f in &facts {
                     v.ok(f);
                 }
-                v.refuse("run-selection named runs have open work; choose a run before arming");
+                v.refuse(
+                    "shift-selection more than one shift has open work; choose one before arming",
+                );
                 Err(1)
             }
         }
@@ -102,7 +111,7 @@ impl Main<'_> {
     pub(super) fn work_mode(&mut self, v: &mut Verdicts) {
         let Some(mode) = work_mode(&self.site) else {
             v.refuse("work-mode malformed - the site is unusable until Setup rewrites it");
-            v.repair("run Setup to record repository or artifact as one word");
+            v.repair("run Setup to record repository, artifact or workspace as one word");
             return;
         };
         self.mode = Some(mode);
@@ -126,6 +135,38 @@ impl Main<'_> {
                 ));
             }
         }
+    }
+
+    /// The repositories a workspace works on, and the ones its open items narrow their work to.
+    pub(super) fn repositories(&self, v: &mut Verdicts) -> Result<(), u8> {
+        if self.mode != Some(WorkMode::Workspace) {
+            return Ok(());
+        }
+        match repositories::selected(&self.site) {
+            Ok(chosen) => {
+                v.ok(&format!("repositories {}", names(&chosen)));
+                let text = self.punch_text().unwrap_or_default();
+                let open = plan("", &text, None)
+                    .items
+                    .into_iter()
+                    .filter(|item| item.state == ItemState::Open);
+                for item in open {
+                    if let Err(why) = scope(&item.body, &chosen) {
+                        v.refuse(&format!("repositories item {}: {why}", item.number));
+                    }
+                }
+            }
+            Err(wrong) => {
+                for why in wrong {
+                    v.refuse(&format!("repositories {why}"));
+                }
+                v.repair("put the repository back where it was, or run Setup to choose the repositories again");
+            }
+        }
+        if v.refused {
+            return Err(1);
+        }
+        Ok(())
     }
 
     pub(super) fn work_target(&mut self, v: &mut Verdicts) {
@@ -155,7 +196,7 @@ impl Main<'_> {
                     "work-target cannot be resolved from {} - several child repositories hold one",
                     ws.display()
                 ));
-                v.repair("run Setup to record one work target; several child repositories make the choice ambiguous and Nightshift never guesses");
+                v.repair("run Setup to record one of them as the work target, or workspace mode with the ones to work on; several child repositories make the choice ambiguous and Nightshift never guesses");
             }
             Err(TargetError::Unresolved) => {
                 if self

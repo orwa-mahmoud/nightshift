@@ -1,0 +1,71 @@
+ns start-shift — start a named plan as a shift of its own, or go on with a paused shift.
+
+  ns start-shift --project DIR (--plan NAME | --shift NAME) [--host claude|codex|cursor] [--background] [--settings NAME]
+               [--branch NAME | --branch-instruction TEXT] [--model NAME] [--effort LEVEL] [--hours N | --until TIME]
+               [-- CLI-arg...]
+
+--branch names the branch the shift works on: the checkout's current one, an existing work branch,
+or a new one made from the remote's default branch. The name is used as written. Without it the
+shift gets a branch of its own, which the Coordinator names from the plan and the repository's own
+naming before the first commit, with ns name-branch. --branch-instruction tells it how, in plain
+words, such as "name it after the main feature". Until it is named, or when it cannot be, the branch
+is called shift/<date>-<name>, or the like when a branch already there stands in the way.
+Git refuses a branch another worktree holds. Where the disk takes two spellings for one name, such as
+Main and main, they are one branch. On a paused shift --branch names its branch while nothing is
+built on it, and is refused with the reason after that.
+
+In a workspace of several repositories the shift gets one worktree, on the same branch name, in each
+repository its open items work in. With --branch a new branch starts from each repository's own
+remote default branch, as last fetched; a repository where that is missing or ambiguous is named
+before anything moves or is made. Starting again goes on from the worktrees already there.
+
+Without --host the shift starts on the agent the plan's `Main:` line names, under `## Shift`, with the
+model and effort written there: `- Main: claude model opus effort high`. --host, --model and --effort
+win over that line. A paused shift whose plan names none goes on with the agent that worked it.
+
+A started shift is written to the plan's record with the Git user name of whoever started it.
+
+--settings selects a member's settings file, settings/<NAME>.json, for this shift alone: its
+values are laid over the team's rules.json, beneath the shift's own rules file, and reach every
+agent the shift starts.
+
+A plan waiting in its own folder under plans/ becomes a shift by moving that whole folder, once,
+into shifts/, under the name shifts.layout gives it from the plan's title; the plan becomes the
+shift's punch list in place, and its record, discussion and decision threads stay beside it. The
+Start preflight runs first, writing nothing, on the plan as read; the move then runs under the
+site lock only while the plan still reads that way, and is one rename, or a copy journaled and
+verified before the plan's folder goes when it cannot be. A move an interruption left part way is
+finished or rolled back before anything else. In repository mode the shift is set to work in a
+git worktree of its own (a shift rules file holding shift.isolation, unless it already has one),
+and the Start preflight, snapshot and worktree phases run for it. A failed step leaves the
+owner's checkout and index as they were, and running this again with the plan's name or its
+identity finishes that shift instead of making a second one. A project on an earlier layout is
+refused with the migration command.
+
+A paused shift goes on in place: the same folder, worktrees, punch list and history. --shift names
+it by its folder. --plan finds it too, by its plan's identity, or by its name when one live shift
+alone has that name; with several the command lists them and starts none. A finished shift, every
+item of it done, is not started again: its plan written anew starts as another shift. A worktree
+whose folder is gone is made again on the shift's own branch; when that branch is gone too, or is
+checked out elsewhere, nothing starts and the refusal says so.
+
+The length a plan names counts from the shift's first start. A deadline that passed while the shift
+was paused is said and dropped, and the shift goes on without one. --hours, from now, or --until, a
+time as ns extend takes it, gives the shift that end in place of any other.
+
+Without --background, Start continues in the conversation that asked, with NIGHTSHIFT_SHIFT set
+to the name printed here. With --background, this arms the shift, takes its lease for a headless
+session started the way the watchman starts a fresh one, and starts the shift's watchman; the
+conversation that asked stays free. Starts of one shift at the same moment take their turn: the
+first works it. A shift an agent or a conversation works now is not started again; the command says
+who works it.
+
+--model and --effort, with --background, are the common spelling. Each host puts them on its own
+command line. Anything after -- is passed to that background worker's CLI as written, just before
+its prompt, and wins over that spelling. With nothing after -- and neither flag, the command is
+unchanged. A worker that exits at once is reported with the
+CLI's own message and the command to retry with.
+
+Prints one verdict per line, as the Start preflight does: `ok shift <name>` names the shift, then
+`ok`, `warn` or `refuse` lines for each step, each refusal followed by its `repair`.
+Exit: 0 placed (and started, with --background) · 1 refused · 2 usage

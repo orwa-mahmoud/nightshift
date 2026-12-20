@@ -109,6 +109,8 @@ enum Records {
     Delegations,
     CatalogReceipts,
     PlanSuggestions,
+    SkillLibraries,
+    PersonalSkills,
 }
 
 impl Records {
@@ -119,6 +121,8 @@ impl Records {
             Self::Delegations => "delegations",
             Self::CatalogReceipts => "catalog_receipts",
             Self::PlanSuggestions => "plan_suggestions",
+            Self::SkillLibraries => "skill_libraries",
+            Self::PersonalSkills => "personal_skills",
         }
     }
 
@@ -130,6 +134,8 @@ impl Records {
             Self::Delegations => "keep a delegation",
             Self::CatalogReceipts => "keep a catalog call's receipt",
             Self::PlanSuggestions => "keep the suggestions for a plan",
+            Self::SkillLibraries => "keep a skill library",
+            Self::PersonalSkills => "keep a skill of your own",
         }
     }
 
@@ -141,6 +147,8 @@ impl Records {
             Self::Delegations => "read the delegations",
             Self::CatalogReceipts => "read the catalog calls' receipts",
             Self::PlanSuggestions => "read the suggestions for a plan",
+            Self::SkillLibraries => "read the skill libraries",
+            Self::PersonalSkills => "read your own skills",
         }
     }
 }
@@ -273,6 +281,8 @@ impl AppStore {
              CREATE TABLE IF NOT EXISTS delegations (id TEXT PRIMARY KEY, record TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS catalog_receipts (id TEXT PRIMARY KEY, record TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS plan_suggestions (id TEXT PRIMARY KEY, record TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS skill_libraries (id TEXT PRIMARY KEY, record TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS personal_skills (id TEXT PRIMARY KEY, record TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS character_choices (
                  scope TEXT NOT NULL, target TEXT NOT NULL, council TEXT NOT NULL,
                  character TEXT NOT NULL, PRIMARY KEY (scope, target, council)
@@ -636,6 +646,50 @@ impl AppStore {
     /// The store cannot be read.
     pub fn characters(&self) -> Result<Vec<(String, String)>, String> {
         self.records(Records::Characters)
+    }
+
+    /// Keep a skill library's record, by its id.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn put_skill_library(&self, id: &str, record: &str) -> Result<(), String> {
+        self.put_record(Records::SkillLibraries, id, record)
+    }
+
+    /// Every skill library's record, by id.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn skill_libraries(&self) -> Result<Vec<(String, String)>, String> {
+        self.records(Records::SkillLibraries)
+    }
+
+    /// Forget the skill library `id`; its folder is not touched.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn remove_skill_library(&self, id: &str) -> Result<(), String> {
+        self.back_up()?;
+        self.conn
+            .execute("DELETE FROM skill_libraries WHERE id = ?1", [id])
+            .map(|_| ())
+            .map_err(failed(&self.file, "forget a skill library"))
+    }
+
+    /// Keep what the app knows of a skill of the person's own beyond its package, by its key.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn put_personal_skill(&self, key: &str, record: &str) -> Result<(), String> {
+        self.put_record(Records::PersonalSkills, key, record)
+    }
+
+    /// What the app knows of each skill of the person's own beyond its package, by key.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn personal_skills(&self) -> Result<Vec<(String, String)>, String> {
+        self.records(Records::PersonalSkills)
     }
 
     /// Keep a delegation's record, by its id.

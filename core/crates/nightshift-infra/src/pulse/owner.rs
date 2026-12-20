@@ -5,7 +5,8 @@ use std::fmt::Write as _;
 
 use super::{
     armed, epoch_now, exists, fs, inbox, is_plain_file, parking_entries, plain, Path, PidLock,
-    Site, ASK_OWNER_WAITING, LOCK_TRIES, MESSAGE_OWNER, MESSAGE_WORKER, REVIEW_DISPOSITIONS,
+    Site, ASK_OWNER_WAITING, LOCK_TRIES, MESSAGE_AGENT, MESSAGE_EARLIER_AGENT, MESSAGE_OWNER,
+    REVIEW_DISPOSITIONS,
 };
 
 /// The owner's messages this session has not been shown, from the messages file's unseen bytes:
@@ -44,7 +45,10 @@ pub(super) fn message_unseen(site: &Site) -> String {
             }
             shown = true;
             out.push(line);
-        } else if line.starts_with(MESSAGE_WORKER) {
+        } else if [MESSAGE_AGENT, MESSAGE_EARLIER_AGENT]
+            .iter()
+            .any(|heading| line.starts_with(heading))
+        {
             owner = false;
         } else if owner {
             out.push(line);
@@ -75,20 +79,20 @@ pub(super) fn message_notice(site: &Site) -> String {
         return String::new();
     }
     format!(
-        "The owner sent this shift a message in {}:\n\n{text}\n\nAnswer each one once, by appending a \"{MESSAGE_WORKER}<time>\" block with your answer to that file (skip a message you already answered there), then carry on with the item.",
+        "The owner sent this shift a message in {}:\n\n{text}\n\nAnswer each one once, by appending a \"{MESSAGE_AGENT}<time>\" block with your answer to that file (skip a message you already answered there), then carry on with the item.",
         file.display()
     )
 }
 
 /// The notice for each parking-lot entry that waited for the owner's reply for the whole wait,
 /// once per entry, under the site lock. Nothing while not armed, under a stop-work order, with
-/// askOwner off, or in a helper run, which shares its parent's parking lot.
+/// askOwner off, or in an agent, which shares its parent's parking lot.
 pub(super) fn ask_owner_notice(site: &Site) -> String {
     if !armed(site) || exists(site.path("stop")) {
         return String::new();
     }
-    if let Some(run) = site.selected_run() {
-        if site.layout().helper_field(&run, "parent").is_some() {
+    if let Some(run) = site.selected_shift() {
+        if site.layout().agent_field(&run, "parent").is_some() {
             return String::new();
         }
     }

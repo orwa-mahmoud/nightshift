@@ -5,7 +5,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::prefs::pref;
+use crate::shift_folder::CLAIM;
 use crate::site::Site;
+use crate::write;
 
 /// A nested path under the state folder, refused when any part is empty, hidden or a link, an
 /// existing part is not a folder, or the deepest existing part resolves outside the state folder.
@@ -49,7 +51,9 @@ pub fn root(site: &Site) -> Option<PathBuf> {
     if name.is_empty() {
         name = site.layout().relative("archive", "")?;
     }
-    for key in ["receipts", "inbox", "staging", "product", "run"] {
+    for key in [
+        "receipts", "inbox", "staging", "product", "runtime", "shifts", "plans",
+    ] {
         let Some(live) = site.layout().relative(key, "") else {
             continue;
         };
@@ -64,25 +68,33 @@ fn is_link(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
 }
 
-fn shift_id_of(dir: &Path) -> Option<String> {
+/// The id a folder's `.shift-id` records, when it has one.
+pub(crate) fn shift_id_of(dir: &Path) -> Option<String> {
     let f = dir.join(".shift-id");
     if !crate::state_dir::is_plain_file(&f) {
         return None;
     }
-    Some(
-        fs::read_to_string(f)
-            .ok()?
-            .split('\n')
-            .next()
-            .unwrap_or("")
-            .to_owned(),
-    )
+    let text = fs::read_to_string(f).ok()?;
+    let id = text.split('\n').next().unwrap_or_default();
+    (!id.is_empty()).then(|| id.to_owned())
+}
+
+/// Whether the archive folder `dir` is nobody's: it holds nothing, or only a claim that names no
+/// shift, as a filing stopped while it took or gave up the name leaves it.
+pub(crate) fn unclaimed(dir: &Path) -> bool {
+    let empty_claim = |path: &Path| {
+        path.file_name().is_some_and(|n| n == CLAIM)
+            && fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() == 0)
+    };
+    fs::read_dir(dir).is_ok_and(|mut all| all.all(|e| e.is_ok_and(|e| empty_claim(&e.path()))))
 }
 
 /// The folder under `root` a shift gets by `layout`, claimed for it with a `.shift-id` record:
 /// a name another shift holds takes `-shift-2`, `-shift-3` and so on, and a shift filed again
-/// comes back to its own. A candidate that is a link or not a folder is returned as it is, for the
-/// caller to refuse. `tag` ends the name on a site that shares its records.
+/// comes back to its own, by its id alone: a shift whose id is not known yet never takes a
+/// folder another shift claimed, whatever their names and dates. A candidate that is a link or
+/// not a folder is returned as it is, for the caller to refuse. `tag` ends the name on a site
+/// that shares its records.
 ///
 /// # Errors
 /// A folder or its record could not be written.
@@ -101,6 +113,7 @@ pub fn named_dir(
     if !tag.is_empty() {
         base = format!("{base}-{tag}");
     }
+    let claim = |dir: &Path| write::replace(&dir.join(CLAIM), &format!("{id}\n"));
     let mut dir = root.join(&base);
     let mut n = 1;
     loop {
@@ -109,20 +122,18 @@ pub fn named_dir(
         }
         if !dir.exists() {
             fs::create_dir_all(&dir)?;
-            fs::write(dir.join(".shift-id"), format!("{id}\n"))?;
+            claim(&dir)?;
             return Ok(dir);
         }
         let owner = match shift_id_of(&dir) {
             Some(o) => Some(o),
-            None if !dir.join(".shift-id").exists()
-                && fs::read_dir(&dir).is_ok_and(|mut e| e.next().is_none()) =>
-            {
-                fs::write(dir.join(".shift-id"), format!("{id}\n"))?;
+            None if unclaimed(&dir) => {
+                claim(&dir)?;
                 Some(id.to_owned())
             }
             None => None,
         };
-        if owner.as_deref() == Some(id) {
+        if id != "unknown" && owner.as_deref() == Some(id) {
             return Ok(dir);
         }
         n += 1;
@@ -147,13 +158,17 @@ pub fn site_shares(site: &Site, record: &str) -> bool {
     if !inside {
         return false;
     }
-    let at3 = |key: &str| site.table().path_at(3, key).map(str::to_owned);
+    let now = |key: &str, instance: &str| {
+        site.table()
+            .path_at(nightshift_domain::layout::LAYOUT_VERSION, key)
+            .map(|p| p.replacen('*', instance, 1))
+    };
     let probe = match record {
-        "plans" => at3("plans").map(|p| format!("{p}/plan.md")),
-        "decisions" => at3("decisions").map(|p| format!("{p}/thread.md")),
-        "drafts" => at3("drafts").map(|p| format!("{p}/draft.md")),
-        "rules" => at3("rules"),
-        "receipts" => at3("receipts").map(|p| format!("{}/receipt.md", p.replacen('*', "run", 1))),
+        "plans" => now("plan-list", "plan"),
+        "decisions" => now("plan-threads", "plan").map(|p| format!("{p}/thread.md")),
+        "drafts" => now("drafts", "").map(|p| format!("{p}/draft.md")),
+        "rules" => now("rules", ""),
+        "receipts" => now("receipts", "shift").map(|p| format!("{p}/receipt.md")),
         "summaries" => {
             let mut archive = pref(site, "archive", "root");
             if archive.is_empty() {
@@ -193,15 +208,14 @@ pub fn archive_dir(site: &Site, date: &str, id: &str, name: &str) -> Result<Path
     } else {
         String::new()
     };
-    named_dir(
-        &root,
-        &pref(site, "archive", "layout"),
-        date,
-        id,
-        name,
-        &tag,
-    )
-    .map_err(|e| e.to_string())
+    named_dir(&root, &layout(site), date, id, name, &tag).map_err(|e| e.to_string())
+}
+
+/// How the site names its archive folders: `archive.layout`, by the plan's name when it says
+/// nothing.
+#[must_use]
+pub fn layout(site: &Site) -> String {
+    nightshift_domain::archive::folder_layout(&pref(site, "archive", "layout")).to_owned()
 }
 
 fn ended(site: &Site, key: &str) -> String {
@@ -284,7 +298,10 @@ pub fn archived_policy(site: &Site, id: &str) -> Option<PathBuf> {
 /// The shift policy of shift `id` in its filed folder, under any name it has been filed by.
 fn policy_in(folder: &Path, id: &str) -> Option<PathBuf> {
     [
-        "run/shift-policy.json",
+        &format!(
+            "{}/shift-policy.json",
+            nightshift_domain::layout::RUNTIME_FOLDER
+        ),
         "shift-policy.json",
         &format!("shift-policy-{id}.json"),
     ]
@@ -314,15 +331,63 @@ fn first_named(root: PathBuf, name: &str) -> Option<PathBuf> {
     found.into_iter().min()
 }
 
-/// A record's text with its links repointed for where its copy `filed` sits inside `group`.
-#[must_use]
-pub fn relocate(record: &Path, filed: &Path, group: &Path, ns: &Path) -> Option<String> {
-    relocate_text(&fs::read_to_string(record).ok()?, filed, group, ns)
+/// The folder, relative to the state folder, a live record at `record` is kept in.
+fn live_dir(record: &Path, ns: &Path) -> Option<String> {
+    let rel = record.strip_prefix(ns).ok()?;
+    Some(
+        rel.parent()
+            .map_or_default(|p| p.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/")),
+    )
 }
 
-/// Text with its links repointed for where its copy `filed` sits inside `group`.
+/// A live record's text with its links repointed for where its copy `filed` sits inside
+/// `group`.
 #[must_use]
-pub fn relocate_text(text: &str, filed: &Path, group: &Path, ns: &Path) -> Option<String> {
+pub fn relocate(record: &Path, filed: &Path, group: &Path, ns: &Path) -> Option<String> {
+    relocate_text(
+        &fs::read_to_string(record).ok()?,
+        &live_dir(record, ns)?,
+        filed,
+        group,
+        ns,
+    )
+}
+
+/// The folder a record filed at `in_group` (a folder inside the shift's archive folder) was kept
+/// in live: the shift's own folder `shift` for its own records, its own path for a record every
+/// shift shares, which is filed under that path.
+#[must_use]
+pub fn live_dir_of_filed(site: &Site, shift: &str, in_group: &str) -> String {
+    let version = nightshift_domain::layout::LAYOUT_VERSION;
+    let top = in_group.split('/').next().unwrap_or("");
+    let shared_top = !top.is_empty()
+        && site.table().rows().iter().any(|r| {
+            r.kind.resolves()
+                && !nightshift_domain::layout::is_per_shift(&r.path)
+                && r.path.split('/').next() == Some(top)
+                && site.table().path_at(version, &r.key) == Some(r.path.as_str())
+        })
+        && !site.table().rows().iter().any(|r| {
+            nightshift_domain::layout::shift_tail(&r.path)
+                .is_some_and(|tail| tail.split('/').next() == Some(top))
+        });
+    match (shared_top, in_group.is_empty()) {
+        (true, _) => in_group.to_owned(),
+        (false, true) => shift.to_owned(),
+        (false, false) => format!("{shift}/{in_group}"),
+    }
+}
+
+/// Text kept live in the folder `live` (relative to the state folder), with its links repointed
+/// for where its copy `filed` sits inside `group`.
+#[must_use]
+pub fn relocate_text(
+    text: &str,
+    live: &str,
+    filed: &Path,
+    group: &Path,
+    ns: &Path,
+) -> Option<String> {
     let link_name = |path: &Path| {
         path.to_string_lossy()
             .replace(std::path::MAIN_SEPARATOR, "/")
@@ -355,6 +420,7 @@ pub fn relocate_text(text: &str, filed: &Path, group: &Path, ns: &Path) -> Optio
     let r = nightshift_domain::archive::Relocation {
         back,
         dir,
+        live: live.to_owned(),
         moved: &moved,
     };
     Some(r.relocate(text))

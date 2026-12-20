@@ -1,7 +1,6 @@
 //! Filing a shift's records into its archive folder leaves the same files as the shell: the punch
 //! list's ticked items, the shift log, the handled review entries with a pointer left live, the
-//! answered decisions, a broken pointer named as a snag, and the open decisions and snags carried
-//! to the project.
+//! answered decisions, and a broken pointer named as a snag.
 
 use std::path::Path;
 use std::process::Command;
@@ -19,15 +18,15 @@ const LIST: &str = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n#
 const RULE: &str = "\n---\n\n";
 
 fn site(f: &Fixture, list: &str) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", list);
-    f.file("runs/night/receipts/03-three-cc33.md", "# 3. Three\n");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", list);
+    f.file("shifts/night/receipts/03-three-cc33.md", "# 3. Three\n");
     f.file(
-        "runs/night/run/shift-log.md",
+        "shifts/night/runtime/shift-log.md",
         "# Shift Log\n- 01:00 shift started\n- 02:00 item 1 ticked\n",
     );
     f.file(
-        "runs/night/inbox/snag-log.md",
+        "shifts/night/inbox/snag-log.md",
         &format!(
             "# Snag Log\n\nHow to use it.\n{RULE}- a flake · seen twice · fixed in abc123 · 2026-12-12\n\
 - an open one · evidence\n  wrapped on\n- ignored thing · ignored, harmless\n\
@@ -35,19 +34,19 @@ Filed: [gone](../../../archive/nowhere/snag-log.md)\n"
         ),
     );
     f.file(
-        "runs/night/inbox/parking-lot.md",
+        "shifts/night/inbox/parking-lot.md",
         &format!("# Parking Lot\n{RULE}- a choice · answered with A\n- still open · waiting\n"),
     );
     f.file(
-        "runs/night/inbox/decisions/one.md",
+        "shifts/night/inbox/decisions/one.md",
         "---\nstatus: answered\n---\n# One\n\nA.\n",
     );
     f.file(
-        "runs/night/inbox/decisions/two.md",
+        "shifts/night/inbox/decisions/two.md",
         "---\nstatus: open\n---\n# Two\n\nWhich?\n",
     );
     f.file(
-        "runs/night/inbox/decisions/three.md",
+        "shifts/night/inbox/decisions/three.md",
         "---\nstatus: open\n---\n# Three\n\nAlready carried.\n",
     );
     f.file(
@@ -64,9 +63,7 @@ ns_archive_punch_list \"$p\" \"$g\" >/dev/null; echo $?; \
 ns_archive_file_journal \"$p\" \"$g\" >/dev/null; echo $?; \
 ns_archive_file_review_source \"$p\" snag-log \"$g\" snags; echo $?; \
 ns_archive_file_review_source \"$p\" parking-lot \"$g\" parked; echo $?; \
-ns_archive_check_review_pointers \"$p\"; echo $?; \
-ns_carry_open_decisions \"$p/.nightshift\" 2>/dev/null; echo $?; \
-ns_carry_open_snags \"$p/.nightshift\"; echo $?";
+ns_archive_check_review_pointers \"$p\"; echo $?";
     let out = {
         let mut command = Command::new("bash");
         command
@@ -77,7 +74,7 @@ ns_carry_open_snags \"$p/.nightshift\"; echo $?";
             ))
             .arg("bash")
             .arg(&f.project)
-            .env("NIGHTSHIFT_RUN", "night");
+            .env("NIGHTSHIFT_SHIFT", "night");
         crate::recorded::shell(&mut command)
     };
     String::from_utf8_lossy(&out.stdout)
@@ -96,17 +93,9 @@ fn native(f: &Fixture) -> Vec<i32> {
     vec![
         code(files::punch_list(&site, &g)),
         code(files::journal(&site, &g)),
-        code(files::review_source(&site, "snag-log", &g, "snags", false)),
-        code(files::review_source(
-            &site,
-            "parking-lot",
-            &g,
-            "parked",
-            false,
-        )),
+        code(files::review_source(&site, "snag-log", &g, "snags")),
+        code(files::review_source(&site, "parking-lot", &g, "parked")),
         code(files::check_pointers(&site)),
-        code(files::carry_decisions(&site)),
-        code(files::carry_snags(&site)),
     ]
 }
 
@@ -162,8 +151,8 @@ fn filing_matches_the_shell() {
 #[test]
 fn only_missing_filed_review_links_are_flagged() {
     let f = Fixture::new("filed-review-links");
-    let log = "runs/night/inbox/snag-log.md";
-    f.file("state-version", "3\n");
+    let log = "shifts/night/inbox/snag-log.md";
+    f.file("state-version", "4\n");
     f.file("archive/g/snags.md", "# Filed snags\n");
     f.file(
         log,

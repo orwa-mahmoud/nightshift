@@ -2,8 +2,9 @@
 //! `ssh-keygen -Y sign` and `-Y verify`; a person's private keys stay in the keychain, or in files
 //! readable by them alone in their own user folder, never in a workspace. The roster is a folder of
 //! append-only streams, one per writer and machine, as the event logs are; actions are lines of
-//! the writer's own event stream, a run's or the workspace's.
+//! the writer's own event stream, a shift's or the workspace's.
 
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -16,6 +17,7 @@ use nightshift_domain::roster::{HandTrust, KeyKind, Line};
 use serde_json::{json, Value};
 
 use crate::events::{append_in, Note};
+use crate::older_records::ShiftAt;
 use crate::scratch::Scratch;
 use crate::site::Site;
 
@@ -50,7 +52,7 @@ impl Store {
     }
 }
 
-/// A person's keys and trust: their user folder, and the keychain when it keeps keys between runs.
+/// A person's keys and trust: their user folder, and the keychain when it keeps keys between launches.
 #[derive(Debug, Clone)]
 pub struct Vault {
     folder: PathBuf,
@@ -475,11 +477,11 @@ pub fn append_roster(site: &Site, writer: &str, line: &Line) -> Result<(), Strin
         .map_err(|e| format!("{} cannot be written: {e}", file.display()))
 }
 
-/// The events folders actions live in: the workspace's own and each run's.
+/// The events folders actions live in: the workspace's own and each shift's.
 fn action_folders(site: &Site) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = site.path(WORKSPACE_EVENTS_KEY).into_iter().collect();
-    for run in nightshift_domain::layout::runs(site.state()) {
-        if let Some(dir) = site.for_run(&run).path("events") {
+    for run in nightshift_domain::layout::shifts(site.state()) {
+        if let Some(dir) = site.for_shift(&run).path("events") {
             out.push(dir);
         }
     }
@@ -509,7 +511,7 @@ pub fn actions(site: &Site) -> Result<(Merged, BTreeMap<String, String>), String
     Ok((merged, first))
 }
 
-/// Append `signed` to `writer`'s stream: the run's when `run` names one, else the workspace's.
+/// Append `signed` to `writer`'s stream: the shift's when `run` names one, else the workspace's.
 /// Recording the same action again changes nothing.
 ///
 /// # Errors
@@ -521,7 +523,7 @@ pub fn append_action(
     signed: &Signed,
 ) -> Result<bool, String> {
     let dir = match run {
-        Some(r) => site.for_run(r).path("events"),
+        Some(r) => site.for_shift(r).path("events"),
         None => site.path(WORKSPACE_EVENTS_KEY),
     }
     .ok_or("this workspace's layout keeps no event streams; run ns migrate-state --apply")?;
@@ -546,18 +548,12 @@ pub fn append_action(
 }
 
 fn plan_files(site: &Site) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = site
-        .path("plans")
-        .and_then(|d| fs::read_dir(d).ok())
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "md"))
+    let mut out: Vec<PathBuf> = crate::plans::waiting(site)
+        .iter()
+        .map(|w| w.list(site))
         .collect();
-    out.sort();
-    for run in nightshift_domain::layout::runs(site.state()) {
-        out.extend(site.for_run(&run).path("punch-list"));
+    for run in nightshift_domain::layout::shifts(site.state()) {
+        out.extend(site.for_shift(&run).path("punch-list"));
     }
     out
 }
@@ -572,16 +568,71 @@ enum Found {
     File(PathBuf),
 }
 
+/// Every record a target can name in one project, with the filed shifts read once, when first needed.
+pub struct Targets<'a> {
+    site: &'a Site,
+    filed: OnceCell<Vec<ShiftAt>>,
+}
+
+impl<'a> Targets<'a> {
+    #[must_use]
+    pub fn of(site: &'a Site) -> Self {
+        Self {
+            site,
+            filed: OnceCell::new(),
+        }
+    }
+
+    /// The filed shifts of the project.
+    pub fn filed(&self) -> &[ShiftAt] {
+        self.filed.get_or_init(|| {
+            let mut all = crate::older_records::shifts(self.site);
+            all.retain(|s| s.filed);
+            all
+        })
+    }
+
+    /// The revision the plan `target` names is at in the archive; `None` when it names no plan, or
+    /// no shift started from it is filed here.
+    fn filed_plan(&self, target: &str) -> Option<String> {
+        let name = target.strip_prefix("plan:")?;
+        self.filed()
+            .iter()
+            .find(|s| !s.list.is_empty() && s.started_as() == name)
+            .map(|s| crate::plan_record::revision(&s.list))
+    }
+
+    /// Where the first of `targets` that names a record stands against `revision`: a plan that
+    /// waits or runs, else the one its filed shift keeps.
+    #[must_use]
+    pub fn current(&self, targets: &[String], revision: &str) -> Current {
+        for t in targets {
+            let at = match revision_of(self.site, t) {
+                Revision::NotARecord => continue,
+                Revision::Missing => self.filed_plan(t),
+                Revision::At(now) => Some(now),
+            };
+            return match at {
+                None => Current::Missing,
+                Some(now) if now == revision => Current::Same,
+                Some(now) => Current::Moved(now),
+            };
+        }
+        Current::NotARecord
+    }
+}
+
 fn record_of(site: &Site, target: &str) -> Found {
     let Some((kind, id)) = target.split_once(':') else {
         return Found::NotARecord;
     };
     let found = match kind {
-        "plan" => site
-            .path("plans")
-            .map(|d| d.join(format!("{id}.md")))
-            .filter(|p| p.is_file())
-            .or_else(|| site.for_run(id).path("punch-list").filter(|p| p.is_file()))
+        "plan" => crate::plans::list_of(site, id)
+            .or_else(|| {
+                site.for_shift(id)
+                    .path("punch-list")
+                    .filter(|p| p.is_file())
+            })
             .map(Found::Plan),
         "item" => {
             let mark = format!("<!-- id: {id} -->");
@@ -626,20 +677,6 @@ pub fn revision_of(site: &Site, target: &str) -> Revision {
             .map(|b| nightshift_domain::punch::digest_bytes(&b)),
     };
     read.map_or(Revision::Missing, Revision::At)
-}
-
-/// Where the first target that names a record stands against `revision`.
-#[must_use]
-pub fn current(site: &Site, targets: &[String], revision: &str) -> Current {
-    for t in targets {
-        match revision_of(site, t) {
-            Revision::NotARecord => {}
-            Revision::Missing => return Current::Missing,
-            Revision::At(r) if r == revision => return Current::Same,
-            Revision::At(r) => return Current::Moved(r),
-        }
-    }
-    Current::NotARecord
 }
 
 /// Where an action's line came from in Git, apart from who signed it.

@@ -2,14 +2,19 @@
 
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::{LayoutTable, MARKS_FILE, PAUSES_FILE, RESUMES_FILE, STATE_FOLDER};
-use nightshift_domain::run_records as records;
-use nightshift_domain::run_timeline::{self, Moment, Records};
+use nightshift_domain::allowance::Observation;
+use nightshift_domain::layout::{
+    LayoutTable, AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, MARKS_FILE, PAUSES_FILE, RESUMES_FILE,
+    STATE_FOLDER,
+};
+use nightshift_domain::shift_records::{self as records, AgentRole};
+use nightshift_domain::shift_timeline::{self, Moment, Records};
+use nightshift_infra::allowance;
 
 use super::contract::value;
 use super::records::{
-    file_names, filed_shift, filed_shifts, folder_names, has_extension, head, in_run, layout,
-    shared, shift_dir, RunError,
+    agents_of, archive_folder, current_id, file_names, filed_shift, filed_shifts, has_extension,
+    head, in_folder, in_shift, layout, shared, shift_dir, Filed, RecordError, MORNING,
 };
 
 /// A receipt file the timeline reads: a Markdown receipt that is not an index, a morning page, a
@@ -17,14 +22,14 @@ use super::records::{
 pub(super) fn is_receipt(name: &str, skipped: &[String]) -> bool {
     has_extension(name, "md")
         && !name.starts_with('.')
-        && !name.starts_with("morning-")
+        && !name.starts_with(MORNING)
         && !name.starts_with("x-")
         && !name.to_ascii_lowercase().ends_with(".original.md")
         && !skipped.iter().any(|s| s == name)
 }
 
 pub(super) fn is_morning(name: &str) -> bool {
-    name.starts_with("morning-") && has_extension(name, "md")
+    name.starts_with(MORNING) && has_extension(name, "md")
 }
 
 fn is_ledger(name: &str) -> bool {
@@ -35,8 +40,9 @@ fn is_decision(name: &str) -> bool {
     has_extension(name, "md") && !name.starts_with('.') && name != "README.md"
 }
 
-/// The `run:` field of a decision's front matter: the shift it was parked in.
-fn run_field(markdown: &str) -> String {
+/// The shift a decision's front matter says it was parked in: its `shift:` field, or the `run:` an
+/// earlier layout wrote.
+fn shift_field(markdown: &str) -> String {
     let Some(rest) = markdown
         .strip_prefix("---\n")
         .or_else(|| markdown.strip_prefix("---\r\n"))
@@ -45,12 +51,16 @@ fn run_field(markdown: &str) -> String {
     };
     rest.lines()
         .take_while(|l| l.trim_end() != "---")
-        .find_map(|l| l.strip_prefix("run:").map(|v| v.trim().to_owned()))
+        .find_map(|l| {
+            l.strip_prefix("shift:")
+                .or_else(|| l.strip_prefix("run:"))
+                .map(|v| v.trim().to_owned())
+        })
         .unwrap_or_default()
 }
 
 /// The receipts folder's own files, which are not receipts: its index and the shift's pages.
-pub(super) fn receipts_pages(table: &LayoutTable) -> Result<Vec<String>, RunError> {
+pub(super) fn receipts_pages(table: &LayoutTable) -> Result<Vec<String>, RecordError> {
     [
         "receipts-index",
         "shift-map",
@@ -58,16 +68,16 @@ pub(super) fn receipts_pages(table: &LayoutTable) -> Result<Vec<String>, RunErro
         "previous-report",
     ]
     .iter()
-    .map(|key| in_run(table, key).map(|p| p.rsplit('/').next().unwrap_or(&p).to_owned()))
+    .map(|key| in_shift(table, key).map(|p| p.rsplit('/').next().unwrap_or(&p).to_owned()))
     .collect()
 }
 
-fn folder(path: &Path) -> Result<bool, RunError> {
+fn folder(path: &Path) -> Result<bool, RecordError> {
     nightshift_infra::record_files::is_folder(path)
         .map_err(|e| super::records::unreadable(path, &e))
 }
 
-fn read_all(dir: &Path, names: Vec<String>) -> Result<Vec<(String, String)>, RunError> {
+fn read_all(dir: &Path, names: Vec<String>) -> Result<Vec<(String, String)>, RecordError> {
     let mut out = Vec::new();
     for name in names {
         if let Some(text) = head(&dir.join(&name))? {
@@ -77,17 +87,25 @@ fn read_all(dir: &Path, names: Vec<String>) -> Result<Vec<(String, String)>, Run
     Ok(out)
 }
 
-/// The shift a run id names, its id and folder name: a helper's id names its shift.
+/// The shift an id names, its id and the name it has or had while live: an agent's id names
+/// its shift.
 fn shift_of(
     project: &Path,
     table: &LayoutTable,
-    run_id: &str,
-) -> Result<Option<(String, String, PathBuf)>, RunError> {
-    Ok(shift_dir(table, project, run_id)?
-        .map(|(archive, name, dir)| (records::shift_run_id(archive.as_deref(), &name), name, dir)))
+    shift_id: &str,
+) -> Result<Option<(String, String, PathBuf)>, RecordError> {
+    let shift_id = current_id(table, project, shift_id)?;
+    let Some((archive, name, dir)) = shift_dir(table, project, &shift_id)? else {
+        return Ok(None);
+    };
+    let Some(archive) = archive else {
+        return Ok(Some((name.clone(), name, dir)));
+    };
+    let filed = Filed { archive, name, dir };
+    Ok(Some((filed.id(), filed.live_name(table)?, filed.dir)))
 }
 
-/// A live shift's log with a line for each helper whose worker is gone before anyone said so.
+/// A live shift's log with a line for each agent whose process is gone before anyone said so.
 fn with_gone(project: &Path, name: &str, dir: &Path, mut log: String) -> String {
     let Ok(site) = nightshift_infra::site::Site::open(project, Some(name.to_owned())) else {
         return log;
@@ -97,7 +115,7 @@ fn with_gone(project: &Path, name: &str, dir: &Path, mut log: String) -> String 
     if live.is_none_or(|l| !l.starts_with(dir)) {
         return log;
     }
-    for (_, line) in nightshift_infra::helpers::gone_unsaid(&site, name, &log) {
+    for (_, line) in nightshift_infra::agents::gone_unsaid(&site, name, &log) {
         if !log.ends_with('\n') {
             log.push('\n');
         }
@@ -113,35 +131,35 @@ fn read_shift(
     id: String,
     name: &str,
     dir: &Path,
-) -> Result<Records, RunError> {
-    let at = |key: &str| -> Result<PathBuf, RunError> { Ok(dir.join(in_run(table, key)?)) };
+) -> Result<Records, RecordError> {
+    let at = |key: &str| -> Result<PathBuf, RecordError> { in_folder(table, dir, key) };
     let receipts_dir = at("receipts")?;
     let skipped = receipts_pages(table)?;
     let usage = at("usage")?;
     let ledger_dir = at("item-sessions")?;
     let own_dir = at("parked")?;
-    let own = read_all(&own_dir, file_names(&own_dir, is_decision)?)?;
+    // Where a decision was carried from stays only a reference to it.
+    let own: Vec<(String, String)> = read_all(&own_dir, file_names(&own_dir, is_decision)?)?
+        .into_iter()
+        .filter(|(_, text)| !nightshift_domain::carry::is_reference(text))
+        .collect();
     let carried_dir = project
         .join(STATE_FOLDER)
         .join(shared(table, "project-decisions")?);
     let carried: Vec<(String, String)> =
         read_all(&carried_dir, file_names(&carried_dir, is_decision)?)?
             .into_iter()
-            .filter(|(n, t)| run_field(t) == name && !own.iter().any(|(o, _)| o == n))
+            .filter(|(n, t)| shift_field(t) == name && !own.iter().any(|(o, _)| o == n))
             .collect();
-    let helpers = dir.join(nightshift_domain::layout::HELPERS_FOLDER);
     let mut workers = Vec::new();
-    for folder in folder_names(&helpers)? {
-        if records::helper_dir_parts(&folder).is_none() {
-            continue;
-        }
-        if let Some(text) = head(&helpers.join(&folder).join(in_run(table, "worker-result")?))? {
-            workers.push((folder, text));
+    for (role, item, folder) in agents_of(dir)? {
+        if let Some(text) = head(&in_folder(table, &folder, "worker-result")?)? {
+            workers.push((format!("{}-{item}", role.word()), text));
         }
     }
     workers.sort();
     Ok(Records {
-        run_id: id,
+        shift_id: id,
         punch_list: head(&at("punch-list")?)?,
         shift_log: head(&at("shift-log")?)?.map(|log| with_gone(project, name, dir, log)),
         ended: head(&at("ended")?)?,
@@ -164,16 +182,16 @@ fn read_shift(
 
 /// The word the contract gives a moment's kind.
 #[must_use]
-pub fn kind_word(kind: run_timeline::Kind) -> String {
+pub fn kind_word(kind: shift_timeline::Kind) -> String {
     value("TIMELINE_KINDS", kind.key()).to_owned()
 }
 
-/// The shift `run_id` belongs to, its id and its moments.
+/// The shift `shift_id` belongs to, its id and its moments.
 ///
 /// # Errors
-/// No such run, or its records cannot be read.
-pub fn of(project: &Path, run_id: &str) -> Result<(String, Vec<Moment>), RunError> {
-    counted(project, run_id).map(|t| (t.run_id, t.moments))
+/// No such shift, or its records cannot be read.
+pub fn of(project: &Path, shift_id: &str) -> Result<(String, Vec<Moment>), RecordError> {
+    counted(project, shift_id).map(|t| (t.shift_id, t.moments))
 }
 
 /// A shift's decisions as its records stand: how many it parked and how many are answered.
@@ -186,31 +204,68 @@ pub struct DecisionCounts {
 /// One shift's timeline as the route serves it.
 #[derive(Debug, Clone)]
 pub struct Timeline {
-    pub run_id: String,
+    pub shift_id: String,
     pub moments: Vec<Moment>,
     pub decisions: DecisionCounts,
     /// Each item that comes after others, by id, with the ids of those items.
     pub after: Vec<(String, Vec<String>)>,
     /// Who held each item and when.
-    pub seats: Vec<run_timeline::Seat>,
+    pub seats: Vec<shift_timeline::Seat>,
+    /// The steps of its items' competitions, in the order they happened.
+    pub steps: Vec<nightshift_infra::judging::Told>,
+    /// The steps of its items' reviews, in the order they happened.
+    pub reviews: Vec<nightshift_infra::review_steps::Told>,
+    /// What each agent's host said is left of its allowance, oldest first.
+    pub allowances: Vec<AllowanceTold>,
 }
 
-/// The shift `run_id` belongs to: its id, its moments, its decisions counted, the order its
+/// What the host of one agent said is left of the allowance it draws on.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AllowanceTold {
+    pub id: String,
+    /// The agent by its role and item; `None` for the Coordinator.
+    pub agent: Option<(AgentRole, String)>,
+    pub said: Observation,
+}
+
+/// What was recorded of allowances in the shift's own events and in each of its agents'. Every
+/// agent keeps its events in its own folder, which is what tells whose they are.
+fn allowances(table: &LayoutTable, dir: &Path) -> Result<Vec<AllowanceTold>, RecordError> {
+    let agents = agents_of(dir)?
+        .into_iter()
+        .map(|(role, item, folder)| (Some((role, item)), folder));
+    let mut out = Vec::new();
+    for (agent, folder) in std::iter::once((None, dir.to_path_buf())).chain(agents) {
+        let told = allowance::told_in(&in_folder(table, &folder, "events")?);
+        out.extend(told.into_iter().map(|(id, said)| AllowanceTold {
+            id,
+            agent: agent.clone(),
+            said,
+        }));
+    }
+    out.sort_by_key(|t| t.said.at);
+    Ok(out)
+}
+
+/// The shift `shift_id` belongs to: its id, its moments, its decisions counted, the order its
 /// items come in and who held them.
 ///
 /// # Errors
-/// No such run, or its records cannot be read.
-pub fn counted(project: &Path, run_id: &str) -> Result<Timeline, RunError> {
+/// No such shift, or its records cannot be read.
+pub fn counted(project: &Path, shift_id: &str) -> Result<Timeline, RecordError> {
     let table = layout()?;
-    let (id, name, dir) = shift_of(project, &table, run_id)?.ok_or(RunError::NotFound)?;
+    let (id, name, dir) = shift_of(project, &table, shift_id)?.ok_or(RecordError::NotFound)?;
     let records = read_shift(project, &table, id.clone(), &name, &dir)?;
-    let (parked, answered) = run_timeline::decision_counts(&records.decisions);
+    let (parked, answered) = shift_timeline::decision_counts(&records.decisions);
     Ok(Timeline {
-        moments: run_timeline::build(&records, kind_word),
+        moments: shift_timeline::build(&records, kind_word),
         decisions: DecisionCounts { parked, answered },
-        after: run_timeline::order(records.punch_list.as_deref()),
-        seats: run_timeline::seats(&records),
-        run_id: id,
+        after: shift_timeline::order(records.punch_list.as_deref()),
+        seats: shift_timeline::seats(&records),
+        steps: nightshift_infra::judging::steps_in(&in_folder(&table, &dir, "events")?),
+        reviews: nightshift_infra::review_steps::steps_in(&in_folder(&table, &dir, "events")?),
+        allowances: allowances(&table, &dir)?,
+        shift_id: id,
     })
 }
 
@@ -218,44 +273,41 @@ pub fn counted(project: &Path, run_id: &str) -> Result<Timeline, RunError> {
 fn filed_touched(
     table: &LayoutTable,
     project: &Path,
-    runs: &str,
     filed: &str,
-) -> Result<Option<String>, RunError> {
+) -> Result<Option<String>, RecordError> {
     let mut parts = filed.split('/');
-    let (bucket, folder, name) = (
-        parts.next().unwrap_or(""),
-        parts.next().unwrap_or(""),
-        parts.next().unwrap_or(""),
-    );
-    if format!("{folder}/") == runs && filed_shift(table, project, bucket, name)?.is_some() {
-        return Ok(Some(records::shift_run_id(Some(bucket), name)));
-    }
-    Ok(None)
+    let archive = parts.next().unwrap_or("");
+    let name = match (parts.next(), parts.next()) {
+        (Some(LAYOUT_3_SHIFTS_FOLDER), Some(name)) => name,
+        _ => archive,
+    };
+    Ok(filed_shift(table, project, archive, name)?
+        .map(|_| records::listed_shift_id(Some(archive), name)))
 }
 
-/// The shifts a carried decision `file` names, live or filed, by id. `runs` and `carried` are
-/// the runs folder and the carried decisions' folder, each with its closing slash.
+/// The shifts a carried decision `file` names, live or filed, by id. `shifts` and `carried` are
+/// the shifts folder and the carried decisions' folder, each with its closing slash.
 fn carried_touched(
     table: &LayoutTable,
     project: &Path,
-    (runs, carried): (&str, &str),
+    (shifts, carried): (&str, &str),
     file: &str,
-) -> Result<Vec<String>, RunError> {
+) -> Result<Vec<String>, RecordError> {
     let root = project.join(STATE_FOLDER);
     let Some(text) = head(&root.join(carried).join(file))? else {
         return Ok(Vec::new());
     };
-    let shift = run_field(&text);
+    let shift = shift_field(&text);
     if shift.is_empty() {
         return Ok(Vec::new());
     }
     let mut ids = Vec::new();
-    if folder(&root.join(runs).join(&shift))? {
+    if folder(&root.join(shifts).join(&shift))? {
         ids.push(shift.clone());
     }
     for filed in filed_shifts(table, project)? {
-        if filed.name == shift {
-            ids.push(records::shift_run_id(Some(&filed.archive), &shift));
+        if filed.live_name(table)? == shift {
+            ids.push(filed.id());
         }
     }
     Ok(ids)
@@ -266,29 +318,29 @@ fn carried_touched(
 ///
 /// # Errors
 /// The records cannot be read.
-pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, RunError> {
+pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, RecordError> {
     let table = layout()?;
     let state = format!("{STATE_FOLDER}/");
-    let runs = format!("{}/", shared(&table, "runs")?);
-    let archive = format!("{}/", shared(&table, "archive")?);
+    let shifts = format!("{}/", shared(&table, "shifts")?);
+    let archive = format!("{}/", archive_folder(&table, project)?);
     let carried = format!("{}/", shared(&table, "project-decisions")?);
     let mut ids = Vec::new();
     for path in paths {
         let Some(rest) = path.strip_prefix(&state) else {
             continue;
         };
-        if let Some(live) = rest.strip_prefix(&runs) {
+        if let Some(live) = rest.strip_prefix(&shifts) {
             let name = live.split('/').next().unwrap_or("");
-            if records::is_run_name(name) {
+            if records::is_shift_name(name) {
                 ids.push(name.to_owned());
             }
         } else if let Some(filed) = rest.strip_prefix(&archive) {
-            ids.extend(filed_touched(&table, project, &runs, filed)?);
+            ids.extend(filed_touched(&table, project, filed)?);
         } else if let Some(file) = rest
             .strip_prefix(&carried)
             .filter(|f| !f.contains('/') && has_extension(f, "md"))
         {
-            ids.extend(carried_touched(&table, project, (&runs, &carried), file)?);
+            ids.extend(carried_touched(&table, project, (&shifts, &carried), file)?);
         }
     }
     ids.sort();
@@ -296,11 +348,58 @@ pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, R
     Ok(ids)
 }
 
+/// Whether nothing an open screen shows follows from a change at `path`, inside the records folder.
+/// An agent's runtime folder and the event streams change with every tool call: of those only the
+/// streams a timeline tells count, and the folder that holds them as it appears.
+///
+/// # Errors
+/// The layout keeps no events folder.
+pub fn is_silent(path: &str) -> Result<bool, RecordError> {
+    let events = in_shift(&layout()?, "events")?;
+    let runtime = events.split('/').next().unwrap_or(&events);
+    let Some((folder, name)) = path.rsplit_once('/') else {
+        return Ok(false);
+    };
+    if folder.ends_with(&format!("/{events}")) {
+        let told = [
+            allowance::STREAM,
+            nightshift_infra::judging::STREAM,
+            nightshift_infra::review_steps::STREAM,
+        ];
+        return Ok(!told.iter().any(|stream| name.starts_with(stream)));
+    }
+    let is_agents =
+        folder.ends_with(&format!("/{runtime}")) && folder.contains(&format!("/{AGENTS_FOLDER}/"));
+    Ok(is_agents && !events.ends_with(&format!("/{name}")))
+}
+
 #[cfg(test)]
 mod tests {
-    use nightshift_domain::run_timeline::Kind;
+    use nightshift_domain::shift_timeline::Kind;
 
-    use super::kind_word;
+    use super::{is_silent, kind_word};
+
+    #[test]
+    fn only_the_streams_a_timeline_tells_are_heard_among_those_written_with_every_call() {
+        let silent = |path: &str| is_silent(path).expect("the layout reads");
+        for heard in [
+            "shifts/night/shift-log.md",
+            "shifts/night/runtime/stall",
+            "shifts/night/runtime/events/competition-m1.jsonl",
+            "shifts/night/runtime/events/review-m1.jsonl",
+            "shifts/night/agents/builder-aa11/runtime/events",
+            "shifts/night/agents/builder-aa11/runtime/events/allowance-m1.jsonl",
+        ] {
+            assert!(!silent(heard), "{heard}");
+        }
+        for unheard in [
+            "shifts/night/runtime/events/runtime-m1.jsonl",
+            "shifts/night/agents/builder-aa11/runtime/worker-output",
+            "shifts/night/agents/builder-aa11/runtime/events/session-s1-m1.jsonl",
+        ] {
+            assert!(silent(unheard), "{unheard}");
+        }
+    }
 
     #[test]
     fn a_stopped_item_has_its_own_word_on_the_wire() {

@@ -82,7 +82,7 @@ export const sizeLabel = (tokens: number): string => {
 
 /** What a change of agent, connection or model does to the conversation's room at its destination. */
 export type SwitchCheck =
-  /** The destination starts a fresh session from the run's files; the conversation so far is not sent to it. */
+  /** The destination starts a fresh session from the shift's files; the conversation so far is not sent to it. */
   | { readonly kind: "fresh" }
   /** What is carried over is more than the destination's window holds. */
   | { readonly kind: "over"; readonly carried: number; readonly window: number }
@@ -98,14 +98,14 @@ interface SwitchInput {
 }
 
 /**
- * The check before a switch, on what is carried to the destination only. A run's session that
+ * The check before a switch, on what is carried to the destination only. A shift's session that
  * moves to another agent or connection carries nothing of the conversation, so there is nothing
  * to weigh. Anything else carries the conversation: it is weighed against the destination's
  * window when both are known, and never against a guess.
  */
 export const switchCheck = ({ purpose, change, used, destinationWindow }: SwitchInput): SwitchCheck => {
   const moves = change.host !== undefined || change.connection !== undefined;
-  if (purpose === SESSION_PURPOSES.run && moves) return { kind: "fresh" };
+  if (purpose === SESSION_PURPOSES.shift && moves) return { kind: "fresh" };
   if (used !== null && destinationWindow !== null && used > destinationWindow.tokens) return { kind: "over", carried: used, window: destinationWindow.tokens };
   return { kind: "fits" };
 };

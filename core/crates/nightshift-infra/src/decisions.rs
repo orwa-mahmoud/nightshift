@@ -1,4 +1,4 @@
-//! Parked decisions: one file per decision under the run's `inbox/decisions/`, named by its
+//! Parked decisions: one file per decision under the shift's `inbox/decisions/`, named by its
 //! title's slug and a fresh id. A bullet that answers an open decision settles it in place.
 
 use std::fs;
@@ -52,15 +52,15 @@ fn answer(one: &Path, parsed: &Bullet) -> Result<(), StoreError> {
     write::replace(one, &text).map_err(failed)
 }
 
-/// The run a decision file belongs to: a helper's parent, else the run itself.
+/// The shift a decision file belongs to: an agent's parent, else the shift itself.
 #[must_use]
-pub fn run_name(site: &Site) -> String {
-    let Some(run) = site.selected_run() else {
+pub fn shift_name(site: &Site) -> String {
+    let Some(run) = site.selected_shift() else {
         return String::new();
     };
     site.layout()
-        .helper_field(&run, "parent")
-        .filter(|p| nightshift_domain::layout::run_name_ok(p))
+        .agent_field(&run, "parent")
+        .filter(|p| nightshift_domain::layout::shift_name_ok(p))
         .unwrap_or(run)
 }
 
@@ -73,8 +73,8 @@ pub fn item_label(site: &Site) -> String {
         .unwrap_or_default();
     let list = items(&punch);
     let id = site
-        .selected_run()
-        .and_then(|run| site.layout().helper_field(&run, "item"))
+        .selected_shift()
+        .and_then(|run| site.layout().agent_field(&run, "item"))
         .or_else(|| {
             let label = active::item(site)?;
             list.iter().find(|i| i.label == label).map(|i| i.id.clone())
@@ -83,17 +83,21 @@ pub fn item_label(site: &Site) -> String {
     if id.is_empty() {
         return String::new();
     }
-    let Some(label) = list.iter().find(|i| i.id == id).map(|i| i.label.clone()) else {
-        return String::new();
-    };
-    let nn = number(&label);
-    let words = Some(words_of(&label))
+    list.iter()
+        .find(|i| i.id == id)
+        .map_or_default(|i| item_words(&i.label))
+}
+
+/// The item labelled `label` as a decision names it.
+fn item_words(label: &str) -> String {
+    let nn = number(label);
+    let words = Some(words_of(label))
         .filter(|w| !w.is_empty())
-        .unwrap_or_else(|| label.clone());
+        .unwrap_or_else(|| label.to_owned());
     if !nn.is_empty() && words != label {
         format!("Item {nn} — {words}")
     } else {
-        label
+        label.to_owned()
     }
 }
 
@@ -123,11 +127,25 @@ fn set_labels(site: &Site, bullet: &mut Bullet) {
     }
 }
 
+/// Whether a bullet asks for a decision: it has a title and no answer, and is no notice.
+#[must_use]
+pub fn asks(bullet: &str) -> bool {
+    let parsed = parse(bullet);
+    !parsed.title.is_empty()
+        && !matches!(parsed.status.as_str(), "approved" | "rejected" | "ignored")
+        && !is_notice_title(&parsed.title)
+}
+
 /// Store one bullet. The caller holds the site lock.
 ///
 /// # Errors
 /// A bullet that stays in the parking lot, or a write that failed.
 pub fn store(site: &Site, bullet: &str) -> Result<(), StoreError> {
+    store_about(site, None, bullet)
+}
+
+/// Store one bullet about the item labelled `label`, or about the one in hand.
+fn store_about(site: &Site, label: Option<&str>, bullet: &str) -> Result<(), StoreError> {
     if bullet.is_empty() {
         return Ok(());
     }
@@ -149,8 +167,8 @@ pub fn store(site: &Site, bullet: &str) -> Result<(), StoreError> {
         return Err(failed("the decisions folder is a link"));
     }
     let context = || Context {
-        run: run_name(site),
-        item: item_label(site),
+        run: shift_name(site),
+        item: label.map_or_else(|| item_label(site), item_words),
         created: local_now(Precision::Minute),
     };
     if is_notice_title(&parsed.title) {
@@ -184,7 +202,7 @@ pub fn store(site: &Site, bullet: &str) -> Result<(), StoreError> {
     }
     let dest = new_file(site, &dir, &parsed.title)?;
     write::replace(&dest, &decision_file(&parsed, &context())).map_err(failed)?;
-    // A run that asks live puts the new decision on the owner's screen, with its time to answer.
+    // A shift that asks live puts the new decision on the owner's screen, with its time to answer.
     crate::ask_owner::open_card(site, &dest).map_err(failed)
 }
 
@@ -194,10 +212,22 @@ pub fn store(site: &Site, bullet: &str) -> Result<(), StoreError> {
 /// # Errors
 /// The lock is held elsewhere, the bullet stays in the parking lot, or a write failed.
 pub fn park(site: &Site, bullet: &str) -> Result<(), StoreError> {
+    park_one(site, None, bullet)
+}
+
+/// Park one bullet about the item labelled `label`, whichever item is in hand, as [`park`] does.
+///
+/// # Errors
+/// As [`park`].
+pub fn park_about(site: &Site, label: &str, bullet: &str) -> Result<(), StoreError> {
+    park_one(site, Some(label), bullet)
+}
+
+fn park_one(site: &Site, label: Option<&str>, bullet: &str) -> Result<(), StoreError> {
     let lock = site.path("lock").ok_or_else(|| failed("no lock path"))?;
     let stored = {
         let _held = PidLock::acquire(&lock, 10).ok_or_else(|| failed("the site lock is held"))?;
-        store(site, bullet)
+        store_about(site, label, bullet)
     };
     match stored {
         Err(StoreError::Kept) => {

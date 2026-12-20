@@ -1,4 +1,4 @@
-//! A SARIF log: each result of each run as a row.
+//! A SARIF log: each result of each analysis as a row.
 
 use super::{
     as_number, cl, field, number_text, or, plural, row, BTreeSet, Stream, Value, JSON, NULL,

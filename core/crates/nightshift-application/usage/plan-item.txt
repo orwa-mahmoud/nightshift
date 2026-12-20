@@ -10,7 +10,7 @@ fresh id. A move writes the target plan first and the source plan second, both w
 site lock is held, so a failure leaves the item in the source plan.
 
 A ticked item stays in its plan: untick it, then move it. A name that has no waiting plan
-file, and is a live run's punch list, is left alone: stop that run, then move the item.
+file, and is a live shift's punch list, is left alone: stop that shift, then move the item.
 
 Prints `moved <id> <path>` or `copied <id> <new-id> <path>`.
 Exit: 0 done · 1 usage/resolve/write · 2 refused

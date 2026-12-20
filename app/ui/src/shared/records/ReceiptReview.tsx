@@ -1,5 +1,5 @@
-import type { CommentKind, ItemReview, ReceiptComment, ReviewAction, ReviewResponse, RevisionPlace } from "@contracts/runs";
-import { COMMENT_KINDS, REVIEW_STANDINGS, REVISION_PLACES, RUN_PATHS } from "@contracts/runs";
+import type { CommentKind, ItemReview, ReceiptComment, ReviewAction, ReviewResponse, RevisionPlace } from "@contracts/shifts";
+import { COMMENT_KINDS, REVIEW_STANDINGS, REVISION_PLACES, SHIFT_PATHS } from "@contracts/shifts";
 import { SHIPPED_COMMENT_KIND } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Badge, Button, Code, Group, NumberInput, Paper, Select, Stack, Text, Textarea } from "@mantine/core";
@@ -22,16 +22,16 @@ const KIND_COLOURS = { [COMMENT_KINDS.note]: "gray", [COMMENT_KINDS.question]: "
 
 export interface ReviewTarget {
   readonly projectId: string;
-  readonly runId: string;
+  readonly shiftId: string;
   readonly receiptId: string;
 }
 
-/** Sends one review action for a receipt's item, and has the run read again so every count follows. */
-const useReviewAction = ({ projectId, runId, receiptId }: ReviewTarget) => {
+/** Sends one review action for a receipt's item, and has the shift read again so every count follows. */
+const useReviewAction = ({ projectId, shiftId, receiptId }: ReviewTarget) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (action: ReviewAction) => sendJson<ReviewResponse>(fillPath(RUN_PATHS.receiptReview, { projectId, runId, receiptId }), "POST", action),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.run(projectId, runId) }),
+    mutationFn: (action: ReviewAction) => sendJson<ReviewResponse>(fillPath(SHIFT_PATHS.receiptReview, { projectId, shiftId, receiptId }), "POST", action),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shift(projectId, shiftId) }),
   });
 };
 
@@ -53,7 +53,7 @@ const commentState = (comment: ReceiptComment): "kept" | "open" | "resolved" => 
 
 /** One comment with what the agent answered under it. */
 const Comment = ({ comment }: Readonly<{ comment: ReceiptComment }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const state = commentState(comment);
   return (
@@ -104,7 +104,7 @@ const isOn = (comment: ReceiptComment, heading: string): boolean => comment.on =
  * request, about the section, or about the line selected in it when one is.
  */
 export const SectionComments = ({ target, heading, review, canWrite }: Readonly<{ target: ReviewTarget; heading: string; review: ItemReview | null; canWrite: boolean }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const settings = useSettings();
   const send = useReviewAction(target);
   const [draft, setDraft] = useState<{ on: string; text: string; kind: CommentKind | null } | null>(null);
@@ -169,7 +169,7 @@ export const SectionComments = ({ target, heading, review, canWrite }: Readonly<
  * a reason to the place chosen. Every time it was sent back stays listed, in order.
  */
 export const ReviewBar = ({ target, review, canWrite }: Readonly<{ target: ReviewTarget; review: ItemReview | null; canWrite: boolean }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const send = useReviewAction(target);
   const [sending, setSending] = useState(false);

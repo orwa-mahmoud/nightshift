@@ -17,7 +17,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/resumes.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/resumes.tsv",
       "bytes": {
         "text": "1200\n"
       },
@@ -25,7 +25,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/pause-open",
+      "path": ".nightshift/shifts/night/runtime/usage/pause-open",
       "removed": true
     }
   ]

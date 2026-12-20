@@ -7,13 +7,15 @@ export const QUERY_KEYS = {
   agents: ["agents"],
   updates: ["updates"],
   agent: (host: string) => ["agents", host] as const,
-  runs: (projectId: string) => ["runs", projectId] as const,
-  run: (projectId: string, runId: string) => ["runs", projectId, runId] as const,
-  receipt: (projectId: string, runId: string, receiptId: string) => ["runs", projectId, runId, "receipt", receiptId] as const,
-  receiptCommands: (projectId: string, runId: string, receiptId: string) => ["runs", projectId, runId, "receipt", receiptId, "commands"] as const,
-  commandOutput: (projectId: string, runId: string, callId: string) => ["runs", projectId, runId, "command-output", callId] as const,
+  shifts: (projectId: string) => ["shifts", projectId] as const,
+  shift: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId] as const,
+  receipt: (projectId: string, shiftId: string, receiptId: string) => ["shifts", projectId, shiftId, "receipt", receiptId] as const,
+  receiptCommands: (projectId: string, shiftId: string, receiptId: string) => ["shifts", projectId, shiftId, "receipt", receiptId, "commands"] as const,
+  commandOutput: (projectId: string, shiftId: string, callId: string) => ["shifts", projectId, shiftId, "command-output", callId] as const,
   plans: (projectId: string) => ["plans", projectId] as const,
   plan: (projectId: string, planKey: string) => ["plans", projectId, planKey] as const,
+  branchName: (projectId: string, name: string) => ["projects", projectId, "branch-name", name] as const,
+  planAgents: (projectId: string, planKey: string, asked: string) => ["plans", projectId, planKey, "agents", asked] as const,
   planWork: (projectId: string, planKey: string) => ["plans", projectId, planKey, "work"] as const,
   councils: (projectId: string) => ["councils", projectId] as const,
   council: (councilId: string) => ["council", councilId] as const,
@@ -27,14 +29,18 @@ export const QUERY_KEYS = {
   board: (projectId: string, planKey: string) => ["boards", projectId, planKey] as const,
   contractTemplates: (projectId: string) => ["contract-templates", projectId] as const,
   workers: (projectId: string) => ["workers", projectId] as const,
-  startOptions: (projectId: string) => ["start-options", projectId] as const,
+  startOptions: (projectId: string, planKey: string) => ["start-options", projectId, planKey] as const,
   decisions: (projectId: string) => ["decisions", projectId] as const,
   askOwnerOf: (projectId: string) => ["ask-owner", projectId] as const,
-  askOwner: (projectId: string, runId: string | null) => ["ask-owner", projectId, runId ?? ""] as const,
+  askOwner: (projectId: string, shiftId: string | null) => ["ask-owner", projectId, shiftId ?? ""] as const,
+  worktreesOf: (projectId: string) => ["worktrees", projectId] as const,
+  worktrees: (projectId: string, shiftId: string | null) => ["worktrees", projectId, shiftId ?? ""] as const,
   history: (projectId: string) => ["history", projectId] as const,
+  /** The records the project's condensed history stands for, checked against its summaries. */
+  originals: (projectId: string) => ["history", projectId, "originals"] as const,
   health: ["health"],
   projectHealth: (projectId: string) => ["health", projectId] as const,
-  cleanPreview: (projectId: string, run: string | null) => ["health", projectId, "clean", run ?? ""] as const,
+  cleanPreview: (projectId: string, shift: string | null) => ["health", projectId, "clean", shift ?? ""] as const,
   cleanHistory: (projectId: string) => ["health", projectId, "clean-history"] as const,
   sharing: (projectId: string) => ["health", projectId, "sharing"] as const,
   room: (projectId: string) => ["health", projectId, "room"] as const,
@@ -43,35 +49,37 @@ export const QUERY_KEYS = {
   catalogEntry: (place: string, catalog: string, key: string) => ["catalogs", place, catalog, key] as const,
   usage: ["usage"],
   schedules: ["schedules"],
-  runDiff: (projectId: string, runId: string) => ["runs", projectId, runId, "diff"] as const,
-  timeline: (projectId: string, runId: string) => ["runs", projectId, runId, "timeline"] as const,
+  shiftDiff: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "diff"] as const,
+  timeline: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "timeline"] as const,
   chatSessions: ["chat", "sessions"],
   folders: (path: string | null) => ["folders", path ?? "~"] as const,
   foundProjects: ["projects", "found"],
   chatSession: (sessionId: string) => ["chat", "sessions", sessionId] as const,
   characters: ["characters"],
   characterWork: (characterId: string) => ["characters", characterId, "work"] as const,
+  skills: ["skills"],
+  skill: (source: string, key: string) => ["skills", source, key] as const,
   delegations: ["delegations"],
   /** Every signed action in a project as verification classifies it; the alerts and keys sit under it, so one change marks all three stale. */
   attestation: (projectId: string) => ["attestation", projectId] as const,
   attestationAlerts: (projectId: string) => ["attestation", projectId, "alerts"] as const,
   attestationKeys: (projectId: string) => ["attestation", projectId, "keys"] as const,
-  scheduleRuns: (scope: string, projectId: string | null, id: string) => ["schedules", "runs", scope, projectId ?? "", id] as const,
+  scheduleStarts: (scope: string, projectId: string | null, id: string) => ["schedules", "starts", scope, projectId ?? "", id] as const,
 } as const;
 
 /**
  * The first parts of the query keys that read no project records: the person's settings, the
  * agents on the computer, the plugin, conversations and schedules (which have their own events),
- * folders, characters and delegations. A change to a project's records leaves these as they are.
+ * folders, characters, skills and delegations. A change to a project's records leaves these as they are.
  */
-export const NOT_RECORD_KEYS: ReadonlySet<string> = new Set([QUERY_KEYS.settings[0], QUERY_KEYS.agents[0], QUERY_KEYS.updates[0], QUERY_KEYS.plugin[0], QUERY_KEYS.chatSessions[0], QUERY_KEYS.schedules[0], QUERY_KEYS.characters[0], QUERY_KEYS.delegations[0], QUERY_KEYS.folders(null)[0]]);
+export const NOT_RECORD_KEYS: ReadonlySet<string> = new Set([QUERY_KEYS.settings[0], QUERY_KEYS.agents[0], QUERY_KEYS.updates[0], QUERY_KEYS.plugin[0], QUERY_KEYS.chatSessions[0], QUERY_KEYS.schedules[0], QUERY_KEYS.characters[0], QUERY_KEYS.skills[0], QUERY_KEYS.delegations[0], QUERY_KEYS.folders(null)[0]]);
 
 /** Word files: one per feature area, plus `common`. */
 export const NAMESPACES = {
   common: "common",
   projects: "projects",
   settings: "settings",
-  runs: "runs",
+  shifts: "shifts",
   plans: "plans",
   decisions: "decisions",
   approval: "approval",

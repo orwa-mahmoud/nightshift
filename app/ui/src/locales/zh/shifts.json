@@ -1,0 +1,640 @@
+{
+  "table": "班次",
+  "columns": {
+    "title": "班次",
+    "state": "状态",
+    "items": "条目",
+    "working": "工作时长",
+    "tokens": "词元",
+    "models": "模型",
+    "when": "归档日期",
+    "agents": "工作中的智能体",
+    "standing": "目前进展"
+  },
+  "state": {
+    "armed": "运行中",
+    "stopped": "已暂停",
+    "ended": "已完成",
+    "not-armed": "未开始",
+    "unfinished": "未完成",
+    "gone": "无人工作"
+  },
+  "item": {
+    "open": "未完成",
+    "ticked": "已完成",
+    "stopped": "已停止",
+    "working": "进行中",
+    "since": "自 {{time}} 起"
+  },
+  "itemCount": "已完成 {{ticked}}/{{total}}",
+  "notFiled": "尚未归档",
+  "timeAndTokens": "工作 {{time}} · {{tokens}} 词元",
+  "timeNoTokens": "工作 {{time}} · 未记录词元",
+  "empty": "这个项目还没有班次。开始一个计划，它的班次就会出现在这里。",
+  "sections": {
+    "items": "条目",
+    "receipts": "回执",
+    "evidence": "证据",
+    "snags": "发现项",
+    "log": "班次日志",
+    "messages": "消息",
+    "changes": "更改了什么",
+    "gates": "门禁"
+  },
+  "changes": {
+    "range": "{{branch}}，自 {{base}} 起",
+    "none": "这个分支上没有更改。",
+    "noBranch": "这个班次没有记录分支，所以没有可比较的内容。",
+    "unreadable": "Git 无法读取 {{folder}} 中的分支 {{branch}}。请确认该文件夹是 Git 仓库，且分支仍然存在。"
+  },
+  "from": {
+    "owner": "你",
+    "agent": "班次"
+  },
+  "actions": {
+    "stop": "停止班次",
+    "stopReason": "原因（可选）",
+    "message": "给班次留言",
+    "messagePlaceholder": "班次需要知道什么？",
+    "send": "发送",
+    "openReceipt": "打开回执",
+    "stopBody": "每个智能体做完手上的步骤后停止。未完成的条目保持不变，你可以在这里继续这个班次。",
+    "stopAgent": "停止这个智能体",
+    "stopAgentTitle": "停止{{who}}？",
+    "stopAgentBody": "只有这个智能体停止。班次和其他智能体继续工作，由协调者决定谁接手这个条目。",
+    "stopTitle": "停止班次 {{title}}？",
+    "stopsWith": "一起停止的有：{{agents}}。"
+  },
+  "filed": "归档于 {{date}}",
+  "none": "无",
+  "floor": {
+    "word": "现场",
+    "back": "返回列表",
+    "play": "播放",
+    "pause": "暂停",
+    "live": "实时跟随",
+    "speed": "速度",
+    "speeds": {
+      "slow": "慢",
+      "normal": "正常",
+      "fast": "快"
+    },
+    "noWebgl": "此浏览器无法绘制现场。现场显示的一切都在列表中。",
+    "empty": "这个班次还没有记录任何时刻。",
+    "paused": "正在等待用量限制重置",
+    "ended": "已下班",
+    "moments": "时刻",
+    "item": "条目 {{number}}",
+    "noReceipt": "这个条目还没有回执。",
+    "onItem": "{{who}}：条目 {{number}}",
+    "openAgent": "打开这个智能体的页面",
+    "camera": "跟随动作",
+    "planBoard": "任务列表",
+    "parkingBoard": "搁置的决定",
+    "noAgentPage": "记录里还没有这个智能体的页面。",
+    "kinds": {
+      "start": "班次开始",
+      "item-started": "条目开始",
+      "item-finished": "条目完成",
+      "agent-joined": "智能体加入",
+      "agent-ended": "智能体结束",
+      "item-stopped": "条目停止",
+      "usage-limit": "用量限制",
+      "revival": "恢复工作",
+      "decision-parked": "决定已搁置",
+      "decision-answered": "决定已回答",
+      "clock-out": "已下班"
+    },
+    "roles": {
+      "coordinator": "协调者",
+      "builder": "构建者",
+      "reviewer": "审阅者",
+      "candidate": "构建者 {{lane}}",
+      "judge": "评委 {{lane}}"
+    },
+    "glance": {
+      "workers": "谁在做什么",
+      "active": "正在工作",
+      "blocked": "等待另一个条目",
+      "review": "审阅中",
+      "returned": "审阅后退回",
+      "decisions": "等待你处理",
+      "failed": "失败",
+      "retried": "已重试",
+      "finished": "已完成",
+      "nothing": "此刻没有进行中的条目。"
+    },
+    "atOnce_other": "同时进行 {{count}} 个条目",
+    "betweenItems": "条目之间",
+    "waitingOnAgents": "等待其他智能体",
+    "noItem": "没有条目",
+    "waitsOn": "等待 {{items}}",
+    "returns_other": "退回了 {{count}} 次",
+    "tries_other": "第 {{count}} 次尝试",
+    "lastRecord": "最近记录 {{time}}",
+    "noRecord": "还没有记录",
+    "failedExit": "以失败结束",
+    "decision": "决定 {{id}}",
+    "left": {
+      "out-of-usage": "用量已用完",
+      "signed-out": "登录已失效",
+      "crashed": "已崩溃",
+      "stuck": "卡住了",
+      "taken-off": "已撤下"
+    },
+    "departed": {
+      "out-of-usage": "{{who}} 在条目 {{number}} 上用完了用量。",
+      "signed-out": "{{who}} 在条目 {{number}} 上登录失效。",
+      "crashed": "{{who}} 在条目 {{number}} 上崩溃。",
+      "stuck": "{{who}} 在条目 {{number}} 上卡住了。",
+      "taken-off": "{{who}} 已从条目 {{number}} 撤下。"
+    },
+    "tookOver": "由 {{who}} 接手。",
+    "subagent": "{{name}}（子智能体）",
+    "nobodyYet": "尚无人接手。",
+    "energy": {
+      "unknown": "未知",
+      "stale": "读数已过时",
+      "limited": "已达上限",
+      "resetsIn": "{{time}}后重置",
+      "resetDue": "已到重置时间，尚未确认",
+      "title": "用量额度",
+      "windows": {
+        "five-hour": "5 小时",
+        "weekly": "一周",
+        "monthly": "一个月",
+        "unspecified": "限额"
+      },
+      "draws": "使用者：{{who}}。",
+      "waits": "因达到上限而等待：{{who}}。",
+      "unreadBy": "额度未知：{{who}}。"
+    },
+    "competition": {
+      "presenting": "正在展示候选方案 {{candidate}}。",
+      "unpresented": "尚未展示：{{candidates}}。",
+      "presented": "已展示：{{candidates}}。",
+      "ballot": {
+        "none": "评委 {{judge}} 尚未投票。",
+        "sealed": "评委 {{judge}} 已投票。全部候选方案展示后才公开投票。",
+        "stale": "评委 {{judge}} 投票后候选方案有变动，需要重新投票。",
+        "invalid": "评委 {{judge}} 的选票无效。",
+        "choice": "评委 {{judge}} 投给候选方案 {{candidate}}。",
+        "ranking": "评委 {{judge}} 的排序：{{candidates}}。",
+        "recommends": "评委 {{judge}} 推荐候选方案 {{candidate}}。",
+        "leftOut": "协调者不等评委 {{judge}}，继续进行。"
+      },
+      "total": "第 {{round}} 轮，候选方案 {{candidate}}，票数：{{votes}}。",
+      "eliminated": "候选方案 {{candidate}} 在第 {{round}} 轮后被淘汰。",
+      "transfer": "评委 {{judge}} 的票转给候选方案 {{candidate}}。",
+      "needed": "获胜所需票数：{{votes}}。",
+      "noMajority": "没有候选方案获得多数票。",
+      "tied": "并列末位：{{candidates}}。无法淘汰其中任何一个。",
+      "noValidBallots": "没有有效选票。",
+      "recommended": {
+        "vote": "投票倾向于候选方案 {{candidate}}。",
+        "coordinator": "协调者推荐候选方案 {{candidate}}。"
+      },
+      "recommendedCombined": "协调者建议合并候选方案 {{candidates}}。",
+      "pending": {
+        "vote": "最终裁定尚未记录。",
+        "coordinator": "等待协调者决定。",
+        "owner": "等待你选择。"
+      },
+      "final": {
+        "vote": "最终裁定，由投票得出。",
+        "coordinator": "最终裁定，由协调者作出。",
+        "owner": "最终裁定，由你作出。"
+      },
+      "winner": "候选方案 {{candidate}} 获胜。",
+      "combined": "结果合并了候选方案 {{candidates}}。",
+      "noWinner": "没有选出候选方案。",
+      "voteDiffers": "投票曾倾向于候选方案 {{candidate}}。",
+      "standing": {
+        "none": "未投票",
+        "sealed": "已投票",
+        "stale": "需要重新投票",
+        "invalid": "无效",
+        "leftOut": "未参与"
+      },
+      "withdrawn": "已退出：{{candidates}}。"
+    },
+    "scene": "班次现场的 3D 画面。旁边的列表说明了画面中的内容。",
+    "atDesks": "工位上",
+    "review": {
+      "made": "工作已完成，放在桌上等待审阅。",
+      "reading": "审阅者正在查看工作。",
+      "found": "审阅者发现了问题。",
+      "foundSerious": "审阅者发现了严重问题。",
+      "returned": "审阅者要求修改，并退回了工作。",
+      "fixing": "正在修改。",
+      "approved": "审阅者批准了这项工作。",
+      "integrated": "已批准的工作已合并。",
+      "ended": "审阅已结束，没有记录结论。",
+      "checkFailed": "有一项检查失败。",
+      "mergeFailed": "这项工作未能合并。",
+      "cancelled": "审阅中途停止。",
+      "round": "第 {{round}} 轮审阅。",
+      "merged": "工作已合并到班次。"
+    },
+    "steps": {
+      "paused": "已暂停",
+      "resumed": "恢复工作",
+      "findings": "发现项",
+      "seriousFindings": "严重发现项",
+      "changesRequested": "要求修改",
+      "approved": "已批准",
+      "integrated": "已合并到班次",
+      "checkFailed": "检查失败",
+      "mergeFailed": "合并失败",
+      "presented": "已展示",
+      "revised": "已修订",
+      "withdrawn": "退出竞赛",
+      "withoutJudge": "不等投票继续",
+      "ballot": "已投票",
+      "recommended": "推荐",
+      "verdict": "最终裁定"
+    }
+  },
+  "hero": {
+    "items": "条目",
+    "allDone": "全部完成",
+    "toGo": "还剩 {{count}} 个",
+    "ticked": "已完成 {{ticked}} / {{total}}",
+    "rest": "已停止 {{stopped}} · 未完成 {{open}}",
+    "time": "时间",
+    "atOnce": "最多同时进行 {{count}} 个条目",
+    "sideBySide": "同时进行",
+    "oneAfterAnother": "依次进行",
+    "saved": "节省 {{percent}} 的时间",
+    "agents": "智能体",
+    "out": "输出 {{amount}}",
+    "coordinator": "协调者",
+    "notStarted": "尚未开始",
+    "noAgent": "还没有智能体处理过它。",
+    "startToFinish": "从开始到结束"
+  },
+  "meta": {
+    "crew": "协调者：{{coordinator}}",
+    "agents": "其他智能体：{{hosts}}",
+    "decisions_other": "已回答 {{answered}}/{{count}} 个决定",
+    "branch": "分支",
+    "branchDefault": "默认名称",
+    "watchman": "看守已开启：{{agent}} 停止时会重新启动它，每 {{minutes}} 分钟检查一次",
+    "watchmanOff": "看守已在设置中关闭"
+  },
+  "tabs": {
+    "timeline": "时间线",
+    "decisions": "决定"
+  },
+  "noDecisions": "本班次没有搁置任何决定。",
+  "decisionMissing": "找不到这个决定的记录。它可能已被移动或删除。",
+  "noMoments": "还没有记录任何时刻。",
+  "modelNotRecorded": "未记录模型",
+  "receipt": {
+    "when": "时间",
+    "time": "用时",
+    "agents": "执行者",
+    "worked": "工作 {{time}}",
+    "paused": "暂停 {{time}}",
+    "commit": "提交",
+    "tokens": {
+      "input": "输入",
+      "cacheWrite": "缓存写入",
+      "cacheRead": "缓存读取",
+      "output": "输出",
+      "reasoning": "推理"
+    },
+    "parts": {
+      "summary": "做法与结果",
+      "gates": "门禁结果",
+      "sessions": "会话",
+      "ran": "运行了什么",
+      "criteria": "完成标准"
+    },
+    "evidence": {
+      "before": "之前",
+      "after": "之后",
+      "measure": "测量",
+      "change": "变化",
+      "missing": "缺失"
+    },
+    "ran": {
+      "note": "根据智能体所在应用报告的命令记录。命令正常结束并不能证明每个测试都已通过。",
+      "outcomes": {
+        "passed": "通过",
+        "failed": "失败",
+        "stopped": "已停止",
+        "unknown": "未报告"
+      },
+      "exit": "退出码 {{code}}",
+      "in": "位置：{{scope}}",
+      "attempts_other": "尝试 {{count}} 次",
+      "afterFailures_other": "失败 {{count}} 次后通过。",
+      "failing": "失败：",
+      "appeared": "新增失败：",
+      "cleared": "已不再失败：",
+      "persisted": "仍然失败：",
+      "showOutput": "显示输出",
+      "hideOutput": "隐藏输出",
+      "loading": "正在读取输出…",
+      "unavailable": "输出不可用：运行它的会话不在这台电脑上，或已不再保留输出。",
+      "cutByHost": "智能体所在的应用只保留了部分输出。",
+      "more": "显示更多",
+      "shown": "{{shown}} / {{total}} 个字符",
+      "discrepancy": "回执与实际记录不符：{{command}} 最近一次的结果是“{{outcome}}”。"
+    },
+    "criteria": {
+      "met": "已满足",
+      "not-met": "未满足",
+      "not-checked": "未检查",
+      "numbered": "标准 {{number}}"
+    },
+    "ended": {
+      "ticked": "已完成",
+      "switched-away": "转到另一个条目",
+      "stopped": "已停止",
+      "interrupted": "被中断",
+      "limit": "因用量限制停止",
+      "ended": "已结束"
+    }
+  },
+  "checks": {
+    "results": {
+      "passed": "通过",
+      "failed": "失败",
+      "skipped": "已跳过",
+      "pending": "等待中",
+      "unavailable": "不可用",
+      "not-verified": "未验证"
+    },
+    "categories": {
+      "formatLint": "格式与代码检查",
+      "types": "类型",
+      "tests": "测试",
+      "build": "构建",
+      "coverage": "覆盖率",
+      "deadCode": "无用代码",
+      "security": "安全",
+      "other": "其他检查"
+    },
+    "attempt": "第 {{number}} 次尝试",
+    "exit": "退出码 {{code}}",
+    "noAttempt": "没有这项检查的尝试记录。",
+    "none": "这个班次没有记录检查。",
+    "wholeShift": "整个班次",
+    "stated": "这是回执的说法，没有尝试记录可以佐证。",
+    "showOutput": "显示输出",
+    "hideOutput": "隐藏输出",
+    "notYet": "尚未运行。",
+    "lastRan": "上次运行：{{when}}。",
+    "due": "现在应运行",
+    "left": "距下次检查还有 {{number}} 个条目"
+  },
+  "review": {
+    "progress": "目前进展",
+    "morning": "早间审阅",
+    "first": "优先审阅",
+    "recordedOrder": "班次自己的顺序",
+    "suggestedOrder": "建议的顺序",
+    "nothingYet": "还没有可读的回执。",
+    "kinds": {
+      "failed": "失败",
+      "needs-decision": "需要决定",
+      "unverified": "未验证",
+      "finished": "已完成"
+    },
+    "showItems": "查看条目",
+    "showDecisions": "查看决定",
+    "nothing": "这里没有内容",
+    "nothingLeft": "列表中已没有待处理的内容。",
+    "why": {
+      "finished": "班次已将其标记为完成。",
+      "stopped": "在完成之前被停止。",
+      "failed": "以下检查失败：",
+      "noReceipt": "它没有回执，因此无从得知是如何检查的。",
+      "unverified": "未检查的内容："
+    }
+  },
+  "log": {
+    "empty": "班次日志还没有内容。"
+  },
+  "itemReview": {
+    "title": "审阅",
+    "standings": {
+      "waiting": "等待审阅",
+      "reviewed": "已审阅",
+      "sent-back": "已退回"
+    },
+    "openComments_other": "{{count}} 条评论等待智能体处理",
+    "accept": "接受",
+    "sendBack": "退回",
+    "sendBackConfirm": "确认退回",
+    "cancel": "取消",
+    "acceptedBy": "{{who}} 于 {{when}} 接受。",
+    "sentBackBy": "{{who}} 于 {{when}} 退回：{{reason}} 返工项 {{revision}} 已放入{{to}}。",
+    "reason": "退回原因",
+    "reasonHint": "返工项会把这一点作为新增的完成条件。已完成的回执保持不变。",
+    "where": "返工项放到哪里",
+    "places": {
+      "next": "下一个班次的最前面",
+      "plan": "某个计划",
+      "now": "正在运行的班次"
+    },
+    "plan": "计划",
+    "position": "在计划中的位置",
+    "positionHint": "从 1 开始计数，留空则放在最后。",
+    "comment": "评论",
+    "commentOn": "评论“{{section}}”",
+    "about": "关于：{{on}}",
+    "kind": "类型",
+    "kindChoices": {
+      "note": "备注，仅保留",
+      "question": "向智能体提问",
+      "request": "请求处理这个条目"
+    },
+    "kinds": {
+      "note": "备注",
+      "question": "提问",
+      "request": "请求"
+    },
+    "states": {
+      "open": "等待中",
+      "resolved": "已解决",
+      "kept": "已保留"
+    },
+    "text": "你的评论",
+    "send": "添加评论",
+    "reply": "回复",
+    "resolvedBy": "解决者",
+    "counts": {
+      "open_other": "{{count}} 条未解决的评论",
+      "reviewed": "已审阅 {{count}}",
+      "sentBack": "已退回 {{count}}",
+      "waiting": "等待审阅 {{count}}"
+    }
+  },
+  "competition": {
+    "title": "竞赛",
+    "asked": "{{count}} 个候选方案，{{pace}}。{{strategy}}，评委：{{judge}}。",
+    "askedPlain": "{{count}} 个候选方案，{{pace}}。评委：{{judge}}。",
+    "pace": {
+      "together": "全部同时进行",
+      "groups": "分组进行",
+      "sequential": "依次进行"
+    },
+    "judge": {
+      "person": "你",
+      "coordinator": "协调者",
+      "personAfter": "你（在 {{others}} 之后）"
+    },
+    "candidate": "候选方案 {{number}}",
+    "judgeNumber": "评委 {{number}}",
+    "ownBuilder": "条目自己的构建者",
+    "states": {
+      "waiting": "未开始",
+      "running": "进行中",
+      "ended": "已结束",
+      "stopped": "已停止"
+    },
+    "columns": {
+      "candidate": "候选方案",
+      "by": "构建者",
+      "state": "状态",
+      "branch": "分支",
+      "commits": "提交",
+      "account": "工作说明"
+    },
+    "account": "阅读工作说明",
+    "noAccount": "没有说明",
+    "taken": "已选定候选方案 {{take}}",
+    "takenWith": "已选定候选方案 {{take}}，并采用 {{with}} 的部分内容",
+    "recommended": "推荐候选方案 {{take}}",
+    "recommendedWith": "推荐候选方案 {{take}}，并采用 {{with}} 的部分内容",
+    "by": "{{by}} · {{at}}",
+    "noVerdict": "尚无裁定。",
+    "waitsForYou": "这个条目等待你选择。",
+    "earlier": "其他裁定（按时间顺序）",
+    "choose": "选择候选方案",
+    "take": "采用",
+    "with": "合并以下方案的部分内容",
+    "why": "原因",
+    "whyHelp": "班次会合并你选择的候选方案。请说明要从其他方案中采用什么。",
+    "confirm": "记录我的选择",
+    "cancel": "取消",
+    "chosen": "你的选择已记录。班次会收到通知并进行合并。",
+    "failed": "选择没有被记录。",
+    "strategies": {
+      "coordinator": "由协调者决定",
+      "majority": "多数投票",
+      "ranked": "排序投票"
+    },
+    "votes": "投票和轮次"
+  },
+  "waitingChanges": {
+    "title": "有智能体请求更改",
+    "extend": "将这个班次的结束时间推迟 {{length}}",
+    "until": "让这个班次运行到 {{when}}",
+    "set": {
+      "shift": "仅在这个班次中将规则 {{rule}} 设为 {{value}}",
+      "project": "在整个项目中将规则 {{rule}} 设为 {{value}}"
+    },
+    "unset": {
+      "shift": "仅在这个班次中移除规则 {{rule}} 的值",
+      "project": "在整个项目中移除规则 {{rule}} 的值"
+    },
+    "accept": "接受",
+    "decline": "拒绝",
+    "note": "在你接受之前，不会有任何更改。"
+  },
+  "agentState": {
+    "armed": "工作中",
+    "stopped": "已停止",
+    "ended": "已结束",
+    "not-armed": "未开始"
+  },
+  "emptyArchived": "这个项目的所有班次都已归档。",
+  "openArchive": "打开归档",
+  "atWork": {
+    "total_other": "现在有 {{count}} 个智能体在工作",
+    "roles": {
+      "coordinator_other": "{{count}} 个协调者",
+      "builder_other": "{{count}} 个构建者",
+      "reviewer_other": "{{count}} 个审阅者",
+      "judge_other": "{{count}} 个评委"
+    },
+    "title": "正在工作",
+    "nobody": "此刻没有人在工作。"
+  },
+  "pause": {
+    "why": {
+      "owner": "你停止了它。",
+      "deadline": "它的截止时间已过。",
+      "stalled": "没有进展。",
+      "budget": "剩余条目已用完预算。",
+      "broke-off": "会话在工作完成之前就结束了。",
+      "quiet": "没有任何进展：电脑进入了休眠，或会话没有活动。"
+    },
+    "since": "自 {{when}} 起暂停。",
+    "keeps": "它的文件夹、工作树和列表都保持原样，继续时会从中断处接着做。",
+    "notStarted": "还没有智能体处理过这个班次。它的列表和设置都已就绪。",
+    "deadlineDropped": "继续后，已过的截止时间不再生效。",
+    "raiseBudget": "要继续剩下的条目，请先在班次的列表里提高它的预算。",
+    "resume": "继续",
+    "start": "开始班次",
+    "agent": "继续它的智能体",
+    "startAgent": "执行班次的智能体",
+    "sameAgent": "原来的智能体",
+    "chosenAgent": "开始时选定的智能体",
+    "trustAndResume": "信任该文件夹并继续"
+  },
+  "goneCard": {
+    "why": "班次本应在运行，但它的协调者已经不在：可能崩溃了，也可能会话被关闭。已完成的条目和回执都还在。",
+    "next": "班次的看守会自动恢复它。要自己继续，请先停止班次，再点继续。",
+    "unwatched": "这个班次没有看守，因此不会自动恢复。要继续，请先停止班次，再点继续。"
+  },
+  "pauses": {
+    "title": "暂停记录",
+    "elapsed": "共 {{elapsed}}，其中暂停 {{paused}}",
+    "ongoing": "自 {{when}}"
+  },
+  "carried": {
+    "title": "已转交给项目的未完成工作",
+    "about": "这个班次归档时仍有未完成的工作。每一项都已转到项目中，可以接着处理。",
+    "kinds": {
+      "item": "未完成条目",
+      "decision": "未决决定",
+      "snag": "未关闭的发现项"
+    },
+    "openIn": "在“{{place}}”中打开"
+  },
+  "agentPage": {
+    "of": "条目 {{number}} 的{{who}}",
+    "shift": "属于班次 {{title}}"
+  },
+  "archive": {
+    "table": "已归档的班次",
+    "empty": "还没有归档的班次。完成的班次归档后会出现在这里，并保留它的全部记录。",
+    "summaryOnly": "仅剩摘要",
+    "recordsGone": "这个班次自己的记录已不在这里。这份摘要是历史索引保留下来的内容。",
+    "noDay": "未记录归档日期",
+    "delivered": "在历史中查看它的成果"
+  },
+  "watch": {
+    "title": "没有看守盯着这个班次",
+    "about": "如果智能体的会话在工作完成前结束，没有人会再次启动它。班次本身照常进行。",
+    "retry": "开启看守",
+    "why": "原因：{{reason}}",
+    "started": "班次已开始，智能体正在工作。",
+    "openShifts": "打开班次"
+  },
+  "file": {
+    "label": "归档这个班次",
+    "about": "你也可以不再继续，直接把这个班次归档。其中的内容不会丢失。",
+    "title": "归档“{{title}}”？",
+    "before": "移到归档之前，仍未完成的内容会转交给项目：",
+    "items": "未完成条目（{{count}}）各自变成一份草稿。",
+    "decisions": "未决决定转到项目的决定中。",
+    "snags": "未关闭的发现项转到项目的发现项日志。",
+    "after": "归档后的班次不能再继续。新的计划可以取用它的草稿。"
+  }
+}

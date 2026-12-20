@@ -14,13 +14,13 @@
     "text": ""
   },
   "stderr": {
-    "text": "plan-item: Busy is the punch list of live run busy\nplan-item: stop that run with ns stop-shift --run busy, then move the item\n"
+    "text": "plan-item: Busy is the punch list of the live shift busy\nplan-item: stop it with ns stop-shift --shift busy, then move the item\n"
   },
   "code": 2,
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/run"
+      "dir": ".nightshift/runtime"
     }
   ]
 }

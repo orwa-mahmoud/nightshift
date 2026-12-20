@@ -4,7 +4,7 @@
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/send-message.sh",
     "--project",
     "<root0.c>",
-    "--run",
+    "--shift",
     "nope",
     "--text",
     "x"
@@ -13,7 +13,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "send-message: no run named nope; runs: day night\n"
+    "text": "send-message: there is no shift named nope; shifts: day night\n"
   },
   "code": 1,
   "changes": []

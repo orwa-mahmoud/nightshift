@@ -104,7 +104,7 @@ fn site(project: &Path) -> Result<Site, u8> {
     {
         return Err(no_state());
     }
-    Site::open(&workspace, super::named_run()).map_err(|_| no_state())
+    Site::open(&workspace, super::named_shift()).map_err(|_| no_state())
 }
 
 /// Writes the page to `out`, making the folder it names first.

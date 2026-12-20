@@ -1,6 +1,8 @@
 import { ACTION_KINDS } from "@contracts/catalog";
-import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Button, Group, Modal, Progress, Stack, Text } from "@mantine/core";
+import { NAMESPACES } from "@core/constants";
+import { Alert, Button, Group, Progress, Stack, Text } from "@mantine/core";
+import { refreshDecisions } from "@shared/decisions/refresh";
+import { Dialog } from "@shared/ui/Dialog";
 import { useFailureText } from "@shared/api/failure";
 import { enumOf } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
@@ -29,7 +31,7 @@ export const BulkAnswerBar = ({ projectId, decisions }: Readonly<{ projectId: st
     mutationFn: async (answer: BulkAnswer) => {
       setDone(0);
       const result = await answerEach(decisions, answer, () => { setDone((count) => count + 1); });
-      await Promise.all([...new Set(decisions.map((decision) => decision.projectId))].map((projectId) => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.decisions(projectId) })));
+      await Promise.all([...new Set(decisions.map((decision) => decision.projectId))].map((projectId) => refreshDecisions(queryClient, projectId)));
       return result;
     },
     onSuccess: ({ failed }) => { if (failed === 0) setAsked(null); },
@@ -69,7 +71,7 @@ export const BulkAnswerBar = ({ projectId, decisions }: Readonly<{ projectId: st
           {t(`bulk.${answer}`)}
         </Button>
       ))}
-      <Modal opened={asked !== null} onClose={() => { if (!answering.isPending) setAsked(null); }} title={asked === null ? "" : t(`bulk.${asked}`)} radius="lg">
+      <Dialog opened={asked !== null} onClose={() => { if (!answering.isPending) setAsked(null); }} title={asked === null ? "" : t(`bulk.${asked}`)} radius="lg">
         {asked !== null && (
           <Stack gap="md">
             <Text size="sm">{t(`answer.hints.${asked}`)}</Text>
@@ -92,7 +94,7 @@ export const BulkAnswerBar = ({ projectId, decisions }: Readonly<{ projectId: st
             </Group>
           </Stack>
         )}
-      </Modal>
+      </Dialog>
     </Group>
   );
 };

@@ -7,7 +7,7 @@ import { type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query
 import { useTranslation } from "react-i18next";
 import { getJson } from "../api/client";
 import { useModelPreferences } from "../settings/use-settings";
-import { familiesOf } from "./model-families";
+import { familiesOf, spokenId } from "./model-families";
 import { pickable } from "./model-choices";
 
 /** One agent and its own request: pending until that agent's CLI answers, failed on its own. */
@@ -82,8 +82,8 @@ export const readyHost = (hosts: readonly string[], agents: readonly Pick<AgentI
   return hosts.find((host) => of(host)?.installed === true && of(host)?.connection !== CONNECTIONS.none) ?? hosts.find((host) => of(host)?.installed === true) ?? hosts[0] ?? null;
 };
 
-/** A model as a picker names it: the person's alias for it, else its id. */
-export const modelLabel = (model: AgentModel): string => model.alias ?? model.label ?? model.id;
+/** A model as a picker names it: the person's alias for it, else the agent's own name, else its id as a person reads it. */
+export const modelLabel = (model: AgentModel): string => model.alias ?? model.label ?? spokenId(model.id);
 
 /** A model's name by its id, as the pickers show it, from any agent's lists; the id itself when no agent lists it. */
 export const useModelName = (): ((id: string) => string) => {
@@ -92,7 +92,7 @@ export const useModelName = (): ((id: string) => string) => {
     const families = agents.flatMap((agent) => agent.connections.flatMap((connection) => familiesOf(connection.models)));
     const family = families.find((each) => each.members.some((member) => member.id === id));
     const model = family?.members.find((member) => member.id === id);
-    if (family === undefined || model === undefined) return id;
+    if (family === undefined || model === undefined) return spokenId(id);
     return family.members.length > 1 ? family.label : modelLabel(model);
   };
 };
@@ -104,7 +104,7 @@ const THOUSAND = 1_000;
 const windowText = (tokens: number): string => (tokens >= MILLION ? `${String(tokens / MILLION)}M` : `${String(Math.round(tokens / THOUSAND))}K`);
 
 /** A model as a picker offers it: its name, and its context window when the agent states one, such as "Fable 5.2 · 1M". */
-export const modelChoiceLabel = (model: AgentModel): string => (model.contextWindow === null ? modelLabel(model) : `${modelLabel(model)} · ${windowText(model.contextWindow)}`);
+export const modelChoiceLabel = (model: AgentModel): string => (model.contextWindow === null || modelLabel(model).endsWith(` · ${windowText(model.contextWindow)}`) ? modelLabel(model) : `${modelLabel(model)} · ${windowText(model.contextWindow)}`);
 
 /** A connection as every screen names it: the person's label for it, else what kind it is; one of their own without a label keeps its id. */
 export const useConnectionName = (): ((connection: AgentConnection) => string) => {
@@ -142,7 +142,7 @@ export interface ChoiceOptions {
   /** Also the agent's other connections that are set up, each with its own models; without it, the default connection only. */
   readonly connections?: boolean;
   /** Only agents that offer this. */
-  readonly needs?: "chat" | "worker";
+  readonly needs?: "chat" | "shift";
   /** What the picker picks for, and the project it is about: each may have its own order of models. */
   readonly role?: ModelRole;
   readonly projectId?: string | null;

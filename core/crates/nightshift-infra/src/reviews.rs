@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::runs;
+use nightshift_domain::layout::shifts;
 use nightshift_domain::punch;
 use nightshift_domain::review::{self, Comment, Review};
 
@@ -13,10 +13,10 @@ use crate::state_dir::is_plain_file;
 
 /// The review record's file name inside a receipt's folder.
 pub const FILE: &str = "review.md";
-/// Where a run notes the comments its shift was already told about.
+/// Where a shift notes the comments it was already told about.
 const TOLD: &str = "reviews-told";
 
-/// The review record of the item whose receipt is `base`, in the site's run.
+/// The review record of the item whose receipt is `base`, in the site's shift.
 #[must_use]
 pub fn file(site: &Site, base: &str) -> PathBuf {
     crate::receipts::dir(site).join(base).join(FILE)
@@ -51,13 +51,13 @@ pub struct Waiting {
     pub comment: Comment,
 }
 
-/// Every comment of the workspace's runs that still waits for the agent: the questions and
-/// requests with no reply, on any run's receipts, since a finished run's are for the next shift.
+/// Every comment of the workspace's shifts that still waits for the agent: the questions and
+/// requests with no reply, on any shift's receipts, since a finished shift's are for the next shift.
 #[must_use]
 pub fn waiting(site: &Site) -> Vec<Waiting> {
     let mut out = Vec::new();
-    for run in runs(site.state()) {
-        let of_run = site.for_run(&run);
+    for run in shifts(site.state()) {
+        let of_run = site.for_shift(&run);
         let Some(text) = of_run
             .path("punch-list")
             .and_then(|p| fs::read_to_string(p).ok())
@@ -84,8 +84,8 @@ pub fn waiting(site: &Site) -> Vec<Waiting> {
     out
 }
 
-/// What the shift is told about the comments that wait for it, each one once for this run. The
-/// note of what was told sits with the run's own runtime files.
+/// What the shift is told about the comments that wait for it, each one once for this shift. The
+/// note of what was told sits with the shift's own runtime files.
 #[must_use]
 pub fn notice(site: &Site) -> String {
     let Some(told_file) = site

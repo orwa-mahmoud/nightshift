@@ -6,7 +6,7 @@
     "bash",
     "<root0.c>/.nightshift",
     "<root0.c>",
-    "<root0.c>/.nightshift/runs/night/punch-list.md"
+    "<root0.c>/.nightshift/shifts/night/punch-list.md"
   ],
   "stdout": {
     "text": ""
@@ -18,7 +18,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/active",
+      "path": ".nightshift/shifts/night/runtime/usage/active",
       "bytes": {
         "text": "1. One.\n"
       },
@@ -26,7 +26,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/item-start",
+      "path": ".nightshift/shifts/night/runtime/usage/item-start",
       "bytes": {
         "text": ""
       },
@@ -34,7 +34,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/marks.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/marks.tsv",
       "bytes": {
         "text": "1797086479\tarm\t\t\t\t93bf6d9f9ca7dff0\n1797086481\t\t\tresume\t\n"
       },

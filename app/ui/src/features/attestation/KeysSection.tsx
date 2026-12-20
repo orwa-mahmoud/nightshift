@@ -1,6 +1,7 @@
 import type { KeyChange, RosterKey } from "@contracts/attestation";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Code, Group, Modal, Paper, Stack, Text } from "@mantine/core";
+import { Badge, Button, Code, Group, Paper, Stack, Text } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { useFormat } from "@shared/format";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
@@ -150,11 +151,11 @@ export const KeysSection = ({ projectId }: Readonly<{ projectId: string }>) => {
           {list !== undefined && (list.length === 0 ? <Text size="sm" c="dimmed">{t("keys.empty")}</Text> : list.map((rosterKey) => <KeyCard key={rosterKey.keyId} rosterKey={rosterKey} onEdit={open} />))}
         </QueryState>
       </Stack>
-      <Modal opened={editing !== null} onClose={close} title={editing === null ? "" : t(TITLE_KEYS[editing.op])}>
+      <Dialog opened={editing !== null} onClose={close} title={editing === null ? "" : t(TITLE_KEYS[editing.op])}>
         {editing !== null && (
           <KeyForm editing={editing} busy={change.isPending} problem={problemOf(change.error)} onSend={(next) => { change.mutate(next, { onSuccess: close }); }} onCancel={close} />
         )}
-      </Modal>
+      </Dialog>
     </Section>
   );
 };

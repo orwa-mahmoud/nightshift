@@ -120,21 +120,25 @@ impl Page<'_> {
         if self.since.is_empty() {
             return None;
         }
-        let target = self.target()?;
-        let log = git(
-            &target,
-            &[
-                "log",
-                "--no-merges",
-                "--reverse",
-                "--since",
-                &self.since,
-                "--format=@@%x09%h%x09%ct%x09%s",
-                "--numstat",
-                "HEAD",
-            ],
-        )
-        .unwrap_or_default();
+        let targets = self.checkouts();
+        let log: String = targets
+            .iter()
+            .filter_map(|target| {
+                git(
+                    target,
+                    &[
+                        "log",
+                        "--no-merges",
+                        "--reverse",
+                        "--since",
+                        &self.since,
+                        "--format=@@%x09%h%x09%ct%x09%s",
+                        "--numstat",
+                        "HEAD",
+                    ],
+                )
+            })
+            .collect();
         let history = if log.is_empty() {
             nightshift_domain::morning_read::History::default()
         } else {
@@ -150,9 +154,10 @@ impl Page<'_> {
             .take(3)
             .map(|row| self.review_line(row))
             .collect();
-        if !history.first.is_empty() {
+        // One range reads one repository alone.
+        if let ([target], false) = (targets.as_slice(), history.first.is_empty()) {
             let parent = format!("{}^", history.first);
-            let range = if git(&target, &["rev-parse", "--verify", "--quiet", &parent]).is_some() {
+            let range = if git(target, &["rev-parse", "--verify", "--quiet", &parent]).is_some() {
                 format!("{parent}..{}", history.last)
             } else {
                 history.last.clone()
@@ -221,12 +226,25 @@ impl Page<'_> {
             );
         }
         let lot =
-            crate::run_page::parking_entries(self.site).or_else(|| self.site.path("parking-lot"));
+            crate::shift_page::parking_entries(self.site).or_else(|| self.site.path("parking-lot"));
+        let folder = lot
+            .as_deref()
+            .and_then(std::path::Path::parent)
+            .map(std::path::Path::to_path_buf);
+        let mut entries = read(lot).unwrap_or_default();
+        if let Some(folder) = folder {
+            entries = crate::trail::moved(
+                self.site,
+                &entries,
+                &folder,
+                &crate::receipts::dir(self.site),
+            );
+        }
         for Parked {
             title,
             default,
             rollback,
-        } in parked(&read(lot).unwrap_or_default(), REVIEW_DISPOSITIONS)
+        } in parked(&entries, REVIEW_DISPOSITIONS)
         {
             sec.push(format!("- {title}"));
             if !default.is_empty() {

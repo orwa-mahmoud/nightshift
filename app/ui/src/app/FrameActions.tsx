@@ -38,7 +38,9 @@ const SHOW_TIMEOUT_MS = 2_000;
 const SHOW_STEP_MS = 10;
 
 export const until = async (done: () => boolean, failure: string): Promise<void> => {
-  for (let waited = 0; waited < SHOW_TIMEOUT_MS; waited += SHOW_STEP_MS) {
+  // By the clock: a browser slows the timers of a tab nobody sees.
+  const end = performance.now() + SHOW_TIMEOUT_MS;
+  while (performance.now() < end) {
     if (done()) return;
     await new Promise((resolve) => setTimeout(resolve, SHOW_STEP_MS));
   }

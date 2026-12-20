@@ -75,6 +75,47 @@ pub fn parse_local(text: &str) -> Option<i64> {
         .map(|d| d.timestamp())
 }
 
+/// A moment a person names, as a UNIX epoch: whole seconds, an ISO time with its offset or `Z`, or
+/// one on this computer's clock, with or without its seconds.
+///
+/// # Errors
+/// What `text` is instead, or the local time that the clock skips or shows twice that day.
+pub fn parse_moment(text: &str) -> Result<i64, String> {
+    let text = text.trim();
+    if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) {
+        return text
+            .parse()
+            .map_err(|_| format!("{text} is past the last date the clock can hold"));
+    }
+    if let Ok(at) = DateTime::parse_from_rfc3339(text) {
+        return Ok(at.timestamp());
+    }
+    let local = ["%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"]
+        .into_iter()
+        .find_map(|form| chrono::NaiveDateTime::parse_from_str(text, form).ok())
+        .ok_or_else(|| {
+            format!("\"{text}\" is not a time: write it as 2026-12-20T18:00, with an offset such as +04:00 for another zone, or as a UNIX epoch")
+        })?;
+    local
+        .and_local_timezone(Local)
+        .single()
+        .map(|at| at.timestamp())
+        .ok_or_else(|| format!("the clock here skips {text} or shows it twice that day; add the offset, as in +04:00"))
+}
+
+/// The moment `at` as someone who wrote at `from` would name it, on this computer's clock.
+#[must_use]
+pub fn moment_after(from: i64, at: i64) -> Option<nightshift_domain::owner_words::Moment> {
+    const DAY: i64 = 24 * 60 * 60;
+    let local = |epoch| Local.timestamp_opt(epoch, 0).single();
+    let meant = local(at)?;
+    Some(nightshift_domain::owner_words::Moment {
+        hour: chrono::Timelike::hour(&meant),
+        minute: chrono::Timelike::minute(&meant),
+        soon: (0..=DAY).contains(&(at - from)),
+    })
+}
+
 /// Now, as a UNIX epoch.
 #[must_use]
 pub fn epoch_now() -> i64 {
@@ -124,6 +165,20 @@ pub fn offset_stamp() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_moment_is_an_epoch_an_iso_time_or_a_local_one() {
+        assert_eq!(parse_moment("1797724800"), Ok(1_797_724_800));
+        assert_eq!(parse_moment("1970-01-01T01:00:00+01:00"), Ok(0));
+        assert_eq!(parse_moment("1970-01-01T00:00:10Z"), Ok(10));
+        assert_eq!(
+            parse_moment("2026-12-20T18:00").ok(),
+            parse_local("2026-12-20T18:00:00")
+        );
+        for wrong in ["", "tomorrow", "12", "2026-13-01T00:00", "-5"] {
+            assert_eq!(parse_moment(wrong).is_ok(), wrong == "12", "{wrong}");
+        }
+    }
 
     #[test]
     fn a_local_time_carries_its_offset() {

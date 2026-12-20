@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 
 /**
  * Gives the focus back to what held it when `opened` turned true, once it turns false again: the
- * button that opened a panel, a dialog, a drawer or a form in place. It returns only when the closing
+ * button that opened a panel, a dialog or a form in place. It returns only when the closing
  * left the focus with nothing, or where it was when the close began, so a close that moved the focus
  * on keeps it. The opener is kept for as long as `opened` stays true, so a surface that swaps one
  * container for another while open still returns to it. When the opener itself left the page while

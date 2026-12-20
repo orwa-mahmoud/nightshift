@@ -17,7 +17,7 @@ const SESSION: ChatSessionSummary = {
   effort: null,
   purpose: "assistant",
   projectId: null,
-  runId: null,
+  shiftId: null,
   title: "Which model are you?",
   state: "ended",
   createdAt: "2026-12-14T18:00:00Z",

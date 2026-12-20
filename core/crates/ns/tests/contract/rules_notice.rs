@@ -43,6 +43,9 @@ fn tree(site: &Fixture) -> Vec<(String, String)> {
             if path.extension().is_some_and(|e| e == "lock") || rel.contains("/.lock") {
                 continue;
             }
+            if crate::support::native_only(Path::new(&rel)) {
+                continue;
+            }
             out.push((
                 normal(&rel),
                 normal(&crate::support::dated(
@@ -68,7 +71,7 @@ fn shell_hours(site: &Fixture) -> String {
             ))
             .arg("bash")
             .arg(&ns)
-            .env("NIGHTSHIFT_RUN", "night")
+            .env("NIGHTSHIFT_SHIFT", "night")
             .current_dir(&site.project);
         crate::recorded::shell(&mut command)
     };
@@ -80,19 +83,19 @@ fn a_broken_rules_file_parks_one_notice_as_the_shell_does() {
     let shell_site = Fixture::new("notice-shell");
     let native_site = Fixture::new("notice-native");
     for site in [&shell_site, &native_site] {
-        site.file("state-version", "3\n");
+        site.file("state-version", "4\n");
         site.file(
-            "runs/night/punch-list.md",
+            "shifts/night/punch-list.md",
             "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
         );
-        site.file("runs/night/run/.shift-armed", "");
+        site.file("shifts/night/runtime/.shift-armed", "");
         site.file(
-            "runs/night/run/last-rules.json",
+            "shifts/night/runtime/last-rules.json",
             "{\"shift\": {\"hours\": 4}}\n",
         );
         site.file("rules.json", "{\"shift\": {\"hours\": 2,}}\n");
     }
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     let native =
         Site::open(&native_site.project, Some("night".to_owned())).expect("the site opens");
     for _ in 0..2 {

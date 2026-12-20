@@ -36,13 +36,12 @@ Nightshift from the imported marketplace to install it. The
 
 ## Antigravity
 
-Antigravity loads a plugin folder from `~/.gemini/config/plugins/` for every workspace, or from
-`.agents/plugins/` for one workspace. Copy `plugins/nightshift` from this repository there:
-
 ```bash
-git clone https://github.com/orwa-mahmoud/nightshift.git
-cp -R nightshift/plugins/nightshift ~/.gemini/config/plugins/nightshift
+agy plugin install https://github.com/orwa-mahmoud/nightshift/tree/main/plugins/nightshift
 ```
+
+This puts the plugin in `~/.gemini/config/plugins/`, for every workspace; the same command updates it.
+For one workspace only, copy `plugins/nightshift` from this repository into its `.agents/plugins/`.
 
 `agy plugin validate ~/.gemini/config/plugins/nightshift` checks the copy. The plugin's hooks run the
 hardhat, the pulse, the clock-out gate and the plan-room exit, and the watchman resumes a shift with
@@ -108,6 +107,9 @@ Native Windows: `& "<plugin folder>\runtime\windows\ns.ps1" install-core --from 
 
 ## Updating
 
+When an update moves a project's files to a new layout, Start names the one command that carries the project
+over: [Migrate an existing project](migrate.md#migrate-an-existing-project).
+
 Update the plugin, then the core. Each plugin version names the core it runs and the screens that
 fit it: when an update names a newer core, Nightshift's commands say so until
 `npx nightshift-agents@latest` installs it, and `ns ui` fetches the named screens as it starts.
@@ -115,13 +117,15 @@ fit it: when an update names a newer core, Nightshift's commands say so until
 - **The plugin** is updated in each agent. In Claude Code, `/plugin` → **Marketplaces** → the
   Nightshift marketplace turns auto-update on; it is off until you do. The app and Doctor name every
   agent whose copy is older than the newest one, and the app updates it through the agent's own
-  command where it has one, with the core the new version names.
+  command where it has one, with the core the new version names. Cursor has none, so the app shows its
+  steps: refresh the marketplace with
+  `agent plugin marketplace update https://github.com/orwa-mahmoud/nightshift`, then restart Cursor.
 - **Old versions** go by themselves. When the app starts it clears the cores and the screens nothing uses
   any more. The two newest stay, and so does each one a plugin copy names, a running program uses or you
   pinned.
 - **The app's screens** are also released on their own. The app offers newer ones that fit its core
   with an **Update** button at the top of the window; they show once the page reloads, with no
-  restart. An app installed with npm is updated with npm.
+  restart. An app installed with npm is updated with npm. [The app](app.md#the-app) says how to open it.
 
 Twice a day the running app asks npm which versions are published. **Settings → Updates** looks at
 once, and has the switch that stops it. It sends nothing about you or your projects.

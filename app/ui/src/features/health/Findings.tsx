@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useRepair } from "./api";
 import type { PlacedFinding } from "./health";
 import { commandOf, countsOf, findingsOf, LEVEL_COLOURS } from "./health";
+import { OwnerChoice } from "./OwnerChoice";
 import { InlineText } from "@shared/markdown/InlineText";
 
 /** Three lines of small text; a longer "what to do" folds to them, the rest one click away. */
@@ -14,10 +15,10 @@ const LONG_TEXT_HEIGHT = 66;
 
 
 /** One finding: how it stands, what was found, what to do, and the button or the command that does it. */
-const FindingRow = ({ placed, onFix, fixing }: Readonly<{ placed: PlacedFinding; onFix: (fix: readonly string[]) => void; fixing: boolean }>) => {
+const FindingRow = ({ projectId, placed, onFix, fixing }: Readonly<{ projectId: string; placed: PlacedFinding; onFix: (fix: readonly string[]) => void; fixing: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const { t: tCommon } = useTranslation(NAMESPACES.common);
-  const { finding, run } = placed;
+  const { finding, shift } = placed;
   return (
     <Paper withBorder radius="md" p="sm" data-testid="health-finding" data-level={finding.level} data-area={finding.area}>
       <Stack gap={6}>
@@ -28,9 +29,9 @@ const FindingRow = ({ placed, onFix, fixing }: Readonly<{ placed: PlacedFinding;
           <Badge size="sm" variant="default" tt="none">
             {t(`areas.${finding.area}`)}
           </Badge>
-          {run !== null && (
+          {shift !== null && (
             <Text size="xs" c="dimmed">
-              {t("run", { run })}
+              {t("shift", { shift })}
             </Text>
           )}
         </Group>
@@ -44,6 +45,7 @@ const FindingRow = ({ placed, onFix, fixing }: Readonly<{ placed: PlacedFinding;
             </Text>
           </Spoiler>
         )}
+        {finding.choices.length > 0 && <OwnerChoice projectId={projectId} finding={finding} onFix={onFix} fixing={fixing} />}
         {finding.fix !== null && (
           <Group gap="xs" wrap="wrap" align="center">
             <Button size="compact-sm" loading={fixing} onClick={() => { if (finding.fix !== null) onFix(finding.fix); }}>
@@ -103,7 +105,7 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
         </Alert>
       )}
       {shown.map((placed, index) => (
-        <FindingRow key={`${placed.run ?? ""}-${String(index)}-${placed.finding.text}`} placed={placed} onFix={(fix) => { repair.mutate(fix); }} fixing={repair.isPending && repair.variables === placed.finding.fix} />
+        <FindingRow key={`${placed.shift ?? ""}-${String(index)}-${placed.finding.text}`} projectId={health.projectId} placed={placed} onFix={(fix) => { repair.mutate(fix); }} fixing={repair.isPending && (repair.variables === placed.finding.fix || placed.finding.choices.some(({ fix }) => fix === repair.variables))} />
       ))}
     </Stack>
   );

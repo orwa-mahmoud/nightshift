@@ -1,2 +1,4 @@
 # A plan's record is only ever appended to, so teammates' lines merge side by side.
+plans/*/plan-record.md merge=union
+shifts/*/plan-record.md merge=union
 staging/records/*.md merge=union

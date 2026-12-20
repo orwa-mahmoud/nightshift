@@ -20,43 +20,39 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run"
+      "dir": ".nightshift/shifts/night/runtime"
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run/provision-baseline"
+      "dir": ".nightshift/shifts/night/runtime/provision-baseline"
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/provision-baseline/73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac",
+      "path": ".nightshift/shifts/night/runtime/provision-baseline/73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac",
       "bytes": {
         "text": "x\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/provision-baseline/87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7",
+      "path": ".nightshift/shifts/night/runtime/provision-baseline/87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7",
       "bytes": {
         "text": "a\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/provision-surface",
+      "path": ".nightshift/shifts/night/runtime/provision-surface",
       "bytes": {
         "text": "tool.json\t1\t73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac\nconf/a.cfg\t1\t87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7\nmissing.txt\t0\t-\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/provision-transaction.json",
+      "path": ".nightshift/shifts/night/runtime/provision-transaction.json",
       "bytes": {
         "text": "{\"schemaVersion\":1,\"stage\":\"baseline\",\"workTarget\":\"<root0.c>\"}\n"
-      },
-      "keptTime": false
+      }
     }
   ]
 }

@@ -67,6 +67,9 @@
       "toolingPolicy": "auto-add",
       "isolation": "none",
       "prepare": "",
+      "prepareBuilder": "",
+      "teardown": "",
+      "autoRemoveMergedWorktrees": true,
       "copyIn": [],
       "worktreeRoot": ".nightshift/worktrees"
     },
@@ -81,7 +84,7 @@
     "archive": {
       "automatic": false,
       "root": "archive",
-      "layout": "date",
+      "layout": "name",
       "templatePath": "",
       "historyTemplatePath": ""
     }

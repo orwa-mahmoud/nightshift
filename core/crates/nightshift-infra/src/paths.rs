@@ -56,6 +56,16 @@ pub fn resolved<P: AsRef<Path>>(path: P) -> std::io::Result<std::path::PathBuf> 
     })
 }
 
+/// `path` resolved as far as it exists: the nearest folder that is there, resolved, then the rest as
+/// written.
+#[must_use]
+pub fn resolved_as_far(path: &Path) -> std::path::PathBuf {
+    path.ancestors()
+        .find_map(|there| Some((there, resolved(there).ok()?)))
+        .and_then(|(there, real)| Some(real.join(path.strip_prefix(there).ok()?)))
+        .map_or_else(|| path.to_owned(), |p| p.components().collect())
+}
+
 /// A Windows path without its `\\?\` prefix: `\\?\C:\x` is `C:\x` and `\\?\UNC\s\x` is `\\s\x`.
 fn plain_form(path: &str) -> String {
     if let Some(share) = path.strip_prefix(r"\\?\UNC\") {
@@ -129,18 +139,18 @@ mod tests {
         assert_eq!(
             relative_in(
                 r"C:\Temp\harbor\.nightshift\staging\drafts",
-                r"\\?\C:\Temp\harbor\.nightshift\runs\tidy-logs\receipts\01-a.md",
+                r"\\?\C:\Temp\harbor\.nightshift\shifts\tidy-logs\receipts\01-a.md",
                 true
             ),
-            "../../runs/tidy-logs/receipts/01-a.md"
+            "../../shifts/tidy-logs/receipts/01-a.md"
         );
         assert_eq!(
             relative_in(
                 "/work/harbor/.nightshift/staging/drafts",
-                "/work/harbor/.nightshift/runs/tidy-logs/receipts/01-a.md",
+                "/work/harbor/.nightshift/shifts/tidy-logs/receipts/01-a.md",
                 false
             ),
-            "../../runs/tidy-logs/receipts/01-a.md"
+            "../../shifts/tidy-logs/receipts/01-a.md"
         );
     }
 }

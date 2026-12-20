@@ -104,7 +104,7 @@ pub fn run(args: &[String]) -> u8 {
     {
         return fail(&format!("no .nightshift/ at {}", workspace.display()), 2);
     }
-    let site = match Site::open(&workspace, super::named_run()) {
+    let site = match Site::open(&workspace, super::named_shift()) {
         Ok(s) => s,
         Err(e) => return fail(&format!("the layout table cannot be read: {e}"), 2),
     };

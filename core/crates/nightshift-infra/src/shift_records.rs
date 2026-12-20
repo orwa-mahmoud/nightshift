@@ -7,6 +7,7 @@ use std::io::{self, Write as _};
 use std::path::Path;
 
 use nightshift_domain::inbox;
+use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::punch;
 
 use crate::prefs::pref;
@@ -79,7 +80,7 @@ pub fn budget_forget(site: &Site, label: &str) -> io::Result<()> {
 #[must_use]
 pub fn inbox_keys(site: &Site, kind: &str) -> Vec<String> {
     let file = if kind == "parking-lot" {
-        crate::run_page::parking_entries(site)
+        crate::shift_page::parking_entries(site)
     } else {
         site.path(kind)
     };
@@ -173,6 +174,28 @@ pub fn session_host(site: &Site) -> String {
         .unwrap_or_else(|| crate::hosts::legacy_default().to_owned())
 }
 
+/// The host the shift's own records name; `None` for a shift no conversation or worker has held.
+#[must_use]
+pub fn recorded_host(site: &Site) -> Option<String> {
+    let held = site.path("session").is_some_and(|f| is_plain_file(&f))
+        || crate::lease::load(site).is_some();
+    held.then(|| session_host(site))
+}
+
+/// What the Coordinator of the shift runs on: the host that holds it, with the model and the effort
+/// it was launched with there. `None` for a shift nobody has held.
+#[must_use]
+pub fn coordinator_seat(site: &Site) -> Option<HostSeat> {
+    let host = recorded_host(site)?;
+    let is_its = launched_with(site, "host") == host;
+    let part = |v: String| Some(v).filter(|v| is_its && !v.is_empty());
+    Some(HostSeat {
+        host,
+        model: part(launch_model(site)),
+        effort: part(launch_effort(site)),
+    })
+}
+
 /// The effort the session was launched with, as its launch record says.
 #[must_use]
 pub fn launch_effort(site: &Site) -> String {
@@ -186,12 +209,6 @@ pub fn launch_model(site: &Site) -> String {
 }
 
 fn launched_with(site: &Site, field: &str) -> String {
-    if let Some(run) = std::env::var("NIGHTSHIFT_RUN")
-        .ok()
-        .filter(|r| !r.is_empty())
-    {
-        return crate::helpers::worker_result(site, &run, field).unwrap_or_default();
-    }
     let Some(file) = site.path("worker-result").filter(|f| is_plain_file(f)) else {
         return String::new();
     };

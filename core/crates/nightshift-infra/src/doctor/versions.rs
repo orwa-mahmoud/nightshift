@@ -115,7 +115,11 @@ fn copies(r: &mut Report) {
         } else {
             r.act(
                 Act::Confirm,
-                format!("update Nightshift in {title}'s own plugin settings"),
+                hosts::field(copy.host, "PLUGIN_UPDATE_STEPS")
+                    .filter(|steps| !steps.is_empty())
+                    .unwrap_or_else(|| {
+                        format!("update Nightshift in {title}'s own plugin settings")
+                    }),
             );
         }
     }

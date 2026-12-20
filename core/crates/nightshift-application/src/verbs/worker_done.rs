@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use nightshift_infra::helpers;
+use nightshift_infra::agents;
 use nightshift_infra::shift_end;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
@@ -22,7 +22,7 @@ fn end(result: &str, rc: i32) -> u8 {
 }
 
 /// After a background worker exits: its usage recorded where its host can read the stream, and
-/// a helper run whose worker exited cleanly, and that has not ended, clocked out to its parent. A
+/// an agent whose worker exited cleanly, and that has not ended, clocked out to its parent. A
 /// shift left with nothing open by a worker that meets no clock-out gate is ended too. `nonce` is
 /// the lease the worker was started under; empty from a launch that did not pass it.
 fn after_worker(workspace: &str, run: &str, rc: i32, nonce: &str) {
@@ -34,12 +34,16 @@ fn after_worker(workspace: &str, run: &str, rc: i32, nonce: &str) {
             return;
         }
     };
-    let helper = rc == 0 && !run.is_empty() && site.layout().helper_field(run, "parent").is_some();
+    agents::wait_for_start(&site);
+    let agent = rc == 0 && !run.is_empty() && site.layout().agent_field(run, "parent").is_some();
     let ended = site.path("ended").is_some_and(|e| is_plain_file(&e));
-    if helper && !ended {
-        // The helper's ending records the worker's usage before it closes the run.
-        if !shift_end::end(&site, "the worker finished") {
-            eprintln!("worker-done: helper {run} was not clocked out");
+    if agent && !ended {
+        // The agent's ending records the worker's usage before it closes the agent.
+        if !shift_end::end(&site, "its process finished") {
+            eprintln!(
+                "worker-done: {} was not clocked out",
+                nightshift_domain::agent_line::words(run)
+            );
         }
         return;
     }
@@ -51,17 +55,17 @@ fn after_worker(workspace: &str, run: &str, rc: i32, nonce: &str) {
     if rc != 0 && !site.path("stop").is_some_and(|s| s.exists()) {
         let words = site
             .path("worker-output")
-            .map_or_default(|log| helpers::last_words(&log));
-        let (why, said) = helpers::leaving(rc, &words);
-        helpers::left(&site, why, said);
+            .map_or_default(|log| agents::last_words(&log));
+        let (why, said) = agents::leaving(rc, &words);
+        agents::left(&site, why, said);
     }
 }
 
-/// `ns worker-done <result> <status> [<workspace> <run> [<lease nonce>]]`.
+/// `ns worker-done <result> <status> [<workspace> <shift> [<lease nonce>]]`.
 pub fn run(args: &[String]) -> u8 {
     let Some(result) = args.first() else {
         eprintln!(
-            "worker-done: usage: ns worker-done <result> <status> [<workspace> <run> [<lease nonce>]]"
+            "worker-done: usage: ns worker-done <result> <status> [<workspace> <shift> [<lease nonce>]]"
         );
         return 2;
     };
@@ -77,17 +81,18 @@ pub fn run(args: &[String]) -> u8 {
     end(result, rc)
 }
 
-/// `ns custom-done <result> <state-folder> <parent> <helper> <worker> <log> <format> <input>
+/// `ns custom-done <result> <state-folder> <parent> <agent> <worker> <log> <format> <input>
 /// <output> <status>`.
 pub fn run_custom(args: &[String]) -> u8 {
-    let [result, ns, parent, helper, worker, log, format, input, output, rc] = args else {
-        eprintln!("custom-done: usage: ns custom-done <result> <state-folder> <parent> <helper> <worker> <log> <format> <input> <output> <status>");
+    let [result, ns, parent, agent, worker, log, format, input, output, rc] = args else {
+        eprintln!("custom-done: usage: ns custom-done <result> <state-folder> <shift> <agent> <custom agent> <log> <format> <input> <output> <status>");
         return 2;
     };
     let rc = status(Some(rc));
     let workspace = PathBuf::from(ns).parent().map_or_default(Path::to_path_buf);
-    match Site::open(&workspace, Some(helper.clone())) {
+    match Site::open(&workspace, Some(agent.clone())) {
         Ok(site) => {
+            agents::wait_for_start(&site);
             let custom = Custom {
                 name: worker.clone(),
                 format: format.clone(),

@@ -7,12 +7,12 @@ const LIST: &str = "# Punch List — night\n\n## Contract\nx\n\n## Gates\r\n\nIt
 #[test]
 fn punch_list_matches_the_shell_runtime() {
     let site = Fixture::new("punch");
-    site.file("state-version", "3\n");
-    site.file("runs/night/punch-list.md", LIST);
+    site.file("state-version", "4\n");
+    site.file("shifts/night/punch-list.md", LIST);
     let empty = Fixture::new("punch-empty");
-    empty.file("state-version", "3\n");
+    empty.file("state-version", "4\n");
     empty.file(
-        "runs/night/punch-list.md",
+        "shifts/night/punch-list.md",
         "# Punch List\n\n## Items\n- [x] **1. Done.**\n",
     );
     let none = Fixture::new("punch-none");

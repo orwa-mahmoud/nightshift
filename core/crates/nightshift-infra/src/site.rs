@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::{
-    layout_version, runs, selected_run, Layout, LayoutTable, TableError,
+    layout_version, selected_shift, shifts, Layout, LayoutTable, TableError,
 };
 
 use crate::state_dir::StateDir;
@@ -15,24 +15,24 @@ pub struct Site {
     workspace: PathBuf,
     state: StateDir,
     table: LayoutTable,
-    named_run: Option<String>,
+    named_shift: Option<String>,
     /// The personal keys the person's room moves out of the shared tree.
     moved: Vec<(String, PathBuf)>,
 }
 
 impl Site {
-    /// The site of `workspace`, resolving per-run keys in `named_run` (as `NIGHTSHIFT_RUN`).
+    /// The site of `workspace`, resolving per-shift keys in `named_shift` (as `NIGHTSHIFT_SHIFT`).
     ///
     /// # Errors
     /// A row of the shipped layout table that cannot be read.
-    pub fn open(workspace: &Path, named_run: Option<String>) -> Result<Self, TableError> {
+    pub fn open(workspace: &Path, named_shift: Option<String>) -> Result<Self, TableError> {
         let table = crate::layout_table()?;
         Ok(Self {
             workspace: workspace.to_path_buf(),
             state: StateDir::new(workspace.join(nightshift_domain::layout::STATE_FOLDER)),
             moved: crate::room::moved(workspace, &table),
             table,
-            named_run,
+            named_shift,
         })
     }
 
@@ -56,7 +56,7 @@ impl Site {
         Layout {
             table: &self.table,
             view: &self.state,
-            named_run: self.named_run.as_deref(),
+            named_shift: self.named_shift.as_deref(),
         }
     }
 
@@ -72,87 +72,103 @@ impl Site {
             .map(|rel| self.state.root().join(rel))
     }
 
-    /// Whether this layout keeps each shift in its own run folder.
+    /// Whether this layout keeps each shift in its own shift folder.
     #[must_use]
-    pub fn keeps_runs(&self) -> bool {
+    pub fn keeps_shifts(&self) -> bool {
         self.table
             .path_at(layout_version(&self.state), "punch-list")
-            .is_some_and(|p| p.starts_with("runs/*/"))
+            .is_some_and(nightshift_domain::layout::is_per_shift)
     }
 
-    /// The run per-run keys resolve in, when one is named or is the only one.
+    /// The shift per-shift keys resolve in, when one is named or is the only one.
     #[must_use]
-    pub fn selected_run(&self) -> Option<String> {
-        selected_run(&self.state, self.named_run.as_deref())
+    pub fn selected_shift(&self) -> Option<String> {
+        selected_shift(&self.state, self.named_shift.as_deref())
     }
 
-    /// The shift the selected run helps, when it is a helper run; `None` for a shift's own run.
+    /// The shifts a person planned, in byte order: no folder of an agent working for one of them.
     #[must_use]
-    pub fn parent_run(&self) -> Option<String> {
-        let run = self.selected_run().filter(|r| !r.is_empty())?;
-        self.layout().helper_field(&run, "parent")
+    pub fn planned_shifts(&self) -> Vec<String> {
+        let root = nightshift_domain::layout::shifts_folder(&self.state);
+        shifts(&self.state)
+            .into_iter()
+            .filter(|name| {
+                nightshift_domain::layout::shift_dir(&self.state, name)
+                    .is_some_and(|dir| dir == format!("{root}/{name}"))
+                    && self.for_shift(name).parent_shift().is_none()
+            })
+            .collect()
     }
 
-    /// The site a command acts on: in a workspace that keeps runs, the run `named`, else the one
-    /// `NIGHTSHIFT_RUN` names, else the only run.
+    /// The shift the selected agent works for; `None` for the shift itself.
+    #[must_use]
+    pub fn parent_shift(&self) -> Option<String> {
+        let run = self.selected_shift().filter(|r| !r.is_empty())?;
+        self.layout().agent_field(&run, "parent")
+    }
+
+    /// The site a command acts on: in a workspace that keeps shifts, the shift `named`, else the one
+    /// `NIGHTSHIFT_SHIFT` names, else the only shift.
     ///
     /// # Errors
-    /// The state folder cannot be read, the name is not a run, or there are several runs or none
-    /// and no name; the message says which and lists the runs.
+    /// The state folder cannot be read, the name is not a shift, or there are several shifts or none
+    /// and no name; the message says which and lists the shifts.
     pub fn choose(ws: &Path, named: Option<String>) -> Result<Site, String> {
         let site = Self::open(ws, None).map_err(|e| e.to_string())?;
-        if !site.keeps_runs() {
+        if !site.keeps_shifts() {
             return Ok(site);
         }
         let name = named.filter(|n| !n.is_empty()).or_else(|| {
-            std::env::var("NIGHTSHIFT_RUN")
+            std::env::var("NIGHTSHIFT_SHIFT")
                 .ok()
                 .filter(|n| !n.is_empty())
         });
-        let runs = runs(site.state());
-        let list = runs.join(" ");
+        let own = site.planned_shifts();
+        let list = own.join(" ");
         match name {
             Some(n) => {
-                let ok = nightshift_domain::layout::run_name_ok(&n)
-                    && nightshift_domain::layout::run_dir(site.state(), &n)
+                let ok = nightshift_domain::layout::shift_name_ok(&n)
+                    && nightshift_domain::layout::shift_dir(site.state(), &n)
                         .is_some_and(|r| site.state().root().join(r).is_dir());
                 if ok {
-                    Ok(site.for_run(&n))
+                    Ok(site.for_shift(&n))
                 } else {
                     Err(format!(
-                        "no run named {n}; runs: {}",
+                        "there is no shift named {n}; shifts: {}",
                         if list.is_empty() { "none" } else { &list }
                     ))
                 }
             }
-            None if runs.len() == 1 => Ok(site.for_run(&runs[0])),
-            None if runs.is_empty() => Err("no runs yet; start a plan with ns start-run".into()),
+            None if own.len() == 1 => Ok(site.for_shift(&own[0])),
+            None if own.is_empty() => {
+                Err("there are no shifts yet; start a plan with ns start-shift".into())
+            }
             None => Err(format!(
-                "several runs and none named; name one with --run: {list}"
+                "there are several shifts; name one with --shift: {list}"
             )),
         }
     }
 
-    /// The same workspace, resolving per-run keys in `run`.
+    /// The same workspace, resolving per-shift keys in `run`.
     #[must_use]
-    pub fn for_run(&self, run: &str) -> Self {
+    pub fn for_shift(&self, run: &str) -> Self {
         Self {
             workspace: self.workspace.clone(),
             state: self.state.clone(),
             table: self.table.clone(),
-            named_run: Some(run.to_owned()),
+            named_shift: Some(run.to_owned()),
             moved: self.moved.clone(),
         }
     }
 
-    /// Whether a shift is armed and has not ended: in the run named or the only run, or, with
-    /// several runs and none named, in any of them.
+    /// Whether a shift is armed and has not ended: in the shift named or the only shift, or, with
+    /// several shifts and none named, in any of them.
     #[must_use]
     pub fn is_live(&self) -> bool {
-        if self.keeps_runs() && self.selected_run().is_none() {
-            return runs(&self.state)
+        if self.keeps_shifts() && self.selected_shift().is_none() {
+            return shifts(&self.state)
                 .iter()
-                .any(|run| self.for_run(run).is_live());
+                .any(|run| self.for_shift(run).is_live());
         }
         let armed = self.path("armed").is_some_and(|a| a.is_file());
         let ended = self
@@ -161,19 +177,19 @@ impl Site {
         armed && !ended
     }
 
-    /// The site a hook works on for conversation `session`: a run already named stays named;
-    /// otherwise the run whose session record names this conversation, while that run is armed
-    /// and has not ended, else the one armed run no conversation has bound yet (the binding probe
-    /// right after Start). With none of those the resolver's own rule stands: the only run, or no
-    /// run, which leaves a hook on a workspace of several runs off every shift.
+    /// The site a hook works on for conversation `session`: a shift already named stays named;
+    /// otherwise the shift whose session record names this conversation, while that shift is armed
+    /// and has not ended, else the one armed shift no conversation has bound yet (the binding probe
+    /// right after Start). With none of those the resolver's own rule stands: the only shift, or no
+    /// shift, which leaves a hook on a workspace of several shifts off every shift.
     #[must_use]
     pub fn for_session(&self, session: &str) -> Self {
-        if self.named_run.as_deref().is_some_and(|n| !n.is_empty()) || !self.keeps_runs() {
+        if self.named_shift.as_deref().is_some_and(|n| !n.is_empty()) || !self.keeps_shifts() {
             return self.clone();
         }
         let mut unbound: Vec<String> = Vec::new();
-        for run in runs(&self.state) {
-            let site = self.for_run(&run);
+        for run in shifts(&self.state) {
+            let site = self.for_shift(&run);
             let (Some(record), Some(armed)) = (site.path("session"), site.path("armed")) else {
                 continue;
             };
@@ -190,7 +206,7 @@ impl Site {
             }
         }
         if let [only] = unbound.as_slice() {
-            return self.for_run(only);
+            return self.for_shift(only);
         }
         self.clone()
     }

@@ -1,149 +1,199 @@
 {
   "title": "角色",
-  "intro": "给你一起工作的代理一个名字、一种工作方式和一个他们偏好的座位。都不必须：没有角色的对话仍如往常一样工作。",
-  "plainNotice": "纯视图已打开，所以对话和理事会只按代理和模型显示代理。在设置里关掉它，才能在那里看到角色。",
+  "intro": "为与你合作的智能体设定名称、思考和工作的方式、技能，以及偏好的智能体和模型。这些都不是必需的：没有角色的对话照常进行。",
+  "plainNotice": "简洁视图已开启，因此对话和评议会只显示智能体和模型。在设置中关闭它，即可在那里看到角色。",
   "list": {
     "label": "你的角色",
-    "empty": "还没有角色。从空白做一个，或从一个例子开始。",
-    "retired": "已退役",
-    "retiredHint": "退役的角色不再提供给新的工作。他们做过的一切仍保留他们的名字。",
-    "specialties": "专长：{{list}}",
+    "empty": "还没有角色。可以从头创建，或从示例开始。",
+    "retired": "已停用",
+    "retiredHint": "已停用的角色不再用于新的工作。它们完成的工作仍保留原来的名称。",
     "columns": {
       "name": "角色",
-      "description": "用途",
-      "specialties": "专长",
+      "instructions": "工作方式",
+      "skills": "技能",
       "state": "状态"
     },
     "states": {
       "active": "使用中",
       "retired": "已停用"
-    }
+    },
+    "skills": "技能：{{list}}"
   },
   "new": {
     "blank": "新建角色",
-    "fromExample": "从一个例子开始",
-    "examplesHint": "例子只是起点。每个字段都由你改，而且都不必须。",
+    "fromExample": "从示例开始",
+    "examplesHint": "示例只是起点。每个字段都可以更改，也都不是必填。",
     "title": "新建角色"
   },
   "examples": {
     "owner": {
       "name": "所有者",
-      "description": "为拥有这项工作的人说话：什么重要，什么超出范围，以及何时已经够好。"
+      "instructions": "代表工作的所有者发言：什么重要、什么超出范围、什么时候已经足够好。"
     },
     "chiefOfStaff": {
-      "name": "参谋长",
-      "description": "让工作继续前进：跟踪未完成的，追松散的线头，并概括事情到了哪里。"
+      "name": "总管",
+      "instructions": "推动工作进展：跟踪未完成的事项，处理遗留问题，并总结当前情况。"
     },
     "architect": {
       "name": "架构师",
-      "description": "先想结构：边界、数据流，以及每种设计的取舍。"
+      "instructions": "先考虑结构：边界、数据流，以及每种设计的取舍。"
     },
     "manager": {
       "name": "经理",
-      "description": "把工作分成步骤，排好顺序，并让范围保持诚实。"
+      "instructions": "把工作拆分成步骤并排好顺序，避免范围蔓延。"
     },
     "engineer": {
       "name": "工程师",
-      "description": "仔细而完整地做出更改，并说明做了什么、如何检查的。"
+      "instructions": "仔细、完整地实现更改，并说明做了什么、如何验证。"
     },
     "inspector": {
       "name": "检查员",
-      "description": "细读这项工作，并指出什么是错的、缺的或有风险的，附上证据。"
+      "instructions": "仔细检查工作，指出错误、遗漏或风险，并附上证据。"
     },
     "tester": {
       "name": "测试员",
-      "description": "像用户那样试用这项更改，包括失败的路径，并报告什么坏了。"
+      "instructions": "像用户一样试用更改，包括失败的情况，并报告出现的问题。"
     },
     "archivist": {
       "name": "档案员",
-      "description": "保管记录：决定、理由，以及东西住在哪里，这样任何事都不必推算两次。"
+      "instructions": "负责保存记录：决定、理由和各项内容的位置，避免重复摸索。"
     },
     "maintenanceEngineer": {
       "name": "维护工程师",
-      "description": "照料已经在工作的东西：依赖、保养，以及在变大之前的小修。"
+      "instructions": "照看已经正常运行的部分：依赖、日常维护，以及在问题变大之前的小修复。"
     },
     "watchman": {
       "name": "看守",
-      "description": "照看长时间的工作：注意到什么卡住或偏离时，及早说出来。"
+      "instructions": "照看长时间运行的工作：发现停滞或偏离时，尽早提醒。"
     }
   },
   "fields": {
     "name": "名称",
     "avatar": "标记",
-    "avatarHint": "一个表情符号或一两个字母，显示在名字旁边。",
-    "description": "描述",
-    "instructions": "它如何工作",
-    "instructionsHint": "当代理充当这个角色时，告诉它的话。",
-    "specialties": "专长",
-    "specialtiesHint": "每写一个按 Enter。",
-    "style": "风格",
-    "seats": "偏好的座位",
-    "seatsHint": "只是建议。选择这个角色从不移动对话；座位由你自己应用。",
-    "seat": "代理和模型",
-    "seatOf": "偏好的座位 {{number}}",
-    "effort": "力度",
-    "effortOf": "偏好座位 {{number}} 的力度",
-    "defaultEffort": "模型自己的",
-    "addSeat": "添加座位",
-    "removeSeat": "移除偏好的座位 {{number}}"
+    "avatarHint": "一个表情符号，或一两个字母，显示在名称旁边。",
+    "instructions": "思考和工作的方式",
+    "instructionsHint": "智能体使用这个角色时收到的唯一一段文字。",
+    "skills": "技能",
+    "skillsHint": "智能体会获知每个已开启的技能，以及在哪里阅读说明。即使取消，你从库中技能创建的副本也会保留在你的技能中。",
+    "seats": "偏好的智能体和模型",
+    "seatsHint": "仅作建议。选择这个角色不会移动任何对话，需要由你自己应用。",
+    "seat": "智能体和模型",
+    "seatOf": "偏好 {{number}}",
+    "effort": "推理强度",
+    "effortOf": "偏好 {{number}} 的推理强度",
+    "defaultEffort": "模型默认",
+    "addSeat": "添加智能体和模型",
+    "removeSeat": "移除偏好 {{number}}"
   },
   "form": {
     "save": "保存",
     "create": "创建角色",
     "cancel": "取消",
-    "nameNeeded": "给角色一个名字。"
+    "nameNeeded": "请填写角色名称。"
   },
   "actions": {
     "edit": "更改",
     "editOf": "更改 {{name}}",
-    "retire": "退役",
-    "retireOf": "让 {{name}} 退役",
-    "restore": "带回",
-    "restoreOf": "带回 {{name}}",
-    "work": "工作历史",
-    "workOf": "{{name}} 的工作历史"
+    "retire": "停用",
+    "retireOf": "停用 {{name}}",
+    "restore": "恢复",
+    "restoreOf": "恢复 {{name}}",
+    "work": "工作记录",
+    "workOf": "{{name}} 的工作记录"
   },
   "work": {
-    "title": "{{name}} 做了什么",
-    "empty": "还没有任何东西。",
-    "failed": "无法读取工作历史。",
+    "title": "{{name}} 完成的工作",
+    "empty": "还没有内容。",
+    "failed": "无法读取工作记录。",
     "session": "对话",
-    "participant": "理事会参与者",
+    "participant": "评议会参与者",
     "columns": {
-      "what": "什么",
+      "what": "类型",
       "title": "标题",
-      "seat": "代理和模型",
-      "name": "当时的名字",
-      "at": "何时"
+      "seat": "智能体和模型",
+      "name": "当时的名称",
+      "at": "时间"
     }
   },
   "choices": {
-    "label": "角色应用于哪里",
-    "hint": "最窄的选择生效：对话或参与者自己的，然后是项目的，然后是你的默认。",
-    "person": "你的默认",
-    "personPlace": "你的默认",
+    "label": "角色的适用范围",
+    "hint": "以范围最小的选择为准：先看对话或参与者自己的选择，再看项目的，最后是你的默认角色。",
+    "person": "你的默认角色",
+    "personPlace": "你的默认角色",
     "projects": "项目",
-    "followsDefault": "适用你的默认：{{name}}",
+    "followsDefault": "使用你的默认角色：{{name}}",
     "noProjects": "还没有项目。",
     "none": "有了角色后，在这里选择它的适用范围：作为默认，或用于某个项目。",
     "projectOf": "{{project}} 的角色"
   },
   "pick": {
-    "none": "没有角色",
-    "placeholder": "选择一个角色",
+    "none": "无角色",
+    "placeholder": "选择角色",
     "reset": "重置",
-    "resetOf": "重置 {{place}} 的角色",
-    "retiredName": "{{name}}（已退役）"
+    "resetOf": "重置{{place}}的角色",
+    "retiredName": "{{name}}（已停用）"
   },
   "from": {
-    "person": "你的默认",
+    "person": "你的默认角色",
     "project": "项目的选择",
-    "session": "为这次对话所选",
-    "participant": "为这个参与者所选"
+    "session": "为这个对话选择",
+    "participant": "为这位参与者选择"
   },
   "seat": {
-    "use": "使用它的座位",
-    "useOf": "使用 {{name}} 的座位",
-    "choose": "使用 {{name}} 的一个座位"
+    "use": "使用它的智能体和模型",
+    "useOf": "使用 {{name}} 的智能体和模型",
+    "choose": "使用 {{name}} 的某个偏好"
+  },
+  "skills": {
+    "title": "技能",
+    "intro": "技能是一个 SKILL.md 包：包含标识、一行描述，以及智能体在需要时阅读的说明。你自己的技能保存在应用文件夹中。库是你添加的技能包文件夹；Nightshift 只读取它，从不安装或运行其中的任何内容。",
+    "yourOwn": "你的技能",
+    "new": "新技能",
+    "create": "创建技能",
+    "listLabel": "所有技能",
+    "empty": "还没有技能。创建你自己的技能，或添加一个库。",
+    "problems": "无法使用的包",
+    "sources": "技能来源",
+    "states": {
+      "ready": "就绪",
+      "missing": "文件夹缺失",
+      "unreadable": "无法读取"
+    },
+    "forget": "移除",
+    "forgetOf": "移除库 {{name}}",
+    "libraryName": "库名称",
+    "libraryPath": "文件夹",
+    "addLibrary": "添加库",
+    "libraryHint": "填写文件夹的完整路径。Nightshift 读取其中的 SKILL.md 包，从不在那里更改、安装或运行任何内容。",
+    "copiedFrom": "从 {{source}} 的 {{key}} 复制的副本",
+    "change": "更改",
+    "changeOf": "更改技能 {{key}}",
+    "read": "阅读",
+    "readOf": "阅读技能 {{key}}",
+    "key": "标识",
+    "keyHint": "小写英文字母和数字，单词用连字符连接。以后无法更改。",
+    "keyFixed": "技能的标识无法更改。",
+    "keyNeeded": "请填写技能标识：小写英文字母和数字，单词用连字符连接。",
+    "description": "用途",
+    "descriptionHint": "一行。智能体据此决定何时使用该技能。",
+    "descriptionNeeded": "用一行说明这个技能的用途。",
+    "instructions": "说明",
+    "instructionsHint": "智能体使用该技能前阅读的内容。可以用路径指明其 SKILL.md 旁边的文件。",
+    "libraryReadOnly": "库中的技能按原样读取。要修改它，请创建你自己的副本。",
+    "customize": "创建我的副本",
+    "customizeOf": "创建我的 {{key}} 副本",
+    "copyKey": "副本的标识",
+    "copyHint": "副本是你的技能之一；库保持原样。",
+    "makeCopy": "创建副本",
+    "makeCopyOf": "创建 {{key}} 的副本",
+    "missing": "缺失",
+    "sourceGone": "它的库已被移除。重新添加该库，或移除该技能。",
+    "notOffered": "{{source}} 不再提供它。请放回该包，或移除该技能。",
+    "enabled": "开启",
+    "enabledOf": "使用 {{key}}",
+    "removeOf": "移除技能 {{key}}",
+    "add": "添加技能",
+    "noneToAdd": "所有技能都已添加",
+    "unreadable": "无法读取技能。"
   }
 }

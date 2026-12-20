@@ -1,5 +1,5 @@
 //! What the guard resolves on disk: the canonical path a write lands on, the shift's control
-//! files in every run, and whether a tool call's targets reach the rules, the control files, the
+//! files in every shift, and whether a tool call's targets reach the rules, the control files, the
 //! lease or the plan room. A path is a hit only when its canonical absolute form is the file's own,
 //! so `//`, `/./`, `/../`, backslashes and symlinks on the way cannot slip past.
 
@@ -31,7 +31,10 @@ pub const CONTROL_KEYS: &[&str] = &[
     "deadline",
     "budget",
     "punch-list",
+    "deadline-change",
 ];
+/// The folders a shift guards with everything in them, by layout key.
+const CONTROL_FOLDERS: [&str; 2] = ["item-sessions", "owner-requests"];
 /// Tools that only read.
 pub const READONLY_TOOLS: &[&str] = &[
     "Read",
@@ -52,7 +55,7 @@ fn re(pattern: &str) -> Regex {
 
 static CONTROL_PREFILTER: LazyLock<Regex> = LazyLock::new(|| {
     re(
-        r"(STOP|\.shift-armed|\.ended|\.shift-session|\.shift-worker|work-target|work-mode|shift-policy\.json|shift-defaults\.json|deadline|punch-list\.md|\.?budget\.tsv|\.?item-sessions)",
+        r"(STOP|\.shift-armed|\.ended|\.shift-session|\.shift-worker|work-target|work-mode|shift-policy\.json|shift-defaults\.json|deadline|punch-list\.md|owner-requests|\.?budget\.tsv|\.?item-sessions)",
     )
 });
 static DELETE_VERB: LazyLock<Regex> = LazyLock::new(|| {
@@ -94,7 +97,7 @@ pub struct Guard<'a> {
     control: RefCell<Option<Control>>,
 }
 
-/// Every guarded run's control files, item-sessions folders and the folders that hold them.
+/// Every guarded shift's control files, item-sessions folders and the folders that hold them.
 #[derive(Default)]
 struct Control {
     files: Vec<(String, PathBuf)>,
@@ -198,6 +201,26 @@ pub fn payload_targets(raw: &str, input_path: &str) -> Option<Vec<Target>> {
     Some(out)
 }
 
+/// Every text a tool call's payload hands its tool.
+#[must_use]
+pub fn payload_texts(raw: &str, host: &str) -> Vec<String> {
+    let input = crate::hosts::field(host, "IN_TOOL_INPUT")
+        .filter(|f| !f.is_empty())
+        .unwrap_or_else(|| ".tool_input".into());
+    let mut out = Vec::new();
+    if let Ok(doc) = serde_json::from_str::<Value>(raw) {
+        let at = input
+            .trim_start_matches('.')
+            .split('.')
+            .filter(|k| !k.is_empty())
+            .try_fold(&doc, |at, key| at.get(key));
+        if let Some(at) = at {
+            all_strings(at, &mut out);
+        }
+    }
+    out
+}
+
 /// Every string under the keys of `o` that `re` matches, in document order.
 fn keyed_strings(o: &serde_json::Map<String, Value>, re: &Regex) -> Vec<String> {
     let mut v = Vec::new();
@@ -232,10 +255,12 @@ impl<'a> Guard<'a> {
     }
 
     fn run_rel(&self) -> Option<String> {
-        self.site.layout().relative("run", "")
+        self.site.layout().relative("runtime", "")
     }
 
-    fn shell_tool(&self, tool: &str) -> bool {
+    /// Whether `tool` is one of the host's that run a shell command.
+    #[must_use]
+    pub fn shell_tool(&self, tool: &str) -> bool {
         crate::hook_io::listed(self.host, "SHELL_TOOLS", tool)
     }
 
@@ -376,14 +401,14 @@ impl<'a> Guard<'a> {
         std::cell::Ref::map(self.control.borrow(), |c| c.as_ref().expect("loaded above"))
     }
 
-    /// Every run whose control files are guarded: each run folder of a workspace that keeps runs,
-    /// and the run this session works on; the one place of an earlier layout.
-    fn guarded_runs(&self) -> Vec<Option<String>> {
-        if !self.site.keeps_runs() {
+    /// Every shift whose control files are guarded: each shift folder of a workspace that keeps shifts,
+    /// and the shift this session works on; the one place of an earlier layout.
+    fn guarded_shifts(&self) -> Vec<Option<String>> {
+        if !self.site.keeps_shifts() {
             return vec![None];
         }
-        let mut runs: Vec<String> = nightshift_domain::layout::runs(self.site.state());
-        if let Some(r) = self.site.selected_run() {
+        let mut runs: Vec<String> = nightshift_domain::layout::shifts(self.site.state());
+        if let Some(r) = self.site.selected_shift() {
             runs.push(r);
         }
         runs.sort();
@@ -394,12 +419,14 @@ impl<'a> Guard<'a> {
     fn load_control(&self) -> Control {
         let mut c = Control::default();
         let ns = self.ns();
-        for run in self.guarded_runs() {
+        for run in self.guarded_shifts() {
             self.run_control(run.as_deref(), &ns, &mut c);
         }
         let shared = [
             self.run_rel().map(|rel| ns.join(rel)),
-            self.site.keeps_runs().then(|| ns.join("runs")),
+            self.site
+                .keeps_shifts()
+                .then(|| ns.join(nightshift_domain::layout::SHIFTS_FOLDER)),
         ];
         c.dirs.extend(
             shared
@@ -410,18 +437,18 @@ impl<'a> Guard<'a> {
         c
     }
 
-    /// The control files, session prefixes and run folders of one guarded run, `None` being the
+    /// The control files, session prefixes and shift folders of one guarded shift, `None` being the
     /// site's own, added to `c`.
     fn run_control(&self, run: Option<&str>, ns: &Path, c: &mut Control) {
-        let site = run.map_or_else(|| self.site.clone(), |r| self.site.for_run(r));
-        for key in CONTROL_KEYS.iter().chain(std::iter::once(&"item-sessions")) {
+        let site = run.map_or_else(|| self.site.clone(), |r| self.site.for_shift(r));
+        for key in CONTROL_KEYS.iter().chain(&CONTROL_FOLDERS) {
             let Some(canon) = site
                 .path(key)
                 .and_then(|path| self.canon(&path.display().to_string()))
             else {
                 continue;
             };
-            if *key == "item-sessions" {
+            if CONTROL_FOLDERS.contains(key) {
                 c.prefixes.push(canon);
             } else {
                 c.files.push(((*key).to_owned(), canon));
@@ -430,9 +457,13 @@ impl<'a> Guard<'a> {
         let Some(run) = run else {
             return;
         };
-        let dir = nightshift_domain::layout::run_dir(self.site.state(), run)
-            .unwrap_or_else(|| format!("runs/{run}"));
-        for d in [ns.join(&dir), ns.join(&dir).join("run")] {
+        let dir = nightshift_domain::layout::shift_dir(self.site.state(), run)
+            .unwrap_or_else(|| format!("{}/{run}", nightshift_domain::layout::SHIFTS_FOLDER));
+        for d in [
+            ns.join(&dir),
+            ns.join(&dir)
+                .join(nightshift_domain::layout::RUNTIME_FOLDER),
+        ] {
             if let Some(canon) = self.canon(&d.display().to_string()) {
                 c.dirs.push(canon);
             }
@@ -475,7 +506,7 @@ impl<'a> Guard<'a> {
     fn control_prefilter(&self, cmd: &str) -> bool {
         CONTROL_PREFILTER.is_match(cmd)
             || ((self.control_dir_word_in(cmd)
-                || (self.site.keeps_runs() && RUNS_WORD.is_match(cmd)))
+                || (self.site.keeps_shifts() && RUNS_WORD.is_match(cmd)))
                 && DELETE_VERB.is_match(cmd))
     }
 
@@ -495,7 +526,11 @@ impl<'a> Guard<'a> {
             self.run_rel()
                 .and_then(|rel| self.canon(&self.ns().join(rel).display().to_string()))
         } else {
-            self.canon(cand)
+            // A folder the same command makes first is not there to be resolved yet.
+            self.canon(cand).or_else(|| {
+                self.lex_target(cand)
+                    .map(|path| crate::paths::resolved_as_far(Path::new(&path)))
+            })
         };
         let Some(canon) = canon else {
             return false;
@@ -522,7 +557,7 @@ impl<'a> Guard<'a> {
         self.candidate_hits(target, full)
     }
 
-    /// Whether a command forges or deletes a control file of any guarded run, deletes or moves
+    /// Whether a command forges or deletes a control file of any guarded shift, deletes or moves
     /// the punch list, or deletes a folder that holds control files.
     #[must_use]
     pub fn control_targeted(&self, cmd: &str) -> bool {
@@ -751,8 +786,8 @@ impl<'a> Guard<'a> {
         }
     }
 
-    /// The places a restricted mode may write: wrap-up's receipts and inbox, the plan room's plan
-    /// place and record.
+    /// The places a restricted mode may write: wrap-up's receipts and inbox, the plan room's plans
+    /// folder, its staging and its record.
     fn restricted_places(&self, mode: &str) -> Option<Vec<String>> {
         let mut out = Vec::new();
         let keys: &[&str] = match mode {
@@ -769,6 +804,9 @@ impl<'a> Guard<'a> {
                     .path("staging")
                     .or_else(|| self.site.path("drafting-table"))?;
                 out.push(self.canon_or_raw(&place));
+                if let Some(plans) = crate::plans::root(self.site) {
+                    out.push(self.canon_or_raw(&plans));
+                }
                 &["plan-record", "parking-lot", "parked", "snag-log"]
             }
             _ => return None,
@@ -857,6 +895,8 @@ pub fn control_key(name: &str) -> Option<&'static str> {
         "work-target" => "work-target",
         "work-mode" => "work-mode",
         "deadline" => "deadline",
+        ".deadline-change" => "deadline-change",
+        "owner-requests" => "owner-requests",
         "shift-policy.json" => "shift-policy",
         "shift-defaults.json" => "shift-defaults",
         "punch-list.md" => "punch-list",

@@ -1,6 +1,7 @@
 //! A plan's record: one line per action, appended and never rewritten, saying who proposed it,
-//! who approved which revision, who started a run from it and who reviewed the outcome.
+//! who approved which revision, who started a shift from it and who reviewed the outcome.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -10,7 +11,6 @@ use nightshift_domain::punch::{contract_lines, digest, gates_block, items_normal
 use crate::clock::{local_now, Precision};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
-use crate::write;
 
 /// The actions a plan's record holds, in the order a plan goes through them.
 pub const ACTIONS: [&str; 4] = ["proposed", "approved", "started", "reviewed"];
@@ -29,11 +29,68 @@ pub fn revision(plan: &str) -> String {
     )
 }
 
-/// The staged record of the plan `key`.
+/// The revision of a plan with the item ids Start gives each item left out, so a staged plan and
+/// the punch list a shift started from it compare alike.
+pub(crate) fn unnumbered_revision(text: &str) -> String {
+    let plain: Vec<&str> = text
+        .split('\n')
+        .map(nightshift_domain::punch::without_id)
+        .collect();
+    revision(&plain.join("\n"))
+}
+
+/// Every revision a record's lines name, ` · revision <r>`.
+pub(crate) fn revisions_in(text: &str) -> BTreeSet<String> {
+    text.lines()
+        .filter(|l| l.starts_with("- "))
+        .flat_map(|l| l.split(" · "))
+        .filter_map(|part| part.strip_prefix("revision "))
+        .map(|r| r.trim_end_matches('\r').to_owned())
+        .filter(|r| !r.is_empty())
+        .collect()
+}
+
+/// The record of the waiting plan `key`, inside its folder.
 #[must_use]
 pub fn file(site: &Site, key: &str) -> Option<PathBuf> {
+    let folder = crate::plans::find(site, key).map_or_else(|| key.to_owned(), |w| w.key);
+    crate::plans::path_in(site, "plan-history", &folder)
+}
+
+/// The record an earlier layout kept for the plan `key` outside its folder, under
+/// `staging/records/`.
+#[must_use]
+pub fn staged_file(site: &Site, key: &str) -> Option<PathBuf> {
     site.path("plan-records")
         .map(|d| d.join(format!("{key}.md")))
+}
+
+/// What a line of the record says after the shift it is about, and what an earlier layout wrote.
+const SHIFT: &str = "shift ";
+const EARLIER_SHIFT: &str = "run ";
+
+/// The part of a record's line that names the shift `name`.
+#[must_use]
+pub fn shift_field(name: &str) -> String {
+    format!("{SHIFT}{name}")
+}
+
+/// The shift one part of a record's line names, in the current words or an earlier layout's.
+#[must_use]
+pub fn shift_named(part: &str) -> Option<&str> {
+    part.strip_prefix(SHIFT)
+        .or_else(|| part.strip_prefix(EARLIER_SHIFT))
+}
+
+/// The shift a line of the record says was started; `None` for a line of another action.
+#[must_use]
+pub fn started_shift(line: &str) -> Option<&str> {
+    line.strip_prefix("- started · ")?
+        .split(" · ")
+        .filter_map(shift_named)
+        .last()
+        .map(|name| name.trim_end_matches('\r'))
+        .filter(|name| !name.is_empty())
 }
 
 /// Append one attributed line to `record`, at `plan`'s revision, creating the record under the
@@ -70,44 +127,23 @@ pub fn append(
     fs::write(record, text)
 }
 
-/// Move the plan's staged record into the run the site names, as that run's plan record, and
-/// return where it now lives. A run that already holds one gains the staged action lines.
+/// The record of the shift the site names, with the one an earlier layout staged for the plan `key`
+/// in it when that one is this shift's by what it says. Any other staged record stays where it is:
+/// one of another plan of the same name, or one the project's repository holds.
 ///
 /// # Errors
-/// The layout keeps no run record, the run's record is not a plain file, or the move failed.
+/// The layout keeps no shift record, the shift's record is not a plain file, or the move failed.
 pub fn take(site: &Site, key: &str) -> io::Result<PathBuf> {
-    let run = site
-        .path("run-plan-record")
-        .ok_or_else(|| io::Error::other("this layout keeps no run plan record"))?;
-    let staged =
-        file(site, key).ok_or_else(|| io::Error::other("this layout keeps no plan records"))?;
-    if !is_plain_file(&staged) {
-        return Ok(run);
+    let own = site
+        .path("shift-plan-record")
+        .ok_or_else(|| io::Error::other("this layout keeps no shift plan record"))?;
+    let dir = site
+        .selected_shift()
+        .and_then(|name| nightshift_domain::layout::shift_dir(site.state(), &name));
+    if let Some(dir) = dir.filter(|_| staged_file(site, key).is_some_and(|s| is_plain_file(&s))) {
+        crate::older_records::settle::take(site, key, &dir).map_err(io::Error::other)?;
     }
-    if let Some(dir) = run.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    if fs::symlink_metadata(&run).is_ok() {
-        if !is_plain_file(&run) {
-            return Err(io::Error::other(format!(
-                "{} is not a plain file",
-                run.display()
-            )));
-        }
-        let mut text = fs::read_to_string(&run)?;
-        for line in fs::read_to_string(&staged)?
-            .lines()
-            .filter(|l| l.starts_with("- "))
-        {
-            text.push_str(line);
-            text.push('\n');
-        }
-        write::replace(&run, &text)?;
-        fs::remove_file(&staged)?;
-    } else {
-        fs::rename(&staged, &run)?;
-    }
-    Ok(run)
+    Ok(own)
 }
 
 /// The record's action lines: `(action, name, revision)`; `unknown` for a line without a name.
@@ -146,4 +182,16 @@ pub fn lines(file: &Path) -> Vec<(String, String, String)> {
             Some((action, name, rev))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::revisions_in;
+
+    #[test]
+    fn a_record_names_each_revision_it_was_written_at() {
+        let text = "# Record — Night\n\n- proposed · A · 2026-12-01 10:00 · revision a.b.c\n- started · A · 2026-12-02 10:00 · revision d.e.f · run night\nrevision x.y.z in prose\n";
+        let revs: Vec<String> = revisions_in(text).into_iter().collect();
+        assert_eq!(revs, ["a.b.c", "d.e.f"]);
+    }
 }

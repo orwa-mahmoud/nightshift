@@ -8,7 +8,7 @@ import bar from "./page-bar.module.css";
 
 /**
  * The frame's bar across the top of every page, in places from start to end: the page's name, its
- * sections, the tools for its list, its menu of actions (the frame draws that one), the search, and the button that adds.
+ * sections, the tools for its list, the search, its menu of actions (the frame draws that one), and the button that adds.
  */
 export interface PageBarSlots {
   readonly title: HTMLElement | null;
@@ -23,7 +23,7 @@ const NO_BAR: PageBarSlots = { title: null, tools: null, sections: null, search:
 const PageBarContext = createContext<PageBarSlots>(NO_BAR);
 export const PageBarProvider = PageBarContext.Provider;
 
-/** Puts `node` in one place of the frame's bar; without a bar, such as in a drawer, it stays where it is drawn. */
+/** Puts `node` in one place of the frame's bar; without a bar, such as in a dialog, it stays where it is drawn. */
 export const InPageBar = ({ slot, children }: Readonly<{ slot: keyof PageBarSlots; children: ReactNode }>) => {
   const target = useContext(PageBarContext)[slot];
   return target === null ? children : createPortal(children, target);
@@ -137,7 +137,7 @@ export const PageMenu = ({ entries }: Readonly<{ entries: () => readonly PageMen
   );
 };
 
-/** One step back up the path to a page, such as the project a run belongs to. */
+/** One step back up the path to a page, such as the project a shift belongs to. */
 export interface PageCrumb {
   readonly label: string;
   readonly to: string;
@@ -147,7 +147,7 @@ interface HeadingProps {
   readonly name: string;
   /** The pages above this one, outermost first. */
   readonly trail?: readonly PageCrumb[];
-  /** The page's state beside its name, such as a run's. */
+  /** The page's state beside its name, such as a shift's. */
   readonly status?: ReactNode;
   /** What the page reads from or how it behaves, shown on hover or focus of an info mark beside the name. */
   readonly info?: ReactNode;
@@ -161,15 +161,15 @@ export const PageHeading = ({ name, trail = [], status, info }: Readonly<Heading
       <Group gap={6} wrap="nowrap" miw={0} data-page-name>
         {trail.map((crumb) => (
           <Fragment key={crumb.to}>
-            <Anchor component={Link} to={crumb.to} c="dimmed" fz="md" fw={500} underline="hover" style={{ whiteSpace: "nowrap" }}>
+            <Anchor component={Link} to={crumb.to} className={bar.crumb} dir="auto" c="dimmed" fz="md" fw={500} underline="hover" truncate>
               {crumb.label}
             </Anchor>
-            <Text c="dimmed" fz="md" aria-hidden>
+            <Text className={bar.slash} c="dimmed" fz="md" aria-hidden>
               /
             </Text>
           </Fragment>
         ))}
-        <Text component="h1" m={0} fz="lg" fw={600} truncate style={{ letterSpacing: "-0.01em" }}>
+        <Text component="h1" dir="auto" m={0} fz="lg" fw={600} truncate style={{ letterSpacing: "-0.01em" }}>
           {name}
         </Text>
         {status}

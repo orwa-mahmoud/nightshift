@@ -1,4 +1,4 @@
-//! The runtime's append-only event logs. Each run and each writer appends to a stream of its own,
+//! The runtime's append-only event logs. Each shift and each writer appends to a stream of its own,
 //! one JSON object per line, so a synced folder or a second machine never has two writers on one
 //! file. Every event carries a unique id; a reader merges the streams, keeps one copy of an event
 //! seen twice, and flags two events that share an id but disagree.
@@ -16,6 +16,8 @@ pub enum Kind {
     Replied,
     /// The owner's stop-work order.
     OwnerStop,
+    /// The shift left its work for another reason, with items still to do.
+    Paused,
     /// Start armed the shift, or resumed it.
     Started,
     /// A session or worker was found dead: a crash or an outage.
@@ -32,10 +34,16 @@ pub enum Kind {
     Attempt,
     /// A usage reading: tokens and model.
     Usage,
+    /// What a host says is left of the subscription an agent draws on.
+    Allowance,
     /// A command an agent ran, as its host reported it ended.
     Command,
     /// An attributed action: who did what to which revision, signed or not.
     Action,
+    /// A step of an item's competition: candidates presented, a ballot, a count, a verdict.
+    Competition,
+    /// A step of an item's review: asked, found, returned, fixed, approved, merged.
+    Review,
 }
 
 impl Kind {
@@ -46,6 +54,7 @@ impl Kind {
             Self::UsageLimit => "usage-limit",
             Self::Replied => "replied",
             Self::OwnerStop => "owner-stop",
+            Self::Paused => "paused",
             Self::Started => "started",
             Self::Interrupted => "interrupted",
             Self::Revived => "revived",
@@ -54,8 +63,11 @@ impl Kind {
             Self::Check => "check",
             Self::Attempt => "attempt",
             Self::Usage => "usage",
+            Self::Allowance => "allowance",
             Self::Command => "command",
             Self::Action => "action",
+            Self::Competition => "competition",
+            Self::Review => "review",
         }
     }
 
@@ -66,6 +78,7 @@ impl Kind {
             Self::UsageLimit,
             Self::Replied,
             Self::OwnerStop,
+            Self::Paused,
             Self::Started,
             Self::Interrupted,
             Self::Revived,
@@ -74,8 +87,11 @@ impl Kind {
             Self::Check,
             Self::Attempt,
             Self::Usage,
+            Self::Allowance,
             Self::Command,
             Self::Action,
+            Self::Competition,
+            Self::Review,
         ]
         .into_iter()
         .find(|k| k.word() == word)
@@ -148,7 +164,7 @@ impl Event {
     }
 }
 
-/// Every stream of a run, merged.
+/// Every stream of a shift, merged.
 #[derive(Debug, Default, PartialEq)]
 pub struct Merged {
     /// Each event once, oldest first, ties by id.

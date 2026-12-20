@@ -1,15 +1,15 @@
-import type { ReceiptDocument, RunDetail } from "@contracts/runs";
-import { CHECK_RESULTS, EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS } from "@contracts/runs";
+import type { ReceiptDocument, ShiftDetail } from "@contracts/shifts";
+import { CHECK_RESULTS, EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS } from "@contracts/shifts";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import template from "../../../../../plugins/nightshift/skills/nightshift/references/templates/receipt-item.md?raw";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
-import { emptyRun } from "../../../test/run";
+import { emptyShift } from "../../../test/shift";
 import { ReceiptView } from "./ReceiptView";
 
 const BASE = "02-keep-the-heading-n2co";
-const FOLDER = ".nightshift/runs/export-notes/receipts";
+const FOLDER = ".nightshift/shifts/export-notes/receipts";
 
 const USAGE = [
   "<!-- usage -->",
@@ -19,8 +19,8 @@ const USAGE = [
   "",
   "<!-- tokens 800 100 2000 300 40 -->",
   "<!-- session-data",
-  "a11ce001 1794971400 1794973200 1500 500 200 usage%20limit cw=100 cr=2000 rea=40 paused=300 why=usage%20limit host=cursor/composer-2.5 run=export-notes",
-  "b22df002 1794973800 1794975300 1200 300 100 ticked host=claude/claude-opus-5 run=export-notes",
+  "a11ce001 1794971400 1794973200 1500 500 200 usage%20limit cw=100 cr=2000 rea=40 paused=300 why=usage%20limit host=cursor/composer-2.5 shift=export-notes",
+  "b22df002 1794973800 1794975300 1200 300 100 ticked host=claude/claude-opus-5 shift=export-notes",
   "-->",
   "<!-- /usage -->",
 ].join("\n");
@@ -47,7 +47,7 @@ const BODIES: Readonly<Record<string, string>> = {
     `![Login after](./${BASE}/login-after.png)`,
     `![The export](./${BASE}/export.png)`,
     "",
-    `- The recording: [the run](./${BASE}/run.mp4)`,
+    `- The recording: [the shift](./${BASE}/run.mp4)`,
     `- The file the export wrote: [sample-columns.txt](./${BASE}/sample-columns.txt)`,
     `- The trace: [trace.json](./${BASE}/trace.json)`,
     "- Lighthouse: unavailable — no browser on this computer",
@@ -70,10 +70,10 @@ const shippedReceipt = (extra = ""): string =>
 
 const receiptOf = (markdown: string): ReceiptDocument => ({ id: BASE, itemId: "n2co", path: `${FOLDER}/${BASE}.md`, kind: RECEIPT_KINDS.receipt, markdown });
 
-const RUN: RunDetail = emptyRun("export-notes", {
+const SHIFT: ShiftDetail = emptyShift("export-notes", {
   items: [
-    { number: 1, id: "w1ex", title: "Write the folder export.", state: ITEM_STATES.ticked, receiptId: "01-write-the-folder-export-w1ex", criteria: [], worker: null },
-    { number: 2, id: "n2co", title: "Keep the column heading.", state: ITEM_STATES.ticked, receiptId: BASE, criteria: [], worker: null },
+    { number: 1, id: "w1ex", title: "Write the folder export.", state: ITEM_STATES.ticked, receiptId: "01-write-the-folder-export-w1ex", criteria: [], builder: null },
+    { number: 2, id: "n2co", title: "Keep the column heading.", state: ITEM_STATES.ticked, receiptId: BASE, criteria: [], builder: null },
   ],
   receipts: [
     { id: "01-write-the-folder-export-w1ex", itemId: "w1ex", path: `${FOLDER}/01-write-the-folder-export-w1ex.md`, kind: RECEIPT_KINDS.receipt },
@@ -101,8 +101,8 @@ const RUN: RunDetail = emptyRun("export-notes", {
 });
 
 /** Shows the receipt and waits for its words to load. */
-const show = async (markdown: string, run: RunDetail | null = RUN) => {
-  renderWithProviders(<ReceiptView projectId="p1" runId="export-notes" receipt={receiptOf(markdown)} run={run} />);
+const show = async (markdown: string, shift: ShiftDetail | null = SHIFT) => {
+  renderWithProviders(<ReceiptView projectId="p1" shiftId="export-notes" receipt={receiptOf(markdown)} shift={shift} />);
   await screen.findByTestId("receipt-view");
 };
 
@@ -181,7 +181,7 @@ describe("a receipt laid out by its parts", () => {
   it("opens a record the receipt links to outside its folder, and leaves a link out of the project as text", async () => {
     stubFetch(() => new Response(null, { status: 404 }));
     await show("# 2. Keep the heading.\n\n## Parked decisions and snags\n\n- [Keep the name](../inbox/decisions/keep-the-name-k7qm.md)\n- [Away](../../../../../../secrets.md)\n");
-    expect(screen.getByRole("link", { name: "Keep the name" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/runs/export-notes/inbox/decisions/keep-the-name-k7qm.md");
+    expect(screen.getByRole("link", { name: "Keep the name" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/shifts/export-notes/inbox/decisions/keep-the-name-k7qm.md");
     expect(screen.queryByRole("link", { name: "Away" })).toBeNull();
   });
 
@@ -317,7 +317,7 @@ describe("what an item promised, first in its receipt", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   const PROMISED = ["The export keeps its heading.", "A reader finds the column by name.", "The old file still opens.", "The docs name the column."];
-  const withCriteria: RunDetail = { ...RUN, items: RUN.items.map((item) => (item.id === "n2co" ? { ...item, criteria: PROMISED } : item)) };
+  const withCriteria: ShiftDetail = { ...SHIFT, items: SHIFT.items.map((item) => (item.id === "n2co" ? { ...item, criteria: PROMISED } : item)) };
   const answers = ["## Done criteria", "", "1. met — `npm test` passes, test \"keeps its heading\"", "2. Not met: the reader still looks the column up by position.", "3. met", ""].join("\n");
 
   it("answers each criterion with its proof, and counts one with no proof or no answer as not checked", async () => {
@@ -350,8 +350,8 @@ describe("what an item promised, first in its receipt", () => {
 describe("reviewing a finished item from its receipt", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  const REVIEWED: RunDetail = {
-    ...RUN,
+  const REVIEWED: ShiftDetail = {
+    ...SHIFT,
     reviews: [
       {
         itemId: "n2co",
@@ -437,7 +437,7 @@ describe("reviewing a finished item from its receipt", () => {
     expect(sent[1]).toEqual({ action: "send-back", reason: "The CSV is wrong too.", to: "next" });
   });
 
-  it("leaves a filed run's receipt closed, and an open item with nothing to accept", async () => {
+  it("leaves a filed shift's receipt closed, and an open item with nothing to accept", async () => {
     serve();
     await show(shippedReceipt(), { ...REVIEWED, archive: "2026-11-18", place: "filed" });
     expect(within(screen.getByTestId("receipt-review")).queryByRole("button", { name: "Accept" })).toBeNull();

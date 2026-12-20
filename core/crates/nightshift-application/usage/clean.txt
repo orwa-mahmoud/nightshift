@@ -1,18 +1,19 @@
 ns clean — find, and with --apply remove, the leftovers of temporary files.
 
-  ns clean [--project DIR] [--run NAME] [--preview | --apply] [--json]
+  ns clean [--project DIR] [--shift NAME] [--preview | --apply] [--json]
 
 Reads the lifecycle table and what is on disk. A temporary file's leftover may go once its release
-holds: its run finished or was filed, the process holding a lock is gone, no watchman runs, or no
-provisioning transaction is open. Records, logs, evidence, usage, personal files, source files and
-worktrees are never taken; a worktree a done run left is named, with its branch and the changes
-still in it, for you to review. A run that stopped with work open is not finished.
+holds: its shift finished or was filed, the process holding a lock is gone, no watchman runs, or no
+provisioning transaction is open. So may the half-written copy of a record that a stopped command
+left beside it (`unfinished-write`); a record it had set aside is put back whole.
+Records, logs, evidence, usage, personal files, source files and worktrees are never taken; a
+worktree a done shift left is named, with its branch and the changes still in it, for you to review. A shift that stopped with work open is not finished.
 
 The rules file's `cleanup` block can exclude keys (`exclude`), take only some releases
 (`categories`) and keep disposable files for a number of days (`keepDays`).
 
 Without --apply nothing changes. --apply finds every candidate again under the site lock, removes
-only one that is the same file and still takeable, and writes one line to each covered run's shift
+only one that is the same file and still takeable, and writes one line to each covered shift's
 log. Running it again is safe.
 
 Prints `candidate`, `skipped`, `worktree` and `protected` lines, then what was or would be reclaimed;

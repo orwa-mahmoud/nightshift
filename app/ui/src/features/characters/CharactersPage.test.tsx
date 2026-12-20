@@ -1,5 +1,7 @@
 import type { Character, CharacterChoice, CharactersResponse, CharacterWork } from "@contracts/characters";
 import { CHARACTER_PATHS } from "@contracts/characters";
+import type { SkillsResponse, SkillSummary } from "@contracts/skills";
+import { SKILL_PATHS } from "@contracts/skills";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
@@ -12,11 +14,25 @@ import { CharactersPage } from "./CharactersPage";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-const ANA = characterOf("ana", "Ana", { description: "Reads closely.", style: "Plain", specialties: ["tests"], avatar: "A" });
+const ANA = characterOf("ana", "Ana", { instructions: "Reads closely.\n\nStyle: Plain.", avatar: "A", skills: [{ source: "lib1", key: "pdf", enabled: true }] });
 const BO = characterOf("bo", "Bo");
 const WORK: CharacterWork[] = [{ kind: "session", id: "s1", council: null, title: "Fix the export", host: "claude", model: "opus", nameThen: "Annie", at: "2026-12-12T10:00:00Z" }];
 
 let state: CharactersResponse;
+
+const LIB_PDF: SkillSummary = { source: "lib1", key: "pdf", description: "Fill PDF forms.", folder: "/libs/team/pdf", origin: null };
+const OTHER_PDF: SkillSummary = { source: "lib2", key: "pdf", description: "Read PDFs aloud.", folder: "/libs/other/pdf", origin: null };
+const SKILLS: SkillsResponse = {
+  sources: [
+    { id: "personal", name: "", kind: "personal", path: "/app/skills", state: "ready", problem: null },
+    { id: "lib1", name: "Team", kind: "library", path: "/libs/team", state: "ready", problem: null },
+    { id: "lib2", name: "Other", kind: "library", path: "/libs/other", state: "ready", problem: null },
+    { id: "lib3", name: "Gone", kind: "library", path: "/libs/gone", state: "missing", problem: "/libs/gone is not there" },
+  ],
+  skills: [LIB_PDF, OTHER_PDF],
+  problems: [],
+};
+let skills: SkillsResponse;
 
 /** The choices as the server keeps them after one more. */
 const chosen = (current: CharactersResponse, choice: CharacterChoice): CharactersResponse => {
@@ -47,9 +63,24 @@ const lastSent = () => sent.at(-1);
 describe("the characters page", () => {
   beforeEach(() => {
     state = charactersOf([ANA, BO]);
+    skills = SKILLS;
     sent = [];
     stubFetch((request) => {
       const { url, method, body } = request;
+      if (url.startsWith("/api/skill")) {
+        if (method !== "GET") sent.push(request);
+        if (url === SKILL_PATHS.customize) {
+          const made: SkillSummary = { source: "personal", key: (body as { as: string }).as, description: LIB_PDF.description, folder: "/app/skills/my-pdf", origin: { source: "lib1", sourceName: "Team", key: "pdf" } };
+          skills = { ...skills, skills: [...skills.skills, made] };
+          return json({ skill: { ...made, instructions: "Use forms.md." } }, 201);
+        }
+        if (url === SKILL_PATHS.skills && method === "POST") {
+          if ((body as { key: string }).key === "pdf-taken") return json({ error: "invalid-request", detail: "you already have a skill called pdf-taken: choose another key" }, 400);
+          return json({ skill: { ...(body as object), source: "personal", folder: "/app/skills/x", origin: null } }, 201);
+        }
+        if (url === SKILL_PATHS.skill("lib1", "pdf")) return json({ skill: { ...LIB_PDF, instructions: "Use forms.md." } });
+        return json(skills);
+      }
       if (method !== "GET") {
         sent.push(request);
         if (url === CHARACTER_PATHS.characters) return json({ character: characterOf("new", (body as Character).name) }, 201);
@@ -90,21 +121,93 @@ describe("the characters page", () => {
       expect(lastSent()).toMatchObject({
         url: CHARACTER_PATHS.characters,
         method: "POST",
-        body: { name: "Architect", description: "Thinks about structure first: boundaries, data flow and the trade-offs of each design.", example: "architect" },
+        body: { name: "Architect", instructions: "Thinks about structure first: boundaries, data flow and the trade-offs of each design.", example: "architect" },
       });
     });
   });
 
-  it("sends exactly the fields a change touched", async () => {
+  it("opens a character with all it is told in one text, and sends exactly the fields a change touched", async () => {
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Change Ana" }));
     const form = await screen.findByTestId("character-form");
-    const style = within(form).getByRole("textbox", { name: "Style" });
-    await userEvent.clear(style);
-    await userEvent.type(style, "Brief");
+    const instructions = within(form).getByRole("textbox", { name: /How it thinks and works/ });
+    expect(instructions).toHaveValue("Reads closely.\n\nStyle: Plain.");
+    expect(within(form).queryByRole("textbox", { name: "Style" })).toBeNull();
+    await userEvent.type(instructions, " Be brief.");
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
-    await waitFor(() => { expect(lastSent()).toMatchObject({ url: CHARACTER_PATHS.character("ana"), method: "PATCH", body: { style: "Brief" } }); });
-    expect(Object.keys(lastSent()?.body as object)).toEqual(["style"]);
+    await waitFor(() => { expect(lastSent()).toMatchObject({ url: CHARACTER_PATHS.character("ana"), method: "PATCH", body: { instructions: "Reads closely.\n\nStyle: Plain. Be brief." } }); });
+    expect(Object.keys(lastSent()?.body as object)).toEqual(["instructions"]);
+  });
+
+  it("adds a library's skill by its source, switches one off and removes one", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Change Ana" }));
+    const form = await screen.findByTestId("character-form");
+    const row = await within(form).findByTestId("character-skill");
+    expect(row).toHaveTextContent("Fill PDF forms.");
+    expect(row).toHaveTextContent("Team");
+    // The other library's skill of the same name is offered on its own.
+    await userEvent.type(within(form).getByRole("combobox", { name: "Add a skill" }), "aloud");
+    await userEvent.click(await screen.findByRole("option", { name: "pdf — Read PDFs aloud." }));
+    expect(within(form).getByRole("combobox", { name: "Add a skill" })).toHaveValue("");
+    await userEvent.click(within(form).getByRole("switch", { name: "Use pdf (Team)" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(lastSent()).toMatchObject({ method: "PATCH", body: { skills: [{ source: "lib1", key: "pdf", enabled: false }, { source: "lib2", key: "pdf", enabled: true }] } });
+    });
+  });
+
+  it("swaps a library's skill for the person's own copy, leaving the library's untouched", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Change Ana" }));
+    const form = await screen.findByTestId("character-form");
+    await userEvent.click(await within(form).findByRole("button", { name: "Make my own copy of pdf" }));
+    const key = within(form).getByRole("textbox", { name: /Key of your copy/ });
+    await userEvent.clear(key);
+    await userEvent.type(key, "my-pdf");
+    await userEvent.click(within(form).getByRole("button", { name: "Make my copy of pdf" }));
+    await waitFor(() => { expect(sent.find((request) => request.url === SKILL_PATHS.customize)?.body).toEqual({ source: "lib1", key: "pdf", as: "my-pdf" }); });
+    await waitFor(() => { expect(within(form).getByTestId("character-skill")).toHaveAttribute("data-source", "personal"); });
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(lastSent()).toMatchObject({ method: "PATCH", body: { skills: [{ source: "personal", key: "my-pdf", enabled: true }] } }); });
+    expect(sent.some((request) => request.method === "PATCH" && request.url.startsWith("/api/skills/lib1"))).toBe(false);
+  });
+
+  it("shows a skill whose library is gone as missing, and keeps it until it is removed", async () => {
+    state = charactersOf([characterOf("cy", "Cy", { skills: [{ source: "lib3", key: "lint", enabled: true }] })]);
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Change Cy" }));
+    const form = await screen.findByTestId("character-form");
+    expect(await within(form).findByTestId("character-skill-missing")).toHaveTextContent("Missing");
+    expect(within(form).getByTestId("character-skill")).toHaveTextContent("Gone no longer offers it");
+    await userEvent.click(within(form).getByRole("button", { name: "Remove the skill lint (Gone)" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(lastSent()).toMatchObject({ method: "PATCH", body: { skills: [] } }); });
+  });
+
+  it("makes a skill of the person's own and says plainly when its key is taken", async () => {
+    open();
+    const library = await screen.findByTestId("skill-library");
+    expect(within(library).getAllByTestId("skill-source").find((row) => row.dataset.source === "lib3")).toHaveTextContent("Folder missing");
+    await userEvent.click(within(library).getByRole("button", { name: "New skill" }));
+    const form = await screen.findByTestId("skill-form");
+    await userEvent.type(within(form).getByRole("textbox", { name: /^Key/ }), "pdf-taken");
+    await userEvent.type(within(form).getByRole("textbox", { name: /What it is for/ }), "Fill forms.");
+    await userEvent.type(within(form).getByRole("textbox", { name: /Instructions/ }), "Use forms.md.");
+    await userEvent.click(within(form).getByRole("button", { name: "Make skill" }));
+    expect(await within(form).findByText(/you already have a skill called pdf-taken/)).toBeInTheDocument();
+    expect(lastSent()).toMatchObject({ url: SKILL_PATHS.skills, method: "POST", body: { key: "pdf-taken", description: "Fill forms.", instructions: "Use forms.md." } });
+  });
+
+  it("reads a library's skill as it is there, with its instructions loaded on their own", async () => {
+    open();
+    const library = await screen.findByTestId("skill-library");
+    const row = within(library).getAllByTestId("skill").find((candidate) => candidate.dataset.source === "lib1");
+    if (row === undefined) throw new Error("the Team library's pdf is not listed");
+    await userEvent.click(within(row).getByRole("button", { name: "Read the skill pdf" }));
+    const read = await screen.findByTestId("library-skill");
+    expect(within(read).getByRole("textbox", { name: /Instructions/ })).toHaveValue("Use forms.md.");
+    expect(within(read).getByRole("textbox", { name: /Instructions/ })).toHaveAttribute("readonly");
   });
 
   it("adds a preferred seat picked from the agents' models", async () => {

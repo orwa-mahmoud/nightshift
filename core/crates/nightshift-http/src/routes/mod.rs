@@ -20,9 +20,10 @@ mod health;
 mod history;
 mod plans;
 mod retention;
-mod runs;
 mod schedules;
 mod sharing;
+mod shifts;
+mod skills;
 pub mod timeline;
 mod updates;
 use nightshift_application::app::contract::{error, status, value};
@@ -69,7 +70,7 @@ fn refused(detail: &str) -> Answer {
     Answer::error(status("badRequest"), error("invalidRequest"), Some(detail))
 }
 
-pub(super) fn internal(what: &str, e: &str) -> Answer {
+pub(crate) fn internal(what: &str, e: &str) -> Answer {
     eprintln!("ns ui: {what} failed: {e}");
     Answer::error(status("internalError"), error("internal"), None)
 }
@@ -282,7 +283,7 @@ fn client_error(body: &[u8]) -> Answer {
 /// The answer to one call.
 #[must_use]
 pub fn route(shared: &Shared, call: &Call) -> Answer {
-    if let Some(answer) = runs::route(call)
+    if let Some(answer) = shifts::route(call)
         .or_else(|| plans::route(call))
         .or_else(|| drafts::route(call))
         .or_else(|| findings::route(call))
@@ -297,6 +298,7 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
         .or_else(|| council::route(shared, call))
         .or_else(|| board::route(shared, call))
         .or_else(|| characters::route(shared, call))
+        .or_else(|| skills::route(shared, call))
         .or_else(|| delegations::route(shared, call))
         .or_else(|| agents::route(call))
         .or_else(|| updates::route(shared, call))

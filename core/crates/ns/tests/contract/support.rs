@@ -10,8 +10,9 @@ static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 /// Remove a test's file or folder; one already gone is fine, anything else fails the test.
 pub fn clean(path: &Path) {
-    // Windows keeps a file busy for a moment after the process that had it open has ended.
-    let tries = if cfg!(windows) { 50 } else { 1 };
+    // Windows keeps a file busy for a moment after the process that had it open has ended, and the
+    // part of a hook that goes on by itself may still write in a folder that is being removed.
+    let tries = 50;
     let mut last = None;
     for _ in 0..tries {
         let link = fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink());
@@ -58,12 +59,23 @@ pub fn spelled(text: &str) -> String {
     }
     DRIVE_PATH
         .replace_all(text, |c: &regex::Captures<'_>| {
-            let path = &c[0];
+            let found = c.get(0).expect("a match");
+            // The backslash of an escaped quote right after the path is not the path's.
+            let quoted = text[found.end()..].starts_with('"')
+                && found
+                    .as_str()
+                    .bytes()
+                    .rev()
+                    .take_while(|b| *b == b'\\')
+                    .count()
+                    % 2
+                    == 1;
+            let (path, escape) = found.as_str().split_at(found.len() - usize::from(quoted));
             let path = path
                 .strip_prefix(r"\\\\?\\")
                 .or_else(|| path.strip_prefix(r"\\?\"))
                 .unwrap_or(path);
-            path.replace(r"\\", "/").replace('\\', "/")
+            path.replace(r"\\", "/").replace('\\', "/") + escape
         })
         .into_owned()
 }
@@ -73,8 +85,10 @@ pub fn fixture_path(path: &Path) -> String {
         .replace(std::path::MAIN_SEPARATOR, "/")
 }
 
-/// Files only the core writes and the recorded shell never did: each run's event logs, the
-/// machine id their writers carry, and the person's own note of where a session's transcript is. Their own tests check them; a shell comparison leaves them out.
+/// Files only the core writes and the recorded shell never did: each shift's event logs, its
+/// digests of the log lines it wrote, the work as a launch found it, the calls under way and the
+/// end of the last turn, the machine id their writers carry, the owner's messages kept while a shift is armed, and the person's own note of where a
+/// session's transcript is. Their own tests check them; a shell comparison leaves them out.
 #[must_use]
 pub fn native_only(path: &Path) -> bool {
     let path = fixture_path(path);
@@ -82,7 +96,12 @@ pub fn native_only(path: &Path) -> bool {
     (cfg!(windows)
         && path
             == ".home/AppData/Local/Microsoft/Windows/PowerShell/StartupProfileData-NonInteractive")
-        || path.contains("/run/events/")
+        || path.contains("/runtime/events/")
+        || path.ends_with("/runtime/.shift-log-own")
+        || path.ends_with("/runtime/.worker-mark")
+        || path.contains("/runtime/.open-calls/")
+        || path.ends_with("/runtime/.turn-end")
+        || path.contains("/runtime/owner-requests/")
         || path.ends_with(".config/nightshift/machine-id")
         || path.contains(".local/share/nightshift/sessions/")
 }
@@ -218,6 +237,36 @@ pub fn sleeper() -> std::process::Child {
     cmd.spawn().expect("a long-lived process starts")
 }
 
+/// End every process that names the test's own folder `project`, and wait until none is left: what
+/// a test started, and what that started, may write there until its last one is gone.
+#[cfg(unix)]
+pub fn end_all_in(project: &Path) {
+    use nightshift_infra::process::{commands, signal, Signal};
+
+    let project = nightshift_infra::paths::resolved(project).expect("the folder resolves");
+    let named = project.display().to_string();
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    loop {
+        let left: Vec<(u32, String)> = commands()
+            .expect("the processes are read")
+            .into_iter()
+            .filter(|(_, command)| command.contains(&named))
+            .collect();
+        if left.is_empty() {
+            return;
+        }
+        for (pid, _) in &left {
+            // One that ended by itself meanwhile is what was asked for.
+            let _ = signal(*pid, Signal::Kill);
+        }
+        if std::time::Instant::now() > end {
+            eprintln!("still at work in {named}: {left:?}");
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
 /// The time zone the fixtures were recorded in, as a POSIX `TZ` string that needs no zone files.
 pub const RECORDED_ZONE: &str = "<+04>-04";
 
@@ -333,6 +382,10 @@ pub fn system_path(dir: &Path) -> String {
             root.clone(),
             root.join("System32/WindowsPowerShell/v1.0"),
         ]);
+        // Git, which the system's own folders hold elsewhere.
+        if let Some(programs) = std::env::var_os("ProgramFiles") {
+            dirs.push(PathBuf::from(programs).join("Git/cmd"));
+        }
     } else {
         dirs.extend([PathBuf::from("/usr/bin"), PathBuf::from("/bin")]);
     }
@@ -415,11 +468,11 @@ fn repo() -> PathBuf {
 fn run(mut command: Command, fixture: &Fixture, named: Option<&str>) -> (String, String, i32) {
     command
         .current_dir(&fixture.project)
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("CLAUDE_PROJECT_DIR")
         .env_remove("CODEX_PROJECT_DIR");
     if let Some(run) = named {
-        command.env("NIGHTSHIFT_RUN", run);
+        command.env("NIGHTSHIFT_SHIFT", run);
     }
     isolate(&mut command, fixture);
     execute(command, None)
@@ -507,11 +560,10 @@ pub const POLICY: &str = r#"{"schemaVersion":1,"shiftId":"9f2c40ab77e51d63","cre
 /// What marks a process as a shift's own worker. A test run from inside a shift would hand them
 /// to every command it starts, which would then answer as that shift's worker and not as the
 /// test's.
-pub const WORKER_MARKS: [&str; 6] = [
+pub const WORKER_MARKS: [&str; 5] = [
     "NIGHTSHIFT_REVIVAL",
     "NIGHTSHIFT_LEASE_NONCE",
     "NIGHTSHIFT_LEASE_GENERATION",
-    "NIGHTSHIFT_WORKER_MARK",
     "NIGHTSHIFT_WORKER_MODEL",
     "NIGHTSHIFT_WORKER_EFFORT",
 ];
@@ -586,7 +638,7 @@ pub fn compare(verb: &str, fixture: &Fixture, named: Option<&str>, args: &[&str]
     assert_eq!(
         actual,
         expected,
-        "ns {verb} {args:?} with NIGHTSHIFT_RUN={named:?} in {}",
+        "ns {verb} {args:?} with NIGHTSHIFT_SHIFT={named:?} in {}",
         fixture.project.display()
     );
 }
@@ -611,6 +663,11 @@ pub fn tree(root: &Path, project: &Path) -> Vec<(String, String)> {
                 let text = fs::read_to_string(&path).unwrap_or_else(|_| "<binary>".into());
                 let text =
                     spelled(&text).replace(&spelled(&project.to_string_lossy()), "<project>");
+                let text = if rel.ends_with(".plan-id") {
+                    plan_identity_read_as_one(&text)
+                } else {
+                    text
+                };
                 out.push((dated(&rel), dated(&text)));
             }
         }
@@ -621,16 +678,25 @@ pub fn tree(root: &Path, project: &Path) -> Vec<(String, String)> {
     out
 }
 
+/// A plan's identity file with its random id read as `<plan-id>`, so two twin fixtures that each
+/// gave their plan a fresh identity compare; a `source=` line stays as written.
+pub fn plan_identity_read_as_one(text: &str) -> String {
+    regex::Regex::new(r"(?m)^id=[0-9a-f]+$")
+        .expect("compiles")
+        .replace_all(text, "id=<plan-id>")
+        .into_owned()
+}
+
 #[test]
 fn fixture_tree_compares_relative_paths_with_forward_slashes() {
     let fixture = Fixture::new("fixture-tree");
-    fixture.file("runs/night/run/events/step.jsonl", "{}");
-    fixture.file("runs/night/receipt.md", "receipt");
+    fixture.file("shifts/night/runtime/events/step.jsonl", "{}");
+    fixture.file("shifts/night/receipt.md", "receipt");
     let root = fixture.project.join(".nightshift");
 
     assert_eq!(
         tree(&root, &fixture.project),
-        vec![("runs/night/receipt.md".to_owned(), "receipt".to_owned())]
+        vec![("shifts/night/receipt.md".to_owned(), "receipt".to_owned())]
     );
 }
 
@@ -658,7 +724,7 @@ pub fn compare_writes_as(
     compare_writes_named(verb, name, None, build, args, normal);
 }
 
-/// `compare_writes_as` with `NIGHTSHIFT_RUN` set to `selected` for both runs.
+/// `compare_writes_as` with `NIGHTSHIFT_SHIFT` set to `selected` for both runs.
 pub fn compare_writes_named(
     verb: &str,
     name: &str,
@@ -747,7 +813,7 @@ fn hook_command(
 ) -> (String, String, i32) {
     command
         .current_dir(&fixture.project)
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("NIGHTSHIFT_REVIVAL")
         .env_remove("NIGHTSHIFT_LEASE_NONCE")
         .env_remove("NIGHTSHIFT_LEASE_GENERATION")
@@ -1009,7 +1075,7 @@ fn lib_call(call: &str, args: &[std::ffi::OsString], run: Option<&str>) -> Strin
         .arg("bash")
         .args(args);
     if let Some(run) = run {
-        command.env("NIGHTSHIFT_RUN", run);
+        command.env("NIGHTSHIFT_SHIFT", run);
     }
     String::from_utf8_lossy(&crate::recorded::shell(&mut command).stdout).into_owned()
 }
@@ -1033,17 +1099,17 @@ pub fn lib_shell_on(site: &Fixture, call: &str, args: &[&str]) -> String {
     lib_call(call, &all, Some("night"))
 }
 
-/// A helper of the run at work on item `bb22`, alive until the sleeper is stopped.
-pub fn helper_at_work(site: &Fixture) -> std::process::Child {
+/// An agent of the run at work on item `bb22`, alive until the sleeper is stopped.
+pub fn agent_at_work(site: &Fixture) -> std::process::Child {
     let sleeper = sleeper();
     let pid = sleeper.id().to_string();
     let start = nightshift_infra::process::start_time(&pid);
     site.file(
-        "runs/night/helpers/helper-bb22/run/helper",
+        "shifts/night/agents/builder-bb22/runtime/agent",
         "parent=night\nitem=bb22\n",
     );
     site.file(
-        "runs/night/helpers/helper-bb22/run/.shift-lease",
+        "shifts/night/agents/builder-bb22/runtime/.shift-lease",
         &format!("s1\nclaude\n1\n\n{pid}\n{start}\n"),
     );
     sleeper

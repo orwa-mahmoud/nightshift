@@ -4,11 +4,11 @@
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-new.sh",
     "--project",
     "<root0.c>",
-    "--from-run",
+    "--from-shift",
     "night"
   ],
   "stdout": {
-    "text": "wrote .nightshift/staging/plans/night-work.md\n"
+    "text": "wrote .nightshift/plans/night-work/punch-list.md\n"
   },
   "stderr": {
     "text": ""
@@ -17,27 +17,32 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/staging"
+      "dir": ".nightshift/plans"
     },
     {
       "root": 0,
-      "dir": ".nightshift/staging/plans"
+      "dir": ".nightshift/plans/night-work"
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/punch-list.md",
+      "path": ".nightshift/plans/night-work/.plan-id",
+      "bytes": {
+        "text": "id=b2bb3a6050bead98\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/plans/night-work/punch-list.md",
+      "bytes": {
+        "text": "# Punch List — Night work\n\n## Shift contract\n\nBe careful.\n\n## Items\n\n- [ ] **2. Open one.** <!-- id: bb22 -->\n  - [link](../../shifts/night/x.md)\n- [ ] **4. Open two.** <!-- id: dd44 -->\n\n## Notes\n\nAfter the items.\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/punch-list.md",
       "bytes": {
         "text": "# Punch List — Night work\n\n## Shift contract\n\nBe careful.\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n  - a note\n- [-] **3. Stopped.** <!-- id: cc33 -->\n\n## Notes\n\nAfter the items.\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".nightshift/staging/plans/night-work.md",
-      "bytes": {
-        "text": "# Punch List — Night work\n\n## Shift contract\n\nBe careful.\n\n## Items\n\n- [ ] **2. Open one.** <!-- id: bb22 -->\n  - [link](../../runs/night/x.md)\n- [ ] **4. Open two.** <!-- id: dd44 -->\n\n## Notes\n\nAfter the items.\n"
-      },
-      "keptTime": false
+      }
     }
   ]
 }

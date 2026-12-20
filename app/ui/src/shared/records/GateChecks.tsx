@@ -1,5 +1,5 @@
-import type { CheckResult, GateCheck, RunItem } from "@contracts/runs";
-import { CHECK_RESULTS } from "@contracts/runs";
+import type { CheckResult, GateCheck, ShiftItem } from "@contracts/shifts";
+import { CHECK_RESULTS } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Code, Group, Stack, Table, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
@@ -20,7 +20,7 @@ export const CHECK_COLOURS: Readonly<Record<CheckResult, string>> = {
 
 /** A check's result as a badge; a result that is only the receipt's own word is drawn as an outline. */
 export const CheckBadge = ({ result, stated = false }: Readonly<{ result: CheckResult; stated?: boolean }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   return (
     <Badge variant={stated ? "outline" : "light"} color={CHECK_COLOURS[result]} style={{ flex: "none" }} data-result={result}>
       {t(`checks.results.${result}`)}
@@ -30,7 +30,7 @@ export const CheckBadge = ({ result, stated = false }: Readonly<{ result: CheckR
 
 /** Every attempt of one check, oldest first: when it ran, how it ended, its exit status and why it ran. */
 export const Attempts = ({ check }: Readonly<{ check: GateCheck }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   if (check.attempts.length === 0) {
     return (
@@ -58,7 +58,7 @@ export const Attempts = ({ check }: Readonly<{ check: GateCheck }>) => {
 
 /** One item's gate checks by category, each with its command, how it stands and every attempt in order. */
 export const GateChecks = ({ checks }: Readonly<{ checks: readonly GateCheck[] }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   return (
     <Stack gap="sm" data-testid="gate-checks">
       {byCategory(checks, (check) => check.command).map(([category, own]) => (
@@ -86,12 +86,12 @@ export const GateChecks = ({ checks }: Readonly<{ checks: readonly GateCheck[] }
 interface GateRowProps {
   readonly command: string;
   readonly checks: readonly GateCheck[];
-  readonly items: readonly RunItem[];
-  readonly onOpenItem: ((item: RunItem) => void) | undefined;
+  readonly items: readonly ShiftItem[];
+  readonly onOpenItem: ((item: ShiftItem) => void) | undefined;
 }
 
 /** One item's cell of a gate's row: the item, opening its receipt when it has one, how the gate stands for it, and its attempts. */
-const GateItemRow = ({ item, check, onOpenItem }: Readonly<{ item: RunItem; check: GateCheck; onOpenItem: ((item: RunItem) => void) | undefined }>) => (
+const GateItemRow = ({ item, check, onOpenItem }: Readonly<{ item: ShiftItem; check: GateCheck; onOpenItem: ((item: ShiftItem) => void) | undefined }>) => (
   <Table.Tr data-testid="gate-cell" data-item={item.id}>
     <Table.Td w="40%">
       {onOpenItem !== undefined && item.receiptId !== null ? (
@@ -113,9 +113,9 @@ const GateItemRow = ({ item, check, onOpenItem }: Readonly<{ item: RunItem; chec
   </Table.Tr>
 );
 
-/** One gate across the run: its command, the whole shift's check of it, then each item it ran for. */
+/** One gate across the shift: its command, the whole shift's check of it, then each item it ran for. */
 const GateRow = ({ command, checks, items, onOpenItem }: Readonly<GateRowProps>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const ofShift = checks.find((check) => check.itemId === null && check.command === command);
   return (
     <Stack gap={6} data-testid="gate-row" data-command={command}>
@@ -147,9 +147,9 @@ const GateRow = ({ command, checks, items, onOpenItem }: Readonly<GateRowProps>)
   );
 };
 
-/** Each gate's history across the run's items: one row a gate, one cell an item, with its attempts counted. */
-export const GateHistory = ({ checks, items, onOpenItem }: Readonly<{ checks: readonly GateCheck[]; items: readonly RunItem[]; onOpenItem?: (item: RunItem) => void }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+/** Each gate's history across the shift's items: one row a gate, one cell an item, with its attempts counted. */
+export const GateHistory = ({ checks, items, onOpenItem }: Readonly<{ checks: readonly GateCheck[]; items: readonly ShiftItem[]; onOpenItem?: (item: ShiftItem) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
   const commands = [...new Set(checks.map((check) => check.command))];
   if (commands.length === 0) {
     return (

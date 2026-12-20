@@ -6,7 +6,7 @@
     "bash",
     "<root0.c>/.nightshift",
     "<root0.c>",
-    "<root0.c>/.nightshift/runs/night/punch-list.md"
+    "<root0.c>/.nightshift/shifts/night/punch-list.md"
   ],
   "stdout": {
     "text": ""
@@ -18,11 +18,11 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run/item-sessions"
+      "dir": ".nightshift/shifts/night/runtime/item-sessions"
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/README.md",
+      "path": ".nightshift/shifts/night/README.md",
       "bytes": {
         "text": "# night\n\n- State: not armed\n- Started: 2026-11-30 13:59 (UTC+04:00)\n- Items: 2 done, 3 total\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| 1. First item. | ticked | [receipts/01-first-item-aa11.md](receipts/01-first-item-aa11.md) |\n| 2. Second item. | ticked | [receipts/02-second-item-bb22.md](receipts/02-second-item-bb22.md) |\n| 3. Third item. | open | [receipts/03-third-item-cc33.md](receipts/03-third-item-cc33.md) |\n\n## Records\n\n- [Receipts](receipts/README.md)\n- [Morning page](receipts/morning-2026-11-30-0123456789abcdef.md)\n"
       },
@@ -30,31 +30,31 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/02-second-item-bb22.md",
+      "path": ".nightshift/shifts/night/receipts/02-second-item-bb22.md",
       "bytes": {
-        "text": "# 2. Second item.\n\n<!-- nightshift:nav -->\n[Index](./README.md) · [← previous item](./01-first-item-aa11.md) · [next item →](./03-third-item-cc33.md) · [Morning page](./morning-2026-11-30-0123456789abcdef.md)\n<!-- /nightshift:nav -->\n\n<!-- usage -->\n| Tokens | Amount |\n| --- | ---: |\n| input | 1.0k |\n| cache write | 0 |\n| cache read | 0 |\n| output | 100 |\n| reasoning | 0 |\n\n<!-- tokens 1000 0 0 100 0 -->\ncodex gpt-5.5 · 1 session. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 9m 0s |\n| paused | 6m 0s (usage limit) |\n| wall | 15m 0s |\n| span | 2026-11-30 14:05 (UTC+04:00) → 2026-11-30 14:20 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |\n| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n| 1 | — | codex · gpt-5.5 · unavailable | 2026-11-30 14:05 (UTC+04:00) | 2026-11-30 14:20 (UTC+04:00) | 9m 0s | 6m 0s | 1.0k | 100 | 0 | 0 | 0 | ticked |\n| **Total** | 1 session | codex · gpt-5.5 · unavailable |  |  | **9m 0s** | **6m 0s** | **1.0k** | **100** | **0** | **0** | **0** |  |\n\n<!-- session-data\n- 1796033100 1796034000 540 1000 100 ticked cw=0 cr=0 rea=0 paused=360 why=usage%20limit host=codex/gpt-5.5 checkpoint=1796032740:3 run=night\n-->\n<!-- /usage -->\n\n<!-- nightshift:time-states -->\n| Where the time went | |\n| --- | --- |\n| working | <dur> |\n| usage limit | <dur> |\n<!-- /nightshift:time-states -->\n"
+        "text": "# 2. Second item.\n\n<!-- nightshift:nav -->\n[Index](./README.md) · [← previous item](./01-first-item-aa11.md) · [next item →](./03-third-item-cc33.md) · [Morning page](./morning-2026-11-30-0123456789abcdef.md)\n<!-- /nightshift:nav -->\n\n<!-- usage -->\n| Tokens | Amount |\n| --- | ---: |\n| input | 1.0k |\n| cache write | 0 |\n| cache read | 0 |\n| output | 100 |\n| reasoning | 0 |\n\n<!-- tokens 1000 0 0 100 0 -->\ncodex gpt-5.5 · 1 session. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 9m 0s |\n| paused | 6m 0s (usage limit) |\n| wall | 15m 0s |\n| span | 2026-11-30 14:05 (UTC+04:00) → 2026-11-30 14:20 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |\n| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n| 1 | — | codex · gpt-5.5 · unavailable | 2026-11-30 14:05 (UTC+04:00) | 2026-11-30 14:20 (UTC+04:00) | 9m 0s | 6m 0s | 1.0k | 100 | 0 | 0 | 0 | ticked |\n| **Total** | 1 session | codex · gpt-5.5 · unavailable |  |  | **9m 0s** | **6m 0s** | **1.0k** | **100** | **0** | **0** | **0** |  |\n\n<!-- session-data\n- 1796033100 1796034000 540 1000 100 ticked cw=0 cr=0 rea=0 paused=360 why=usage%20limit host=codex/gpt-5.5 checkpoint=1796032740:3 shift=night\n-->\n<!-- /usage -->\n\n<!-- nightshift:time-states -->\n| Where the time went | |\n| --- | --- |\n| working | <dur> |\n| usage limit | <dur> |\n<!-- /nightshift:time-states -->\n"
       },
       "keptTime": false
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/03-third-item-cc33.md",
+      "path": ".nightshift/shifts/night/receipts/03-third-item-cc33.md",
       "bytes": {
-        "text": "# 3. Third item.\n\n<!-- nightshift:nav -->\n[Index](./README.md) · [← previous item](./02-second-item-bb22.md) · [Morning page](./morning-2026-11-30-0123456789abcdef.md)\n<!-- /nightshift:nav -->\n\n<!-- usage -->\n| Tokens | Amount |\n| --- | ---: |\n| input | 3.0k |\n| cache write | 0 |\n| cache read | 0 |\n| output | 300 |\n| reasoning | 0 |\n\n<!-- tokens 3000 0 0 300 0 -->\ncodex gpt-5.5 · 1 session. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 20m 0s |\n| wall | 20m 0s |\n| span | 2026-11-30 14:20 (UTC+04:00) → 2026-11-30 14:40 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |\n| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n| 1 | — | codex · gpt-5.5 · unavailable | 2026-11-30 14:20 (UTC+04:00) | 2026-11-30 14:40 (UTC+04:00) | 20m 0s | — | 3.0k | 300 | 0 | 0 | 0 | paused |\n| **Total** | 1 session | codex · gpt-5.5 · unavailable |  |  | **20m 0s** | **—** | **3.0k** | **300** | **0** | **0** | **0** |  |\n\n<!-- session-data\n- 1796034000 1796035200 1200 3000 300 paused cw=0 cr=0 rea=0 paused=0 host=codex/gpt-5.5 checkpoint=1796032740:4 run=night\n-->\n<!-- /usage -->\n\n<!-- nightshift:time-states -->\n| Where the time went | |\n| --- | --- |\n| working | <dur> |\n<!-- /nightshift:time-states -->\n"
+        "text": "# 3. Third item.\n\n<!-- nightshift:nav -->\n[Index](./README.md) · [← previous item](./02-second-item-bb22.md) · [Morning page](./morning-2026-11-30-0123456789abcdef.md)\n<!-- /nightshift:nav -->\n\n<!-- usage -->\n| Tokens | Amount |\n| --- | ---: |\n| input | 3.0k |\n| cache write | 0 |\n| cache read | 0 |\n| output | 300 |\n| reasoning | 0 |\n\n<!-- tokens 3000 0 0 300 0 -->\ncodex gpt-5.5 · 1 session. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 20m 0s |\n| wall | 20m 0s |\n| span | 2026-11-30 14:20 (UTC+04:00) → 2026-11-30 14:40 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |\n| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n| 1 | — | codex · gpt-5.5 · unavailable | 2026-11-30 14:20 (UTC+04:00) | 2026-11-30 14:40 (UTC+04:00) | 20m 0s | — | 3.0k | 300 | 0 | 0 | 0 | paused |\n| **Total** | 1 session | codex · gpt-5.5 · unavailable |  |  | **20m 0s** | **—** | **3.0k** | **300** | **0** | **0** | **0** |  |\n\n<!-- session-data\n- 1796034000 1796035200 1200 3000 300 paused cw=0 cr=0 rea=0 paused=0 host=codex/gpt-5.5 checkpoint=1796032740:4 shift=night\n-->\n<!-- /usage -->\n\n<!-- nightshift:time-states -->\n| Where the time went | |\n| --- | --- |\n| working | <dur> |\n<!-- /nightshift:time-states -->\n"
       },
       "keptTime": false
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/README.md",
+      "path": ".nightshift/shifts/night/receipts/README.md",
       "bytes": {
-        "text": "# Receipts — 2026-11-30\n\nShift summary: [morning-2026-11-30-0123456789abcdef.md](./morning-2026-11-30-0123456789abcdef.md)\n\n![Timeline](./timeline.svg)\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. First item. | ticked | — | **—** | **—** | [./01-first-item-aa11.md](./01-first-item-aa11.md) |\n| 2. Second item. | ticked | main worker · gpt-5.5 | **input 1.0k · cache_write 0 · cache_read 0 · output 100 · reasoning 0** | **9m 0s working · 6m 0s paused** | [./02-second-item-bb22.md](./02-second-item-bb22.md) |\n| 3. Third item. | open | main worker · gpt-5.5 | **input 3.0k · cache_write 0 · cache_read 0 · output 300 · reasoning 0** | **20m 0s working** | [./03-third-item-cc33.md](./03-third-item-cc33.md) |\n| **Totals** |  |  | **input 4.0k · cache_write 0 · cache_read 0 · output 400 · reasoning 0** | **29m 0s working · 6m 0s paused** |  |\n\nTook 35m 0s. One after another it would have taken 35m 0s.\nIn includes cached context re-read on every turn.\n"
+        "text": "# Receipts — 2026-11-30\n\nShift summary: [morning-2026-11-30-0123456789abcdef.md](./morning-2026-11-30-0123456789abcdef.md)\n\n![Timeline](./timeline.svg)\n\n| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. First item. | ticked | — | **—** | **—** | [./01-first-item-aa11.md](./01-first-item-aa11.md) |\n| 2. Second item. | ticked | Coordinator · gpt-5.5 | **input 1.0k · cache_write 0 · cache_read 0 · output 100 · reasoning 0** | **9m 0s working · 6m 0s paused** | [./02-second-item-bb22.md](./02-second-item-bb22.md) |\n| 3. Third item. | open | Coordinator · gpt-5.5 | **input 3.0k · cache_write 0 · cache_read 0 · output 300 · reasoning 0** | **20m 0s working** | [./03-third-item-cc33.md](./03-third-item-cc33.md) |\n| **Totals** |  |  | **input 4.0k · cache_write 0 · cache_read 0 · output 400 · reasoning 0** | **29m 0s working · 6m 0s paused** |  |\n\nTook 35m 0s. One after another it would have taken 35m 0s.\nIn includes cached context re-read on every turn.\n"
       },
       "keptTime": false
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/morning-2026-11-30-0123456789abcdef.md",
+      "path": ".nightshift/shifts/night/receipts/morning-2026-11-30-0123456789abcdef.md",
       "bytes": {
         "text": "# Morning receipt\nReceipts:\n- [index](./README.md)\n- Policy record: absent — the shift wrote no policy\n\n## How it ended\n\n- Host: codex · gpt-5.5 · unavailable\n- Started: 2026-11-30 13:59:00 (UTC+04:00)\n- Ending: unknown\n- Items: 2 ticked, 1 open\n- Policy: profile fast, verification none, tooling auto-add\n- Verified: none — no shift policy was written\n- Disabled by owner: none\n- Unavailable: none\n\n## Time and tokens\n\n- Span: 2026-11-30 13:59:00 (UTC+04:00) → 2026-11-30 14:40:00 (UTC+04:00)\n- Working: 35m 0s\n- Paused: 6m 0s\n  - usage limit: 6m 0s\n- Wall: 41m 0s\n\n| Tokens | Amount |\n| --- | ---: |\n| input | 0 |\n| cache write | 0 |\n| cache read | 0 |\n| output | 0 |\n| reasoning | 0 |\n\ncodex gpt-5.5 · 1 segment. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n## Items\n\n- [1. First item.](./01-first-item-aa11.md) — ticked\n- [2. Second item.](./02-second-item-bb22.md) — ticked · paused 6m 0s (usage limit)\n- [3. Third item.](./03-third-item-cc33.md) — open\n\n## Next step\n\n- 3. Third item.\n"
       },
@@ -62,31 +62,31 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/timeline.svg",
+      "path": ".nightshift/shifts/night/receipts/timeline.svg",
       "bytes": {
-        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1020.00\" height=\"194.00\" font-family=\"-apple-system,Segoe UI,Helvetica,Arial,sans-serif\" font-size=\"12\">\n<rect width=\"100%\" height=\"100%\" fill=\"#fff\"/>\n<text x=\"20.00\" y=\"30.00\" font-size=\"16\" font-weight=\"600\">night · 2026-11-30</text>\n<text x=\"20.00\" y=\"52.00\" fill=\"#666\">Work done one after another sits on one line; work done at the same time stacks.</text>\n<defs><pattern id=\"ns-hatch\" width=\"6\" height=\"6\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\"><rect width=\"6\" height=\"6\" fill=\"#fff\"/><line x1=\"0\" y1=\"0\" x2=\"0\" y2=\"6\" stroke=\"#6b7280\" stroke-width=\"2\"/></pattern><pattern id=\"ns-dots\" width=\"5\" height=\"5\" patternUnits=\"userSpaceOnUse\"><rect width=\"5\" height=\"5\" fill=\"#fff\"/><circle cx=\"2.5\" cy=\"2.5\" r=\"1\" fill=\"#6b7280\"/></pattern></defs>\n<text x=\"318.00\" y=\"106.00\" text-anchor=\"end\" fill=\"#222\">2. Second item.</text>\n<rect x=\"350.00\" y=\"96.00\" width=\"120.00\" height=\"12.00\" fill=\"#10A37F\"><title>2. Second item. · working · <hh:mm>–<hh:mm> · gpt-5.5</title></rect>\n<rect x=\"470.00\" y=\"96.00\" width=\"102.85\" height=\"12.00\" fill=\"url(#ns-hatch)\"><title>2. Second item. · usage limit · <hh:mm>–<hh:mm> · usage limit</title></rect>\n<rect x=\"572.85\" y=\"96.00\" width=\"34.29\" height=\"12.00\" fill=\"#10A37F\"><title>2. Second item. · working · <hh:mm>–<hh:mm> · gpt-5.5</title></rect>\n<rect x=\"350.00\" y=\"96.00\" width=\"257.14\" height=\"12.00\" rx=\"1\" fill=\"none\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/>\n<text x=\"318.00\" y=\"130.00\" text-anchor=\"end\" fill=\"#222\">3. Third item.</text>\n<rect x=\"607.14\" y=\"120.00\" width=\"342.86\" height=\"12.00\" fill=\"#10A37F\"><title>3. Third item. · working · <hh:mm>–<hh:mm> · gpt-5.5</title></rect>\n<rect x=\"607.14\" y=\"120.00\" width=\"342.86\" height=\"12.00\" rx=\"1\" fill=\"none\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/>\n<rect x=\"650.00\" y=\"14.00\" width=\"350.00\" height=\"82.00\" rx=\"6\" fill=\"#fafafa\" stroke=\"#ddd\"/>\n<rect x=\"662.00\" y=\"24.00\" width=\"12.00\" height=\"12.00\" rx=\"2\" fill=\"#10A37F\"/><text x=\"680.00\" y=\"34.00\" font-weight=\"600\">gpt-5.5</text><text x=\"990.00\" y=\"34.00\" text-anchor=\"end\" fill=\"#444\"><dur> · 4.0k in · 400 out</text>\n<rect x=\"662.00\" y=\"46.00\" width=\"12.00\" height=\"12.00\" rx=\"2\" fill=\"#4b5563\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/><text x=\"680.00\" y=\"56.00\">working</text><text x=\"990.00\" y=\"56.00\" text-anchor=\"end\" fill=\"#444\"><dur> elapsed · <dur> worker time</text>\n<rect x=\"662.00\" y=\"68.00\" width=\"12.00\" height=\"12.00\" rx=\"2\" fill=\"url(#ns-hatch)\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/><text x=\"680.00\" y=\"78.00\">usage limit</text><text x=\"990.00\" y=\"78.00\" text-anchor=\"end\" fill=\"#444\"><dur> elapsed · <dur> worker time</text>\n</svg>\n"
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1020.00\" height=\"194.00\" font-family=\"-apple-system,Segoe UI,Helvetica,Arial,sans-serif\" font-size=\"12\">\n<rect width=\"100%\" height=\"100%\" fill=\"#fff\"/>\n<text x=\"20.00\" y=\"30.00\" font-size=\"16\" font-weight=\"600\">night · 2026-11-30</text>\n<text x=\"20.00\" y=\"52.00\" fill=\"#666\">Work done one after another sits on one line; work done at the same time stacks.</text>\n<defs><pattern id=\"ns-hatch\" width=\"6\" height=\"6\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\"><rect width=\"6\" height=\"6\" fill=\"#fff\"/><line x1=\"0\" y1=\"0\" x2=\"0\" y2=\"6\" stroke=\"#6b7280\" stroke-width=\"2\"/></pattern><pattern id=\"ns-dots\" width=\"5\" height=\"5\" patternUnits=\"userSpaceOnUse\"><rect width=\"5\" height=\"5\" fill=\"#fff\"/><circle cx=\"2.5\" cy=\"2.5\" r=\"1\" fill=\"#6b7280\"/></pattern></defs>\n<text x=\"318.00\" y=\"106.00\" text-anchor=\"end\" fill=\"#222\">2. Second item.</text>\n<rect x=\"350.00\" y=\"96.00\" width=\"120.00\" height=\"12.00\" fill=\"#10A37F\"><title>2. Second item. · working · <hh:mm>–<hh:mm> · gpt-5.5</title></rect>\n<rect x=\"470.00\" y=\"96.00\" width=\"102.85\" height=\"12.00\" fill=\"url(#ns-hatch)\"><title>2. Second item. · usage limit · <hh:mm>–<hh:mm> · usage limit</title></rect>\n<rect x=\"572.85\" y=\"96.00\" width=\"34.29\" height=\"12.00\" fill=\"#10A37F\"><title>2. Second item. · working · <hh:mm>–<hh:mm> · gpt-5.5</title></rect>\n<rect x=\"350.00\" y=\"96.00\" width=\"257.14\" height=\"12.00\" rx=\"1\" fill=\"none\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/>\n<text x=\"318.00\" y=\"130.00\" text-anchor=\"end\" fill=\"#222\">3. Third item.</text>\n<rect x=\"607.14\" y=\"120.00\" width=\"342.86\" height=\"12.00\" fill=\"#10A37F\"><title>3. Third item. · working · <hh:mm>–<hh:mm> · gpt-5.5</title></rect>\n<rect x=\"607.14\" y=\"120.00\" width=\"342.86\" height=\"12.00\" rx=\"1\" fill=\"none\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/>\n<rect x=\"650.00\" y=\"14.00\" width=\"350.00\" height=\"82.00\" rx=\"6\" fill=\"#fafafa\" stroke=\"#ddd\"/>\n<rect x=\"662.00\" y=\"24.00\" width=\"12.00\" height=\"12.00\" rx=\"2\" fill=\"#10A37F\"/><text x=\"680.00\" y=\"34.00\" font-weight=\"600\">gpt-5.5</text><text x=\"990.00\" y=\"34.00\" text-anchor=\"end\" fill=\"#444\"><dur> · 4.0k in · 400 out</text>\n<rect x=\"662.00\" y=\"46.00\" width=\"12.00\" height=\"12.00\" rx=\"2\" fill=\"#4b5563\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/><text x=\"680.00\" y=\"56.00\">working</text><text x=\"990.00\" y=\"56.00\" text-anchor=\"end\" fill=\"#444\"><dur> elapsed · <dur> agent time</text>\n<rect x=\"662.00\" y=\"68.00\" width=\"12.00\" height=\"12.00\" rx=\"2\" fill=\"url(#ns-hatch)\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/><text x=\"680.00\" y=\"78.00\">usage limit</text><text x=\"990.00\" y=\"78.00\" text-anchor=\"end\" fill=\"#444\"><dur> elapsed · <dur> agent time</text>\n</svg>\n"
       },
       "keptTime": false
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/item-sessions/02-second-item-bb22.md.tsv",
+      "path": ".nightshift/shifts/night/runtime/item-sessions/02-second-item-bb22.md.tsv",
       "bytes": {
-        "text": "- 1796033100 1796034000 540 1000 100 ticked cw=0 cr=0 rea=0 paused=360 why=usage%20limit host=codex/gpt-5.5 checkpoint=1796032740:3 run=night\n"
+        "text": "- 1796033100 1796034000 540 1000 100 ticked cw=0 cr=0 rea=0 paused=360 why=usage%20limit host=codex/gpt-5.5 checkpoint=1796032740:3 shift=night\n"
       },
       "keptTime": false
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/item-sessions/03-third-item-cc33.md.tsv",
+      "path": ".nightshift/shifts/night/runtime/item-sessions/03-third-item-cc33.md.tsv",
       "bytes": {
-        "text": "- 1796034000 1796035200 1200 3000 300 paused cw=0 cr=0 rea=0 paused=0 host=codex/gpt-5.5 checkpoint=1796032740:4 run=night\n"
+        "text": "- 1796034000 1796035200 1200 3000 300 paused cw=0 cr=0 rea=0 paused=0 host=codex/gpt-5.5 checkpoint=1796032740:4 shift=night\n"
       },
       "keptTime": false
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/shift-log.md",
+      "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
         "text": "2026-12-12 18:41:21 (UTC+04:00) · usage: \"2. Second item.\" had no hook mark in its span; its time and tokens come from the session transcript\n2026-12-12 18:41:22 (UTC+04:00) · usage: \"3. Third item.\" had no hook mark in its span; its time and tokens come from the session transcript\n"
       },
@@ -94,7 +94,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/marks.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/marks.tsv",
       "bytes": {
         "text": "1796032740\tarm\t\tarm\t\n1796033100\t1. First item.\tinput=1000,cache_write=0,cache_read=0,output=100,reasoning=0\ttick\tcodex/gpt-5.5:input=1000,cache_write=0,cache_read=0,output=100,reasoning=0\n1796034000\t2. Second item.\tinput=2000,cache_write=0,cache_read=0,output=200,reasoning=0\ttick\tcodex/gpt-5.5:input=2000,cache_write=0,cache_read=0,output=200,reasoning=0\n1796035200\t3. Third item.\tinput=5000,cache_write=0,cache_read=0,output=500,reasoning=0\tpause\tcodex/gpt-5.5:input=5000,cache_write=0,cache_read=0,output=500,reasoning=0\n"
       },
@@ -102,7 +102,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/pauses.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/pauses.tsv",
       "bytes": {
         "text": "1796033520\tusage limit\n"
       },
@@ -110,7 +110,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/resumes.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/resumes.tsv",
       "bytes": {
         "text": "1796033880\n"
       },
@@ -118,7 +118,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/active",
+      "path": ".nightshift/shifts/night/runtime/usage/active",
       "removed": true
     }
   ]

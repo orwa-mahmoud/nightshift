@@ -3,7 +3,7 @@
     "awk",
     "-f",
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-receipt-session-data.awk",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/receipts/01-write-the-folder-export-w1ex.md"
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/export-notes/receipts/01-write-the-folder-export-w1ex.md"
   ],
   "stdout": {
     "text": "a11ce001e9701101 1794967200 1794970800 3600 1000 400 ticked cw=200 cr=3000 rea=50 paused=0 host=claude/claude-sonnet run=export-notes checkpoint=a11ce001e9701101:2\n"

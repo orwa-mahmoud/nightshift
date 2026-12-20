@@ -5,7 +5,7 @@ import { Anchor, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { getJson } from "@shared/api/client";
 import { useFormat } from "@shared/format";
 import { projectTabPath } from "@shared/project-tabs";
-import { IconAlertTriangle, IconBug, IconClipboardList, IconGavel, IconHistory, IconNotes, IconPlayerPlay } from "@tabler/icons-react";
+import { IconAlertTriangle, IconBug, IconClipboardList, IconGavel, IconHistory, IconNotes, IconPlayerPlay, IconUserOff } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -36,20 +36,20 @@ const Line = ({ icon, to, strong = false, children }: Readonly<{ icon: ReactNode
 );
 
 /** The shifts running in a project, or when its last one worked. */
-export const ProjectRuns = ({ now }: Readonly<{ now: ProjectOverview }>) => {
+export const ProjectShifts = ({ now }: Readonly<{ now: ProjectOverview }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   const format = useFormat();
   if (now.running.length > 0) {
-    return now.running.map((run) => (
-      <Line key={run.link} strong icon={<IconPlayerPlay size={ICON} color="var(--mantine-color-teal-6)" style={{ flex: "none" }} />} to={run.link}>
-        {t("now.running", { run: run.run, done: run.itemsDone, total: run.items })}
+    return now.running.map((shift) => (
+      <Line key={shift.link} strong icon={shift.nobodyAtWork ? <IconUserOff size={ICON} color="var(--mantine-color-red-6)" style={{ flex: "none" }} /> : <IconPlayerPlay size={ICON} color="var(--mantine-color-teal-6)" style={{ flex: "none" }} />} to={shift.link}>
+        {t(shift.nobodyAtWork ? "now.deserted" : "now.running", { shift: shift.shift, done: shift.itemsDone, total: shift.items })}
       </Line>
     ));
   }
-  if (now.lastRun === null) return null;
+  if (now.lastShift === null) return null;
   return (
-    <Line icon={<IconHistory size={ICON} style={{ flex: "none" }} />} to={now.lastRun.link}>
-      {[now.lastRun.lastActivityAt === null ? null : format.dateTime(now.lastRun.lastActivityAt), now.lastRun.run].filter((part) => part !== null).join(" · ")}
+    <Line icon={<IconHistory size={ICON} style={{ flex: "none" }} />} to={now.lastShift.link}>
+      {[now.lastShift.lastActivityAt === null ? null : format.dateTime(now.lastShift.lastActivityAt), now.lastShift.shift].filter((part) => part !== null).join(" · ")}
     </Line>
   );
 };
@@ -120,10 +120,10 @@ export const ProjectNow = ({ projectId }: Readonly<{ projectId: string }>) => {
       </Stack>
     );
   }
-  const quiet = now.running.length === 0 && now.lastRun === null && now.openDecisions.total === 0 && now.openFindings.total === 0 && now.plansWaiting.length === 0 && waitingDrafts(now) === 0;
+  const quiet = now.running.length === 0 && now.lastShift === null && now.openDecisions.total === 0 && now.openFindings.total === 0 && now.plansWaiting.length === 0 && waitingDrafts(now) === 0;
   return (
     <Stack gap={4} data-testid="project-now">
-      <ProjectRuns now={now} />
+      <ProjectShifts now={now} />
       <ProjectDecisions now={now} />
       <ProjectFindings now={now} />
       <ProjectPlans now={now} />

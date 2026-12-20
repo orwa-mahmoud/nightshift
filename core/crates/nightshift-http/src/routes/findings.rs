@@ -15,7 +15,7 @@ fn finding_json(l: &Listed) -> Value {
     let f = &l.found.finding;
     json!({
         "id": f.id, "title": f.title, "evidence": f.evidence, "day": f.day,
-        "run": l.found.run, "runId": l.run_id,
+        "shift": l.found.shift, "shiftId": l.shift_id,
         "item": l.found.item.as_ref().map(|(id, title)| json!({ "id": id, "title": title })),
         "path": l.path,
     })

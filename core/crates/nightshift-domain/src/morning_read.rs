@@ -436,12 +436,12 @@ struct Run {
 }
 
 impl Run {
-    /// Whether a stamped line with `msg` continues the run.
+    /// Whether a stamped line with `msg` continues the run of lines.
     fn repeats(&self, stamp: &str, msg: &str) -> bool {
         !stamp.is_empty() && !self.first.is_empty() && msg == self.msg
     }
 
-    /// The run as one line: the line itself when it ran once.
+    /// The shift as one line: the line itself when it ran once.
     fn line(self, sep: &str) -> String {
         if self.n == 1 {
             return self.line;

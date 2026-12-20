@@ -9,13 +9,13 @@
   },
   "runRefused": "Nightshift did not do that. {{why}}",
   "errors": {
-    "unauthorized": "This browser is not signed in to the app. Open it with the link the terminal printed when you started it.",
+    "unauthorized": "This browser is not signed in to the app. Run ns ui in a terminal, then open the link it prints.",
     "forbidden-origin": "This request came from another site, so the app refused it.",
     "forbidden-host": "The app only answers on this computer's own address.",
     "not-found": "That page does not exist.",
     "internal": "Something went wrong on the app's side. The details are in the terminal where it runs.",
     "network": "The app is not answering. Check that it is still running in the terminal.",
-    "invalid-settings": "That setting cannot be saved. Pick one of the choices shown.",
+    "invalid-settings": "That setting was not saved because the app does not accept the value. Choose or enter another one.",
     "unsupported-image": "Use a WebP, PNG or JPEG image.",
     "image-too-large": "That image is too large. Use one under 15 MB.",
     "page": "This page failed to show. The rest of the app still works.",
@@ -24,7 +24,7 @@
     "unknown-project": "That project is not in your project list.",
     "plugin-missing": "The Nightshift plugin is not installed yet. Install it in your agent, then try again.",
     "ns-refused": "Nightshift refused that change.",
-    "run-action-failed": "Nightshift did not do that. The reason is in the terminal where the app runs.",
+    "shift-action-failed": "Nightshift did not do that. The reason is in the terminal where the app runs.",
     "folder-untrusted": "The agent works only in folders you trust, and this project's folder is not trusted yet. Trust it when you start the plan.",
     "plan-room-open": "This project's plan room is open, and a shift never starts while it is. Leave the plan room, then start the plan again.",
     "decision-answered": "Another answer to this decision took effect first.",
@@ -32,8 +32,10 @@
     "line-changed": "The waiting messages changed in another window.",
     "catalog-refused": "Nightshift did not make that change to the catalog.",
     "catalog-broken": "The entry's text does not pass its catalog's check, so it was not saved.",
-    "attachments-refused": "The message was not sent: an attachment cannot go. Each one is marked; remove it, or put the file back and send again.",
-    "update-failed": "The new screens could not be installed, so you keep the ones you have. The reason is in the terminal where the app runs."
+    "attachments-refused": "The message was not sent because an attachment cannot go with it. Each one at fault is marked: remove it, or put the file back and send again.",
+    "update-failed": "The new screens could not be installed, so you keep the ones you have. The reason is in the terminal where the app runs.",
+    "invalid-branch": "That branch name cannot be used, so nothing started. Choose another, or let the agent decide.",
+    "plan-not-saved": "The plan was not saved, because its file could not be written. Check that the project's folder can be written to and has room, then try again."
   },
   "tableTools": {
     "search": "Search",
@@ -75,7 +77,7 @@
     "grip": "Drag to move the dock"
   },
   "nav": {
-    "sessions": "Sessions",
+    "sessions": "Conversations",
     "projects": "Projects",
     "settings": "Settings",
     "decisions": "Decisions",
@@ -90,13 +92,14 @@
   },
   "project": {
     "tabs": {
-      "runs": "Runs",
+      "shifts": "Shifts",
       "plans": "Plans",
       "drafts": "Drafts",
       "decisions": "Decisions",
       "findings": "Findings",
       "history": "History",
-      "health": "Health"
+      "health": "Health",
+      "archive": "Archive"
     },
     "missing": "That project is not in your project list."
   },
@@ -110,7 +113,7 @@
     "gone": "This record is no longer in the list it was opened from.",
     "summary": "Summary",
     "image": {
-      "missing": "This file is not in the run's records.",
+      "missing": "This file is not in the shift's records.",
       "failed": "The image is there but did not load."
     }
   },
@@ -133,7 +136,7 @@
       },
       "project": {
         "name": "A project's page",
-        "body": "Its runs with their receipts, the plans waiting to start, the decisions parked for you, its catalogs and its health. Everything is a Markdown file in the project; the app shows it and changes it only through Nightshift's own commands."
+        "body": "Its shifts with their receipts, the plans waiting to start, the decisions parked for you, its catalogs and its health. Everything is a Markdown file in the project; the app shows it and changes it only through Nightshift's own commands."
       },
       "assistant": {
         "name": "The assistant",
@@ -165,14 +168,14 @@
     "ready": "Update",
     "screens": {
       "name": "The app's screens",
-      "line": "Version {{newest}} is ready. You see {{version}}.",
+      "line": "Version {{newest}} is ready. You are using {{version}}.",
       "first": "Version {{newest}} is ready.",
       "update": "Update and reload"
     },
     "plugin": {
       "name": "Nightshift in {{agent}}",
-      "line": "Version {{newest}} is out. This one is {{version}}.",
-      "manual": "Update it in {{agent}}'s own plugin settings.",
+      "line": "Version {{newest}} is out. You have {{version}}.",
+      "manual": "The app cannot update {{agent}} by itself.",
       "update": "Update",
       "done": "Nightshift in {{agent}} is updated. New sessions use it. Start the app again to use it here too."
     }

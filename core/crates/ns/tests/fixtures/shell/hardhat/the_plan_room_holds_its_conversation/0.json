@@ -6,7 +6,7 @@
     "hardhat"
   ],
   "stdout": {
-    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"BLOCKED: the plan room is open, so nothing is implemented in this conversation. Tell the owner they are in the plan room and that this change was not made. Here you read, explore and write the plan into <root0.c>/.nightshift/staging/. To build, the owner leaves the plan room: they type /nightshift:plan-exit, or approve the plan and type /nightshift:start.\"}}\n"
+    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"BLOCKED: the plan room is open, so nothing is implemented in this conversation. Tell the owner they are in the plan room and that this change was not made. Here you read, explore and write the plan into <root0.c>/.nightshift/plans/. To build, the owner leaves the plan room: they type /nightshift:plan-exit, or approve the plan and type /nightshift:start.\"}}\n"
   },
   "stderr": {
     "text": ""
@@ -15,7 +15,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/run/hook-copies",
+      "path": ".nightshift/runtime/hook-copies",
       "bytes": {
         "text": "1797086483\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
       },

@@ -69,6 +69,20 @@ pub fn renamed(line: &str, name: &dyn Fn(u64) -> Option<u64>) -> Option<String> 
     })
 }
 
+/// `line` with the items it comes after said to be those of the shift called `shift`, for a record
+/// that leaves its list: their numbers mean nothing in another one.
+#[must_use]
+pub fn of_shift(line: &str, shift: &str) -> String {
+    AFTER.find(line).map_or_else(
+        || line.to_owned(),
+        |m| {
+            let word = "after ".len();
+            let at = m.start() + word;
+            format!("{}{shift}’s {}", &line[..at], &line[at..])
+        },
+    )
+}
+
 /// The numbers of the items the first such line among an item's own lines names; empty when no
 /// line says so.
 #[must_use]
@@ -78,9 +92,62 @@ pub fn in_body(body: &[&str]) -> Vec<u64> {
         .unwrap_or_default()
 }
 
+/// One open item as its own lines place it, and whether an agent is at work on it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Open {
+    pub number: u64,
+    /// The numbers of the items it comes after.
+    pub after: Vec<u64>,
+    pub at_work: bool,
+}
+
+/// Whether nothing among the `open` items could be started now: each is at work, or comes after
+/// an open one that is, directly or through others. Items that only wait on one another wait for
+/// nobody, so they are not such ones.
+#[must_use]
+pub fn all_wait(open: &[Open]) -> bool {
+    let mut waits: Vec<&Open> = open.iter().filter(|item| item.at_work).collect();
+    let mut left: Vec<&Open> = open.iter().filter(|item| !item.at_work).collect();
+    while !left.is_empty() {
+        let (found, rest): (Vec<&Open>, Vec<&Open>) = left
+            .into_iter()
+            .partition(|item| waits.iter().any(|w| item.after.contains(&w.number)));
+        if found.is_empty() {
+            return false;
+        }
+        waits.extend(found);
+        left = rest;
+    }
+    !waits.is_empty()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::in_body;
+    use super::{all_wait, in_body, Open};
+
+    #[test]
+    fn only_items_behind_an_agent_at_work_wait() {
+        let item = |number, after: &[u64], at_work| Open {
+            number,
+            after: after.to_vec(),
+            at_work,
+        };
+        assert!(all_wait(&[
+            item(3, &[2], false),
+            item(1, &[], true),
+            item(2, &[1], false)
+        ]));
+        // Item 4 could start now; items 5 and 6 wait on each other and no agent.
+        assert!(!all_wait(&[item(1, &[], true), item(4, &[], false)]));
+        let circle = [
+            item(1, &[], true),
+            item(5, &[6], false),
+            item(6, &[5], false),
+        ];
+        assert!(!all_wait(&circle));
+        assert!(!all_wait(&[item(2, &[1], false)]));
+        assert!(!all_wait(&[]));
+    }
 
     #[test]
     fn reads_one_item_a_list_and_a_range() {

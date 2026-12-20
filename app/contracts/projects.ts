@@ -1,5 +1,7 @@
 export const PROJECT_STATES = {
   ready: "ready",
+  /** It holds the records of an earlier version: `ns migrate-state --apply` moves them, and nothing of it is read before. */
+  older: "older",
   missing: "missing",
   notSetUp: "not-set-up",
 } as const;
@@ -26,10 +28,12 @@ export const PROJECT_PATHS = {
 } as const;
 
 /** One shift, as an overview names it. */
-export interface OverviewRun {
-  readonly run: string;
+export interface OverviewShift {
+  readonly shift: string;
   readonly itemsDone: number;
   readonly items: number;
+  /** It is meant to run, and whoever worked it is gone. */
+  readonly nobodyAtWork: boolean;
   /** The item a running shift works on. */
   readonly workingOn: string | null;
   /** When its log last moved, as an ISO time; null when it says none. */
@@ -41,14 +45,14 @@ export interface OverviewRun {
 /** What is going on in one project. */
 export interface ProjectOverview {
   readonly projectId: string;
-  readonly running: readonly OverviewRun[];
+  readonly running: readonly OverviewShift[];
   readonly openDecisions: { readonly total: number; readonly link: string };
   readonly openFindings: { readonly total: number; readonly link: string };
   /** What is kept for a later shift, and Hunt's parked orders. */
   readonly draftsWaiting: { readonly drafts: number; readonly ideas: number; readonly orders: number; readonly link: string };
   readonly plansWaiting: readonly { readonly plan: string; readonly link: string }[];
   /** The latest shift that is not running; null when there was none. */
-  readonly lastRun: OverviewRun | null;
+  readonly lastShift: OverviewShift | null;
 }
 
 export interface ProjectsOverview {
@@ -78,6 +82,8 @@ export interface SetupRequest {
   readonly hours?: number | null;
   /** Each shift works in a Git worktree of its own. */
   readonly worktree?: boolean;
+  /** A Builder's worktree goes by itself once its work is merged and nobody uses it; true when left out. */
+  readonly autoRemoveMergedWorktrees?: boolean;
 }
 
 export interface SetupResponse {

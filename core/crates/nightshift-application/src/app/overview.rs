@@ -12,15 +12,15 @@ use nightshift_domain::draft::{Kind as DraftKind, State as DraftState};
 use nightshift_domain::find::Kind;
 use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
-use nightshift_domain::run_records::{RunState, Sender};
+use nightshift_domain::shift_records::{Sender, ShiftState};
 use nightshift_infra::labels::Labels;
 
 use super::contract::value;
 use super::drafts::{self, Waiting};
 use super::findings::{self, Listed};
-use super::look_up::{decisions_of, finding_link, plain, run_json, shifts, unreadable};
+use super::look_up::{decisions_of, finding_link, plain, shift_json, shifts, unreadable};
 use super::projects::{self, State, Summary};
-use super::runs::Run;
+use super::shifts::Shift;
 use super::{find, health, plans};
 
 /// How many things the answer says need the person.
@@ -29,7 +29,7 @@ const MOST_PRESSING: usize = 10;
 /// One project, read whole.
 struct Project<'a> {
     summary: &'a Summary,
-    shifts: Vec<Run>,
+    shifts: Vec<Shift>,
     open: Vec<Decision>,
     plans: Vec<(String, String)>,
     staged: Waiting,
@@ -78,8 +78,8 @@ impl<'a> Project<'a> {
     fn running(&self) -> Vec<Value> {
         self.shifts
             .iter()
-            .filter(|r| r.state == RunState::Armed)
-            .map(|r| run_json(self.summary, r))
+            .filter(|r| r.state == ShiftState::Armed)
+            .map(|r| shift_json(self.summary, r))
             .collect()
     }
 
@@ -100,8 +100,8 @@ impl<'a> Project<'a> {
             },
             "openFindings": { "total": self.findings.len(), "link": self.tab(find::FINDINGS_TAB) },
             "plansWaiting": waiting,
-            "lastRun": self.shifts.iter().find(|r| r.state != RunState::Armed)
-                .map(|r| run_json(self.summary, r)),
+            "lastShift": self.shifts.iter().find(|r| r.state != ShiftState::Armed)
+                .map(|r| shift_json(self.summary, r)),
         })
     }
 
@@ -133,8 +133,8 @@ impl<'a> Project<'a> {
             .collect()
     }
 
-    /// The messages shifts left since the person last wrote to them, each with its run.
-    fn messages(&self) -> Vec<(&Run, &str)> {
+    /// The messages shifts left since the person last wrote to them, each with its shift.
+    fn messages(&self) -> Vec<(&Shift, &str)> {
         self.shifts
             .iter()
             .filter(|r| r.archive.is_none())
@@ -205,10 +205,14 @@ impl<'a> Project<'a> {
         }
         out.extend(self.open_questions());
         for r in self.shifts.iter().filter(|r| r.archive.is_none()) {
-            let left = r.count(ItemState::Open);
-            if r.state == RunState::Stopped && left > 0 {
-                let why = format!("This shift is stopped with {left} items open");
-                let link = find::run_path(&self.summary.id, &r.id);
+            let (left, halted) = (r.count(ItemState::Open), r.count(ItemState::Stopped));
+            if r.state == ShiftState::Stopped && left + halted > 0 {
+                let why = if left > 0 {
+                    format!("This shift is stopped with {left} items open")
+                } else {
+                    format!("This shift is stopped: the {halted} items left reached their budget")
+                };
+                let link = find::shift_path(&self.summary.id, &r.id);
                 out.push(self.pressing(3, &r.title, why, link));
             }
         }
@@ -217,7 +221,7 @@ impl<'a> Project<'a> {
                 "A message from the shift {}, not answered yet",
                 plain(&r.title)
             );
-            let link = find::run_path(&self.summary.id, &r.id);
+            let link = find::shift_path(&self.summary.id, &r.id);
             out.push(self.pressing(3, text, why, link));
         }
         for f in &self.findings {
@@ -296,7 +300,7 @@ impl Health {
         let mut findings: Vec<(String, String)> = read["reports"]
             .as_array()
             .map_or_default(|reports| reports.iter().flat_map(each).collect());
-        // Each run's report repeats what is wrong with the project itself.
+        // Each shift's report repeats what is wrong with the project itself.
         findings.sort();
         findings.dedup();
         Self {

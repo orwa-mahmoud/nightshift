@@ -10,6 +10,7 @@ use crate::clock::{local_now, Precision};
 use crate::process::{recorded, Alive};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
+use nightshift_domain::agent_line;
 
 fn is_link(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
@@ -120,32 +121,64 @@ pub fn stop_watchman(site: &Site) -> Result<String, String> {
     Ok("stopped".into())
 }
 
-/// Write the stop-work order with its reason and time.
+/// What a stop-work order says when its owner gave no reason.
+pub const STOPPED_BY_OWNER: &str = "stopped by owner";
+
+/// Write the stop-work order with its reason and time. An order already there with the same reason
+/// stands as it is. Returns whether this one was written: of several given at once, only the first is.
 ///
 /// # Errors
 /// The order could not be written.
-pub fn write_stop(site: &Site, reason: &str) -> std::io::Result<()> {
+pub fn write_stop(site: &Site, reason: &str) -> std::io::Result<bool> {
     let stop = site
         .path("stop")
         .ok_or_else(|| std::io::Error::other("no stop path"))?;
-    crate::write::drop_path(&stop)?;
     let reason = if reason.is_empty() {
-        "stopped by owner"
+        STOPPED_BY_OWNER
     } else {
         reason
     };
+    // The order takes its name whole, so whoever finds it reads its reason.
+    let written = stop.with_extension(format!("{}.new", std::process::id()));
     fs::write(
-        stop,
+        &written,
         format!("{reason} · {}\n", local_now(Precision::Second)),
-    )
+    )?;
+    let placed = place_stop(&written, &stop, reason);
+    crate::write::drop_path(&written)?;
+    placed
 }
 
-/// Stop a helper run's worker: `stopped`, `absent`, or `Err` when it cannot be verified.
+/// Give the order at `written` the name `stop`, in place of one with another reason.
+fn place_stop(written: &Path, stop: &Path, reason: &str) -> std::io::Result<bool> {
+    loop {
+        match fs::hard_link(written, stop) {
+            Ok(()) => return Ok(true),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            // A file system without links takes the order by its name alone.
+            Err(_) => {
+                crate::write::drop_path(stop)?;
+                return fs::rename(written, stop).map(|()| true);
+            }
+        }
+        let same = crate::state_dir::is_plain_file(stop)
+            && fs::read_to_string(stop)?
+                .trim_end()
+                .rsplit_once(" · ")
+                .is_some_and(|(said, _)| said == reason);
+        if same {
+            return Ok(false);
+        }
+        crate::write::drop_path(stop)?;
+    }
+}
+
+/// Stop an agent's worker: `stopped`, `absent`, or `Err` when it cannot be verified.
 ///
 /// # Errors
-/// The recorded worker could not be shown to be the helper's.
-pub fn helper_stop(site: &Site, helper: &str, reason: &str) -> Result<String, String> {
-    let one = site.for_run(helper);
+/// The recorded worker could not be shown to be the agent's.
+pub fn agent_stop(site: &Site, agent: &str, reason: &str) -> Result<String, String> {
+    let one = site.for_shift(agent);
     let stop = one.path("stop").ok_or("no stop path")?;
     if !stop.exists() || is_link(&stop) {
         if let Err(e) = crate::write::drop_path(&stop) {
@@ -155,19 +188,19 @@ pub fn helper_stop(site: &Site, helper: &str, reason: &str) -> Result<String, St
             &stop,
             format!("{reason} · {}\n", local_now(Precision::Second)),
         ) {
-            eprintln!("ns: the helper's stop-work order was not written: {e}");
+            eprintln!("ns: the agent's stop-work order was not written: {e}");
         }
     }
     let lease = crate::lease::load(&one).filter(|l| !l.pid.is_empty());
     let Some(lease) = lease else {
-        let pid = crate::helpers::worker_result(site, helper, "pid").unwrap_or_default();
-        let host = crate::helpers::worker_result(site, helper, "host").unwrap_or_default();
+        let pid = crate::agents::worker_result(site, agent, "pid").unwrap_or_default();
+        let host = crate::agents::worker_result(site, agent, "host").unwrap_or_default();
         if !pid.is_empty()
             && !crate::hosts::known(&host)
             && crate::process::pid_alive(&pid) == Alive::Yes
         {
             if !term_group(&pid) {
-                eprintln!("ns: the helper's worker {pid} could not be signalled");
+                eprintln!("ns: the agent's process {pid} could not be signalled");
             }
             return Ok("stopped".into());
         }
@@ -180,21 +213,21 @@ pub fn helper_stop(site: &Site, helper: &str, reason: &str) -> Result<String, St
     }
     if !term_group(&lease.pid) {
         eprintln!(
-            "ns: the helper's worker {} could not be signalled",
+            "ns: the agent's process {} could not be signalled",
             lease.pid
         );
     }
     Ok("stopped".into())
 }
 
-/// Close a helper's run: its ending written and its armed marker gone.
+/// Close an agent's records: its ending written and its armed marker gone.
 ///
 /// # Errors
 /// The ending could not be written.
-pub fn helper_close(site: &Site, helper: &str) -> std::io::Result<()> {
-    let one = site.for_run(helper);
+pub fn agent_close(site: &Site, agent: &str) -> std::io::Result<()> {
+    let one = site.for_shift(agent);
     let (Some(ended), Some(armed)) = (one.path("ended"), one.path("armed")) else {
-        return Err(std::io::Error::other("no run paths"));
+        return Err(std::io::Error::other("the agent has no records"));
     };
     if is_link(&ended) {
         fs::remove_file(&ended)?;
@@ -202,33 +235,46 @@ pub fn helper_close(site: &Site, helper: &str) -> std::io::Result<()> {
     if !ended.is_file() {
         fs::write(&ended, "")?;
     }
+    crate::review_steps::over(&one, true);
+    // No process of its own closes the span of a subagent's work.
+    if let Err(e) = crate::subagent_work::close(&one) {
+        eprintln!(
+            "ns: what {} spent was not recorded: {e}",
+            agent_line::words(agent)
+        );
+    }
     crate::write::drop_path(&armed)
 }
 
-/// Stop every live helper of `run`, one `helper <name> <item> <state>` line each.
+/// Stop every live agent of `run`, one `agent <name> <item> <state>` line each.
 ///
 /// # Errors
-/// A helper could not be stopped or closed; the lines are still given.
-pub fn stop_run_helpers(site: &Site, run: &str, reason: &str) -> Result<String, String> {
+/// An agent could not be stopped or closed; the lines are still given.
+pub fn stop_agents(site: &Site, run: &str, reason: &str) -> Result<String, String> {
     let (mut out, mut ok) = (String::new(), true);
-    for h in crate::helpers::of(site, run) {
-        if site.for_run(&h).path("ended").is_some_and(|e| e.is_file()) {
+    for h in crate::agents::of(site, run) {
+        if site
+            .for_shift(&h)
+            .path("ended")
+            .is_some_and(|e| e.is_file())
+        {
             continue;
         }
-        let state = helper_stop(site, &h, reason).unwrap_or_else(|s| {
+        let state = agent_stop(site, &h, reason).unwrap_or_else(|s| {
             ok = false;
             s
         });
-        if (state == "stopped" || state == "absent") && helper_close(site, &h).is_err() {
+        if (state == "stopped" || state == "absent") && agent_close(site, &h).is_err() {
             ok = false;
         }
-        if let Err(e) =
-            crate::shift_log::append(&site.for_run(run), &format!("helper {h} {state}: {reason}"))
-        {
+        if let Err(e) = crate::shift_log::append(
+            &site.for_shift(run),
+            &agent_line::line(&h, &format!("{state}: {reason}")),
+        ) {
             eprintln!("ns: the shift log was not written: {e}");
         }
-        let item = site.layout().helper_field(&h, "item").unwrap_or_default();
-        put!(out, "helper {h} {item} {state}\n");
+        let item = site.layout().agent_field(&h, "item").unwrap_or_default();
+        put!(out, "agent {h} {item} {state}\n");
     }
     if ok {
         Ok(out)
@@ -245,7 +291,9 @@ pub fn lease_reset_stale(site: &Site) -> std::io::Result<()> {
     let (Some(lease), Some(lock)) = (site.path("lease"), site.path("lease-lock")) else {
         return Ok(());
     };
-    crate::write::drop_path(&lock)?;
+    if !crate::lock::held(&lock) {
+        crate::write::drop_path(&lock)?;
+    }
     let _held = crate::lock::PidLock::acquire(&lock, 20)
         .ok_or_else(|| std::io::Error::other("the lease lock is busy"))?;
     crate::write::drop_path(&lease)?;
@@ -269,11 +317,13 @@ pub fn lease_reset_stale(site: &Site) -> std::io::Result<()> {
     Ok(())
 }
 
-const RUNTIME_MARKERS: [&str; 15] = [
+const RUNTIME_MARKERS: [&str; 18] = [
     "armed",
     "ended",
     "session-end",
     "pulse",
+    "open-calls",
+    "turn-end",
     "mint-failed",
     "idle-watch",
     "list-seen",
@@ -281,15 +331,21 @@ const RUNTIME_MARKERS: [&str; 15] = [
     "worker",
     "stall",
     "worker-blocked",
+    "worker-mark",
     "notified",
     "watchman-tick",
     "mutex-scope",
     "lock",
 ];
 
-/// Drop every runtime marker, the session and scope's temporary files, and the stale lease.
+/// Drop every runtime marker, the session and scope's temporary files, and the stale lease. The
+/// site lock is the project's: one another process holds stays.
 pub fn drop_runtime_markers(site: &Site) {
+    let locked = site.path("lock").is_some_and(|l| crate::lock::held(&l));
     for key in RUNTIME_MARKERS {
+        if key == "lock" && locked {
+            continue;
+        }
         drop_key(site, key);
     }
     for key in ["session", "mutex-scope"] {

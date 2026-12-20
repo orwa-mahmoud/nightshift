@@ -1,6 +1,6 @@
 import { ERROR_CODES } from "@contracts/api";
 import { DECISION_STATES } from "@contracts/plans";
-import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { NAMESPACES } from "@core/constants";
 import { Affix, Alert, Badge, Button, CloseButton, Group, Paper, Stack, Text, Textarea } from "@mantine/core";
 import { IconBell } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -14,6 +14,7 @@ import { Inlines } from "../markdown/Blocks";
 import { parseInline, plainText } from "../markdown/parse";
 import type { CardAnswer } from "./ask-owner";
 import { answerOnce, useCardDecisions } from "./ask-owner";
+import { refreshDecisions } from "./refresh";
 import { clockOf, SECOND_MS } from "@core/time";
 
 const CARD_WIDTH = 380;
@@ -27,7 +28,7 @@ interface Press {
   readonly submission: string;
 }
 
-/** How a card's time stands: counting down, or out of time under the run's rule. */
+/** How a card's time stands: counting down, or out of time under the shift's rule. */
 const Standing = ({ decision, now }: Readonly<{ decision: ProjectDecision; now: number }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const card = decision.ask;
@@ -56,11 +57,11 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
   const open = decision.state === DECISION_STATES.open;
   const send = useMutation({
     mutationFn: (press: Press) => answerOnce(decision.projectId, decision.id, press.answer, press.note, press.submission),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.decisions(decision.projectId) }),
+    onSuccess: () => refreshDecisions(queryClient, decision.projectId),
     onError: (error) => {
       if (error instanceof ApiError && error.code === ERROR_CODES.decisionAnswered) {
         setLost(true);
-        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.decisions(decision.projectId) });
+        void refreshDecisions(queryClient, decision.projectId);
         return;
       }
       reportError(error, "decision.answer");
@@ -76,7 +77,7 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
         <Group justify="space-between" wrap="nowrap" align="flex-start" gap="xs">
           <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
             {decision.projectName}
-            {decision.run === "" ? "" : ` · ${decision.run}`}
+            {decision.shift === "" ? "" : ` · ${decision.shift}`}
           </Text>
           <Group gap={4} wrap="nowrap">
             {open ? <Standing decision={decision} now={now} /> : <Badge variant="light" color={STATE_COLOURS[decision.state]}>{t(`state.${decision.state}`)}</Badge>}

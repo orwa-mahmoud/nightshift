@@ -18,25 +18,23 @@
       "path": "other.cfg",
       "bytes": {
         "text": "second\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
       "path": "tool.json",
       "bytes": {
         "text": "owner baseline\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/provision-baseline/e51029fabf3af101b0de6e30a50814a7f53be566167b7a9e242315c840eb9c57",
+      "path": ".nightshift/shifts/night/runtime/provision-baseline/e51029fabf3af101b0de6e30a50814a7f53be566167b7a9e242315c840eb9c57",
       "removed": true
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/provision-transaction.json",
+      "path": ".nightshift/shifts/night/runtime/provision-transaction.json",
       "removed": true
     },
     {
@@ -46,7 +44,7 @@
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run/provision-baseline",
+      "dir": ".nightshift/shifts/night/runtime/provision-baseline",
       "removed": true
     },
     {

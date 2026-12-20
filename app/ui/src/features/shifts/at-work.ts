@@ -1,0 +1,41 @@
+import type { AgentRole, ShiftItem, ShiftSummary } from "@contracts/shifts";
+import { AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
+import type { TimelineResponse } from "@contracts/timeline";
+import { glanceOf } from "./floor/glance";
+import { COORDINATOR, floorAt, type FloorWorker, WORKER_STATES } from "./floor/replay";
+
+/** Who works on a shift at this moment, each agent once, and whether the shift waits out a usage limit. */
+export interface AtWork {
+  readonly agents: readonly FloorWorker[];
+  readonly waits: boolean;
+  /** The items begun and not done that nobody works on: whoever did is gone. */
+  readonly dropped: ReadonlySet<string>;
+}
+
+const NOBODY: AtWork = { agents: [], waits: false, dropped: new Set() };
+
+/** The Coordinator of a running shift whose records tell no moment of its own yet. */
+const DIRECTING: FloorWorker = { id: COORDINATOR, role: COORDINATOR, number: null, itemId: null, state: WORKER_STATES.working };
+
+/**
+ * The agents at work, as the 3D floor has them at the newest moment: each at the item it holds, the
+ * Coordinator at one only while nobody else does. Nobody works on a shift that is not running, and a
+ * Coordinator whose session is gone works on none.
+ */
+export const atWork = (shift: Pick<ShiftSummary, "state" | "gone">, items: readonly ShiftItem[], timeline: TimelineResponse | undefined): AtWork => {
+  if (shift.state !== SHIFT_STATES.armed || timeline === undefined) return NOBODY;
+  const floor = floorAt(items, timeline.events, Number.MAX_SAFE_INTEGER, timeline.after);
+  const { workers } = glanceOf(floor);
+  const told = workers.some((worker) => worker.role === COORDINATOR) ? workers : [DIRECTING, ...workers];
+  const agents = told.filter((worker) => worker.state === WORKER_STATES.working && !(worker.role === COORDINATOR && shift.gone !== undefined));
+  const held = new Set(agents.map((worker) => worker.itemId));
+  const dropped = floor.stations.filter((station) => !held.has(station.itemId) && (station.left !== null || shift.gone !== undefined)).map((station) => station.itemId);
+  return { agents, waits: floor.paused, dropped: new Set(dropped) };
+};
+
+/** How many of `agents` work in each role, the Coordinator first; a role nobody has is left out. */
+export const byRole = (agents: readonly Pick<FloorWorker, "role">[]): readonly { readonly role: AgentRole; readonly count: number }[] =>
+  Object.values(AGENT_ROLES).flatMap((role) => {
+    const count = agents.filter((agent) => agent.role === role).length;
+    return count === 0 ? [] : [{ role, count }];
+  });

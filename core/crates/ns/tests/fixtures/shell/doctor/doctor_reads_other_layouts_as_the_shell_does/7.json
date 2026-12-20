@@ -4,14 +4,14 @@
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/doctor.sh",
     "--project",
     "<root0.c>",
-    "--run",
+    "--shift",
     "c"
   ],
   "stdout": {
     "text": ""
   },
   "stderr": {
-    "text": "doctor: no run named c; runs: a b\n"
+    "text": "doctor: there is no shift named c; shifts: a b\n"
   },
   "code": 1,
   "changes": []

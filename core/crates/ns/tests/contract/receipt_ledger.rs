@@ -20,7 +20,7 @@ fn shell(site: &Fixture, call: &str, args: &[&str]) {
             .arg("bash")
             .args(args)
             .current_dir(&site.project)
-            .env("NIGHTSHIFT_RUN", "night");
+            .env("NIGHTSHIFT_SHIFT", "night");
         crate::recorded::shell(&mut command)
     };
     assert!(status.success(), "{call} {args:?}");
@@ -123,9 +123,13 @@ fn interrupted(site: &Fixture, ledger_dir: &str, receipt: &str, native: bool) {
 
 #[test]
 fn sessions_are_recorded_as_the_shell_records_them() {
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     for (layout, receipts, sessions) in [
-        ("3", "runs/night/receipts", "runs/night/run/item-sessions"),
+        (
+            "3",
+            "shifts/night/receipts",
+            "shifts/night/runtime/item-sessions",
+        ),
         ("", "receipts", ".item-sessions"),
     ] {
         let sites = [
@@ -137,8 +141,8 @@ fn sessions_are_recorded_as_the_shell_records_them() {
                 site.file(".git/HEAD", "ref: refs/heads/main\n");
                 site.file(".gitignore", "run/\n");
             } else {
-                site.file("state-version", "3\n");
-                site.file("runs/night/punch-list.md", "# Punch List — night\n");
+                site.file("state-version", "4\n");
+                site.file("shifts/night/punch-list.md", "# Punch List — night\n");
             }
             site.file(&format!("{receipts}/03-old-cc33.md"), LEGACY);
         }
@@ -179,29 +183,29 @@ fn sessions_are_recorded_as_the_shell_records_them() {
 
 #[test]
 fn receipts_follow_their_items_renames_as_the_shell_moves_them() {
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     let list = "# Punch List — night\n\n## Items\n\n- [ ] **1. Renamed first.** <!-- id: aa11 -->\n- [x] **2. Second.** <!-- id: bb22 -->\n- [ ] **3. Third, now longer.** <!-- id: cc33 -->\n- [ ] **4. Taken.** <!-- id: dd44 -->\n";
     let sites = [Fixture::new("rename-shell"), Fixture::new("rename-native")];
     for site in &sites {
-        site.file("state-version", "3\n");
-        site.file("runs/night/punch-list.md", list);
+        site.file("state-version", "4\n");
+        site.file("shifts/night/punch-list.md", list);
         site.file(
-            "runs/night/receipts/01-first-aa11.md",
+            "shifts/night/receipts/01-first-aa11.md",
             "# 1. First\n\n![shot](./01-first-aa11/a.png)\n",
         );
-        site.file("runs/night/receipts/01-first-aa11/a.png", "png");
+        site.file("shifts/night/receipts/01-first-aa11/a.png", "png");
         site.file(
-            "runs/night/receipts/morning-2026-12-12.md",
+            "shifts/night/receipts/morning-2026-12-12.md",
             "- [1](./01-first-aa11.md) [ev](./01-first-aa11/)\n",
         );
         site.file(
-            "runs/night/run/item-sessions/01-first-aa11.md.tsv",
+            "shifts/night/runtime/item-sessions/01-first-aa11.md.tsv",
             "s-1 1797000000 1797000600 500 10 2 switched-away checkpoint=g:1\n",
         );
-        site.file("runs/night/receipts/02-second-bb22.md", "# 2. Second\n");
-        site.file("runs/night/receipts/03-third.md", "# 3. Third\n");
-        site.file("runs/night/receipts/04-old-dd44.md", "# 4. Old\n");
-        site.file("runs/night/receipts/04-taken-dd44.md", "# someone else\n");
+        site.file("shifts/night/receipts/02-second-bb22.md", "# 2. Second\n");
+        site.file("shifts/night/receipts/03-third.md", "# 3. Third\n");
+        site.file("shifts/night/receipts/04-old-dd44.md", "# 4. Old\n");
+        site.file("shifts/night/receipts/04-taken-dd44.md", "# someone else\n");
     }
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
     let status = {
@@ -211,7 +215,7 @@ fn receipts_follow_their_items_renames_as_the_shell_moves_them() {
             .arg(format!(". '{}'; ns_receipts_rename \"$1\"", lib.display()))
             .arg("bash")
             .arg(&sites[0].project)
-            .env("NIGHTSHIFT_RUN", "night");
+            .env("NIGHTSHIFT_SHIFT", "night");
         crate::recorded::shell(&mut command)
     };
     let site = nightshift_infra::site::Site::open(&sites[1].project, Some("night".to_owned()))

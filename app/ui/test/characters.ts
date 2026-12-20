@@ -7,12 +7,10 @@ export const NO_CHARACTER: EffectiveCharacter = { character: null, from: null };
 export const characterOf = (id: string, name: string, overrides: Partial<Character> = {}): Character => ({
   id,
   name,
-  description: "",
   instructions: "",
-  specialties: [],
-  style: "",
   avatar: "",
   preferredSeats: [],
+  skills: [],
   example: null,
   retired: false,
   createdAt: "2026-12-13T09:00:00Z",

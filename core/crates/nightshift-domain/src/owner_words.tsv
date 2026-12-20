@@ -1,0 +1,240 @@
+# How the owner asks for a change of an armed shift and answers a question about one, in the app's
+# six languages: the language, a tab, the row's name, a tab, the row.
+#
+# A row is a pattern of a whole message or of a part of one. | parts alternatives, [ ] may be left
+# out, ( ) groups, _ is a blank, ~ a comma or a blank, {name} stands for another row or for a part
+# of the change itself: {cat} the category, {rule}, {value}, {shift}, {n} the number of hours, {time}.
+# scope and target say which shift, or the project; `number` lists one to twelve in order, / between
+# two spellings of one; a row named with .1 or .2 is for that many hours alone, and one with .here
+# names no shift. yes and no are whole answers; yes.allow, yes.extend and no.allow are ones only to a
+# change that allows something or extends the shift. ask, where and answer are text, not patterns.
+en	open	[and_](please|pls)_|and_
+en	close	~(please|pls|thanks|thank you|now)
+en	cat.sudo	sudo|root access|root commands
+en	cat.containers	containers|docker|docker containers
+en	cat.global-packages	global packages|global package installs|global-packages
+en	cat.daemons	daemons|background services|background processes
+en	cat.external-services	external services|external-services
+en	scope.this	_[only_](for|in)_this shift[_only]
+en	scope.named	_[only_](for|in)_(the shift {shift}|the {shift} shift)[_only]
+en	scope.project	_for_(the project|this project|the whole project|every shift|all shifts)
+en	target.this	_(it|the shift|this shift|the deadline)
+en	target.named	_(the shift {shift}|the {shift} shift)
+en	number	one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve
+en	hours	{n}[_](hours|hour|hrs|hr|h)
+en	hours.1	an hour
+en	more	{n}[_]more (hours|hour)|another {n} (hours|hour)|{n}[_](hours|hour|hrs|hr|h) more
+en	more.1	another hour|an hour more
+en	am	[_]am
+en	pm	[_]pm
+en	noon	noon|midday
+en	midnight	midnight
+en	allow	(allow|enable|permit)_{cat}{scope}
+en	deny	(deny|block|forbid|disable)_{cat}{scope}
+en	set	(set|change)_{rule}_to_{value}{scope}
+en	extend	(extend|prolong){target}_(by_|for_)({hours}|{more})
+en	extend.here	extend_(by_|for_)({hours}|{more})|[add_|give it_]{more}|add_{hours}
+en	until	extend{target}_(until|till|to)_{time}
+en	until.here	extend_(until|till|to)_{time}
+en	yes	yes|yep|yeah|yup|ok|okay|sure|go ahead|do it|please do|approved|i approve|confirmed|i confirm|agreed|absolutely|definitely|of course|👍|✅
+en	yes.allow	allow it
+en	yes.extend	extend it|extend the shift
+en	no	no|nope|nah|no thanks|no thank you|no way|cancel|cancel it|cancel that|never mind|nevermind|leave it|leave it as it is|don't|do not|don't do it|stop|not now|not yet|absolutely not|definitely not|of course not
+en	no.allow	don't allow it|do not allow it|deny it|block it|keep it denied|leave it denied
+en	where.shift	until the shift {shift} ends
+en	where.project	for the whole project, this shift and every later one
+en	ask.allow	Allow {cat} {where}? The agents could then run such commands without being stopped. ({rule}: {old} → {new})
+en	ask.deny	Forbid {cat} {where}? The agents would then be stopped when they run such commands. ({rule}: {old} → {new})
+en	ask.set	Change {rule} from {old} to {new} {where}? The agents would follow it from their next command.
+en	ask.extend	Move the end of the shift {shift} from {old} to {new}? The agents would then keep working until the new time.
+en	ask.built-in	Nightshift's default
+en	answer	Answer "yes" or "no".
+ar	open	(من فضلك|لو سمحت|رجاء)~
+ar	close	~(من فضلك|لو سمحت|رجاء|شكرا|الآن)
+ar	cat.sudo	sudo|ب[_]sudo|صلاحيات الجذر|بصلاحيات الجذر
+ar	cat.containers	الحاويات|بالحاويات|docker|ب[_]docker|دوكر|بدوكر
+ar	cat.global-packages	الحزم العامة|بالحزم العامة|global-packages
+ar	cat.daemons	خدمات الخلفية|بخدمات الخلفية|الخدمات الخلفية|بالخدمات الخلفية|الخدمات في الخلفية|بالخدمات في الخلفية|daemons
+ar	cat.external-services	الخدمات الخارجية|بالخدمات الخارجية|external-services
+ar	scope.this	_(لهذه|في هذه)_الوردية[_فقط]
+ar	scope.named	_(للوردية|في الوردية)_{shift}[_فقط]
+ar	scope.project	_(للمشروع|للمشروع كله|لكل المشروع|لكل الورديات)
+ar	target.this	_(الوردية|هذه الوردية|موعد الانتهاء)
+ar	target.named	_الوردية_{shift}
+ar	number	واحدة|اثنتين|ثلاث/ثلاثة|أربع/أربعة|خمس/خمسة|ست/ستة|سبع/سبعة|ثماني/ثمانية/ثمان|تسع/تسعة|عشر/عشرة|إحدى عشرة|اثنتي عشرة
+ar	hours	{n}_(ساعات|ساعة)
+ar	hours.1	ساعة|ساعة واحدة
+ar	hours.2	ساعتين|ساعتان
+ar	more	{hours}_(إضافية|أخرى|كمان)
+ar	more.2	(ساعتين|ساعتان)_(إضافيتين|أخريين)
+ar	noon	الظهر|12 ظهرا
+ar	midnight	منتصف الليل
+ar	allow	(اسمح|اسمحي|اسمحوا)_{cat}{scope}
+ar	deny	(امنع|امنعي|احظر)_{cat}{scope}
+ar	set	(اجعل|اضبط)_{rule}_[على_|إلى_]{value}{scope}
+ar	extend	(مدد|مددي){target}_[لمدة_]({hours}|{more})
+ar	extend.here	(مدد|مددي|أضف|أضيفي)_[لمدة_]({hours}|{more})|{more}
+ar	until	(مدد|مددي){target}_(حتى|إلى)_[الساعة_]{time}
+ar	until.here	(مدد|مددي)_(حتى|إلى)_[الساعة_]{time}
+ar	yes	نعم|أجل|ايوه|أيوا|أيوة|موافق|موافقة|تمام|حسنا|طيب|أوكي|اوك|ok|ماشي|أؤكد|نفذ|نفذي|بالتأكيد|طبعا|أكيد|👍|✅
+ar	yes.allow	اسمح به|اسمح بها|اسمح بذلك|اسمحي به|اسمحي بذلك
+ar	yes.extend	مددها|مدد الوردية|مددي الوردية
+ar	no	لا|كلا|لا شكرا|إلغاء|ألغ ذلك|ألغ|ألغي|ألغه|اتركه|اتركه كما هو|لا تفعل|لا تفعلي|ليس الآن|طبعا لا|بالتأكيد لا|أبدا|توقف
+ar	no.allow	لا تسمح|لا تسمحي|لا تسمح به|لا تسمح بها|لا تسمح بذلك|امنعه|اتركه ممنوعا
+ar	where.shift	حتى تنتهي الوردية {shift}
+ar	where.project	للمشروع كله، هذه الوردية وكل وردية بعدها
+ar	ask.allow	هل أسمح بـ {cat} {where}؟ سيتمكن الوكلاء عندها من تشغيل هذه الأوامر من دون إيقافهم. ({rule}: {old} → {new})
+ar	ask.deny	هل أمنع {cat} {where}؟ سيوقَف الوكلاء عندها إذا شغّلوا هذه الأوامر. ({rule}: {old} → {new})
+ar	ask.set	هل أغيّر {rule} من {old} إلى {new} {where}؟ سيتبعه الوكلاء بدءًا من الأمر التالي.
+ar	ask.extend	هل أنقل نهاية الوردية {shift} من {old} إلى {new}؟ سيواصل الوكلاء العمل عندها حتى الوقت الجديد.
+ar	ask.built-in	القيمة الافتراضية في Nightshift
+ar	answer	أجب بـ«نعم» أو «لا».
+zh	open	请
+zh	close	~(谢谢|吧)
+zh	cat.sudo	sudo|root权限
+zh	cat.containers	容器|docker
+zh	cat.global-packages	全局包|全局软件包|global-packages
+zh	cat.daemons	后台服务|后台进程|守护进程|daemons
+zh	cat.external-services	外部服务|external-services
+zh	scope.this	[仅][在](本班次|这个班次)
+zh	scope.named	[仅][在]班次{shift}
+zh	scope.project	[在](整个项目|本项目|所有班次)
+zh	target.this	[把|将](班次|本班次|这个班次)
+zh	target.named	[把|将]班次{shift}
+zh	number	一|二/两|三|四|五|六|七|八|九|十|十一|十二
+zh	hours	{n}[个](小时|钟头)
+zh	more	再(加|延长){hours}
+zh	noon	中午|正午|中午12点
+zh	midnight	午夜
+zh	allow	{scope}(允许|启用)[使用|运行]{cat}
+zh	deny	{scope}(禁止|禁用)[使用|运行]{cat}
+zh	set	{scope}[把|将]{rule}(设为|设置为|改为|改成){value}
+zh	extend	{target}[再]延长{hours}
+zh	extend.here	延长{hours}|{more}
+zh	until	{target}延长到{time}
+zh	until.here	延长到{time}
+zh	yes	是|是的|好|好的|可以|行|同意|批准|确认|没问题|当然|当然可以|执行吧|嗯|ok|👍|✅
+zh	yes.allow	允许|允许它
+zh	yes.extend	延长|延长班次
+zh	no	不|不是|不行|不要|不用|不可以|不同意|取消|算了|先别|别|不了|当然不|当然不行|绝对不行|停|停止
+zh	no.allow	不允许|别允许|不要允许|禁止|不准|保持禁止
+zh	where.shift	（直到班次 {shift} 结束）
+zh	where.project	（整个项目：本班次和以后的每个班次）
+zh	ask.allow	是否允许 {cat}{where}？之后智能体运行这类命令时不会被阻止。（{rule}：{old} → {new}）
+zh	ask.deny	是否禁止 {cat}{where}？之后智能体运行这类命令时会被阻止。（{rule}：{old} → {new}）
+zh	ask.set	是否把 {rule} 从 {old} 改为 {new}{where}？智能体从下一条命令起遵守它。
+zh	ask.extend	是否把班次 {shift} 的结束时间从 {old} 推迟到 {new}？之后智能体会一直工作到新的时间。
+zh	ask.built-in	Nightshift 的默认值
+zh	answer	请回答“是”或“不”。
+ja	close	~(お願いします|ありがとう)
+ja	cat.sudo	sudo|root権限
+ja	cat.containers	コンテナ|コンテナー|docker
+ja	cat.global-packages	グローバルパッケージ|global-packages
+ja	cat.daemons	バックグラウンドサービス|バックグラウンドプロセス|デーモン|常駐サービス|daemons
+ja	cat.external-services	外部サービス|external-services
+ja	scope.this	このシフト(で|では|だけ|のみ|に限り)
+ja	scope.named	シフト{shift}(で|では|だけ|のみ)
+ja	scope.project	(プロジェクト全体|このプロジェクト|すべてのシフト)で
+ja	target.this	(シフト|このシフト|締め切り)を
+ja	target.named	シフト{shift}を
+ja	number	一|二|三|四|五|六|七|八|九|十|十一|十二
+ja	hours	{n}時間
+ja	more	(あと|もう|さらに){hours}
+ja	noon	正午
+ja	midnight	深夜0時|午前0時
+ja	allow	{scope}{cat}を(許可|有効に)して[ください]
+ja	deny	{scope}{cat}を(禁止|無効に)して[ください]
+ja	set	{scope}{rule}を{value}に[設定|変更]して[ください]
+ja	extend	{target}({hours}|{more})(延長して|延ばして)[ください]
+ja	extend.here	({hours}|{more})(延長して|延ばして)[ください]
+ja	until	{target}{time}まで(延長して|延ばして)[ください]
+ja	until.here	{time}まで(延長して|延ばして)[ください]
+ja	yes	はい|お願いします|いいよ|いいですよ|了解|了解です|もちろん|承認します|進めて|進めてください|実行して|実行してください|どうぞ|うん|ok|オーケー|👍|✅
+ja	yes.allow	許可|許可して|許可してください|許可する|許可します
+ja	yes.extend	延長して|延長してください|延長します
+ja	no	いいえ|いや|だめ|ダメ|だめです|やめて|やめてください|キャンセル|キャンセルして|しないで|しないでください|まだ|いりません|不要です|もちろんだめ|絶対だめ
+ja	no.allow	許可しないで|許可しないでください|許可しない|許可しません|禁止して|禁止のままにして
+ja	where.shift	（シフト {shift} が終わるまで）
+ja	where.project	（プロジェクト全体、このシフトと以後のすべてのシフト）
+ja	ask.allow	{cat} を許可しますか{where}？エージェントはこの種のコマンドを止められずに実行できるようになります。（{rule}: {old} → {new}）
+ja	ask.deny	{cat} を禁止しますか{where}？エージェントがこの種のコマンドを実行すると止められるようになります。（{rule}: {old} → {new}）
+ja	ask.set	{rule} を {old} から {new} に変更しますか{where}？エージェントは次のコマンドから従います。
+ja	ask.extend	シフト {shift} の終了を {old} から {new} に延ばしますか？エージェントは新しい時刻まで作業を続けます。
+ja	ask.built-in	Nightshift の既定値
+ja	answer	「はい」か「いいえ」で答えてください。
+hi	open	कृपया_
+hi	close	~(कृपया|धन्यवाद|प्लीज)
+hi	cat.sudo	sudo|रूट एक्सेस
+hi	cat.containers	कंटेनर|कंटेनरों|डॉकर|docker
+hi	cat.global-packages	ग्लोबल पैकेज|global-packages
+hi	cat.daemons	बैकग्राउंड सेवाओं|बैकग्राउंड सेवाएं|बैकग्राउंड सेवा|डेमन|daemons
+hi	cat.external-services	बाहरी सेवाओं|बाहरी सेवाएं|external-services
+hi	scope.this	[सिर्फ_]इस शिफ्ट_(के लिए|में)_
+hi	scope.named	[सिर्फ_]शिफ्ट_{shift}_(के लिए|में)_
+hi	scope.project	(पूरे प्रोजेक्ट|इस प्रोजेक्ट|सभी शिफ्ट)_(के लिए|में)_
+hi	target.this	(शिफ्ट को|इस शिफ्ट को|शिफ्ट|इसे|समय सीमा)_
+hi	target.named	शिफ्ट_{shift}_को_
+hi	number	एक|दो|तीन|चार|पांच|छह/छः|सात|आठ|नौ|दस|ग्यारह|बारह
+hi	hours	{n}_(घंटे|घंटा|घण्टे|घण्टा)
+hi	more	{hours}_और|और_{hours}
+hi	noon	दोपहर 12 बजे
+hi	midnight	आधी रात
+hi	grow	बढ़ाओ|बढ़ाएं|बढ़ा दो|बढ़ा दें|बढ़ा दीजिए
+hi	allow	{scope}{cat}_(की|को|के लिए)_अनुमति_(दो|दें|दीजिए|दे दो|दे दें)
+hi	deny	{scope}{cat}_[को_](रोको|रोकें|रोक दो|रोक दें|बंद करो|बंद करें)
+hi	set	{scope}{rule}_को_{value}_(पर सेट करो|पर सेट करें|कर दो|कर दें)
+hi	extend	{target}({hours}|{more})_[के लिए_]{grow}
+hi	extend.here	({hours}|{more})_[के लिए_]{grow}|{more}
+hi	until	{target}{time}_तक_{grow}
+hi	until.here	{time}_तक_{grow}
+hi	yes	हां|जी हां|जी|ठीक है|ठीक|मंजूर|मंजूर है|कर दो|कर दें|कर दीजिए|बिल्कुल|ओके|ok|👍|✅
+hi	yes.allow	अनुमति है|अनुमति दो|अनुमति दें|अनुमति दे दो|इसकी अनुमति दो|इसकी अनुमति दें
+hi	yes.extend	बढ़ा दो|बढ़ा दें|बढ़ाओ|इसे बढ़ा दो
+hi	no	नहीं|जी नहीं|बिल्कुल नहीं|मत करो|मत करें|न करें|रद्द करो|रद्द करें|रहने दो|रहने दें|अभी नहीं|रुको|रुकें
+hi	no.allow	अनुमति मत दो|अनुमति मत दें|अनुमति न दें|इसकी अनुमति मत दो|इसकी अनुमति न दें
+hi	where.shift	शिफ़्ट {shift} ख़त्म होने तक
+hi	where.project	पूरे प्रोजेक्ट में, इस शिफ़्ट और आगे की हर शिफ़्ट के लिए
+hi	ask.allow	क्या {where} {cat} की अनुमति दूँ? तब एजेंट ऐसी कमांड बिना रोके चला सकेंगे। ({rule}: {old} → {new})
+hi	ask.deny	क्या {where} {cat} को रोक दूँ? तब एजेंट ऐसी कमांड चलाने पर रोके जाएँगे। ({rule}: {old} → {new})
+hi	ask.set	क्या {where} {rule} को {old} से बदलकर {new} कर दूँ? एजेंट इसे अगली कमांड से मानेंगे।
+hi	ask.extend	क्या शिफ़्ट {shift} का अंत {old} से बढ़ाकर {new} कर दूँ? तब एजेंट नए समय तक काम करते रहेंगे।
+hi	ask.built-in	Nightshift का डिफ़ॉल्ट
+hi	answer	“हाँ” या “नहीं” में उत्तर दें।
+ru	open	пожалуйста~
+ru	close	~(пожалуйста|спасибо|сейчас)
+ru	cat.sudo	sudo|root-доступ
+ru	cat.containers	контейнеры|docker|докер
+ru	cat.global-packages	глобальные пакеты|global-packages
+ru	cat.daemons	фоновые службы|фоновые сервисы|фоновые процессы|демоны|демонов|daemons
+ru	cat.external-services	внешние сервисы|внешние службы|external-services
+ru	scope.this	_[только_](на эту смену|для этой смены|в этой смене)
+ru	scope.named	_[только_](на смену|для смены|в смене)_{shift}
+ru	scope.project	_(для проекта|для всего проекта|для всех смен)
+ru	target.this	_(смену|эту смену|ее|дедлайн|срок)
+ru	target.named	_смену_{shift}
+ru	number	один|два|три|четыре|пять|шесть|семь|восемь|девять|десять|одиннадцать|двенадцать
+ru	hours	{n}[_](час|часа|часов|ч)
+ru	hours.1	час
+ru	more	еще_{hours}
+ru	noon	полудня
+ru	midnight	полуночи
+ru	allow	(разреши|разрешите|включи|включите)_{cat}{scope}
+ru	deny	(запрети|запретите|заблокируй|заблокируйте|отключи|отключите)_{cat}{scope}
+ru	set	(установи|установите|измени|измените)_{rule}_(в|на)_{value}{scope}
+ru	extend	(продли|продлите){target}_(на|еще на)_{hours}
+ru	extend.here	(продли|продлите)_(на|еще на)_{hours}|[добавь_|добавьте_]{more}|(добавь|добавьте)_{hours}
+ru	until	(продли|продлите){target}_до_{time}
+ru	until.here	(продли|продлите)_до_{time}
+ru	yes	да|ок|окей|ok|хорошо|ладно|давай|давайте|согласен|согласна|подтверждаю|конечно|выполняй|выполняйте|можно|ага|угу|👍|✅
+ru	yes.allow	разреши|разрешите|разрешаю|разреши это
+ru	yes.extend	продли|продлите|продлевай|продли ее|продли смену
+ru	no	нет|не надо|не нужно|отмена|отмени|отмените|стоп|не сейчас|конечно нет|ни в коем случае|давай не будем|оставь|оставь как есть
+ru	no.allow	не разрешай|не разрешайте|не разрешаю|запрети|оставь запрет
+ru	where.shift	до конца смены {shift}
+ru	where.project	для всего проекта: этой смены и всех следующих
+ru	ask.allow	Разрешить {cat} {where}? Тогда агенты смогут выполнять такие команды без блокировки. ({rule}: {old} → {new})
+ru	ask.deny	Запретить {cat} {where}? Тогда такие команды агентов будут блокироваться. ({rule}: {old} → {new})
+ru	ask.set	Изменить {rule} с {old} на {new} {where}? Агенты учтут это со следующей команды.
+ru	ask.extend	Перенести конец смены {shift} с {old} на {new}? Тогда агенты продолжат работу до нового времени.
+ru	ask.built-in	«значение Nightshift по умолчанию»
+ru	answer	Ответьте «да» или «нет».

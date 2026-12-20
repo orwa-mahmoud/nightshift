@@ -5,11 +5,11 @@
     "usage"
   ],
   "stdout": {
-    "text": "<root0.c>/.nightshift/runs/.unnamed/run/usage\n"
-  },
-  "stderr": {
     "text": ""
   },
-  "code": 0,
+  "stderr": {
+    "text": "path: usage is a file of one shift, and there are several; name one with NIGHTSHIFT_SHIFT: day night\n"
+  },
+  "code": 1,
   "changes": []
 }

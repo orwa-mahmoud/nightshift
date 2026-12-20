@@ -21,11 +21,10 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/staging/records/b-plan.md",
+      "path": ".nightshift/plans/b-plan/plan-record.md",
       "bytes": {
-        "text": "# Record — \n\n- proposed · Di · 2026-12-12 18:41 (UTC+04:00) · revision 8c324c77aab7.e3b0c44298fc.4f38a35765df\n"
-      },
-      "keptTime": false
+        "text": "# Record — \n\n- proposed · Di · 2026-12-12 01:35 (UTC+04:00) · revision 8c324c77aab7.e3b0c44298fc.4f38a35765df\n"
+      }
     }
   ]
 }

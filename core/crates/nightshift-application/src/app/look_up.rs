@@ -11,8 +11,8 @@ use nightshift_domain::decision::State as Standing;
 use nightshift_domain::find::Kind;
 use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
-use nightshift_domain::run_records::RunState;
 use nightshift_domain::scheduled::parse_stamp;
+use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::told_commands;
 
 use nightshift_infra::labels::Labels;
@@ -23,7 +23,7 @@ use super::council::Councils;
 use super::find;
 use super::mcp::Door;
 use super::projects::{self, State, Summary};
-use super::runs::{self, Role, Run};
+use super::shifts::{self, Role, Shift};
 use super::{drafts, findings, overview, plans, records};
 
 /// How many records one answer lists; the rest are counted.
@@ -106,46 +106,54 @@ pub(super) fn plain(title: &str) -> String {
         .join(" ")
 }
 
-fn state_word(state: RunState) -> &'static str {
+fn state_word(state: ShiftState) -> &'static str {
     match state {
-        RunState::Armed => "running",
-        RunState::Ended => "ended",
-        RunState::Stopped => "stopped",
-        RunState::NotArmed => "not started",
+        ShiftState::Armed => "running",
+        ShiftState::Ended => "ended",
+        ShiftState::Stopped => "stopped",
+        ShiftState::NotArmed => "not started",
     }
 }
 
-/// The states a list of runs can be asked for, as its argument names them.
-const RUN_STATES: [RunState; 4] = [
-    RunState::Armed,
-    RunState::Ended,
-    RunState::Stopped,
-    RunState::NotArmed,
+/// The states a list of shifts can be asked for, as its argument names them.
+const STATES: [ShiftState; 4] = [
+    ShiftState::Armed,
+    ShiftState::Ended,
+    ShiftState::Stopped,
+    ShiftState::NotArmed,
 ];
 
-/// When a run's log says something last happened, as it was written.
-fn last_seen(run: &Run) -> Option<(i64, String)> {
-    run.shift_log.as_ref()?.lines.iter().rev().find_map(|line| {
-        let (stamp, _) = line.split_once(" \u{b7} ")?;
-        // Older logs write the time in UTC.
-        let at = parse_stamp(stamp).or_else(|| utc_epoch(stamp))?;
-        Some((at, stamp.to_owned()))
-    })
+/// When a shift's log says something last happened, as it was written.
+fn last_seen(shift: &Shift) -> Option<(i64, String)> {
+    shift
+        .shift_log
+        .as_ref()?
+        .lines
+        .iter()
+        .rev()
+        .find_map(|line| {
+            let (stamp, _) = line.split_once(" \u{b7} ")?;
+            // Older logs write the time in UTC.
+            let at = parse_stamp(stamp).or_else(|| utc_epoch(stamp))?;
+            Some((at, stamp.to_owned()))
+        })
 }
 
-pub(super) fn run_json(project: &Summary, run: &Run) -> Value {
-    let link = find::run_path(&project.id, &run.id);
-    let working = run
+pub(super) fn shift_json(project: &Summary, shift: &Shift) -> Value {
+    let link = find::shift_path(&project.id, &shift.id);
+    let working = shift
         .items
         .iter()
         .find(|i| i.state == ItemState::Open)
-        .filter(|_| run.state == RunState::Armed)
+        .filter(|_| shift.state == ShiftState::Armed && shift.gone.is_none())
         .map(|i| plain(&i.title));
     json!({
-        "run": plain(&run.title), "project": project.name, "state": state_word(run.state),
-        "itemsDone": run.count(ItemState::Ticked), "items": run.items.len(),
-        "workingOn": working, "lastActivity": last_seen(run).map(|(_, stamp)| stamp),
-        "lastActivityAt": last_seen(run).map(|(at, _)| utc_text(at)),
+        "shift": plain(&shift.title), "project": project.name, "state": state_word(shift.state),
+        // Armed, and whoever worked it is gone.
+        "nobodyAtWork": shift.gone.is_some(),
+        "itemsDone": shift.count(ItemState::Ticked), "items": shift.items.len(),
+        "workingOn": working, "lastActivity": last_seen(shift).map(|(_, stamp)| stamp),
+        "lastActivityAt": last_seen(shift).map(|(at, _)| utc_text(at)),
         "link": link,
     })
 }
@@ -162,7 +170,7 @@ fn decision_link(project: &str, id: &str) -> String {
 fn decision_json(project: &Summary, d: &Decision) -> Value {
     json!({
         "decision": plain(&d.title), "project": project.name, "state": d.state.word(),
-        "run": d.run, "item": plain(&d.item), "parked": d.created,
+        "shift": d.shift, "item": plain(&d.item), "parked": d.created,
         "answer": (!d.answer.is_empty()).then_some(&d.answer),
         "priority": (!d.priority.is_empty()).then_some(&d.priority), "tags": d.tags, "id": d.id, "projectId": project.id,
         "link": decision_link(&project.id, &d.id),
@@ -209,10 +217,10 @@ fn across<T>(
     (out, missing)
 }
 
-/// The shifts of a project, newest first: its helpers' runs belong to them.
-pub(super) fn shifts(project: &Summary) -> Result<Vec<Run>, String> {
+/// The shifts of a project, newest first: its agents' records belong to them.
+pub(super) fn shifts(project: &Summary) -> Result<Vec<Shift>, String> {
     let mut all =
-        runs::all(Path::new(&project.path)).map_err(|e| unreadable(project, "runs", e))?;
+        shifts::all(Path::new(&project.path)).map_err(|e| unreadable(project, "shifts", e))?;
     all.retain(|r| r.role == Role::Shift && !r.is_empty_and_unstarted());
     all.sort_by_key(|r| std::cmp::Reverse(last_seen(r).map(|(at, _)| at)));
     Ok(all)
@@ -236,14 +244,14 @@ fn says(asked: Option<&str>, said: &str) -> bool {
     })
 }
 
-fn runs_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value, String> {
+fn shifts_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value, String> {
     let state = match given(args, "state") {
         None => None,
         Some(word) => Some(
-            RUN_STATES
+            STATES
                 .into_iter()
                 .find(|s| state_word(*s) == word)
-                .ok_or_else(|| format!("{word} is no state of a run"))?,
+                .ok_or_else(|| format!("{word} is no state of a shift"))?,
         ),
     };
     let (mut out, missing) = across(projects, |p| {
@@ -251,12 +259,12 @@ fn runs_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value, S
             .iter()
             .filter(|r| state.is_none_or(|s| r.state == s))
             .filter(|r| says(given(args, "words"), &r.title))
-            .map(|r| (last_seen(r).map(|(at, _)| at), run_json(p, r)))
+            .map(|r| (last_seen(r).map(|(at, _)| at), shift_json(p, r)))
             .collect())
     });
     out.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
     Ok(listed(
-        "runs",
+        "shifts",
         out.into_iter().map(|(_, r)| r).collect(),
         &missing,
     ))
@@ -308,7 +316,7 @@ fn decisions_tool(projects: &[Summary], args: &Map<String, Value>) -> Value {
             .filter(|d| {
                 says(
                     given(args, "words"),
-                    &format!("{} {} {} {}", d.title, d.text, d.item, d.run),
+                    &format!("{} {} {} {}", d.title, d.text, d.item, d.shift),
                 )
             })
             .map(|d| {
@@ -362,7 +370,7 @@ fn drafts_tool(projects: &[Summary], args: &Map<String, Value>) -> Value {
     listed("drafts", out, &missing)
 }
 
-/// The findings the snag logs of `projects` leave open, the newest run's first in each.
+/// The findings the snag logs of `projects` leave open, the newest shift's first in each.
 fn findings_tool(projects: &[Summary], args: &Map<String, Value>) -> Value {
     let (out, missing) = across(projects, |p| {
         let open = findings::open(Path::new(&p.path)).map_err(|e| unreadable(p, "snag logs", e))?;
@@ -375,7 +383,7 @@ fn findings_tool(projects: &[Summary], args: &Map<String, Value>) -> Value {
                     given(args, "words"),
                     &format!(
                         "{} {} {} {item}",
-                        f.finding.title, f.finding.evidence, f.run
+                        f.finding.title, f.finding.evidence, f.shift
                     ),
                 )
             })
@@ -395,12 +403,12 @@ fn finding_json(project: &Summary, f: &findings::Listed) -> Value {
     json!({
         "finding": plain(&found.finding.title), "seen": plain(&found.finding.evidence),
         "project": project.name, "projectId": project.id, "found": found.finding.day, "id": found.finding.id,
-        "run": found.run, "item": found.item.as_ref().map(|(_, title)| plain(title)),
+        "shift": found.shift, "item": found.item.as_ref().map(|(_, title)| plain(title)),
         "link": finding_link(&project.id, &found.finding.id),
     })
 }
 
-/// What a link of the app names: its project, then a run or a plan of it, and what it highlights.
+/// What a link of the app names: its project, then a shift or a plan of it, and what it highlights.
 struct Named<'a> {
     project: String,
     page: Option<(&'a str, String)>,
@@ -444,16 +452,17 @@ fn clipped(markdown: &str) -> String {
     out
 }
 
-fn read_run(
+fn read_shift(
     project: &Summary,
     id: &str,
     highlight: Option<&(String, String)>,
 ) -> Result<Value, String> {
     let folder = Path::new(&project.path);
-    let gone = |e| unreadable(project, "run", e);
-    let (run, helpers) = runs::one(folder, id).map_err(gone)?;
+    let gone = |e| unreadable(project, "shift", e);
+    let (shift, agents) = shifts::one(folder, id).map_err(gone)?;
     let receipt_of = |item: &str| {
-        run.items
+        shift
+            .items
             .iter()
             .find(|i| i.id == item)
             .and_then(|i| i.receipt_id.clone())
@@ -464,13 +473,13 @@ fn read_run(
         _ => None,
     });
     if let Some(receipt) = receipt {
-        let (_, markdown) = runs::receipt(folder, id, &receipt).map_err(gone)?;
+        let (_, markdown) = shifts::receipt(folder, id, &receipt).map_err(gone)?;
         return Ok(json!({ "receipt": clipped(&markdown) }));
     }
-    let (checks, review) = runs::insight(folder, &run, &helpers).map_err(gone)?;
-    let page = find::run_path(&project.id, &run.id);
-    let mut out = run_json(project, &run);
-    out["list"] = run
+    let (checks, review) = shifts::insight(folder, &shift, &agents).map_err(gone)?;
+    let page = find::shift_path(&project.id, &shift.id);
+    let mut out = shift_json(project, &shift);
+    out["list"] = shift
         .items
         .iter()
         .map(|i| {
@@ -501,8 +510,8 @@ fn read_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value, S
         .ok_or_else(|| format!("{link} is in no project this conversation reads"))?;
     let folder = Path::new(&project.path);
     match (&named.page, &named.highlight) {
-        (Some((kind, id)), highlight) if find::RUNS_SEGMENT.trim_matches('/') == *kind => {
-            read_run(project, id, highlight.as_ref())
+        (Some((kind, id)), highlight) if find::SHIFTS_SEGMENT.trim_matches('/') == *kind => {
+            read_shift(project, id, highlight.as_ref())
         }
         (Some((kind, key)), _) if find::PLANS_SEGMENT.trim_matches('/') == *kind => {
             let path = plans::plan_path(folder, key).map_err(|e| unreadable(project, "plan", e))?;
@@ -645,11 +654,11 @@ impl SessionTools for LookUp {
         let tag = json!({ "type": "string", "description": "Only this tag, by name or key; none for the ones with no tag." });
         vec![
             tool("overview", "What is going on in every project: the counts first, then what needs the person most and why, then each project with its running shifts, decisions, findings, messages, drafts by priority, plans and health. Start here for what is running, what is new or what needs the person. Say the counts, then the few things at the top of needsThePersonMost with their reason.", &json!({ "project": project }), &[]),
-            tool("runs", "Shifts, newest first: their state, how many items are done, what is being worked on and when something last happened.", &json!({
+            tool("shifts", "Shifts, newest first: their state, how many items are done, what is being worked on and when something last happened.", &json!({
                 "project": project, "words": words,
-                "state": { "type": "string", "enum": RUN_STATES.map(state_word), "description": "Left out, every state." },
+                "state": { "type": "string", "enum": STATES.map(state_word), "description": "Left out, every state." },
             }), &[]),
-            tool("decisions", "Decisions the shifts left for the person, the most urgent first, then the newest, with the run and item each came from.", &json!({
+            tool("decisions", "Decisions the shifts left for the person, the most urgent first, then the newest, with the shift and item each came from.", &json!({
                 "project": project, "words": words,
                 "state": { "type": "string", "enum": ["open", "answered", "all"], "description": "Left out, the open ones." },
                 "priority": priority, "tag": tag,
@@ -659,13 +668,13 @@ impl SessionTools for LookUp {
                 "state": { "type": "string", "enum": ["open", "planned", "dropped", "all"], "description": "Left out, the ones still waiting." },
                 "priority": priority, "tag": tag,
             }), &[]),
-            tool("findings", "What shifts found and left open, with the run, the item and what was seen.", &json!({
+            tool("findings", "What shifts found and left open, with the shift, the item and what was seen.", &json!({
                 "project": project, "words": words,
             }), &[]),
-            tool("find", "The runs, items, receipts, evidence, decisions, findings, drafts, plans and conversations a request names, best first. Words such as failed, running, yesterday or receipt narrow it.", &json!({
+            tool("find", "The shifts, items, receipts, evidence, decisions, findings, drafts, plans and conversations a request names, best first. Words such as failed, running, yesterday or receipt narrow it.", &json!({
                 "project": project, "request": { "type": "string", "description": "What to look for, in a few words." },
             }), &["request"]),
-            tool("read", "One record whole, by its link: a run with its items, checks and what to look at, a receipt, a decision, a finding, a draft or a plan.", &json!({
+            tool("read", "One record whole, by its link: a shift with its items, checks and what to look at, a receipt, a decision, a finding, a draft or a plan.", &json!({
                 "link": { "type": "string", "description": "The link of a result." },
             }), &["link"]),
             tool("projectCommands", "The commands a project's own notes and scripts name, such as how it is tested or built. Read it before asking the person for such a command.", &json!({
@@ -686,9 +695,9 @@ impl SessionTools for LookUp {
         let is = |key: &str| name == value("LOOK_UP_TOOLS", key);
         Some(if is("overview") {
             self.projects(session, args).map(|p| overview::answer(&p))
-        } else if is("runs") {
+        } else if is("shifts") {
             self.projects(session, args)
-                .and_then(|p| runs_tool(&p, args))
+                .and_then(|p| shifts_tool(&p, args))
         } else if is("decisions") {
             self.projects(session, args)
                 .map(|p| decisions_tool(&p, args))

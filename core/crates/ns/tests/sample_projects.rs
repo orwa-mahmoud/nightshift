@@ -13,7 +13,7 @@ fn ns(home: &Path, args: &[&str]) -> Output {
         .env("XDG_CONFIG_HOME", home.join("config"))
         .env("APPDATA", home.join("config"))
         .env("NIGHTSHIFT_PLUGIN_ROOT", plugin)
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .output()
         .expect("ns runs")
 }
@@ -61,7 +61,7 @@ fn the_samples_are_projects_nightshift_reads_and_lists() {
         .count();
     assert_eq!(decisions, 10);
     let plan =
-        std::fs::read_to_string(to.join("tidepool/.nightshift/staging/plans/evening-notes.md"))
+        std::fs::read_to_string(to.join("tidepool/.nightshift/plans/evening-notes/punch-list.md"))
             .expect("a plan");
     assert_eq!(plan.matches("\n- [ ] ").count(), 3, "{plan}");
     for project in ["harborlight", "tidepool", "breakwater", "beacon"] {

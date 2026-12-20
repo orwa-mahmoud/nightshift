@@ -5,10 +5,10 @@
     "blockfile=<root0>",
     "-f",
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-receipt-redraw.awk",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/runs/tidy-logs/receipts/README.md"
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/shifts/tidy-logs/receipts/README.md"
   ],
   "stdout": {
-    "text": "# Receipts — 2026-12-01\n\n<!-- usage -->\n**Tokens:** unavailable\n<!-- /usage -->\n\n![Timeline](./timeline.svg)\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. Drop empty log lines. | ticked | main worker · Haiku | **input 500 · cache_write 50 · cache_read 1.0k · output 200 · reasoning 20** | **30m 0s working** | [./01-drop-empty-log-lines-t1dy.md](./01-drop-empty-log-lines-t1dy.md) |\n| 2. Leave the running shift a note. | open | — | **—** | **—** | `02-leave-the-running-shift-a-note-r0un.md` |\n| **Totals** |  |  | **input 500 · cache_write 50 · cache_read 1.0k · output 200 · reasoning 20** | **30m 0s working** |  |\n\nTook 30m 0s. One after another it would have taken 30m 0s.\nIn includes cached context re-read on every turn.\n"
+    "text": "# Receipts — 2026-12-01\n\n<!-- usage -->\n**Tokens:** unavailable\n<!-- /usage -->\n\n![Timeline](./timeline.svg)\n\n| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. Drop empty log lines. | ticked | Coordinator · Haiku | **input 500 · cache_write 50 · cache_read 1.0k · output 200 · reasoning 20** | **30m 0s working** | [./01-drop-empty-log-lines-t1dy.md](./01-drop-empty-log-lines-t1dy.md) |\n| 2. Leave the running shift a note. | open | — | **—** | **—** | `02-leave-the-running-shift-a-note-r0un.md` |\n| **Totals** |  |  | **input 500 · cache_write 50 · cache_read 1.0k · output 200 · reasoning 20** | **30m 0s working** |  |\n\nTook 30m 0s. One after another it would have taken 30m 0s.\nIn includes cached context re-read on every turn.\n"
   },
   "stderr": {
     "text": ""

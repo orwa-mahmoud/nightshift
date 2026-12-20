@@ -1,6 +1,6 @@
 {
   "title": "Delegations",
-  "intro": "Decide what a representative may do for you: which projects, actions, sessions and decisions, at which level, and until when. Nothing is delegated until you grant it here, and revoking takes effect at once, even for an action already waiting its turn. With no delegation, every change an agent asks for waits for you.",
+  "intro": "Decide what a representative may do for you: which projects, actions, conversations and decisions, at which level, and until when. Nothing is delegated until you grant it here, and revoking takes effect at once, even for an action already waiting its turn. With no delegation, every change an agent asks for waits for you.",
   "who": {
     "requester": "Asked by",
     "representative": "Representative",
@@ -23,8 +23,8 @@
     "everyProject": "Every project",
     "actions": "Actions",
     "everyAction": "Every action its level allows",
-    "sessions": "Sessions it may relay to",
-    "everySession": "Every session in its projects",
+    "sessions": "Conversations it may relay to",
+    "everySession": "Every conversation in its projects",
     "decisions": "May answer parked decisions",
     "until": "Until",
     "untilHint": "Leave empty to keep it until you revoke it."
@@ -63,7 +63,7 @@
     "ended": "Ended",
     "projects": "Projects: {{list}}",
     "actions": "Actions: {{list}}",
-    "sessions": "Sessions: {{list}}",
+    "sessions": "Conversations: {{list}}",
     "decisionsYes": "May answer parked decisions",
     "decisionsNo": "Does not answer parked decisions",
     "untilRevoked": "Until you revoke it",
@@ -89,7 +89,7 @@
     "label": "What agents asked for",
     "empty": "No agent has asked for anything since this window opened.",
     "takeOver": "Take over",
-    "stopRun": "Stop the run",
+    "stopShift": "Stop the shift",
     "outcomes": {
       "queued": "Waiting its turn",
       "running": "Running",
@@ -103,7 +103,7 @@
   },
   "kinds": {
     "project": "Project",
-    "run": "Run",
+    "shift": "Shift",
     "item": "Item",
     "receipt": "Receipt",
     "evidence": "Evidence",

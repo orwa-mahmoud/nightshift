@@ -18,7 +18,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/01-one-aa11.md",
+      "path": ".nightshift/shifts/night/receipts/01-one-aa11.md",
       "bytes": {
         "text": "# 1. One\n\nWrote [the page](site/index.html) and `site/app.js` and `notes.md`, see `gone/x.txt`.\n\n<!-- nightshift:file-map -->\n## File map\n\n4 files changed, +2 -2\n\n```text\n./\n  D gone.txt  +0 -1\n  R renamed.txt  +0 -0  (from old.txt)\nsrc/\n  M a.rs  +2 -1\n  A b.bin  binary\n```\n<!-- /nightshift:file-map -->\n"
       },
@@ -26,7 +26,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/shift-map.md",
+      "path": ".nightshift/shifts/night/receipts/shift-map.md",
       "bytes": {
         "text": "# Shift file map\n\nFrom c8b46ab41bde, where the shift started, to 8b2706e46ff6.\n\n4 files changed, +2 -2\n\n```text\n./\n  D gone.txt  +0 -1\n  R renamed.txt  +0 -0  (from old.txt)\nsrc/\n  M a.rs  +2 -1\n  A b.bin  binary\n```\n"
       },
@@ -34,7 +34,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/file-map",
+      "path": ".nightshift/shifts/night/runtime/file-map",
       "bytes": {
         "text": "shift=\nbase=c8b46ab41bdebb9851beded906b43978b0821248\nlast=8b2706e46ff6961c9125865a9fe4a28d80144d68\n"
       },
@@ -42,7 +42,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/last-rules.json",
+      "path": ".nightshift/shifts/night/runtime/last-rules.json",
       "bytes": {
         "text": "{\"receipts\": {\"evidence\": {\"fileMap\": \"on\"}}}\n"
       },

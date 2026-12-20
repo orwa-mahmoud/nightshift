@@ -4,7 +4,7 @@
     "-c",
     ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_model_lines \"$1\"",
     "bash",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/receipts/01-write-the-folder-export-w1ex.md"
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/export-notes/receipts/01-write-the-folder-export-w1ex.md"
   ],
   "stdout": {
     "text": "Each note is written to its own file. A note titled Hello becomes hello.md. The coordinator did this item before the helper joined.\n"

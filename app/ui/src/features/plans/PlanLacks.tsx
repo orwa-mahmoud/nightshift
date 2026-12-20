@@ -9,21 +9,28 @@ import { AgentChecks, useAgentChecks } from "./AgentChecks";
 import type { ItemPart } from "./ItemEditor";
 
 /** Where a click on what is missing leads: an item's part, who works it, or the gates. */
-export type PlanPlace = { readonly item: number; readonly part: ItemPart | "roles" } | { readonly gates: true };
+export type PlanPart = { readonly item: number; readonly part: ItemPart | "roles" | "repositories" } | { readonly gates: true };
 
 /** The part of an item a click on each kind opens. */
 const PART_OF = { [PLAN_LACKS.verify]: "verify", [PLAN_LACKS.evidence]: "evidence", [PLAN_LACKS.missing]: "what", [PLAN_LACKS.later]: "what" } as const;
 /** What makes the work go wrong, rather than harder to judge. */
 const GRAVE: ReadonlySet<PlanLack["kind"]> = new Set([PLAN_LACKS.missing, PLAN_LACKS.later]);
 
-const Row = ({ grave, text, items, onPick, action }: Readonly<{ grave: boolean; text: string; items: readonly number[]; onPick: (item: number | null) => void; action?: string }>) => {
+const Row = ({ grave, heading, text, items, onPick, action }: Readonly<{ grave: boolean; /** What is missing, on a line above its explanation. */ heading?: string; text: string; items: readonly number[]; onPick: (item: number | null) => void; action?: string }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   return (
     <Group gap="sm" wrap="nowrap" align="flex-start" data-testid="plan-lack">
       {grave ? <IconAlertCircle size={18} color="var(--mantine-color-orange-text)" style={{ flex: "none", marginTop: 2 }} aria-hidden /> : <IconCircleDashed size={18} color="var(--mantine-color-dimmed)" style={{ flex: "none", marginTop: 2 }} aria-hidden />}
-      <Text size="sm" style={{ flex: 1, minWidth: 0 }}>
-        {text}
-      </Text>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        {heading !== undefined && (
+          <Text size="sm" fw={600}>
+            {heading}
+          </Text>
+        )}
+        <Text size="sm" {...(heading === undefined ? {} : { c: "dimmed" })}>
+          {text}
+        </Text>
+      </div>
       <Group gap={4} justify="flex-end" style={{ maxWidth: "50%" }}>
         {action !== undefined && (
           <Button size="compact-xs" variant="light" onClick={() => { onPick(null); }}>
@@ -41,10 +48,10 @@ const Row = ({ grave, text, items, onPick, action }: Readonly<{ grave: boolean; 
 };
 
 /**
- * What the plan lacks, each with the click that opens where it is written. It is a list to read:
+ * What the plan could still say, each with the click that opens where it is written. It is a list to read:
  * the plan starts with all of it there.
  */
-export const PlanLacks = ({ projectId, plan, onPick }: Readonly<{ projectId: string; plan: Plan; onPick: (place: PlanPlace) => void }>) => {
+export const PlanLacks = ({ projectId, plan, onPick }: Readonly<{ projectId: string; plan: Plan; onPick: (place: PlanPart) => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const unsure = useAgentChecks(projectId, plan).some((check) => check.unsure || check.asksIn !== null);
   if (plan.items.length === 0 || (plan.lacks.length === 0 && !unsure)) return null;
@@ -52,6 +59,8 @@ export const PlanLacks = ({ projectId, plan, onPick }: Readonly<{ projectId: str
     if (lack.waitsFor === undefined) return t(`lacks.${lack.kind}`);
     return t(`lacks.${lack.kind}`, { item: lack.items[0], other: lack.waitsFor });
   };
+  const headings: Partial<Record<PlanLack["kind"], string>> = { [PLAN_LACKS.verify]: t("lacks.verifyHeading"), [PLAN_LACKS.evidence]: t("lacks.evidenceHeading") };
+  const headed = (lack: PlanLack) => { const heading = headings[lack.kind]; return heading === undefined ? {} : { heading }; };
   return (
     <Section title={t("lacks.label")}>
       <Stack gap="xs" data-testid="plan-lacks">
@@ -60,6 +69,7 @@ export const PlanLacks = ({ projectId, plan, onPick }: Readonly<{ projectId: str
           <Row
             key={`${lack.kind}-${lack.items.join("-")}-${String(lack.waitsFor ?? "")}`}
             grave={GRAVE.has(lack.kind)}
+            {...headed(lack)}
             text={said(lack)}
             items={lack.items}
             {...(lack.kind === PLAN_LACKS.gates ? { action: t("lacks.addGates") } : {})}

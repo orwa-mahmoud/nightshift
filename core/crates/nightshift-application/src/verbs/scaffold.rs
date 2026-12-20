@@ -67,7 +67,7 @@ pub fn run(args: &[String]) -> u8 {
         }
         Err(_) => return fail(&format!("cannot cd to {}", project.display()), 1),
     };
-    let Ok(site) = Site::open(&workspace, super::named_run()) else {
+    let Ok(site) = Site::open(&workspace, super::named_shift()) else {
         return fail(
             &format!("cannot create {}/.nightshift", workspace.display()),
             2,

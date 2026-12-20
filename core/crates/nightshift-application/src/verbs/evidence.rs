@@ -138,7 +138,7 @@ pub fn run(args: &[String]) -> u8 {
 fn open(project_arg: &str, cmd: &Cmd) -> Result<Ledger, Die> {
     let project = abspath(project_arg);
     let ns = project.join(nightshift_domain::layout::STATE_FOLDER);
-    let site = Site::open(&project, super::named_run())
+    let site = Site::open(&project, super::named_shift())
         .map_err(|e| die(2, format!("the layout table cannot be read: {e}")))?;
     let rel = site
         .layout()
@@ -161,13 +161,16 @@ fn open(project_arg: &str, cmd: &Cmd) -> Result<Ledger, Die> {
     if matches!(kind, StateKind::Malformed | StateKind::Future) {
         return Err(die(2, refuse_message(kind)));
     }
-    if l.rel
-        .starts_with(&format!("runs/{}/", nightshift_domain::layout::UNNAMED_RUN))
-    {
-        let runs: String = nightshift_domain::layout::runs(site.state())
+    if l.rel.starts_with(&format!(
+        "{}/{}/",
+        nightshift_domain::layout::SHIFTS_FOLDER,
+        nightshift_domain::layout::UNNAMED_SHIFT
+    )) {
+        let runs: String = site
+            .planned_shifts()
             .iter()
             .fold(String::new(), |s, r| s + r + " ");
-        return Err(die(1, format!("the ledger belongs to one run and none is named - set NIGHTSHIFT_RUN to one of: {runs}")));
+        return Err(die(1, format!("the ledger belongs to one shift and none is named - set NIGHTSHIFT_SHIFT to one of: {runs}")));
     }
     let present = l.jsonl.exists() || l.jsonl.is_symlink();
     if present && (!l.jsonl.is_file() || l.jsonl.is_symlink()) {

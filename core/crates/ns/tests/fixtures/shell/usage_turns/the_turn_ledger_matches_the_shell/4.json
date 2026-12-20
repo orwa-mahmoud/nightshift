@@ -19,7 +19,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/turns.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/turns.tsv",
       "bytes": {
         "text": "t1\t4\tinput=5\t1.%20One%3B%20with%20%40%20and%20%2F@2;2.%20Two@open\n"
       },

@@ -1,15 +1,268 @@
-//! Named plans under the site's plans folder: started from the shipped template, or from a run's
-//! open items.
+//! The plans under `plans/`, one folder each from the first planning session until Start moves the
+//! folder whole into `shifts/`: where a plan is, its identity, its name following its title, and
+//! a new plan started from the shipped template or from a shift's open items.
+//!
+//! Every reader and writer of a waiting plan finds it here: the Plan Room, the app, the CLI, the
+//! skills' verbs, imports and scheduled starts.
 
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::naming::slug;
 use nightshift_domain::plan::{self, Split};
+use nightshift_domain::punch::shift_name;
 
 use crate::site::Site;
-use crate::state_dir::is_plain_file;
+use crate::state_dir::{is_plain_file, is_plain_folder};
 use crate::write;
+
+/// The digits of a plan's identity.
+const IDENTITY_DIGITS: usize = 16;
+
+/// What makes a plan the same plan through every rename and its move into a shift: an id given
+/// before its final title is known, and for a plan made from earlier work, the identity of the
+/// plan or shift it came from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Identity {
+    pub id: String,
+    pub source: Option<String>,
+}
+
+impl Identity {
+    /// A new identity, made from `source` when the plan comes from earlier work.
+    #[must_use]
+    pub fn fresh(source: Option<String>) -> Self {
+        Self {
+            id: crate::ids::random_hex(IDENTITY_DIGITS),
+            source: source.filter(|s| !s.is_empty()),
+        }
+    }
+
+    /// The identity every reader draws from `name` alike.
+    #[must_use]
+    pub fn drawn_from(name: &str) -> Self {
+        let mut id = nightshift_domain::sharing::revision(name.as_bytes());
+        id.truncate(IDENTITY_DIGITS);
+        Self { id, source: None }
+    }
+
+    /// The identity a record file holds: `id=` and an optional `source=` line.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let field = |k: &str| {
+            text.lines()
+                .map(|l| l.strip_suffix('\r').unwrap_or(l))
+                .find_map(|l| l.strip_prefix(&format!("{k}=")))
+                .filter(|v| {
+                    !v.is_empty() && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                })
+                .map(str::to_owned)
+        };
+        Some(Self {
+            id: field("id")?,
+            source: field("source"),
+        })
+    }
+
+    /// The record file's text.
+    #[must_use]
+    pub fn text(&self) -> String {
+        match &self.source {
+            Some(s) => format!("id={}\nsource={s}\n", self.id),
+            None => format!("id={}\n", self.id),
+        }
+    }
+}
+
+/// The identity recorded at `file`, when it is a plain file that holds one.
+#[must_use]
+pub fn identity_at(file: &Path) -> Option<Identity> {
+    is_plain_file(file)
+        .then(|| fs::read_to_string(file).ok())
+        .flatten()
+        .and_then(|t| Identity::parse(&t))
+}
+
+/// One waiting plan: its folder's name and its folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Waiting {
+    pub key: String,
+    pub dir: PathBuf,
+}
+
+/// The path of the per-plan key `key` (a `plan-*` row) inside the plan folder `folder`.
+#[must_use]
+pub fn path_in(site: &Site, key: &str, folder: &str) -> Option<PathBuf> {
+    site.layout()
+        .relative(key, folder)
+        .map(|rel| site.state().root().join(rel))
+}
+
+impl Waiting {
+    /// The plan document, which becomes the shift's punch list in place.
+    #[must_use]
+    pub fn list(&self, site: &Site) -> PathBuf {
+        path_in(site, "plan-list", &self.key).unwrap_or_else(|| self.dir.join("punch-list.md"))
+    }
+
+    /// The plan's identity, when it has one.
+    #[must_use]
+    pub fn identity(&self, site: &Site) -> Option<Identity> {
+        path_in(site, "plan-identity", &self.key).and_then(|f| identity_at(&f))
+    }
+
+    /// The plan's identity, given one now when it has none yet.
+    ///
+    /// # Errors
+    /// The identity could not be written.
+    pub fn ensure_identity(&self, site: &Site) -> io::Result<Identity> {
+        if let Some(id) = self.identity(site) {
+            return Ok(id);
+        }
+        let file = path_in(site, "plan-identity", &self.key)
+            .ok_or_else(|| io::Error::other("this layout keeps no plan identity"))?;
+        let id = Identity::fresh(None);
+        write::replace(&file, &id.text())?;
+        Ok(id)
+    }
+
+    /// The plan's title, or its folder's name when the plan names none.
+    #[must_use]
+    pub fn title(&self, site: &Site) -> String {
+        let name = fs::read_to_string(self.list(site)).map_or_default(|t| shift_name(&t));
+        if name.is_empty() {
+            self.key.clone()
+        } else {
+            name
+        }
+    }
+}
+
+/// The folder that holds the waiting plans, when this layout keeps one folder per plan.
+#[must_use]
+pub fn root(site: &Site) -> Option<PathBuf> {
+    site.table().path_at(
+        nightshift_domain::layout::layout_version(site.state()),
+        "plan-list",
+    )?;
+    site.path("plans")
+}
+
+/// Every waiting plan, in key order: each folder under `plans/` that holds a plan document.
+#[must_use]
+pub fn waiting(site: &Site) -> Vec<Waiting> {
+    let Some(dir) = root(site).filter(|d| is_plain_folder(d)) else {
+        return Vec::new();
+    };
+    let mut out: Vec<Waiting> = fs::read_dir(&dir).map_or_default(|e| {
+        e.filter_map(Result::ok)
+            .filter(|e| is_plain_folder(&e.path()))
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| nightshift_domain::layout::shift_name_ok(n))
+            .map(|key| Waiting {
+                dir: dir.join(&key),
+                key,
+            })
+            .filter(|w| is_plain_file(&w.list(site)))
+            .collect()
+    });
+    out.sort_by(|a, b| a.key.as_bytes().cmp(b.key.as_bytes()));
+    out
+}
+
+/// The waiting plan `name` names: the folder of that name, else the one whose title gives that
+/// name, else the one whose identity it is.
+#[must_use]
+pub fn find(site: &Site, name: &str) -> Option<Waiting> {
+    let key = slug(name);
+    let all = waiting(site);
+    if let Some(w) = all.iter().find(|w| !key.is_empty() && w.key == key) {
+        return Some(w.clone());
+    }
+    if let Some(w) = all
+        .iter()
+        .find(|w| !key.is_empty() && slug(&w.title(site)) == key)
+    {
+        return Some(w.clone());
+    }
+    all.into_iter()
+        .find(|w| w.identity(site).is_some_and(|i| i.id == name))
+}
+
+/// The plan document of the waiting plan `name`, when there is one.
+#[must_use]
+pub fn list_of(site: &Site, name: &str) -> Option<PathBuf> {
+    find(site, name).map(|w| w.list(site))
+}
+
+/// The live shift a plan with identity `id` moved into.
+#[must_use]
+pub fn started(site: &Site, id: &str) -> Option<String> {
+    nightshift_domain::layout::shifts(site.state())
+        .into_iter()
+        .find(|s| {
+            site.for_shift(s)
+                .path("shift-identity")
+                .and_then(|f| identity_at(&f))
+                .is_some_and(|i| i.id == id)
+        })
+}
+
+/// A new plan folder `key`, holding `text` as its plan and a new identity made from `source`.
+/// The folder must not exist yet.
+///
+/// # Errors
+/// The folder exists, or a write failed; a failed write removes what it made.
+pub fn create(site: &Site, key: &str, text: &str, source: Option<String>) -> io::Result<Waiting> {
+    let root = root(site).ok_or_else(|| io::Error::other("this layout keeps no plan folders"))?;
+    if fs::symlink_metadata(&root).is_ok_and(|m| !m.is_dir() || m.file_type().is_symlink()) {
+        return Err(io::Error::other(format!(
+            "{} is not a folder",
+            root.display()
+        )));
+    }
+    fs::create_dir_all(&root)?;
+    let dir = root.join(key);
+    fs::create_dir(&dir)?;
+    let w = Waiting {
+        key: key.to_owned(),
+        dir: dir.clone(),
+    };
+    let wrote = (|| {
+        let id = path_in(site, "plan-identity", key)
+            .ok_or_else(|| io::Error::other("this layout keeps no plan identity"))?;
+        write::replace(&id, &Identity::fresh(source).text())?;
+        write::replace(&w.list(site), text)
+    })();
+    if let Err(e) = wrote {
+        if let Err(cleanup) = fs::remove_dir_all(&dir) {
+            eprintln!("plans: could not remove {}: {cleanup}", dir.display());
+        }
+        return Err(e);
+    }
+    Ok(w)
+}
+
+/// The waiting plan under the folder name its title gives, renamed when the title changed and
+/// that name is free; its identity and every file inside go with it. The caller refreshes the
+/// records that link to it.
+///
+/// # Errors
+/// The rename failed.
+pub fn follow_title(site: &Site, w: &Waiting) -> io::Result<Waiting> {
+    let key = slug(&w.title(site));
+    if key.is_empty() || key == w.key {
+        return Ok(w.clone());
+    }
+    let to = w.dir.with_file_name(&key);
+    if fs::symlink_metadata(&to).is_ok() {
+        return Ok(w.clone());
+    }
+    w.ensure_identity(site)?;
+    fs::rename(&w.dir, &to)?;
+    Ok(Waiting { key, dir: to })
+}
 
 /// What starting a plan did: wrote it, or kept the one already there.
 #[derive(Debug, PartialEq, Eq)]
@@ -19,7 +272,7 @@ pub enum Started {
 }
 
 impl Started {
-    /// The plan file.
+    /// The plan document.
     #[must_use]
     pub fn file(&self) -> &Path {
         match self {
@@ -30,16 +283,16 @@ impl Started {
     /// The line that reports it: `wrote` or `kept`, then the plan as a message names it.
     #[must_use]
     pub fn line(&self, site: &Site) -> String {
-        let file = self
-            .file()
-            .file_name()
-            .map_or_default(|n| n.to_string_lossy().into_owned());
+        let shown = self.file().strip_prefix(site.state().root()).map_or_else(
+            |_| self.file().display().to_string(),
+            |r| r.to_string_lossy().replace('\\', "/"),
+        );
         let word = if matches!(self, Self::Wrote(_)) {
             "wrote"
         } else {
             "kept"
         };
-        format!("{word} {}/{file}", site.name("plans"))
+        format!("{word} .nightshift/{shown}")
     }
 }
 
@@ -50,34 +303,25 @@ pub type Refusal = (u8, String);
 pub enum Source<'a> {
     /// The shipped template, under this name.
     Name(&'a str),
-    /// A run's contract and open items.
+    /// A shift's contract and open items.
     Run(&'a str),
 }
 
-/// The file a new plan's text comes from.
+/// The file a new plan's text comes from, and the identity of the work it came from.
 enum Origin {
-    List(PathBuf),
+    List(PathBuf, Option<String>),
     Template(PathBuf),
-}
-
-fn is_link(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
 }
 
 fn refused(code: u8, message: &str) -> Refusal {
     (code, format!("plan-new: {message}"))
 }
 
-/// The run's punch list and the plan's name, for a plan made from a run.
-fn from_run(site: &Site, run: &str) -> Result<(PathBuf, String), Refusal> {
-    if !site.keeps_runs() {
-        return Err(refused(
-            2,
-            "--from-run needs a workspace that keeps named runs",
-        ));
-    }
-    let runs = nightshift_domain::layout::runs(site.state());
-    let exists = nightshift_domain::layout::run_dir(site.state(), run)
+/// The shift's punch list, the plan's name, and the identity of the work the plan comes from:
+/// the shift's plan identity, else its shift id.
+fn from_shift(site: &Site, run: &str) -> Result<(PathBuf, String, Option<String>), Refusal> {
+    let runs = site.planned_shifts();
+    let exists = nightshift_domain::layout::shift_dir(site.state(), run)
         .is_some_and(|rel| site.state().root().join(rel).is_dir());
     if !exists {
         let list = if runs.is_empty() {
@@ -85,9 +329,12 @@ fn from_run(site: &Site, run: &str) -> Result<(PathBuf, String), Refusal> {
         } else {
             runs.join(" ")
         };
-        return Err(refused(2, &format!("no run named {run}; runs: {list}")));
+        return Err(refused(
+            2,
+            &format!("there is no shift named {run}; shifts: {list}"),
+        ));
     }
-    let one = site.for_run(run);
+    let one = site.for_shift(run);
     if one.is_live() {
         return Err(refused(2, &format!("{run} is armed")));
     }
@@ -95,22 +342,33 @@ fn from_run(site: &Site, run: &str) -> Result<(PathBuf, String), Refusal> {
         .path("punch-list")
         .filter(|l| is_plain_file(l) && fs::metadata(l).is_ok_and(|m| m.len() > 0));
     let list = list.ok_or_else(|| refused(2, &format!("{run} has no punch list")))?;
-    let name = nightshift_domain::punch::shift_name(&fs::read_to_string(&list).unwrap_or_default());
+    let name = shift_name(&fs::read_to_string(&list).unwrap_or_default());
     let name = if name.is_empty() {
         run.to_owned()
     } else {
         name.replace(['\r', '\n'], "")
     };
-    Ok((list, name))
+    let source = one
+        .path("shift-identity")
+        .and_then(|f| identity_at(&f))
+        .map(|i| i.id)
+        .or_else(|| crate::work_target::policy_shift_id(&one).filter(|id| id != "unknown"));
+    Ok((list, name, source))
 }
 
-/// Start a plan; one already under its name is kept as it is, with the run's list untouched.
+/// Start a plan in a folder of its own; one already under its name is kept as it is, with the
+/// shift's list untouched.
 ///
 /// # Errors
-/// The refusal `plan-new` gives: no plan files, no run or an armed one, no template, no name to
-/// file by, a folder or file that is not plain, or a write that failed.
+/// The refusal `plan-new` gives: no plan folders, no shift or an armed one, no template, no name
+/// to file by, a folder or file that is not plain, or a write that failed.
 pub fn start(site: &Site, source: &Source<'_>) -> Result<Started, Refusal> {
-    let dir = site.path("plans").ok_or_else(|| refused(2, "this workspace keeps plans in its drafting table; ns migrate-state moves it to the layout with plan files"))?;
+    let root = root(site).ok_or_else(|| {
+        refused(
+            2,
+            "this project keeps its plans in an older layout; preview the move with ns migrate-state, then make it with --apply",
+        )
+    })?;
     let (origin, name) = origin_of(site, source)?;
     let key = slug(&name);
     if key.is_empty() {
@@ -120,37 +378,46 @@ pub fn start(site: &Site, source: &Source<'_>) -> Result<Started, Refusal> {
         ));
     }
     let folder = site.name("plans");
-    let rel = format!("{folder}/{key}.md");
-    let file = dir.join(format!("{key}.md"));
-    if is_link(&dir) || (dir.exists() && !dir.is_dir()) {
+    if fs::symlink_metadata(&root).is_ok_and(|m| m.file_type().is_symlink() || !m.is_dir()) {
         return Err(refused(2, &format!("{folder} is not a folder")));
     }
-    if file.exists() || is_link(&file) {
-        if !is_plain_file(&file) {
-            return Err(refused(2, &format!("{rel} is not a plain file")));
+    let dir = root.join(&key);
+    if fs::symlink_metadata(&dir).is_ok() {
+        let w = Waiting {
+            key: key.clone(),
+            dir: dir.clone(),
+        };
+        let list = w.list(site);
+        if !is_plain_folder(&dir) || !is_plain_file(&list) {
+            return Err(refused(2, &format!("{folder}/{key} is not a plan folder")));
         }
-        return Ok(Started::Kept(file));
+        return Ok(Started::Kept(list));
     }
-    fs::create_dir_all(&dir).map_err(|_| refused(1, &format!("could not create {folder}")))?;
-    let wrote = plan_text(site, &origin, &name).is_ok_and(|t| write::replace(&file, &t).is_ok());
-    if !wrote {
-        return Err(refused(1, &format!("could not write {rel}")));
+    let text = plan_text(site, &origin, &name, &dir)
+        .map_err(|_| refused(1, &format!("could not read the text for {folder}/{key}")))?;
+    let came_from = match &origin {
+        Origin::List(_, from) => from.clone(),
+        Origin::Template(_) => None,
+    };
+    let w = create(site, &key, &text, came_from)
+        .map_err(|e| refused(1, &format!("could not write {folder}/{key}: {e}")))?;
+    if let (Origin::List(list, _), Source::Run(run)) = (origin, source) {
+        let before = fs::read_to_string(&list).unwrap_or_default();
+        take_items(site, &list, &w)?;
+        close_drafts(site, (run, &before), &name, &w.list(site));
     }
-    if let Origin::List(list) = origin {
-        take_items(site, &list, &file, &rel)?;
-    }
-    Ok(Started::Wrote(file))
+    Ok(Started::Wrote(w.list(site)))
 }
 
 /// Where a new plan comes from and the name it is filed by.
 ///
 /// # Errors
-/// The run cannot give its list, or there is no shipped template.
+/// The shift cannot give its list, or there is no shipped template.
 fn origin_of(site: &Site, source: &Source<'_>) -> Result<(Origin, String), Refusal> {
     match source {
         Source::Run(run) => {
-            let (list, name) = from_run(site, run)?;
-            Ok((Origin::List(list), name))
+            let (list, name, from) = from_shift(site, run)?;
+            Ok((Origin::List(list, from), name))
         }
         Source::Name(name) => {
             let root = crate::plugin::root().unwrap_or_default();
@@ -166,48 +433,71 @@ fn origin_of(site: &Site, source: &Source<'_>) -> Result<(Origin, String), Refus
     }
 }
 
-/// The new plan `name`: a run list's contract and open items, or the template filled in.
-fn plan_text(site: &Site, origin: &Origin, name: &str) -> std::io::Result<String> {
+/// The new plan `name`, to be kept in `dir`: a shift list's contract and open items, or the
+/// template filled in.
+fn plan_text(site: &Site, origin: &Origin, name: &str, dir: &Path) -> io::Result<String> {
     match origin {
-        Origin::List(list) => fs::read_to_string(list).map(|t| {
+        Origin::List(list, _) => fs::read_to_string(list).map(|t| {
             let open = plan::split_items(&t, Split::Open);
-            match (list.parent(), site.path("plans")) {
-                (Some(from), Some(to)) => crate::trail::moved(site, &open, from, &to),
-                _ => open,
+            match list.parent() {
+                Some(from) => crate::trail::moved(site, &open, from, dir),
+                None => open,
             }
         }),
         Origin::Template(template) => fs::read_to_string(template).map(|t| {
-            let ns = site.state().root().display().to_string();
-            let run = if site.keeps_runs() {
-                None
-            } else {
-                Some(ns.as_str())
-            };
             plan::new_from_template(
                 name,
-                &plan::owner_template(&t, &site.workspace().display().to_string(), run),
+                &plan::owner_template(&t, &site.workspace().display().to_string(), None),
             )
         }),
     }
 }
 
-/// The plan at `file` exists: its open items taken out of the run's `list`. If that fails, the
-/// plan goes too, so a retry is not a kept plan that leaves the items in both places.
+/// The plan `w` exists: its open items taken out of the shift's `list`. If that fails, the plan
+/// goes too, so a retry is not a kept plan that leaves the items in both places.
 ///
 /// # Errors
-/// The run's list could not be updated.
-fn take_items(site: &Site, list: &Path, file: &Path, rel: &str) -> Result<(), Refusal> {
+/// The shift's list could not be updated.
+fn take_items(site: &Site, list: &Path, w: &Waiting) -> Result<(), Refusal> {
     let rest = fs::read_to_string(list).map(|t| plan::split_items(&t, Split::Rest));
     if rest.is_ok_and(|t| write::replace(list, &t).is_ok()) {
         return Ok(());
     }
-    if let Err(e) = fs::remove_file(file) {
-        eprintln!("plan-new: could not remove {rel}: {e}");
+    if let Err(e) = fs::remove_dir_all(&w.dir) {
+        eprintln!("plan-new: could not remove {}: {e}", w.dir.display());
     }
     Err(refused(
         1,
         &format!("could not update {}", site.name("punch-list")),
     ))
+}
+
+/// The plan at `file` holds the open items of the shift `run` now, so a draft an interrupted filing
+/// had made of one of them, read from its list `before`, is closed as that plan's. The plan stands
+/// whatever happens here: a draft that stays open is named with what closes it.
+fn close_drafts(site: &Site, (run, before): (&str, &str), name: &str, file: &Path) {
+    let begun = crate::archive_journal::of(site, run).map(|j| j.shift_id);
+    let Some(shift) = begun.or_else(|| crate::work_target::policy_shift_id(&site.for_shift(run)))
+    else {
+        return;
+    };
+    let made = crate::carry_forward::drafts_made(site, &shift, before);
+    if made.is_empty() {
+        return;
+    }
+    let ids: Vec<String> = made.iter().map(|(k, _)| k.draft.id.clone()).collect();
+    let closed = crate::drafts::hold(site).and_then(|_held| {
+        for (mut kept, id) in made {
+            crate::drafts::taken(&mut kept, file, name, &id)?;
+        }
+        crate::drafts::build_held(site)
+    });
+    if let Err(why) = closed {
+        eprintln!(
+            "plan-new: the plan holds the items, and their drafts {} may still be open: {why}; close each with ns draft drop ID",
+            ids.join(" ")
+        );
+    }
 }
 
 /// Start the plan `name` from the shipped template; one already under that name is kept.

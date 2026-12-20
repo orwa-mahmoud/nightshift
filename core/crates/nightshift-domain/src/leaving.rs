@@ -1,15 +1,16 @@
-//! Why a helper left an item before it was done, as one line of the shift log says it, and the line
-//! that says which agent took an item up. Both stay in the run's records when the next helper takes
+//! Why an agent left an item before it was done, as one line of the shift log says it, and the line
+//! that says which agent took an item up. Both stay in the shift's records when the next agent takes
 //! the same item, so everyone who held it can be told, live and afterwards.
 
 use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::agent_line::{self, AgentLine};
+use crate::assignment::Assignment;
 use crate::trial::{self, Answer};
-use crate::worker_seats::{self, Seat};
 
-/// Why a helper left.
+/// Why an agent left.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Why {
     OutOfUsage,
@@ -68,57 +69,51 @@ impl Why {
     }
 }
 
-/// One helper leaving one item.
+/// One agent leaving its item.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Left {
-    pub helper: String,
-    pub item: String,
     pub why: Why,
     /// The agent's own words about it, when it said some.
     pub said: Option<String>,
 }
 
-static LEFT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^helper (\S+) left item (\S+): ([a-z ]+)(?: · “(.*)”)?$").expect("compiles")
-});
-static TOOK: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^helper \S+ (?:started|resumed) on item \S+ .*\) · (.+)$").expect("compiles")
-});
+static LEFT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^left: ([a-z ]+)(?: · “(.*)”)?$").expect("compiles"));
+static TOOK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\) · (.+)$").expect("compiles"));
 
-/// The agent named at the end of the line of a helper taking an item up.
+/// The agent named at the end of the line of an agent taking an item up, with the character and
+/// the skills it took it up with when the line says them.
 #[must_use]
-pub fn took(message: &str) -> Option<Seat> {
-    let words = &TOOK.captures(message)?[1];
-    worker_seats::parse(words, &|_| true, &|_| true)
+pub fn took(line: &AgentLine) -> Option<Assignment> {
+    if !line.took_up() {
+        return None;
+    }
+    let words = &TOOK.captures(&line.said)?[1];
+    Assignment::read(words, &|_| true, &|_| true)
+        .ok()
+        .filter(|a| a.seat.is_some())
 }
 
 impl Left {
-    /// Its line in the shift log.
+    /// Its line in the shift log, for the agent whose records are called `agent`.
     #[must_use]
-    pub fn line(&self) -> String {
+    pub fn line(&self, agent: &str) -> String {
         let said = self
             .said
             .as_ref()
             .map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
             .filter(|s| !s.is_empty())
             .map_or_default(|s| format!(" · “{s}”"));
-        format!(
-            "helper {} left item {}: {}{said}",
-            self.helper,
-            self.item,
-            self.why.words()
-        )
+        agent_line::line(agent, &format!("left: {}{said}", self.why.words()))
     }
 
-    /// The helper leaving that a shift log's `message` tells.
+    /// Why the agent of a shift log's line left its item, when the line says it did.
     #[must_use]
-    pub fn parse(message: &str) -> Option<Self> {
-        let c = LEFT.captures(message)?;
+    pub fn of_line(line: &AgentLine) -> Option<Self> {
+        let c = LEFT.captures(&line.said)?;
         Some(Self {
-            helper: c[1].to_owned(),
-            item: c[2].to_owned(),
-            why: Why::ALL.into_iter().find(|w| w.words() == &c[3])?,
-            said: c.get(4).map(|m| m.as_str().to_owned()),
+            why: Why::ALL.into_iter().find(|w| w.words() == &c[1])?,
+            said: c.get(2).map(|m| m.as_str().to_owned()),
         })
     }
 }
@@ -126,20 +121,30 @@ impl Left {
 #[cfg(test)]
 mod tests {
     use super::{took, Left, Why};
-    use crate::worker_seats::{render, Seat};
+    use crate::agent_line::AgentLine;
+
+    fn read(message: &str) -> AgentLine {
+        AgentLine::parse(message).expect("an agent's line")
+    }
 
     #[test]
     fn a_line_reads_back_what_it_says() {
         for why in Why::ALL {
             let left = Left {
-                helper: "night-helper-aa11".into(),
-                item: "aa11".into(),
                 why,
                 said: (why != Why::TakenOff).then(|| "resets at 3pm · “soon”".into()),
             };
-            assert_eq!(Left::parse(&left.line()), Some(left));
+            let line = read(&left.line("night-builder-aa11"));
+            assert!(line.is_about("night-builder-aa11"));
+            assert_eq!(Left::of_line(&line), Some(left));
         }
-        assert_eq!(Left::parse("helper x clocked out: helper stopped"), None);
+        let earlier = read("helper night-helper-aa11 left item aa11: signed out · “expired”");
+        assert_eq!(
+            Left::of_line(&earlier).map(|l| (l.why, l.said)),
+            Some((Why::SignedOut, Some("expired".into())))
+        );
+        let ended = read("Builder of item aa11 clocked out: agent stopped");
+        assert_eq!(Left::of_line(&ended), None);
     }
 
     #[test]
@@ -158,11 +163,9 @@ mod tests {
 
     #[test]
     fn the_agent_that_took_an_item_is_read_from_its_line_and_an_older_line_names_none() {
-        let line = "helper n-helper-aa11 started on item aa11 (pid 1, worktree /w/a b)";
-        assert_eq!(took(line), None);
-        let seat = took(&format!("{line} · cursor model grok-4.7"));
-        assert!(
-            matches!(&seat, Some(s @ Seat::Host { .. }) if render(s) == "cursor model grok-4.7")
-        );
+        let line = "Builder of item aa11 started (pid 1, worktree /w/a b)";
+        assert_eq!(took(&read(line)), None);
+        let seat = took(&read(&format!("{line} · cursor model grok-4.7")));
+        assert!(seat.is_some_and(|s| s.to_string() == "cursor model grok-4.7"));
     }
 }

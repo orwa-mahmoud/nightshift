@@ -1,5 +1,5 @@
-//! The pages built from decisions: a run's parking lot, where a bullet typed below the rule becomes
-//! a decision file first, and the project's index of every decision of every run.
+//! The pages built from decisions: a shift's parking lot, where a bullet typed below the rule becomes
+//! a decision file first, and the project's index of every decision of every shift.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,6 +12,7 @@ use crate::decisions::{store, StoreError};
 use crate::decisions_table::{paths, rows, Page, Rows, Table};
 use crate::labels::{Labels, PRIORITIES};
 use crate::lock::PidLock;
+use crate::revise::{revise, Revised, ATTEMPTS};
 use crate::site::Site;
 use crate::write;
 
@@ -164,14 +165,14 @@ fn table(columns: &[&str], rows: &Rows) -> String {
     )
 }
 
-/// The selected run's parking lot as a table of its decisions and notices, after importing any
-/// bullet typed below the rule. Nothing when no run is selected or there is nothing to show.
+/// The selected shift's parking lot as a table of its decisions and notices, after importing any
+/// bullet typed below the rule. Nothing when no shift is selected or there is nothing to show.
 ///
 /// # Errors
 /// The import or the page write failed.
-pub fn run_page(site: &Site) -> Result<(), String> {
+pub fn shift_page(site: &Site) -> Result<(), String> {
     let (Some(_run), Some(lot), Some(dir)) = (
-        site.selected_run(),
+        site.selected_shift(),
         site.path("parking-lot"),
         site.path("parked"),
     ) else {
@@ -182,10 +183,31 @@ pub fn run_page(site: &Site) -> Result<(), String> {
         return Ok(());
     }
     let lock = site.path("lock").ok_or("no lock path")?;
-    let imported = {
-        let _held = PidLock::acquire(&lock, 10).ok_or("the site lock is held")?;
-        import(site)?
-    };
+    let _held = PidLock::acquire(&lock, 10).ok_or("the site lock is held")?;
+    for _ in 0..ATTEMPTS {
+        // Read before the import, so a bullet typed since is still there for the next one.
+        let seen = match fs::read(&lot) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            read => Some(read.map_err(|e| e.to_string())?),
+        };
+        let imported = import(site)?;
+        let page = lot_page(site, &lot, &imported);
+        let Some(seen) = seen else {
+            return put(&lot, &page);
+        };
+        if seen == page.as_bytes()
+            || revise(&lot, &seen, Some(page.as_bytes())).map_err(|e| e.to_string())?
+                == Revised::Done
+        {
+            return Ok(());
+        }
+    }
+    Err(format!("{} is edited again and again", lot.display()))
+}
+
+/// The parking lot `lot` drawn from the shift's decisions and notices, with what stays below its
+/// rule.
+fn lot_page(site: &Site, lot: &Path, imported: &Import) -> String {
     let lot_text = lot.to_string_lossy().into_owned();
     let root = lot_text
         .rsplit_once("/inbox/")
@@ -215,11 +237,10 @@ pub fn run_page(site: &Site) -> Result<(), String> {
         page.push_str(&imported.left);
         page.push('\n');
     }
-    let page = opened(site, &lot, &page);
-    put(&lot, &page)
+    opened(site, lot, &page)
 }
 
-/// The run's parking-lot page and the project's index of every decision, then the links of every
+/// The shift's parking-lot page and the project's index of every decision, then the links of every
 /// record.
 ///
 /// # Errors
@@ -237,7 +258,10 @@ fn project_rows(site: &Site) -> Option<Rows> {
     let root_rel = root
         .strip_prefix(ns)
         .map_or_default(|p| p.to_string_lossy().into_owned());
-    let mut under = vec!["runs".to_owned(), root_rel];
+    let mut under = vec![
+        nightshift_domain::layout::SHIFTS_FOLDER.to_owned(),
+        root_rel,
+    ];
     if crate::state_dir::is_plain_folder(&ns.join("inbox")) {
         under.push("inbox".to_owned());
     }
@@ -259,7 +283,7 @@ pub fn open_in_order(site: &Site) -> Vec<String> {
     project_rows(site).map_or_default(|rows| rows.open)
 }
 
-/// The run's parking-lot page, then the project's index of every decision, live and filed.
+/// The shift's parking-lot page, then the project's index of every decision, live and filed.
 ///
 /// # Errors
 /// A page could not be built or written, or the archive root is refused.
@@ -267,7 +291,7 @@ pub fn pages(site: &Site) -> Result<(), String> {
     if index_file(site).is_none() {
         return Ok(());
     }
-    run_page(site)?;
+    shift_page(site)?;
     index_page(site)
 }
 

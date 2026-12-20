@@ -1,15 +1,17 @@
-import { RUN_PATHS } from "@contracts/runs";
+import { SHIFT_PATHS } from "@contracts/shifts";
 import { fillPath } from "@shared/api/paths";
+import { withPass } from "@shared/api/session";
 import type { BlockContext } from "@shared/markdown/Blocks";
 
 const encodeSegments = (path: string): string => path.split("/").map(encodeURIComponent).join("/");
 
-/** The address of an image in the run's receipts folder, by its path inside that folder. */
-export const receiptImageUrl = (projectId: string, runId: string, path: string): string =>
-  fillPath(RUN_PATHS.image, { projectId, runId }).replace("*", encodeSegments(path));
+/** The address of an image in the shift's receipts folder, by its path inside that folder. */
+export const receiptImageUrl = (projectId: string, shiftId: string, path: string): string =>
+  fillPath(SHIFT_PATHS.image, { projectId, shiftId }).replace("*", encodeSegments(path));
 
 /** The address that shows a Markdown record as the file it is, by its path in the project. */
-export const recordFileUrl = (projectId: string, path: string): string => fillPath(RUN_PATHS.recordFile, { projectId }).replace("*", encodeSegments(path));
+export const recordFileUrl = (projectId: string, path: string): string =>
+  withPass(fillPath(SHIFT_PATHS.recordFile, { projectId }).replace("*", encodeSegments(path)));
 
 /** A Markdown record's file name. */
 export const MARKDOWN_FILE = /\.md$/i;

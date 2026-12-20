@@ -12,7 +12,7 @@ import { Sharing } from "./Sharing";
 
 const ROOT = "/work/harbor";
 const PLAN = `${ROOT}/.nightshift/plans/harbor.md`;
-const RECEIPT = `${ROOT}/.nightshift/runs/night/receipts/item-1.md`;
+const RECEIPT = `${ROOT}/.nightshift/shifts/night/receipts/item-1.md`;
 const RULES = `${ROOT}/.nightshift/rules.md`;
 const NOTE = `${ROOT}/.nightshift/plans/notes.md`;
 
@@ -23,7 +23,7 @@ const STATE: SharingState = {
     { category: "receipts", choice: "personal", paths: [{ path: RECEIPT, key: "receipt", choice: "personal", git: "tracked", ownChoice: false }] },
     { category: "rules", choice: "shared", paths: [{ path: RULES, key: "rules", choice: "shared", git: "untracked", ownChoice: false }] },
   ],
-  unfollowable: [{ from: PLAN, to: `${ROOT}/.nightshift/runs/night/evidence/shot.png`, why: "missing" }],
+  unfollowable: [{ from: PLAN, to: `${ROOT}/.nightshift/shifts/night/evidence/shot.png`, why: "missing" }],
   reconstructable: [RULES],
   repository: ROOT,
   sensitive: [{ path: `${ROOT}/.nightshift/.env`, kind: "environment" }],
@@ -34,7 +34,7 @@ const STATE: SharingState = {
 };
 
 const PREVIEW: SharingChangeAnswer = {
-  managedBefore: ["# nightshift sharing — begin", "runs/*/receipts/", "# nightshift sharing — end"],
+  managedBefore: ["# nightshift sharing — begin", "shifts/*/receipts/", "# nightshift sharing — end"],
   managedAfter: ["# nightshift sharing — begin", "plans/", "# nightshift sharing — end"],
   sharing: [RECEIPT],
   keeping: [PLAN],
@@ -45,7 +45,7 @@ const PREVIEW: SharingChangeAnswer = {
   applied: false,
 };
 
-const APPLIED: SharingChangeAnswer = { ...PREVIEW, unexpected: [`${ROOT}/.nightshift/runs/night/shift.log`], applied: true };
+const APPLIED: SharingChangeAnswer = { ...PREVIEW, unexpected: [`${ROOT}/.nightshift/shifts/night/shift.log`], applied: true };
 
 const ROOM: Room = {
   path: "/home/me/.nightshift/rooms/p1",
@@ -120,7 +120,7 @@ describe("Sharing", () => {
     expect(noteRow.getByText("Set on its own")).toBeInTheDocument();
     expect(screen.getAllByTestId("sharing-git").map((badge) => badge.textContent)).toEqual(["Tracked in Git", "Ignored", "Tracked in Git", "Not tracked"]);
     const link = within(screen.getByTestId("sharing-unfollowable"));
-    expect(link.getByText(".nightshift/runs/night/evidence/shot.png")).toBeInTheDocument();
+    expect(link.getByText(".nightshift/shifts/night/evidence/shot.png")).toBeInTheDocument();
     expect(link.getByText("It points at a path that does not exist.")).toBeInTheDocument();
     const sensitive = within(screen.getByTestId("sharing-sensitive"));
     expect(sensitive.getByText(".nightshift/.env")).toBeInTheDocument();
@@ -145,7 +145,7 @@ describe("Sharing", () => {
       },
     ]);
     expect(change).toHaveTextContent("plans/");
-    expect(within(screen.getByTestId("sharing-will-share")).getByText(".nightshift/runs/night/receipts/item-1.md")).toBeInTheDocument();
+    expect(within(screen.getByTestId("sharing-will-share")).getByText(".nightshift/shifts/night/receipts/item-1.md")).toBeInTheDocument();
     const tracked = within(screen.getByTestId("sharing-still-tracked"));
     expect(tracked.getByText(".nightshift/plans/harbor.md")).toBeInTheDocument();
     expect(tracked.getByText(/Ignoring a tracked path cannot withdraw it/)).toBeInTheDocument();
@@ -163,7 +163,7 @@ describe("Sharing", () => {
     expect(posts.at(-1)).toEqual({ url: "/api/projects/p1/sharing/change", body: { set: [{ target: "receipts", choice: "shared" }], apply: true } });
     // The preview goes as a plain request; the apply, the person's own click, says so.
     expect(clicked).toEqual([false, true]);
-    expect(unexpected.getByText(".nightshift/runs/night/shift.log")).toBeInTheDocument();
+    expect(unexpected.getByText(".nightshift/shifts/night/shift.log")).toBeInTheDocument();
     expect(unexpected.getByText(/Untrack them yourself/)).toBeInTheDocument();
     expect(screen.getByTestId("sharing-applied")).toHaveTextContent("nothing was staged");
   });

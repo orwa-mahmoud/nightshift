@@ -6,9 +6,11 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::policy::ShiftPolicy;
 
+use crate::branches;
 use crate::git;
 use crate::paths::is_scratch;
 use crate::records;
+use crate::repositories;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::work_mode::WorkMode;
@@ -39,18 +41,19 @@ pub fn work_mode(site: &Site) -> Option<WorkMode> {
     if fs::metadata(&record).map_or(true, |m| m.len() == 0) {
         return Some(WorkMode::Repository);
     }
-    match records::first_line(&record)?.as_str() {
-        "repository" => Some(WorkMode::Repository),
-        "artifact" => Some(WorkMode::Artifact),
-        _ => None,
-    }
+    WorkMode::parse(&records::first_line(&record)?)
 }
 
 /// The current shift's id: its snapshot's, when the snapshot is valid.
 #[must_use]
 pub fn policy_shift_id(site: &Site) -> Option<String> {
-    let path = site.path("shift-policy")?;
-    let text = fs::read_to_string(&path).ok();
+    shift_id_in(&site.path("shift-policy")?)
+}
+
+/// The shift id the policy file at `policy` names, when it is valid.
+#[must_use]
+pub fn shift_id_in(policy: &Path) -> Option<String> {
+    let text = fs::read_to_string(policy).ok();
     ShiftPolicy::read(text.as_deref())
         .shift_id()
         .map(str::to_owned)
@@ -59,39 +62,157 @@ pub fn policy_shift_id(site: &Site) -> Option<String> {
 /// The deadline the current shift's snapshot records, when the snapshot is valid.
 #[must_use]
 pub fn policy_deadline(site: &Site) -> Option<i64> {
-    let path = site.path("shift-policy")?;
-    let text = fs::read_to_string(&path).ok();
-    ShiftPolicy::read(text.as_deref()).deadline_epoch()
+    crate::deadline::in_policy(site)
 }
 
-/// The worktree the shift on record works in: its record's path, when the record belongs to the
-/// current shift, the one that clocked out, or a shift Start is continuing, and the folder is
-/// still a checkout. A record left by an earlier shift is never followed.
+/// A worktree as the record of the shift or agent that works in it names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Worktree {
+    pub path: PathBuf,
+    /// The branch checked out in it, under the name it has now.
+    pub branch: String,
+    /// The commit the branch started from.
+    pub base: String,
+    /// The checkout the worktree was made from.
+    pub checkout: PathBuf,
+    /// The id of the shift it was made for.
+    pub shift: String,
+    record: PathBuf,
+}
+
+impl Worktree {
+    /// The worktree `record` names; `None` when there is no record.
+    ///
+    /// # Errors
+    /// The record is there and names no folder.
+    pub fn read(record: &Path) -> Result<Option<Self>, String> {
+        if fs::symlink_metadata(record).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+            return Ok(None);
+        }
+        let field = |name| records::field(record, name).unwrap_or_default();
+        let path = crate::worktree_aside::place(record, Path::new(&field("path")));
+        let branch = field("branch");
+        let found = Self {
+            branch: branches::renamed(&path, &branch).unwrap_or(branch),
+            path,
+            base: field("base"),
+            checkout: field("checkout").into(),
+            shift: field("shift"),
+            record: record.to_path_buf(),
+        };
+        if found.path.as_os_str().is_empty() {
+            return Err(found.unusable("folder"));
+        }
+        Ok(Some(found))
+    }
+
+    /// The checkout `dir` itself, on `branch`: worked in place, with no record.
+    #[must_use]
+    pub fn in_place(dir: &Path, branch: String) -> Self {
+        Self {
+            path: dir.to_path_buf(),
+            branch,
+            base: String::new(),
+            checkout: dir.to_path_buf(),
+            shift: String::new(),
+            record: PathBuf::new(),
+        }
+    }
+
+    /// The same worktree with its folder at `path`.
+    #[must_use]
+    pub fn at(&self, path: &Path) -> Self {
+        Self {
+            path: path.to_path_buf(),
+            ..self.clone()
+        }
+    }
+
+    /// The file that records it; empty for a checkout worked in place.
+    #[must_use]
+    pub fn record(&self) -> &Path {
+        &self.record
+    }
+
+    /// The worktree, when its record names its branch.
+    ///
+    /// # Errors
+    /// The record names none.
+    pub fn on_branch(self) -> Result<Self, String> {
+        if self.branch.is_empty() {
+            Err(self.unusable("branch"))
+        } else {
+            Ok(self)
+        }
+    }
+
+    fn unusable(&self, what: &str) -> String {
+        format!(
+            "the worktree record {} names no {what}; restore the file, or stop the agent it belongs to",
+            self.record.display()
+        )
+    }
+}
+
+/// The worktree the shift on record works in, whether or not its folder is there: the record
+/// belongs to the current shift, the one that clocked out, or a shift Start is continuing. A
+/// record left by an earlier shift is never followed.
+///
+/// # Errors
+/// The record is there and names no folder.
+pub fn recorded_worktree(site: &Site) -> Result<Option<Worktree>, String> {
+    let Some(record) = site.path("shift-worktree") else {
+        return Ok(None);
+    };
+    Ok(Worktree::read(&record)?.filter(|w| is_current(site, &w.shift)))
+}
+
+/// Whether records of the shift id `shift` are the site's current shift's.
 #[must_use]
-pub fn shift_worktree_current(site: &Site) -> Option<PathBuf> {
-    let record = site.path("shift-worktree")?;
-    let path = records::field(&record, "path")?;
-    let shift = records::field(&record, "shift")?;
+pub fn is_current(site: &Site, shift: &str) -> bool {
+    if shift.is_empty() {
+        return false;
+    }
     let current = policy_shift_id(site).unwrap_or_default();
     let ended = site
         .path("ended")
         .and_then(|e| records::field(&e, "shiftId"))
         .unwrap_or_default();
-    if shift != current && shift != ended && shift != SHIFT_CONTINUED {
-        return None;
-    }
-    let path = PathBuf::from(path);
+    shift == current || shift == ended || shift == SHIFT_CONTINUED
+}
+
+/// The folder of [`recorded_worktree`], while it is still a checkout.
+#[must_use]
+pub fn shift_worktree_current(site: &Site) -> Option<PathBuf> {
+    let path = recorded_worktree(site).ok()??.path;
     let is_folder = fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_dir());
     (is_folder && git::toplevel(&path).is_some()).then_some(path)
 }
 
-/// The owner's own work target, never a shift worktree.
+/// The workspace folder itself, where a shift works on files or on the repositories it holds.
+///
+/// # Errors
+/// The folder does not resolve, or is scratch.
+fn whole_folder(project: &Path) -> Result<PathBuf, TargetError> {
+    let top = crate::paths::resolved(project).map_err(|_| TargetError::Unresolved)?;
+    if is_scratch(&top) {
+        Err(TargetError::Scratch)
+    } else {
+        Ok(top)
+    }
+}
+
+/// The owner's own work target, never a shift worktree. A workspace's is its folder; the
+/// repositories chosen in it are [`crate::repositories::selected`].
 ///
 /// # Errors
 /// Nothing resolvable, several child repositories, or a scratch path.
 pub fn owner_work_target(site: &Site) -> Result<PathBuf, TargetError> {
     let project = site.workspace();
     let mode = work_mode(site).ok_or(TargetError::Unresolved)?;
+    if mode == WorkMode::Workspace {
+        return whole_folder(project);
+    }
     let record = site.path("work-target").ok_or(TargetError::Unresolved)?;
     if fs::symlink_metadata(&record).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(TargetError::Unresolved);
@@ -100,12 +221,7 @@ pub fn owner_work_target(site: &Site) -> Result<PathBuf, TargetError> {
         return recorded_target(project, &record, mode);
     }
     if mode == WorkMode::Artifact {
-        let top = crate::paths::resolved(project).map_err(|_| TargetError::Unresolved)?;
-        return if is_scratch(&top) {
-            Err(TargetError::Scratch)
-        } else {
-            Ok(top)
-        };
+        return whole_folder(project);
     }
     if let Some(top) = git::toplevel(project) {
         return Ok(top);
@@ -145,34 +261,28 @@ fn recorded_target(project: &Path, record: &Path, mode: WorkMode) -> Result<Path
 /// # Errors
 /// No child is a repository, or children lie in different ones.
 fn child_repository(project: &Path) -> Result<PathBuf, TargetError> {
-    let mut found: Option<PathBuf> = None;
-    let mut children: Vec<_> = fs::read_dir(project)
-        .map_err(|_| TargetError::Unresolved)?
-        .filter_map(Result::ok)
-        .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-        .map(|e| e.path())
-        .collect();
-    children.sort();
-    for top in children.iter().filter_map(|child| git::toplevel(child)) {
-        match &found {
-            Some(seen) if *seen != top => return Err(TargetError::Ambiguous),
-            _ => found = Some(top),
-        }
+    let mut found = repositories::children(project).map_err(|_| TargetError::Unresolved)?;
+    match (found.pop(), found.is_empty()) {
+        (Some(only), true) => Ok(only),
+        (Some(_), false) => Err(TargetError::Ambiguous),
+        (None, _) => Err(TargetError::Unresolved),
     }
-    found.ok_or(TargetError::Unresolved)
 }
 
-/// Where the shift works: its worktree while one is on record, else the owner's work target.
+/// Where the shift works: its worktree while one is on record, the checkout a Reviewer or a Judge
+/// reads, or the owner's work target. In a workspace it is the folder that holds the worktrees.
 ///
 /// # Errors
 /// As [`owner_work_target`].
 pub fn work_target(site: &Site) -> Result<PathBuf, TargetError> {
     let mode = work_mode(site).ok_or(TargetError::Unresolved)?;
-    if mode != WorkMode::Artifact {
-        if let Some(path) = shift_worktree_current(site) {
-            return Ok(path);
-        }
+    let own = match mode {
+        WorkMode::Repository => shift_worktree_current(site),
+        WorkMode::Workspace => crate::checkouts::folder(site),
+        WorkMode::Artifact => None,
+    };
+    if let Some(path) = own.or_else(|| crate::reading::folder(site)) {
+        return Ok(path);
     }
     owner_work_target(site)
 }
@@ -204,10 +314,7 @@ pub fn msys_path(text: &str) -> PathBuf {
 /// # Errors
 /// A record could not be rewritten.
 pub fn shift_carry(site: &Site) -> std::io::Result<()> {
-    if let Some(record) = site
-        .path("shift-worktree")
-        .filter(|p| crate::state_dir::is_plain_file(p))
-    {
+    for (_, record) in crate::checkouts::records(site) {
         if records::field(&record, "path").is_some() {
             records::set(&record, "shift", SHIFT_CONTINUED)?;
         }

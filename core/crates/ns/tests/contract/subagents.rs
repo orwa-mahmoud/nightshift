@@ -1,4 +1,4 @@
-//! A subagent of the coordinator's own session works an item as its helper: `ns start-helper
+//! A subagent of the coordinator's own session works an item as its agent: `ns start-agent
 //! --subagent` records it as one, it is at work while its transcript is, and the subagent-stop
 //! hook ends it at the moment it stopped, out of usage when its last API error says so.
 
@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use nightshift_domain::leaving::Why;
-use nightshift_domain::run_timeline::Kind;
-use nightshift_infra::helpers;
+use nightshift_domain::shift_timeline::Kind;
+use nightshift_infra::agents;
 use nightshift_infra::site::Site;
 
 use crate::support::{execute, Fixture};
@@ -30,7 +30,7 @@ fn session(f: &Fixture, agents: &[(&str, &str, serde_json::Value)]) -> PathBuf {
         .expect("a subagent transcript");
     }
     f.file(
-        "runs/night/run/.shift-session",
+        "shifts/night/runtime/.shift-session",
         &format!("s1\n{}\n\n\nclaude\n", transcript.display()),
     );
     transcript
@@ -53,7 +53,7 @@ fn stop(f: &Fixture, agent: &str, transcript: &Path) {
         .env("HOME", f.project.join(".home"))
         .env("XDG_CONFIG_HOME", f.project.join(".home/.config"))
         .env("CLAUDE_PROJECT_DIR", &f.project)
-        .env("NIGHTSHIFT_RUN", "night")
+        .env("NIGHTSHIFT_SHIFT", "night")
         .env(
             "NIGHTSHIFT_PLUGIN_ROOT",
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
@@ -66,8 +66,8 @@ fn stop(f: &Fixture, agent: &str, transcript: &Path) {
 }
 
 #[test]
-fn a_declared_subagent_is_the_items_helper_until_it_stops_and_one_out_of_usage_leaves_it() {
-    let f = crate::attempts::shift(
+fn a_declared_subagent_is_the_items_agent_until_it_stops_and_one_out_of_usage_leaves_it() {
+    let f = crate::competition::shift(
         "subagents",
         "- [ ] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.** <!-- id: bb22 -->\n",
     );
@@ -81,10 +81,10 @@ fn a_declared_subagent_is_the_items_helper_until_it_stops_and_one_out_of_usage_l
         ],
     );
     for (item, agent) in [("aa11", "a1b2c3"), ("bb22", "d4e5f6")] {
-        let (out, err, code) = crate::attempts::ns_with(
+        let (out, err, code) = crate::competition::ns_with(
             &f,
             &[
-                "start-helper",
+                "start-agent",
                 "--item",
                 item,
                 "--host",
@@ -99,45 +99,47 @@ fn a_declared_subagent_is_the_items_helper_until_it_stops_and_one_out_of_usage_l
         assert_eq!(code, 0, "{out}{err}");
         assert!(
             out.contains(&format!(
-                "ok subagent {agent} works night-helper-{item} in "
+                "ok subagent {agent} is the Builder of item {item} in "
             )),
             "{out}"
         );
     }
     let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
-    let began = helpers::worker_result(&site, "night-helper-aa11", "started").expect("began");
+    let began = agents::worker_result(&site, "night-builder-aa11", "started").expect("began");
     assert_eq!(
         nightshift_domain::scheduled::parse_stamp(&began),
         Some(1_797_570_000),
         "it began when its transcript did: {began}"
     );
-    assert!(helpers::running(&site, "night-helper-aa11"), "at work");
+    assert!(agents::running(&site, "night-builder-aa11"), "at work");
     let log =
         || std::fs::read_to_string(site.path("shift-log").expect("its path")).expect("the log");
-    assert!(
-        log().contains("helper night-helper-aa11 started on item aa11 (subagent a1b2c3, worktree ")
-    );
+    assert!(log().contains("Builder of item aa11 started (subagent a1b2c3, worktree "));
 
     stop(&f, "a1b2c3", &transcript);
     stop(&f, "d4e5f6", &transcript);
-    assert!(!helpers::running(&site, "night-helper-aa11"), "ended");
+    assert!(!agents::running(&site, "night-builder-aa11"), "ended");
     assert_eq!(
-        helpers::worker_result(&site, "night-helper-aa11", "exit").as_deref(),
+        agents::worker_result(&site, "night-builder-aa11", "exit").as_deref(),
         Some("0")
     );
-    assert!(log().contains("helper night-helper-aa11 clocked out: its subagent finished"));
+    assert!(log().contains("Builder of item aa11 clocked out: its subagent finished"));
     assert!(log().contains(&format!(
-        "helper night-helper-bb22 left item bb22: out of usage · “{WEEKLY_LIMIT}”"
+        "Builder of item bb22 left: out of usage · “{WEEKLY_LIMIT}”"
     )));
     stop(&f, "d4e5f6", &transcript);
-    assert_eq!(log().matches("left item bb22").count(), 1, "told once");
+    assert_eq!(
+        log().matches("Builder of item bb22 left").count(),
+        1,
+        "told once"
+    );
 
     let timeline = nightshift_application::app::timeline::counted(&f.project, "night")
         .expect("the timeline reads");
     let ends: Vec<_> = timeline
         .moments
         .iter()
-        .filter(|m| m.kind == Kind::HelperEnded)
+        .filter(|m| m.kind == Kind::AgentEnded)
         .map(|m| (m.item_id.as_deref().unwrap_or_default(), m.left))
         .collect();
     assert_eq!(ends, [("aa11", None), ("bb22", Some(Why::OutOfUsage))]);

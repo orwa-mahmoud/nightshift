@@ -1,7 +1,7 @@
 //! The parking lot and the snag log, read entry by entry. An entry is a top-level `- ` bullet with
 //! its wrapped lines, its indented lines and any `Default:` or `Rollback:` line, blank lines between
 //! them included. An unindented line after a blank line ends it, and so does a heading, a `---`
-//! rule, a `Filed:` pointer or the `(empty)` placeholder. Any other text is a paragraph.
+//! rule, a `Filed:` or `Carried forward:` pointer or the `(empty)` placeholder. Any other text is a paragraph.
 
 use std::sync::LazyLock;
 
@@ -10,7 +10,8 @@ use regex::Regex;
 static MARKER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^ *(- )?(\*\*)?(Default|Rollback):").expect("compiles"));
 static RULE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^--- *$").expect("compiles"));
-static POINTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(- )?Filed:").expect("compiles"));
+static POINTER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(- )?(Filed|Carried forward):").expect("compiles"));
 static JOIN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[ \t]*\r?\n[ \t]*").expect("compiles"));
 
@@ -168,6 +169,12 @@ impl Inbox {
     /// `lift`, the open ones are.
     #[must_use]
     pub fn split(&self, dispositions: &str, lift: bool) -> (String, String) {
+        self.part(|entry| handled(entry, dispositions) != lift)
+    }
+
+    /// Split into what stays and the entries `goes` picks.
+    #[must_use]
+    pub fn part(&self, goes: impl Fn(&str) -> bool) -> (String, String) {
         let (mut stays, mut filed) = (String::new(), String::new());
         for piece in &self.pieces {
             match piece {
@@ -176,8 +183,7 @@ impl Inbox {
                     stays.push('\n');
                 }
                 Piece::Entry { text, .. } => {
-                    let goes = handled(text, dispositions) != lift;
-                    let out = if goes { &mut filed } else { &mut stays };
+                    let out = if goes(text) { &mut filed } else { &mut stays };
                     out.push_str(text);
                     out.push('\n');
                 }
@@ -239,7 +245,8 @@ impl Inbox {
             .collect()
     }
 
-    fn entries(&self) -> impl Iterator<Item = (usize, &String)> {
+    /// Every entry, with the line it starts on.
+    pub fn entries(&self) -> impl Iterator<Item = (usize, &String)> {
         self.pieces.iter().filter_map(|p| match p {
             Piece::Entry { start, text } => Some((*start, text)),
             Piece::Kept(_) => None,

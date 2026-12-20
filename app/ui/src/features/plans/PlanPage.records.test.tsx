@@ -1,6 +1,7 @@
 import { agentOf, overviewOf } from "../../../test/agents";
-import type { Plan, PlanItem, PlanRoles, WorkerDefaults } from "@contracts/plans";
+import type { Plan, PlanItem, PlanRoles, AgentDefaults, PlanTeam } from "@contracts/plans";
 import { ITEM_STATES } from "@contracts/plans";
+import { HOOK_STATES, type HookState } from "@contracts/agents";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -14,28 +15,32 @@ import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_WORK } from "../../../test/plans"
 const SEAT = { host: "", model: "", effort: "" };
 const CONTRACT = "# Punch List — Draft\n\n> The enforced to-do for this shift.\n\n## Gates\n\nItem gate: `npm run lint` and `npm test`\n\n## Plan\n\nWhy: a morning that reads itself.\n\n| Part | Owner |\n| --- | --- |\n| Records | Mina |\n";
 
-const item = (number: number, title: string, over: Partial<PlanItem> = {}): PlanItem => ({ id: null, number, title, body: "", state: ITEM_STATES.open, worker: null, review: null, fallback: [], attempts: null, ...NO_PARTS, priority: null, ...over });
+const item = (number: number, title: string, over: Partial<PlanItem> = {}): PlanItem => ({ id: null, number, title, body: "", state: ITEM_STATES.open, builder: null, review: null, fallback: [], competition: null, ...NO_PARTS, priority: null, ...over });
 
 /** A staged draft of 26 items, none with an id yet. */
 const UNTAGGED: readonly PlanItem[] = Array.from({ length: 26 }, (_, index) => item(index + 1, `${String(index + 1)}. Staged item`));
 
 /** A draft where some items carry ids and three share one title. */
 const MIXED: readonly PlanItem[] = [
-  item(1, "Read the list.", { id: "aa11", state: ITEM_STATES.ticked, worker: { host: "claude", model: "opus" } }),
+  item(1, "Read the list.", { id: "aa11", state: ITEM_STATES.ticked, builder: { host: "claude", model: "opus" } }),
   item(2, "Read the list."),
   item(3, "Name the file.", { id: "cc33", review: "none" }),
   item(4, "Read the list.", { fallback: [{ host: "codex" }] }),
 ];
 
-const planOf = (items: readonly PlanItem[]): Plan => ({ key: "draft", path: ".nightshift/staging/plans/draft.md", name: "First draft", contract: CONTRACT, gates: ["npm run lint", "npm test"], roles, items, record: null, ...NOTHING_LACKS });
+const planOf = (items: readonly PlanItem[]): Plan => ({ key: "draft", path: ".nightshift/staging/plans/draft.md", name: "First draft", contract: CONTRACT, gates: ["npm run lint", "npm test"], roles, items, record: null, ...NOTHING_LACKS, team });
 
 let items: readonly PlanItem[];
-let workers: WorkerDefaults;
+let workers: AgentDefaults;
 let posts: { url: string; body: unknown }[];
 let branch: string | null;
 let roles: PlanRoles;
 let runsAnswer: () => Response;
 let roomOpen: boolean;
+let team: PlanTeam;
+/** The plan file has moved into its shift. */
+let gone: boolean;
+let codexHooks: HookState;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -58,15 +63,18 @@ describe("a plan's view", () => {
   beforeEach(() => {
     posts = [];
     roles = NO_ROLES;
-    runsAnswer = () => json({ outcome: "started", runId: "draft" });
+    runsAnswer = () => json({ outcome: "started", shiftId: "draft" });
     roomOpen = false;
+    gone = false;
+    codexHooks = HOOK_STATES.on;
+    team = NOTHING_LACKS.team;
     branch = "shift/2026-12-06-a-local-ui";
-    workers = { coordinator: { host: "claude", model: "opus", effort: "high" }, helper: SEAT, reviewer: SEAT };
+    workers = { coordinator: { host: "claude", model: "opus", effort: "high" }, builder: SEAT, reviewer: SEAT };
     stubFetch(({ url, method, body }) => {
       if (url.endsWith("/labels")) return json(NO_LABELS);
       if (method === "POST") {
         posts.push({ url, body });
-        if (url.endsWith("/item-ids")) {
+        if (url.endsWith("/item-ids") || url.endsWith("/edits")) {
           items = withIds(items);
           return json({ plan: planOf(items) });
         }
@@ -74,17 +82,22 @@ describe("a plan's view", () => {
           roomOpen = false;
           return json({ left: true });
         }
-        if (url.endsWith("/runs")) return runsAnswer();
+        if (url.endsWith("/shifts")) return runsAnswer();
         return json({ plan: planOf(items) });
       }
       if (url.startsWith("/api/councils")) return json({ councils: [] });
       if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
       if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));
       if (url === "/api/agents/claude") return json(agentOf("claude", ["opus"]));
-      if (url === "/api/agents/codex") return json(agentOf("codex", ["gpt-5"]));
+      if (url === "/api/agents/codex") {
+        const codex = agentOf("codex", ["gpt-5"]);
+        return json({ ...codex, plugin: { ...codex.plugin, hooks: codexHooks } });
+      }
       if (url.endsWith("/work")) return json({ work: NO_WORK });
-      if (url.endsWith("/workers")) return json({ workers });
+      if (url.endsWith("/agent-defaults")) return json({ agents: workers });
+      if (url.includes("/branch-name?")) return json({ problem: url.endsWith("my%20new%20branch") ? { kind: "spaces", said: "it has spaces" } : null });
       if (url.endsWith("/start-options")) return json({ branch, branches: ["main", "shift/2026-12-06-a-local-ui"], settings: ["mina", "one-core"], coordinator: workers.coordinator, planRoomOpen: roomOpen });
+      if (gone) return json({ error: "not-found" }, 404);
       return json({ plan: planOf(items) });
     });
   });
@@ -116,23 +129,22 @@ describe("a plan's view", () => {
     const before = await screen.findAllByTestId("plan-item");
     const read = (cards: HTMLElement[]) => cards.map((card) => [card.getAttribute("data-number"), card.textContent.includes("Done"), within(card).getByTestId("plan-item-roles").textContent]);
     const shown = read(before);
-    expect(shown[0]?.[2]).toContain("Builds it: claude · opus");
-    expect(shown[2]?.[2]).toContain("Reviews it: No review");
+    expect(shown[0]?.[2]).toContain("Builder:claude · opus");
+    expect(shown[2]?.[2]).toContain("Reviewer:No review");
     expect(before.map((card) => card.getAttribute("data-item"))).toEqual(["aa11", "", "cc33", ""]);
     expect(shown.map(([, done]) => done)).toEqual([true, false, false, false]);
     const noReview = async (card: HTMLElement) => {
-      await userEvent.click(within(card).getByRole("button", { name: "Change" }));
-      await userEvent.click(within(card).getByRole("combobox", { name: "Reviews it" }));
+      await userEvent.click(within(card).getByRole("button", { name: /^Change: who works on/ }));
+      await userEvent.click(within(card).getByRole("button", { name: "Change: Reviewer" }));
+      await userEvent.click(within(card).getByRole("combobox", { name: "Agent and model of Reviewer" }));
       await userEvent.click(await screen.findByRole("option", { name: "No review" }));
-      await userEvent.click(within(card).getByRole("button", { name: "Save" }));
+      await userEvent.click(within(card).getByRole("button", { name: /^Close: who works on/ }));
     };
 
     // The fourth item shares its title with the first two and has no id yet.
     await noReview(before[3] ?? document.body);
-    await waitFor(() => { expect(posts).toHaveLength(2); });
-    expect(posts[0]).toEqual({ url: "/api/projects/p1/plans/draft/item-ids", body: {} });
-    expect(posts[1]?.url).toBe("/api/projects/p1/plans/draft/items/n004/assignment");
-    expect(posts[1]?.body).toEqual({ worker: null, review: "none", fallback: [{ host: "codex" }] });
+    await waitFor(() => { expect(posts).toHaveLength(1); });
+    expect(posts[0]).toMatchObject({ url: "/api/projects/p1/plans/draft/edits", body: { op: "agent", at: "reviewer", item: 4, to: "none" } });
 
     // The plan as it stands after the ids: the same items in the same places.
     await waitFor(() => { expect(screen.getAllByTestId("plan-item").map((card) => card.getAttribute("data-item"))).toEqual(["aa11", "n002", "cc33", "n004"]); });
@@ -140,8 +152,8 @@ describe("a plan's view", () => {
 
     // An item that has its id is saved by it, with no second assignment.
     await noReview(screen.getAllByTestId("plan-item")[1] ?? document.body);
-    await waitFor(() => { expect(posts).toHaveLength(3); });
-    expect(posts[2]?.url).toBe("/api/projects/p1/plans/draft/items/n002/assignment");
+    await waitFor(() => { expect(posts).toHaveLength(2); });
+    expect(posts[1]?.body).toMatchObject({ item: "n002", to: "none" });
   });
 
   it("lays the plan out as its gates, items and contract, with the contract read as text", async () => {
@@ -164,34 +176,110 @@ describe("a plan's view", () => {
     await screen.findAllByTestId("plan-item");
     await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
     const dialog = await screen.findByTestId("start-dialog");
-    const branchBox = within(dialog).getByRole("combobox", { name: "Branch" });
+    expect(within(dialog).getByRole("radio", { name: "Let the agent decide" })).toBeChecked();
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "How to name it (optional)" }), "after the export");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Use this name" }));
+    const branchBox = within(dialog).getByRole("combobox", { name: "Branch name" });
     expect(branchBox).toHaveValue("shift/2026-12-06-a-local-ui");
     expect(within(dialog).getByRole("combobox", { name: "Settings" })).toHaveValue("The project's own rules");
-    // Only the branch and the settings are asked for: the coordinator default names the agent.
-    expect(within(dialog).queryByRole("combobox", { name: "On" })).toBeNull();
+    // The coordinator default is in place, with its effort.
+    expect(within(dialog).getByRole("combobox", { name: "Coordinator's agent and model" })).toHaveValue("claude · opus · high");
+    expect(within(dialog).queryByTestId("hooks-missing")).toBeNull();
 
     await userEvent.clear(branchBox);
     await userEvent.type(branchBox, "shift/retry-the-export");
     await userEvent.click(within(dialog).getByRole("combobox", { name: "Settings" }));
     await userEvent.click(await screen.findByRole("option", { name: "one-core" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
-    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/runs", body: { plan: "draft", host: "claude", background: true, model: "opus", effort: "high", branch: "shift/retry-the-export", settings: "one-core" } }]); });
-    await waitFor(() => { expect(router.state.location).toMatchObject({ pathname: "/projects/p1", search: "?tab=runs" }); });
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "claude", background: true, model: "opus", effort: "high", branch: "shift/retry-the-export", settings: "one-core" } }]); });
+    await waitFor(() => { expect(router.state.location).toMatchObject({ pathname: "/projects/p1", search: "?tab=shifts" }); });
+  });
+
+  it("says what is wrong with a branch name before the start, keeps both texts, and sends only the one chosen", async () => {
+    items = MIXED;
+    start();
+    await screen.findAllByTestId("plan-item");
+    await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
+    const dialog = await screen.findByTestId("start-dialog");
+    const go = within(dialog).getByRole("button", { name: "Start in the background" });
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "How to name it (optional)" }), "after the main feature");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Use this name" }));
+    const name = within(dialog).getByRole("combobox", { name: "Branch name" });
+    await userEvent.clear(name);
+    expect(await within(dialog).findByText("Type a name, or let the agent decide.")).toBeInTheDocument();
+    expect(go).toBeDisabled();
+    await userEvent.type(name, "my new branch");
+    expect(await within(dialog).findByText("A branch name cannot hold spaces. Use hyphens instead.")).toBeInTheDocument();
+    expect(go).toBeDisabled();
+    expect(posts).toEqual([]);
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Let the agent decide" }));
+    expect(within(dialog).getByRole("textbox", { name: "How to name it (optional)" })).toHaveValue("after the main feature");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Use this name" }));
+    expect(within(dialog).getByRole("combobox", { name: "Branch name" })).toHaveValue("my new branch");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Let the agent decide" }));
+    await userEvent.click(go);
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "claude", background: true, model: "opus", effort: "high", branchInstruction: "after the main feature" } }]); });
+  });
+
+  it("starts on the plan's own Coordinator with its effort, which the window shows by name", async () => {
+    items = MIXED;
+    team = { coordinator: { host: "codex", model: "gpt-5", effort: "high" }, builders: null, commits: { value: "builders", source: "built-in" } };
+    start();
+    await screen.findAllByTestId("plan-item");
+    await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
+    const dialog = await screen.findByTestId("start-dialog");
+    await waitFor(() => { expect(within(dialog).getByRole("combobox", { name: "Coordinator's agent and model" })).toHaveValue("codex · gpt-5 · high"); });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "codex", background: true, model: "gpt-5", effort: "high" } }]); });
+  });
+
+  it("starts on another agent than the project's default, and warns first when its hooks do not run", async () => {
+    items = MIXED;
+    codexHooks = HOOK_STATES.off;
+    start();
+    await screen.findAllByTestId("plan-item");
+    await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
+    const dialog = await screen.findByTestId("start-dialog");
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "Coordinator's agent and model" }));
+    await userEvent.click(await screen.findByRole("option", { name: /gpt-5/ }));
+    const warning = await within(dialog).findByTestId("hooks-missing");
+    expect(within(warning).getByTestId("fix-steps")).toHaveTextContent("/hooks");
+    codexHooks = HOOK_STATES.on;
+    await userEvent.click(within(warning).getByRole("button", { name: "Check again" }));
+    await waitFor(() => { expect(within(dialog).queryByTestId("hooks-missing")).toBeNull(); });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "codex", background: true, model: "gpt-5" } }]); });
+  });
+
+  it("keeps why the agent did not start when the plan has already become a shift", async () => {
+    items = MIXED;
+    runsAnswer = () => {
+      gone = true;
+      return json({ error: "shift-action-failed", detail: "the claude CLI exited at once" }, 409);
+    };
+    const router = start();
+    await screen.findAllByTestId("plan-item");
+    await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
+    await userEvent.click(within(await screen.findByTestId("start-dialog")).getByRole("button", { name: "Start in the background" }));
+    const moved = await screen.findByTestId("plan-moved-on");
+    expect(moved).toHaveTextContent("the claude CLI exited at once");
+    await userEvent.click(within(moved).getByRole("button", { name: "Open the shifts" }));
+    expect(router.state.location).toMatchObject({ pathname: "/projects/p1", search: "?tab=shifts" });
   });
 
   it("starts in one click on today's choices, and asks for the agent only when the project names no coordinator", async () => {
     items = MIXED;
-    workers = { coordinator: SEAT, helper: SEAT, reviewer: SEAT };
+    workers = { coordinator: SEAT, builder: SEAT, reviewer: SEAT };
     start();
     await screen.findAllByTestId("plan-item");
     await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
     const dialog = await screen.findByTestId("start-dialog");
     const go = within(dialog).getByRole("button", { name: "Start in the background" });
     expect(go).toBeDisabled();
-    await userEvent.click(within(dialog).getByRole("combobox", { name: "On" }));
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "Coordinator's agent and model" }));
     await userEvent.click(await screen.findByRole("option", { name: /gpt-5/ }));
     await userEvent.click(go);
-    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/runs", body: { plan: "draft", host: "codex", background: true, model: "gpt-5", branch: "shift/2026-12-06-a-local-ui" } }]); });
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "codex", background: true, model: "gpt-5" } }]); });
   });
 
   it("warns that the plan room is open, leaves it on the person's click, and then starts", async () => {
@@ -208,7 +296,7 @@ describe("a plan's view", () => {
     await waitFor(() => { expect(go).toBeEnabled(); });
     expect(within(dialog).queryByText("The plan room is open")).toBeNull();
     await userEvent.click(go);
-    await waitFor(() => { expect(posts.map((post) => post.url)).toEqual(["/api/projects/p1/plan-room/leave", "/api/projects/p1/runs"]); });
+    await waitFor(() => { expect(posts.map((post) => post.url)).toEqual(["/api/projects/p1/plan-room/leave", "/api/projects/p1/shifts"]); });
   });
 
   it("says the plan room is open when a start still meets one", async () => {
@@ -238,13 +326,13 @@ describe("a plan's view", () => {
 
   it("starts on the coordinator the plan names, even when the project names none", async () => {
     items = MIXED;
-    roles = { ...NO_ROLES, worker: { host: "codex", model: "gpt-5" } };
-    workers = { coordinator: SEAT, helper: SEAT, reviewer: SEAT };
+    roles = { ...NO_ROLES, builder: { host: "codex", model: "gpt-5" } };
+    workers = { coordinator: SEAT, builder: SEAT, reviewer: SEAT };
     start();
     await screen.findAllByTestId("plan-item");
     await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
     const dialog = await screen.findByTestId("start-dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
-    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/runs", body: { plan: "draft", host: "codex", background: true, model: "gpt-5", branch: "shift/2026-12-06-a-local-ui" } }]); });
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "codex", background: true, model: "gpt-5" } }]); });
   });
 });

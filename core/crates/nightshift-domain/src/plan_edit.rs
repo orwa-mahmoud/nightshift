@@ -8,23 +8,49 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::agent_edit;
+use crate::competition;
+use crate::competition_edit;
 use crate::draft::Draft;
+use crate::line_ends;
 use crate::punch::{self, ItemState};
-use crate::{item_order, plan, plan_records, side_by_side};
+use crate::worker_seats::Role;
+use crate::{item_order, plan, plan_records, repositories, shift_choices, side_by_side};
 
 const INDENT: &str = "  ";
-const ITEMS: &str = "Items";
+pub(crate) const ITEMS: &str = "Items";
+/// What opens and closes a code block.
+const FENCES: [&str; 2] = ["```", "~~~"];
 
-/// A line of an item that says how it is checked, what shows it, or how it is committed.
+/// A line of an item that says how it is checked, what shows it, or how it is committed, by its
+/// name and a colon.
 static FIELD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^- (?:\*\*)?(Verify|Evidence|Commit)(?:\*\*)?:(?:\*\*)?[ \t]*(.*)$")
+    Regex::new(
+        r"(?i)^[-*] (?:\*\*)?(?:(Verify|Verification|How to verify)|(Evidence)|(Commit))(?:\*\*)?:(?:\*\*)?[ \t]*(.*)$",
+    )
+    .expect("compiles")
+});
+/// A line of an item that says how it is checked as a sentence: `Verify by running the tests`.
+static VERIFY_BY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^[-*] (?:\*\*)?Verify(?:\*\*)? (by(?:\*\*)?(?::|[ \t]|$).*)$")
         .expect("compiles")
 });
+/// What a check says when it opens with `by`, as `VERIFY_BY` reads it.
+static BY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^by(?:\*\*)?(?::|[ \t]+|$)[ \t]*").expect("compiles"));
+/// What a field can hold and still say nothing: a comment, or a template's `<placeholder>`.
+static SAYS_NOTHING: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?s)<!--.*?-->|<[^<>:]*>").expect("compiles"));
+/// The words a person leaves where the text is still to come.
+const TO_COME: [&str; 2] = ["tbd", "todo"];
 /// A line the screens show and change on its own.
-static KEPT: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^- (?:Worker|Review|Fallback|Priority):").expect("compiles"));
+static KEPT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^- (?:Builder|Worker|Review|Fallback|Priority|Repositories):").expect("compiles")
+});
 static LIST_ONLY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[ \t]*[-*] `[^`]+`[ \t]*$").expect("compiles"));
+/// What a plan says instead of its gates when it has none.
+const NO_GATES: &str = "_None configured._";
 static NUMBERED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([0-9]+)([.)] )").expect("compiles"));
 
@@ -79,6 +105,34 @@ enum Kind {
 struct Bullet {
     kind: Kind,
     lines: Vec<String>,
+    /// The same lines as they stand in the plan; none for a bullet that is written now.
+    written: Vec<String>,
+}
+
+impl Bullet {
+    /// The bullet as the plan holds it, a new one behind `lead`.
+    fn in_plan(&self, lead: &str) -> Vec<String> {
+        if !self.written.is_empty() {
+            return self.written.clone();
+        }
+        self.lines
+            .iter()
+            .map(|l| {
+                if l.trim().is_empty() {
+                    String::new()
+                } else {
+                    format!("{lead}{l}")
+                }
+            })
+            .collect()
+    }
+}
+
+/// The spaces an item's own lines open with.
+fn lead_of(body: &[String]) -> &str {
+    body.iter()
+        .find(|l| !l.trim().is_empty())
+        .map_or(INDENT, |l| &l[..l.len() - l.trim_start().len()])
 }
 
 /// An item's lines without the indentation they share.
@@ -94,38 +148,80 @@ fn dedented(body: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// The field a bullet's first line opens and what that line says of it; `None` for any other line.
+fn field_on(line: &str) -> Option<(Field, String)> {
+    if let Some(c) = VERIFY_BY.captures(line) {
+        let rest = BY.replace(&c[1], "");
+        return Some((Field::Verify, format!("by {rest}").trim().to_owned()));
+    }
+    let c = FIELD.captures(line)?;
+    let field = Field::ALL
+        .into_iter()
+        .zip(1..)
+        .find_map(|(field, group)| c.get(group).map(|_| field))?;
+    Some((field, c[4].to_owned()))
+}
+
+/// Whether what a field says tells a person anything: a comment, a placeholder, a lone `by` or a
+/// mark that the text is still to come does not.
+fn tells(text: &str) -> bool {
+    let text = SAYS_NOTHING.replace_all(text, "");
+    let said = BY.replace(text.trim(), "");
+    let words = said.trim_matches(|c: char| !c.is_alphanumeric());
+    !words.is_empty() && !TO_COME.iter().any(|w| words.eq_ignore_ascii_case(w))
+}
+
+/// Whether a line, with or without its bullet, is an instruction that says how work is checked.
+#[must_use]
+pub fn names_a_check(line: &str) -> bool {
+    let text = line.trim_start();
+    let text = text
+        .strip_prefix("- ")
+        .or_else(|| text.strip_prefix("* "))
+        .unwrap_or(text);
+    field_on(&format!("- {}", text.trim_start()))
+        .is_some_and(|(field, says)| field == Field::Verify && tells(&says))
+}
+
 /// An item's lines as its bullets, each with the lines under it; a code block is never taken apart.
 fn bullets(body: &[String]) -> Vec<Bullet> {
     let mut out: Vec<Bullet> = Vec::new();
-    let mut fenced = false;
-    for line in dedented(body) {
-        let opens = line.starts_with("- ") && !fenced;
-        if line.trim_start().starts_with("```") {
-            fenced = !fenced;
+    let mut fence: Option<&str> = None;
+    let lines: Vec<&str> = body.iter().map(String::as_str).collect();
+    let competes = competition::in_body(&lines).is_some();
+    for (line, written) in dedented(body).into_iter().zip(body) {
+        let opens = (line.starts_with("- ") || line.starts_with("* ")) && fence.is_none();
+        let marks = FENCES
+            .into_iter()
+            .find(|f| line.trim_start().starts_with(f));
+        match fence {
+            None => fence = marks,
+            Some(_) if marks == fence => fence = None,
+            Some(_) => {}
         }
         if !opens {
             match out.last_mut() {
-                Some(last) => last.lines.push(line),
+                Some(last) => {
+                    last.lines.push(line);
+                    last.written.push(written.clone());
+                }
                 None => out.push(Bullet {
                     kind: Kind::What,
                     lines: vec![line],
+                    written: vec![written.clone()],
                 }),
             }
             continue;
         }
-        let kind = if KEPT.is_match(&line) {
+        let kind = if KEPT.is_match(&line) || (competes && competition::is_line(&line)) {
             Kind::Kept
         } else {
-            FIELD.captures(&line).map_or(Kind::What, |c| {
-                Field::ALL
-                    .into_iter()
-                    .find(|f| f.word().eq_ignore_ascii_case(&c[1]))
-                    .map_or(Kind::What, Kind::Field)
-            })
+            field_on(&line).map_or(Kind::What, |(field, _)| Kind::Field(field))
         };
         out.push(Bullet {
             kind,
             lines: vec![line],
+            written: vec![written.clone()],
         });
     }
     out
@@ -143,9 +239,7 @@ fn joined(bullets: &[&Bullet]) -> String {
 
 /// What a field's bullet says, its first line without the field's name.
 fn said(bullet: &Bullet) -> String {
-    let first = FIELD
-        .captures(&bullet.lines[0])
-        .map_or_default(|c| c[2].to_owned());
+    let first = field_on(&bullet.lines[0]).map_or_default(|(_, says)| says);
     std::iter::once(first.as_str())
         .chain(
             bullet.lines[1..]
@@ -156,6 +250,17 @@ fn said(bullet: &Bullet) -> String {
         .join("\n")
         .trim()
         .to_owned()
+}
+
+/// What every bullet of `field` says, in order: an item can name two checks on two lines.
+fn said_of(all: &[Bullet], field: Field) -> Option<String> {
+    let said: Vec<String> = all
+        .iter()
+        .filter(|b| b.kind == Kind::Field(field))
+        .map(said)
+        .filter(|s| !s.is_empty())
+        .collect();
+    (!said.is_empty()).then(|| said.join("\n"))
 }
 
 /// What an item says under its line, without the lines the screens show on their own.
@@ -173,12 +278,6 @@ pub fn body_text(body: &[String]) -> String {
 #[must_use]
 pub fn parts(body: &[String]) -> Parts {
     let all = bullets(body);
-    let field = |f: Field| {
-        all.iter()
-            .find(|b| b.kind == Kind::Field(f))
-            .map(said)
-            .filter(|s| !s.is_empty())
-    };
     let what = joined(
         &all.iter()
             .filter(|b| b.kind == Kind::What)
@@ -186,17 +285,24 @@ pub fn parts(body: &[String]) -> Parts {
     );
     Parts {
         what: (!what.is_empty()).then_some(what),
-        verify: field(Field::Verify),
-        evidence: field(Field::Evidence),
-        commit: field(Field::Commit),
+        verify: said_of(&all, Field::Verify),
+        evidence: said_of(&all, Field::Evidence),
+        commit: said_of(&all, Field::Commit),
     }
 }
 
-/// A field as its bullet: the name, then what it says, its further lines under it.
+/// A field as its bullet: the name, then what it says, its further lines under it. A check that
+/// opens with `by` is written as the sentence it is.
 fn field_bullet(field: Field, text: &str) -> Bullet {
     let mut lines = text.trim().lines();
     let first = lines.next().unwrap_or_default();
-    let mut all = vec![format!("- {}: {first}", field.word())];
+    let mut all = vec![if field == Field::Verify && BY.is_match(first) {
+        format!("- {} by {}", field.word(), BY.replace(first, ""))
+            .trim_end()
+            .to_owned()
+    } else {
+        format!("- {}: {first}", field.word())
+    }];
     all.extend(lines.map(|l| {
         if l.trim().is_empty() {
             String::new()
@@ -207,13 +313,16 @@ fn field_bullet(field: Field, text: &str) -> Bullet {
     Bullet {
         kind: Kind::Field(field),
         lines: all,
+        written: Vec::new(),
     }
 }
 
 /// An item's lines with `to` written over them: a part that stays keeps its place and its words.
 fn rewritten(body: &[String], to: &Parts) -> Vec<String> {
     let mut all = bullets(body);
-    if let Some(what) = &to.what {
+    let now = parts(body).what.unwrap_or_default();
+    // The same words leave the lines as their author wrote them.
+    if let Some(what) = to.what.as_ref().filter(|what| what.trim() != now) {
         let at = all
             .iter()
             .position(|b| b.kind == Kind::What)
@@ -228,6 +337,7 @@ fn rewritten(body: &[String], to: &Parts) -> Vec<String> {
                 Bullet {
                     kind: Kind::What,
                     lines: dedented(&lines),
+                    written: Vec::new(),
                 },
             );
         }
@@ -236,6 +346,10 @@ fn rewritten(body: &[String], to: &Parts) -> Vec<String> {
         let Some(text) = to.field(field) else {
             continue;
         };
+        // The same words leave the line as its author wrote it.
+        if said_of(&all, field).is_some_and(|now| now == text.trim()) {
+            continue;
+        }
         let had = all.iter().position(|b| b.kind == Kind::Field(field));
         all.retain(|b| b.kind != Kind::Field(field));
         if text.trim().is_empty() {
@@ -253,27 +367,19 @@ fn rewritten(body: &[String], to: &Parts) -> Vec<String> {
         });
         all.insert(at.min(all.len()), field_bullet(field, text));
     }
-    all.iter()
-        .flat_map(|b| b.lines.iter())
-        .map(|l| {
-            if l.trim().is_empty() {
-                String::new()
-            } else {
-                format!("{INDENT}{l}")
-            }
-        })
-        .collect()
+    let lead = lead_of(body);
+    all.iter().flat_map(|b| b.in_plan(lead)).collect()
 }
 
 /// A plan's text as lines, with where its items are.
-struct Lines {
-    all: Vec<String>,
+pub(crate) struct Lines {
+    pub all: Vec<String>,
     /// Each item by its id, its line and the lines under it.
     items: Vec<(String, Range<usize>)>,
 }
 
 impl Lines {
-    fn of(text: &str) -> Self {
+    pub fn of(text: &str) -> Self {
         let all: Vec<String> = text.lines().map(str::to_owned).collect();
         let mut items: Vec<(String, Range<usize>)> = Vec::new();
         let mut open = false;
@@ -298,7 +404,7 @@ impl Lines {
         Self { all, items }
     }
 
-    fn find(&self, id: &str) -> Option<Range<usize>> {
+    pub fn find(&self, id: &str) -> Option<Range<usize>> {
         self.items
             .iter()
             .find(|(i, _)| i == id)
@@ -428,6 +534,35 @@ pub enum Edit {
         id: String,
         files: Vec<String>,
     },
+    /// The repositories an item works in, by name; none takes the line off, for all of them.
+    Repositories {
+        id: String,
+        names: Vec<String>,
+    },
+    /// One agent, where its own line or entry says it; empty words take it off.
+    Agent {
+        line: agent_edit::Line,
+        words: String,
+    },
+    /// An item's competition: its candidates, who judges them and how the winner is found; a part
+    /// left out stays.
+    Competition {
+        id: String,
+        to: competition_edit::Change,
+    },
+    /// An item built once, with no competition.
+    NoCompetition {
+        id: String,
+    },
+    /// Who builds, reviews and takes over every item that names nobody, as the contract's own
+    /// lines say it; empty words take a line off.
+    Roles {
+        set: Vec<(Role, String)>,
+    },
+    /// Lines of the section about the shift itself, each said by its name.
+    Shift {
+        set: Vec<ShiftLine>,
+    },
     /// The commands its gates run, in place of the ones listed now.
     Gates {
         commands: Vec<String>,
@@ -437,6 +572,15 @@ pub enum Edit {
         heading: String,
         text: String,
     },
+}
+
+/// One line of the section about the shift: its name, the name an earlier plan gives it, and what it
+/// says; empty words take it off.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShiftLine {
+    pub name: &'static str,
+    pub earlier: Option<&'static str>,
+    pub words: String,
 }
 
 /// A title on an item's line, with the full stop and the number the plan's other items carry.
@@ -454,11 +598,17 @@ fn titled(title: &str, number: Option<u64>) -> Result<String, Refused> {
     Ok(number.map_or(ended.clone(), |n| format!("{n}. {ended}")))
 }
 
-/// Makes `edit` in the plan `text`.
+/// Makes `edit` in the plan `text`. A line the edit is not about stays as it is, its end included.
 ///
 /// # Errors
 /// The item is not there, or what was given cannot be written.
 pub fn apply(text: &str, edit: &Edit) -> Result<String, Refused> {
+    let next = applied(&text.replace("\r\n", "\n"), edit)?;
+    Ok(line_ends::kept(text, &next))
+}
+
+/// Makes `edit` in a plan whose lines all end with a line feed.
+fn applied(text: &str, edit: &Edit) -> Result<String, Refused> {
     match edit {
         Edit::Add {
             id,
@@ -477,6 +627,16 @@ pub fn apply(text: &str, edit: &Edit) -> Result<String, Refused> {
         }
         Edit::Remove { id } => remove(text, id),
         Edit::Touches { id, files } => touches(text, id, files),
+        Edit::Repositories { id, names } => repositories_of(text, id, names),
+        Edit::Agent { line, words } => agent(text, line, words),
+        Edit::Competition { id, to } => compete(text, id, to),
+        Edit::NoCompetition { id } => with_body(text, id, |body| {
+            competition_edit::without(body).map_err(Refused::Invalid)
+        }),
+        Edit::Roles { set } => set.iter().try_fold(text.to_owned(), |text, (role, words)| {
+            agent_edit::set_role(&text, None, *role, words)
+        }),
+        Edit::Shift { set } => change_shift_lines(text, set),
         Edit::Gates { commands } => gates(text, commands),
         Edit::Section { heading, text: to } => section(text, heading, to),
     }
@@ -502,7 +662,7 @@ fn add(
     }
     let next = plan::insert_items(text, &block);
     match place {
-        Some(place) if place <= items.len() => apply(
+        Some(place) if place <= items.len() => applied(
             &next,
             &Edit::Move {
                 id: id.to_owned(),
@@ -518,33 +678,196 @@ fn change(text: &str, id: &str, title: Option<&str>, parts: &Parts) -> Result<St
     let range = lines.find(id).ok_or(Refused::NoItem)?;
     let mut block = vec![lines.all[range.start].clone()];
     if let Some(title) = title {
-        let line = &block[0];
-        let now = punch::item_line(line).map_or_default(|(_, _, t)| t);
+        let now = punch::item_line(&block[0]).map_or_default(|(_, _, t)| t);
         let new = titled(title, written_number(&now))?;
-        block[0] = format!("{} **{new}** <!-- id: {id} -->", &line[..5]);
+        if title.trim() != now && title.trim() != NUMBERED.replace(&now, "") {
+            block[0] = retitled(&block[0], &now, &new, id);
+        }
     }
     block.extend(rewritten(&lines.all[range.start + 1..range.end], parts));
     lines.all.splice(range, block);
     Ok(lines.text())
 }
 
-fn touches(text: &str, id: &str, files: &[String]) -> Result<String, Refused> {
+/// An item's line with its title `now` written as `new`; what else the line holds stays.
+fn retitled(line: &str, now: &str, new: &str, id: &str) -> String {
+    match line.find(now).filter(|_| !now.is_empty()) {
+        Some(at) if line[..at].ends_with("**") => {
+            format!("{}{new}{}", &line[..at], &line[at + now.len()..])
+        }
+        Some(at) => format!("{}**{new}**{}", &line[..at], &line[at + now.len()..]),
+        None => format!("{} **{new}** <!-- id: {id} -->", &line[..5]),
+    }
+}
+
+/// The plan with the lines under the item `id` as `next` makes them.
+pub(crate) fn with_body(
+    text: &str,
+    id: &str,
+    next: impl FnOnce(&[String]) -> Result<Vec<String>, Refused>,
+) -> Result<String, Refused> {
     let mut lines = Lines::of(text);
     let range = lines.find(id).ok_or(Refused::NoItem)?;
-    let names = format!("- {}:", side_by_side::TOUCHES);
-    let mut block = lines.all[range.clone()].to_vec();
-    block.retain(|l| !l.trim_start().starts_with(&names));
-    if !files.is_empty() {
+    let body = range.start + 1..range.end;
+    let to = next(&lines.all[body.clone()])?;
+    lines.all.splice(body, to);
+    Ok(lines.text())
+}
+
+/// The lines under an item with the one called `name` as given: where it stands, or first of them;
+/// `None` takes it off.
+fn with_line(body: &[String], name: &str, line: Option<String>) -> Vec<String> {
+    let opens = format!("- {name}:");
+    let is_one = |l: &String| l.trim_start().starts_with(&opens);
+    let at = body.iter().position(is_one);
+    let lead = at.map_or_else(|| lead_of(body), |at| lead_of(&body[at..]));
+    let line = line.map(|l| format!("{lead}{l}"));
+    let mut out: Vec<String> = body.iter().filter(|l| !is_one(l)).cloned().collect();
+    if let Some(line) = line {
+        out.insert(at.unwrap_or(0), line);
+    }
+    out
+}
+
+fn touches(text: &str, id: &str, files: &[String]) -> Result<String, Refused> {
+    with_body(text, id, |body| {
         if files.iter().any(|f| !side_by_side::is_path(f)) {
             return Err(Refused::Invalid(
                 "each file an item touches is a path in the project, such as src/app.ts or docs/"
                     .into(),
             ));
         }
-        block.insert(1, format!("{INDENT}{}", side_by_side::line(files)));
+        let line = (!files.is_empty()).then(|| side_by_side::line(files));
+        Ok(with_line(body, side_by_side::TOUCHES, line))
+    })
+}
+
+fn repositories_of(text: &str, id: &str, names: &[String]) -> Result<String, Refused> {
+    with_body(text, id, |body| {
+        if let Some(bad) = names.iter().find(|n| !repositories::is_name(n)) {
+            return Err(Refused::Invalid(format!("{bad:?} names no repository")));
+        }
+        let line = (!names.is_empty()).then(|| repositories::line(names));
+        Ok(with_line(body, repositories::LINE_NAME, line))
+    })
+}
+
+/// What keeps the item's way of finding the winner from working, in its lines `body`.
+fn unworkable(body: &[String]) -> Option<crate::judging::Unworkable> {
+    let said: Vec<&str> = body.iter().map(String::as_str).collect();
+    competition::in_body(&said)?.strategy().err()
+}
+
+/// The lines under an item after a change to its competition. One that leaves nobody to cast a vote,
+/// or the Coordinator casting one, is refused; what could not work before is no reason to.
+fn checked(was: &[String], now: Vec<String>) -> Result<Vec<String>, Refused> {
+    match unworkable(&now) {
+        Some(why) if unworkable(was).as_ref() != Some(&why) => {
+            Err(Refused::Invalid(why.to_string()))
+        }
+        _ => Ok(now),
     }
-    lines.all.splice(range, block);
-    Ok(lines.text())
+}
+
+fn compete(text: &str, id: &str, to: &competition_edit::Change) -> Result<String, Refused> {
+    with_body(text, id, |body| {
+        checked(
+            body,
+            competition_edit::changed(body, to).map_err(Refused::Invalid)?,
+        )
+    })
+}
+
+fn agent(text: &str, line: &agent_edit::Line, words: &str) -> Result<String, Refused> {
+    let next = agent_edit::set(text, line, words)?;
+    if let agent_edit::Line::Judge { item, .. } = line {
+        let body = |text: &str| {
+            let lines = Lines::of(text);
+            lines
+                .find(item)
+                .map_or_default(|r| lines.all[r.start + 1..r.end].to_vec())
+        };
+        checked(&body(text), body(&next))?;
+    }
+    Ok(next)
+}
+
+/// The plan with the lines of `set` said in the section about the shift: one it has is said in
+/// place, a new one goes last, and empty words take it off.
+pub(crate) fn change_shift_lines(text: &str, set: &[ShiftLine]) -> Result<String, Refused> {
+    let mut text = text.to_owned();
+    for line in set {
+        let mut all: Vec<String> = text.lines().map(str::to_owned).collect();
+        let found = section_at(&all, shift_choices::HEADING).and_then(|range| {
+            let names = [Some(line.name), line.earlier];
+            names.into_iter().flatten().find_map(|name| {
+                let at = (range.start + 1..range.end)
+                    .find(|at| shift_choices::said(&all[*at], name).is_some())?;
+                Some((at, name))
+            })
+        });
+        let Some((at, name)) = found else {
+            if !line.words.is_empty() {
+                text = add_to_shift(&text, &[format!("- {}: {}", line.name, line.words)])?;
+            }
+            continue;
+        };
+        if line.words.is_empty() {
+            all.remove(at);
+            text = without_empty_shift(&(all.join("\n") + "\n"));
+            continue;
+        }
+        let was = &all[at];
+        let words = shift_choices::said(was, name).unwrap_or_default();
+        if words != line.words {
+            let end = was.trim_end().len();
+            let said = if words.is_empty() {
+                end..end
+            } else {
+                crate::written_list::within(was, words)
+            };
+            let next = competition_edit::said_as(was, said, &line.words);
+            all[at] = if name == line.name {
+                next
+            } else {
+                next.replacen(name, line.name, 1)
+            };
+            text = all.join("\n") + "\n";
+        }
+    }
+    Ok(text)
+}
+
+/// The plan with `lines` at the end of the section about the shift, which is added when there is
+/// none.
+pub(crate) fn add_to_shift(text: &str, lines: &[String]) -> Result<String, Refused> {
+    let mut all: Vec<String> = text.lines().map(str::to_owned).collect();
+    let Some(range) = section_at(&all, shift_choices::HEADING) else {
+        return section(text, shift_choices::HEADING, lines.join("\n").trim());
+    };
+    let last = range
+        .clone()
+        .rev()
+        .find(|at| !all[*at].trim().is_empty())
+        .unwrap_or(range.start);
+    let mut lines = lines.to_vec();
+    if last == range.start && lines.first().is_some_and(|l| !l.is_empty()) {
+        lines.insert(0, String::new());
+    }
+    all.splice(last + 1..=last, lines);
+    Ok(all.join("\n") + "\n")
+}
+
+/// The plan without a section about the shift that says nothing any more.
+pub(crate) fn without_empty_shift(text: &str) -> String {
+    let mut all: Vec<String> = text.lines().map(str::to_owned).collect();
+    let empty = section_at(&all, shift_choices::HEADING)
+        .filter(|r| all[r.start + 1..r.end].iter().all(|l| l.trim().is_empty()));
+    let Some(range) = empty else {
+        return text.to_owned();
+    };
+    all.drain(range);
+    all.join("\n") + "\n"
 }
 
 fn remove(text: &str, id: &str) -> Result<String, Refused> {
@@ -569,16 +892,43 @@ fn remove(text: &str, id: &str) -> Result<String, Refused> {
     Ok(lines.text())
 }
 
-/// Where the section `name` of the contract is: its heading's line and the lines under it.
-fn section_at(lines: &[String], name: &str) -> Option<Range<usize>> {
-    let start = lines
-        .iter()
-        .position(|l| heading(l).is_some_and(|h| h.eq_ignore_ascii_case(name)))?;
+/// Whether the line is the heading `name`.
+fn is_heading(line: &str, name: &str) -> bool {
+    heading(line).is_some_and(|h| h.eq_ignore_ascii_case(name))
+}
+
+/// Where the section `name` of the contract is: its heading's line and the lines under it. The
+/// section about the shift itself is found under its earlier heading too.
+pub(crate) fn section_at(lines: &[String], name: &str) -> Option<Range<usize>> {
+    let at = |name: &str| lines.iter().position(|l| is_heading(l, name));
+    let start = at(name).or_else(|| {
+        name.eq_ignore_ascii_case(shift_choices::HEADING)
+            .then(|| at(shift_choices::EARLIER_HEADING))?
+    })?;
     let end = lines[start + 1..]
         .iter()
         .position(|l| l.starts_with("## "))
         .map_or(lines.len(), |n| start + 1 + n);
     Some(start..end)
+}
+
+/// Write `to` over the words of the section at `range`; whether it had any.
+fn words_replaced(all: &mut Vec<String>, range: Range<usize>, name: &str, to: &str) -> bool {
+    // The words alone are written over, so the space around them stays.
+    let words = range.start + 1..range.end;
+    let first = words.clone().find(|at| !all[*at].trim().is_empty());
+    let last = words.rev().find(|at| !all[*at].trim().is_empty());
+    if let (Some(first), Some(last)) = (first, last) {
+        let now = all[first..=last].join("\n");
+        if now.trim() != to.trim() {
+            all.splice(first..=last, to.trim().lines().map(str::to_owned));
+        }
+        if !is_heading(&all[range.start], name) {
+            all[range.start] = format!("## {name}");
+        }
+        return true;
+    }
+    false
 }
 
 fn section(text: &str, name: &str, to: &str) -> Result<String, Refused> {
@@ -603,9 +953,15 @@ fn section(text: &str, name: &str, to: &str) -> Result<String, Refused> {
         block.extend(to.trim().lines().map(str::to_owned));
         block.push(String::new());
     }
+    if let Some(range) = section_at(&all, name).filter(|_| !block.is_empty()) {
+        if words_replaced(&mut all, range, name, to) {
+            return Ok(all.join("\n") + "\n");
+        }
+    }
     if let Some(range) = section_at(&all, name) {
-        if let Some(first) = block.first_mut() {
-            first.clone_from(&all[range.start]);
+        let there = &all[range.start];
+        if let Some(first) = block.first_mut().filter(|_| is_heading(there, name)) {
+            first.clone_from(there);
         }
         all.splice(range, block);
     } else if !block.is_empty() {
@@ -646,21 +1002,55 @@ fn gates(text: &str, commands: &[String]) -> Result<String, Refused> {
         )));
     }
     let now = section_text(text, "Gates").unwrap_or_default();
-    let mut lines: Vec<String> = now
-        .lines()
-        .filter(|l| !LIST_ONLY.is_match(l) && l.trim() != "_None configured._")
-        .map(str::to_owned)
+    let mut lines: Vec<String> = now.lines().map(str::to_owned).collect();
+    let of_line = |l: &str| {
+        LIST_ONLY.is_match(l).then(|| {
+            l.trim_start()
+                .trim_start_matches(['-', '*', ' ', '\t'])
+                .trim()
+                .trim_matches('`')
+                .trim()
+                .to_owned()
+        })
+    };
+    let wanted: Vec<String> = commands.iter().map(|c| c.trim().to_owned()).collect();
+    lines.retain(|l| {
+        of_line(l).is_none_or(|c| wanted.contains(&c))
+            && (wanted.is_empty() || l.trim() != NO_GATES)
+    });
+    let listed = |lines: &[String]| -> Vec<usize> {
+        (0..lines.len())
+            .filter(|at| of_line(&lines[*at]).is_some())
+            .collect()
+    };
+    let slots = listed(&lines);
+    for (at, command) in slots.iter().zip(&wanted) {
+        if of_line(&lines[*at]).as_ref() != Some(command) {
+            lines[*at] = format!("- `{command}`");
+        }
+    }
+    for at in slots.iter().skip(wanted.len()).rev() {
+        lines.remove(*at);
+    }
+    let mut fresh: Vec<String> = wanted
+        .iter()
+        .skip(slots.len())
+        .map(|c| format!("- `{c}`"))
         .collect();
-    while lines.last().is_some_and(|l| l.trim().is_empty()) {
-        lines.pop();
+    if wanted.is_empty() && !lines.iter().any(|l| l.trim() == NO_GATES) {
+        fresh.push(NO_GATES.to_owned());
     }
-    if !lines.is_empty() {
-        lines.push(String::new());
+    let after = listed(&lines).last().copied();
+    if let (None, false) = (after, fresh.is_empty()) {
+        while lines.last().is_some_and(|l| l.trim().is_empty()) {
+            lines.pop();
+        }
+        if !lines.is_empty() {
+            fresh.insert(0, String::new());
+        }
     }
-    if commands.is_empty() {
-        lines.push("_None configured._".to_owned());
-    }
-    lines.extend(commands.iter().map(|c| format!("- `{}`", c.trim())));
+    let at = after.map_or(lines.len(), |at| at + 1);
+    lines.splice(at..at, fresh);
     section(text, "Gates", &lines.join("\n"))
 }
 
@@ -711,20 +1101,20 @@ pub fn lacks(text: &str) -> Vec<Lack> {
             }
         }
     }
-    let without = |has: fn(&Parts) -> bool| -> Vec<usize> {
+    let without = |part: fn(Parts) -> Option<String>| -> Vec<usize> {
         open.iter()
-            .filter(|i| !has(&parts(&i.body)))
+            .filter(|i| !part(parts(&i.body)).is_some_and(|says| tells(&says)))
             .map(|i| i.number)
             .collect()
     };
-    let unchecked = without(|p| p.verify.is_some());
+    let unchecked = without(|p| p.verify);
     if !unchecked.is_empty() {
         out.push(Lack::Verify(unchecked));
     }
     if crate::morning_read::gate_commands(text).is_empty() {
         out.push(Lack::Gates);
     }
-    let unshown = without(|p| p.evidence.is_some());
+    let unshown = without(|p| p.evidence);
     if !unshown.is_empty() {
         out.push(Lack::Evidence(unshown));
     }
@@ -742,6 +1132,7 @@ pub fn item_written(text: &str, id: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::judging::Strategy;
 
     const PLAN: &str = "# Punch List — Harbour\n\nThe contract.\n\n## Site\n\n- Stay in the harbour.\n\n## Gates\n\n<!-- Item gate. -->\n\n_None configured._\n\n## Items\n\n<!-- work goes here -->\n\n- [ ] **Light the lamp.** <!-- id: la1p -->\n  - Make it shine\n    all night.\n  - Verify: it shines.\n  - Worker: cursor\n\n- [ ] **Ring the bell.** <!-- id: be2l -->\n  - After item 1.\n  - Commit: `feat: ring`\n\n- [ ] **Paint the buoy.** <!-- id: bu3y -->\n  - After items 1 to 2.\n\n## After\n\nNotes.\n";
 
@@ -797,6 +1188,122 @@ mod tests {
         );
         assert_eq!(item(&off, "la1p"), "- [ ] **Light both lamps.** <!-- id: la1p -->\n  - Two lamps.\n  - [ ] not an item\n  - Verify: it shines\n    from the pier\n  - Worker: cursor");
         assert_eq!(plan_records::plan("", &off, None).items.len(), 3);
+    }
+
+    const CHECKED: &str = "# Punch List — Harbour\n\n## Items\n\n- [ ] **Light the lamp.** <!-- id: la1p -->\n  - Trim the wick.\n  - LINE\n  - Commit: `feat: light`\n";
+
+    fn checked(line: &str) -> (String, Parts, bool) {
+        let text = CHECKED.replace("LINE", line);
+        let lacking = lacks(&text).contains(&Lack::Verify(vec![1]));
+        let item = plan_records::plan("", &text, None).items.remove(0);
+        (text, parts(&item.body), lacking)
+    }
+
+    #[test]
+    fn every_way_to_say_how_an_item_is_checked_is_its_verification() {
+        for (line, says) in [
+            ("Verify: look from the pier.", "look from the pier."),
+            ("Verification: look from the pier.", "look from the pier."),
+            (
+                "**Verification:** look from the pier.",
+                "look from the pier.",
+            ),
+            ("How to verify: look from the pier.", "look from the pier."),
+            (
+                "Verify by looking from the pier.",
+                "by looking from the pier.",
+            ),
+            (
+                "**Verify by** looking from the pier.",
+                "by looking from the pier.",
+            ),
+            ("Verify by:\n    - looking", "by\n- looking"),
+            (
+                "Verification:\n\n    ```sh\n    npm test\n    ```",
+                "```sh\nnpm test\n```",
+            ),
+        ] {
+            let (text, found, lacking) = checked(line);
+            assert_eq!(found.verify.as_deref(), Some(says), "{line}");
+            assert_eq!(found.what.as_deref(), Some("- Trim the wick."), "{line}");
+            assert!(!lacking, "{line}");
+            assert!(lacks(&text).contains(&Lack::Evidence(vec![1])), "{line}");
+        }
+    }
+
+    #[test]
+    fn an_empty_check_prose_and_code_leave_an_item_unchecked() {
+        for line in [
+            "Verify:",
+            "Verify: <!-- how -->",
+            "Verify: <the command>",
+            "Verification: TBD",
+            "Verification: —",
+            "Verify by",
+            "Verify by: ...",
+            "Verify the owner's address on sign-up.",
+            "Verification comes with the next release.",
+            "The lamp says `Verify: yes` when it is lit.",
+            "`Verify by hand` is the button's label.",
+            "Write this:\n\n  ```text\n  - Verify: it shines\n  ```",
+            "Write this:\n\n  ~~~\n  ```\n  - Verify by looking\n  ~~~",
+        ] {
+            assert!(checked(line).2, "{line}");
+        }
+    }
+
+    #[test]
+    fn a_check_keeps_its_words_and_its_one_place_when_the_item_changes() {
+        let change = |text: &str, parts: Parts| {
+            done(
+                text,
+                &Edit::Change {
+                    id: "la1p".into(),
+                    title: None,
+                    parts,
+                },
+            )
+        };
+        let verify = |says: &str| Parts {
+            verify: Some(says.to_owned()),
+            ..Parts::default()
+        };
+        for line in [
+            "Verification: look from the pier.",
+            "Verify by looking from the pier.",
+            "Verify: look.\n  - Verify by asking the keeper.",
+        ] {
+            let (text, found, _) = checked(line);
+            let evidence = Parts {
+                evidence: Some("`lamp.png`".to_owned()),
+                ..Parts::default()
+            };
+            let shown = change(&text, evidence);
+            assert!(shown.contains(&format!("  - {line}\n")), "{shown}");
+            // Saved again as it was read, every line stays as written.
+            assert_eq!(change(&text, found), text);
+        }
+        let (text, ..) = checked("Verify by looking from the pier.");
+        assert_eq!(
+            change(&text, verify("by asking\nthe keeper")),
+            CHECKED.replace("LINE", "Verify by asking\n    the keeper")
+        );
+        assert_eq!(
+            change(&text, verify("the keeper agrees")),
+            CHECKED.replace("LINE", "Verify: the keeper agrees")
+        );
+        // Two checks read as one part, so a change to it leaves neither behind.
+        let (two, found, _) = checked("Verify: look.\n  - Verify by asking the keeper.");
+        assert_eq!(
+            found.verify.as_deref(),
+            Some("look.\nby asking the keeper.")
+        );
+        let one = change(&two, verify("look.\nby asking the keeper twice."));
+        assert_eq!(
+            one,
+            CHECKED.replace("LINE", "Verify: look.\n    by asking the keeper twice.")
+        );
+        assert_eq!(change(&one, verify("")), CHECKED.replace("  - LINE\n", ""));
     }
 
     #[test]
@@ -952,5 +1459,110 @@ mod tests {
             )),
             []
         );
+    }
+
+    const TEAM: &str = "# Punch List — Tides\n\nWorker: claude\n\n## Shift\n\n- Checks: never\n\n## Items\n\n- [ ] **1. Read.** <!-- id: r1ad -->\n  - Read the gauges.\n  - Verify: look\n\n- [ ] **2. Plot.** <!-- id: p2lt -->\n  - Judge the colours by eye.\n";
+
+    fn nth(text: &str, at: usize) -> plan_records::PlanItem {
+        plan_records::plan("", text, None).items.remove(at)
+    }
+
+    #[test]
+    fn a_competition_is_written_changed_and_taken_off_and_the_item_keeps_its_words() {
+        let compete = |count, seats: &[&str], judge: Option<&str>, strategy| {
+            let to = competition_edit::Change {
+                strategy,
+                ..competition_edit::Change::default()
+            }
+            .candidates(competition::Candidates {
+                count,
+                pace: competition::Pace::Sequential,
+                seats: seats.iter().map(|s| (*s).to_owned()).collect(),
+            });
+            Edit::Competition {
+                id: "r1ad".into(),
+                to: match judge {
+                    Some(words) => to.judge(competition::judge_of(words)),
+                    None => to,
+                },
+            }
+        };
+        let ada = "codex as \"Ada; B\" (k3x9) without personal/pdf";
+        let first = compete(
+            3,
+            &["", ada, ""],
+            Some("claude; codex"),
+            Some(Strategy::Ranked),
+        );
+        let text = apply(TEAM, &first).expect("written");
+        let asked = nth(&text, 0).competition.expect("a competition");
+        assert_eq!(asked.seats, ["", ada, ""]);
+        assert_eq!(asked.pace, competition::Pace::Sequential);
+        assert_eq!(asked.strategy(), Ok(Strategy::Ranked));
+        assert_eq!(asked.judge.models, ["claude", "codex"]);
+        let body = nth(&text, 0).body;
+        assert_eq!(parts(&body).what.as_deref(), Some("- Read the gauges."));
+        assert_eq!(parts(&body).verify.as_deref(), Some("look"));
+        // Another number of candidates leaves the Judges and the strategy.
+        let text = apply(&text, &compete(2, &["", ada], None, None)).expect("written");
+        let asked = nth(&text, 0).competition.expect("a competition");
+        assert_eq!((asked.count, asked.strategy()), (2, Ok(Strategy::Ranked)));
+        assert!(matches!(
+            apply(&text, &compete(2, &[], Some("person"), None)),
+            Err(Refused::Invalid(_))
+        ));
+        let text = apply(&text, &Edit::NoCompetition { id: "r1ad".into() }).expect("written");
+        assert_eq!(text, TEAM);
+        // Words that only look like a Judge line stay the item's own.
+        assert_eq!(
+            parts(&nth(TEAM, 1).body).what.as_deref(),
+            Some("- Judge the colours by eye.")
+        );
+    }
+
+    #[test]
+    fn the_plans_own_roles_are_set_and_cleared_beside_everything_else_it_says() {
+        let set = |set: &[(Role, &str)]| Edit::Roles {
+            set: set.iter().map(|(r, w)| (*r, (*w).to_owned())).collect(),
+        };
+        let ada = "cursor as \"Ada\" (k3x9)";
+        let text =
+            apply(TEAM, &set(&[(Role::Builder, ada), (Role::Review, "none")])).expect("written");
+        assert_eq!(
+            plan_records::contract_lines(&text),
+            [ada.to_owned(), "none".to_owned(), String::new()]
+        );
+        assert!(!text.contains("Worker:"));
+        let back = apply(&text, &set(&[(Role::Builder, ""), (Role::Review, "")])).expect("written");
+        let text = apply(&back, &set(&[(Role::Fallback, "codex; claude")])).expect("written");
+        assert_eq!(plan_records::contract_lines(&text)[2], "codex; claude");
+        let shift = crate::team::Change::from_json(
+            &serde_json::json!({ "coordinator": { "host": "claude" } }),
+        )
+        .expect("a change");
+        let text = apply(&text, &shift.edit()).expect("written");
+        assert_eq!(plan_records::contract_lines(&text)[2], "codex; claude");
+        assert!(text.contains("- Checks: never\n"));
+        assert_eq!(plan_records::plan("", &text, None).items.len(), 2);
+    }
+
+    #[test]
+    fn an_item_names_the_repositories_it_works_in_or_none_for_all() {
+        let to = |names: &[&str]| Edit::Repositories {
+            id: "r1ad".into(),
+            names: names.iter().map(|n| (*n).to_owned()).collect(),
+        };
+        let text = apply(TEAM, &to(&["api", "web"])).expect("written");
+        let body = nth(&text, 0).body;
+        assert_eq!(
+            repositories::named(&body),
+            Some(vec!["api".to_owned(), "web".to_owned()])
+        );
+        assert_eq!(parts(&body).what.as_deref(), Some("- Read the gauges."));
+        assert_eq!(apply(&text, &to(&[])).expect("written"), TEAM);
+        assert!(matches!(
+            apply(TEAM, &to(&["a b"])),
+            Err(Refused::Invalid(_))
+        ));
     }
 }

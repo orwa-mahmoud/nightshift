@@ -1,0 +1,769 @@
+import type { Seat } from "./agents.js";
+import type { ShiftChecks } from "./plans.js";
+import type { ItemState } from "./punch-list.js";
+import type { Ballot, Decider, LeaveReason, Outcome, Revisions, Strategy } from "./timeline.js";
+
+export { ITEM_STATES, type ItemState } from "./punch-list.js";
+
+/** Paths the shifts area serves. A `:shiftId` names a shift, or one of its agents, whose records read the same way. The UI and the server read them from here only. */
+export const SHIFT_PATHS = {
+  shifts: "/api/projects/:projectId/shifts",
+  /** GET `?name=`: a `BranchNameResponse`, whether a shift can start on that branch. */
+  branchName: "/api/projects/:projectId/branch-name",
+  /** POST: the person leaves the project's plan room, so a shift may start. */
+  leavePlanRoom: "/api/projects/:projectId/plan-room/leave",
+  shift: "/api/projects/:projectId/shifts/:shiftId",
+  receipt: "/api/projects/:projectId/shifts/:shiftId/receipts/:receiptId",
+  /** The commands observed for the item a receipt belongs to. */
+  receiptCommands: "/api/projects/:projectId/shifts/:shiftId/receipts/:receiptId/commands",
+  /** One review action on the receipt's item: a comment, an acceptance, or sending it back. */
+  receiptReview: "/api/projects/:projectId/shifts/:shiftId/receipts/:receiptId/review",
+  /** POST a `CandidateChoice`: the person's choice among the candidates of one item's competition. */
+  itemCompetition: "/api/projects/:projectId/shifts/:shiftId/items/:itemId/competition",
+  /** A portion of what one of the shift's commands printed; `offset` and `limit` count characters. */
+  commandOutput: "/api/projects/:projectId/shifts/:shiftId/commands/:callId/output",
+  stop: "/api/projects/:projectId/shifts/:shiftId/stop",
+  /** POST a `ResumeRequest`: go on with a paused shift in place. */
+  resume: "/api/projects/:projectId/shifts/:shiftId/resume",
+  /** POST: file a paused shift for good, with what it leaves open carried to the project first. The answer's `shiftId` is the one it has in the Archive. */
+  file: "/api/projects/:projectId/shifts/:shiftId/file",
+  /** POST an `ExtendRequest`: move a running shift's deadline later. The person's own click (`PERSON_CLICK_HEADER`) does it at once; any other call is answered `waiting`, and the person accepts it at `waitingChange`. */
+  extend: "/api/projects/:projectId/shifts/:shiftId/extend",
+  /** POST a `RuleChangeRequest`: set one rule for the shift or for its project; a click and any other call are told apart as for `extend`. */
+  rule: "/api/projects/:projectId/shifts/:shiftId/rule",
+  /** POST a `WaitingChangeAnswer`: the person's own click accepts or declines a change an agent asked for. */
+  waitingChange: "/api/projects/:projectId/shifts/:shiftId/changes/:changeId",
+  /** POST a `WatchmanRequest`: arm the watchman of a running shift that has none. */
+  watchman: "/api/projects/:projectId/shifts/:shiftId/watchman",
+  message: "/api/projects/:projectId/shifts/:shiftId/messages",
+  diff: "/api/projects/:projectId/shifts/:shiftId/diff",
+  image: "/api/projects/:projectId/shifts/:shiftId/images/*",
+  /** A Markdown record of the project as the file it is, by its path inside the records folder. */
+  recordFile: "/api/projects/:projectId/record-files/*",
+} as const;
+
+/** The images a shift serves from its receipts folder, by file extension. Nothing else is served as a file. */
+export const RECEIPT_IMAGE_TYPES = {
+  svg: "image/svg+xml",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+} as const;
+
+/** The largest receipt image the server sends. */
+export const RECEIPT_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
+
+export const SHIFT_PLACES = {
+  live: "live",
+  filed: "filed",
+} as const;
+
+export type ShiftPlace = (typeof SHIFT_PLACES)[keyof typeof SHIFT_PLACES];
+
+/** What an agent does in a shift, whatever model or character it is. */
+export const AGENT_ROLES = {
+  /** Directs the shift. The shift's own records are the Coordinator's. */
+  coordinator: "coordinator",
+  /** Produces an item, or one candidate of its competition. */
+  builder: "builder",
+  /** Examines an item's work before it is integrated. */
+  reviewer: "reviewer",
+  /** Evaluates the candidates of an item's competition. */
+  judge: "judge",
+} as const;
+
+export type AgentRole = (typeof AGENT_ROLES)[keyof typeof AGENT_ROLES];
+
+/** The same states `ns status` reports for a shift, plus a filed shift that has left the live folder. */
+export const SHIFT_STATES = {
+  armed: "armed",
+  stopped: "stopped",
+  ended: "ended",
+  notArmed: "not-armed",
+} as const;
+
+export type ShiftState = (typeof SHIFT_STATES)[keyof typeof SHIFT_STATES];
+
+/** What a file in a shift's receipts folder is: an item's receipt, the shift's morning page, or another page the shift keeps there. */
+export const RECEIPT_KINDS = {
+  receipt: "receipt",
+  morning: "morning",
+  page: "page",
+} as const;
+
+export type ReceiptKind = (typeof RECEIPT_KINDS)[keyof typeof RECEIPT_KINDS];
+
+/**
+ * How one gate check stands. Pending: its item is still open and no attempt is recorded. Not
+ * verified: its item is closed and no attempt is recorded. Neither ever reads as passed.
+ */
+export const CHECK_RESULTS = {
+  passed: "passed",
+  failed: "failed",
+  skipped: "skipped",
+  pending: "pending",
+  unavailable: "unavailable",
+  notVerified: "not-verified",
+} as const;
+
+export type CheckResult = (typeof CHECK_RESULTS)[keyof typeof CHECK_RESULTS];
+
+/** What a shift's summary says about an item or a decision. */
+export const FINDING_KINDS = {
+  finished: "finished",
+  failed: "failed",
+  needsDecision: "needs-decision",
+  unverified: "unverified",
+} as const;
+
+export type FindingKind = (typeof FINDING_KINDS)[keyof typeof FINDING_KINDS];
+
+export const EVIDENCE_KINDS = {
+  finding: "finding",
+  file: "file",
+} as const;
+
+export type EvidenceKind = (typeof EVIDENCE_KINDS)[keyof typeof EVIDENCE_KINDS];
+
+export const SHIFT_OUTCOMES = {
+  started: "started",
+  stopped: "stopped",
+  sent: "sent",
+  filed: "filed",
+  /** A watchman watches the shift. */
+  watched: "watched",
+  changed: "changed",
+  /** The change waits for the person's click; the answer carries it as `change`. */
+  waiting: "waiting",
+  declined: "declined",
+} as const;
+
+export type ShiftOutcome = (typeof SHIFT_OUTCOMES)[keyof typeof SHIFT_OUTCOMES];
+
+/** Codes for an action on a shift that did not change the records. */
+export const SHIFT_ERROR_CODES = {
+  invalidAction: "invalid-shift-action",
+  pluginMissing: "plugin-missing",
+  actionFailed: "shift-action-failed",
+  /** The project's plan room is open, and a shift never starts over it. */
+  planRoomOpen: "plan-room-open",
+  /** The agent works only in folders the person trusts, and nobody trusted this one yet; a start with `trustFolder` says they do. */
+  folderUntrusted: "folder-untrusted",
+  /** Only the person's own click does this. */
+  notByPerson: "not-by-person",
+  /** The branch a start names cannot be used; nothing started, and the answer says what is wrong with it. */
+  invalidBranch: "invalid-branch",
+} as const;
+
+/** What can be wrong with a branch name a start gives. */
+export const BRANCH_PROBLEMS = {
+  spaces: "spaces",
+  /** A character Git keeps for itself: `~ ^ : ? * [ \` or a control character. */
+  characters: "characters",
+  /** It starts with a dash. */
+  dash: "dash",
+  /** It starts or ends with a slash, or has two in a row. */
+  slashes: "slashes",
+  /** It ends with a dot, has two in a row, or a part of it starts with one. */
+  dots: "dots",
+  /** A part of it ends with `.lock`. */
+  lock: "lock",
+  /** Git uses the word itself: `HEAD`, `@`, or a name with `@{`. */
+  reserved: "reserved",
+  long: "long",
+  /** A branch whose name opens or continues this one is there, and Git cannot keep both. */
+  clash: "clash",
+  /** The branch is checked out in another folder. */
+  held: "held",
+  /** Git refuses it for a reason of its own. */
+  refused: "refused",
+} as const;
+export type BranchProblem = (typeof BRANCH_PROBLEMS)[keyof typeof BRANCH_PROBLEMS];
+
+/** The answer about a branch name: what is wrong with it, or null when a shift can start on it. */
+export interface BranchNameResponse {
+  readonly problem: { readonly kind: BranchProblem; /** The same in an English sentence, as agents and the terminal read it. */ readonly said: string } | null;
+}
+
+/**
+ * A request to start a waiting plan, POSTed to the project's shifts. The branch is a name to use as
+ * written, or the agent's choice: `branch` left out or empty. Only with the agent's choice may
+ * `branchInstruction` say, in plain words, how the Coordinator should name it.
+ */
+export interface StartShiftRequest {
+  readonly plan: string;
+  readonly host: string;
+  readonly connection?: string;
+  readonly background?: boolean;
+  readonly model?: string;
+  readonly effort?: string;
+  readonly settings?: string;
+  readonly branch?: string;
+  readonly branchInstruction?: string;
+  readonly trustFolder?: boolean;
+}
+
+/** Who gave a shift's branch its name: the person, the Coordinator, or nobody yet, so it has the shift's own default name. */
+export const BRANCH_NAMED_BY = { person: "person", coordinator: "coordinator", default: "default" } as const;
+export type BranchNamedBy = (typeof BRANCH_NAMED_BY)[keyof typeof BRANCH_NAMED_BY];
+
+/** The branch a shift works on. */
+export interface ShiftBranch {
+  readonly name: string;
+  readonly namedBy: BranchNamedBy;
+  /** What the person said about naming it; null when they said nothing. */
+  readonly instruction: string | null;
+}
+
+export const WAITING_CHANGES = { extend: "extend", rule: "rule" } as const;
+
+/** A change of a running shift an agent asked for, until the person accepts or declines it. */
+export type WaitingChange = {
+  readonly id: string;
+  /** The change in one English sentence, as agents and the shift's log name it. */
+  readonly question: string;
+  /** Epoch seconds. */
+  readonly at: number;
+} & (
+  | { readonly kind: typeof WAITING_CHANGES.extend; readonly hours: number | null; readonly until: string | null }
+  | { readonly kind: typeof WAITING_CHANGES.rule; readonly rule: string; readonly value: string | null; readonly scope: "shift" | "project" }
+);
+
+export interface WaitingChangeAnswer {
+  readonly accept: boolean;
+}
+
+
+/** Token counts as the plugin's usage segments record them. */
+export interface TokenCount {
+  readonly input: number;
+  readonly cacheWrite: number;
+  readonly cacheRead: number;
+  readonly output: number;
+  readonly reasoning: number;
+}
+
+export interface ShiftModel {
+  readonly host: string;
+  readonly model: string;
+}
+
+/** Working and paused seconds summed from the receipt session lines. */
+export interface ShiftTime {
+  readonly workingSeconds: number;
+  readonly pausedSeconds: number;
+}
+
+export interface ShiftItem {
+  readonly number: number;
+  readonly id: string;
+  readonly title: string;
+  readonly state: ItemState;
+  readonly receiptId: string | null;
+  /** Its definition of done as numbered criteria, in order; empty for an item written as prose. */
+  readonly criteria: readonly string[];
+  /** Who the list says builds it; null when it leaves that to the Coordinator. */
+  readonly builder: Seat | null;
+}
+
+/** What a comment on a receipt is: a note is kept and answered by nobody, a question is answered by the agent, a request is work on the item. */
+export const COMMENT_KINDS = { note: "note", question: "question", request: "request" } as const;
+export type CommentKind = (typeof COMMENT_KINDS)[keyof typeof COMMENT_KINDS];
+
+/** How a finished item stands in review, from the last thing decided about it. */
+export const REVIEW_STANDINGS = { waiting: "waiting", reviewed: "reviewed", sentBack: "sent-back" } as const;
+export type ReviewStanding = (typeof REVIEW_STANDINGS)[keyof typeof REVIEW_STANDINGS];
+
+/** Where a sent-back item's revision goes: first for the next shift, into a plan, or into the shift that is running. */
+export const REVISION_PLACES = { next: "next", plan: "plan", now: "now" } as const;
+export type RevisionPlace = (typeof REVISION_PLACES)[keyof typeof REVISION_PLACES];
+
+export interface CommentReply {
+  readonly at: string;
+  /** The commit that resolved the comment; empty when none did. */
+  readonly commit: string;
+  readonly text: string;
+}
+
+export interface ReceiptComment {
+  readonly id: string;
+  readonly kind: CommentKind;
+  readonly by: string;
+  readonly at: string;
+  /** What it is about: the receipt's section, and the line in it when one was picked. */
+  readonly on: string;
+  readonly text: string;
+  /** Whether it still waits for the agent: a question or a request with no reply. */
+  readonly open: boolean;
+  readonly replies: readonly CommentReply[];
+}
+
+export type ReviewVerdict =
+  | { readonly verdict: "accepted"; readonly by: string; readonly at: string }
+  | {
+      readonly verdict: "sent-back";
+      readonly by: string;
+      readonly at: string;
+      readonly reason: string;
+      /** Where the revision went, in words. */
+      readonly to: string;
+      /** The id of the item that revises this one. */
+      readonly revision: string;
+    };
+
+/** One item's review record: what was said about its receipt, and what was decided, in order. */
+export interface ItemReview {
+  readonly itemId: string;
+  readonly receiptId: string;
+  readonly standing: ReviewStanding;
+  /** How many of its comments still wait for the agent. */
+  readonly open: number;
+  readonly comments: readonly ReceiptComment[];
+  readonly verdicts: readonly ReviewVerdict[];
+}
+
+/** One review action on a receipt's item. `by` names who acts; left out, the Git user name does. */
+export type ReviewAction =
+  | { readonly action: "comment"; readonly kind: CommentKind; readonly on: string; readonly text: string; readonly by?: string }
+  | { readonly action: "accept"; readonly by?: string }
+  | { readonly action: "send-back"; readonly reason: string; readonly to?: RevisionPlace; readonly plan?: string; readonly place?: number; readonly by?: string };
+
+export interface ReviewResponse {
+  readonly review: ItemReview | null;
+}
+
+/** How a receipt answers one done criterion. `not-checked` is also what an answer with no proof counts as. */
+export const CRITERION_ANSWERS = { met: "met", notMet: "not-met", notChecked: "not-checked" } as const;
+export type CriterionAnswer = (typeof CRITERION_ANSWERS)[keyof typeof CRITERION_ANSWERS];
+
+export interface ReceiptLink {
+  readonly id: string;
+  readonly itemId: string | null;
+  readonly path: string;
+  readonly kind: ReceiptKind;
+}
+
+/** One recorded time a check ran. */
+export interface CheckAttempt {
+  /** Epoch seconds. */
+  readonly at: number;
+  readonly result: CheckResult;
+  readonly exit: number | null;
+  /** Why it ran, as the record says. */
+  readonly reason: string;
+}
+
+/** One gate check of one item, or of the shift as a whole when `itemId` is null, with every attempt oldest first. */
+export interface GateCheck {
+  readonly command: string;
+  readonly itemId: string | null;
+  readonly result: CheckResult;
+  readonly attempts: readonly CheckAttempt[];
+}
+
+/** One line of a shift's summary, linked to the record it is about. */
+export interface ShiftFinding {
+  readonly kind: FindingKind;
+  readonly itemId: string | null;
+  readonly receiptId: string | null;
+  readonly decisionId: string | null;
+  readonly title: string;
+  /** What the record says about it, as written; null when it says nothing more. */
+  readonly note: string | null;
+}
+
+/** What finished, what failed, what waits for a decision and what no check covered, and the receipts to read first. */
+export interface ShiftReview {
+  readonly findings: readonly ShiftFinding[];
+  /** Receipt ids, first to last. */
+  readonly first: readonly string[];
+  /** True when that order is the shift's own, from its morning page. */
+  readonly recordedOrder: boolean;
+}
+
+export interface EvidenceLink {
+  readonly id: string;
+  readonly path: string;
+  readonly kind: EvidenceKind;
+}
+
+export interface SnagEntry {
+  readonly text: string;
+}
+
+export interface SnagFilePointer {
+  readonly label: string;
+  readonly path: string;
+}
+
+export interface SnagLog {
+  readonly path: string;
+  readonly entries: readonly SnagEntry[];
+  readonly filed: SnagFilePointer | null;
+}
+
+/** Who wrote a message in a shift's thread: the person through `ns send-message`, or the agent it was sent to. */
+export const MESSAGE_SENDERS = { owner: "owner", agent: "agent" } as const;
+export type MessageSender = (typeof MESSAGE_SENDERS)[keyof typeof MESSAGE_SENDERS];
+
+export interface ShiftMessage {
+  readonly from: MessageSender;
+  /** The local time the heading records, as written. */
+  readonly time: string;
+  readonly text: string;
+}
+
+export interface MessageThread {
+  readonly path: string;
+  readonly messages: readonly ShiftMessage[];
+}
+
+export interface ShiftLog {
+  readonly path: string;
+  readonly lines: readonly string[];
+}
+
+/** A shift, or one of its agents: each agent keeps records of its own, which read the same way. */
+export interface ShiftSummary {
+  readonly id: string;
+  readonly place: ShiftPlace;
+  /** The archive folder a filed shift is in, as the project's layout named it; null for a live one. */
+  readonly archive: string | null;
+  /** The date that folder's name opens with; null for a live shift or a folder named without one. */
+  readonly filedOn: string | null;
+  /** What the agent does there; a shift's own is the Coordinator. */
+  readonly role: AgentRole;
+  /** The number of the candidate a Builder makes, or of a Judge, from 1; null for everyone else. */
+  readonly number: number | null;
+  /** The shift an agent belongs to; null for a shift. */
+  readonly parentId: string | null;
+  readonly itemId: string | null;
+  readonly state: ShiftState;
+  /** Why nobody works it although its state is armed: the agent that did is gone. Only then is it there; a shift's own is about its Coordinator. */
+  readonly gone?: LeaveReason;
+  readonly title: string;
+  readonly open: number;
+  readonly ticked: number;
+  readonly stopped: number;
+  readonly openItemId: string | null;
+  readonly tokens: TokenCount;
+  readonly models: readonly ShiftModel[];
+  readonly time: ShiftTime;
+  /** Its items by title, in list order, so a list can be searched by them. */
+  readonly itemTitles: readonly string[];
+  /** The pause a live shift stands in; null while it works, once it is done, and for an agent. */
+  readonly pause: ShiftPause | null;
+}
+
+export interface ShiftChecking {
+  readonly checks: ShiftChecks;
+  /** When one of them last ran, as an ISO time. */
+  readonly lastRanAt: string | null;
+  /** How many items were done since. */
+  readonly itemsSince: number;
+  readonly due: boolean;
+}
+
+/** Whether a running shift is brought back when its session stops: a watchman watches it, none does, or its rules turn the watchman off. */
+export const SHIFT_WATCH = { watched: "watched", unwatched: "unwatched", off: "off" } as const;
+export type ShiftWatch = (typeof SHIFT_WATCH)[keyof typeof SHIFT_WATCH];
+
+/** The watchman of a running shift: the agent whose sessions it starts again, and how often it looks. */
+export interface ShiftWatchman {
+  readonly host: string;
+  readonly everyMinutes: number;
+}
+
+/** Why a shift left its work with items still to do: its owner stopped it, its deadline passed, it stood still, what was left reached its budget, its session ended by itself, or nothing worked on it while the computer slept or the session sat still. */
+export const PAUSE_REASONS = {
+  owner: "owner",
+  deadline: "deadline",
+  stalled: "stalled",
+  budget: "budget",
+  brokeOff: "broke-off",
+  quiet: "quiet",
+} as const;
+export type PauseReason = (typeof PAUSE_REASONS)[keyof typeof PAUSE_REASONS];
+
+/** One pause of a shift. */
+export interface ShiftPause {
+  /** When it began, as an ISO time. */
+  readonly from: string;
+  /** When the first work after it came; null while there is none. */
+  readonly to: string | null;
+  readonly why: PauseReason;
+  /** What the owner said as they stopped it. */
+  readonly said: string | null;
+}
+
+/** A shift from its first start on, across every pause. */
+export interface ShiftHistory {
+  readonly startedAt: string | null;
+  readonly finishedAt: string | null;
+  /** From the start to the end, to the pause that stands, or to now; null for a shift that never started. */
+  readonly elapsedSeconds: number | null;
+  /** How much of that it was paused. */
+  readonly pausedSeconds: number | null;
+  readonly pauses: readonly ShiftPause[];
+}
+
+/** What a filed shift left open: an unanswered decision, an unfinished item, or an open snag. */
+export const CARRIED_KINDS = { decision: "decision", item: "item", snag: "snag" } as const;
+export type CarriedKind = (typeof CARRIED_KINDS)[keyof typeof CARRIED_KINDS];
+
+/** A record a shift left open when it was filed, and where in the project it went. */
+export interface CarriedRecord {
+  readonly kind: CarriedKind;
+  readonly title: string;
+  /** How it stood when the shift was filed, as the reference in its place says. */
+  readonly status: string;
+  readonly filedOn: string;
+  /** The file it is in now, relative to the project. */
+  readonly path: string;
+}
+
+export interface ShiftDetail extends ShiftSummary {
+  /** The work a filed shift left open and where it went; none for a live shift. */
+  readonly carried: readonly CarriedRecord[];
+  /** Only on a shift: its agents share it. */
+  readonly history?: ShiftHistory;
+  /** How it is watched, as `ns status` and `ns doctor` say it; only on a shift that is running. */
+  readonly watch?: ShiftWatch;
+  /** Who watches it; only on a shift that is watched. */
+  readonly watchman?: ShiftWatchman;
+  /** Only on a shift that works on a branch of its own. */
+  readonly branch?: ShiftBranch;
+  readonly items: readonly ShiftItem[];
+  readonly receipts: readonly ReceiptLink[];
+  readonly evidence: readonly EvidenceLink[];
+  readonly snags: SnagLog | null;
+  readonly messages: MessageThread | null;
+  readonly shiftLog: ShiftLog | null;
+  /** The agents it started, besides the Coordinator. */
+  readonly agents: readonly ShiftSummary[];
+  readonly checks: readonly GateCheck[];
+  /** When the checks run and where they stand; null when the shift names none or words the cadence itself. */
+  readonly checking: ShiftChecking | null;
+  readonly review: ShiftReview;
+  /** The review record of each item that has a receipt: its comments, and whether it was accepted or sent back. */
+  readonly reviews: readonly ItemReview[];
+  /** The competition of each item that has one: its candidates, its Judges and every verdict. */
+  readonly competitions: readonly ItemCompetition[];
+  /** The changes of the shift that wait for the person's click. */
+  readonly waitingChanges: readonly WaitingChange[];
+}
+
+export interface ShiftsResponse {
+  readonly projectId: string;
+  /** Every shift and every agent of one. */
+  readonly shifts: readonly ShiftSummary[];
+}
+
+export interface ReceiptDocument {
+  readonly id: string;
+  readonly itemId: string | null;
+  readonly path: string;
+  readonly kind: ReceiptKind;
+  readonly markdown: string;
+}
+
+/** How a command ended, as far as its host said. `unknown` is a result that was not reported, never a pass. */
+export const COMMAND_OUTCOMES = ["passed", "failed", "stopped", "unknown"] as const;
+export type CommandOutcome = (typeof COMMAND_OUTCOMES)[number];
+
+/** The characters of a command's output one request returns when it names no `limit`. */
+export const COMMAND_OUTPUT_PORTION = 20000;
+
+/** One time a command ran. */
+export interface CommandAttempt {
+  /** Epoch seconds. */
+  readonly at: number;
+  readonly outcome: CommandOutcome;
+  /** The exit status, when the host gave one. */
+  readonly exit: number | null;
+  /** One line of what it said, with nothing secret in it. */
+  readonly result: string;
+  /** The host's id for the call, which asks for its output; empty when the host gave none. */
+  readonly call: string;
+  /** The tests a whole report named as failed; null when the output was no such report. */
+  readonly failedTests: readonly string[] | null;
+  /** How much it printed, in bytes. */
+  readonly bytes: number;
+}
+
+/** Every attempt of one command in one place, in the order they ran. */
+export interface CommandGroup {
+  /** The command as it is safe to show. */
+  readonly shown: string;
+  /** Where it ran, below the work it belongs to; empty at its root. */
+  readonly scope: string;
+  readonly attempts: readonly CommandAttempt[];
+}
+
+/** A line of the receipt that says a command passed or failed when it was last observed otherwise. */
+export interface CommandDiscrepancy {
+  readonly shown: string;
+  readonly claim: string;
+  readonly observed: CommandOutcome;
+}
+
+export interface ReceiptCommands {
+  readonly groups: readonly CommandGroup[];
+  readonly discrepancies: readonly CommandDiscrepancy[];
+}
+
+/** A portion of a command's output, read from the session it ran in. */
+export interface CommandOutput {
+  /** False when the session's record is gone, was never on this computer, or keeps no result for the call. */
+  readonly available: boolean;
+  readonly text: string;
+  /** Where this portion starts in the whole output, in characters. */
+  readonly offset: number;
+  readonly total: number;
+  /** Whether the host cut the output short before it kept it. */
+  readonly cutByHost: boolean;
+}
+
+/** What a shift changed on its branch, from where it started. */
+export interface ShiftDiff {
+  readonly branch: string;
+  readonly base: string;
+  /** `git diff --stat`. */
+  readonly stat: string;
+  /** The whole patch. */
+  readonly patch: string;
+}
+
+/** Why a shift has no diff to show. */
+export const DIFF_PROBLEMS = {
+  /** The shift's records name no branch, so there is nothing to compare. */
+  noBranch: "no-branch",
+  /** Git could not read the branch in the folder; Git's own report is in the log. */
+  unreadable: "unreadable",
+} as const;
+
+export type DiffProblem = (typeof DIFF_PROBLEMS)[keyof typeof DIFF_PROBLEMS];
+
+export interface ShiftDiffResponse {
+  readonly diff: ShiftDiff | null;
+  /** Why there is no diff, with the branch and the folder Git was asked about when it could not read them. */
+  readonly problem: { readonly kind: DiffProblem; readonly branch: string | null; readonly folder: string | null } | null;
+}
+
+export interface ShiftActionReceipt {
+  readonly outcome: ShiftOutcome;
+  readonly shiftId: string;
+  /** On a shift that started and whose watchman did not arm, so nothing revives its agent if it dies: why. */
+  readonly unwatched?: { readonly reason: string };
+  /** With `waiting`: the change the person is asked about. */
+  readonly change?: WaitingChange;
+}
+
+/** What resuming a shift may change; left out, the agent its list names goes on, else the one that worked it. */
+export interface ResumeRequest {
+  readonly host?: string;
+  readonly connection?: string;
+  readonly model?: string;
+  readonly effort?: string;
+  /** The person trusts the project's folder, after a resume answered `folder-untrusted`. */
+  readonly trustFolder?: boolean;
+}
+
+/** How much later a shift ends: whole hours added to its deadline, or the moment itself. */
+export type ExtendRequest = { hours: number } | { until: string };
+
+/** One rule of rules.json by its dotted name: its new value, or `unset` to take its value out. */
+export type RuleChangeRequest = { rule: string; scope: "shift" | "project" } & (
+  | { value: unknown }
+  | { unset: true }
+);
+
+/** What arming a shift's watchman takes: the connection a revived agent runs on, when it is not the one the shift was started on. */
+export interface WatchmanRequest {
+  readonly connection?: string;
+}
+
+/** How the Builders of a competition are started. */
+export const COMPETITION_PACES = { together: "together", groups: "groups", sequential: "sequential" } as const;
+export type CompetitionPace = (typeof COMPETITION_PACES)[keyof typeof COMPETITION_PACES];
+
+/** How the agent of one candidate, or a Judge, stands: not started yet, working, ended, or stopped before it ended. */
+export const CANDIDATE_STATES = { waiting: "waiting", running: "running", ended: "ended", stopped: "stopped" } as const;
+export type CandidateState = (typeof CANDIDATE_STATES)[keyof typeof CANDIDATE_STATES];
+
+/** Whether a verdict stands, or is a Judge's word before the one who decides has chosen. */
+export const VERDICT_STANDINGS = { recommended: "recommended", chosen: "chosen" } as const;
+export type VerdictStanding = (typeof VERDICT_STANDINGS)[keyof typeof VERDICT_STANDINGS];
+
+/** The Builder of one candidate, or one Judge. */
+export interface CompetitionAgent {
+  /** The candidate's number, or the Judge's, from 1. */
+  readonly number: number;
+  /** Who it is, as the item's line writes a seat; empty for the item's own Builder before it starts. */
+  readonly seat: string;
+  readonly state: CandidateState;
+  /** The name of its own records, once it has started. */
+  readonly agent: string | null;
+  readonly branch: string;
+  /** The commits on its branch; empty when they cannot be counted. */
+  readonly commits: string;
+  /** The candidate's own account, relative to the project, when it wrote one. */
+  readonly account: string | null;
+}
+
+/** One verdict on a competition: the candidate taken, the candidates whose parts go with it, who gave it and why. */
+export interface CompetitionVerdict {
+  readonly take: number;
+  readonly with: readonly number[];
+  readonly by: string;
+  readonly standing: VerdictStanding;
+  readonly at: string;
+  readonly why: string;
+}
+
+/** A competition's vote, as its record holds it. */
+export interface Judging {
+  readonly strategy: Strategy;
+  readonly judges: readonly { readonly number: number; readonly seat: string }[];
+  /** Whether the person has the last word. */
+  readonly ownerDecides: boolean;
+  /** The candidates put to the vote, each at the revisions to be read. */
+  readonly candidates: readonly { readonly number: number; readonly revisions: Revisions }[];
+  readonly ballots: readonly Ballot[];
+  /** The Judges asked about the candidates as they stand now. */
+  readonly asked: readonly number[];
+  /** What the ballots recorded so far come to. */
+  readonly outcome: Outcome;
+  readonly settled: { readonly by: Decider; readonly candidate: number | null; readonly with: readonly number[] } | null;
+}
+
+/** An item's competition: what it asks for, how each candidate stands, and every verdict in the order given. */
+export interface ItemCompetition {
+  readonly itemId: string;
+  readonly count: number;
+  readonly pace: CompetitionPace;
+  /** The pace as the item's own line writes it, such as `in groups of 2`. */
+  readonly paceWords: string;
+  readonly judge: { readonly person: boolean; readonly coordinator: boolean; readonly models: readonly string[] };
+  /** How the Judges' ballots are counted; null when the item's line names none that can be read. */
+  readonly strategy: Strategy | null;
+  /** The vote so far; null while no Judge was asked. */
+  readonly judging: Judging | null;
+  readonly candidates: readonly CompetitionAgent[];
+  readonly judges: readonly CompetitionAgent[];
+  readonly verdicts: readonly CompetitionVerdict[];
+}
+
+/** The person's choice among the candidates of a competition. */
+export interface CandidateChoice {
+  readonly take: number;
+  /** The other candidates whose parts are combined into the one taken. */
+  readonly with?: readonly number[];
+  readonly why: string;
+}
+
+export interface CandidateChoiceResponse {
+  readonly competition: ItemCompetition | null;
+}

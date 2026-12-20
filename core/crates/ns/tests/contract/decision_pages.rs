@@ -72,11 +72,11 @@ fn decision_pages_match_the_shell() {
     let shell_site = Fixture::new("pages-shell");
     let native_site = Fixture::new("pages-native");
     for site in [&shell_site, &native_site] {
-        site.file("state-version", "3\n");
-        site.file("runs/night/punch-list.md", LIST);
-        site.file("runs/night/inbox/parking-lot.md", LOT);
+        site.file("state-version", "4\n");
+        site.file("shifts/night/punch-list.md", LIST);
+        site.file("shifts/night/inbox/parking-lot.md", LOT);
         site.file(
-            "runs/night/receipts/01-first-item-aa11.md",
+            "shifts/night/receipts/01-first-item-aa11.md",
             "# 1. First item\n",
         );
         site.file("archive/2026-12-01/inbox/decisions/old-choice-zz99.md",
@@ -90,10 +90,10 @@ fn decision_pages_match_the_shell() {
             .arg(format!(". '{}'; ns_decisions_build \"$1\"", lib.display()))
             .arg("bash")
             .arg(shell_site.project.join(".nightshift"))
-            .env("NIGHTSHIFT_RUN", "night");
+            .env("NIGHTSHIFT_SHIFT", "night");
         crate::recorded::shell(&mut command)
     };
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     let native =
         Site::open(&native_site.project, Some("night".to_owned())).expect("the site opens");
     let ours = build(&native);
@@ -106,7 +106,7 @@ fn decision_pages_match_the_shell() {
     let lot = std::fs::read_to_string(
         shell_site
             .project
-            .join(".nightshift/runs/night/inbox/parking-lot.md"),
+            .join(".nightshift/shifts/night/inbox/parking-lot.md"),
     )
     .unwrap_or_default();
     let index = std::fs::read_to_string(shell_site.project.join(".nightshift/decisions.md"))

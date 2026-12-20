@@ -16,14 +16,5 @@
     "text": ""
   },
   "code": 1,
-  "changes": [
-    {
-      "root": 0,
-      "path": ".nightshift/runs/night/run/last-rules.json",
-      "bytes": {
-        "text": "{\"shift\": {\"isolation\": \"sideways\"}}\n"
-      },
-      "keptTime": false
-    }
-  ]
+  "changes": []
 }

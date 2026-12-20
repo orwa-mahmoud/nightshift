@@ -1,16 +1,18 @@
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
-import type { ScheduleRunSummary, ScheduleSummary } from "@contracts/schedules";
-import { CADENCES, RUN_OUTCOMES, WEEKDAYS, SCHEDULE_ACCESS } from "@contracts/schedules";
+import type { ScheduleStart, ScheduleSummary } from "@contracts/schedules";
+import { CADENCES, START_OUTCOMES, WEEKDAYS, SCHEDULE_ACCESS } from "@contracts/schedules";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Anchor, Badge, Button, Drawer, Group, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { Alert, Anchor, Badge, Button, Group, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
-import { projectRunPath } from "@shared/project-tabs";
+import { projectShiftPath } from "@shared/project-tabs";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
+import { useReturnFocus } from "@shared/hooks/use-return-focus";
 import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
 import { IconCalendarRepeat, IconClock, IconFolder } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
@@ -21,72 +23,72 @@ import type { TFunction } from "i18next";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
-import { actOnSchedule, addSchedule, scheduleKeyOf, useScheduleRuns, useSchedules } from "./api";
+import { actOnSchedule, addSchedule, scheduleKeyOf, useScheduleStarts, useSchedules } from "./api";
 import { SCHEDULE_PRESET_PARAMS } from "@shared/schedules/paths";
 import { SECOND_MS } from "@core/time";
-import { AddScheduleDrawer, CLEAN_MODES, MISSED, OVERLAPS, PERSON, requestOf } from "./AddScheduleDrawer";
+import { AddScheduleDialog, CLEAN_MODES, MISSED, OVERLAPS, PERSON, requestOf } from "./AddScheduleDialog";
 import { enumOf } from "@shared/catalog/arguments";
 
 type SchedulesT = TFunction<typeof NAMESPACES.schedules>;
 type Format = ReturnType<typeof useFormat>;
 const OUTCOME_COLORS: Readonly<Record<string, string>> = {
-  [RUN_OUTCOMES.done]: "teal",
-  [RUN_OUTCOMES.stopped]: "orange",
-  [RUN_OUTCOMES.skipped]: "gray",
-  [RUN_OUTCOMES.missed]: "orange",
-  [RUN_OUTCOMES.failed]: "red",
+  [START_OUTCOMES.done]: "teal",
+  [START_OUTCOMES.stopped]: "orange",
+  [START_OUTCOMES.skipped]: "gray",
+  [START_OUTCOMES.missed]: "orange",
+  [START_OUTCOMES.failed]: "red",
 };
 
-const tookSeconds = (run: ScheduleRunSummary) => (run.ended === null ? null : Math.max(0, Math.round((Date.parse(run.ended) - Date.parse(run.started)) / SECOND_MS)));
+const tookSeconds = (start: ScheduleStart) => (start.ended === null ? null : Math.max(0, Math.round((Date.parse(start.ended) - Date.parse(start.started)) / SECOND_MS)));
 
-const RunOutcome = ({ run }: Readonly<{ run: ScheduleRunSummary }>) => {
+const ShiftOutcome = ({ start }: Readonly<{ start: ScheduleStart }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
-  if (run.outcome === null) return <Badge variant="light">{t("runs.unfinished")}</Badge>;
+  if (start.outcome === null) return <Badge variant="light">{t("starts.unfinished")}</Badge>;
   return (
-    <Badge variant="light" color={OUTCOME_COLORS[run.outcome] ?? "gray"} data-testid="run-outcome">
-      {t(`outcome.${run.outcome}`)}
+    <Badge variant="light" color={OUTCOME_COLORS[start.outcome] ?? "gray"} data-testid="shift-outcome">
+      {t(`outcome.${start.outcome}`)}
     </Badge>
   );
 };
 
-/** Where a run went: its shift in the project, or the conversation it held. */
-const RunLink = ({ run, projectId }: Readonly<{ run: ScheduleRunSummary; projectId: string | null }>) => {
+/** Where a start led: its shift in the project, or the conversation it held. */
+const StartLink = ({ start, projectId }: Readonly<{ start: ScheduleStart; projectId: string | null }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
-  if (run.shift !== null && projectId !== null) {
+  if (start.shift !== null && projectId !== null) {
     return (
-      <Anchor component={Link} to={projectRunPath(projectId, run.shift)} size="sm">
-        {t("runs.shift", { id: run.shift })}
+      <Anchor component={Link} to={projectShiftPath(projectId, start.shift)} size="sm">
+        {t("starts.shift", { id: start.shift })}
       </Anchor>
     );
   }
-  return run.session === null ? "—" : t("runs.session", { id: run.session });
+  return start.session === null ? "—" : t("starts.session", { id: start.session });
 };
 
-const runColumnsOf = (t: SchedulesT, format: Format, projectId: string | null): ColumnInput<ScheduleRunSummary>[] => [
-  { key: "started", header: t("runs.started"), sortable: true, accessor: (run) => format.dateTime(run.started) },
-  { key: "outcome", header: t("runs.outcome"), accessor: (run) => <RunOutcome run={run} /> },
-  { key: "took", header: t("runs.took"), accessor: (run) => format.duration(tookSeconds(run)) },
-  { key: "tokens", header: t("runs.tokens"), accessor: (run) => format.number(run.tokens) },
-  { key: "link", header: t("runs.link"), accessor: (run) => <RunLink run={run} projectId={projectId} /> },
+const startColumnsOf = (t: SchedulesT, format: Format, projectId: string | null): ColumnInput<ScheduleStart>[] => [
+  { key: "started", header: t("starts.started"), sortable: true, accessor: (start) => format.dateTime(start.started) },
+  { key: "outcome", header: t("starts.outcome"), accessor: (start) => <ShiftOutcome start={start} /> },
+  { key: "took", header: t("starts.took"), accessor: (start) => format.duration(tookSeconds(start)) },
+  { key: "tokens", header: t("starts.tokens"), accessor: (start) => format.number(start.tokens) },
+  { key: "link", header: t("starts.link"), accessor: (start) => <StartLink start={start} projectId={projectId} /> },
 ];
 
-const RunsTable = ({ schedule }: Readonly<{ schedule: ScheduleSummary }>) => {
+const StartsTable = ({ schedule }: Readonly<{ schedule: ScheduleSummary }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const format = useFormat();
-  const runs = useScheduleRuns(schedule);
-  const columns = useMemo(() => runColumnsOf(t, format, schedule.projectId), [t, format, schedule.projectId]);
+  const starts = useScheduleStarts(schedule);
+  const columns = useMemo(() => startColumnsOf(t, format, schedule.projectId), [t, format, schedule.projectId]);
   return (
-    <QueryState isPending={runs.isPending} error={runs.error} hasData={runs.data !== undefined} onRetry={() => void runs.refetch()}>
-      {(runs.data?.runs.length ?? 0) === 0 ? (
+    <QueryState isPending={starts.isPending} error={starts.error} hasData={starts.data !== undefined} onRetry={() => void starts.refetch()}>
+      {(starts.data?.starts.length ?? 0) === 0 ? (
         <Text size="sm" c="dimmed">
-          {t("runs.none")}
+          {t("starts.none")}
         </Text>
       ) : (
-        <CatalogTable<ScheduleRunSummary>
-          tableId={`schedule-runs-${scheduleKeyOf(schedule).replace("/", "-")}`}
-          label={t("runs.title")}
-          rows={[...(runs.data?.runs ?? [])].sort((left, right) => Date.parse(right.started) - Date.parse(left.started))}
-          rowKey={(run) => run.id}
+        <CatalogTable<ScheduleStart>
+          tableId={`schedule-starts-${scheduleKeyOf(schedule).replace("/", "-")}`}
+          label={t("starts.title")}
+          rows={[...(starts.data?.starts ?? [])].sort((left, right) => Date.parse(right.started) - Date.parse(left.started))}
+          rowKey={(start) => start.id}
           columns={columns}
           toolsIn="list"
         />
@@ -121,45 +123,53 @@ const ScheduleFacts = ({ schedule, where }: Readonly<{ schedule: ScheduleSummary
   );
 };
 
-const ScheduleDrawer = ({ schedule, where, onClose }: Readonly<{ schedule: ScheduleSummary | null; where: string; onClose: () => void }>) => {
+/** A schedule's facts, what can be done with it, and its last starts. */
+const ScheduleDetails = ({ schedule, where, onClose }: Readonly<{ schedule: ScheduleSummary; where: string; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const { call, error, busy } = useClick();
   const [started, setStarted] = useState(false);
-  if (schedule === null) return <Drawer opened={false} onClose={onClose} />;
   const key = scheduleKeyOf(schedule);
   return (
-    <Drawer opened onClose={onClose} position="right" size="xl" title={schedule.name}>
-      <Stack gap="md">
-        <ScheduleFacts schedule={schedule} where={where} />
-        <Group gap="xs">
-          <Button
-            size="xs"
-            loading={busy !== null}
-            disabled={schedule.running}
-            onClick={() => {
-              setStarted(false);
-              call("schedule.run", { schedule: key }, () => { setStarted(true); });
-            }}
-          >
-            {t("actions.runNow")}
-          </Button>
-          <Button size="xs" variant="light" loading={busy !== null} onClick={() => { call(schedule.active ? "schedule.pause" : "schedule.resume", { schedule: key }); }}>
-            {schedule.active ? t("actions.pause") : t("actions.resume")}
-          </Button>
-          <ConfirmButton size="xs" variant="light" label={t("actions.remove")} title={t("actions.removeTitle", { name: schedule.name })} body={t("actions.removeBody")} onConfirm={() => { call("schedule.remove", { schedule: key }, onClose); }} />
-          {started && (
-            <Text size="xs" c="teal" role="status">
-              {t("actions.started")}
-            </Text>
-          )}
-        </Group>
-        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-        <Title order={3} size="h5">
-          {t("runs.title")}
-        </Title>
-        <RunsTable schedule={schedule} />
-      </Stack>
-    </Drawer>
+    <Stack gap="md">
+      <ScheduleFacts schedule={schedule} where={where} />
+      <Group gap="xs">
+        <Button
+          size="xs"
+          loading={busy !== null}
+          disabled={schedule.running}
+          onClick={() => {
+            setStarted(false);
+            call("schedule.run", { schedule: key }, () => { setStarted(true); });
+          }}
+        >
+          {t("actions.runNow")}
+        </Button>
+        <Button size="xs" variant="light" loading={busy !== null} onClick={() => { call(schedule.active ? "schedule.pause" : "schedule.resume", { schedule: key }); }}>
+          {schedule.active ? t("actions.pause") : t("actions.resume")}
+        </Button>
+        <ConfirmButton size="xs" variant="light" label={t("actions.remove")} title={t("actions.removeTitle", { name: schedule.name })} body={t("actions.removeBody")} onConfirm={() => { call("schedule.remove", { schedule: key }, onClose); }} />
+        {started && (
+          <Text size="xs" c="teal" role="status">
+            {t("actions.started")}
+          </Text>
+        )}
+      </Group>
+      {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+      <Title order={3} size="h5">
+        {t("starts.title")}
+      </Title>
+      <StartsTable schedule={schedule} />
+    </Stack>
+  );
+};
+
+const ScheduleDialog = ({ schedule, where, onClose }: Readonly<{ schedule: ScheduleSummary | null; where: string; onClose: () => void }>) => {
+  if (schedule === null) return <Dialog opened={false} onClose={onClose} />;
+  return (
+    <Dialog opened onClose={onClose} size="xl" title={schedule.name}>
+      {/* Keyed, so what was said about one schedule is never shown on another. */}
+      <ScheduleDetails key={scheduleKeyOf(schedule)} schedule={schedule} where={where} onClose={onClose} />
+    </Dialog>
   );
 };
 
@@ -243,7 +253,7 @@ const scheduleColumnsOf = (t: SchedulesT, format: Format, projectName: (schedule
   },
 ];
 
-/** Every schedule, the person's and each project's, with when it runs next and how its runs ended. */
+/** Every schedule, the person's and each project's, with when it runs next and how its starts ended. */
 export const SchedulesPage = () => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const format = useFormat();
@@ -255,6 +265,7 @@ export const SchedulesPage = () => {
   const presetPlan = params.get(SCHEDULE_PRESET_PARAMS.plan);
   const preset = presetProject !== null && presetPlan !== null ? { projectId: presetProject, plan: presetPlan } : null;
   const [adding, setAdding] = useState(preset !== null);
+  useReturnFocus(adding);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const list = schedules.data?.schedules ?? [];
   const keys = list.map(scheduleKeyOf);
@@ -296,7 +307,7 @@ export const SchedulesPage = () => {
             name: { type: "string", description: "What the schedule is called." },
             cadence: { type: "string", enum: [...CADENCES], description: "How often it runs." },
             projectId: { type: "string", enum: [PERSON, ...readyIds], description: "The project it belongs to, or empty for the person." },
-            every: { type: "number", minimum: 1, description: "For minutes or hours: how many between runs." },
+            every: { type: "number", minimum: 1, description: "For minutes or hours: how many between starts." },
             time: { type: "string", description: "The local time it runs, HH:MM." },
             weekdays: { type: "string", description: `For weekly: the days, comma-separated, from ${WEEKDAYS.join(", ")}.` },
             monthday: { type: "number", minimum: 1, maximum: 31, description: "For monthly: the day of the month." },
@@ -304,15 +315,15 @@ export const SchedulesPage = () => {
             prompt: { type: "string", description: "What the agent does each time." },
             plan: { type: "string", description: "For a project schedule: the plan it starts as a shift." },
             clean: { type: "string", enum: ["", ...CLEAN_MODES], description: "For a project schedule: run Cleaner, recording what it finds (preview) or removing it (apply)." },
-            skill: { type: "string", description: "A skill the run uses." },
-            context: { type: "string", description: "Background the run starts with." },
+            skill: { type: "string", description: "A skill it works with." },
+            context: { type: "string", description: "Background it starts with." },
             host: { type: "string", description: "The agent that runs it." },
             model: { type: "string", description: "The agent's model." },
             effort: { type: "string", description: "The model's effort." },
             access: { type: "string", enum: ["", ...Object.values(SCHEDULE_ACCESS)], description: "For a prompt: what its agent may reach with no one to answer it. project works in the project and its git history and never asks, and what reaches past them, the network included, is refused; full lifts the sandbox." },
             overlap: { type: "string", enum: ["", ...OVERLAPS], description: "If it is still running when the next time comes." },
             missed: { type: "string", enum: ["", ...MISSED], description: "If a time passes while the app is closed." },
-            limit: { type: "number", minimum: 1, description: "The longest one run may take, in minutes." },
+            limit: { type: "number", minimum: 1, description: "The longest one start may take, in minutes." },
             timezone: { type: "string", description: "The time zone its times are in." },
           },
           required: ["name", "cadence"],
@@ -331,7 +342,7 @@ export const SchedulesPage = () => {
 
   useAction(
     () => ({
-      descriptor: { key: "schedule.open", kind: ACTION_KINDS.navigate, description: "Open a schedule: its last runs, and running it now, pausing or removing it.", arguments: scheduleArgument("The schedule.") },
+      descriptor: { key: "schedule.open", kind: ACTION_KINDS.navigate, description: "Open a schedule: its last starts, and running it now, pausing or removing it.", arguments: scheduleArgument("The schedule.") },
       isAvailable: () => keys.length > 0,
       run: (args) => { setOpenKey(scheduleKeyOf(find(args.schedule))); },
     }),
@@ -363,7 +374,7 @@ export const SchedulesPage = () => {
   );
   useAction(
     () => ({
-      descriptor: { key: "schedule.remove", kind: ACTION_KINDS.destructive, description: "Remove a schedule and the record of its runs.", arguments: scheduleArgument("The schedule.") },
+      descriptor: { key: "schedule.remove", kind: ACTION_KINDS.destructive, description: "Remove a schedule and the record of its starts.", arguments: scheduleArgument("The schedule.") },
       isAvailable: () => keys.length > 0,
       run: act("remove"),
     }),
@@ -405,7 +416,7 @@ export const SchedulesPage = () => {
       </QueryState>
       {/* Mounted only while open, so each new schedule starts from an empty form. */}
       {adding && (
-        <AddScheduleDrawer
+        <AddScheduleDialog
           opened
           preset={preset}
           onClose={() => {
@@ -414,7 +425,7 @@ export const SchedulesPage = () => {
           }}
         />
       )}
-      <ScheduleDrawer schedule={opened} where={opened === null ? "" : projectName(opened)} onClose={() => { setOpenKey(null); }} />
+      <ScheduleDialog schedule={opened} where={opened === null ? "" : projectName(opened)} onClose={() => { setOpenKey(null); }} />
     </Stack>
   );
 };

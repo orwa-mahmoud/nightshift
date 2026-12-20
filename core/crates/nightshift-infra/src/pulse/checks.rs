@@ -1,11 +1,11 @@
-//! When a run's checks are due: after so many items, after so many minutes, or at the end. The
+//! When a shift's checks are due: after so many items, after so many minutes, or at the end. The
 //! shift runs them; this only says when, from what the log shows ran.
 
 use std::fs;
 
 use nightshift_domain::morning_read::gate_commands;
 use nightshift_domain::punch::{self, ItemState};
-use nightshift_domain::run_choices::{standing, Checks, Choices};
+use nightshift_domain::shift_choices::{standing, Checks, Choices};
 
 use crate::clock::epoch_now;
 use crate::decisions::ParkNotice;
@@ -18,7 +18,7 @@ const LOOK_AGAIN: i64 = 60;
 const SAY_AGAIN: i64 = 600;
 const STATE: &str = "checks-due";
 
-/// When the run's checks run: as its punch list says, else as its rules do. `None` when they leave
+/// When the shift's checks run: as its punch list says, else as its rules do. `None` when they leave
 /// it to words of the punch list's own.
 #[must_use]
 pub fn checks_of(site: &Site, punch_list: &str) -> Option<Checks> {

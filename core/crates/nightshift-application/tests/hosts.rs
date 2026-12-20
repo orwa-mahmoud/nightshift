@@ -516,7 +516,6 @@ fn every_registered_host_does_what_it_offers_and_refuses_the_rest() {
                 host,
                 scope: "host-default",
                 project: &computer.root,
-                prompt: "go",
                 plan: true,
                 model: "",
                 effort: "",
@@ -584,7 +583,7 @@ fn a_host_registered_alone_works_for_what_it_registered_and_nothing_else_breaks(
         [("sign-in", "Probe Labs"), ("api-key", "Probe Labs")]
     );
     assert_eq!(agent["capabilities"]["chat"], json!(true));
-    assert_eq!(agent["capabilities"]["worker"], json!(false));
+    assert_eq!(agent["capabilities"]["shift"], json!(false));
     assert_eq!(agent["capabilities"]["schedule"], json!(false));
     assert_eq!(agent["plugin"]["installable"], json!(false));
 
@@ -848,12 +847,12 @@ fn a_scheduled_prompt_refuses_what_its_agent_asks_instead_of_waiting() {
     computer.install_all();
     let (spawner, _started) = recording_spawner();
     let chat = chat_with(spawner, &computer);
-    let run = ChatPrompts(Arc::clone(&chat))
+    let shift = ChatPrompts(Arc::clone(&chat))
         .start_prompt(&schedule("prompt", "host: claude\n"))
         .expect("the prompt starts");
     // No one is there to answer: the ask comes back refused at once, with what to do instead.
     let answered = std::thread::spawn({
-        let door = chat.door(&run.session_id);
+        let door = chat.door(&shift.session_id);
         move || door.ask("Bash", &json!({ "command": "ls" }))
     });
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
@@ -873,7 +872,38 @@ fn a_scheduled_prompt_refuses_what_its_agent_asks_instead_of_waiting() {
             .contains("unattended"),
         "{answer}"
     );
-    (run.stop)();
+    (shift.stop)();
+}
+
+#[test]
+fn a_scheduled_prompt_works_in_its_project_as_a_conversation_of_its_own() {
+    let computer = Computer::new("schedule-project");
+    computer.install_all();
+    // The project has a shift going; the prompt is not one more agent on it.
+    let project = project_with_a_run(&computer);
+    let path = nightshift_application::app::projects::by_id(&project)
+        .expect("the list reads")
+        .expect("the project is listed")
+        .path;
+    let (spawner, _started) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let mut record = schedule("prompt", "host: claude\n");
+    record.project_path = Some(path.clone());
+    let session = ChatPrompts(Arc::clone(&chat))
+        .start_prompt(&record)
+        .expect("the prompt starts");
+    let kept = chat.session(&session.session_id).expect("it is kept");
+    assert_eq!(kept.project_id.as_deref(), Some(project.as_str()));
+    assert_eq!(kept.shift_id, None);
+    (session.stop)();
+
+    // With no shift at all it starts the same.
+    std::fs::remove_dir_all(std::path::Path::new(&path).join(".nightshift/shifts"))
+        .expect("the shift is gone");
+    let session = ChatPrompts(Arc::clone(&chat))
+        .start_prompt(&record)
+        .expect("the prompt starts without a shift");
+    (session.stop)();
 }
 
 #[test]
@@ -883,10 +913,10 @@ fn a_schedule_keeps_the_effort_it_was_saved_with_through_a_prompt_and_a_plan() {
     let launched = |record: &nightshift_domain::scheduled::Schedule| {
         let (spawner, started) = recording_spawner();
         let chat = chat_with(spawner, &computer);
-        let run = ChatPrompts(Arc::clone(&chat))
+        let shift = ChatPrompts(Arc::clone(&chat))
             .start_prompt(record)
             .expect("the prompt starts");
-        (run.stop)();
+        (shift.stop)();
         let started = started.lock().unwrap();
         started[0].1.clone()
     };
@@ -934,7 +964,6 @@ fn a_scheduled_plan_carries_its_model_and_effort_in_the_hosts_own_spelling() {
                 host: &seat.host,
                 scope: "host-default",
                 project: &computer.root,
-                prompt: "go",
                 plan: true,
                 model: seat.model.as_deref().unwrap_or_default(),
                 effort: seat.effort.as_deref().unwrap_or_default(),
@@ -951,7 +980,6 @@ fn a_scheduled_plan_carries_its_model_and_effort_in_the_hosts_own_spelling() {
         ),
         (Some("opus"), Some("high"))
     );
-    assert_eq!(claude.last().map(String::as_str), Some("go"));
     let codex = planned("host: codex\nmodel: gpt-listed\neffort: high\n");
     assert_eq!(flag_value(&codex, "-m").as_deref(), Some("gpt-listed"));
     assert_eq!(
@@ -1023,7 +1051,7 @@ fn a_schedule_that_names_no_agent_runs_on_the_configured_default_or_the_agent_in
     assert_eq!(seat.text(), "codex/api-key model gpt-listed effort high");
     assert!(agents::set_schedule_default(Some("nobody")).is_err());
 
-    // With nothing configured and no agent installed, the run says what to do.
+    // With nothing configured and no agent installed, the shift says what to do.
     agents::set_schedule_default(None).expect("cleared");
     std::fs::remove_file(computer.root.join("bin/agent")).expect("the CLI is removed");
     let why = schedules::seat_of(&unnamed(false, None)).expect_err("no agent");
@@ -1904,18 +1932,18 @@ fn a_restart_keeps_the_line_and_never_resends_a_message_it_cannot_vouch_for() {
     assert_eq!(waiting(&again, &id), []);
 }
 
-/// A project with one run going, on the person's list; answers its id.
+/// A project with one shift going, on the person's list; answers its id.
 fn project_with_a_run(computer: &Computer) -> String {
     let project = computer.root.join("harbor");
     let state = project.join(".nightshift");
-    std::fs::create_dir_all(state.join("runs/night/run")).unwrap();
-    std::fs::write(state.join("state-version"), "3\n").unwrap();
+    std::fs::create_dir_all(state.join("shifts/night/runtime")).unwrap();
+    std::fs::write(state.join("state-version"), "4\n").unwrap();
     std::fs::write(
-        state.join("runs/night/punch-list.md"),
+        state.join("shifts/night/punch-list.md"),
         "# Punch List — night\n\n## Items\n\n- [ ] **1. Keep the heading.** <!-- id: aa11 -->\n",
     )
     .unwrap();
-    std::fs::write(state.join("runs/night/run/.shift-armed"), "").unwrap();
+    std::fs::write(state.join("shifts/night/runtime/.shift-armed"), "").unwrap();
     nightshift_application::app::projects::add(&project.display().to_string())
         .expect("the project is listed")
         .id
@@ -1939,36 +1967,36 @@ fn a_run_session_that_changes_agent_starts_from_the_runs_records_alone() {
         effort: Part::Keep,
     };
 
-    // A session about the run: its secret-sounding words must reach no other agent.
-    let run = chat
-        .start_on(&seat, Purpose::Run, Some(project_id), None)
+    // A session about the shift: its secret-sounding words must reach no other agent.
+    let shift = chat
+        .start_on(&seat, Purpose::Shift, Some(project_id), None)
         .expect("a run session");
     assert_eq!(
-        run.run_id.as_deref(),
+        shift.shift_id.as_deref(),
         Some("night"),
         "the only run going is the one meant"
     );
-    chat.send(&run.id, "the staging password is hunter2")
+    chat.send(&shift.id, "the staging password is hunter2")
         .expect("it is sent");
-    let first = Arc::clone(&hooks_of(&run.id)[0]);
+    let first = Arc::clone(&hooks_of(&shift.id)[0]);
     (first.event)(Event::Message {
         assistant: true,
         text: "Noted, and here is a long answer.".into(),
     });
     turn_ends(&first);
     chat.change(
-        &run.id,
+        &shift.id,
         Change {
             connection: Part::Set("api-key".into()),
             ..moved.clone()
         },
     )
     .expect("it moves to another connection");
-    chat.send(&run.id, "carry on").expect("it is sent");
+    chat.send(&shift.id, "carry on").expect("it is sent");
     let launches = PROBE_LAUNCHES.lock().unwrap().clone();
     let of_run: Vec<_> = launches
         .iter()
-        .filter(|l| l.mcp_url.contains(&run.id))
+        .filter(|l| l.mcp_url.contains(&shift.id))
         .collect();
     let taken_over = of_run.last().expect("a second start");
     assert_eq!(of_run.len(), 2);
@@ -1979,7 +2007,7 @@ fn a_run_session_that_changes_agent_starts_from_the_runs_records_alone() {
     assert!(
         taken_over
             .instructions
-            .contains("Handoff from the run's records:"),
+            .contains("Handoff from the shift's records:"),
         "{}",
         taken_over.instructions
     );
@@ -2001,7 +2029,7 @@ fn a_run_session_that_changes_agent_starts_from_the_runs_records_alone() {
         );
     }
     // The person still sees all of it.
-    let kept = chat.detail(&run.id).expect("the session reads");
+    let kept = chat.detail(&shift.id).expect("the session reads");
     assert!(kept["events"].to_string().contains("hunter2"));
 }
 
@@ -2287,14 +2315,14 @@ fn a_conversation_with_a_runs_agent_is_not_rewound() {
     let (spawner, _) = recording_spawner();
     let chat = chat_with(spawner, &computer);
     let seat = Seat::parse("probe-host").expect("a seat");
-    let run = chat
-        .start_on(&seat, Purpose::Run, Some(project_id), None)
+    let shift = chat
+        .start_on(&seat, Purpose::Shift, Some(project_id), None)
         .expect("a run session");
-    exchange(&chat, &run.id, "tick item one", "Done.", None);
-    let first = said(&chat, &run.id)[0].0;
-    let refused = chat.rewind(&run.id, first, "tick item two instead");
+    exchange(&chat, &shift.id, "tick item one", "Done.", None);
+    let first = said(&chat, &shift.id)[0].0;
+    let refused = chat.rewind(&shift.id, first, "tick item two instead");
     assert!(
-        matches!(&refused, Err(ChatError::Invalid(why)) if why.contains("run")),
+        matches!(&refused, Err(ChatError::Invalid(why)) if why.contains("shift")),
         "{refused:?}"
     );
     assert_eq!(
@@ -2302,7 +2330,7 @@ fn a_conversation_with_a_runs_agent_is_not_rewound() {
         1,
         "no second conversation, so no second agent"
     );
-    assert_eq!(launches_of(&run.id).len(), 1);
+    assert_eq!(launches_of(&shift.id).len(), 1);
 }
 
 /// A spawner that keeps each line the agent is written, beside what it was started with.
@@ -2596,7 +2624,9 @@ fn a_projects_record_goes_by_its_own_path_and_only_from_its_records_folder() {
     let computer = Computer::new("attach-record");
     computer.install_all();
     let project_id = project_with_a_run(&computer);
-    let receipts = computer.root.join("harbor/.nightshift/runs/night/receipts");
+    let receipts = computer
+        .root
+        .join("harbor/.nightshift/shifts/night/receipts");
     std::fs::create_dir_all(&receipts).unwrap();
     std::fs::write(
         receipts.join("1-keep-the-heading.md"),
@@ -2615,7 +2645,7 @@ fn a_projects_record_goes_by_its_own_path_and_only_from_its_records_folder() {
         .attach_record(
             &id,
             "receipt",
-            ".nightshift/runs/night/receipts/1-keep-the-heading.md",
+            ".nightshift/shifts/night/receipts/1-keep-the-heading.md",
         )
         .expect("the receipt is attached");
     assert_eq!(
@@ -2624,7 +2654,7 @@ fn a_projects_record_goes_by_its_own_path_and_only_from_its_records_folder() {
     );
     assert_eq!(receipt["delivery"], "path");
     let evidence = chat
-        .attach_record(&id, "evidence", "runs/night")
+        .attach_record(&id, "evidence", "shifts/night")
         .expect("a folder is attached");
     assert_eq!(evidence["bytes"], 0);
     for outside in ["../secret.env", ".nightshift/../secret.env", "/etc/hosts"] {
@@ -2660,7 +2690,7 @@ fn a_projects_record_goes_by_its_own_path_and_only_from_its_records_folder() {
         chat.attach_record(
             &assistant,
             "receipt",
-            "runs/night/receipts/1-keep-the-heading.md"
+            "shifts/night/receipts/1-keep-the-heading.md"
         ),
         Err(ChatError::Invalid(_))
     ));
@@ -3321,15 +3351,24 @@ fn the_owners_decision_goes_on_the_plans_record_with_every_position() {
 }
 
 use nightshift_application::app::characters::{CharacterError, Characters, Choice};
+use nightshift_application::app::skills::{SkillError, Skills};
 use nightshift_domain::character::{Scope, NO_CHARACTER};
 
 /// The whole app over `computer`: conversations, councils with their plans in memory, and the
 /// person's characters.
 fn characters_on(computer: &Computer) -> (Arc<Chat>, Arc<Councils>, Arc<Characters>) {
-    let (chat, councils) = councils_on(computer, MemoryPlans::new(COUNCIL_PLAN));
-    let characters = Characters::new(&chat, &councils, computer.root.join("app"));
-    characters.load().expect("the characters load");
+    let (chat, councils, characters, _skills) = skills_on(computer);
     (chat, councils, characters)
+}
+
+/// The same, with the person's skills.
+fn skills_on(computer: &Computer) -> (Arc<Chat>, Arc<Councils>, Arc<Characters>, Arc<Skills>) {
+    let (chat, councils) = councils_on(computer, MemoryPlans::new(COUNCIL_PLAN));
+    let app = computer.root.join("app");
+    let skills = Skills::new(app.clone());
+    let characters = Characters::new(&chat, &councils, &skills, app);
+    characters.load().expect("the characters load");
+    (chat, councils, characters, skills)
 }
 
 fn character(characters: &Characters, change: &Value) -> String {
@@ -3397,7 +3436,7 @@ fn two_characters_on_the_same_seat_each_brief_their_own_session() {
     let (chat, _councils, characters) = characters_on(&computer);
     let ada = character(
         &characters,
-        &json!({ "name": "Ada", "instructions": "Name the trade-offs.", "style": "terse" }),
+        &json!({ "name": "Ada", "instructions": "Name the trade-offs.\n\nBe terse." }),
     );
     let bo = character(&characters, &json!({ "example": "tester" }));
     let (one, two) = (probe_session(&chat), probe_session(&chat));
@@ -3413,7 +3452,7 @@ fn two_characters_on_the_same_seat_each_brief_their_own_session() {
         received(&one),
         [(
             "send",
-            "From here on you act as Ada. Name the trade-offs. Style: terse.\n\nhello".to_owned()
+            "From here on you act as Ada.\n\nName the trade-offs.\n\nBe terse.\n\nhello".to_owned()
         )]
     );
     assert_eq!(
@@ -3434,6 +3473,422 @@ fn two_characters_on_the_same_seat_each_brief_their_own_session() {
         .transcript(&one)
         .expect("it reads")
         .contains("- acting as Ada · "));
+}
+
+/// A `SKILL.md` package in `folder`, with a file its instructions name.
+fn skill_package(folder: &std::path::Path, key: &str, words: &str) {
+    std::fs::create_dir_all(folder).expect("the package folder is made");
+    std::fs::write(
+        folder.join("SKILL.md"),
+        format!("---\nname: {key}\ndescription: {words}\nlicense: MIT\n---\n\n# {key}\n\nFollow forms.md.\n"),
+    )
+    .expect("SKILL.md is written");
+    std::fs::write(folder.join("forms.md"), "Fill every field.\n").expect("forms.md is written");
+}
+
+fn added_library(skills: &Skills, name: &str, path: &std::path::Path) -> String {
+    let listing = skills
+        .add_library(&json!({ "name": name, "path": path.to_string_lossy() }))
+        .expect("the library is added");
+    listing["sources"]
+        .as_array()
+        .and_then(|all| all.iter().find(|s| s["name"] == name))
+        .and_then(|s| s["id"].as_str())
+        .expect("the library is listed")
+        .to_owned()
+}
+
+fn skill_ref(source: &str, key: &str) -> nightshift_domain::skill::SkillRef {
+    nightshift_domain::skill::SkillRef {
+        source: source.to_owned(),
+        key: key.to_owned(),
+    }
+}
+
+/// Two libraries, Team and Other, each with a skill called pdf: their ids and Team's `SKILL.md`.
+fn two_libraries(computer: &Computer, skills: &Skills) -> (String, String, std::path::PathBuf) {
+    let team_folder = computer.root.join("libraries/team");
+    let other_folder = computer.root.join("libraries/other");
+    skill_package(&team_folder.join("skills/pdf"), "pdf", "Fill PDF forms.");
+    skill_package(&other_folder.join("pdf"), "pdf", "Read PDFs aloud.");
+    let team = added_library(skills, "Team", &team_folder);
+    let other = added_library(skills, "Other", &other_folder);
+    let file = std::fs::canonicalize(team_folder.join("skills/pdf/SKILL.md")).expect("it is there");
+    (team, other, file)
+}
+
+#[test]
+fn two_libraries_may_share_a_skill_name_and_each_is_known_by_its_source() {
+    let computer = Computer::new("skills-two-libraries");
+    computer.install_all();
+    let (_chat, _councils, _characters, skills) = skills_on(&computer);
+    let (team, other, _) = two_libraries(&computer, &skills);
+    let listing = skills.list().expect("it lists");
+    let pdfs: Vec<(&str, &str)> = listing["skills"]
+        .as_array()
+        .expect("skills")
+        .iter()
+        .filter(|s| s["key"] == "pdf")
+        .map(|s| {
+            (
+                s["source"].as_str().unwrap(),
+                s["description"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        pdfs,
+        [
+            (team.as_str(), "Fill PDF forms."),
+            (other.as_str(), "Read PDFs aloud.")
+        ]
+    );
+    let read = skills.get(&skill_ref(&other, "pdf")).expect("it reads");
+    assert_eq!(read["instructions"], "# pdf\n\nFollow forms.md.");
+}
+
+#[test]
+fn a_customized_library_skill_is_the_persons_own_and_leaves_its_library_and_other_characters_alone()
+{
+    let computer = Computer::new("skills-customized");
+    computer.install_all();
+    let (_chat, _councils, characters, skills) = skills_on(&computer);
+    let (team, other, library_file) = two_libraries(&computer, &skills);
+    let library_text = std::fs::read_to_string(&library_file).expect("it reads");
+    let ada = character(
+        &characters,
+        &json!({ "name": "Ada", "skills": [{ "source": team, "key": "pdf", "enabled": true }] }),
+    );
+    let bo = character(
+        &characters,
+        &json!({ "name": "Bo", "skills": [
+        { "source": team, "key": "pdf", "enabled": true },
+        { "source": other, "key": "pdf", "enabled": false },
+    ] }),
+    );
+    let mine = skills
+        .customize(&json!({ "source": team, "key": "pdf", "as": "my-pdf" }))
+        .expect("it is customized");
+    assert_eq!(
+        mine["origin"],
+        json!({ "source": team, "sourceName": "Team", "key": "pdf" })
+    );
+    skills
+        .change(
+            &skill_ref("personal", "my-pdf"),
+            &json!({ "instructions": "Fill every form twice." }),
+        )
+        .expect("it changes");
+    characters
+        .change(
+            &ada,
+            &json!({ "skills": [{ "source": "personal", "key": "my-pdf", "enabled": true }] }),
+        )
+        .expect("Ada takes her own copy");
+
+    // Read again, the customization holds, and every file came with it.
+    let reread = skills
+        .get(&skill_ref("personal", "my-pdf"))
+        .expect("it reads");
+    assert_eq!(
+        (
+            reread["instructions"].as_str(),
+            reread["description"].as_str()
+        ),
+        (Some("Fill every form twice."), Some("Fill PDF forms."))
+    );
+    let own_folder = std::path::PathBuf::from(reread["folder"].as_str().expect("a folder"));
+    assert!(std::fs::read_to_string(own_folder.join("SKILL.md"))
+        .expect("it reads")
+        .contains("license: MIT"));
+    assert_eq!(
+        std::fs::read_to_string(own_folder.join("forms.md")).expect("it reads"),
+        "Fill every field.\n"
+    );
+    // The library and the other character are as they were.
+    assert_eq!(
+        std::fs::read_to_string(&library_file).expect("it reads"),
+        library_text
+    );
+    let book = characters.book().expect("it reads");
+    let bo_now = book.find(&bo).expect("Bo is kept");
+    let kept: Vec<(&str, bool)> = bo_now
+        .skills
+        .iter()
+        .map(|s| (s.skill.source.as_str(), s.enabled))
+        .collect();
+    assert_eq!(kept, [(team.as_str(), true), (other.as_str(), false)]);
+    // A library's skill is never changed in place.
+    assert!(matches!(
+        skills.change(&skill_ref(&team, "pdf"), &json!({ "instructions": "x" })),
+        Err(SkillError::Invalid(_))
+    ));
+}
+
+#[test]
+fn each_agent_is_offered_its_characters_enabled_skills_once_with_where_to_read_them() {
+    let computer = Computer::new("skills-offered");
+    computer.install_all();
+    let (chat, _councils, characters, skills) = skills_on(&computer);
+    let (team, other, library_file) = two_libraries(&computer, &skills);
+    let mine = skills
+        .create(&json!({ "key": "my-pdf", "description": "Fill forms my way.", "instructions": "Twice." }))
+        .expect("it is made");
+    let own_file =
+        std::path::Path::new(mine["folder"].as_str().expect("a folder")).join("SKILL.md");
+    let ada = character(
+        &characters,
+        &json!({ "name": "Ada", "instructions": "Plan first.", "skills": [{ "source": "personal", "key": "my-pdf", "enabled": true }] }),
+    );
+    let bo = character(
+        &characters,
+        &json!({ "name": "Bo", "skills": [
+        { "source": team, "key": "pdf", "enabled": true },
+        { "source": other, "key": "pdf", "enabled": false },
+    ] }),
+    );
+    let (one, two) = (probe_session(&chat), probe_session(&chat));
+    choose(&characters, Scope::Session, Some(&one), Some(&ada));
+    choose(&characters, Scope::Session, Some(&two), Some(&bo));
+    chat.send(&one, "hello").expect("it is sent");
+    chat.send(&two, "hello").expect("it is sent");
+    let told_ada = &received(&one)[0].1;
+    assert!(
+        told_ada.starts_with("From here on you act as Ada.\n\nPlan first.\n\n"),
+        "{told_ada}"
+    );
+    assert!(
+        told_ada.contains(&format!(
+            "- my-pdf (your own): Fill forms my way. — {}",
+            own_file.display()
+        )),
+        "{told_ada}"
+    );
+    assert_eq!(told_ada.matches("Plan first.").count(), 1, "{told_ada}");
+    let told_bo = &received(&two)[0].1;
+    assert_eq!(told_bo.matches("- pdf (").count(), 1, "{told_bo}");
+    assert!(
+        told_bo.contains(&format!(
+            "- pdf (Team): Fill PDF forms. — {}",
+            library_file.display()
+        )),
+        "{told_bo}"
+    );
+}
+
+#[test]
+fn a_library_that_holds_the_persons_own_skills_is_refused() {
+    let computer = Computer::new("skills-own");
+    computer.install_all();
+    let (_chat, _councils, _characters, skills) = skills_on(&computer);
+    let listing = skills.list().expect("the skills are listed");
+    let own = std::path::PathBuf::from(
+        listing["sources"][0]["path"]
+            .as_str()
+            .expect("the person's own come first"),
+    );
+    std::fs::create_dir_all(&own).expect("the folder is made");
+    for path in [own.as_path(), own.parent().expect("it has a parent")] {
+        assert!(
+            skills
+                .add_library(&json!({ "name": "Mine", "path": path.to_string_lossy() }))
+                .is_err(),
+            "{} would list the same skills twice",
+            path.display()
+        );
+    }
+}
+
+#[test]
+fn a_missing_library_keeps_the_characters_skill_unoffered_until_its_folder_is_added_again() {
+    let computer = Computer::new("skills-missing");
+    computer.install_all();
+    let (chat, _councils, characters, skills) = skills_on(&computer);
+    let folder = computer.root.join("libraries/gone");
+    skill_package(&folder.join("lint"), "lint", "Lint the code.");
+    let gone = added_library(&skills, "Gone", &folder);
+    let ada = character(
+        &characters,
+        &json!({ "name": "Ada", "skills": [{ "source": gone, "key": "lint", "enabled": true }] }),
+    );
+    std::fs::remove_dir_all(&folder).expect("the library's folder goes");
+
+    let listing = skills.list().expect("it still lists");
+    let source = listing["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == gone.as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(source["state"], "missing");
+    assert!(listing["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|s| s["source"] != gone.as_str()));
+    // The character keeps the skill it had; its agent is not offered what cannot be read.
+    assert_eq!(
+        characters.book().unwrap().find(&ada).unwrap().skills.len(),
+        1
+    );
+    let session = probe_session(&chat);
+    choose(&characters, Scope::Session, Some(&session), Some(&ada));
+    chat.send(&session, "hello").expect("it is sent");
+    assert_eq!(
+        received(&session),
+        [("send", format!("{}\n\nhello", brief_of("Ada")))]
+    );
+    characters
+        .change(
+            &ada,
+            &json!({ "skills": [{ "source": gone, "key": "lint", "enabled": false }] }),
+        )
+        .expect("a kept skill can be switched off");
+
+    // Forgotten, then the same folder added again: the same source, offered again.
+    skills.remove_library(&gone).expect("it is forgotten");
+    assert!(matches!(
+        skills.remove_library(&gone),
+        Err(SkillError::Unknown(_))
+    ));
+    skill_package(&folder.join("lint"), "lint", "Lint the code.");
+    assert_eq!(added_library(&skills, "Back", &folder), gone);
+    characters
+        .change(
+            &ada,
+            &json!({ "skills": [{ "source": gone, "key": "lint", "enabled": true }] }),
+        )
+        .expect("it is switched on again");
+    let again = probe_session(&chat);
+    choose(&characters, Scope::Session, Some(&again), Some(&ada));
+    chat.send(&again, "hello").expect("it is sent");
+    assert!(
+        received(&again)[0]
+            .1
+            .contains("- lint (Back): Lint the code."),
+        "{:?}",
+        received(&again)
+    );
+}
+
+#[test]
+fn duplicate_names_and_skills_no_source_offers_are_refused_in_words() {
+    let computer = Computer::new("skills-duplicates");
+    computer.install_all();
+    let (_chat, _councils, characters, skills) = skills_on(&computer);
+    let folder = computer.root.join("libraries/twice");
+    skill_package(&folder.join("a"), "same", "One.");
+    skill_package(&folder.join("b"), "same", "Two.");
+    skill_package(&folder.join("c"), "fine", "Fine.");
+    let twice = added_library(&skills, "Twice", &folder);
+    // Two packages of one library under one name: neither is offered, and both are named.
+    let listing = skills.list().expect("it lists");
+    let keys: Vec<&str> = listing["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["source"] == twice.as_str())
+        .map(|s| s["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys, ["fine"]);
+    let problems: Vec<&str> = listing["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["problem"].as_str().unwrap())
+        .collect();
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    assert!(
+        problems
+            .iter()
+            .all(|p| p.contains("more than one package here is called same")),
+        "{problems:?}"
+    );
+    assert!(matches!(
+        characters.create(&json!({ "name": "Ada", "skills": [{ "source": twice, "key": "same", "enabled": true }] })),
+        Err(CharacterError::Invalid(_))
+    ));
+    // A library's name and folder, and a key of the person's own, are each taken once.
+    for taken in [
+        json!({ "name": "twice", "path": computer.root.to_string_lossy() }),
+        json!({ "name": "Again", "path": folder.to_string_lossy() }),
+        json!({ "name": "Nowhere", "path": computer.root.join("nowhere").to_string_lossy() }),
+        json!({ "name": "Relative", "path": "libraries/twice" }),
+    ] {
+        assert!(
+            matches!(skills.add_library(&taken), Err(SkillError::Invalid(_))),
+            "{taken} was added"
+        );
+    }
+    let draft =
+        json!({ "key": "review", "description": "Review a diff.", "instructions": "Read it all." });
+    skills.create(&draft).expect("it is made");
+    let again = skills.create(&draft).expect_err("the key is taken");
+    assert!(
+        matches!(&again, SkillError::Invalid(why) if why.contains("already have a skill called review")),
+        "{again:?}"
+    );
+    let copy = skills
+        .customize(&json!({ "source": "personal", "key": "review", "as": "review" }))
+        .expect_err("the key is taken");
+    assert!(
+        matches!(&copy, SkillError::Invalid(why) if why.contains("already have a skill called review")),
+        "{copy:?}"
+    );
+    for bad in [
+        json!({ "key": "Two Words", "description": "d", "instructions": "" }),
+        json!({ "key": "ok", "description": "two\nlines", "instructions": "" }),
+        json!({ "key": "ok", "description": " ", "instructions": "" }),
+    ] {
+        assert!(
+            matches!(skills.create(&bad), Err(SkillError::Invalid(_))),
+            "{bad} was made"
+        );
+    }
+}
+
+#[test]
+fn a_character_kept_before_it_had_one_text_opens_with_all_of_it_and_is_saved_in_one_text() {
+    let computer = Computer::new("characters-older");
+    computer.install_all();
+    let (_chat, _councils, characters) = characters_on(&computer);
+    let app = computer.root.join("app");
+    let older = json!({
+        "id": "older", "createdAt": "2026-12-01T00:00:00.000Z", "name": "Old",
+        "description": "A careful architect.", "instructions": "Name the trade-offs.",
+        "specialties": ["storage"], "style": "terse", "avatar": "O", "preferredSeats": [],
+        "example": null, "retired": false,
+    });
+    nightshift_infra::app_store::AppStore::open(&app)
+        .expect("the store opens")
+        .put_character("older", &older.to_string())
+        .expect("it is kept");
+    let read = characters.book().expect("it reads");
+    let old = read.find("older").expect("it is there");
+    assert_eq!(
+        old.instructions,
+        "A careful architect.\n\nName the trade-offs.\n\nSpecialties: storage.\n\nStyle: terse."
+    );
+    characters
+        .change("older", &json!({ "avatar": "OL" }))
+        .expect("it is saved");
+    let kept: Value = nightshift_infra::app_store::AppStore::open(&app)
+        .unwrap()
+        .characters()
+        .unwrap()
+        .into_iter()
+        .find(|(id, _)| id == "older")
+        .map(|(_, record)| serde_json::from_str(&record).unwrap())
+        .unwrap();
+    assert_eq!(kept["instructions"], old.instructions.as_str());
+    assert_eq!(kept["avatar"], "OL");
+    assert!(
+        ["description", "style", "specialties"]
+            .iter()
+            .all(|f| kept.get(f).is_none()),
+        "{kept}"
+    );
 }
 
 #[test]
@@ -3796,10 +4251,11 @@ fn a_character_changes_no_seat_launch_or_tool_of_its_session() {
     chat.send(&acting.id, "hello").expect("it is sent");
     let launched = |id: &str| {
         let mut l = launches_of(id).pop().expect("a launch");
-        // What differs between any two sessions: their own address, key, attachments folder and
-        // instructions file.
+        // What differs between any two sessions: their own address, key, name in the environment,
+        // attachments folder and instructions file.
         l.mcp_url.clear();
         l.token.clear();
+        l.env.retain(|(name, _)| name != "NIGHTSHIFT_CHAT");
         l.read_dirs.clear();
         l.instructions_file.clear();
         format!("{l:?}")
@@ -3884,7 +4340,7 @@ fn a_representatives_call_keeps_who_asked_who_acted_under_which_delegation_and_w
         app.clone(),
         MemoryPlans::new(COUNCIL_PLAN),
     );
-    let characters = Characters::new(&chat, &councils, app.clone());
+    let characters = Characters::new(&chat, &councils, &Skills::new(app.clone()), app.clone());
     characters.load().expect("the characters load");
     let delegations = Delegations::new(&chat, app);
     let ada = character(&characters, &json!({ "name": "Ada" }));
@@ -3925,9 +4381,9 @@ fn a_representatives_call_keeps_who_asked_who_acted_under_which_delegation_and_w
 }
 
 use nightshift_application::app::board::{BoardError, Boards, Parts, Starts};
-use nightshift_application::app::run_actions::Start;
+use nightshift_application::app::shift_actions::{Start, Target};
 
-/// A start that records each plan it is asked to start, and answers a run of its own.
+/// A start that records each plan it is asked to start, and answers a shift of its own.
 #[derive(Default)]
 struct Starting {
     started: Mutex<Vec<Start>>,
@@ -4074,7 +4530,7 @@ fn a_board_worked_alone_with_every_stage_off_accepts_approves_and_dispatches_onc
     let before = approved["revision"].as_u64().unwrap();
     let dispatch = json!({ "op": "dispatch", "planRevision": app.plan_revision(), "host": "probe-host", "model": "alpha" });
     let sent = app.made(dispatch.clone());
-    assert_eq!(sent["dispatched"]["run"], "run-1");
+    assert_eq!(sent["dispatched"]["shift"], "run-1");
     assert_eq!(
         sent["dispatched"]["revision"],
         approved["approved"]["revision"]
@@ -4082,15 +4538,20 @@ fn a_board_worked_alone_with_every_stage_off_accepts_approves_and_dispatches_onc
     let started = app.starting.started.lock().unwrap().clone();
     assert_eq!(
         (
-            started[0].plan.as_str(),
+            started[0].target.clone(),
             started[0].host.as_str(),
             started[0].model.as_deref(),
             started[0].background
         ),
-        ("night", "probe-host", Some("alpha"), true)
+        (
+            Target::Plan("night".into()),
+            "probe-host",
+            Some("alpha"),
+            true
+        )
     );
     // Retried, from the board as it stands or from the revision the first click saw, it answers
-    // the same run.
+    // the same shift.
     app.made(dispatch.clone());
     let mut stale = dispatch;
     stale["boardRevision"] = json!(before);
@@ -4098,7 +4559,7 @@ fn a_board_worked_alone_with_every_stage_off_accepts_approves_and_dispatches_onc
         .boards
         .change(&app.project, "night", &stale, true)
         .expect("the retry answers the run");
-    assert_eq!(retried["dispatched"]["run"], "run-1");
+    assert_eq!(retried["dispatched"]["shift"], "run-1");
     assert_eq!(app.starting.count(), 1, "the plan is started once");
 }
 
@@ -4451,10 +4912,10 @@ fn a_changed_plan_refuses_dispatch_a_review_only_delegation_starts_nothing_and_a
         .boards
         .change(&app.project, "night", &theirs, false)
         .expect("dispatched under the delegation");
-    assert_eq!(sent["dispatched"]["run"], "run-1");
+    assert_eq!(sent["dispatched"]["shift"], "run-1");
     assert_eq!(app.starting.count(), 1);
 
-    // After a restart the drafts, the approval and the run are all there.
+    // After a restart the drafts, the approval and the shift are all there.
     let before = app.detail();
     let (_chat, councils) = councils_on(&computer, Arc::clone(&plans));
     let reopened = Boards::new(
@@ -4481,7 +4942,7 @@ fn a_conversations_agent_reads_what_runs_and_what_waits_with_the_apps_links() {
     let project = project_with_a_run(&computer);
     let state = computer.root.join("harbor/.nightshift");
     std::fs::write(
-        state.join("runs/night/run/shift-log.md"),
+        state.join("shifts/night/runtime/shift-log.md"),
         "# Shift Log\n2026-12-15 23:16:06 (UTC+04:00) · item 1 started\n",
     )
     .unwrap();
@@ -4507,10 +4968,10 @@ fn a_conversations_agent_reads_what_runs_and_what_waits_with_the_apps_links() {
     };
 
     let now = ask("overview", json!({})).expect("the records read");
-    let run = &now["running"][0];
-    assert_eq!(run["workingOn"], "Keep the heading.");
-    assert_eq!(run["link"], format!("/projects/{project}/runs/night"));
-    assert_eq!(run["lastActivity"], "2026-12-15 23:16:06 (UTC+04:00)");
+    let shift = &now["running"][0];
+    assert_eq!(shift["workingOn"], "Keep the heading.");
+    assert_eq!(shift["link"], format!("/projects/{project}/shifts/night"));
+    assert_eq!(shift["lastActivity"], "2026-12-15 23:16:06 (UTC+04:00)");
     assert_eq!(now["projects"][0]["openDecisions"]["total"], 1);
     assert_eq!(now["counts"]["running"], 1);
     assert_eq!(now["counts"]["openDecisions"], 1);
@@ -4530,7 +4991,7 @@ fn a_conversations_agent_reads_what_runs_and_what_waits_with_the_apps_links() {
     );
 
     // A name no project has is told, with the ones there are, rather than answered as nothing.
-    let unknown = ask("runs", json!({ "project": "pier" })).expect_err("no such project");
+    let unknown = ask("shifts", json!({ "project": "pier" })).expect_err("no such project");
     assert!(unknown.contains("harbor"), "{unknown}");
     assert!(ask("take_there", json!({ "link": link })).is_err());
 }
@@ -4554,7 +5015,7 @@ fn six_projects(computer: &Computer) {
     };
     project_with_a_run(computer);
     for name in ["pier", "cove", "reef", "dune", "wreck"] {
-        write(name, "state-version", b"3\n");
+        write(name, "state-version", b"4\n");
     }
     write(
         "pier",
@@ -4582,9 +5043,9 @@ fn six_projects(computer: &Computer) {
         "# Snag Log\n\n---\n\n- The bell rings twice · at night\n- Old · fixed in abc1234\n"
             .as_bytes(),
     );
-    write("reef", "runs/dusk/punch-list.md", list("dusk").as_bytes());
-    write("reef", "runs/dusk/STOP", b"");
-    write("reef", "runs/dusk/inbox/messages.md", "# Messages\n\n## Owner · 2026-12-15 10:00:00 (UTC+04:00)\n\nCarry on.\n\n## Worker · 2026-12-15 11:00:00 (UTC+04:00)\n\nWhich colour should the buoy be?\n".as_bytes());
+    write("reef", "shifts/dusk/punch-list.md", list("dusk").as_bytes());
+    write("reef", "shifts/dusk/STOP", b"");
+    write("reef", "shifts/dusk/inbox/messages.md", "# Messages\n\n## Owner · 2026-12-15 10:00:00 (UTC+04:00)\n\nCarry on.\n\n## Worker · 2026-12-15 11:00:00 (UTC+04:00)\n\nWhich colour should the buoy be?\n".as_bytes());
     write(
         "wreck",
         "inbox/snag-log.md",
@@ -4865,9 +5326,9 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
     std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin);
     let project = computer.root.join("harbor");
-    let file = project.join(".nightshift/staging/plans/evening-work.md");
+    let file = project.join(".nightshift/plans/evening-work/punch-list.md");
     std::fs::create_dir_all(project.join(".nightshift")).unwrap();
-    std::fs::write(project.join(".nightshift/state-version"), "3\n").unwrap();
+    std::fs::write(project.join(".nightshift/state-version"), "4\n").unwrap();
     plans::create(&project, &json!({ "name": "Evening work" })).expect("the plan starts");
     let made = |body: Value| edit(&project, "evening-work", &body).expect("the edit is made");
 
@@ -4906,28 +5367,28 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
     let whole = std::fs::read_to_string(&file).unwrap();
     assert!(whole.contains("  - Make it shine all night.\n  - Verify: it shines\n"));
     assert!(whole.contains("- `npm test`") && whole.contains("  - After item 2.\n"));
-    // How the run works is on the plan, over the project's rules and what every run starts with.
+    // How the shift works is on the plan, over the project's rules and what every shift starts with.
     std::fs::write(
         project.join(".nightshift/rules.json"),
         r#"{ "shift": { "verificationProfile": "strict" }, "askOwner": { "mode": "ask", "waitMinutes": 7, "onTimeout": "wait" } }"#,
     )
     .unwrap();
-    let run = || extras(&project, "evening-work").unwrap().run;
+    let shift = || extras(&project, "evening-work").unwrap().shift;
     assert_eq!(
-        run()["checks"],
+        shift()["checks"],
         json!({ "value": { "kind": "item", "count": null }, "source": "project" })
     );
     assert_eq!(
-        run()["questions"]["value"],
+        shift()["questions"]["value"],
         json!({ "ask": true, "minutes": 7, "onTimeout": "wait" })
     );
-    made(json!({ "op": "run", "checks": { "kind": "items", "count": 2 }, "hours": 3 }));
+    made(json!({ "op": "shift", "checks": { "kind": "items", "count": 2 }, "hours": 3 }));
     assert_eq!(
-        run()["checks"],
+        shift()["checks"],
         json!({ "value": { "kind": "items", "count": 2 }, "source": "plan" })
     );
-    assert_eq!(run()["hours"], json!({ "value": 3, "source": "plan" }));
-    assert_eq!(run()["questions"]["source"], "project");
+    assert_eq!(shift()["hours"], json!({ "value": 3, "source": "plan" }));
+    assert_eq!(shift()["questions"]["source"], "project");
     made(json!({ "op": "remove", "item": id }));
     assert_eq!(
         plans::plan(&project, "evening-work").unwrap().items.len(),
@@ -4937,7 +5398,7 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
         json!({ "op": "add" }),
         json!({ "op": "burn", "item": 1 }),
         json!({ "op": "remove", "item": 9 }),
-        json!({ "op": "run", "checks": { "kind": "items" } }),
+        json!({ "op": "shift", "checks": { "kind": "items" } }),
     ] {
         assert!(edit(&project, "evening-work", &wrong).is_err(), "{wrong}");
     }

@@ -1,4 +1,4 @@
-//! `ns pages`: rebuild the pages built from the records: the history table, each run's receipts
+//! `ns pages`: rebuild the pages built from the records: the history table, each shift's receipts
 //! index and decisions page, and the project's decisions index.
 
 use nightshift_infra::archive;
@@ -41,7 +41,7 @@ pub fn run(args: &[String]) -> u8 {
             1,
         );
     };
-    let Ok(site) = Site::open(&workspace, super::named_run()) else {
+    let Ok(site) = Site::open(&workspace, super::named_shift()) else {
         return fail(
             "pages: invalid .nightshift-link - Nightshift will not guess a workspace",
             1,
@@ -54,11 +54,11 @@ pub fn run(args: &[String]) -> u8 {
         );
     };
     let mut ok = report(history_table(&root).map_err(|e| e.to_string()));
-    for run in nightshift_infra::runs::names(&site) {
-        let one = site.for_run(&run);
+    for run in nightshift_infra::shifts::names(&site) {
+        let one = site.for_shift(&run);
         let built = write_index(&one, false)
             .map_err(|e| e.to_string())
-            .and_then(|()| decision_pages::run_page(&one));
+            .and_then(|()| decision_pages::shift_page(&one));
         ok &= report(built);
     }
     ok &= report(decision_pages::pages(&site));

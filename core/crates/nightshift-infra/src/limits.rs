@@ -32,6 +32,8 @@ static API_ERROR: LazyLock<Regex> =
 static USAGE_LIMIT: LazyLock<Regex> = LazyLock::new(|| re("usage[ _-]?limit"));
 static TASK: LazyLock<Regex> =
     LazyLock::new(|| re(r#""payload":\{"type":"task_(started|complete)""#));
+static TURN_EDGE: LazyLock<Regex> =
+    LazyLock::new(|| re(r#""payload":\{"type":"(task_started|task_complete|turn_aborted)""#));
 static ERROR: LazyLock<Regex> = LazyLock::new(|| re(r#"[^\\]"error":\{"#));
 static ERROR_INFO: LazyLock<Regex> = LazyLock::new(|| re(r#""codex_error_info":"([a-z_]+)""#));
 
@@ -157,6 +159,15 @@ pub fn codex_turn_error(rollout: &Path) -> String {
         .map_or_else(|| "error".to_owned(), |c| c[1].to_owned())
 }
 
+/// Whether the last turn of a Codex rollout is over, finished or cut off; `None` when the rollout
+/// cannot be read or names no turn.
+#[must_use]
+pub fn codex_turn_over(rollout: &Path) -> Option<bool> {
+    let text = tail_bytes(rollout, CODEX_TAIL_BYTES)?;
+    let last = TURN_EDGE.captures_iter(&text).last()?;
+    Some(&last[1] != "task_started")
+}
+
 static TURN: LazyLock<Regex> =
     LazyLock::new(|| re(r#"[^\\]"type"[[:space:]]*:[[:space:]]*"(user|assistant)""#));
 static API_LIMITED: LazyLock<Regex> = LazyLock::new(|| {
@@ -216,6 +227,13 @@ pub fn claude_subagent_finished(agent: &Path) -> bool {
         .is_some_and(|l| ASSISTANT.is_match(l) && END_TURN.is_match(l))
 }
 
+/// Whether a Claude transcript ends where its turn did: at a finished reply, or at the API error
+/// that ended it.
+#[must_use]
+pub fn claude_turn_over(transcript: &Path) -> bool {
+    claude_subagent_finished(transcript) || claude_errored_tail(transcript)
+}
+
 /// The last API error of a Claude transcript names a rate or usage limit, a 429 or 529, or the
 /// API itself: failed revivals back off.
 #[must_use]
@@ -231,6 +249,17 @@ pub fn claude_api_limited_tail(transcript: &Path) -> bool {
 #[must_use]
 pub fn tail(record: &Path, bytes: u64) -> Option<String> {
     tail_bytes(record, bytes)
+}
+
+/// The same without the line the cut went through, for a record whose lines are read one by one.
+#[must_use]
+pub fn tail_of_lines(record: &Path, bytes: u64) -> Option<String> {
+    let text = tail_bytes(record, bytes)?;
+    let cut = fs::metadata(record).is_ok_and(|m| m.len() > bytes);
+    Some(match text.split_once('\n') {
+        Some((_, whole)) if cut => whole.to_owned(),
+        _ => text,
+    })
 }
 
 /// When a Claude usage limit resets: the last `resetsAt` in the transcript's tail, in seconds

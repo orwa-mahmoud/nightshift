@@ -1,11 +1,11 @@
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import type { CleanHistoryEntry, CleanPass } from "@contracts/health";
 import { ACTION_KINDS } from "@contracts/catalog";
-import { RUN_ROLES } from "@contracts/runs";
+import { AGENT_ROLES } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Badge, Button, Code, Group, Select, Spoiler, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
-import { useProjectRuns } from "@shared/decisions/ask-owner";
+import { useProjectShifts } from "@shared/decisions/ask-owner";
 import { useFormat } from "@shared/format";
 import { projectById, useProjects } from "@shared/projects/use-projects";
 import { QueryState } from "@shared/ui/QueryState";
@@ -22,12 +22,12 @@ import { useClick } from "@shared/catalog/use-click";
 import { projectIdField } from "@shared/catalog/arguments";
 
 
-/** The run picker's value for every run of the project. */
-const ALL_RUNS = "";
+/** The shift picker's value for every shift of the project. */
+const ALL_SHIFTS = "";
 const PREVIEW_KEY = "maintenance.preview";
 const CLEAN_KEY = "maintenance.clean";
 
-const runOf = (value: unknown): string | null => (typeof value === "string" && value !== ALL_RUNS ? value : null);
+const shiftOf = (value: unknown): string | null => (typeof value === "string" && value !== ALL_SHIFTS ? value : null);
 
 /** The files Cleaner leaves, by the reason it gives, in the order the reasons first appear. */
 const byReason = (skipped: CleanPass["skipped"]): Map<string, CleanPass["skipped"][number][]> => {
@@ -160,7 +160,7 @@ const AppliedView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectP
   );
 };
 
-/** Every pass the project's runs recorded, newest first, as the shift log wrote it. */
+/** Every pass the project's shifts recorded, newest first, as the shift log wrote it. */
 const HistoryList = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const history = useCleanHistory(projectId);
@@ -174,11 +174,11 @@ const HistoryList = ({ projectId }: Readonly<{ projectId: string }>) => {
           </Text>
         ) : (
           entries.map((entry, index) => (
-            <Text key={`${entry.run} ${entry.at} ${String(index)}`} size="sm" data-testid="clean-history" style={{ overflowWrap: "anywhere" }}>
+            <Text key={`${entry.shift} ${entry.at} ${String(index)}`} size="sm" data-testid="clean-history" style={{ overflowWrap: "anywhere" }}>
               <Text span size="xs" c="dimmed" dir="ltr">
                 {entry.at}
               </Text>{" "}
-              · {t("run", { run: entry.run })} · {entry.text}
+              · {t("shift", { shift: entry.shift })} · {entry.text}
             </Text>
           ))
         )}
@@ -188,7 +188,7 @@ const HistoryList = ({ projectId }: Readonly<{ projectId: string }>) => {
 };
 
 /**
- * Classic Maintenance: what Cleaner would take from the project's leftovers, or from one run's,
+ * Classic Maintenance: what Cleaner would take from the project's leftovers, or from one shift's,
  * and, once the person confirms, taking it; then historical retention. Looking changes nothing.
  */
 export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
@@ -197,22 +197,22 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { click, busy, error } = useClick();
   const queryClient = useQueryClient();
   const projects = useProjects();
-  const runs = useProjectRuns(projectId);
-  const [run, setRun] = useState<string>(ALL_RUNS);
+  const read = useProjectShifts(projectId);
+  const [shift, setShift] = useState<string>(ALL_SHIFTS);
   const [confirming, setConfirming] = useState(false);
   const [applied, setApplied] = useState<CleanPass | null>(null);
-  const chosen = runOf(run);
+  const chosen = shiftOf(shift);
   const preview = useCleanPreview(projectId, chosen);
   const projectPath = projectById(projects.data, projectId)?.path ?? null;
-  const shifts = (runs.data?.runs ?? []).filter((one) => one.role === RUN_ROLES.shift);
+  const shifts = (read.data?.shifts ?? []).filter((one) => one.role === AGENT_ROLES.coordinator);
   const ids = shifts.map((one) => one.id);
   const candidates = preview.data?.candidates ?? [];
 
-  const runArguments = {
+  const shiftArguments = {
     type: "object" as const,
     properties: {
       projectId: projectIdField(projectId),
-      run: { type: "string" as const, enum: [ALL_RUNS, ...ids], description: "One run of the project, or empty for every run." },
+      shift: { type: "string" as const, enum: [ALL_SHIFTS, ...ids], description: "One shift of the project, or empty for every shift." },
     },
     required: ["projectId"],
     additionalProperties: false as const,
@@ -223,12 +223,12 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
       descriptor: {
         key: PREVIEW_KEY,
         kind: ACTION_KINDS.read,
-        description: "Preview what Cleaner would remove from the project's leftovers, or one run's: each candidate and why, what it skips, worktrees to review. Changes nothing.",
+        description: "Preview what Cleaner would remove from the project's leftovers, or one shift's: each candidate and why, what it skips, worktrees to review. Changes nothing.",
         projectArgument: "projectId",
-        arguments: runArguments,
+        arguments: shiftArguments,
       },
       run: async (args) => {
-        const named = runOf(args.run);
+        const named = shiftOf(args.shift);
         return queryClient.query({ queryKey: QUERY_KEYS.cleanPreview(projectId, named), queryFn: () => previewClean(projectId, named) });
       },
     }),
@@ -240,12 +240,12 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
       descriptor: {
         key: CLEAN_KEY,
         kind: ACTION_KINDS.write,
-        description: "Remove the leftovers Cleaner finds now in the project, or in one run, and record the pass in each covered run's shift log. Records, logs, evidence, source files and worktrees are never taken.",
+        description: "Remove the leftovers Cleaner finds now in the project, or in one shift, and record the pass in the log of each shift it covers. Records, logs, evidence, source files and worktrees are never taken.",
         projectArgument: "projectId",
-        arguments: runArguments,
+        arguments: shiftArguments,
       },
       run: async (args) => {
-        const pass = await applyClean(projectId, runOf(args.run));
+        const pass = await applyClean(projectId, shiftOf(args.shift));
         setApplied(pass);
         await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.projectHealth(projectId) });
         return pass;
@@ -257,7 +257,7 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
   const apply = () => {
     setConfirming(false);
     setApplied(null);
-    void click(CLEAN_KEY, { projectId, run });
+    void click(CLEAN_KEY, { projectId, shift });
   };
 
   return (
@@ -269,11 +269,11 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
           </Text>
           <Group gap="sm" align="flex-end" wrap="wrap">
             <Select
-              label={t("maintenance.runs")}
-              data={[{ value: ALL_RUNS, label: t("maintenance.allRuns") }, ...shifts.map((one) => ({ value: one.id, label: one.title === "" ? one.id : one.title }))]}
-              value={run}
+              label={t("maintenance.shifts")}
+              data={[{ value: ALL_SHIFTS, label: t("maintenance.allShifts") }, ...shifts.map((one) => ({ value: one.id, label: one.title === "" ? one.id : one.title }))]}
+              value={shift}
               onChange={(value) => {
-                setRun(value ?? ALL_RUNS);
+                setShift(value ?? ALL_SHIFTS);
                 setApplied(null);
               }}
               allowDeselect={false}

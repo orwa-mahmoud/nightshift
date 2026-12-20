@@ -18,7 +18,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/02-two-bb22.md",
+      "path": ".nightshift/shifts/night/receipts/02-two-bb22.md",
       "bytes": {
         "text": "# 02-two-bb22\n\nDiagram: unchanged — docs\n\n<!-- nightshift:architecture -->\n**Architecture after this item:** [architecture.md](./01-one-aa11/architecture.md)\n<!-- /nightshift:architecture -->\n"
       },
@@ -26,7 +26,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/last-rules.json",
+      "path": ".nightshift/shifts/night/runtime/last-rules.json",
       "bytes": {
         "text": "{\"receipts\": {\"evidence\": {\"architecture\": \"on\"}}}\n"
       },

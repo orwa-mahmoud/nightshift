@@ -6,7 +6,10 @@ use std::path::Path;
 
 use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::site::Site;
-use nightshift_infra::{hook_io, hosts, process, pulse, state_dir};
+use nightshift_infra::{
+    agent_edits, allowance, hook_io, hosts, open_calls, process, pulse, state_dir, subagent_work,
+    usage, worktree_cleanup,
+};
 
 use super::Hook;
 
@@ -106,12 +109,89 @@ pub fn run(hook: &Hook) -> u8 {
         return 0;
     }
     super::note_copy(hook, &site);
-    report(pulse::emit(&site, session), "liveness pulse");
-    record_usage(hook, &site, session);
+    let ran = ended_call(hook, &site);
+    match subagent(hook, &site) {
+        Caller::Session => tick(hook, &site, session, ran),
+        Caller::Agent(its) => tick(&its.0, &its.1, session, ran),
+        Caller::Ended => {}
+    }
+    0
+}
+
+/// Takes the tool call that ended off the record; whether it was on it. An event of no tool call,
+/// such as a thought, ends none.
+fn ended_call(hook: &Hook, site: &Site) -> bool {
+    if hook.input.tool.is_empty() {
+        return false;
+    }
+    let (id, who) = super::call(hook);
+    open_calls::end(site, id, who).unwrap_or_else(|e| {
+        eprintln!("nightshift: the end of this call was not recorded: {e}");
+        false
+    })
+}
+
+/// Whose tool call the hook fired for.
+enum Caller {
+    Session,
+    /// A subagent that works an item: the hook as one of its own conversation, and its agent's run.
+    Agent(Box<(Hook, Site)>),
+    /// A subagent whose agent was stopped; what it still does is counted when it ends.
+    Ended,
+}
+
+/// A host fires the session's own hooks for its subagents' tool calls. One the coordinator
+/// declared as an item's agent is told apart here, so its work and its notices are the agent's.
+fn subagent(hook: &Hook, site: &Site) -> Caller {
+    let id = hook.input.agent_id.as_str();
+    if id.is_empty() {
+        return Caller::Session;
+    }
+    let Some(agent) = subagent_work::agent_of(site, id) else {
+        return Caller::Session;
+    };
+    let transcript = usage::subagent_file(Path::new(&hook.input.transcript), id);
+    if !subagent_work::take_up_again(site, &agent, &transcript) {
+        return Caller::Ended;
+    }
+    let run = site.for_shift(&agent);
+    report(
+        subagent_work::bind(&run, id, hook.host, &transcript),
+        "subagent's conversation",
+    );
+    let mut input = hook.input.clone();
+    input.session_id = nightshift_domain::subagent::session(id);
+    input.transcript = transcript.display().to_string();
+    let own = Hook {
+        host: hook.host,
+        adapter: hook.adapter,
+        input,
+        plugin_root: hook.plugin_root.clone(),
+    };
+    Caller::Agent(Box::new((own, run)))
+}
+
+/// The pulse of the conversation `hook` names, for its run `site`. `draws` is the session whose
+/// allowance the work draws on, and `ran` whether the call that ended was on record.
+fn tick(hook: &Hook, site: &Site, draws: &str, ran: bool) {
+    let session = hook.input.session_id.as_str();
+    report(pulse::emit(site, session, ran), "liveness pulse");
+    record_usage(hook, site, draws);
     // After the marks, so a command is charged to the item its own pulse just started.
-    let repeated = observe(hook, &site, session);
+    let repeated = observe(hook, site, session);
+    if site.is_live() && pulse::owner_ok(site, session) {
+        agent_edits::note(site, hook.host, &hook.input);
+        worktree_cleanup::start(site, false);
+    }
+    // An event whose reply the host drops leaves it to the next one that can tell the outcome.
+    let rearmed = if detached() {
+        String::new()
+    } else {
+        super::rearm::after_block(hook, site, session)
+    };
     let notices = [
-        pulse::notices_for(&site, session, hook.host),
+        pulse::notices_for(site, session, hook.host),
+        rearmed,
         repeated.clone(),
     ]
     .into_iter()
@@ -129,12 +209,12 @@ pub fn run(hook: &Hook) -> u8 {
         nightshift_infra::loop_guard::said(session);
     }
     Hook::say(&reply);
-    0
 }
 
 /// Takes the usage reading, when one is wanted, and the item marks, each from the transcript
 /// when the host keeps its usage there, otherwise from the hook's own payload.
-fn record_usage(hook: &Hook, site: &Site, session: &str) {
+fn record_usage(hook: &Hook, site: &Site, draws: &str) {
+    let session = hook.input.session_id.as_str();
     let from_transcript = hosts::field(hook.host, "USAGE_SOURCE").as_deref() == Some("transcript");
     let source = if from_transcript {
         hook.input.transcript.as_str()
@@ -146,6 +226,26 @@ fn record_usage(hook: &Hook, site: &Site, session: &str) {
             hook.adapter.read_usage(site, session, source),
             "usage reading",
         );
+        report(
+            allowance::observe(
+                site,
+                hook.adapter,
+                draws,
+                Path::new(&hook.input.transcript),
+                true,
+            ),
+            "allowance reading",
+        );
+        // A headless worker prints more of it than its transcript holds.
+        let log = site
+            .path("worker-output")
+            .filter(|log| super::revival() && state_dir::is_plain_file(log));
+        if let Some(log) = log {
+            report(
+                allowance::observe_output(site, hook.adapter, session, &log),
+                "printed allowance reading",
+            );
+        }
     }
     let transcript = (from_transcript && !hook.input.transcript.is_empty())
         .then(|| Path::new(&hook.input.transcript));

@@ -20,6 +20,5 @@ of them a reader gets:
             than a repository
 
 Without --out the Markdown goes to stdout; with it the file is written by rename and its path
-is printed. NIGHTSHIFT_COMPARE_HELPER overrides the comparison helper's path —
-a session lever for the suite, never policy.
+is printed.
 Exit: 0 ok · 1 usage · 2 contract failure

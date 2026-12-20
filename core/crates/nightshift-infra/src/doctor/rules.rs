@@ -5,10 +5,12 @@ use std::path::Path;
 
 use nightshift_domain::resolve::GROUP_KEYS;
 use nightshift_domain::rules::{Kind, Row};
+use nightshift_domain::state_kind::StateKind;
 
 use super::{is_link, Act, Origin, Report};
 use crate::rules_loader::{ingest, Rules};
 use crate::site::Site;
+use crate::state_dir::kind;
 use crate::{ask_owner, catalog, host_checks, hosts, rules_check, shift_records};
 
 /// A group setting as the rules facts print it: its JSON text, a string array, or `null`.
@@ -48,11 +50,18 @@ pub(super) fn rules(r: &mut Report, site: &Site, origin: &Origin) {
     }
     let rows = match ingest(&file) {
         Ok(rows) => rows,
+        Err(_) if kind(site.workspace()) == StateKind::Legacy => {
+            // The move rewrites them, and is offered already: they are not for the owner to mend.
+            r.fact(
+                "rules.json holds an earlier version's settings; the migration carries them over",
+            );
+            return;
+        }
         Err(why) => {
             if why.is_empty() {
                 r.broken("rules.json is unreadable or not a JSON object");
             } else {
-                r.warn(format!(
+                r.broken(format!(
                     "rules.json is unreadable or not a JSON object ({why})"
                 ));
             }
@@ -62,6 +71,10 @@ pub(super) fn rules(r: &mut Report, site: &Site, origin: &Origin) {
                     "fix {} or re-run setup — never half-apply a broken file",
                     file.display()
                 ),
+            );
+            r.say(
+                format!("The project's settings cannot be read, so no shift can start: {} is not valid JSON.", site.name("rules")),
+                "Correct the file by hand, or run Nightshift's setup again for this project.",
             );
             return;
         }
@@ -117,7 +130,7 @@ fn watch_settings(r: &mut Report, site: &Site) {
 fn coordinator_lines(r: &mut Report, site: &Site) {
     if let Some(entry) = crate::coordinator::entry_in_use(site) {
         r.fact(format!(
-            "coordinator runs on fallback entry {} of workers.coordinator.fallback",
+            "coordinator runs on fallback entry {} of agents.coordinator.fallback",
             entry + 1
         ));
     }

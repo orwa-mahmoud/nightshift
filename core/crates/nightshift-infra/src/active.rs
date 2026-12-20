@@ -1,6 +1,6 @@
 //! The item being worked: the open item whose receipt the model wrote last since Start, else the
-//! item the running span is charged to, else the first open one. A helper works the one item its
-//! record names; its coordinator never takes an item a running helper holds, and while one runs, an
+//! item the running span is charged to, else the first open one. An agent works the one item its
+//! record names; its coordinator never takes an item a running agent holds, and while one runs, an
 //! item the list gives to a worker waits for that worker.
 
 use std::fs;
@@ -10,7 +10,7 @@ use std::time::SystemTime;
 use nightshift_domain::naming::{number, receipt_basename};
 use nightshift_domain::punch::{items, ItemState};
 
-use crate::helpers::held_items;
+use crate::agents::held_items;
 use crate::receipts;
 use crate::records;
 use crate::site::Site;
@@ -101,8 +101,8 @@ pub fn item(site: &Site) -> Option<String> {
         .into_iter()
         .filter(|i| i.state == ItemState::Open)
         .collect();
-    let named = std::env::var("NIGHTSHIFT_RUN").unwrap_or_default();
-    if let Some(mine) = site.layout().helper_field(&named, "item") {
+    let named = site.selected_shift().unwrap_or_default();
+    if let Some(mine) = site.layout().agent_field(&named, "item") {
         return Some(
             open.iter()
                 .find(|i| i.id == mine)

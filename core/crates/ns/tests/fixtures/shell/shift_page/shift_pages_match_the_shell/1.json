@@ -1,0 +1,26 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_run_page_write \"$1\"",
+    "bash",
+    "<root0>/1-shell/.nightshift"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": "1-shell/.nightshift/shifts/sort-index/runtime/.parking-entries",
+      "bytes": {
+        "text": "# Decisions\n\n---\n\n- Keep a copy of the old index · Keep the unsorted index beside the sorted one until someone asks to drop it. · answered by Mina Chen: 2026-12-02 10:20 (UTC+04:00)\n**Default:** keep the copy.\n**Rollback:** delete the unsorted copy.\n\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

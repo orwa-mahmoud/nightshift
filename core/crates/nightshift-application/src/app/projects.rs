@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::projects::{self, Change};
 use serde_json::Value;
 
@@ -12,6 +13,8 @@ use super::verbs;
 pub enum State {
     /// The folder holds Nightshift's records.
     Ready,
+    /// It holds the records of an earlier version, which have to be migrated first.
+    Older,
     /// The folder is gone.
     Missing,
     /// The folder exists but has no records yet.
@@ -23,6 +26,7 @@ impl State {
     pub fn word(self) -> &'static str {
         match self {
             Self::Ready => "ready",
+            Self::Older => "older",
             Self::Missing => "missing",
             Self::NotSetUp => "not-set-up",
         }
@@ -40,15 +44,14 @@ pub struct Summary {
 
 fn summary(path: &str) -> Summary {
     let folder = Path::new(path);
-    let state = if !folder.is_dir() {
-        State::Missing
-    } else if folder
-        .join(nightshift_domain::layout::STATE_FOLDER)
-        .is_dir()
-    {
-        State::Ready
+    let state = if folder.is_dir() {
+        match nightshift_infra::state_dir::kind(folder) {
+            StateKind::Absent => State::NotSetUp,
+            StateKind::Legacy => State::Older,
+            _ => State::Ready,
+        }
     } else {
-        State::NotSetUp
+        State::Missing
     };
     Summary {
         id: nightshift_domain::project::id(path),
@@ -143,13 +146,15 @@ fn setup_args(path: &str, body: &Value) -> Result<Vec<String>, String> {
         }
         Some(other) => return Err(format!("hours is a whole number above zero, not {other}")),
     }
-    match body.get("worktree") {
-        None | Some(Value::Null) => {}
-        Some(Value::Bool(on)) => args.extend([
-            "--worktree".to_owned(),
-            if *on { "yes" } else { "no" }.to_owned(),
-        ]),
-        Some(other) => return Err(format!("worktree is true or false, not {other}")),
+    for field in ["worktree", "autoRemoveMergedWorktrees"] {
+        match body.get(field) {
+            None | Some(Value::Null) => {}
+            Some(Value::Bool(on)) => args.extend([
+                format!("--{field}"),
+                if *on { "yes" } else { "no" }.to_owned(),
+            ]),
+            Some(other) => return Err(format!("{field} is true or false, not {other}")),
+        }
     }
     Ok(args)
 }

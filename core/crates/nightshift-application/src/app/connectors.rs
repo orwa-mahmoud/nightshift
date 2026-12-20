@@ -119,6 +119,7 @@ pub(super) fn session_marks() -> Vec<String> {
     nightshift_infra::hosts::conversation_bindings()
         .into_iter()
         .chain(WORKER_MARKS.map(str::to_owned))
+        .chain([nightshift_infra::owner_request::CHAT_ENV.to_owned()])
         .collect()
 }
 
@@ -128,7 +129,7 @@ pub(super) fn session_marks() -> Vec<String> {
 pub fn system_spawner() -> Spawner {
     Arc::new(|command, args, cwd, env| {
         // Nor does it start as a shift's worker: the marks of a worker's lease stay behind, so a
-        // chat that watches a run never takes that run's lease, whichever agent it moves to.
+        // chat that watches a shift never takes that shift's lease, whichever agent it moves to.
         let unset: Vec<String> = session_marks()
             .into_iter()
             .filter(|name| !env.iter().any(|(k, _)| k == name))
@@ -450,7 +451,12 @@ mod tests {
             catalog_tools: vec!["catalog".into(), "describe".into(), "execute".into()],
             wait_ms: 86_400_000,
             instructions: "Be helpful.".into(),
-            instructions_file: std::env::temp_dir().join("ns-connector-instructions.md"),
+            instructions_file: std::env::temp_dir()
+                .join(format!(
+                    "ns-connector-{}",
+                    nightshift_infra::ids::random_id()
+                ))
+                .join("s1.md"),
             env: vec![("CODEX_API_KEY".into(), "saved-key".into())],
             command: "agent-cli".into(),
             effort: None,
@@ -518,6 +524,37 @@ mod tests {
             },
             agent,
         )
+    }
+
+    #[test]
+    fn no_command_line_holds_a_conversations_instructions_or_its_token() {
+        for host in ["claude", "codex", "cursor", "antigravity"] {
+            let l = options();
+            let folder = l.instructions_file.parent().unwrap().to_owned();
+            let (p, agent) = play(host, l, Answer::Allow(None));
+            let (_, args, _) = p.started.lock().unwrap().clone().unwrap();
+            let line = args.join(" ");
+            assert!(
+                !line.contains("Be helpful.") && !line.contains(&mcp_token()),
+                "{host}: {line}"
+            );
+            #[cfg(unix)]
+            for file in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+                use std::os::unix::fs::PermissionsExt as _;
+                let mode = file.metadata().unwrap().permissions().mode();
+                assert_eq!(
+                    mode & 0o077,
+                    0,
+                    "{host}: {} is private",
+                    file.path().display()
+                );
+            }
+            p.end();
+            agent.stop();
+            if folder.exists() {
+                std::fs::remove_dir_all(&folder).unwrap();
+            }
+        }
     }
 
     #[test]

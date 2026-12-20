@@ -12,12 +12,12 @@ const WARNING: &str = "has now failed the same way";
 const SECRET: &str = "cargo test --token hunter2secret";
 
 fn armed(f: &Fixture, rules: &str) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", PUNCH);
-    f.file("runs/night/run/.shift-armed", "");
-    f.file("runs/night/run/.shift-session", "s1\n\n\n\nclaude\n");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", PUNCH);
+    f.file("shifts/night/runtime/.shift-armed", "");
+    f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
     f.file(
-        "runs/night/run/usage/marks.tsv",
+        "shifts/night/runtime/usage/marks.tsv",
         "1700000000\t\t\tarm\t\n1700000060\t1. Done one.\t\ttick\t\n",
     );
     f.file("rules.json", rules);
@@ -36,7 +36,7 @@ fn hook(f: &Fixture, name: &str, payload: &str) -> String {
             "NIGHTSHIFT_PLUGIN_ROOT",
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
         )
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("NIGHTSHIFT_REVIVAL")
         .env_remove("CODEX_PROJECT_DIR")
         .env_remove("CURSOR_PROJECT_DIR");
@@ -100,8 +100,11 @@ fn twenty_identical_failures_warn_once_and_refuse_nothing() {
     );
     assert_eq!(asked(&f, SECRET), "", "the shipped rules never refuse");
     // What was kept and what was said hold nothing of the command.
-    let log = std::fs::read_to_string(f.project.join(".nightshift/runs/night/run/shift-log.md"))
-        .unwrap_or_default();
+    let log = std::fs::read_to_string(
+        f.project
+            .join(".nightshift/shifts/night/runtime/shift-log.md"),
+    )
+    .unwrap_or_default();
     assert!(log.contains("loop guard: the same Bash call failed the same way 6 times in a row during 2. Open two."), "{log}");
     let streak =
         std::fs::read_to_string(f.project.join(".local/share/nightshift/sessions/s1.streak"))
@@ -139,8 +142,11 @@ fn a_set_threshold_refuses_the_identical_request_once_and_lets_a_different_one_t
         "",
         "the same request runs when it is sent again"
     );
-    let log = std::fs::read_to_string(f.project.join(".nightshift/runs/night/run/shift-log.md"))
-        .unwrap_or_default();
+    let log = std::fs::read_to_string(
+        f.project
+            .join(".nightshift/shifts/night/runtime/shift-log.md"),
+    )
+    .unwrap_or_default();
     assert!(log.contains("loop guard: refused one Bash request after 12 identical failures in a row during 2. Open two. (loopGuard.stopAt 12)"), "{log}");
 }
 
@@ -238,7 +244,7 @@ fn a_duplicate_event_and_another_session_never_inflate_a_streak() {
     replies.push(failed(&f, "s1", 6, "cargo test", "2 failed"));
     assert_eq!(warnings(&replies), 1);
     // The next item starts its own count.
-    f.file("runs/night/punch-list.md", &PUNCH.replace("- [ ] **2.", "- [x] **2.").replace("\n- [x] **2. Open two.** <!-- id: bb22 -->\n", "\n- [x] **2. Open two.** <!-- id: bb22 -->\n- [ ] **3. Open three.** <!-- id: cc33 -->\n"));
+    f.file("shifts/night/punch-list.md", &PUNCH.replace("- [ ] **2.", "- [x] **2.").replace("\n- [x] **2. Open two.** <!-- id: bb22 -->\n", "\n- [x] **2. Open two.** <!-- id: bb22 -->\n- [ ] **3. Open three.** <!-- id: cc33 -->\n"));
     let moved: Vec<String> = (7..=11)
         .map(|n| failed(&f, "s1", n, "cargo test", "2 failed"))
         .collect();
@@ -250,7 +256,7 @@ fn an_item_that_lists_done_criteria_is_told_to_answer_each() {
     let f = Fixture::new("criteria-notice");
     armed(&f, "{}\n");
     f.file(
-        "runs/night/punch-list.md",
+        "shifts/night/punch-list.md",
         "# Punch List — night\n\n## Items\n\n- [x] **1. Done one.** <!-- id: aa11 -->\n- [ ] **2. Open two.** <!-- id: bb22 -->\n  - Done when:\n    1. The export keeps its heading.\n    2. The old file still opens.\n- [ ] **3. Open three.** <!-- id: cc33 -->\n",
     );
     let started = done(&f, "s1", 1, "Read", r#"{"file_path":"a"}"#);
@@ -273,7 +279,7 @@ fn doctor(f: &Fixture) -> String {
             "NIGHTSHIFT_PLUGIN_ROOT",
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
         )
-        .env_remove("NIGHTSHIFT_RUN");
+        .env_remove("NIGHTSHIFT_SHIFT");
     execute(command, None).0
 }
 
@@ -285,7 +291,7 @@ fn doctor_names_what_the_guard_cannot_see_on_the_host_that_runs_the_shift() {
         !doctor(&f).contains("loopGuard"),
         "Claude Code reports all it needs, under the shipped thresholds"
     );
-    f.file("runs/night/run/.shift-session", "s1\n\n\n\ncodex\n");
+    f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\ncodex\n");
     f.file(
         "rules.json",
         "{\"loopGuard\": {\"warnAt\": 0, \"stopAt\": 12}}\n",
@@ -300,7 +306,10 @@ fn doctor_names_what_the_guard_cannot_see_on_the_host_that_runs_the_shift() {
         report.contains("loopGuard (Codex): the host does not say how long a call took"),
         "{report}"
     );
-    f.file("runs/night/run/.shift-session", "s1\n\n\n\nantigravity\n");
+    f.file(
+        "shifts/night/runtime/.shift-session",
+        "s1\n\n\n\nantigravity\n",
+    );
     assert!(doctor(&f).contains(
         "the host reports no result for a tool call, so repeated failures are not counted"
     ));

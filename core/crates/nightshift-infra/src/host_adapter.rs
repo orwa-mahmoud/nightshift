@@ -12,6 +12,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::allowance::{self as said, Reading};
+
 use crate::fence::lease_pid_live;
 use crate::hosts::{Listing, Registration};
 use crate::lease;
@@ -74,6 +76,12 @@ pub trait HostAdapter {
         false
     }
 
+    /// Whether the turn the host's own record ends with is over, a person's interrupt included;
+    /// `None` when there is no record to read, or the host keeps none that says.
+    fn turn_over(&self, _record: &Path) -> Option<bool> {
+        None
+    }
+
     /// How many of the session's own subagents are still at work, by the host's own record of
     /// them, counting only those that wrote since `since`. A coordinator waiting on them has not
     /// stopped working: the host wakes it when they report.
@@ -88,6 +96,19 @@ pub trait HostAdapter {
     /// A reading could not be recorded.
     fn read_usage(&self, _site: &Site, _session: &str, _source: &str) -> io::Result<()> {
         Ok(())
+    }
+
+    /// What `record`, a conversation's own record or a headless worker's output, says is left of
+    /// the host's subscription, oldest first. `limited` holds the refusals already on record,
+    /// which a later reply may lift. A host that says nothing gives nothing.
+    fn allowance(&self, _record: &Path, _limited: &[Reading]) -> Vec<Reading> {
+        Vec::new()
+    }
+
+    /// The digest of the account `session` draws on, asked from inside that session's own hooks.
+    /// `None` when the host's records do not settle it.
+    fn allowance_account(&self, _site: &Site, _session: &str) -> Option<String> {
+        None
     }
 
     /// What this host records after a pulse of the conversation that owns the shift.
@@ -107,7 +128,7 @@ pub trait HostAdapter {
         Ok(())
     }
 
-    /// The schedule preflight's lines for this host: whether a headless run of `agent` in
+    /// The schedule preflight's lines for this host: whether a headless start of `agent` in
     /// `project` (the task root `home`) can work unattended.
     fn schedule_check(&self, _project: &Path, _home: &Path, _agent: &str) -> Vec<String> {
         Vec::new()
@@ -146,7 +167,8 @@ pub trait HostAdapter {
     }
 
     /// The command line of a headless worker for `ask`, and the session it names when the host
-    /// lets one be named. With `ask.plan` nothing is started or minted.
+    /// lets one be named. The CLI reads its prompt from its standard input, and takes options after
+    /// what is here. With `ask.plan` nothing is started or minted.
     ///
     /// # Errors
     /// The host has no headless launch at that scope.
@@ -229,8 +251,8 @@ fn cli(host: &str) -> String {
 /// The plugin id a host's own records file Nightshift under, before the marketplace.
 const PLUGIN_KEY: &str = "nightshift@";
 
-/// Record the usage of the run's headless worker once it has ended: its host and log from the
-/// worker-result record, else the session record's host and the run's worker output. A failure is
+/// Record the usage of the shift's headless worker once it has ended: its host and log from the
+/// worker-result record, else the session record's host and the shift's worker output. A failure is
 /// named on stderr; it never stops the clock-out.
 pub fn worker_usage_record(site: &Site) {
     let result = site.path("worker-result").filter(|p| is_plain_file(p));
@@ -264,6 +286,10 @@ pub fn worker_usage_record(site: &Site) {
         if let Err(e) = adapter.worker_usage(site, &log) {
             eprintln!("nightshift: the worker's usage was not recorded: {e}");
         }
+        let session = session_line(site, 1);
+        if let Err(e) = crate::allowance::observe_output(site, adapter, &session, &log) {
+            eprintln!("nightshift: the worker's allowance was not recorded: {e}");
+        }
     }
 }
 
@@ -294,6 +320,24 @@ fn record_line(
             fields: cell(0),
             carry: if fixed { "" } else { cell(4) },
         },
+    )
+}
+
+/// Take the reading of what the Claude Code transcript `path` gained since the last one.
+pub(crate) fn read_transcript(site: &Site, path: &Path) -> io::Result<()> {
+    let id = usage::transcript_id(path);
+    let Some(reading) =
+        usage::read_claude(path, &usage::offset(site, &id), &usage::carry(site, &id))
+    else {
+        return Ok(());
+    };
+    record_line(
+        site,
+        "claude",
+        "transcript-incremental",
+        &id,
+        &reading,
+        false,
     )
 }
 
@@ -329,7 +373,7 @@ impl HostAdapter for Claude {
         vec![if granted {
             "OK   headless permissions look granted".to_owned()
         } else {
-            "WARN no bypassPermissions/allow in .claude/settings*.json — a headless Claude run may stall".to_owned()
+            "WARN no bypassPermissions/allow in .claude/settings*.json — a headless Claude Code session may stall".to_owned()
         }]
     }
 
@@ -417,7 +461,9 @@ impl HostAdapter for Claude {
         if !session.is_empty() {
             argv.extend(["--session-id".to_owned(), session.clone()]);
         }
-        argv.extend(["-p".to_owned(), ask.prompt.to_owned()]);
+        // As a stream it also prints how much of each usage window is used, which no transcript has.
+        argv.extend(CLAUDE_STREAM_ARGS.map(str::to_owned));
+        argv.push("-p".to_owned());
         Ok((argv, session))
     }
 
@@ -446,10 +492,43 @@ impl HostAdapter for Claude {
         }
     }
 
+    fn allowance(&self, record: &Path, limited: &[Reading]) -> Vec<Reading> {
+        let text = crate::allowance::tail(record);
+        let mut all = said::claude(text.lines(), limited);
+        let written = crate::allowance::written(record).unwrap_or_else(crate::clock::epoch_now);
+        all.extend(said::claude_stream(text.lines(), written));
+        all
+    }
+
+    /// The desktop app signs its own conversations in and names their account in the environment,
+    /// which a worker started from one inherits although it signs in as the CLI does. A key or a
+    /// token in the environment stands for an account nothing names.
+    fn allowance_account(&self, _site: &Site, _session: &str) -> Option<String> {
+        let env = |name: &str| std::env::var(name).unwrap_or_default();
+        if CLAUDE_CREDENTIALS.iter().any(|name| !env(name).is_empty()) {
+            return None;
+        }
+        let worker = !env("NIGHTSHIFT_LEASE_NONCE").is_empty();
+        if env("CLAUDE_CODE_ENTRYPOINT") == "claude-desktop" && !worker {
+            return said::claude_account_of(
+                &env("CLAUDE_CODE_ORGANIZATION_UUID"),
+                &env("CLAUDE_CODE_ACCOUNT_UUID"),
+            );
+        }
+        said::claude_account(&crate::host_checks::claude_state()?)
+    }
+
     /// Claude Code's limit note, its override of a blocking stop hook, or a usage-limit API error.
     fn limit_turn_ended(&self, record: &Path, override_too: bool) -> bool {
         crate::limits::claude_limit_turn(record, override_too)
             || crate::limits::claude_api_usage_limited(record)
+    }
+
+    /// A finished reply, an API error or the person's interrupt ends a transcript's turn.
+    fn turn_over(&self, record: &Path) -> Option<bool> {
+        is_plain_file(record).then(|| {
+            crate::limits::claude_turn_over(record) || crate::limits::claude_owner_paused(record)
+        })
     }
 
     /// Claude Code keeps each subagent's transcript beside the session's own.
@@ -458,28 +537,23 @@ impl HostAdapter for Claude {
     }
 
     /// The transcript's appended bytes, and each subagent transcript beside it as a segment of
-    /// its own, so a child that replays history it did not spend cannot inflate the shift.
+    /// its own, so a child that replays history it did not spend cannot inflate the shift. One an
+    /// agent of the shift answers for is charged to that agent, not to this session.
     fn read_usage(&self, site: &Site, _session: &str, source: &str) -> io::Result<()> {
         let transcript = Path::new(source);
-        let agents = usage::subagents(transcript);
+        let given = crate::subagent_work::answered_for(site, transcript);
+        for (path, agent) in &given {
+            usage::hand_over(site, &usage::transcript_id(path))?;
+            crate::subagent_work::catch_up(site, agent)?;
+        }
+        let elsewhere = usage::handed_over(site);
+        let mut agents = usage::subagents(transcript);
+        agents.retain(|path| !elsewhere.contains(path));
         let mut armed: Vec<&Path> = vec![transcript];
         armed.extend(agents.iter().map(PathBuf::as_path));
         gate_usage::mark_arm(site, &armed)?;
         for path in std::iter::once(transcript).chain(agents.iter().map(PathBuf::as_path)) {
-            let id = path.display().to_string();
-            let Some(reading) =
-                usage::read_claude(path, &usage::offset(site, &id), &usage::carry(site, &id))
-            else {
-                continue;
-            };
-            record_line(
-                site,
-                "claude",
-                "transcript-incremental",
-                &id,
-                &reading,
-                false,
-            )?;
+            read_transcript(site, path)?;
         }
         Ok(())
     }
@@ -501,7 +575,7 @@ impl HostAdapter for Codex {
             lines.push(if full || project {
                 "OK   --agent carries a headless sandbox grant".to_owned()
             } else {
-                "WARN --agent names Codex without a headless grant; the run may stall on the first tool".to_owned()
+                "WARN --agent names Codex without a headless grant; the session may stall on the first tool".to_owned()
             });
         }
         lines
@@ -562,7 +636,7 @@ impl HostAdapter for Codex {
         })
     }
 
-    fn worker_command(&self, _site: &Site, ask: &Ask) -> Result<(Vec<String>, String), Refused> {
+    fn worker_command(&self, site: &Site, ask: &Ask) -> Result<(Vec<String>, String), Refused> {
         let recorded = ask.scope.strip_prefix("recorded:");
         if ask.scope != "host-default" && recorded.is_none() {
             return Err(Refused::NoCommand(String::new()));
@@ -571,10 +645,11 @@ impl HostAdapter for Codex {
         if let Some(sandbox) = recorded {
             argv.extend(["-s".to_owned(), sandbox.to_owned()]);
         }
+        argv.extend(codex_outside_git(site));
         argv.extend([
             "--add-dir".to_owned(),
             ask.project.display().to_string(),
-            ask.prompt.to_owned(),
+            CODEX_READS_INPUT.to_owned(),
         ]);
         Ok((argv, String::new()))
     }
@@ -595,9 +670,27 @@ impl HostAdapter for Codex {
         true
     }
 
+    fn allowance(&self, record: &Path, _limited: &[Reading]) -> Vec<Reading> {
+        said::codex(crate::allowance::tail(record).lines())
+    }
+
+    fn allowance_account(&self, _site: &Site, _session: &str) -> Option<String> {
+        if std::env::var_os("CODEX_API_KEY").is_some_and(|key| !key.is_empty()) {
+            return None;
+        }
+        let home = crate::paths::home().unwrap_or_default();
+        let text = fs::read_to_string(codex_home(&home).join("auth.json")).ok()?;
+        said::codex_account(&serde_json::from_str(&text).ok()?)
+    }
+
     /// The rollout's last completed turn failed with the usage-limit error.
     fn limit_turn_ended(&self, record: &Path, _override_too: bool) -> bool {
         crate::limits::codex_turn_error(record) == "usage_limit_exceeded"
+    }
+
+    /// The rollout names the beginning and the end of each turn.
+    fn turn_over(&self, record: &Path) -> Option<bool> {
+        crate::limits::codex_turn_over(record)
     }
 
     /// The rollout's running total.
@@ -629,11 +722,11 @@ impl HostAdapter for Antigravity {
         if ask.scope != "host-default" {
             return Err(Refused::NoCommand(String::new()));
         }
+        // With a prompt on its standard input and no flag that names one, `agy` answers it and exits.
         let argv = vec![
             cli(self.name()),
             "--add-dir".to_owned(),
             ask.project.display().to_string(),
-            format!("-p={}", ask.prompt),
         ];
         Ok((argv, String::new()))
     }
@@ -643,11 +736,42 @@ impl HostAdapter for Antigravity {
         true
     }
 
+    /// Antigravity prints a refusal as its last words, and nothing while it is served. It names
+    /// the account only by email, so the account stays unknown.
+    fn allowance(&self, record: &Path, _limited: &[Reading]) -> Vec<Reading> {
+        crate::allowance::last_line(record)
+            .and_then(|(line, at)| said::antigravity(&line, at))
+            .into_iter()
+            .collect()
+    }
+
     /// Cancelling the turn in the agent panel sends `USER_CANCELED`.
     fn stop_released(&self, stop_status: &str) -> bool {
         stop_status == "USER_CANCELED"
     }
 }
+
+/// What stands for the prompt of `codex exec` when it reads it from its standard input.
+pub const CODEX_READS_INPUT: &str = "-";
+
+/// The option Codex needs to start in a folder that is in no Git repository, as the one that holds
+/// a workspace's worktrees is; `None` in a repository.
+#[must_use]
+pub fn codex_outside_git(site: &Site) -> Option<String> {
+    let work = crate::work_target::work_target(site).ok()?;
+    crate::git::toplevel(&work)
+        .is_none()
+        .then(|| "--skip-git-repo-check".to_owned())
+}
+
+/// The environment variables that sign Claude Code in to something other than its own login.
+const CLAUDE_CREDENTIALS: [&str; 5] = [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+];
 
 /// Where Claude Code keeps its plugins.
 fn claude_plugins(home: &Path) -> PathBuf {
@@ -663,6 +787,8 @@ fn codex_home(home: &Path) -> PathBuf {
         .map_or_else(|| home.join(".codex"), PathBuf::from)
 }
 
+/// The arguments that make Claude Code print its conversation as it goes, one JSON object a line.
+pub const CLAUDE_STREAM_ARGS: [&str; 3] = ["--output-format", "stream-json", "--verbose"];
 /// The arguments that open Claude Code's print mode for control requests, keeping no session.
 const CLAUDE_CONTROL_ARGS: [&str; 7] = [
     "-p",

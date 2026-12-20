@@ -8,7 +8,7 @@ import { recordLinks } from "@shared/records/paths";
 import { Fact, RecordPart } from "@shared/records/RecordPart";
 import type { RecordEntry, ReaderSurface } from "@shared/records/RecordReader";
 import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { DECISION_STATES } from "@contracts/plans";
@@ -45,6 +45,15 @@ export const decisionParts = (text: string): DecisionParts => {
   return { question: parseBlocks(question.join("\n")), options };
 };
 
+/** The default a question ships with, as its record writes it: a `**Default:**` line of its own, or `· Default:` after the question. */
+const DEFAULT_APPLIED = /(?:^|\n|·)[ \t]*(?:\*\*)?default(?: applied)?(?:\*\*)?:(?:\*\*)?[ \t]*(\S[^\n]*)/i;
+
+/** The default a decision applies until it is answered; null when its record names none. */
+export const defaultOf = (text: string): readonly Inline[] | null => {
+  const written = DEFAULT_APPLIED.exec(askedIn(text))?.[1];
+  return written === undefined ? null : parseInline(written.trim());
+};
+
 /**
  * One decision as a card: where it was parked and when, its question, each option it names, and
  * its answer. Its title is the question, so it leads the card; the reader's heading stays short. An open one carries the controls that answer it.
@@ -73,7 +82,7 @@ export const DecisionView = ({ decision, onAnswered, initial, form }: Readonly<{
           {t(`state.${decision.state}`)}
         </Badge>
         <Text size="xs" c="dimmed" style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
-          {[decision.projectName, decision.run, decision.item, decision.created === "" ? "" : t("card.parkedOn", { when: format.dateTime(decision.created) })].filter((part) => part !== "").join(" · ")}
+          {[decision.projectName, decision.shift, decision.item, decision.created === "" ? "" : t("card.parkedOn", { when: format.dateTime(decision.created) })].filter((part) => part !== "").join(" · ")}
         </Text>
       </Group>
       {parts.options.length > 0 && (
@@ -135,20 +144,23 @@ const useDecisionHeading = () => {
 };
 
 /**
- * One decision as an entry of the reader. In full view, answering it opens `next`; otherwise it
+ * One decision as an entry of the reader. In full view, answering it goes on to `next`; otherwise it
  * closes the reader. `initial` is the answer its form opens on.
  */
-const decisionEntry = (decision: ProjectDecision, next: ProjectDecision | undefined, onOpen: (key: string | null) => void, initial: Answer | undefined, heading: string): RecordEntry => ({
+const decisionEntry = (decision: ProjectDecision, next: ProjectDecision | undefined, onAnswered: (decision: ProjectDecision, next: string | null) => void, initial: Answer | undefined, heading: string): RecordEntry => ({
   key: decisionKey(decision),
   title: decisionTitle(decision),
   heading,
   filePath: decision.path,
-  render: ({ full }) => <DecisionView decision={decision} initial={initial} onAnswered={() => { onOpen(full && next !== undefined ? decisionKey(next) : null); }} />,
+  render: ({ full }) => <DecisionView decision={decision} initial={initial} onAnswered={() => { onAnswered(decision, full && next !== undefined ? decisionKey(next) : null); }} />,
 });
+
+/** Whether a decision still waits for an answer. */
+const waits = (decision: ProjectDecision): boolean => decision.state === DECISION_STATES.open;
 
 /**
  * The decisions of a list, one open at a time: a dialog over the page, or filling the screen.
- * In full view an answered decision gives way to the next one, so a run of them is answered
+ * In full view an answered decision gives way to the next one that waits, so a run of them is answered
  * without leaving it. `startAnswer` is the answer the opened decision's form starts on.
  */
 export const DecisionReader = ({
@@ -157,7 +169,8 @@ export const DecisionReader = ({
   onOpen,
   surface = READER_SURFACES.dialog,
   startAnswer,
-}: Readonly<{ decisions: readonly ProjectDecision[]; openKey: string | null; onOpen: (key: string | null) => void; surface?: ReaderSurface; startAnswer?: Answer | undefined }>) => {
+  focusInstead,
+}: Readonly<{ decisions: readonly ProjectDecision[]; openKey: string | null; onOpen: (key: string | null) => void; surface?: ReaderSurface; startAnswer?: Answer | undefined; focusInstead?: (() => HTMLElement | null) | undefined }>) => {
   const found = decisions.find((decision) => decisionKey(decision) === openKey);
   // An answer can take the open decision out of the list before its form hears back; the reader
   // keeps it until it closes, so the person's own answer never reads as the record going away.
@@ -167,6 +180,12 @@ export const DecisionReader = ({
   const opened = found ?? held.current;
   const shown = found === undefined && opened !== undefined ? [...decisions, opened] : decisions;
   const headingOf = useDecisionHeading();
-  const entries = useMemo<readonly RecordEntry[]>(() => shown.map((decision, index) => decisionEntry(decision, shown[index + 1] ?? shown[index - 1], onOpen, decisionKey(decision) === openKey ? startAnswer : undefined, headingOf(decision))), [shown, onOpen, openKey, startAnswer, headingOf]);
-  return <RecordReader projectId={opened?.projectId ?? ""} entries={entries} openKey={openKey} onOpen={onOpen} surface={surface} />;
+  const openNow = useRef(openKey);
+  useLayoutEffect(() => { openNow.current = openKey; });
+  const answered = useCallback((decision: ProjectDecision, next: string | null) => {
+    // An answer saved after the person moved on leaves what is open now as it is.
+    if (openNow.current === decisionKey(decision)) onOpen(next);
+  }, [onOpen]);
+  const entries = useMemo<readonly RecordEntry[]>(() => shown.map((decision, index) => decisionEntry(decision, shown.slice(index + 1).find(waits) ?? shown.slice(0, index).findLast(waits), answered, decisionKey(decision) === openKey ? startAnswer : undefined, headingOf(decision))), [shown, answered, openKey, startAnswer, headingOf]);
+  return <RecordReader projectId={opened?.projectId ?? ""} entries={entries} openKey={openKey} onOpen={onOpen} surface={surface} focusInstead={focusInstead} />;
 };

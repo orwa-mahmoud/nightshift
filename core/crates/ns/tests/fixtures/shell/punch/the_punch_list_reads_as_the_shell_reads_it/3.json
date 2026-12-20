@@ -2,7 +2,7 @@
   "args": [
     "bash",
     "-c",
-    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_punch_items_digest '<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/punch-list.md'"
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_punch_items_digest '<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/export-notes/punch-list.md'"
   ],
   "stdout": {
     "text": "783dda54ff20acd4f0a1b7e105ded161fb4bc0bfc2c9a7d9ec08bc1914f89e40\n"

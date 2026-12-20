@@ -4,14 +4,14 @@
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-new.sh",
     "--project",
     "<root0.c>",
-    "--from-run",
+    "--from-shift",
     "nosuch"
   ],
   "stdout": {
     "text": ""
   },
   "stderr": {
-    "text": "plan-new: no run named nosuch; runs: busy night\n"
+    "text": "plan-new: there is no shift named nosuch; shifts: busy night\n"
   },
   "code": 2,
   "changes": []

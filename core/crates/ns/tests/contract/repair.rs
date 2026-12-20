@@ -16,24 +16,27 @@ const DATE: &str = "2026-12-12";
 /// A run that has ended with every item ticked, ready to be archived.
 fn ended(name: &str) -> Fixture {
     let f = Fixture::new(name);
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", DONE);
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", DONE);
     f.file(
-        "runs/night/receipts/01-one-aa11.md",
+        "shifts/night/receipts/01-one-aa11.md",
         "# 1. One\n\nDone. See [shot](01-one-aa11/shot.txt).\n",
     );
-    f.file("runs/night/receipts/01-one-aa11/shot.txt", "a shot\n");
-    f.file("runs/night/receipts/02-two-bb22.md", "# 2. Two\n\nDone.\n");
+    f.file("shifts/night/receipts/01-one-aa11/shot.txt", "a shot\n");
     f.file(
-        "runs/night/run/shift-log.md",
+        "shifts/night/receipts/02-two-bb22.md",
+        "# 2. Two\n\nDone.\n",
+    );
+    f.file(
+        "shifts/night/runtime/shift-log.md",
         "# Shift Log\n- 01:00 shift started\n",
     );
     f.file(
-        "runs/night/inbox/snag-log.md",
+        "shifts/night/inbox/snag-log.md",
         "# Snag Log\n\n---\n\n- a flake · fixed in abc123\n",
     );
     f.file(
-        "runs/night/run/.ended",
+        "shifts/night/runtime/.ended",
         "shiftId=abcdef0123456789\nshiftName=night\n",
     );
     f
@@ -49,7 +52,7 @@ fn ns(f: &Fixture, args: &[&str]) -> (String, String, i32) {
         .current_dir(&f.project)
         .env("HOME", f.project.join(".home"))
         .env("XDG_CONFIG_HOME", f.project.join(".home/.config"))
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("CLAUDE_PROJECT_DIR")
         .env_remove("CODEX_PROJECT_DIR");
     without_worker_marks(&mut command);
@@ -80,8 +83,14 @@ fn whole(name: &str) -> Whole {
         .expect("the archive folder")
         .filter_map(Result::ok)
         .map(|e| e.file_name().to_string_lossy().into_owned())
-        .find(|n| n.starts_with(DATE))
-        .expect("the run's folder in the archive");
+        .find(|n| {
+            state(&f)
+                .join("archive")
+                .join(n)
+                .join(".shift-id")
+                .is_file()
+        })
+        .expect("the shift's folder in the archive");
     let tree = files(&f);
     assert!(
         !tree.iter().any(|(path, _)| path.contains("filing-")),
@@ -99,23 +108,20 @@ fn cut_short(f: &Fixture, w: &Whole) {
     let dest = &w.dest;
     f.file(&format!("{dest}/.shift-id"), &w.mark);
     f.file(
-        "run/filing-night.journal",
+        "runtime/filing-night.journal",
         &format!("run=night\nshift=abcdef0123456789\ndest={dest}\ndate={DATE}\ncarry=false\nstarted=2026-12-12 09:00 (UTC+04:00)\n"),
     );
     // The run's own page is the first thing an archive writes, from every record of the run.
     let site = nightshift_infra::site::Site::open(&f.project, Some("night".to_owned()))
         .expect("the site opens");
-    nightshift_infra::run_page::write_page(&site).expect("the run page is written");
-    let live = state(f).join("runs/night/receipts");
+    nightshift_infra::shift_page::write_page(&site).expect("the run page is written");
+    let live = state(f).join("shifts/night/receipts");
     f.file(
-        &format!("{dest}/runs/night/receipts/01-one-aa11.md"),
+        &format!("{dest}/receipts/01-one-aa11.md"),
         &fs::read_to_string(live.join("01-one-aa11.md")).expect("the receipt"),
     );
     fs::remove_file(live.join("01-one-aa11.md")).expect("the moved receipt leaves");
-    f.file(
-        &format!("{dest}/runs/night/receipts/01-one-aa11/shot.txt"),
-        "a shot\n",
-    );
+    f.file(&format!("{dest}/receipts/01-one-aa11/shot.txt"), "a shot\n");
 }
 
 #[test]
@@ -128,7 +134,7 @@ fn an_archive_cut_short_is_finished_as_the_same_archive_and_nothing_is_lost_or_f
 
     // Looking changes nothing.
     let (out, err, code) = ns(&f, &["repair", "archive", "--check"]);
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 4, "what is left is not filed yet: {out}{err}");
     assert!(
         out.contains(&format!(
             "ok archive of night to {dest} was cut short: 2 records are filed"
@@ -143,7 +149,7 @@ fn an_archive_cut_short_is_finished_as_the_same_archive_and_nothing_is_lost_or_f
 
     // The first try at finishing it fails on a write: nothing is lost, and the note stays. A file
     // stands where the archive's receipts folder was, which stops a write for any user, root too.
-    let receipts = state(&f).join(dest).join("runs/night/receipts");
+    let receipts = state(&f).join(dest).join("receipts");
     let aside = receipts.with_extension("aside");
     let locked = |on: bool| {
         if on {
@@ -157,14 +163,14 @@ fn an_archive_cut_short_is_finished_as_the_same_archive_and_nothing_is_lost_or_f
     locked(true);
     let (out, _, code) = ns(&f, &["repair", "archive"]);
     locked(false);
-    assert_eq!(code, 2, "a write that fails stops it: {out}");
+    assert_eq!(code, 4, "a write that fails leaves it incomplete: {out}");
     assert!(
         out.contains("refuse archive of night did not finish"),
         "{out}"
     );
-    assert!(state(&f).join("run/filing-night.journal").is_file());
+    assert!(state(&f).join("runtime/filing-night.journal").is_file());
     assert!(state(&f)
-        .join("runs/night/receipts/02-two-bb22.md")
+        .join("shifts/night/receipts/02-two-bb22.md")
         .is_file());
 
     // The second try finishes it: the same tree a whole archive leaves.
@@ -189,7 +195,10 @@ fn a_record_that_differs_on_the_two_sides_is_kept_on_both() {
     let f = ended("repair-conflict");
     cut_short(&f, &w);
     // The live copy was edited after it had been copied.
-    f.file("runs/night/receipts/01-one-aa11/shot.txt", "a later shot\n");
+    f.file(
+        "shifts/night/receipts/01-one-aa11/shot.txt",
+        "a later shot\n",
+    );
     let (out, err, code) = ns(&f, &["repair", "archive"]);
     assert!(
         out.contains(
@@ -197,9 +206,7 @@ fn a_record_that_differs_on_the_two_sides_is_kept_on_both() {
         ),
         "{out}{err}"
     );
-    let filed = state(&f)
-        .join(dest)
-        .join("runs/night/receipts/01-one-aa11/shot.txt");
+    let filed = state(&f).join(dest).join("receipts/01-one-aa11/shot.txt");
     assert_eq!(
         fs::read_to_string(filed).expect("the filed copy"),
         "a shot\n"
@@ -225,8 +232,8 @@ fn an_archive_is_never_resumed_under_a_live_writer_and_never_started_by_a_repair
     assert_eq!(files(&fresh), before);
 
     for (marker, why) in [
-        ("runs/night/run/.shift-armed", "its shift is armed"),
-        ("runs/night/STOP", "a stop-work order stands on it"),
+        ("shifts/night/runtime/.shift-armed", "its shift is armed"),
+        ("shifts/night/STOP", "a stop-work order stands on it"),
     ] {
         let f = ended(&format!("repair-live-{}", why.len()));
         cut_short(&f, &w);
@@ -250,7 +257,7 @@ fn an_archive_whose_run_folder_is_already_gone_only_has_its_note_cleared() {
     let (_, _, code) = ns(&f, &["archive-receipts", "--date", DATE]);
     assert_eq!(code, 0);
     f.file(
-        "run/filing-night.journal",
+        "runtime/filing-night.journal",
         &format!(
             "run=night\nshift=abcdef0123456789\ndest={dest}\ndate={DATE}\ncarry=false\nstarted=x\n"
         ),
@@ -274,20 +281,20 @@ fn git(dir: &Path, args: &[&str]) {
 /// A project whose records are in Git, with one committed record.
 fn tracked(name: &str) -> (Fixture, PathBuf) {
     let f = Fixture::new(name);
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", DONE);
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", DONE);
     f.file(
-        "runs/night/inbox/snag-log.md",
+        "shifts/night/inbox/snag-log.md",
         "# Snag Log\n\n---\n\n- first · open\n",
     );
     git(&f.project, &["init", "-q", "-b", "main"]);
     git(&f.project, &["add", "-A"]);
     git(&f.project, &["commit", "-q", "-m", "records"]);
-    let file = state(&f).join("runs/night/inbox/snag-log.md");
+    let file = state(&f).join("shifts/night/inbox/snag-log.md");
     (f, file)
 }
 
-const SNAGS: &str = ".nightshift/runs/night/inbox/snag-log.md";
+const SNAGS: &str = ".nightshift/shifts/night/inbox/snag-log.md";
 
 fn damaged_copies(file: &Path) -> Vec<PathBuf> {
     let name = file
@@ -372,7 +379,7 @@ fn a_record_with_no_surviving_copy_is_not_made_up_and_a_path_outside_the_records
             "repair",
             "record",
             "--file",
-            ".nightshift/runs/night/inbox/parking-lot.md",
+            ".nightshift/shifts/night/inbox/parking-lot.md",
         ],
     );
     assert_eq!(code, 2, "{out}");
@@ -381,7 +388,7 @@ fn a_record_with_no_surviving_copy_is_not_made_up_and_a_path_outside_the_records
         out.contains("nothing is assumed about what it held"),
         "{out}"
     );
-    assert!(!state(&f).join("runs/night/inbox/parking-lot.md").exists());
+    assert!(!state(&f).join("shifts/night/inbox/parking-lot.md").exists());
 
     fs::write(f.project.join("notes.md"), [0xff_u8]).expect("a file of the project");
     let before = files(&f);

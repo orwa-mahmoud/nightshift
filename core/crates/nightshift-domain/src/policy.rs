@@ -29,7 +29,7 @@ pub const SHIFT_FIELDS: &[&str] = &[
     "archive",
     "receipts",
     "catalogs",
-    "workers",
+    crate::rules::AGENTS_BLOCK,
 ];
 
 const REQUIRED: &[&str] = &[

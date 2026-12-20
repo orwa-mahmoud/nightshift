@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use super::run::run_lines;
+use super::start::start_lines;
 use super::{
     body, date_ok, fs, given, header, opt_line, plain, print_line, rules, whole, write_atomic,
     BTreeMap, Check, Flags, Out, Path, PathBuf,
@@ -103,7 +103,7 @@ impl Sched {
         out
     }
 
-    pub(super) fn print(&self, file: &Path) -> String {
+    pub(super) fn print(&self, file: &Path) -> Out<String> {
         let mut out = format!("schedule {}\nfile: {}\n", self.get("id"), file.display());
         for k in SCHED_KEYS.iter().filter(|k| **k != "id") {
             let v = self.get(k);
@@ -119,13 +119,13 @@ impl Sched {
         writeln!(out, "when: {}", self.when()).expect("a String takes any text");
         out.push_str(&print_line("prompt", &self.prompt));
         out.push_str(&print_line("context", &self.context));
-        let runs = run_lines(file.parent().unwrap_or(Path::new(".")), self.get("id"));
-        if runs.is_empty() {
-            out.push_str("runs: none\n");
+        let starts = start_lines(file.parent().unwrap_or(Path::new(".")), self.get("id"))?;
+        if starts.is_empty() {
+            out.push_str("starts: none\n");
         } else {
-            nightshift_domain::put!(out, "runs:\n{runs}\n");
+            nightshift_domain::put!(out, "starts:\n{starts}\n");
         }
-        out
+        Ok(out)
     }
 
     pub(super) fn validate(&self) -> Out<()> {
@@ -335,6 +335,20 @@ impl Sched {
         Ok(())
     }
 
+    /// The host, model and effort the flags name, each one line of at most 200 characters.
+    fn apply_agent(&mut self, f: &Flags) -> Out<()> {
+        for k in ["host", "model", "effort"] {
+            if f.seen(k) {
+                let v = f.trimmed(k);
+                if !v.is_empty() && !plain(&v, 200) {
+                    return Err(format!("--{k} needs one line, at most 200 characters"));
+                }
+                self.set(k, v);
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn apply_work(&mut self, f: &Flags) -> Out<()> {
         if f.seen("prompt") {
             self.set("kind", "prompt");
@@ -365,15 +379,7 @@ impl Sched {
         if f.seen("context") {
             self.context = f.raw("context");
         }
-        for k in ["host", "model", "effort"] {
-            if f.seen(k) {
-                let v = f.trimmed(k);
-                if !v.is_empty() && !plain(&v, 200) {
-                    return Err(format!("--{k} needs one line, at most 200 characters"));
-                }
-                self.set(k, v);
-            }
-        }
+        self.apply_agent(f)?;
         if f.seen("access") {
             let v = f.trimmed("access");
             if !matches!(v.as_str(), "" | "project" | "full") {

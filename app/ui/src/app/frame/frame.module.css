@@ -89,9 +89,9 @@
 }
 
 /*
- * The page card: the page's icon and name, then its tools (sorting, filters, views, actions and
- * search) after a divider. It is only as wide as what it holds; tools that do not fit scroll sideways
- * inside it rather than wrap onto the page.
+ * The page card: the page's icon and name, its tools (sorting, filters, views and search) after a
+ * divider, then its actions and the button that adds. It is only as wide as what it holds; tools that
+ * do not fit scroll sideways inside it, and the actions after them always stay in view.
  */
 .bar {
   pointer-events: auto;
@@ -148,7 +148,16 @@
   border-inline-start: 1px solid var(--mantine-color-default-border);
 }
 
-.barTools:not(:has(.barGroup:not(:empty))) {
+/* The page's actions and the button that adds, outside what scrolls. */
+.barActions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+}
+
+.barTools:not(:has(.barGroup:not(:empty))),
+.barActions:not(:has(> :not(:empty))) {
   display: none;
 }
 
@@ -159,6 +168,50 @@
   gap: 4px;
 }
 
+.barPrimary {
+  composes: barGroup;
+  min-width: 0;
+}
+
 .barGroup:empty {
   display: none;
+}
+
+/*
+ * A phone has no room for all of it in one line: the name and the actions share the first, where a
+ * long name shortens before a button does, and the tools scroll on a second one of their own.
+ */
+@media (max-width: 600px) {
+  :global(:root):has(.barTitle:not(:empty) + .barTools > .barGroup:not(:empty)) {
+    --top-strip: 108px;
+  }
+
+  .bar {
+    display: grid;
+    grid-template-columns: max-content minmax(3.5em, 1fr) minmax(0, max-content);
+    gap: 6px var(--mantine-spacing-xs);
+    height: auto;
+    min-height: 44px;
+  }
+
+  /* The assistant's button sits above the dock there, so the page's end clears both. */
+  .content[data-dock="bottom"] { padding-block-end: calc(var(--dock-room) + 60px); }
+
+  .pageIcon { grid-area: 1 / 1; }
+
+  .barTitle {
+    grid-area: 1 / 2;
+    min-width: 0;
+  }
+
+  .barActions {
+    grid-area: 1 / 3;
+    min-width: 0;
+  }
+
+  .barTools {
+    grid-area: 2 / 1 / auto / -1;
+    padding-inline-start: 0;
+    border-inline-start: none;
+  }
 }

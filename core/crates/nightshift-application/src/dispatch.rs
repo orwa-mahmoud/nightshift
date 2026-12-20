@@ -1,7 +1,7 @@
 //! `ns dispatch <verb> [args…]`: how the plugin's launcher runs a verb for a skill. It names the
 //! host, refuses a state-changing verb from a copy installed for another host, resolves the
-//! workspace (a bound `NIGHTSHIFT_WORKSPACE` must agree with the derived one), selects the run
-//! this conversation is on, says which workspace a writing verb changes, and hands the verb the
+//! workspace (a bound `NIGHTSHIFT_WORKSPACE` must agree with the derived one), selects the
+//! shift this conversation is on, says which workspace a writing verb changes, and hands the verb the
 //! workspace as `--project` when it takes one. `help` and `bind` answer here.
 
 use std::path::{Path, PathBuf};
@@ -14,11 +14,13 @@ use nightshift_infra::workspace::workspace_root;
 use crate::verbs;
 
 /// The verbs that change something on disk: each says first which workspace it changes.
-const WRITING: [&str; 32] = [
+const WRITING: [&str; 37] = [
+    "extend",
+    "set-rule",
     "scaffold",
     "setup-project",
     "repair",
-    "attempts",
+    "competition",
     "catalog",
     "review",
     "ask-owner",
@@ -34,14 +36,17 @@ const WRITING: [&str; 32] = [
     "plan-write",
     "clean",
     "evidence-unavailable",
-    "start-run",
-    "start-helper",
+    "start-shift",
+    "start-agent",
+    "integrate",
+    "name-branch",
+    "release-worktrees",
     "send-message",
     "pages",
     "decide",
     "draft",
     "snag",
-    "workers",
+    "agents",
     "work-target",
     "share",
     "room",
@@ -54,7 +59,8 @@ const WRITING: [&str; 32] = [
 const WRITES_ANY_STATE: [&str; 2] = ["stop-shift", "migrate-state"];
 
 /// The verbs any copy answers, whichever host it was installed for.
-const READ_ONLY: [&str; 9] = [
+const READ_ONLY: [&str; 10] = [
+    "character",
     "files",
     "help",
     "bind",
@@ -67,10 +73,13 @@ const READ_ONLY: [&str; 9] = [
 ];
 
 /// The verbs that act on a project named by `--project`; the dispatcher passes the workspace.
-const TAKE_PROJECT: [&str; 62] = [
+const TAKE_PROJECT: [&str; 69] = [
+    "character",
+    "extend",
+    "set-rule",
     "archive-receipts",
     "ask-owner",
-    "attempts",
+    "competition",
     "catalog",
     "catalog-index",
     "clean",
@@ -85,6 +94,9 @@ const TAKE_PROJECT: [&str; 62] = [
     "evidence",
     "export-support",
     "files",
+    "integrate",
+    "name-branch",
+    "release-worktrees",
     "migrate-state",
     "morning-receipt",
     "pages",
@@ -115,16 +127,17 @@ const TAKE_PROJECT: [&str; 62] = [
     "share",
     "shift-estimate",
     "shift-policy",
-    "start-helper",
+    "start-agent",
     "start-preflight",
-    "start-run",
+    "start-shift",
     "start-watchman",
     "status",
     "stop-shift",
     "time-states",
     "work-mode",
     "work-target",
-    "workers",
+    "agents",
+    "wait-agents",
     "watchman",
     "dispute",
     "keys",
@@ -173,8 +186,27 @@ fn workspace(task: &Path) -> Result<(PathBuf, &'static str), u8> {
     Ok((bound_root, "bound"))
 }
 
+/// In place of the verb and its arguments: they are on the standard input, as a JSON list.
+pub const ARGS_ON_INPUT: &str = "--args-on-input";
+
 /// `ns dispatch <verb> [args…]`.
 pub fn run(args: &[String]) -> u8 {
+    if args != [ARGS_ON_INPUT] {
+        return dispatched(args);
+    }
+    let read = std::io::read_to_string(std::io::stdin())
+        .map_err(|e| e.to_string())
+        .and_then(|text| serde_json::from_str::<Vec<String>>(&text).map_err(|e| e.to_string()));
+    match read {
+        Ok(args) => dispatched(&args),
+        Err(e) => {
+            eprintln!("ns: the arguments on the standard input cannot be read: {e}");
+            2
+        }
+    }
+}
+
+fn dispatched(args: &[String]) -> u8 {
     let Some((verb, rest)) = args.split_first() else {
         eprintln!("ns: usage: ns <verb> [args…] — run ns help for this host's verbs");
         return 1;
@@ -187,6 +219,10 @@ pub fn run(args: &[String]) -> u8 {
             print!("{}", hosts::ownership_refusal(&root, &host));
             return 2;
         }
+    }
+    if let Some(line) = verbs::replaced::line(verb, rest) {
+        eprintln!("{line}");
+        return verbs::replaced::USAGE;
     }
     let task = task_root();
     let (ws, source) = match workspace(&task) {
@@ -225,7 +261,7 @@ pub fn run(args: &[String]) -> u8 {
         }
         _ => {}
     }
-    select_run(&ws);
+    select_shift(&ws);
     let Some(target) = verbs::find(verb) else {
         eprintln!("ns: no verb {verb} on {host} — run ns help for this host's verbs");
         return 1;
@@ -265,17 +301,17 @@ fn refuse_unwritable_state(verb: &str, args: &[String], ws: &Path) -> Option<u8>
     Some(2)
 }
 
-/// The run this conversation is on, as `NIGHTSHIFT_RUN`, when it can be told and none is named.
-fn select_run(ws: &Path) {
-    if verbs::named_run().is_some_and(|r| !r.is_empty()) {
+/// The shift this conversation is on, as `NIGHTSHIFT_SHIFT`, when it can be told and none is named.
+fn select_shift(ws: &Path) {
+    if verbs::named_shift().is_some_and(|r| !r.is_empty()) {
         return;
     }
     let session = nightshift_infra::hosts::bound_session();
     let Ok(site) = Site::open(ws, None) else {
         return;
     };
-    if let Some(run) = site.for_session(&session).selected_run() {
-        std::env::set_var("NIGHTSHIFT_RUN", run);
+    if let Some(shift) = site.for_session(&session).selected_shift() {
+        std::env::set_var("NIGHTSHIFT_SHIFT", shift);
     }
 }
 

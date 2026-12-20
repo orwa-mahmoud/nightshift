@@ -4,9 +4,9 @@ import type { TFunction } from "i18next";
 import type { Character, CharacterChange, CharacterChoice, CharactersResponse, EffectiveCharacter } from "@contracts/characters";
 import { CHARACTER_EXAMPLES, CHARACTER_SCOPES } from "@contracts/characters";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Group, Modal, Stack, Text } from "@mantine/core";
+import { Badge, Button, Group, Stack, Text } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { useAgentTitle } from "@shared/agents/use-agents";
-import { errorCodeOf } from "@shared/api/client";
 import { chooseCharacter, createCharacter, changeCharacter, refreshCharacters, useCharacters } from "@shared/characters/api";
 import { CharacterAvatar, CharacterPicker, useCharacterLookup, usePlainView } from "@shared/characters/characters";
 import { useProjects } from "@shared/projects/use-projects";
@@ -21,8 +21,9 @@ import { useTranslation } from "react-i18next";
 import { CharacterForm } from "./CharacterForm";
 import { type CharacterDraft, changeOf, creationOf, draftOf, EMPTY_DRAFT } from "./draft";
 import { useCharacterActions } from "./use-character-actions";
+import { SkillLibrary } from "./SkillLibrary";
+import { useCall } from "./use-call";
 import { WorkHistory } from "./WorkHistory";
-import { usePendingCall } from "@shared/hooks/use-pending-call";
 
 type ExampleKey = keyof typeof CHARACTER_EXAMPLES;
 const EXAMPLE_KEYS = Object.keys(CHARACTER_EXAMPLES) as ExampleKey[];
@@ -51,13 +52,6 @@ export const useCharacterChanges = () => {
 
 export type CharacterChanges = ReturnType<typeof useCharacterChanges>;
 
-/** Runs one click's call and keeps its outcome, its failure in the person's words. */
-const useCall = (place: string) => {
-  const { t } = useTranslation();
-  const call = usePendingCall(place);
-  return { ...call, error: call.error === null ? null : t(`errors.${errorCodeOf(call.error)}`) };
-};
-
 /** What a person can do with a character: change it, read what it did, retire it or bring it back. */
 interface CharacterActs {
   readonly changes: CharacterChanges;
@@ -72,7 +66,7 @@ const CharacterActions = ({ character, acts }: Readonly<{ character: Character; 
   const name = { name: character.name };
   return (
     <Stack gap={4}>
-      <Group gap="xs" wrap="nowrap">
+      <Group gap="xs">
         {!character.retired && (
           <Button size="compact-xs" variant="light" leftSection={<IconPencil size={14} />} aria-label={t("actions.editOf", name)} onClick={() => { acts.onEdit(character); }}>
             {t("actions.edit")}
@@ -106,6 +100,13 @@ const CharacterName = ({ character }: Readonly<{ character: Character }>) => (
   </Group>
 );
 
+/** The keys of the skills a character has in use, in its order. */
+const skillKeysOf = (character: Character): string =>
+  character.skills
+    .filter((skill) => skill.enabled)
+    .map((skill) => skill.key)
+    .join(", ");
+
 const CHARACTER_STATES = ["active", "retired"] as const;
 const stateOf = (character: Character): (typeof CHARACTER_STATES)[number] => (character.retired ? "retired" : "active");
 
@@ -122,10 +123,10 @@ const CharacterCard = ({ character, acts }: Readonly<{ character: Character; act
         <CharacterName character={character} />
         <CharacterState character={character} />
       </Group>
-      {character.description !== "" && <Text size="sm" lineClamp={3}>{character.description}</Text>}
-      {character.specialties.length > 0 && (
+      {character.instructions !== "" && <Text size="sm" lineClamp={3}>{character.instructions}</Text>}
+      {skillKeysOf(character) !== "" && (
         <Text size="xs" c="dimmed">
-          {t("list.specialties", { list: character.specialties.join(", ") })}
+          {t("list.skills", { list: skillKeysOf(character) })}
         </Text>
       )}
       <CharacterActions character={character} acts={acts} />
@@ -135,8 +136,8 @@ const CharacterCard = ({ character, acts }: Readonly<{ character: Character; act
 
 const characterColumns = (t: TFunction<typeof NAMESPACES.characters>, actions: string, acts: CharacterActs): ColumnInput<Character>[] => [
   { key: "name", header: t("list.columns.name"), sortable: true, sortValue: (character) => character.name, accessor: (character) => <CharacterName character={character} /> },
-  { key: "description", header: t("list.columns.description"), accessor: (character) => <Text size="sm" lineClamp={2}>{character.description}</Text> },
-  { key: "specialties", header: t("list.columns.specialties"), accessor: (character) => character.specialties.join(", ") },
+  { key: "instructions", header: t("list.columns.instructions"), accessor: (character) => <Text size="sm" lineClamp={2}>{character.instructions}</Text> },
+  { key: "skills", header: t("list.columns.skills"), accessor: skillKeysOf },
   {
     key: "state",
     header: t("list.columns.state"),
@@ -224,8 +225,9 @@ const Choices = ({ response, changes }: Readonly<{ response: CharactersResponse;
 type Editing = { readonly kind: "new"; readonly draft: CharacterDraft } | { readonly kind: "change"; readonly character: Character };
 
 /**
- * The person's characters: make one from nothing or from an example, change every field, retire
- * one, read what each did, and choose the person's default and each project's character.
+ * The person's characters: make one from nothing or from an example, change every field and its
+ * skills, retire one, read what each did, choose the person's default and each project's
+ * character, and keep the skills characters are given.
  */
 export const CharactersPage = () => {
   const { t } = useTranslation(NAMESPACES.characters);
@@ -245,7 +247,7 @@ export const CharactersPage = () => {
   // The ones in use come first; a retired one stays listed, to be read or brought back.
   const rows = useMemo(() => [...(response?.characters ?? [])].sort((left, right) => Number(left.retired) - Number(right.retired)), [response]);
   const fromExample = (key: ExampleKey) => {
-    setEditing({ kind: "new", draft: { ...EMPTY_DRAFT, name: t(`examples.${key}.name`), description: t(`examples.${key}.description`), example: CHARACTER_EXAMPLES[key] } });
+    setEditing({ kind: "new", draft: { ...EMPTY_DRAFT, name: t(`examples.${key}.name`), instructions: t(`examples.${key}.instructions`), example: CHARACTER_EXAMPLES[key] } });
   };
   const submit = (draft: CharacterDraft) => {
     if (editing === null) return;
@@ -284,7 +286,8 @@ export const CharactersPage = () => {
             <CatalogTable<Character> tableId="characters" label={t("list.label")} rows={rows} rowKey={(character) => character.id} columns={columns} card={card} />
           )}
           <Choices response={response} changes={changes} />
-          <Modal opened={editing !== null} onClose={() => { setEditing(null); }} title={editing?.kind === "change" ? t("actions.editOf", { name: editing.character.name }) : t("new.title")} size="lg">
+          <SkillLibrary />
+          <Dialog opened={editing !== null} onClose={() => { setEditing(null); }} title={editing?.kind === "change" ? t("actions.editOf", { name: editing.character.name }) : t("new.title")} size="lg">
             {editing !== null && (
               <Stack gap="sm">
                 <CharacterForm
@@ -297,10 +300,10 @@ export const CharactersPage = () => {
                 {save.error !== null && <StateView state={{ kind: "failed", message: save.error }} />}
               </Stack>
             )}
-          </Modal>
-          <Modal opened={workOf !== null} onClose={() => { setWorkOf(null); }} title={workOf === null ? "" : t("work.title", { name: workOf.name })} size="lg">
+          </Dialog>
+          <Dialog opened={workOf !== null} onClose={() => { setWorkOf(null); }} title={workOf === null ? "" : t("work.title", { name: workOf.name })} size="lg">
             {workOf !== null && <WorkHistory characterId={workOf.id} agentTitle={title} />}
-          </Modal>
+          </Dialog>
         </Stack>
       )}
     </QueryState>

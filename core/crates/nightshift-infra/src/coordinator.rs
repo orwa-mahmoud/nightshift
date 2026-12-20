@@ -1,4 +1,4 @@
-//! Moving the shift's coordinator along `workers.coordinator.fallback` when its host is held by a
+//! Moving the shift's coordinator along `agents.coordinator.fallback` when its host is held by a
 //! usage limit: hold while the reset falls inside the owner's wait, move once it does not (or once
 //! no reset is reported and the wait has passed, or the host refused revival twice). It also
 //! moves when the host reports an error that trying again cannot fix, or when its launches keep
@@ -7,6 +7,8 @@
 
 use std::fs;
 use std::path::Path;
+
+use nightshift_domain::rules::AGENTS_BLOCK;
 
 use crate::shift_records::session_host;
 use crate::site::Site;
@@ -56,7 +58,7 @@ fn rules(site: &Site) -> Option<crate::rules_loader::Rules> {
 }
 
 fn fallback(site: &Site) -> Vec<Dest> {
-    let Some(raw) = rules(site).and_then(|r| r.get_in("workers", "coordinator.fallback")) else {
+    let Some(raw) = rules(site).and_then(|r| r.get_in(AGENTS_BLOCK, "coordinator.fallback")) else {
         return Vec::new();
     };
     let Ok(serde_json::Value::Array(rows)) = serde_json::from_str::<serde_json::Value>(&raw) else {
@@ -196,7 +198,7 @@ pub fn cooled(site: &Site) -> Vec<(String, i64)> {
 /// A whole number from the `workers` rules; `default` when none is set.
 fn workers_number(site: &Site, key: &str, default: i64) -> i64 {
     rules(site)
-        .and_then(|r| r.get_in("workers", key))
+        .and_then(|r| r.get_in(AGENTS_BLOCK, key))
         .and_then(|v| v.parse().ok())
         .unwrap_or(default)
 }
@@ -227,21 +229,22 @@ pub fn cooldown_minutes(site: &Site) -> i64 {
 #[must_use]
 pub fn launch_report(host: &str, output: &Path) -> nightshift_domain::launch::Report {
     use nightshift_domain::launch::Report;
-    let Some(text) = limits::tail(output, 262_144) else {
+    let Some(text) = limits::tail_of_lines(output, 262_144) else {
         return Report::default();
     };
     let field = |name: &str| hosts::field(host, name).unwrap_or_default();
+    let words = crate::worker::own_words(&text);
     let terminal = field("TERMINAL_ERRORS")
         .split('|')
         .map(str::trim)
         .filter(|phrase| !phrase.is_empty())
         .find_map(|phrase| {
-            let found = text.to_lowercase().rfind(&phrase.to_lowercase())?;
+            let found = words.to_lowercase().rfind(&phrase.to_lowercase())?;
             // The line the host said it on, as the owner will read it.
-            let start = text[..found].rfind('\n').map_or(0, |n| n + 1);
-            let end = text[found..].find('\n').map_or(text.len(), |n| found + n);
+            let start = words[..found].rfind('\n').map_or(0, |n| n + 1);
+            let end = words[found..].find('\n').map_or(words.len(), |n| found + n);
             Some(
-                text[start..end]
+                words[start..end]
                     .trim()
                     .chars()
                     .take(200)
@@ -331,7 +334,7 @@ pub fn launch_failed(site: &Site, output: &Path) -> Option<Decision> {
 #[must_use]
 pub fn wait_minutes(site: &Site) -> i64 {
     rules(site)
-        .and_then(|r| r.get_in("workers", "coordinator.waitMinutes"))
+        .and_then(|r| r.get_in(AGENTS_BLOCK, "coordinator.waitMinutes"))
         .and_then(|v| v.parse().ok())
         .unwrap_or(WAIT_DEFAULT)
 }

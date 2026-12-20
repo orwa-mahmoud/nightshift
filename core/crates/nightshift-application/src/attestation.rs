@@ -5,7 +5,7 @@
 //! call. Authority is weighed apart from whether a signature holds, and verification never
 //! claims completeness.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Value};
 
@@ -20,6 +20,7 @@ use nightshift_domain::roster::{
 use nightshift_infra::attestation::{
     self as infra, HeldKey, Introduced, Revision, SigningRules, TrustStore, Vault,
 };
+use nightshift_infra::older_records::ShiftAt;
 use nightshift_infra::site::Site;
 
 use crate::ports::Signatures;
@@ -520,7 +521,7 @@ pub struct ActionRequest {
     pub action_id: Option<String>,
     /// The revision the caller read; refused when the record has moved since.
     pub revision: Option<String>,
-    /// The run whose stream it goes to; the workspace's when absent.
+    /// The shift whose stream it goes to; the workspace's when absent.
     pub run: Option<String>,
     /// Who acted, for an unsigned action only; a signed one is its key's person.
     pub actor: Option<String>,
@@ -805,9 +806,43 @@ impl Report {
     }
 }
 
-/// The plan records' action lines no signed action already records: legacy and unsigned work.
-fn record_lines(site: &Site, signed: &[&Payload]) -> Vec<Payload> {
-    let mut files: Vec<(String, std::path::PathBuf)> = site
+/// The path an unsigned record line's id is made from: where layout 3 kept the record of the plan
+/// or shift `name`, read from the layout table's `key` rows, so the id an entry was first given
+/// stays the same in every layout. `None` when the table keeps no such row.
+fn record_id_path(site: &Site, key: &str, name: &str) -> Option<String> {
+    let path = site
+        .table()
+        .path_at(nightshift_domain::layout::FIRST_SHIFT_FOLDER_LAYOUT, key)?;
+    Some(if path.contains('*') {
+        path.replacen('*', name, 1)
+    } else {
+        format!("{path}/{name}.md")
+    })
+}
+
+/// One plan record: the plan it is of, its file, and the path the ids of its lines are made from.
+struct PlanRecord {
+    plan: String,
+    file: std::path::PathBuf,
+    id_path: String,
+}
+
+/// Every plan record of the project: staged, in a waiting plan's folder, in a live shift's and in a
+/// filed one's, the filed ones last.
+fn plan_records(site: &Site, filed: &[ShiftAt]) -> Vec<PlanRecord> {
+    let ns = site.state().root();
+    let rel = |p: &std::path::Path| {
+        p.strip_prefix(ns)
+            .unwrap_or(p)
+            .to_string_lossy()
+            .replace('\\', "/")
+    };
+    let of = |key: &str, plan: String, file: std::path::PathBuf| PlanRecord {
+        id_path: record_id_path(site, key, &plan).unwrap_or_else(|| rel(&file)),
+        plan,
+        file,
+    };
+    let mut out: Vec<PlanRecord> = site
         .path("plan-records")
         .and_then(|d| std::fs::read_dir(d).ok())
         .into_iter()
@@ -815,18 +850,44 @@ fn record_lines(site: &Site, signed: &[&Payload]) -> Vec<Payload> {
         .filter_map(Result::ok)
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|x| x == "md"))
-        .filter_map(|p| Some((p.file_stem()?.to_string_lossy().into_owned(), p)))
+        .filter_map(|file| {
+            Some(PlanRecord {
+                plan: file.file_stem()?.to_string_lossy().into_owned(),
+                id_path: rel(&file),
+                file,
+            })
+        })
         .collect();
-    for run in nightshift_domain::layout::runs(site.state()) {
-        if let Some(p) = site.for_run(&run).path("run-plan-record") {
-            files.push((run, p));
+    for plan in nightshift_infra::plans::waiting(site) {
+        if let Some(p) = nightshift_infra::plans::path_in(site, "plan-history", &plan.key) {
+            out.push(of("plan-records", plan.key, p));
         }
     }
-    files.sort();
+    for run in nightshift_domain::layout::shifts(site.state()) {
+        if let Some(p) = site.for_shift(&run).path("shift-plan-record") {
+            out.push(of("shift-plan-record", run, p));
+        }
+    }
+    out.sort_by(|a, b| (&a.plan, &a.file).cmp(&(&b.plan, &b.file)));
+    // Once filed, a record keeps the ids it had live.
+    out.extend(filed.iter().filter_map(|s| {
+        let file = ns.join(s.plan_record(site)?);
+        Some(of("shift-plan-record", s.started_as().to_owned(), file))
+    }));
+    out
+}
+
+/// The plan records' action lines no signed action already records: legacy and unsigned work.
+fn record_lines(site: &Site, filed: &[ShiftAt], signed: &[&Payload]) -> Vec<Payload> {
+    let id_of = |path: &str, n: usize| {
+        let digest = nightshift_domain::punch::digest_bytes(format!("{path}:{n}").as_bytes());
+        format!("record-{}", &digest[..16])
+    };
+    let mut taken: BTreeSet<String> = BTreeSet::new();
     let mut out = Vec::new();
-    for (plan, file) in files {
-        let target = format!("plan:{plan}");
-        for (n, (action, name, rev)) in nightshift_infra::plan_record::lines(&file)
+    for record in plan_records(site, filed) {
+        let target = format!("plan:{}", record.plan);
+        for (n, (action, name, rev)) in nightshift_infra::plan_record::lines(&record.file)
             .into_iter()
             .enumerate()
         {
@@ -840,26 +901,32 @@ fn record_lines(site: &Site, signed: &[&Payload]) -> Vec<Payload> {
             if recorded {
                 continue;
             }
-            let rel = file.strip_prefix(site.state().root()).unwrap_or(&file);
-            let id = nightshift_domain::punch::digest_bytes(
-                format!("{}:{n}", rel.to_string_lossy().replace('\\', "/")).as_bytes(),
-            );
+            let mut action_id = id_of(&record.id_path, n);
+            if !taken.insert(action_id.clone()) {
+                // Another shift of the same name has a line there.
+                action_id = id_of(
+                    &record.file.strip_prefix(site.state().root()).map_or_else(
+                        |_| record.file.display().to_string(),
+                        |rel| rel.to_string_lossy().replace('\\', "/"),
+                    ),
+                    n,
+                );
+                taken.insert(action_id.clone());
+            }
             out.push(Payload {
-                action: word,
-                action_id: format!("record-{}", &id[..16]),
+                action_id,
                 workspace: String::new(),
                 targets: vec![target.clone()],
                 revision: rev,
                 outcome: action.clone(),
                 at: String::new(),
                 actor: name,
-                role: if action == "approved" {
-                    Role::Approved
-                } else if action == "proposed" {
-                    Role::Proposed
-                } else {
-                    Role::Executed
+                role: match action.as_str() {
+                    "approved" => Role::Approved,
+                    "proposed" => Role::Proposed,
+                    _ => Role::Executed,
                 },
+                action: word,
                 character: None,
                 delegation: None,
                 agent: None,
@@ -938,7 +1005,8 @@ pub fn verify(ctx: &Context<'_>) -> Done<Report> {
         }
     }
     let payloads: Vec<&Payload> = signed.iter().map(|(s, _)| &s.payload).collect();
-    let legacy = record_lines(ctx.site, &payloads);
+    let targets = infra::Targets::of(ctx.site);
+    let legacy = record_lines(ctx.site, targets.filed(), &payloads);
     signed.extend(legacy.into_iter().map(|payload| {
         (
             Signed {
@@ -950,7 +1018,7 @@ pub fn verify(ctx: &Context<'_>) -> Done<Report> {
     }));
     let currents: Vec<Current> = signed
         .iter()
-        .map(|(s, _)| infra::current(ctx.site, &s.payload.targets, &s.payload.revision))
+        .map(|(s, _)| targets.current(&s.payload.targets, &s.payload.revision))
         .collect();
     let judge = |i: usize, disputes: &[Dispute]| {
         domain::classify(

@@ -528,7 +528,7 @@ mod tests {
             ".nightshift/archive/2024-01-01/",
             "archive/2024-01-01/receipts/a.md"
         ));
-        assert!(names("*/receipts/*.md", "archive/x/runs/n/receipts/a.md"));
+        assert!(names("*/receipts/*.md", "archive/x/receipts/a.md"));
         assert!(!names("archive/2024", "archive/2024-01-01"));
         assert!(!names("", "archive/2024-01-01"));
     }
@@ -540,7 +540,12 @@ mod tests {
             item("archive/b", Category::FiledShifts, 10, Some(20)),
             item("archive/c", Category::FiledShifts, 10, Some(5)),
             item("archive/d", Category::FiledShifts, 10, None),
-            item("run/scheduled.log", Category::RuntimeLogs, 10, Some(400)),
+            item(
+                "runtime/scheduled.log",
+                Category::RuntimeLogs,
+                10,
+                Some(400),
+            ),
         ];
         let off = [Policy::day_setting("archiveDays", Category::FiledShifts, 0)];
         assert!(expire(&items, &off).iter().all(Option::is_none));

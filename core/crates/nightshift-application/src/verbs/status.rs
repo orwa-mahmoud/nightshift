@@ -1,6 +1,6 @@
-//! `ns status`: the shift's status for the Status skill. In a workspace that keeps runs, every run
-//! gets one line, then the facts of the run named with `--run`, by `NIGHTSHIFT_RUN`, or the only
-//! one; with several runs and none named, the run lines are the report. Exit 0 report printed, 1
+//! `ns status`: the shift's status for the Status skill. In a workspace that keeps shifts, every shift
+//! gets one line, then the facts of the shift named with `--shift`, by `NIGHTSHIFT_SHIFT`, or the only
+//! one; with several shifts and none named, the shift lines are the report. Exit 0 report printed, 1
 //! usage.
 
 use std::path::PathBuf;
@@ -16,7 +16,7 @@ fn fail(message: &str) -> u8 {
     1
 }
 
-/// `ns status --project DIR [--run NAME]`.
+/// `ns status --project DIR [--shift NAME]`.
 pub fn run(args: &[String]) -> u8 {
     let (project, named) = match parse(args) {
         Ok(parsed) => parsed,
@@ -37,37 +37,37 @@ pub fn run(args: &[String]) -> u8 {
         Ok(site) => site,
         Err(e) => return fail(&format!("the layout table cannot be read: {e}")),
     };
-    if !site.keeps_runs() {
+    if !site.keeps_shifts() {
         print!("{}", status::report(&site));
         return 0;
     }
     let named = if named.is_empty() {
-        super::named_run().unwrap_or_default()
+        super::named_shift().unwrap_or_default()
     } else {
         named
     };
     if !named.is_empty() {
-        if let Err(e) = super::known_run(&site, &named) {
+        if let Err(e) = super::known_shift(&site, &named) {
             return fail(&e);
         }
-        print!("{}", status::report(&site.for_run(&named)));
+        print!("{}", status::report(&site.for_shift(&named)));
         return 0;
     }
-    match site.selected_run() {
-        Some(only) => print!("{}", status::report(&site.for_run(&only))),
-        None => print!("{}", status::runs_only(&site)),
+    match site.planned_shifts().as_slice() {
+        [only] => print!("{}", status::report(&site.for_shift(only))),
+        _ => print!("{}", status::shifts_only(&site)),
     }
     0
 }
 
-/// The project and the run the arguments name; the exit status when they ask for the usage or
+/// The project and the shift the arguments name; the exit status when they ask for the usage or
 /// are not ones the verb takes.
 fn parse(args: &[String]) -> Result<(PathBuf, String), u8> {
     let (mut project, mut named) = (super::default_project(), String::new());
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            a @ ("--project" | "--run") => {
+            a @ ("--project" | "--shift") => {
                 let Some(v) = args.get(i + 1) else {
                     return Err(fail(&format!("{a} needs a value")));
                 };

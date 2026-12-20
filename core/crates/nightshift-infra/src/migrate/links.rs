@@ -1,36 +1,102 @@
-//! Keeping links whole across a migration: where each moved record landed, and every Markdown
-//! link that pointed at its old place.
+//! Keeping links whole across a migration: where each moved record lands, and every Markdown link,
+//! plain-text path and symbolic link that names a place the moves empty.
 
+use nightshift_domain::migrate::{carried, ordered_homes, relative, resolve, Whole};
+use nightshift_domain::punch::digest_bytes;
+
+use super::place::{is_evidence, samples};
+use super::steps::{Line, Step};
 use super::{
-    carried_first, fs, inside_of, io, is_md, kind, walk, BTreeSet, Change, Links, Mode, Moves,
-    Path, Plan, Record, StateKind,
+    before, fs, inside_of, is_md, kind, walk, BTreeMap, BTreeSet, Change, Links, Moves, Path, Plan,
+    Record, StateKind,
 };
 
+/// The keys of the records whose plain-text paths are carried too.
+const PROSE_KEYS: [&str; 3] = ["punch-list", "parking-lot", "snag-log"];
+
+/// The keys of the lists whose orders name the project's folder: they run as they are written.
+const ORDER_KEYS: [&str; 2] = ["punch-list", "plan-list"];
+
+/// The state folder as the moves leave it, read before any is made.
+pub(super) struct Landing<'a> {
+    root: &'a Path,
+    /// Each move, `(where it is before the first one, where it ends)`.
+    map: &'a Moves,
+    /// Every path once the moves are made, the folders above each included.
+    after: BTreeSet<String>,
+    /// The folders the moves leave empty.
+    pruned: BTreeSet<String>,
+    /// The Markdown files, where they are before the moves.
+    files: Vec<String>,
+    /// The symbolic links, where they are before the moves.
+    links: Vec<String>,
+    /// The folders that hold a project saved in a record.
+    samples: Vec<String>,
+}
+
+impl Landing<'_> {
+    /// Whether something is at `path` before any move; a path may climb out of the state folder.
+    fn was(&self, path: &str) -> bool {
+        path.is_empty() || self.root.join(path).exists()
+    }
+
+    /// Whether something is at `path` once every move is made.
+    fn exists(&self, path: &str) -> bool {
+        if path.is_empty() || self.after.contains(path) {
+            return !self.pruned.contains(path);
+        }
+        // Outside the state folder, or inside a repository of its own, which is not walked.
+        let first = before(self.map, path);
+        !self.pruned.contains(path) && carried(self.map, &first) == path && self.was(&first)
+    }
+
+    /// Whether the record at `rel`, before the moves, is kept as it was found.
+    fn untouched(&self, rel: &str, archive: &str) -> bool {
+        is_evidence(rel, archive) || self.samples.iter().any(|s| inside_of(rel, s).is_some())
+    }
+}
+
 impl Plan<'_> {
-    /// Every path in the state directory once `moves` are made, folders above each one included,
-    /// and the Markdown files whose links are checked.
-    pub(super) fn landed(&self, moves: &Moves) -> (BTreeSet<String>, Vec<String>) {
-        let mut after: BTreeSet<String> = BTreeSet::new();
-        let mut files: Vec<String> = Vec::new();
+    /// The state folder once the moves of `map` are made and the folders `out` names empty are
+    /// gone.
+    fn landing<'m>(&'m self, map: &'m Moves, out: &[Record]) -> Landing<'m> {
+        let mut landing = Landing {
+            root: &self.ns,
+            map,
+            after: BTreeSet::new(),
+            pruned: out
+                .iter()
+                .filter_map(|r| match r {
+                    Record::Prune(dir) => Some(dir.clone()),
+                    _ => None,
+                })
+                .collect(),
+            files: Vec::new(),
+            links: Vec::new(),
+            samples: samples(&self.ns),
+        };
         walk(&self.ns, &self.ns, &mut |rel, is_file| {
-            let now = carried_first(moves, rel);
+            let now = carried(map, rel);
             let mut p = now.as_str();
-            after.insert(p.to_owned());
+            landing.after.insert(p.to_owned());
             while let Some(cut) = p.rfind('/') {
                 p = &p[..cut];
-                after.insert(p.to_owned());
+                landing.after.insert(p.to_owned());
             }
             if is_file && is_md(rel) && !nightshift_domain::naming::is_kept_original(rel) {
-                files.push(rel.to_owned());
+                landing.files.push(rel.to_owned());
+            } else if !is_file && self.abs(rel).is_symlink() {
+                landing.links.push(rel.to_owned());
             }
         });
-        files.sort_unstable_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
-        (after, files)
+        landing.files.sort_unstable();
+        landing.links.sort_unstable();
+        landing
     }
 
     /// The folders a Markdown file now at `now`, found at `rel`, was ever read from: `dir` first,
     /// then its own folder, then the folder of each earlier path of the key it lies in.
-    pub(super) fn old_dirs(&self, rel: &str, now: &str, dir: &str) -> Vec<String> {
+    fn old_dirs(&self, rel: &str, now: &str, dir: &str) -> Vec<String> {
         let mut olds = vec![dir.to_owned()];
         let own = rel.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
         if own != dir {
@@ -54,81 +120,197 @@ impl Plan<'_> {
         olds
     }
 
-    /// The Markdown files with a link that would not resolve once the moves are made, and old
-    /// paths written as plain text in the punch list, the parking lot and the snag log: `link`
-    /// and `path` records, or with `rewrite` each file written again.
-    pub(super) fn links(
-        &self,
-        moves: &Moves,
-        rewrite: bool,
-        out: &mut Vec<Record>,
-    ) -> io::Result<()> {
-        let behind = kind(self.site.workspace()) != StateKind::Current;
-        let carry = self.carry();
-        let (after, files) = self.landed(moves);
-        let root = self.ns.clone();
-        let exists = |p: &str| {
-            if p.is_empty() {
-                return true;
+    /// Every record whose lines change, as a step and the records that name each change: the
+    /// `line` records of `out`, and each link, plain-text path of a live shift's own lists and
+    /// symbolic link that names a place the moves of `map` empty. Evidence, and a project saved in
+    /// a record, stay as they were found, and are named when a link of theirs no longer opens.
+    /// `home` is the project's folder as a punch list writes it.
+    pub(super) fn rewrites(&self, map: &Moves, home: &str, out: &mut Vec<Record>) -> Vec<Step> {
+        let landing = self.landing(map, out);
+        let archive = self.archive_root();
+        // A link to a copy that stays follows the record at the current place, the one in use.
+        let mut made = map.to_vec();
+        made.extend(out.iter().filter_map(|r| match r {
+            Record::Leave(from, to, how) if how == "same" => Some((from.clone(), to.clone())),
+            Record::Conflict(from, to, why) if why.is_empty() => Some((from.clone(), to.clone())),
+            _ => None,
+        }));
+        let mut carry = made.clone();
+        carry.extend(self.carry());
+        let mut lines: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+        for r in out.iter() {
+            if let Record::Line(file, old, new) = r {
+                let named = lines.entry(file.clone()).or_default();
+                named.push((old.clone(), new.clone()));
             }
-            if p == ".." || p.starts_with("../") {
-                return root.join(p).exists();
-            }
-            after.contains(p)
-        };
-        for rel in files {
-            self.file_links(&rel, (moves, &carry), (rewrite, behind), &exists, out)?;
         }
-        Ok(())
+        let homes = self.homes(&landing, &archive);
+        let whole = Whole {
+            homes: &homes,
+            home,
+            moves: &carry,
+        };
+        let mut steps = Vec::new();
+        for rel in &landing.files {
+            let now = carried(map, rel);
+            let untouched = landing.untouched(rel, &archive);
+            let named = lines.remove(&now).unwrap_or_default();
+            let text = fs::read_to_string(self.abs(rel)).unwrap_or_default();
+            let written = with_lines(&text, &named);
+            let (written, changes) = self.linked(&written, (rel, &now), (&landing, &made, &whole));
+            if untouched {
+                let stale = changes.len();
+                if stale > 0 {
+                    out.push(Record::Note(format!(
+                        "{now} is evidence and stays as it was found, with {stale} {} to a place that moves",
+                        if stale == 1 { "link" } else { "links" }
+                    )));
+                }
+                continue;
+            }
+            steps.extend(edit(&now, &text, &written));
+            out.extend(changes.into_iter().map(|c| match c {
+                Change::Plain(a, b) => Record::Path(now.clone(), a, b),
+                Change::Link(a, b) => Record::Link(now.clone(), a, b),
+                Change::Lost(a) => Record::Note(format!(
+                    "{now} links to {a}, a folder the moves leave empty; the link stays as it is"
+                )),
+            }));
+        }
+        for (now, named) in lines {
+            let text = fs::read_to_string(self.abs(&before(map, &now))).unwrap_or_default();
+            steps.extend(edit(&now, &text, &with_lines(&text, &named)));
+        }
+        steps.extend(self.points(&landing, &archive, out));
+        steps
     }
 
-    /// The links of one Markdown file at `rel`, checked as [`Plan::links`] says: its records
-    /// added to `out`, or with `rewrite` the file written again. `behind` says the workspace is
-    /// not yet in the current layout.
-    pub(super) fn file_links(
+    /// The text of the Markdown file at `rel`, which the moves take to `now`, with its links
+    /// written for its new place.
+    fn linked(
         &self,
-        rel: &str,
-        (moves, carry): (&Moves, &Moves),
-        (rewrite, behind): (bool, bool),
-        exists: &dyn Fn(&str) -> bool,
-        out: &mut Vec<Record>,
-    ) -> io::Result<()> {
-        let path = self.abs(rel);
-        if fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
-            return Ok(());
-        }
-        let now = if rewrite {
-            rel.to_owned()
-        } else {
-            carried_first(moves, rel)
-        };
-        let dir = now.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
-        let olds = self.old_dirs(rel, &now, &dir);
-        let textpaths = (behind || rel != now)
-            && ["punch-list", "parking-lot", "snag-log"]
-                .iter()
-                .any(|k| self.cur(k).as_deref() == Some(now.as_str()));
-        let text = fs::read_to_string(&path).unwrap_or_default();
+        text: &str,
+        (rel, now): (&str, &str),
+        (landing, made, whole): (&Landing<'_>, &Moves, &Whole<'_>),
+    ) -> (String, Vec<Change>) {
+        let folder = |p: &str| p.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
+        let dir = folder(now);
+        let behind = kind(self.site.workspace()) != StateKind::Current;
+        let prose = (behind || rel != now) && self.is_kept_at(now, &PROSE_KEYS);
         let links = Links {
-            exists,
-            moves: carry,
+            was: &|p| landing.was(p),
+            exists: &|p| landing.exists(p),
+            made,
+            moves: whole.moves,
+            from: folder(rel),
+            olds: self.old_dirs(rel, now, &dir),
             dir,
-            olds,
-            mode: if rewrite { Mode::Apply } else { Mode::Plan },
-            textpaths,
+            canon: false,
+            textpaths: prose,
+            whole: *whole,
         };
-        let (written, changes) = links.run(&text);
-        if rewrite {
-            if written != text {
-                crate::write::replace(&path, &written)?;
-            }
-            return Ok(());
+        let (text, mut changes) = links.run(text);
+        if self.is_kept_at(now, &ORDER_KEYS) {
+            let text = whole.rewrite(&text, &mut changes);
+            return (text, changes);
         }
-        out.extend(changes.into_iter().map(|c| match c {
-            Change::Plain(a, b) => Record::Path(now.clone(), a, b),
-            Change::Link(a, b) => Record::Link(now.clone(), a, b),
-        }));
-        Ok(())
+        (text, changes)
+    }
+
+    /// Whether `now` is the current place of one of the records `keys`, in any shift or plan.
+    fn is_kept_at(&self, now: &str, keys: &[&str]) -> bool {
+        keys.iter().any(|key| {
+            let path = self.site.table().path_at(super::LAYOUT_VERSION, key);
+            path.is_some_and(|p| super::glob_match(p, now))
+        })
+    }
+
+    /// Every folder the project is or was in: its own, as given and resolved, and each one the
+    /// stop-work order of a punch list names.
+    fn homes(&self, landing: &Landing<'_>, archive: &str) -> Vec<String> {
+        let workspace = self.site.workspace();
+        let resolved = crate::paths::resolved(workspace).ok();
+        let mut homes: Vec<String> = std::iter::once(workspace)
+            .chain(resolved.as_deref())
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .collect();
+        for rel in &landing.files {
+            if !rel.ends_with("punch-list.md") || landing.untouched(rel, archive) {
+                continue;
+            }
+            homes.extend(ordered_homes(
+                &fs::read_to_string(self.abs(rel)).unwrap_or_default(),
+            ));
+        }
+        homes
+    }
+
+    /// The project's folder as Start writes it in a punch list: `.` in one Git shares, where each
+    /// clone is somewhere else, else its place on the disk.
+    ///
+    /// # Errors
+    /// Git cannot say what it shares.
+    pub(super) fn written_home(&self) -> Result<String, String> {
+        let receipts: Vec<String> = self
+            .shift_folders()
+            .iter()
+            .map(|f| format!("{f}/receipts/receipt.md"))
+            .collect();
+        Ok(if self.shares(&receipts)? {
+            ".".to_owned()
+        } else {
+            self.site.workspace().display().to_string()
+        })
+    }
+
+    /// Each symbolic link whose target, or whose own folder, moves, pointed at its target's new
+    /// place; one in evidence, or on a system that makes no links freely, is named instead.
+    fn points(&self, landing: &Landing<'_>, archive: &str, out: &mut Vec<Record>) -> Vec<Step> {
+        let root = self.ns.to_string_lossy().into_owned();
+        let mut steps = Vec::new();
+        for rel in &landing.links {
+            let Ok(target) = fs::read_link(self.abs(rel)) else {
+                continue;
+            };
+            let old = target.to_string_lossy().into_owned();
+            let now = carried(landing.map, rel);
+            let folder = |p: &str| p.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
+            let inside = inside_of(&old, &root).map(|r| r.trim_start_matches('/').to_owned());
+            let then = match &inside {
+                Some(path) => path.clone(),
+                None if target.is_absolute() => continue,
+                None => resolve(&folder(rel), &old),
+            };
+            if !landing.was(&then) {
+                continue;
+            }
+            let there = carried(landing.map, &then);
+            let opens = match &inside {
+                Some(path) => *path == there,
+                None => resolve(&folder(&now), &old) == there,
+            };
+            if opens {
+                continue;
+            }
+            if landing.untouched(rel, archive) || cfg!(not(unix)) {
+                out.push(Record::Note(format!(
+                    "{now} is a link that stays as it was found, and its target {old} moves to {there}"
+                )));
+                continue;
+            }
+            let new = if inside.is_some() {
+                format!("{root}/{there}")
+            } else {
+                relative(&folder(&now), &there)
+            };
+            out.push(Record::Point(now.clone(), old.clone(), new.clone()));
+            steps.push(Step::Point {
+                link: now,
+                old,
+                new,
+            });
+        }
+        steps
     }
 
     /// A path as the plan writes it: relative to the state directory with `/` between its parts
@@ -145,4 +327,38 @@ impl Plan<'_> {
             Err(_) => (path.display().to_string(), false),
         }
     }
+}
+
+/// `text` with the first line that reads as each old one of `named` written as its new one.
+fn with_lines(text: &str, named: &[(String, String)]) -> String {
+    let mut lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
+    for (old, new) in named {
+        let bare = |l: &String| l.strip_suffix('\r').unwrap_or(l) == old;
+        if let Some(at) = lines.iter().position(bare) {
+            let ending = if lines[at].ends_with('\r') { "\r" } else { "" };
+            lines[at] = format!("{new}{ending}");
+        }
+    }
+    lines.join("\n")
+}
+
+/// The step that writes the file at `now`, which reads `text`, as `written`, line for line; `None`
+/// when they read alike.
+fn edit(now: &str, text: &str, written: &str) -> Option<Step> {
+    let lines: Vec<Line> = text
+        .split('\n')
+        .zip(written.split('\n'))
+        .enumerate()
+        .filter(|(_, (old, new))| old != new)
+        .map(|(at, (old, new))| Line {
+            at,
+            old: old.to_owned(),
+            new: new.to_owned(),
+        })
+        .collect();
+    (!lines.is_empty()).then(|| Step::Edit {
+        file: now.to_owned(),
+        after: digest_bytes(written.as_bytes()),
+        lines,
+    })
 }

@@ -26,8 +26,8 @@ describe("nearestSide", () => {
 });
 
 describe("the dock", () => {
-  it("shows Projects as the current section while viewing a run", async () => {
-    renderDock("bottom", "shown", "ltr", "/projects/p1/runs/tidy-logs");
+  it("shows Projects as the current section while viewing a shift", async () => {
+    renderDock("bottom", "shown", "ltr", "/projects/p1/shifts/tidy-logs");
     const projects = await screen.findByRole("link", { name: "Projects" });
     expect(projects).toHaveAttribute("aria-current", "location");
     expect(projects).toHaveAttribute("data-active", "true");
@@ -46,7 +46,7 @@ describe("the dock", () => {
     const projects = await screen.findByRole("link", { name: "Projects" });
     projects.focus();
     await userEvent.keyboard("{ArrowRight}");
-    expect(screen.getByRole("link", { name: "Sessions" })).toHaveFocus();
+    expect(screen.getByRole("link", { name: "Conversations" })).toHaveFocus();
     await userEvent.keyboard("{End}");
     expect(screen.getByRole("button", { name: "Collapse" })).toHaveFocus();
     await userEvent.keyboard("{Home}");
@@ -58,7 +58,7 @@ describe("the dock", () => {
     const projects = await screen.findByRole("link", { name: "Projects" });
     projects.focus();
     await userEvent.keyboard("{ArrowLeft}");
-    expect(screen.getByRole("link", { name: "Sessions" })).toHaveFocus();
+    expect(screen.getByRole("link", { name: "Conversations" })).toHaveFocus();
   });
 
   it("shows only an open button while collapsed", async () => {

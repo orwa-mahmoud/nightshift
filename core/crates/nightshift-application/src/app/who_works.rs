@@ -1,5 +1,5 @@
 //! Who could work on what in a waiting plan: which items can go at the same time, how the items of
-//! earlier runs went with each model, and what an agent suggested for each item. A suggestion is
+//! earlier shifts went with each model, and what an agent suggested for each item. A suggestion is
 //! kept beside the plan, in the person's own app folder, and reaches the plan only when it is taken.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -7,7 +7,8 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
-use nightshift_domain::plan_records::{Plan, PlanItem};
+use nightshift_domain::assignment_places::{words, Written};
+use nightshift_domain::plan_records::{HostSeat, Plan, PlanItem};
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::review::Verdict;
 use nightshift_domain::shift_estimate::{median, MIN_READINGS};
@@ -18,10 +19,10 @@ use nightshift_infra::app_store::AppStore;
 use nightshift_infra::hosts;
 
 use super::council::{NsPlans, PlanFiles};
-use super::plan_edits::{self, revision};
+use super::plan_edits::{self, revision, Edited};
 use super::plans::{self, PlansError};
-use super::records::{in_run, layout, RunError};
-use super::{history, runs, settings};
+use super::records::{in_folder, layout, RecordError};
+use super::{history, settings, shifts};
 
 /// What an agent suggested for one item, with the item's text as it read then: a suggestion made
 /// for other words is gone.
@@ -93,25 +94,22 @@ fn built_by(lines: &[String]) -> Option<(String, String, u64)> {
         .map(|((host, model), seconds)| (host, model, seconds))
 }
 
-/// How every closed item of the project's runs went, by the agent and model that built it.
-fn went(project: &Path) -> Result<BTreeMap<(String, String), Went>, RunError> {
+/// How every closed item of the project's shifts went, by the agent and model that built it.
+fn went(project: &Path) -> Result<BTreeMap<(String, String), Went>, RecordError> {
     let table = layout()?;
-    let (receipts, ledgers) = (
-        in_run(&table, "receipts")?,
-        in_run(&table, "item-sessions")?,
-    );
     let mut out: BTreeMap<(String, String), Went> = BTreeMap::new();
-    for run in runs::all(project)?.iter().filter(|r| r.parent_id.is_none()) {
-        let reviews = runs::reviews(run)?;
-        for item in run.items.iter().filter(|i| i.state != ItemState::Open) {
+    for shift in shifts::all(project)?
+        .iter()
+        .filter(|r| r.parent_id.is_none())
+    {
+        let reviews = shifts::reviews(shift)?;
+        let receipts = in_folder(&table, &shift.dir, "receipts")?;
+        let ledgers = in_folder(&table, &shift.dir, "item-sessions")?;
+        for item in shift.items.iter().filter(|i| i.state != ItemState::Open) {
             let Some(receipt) = &item.receipt_id else {
                 continue;
             };
-            let lines = history::receipt_lines(
-                &run.dir.join(&receipts),
-                &run.dir.join(&ledgers),
-                &format!("{receipt}.md"),
-            );
+            let lines = history::receipt_lines(&receipts, &ledgers, &format!("{receipt}.md"));
             let Some((host, model, seconds)) = built_by(&lines) else {
                 continue;
             };
@@ -324,12 +322,14 @@ fn read(v: &Value, items: &[PlanItem], text: &str) -> Result<Suggestion, PlansEr
 /// Writes one taken suggestion on its item: who builds it, and the files it touches.
 fn take(project: &Path, key: &str, s: &Suggestion) -> Result<(), PlansError> {
     if let Some(seat) = &s.seat {
-        plans::assign(
-            project,
-            key,
-            &s.item,
-            &json!({ "worker": team::seat_json(seat) }),
-        )?;
+        // The suggestion is about the agent alone: the character and the skills stay.
+        let plan = plans::plan(project, key)?;
+        let now = plan.items.iter().find(|i| i.id.as_ref() == Some(&s.item));
+        let mut said = now
+            .and_then(|i| words(&Written::by_item(i).builder))
+            .unwrap_or_default();
+        said.seat = HostSeat::of(seat.clone());
+        plans::assign(project, key, &s.item, &json!({ "builder": said.to_json() }))?;
     }
     touches(project, key, s)
 }
@@ -368,16 +368,60 @@ pub fn assign(
     item: &str,
     body: &Value,
 ) -> Result<Plan, PlansError> {
-    let text = NsPlans
-        .read(project, key)
-        .map_err(PlansError::Unreadable)?
-        .text;
-    let suggestion = suggested(project_id, key, &text)?
-        .into_iter()
-        .find(|s| s.item == item);
-    let assigned = plans::assign(project, key, item, body)?;
-    let Some(suggestion) = suggestion.filter(|s| !s.files.is_empty()) else {
-        return Ok(assigned);
+    with_suggested_files(project, project_id, key, Some(item), || {
+        plans::assign(project, key, item, body)
+    })
+}
+
+/// Makes the edit `body` names, as [`plan_edits::edit`], with the files a suggestion named for the
+/// item whose agents it changes.
+///
+/// # Errors
+/// As [`plan_edits::edit`].
+pub fn edit(
+    project: &Path,
+    project_id: &str,
+    key: &str,
+    body: &Value,
+) -> Result<Edited, PlansError> {
+    let is = |name: &str, word: &str| body[name].as_str() == Some(word);
+    let builder = super::contract::value("PLAN_PLACES", "builder");
+    let item = body["item"]
+        .as_str()
+        .filter(|_| is("op", "agent") && is("at", builder));
+    let mut made = None;
+    let plan = with_suggested_files(project, project_id, key, item, || {
+        let edited = plan_edits::edit(project, key, body)?;
+        made = edited.item;
+        Ok(edited.plan)
+    })?;
+    Ok(Edited { plan, item: made })
+}
+
+/// What `work` made of the plan, then with the files a suggestion for `item` named, when there is
+/// one.
+fn with_suggested_files(
+    project: &Path,
+    project_id: &str,
+    key: &str,
+    item: Option<&str>,
+    work: impl FnOnce() -> Result<Plan, PlansError>,
+) -> Result<Plan, PlansError> {
+    let suggestion = match item {
+        None => None,
+        Some(item) => {
+            let text = NsPlans
+                .read(project, key)
+                .map_err(PlansError::Unreadable)?
+                .text;
+            suggested(project_id, key, &text)?
+                .into_iter()
+                .find(|s| s.item == item && !s.files.is_empty())
+        }
+    };
+    let made = work()?;
+    let Some(suggestion) = suggestion else {
+        return Ok(made);
     };
     touches(project, key, &suggestion)?;
     plans::plan(project, key)

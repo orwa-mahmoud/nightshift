@@ -14,8 +14,8 @@ needs only the `workspace-write` sandbox).
 clean JSON, yours to edit: the tool-deny map, the guard patterns, the cadences, the watchman's
 revival orders, the gate's clock-out text. The hooks read the file directly on every tool call,
 so an edit applies from your very next action — no sync, no restart, no second copy. During a
-shift the file itself is guarded: the session working the night is denied touching it, so only
-you set or lift a rule. The env vars below remain as session-start overrides for tests and
+shift the file itself is guarded: the agents working the night are denied touching it, and a rule
+changes only [when you ask](shift-lifecycle.md#change-a-rule-during-a-shift). The env vars below remain as session-start overrides for tests and
 one-off exceptions.
 
 **Three ways to change a setting, all equal:** edit the file, ask for the change in plain words in
@@ -31,12 +31,12 @@ decide the value in force, in this order:
 1. **The built-in default.** What the plugin does when no file says anything.
 2. **`.nightshift/rules.json`.** Your permanent answer. A key you wrote is your answer even when
    its value is an empty string or a zero — that reads as `rules`/`permanent`, not as silence.
-   One run may change some settings for itself in its own `.nightshift/runs/<run>/rules.json`:
-   write only the keys that differ, and each replaces the shared value for that run alone, a whole
-   block key by key and an array whole. Every other setting comes from the shared file. A run file
-   that cannot be read stops that run's guards rather than being skipped.
-3. **The shift snapshot**, `.nightshift/runs/<run>/run/shift-policy.json`. The resolved policy for the night that
-   is running, written before the gate arms and guarded once it is. It carries the deadline, the
+   One shift may change some settings for itself in its own `.nightshift/shifts/<shift>/rules.json`:
+   write only the keys that differ, and each replaces the shared value for that shift and its agents
+   alone, a whole block key by key and an array whole. Every other setting comes from the shared file. A
+   shift's file that cannot be read stops that shift's guards rather than being skipped.
+3. **The shift snapshot**, `.nightshift/shifts/<shift>/runtime/shift-policy.json`. The resolved policy for the shift that
+   is armed, written before the gate arms and guarded once it is. It carries the deadline, the
    verification level, the tooling policy, the completion mode, and any elevation the owner
    granted for that shift alone. It is a record, not a second settings file.
 4. **Your host's permission boundary**, which is a ceiling rather than a step. Claude Code, Codex,
@@ -49,7 +49,7 @@ verification profile — and is never itself the source of an effective value. T
 in the `shift` block below. To move a workspace that still has the older file:
 
 ```bash
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" shift-policy migrate --dry-run
+ns shift-policy migrate --dry-run
 ```
 
 The dry run prints what it would write and touches nothing; drop `--dry-run` to do it. It keeps a
@@ -66,15 +66,17 @@ blocked by either is blocked.
 To see the values in force, with where each one came from:
 
 ```bash
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" shift-policy resolve --table
+ns shift-policy resolve --table
 ```
 
 Each row ends in its origin — `built-in`, `rules`, or `one-shift` — so a surprising value names
 the file to edit. Native Windows runs the same verb: `ns.ps1 shift-policy`.
 
 An edit to the rules file applies from the next tool call; the hooks read it every time. The shift
-snapshot is frozen for the night, so a change of mind mid-shift means stopping the shift and
-starting again with the new setting.
+snapshot is frozen for the night. To change your mind during a shift, ask for
+[more time](shift-lifecycle.md#give-a-running-shift-more-time) or
+[another rule](shift-lifecycle.md#change-a-rule-during-a-shift): `ns extend` and `ns set-rule` change the
+snapshot with it.
 
 ## Editor schema
 
@@ -214,11 +216,11 @@ and the next shift tool call reads the change.
 | `NIGHTSHIFT_FRESH_PROMPT` | your wording for the **fresh-session** fallback's order — the only rung that starts with no context, so its default points at the punch list (rules file: `freshRevivalPrompt`) |
 | `NIGHTSHIFT_GATE_MESSAGE` | your wording for the clock-out gate's DO-NOT-STOP reinjection (rules file: `clockOutMessage`) |
 | `NIGHTSHIFT_STALL_WARN` | hold-mode stall warning cadence — warn every N stuck stop attempts (rules file: `stallWarnEvery`; default 3) |
-| `NIGHTSHIFT_FORBIDDEN_COMMANDS` | (rules file: `forbiddenCommands`) deny any matching command during a shift — POSIX uses `grep -E` against Bash; native Windows uses .NET regular expressions against the host command string. `git .*push` keeps pushing yours for the night (the `.*` also catches `git -c k=v push`); `rm -rf\|docker\|terraform` fences the rest. An invalid pattern fails closed and names this env var; fix it in session settings. The rules file is guarded during a shift, so only you set or lift a rule — never the agent working the night |
+| `NIGHTSHIFT_FORBIDDEN_COMMANDS` | (rules file: `forbiddenCommands`) deny any matching command during a shift — POSIX uses `grep -E` against Bash; native Windows uses .NET regular expressions against the host command string. `git .*push` keeps pushing yours for the night (the `.*` also catches `git -c k=v push`); `rm -rf\|docker\|terraform` fences the rest. An invalid pattern fails closed and names this env var; fix it in session settings. The rules file is guarded during a shift, so a rule is set or lifted only at your word — never by the agent on its own |
 | `NIGHTSHIFT_EXPECTED_EMAIL` | (rules file: `expectedEmail`) during a shift, deny commits whose repository `git config user.email` is not this identity — POSIX and native Windows both read that config. A command-line override (`-c user.email=`, `--author`, `GIT_AUTHOR_EMAIL`) is denied because the guard cannot verify it |
 | `NIGHTSHIFT_PROTECTED_DIRS` | (rules file: `protectedDirs`) during a shift, space/pipe-separated dir names never to `git add/commit/tag/remote`. Matching uses the paths Git would write, with `/`; native Windows also normalizes `\` in those Git paths before comparing |
 | `NIGHTSHIFT_NEVER_COMMIT_PATTERNS` | (rules file: `neverCommitPatterns`) during a shift, deny a commit whose diff matches this pattern — POSIX `grep -E`; native Windows .NET regular expressions, case-insensitive like POSIX `grep -qiE`. The index is widened to the working tree when the command stages implicitly (`git commit -a`). An invalid pattern fails closed and names this env var; fix it in session settings |
-| `NIGHTSHIFT_WATCH` | minutes between night-watchman wakes; `0` disarms it. Unset, the interval is the rules file's `watchMinutes` — shipped as **10** — and an unreadable rules file refuses to arm the watchman rather than guessing. The revival resumes **the shift's own conversation by id** (`claude --resume <recorded session> -p`) — the same recorded conversation id in terminal and IDE history. Before each spawn the watchman advances a process lease, so the recovered process owns observable shift tools and older generations are fenced. An IDE panel already open on that thread cannot auto-refresh while the headless revival appends to it; [reopen the thread instead](how-it-works.md#reopening-a-revived-thread). The watchman degrades per attempt to `claude --continue -p` and last to a fresh `claude -p` in case the conversation itself is what broke. On a codex-owned shift the codex watchman revives with `codex exec resume <recorded session>` and falls back to a fresh `codex exec`. Cursor keeps two conversation stores: the IDE Agent tab records a `conversation_id` under `~/.cursor/projects/.../agent-transcripts`, and `agent --resume` talks only to the CLI store under `~/.cursor/chats`. Never pass the IDE id to `agent --resume` — that is a different chat. The Cursor watchman mints a CLI worker on the first IDE death, records it in `.shift-worker`, and `--resume`s that same id on later wakes. The origin IDE tab is pointed at `agent --resume="<cli_id>" --workspace "<abs>"` |
+| `NIGHTSHIFT_WATCH` | minutes between night-watchman wakes; `0` disarms it. Unset, the interval is the rules file's `watchMinutes` — shipped as **10** — and an unreadable rules file refuses to arm the watchman rather than guessing. The revival resumes **the shift's own conversation by id** (`claude --resume <recorded session> -p`) — the same recorded conversation id in terminal and IDE history. Before each spawn the watchman advances a process lease, so the recovered process owns observable shift tools and older generations are fenced. An IDE panel already open on that thread cannot auto-refresh while the headless revival appends to it; [reopen the thread instead](how-it-works.md#reopening-a-revived-thread). The watchman degrades per attempt to `claude --continue -p` and last to a fresh `claude -p` in case the conversation itself is what broke. On a codex-owned shift the codex watchman revives with `codex exec resume <recorded session>` and falls back to a fresh `codex exec`. Cursor keeps two conversation stores: the IDE Agent tab records a `conversation_id` under `~/.cursor/projects/.../agent-transcripts`, and `agent --resume` talks only to the CLI store under `~/.cursor/chats`. Never pass the IDE id to `agent --resume` — that is a different chat. The Cursor watchman mints a CLI session on the first IDE death, records it in `.shift-worker`, and `--resume`s that same id on later wakes. The origin IDE tab is pointed at `agent --resume="<cli_id>" --workspace "<abs>"` |
 | `NIGHTSHIFT_WATCH_AGENT` | session override for the rules file's `watchAgent`. Empty (shipped) keeps each host's default resume ladder. A non-empty value is the spawn command used verbatim on every revival attempt — for example `claude -p` forces a fresh Claude session and skips resume/`--continue`. Codex uses the same key for a verbatim `codex exec …` override |
 | `NIGHTSHIFT_RECEIPTS_AUTO_COMMIT` | session override for `receiptsAutoCommit`. Shipped **false**: even when Setup created a local receipts git under `.nightshift/`, clock-out and Archive do not commit it — the owner does. Set `true` only if you want the headless `nightshift@localhost` snapshot on every shift end / Archive |
 | `NIGHTSHIFT_STALL_MAX` | (rules file: `stallMax`) by default a stuck agent is held and red-flagged in the shift log, never clocked out; set `=N` to clock the shift out after N stuck attempts. |
@@ -233,13 +235,30 @@ Fill sets only the keys you have not set; replace sets every key the profile nam
 the resulting changes first, writes them only on your yes and never while a shift is armed, keeps a
 copy of the rules file, and confirms `ns shift-policy resolve` still reads it.
 
-**Idle window.** `idleWindowMinutes` (shipped **30**, `NIGHTSHIFT_IDLE_WINDOW` for one session) is how long a live worker must stay quiet before the watchman stops its process tree and revives the shift. Quiet means a stale pulse, an unchanged transcript or rollout, under a second of CPU across that tree, and no build, test, or browser child. Any of those signals resets the window. Missing or unreadable is 30. Two failed revivals of that worker write one parking-lot notice and stop retrying until the worker is busy again or the next Start.
+**Idle window.** `idleWindowMinutes` (shipped **30**, `NIGHTSHIFT_IDLE_WINDOW` for one session) is how long a live session must stay quiet before the watchman stops its process tree and revives the shift. Quiet means a stale pulse, an unchanged transcript or rollout, under a second of CPU across that tree, and no build, test, or browser child. Any of those signals resets the window. Missing or unreadable is 30. Two failed revivals of that session write one parking-lot notice and stop retrying until it is busy again or the next Start.
 
 **Two cadences have no env override.** `watchRetrySeconds` is the space-separated pause list
 between revival attempts in one wake (shipped `"30 120"`), and `longUnitWarnMinutes` is `0` by
 default — set it positive to have the shift log warn that a live unit has run that many minutes
-with no durable checkpoint. It never resets or replaces the stall counter. Edit both in
+without progress. It never resets or replaces the stall counter. Edit both in
 `rules.json` between shifts.
+
+**What counts as progress.** The stall count, the long-unit warning and the watchman read the same
+thing: an item worked off, an evidence checkpoint, a new commit on the shift's branch or on the
+branch of an agent it handed an item to, merged or not, and anything new an agent wrote in a
+receipt, the snag log or the shift log. What the runtime writes itself never counts, and neither does
+work on branches the shift does not own. When a worktree or a record cannot be read, the shift log
+and Doctor say which one and what to do, and no stop attempt counts as stuck until it can.
+
+Commits made in an agent's own worktree count on any branch, or on none, and the shift log says once
+when that is not the branch on its record. A shift that works in the project's own checkout shares it
+with people. There, a new commit on the branch the checkout stands on, or on one that continues it,
+counts whoever made it. After a switch to another line of work, only commits made in that checkout
+since, under the email Git is set to use there, count. A person who commits there under the same email
+cannot be told apart from the agent, an agent that commits under another email is not recognized, and
+Git has to keep its log of where HEAD was, as it does by default. An agent with no ending on record
+whose worktree is gone, and whose branch or process is gone too, is named once in the shift log and
+then no longer holds back the stall count.
 
 **Revival after a usage limit.** `watchAfterUsageLimit` (shipped `true`) lets the watchman revive a
 shift that stopped on a usage limit: on Codex it waits for the reset time Codex reported, then
@@ -268,7 +287,7 @@ do. Everything defaults to keeping: `0` or no limit keeps indefinitely.
 
 | Key | Default | Values |
 |---|---|---|
-| `runtimeLogDays` | `0` | Whole days the logs the agent's host writes outside any run are kept; today that is the scheduled-run log. `NIGHTSHIFT_RETENTION_RUNTIME_LOG_DAYS` overrides it for a session |
+| `runtimeLogDays` | `0` | Whole days the logs the agent's host writes outside any shift are kept; today that is the log of scheduled starts. `NIGHTSHIFT_RETENTION_RUNTIME_LOG_DAYS` overrides it for a session |
 | `archiveDays` | `0` | Whole days a filed shift folder under the current `archive.root` is kept, counted from the shift's recorded end, else the date the folder is named for, else its last change. `NIGHTSHIFT_RETENTION_ARCHIVE_DAYS` overrides it for a session |
 | `policies` | none | More limits: `{ "category", "scope", "maxAgeDays", "maxBytes", "maxCount" }`. `category` is `filedShifts`, `runtimeLogs`, `evidence` (one item's evidence in a filed shift), `receipts` (one receipt in a filed shift) or `historyDetail` (one condensed-history file). `scope` is a path pattern under `.nightshift/`, `*` matching any run of characters. `maxBytes` and `maxCount` keep the newest items within the limit |
 | `exclude` | none | Path patterns no policy considers |
@@ -332,14 +351,14 @@ that has failed that many times in a row is refused once, with the reason, and t
 again, so the same request runs when it is sent again. A different request is never refused, and
 no session is restarted or ended for this.
 
-A streak is one run, one item and one session. It ends on an edit, any other tool call, a
+A streak is one shift, one item and one session. It ends on an edit, any other tool call, a
 success, a different input or a different result, a wait or a poll, and a change of item. Reads
 are left out: they neither count nor end it. A failure's durations, times and dates are left out
 of the comparison, so the same failure reads the same however long it took. Only a fingerprint
 and a count are kept, on the computer that runs the session, never the command or its output.
 Where a host's events do not let failures be put in order, nothing is counted and work goes on;
 Doctor names what each host leaves unseen. The shift log records each warning and each refusal.
-A run's own rules file answers before the shared one.
+A shift's own rules file answers before the shared one.
 
 | Host | What the guard sees |
 | --- | --- |
@@ -387,8 +406,9 @@ moment is told its answer did not take effect and shown the one that did, and th
 twice counts once.
 
 Set the three values for a project in Settings, or with `ns ask-owner --mode ask --wait 10
---on-timeout defer`. One run can keep its own: Settings lists each run, and `ns ask-owner --run
-<name> --on-timeout wait` writes only that key to the run's own rules file.
+--on-timeout defer`. While a shift is armed only you can change them, as with any rule: in the app, in your own
+terminal, or by asking for it in the conversation. One shift can keep its own: Settings lists each shift, and `ns ask-owner --shift
+<name> --on-timeout wait` writes only that key to the shift's own rules file.
 
 #### Setting up your phone on Claude Code
 
@@ -416,39 +436,43 @@ the default in the table.
 | Key | Default | Values |
 |---|---|---|
 | `verificationProfile` | `fast` | `fast` never runs the punch list's `## Gates`, `balanced` runs them once before clock-out, `strict` before every tick and once at the end, `custom` is the cadence `verificationEvery` names, or the punch list itself when it is empty |
-| `verificationEvery` | `""` | With `custom`, how often the gates run: `3 items` after every three items, `45 minutes` by the clock, and once more at the end. The shift is told when they are due, and the run's page shows when they ran |
+| `verificationEvery` | `""` | With `custom`, how often the gates run: `3 items` after every three items, `45 minutes` by the clock, and once more at the end. The shift is told when they are due, and the shift's page shows when they ran |
 | `hours` | `null` | A whole number of hours for a composed shift, or `null` to be asked. A finite punch list can still end at its last tick with no clock |
 | `execution` | `run-direct` | `review-first` shows the composed shift before it runs; `run-direct` starts it. Neither widens what the shift may do |
 | `toolingPolicy` | `auto-add` | `existing-tools`, `review-missing`, or `auto-add`. Artifact mode is always `existing-tools` |
 | `itemBudget` | `""` | The budget every item gets when it names none of its own, in the words of an item's `Budget:` line. Empty means no limit |
-| `isolation` | `none` | `none` works in the work target itself, and Start warns when that work target has uncommitted changes. `worktree` gives each shift its own git worktree and branch: the owner's checkout, index and uncommitted edits stay untouched, and ignored files such as `.env` are absent unless listed in `copyIn`. Artifact mode ignores it |
+| `isolation` | `none` | For a shift composed in a conversation; one started from a plan has a worktree of its own either way. `none` works in the work target itself, and Start warns when that work target has uncommitted changes. `worktree` gives each shift its own git worktree and branch: the owner's checkout, index and uncommitted edits stay untouched, and ignored files such as `.env` are absent unless listed in `copyIn`. Artifact mode ignores it |
 | `prepare` | `""` | One command run in a new shift worktree before the first item, such as `pnpm install --frozen-lockfile`. A failure stops Start and arms nothing |
+| `prepareBuilder` | `""` | One command run in each Builder's worktree in place of `prepare`. Both run with `NIGHTSHIFT_BUILDER_INDEX` (0 for the Coordinator, a number of its own for each Builder), `NIGHTSHIFT_ASSIGNMENT`, `NIGHTSHIFT_ITEM` and `NIGHTSHIFT_REPOSITORY`, so each can have its own ports, databases and caches, and may name what they made in the file `NIGHTSHIFT_RESOURCES` names, a line for each |
+| `teardown` | `""` | One command that takes away what the preparation made, in the same worktree with the same variables: when the work is integrated, when the shift ends, stops or is archived, and when a start fails part way |
 | `copyIn` | `[]` | Ignored files, relative to the work target, copied into a new shift worktree, such as `.env.test`. Nothing else ignored is copied |
+| `autoRemoveMergedWorktrees` | `true` | `true` removes a Builder's worktree by itself once its item is ticked, its work is reviewed, merged in every repository and checked, and nobody uses it. `false` keeps every Builder's worktree, also at Archive. Branches, commits, receipts, reviews and votes stay either way, and `teardown` runs either way |
 | `worktreeRoot` | `.nightshift/worktrees` | The folder that holds shift worktrees, relative to the workspace |
 
 A new workspace verifies nothing, because the gates a new owner has not written yet should not fail
 a shift. Set a profile once you have commands worth running.
 
-A plan can say how its own run works, under a `## Run` heading above its items. Start writes what it
-says into that run's own rules file, so the project's rules and other runs stay as they are:
+A plan can say how its own shift works, under a `## Shift` heading above its items. Start writes what it
+says into that shift's own rules file, so the project's rules and other shifts stay as they are:
 
 ```text
-## Run
+## Shift
 
 - Checks: after every 3 items
 - Questions: ask, wait 10 minutes, then use the default
 - Length: 5 hours
 - Main: claude model opus effort high
-- Helpers: at most 3 at once: 2 × cursor model grok; 1 × codex
+- Builders: at most 3 at once: 2 × cursor model grok; 1 × codex
 ```
 
 `Checks` is `never`, `once, at the end`, `after each item`, `after every N items` or `every N
 minutes`. `Questions` is `use the default and go on`, or `ask, wait N minutes, then` one of `use the
 default`, `leave it open and go on` and `keep waiting`. `Length` is `no limit` or a number of hours,
-after which the run starts nothing new. `Main` is the agent the run starts on when the command names
-none. `Helpers` is how many may work at the same time and, after the colon, which agents they are;
-`none` works alone. An item's own `Touches:` line names the files it changes, so items that share
-none can be worked side by side. A line left out keeps the project's setting. The app's plan
+after which the shift starts nothing new. `Main` is the Coordinator: the agent the shift starts on when the
+command names none. `Builders` is how many may work at the same time and, after the colon, which agents they
+are; `none` works alone. `- Commits: coordinator` leaves Builders' edits for the Coordinator to commit once
+they are reviewed. An item's own `Touches:` line names the files it changes, so items that share none can be
+worked side by side. A line left out keeps the project's setting. The app's plan
 page and Start window write the same lines.
 
 `baselineGates`, at the top level of `rules.json`, defaults to `false`. Set it to `true` and Start
@@ -458,15 +482,16 @@ failure of the night's work. The shift still arms.
 
 ### Shift worktrees
 
-With `isolation` set to `worktree`, Start adds `<worktreeRoot>/<shift-id>` on a branch named
+With `isolation` set to `worktree`, and for every shift started from a plan, Start adds `<worktreeRoot>/<shift-id>` on a branch named
 `shift/<date>-<shift name>` from the work target's current commit, copies the `copyIn` files, runs
 `prepare` there, and records the worktree as the shift's work target, so hooks, gates, receipts,
 Status and a revived session all follow it. A session that already runs in a linked worktree of the
 work target, as a host-made worktree does, is used as it is. The morning page names the branch, what
-it changed, and the command that merges it; merging stays yours. Archive removes the worktree folder
-once the branch is merged and never deletes the branch. A finished run's helper worktrees go the
-same way; one whose branch is not merged stays and is named. A folder or branch already gone is
-reported as already removed. Hunt and Start can set `isolation` for one
+it changed, and the command that merges it; merging stays yours. Archive removes the shift's worktree
+once its branch is merged and never deletes the branch. Builders' worktrees
+[leave by themselves](agents.md#worktrees-leave-by-themselves) during the shift, unless
+`autoRemoveMergedWorktrees` is `false`. In a workspace of
+[several repositories](repositories.md#branches-and-worktrees), each repository has a worktree of its own. Hunt and Start can set `isolation` for one
 shift through its policy.
 
 ### Item budgets
@@ -498,7 +523,7 @@ cannot turn an unavailable check into a passed one.
 | `templatePath` | `""` | A Markdown template, relative to the workspace. It carries wording, never policy |
 
 `handoff.enabled` and `receipts.enabled` are separate switches. What each combination writes under
-`.nightshift/receipts/`:
+`.nightshift/shifts/<shift>/receipts/`:
 
 | `receipts.enabled` | `handoff.enabled` | Written |
 |---|---|---|
@@ -510,7 +535,7 @@ cannot turn an unavailable check into a passed one.
 The work contract, the shift log, the parking lot, the snag log, the ledger and the archive are kept
 under every combination.
 
-`receipts` is the shift's record — one file per punch-list item under `.nightshift/receipts/`,
+`receipts` is the shift's record — one file per punch-list item under `.nightshift/shifts/<shift>/receipts/`,
 plus a runtime-written index. It never reaches a public commit message.
 
 | Key | Default | Values |
@@ -523,8 +548,8 @@ plus a runtime-written index. It never reaches a public commit message.
 | `duration` | `on` | Record how long each item took: the Time table and the Working column of the Sessions table. `off` writes neither, and they say `off`. Controls time only |
 | `templatePath` | `""` | A Markdown template for each item receipt, on the same terms as the handoff template: wording only |
 | `evidence.default` | `""` | Evidence every item should carry when its own `Evidence:` line says nothing, such as `before/after screenshots for UI items`. Empty asks for none |
-| `evidence.fileMap` | `off` | `on` writes, at each tick, the item's changed files as a tree in its receipt and the whole shift's in `.nightshift/receipts/shift-map.md`, built from git |
-| `evidence.architecture` | `on` | Keeps one Mermaid diagram of the components the shift touched, `.nightshift/receipts/architecture.md`, updated by the item that changes the structure. `off` keeps none |
+| `evidence.fileMap` | `off` | `on` writes, at each tick, the item's changed files as a tree in its receipt and the whole shift's in `.nightshift/shifts/<shift>/receipts/shift-map.md`, built from git |
+| `evidence.architecture` | `on` | Keeps one Mermaid diagram of the components the shift touched, `.nightshift/shifts/<shift>/receipts/architecture.md`, updated by the item that changes the structure. `off` keeps none |
 | `evidence.check` | `off` | What a missing named evidence file does to the tick. `off` leaves the tick alone. `report` lists each missing file on the receipt and the morning receipt, and the tick stands. `block` counts that ticked item as open until the files are present |
 | `evidence.review` | `off` | `on` means the agent opens the evidence it produced, compares it with the item and its catalog entry, fixes it, and says in the receipt what it saw. It never affects the tick |
 | `evidence.unavailable` | `""` | What happens when the evidence cannot be produced. `hold` closes the item as stopped. `park` records the decision and keeps working. `note` ticks the item and the receipt says why. Empty means `hold` when `check` is `block`, and `note` otherwise |
@@ -532,16 +557,19 @@ plus a runtime-written index. It never reaches a public commit message.
 With every `evidence` setting off and no `Evidence:` line on an item, receipts are exactly as they
 would be without these settings. A shift policy can turn any of them on for one shift.
 
-## Workers
+<a id="workers"></a>
 
-`workers` records the coordinator, the helper and the reviewer: a host, a model, an effort, and an
-ordered fallback for each. An empty string records nothing for that field, and a launch that reads
+## Agents
+
+`agents` records the Coordinator, the Builder and the Reviewer: a host, a model, an effort, and an
+ordered fallback for each. [Agents and competitions](agents.md#agents-and-competitions) says what each role
+does. An empty string records nothing for that field, and a launch that reads
 the role and finds an empty model or effort passes no flag for it, so the CLI keeps its own default.
-The run's own `rules.json` is read first, then a member file selected with `--settings`, then the
-team's `rules.json`. `start-helper` uses an explicit `--model` or `--effort` in place of the model
+The shift's own `rules.json` is read first, then a member file selected with `--settings`, then the
+team's `rules.json`. `start-agent` uses an explicit `--model` or `--effort` in place of the model
 and effort this block records.
 [Commands](commands.md#models-effort-and-which-hosts-are-installed) is the flag spelling, and
-[one shift, three roles](../plugins/nightshift/skills/nightshift/references/shift/helpers.md#one-shift-three-roles)
+[one shift, three roles](../plugins/nightshift/skills/nightshift/references/shift/agents.md#one-shift-three-roles)
 is a filled example.
 
 | Key | Default | What it records |
@@ -551,33 +579,34 @@ is a filled example.
 | `effort` | `""` | An effort, in that host's own spelling |
 | `fallback` | `[]` | Later choices, in order. Each entry has its own `host`, `model` and `effort` |
 
-`workers.coordinator` is the role the resolved table shows for the shift. `ns start-run` starts the
-host its own `--host` names; `--model` and `--effort` there apply to the headless worker
-`--background` starts. The watchman reads `workers.coordinator.fallback` when that host cannot
+`agents.coordinator` is the role the resolved table shows for the shift. `ns start-shift` starts the
+host its own `--host` names; `--model` and `--effort` there apply to the headless agent
+`--background` starts. The watchman reads `agents.coordinator.fallback` when that host cannot
 continue, walks it forward, and starts the next entry. An entry with an empty host, or a host other
 than the four names, is skipped. When the host that owns the shift is absent from the list, the
 first remaining entry is next. When that host is the last remaining entry, revival stays on it.
 [Moving the coordinator](how-it-works.md#moving-the-coordinator) is the wait, the two failed
 revivals, and the notice the move leaves.
 
-`workers.fallbackAfter` is how many launches in a row may fail at once before the coordinator
+`agents.fallbackAfter` is how many launches in a row may fail at once before the coordinator
 moves along its fallback: shipped `3`, `1` moves on the first, `0` turns it off, including for an
-error the host reports as final. `workers.cooldownMinutes`, shipped `30`, is how long the
+error the host reports as final. `agents.cooldownMinutes`, shipped `30`, is how long the
 destination left is not tried again. Each fallback entry may also name a `connection`, a provider
 connection of its host, which runs with that connection's own settings.
 
-`workers.coordinator.waitMinutes` is how long that wait is. The shipped value is `20`. A missing
-value means 20. `0` moves as soon as the limit is seen. The watchman reads it live, so a run file
-that sets only this integer replaces the team's wait for that run.
+`agents.coordinator.waitMinutes` is how long that wait is. The shipped value is `20`. A missing
+value means 20. `0` moves as soon as the limit is seen. The watchman reads it live, so a shift's file
+that sets only this integer replaces the team's wait for that shift.
 
-`start-helper` reads `workers.helper` for a model or effort the command omitted. `start-helper
---review` reads `workers.reviewer`. The command still names `--host`. The recorded host is what the
-coordinator uses when the item and the contract name none. The coordinator starts the next helper
-or reviewer from that role's `fallback`. The watchman walks only the coordinator's list.
+`start-agent` reads `agents.builder` for a model or effort the command omitted. `start-agent
+--review` reads `agents.reviewer`. Without `--host`, the item's
+line, its character's preferred agent and then the recorded host decide, and the Coordinator's own host last.
+The Coordinator starts the next Builder or Reviewer from that role's `fallback`. The watchman walks only the
+Coordinator's list.
 
-`workers.custom` names agent CLIs you added. The name is the key: it starts with a letter or a
-digit, and the rest is letters, digits and hyphens. A plan, a contract or a `Worker:` line may say
-that name and nothing else. A `Worker:` line that is only the name hands the item to that CLI. The
+`agents.custom` names agent CLIs you added. The name is the key: it starts with a letter or a
+digit, and the rest is letters, digits and hyphens. A plan, a contract or a `Builder:` line may say
+that name and nothing else. A `Builder:` line that is only the name hands the item to that CLI. The
 launch is the entry's `command` template alone, split on whitespace, with `{prompt}` and
 `{workdir}` replaced as text inside each word afterwards, so a prompt that contains spaces stays
 one argument when `{prompt}` is its own word. Both placeholders have to be present. The first word
@@ -585,13 +614,13 @@ is the program on `PATH`. The template is not passed to a shell. `--model`, `--e
 arguments are refused on that launch.
 
 `usage` is optional. With it unset, a receipt says tokens were unavailable. `usage.format` is
-`json-line`: the last JSON line of the worker's output. `usage.inputTokens` and
+`json-line`: the last JSON line of the agent's output. `usage.inputTokens` and
 `usage.outputTokens` are dotted fields of that line, such as `usage.input`. A field that is missing
 is left unread. It is never stored as zero.
 
-A custom worker runs as a helper or a reviewer. It is started with `ns start-helper --item <id>
---worker <name>`, plus `--review` when it should review. It gets no Nightshift hooks, no lease, no
-gate and no revival, and it works in its own worktree. `ns hosts` lists each one after the built-in
+A custom agent runs as a Builder, a Reviewer or a Judge. It is started with `ns start-agent --item <id>
+--custom <name>`, plus `--review` when it should review. It gets no Nightshift hooks, no lease, no
+gate and no revival, and a custom Builder works in a worktree of its own. `ns hosts` lists each one after the built-in
 hosts, with the command's first word and whether that program is on `PATH`.
 
 ## Catalogs
@@ -700,15 +729,14 @@ that first hook is not passed. When `agent --list-models` returns a catalog that
 the recorded model, the revival leaves `--model` off, uses the host default, and parks one note.
 It does not name a different model.
 
-`archive` decides where finished shift state is filed. Filing copies evidence; Archive separately
-retires live records that finished work no longer needs. `retention` controls pruning old generated
+`archive` decides where finished shift state is filed. Filing moves a finished shift's whole folder and carries what it left open to the project. `retention` controls pruning old generated
 history, after previewing the exact paths and asking. See [Archive and continue](archive.md#archive-and-continue).
 
 | Key | Default | Values |
 |---|---|---|
-| `automatic` | `false` | `true` files the shift when it ends. It never implies pruning |
+| `automatic` | `false` | `true` files a finished shift when it ends; a paused one stays. It never implies pruning |
 | `root` | `archive` | Directory the shift folders live in, relative to `.nightshift/`. The name is yours; where it sits is not — an absolute path, a path containing `..`, or a symlink is refused rather than followed, and Archive says so. Writing outside the state area is an unsupported request, not a setting |
-| `layout` | `date` | `date` files the first shift of a day under `YYYY-MM-DD` and each later one under `YYYY-MM-DD-shift-2`, `-shift-3` and so on; `shift` gives each shift a `shift-<id>` directory; `name` uses the name on the punch list's title line (`# Punch List — Archive follow-ups` files under `archive-follow-ups`); `date-name` uses both (`YYYY-MM-DD-archive-follow-ups`). A shift with no name files by date. Every way, one folder holds one shift, laid out like the live site, and filing a shift again returns to its own folder |
+| `layout` | `name` | `name` uses the name on the punch list's title line (`# Punch List — Archive follow-ups` files under `archive-follow-ups`); `date` files the first shift of a day under `YYYY-MM-DD` and each later one under `YYYY-MM-DD-shift-2`, `-shift-3` and so on; `shift` gives each shift a `shift-<id>` directory; `date-name` uses both (`YYYY-MM-DD-archive-follow-ups`). A shift with no name files by date, and a name another shift holds takes `-shift-2`, `-shift-3`. Every way, the shift's whole folder moves in, its punch list, receipts, agents and runtime files directly inside, and filing a shift again returns to the folder its id claimed |
 | `templatePath` | `""` | A Markdown template for the summary Archive prints: wording and layout only, on the same terms as the handoff template |
 | `historyTemplatePath` | `""` | A Markdown file saying what `/nightshift:organize-history` and `/nightshift:history-cleanup` keep and drop, relative to the workspace. Empty uses the plugin's [`keep-drop.md`](../plugins/nightshift/skills/nightshift/references/history/keep-drop.md); copy it and edit the copy. It shapes the condensed history and never authorizes a deletion |
 
@@ -718,47 +746,46 @@ now and report each template a setting names as `current`, `behind` (the plugin'
 since), `gone`, `unmarked` or `missing`. It never rewrites an owner file; Doctor lists the same lines
 as warnings.
 
-`runs` decides how the folder a shift lives in while it runs is named, under `.nightshift/runs/`.
+`shifts` decides how the folder a shift lives in from Start until it is filed is named, under
+`.nightshift/shifts/`. Start moves the plan's own folder there whole.
 
 | Key | Default | Values |
 |---|---|---|
-| `layout` | `name` | The same choices as `archive.layout`: `name` uses the name on the plan's title line (`# Punch List — Export CSV` runs in `runs/export-csv/`), `date` the day, `shift` the shift id, and `date-name` both. A shift with no name runs under the date, and a second one that day under `-shift-2` |
+| `layout` | `name` | The same choices as `archive.layout`: `name` uses the name on the plan's title line (`# Punch List — Export CSV` works in `shifts/export-csv/`), `date` the day, `shift` the shift id, and `date-name` both. A shift with no name works under the date, and a second one with the same name under `-shift-2` |
 
 A team shares its project records through Git by keeping `.nightshift/` in the repository. Git's
 ignore rules decide what is shared: Setup copies a commented default `.nightshift/.gitignore` that
-lets in the plans, decision threads, rules, run receipts and filed shifts and keeps raw evidence,
-private messages, STOP, leases and each run's `run/` folder with the runner, plus a
+lets in the plans, decision threads, rules, receipts and filed shifts and keeps raw evidence,
+private messages, STOP, leases and each shift's `runtime/` folder with the person who runs it, plus a
 `.nightshift/.gitattributes` that merges plan records line by line. Edit both like any Git file;
-Nightshift reads what Git sees. Where Git shares the receipts, each run's folder ends in a tag of its
-own (`runs/export-csv-3f9a1c/`), and where it shares the filed shifts, so does each filed shift's
-folder, so teammates' runs of the same plan never meet. Where it shares the plans, a plan stays in
-`staging/plans/` after a run starts from it, and the run's punch list names its paths from the
-workspace root (`./.nightshift/...`).
+Nightshift reads what Git sees. Where Git shares the receipts, each shift's folder ends in a tag of its
+own (`shifts/export-csv-3f9a1c/`), and where it shares the filed shifts, so does each filed shift's
+folder, so teammates' shifts of the same plan never meet. A started plan is shared from its shift's folder,
+whose punch list names its paths from the workspace root (`./.nightshift/...`).
 
-A run works on the branch `start-run --branch <name>` names: the checkout's current one, where it
+A shift works on the branch `start-shift --branch <name>` names: the checkout's current one, where it
 works in the checkout itself, an existing work branch, or a new one made from the remote's default
 branch (`origin/HEAD`, or the checkout's commit when the clone has none). Without `--branch` it gets a
-`shift/<date>-<plan>` branch of its own. Git refuses a branch another worktree already holds, so two
-runs on one branch go one after another. How a branch catches up with its base before a pull request is a line in the
+branch of its own, [which the Coordinator names](shift-lifecycle.md#start-and-the-branch-it-works-on). Git refuses a
+branch another worktree already holds, so two shifts on one branch go one after another. How a branch catches up with its base before a pull request is a line in the
 plan's contract: a merge as shipped, a rebase if you write so.
 
 A member keeps their own overrides in `.nightshift/settings/<name>.json`, a rules file holding only
-what they change, and selects it for one run with `ns start-run --plan <plan> --host <host>
---settings <name>`. That run reads its own `runs/<run>/rules.json` first, then the member's file,
-then the team's `rules.json`, and every helper the run starts reads the same. Without a selection
+what they change, and selects it for one shift with `ns start-shift --plan <plan> --host <host>
+--settings <name>`. That shift reads its own `shifts/<shift>/rules.json` first, then the member's file,
+then the team's `rules.json`, and every agent the shift starts reads the same. Without a selection
 the team's values apply. A member's file may change any setting. Credentials and anything specific
-to one machine stay in the runner's own environment, never in a settings file.
+to one machine stay in that person's own environment, never in a settings file.
 
 A plan is approved the way any change is, in Git: the proposer commits and pushes it, a teammate
 reviews it and merges it or asks for changes. `ns plan-record` keeps who proposed, approved, started
 and reviewed each revision; it gates nothing.
 
 Changing `root` never moves or hides what is already filed: an older history under the previous
-root stays exactly where it is, and stays readable. Filing copies the receipts and leaves the live
-ones in place, so a shift still in progress keeps the receipts its own progress checks read.
+root stays exactly where it is, and stays readable.
 
 Every rule above is **shift-scoped**: it applies to the bound session while `.shift-armed` exists,
-`.nightshift/punch-list.md` has an open `- [ ]`, and the gate has not ended the shift. With no
+its punch list has an open `- [ ]`, and the gate has not ended the shift. With no
 armed shift, or once the last box is ticked, your session is ordinary again and none of them are
 watching. They are site rules for the night, not a background scanner.
 

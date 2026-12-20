@@ -10,17 +10,20 @@ export const HEALTH_PATHS = {
   project: "/api/projects/:projectId/health",
   /** POST a `RepairRequest`: run the fix one of the project's findings names. */
   repairs: "/api/projects/:projectId/repairs",
-  /** GET: what Cleaner would take, `?run=` for one run; POST a `CleanRequest`: take it. */
+  /** GET: what Cleaner would take, `?shift=` for one shift; POST a `CleanRequest`: take it. */
   clean: "/api/projects/:projectId/maintenance/clean",
-  /** GET: every Cleaner pass the project's runs recorded, newest first. */
+  /** GET: every Cleaner pass the project's shifts recorded, newest first. */
   cleanHistory: "/api/projects/:projectId/maintenance/history",
-  /** GET: what `ns retain-history` would expire, keep and protect; POST a `RetentionApplyRequest`: remove the approved candidates. */
+  /** GET: what `ns retain-history` would expire, keep and protect, and with `?condensed` the filed shifts the condensed history stands for instead; POST a `RetentionApplyRequest`: remove the approved candidates. */
   retention: "/api/projects/:projectId/maintenance/retention",
   /** POST a `RetentionExportRequest`: write candidates to a verified compressed archive; removes nothing. */
   retentionExport: "/api/projects/:projectId/maintenance/retention/export",
   /** POST a `RetentionRestoreRequest`: put an exported archive back, verified against its manifest. */
   retentionRestore: "/api/projects/:projectId/maintenance/retention/restore",
 } as const;
+
+/** The query parameter of the retention preview: `condensed`, with any value. */
+export const RETENTION_QUERY = { condensed: "condensed" } as const;
 
 /** A leftover Cleaner may take: a temporary file whose release, as the lifecycle table declares it, now holds. */
 export interface CleanCandidate {
@@ -34,14 +37,14 @@ export interface CleanCandidate {
   readonly depends: readonly string[];
 }
 
-/** A leftover Cleaner leaves, and why: a working or resumable run, a held lock, a link, an exclusion, a setting. */
+/** A leftover Cleaner leaves, and why: a working or resumable shift, a held lock, a link, an exclusion, a setting. */
 export interface CleanSkip {
   readonly path: string;
   readonly key: string;
   readonly reason: string;
 }
 
-/** A worktree a done run left, for the owner to review: Cleaner never removes one. */
+/** A worktree a finished shift left, for the owner to review: Cleaner never removes one. */
 export interface CleanWorktree {
   readonly path: string;
   readonly branch: string;
@@ -63,13 +66,13 @@ export interface CleanPass {
 }
 
 export interface CleanRequest {
-  /** One run; left out, every run of the project. */
-  readonly run?: string;
+  /** One shift; left out, every shift of the project. */
+  readonly shift?: string;
 }
 
-/** One pass a run's shift log recorded. */
+/** One pass a shift's log recorded. */
 export interface CleanHistoryEntry {
-  readonly run: string;
+  readonly shift: string;
   /** When the shift log says it happened, as written. */
   readonly at: string;
   readonly text: string;
@@ -82,7 +85,7 @@ export type HealthLevel = (typeof HEALTH_LEVELS)[keyof typeof HEALTH_LEVELS];
 /** The part of a project a finding is about. */
 export const HEALTH_AREAS = {
   project: "project",
-  runs: "runs",
+  shifts: "shifts",
   rules: "rules",
   hooks: "hooks",
   watchman: "watchman",
@@ -102,11 +105,19 @@ export interface HealthFinding {
   readonly action: string | null;
   /** The `ns` command's arguments that make the fix, when one does; the project is added by the server. */
   readonly fix: readonly string[] | null;
+  /** What only the person can decide: one choice for each shift the record may be of. Doing nothing leaves it as it is. */
+  readonly choices: readonly HealthChoice[];
 }
 
-/** One report: a run's, or the project's own when it keeps one shift or has no state yet. */
+/** One way to settle a finding: the shift it is about, and the `ns` command's arguments that do it. */
+export interface HealthChoice {
+  readonly shift: string;
+  readonly fix: readonly string[];
+}
+
+/** One report: a shift's, or the project's own when it keeps one shift or has no state yet. */
 export interface HealthReport {
-  readonly run: string | null;
+  readonly shift: string | null;
   readonly findings: readonly HealthFinding[];
 }
 
@@ -152,7 +163,7 @@ export const RETENTION_CATEGORIES = ["filedShifts", "runtimeLogs", "evidence", "
 export type RetentionCategory = (typeof RETENTION_CATEGORIES)[number];
 
 /** Why retention keeps an item a policy would expire. */
-export const RETENTION_PROTECTIONS = ["active", "referenced", "disputed", "recoveryCritical", "signed", "pinned"] as const;
+export const RETENTION_PROTECTIONS = ["active", "referenced", "disputed", "recoveryCritical", "signed", "pinned", "notCovered"] as const;
 export type RetentionProtection = (typeof RETENTION_PROTECTIONS)[number];
 
 /** Where an item's age is read from: its shift's recorded end, the date its folder is named for, or its last change. */
@@ -201,6 +212,8 @@ export interface RetentionCandidate {
   readonly reason: string;
   readonly bytes: number;
   readonly files: number;
+  /** The absolute path of every file that goes with it. */
+  readonly contents: readonly string[];
   readonly ageDays: number | null;
   readonly ageFrom: RetentionAgeSource | null;
   /** What an apply checks it still is; an apply removes it only with the same fingerprint. */
@@ -249,7 +262,7 @@ export interface RetentionMissing {
 }
 
 export interface RetentionPreview {
-  /** The run that is armed, `workspace` for a single-shift layout; nothing is removed while one is. */
+  /** The shift that is armed, `workspace` for a single-shift layout; nothing is removed while one is. */
   readonly armed: string | null;
   readonly settings: RetentionSettings;
   /** Settings that cannot be read or are not applied, each saying what retention does instead. */
@@ -264,6 +277,8 @@ export interface RetentionPreview {
 
 /** The candidates the person approved, each as the preview showed it. */
 export interface RetentionApplyRequest {
+  /** The candidates are those of the `?condensed` preview. */
+  readonly condensed?: true;
   readonly approved: readonly Pick<RetentionCandidate, "path" | "fingerprint">[];
 }
 

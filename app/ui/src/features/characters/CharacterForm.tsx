@@ -1,11 +1,14 @@
 import { MODEL_ROLES } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Button, Group, Select, Stack, TagsInput, Text, Textarea, TextInput } from "@mantine/core";
+import { ActionIcon, Button, Group, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { useModelChoices } from "@shared/agents/use-agents";
 import { useEfforts } from "@shared/agents/use-efforts";
+import { useSkills } from "@shared/skills/api";
+import { StateView } from "@shared/ui/StateView";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { CharacterSkills } from "./CharacterSkills";
 import type { CharacterDraft, SeatRow } from "./draft";
 
 /** One preferred seat: any agent, connection and model the app knows, and its effort. */
@@ -54,6 +57,7 @@ export const CharacterForm = ({ initial, creating, busy, onSave, onCancel }: Rea
   onCancel: () => void;
 }>) => {
   const { t } = useTranslation(NAMESPACES.characters);
+  const skills = useSkills();
   const [draft, setDraft] = useState(initial);
   const [nextKey, setNextKey] = useState(initial.seats.length);
   const [missingName, setMissingName] = useState(false);
@@ -78,17 +82,17 @@ export const CharacterForm = ({ initial, creating, busy, onSave, onCancel }: Rea
         />
         <TextInput label={t("fields.avatar")} description={t("fields.avatarHint")} inputWrapperOrder={["label", "input", "description", "error"]} value={draft.avatar} onChange={(event) => { set("avatar", event.currentTarget.value); }} style={{ flex: 1 }} />
       </Group>
-      <Textarea label={t("fields.description")} value={draft.description} onChange={(event) => { set("description", event.currentTarget.value); }} autosize minRows={2} />
       <Textarea
         label={t("fields.instructions")}
         description={t("fields.instructionsHint")}
         value={draft.instructions}
         onChange={(event) => { set("instructions", event.currentTarget.value); }}
         autosize
-        minRows={3}
+        minRows={6}
+        maxRows={18}
       />
-      <TagsInput label={t("fields.specialties")} description={t("fields.specialtiesHint")} value={[...draft.specialties]} onChange={(next) => { set("specialties", next); }} comboboxProps={{ withinPortal: false }} />
-      <TextInput label={t("fields.style")} value={draft.style} onChange={(event) => { set("style", event.currentTarget.value); }} />
+      <CharacterSkills skills={draft.skills} listing={skills.data} onChange={(next) => { set("skills", next); }} />
+      {skills.error !== null && <StateView state={{ kind: "failed", message: t("skills.unreadable"), onRetry: () => void skills.refetch() }} />}
       <Stack gap={4}>
         <Text size="sm" fw={500}>
           {t("fields.seats")}

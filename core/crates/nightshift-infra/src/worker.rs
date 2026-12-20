@@ -1,19 +1,23 @@
-//! Starting a headless worker on a run nobody works yet, the way a revival starts one: the host
+//! Starting a headless worker on a shift nobody works yet, the way a revival starts one: the host
 //! adapter's command line at the launch scope, the lease taken first and the process attached, detached so it
 //! outlives the conversation that asked, and its result recorded when it ends.
 
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::Duration;
 
+use nightshift_domain::agent_line;
+use nightshift_domain::assignment_resolve::Unready;
 use nightshift_domain::worker_choice::{extra_value, launch_choice, Choice, Kind};
 
+use crate::prompt::{self, Prompt};
 use crate::site::Site;
 use crate::{clock, ids, lease, process, recovery, rules_check};
 
-/// A host's command line for a worker, and the session it names when the host lets one be named.
+/// A host's command line for a worker that reads its prompt from its standard input, and the
+/// session it names when the host lets one be named.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Launch {
     pub argv: Vec<String>,
@@ -30,7 +34,9 @@ pub enum Refused {
     NoPlugin(String),
     /// The lease could not be taken (status 3).
     Lease,
-    /// The worker did not start (status 1).
+    /// The prompt is one the host cannot be given (status 4).
+    Prompt(String),
+    /// The worker did not start, and why (status 1).
     NotStarted(String),
 }
 
@@ -47,7 +53,19 @@ impl Refused {
                 why.clone(),
                 format!("check that {program} is installed and signed in"),
             ),
-            _ => (
+            Self::Prompt(why) => (
+                format!("{host} cannot be given this prompt, which {why}"),
+                "change what it names".to_owned(),
+            ),
+            Self::NotStarted(why) => (
+                format!("the {host} CLI could not be started headless: {why}"),
+                format!("check what it names, and that {program} is installed and signed in"),
+            ),
+            Self::Lease => (
+                "the shift's records say who works on it, and could not be changed".to_owned(),
+                "run this again in a moment".to_owned(),
+            ),
+            Self::NoCommand(_) => (
                 format!("the {host} CLI could not be started headless"),
                 format!("check that {program} is installed and signed in"),
             ),
@@ -88,16 +106,6 @@ pub fn new_uuid() -> String {
         &h[16..20],
         &h[20..]
     )
-}
-
-/// Put the choice's flags just before the prompt, the last word.
-fn insert(argv: &mut Vec<String>, flags: &[String]) {
-    if flags.is_empty() {
-        return;
-    }
-    let prompt = argv.pop().unwrap_or_default();
-    argv.extend(flags.iter().cloned());
-    argv.push(prompt);
 }
 
 /// Record the CLI chat a Cursor worker resumes, readable by its owner alone.
@@ -143,14 +151,13 @@ pub fn mint_cursor_chat(program: &str) -> Result<String, Refused> {
     })
 }
 
-/// What a host's command line is asked for: the host, the launch scope, the project, the prompt,
-/// whether it is only planned, and the model and effort.
+/// What a host's command line is asked for: the host, the launch scope, the project, whether it is
+/// only planned, and the model and effort.
 #[derive(Clone, Copy)]
 pub struct Ask<'a> {
     pub host: &'a str,
     pub scope: &'a str,
     pub project: &'a Path,
-    pub prompt: &'a str,
     pub plan: bool,
     pub model: &'a str,
     pub effort: &'a str,
@@ -177,7 +184,7 @@ pub fn command(site: &Site, ask: &Ask) -> Result<Launch, Refused> {
     if !plan {
         load_plugin(host, &mut argv)?;
     }
-    insert(&mut argv, &choice.flags);
+    argv.extend(choice.flags.iter().cloned());
     Ok(Launch {
         argv,
         session,
@@ -194,12 +201,11 @@ pub fn plannable(adapter: &dyn crate::host_adapter::HostAdapter) -> bool {
         host: adapter.name(),
         scope: "host-default",
         project: nowhere,
-        prompt: "",
         plan: true,
         model: "",
         effort: "",
     };
-    // A plan reads no run, so any site serves.
+    // A plan reads no shift, so any site serves.
     Site::open(nowhere, None).is_ok_and(|site| adapter.worker_command(&site, &ask).is_ok())
 }
 
@@ -210,12 +216,17 @@ pub fn plannable(adapter: &dyn crate::host_adapter::HostAdapter) -> bool {
 /// # Errors
 /// The host has no copy installed and no session loader.
 fn load_plugin(host: &str, argv: &mut Vec<String>) -> Result<(), Refused> {
+    loads_plugin(host, crate::plugin::root().as_deref(), argv)
+}
+
+/// [`load_plugin`] with the copy at `plugin` as the launching one.
+fn loads_plugin(host: &str, plugin: Option<&Path>, argv: &mut Vec<String>) -> Result<(), Refused> {
     let found = crate::installs::integration(host);
     if matches!(found, crate::installs::Integration::Installed { .. }) {
         return Ok(());
     }
     let loader = crate::hosts::field(host, "SESSION_LOADER").filter(|f| !f.is_empty());
-    with_loader(host, &found, loader, crate::plugin::root().as_deref(), argv)
+    with_loader(host, &found, loader, plugin, argv)
 }
 
 /// `argv` loading the plugin at `root` through `loader`, for a host whose own copy, `found`, cannot
@@ -240,22 +251,27 @@ fn with_loader(
     Ok(())
 }
 
-/// `prompt` for the run's coordinator, with what to do about the agents its punch list names. A
-/// coordinator that never opened the skill would otherwise work the items itself. A helper's
+/// `prompt` for the shift's coordinator, with what to do about the agents its punch list names. A
+/// coordinator that never opened the skill would otherwise work the items itself. An agent's
 /// list carries the same lines and is not told to start anyone.
 #[must_use]
 pub fn coordinator_prompt(site: &Site, prompt: &str) -> String {
-    let named = site.parent_run().is_none()
+    let named = site.parent_shift().is_none()
         && site
             .path("punch-list")
             .filter(|p| crate::state_dir::is_plain_file(p))
             .and_then(|p| fs::read_to_string(p).ok())
             .is_some_and(|t| nightshift_domain::plan_records::names_workers(&t));
-    let (true, false, Some(root)) = (named, prompt.is_empty(), crate::plugin::root()) else {
+    let (false, Some(root)) = (prompt.is_empty(), crate::plugin::root()) else {
         return prompt.to_owned();
     };
     let root = root.display();
-    format!("{prompt} This punch list names the agents that build, review or take over its items, in its Worker, Review and Fallback lines. Writing them there is the owner's approval to start those agents, so start them without asking: read {root}/skills/nightshift/references/shift/helpers.md first, then use \"{root}/runtime/ns\" start-helper. Work an item yourself only when every agent named for it was refused or failed, and tick it only after its named reviewer reviewed it or could not.")
+    let branch = crate::shift_branch::ask(site, &format!("\"{root}/runtime/ns\""))
+        .map_or_else(String::new, |ask| format!(" {ask}"));
+    if !named {
+        return format!("{prompt}{branch}");
+    }
+    format!("{prompt}{branch} This punch list names the agents that build, review or take over its items, in its Builder, Review and Fallback lines. Writing them there is the owner's approval to start those agents, so start them without asking: read {root}/skills/nightshift/references/shift/agents.md first, then use \"{root}/runtime/ns\" start-agent. Work an item yourself only when every agent named for it was refused or failed, and tick it only after its named Reviewer reviewed it or could not.")
 }
 
 /// The program a background worker of `host` runs: the first word of the owner's watch agent,
@@ -267,12 +283,7 @@ pub fn program(site: &Site, host: &str, scope: &str) -> Result<String, String> {
     if scope.starts_with("unavailable:") {
         return Err(recovery::refusal(scope).unwrap_or_default());
     }
-    let agent = rules_check::rule(
-        site,
-        "watchAgent",
-        std::env::var("NIGHTSHIFT_WATCH_AGENT").ok().as_deref(),
-    );
-    if let Some(first) = agent.split_whitespace().next() {
+    if let Some(first) = owner_agent(site).split_whitespace().next() {
         return Ok(first.to_owned());
     }
     command(
@@ -281,7 +292,6 @@ pub fn program(site: &Site, host: &str, scope: &str) -> Result<String, String> {
             host,
             scope,
             project: site.workspace(),
-            prompt: "",
             plan: true,
             model: "",
             effort: "",
@@ -290,6 +300,30 @@ pub fn program(site: &Site, host: &str, scope: &str) -> Result<String, String> {
     .ok()
     .and_then(|l| l.argv.into_iter().next())
     .ok_or_else(|| format!("{host} has no headless launch at launch scope {scope}"))
+}
+
+/// Why `host` cannot be given an agent of a shift of `site`: its program is not there, nothing can
+/// be launched on it, or it has no plugin that can run a shift. `plugin` is the copy that would
+/// launch it. `None` when it can.
+#[must_use]
+pub fn unready(site: &Site, host: &str, plugin: Option<&Path>) -> Option<Unready> {
+    if !crate::hosts::known(host) {
+        return custom_load(site, host).err().map(Unready::NoLaunch);
+    }
+    let program = match program(site, host, &recovery::effective_scope(site, host)) {
+        Ok(program) => program,
+        Err(why) => return Some(Unready::NoLaunch(why)),
+    };
+    if crate::hosts::on_path(&program).is_none() {
+        return Some(Unready::NotInstalled(program));
+    }
+    if !owner_agent(site).is_empty() {
+        return None;
+    }
+    match loads_plugin(host, plugin, &mut vec![program]) {
+        Err(Refused::NoPlugin(why)) => Some(Unready::NoPlugin(why)),
+        _ => None,
+    }
 }
 
 /// What a worker launch needs to know.
@@ -301,12 +335,15 @@ pub struct Spec<'a> {
     pub project_env: &'a str,
     pub output: &'a Path,
     pub scope: &'a str,
-    pub prompt: &'a str,
+    pub prompt: &'a Prompt,
     pub model: &'a str,
     pub effort: &'a str,
     pub extra: &'a [String],
     /// What the worker's own environment gains: a provider connection's settings, say.
     pub env: &'a [(String, String)],
+    /// The provider connection the worker runs on, kept on its record so a revival runs on it
+    /// too; empty when the launch named none.
+    pub connection: &'a str,
 }
 
 /// The model and effort to record: the passthrough's when it set them.
@@ -324,9 +361,31 @@ fn noted(host: &str, extra: &[String], mut choice: Choice) -> Choice {
     choice
 }
 
-/// The command line for the worker: the owner's watch agent word-split, or the host's own; the
-/// passthrough arguments just before the prompt.
-fn argv(site: &Site, spec: &Spec) -> Result<(Vec<String>, String, Choice), Refused> {
+/// How a worker is started: its command line, what it reads, the session it names and the choice.
+struct Line {
+    argv: Vec<String>,
+    /// Its whole prompt; `None` for the owner's command, which has what may be seen as its last
+    /// argument.
+    input: Option<String>,
+    session: String,
+    choice: Choice,
+}
+
+/// The owner's own command for a worker, in place of its host's CLI; empty when the rules name
+/// none.
+#[must_use]
+pub fn owner_agent(site: &Site) -> String {
+    let agent = rules_check::rule(
+        site,
+        "watchAgent",
+        std::env::var("NIGHTSHIFT_WATCH_AGENT").ok().as_deref(),
+    );
+    agent.trim().to_owned()
+}
+
+/// The command line for the worker: the owner's watch agent word-split, or the host's own, then
+/// the passthrough arguments.
+fn line(site: &Site, spec: &Spec) -> Result<Line, Refused> {
     let spelling = crate::hosts::spelling(spec.host);
     let pass = |kind: Kind, v: &str| {
         if extra_value(kind, &spelling, spec.extra).is_some()
@@ -344,19 +403,18 @@ fn argv(site: &Site, spec: &Spec) -> Result<(Vec<String>, String, Choice), Refus
         pass(Kind::Effort, spec.effort),
     );
     program(site, spec.host, spec.scope).map_err(Refused::NoCommand)?;
-    let agent = rules_check::rule(
-        site,
-        "watchAgent",
-        std::env::var("NIGHTSHIFT_WATCH_AGENT").ok().as_deref(),
-    );
-    let (mut argv, session, choice) = if agent.trim().is_empty() {
+    let whole = spec.prompt.whole();
+    if let Some(why) = prompt::refused(spec.host, &whole) {
+        return Err(Refused::Prompt(why));
+    }
+    let agent = owner_agent(site);
+    let (mut argv, session, choice) = if agent.is_empty() {
         let l = command(
             site,
             &Ask {
                 host: spec.host,
                 scope: spec.scope,
                 project: site.workspace(),
-                prompt: spec.prompt,
                 plan: false,
                 model: &model,
                 effort: &effort,
@@ -366,8 +424,7 @@ fn argv(site: &Site, spec: &Spec) -> Result<(Vec<String>, String, Choice), Refus
     } else {
         let choice = launch_choice(&spelling, &model, &effort, &[]).map_err(Refused::NoCommand)?;
         let mut argv: Vec<String> = agent.split_whitespace().map(str::to_owned).collect();
-        argv.push(spec.prompt.to_owned());
-        insert(&mut argv, &choice.flags);
+        argv.extend(choice.flags.iter().cloned());
         (argv, String::new(), choice)
     };
     let choice = if spec.extra.is_empty() {
@@ -375,42 +432,41 @@ fn argv(site: &Site, spec: &Spec) -> Result<(Vec<String>, String, Choice), Refus
     } else {
         noted(spec.host, spec.extra, choice)
     };
-    if !spec.extra.is_empty() {
-        let prompt = argv.pop().unwrap_or_default();
-        argv.extend(spec.extra.iter().cloned());
-        argv.push(prompt);
-    }
-    Ok((argv, session, choice))
+    argv.extend(spec.extra.iter().cloned());
+    let input = if agent.is_empty() {
+        Some(whole)
+    } else {
+        argv.push(spec.prompt.shown());
+        None
+    };
+    Ok(Line {
+        argv,
+        input,
+        session,
+        choice,
+    })
 }
 
-/// The clock-out gate's stall fingerprint as it stands at the launch: ticked boxes, the work
-/// target's HEAD (or `artifact`), and the last checkpoint.
+/// The variable a launch is told its provider connection by.
+pub const CONNECTION_ENV: &str = "NIGHTSHIFT_CONNECTION";
+
+/// The provider connection the site's shift was last started on as a worker of `host`; `None` when
+/// its record names none.
 #[must_use]
-pub fn progress_mark(site: &Site) -> String {
-    let ticked = site
-        .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
-        .map_or(0, |t| nightshift_domain::punch::count_boxes(&t, 'x'));
-    let mark = if crate::work_target::work_mode(site) == Some(crate::work_mode::WorkMode::Artifact)
-    {
-        "artifact".to_owned()
-    } else {
-        crate::work_target::work_target(site)
-            .ok()
-            .and_then(|t| {
-                Command::new("git")
-                    .arg("-C")
-                    .arg(&t)
-                    .args(["rev-parse", "HEAD"])
-                    .stderr(Stdio::null())
-                    .output()
-                    .ok()
-                    .filter(|o| o.status.success())
-                    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-            })
-            .unwrap_or_else(|| "nohead".to_owned())
+pub fn connection(site: &Site, host: &str) -> Option<String> {
+    let record = site
+        .path("worker-result")
+        .filter(|f| crate::state_dir::is_plain_file(f))?;
+    let text = fs::read_to_string(record).ok()?;
+    let field = |name: &str| {
+        text.lines()
+            .filter_map(|l| l.strip_prefix(name)?.strip_prefix('='))
+            .next_back()
+            .filter(|v| !v.is_empty())
     };
-    format!("{ticked}:{mark}:{}", checkpoint_token(site))
+    (field("host") == Some(host))
+        .then(|| field("connection"))?
+        .map(str::to_owned)
 }
 
 /// The id of the ledger's last checkpoint record, or `none`.
@@ -419,33 +475,110 @@ pub fn checkpoint_token(site: &Site) -> String {
     crate::evidence_compare::ledger_path(site)
         .filter(|p| crate::state_dir::is_plain_file(p))
         .and_then(|p| fs::read_to_string(p).ok())
-        .and_then(|t| {
-            t.lines()
-                .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
-                .filter(|v| {
-                    v.get("domain").and_then(serde_json::Value::as_str) == Some("checkpoint")
-                })
-                .filter_map(|v| {
-                    v.get("id")
-                        .map(|i| i.as_str().map_or_else(|| i.to_string(), str::to_owned))
-                })
-                .next_back()
-        })
+        .and_then(|t| nightshift_domain::progress::checkpoints(&t).pop())
         .filter(|id| !id.is_empty())
         .unwrap_or_else(|| "none".to_owned())
 }
 
-/// Start a headless worker on the site's run and return its pid. The lease is taken first and
-/// the process attached to it, the run's worker-result names the host, its session and choice,
-/// and the wrapper records how the worker ended.
+/// The text of a record, to put back when the start that replaces it comes to nothing.
+pub struct Before {
+    file: std::path::PathBuf,
+    text: Option<Vec<u8>>,
+}
+
+impl Before {
+    /// The record `file` as it stands, or that there is none.
+    #[must_use]
+    pub fn of(file: &Path) -> Self {
+        Self {
+            file: file.to_owned(),
+            text: fs::read(file).ok(),
+        }
+    }
+
+    /// Put it back as it was.
+    pub fn put_back(&self) {
+        let done = match &self.text {
+            Some(text) => fs::write(&self.file, text),
+            None => prompt::drop_file(&self.file),
+        };
+        if let Err(e) = done {
+            eprintln!("ns: {} was not put back: {e}", self.file.display());
+        }
+    }
+}
+
+/// Start a headless worker on the site's shift and return its pid. The lease is taken first and
+/// the process attached to it, the shift's worker-result names the host, its session and choice,
+/// and the wrapper records how the worker ended. A worker that does not start leaves both records
+/// as they were.
 ///
 /// # Errors
-/// No command to run, the lease could not be taken, or the worker did not start.
+/// No command to run, a prompt the host cannot be given, the lease could not be taken, or the
+/// worker did not start.
 pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
-    let (argv, session, choice) = argv(site, spec)?;
+    let records: Vec<Before> = ["worker-result", nightshift_domain::layout::AGENT_RECORD]
+        .iter()
+        .filter_map(|key| site.path(key))
+        .map(|file| Before::of(&file))
+        .collect();
+    started(site, spec).inspect_err(|_| records.iter().for_each(Before::put_back))
+}
+
+/// Write what starts in the worker's `result` record, and the model and effort it runs on in the
+/// end in its agent's: an argument passed on to the CLI may have named another.
+fn write_records(
+    site: &Site,
+    spec: &Spec,
+    result: &Path,
+    session: &str,
+    choice: &Choice,
+) -> std::io::Result<()> {
+    let runs_on = [("model", &*choice.model), ("effort", &*choice.effort)];
+    let mut record = format!("host={}\n", spec.host);
+    let named = [("session", session)]
+        .into_iter()
+        .chain(runs_on)
+        .chain([("connection", spec.connection)]);
+    for (field, value) in named.filter(|(_, value)| !value.is_empty()) {
+        put!(record, "{field}={value}\n");
+    }
+    put!(
+        record,
+        "output={}\nstarted={}\n",
+        spec.output.display(),
+        clock::local_now(clock::Precision::Second)
+    );
+    fs::write(result, record)?;
+    let Some(agent) = site
+        .path(nightshift_domain::layout::AGENT_RECORD)
+        .filter(|h| crate::state_dir::is_plain_file(h))
+    else {
+        return Ok(());
+    };
+    let mut text = String::new();
+    for line in fs::read_to_string(&agent)?.lines() {
+        let field = line.split_once('=').map_or(line, |(field, _)| field);
+        if !runs_on.iter().any(|(name, _)| *name == field) {
+            put!(text, "{line}\n");
+        }
+    }
+    for (field, value) in runs_on.iter().filter(|(_, value)| !value.is_empty()) {
+        put!(text, "{field}={value}\n");
+    }
+    fs::write(&agent, text)
+}
+
+fn started(site: &Site, spec: &Spec) -> Result<u32, Refused> {
+    let Line {
+        argv,
+        input,
+        session,
+        choice,
+    } = line(site, spec)?;
     crate::setup::ensure_work_target_link(site).map_err(|e| Refused::NotStarted(e.to_string()))?;
     let (generation, nonce) = lease::takeover(site, "", spec.host).map_err(|_| Refused::Lease)?;
-    let mark = progress_mark(site);
+    crate::progress::mark_launch(site, &nonce);
     if let Some(dir) = spec.output.parent() {
         fs::create_dir_all(dir).map_err(|e| Refused::NotStarted(e.to_string()))?;
     }
@@ -455,37 +588,9 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
     if let Some(dir) = result.parent() {
         fs::create_dir_all(dir).map_err(|e| Refused::NotStarted(e.to_string()))?;
     }
-    let mut record = format!("host={}\n", spec.host);
-    if !session.is_empty() {
-        put!(record, "session={session}\n");
-    }
-    if !choice.model.is_empty() {
-        put!(record, "model={}\n", choice.model);
-    }
-    if !choice.effort.is_empty() {
-        put!(record, "effort={}\n", choice.effort);
-    }
-    put!(
-        record,
-        "output={}\nstarted={}\n",
-        spec.output.display(),
-        clock::local_now(clock::Precision::Second)
-    );
-    fs::write(&result, record).map_err(|e| Refused::NotStarted(e.to_string()))?;
-    if let Some(helper) = site
-        .path("helper")
-        .filter(|h| crate::state_dir::is_plain_file(h))
-    {
-        let mut text =
-            fs::read_to_string(&helper).map_err(|e| Refused::NotStarted(e.to_string()))?;
-        for (k, v) in [("model", &choice.model), ("effort", &choice.effort)] {
-            if !v.is_empty() {
-                put!(text, "{k}={v}\n");
-            }
-        }
-        fs::write(&helper, text).map_err(|e| Refused::NotStarted(e.to_string()))?;
-    }
-    let run = site.selected_run().unwrap_or_default();
+    write_records(site, spec, &result, &session, &choice)
+        .map_err(|e| Refused::NotStarted(e.to_string()))?;
+    let run = site.selected_shift().unwrap_or_default();
     // The trampoline records the worker's end with `ns worker-done`, even after a stop that
     // reached the whole process group.
     let env: Vec<(String, String)> = vec![
@@ -493,14 +598,13 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
             spec.project_env.to_owned(),
             site.workspace().display().to_string(),
         ),
-        ("NIGHTSHIFT_RUN".to_owned(), run.clone()),
+        ("NIGHTSHIFT_SHIFT".to_owned(), run.clone()),
         ("NIGHTSHIFT_REVIVAL".to_owned(), "1".to_owned()),
         (
             "NIGHTSHIFT_LEASE_GENERATION".to_owned(),
             generation.to_string(),
         ),
         ("NIGHTSHIFT_LEASE_NONCE".to_owned(), nonce.clone()),
-        ("NIGHTSHIFT_WORKER_MARK".to_owned(), mark.clone()),
         ("NIGHTSHIFT_WORKER_MODEL".to_owned(), choice.model.clone()),
         ("NIGHTSHIFT_WORKER_EFFORT".to_owned(), choice.effort.clone()),
     ];
@@ -514,9 +618,23 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
         run.clone(),
         nonce.clone(),
     ];
-    let wrapped = process::supervised(&argv, &env, &[], &then);
-    let pid = process::detach(spec.work, Some(spec.output), &wrapped, &[])
-        .map_err(|e| Refused::NotStarted(e.to_string()))?
+    let input = input
+        .map(|text| prompt::keep(site, &text))
+        .transpose()
+        .map_err(|e| Refused::NotStarted(format!("its prompt could not be written: {e}")))?;
+    let given = process::Given {
+        env: &env,
+        input: input.as_deref(),
+        ..process::Given::default()
+    };
+    let pid = process::supervised(&argv, given, &then)
+        .detach(spec.work, spec.output)
+        .map_err(|e| {
+            if let Some(Err(e)) = input.as_deref().map(prompt::drop_file) {
+                eprintln!("ns: the prompt of a worker that did not start is still there: {e}");
+            }
+            Refused::NotStarted(e.to_string())
+        })?
         .id();
     let pid_text = pid.to_string();
     let attach =
@@ -524,16 +642,43 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
     // The pid goes on the lease at once: reading the process's start time can take longer than a
     // quick worker runs, and its end is judged by the pid the lease names.
     let attached = attach("").and_then(|()| attach(&process::start_time(&pid_text)));
-    // A worker that already recorded its end ran: its run let the lease go as it closed.
+    // A worker that already recorded its end ran: the agent let the lease go as it closed.
     let finished = || {
         fs::read_to_string(&result).is_ok_and(|text| text.lines().any(|l| l.starts_with("ended=")))
     };
     if attached.is_err() && !finished() {
+        // Nobody knows of a process the lease does not name, so it must not live on.
+        if !process::end_group(pid, process::Signal::Kill) {
+            eprintln!("ns: the worker {pid} could not be ended");
+        }
         return Err(Refused::NotStarted(
             "the lease no longer names this worker".to_owned(),
         ));
     }
     Ok(pid)
+}
+
+/// What a CLI says of itself in what it printed: its plain lines and its results, without the lines
+/// of the conversation it prints as a stream, which may quote anything.
+#[must_use]
+pub fn own_words(text: &str) -> String {
+    const CONVERSATION: [&str; 4] = ["assistant", "user", "stream_event", "tool_call"];
+    let mut out = String::new();
+    for line in text.lines() {
+        let quoted = line.trim_start().starts_with('{')
+            && serde_json::from_str::<serde_json::Value>(line)
+                .ok()
+                .and_then(|v| {
+                    let kind = v["type"].as_str()?;
+                    let done = kind == "result" && v["is_error"] == false;
+                    Some(done || CONVERSATION.contains(&kind))
+                })
+                .unwrap_or_default();
+        if !quoted {
+            put!(out, "{line}\n");
+        }
+    }
+    out
 }
 
 /// The error a worker's CLI ended on, as its last JSON result tells it; `None` when that result is
@@ -543,7 +688,8 @@ pub fn error_result(text: &str) -> Option<String> {
     text.lines()
         .rev()
         .filter(|l| l.trim_start().starts_with('{'))
-        .find_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .find(|v| v["type"] == "result" || !v["is_error"].is_null())
         .filter(|v| v["is_error"] == true)
         .and_then(|v| v["result"].as_str().map(str::to_owned))
 }
@@ -572,7 +718,7 @@ pub fn cli_text(log: &Path) -> String {
     }
 }
 
-/// A custom worker as `workers.custom.<name>` defines it in the rules.
+/// A custom agent as `agents.custom.<name>` defines it in the rules.
 #[derive(Debug, Clone, Default)]
 pub struct Custom {
     pub name: String,
@@ -583,7 +729,7 @@ pub struct Custom {
     pub bin: String,
 }
 
-/// A custom worker name: lowercase letters, digits and hyphens, not leading with a hyphen.
+/// A custom agent's name: lowercase letters, digits and hyphens, not leading with a hyphen.
 #[must_use]
 pub fn custom_name_ok(name: &str) -> bool {
     !name.is_empty()
@@ -593,14 +739,16 @@ pub fn custom_name_ok(name: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-/// Read the custom worker `name` from the rules.
+/// Read the custom agent `name` from the rules.
 ///
 /// # Errors
-/// What keeps it from running: no such worker, a template without its placeholders, or a
+/// What keeps it from running: no such agent, a template without its placeholders, or a
 /// program not on `PATH`.
 pub fn custom_load(site: &Site, name: &str) -> Result<Custom, String> {
     if !custom_name_ok(name) {
-        return Err(format!("custom worker {name} is not a worker name"));
+        return Err(format!(
+            "custom agent {name}: that cannot be an agent's name"
+        ));
     }
     site.path("rules")
         .filter(|r| crate::state_dir::is_plain_file(r))
@@ -614,32 +762,37 @@ pub fn custom_load(site: &Site, name: &str) -> Result<Custom, String> {
     let get = |key: &str| {
         loaded
             .as_ref()
-            .and_then(|r| r.get_in("workers", &format!("custom.{name}.{key}")))
+            .and_then(|r| {
+                r.get_in(
+                    nightshift_domain::rules::AGENTS_BLOCK,
+                    &format!("custom.{name}.{key}"),
+                )
+            })
             .unwrap_or_default()
     };
     let command = get("command");
     if command.is_empty() {
-        return Err(format!("custom worker {name} is not defined in rules.json"));
+        return Err(format!("custom agent {name} is not defined in rules.json"));
     }
     if !command.contains("{prompt}") {
         return Err(format!(
-            "custom worker {name} command has no {{prompt}} placeholder"
+            "custom agent {name} command has no {{prompt}} placeholder"
         ));
     }
     if !command.contains("{workdir}") {
         return Err(format!(
-            "custom worker {name} command has no {{workdir}} placeholder"
+            "custom agent {name} command has no {{workdir}} placeholder"
         ));
     }
     let bin = command.split_whitespace().next().unwrap_or("").to_owned();
     if bin.contains('{') {
         return Err(format!(
-            "custom worker {name} command does not start with a program"
+            "custom agent {name} command does not start with a program"
         ));
     }
     if crate::hosts::on_path(&bin).is_none() {
         return Err(format!(
-            "custom worker {bin} is not installed or not on PATH"
+            "custom agent {bin} is not installed or not on PATH"
         ));
     }
     Ok(Custom {
@@ -686,8 +839,34 @@ pub fn custom_usage(log: &Path, format: &str, input: &str, output: &str) -> Opti
     Some(format!("input={},output={}", at(input)?, at(output)?))
 }
 
-/// Start a custom worker on a helper run and return its pid; its end is recorded by
-/// `ns custom-done`.
+/// What a custom agent's own `ns` commands need: its project and its shift, the host they run for,
+/// and the launcher on `PATH`. It has no hooks of Nightshift that would name them.
+fn own_commands(site: &Site) -> std::io::Result<Vec<(String, String)>> {
+    let mut out = vec![(
+        "NIGHTSHIFT_SHIFT".to_owned(),
+        site.selected_shift().unwrap_or_default(),
+    )];
+    // The binding read first: one inherited from the session that starts it never wins.
+    if let Some(binding) = crate::hosts::project_bindings().into_iter().next() {
+        out.push((binding, site.workspace().display().to_string()));
+    }
+    let host = crate::hosts::env_host();
+    if crate::hosts::known(&host) {
+        out.push((crate::hosts::HOST_ENV.to_owned(), host));
+    }
+    let launchers =
+        crate::plugin::root().map_or_default(|root| crate::plugin::launcher_dirs(&root));
+    if !launchers.is_empty() {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let all = std::env::join_paths(launchers.into_iter().chain(std::env::split_paths(&path)))
+            .map_err(std::io::Error::other)?;
+        out.push(("PATH".to_owned(), all.to_string_lossy().into_owned()));
+    }
+    Ok(out)
+}
+
+/// Start a custom agent and return its pid; its end is recorded by `ns custom-done`. Its command
+/// takes the prompt as an argument, so it is given only what may be seen there.
 ///
 /// # Errors
 /// The command line is empty, or the worker could not be started.
@@ -696,10 +875,15 @@ pub fn custom_launch(
     ns_bin: &Path,
     custom: &Custom,
     work: &Path,
-    prompt: &str,
+    prompt: &Prompt,
     parent: &str,
+    env: &[(String, String)],
 ) -> std::io::Result<u32> {
-    let argv = custom_argv(&custom.command, prompt, &work.display().to_string());
+    let argv = custom_argv(
+        &custom.command,
+        &prompt.shown(),
+        &work.display().to_string(),
+    );
     if argv.is_empty() {
         return Err(std::io::Error::other("the custom command has no words"));
     }
@@ -718,14 +902,14 @@ pub fn custom_launch(
             clock::local_now(clock::Precision::Second)
         ),
     )?;
-    let helper = site.selected_run().unwrap_or_default();
+    let agent = site.selected_shift().unwrap_or_default();
     let mut done: Vec<String> = vec![
         ns_bin.display().to_string(),
         "custom-done".to_owned(),
         result.display().to_string(),
         site.state().root().display().to_string(),
         parent.to_owned(),
-        helper,
+        agent,
         custom.name.clone(),
         out.display().to_string(),
         custom.format.clone(),
@@ -733,20 +917,24 @@ pub fn custom_launch(
         custom.output.clone(),
     ];
     done.push(process::EXIT_STATUS.to_owned());
+    let env: Vec<(String, String)> = own_commands(site)?
+        .into_iter()
+        .chain(env.iter().cloned())
+        .collect();
     // The trampoline drops the coordinator's lease from the worker's environment, runs the
     // worker and hands its status to `ns custom-done`.
-    let full = process::supervised(
-        &argv,
-        &[],
-        &[
+    let given = process::Given {
+        env: &env,
+        unset: &[
             "NIGHTSHIFT_REVIVAL",
             "NIGHTSHIFT_LEASE_GENERATION",
             "NIGHTSHIFT_LEASE_NONCE",
-            "NIGHTSHIFT_WORKER_MARK",
         ],
-        &done,
-    );
-    let pid = process::detach(work, Some(&out), &full, &[])?.id();
+        input: None,
+    };
+    let pid = process::supervised(&argv, given, &done)
+        .detach(work, &out)?
+        .id();
     let mut f = fs::OpenOptions::new().append(true).open(&result)?;
     std::io::Write::write_all(&mut f, format!("pid={pid}\n").as_bytes())?;
     Ok(pid)
@@ -767,17 +955,17 @@ pub fn record_end(result: &Path, rc: i32) -> std::io::Result<()> {
 }
 
 fn parent_log(site: &Site, parent: &str, line: &str) {
-    if let Err(e) = crate::shift_log::append(&site.for_run(parent), line) {
+    if let Err(e) = crate::shift_log::append(&site.for_shift(parent), line) {
         eprintln!("ns: the shift log was not written: {e}");
     }
 }
 
-/// After a custom worker exits: its usage recorded from its log, and on a clean exit its item's
-/// session closed, its run ended and disarmed, and the parent told.
+/// After a custom agent exits: its usage recorded from its log, and on a clean exit its item's
+/// session closed, the agent ended and disarmed, and the parent told.
 pub fn custom_done(site: &Site, parent: &str, custom: &Custom, log: &Path, rc: i32) {
-    let helper = site.selected_run().unwrap_or_default();
+    let agent = site.selected_shift().unwrap_or_default();
     if let Some(fields) = custom_usage(log, &custom.format, &custom.input, &custom.output) {
-        let id = format!("custom:{}:{helper}", custom.name);
+        let id = format!("custom:{}:{agent}", custom.name);
         let reading = nightshift_domain::usage::Reading {
             host: &custom.name,
             model: "",
@@ -788,9 +976,13 @@ pub fn custom_done(site: &Site, parent: &str, custom: &Custom, log: &Path, rc: i
             carry: "",
         };
         if let Err(e) = crate::usage::record(site, &reading) {
-            eprintln!("ns: the custom worker's usage was not recorded: {e}");
+            eprintln!("ns: the custom agent's usage was not recorded: {e}");
         }
     }
+    crate::review_steps::over(
+        site,
+        rc != 0 || site.path("stop").is_some_and(|s| s.exists()),
+    );
     if rc != 0 {
         return;
     }
@@ -798,7 +990,7 @@ pub fn custom_done(site: &Site, parent: &str, custom: &Custom, log: &Path, rc: i
         parent_log(
             site,
             parent,
-            &format!("helper {helper} could not close its item's session"),
+            &agent_line::line(&agent, "could not close its item's session"),
         );
     }
     if let Some(ended) = site.path("ended") {
@@ -816,12 +1008,12 @@ pub fn custom_done(site: &Site, parent: &str, custom: &Custom, log: &Path, rc: i
     parent_log(
         site,
         parent,
-        &format!("helper {helper} clocked out: the worker finished"),
+        &agent_line::line(&agent, "clocked out: its process finished"),
     );
 }
 
-/// The last non-blank line the run's worker output holds, cut to 200 characters: what a revival
-/// child said before it returned.
+/// The last non-blank line the shift's worker output holds, cut to 200 characters: what a revival
+/// child said before it returned; of a stream, the last line of its result.
 #[must_use]
 pub fn child_last_line(site: &Site) -> String {
     let Some(log) = site
@@ -831,10 +1023,15 @@ pub fn child_last_line(site: &Site) -> String {
         return String::new();
     };
     let text = fs::read(&log).map_or_default(|b| String::from_utf8_lossy(&b).into_owned());
-    text.lines()
+    let last = text
+        .lines()
         .map(|l| l.trim_end_matches('\r'))
         .rfind(|l| !l.trim().is_empty())
-        .map_or_default(|l| l.chars().take(200).collect())
+        .unwrap_or_default();
+    let said = serde_json::from_str::<serde_json::Value>(last)
+        .ok()
+        .and_then(|v| Some(v["result"].as_str()?.lines().next_back()?.to_owned()));
+    said.as_deref().unwrap_or(last).chars().take(200).collect()
 }
 
 #[cfg(test)]
@@ -854,7 +1051,23 @@ mod tests {
         );
         fs::write(&log, "{\"type\":\"system\"}\n").unwrap();
         assert_eq!(cli_text(&log), "it printed nothing");
+        // The summary of a turn may follow its result.
+        fs::write(&log, format!("{result}\n{{\"type\":\"system\"}}\n")).unwrap();
+        assert!(cli_text(&log).starts_with("You've hit your weekly limit"));
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_streams_conversation_is_not_the_clis_own_words() {
+        let said = serde_json::json!({ "type": "assistant", "message": { "content": [{ "type": "text", "text": "The test expects `Invalid API key`." }] } });
+        let done = serde_json::json!({ "type": "result", "is_error": false, "result": "It now says Invalid API key." });
+        let failed =
+            serde_json::json!({ "type": "result", "is_error": true, "result": "Invalid API key" });
+        assert_eq!(own_words(&format!("{said}\n{done}\n")), "");
+        assert_eq!(
+            own_words(&format!("{said}\nwarning: slow\n{failed}\n")),
+            format!("warning: slow\n{failed}\n")
+        );
     }
 
     #[test]

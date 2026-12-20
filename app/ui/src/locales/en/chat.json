@@ -5,14 +5,14 @@
   "fullScreen": "Full screen",
   "exitFullScreen": "Exit full screen",
   "closePanel": "Close the panel",
-  "allSessions": "All sessions",
+  "allSessions": "All conversations",
   "newAssistant": "New conversation",
-  "sessions": "Sessions",
+  "sessions": "Conversations",
   "empty": {
     "assistant": "Ask anything about your projects. The assistant can show you what it means in the app.",
     "plan": "Say what you want done in this project. The agent plans it with you and writes the plan; nothing is built until the plan runs.",
-    "run": "The agent runs a plan of this project item by item and leaves a receipt for each.",
-    "review": "The agent reads a finished run of this project and tells you what holds up and what does not.",
+    "shift": "The agent runs a plan of this project item by item and leaves a receipt for each.",
+    "review": "The agent reads a finished shift of this project and tells you what holds up and what does not.",
     "setup": "The agent sets Nightshift up in this project and asks for what it needs."
   },
   "noSessions": "No conversations yet.",
@@ -36,7 +36,7 @@
   "purpose": {
     "assistant": "Assistant",
     "plan": "Plan",
-    "run": "Run",
+    "shift": "Shift",
     "review": "Review",
     "setup": "Setup"
   },
@@ -60,10 +60,10 @@
     "started": "Started"
   },
   "projectSession": {
-    "start": "Start a session",
+    "start": "Start a conversation",
     "plan": "Plan with an agent",
-    "run": "Run a plan with an agent",
-    "review": "Review a run with an agent"
+    "shift": "Run a plan with an agent",
+    "review": "Review a shift with an agent"
   },
   "marks": {
     "moved": "{{title}} changed the screen.",
@@ -98,7 +98,7 @@
         "blocked": "The browser is keeping the microphone from this page. Allow the microphone for this site in the browser's site settings, then try again.",
         "no-microphone": "No microphone could be opened. Connect one, or close another app that is using it, then try again.",
         "network": "The speech engine could not be reached. Check the connection, then try again.",
-        "language": "The speech engine does not recognise {{language}}. Pick another speech language in Settings.",
+        "language": "The speech engine does not recognize {{language}}. Pick another speech language in Settings.",
         "failed": "Dictation stopped unexpectedly. Try again."
       }
     },
@@ -132,7 +132,7 @@
       },
       "mode": {
         "label": "Microphone",
-        "hint": "Hold the microphone while you speak, or switch it on and speak until you switch it off.",
+        "hint": "Hold the microphone button while you speak, or press it once to start and again to stop.",
         "push-to-talk": "Push to talk",
         "hands-free": "Hands-free"
       },
@@ -208,9 +208,9 @@
     "used_other": "Used {{count}} tools",
     "failedCount": "{{count}} failed"
   },
-  "run": {
-    "bound": "Run {{run}}",
-    "pick": "Which run is this about?"
+  "shift": {
+    "bound": "Shift {{shift}}",
+    "pick": "Which shift is this about?"
   },
   "queue": {
     "title_one": "{{count}} message waiting",
@@ -275,7 +275,7 @@
       "compactFirst": "Compact first",
       "anyway": "Switch anyway",
       "cancel": "Stay where it is",
-      "fresh": "The new session starts from the run's own files. The conversation so far stays on your screen and is not sent to it, so it does not count against its window."
+      "fresh": "The new session starts from the shift's own files. The conversation so far stays on your screen and is not sent to it, so it does not count against its window."
     }
   },
   "compose": {
@@ -312,7 +312,7 @@
       "plan": "Plans",
       "evidence": "Evidence",
       "shift-log": "Shift logs",
-      "inRun": "{{run}}: {{name}}",
+      "inShift": "{{shift}}: {{name}}",
       "loading": "Loading the project's records…",
       "none": "This project has no records to attach yet.",
       "failed": "The project's records could not be read."

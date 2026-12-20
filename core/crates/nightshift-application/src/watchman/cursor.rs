@@ -6,17 +6,19 @@
 
 use std::path::PathBuf;
 
+use nightshift_domain::progress::Snapshot;
 use nightshift_infra::host_adapter::{self, CursorStore};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::ownership::{self, Caller, Mode, Verdict};
 use nightshift_infra::process::{self, Alive};
+use nightshift_infra::prompt::Prompt;
 use nightshift_infra::recovery::{self, Hold};
 use nightshift_infra::revival::{self, Child, Revival};
 use nightshift_infra::shift_records::session_line;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::{
-    evidence, idle, lease, list_history, punch_file, shift_end, shift_log, watch,
+    evidence, idle, lease, list_history, progress, punch_file, shift_end, shift_log, watch,
 };
 
 use super::{Baseline, Clocked, Spawned, Watch, WatchHost};
@@ -150,7 +152,7 @@ impl Cursor {
 
     /// The `agent` command line that resumes the worker with the launch the shift was started
     /// under.
-    fn default_argv(&mut self, w: &Watch, prompt: &str) -> Vec<String> {
+    fn default_argv(&mut self, w: &Watch) -> Vec<String> {
         let launch = host_adapter::cursor_launch(&w.site);
         if (launch.model.is_none() || launch.force.is_none()) && !self.said.launch {
             self.said.launch = true;
@@ -176,19 +178,14 @@ impl Cursor {
         if launch.trust != Some(false) {
             argv.push("--trust".into());
         }
-        argv.push(prompt.to_owned());
         argv
     }
 
-    fn launch_worker(&mut self, w: &Watch, prompt: &str) -> Child {
+    fn launch_worker(&mut self, w: &Watch, prompt: &Prompt) -> Child {
         let argv = if w.agent_is_default {
-            self.default_argv(w, prompt)
+            self.default_argv(w)
         } else {
-            w.agent
-                .split_whitespace()
-                .map(str::to_owned)
-                .chain(std::iter::once(prompt.to_owned()))
-                .collect()
+            w.agent.split_whitespace().map(str::to_owned).collect()
         };
         revival::run_child(
             &w.site,
@@ -199,6 +196,8 @@ impl Cursor {
                 project_env: "CURSOR_PROJECT_DIR",
                 project: &w.project,
                 argv,
+                is_owners: !w.agent_is_default,
+                prompt,
             },
         )
     }
@@ -217,7 +216,7 @@ impl Cursor {
     }
 
     /// Whether the worker exited while the shift still has work it was making headway on.
-    fn relaunch_due(w: &Watch, open_before: Option<usize>) -> bool {
+    fn relaunch_due(w: &Watch, before: &Snapshot) -> bool {
         if !w.exists("armed")
             || w.exists("stop")
             || !w.exists("punch-list")
@@ -229,10 +228,7 @@ impl Cursor {
         if w.deadline_passed() {
             return false;
         }
-        let (Some(now), Some(before)) = (w.open_boxes(), open_before) else {
-            return false;
-        };
-        if now == 0 || now >= before {
+        if w.open_boxes().is_none_or(|open| open == 0) || !watch::moved_itself(&w.site, before) {
             return false;
         }
         lease::load(&w.site).is_some_and(|l| {
@@ -241,13 +237,13 @@ impl Cursor {
         })
     }
 
-    fn relaunch(&mut self, w: &mut Watch, mut open_before: Option<usize>) {
-        while Self::relaunch_due(w, open_before) {
-            open_before = w.open_boxes();
+    fn relaunch(&mut self, w: &mut Watch, mut before: Snapshot) {
+        while Self::relaunch_due(w, &before) {
+            before = progress::read(&w.site).snapshot;
             if Self::usable_scope(w).is_none() {
                 break;
             }
-            let open = open_before.map_or_default(|n| n.to_string());
+            let open = w.open_boxes().map_or_default(|n| n.to_string());
             w.log(&format!(
                 "watchman: CLI worker {} exited with {open} open — relaunching it",
                 self.worker
@@ -278,7 +274,7 @@ impl Cursor {
 }
 
 /// Ends the shift whose own background worker has just ended with every item ticked. Called by the
-/// worker's launcher, so nobody waits for the watchman to find the session quiet. A run that
+/// worker's launcher, so nobody waits for the watchman to find the session quiet. A shift that
 /// another process took over meanwhile is left to it.
 pub fn worker_ended(site: &Site, nonce: &str) {
     let Some(lease) = lease::load(site).filter(|l| l.host == "cursor") else {
@@ -298,6 +294,49 @@ pub fn worker_ended(site: &Site, nonce: &str) {
     let armed = site.path("armed").is_some_and(|a| a.exists());
     if armed && mine && count('x') > 0 && count(' ') == 0 {
         end_shift(site, "worker", "ticked", "ended");
+    }
+}
+
+/// The summary and detail of the ending `why`, after the deadline's own notes.
+fn ending_words(
+    site: &Site,
+    why: &str,
+    how: &str,
+    ticked: usize,
+    total: usize,
+) -> (String, String) {
+    match why {
+        "stop" => {
+            let reason = site
+                .path("stop")
+                .and_then(|f| std::fs::read_to_string(f).ok())
+                .and_then(|t| t.lines().next().map(|l| l.trim().to_owned()))
+                .filter(|r| !r.is_empty())
+                .map_or_default(|r| format!(" ({r})"));
+            (
+                format!("shift ended{reason}: {ticked}/{total} done"),
+                format!("stop-work order, session {how}"),
+            )
+        }
+        "deadline" => {
+            if let Some(stop) = site.path("stop") {
+                if let Err(e) = std::fs::write(&stop, "deadline\n") {
+                    eprintln!("nightshift: {} was not written: {e}", stop.display());
+                }
+            }
+            shift_log::note(
+                site,
+                &format!("quitting time — shift ended, {ticked}/{total} done, items left open"),
+            );
+            (
+                format!("quitting time: {ticked}/{total} done, items left open"),
+                format!("deadline passed, session {how}"),
+            )
+        }
+        _ => (
+            format!("shift done: {ticked}/{total}"),
+            format!("every box ticked, session {how}"),
+        ),
     }
 }
 
@@ -349,45 +388,19 @@ pub(crate) fn end_shift(site: &Site, who: &str, why: &str, how: &str) -> bool {
         log("clock-out refused: site lock stayed busy");
         return false;
     };
-    let (summary, detail) = match why {
-        "stop" => {
-            let reason = site
-                .path("stop")
-                .and_then(|f| std::fs::read_to_string(f).ok())
-                .and_then(|t| t.lines().next().map(|l| l.trim().to_owned()))
-                .filter(|r| !r.is_empty())
-                .map_or_default(|r| format!(" ({r})"));
-            (
-                format!("shift ended{reason}: {ticked}/{total} done"),
-                format!("stop-work order, session {how}"),
-            )
-        }
-        "deadline" => {
-            if let Some(stop) = site.path("stop") {
-                if let Err(e) = std::fs::write(&stop, "deadline\n") {
-                    eprintln!("nightshift: {} was not written: {e}", stop.display());
-                }
-            }
-            shift_log::note(
-                site,
-                &format!("quitting time — shift ended, {ticked}/{total} done, items left open"),
-            );
-            (
-                format!("quitting time: {ticked}/{total} done, items left open"),
-                format!("deadline passed, session {how}"),
-            )
-        }
-        _ => (
-            format!("shift done: {ticked}/{total}"),
-            format!("every box ticked, session {how}"),
-        ),
-    };
+    nightshift_infra::deadline::settle(site);
+    let passed = nightshift_infra::deadline::in_force(site)
+        .is_some_and(|at| nightshift_infra::clock::epoch_now() >= at);
+    if why == "deadline" && !passed {
+        return false;
+    }
+    let (summary, detail) = ending_words(site, why, how, ticked, total);
     log(&format!("clocking out — {detail}"));
     if !shift_end::end(site, &summary) {
         log("clock-out refused: the ended marker was not written");
         return false;
     }
-    if let Some(run) = site.selected_run() {
+    if let Some(run) = site.selected_shift() {
         crate::verbs::clean::after(
             site.workspace(),
             &run,
@@ -440,7 +453,7 @@ impl WatchHost for Cursor {
 
     fn spawn(&mut self, w: &mut Watch, attempt: usize, _total: usize) -> Spawned {
         w.link_work_target();
-        let open_before = w.open_boxes();
+        let before = progress::read(&w.site).snapshot;
         let Some(scope) = Self::usable_scope(w) else {
             return Spawned::Failed;
         };
@@ -472,13 +485,13 @@ impl WatchHost for Cursor {
             self.forget_fresh_worker(w);
             return Spawned::Failed;
         }
-        if !watch::revival_proved(&w.site, w.interval_min, open_before, false) {
+        if !watch::revival_proved(&w.site, w.interval_min, &before, false) {
             w.log("watchman: revival child returned without moving the shift — not counting it as a resume");
             self.forget_fresh_worker(w);
             lease::report("restored", lease::restore_interactive(&w.site));
             return Spawned::Failed;
         }
-        self.relaunch(w, open_before);
+        self.relaunch(w, before);
         Spawned::Revived
     }
 

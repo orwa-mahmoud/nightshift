@@ -12,6 +12,7 @@ mod spending;
 use cadence::{previous_get, report_due};
 use owner::{ask_owner_notice, message_notice};
 use spending::budget_check;
+pub(crate) use spending::hard_budget_spent;
 
 use std::fmt::Write as _;
 use std::fs;
@@ -25,17 +26,20 @@ use crate::clock::{epoch_now, today};
 use crate::host_adapter::cursor_worker_id;
 use crate::lease;
 use crate::lock::PidLock;
-use crate::run_page::{parking_entries, REVIEW_DISPOSITIONS};
+use crate::open_calls;
+use crate::shift_page::{parking_entries, REVIEW_DISPOSITIONS};
 use crate::shift_records::{receipts, receipts_enabled, session_line};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
-use crate::{active, architecture, gate_usage, helpers, receipt_files, receipt_ledger};
-use crate::{receipts as receipt_paths, shift_log, usage};
+use crate::{active, agents, architecture, gate_usage, receipt_files, receipt_ledger};
+use crate::{receipts as receipt_paths, shift_history, shift_log, usage};
 
 /// The heading an owner's message opens with in the messages file.
 pub const MESSAGE_OWNER: &str = "## Owner · ";
-/// The heading a worker's reply opens with.
-pub const MESSAGE_WORKER: &str = "## Worker · ";
+/// The heading an agent's reply opens with.
+pub const MESSAGE_AGENT: &str = "## Agent · ";
+/// What a messages file written before layout 4 calls that heading.
+pub const MESSAGE_EARLIER_AGENT: &str = "## Worker · ";
 /// The marker a parking-lot entry carries while the shift waits for the owner's reply.
 pub const ASK_OWNER_WAITING: &str = "waiting for owner";
 /// Minutes between progress notices when nothing sets it.
@@ -66,7 +70,7 @@ fn armed(site: &Site) -> bool {
 }
 
 /// Whether `session` owns the shift: Cursor's CLI worker once one has run, otherwise the
-/// conversation the session record names. Helpers never pass.
+/// conversation the session record names. Agents never pass.
 #[must_use]
 pub fn owner_ok(site: &Site, session: &str) -> bool {
     if session.is_empty() {
@@ -85,15 +89,75 @@ pub fn owner_ok(site: &Site, session: &str) -> bool {
     !record.is_empty() && session == record
 }
 
+/// Whether `session` has the shift: it owns it, or its stop-work order dropped the conversation
+/// record and the lease still names it.
+#[must_use]
+pub fn holds(site: &Site, session: &str) -> bool {
+    owner_ok(site, session)
+        || (!session.is_empty()
+            && session_line(site, 1).is_empty()
+            && lease::load(site).is_some_and(|l| l.session == session))
+}
+
 /// Seconds between two activity events of one session.
 const ACTIVITY_EVERY: i64 = 60;
 
-/// Write the liveness pulse, `epoch session`, while the shift is armed, has open boxes and this
-/// session owns it.
+/// Write the liveness pulse of a tool call that ended, `epoch session`, while the shift is armed,
+/// has open boxes and this session owns it. `ran` says whether the call was on record: its whole
+/// time was work then.
 ///
 /// # Errors
 /// The pulse file could not be written.
-pub fn emit(site: &Site, session: &str) -> std::io::Result<()> {
+pub fn emit(site: &Site, session: &str, ran: bool) -> std::io::Result<()> {
+    beat(site, session, ran)
+}
+
+/// The pulse of a tool call that begins now: the silence before it is judged without it. Before
+/// the first call has ended there is none.
+///
+/// # Errors
+/// The pulse file could not be written.
+pub fn begin(site: &Site, session: &str) -> std::io::Result<()> {
+    if crate::shift_records::pulse_epoch(site).is_none() {
+        return Ok(());
+    }
+    beat(site, session, false)
+}
+
+/// The last sign of work on the shift before `now`: the pulse of its session, or what one of its
+/// agents wrote since.
+fn last_work(site: &Site, pulse: i64, now: i64) -> i64 {
+    let shift = site.selected_shift().unwrap_or_default();
+    agents::of(site, &shift)
+        .iter()
+        .filter_map(|agent| agents::last_wrote(site, agent))
+        .filter_map(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+        .filter_map(|at| i64::try_from(at.as_secs()).ok())
+        .fold(pulse, i64::max)
+        .min(now)
+}
+
+/// The silence since the pulse at `last`, a pause when it lasted longer than the session thinks
+/// between two calls. The pulse is written as a call begins, so one that runs since then, or that
+/// `ran` and ends now, fills it; a call of an agent fills it from its beginning.
+fn silence(site: &Site, last: i64, ran: bool, now: i64) -> std::io::Result<()> {
+    let window = crate::idle::window(site) * 60;
+    if ran || now - last <= window {
+        return Ok(());
+    }
+    let work = open_calls::work(site);
+    if work.own {
+        return Ok(());
+    }
+    let to = work.agents.map_or(now, |since| since.min(now));
+    let from = last_work(site, last, to);
+    if to - from > window {
+        shift_history::quiet(site, from, to)?;
+    }
+    Ok(())
+}
+
+fn beat(site: &Site, session: &str, ran: bool) -> std::io::Result<()> {
     if session.is_empty() || !armed(site) {
         return Ok(());
     }
@@ -108,7 +172,7 @@ pub fn emit(site: &Site, session: &str) -> std::io::Result<()> {
         return Ok(());
     }
     // A failed count is not zero: the session is alive either way.
-    if crate::punch_file::count(&punch_file, ' ').unwrap_or(1) == 0 || !owner_ok(site, session) {
+    if crate::punch_file::count(&punch_file, ' ').unwrap_or(1) == 0 || !holds(site, session) {
         return Ok(());
     }
     if fs::symlink_metadata(&pulse).is_ok_and(|m| m.file_type().is_symlink()) {
@@ -116,11 +180,15 @@ pub fn emit(site: &Site, session: &str) -> std::io::Result<()> {
     }
     let now = epoch_now();
     // One activity event a minute per session is enough to tell work from a pause.
-    let previous = fs::read_to_string(&pulse).ok().and_then(|t| {
+    let last = fs::read_to_string(&pulse).ok().and_then(|t| {
         let mut w = t.split_whitespace();
         let at: i64 = w.next()?.parse().ok()?;
-        (w.next() == Some(session)).then_some(at)
+        Some((at, w.next() == Some(session)))
     });
+    if let Some((at, _)) = last {
+        silence(site, at, ran, now)?;
+    }
+    let previous = last.filter(|(_, same)| *same).map(|(at, _)| at);
     if previous.is_none_or(|at| now - at >= ACTIVITY_EVERY) {
         let item = crate::usage::active(site).unwrap_or_default();
         crate::events::record(
@@ -155,11 +223,7 @@ pub fn usage_wanted(site: &Site, session: &str) -> bool {
 /// # Errors
 /// A mark, pause or switch could not be written.
 pub fn marks(site: &Site, session: &str, transcript: Option<&Path>) -> std::io::Result<()> {
-    if !site.state().root().is_dir()
-        || !armed(site)
-        || !owner_ok(site, session)
-        || !receipts_enabled(site)
-    {
+    if !site.state().root().is_dir() || !armed(site) || !owner_ok(site, session) {
         return Ok(());
     }
     let Some(punch_file) = site.path("punch-list").filter(|p| p.is_file()) else {
@@ -178,8 +242,9 @@ pub fn marks(site: &Site, session: &str, transcript: Option<&Path>) -> std::io::
         return Ok(());
     }
     // A pause stays open until the next tool call after work resumes.
-    if usage::dir(site).is_some_and(|d| d.join("pause-open").is_file()) {
-        usage::resume(site, None)?;
+    shift_history::worked(site)?;
+    if !receipts_enabled(site) {
+        return Ok(());
     }
     let transcripts: Vec<&Path> = transcript.into_iter().collect();
     gate_usage::sync(site, &transcripts)?;
@@ -187,17 +252,17 @@ pub fn marks(site: &Site, session: &str, transcript: Option<&Path>) -> std::io::
     Ok(())
 }
 
-/// Whether the contract, outside HTML comments, names helpers and does not say there are none.
-fn contract_allows_helpers(text: &str) -> bool {
-    if let Some(helpers) = nightshift_domain::team::Team::of(text).helpers {
-        return helpers.at_once > 0;
+/// Whether the contract, outside HTML comments, names agents and does not say there are none.
+fn contract_allows_agents(text: &str) -> bool {
+    if let Some(builders) = nightshift_domain::team::Team::of(text).builders {
+        return builders.at_once > 0;
     }
     let mut comment = false;
     for line in punch::contract_lines(text) {
         if line.contains("<!--") {
             comment = true;
         }
-        if !comment && line.to_lowercase().contains("helper") {
+        if !comment && (line.contains("Builder") || line.to_lowercase().contains("helper")) {
             return true;
         }
         if line.contains("-->") {
@@ -355,47 +420,53 @@ fn receipt_sections(site: &Site, label: &str) -> String {
     out
 }
 
-/// What an attempt or a judge of an item's several attempts is told in place of the receipt
-/// notice: the item's receipt is the coordinator's, so an attempt writes its own account and a
-/// judge records a verdict. `None` for every other run.
-fn lane_line(site: &Site, label: &str) -> Option<String> {
-    use nightshift_domain::run_records::HelperRole;
-    let (role, _, item) = crate::attempts::role_of(site)?;
+/// What a Builder or a Judge of an item's competition is told in place of the receipt notice: the
+/// item's receipt is the coordinator's, so a candidate's Builder writes its own account and a Judge
+/// votes. `None` for everyone else.
+fn competition_line(site: &Site, label: &str) -> Option<String> {
+    use nightshift_domain::shift_records::AgentRole;
+    let (role, parent, item) = crate::competition::role_of(site)?;
     match role {
-        HelperRole::Attempt(lane) => {
+        AgentRole::Candidate(number) => {
             let base = receipt_paths::base(site, label, None);
             Some(format!(
-                "attempts: you are attempt {lane} at item {label}. The item's receipt is the coordinator's: do not write it. Write your own account (what you built, the checks you ran with their results, what you did not verify) in {}/{base}/{}, commit your work on this branch, never tick the item, then stop.",
+                "competition: you build candidate {number} of item {label}. The item's receipt is the coordinator's: do not write it. Write your own account (what you built, the checks you ran with their results, what you did not verify) in {}/{base}/{}, commit your work on this branch, never tick the item, then stop.",
                 site.name("receipts"),
-                crate::attempts::account_name(lane)
+                crate::competition::account_name(number)
             ))
         }
-        HelperRole::Judge(lane) => Some(format!(
-            "attempts: you are judge {lane} of the attempts at item {label}. Change no file of the work and write no receipt. List the attempts with `ns attempts show --item {item}`, compare them against the item's criteria, checks and evidence, and record your verdict with `ns attempts judge --item {item} --recommend --take <attempt> --by \"judge {lane}\" --why \"<reasons>\"`, then stop."
+        AgentRole::Judge(number) => Some(format!(
+            "competition: you are judge {number} of the candidates for item {label}. Change no file of the work and write no receipt. Compare them against the item's criteria, checks and evidence. {} Then stop.",
+            crate::judging::orders(site, &parent, &item, number)
         )),
-        HelperRole::Helper | HelperRole::Review => None,
+        AgentRole::Builder | AgentRole::Review(_) => None,
     }
 }
 
-/// What the coordinator is told about an item set for several attempts.
-fn attempts_notice(text: &str, label: &str) -> Option<String> {
-    let plan = nightshift_domain::attempts::of_label(text, label)?;
+/// What the coordinator is told about an item that holds a competition.
+fn competition_notice(text: &str, label: &str) -> Option<String> {
+    let plan = nightshift_domain::competition::of_label(text, label)?;
     let id = punch::items(text)
         .into_iter()
         .find(|i| i.label == label)
         .map(|i| i.id)
         .filter(|id| !id.is_empty())?;
     Some(format!(
-        "this item is set for {} attempts, {}, judged by {}: do not work it yourself; start them with `ns attempts start --item {id}`, carry on with other items while they work, and follow Several attempts in the Helpers section of the nightshift skill for the verdict, the merge and the tick",
+        "this item is a competition of {} candidates, {}, judged by {}{}: do not build it yourself; start them with `ns competition start --item {id}`, carry on with other items while they work, and follow Competitions in the Agents section of the nightshift skill for the verdict, the merge and the tick",
         plan.count,
         plan.pace.words(),
-        plan.judge.words()
+        plan.judge.words(),
+        plan.judging
+            .as_ref()
+            .ok()
+            .filter(|s| s.is_vote())
+            .map_or_default(|s| format!(" in {}", s.words()))
     ))
 }
 
 /// The notice for an item that has just started.
 fn start_line(site: &Site, label: &str) -> String {
-    if let Some(line) = lane_line(site, label) {
+    if let Some(line) = competition_line(site, label) {
         return line;
     }
     let text = crate::punch_file::text(site);
@@ -413,12 +484,12 @@ fn start_line(site: &Site, label: &str) -> String {
             site.name("receipts")
         );
     }
-    let helper_run = site
-        .selected_run()
-        .is_some_and(|run| site.layout().helper_field(&run, "parent").is_some());
-    if contract_allows_helpers(&text) && !helper_run {
+    let agent_run = site
+        .selected_shift()
+        .is_some_and(|run| site.layout().agent_field(&run, "parent").is_some());
+    if contract_allows_agents(&text) && !agent_run {
         strip_dot(&mut sections);
-        sections.push_str("; the contract allows helpers: before you start it, hand any open item that touches other files and needs nothing from this one to a helper with `ns start-helper --item <id> --host <host>`, then merge, gate and tick it as the Helpers section of the nightshift skill says.");
+        sections.push_str("; the contract allows Builders: before you start it, hand any open item that touches other files and needs nothing from this one to a Builder with `ns start-agent --item <id> --host <host>`, then merge, gate and tick it as the Agents section of the nightshift skill says.");
     }
     let criteria = nightshift_domain::done_criteria::of_label(&text, label).len();
     if criteria > 0 {
@@ -433,9 +504,9 @@ fn start_line(site: &Site, label: &str) -> String {
         strip_dot(&mut sections);
         nightshift_domain::put!(sections, "; {order}");
     }
-    if let Some(attempts) = attempts_notice(&text, label).filter(|_| !helper_run) {
+    if let Some(competition) = competition_notice(&text, label).filter(|_| !agent_run) {
         strip_dot(&mut sections);
-        nightshift_domain::put!(sections, "; {attempts}.");
+        nightshift_domain::put!(sections, "; {competition}.");
     }
     format!(
         "receipts: item {label} started — open {}/{}.md with one paragraph on the approach; {sections}",
@@ -498,9 +569,10 @@ fn receipts_notice(site: &Site) -> Option<String> {
     if !active.is_empty() && active != prev_active {
         lines.push(started_line(site, &active));
     }
-    // An attempt and a judge keep no receipt of their own to report progress in.
-    let lane = crate::attempts::role_of(site).is_some_and(|(role, _, _)| role.lane().is_some());
-    if let Some(due) = report_due(site).filter(|_| !lane) {
+    // A Builder and a Judge in a competition keep no receipt of their own to report progress in.
+    let competing =
+        crate::competition::role_of(site).is_some_and(|(role, _, _)| role.number().is_some());
+    if let Some(due) = report_due(site).filter(|_| !competing) {
         lines.push(due);
     }
     remember_pulse(&dir, (&active, ticked), &now_file, &labels_file);
@@ -529,7 +601,7 @@ fn started_line(site: &Site, active: &str) -> String {
     {
         eprintln!("nightshift: the receipt label was not tracked: {e}");
     }
-    // The shift log records the start, so the run's timeline shows the item in hand while it is
+    // The shift log records the start, so the shift's timeline shows the item in hand while it is
     // worked, not only once its session is counted.
     if let Some(number) = active
         .split_once('.')
@@ -569,35 +641,35 @@ fn remember_pulse(
     }
 }
 
-/// Every notice for the session that owns the shift: a helper that is gone, messages, unanswered phone questions, the
+/// Every notice for the session that owns the shift: an agent that is gone, messages, unanswered phone questions, the
 /// receipt lines, then a budget just spent.
 fn notices(site: &Site) -> String {
     let receipts_part = receipts_notice(site).unwrap_or_default();
     let budget_part = budget_check(site).unwrap_or_default();
-    let helper = site
-        .selected_run()
-        .is_some_and(|run| site.layout().helper_field(&run, "parent").is_some());
-    let checks_part = if armed(site) && !helper && !exists(site.path("stop")) {
+    let agent = site
+        .selected_shift()
+        .is_some_and(|run| site.layout().agent_field(&run, "parent").is_some());
+    let checks_part = if armed(site) && !agent && !exists(site.path("stop")) {
         checks::notice(site)
     } else {
         String::new()
     };
-    let gone_part = if armed(site) && !helper && !exists(site.path("stop")) {
+    let gone_part = if armed(site) && !agent && !exists(site.path("stop")) {
         gone::notice(site)
     } else {
         String::new()
     };
     let messages = message_notice(site);
     let ask = ask_owner_notice(site);
-    // A question or a request on a receipt, of this run or an earlier one, reaches the shift.
+    // A question or a request on a receipt, of this shift or an earlier one, reaches the shift.
     let comments = if armed(site) && !exists(site.path("stop")) {
         crate::reviews::notice(site)
     } else {
         String::new()
     };
-    // A person's choice among an item's attempts reaches the shift that merges it.
+    // A person's choice among an item's candidates reaches the shift that merges it.
     let verdicts = if armed(site) && !exists(site.path("stop")) {
-        crate::attempts::notice(site)
+        crate::competition::notice(site)
     } else {
         String::new()
     };
@@ -690,22 +762,22 @@ mod tests {
     }
 
     #[test]
-    fn an_item_set_for_several_attempts_is_named_with_the_command_that_starts_them() {
-        let list = "## Items\n\n- [ ] **1. Speed up.** <!-- id: aa11 -->\n  - Attempts: 3, one after the other\n  - Judge: person\n- [ ] **2. Tidy.** <!-- id: bb22 -->\n";
-        let said = attempts_notice(list, "1. Speed up.").expect("the item is set");
+    fn an_item_with_a_competition_is_named_with_the_command_that_starts_them() {
+        let list = "## Items\n\n- [ ] **1. Speed up.** <!-- id: aa11 -->\n  - Candidates: 3, one after the other\n  - Judge: person\n- [ ] **2. Tidy.** <!-- id: bb22 -->\n";
+        let said = competition_notice(list, "1. Speed up.").expect("the item is set");
         assert!(
-            said.starts_with("this item is set for 3 attempts, one after the other, judged by person: do not work it yourself; start them with `ns attempts start --item aa11`"),
+            said.starts_with("this item is a competition of 3 candidates, one after the other, judged by person: do not build it yourself; start them with `ns competition start --item aa11`"),
             "{said}"
         );
-        assert_eq!(attempts_notice(list, "2. Tidy."), None);
+        assert_eq!(competition_notice(list, "2. Tidy."), None);
     }
 
     #[test]
-    fn helpers_named_in_a_comment_do_not_count() {
-        assert!(contract_allows_helpers(
+    fn agents_named_in_a_comment_do_not_count() {
+        assert!(contract_allows_agents(
             "# P\n\nUse one helper.\n\n## Items\n"
         ));
-        assert!(!contract_allows_helpers(
+        assert!(!contract_allows_agents(
             "# P\n\n<!-- a helper\nline -->\n\n## Items\n"
         ));
     }

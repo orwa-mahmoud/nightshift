@@ -9,7 +9,8 @@ use nightshift_infra::{file_map, list_history, policy_write};
 use super::Opts;
 
 /// The shift's first commit for the file map, and the list as it starts, recorded.
-fn record_start(site: &Site) {
+fn record_start(site: &Site, v: &mut Verdicts) {
+    super::characters::keep(site, v);
     if let Err(e) = file_map::start(site) {
         eprintln!("start-preflight: the file map's first commit was not recorded: {e}");
     }
@@ -22,7 +23,7 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
     if std::fs::symlink_metadata(&policy).is_ok() {
         v.ok("snapshot composed - this shift keeps the policy it was composed with");
         if !o.dry_run {
-            record_start(site);
+            record_start(site, v);
         }
         return 0;
     }
@@ -41,7 +42,7 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
     match policy_write::start_snapshot(site) {
         Ok(id) => {
             v.ok(&format!("snapshot start-defaults recorded for shift {id}"));
-            record_start(site);
+            record_start(site, v);
         }
         Err(_) => v.warn("snapshot none recorded - the gate cannot hold this shift to the list it armed with; Start again, or compose it through Hunt"),
     }

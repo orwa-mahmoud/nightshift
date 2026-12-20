@@ -25,9 +25,9 @@ fn shell(f: &Fixture, call: &str, args: &[&str]) {
             .arg("bash")
             .arg(f.project.join(".nightshift"))
             .arg(&f.project)
-            .arg(f.project.join(".nightshift/runs/night/punch-list.md"))
+            .arg(f.project.join(".nightshift/shifts/night/punch-list.md"))
             .args(args)
-            .env("NIGHTSHIFT_RUN", "night")
+            .env("NIGHTSHIFT_SHIFT", "night")
             .env("PROJECT_DIR", &f.project);
         crate::recorded::shell(&mut command)
     };
@@ -41,14 +41,17 @@ fn shell(f: &Fixture, call: &str, args: &[&str]) {
 const LIST: &str = "# Punch List — night\n\nDate: 2026-12-10\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.** <!-- id: bb22 -->\n- [ ] **3. Three.** <!-- id: cc33 -->\n";
 
 fn site(f: &Fixture) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", LIST);
-    f.file("runs/night/run/.shift-armed", "");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", LIST);
+    f.file("shifts/night/runtime/.shift-armed", "");
     f.file(
-        "runs/night/receipts/01-one-aa11.md",
+        "shifts/night/receipts/01-one-aa11.md",
         "# 1. One\n\nWorking on it.\n",
     );
-    f.file("runs/night/inbox/parking-lot.md", "# Parking lot\n\n---\n");
+    f.file(
+        "shifts/night/inbox/parking-lot.md",
+        "# Parking lot\n\n---\n",
+    );
     f.file("transcript.jsonl", "{\"type\":\"user\"}\n");
 }
 
@@ -80,7 +83,7 @@ fn normal(text: &str) -> String {
 }
 
 fn tree(f: &Fixture) -> Vec<(String, String)> {
-    let root = f.project.join(".nightshift/runs/night");
+    let root = f.project.join(".nightshift/shifts/night");
     let mut out = Vec::new();
     let mut stack = vec![root.clone()];
     while let Some(d) = stack.pop() {
@@ -130,7 +133,7 @@ fn same(ours: &Fixture, theirs: &Fixture, step: &str) {
 
 #[test]
 fn item_accounting_runs_as_the_shell_runs_it() {
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     let (theirs, ours) = (Fixture::new("gate-shell"), Fixture::new("gate-native"));
     site(&theirs);
     site(&ours);
@@ -175,7 +178,7 @@ fn item_accounting_runs_as_the_shell_runs_it() {
         )
         .expect("a reading");
         f.file(
-            "runs/night/punch-list.md",
+            "shifts/night/punch-list.md",
             &LIST.replace("- [ ] **1. One.**", "- [x] **1. One.**"),
         );
     }
@@ -199,7 +202,7 @@ fn item_accounting_runs_as_the_shell_runs_it() {
     let receipt = std::fs::read_to_string(
         theirs
             .project
-            .join(".nightshift/runs/night/receipts/01-one-aa11.md"),
+            .join(".nightshift/shifts/night/receipts/01-one-aa11.md"),
     )
     .unwrap_or_default();
     assert!(
@@ -230,16 +233,16 @@ fn rollout() -> String {
 }
 
 fn rebuild_site(f: &Fixture) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", "# Punch List — night\n\nDate: 2026-11-30\n\n## Items\n\n- [x] **1. First item.** <!-- id: aa11 -->\n- [x] **2. Second item.** <!-- id: bb22 -->\n- [ ] **3. Third item.** <!-- id: cc33 -->\n");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", "# Punch List — night\n\nDate: 2026-11-30\n\n## Items\n\n- [x] **1. First item.** <!-- id: aa11 -->\n- [x] **2. Second item.** <!-- id: bb22 -->\n- [ ] **3. Third item.** <!-- id: cc33 -->\n");
     f.file("rollout.jsonl", &rollout());
     f.file(
-        "runs/night/receipts/01-first-item-aa11.md",
+        "shifts/night/receipts/01-first-item-aa11.md",
         "item 1 stood\n",
     );
     // A morning page already written is drawn again from the rebuilt figures.
     f.file(
-        "runs/night/receipts/morning-2026-11-30-0123456789abcdef.md",
+        "shifts/night/receipts/morning-2026-11-30-0123456789abcdef.md",
         "# Morning receipt\nstale\n",
     );
     let r = f
@@ -277,7 +280,7 @@ fn rebuild_site(f: &Fixture) {
 
 #[test]
 fn unhooked_items_are_read_back_as_the_shell_reads_them() {
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     let (theirs, ours) = (
         Fixture::new("rebuild-shell"),
         Fixture::new("rebuild-native"),
@@ -293,7 +296,7 @@ fn unhooked_items_are_read_back_as_the_shell_reads_them() {
     same(&ours, &theirs, "the rebuild");
     let page = std::fs::read_to_string(
         ours.project
-            .join(".nightshift/runs/night/receipts/morning-2026-11-30-0123456789abcdef.md"),
+            .join(".nightshift/shifts/night/receipts/morning-2026-11-30-0123456789abcdef.md"),
     )
     .expect("the morning page");
     assert!(
@@ -303,7 +306,7 @@ fn unhooked_items_are_read_back_as_the_shell_reads_them() {
     let marks = std::fs::read_to_string(
         theirs
             .project
-            .join(".nightshift/runs/night/run/usage/marks.tsv"),
+            .join(".nightshift/shifts/night/runtime/usage/marks.tsv"),
     )
     .unwrap_or_default();
     assert!(

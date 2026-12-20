@@ -1,0 +1,78 @@
+import type { ShiftItem } from "@contracts/shifts";
+import { ITEM_STATES, SHIFT_STATES } from "@contracts/shifts";
+import type { TimelineEvent, TimelineKind, TimelineResponse } from "@contracts/timeline";
+import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
+import { describe, expect, it } from "vitest";
+import { atWork, byRole } from "./at-work";
+import { glanceOf } from "./floor/glance";
+import { floorAt } from "./floor/replay";
+
+const ITEMS: readonly ShiftItem[] = ["aa11", "bb22"].map((id, index) => ({ number: index + 1, id, title: id, state: ITEM_STATES.open, receiptId: null, criteria: [], builder: null }));
+
+let minute = 0;
+const moment = (kind: TimelineKind, itemId: string | null = null, role: TimelineEvent["role"] = null, number: number | null = null): TimelineEvent => {
+  minute += 1;
+  return { id: `m${String(minute)}`, kind, at: new Date(Date.UTC(2026, 11, 20, 1, minute)).toISOString(), itemId, decisionId: null, title: null, role, number, failed: false, left: null, said: null };
+};
+const { agentEnded: ended, agentJoined: joined, start, itemStarted, itemFinished, clockOut, usageLimit, revival } = TIMELINE_KINDS;
+
+const timelineOf = (events: readonly TimelineEvent[]): TimelineResponse => ({ projectId: "p1", shiftId: "night", events: [...events], decisions: { parked: 0, answered: 0 }, after: {}, seats: [], records: [] });
+const working = (events: readonly TimelineEvent[]) => atWork({ state: SHIFT_STATES.armed }, ITEMS, timelineOf(events)).agents;
+const counts = (events: readonly TimelineEvent[]) => byRole(working(events)).map(({ role, count }) => `${String(count)} ${role}`);
+const on = (events: readonly TimelineEvent[], itemId: string) => working(events).filter((agent) => agent.itemId === itemId).map((agent) => agent.id);
+
+describe("who works on a shift now", () => {
+  it("is the Coordinator alone, once, also while it builds an item itself", () => {
+    expect(counts([])).toEqual(["1 coordinator"]);
+    const solo = [moment(start), moment(itemStarted, "aa11")];
+    expect(counts(solo)).toEqual(["1 coordinator"]);
+    expect(on(solo, "aa11")).toEqual(["coordinator"]);
+    expect(on([...solo, moment(itemFinished, "aa11")], "aa11")).toEqual([]);
+  });
+
+  it("does not give the Coordinator an item whose Builder left before anyone took it up", () => {
+    const left: TimelineEvent = { ...moment(ended, "aa11", "builder"), left: LEAVE_REASONS.signedOut };
+    const events = [moment(start), moment(joined, "aa11", "builder"), moment(itemStarted, "aa11"), { ...left, id: "left", at: new Date(Date.UTC(2026, 11, 20, 3)).toISOString() }];
+    expect(on(events, "aa11")).toEqual([]);
+    expect(counts(events)).toEqual(["1 coordinator"]);
+  });
+
+  it("follows a competition from its Builders to its Judges, with a Reviewer at work on another item", () => {
+    const events = [moment(start), moment(joined, "aa11", "builder", 1), moment(joined, "aa11", "builder", 2), moment(joined, "bb22", "reviewer")];
+    expect(counts(events)).toEqual(["1 coordinator", "2 builder", "1 reviewer"]);
+    events.push(moment(ended, "aa11", "builder", 1));
+    expect(on(events, "aa11")).toEqual(["builder2-aa11"]);
+    events.push(moment(ended, "aa11", "builder", 2), moment(joined, "aa11", "judge", 1), moment(joined, "aa11", "judge", 2));
+    expect(counts(events)).toEqual(["1 coordinator", "1 reviewer", "2 judge"]);
+    // A retry of a candidate that is at work again is the same agent, not a third.
+    events.push(moment(joined, "aa11", "builder", 1), moment(joined, "aa11", "builder", 1));
+    expect(counts(events)).toEqual(["1 coordinator", "1 builder", "1 reviewer", "2 judge"]);
+  });
+
+  it("counts nobody on a shift that is paused, and the one who came back after a resume", () => {
+    const events = [moment(start), moment(joined, "aa11", "builder"), moment(clockOut)];
+    expect(atWork({ state: SHIFT_STATES.stopped }, ITEMS, timelineOf(events)).agents).toEqual([]);
+    expect(counts([...events, moment(ended, "aa11", "builder"), moment(start)])).toEqual(["1 coordinator"]);
+  });
+
+  it("leaves out a Coordinator that waits out a usage limit, until it is brought back", () => {
+    const events = [moment(start), moment(usageLimit)];
+    expect(atWork({ state: SHIFT_STATES.armed }, ITEMS, timelineOf(events))).toMatchObject({ agents: [], waits: true });
+    expect(counts([...events, moment(revival)])).toEqual(["1 coordinator"]);
+  });
+
+  it("leaves out a Coordinator that is gone, with the item it worked, and keeps the agents that go on", () => {
+    const events = [moment(start), moment(itemStarted, "aa11"), moment(joined, "bb22", "builder")];
+    const work = atWork({ state: SHIFT_STATES.armed, gone: LEAVE_REASONS.crashed }, ITEMS, timelineOf(events));
+    expect([work.agents.map((agent) => agent.role), [...work.dropped]]).toEqual([["builder"], ["aa11"]]);
+  });
+
+  it("puts every agent at the item the floor puts it at, moment by moment", () => {
+    const events = [moment(start), moment(itemStarted, "bb22"), moment(joined, "aa11", "builder"), moment(ended, "aa11", "builder"), moment(joined, "aa11", "reviewer"), moment(joined, "bb22", "builder")];
+    events.forEach((_, index) => {
+      const past = events.slice(0, index + 1);
+      const floor = glanceOf(floorAt(ITEMS, past, Number.MAX_SAFE_INTEGER)).workers;
+      expect(working(past).map(({ id, itemId }) => [id, itemId])).toEqual(floor.map(({ id, itemId }) => [id, itemId]));
+    });
+  });
+});

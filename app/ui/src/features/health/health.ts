@@ -2,9 +2,9 @@ import type { HealthFinding, HealthLevel, ProjectHealth } from "@contracts/healt
 import { HEALTH_AREAS, HEALTH_LEVELS } from "@contracts/health";
 import { projectIdField } from "@shared/catalog/arguments";
 
-/** A finding with the run its report is about. */
+/** A finding with the shift its report is about. */
 export interface PlacedFinding {
-  readonly run: string | null;
+  readonly shift: string | null;
   readonly finding: HealthFinding;
 }
 
@@ -14,15 +14,18 @@ const LEVEL_ORDER: readonly HealthLevel[] = [HEALTH_LEVELS.broken, HEALTH_LEVELS
 /** Whether a finding is about the computer, such as an agent's hooks or its version of Nightshift, rather than the project. */
 const aboutComputer = (finding: HealthFinding): boolean => finding.area === HEALTH_AREAS.hooks || finding.area === HEALTH_AREAS.versions;
 
+/** Whether every shift's report repeats a finding that is about none of them. */
+const ofNoShift = (finding: HealthFinding): boolean => aboutComputer(finding) || finding.choices.length > 0;
+
 /**
- * Every finding of a project, with its run, the broken ones first and what works last, each level in Doctor's own order.
- * A finding about the computer is the same in every run's report: it is shown once, with no run.
+ * Every finding of a project, with its shift, the broken ones first and what works last, each level in Doctor's own order.
+ * A finding about the computer, or one the person has to settle for the project, is the same in every shift's report: it is shown once, with no shift.
  */
 export const findingsOf = (health: ProjectHealth): readonly PlacedFinding[] => {
-  const all = health.reports.flatMap((report) => report.findings.map((finding) => ({ run: aboutComputer(finding) ? null : report.run, finding })));
+  const all = health.reports.flatMap((report) => report.findings.map((finding) => ({ shift: ofNoShift(finding) ? null : report.shift, finding })));
   const seen = new Set<string>();
   const once = all.filter(({ finding }) => {
-    if (!aboutComputer(finding)) return true;
+    if (!ofNoShift(finding)) return true;
     const key = `${finding.level} ${finding.text}`;
     if (seen.has(key)) return false;
     seen.add(key);
@@ -40,7 +43,7 @@ export const splitComputer = (projects: readonly ProjectHealth[]): { readonly co
   const first = projects.find((health) => health.reports.some((report) => report.findings.some(aboutComputer)));
   if (first === undefined) return { computer: null, projects: own };
   const findings = projects.flatMap((health) => health.reports.flatMap((report) => report.findings.filter(aboutComputer)));
-  return { computer: { ...first, reports: [{ run: null, findings }] }, projects: own };
+  return { computer: { ...first, reports: [{ shift: null, findings }] }, projects: own };
 };
 
 /** How many findings a project has at each level. */

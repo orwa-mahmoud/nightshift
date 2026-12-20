@@ -3,7 +3,7 @@ import { NAMESPACES } from "@core/constants";
 import { Alert, Anchor, Button, Group, Select, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { usePlans } from "@shared/plans/use-plans";
-import { projectRunPath } from "@shared/project-tabs";
+import { projectShiftPath } from "@shared/project-tabs";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -66,11 +66,11 @@ export const LaunchPanel = ({ projectId, board, change, choices }: Readonly<{ pr
       <BoardProblem error={dispatch.error} />
       {dispatched !== null && (
         <Stack gap={4} data-testid="board-dispatched">
-          {dispatched.run !== null && (
+          {dispatched.shift !== null && (
             <Text size="sm">
               {t("board.launch.dispatchedAs", { revision: dispatched.revision, at: format.dateTime(dispatched.at) })}{" "}
-              <Anchor component={Link} to={projectRunPath(projectId, dispatched.run)} size="sm">
-                {dispatched.run}
+              <Anchor component={Link} to={projectShiftPath(projectId, dispatched.shift)} size="sm">
+                {dispatched.shift}
               </Anchor>
             </Text>
           )}

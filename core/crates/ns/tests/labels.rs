@@ -38,7 +38,7 @@ impl Place {
             .env("USERPROFILE", &self.root)
             .env("XDG_CONFIG_HOME", self.root.join("config"))
             .env("APPDATA", self.root.join("config"))
-            .env_remove("NIGHTSHIFT_RUN")
+            .env_remove("NIGHTSHIFT_SHIFT")
             .output()
             .unwrap();
         (

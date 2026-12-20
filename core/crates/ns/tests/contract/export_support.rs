@@ -50,7 +50,7 @@ fn project(p: &Path) -> Vec<String> {
 }
 
 fn full(f: &Fixture) {
-    f.file("state-version", "3\n");
+    f.file("state-version", "4\n");
     f.file(
         "rules.json",
         &TEMPLATE.replacen(
@@ -60,21 +60,24 @@ fn full(f: &Fixture) {
         ),
     );
     f.file(
-        "runs/night/punch-list.md",
+        "shifts/night/punch-list.md",
         "## Items\n\n- [ ] **1. One.**\n",
     );
-    f.file("runs/night/run/.shift-armed", "");
-    f.file("runs/night/STOP", "");
-    f.file("runs/night/run/.shift-pulse", "1735689600 s\n");
-    f.file("runs/night/run/.shift-session", "sid\n/t\n\n\nclaude\n");
+    f.file("shifts/night/runtime/.shift-armed", "");
+    f.file("shifts/night/STOP", "");
+    f.file("shifts/night/runtime/.shift-pulse", "1735689600 s\n");
     f.file(
-        "runs/night/run/.shift-lease",
+        "shifts/night/runtime/.shift-session",
+        "sid\n/t\n\n\nclaude\n",
+    );
+    f.file(
+        "shifts/night/runtime/.shift-lease",
         "sid\nclaude\n4\nn0nce\n999999\n\n",
     );
-    f.file("runs/night/run/.watchman", "999999\n");
-    f.file("runs/night/run/.watch-reason", "usage-limit\n");
+    f.file("shifts/night/runtime/.watchman", "999999\n");
+    f.file("shifts/night/runtime/.watch-reason", "usage-limit\n");
     f.file(
-        "runs/night/run/capabilities.json",
+        "shifts/night/runtime/capabilities.json",
         "{\"items\": [1, 2, 3]}\n",
     );
 }

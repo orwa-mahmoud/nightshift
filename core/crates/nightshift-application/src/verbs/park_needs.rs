@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_infra::decisions::{parking_add, StoreError};
-use nightshift_infra::run_page::parking_entries;
+use nightshift_infra::shift_page::parking_entries;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
@@ -45,7 +45,7 @@ pub fn run(args: &[String]) -> u8 {
         );
         return 2;
     }
-    let site = match Site::open(&workspace, super::named_run()) {
+    let site = match Site::open(&workspace, super::named_shift()) {
         Ok(s) => s,
         Err(e) => {
             eprintln!("park-needs: the layout table cannot be read: {e}");

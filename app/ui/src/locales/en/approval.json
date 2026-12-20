@@ -28,9 +28,9 @@
     "closeFinding": "Close a finding",
     "keepFinding": "Keep a finding as a draft",
     "assignItem": "Choose who works an item",
-    "setWorkers": "Change who works by default",
+    "setAgents": "Change who works by default",
     "startShift": "Start a shift",
-    "stopShift": "Stop a shift or a helper",
+    "stopShift": "Stop a shift",
     "messageShift": "Send a message to a shift",
     "relay": "Pass your words to another conversation",
     "convene": "Start a council on a plan",
@@ -60,6 +60,7 @@
     "changeCatalog": "Change a catalog entry",
     "deleteCatalog": "Delete a catalog entry",
     "changeCharacter": "Change your characters",
+    "changeSkills": "Change your skills",
     "showTour": "Show the tour again",
     "createPlan": "Start a new plan",
     "addItem": "Add an item to a plan",
@@ -68,10 +69,15 @@
     "removeItem": "Remove an item from a plan",
     "setGates": "Set the checks a plan runs",
     "setSection": "Write a section of a plan's contract",
-    "setRun": "Set how a run works",
-    "setTeam": "Choose the main agent and helpers",
+    "setShift": "Set how a shift works",
+    "setTeam": "Choose the Coordinator and Builders",
     "acceptSuggestions": "Use the suggestions on a plan",
-    "tryAgent": "Try an agent with one tiny request"
+    "tryAgent": "Try an agent with one tiny request",
+    "resumeShift": "Resume a paused shift",
+    "stopAgent": "Stop one agent of a shift",
+    "setRoles": "Choose who works every item of a plan",
+    "setCompetition": "Set an item's competition",
+    "setRepositories": "Choose the repositories an item works in"
   },
   "facts": {
     "trustFolder": "This project's folder",
@@ -100,15 +106,22 @@
     "commands": "Commands",
     "heading": "Section",
     "place": "Place",
-    "worker": "Builds it",
+    "builder": "Builds it",
     "review": "Reviews it",
     "fallback": "Takes over",
     "checks": "When the checks run",
     "questions": "When only you can decide",
     "hours": "How long it may last",
-    "main": "Main agent",
-    "helpers": "Helpers",
-    "seat": "Agent and model"
+    "coordinator": "Coordinator",
+    "builders": "Builders",
+    "seat": "Agent and model",
+    "count": "Candidates",
+    "pace": "When they are built",
+    "groupSize": "How many in a group",
+    "candidates": "Who builds each candidate",
+    "judge": "Who judges",
+    "strategy": "How the winner is chosen",
+    "names": "Repositories"
   },
   "by": {
     "label": "Allowed by",
@@ -117,5 +130,11 @@
     "delegation": "Your delegation",
     "setting": "Your setting"
   },
-  "allowed": "Allowed: {{what}}"
+  "allowed": "Allowed: {{what}}",
+  "target": {
+    "agent": "{{who}} of item {{number}} · shift {{title}}",
+    "only": "Only this agent stops. The shift and its other agents go on.",
+    "agents_one": "Stops with it: {{count}} agent at work: {{names}}.",
+    "agents_other": "Stops with it: {{count}} agents at work: {{names}}."
+  }
 }

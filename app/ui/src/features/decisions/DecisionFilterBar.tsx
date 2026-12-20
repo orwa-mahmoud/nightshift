@@ -16,7 +16,7 @@ import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, narrowedBy, SORTS, STATE
 /** What each narrowing filter can be set to, from the decisions there are. */
 export interface FilterOptions {
   readonly projects: readonly { readonly value: string; readonly label: string }[];
-  readonly runs: readonly string[];
+  readonly shifts: readonly string[];
   readonly items: readonly string[];
   readonly people: readonly string[];
   /** The labels a decision can carry, and the decisions there are. */
@@ -57,15 +57,15 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
   }, [words, filters.words, onChange]);
   const narrowed = narrowedBy(filters);
   const changed = (Object.keys(DEFAULT_FILTERS) as (keyof DecisionFilters)[]).some((name) => name !== "view" && filters[name] !== DEFAULT_FILTERS[name]);
-  const pick = (name: "run" | "item" | "by" | "project", choices: readonly (string | { readonly value: string; readonly label: string })[]) => (
+  const pick = (name: "shift" | "item" | "by" | "project", choices: readonly (string | { readonly value: string; readonly label: string })[]) => (
     <Select
       label={t(`filters.${name}`)}
       placeholder={t("filters.any")}
       data={[...choices]}
       value={filters[name] === "" ? null : filters[name]}
       onChange={(value) => {
-        // A run belongs to a project and an item to a run, so a wider choice lets go of the narrower ones.
-        onChange({ [name]: value ?? "", ...(name === "project" ? { run: "", item: "" } : {}), ...(name === "run" ? { item: "" } : {}) });
+        // A shift belongs to a project and an item to a shift, so a wider choice lets go of the narrower ones.
+        onChange({ [name]: value ?? "", ...(name === "project" ? { shift: "", item: "" } : {}), ...(name === "shift" ? { item: "" } : {}) });
       }}
       clearable
       searchable
@@ -107,7 +107,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
           <FilterPopover active={narrowed > 0}>
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm" w={{ base: 260, sm: 460 }}>
               {showProject && <div className={styles.wide}>{pick("project", options.projects)}</div>}
-              {pick("run", options.runs)}
+              {pick("shift", options.shifts)}
               {pick("item", options.items)}
               <LabelFilters
                 labels={options.labels}

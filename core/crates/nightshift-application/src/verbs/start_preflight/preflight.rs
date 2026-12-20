@@ -11,11 +11,12 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::count_boxes;
+use nightshift_domain::repositories::Repository;
+use nightshift_domain::shift_history::PauseWhy;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
-use nightshift_infra::fence::{self, Fence};
+use nightshift_infra::fence::{self, Fence, Occupant};
 use nightshift_infra::policy_write::{restore_continued, Restored};
 use nightshift_infra::process::{recorded, Alive};
 use nightshift_infra::rules_check::{self, Check};
@@ -24,8 +25,8 @@ use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::{propose, WorkMode};
 use nightshift_infra::work_target::{work_mode, work_target, TargetError};
 use nightshift_infra::{
-    archive, control, gate_usage, lease, prefs, receipts, records, run_page, setup, shift_records,
-    state_dir, usage, work_target as targets,
+    archive, archive_journal, control, gate_usage, lease, migrate, prefs, receipts, records, setup,
+    shift_history, shift_page, shift_records, state_dir, usage, work_target as targets,
 };
 
 use super::Opts;
@@ -40,7 +41,7 @@ pub struct Main<'a> {
     pub ended_group: Option<PathBuf>,
     /// The folder the host opened.
     pub host_root: PathBuf,
-    /// A finished run whose files stay for Archive.
+    /// A finished shift whose files stay for Archive.
     pub keep_finished: bool,
     /// Whether the rules read.
     pub rules_ok: bool,
@@ -84,23 +85,13 @@ impl Main<'_> {
         }
         let orders = self.count("work-orders", nightshift_domain::punch::open_boxes_anywhere);
         let drafts = nightshift_infra::drafts::waiting(&self.site).drafts;
-        let plans = self
-            .site
-            .path("plans")
-            .filter(|d| state_dir::is_plain_folder(d))
-            .and_then(|d| fs::read_dir(d).ok())
-            .map_or(0, |e| {
-                e.filter_map(Result::ok)
-                    .filter(|e| {
-                        e.path().extension().is_some_and(|x| x == "md")
-                            && state_dir::is_plain_file(&e.path())
-                    })
-                    .count()
-            });
+        let plans = nightshift_infra::plans::waiting(&self.site).len();
         v.ok(&format!(
             "staged orders={orders} drafts={drafts} plans={plans}"
         ));
-        if open == 0 {
+        if open == 0 && stopped > 0 {
+            v.warn("punch-list every item left is stopped at its budget - to go on with one, raise its Budget line and change its box back to `- [ ]`");
+        } else if open == 0 {
             if orders > 0 || drafts > 0 || plans > 0 {
                 v.warn("punch-list empty - offer the staged orders, drafts and plans, and cut the owner's choice");
             } else {
@@ -163,6 +154,12 @@ impl Main<'_> {
         } else if open_ended {
             v.refuse("deadline an open-ended item has no clock, and a walkthrough with no clock never ends");
             v.repair("compose the shift through Hunt, which asks for hours; never invent a number");
+            let worked = |_: &String| usage::mark_count(&self.site) > 0;
+            if let Some(shift) = self.site.selected_shift().filter(worked) {
+                v.repair(&format!(
+                    "a shift that goes on takes a new length from its owner: ns start-shift --shift {shift} --hours N"
+                ));
+            }
         } else {
             v.ok("deadline none (finite list - the last tick is the natural end)");
         }
@@ -234,6 +231,40 @@ impl Main<'_> {
         }
     }
 
+    /// The gate lines of the punch list, each a command alone, and those a repository has of its own.
+    fn gate_lines(&self, repositories: &[Repository]) -> Vec<(Option<String>, String)> {
+        let text = self.punch_text().unwrap_or_default();
+        let mut out: Vec<(Option<String>, String)> = nightshift_domain::punch::gates_block(&text)
+            .lines()
+            .filter_map(|l| {
+                let rest = l.trim_start().strip_prefix("- `")?;
+                let inner = rest.trim_end().strip_suffix('`')?;
+                Some((None, inner.to_owned()))
+            })
+            .filter(|(_, c)| !c.is_empty())
+            .collect();
+        let names: Vec<&str> = repositories.iter().map(|r| r.name.as_str()).collect();
+        out.extend(
+            nightshift_domain::gates::of(&text, &names)
+                .into_iter()
+                .filter(|g| g.repository.is_some())
+                .map(|g| (g.repository, g.command)),
+        );
+        out
+    }
+
+    /// Refuses a workspace's gate that seems to be one repository's and names none of them.
+    fn gates_named(&self, v: &mut Verdicts) {
+        if self.mode != Some(WorkMode::Workspace) {
+            return;
+        }
+        let text = self.punch_text().unwrap_or_default();
+        for why in super::super::integrate::gates_wrong(&self.site, &text) {
+            v.refuse(&format!("gates {why}"));
+            v.repair(super::super::integrate::GATES_REPAIR);
+        }
+    }
+
     /// With `baselineGates` on, each gate runs once before arming, so a gate already red is the
     /// baseline and not tonight's failure.
     fn gate_baseline(&self, v: &mut Verdicts) {
@@ -247,21 +278,21 @@ impl Main<'_> {
         if rules_check::rule(&self.site, "baselineGates", None) != "true" {
             return;
         }
-        let block = self
-            .punch_text()
-            .map_or_default(|t| nightshift_domain::punch::gates_block(&t));
-        let commands: Vec<String> = block
-            .lines()
-            .filter_map(|l| {
-                let rest = l.trim_start().strip_prefix("- `")?;
-                let inner = rest.trim_end().strip_suffix('`')?;
-                Some(inner.to_owned())
-            })
-            .filter(|c| !c.is_empty())
-            .collect();
-        for cmd in &commands {
+        let repositories = match self.mode {
+            Some(WorkMode::Workspace) => {
+                nightshift_infra::repositories::selected(&self.site).unwrap_or_default()
+            }
+            _ => Vec::new(),
+        };
+        // A repository's own gate runs in the owner's checkout of it: no worktree is there yet.
+        let folder = |name: Option<&str>| {
+            name.and_then(|n| repositories.iter().find(|r| r.name == n))
+                .map_or_else(|| target.clone(), |r| self.site.workspace().join(&r.path))
+        };
+        let commands = self.gate_lines(&repositories);
+        for (name, cmd) in &commands {
             let status = nightshift_infra::process::owner_command(cmd, &[])
-                .current_dir(target)
+                .current_dir(folder(name.as_deref()))
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
@@ -316,12 +347,21 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
         rules_ok: false,
         shelved: std::cell::Cell::new(false),
     };
-    m.state(v);
+    if let Err(code) = m.state(v) {
+        return code;
+    }
     m.plan_room(v);
-    if let Err(code) = m.select_run(v) {
+    if let Err(code) = m.select_shift(v) {
         return code;
     }
     m.work_mode(v);
+    let _start = match super::held(&m.site, o, v) {
+        Ok(held) => held,
+        Err(code) => return code,
+    };
+    if let Err(code) = m.repositories(v) {
+        return code;
+    }
     m.work_target(v);
     m.tree(v);
     let lease_valid = match m.ownership(v) {
@@ -329,6 +369,9 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
         Err(code) => return code,
     };
     if let Err(code) = m.handoff(v, lease_valid) {
+        return code;
+    }
+    if let Err(code) = super::worktrees::lost(&m.site, v) {
         return code;
     }
     if let Err(code) = m.reset(v) {
@@ -339,8 +382,10 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
     m.provisioning(v);
     m.policy(v);
     m.work(v);
+    super::characters::check(&m.site, v);
     m.journal(v);
     m.host_notes(v);
+    m.gates_named(v);
     m.gate_baseline(v);
     if v.refused {
         return 1;

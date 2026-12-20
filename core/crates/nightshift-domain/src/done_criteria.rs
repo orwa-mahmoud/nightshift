@@ -112,7 +112,7 @@ mod tests {
 
     #[test]
     fn a_runs_items_carry_their_criteria() {
-        let items = crate::run_records::items(Some(PUNCH));
+        let items = crate::shift_records::items(Some(PUNCH));
         assert_eq!(items[0].criteria.len(), 3);
         assert_eq!(items[0].criteria[2], "The old file still opens.");
         assert_eq!(items[1].criteria, Vec::<String>::new());

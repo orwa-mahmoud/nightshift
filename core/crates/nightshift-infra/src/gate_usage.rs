@@ -39,6 +39,14 @@ fn marks_text(site: &Site) -> String {
 /// # Errors
 /// The marks or the baseline could not be written.
 pub fn mark_arm(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
+    mark_arm_at(site, transcripts, crate::clock::epoch_now())
+}
+
+/// The same for a run whose work began at `at`, before it was recorded.
+///
+/// # Errors
+/// The marks or the baseline could not be written.
+pub fn mark_arm_at(site: &Site, transcripts: &[&Path], at: i64) -> std::io::Result<()> {
     let dir = usage::dir(site).ok_or_else(|| std::io::Error::other("no usage folder"))?;
     fs::create_dir_all(&dir)?;
     if fs::metadata(dir.join(nightshift_domain::layout::MARKS_FILE)).is_ok_and(|m| m.len() > 0) {
@@ -47,7 +55,7 @@ pub fn mark_arm(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
     for t in transcripts.iter().filter(|t| t.is_file()) {
         let bytes = fs::metadata(t)?.len();
         let segments = dir.join(nightshift_domain::layout::SEGMENTS_FILE);
-        let id = t.display().to_string();
+        let id = usage::transcript_id(t);
         let table = fs::read_to_string(&segments).unwrap_or_default();
         if !table.lines().any(|l| l.starts_with(&format!("{id}\t"))) {
             let mut f = fs::OpenOptions::new()
@@ -68,8 +76,18 @@ pub fn mark_arm(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
         .open(dir.join(nightshift_domain::layout::MARKS_FILE))?;
     std::io::Write::write_all(
         &mut f,
-        format!("{}\tarm\t\t\t\t{generation}\n", crate::clock::epoch_now()).as_bytes(),
+        format!("{at}\tarm\t\t\t\t{generation}\n").as_bytes(),
     )?;
+    crate::events::record(
+        site,
+        &crate::events::writer("runtime"),
+        crate::events::note(
+            nightshift_domain::events::Kind::Started,
+            "",
+            "",
+            "the shift armed",
+        ),
+    );
     let mut seen = String::new();
     for kind in ["parking-lot", "snag-log"] {
         for key in records::inbox_keys(site, kind)
@@ -87,7 +105,7 @@ pub fn mark_arm(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
 /// stalled, switched away otherwise.
 #[must_use]
 pub fn session_end(site: &Site, label: &str) -> &'static str {
-    let lot = crate::run_page::parking_entries(site)
+    let lot = crate::shift_page::parking_entries(site)
         .and_then(|l| fs::read_to_string(l).ok())
         .unwrap_or_default();
     let stalled = lot
@@ -100,31 +118,36 @@ pub fn session_end(site: &Site, label: &str) -> &'static str {
     }
 }
 
+/// The commits made between `start` and `end` where the shift works, joined by commas; in a
+/// workspace each with its repository's name before it, as `api:1a2b3c4`.
 fn commits(site: &Site, start: i64, end: i64) -> String {
-    if crate::work_target::work_mode(site) != Some(crate::work_mode::WorkMode::Repository) {
+    let artifact =
+        crate::work_target::work_mode(site) == Some(crate::work_mode::WorkMode::Artifact);
+    // What a Reviewer or a Judge reads was committed by others.
+    if artifact || !crate::reading::of(site).is_empty() {
         return String::new();
     }
-    let Ok(target) = crate::work_target::work_target(site) else {
-        return String::new();
-    };
-    Command::new("git")
-        .arg("-C")
-        .arg(target)
-        .args([
-            "log",
-            &format!("--since=@{start}"),
-            &format!("--until=@{end}"),
-            "--format=%h",
-        ])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map_or_default(|o| {
-            String::from_utf8_lossy(&o.stdout)
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(",")
-        })
+    let since = format!("--since=@{start}");
+    let until = format!("--until=@{end}");
+    let mut all = Vec::new();
+    for c in crate::checkouts::worked(site).unwrap_or_default() {
+        let said = Command::new("git")
+            .arg("-C")
+            .arg(&c.worktree.path)
+            .args(["log", &since, &until, "--format=%h"])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map_or_default(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+        all.extend(said.split_whitespace().map(|commit| {
+            if c.repository.is_empty() {
+                commit.to_owned()
+            } else {
+                format!("{}:{commit}", c.repository)
+            }
+        }));
+    }
+    all.join(",")
 }
 
 fn progress_note(receipt: &Path) -> String {
@@ -339,7 +362,7 @@ pub fn session_row(site: &Site, label: &str, ended: &str) {
         "{sid_cell} {} {} {work} {input} {output} {ended} {extras}",
         sp.start, sp.end
     );
-    match receipt_ledger::add_session(&receipt, label, &row, site.selected_run().as_deref()) {
+    match receipt_ledger::add_session(&receipt, label, &row, site.selected_shift().as_deref()) {
         Ok(()) => {
             let remembered = records::remember(site, "parking-lot", &park_keys)
                 .and_then(|()| records::remember(site, "snag-log", &snag_keys));
@@ -448,10 +471,12 @@ pub fn usage_tick(site: &Site, label: &str) {
         .any(|i| i.state.as_str() == "stopped" && i.label == label);
     session_row(site, label, if stopped { "stopped" } else { "ticked" });
     let day = crate::clock::today();
-    let steps: [(&str, std::io::Result<()>); 5] = [
+    let steps: [(&str, std::io::Result<()>); 7] = [
         ("budget", records::budget_forget(site, label)),
         ("label", receipt_files::track_label(&receipt, label, &day)),
         ("file map", crate::file_map::tick(site, label)),
+        ("commits", crate::commit_credit::tick(site, label)),
+        ("repository", crate::checkouts::tick(site)),
         ("architecture", crate::architecture::tick(site, label)),
         ("evidence", crate::evidence::record(site, label)),
     ];
@@ -526,18 +551,26 @@ fn set_active(site: &Site, label: Option<&str>) {
     }
 }
 
-/// A helper clocking out closes the session of the item it worked.
+/// An agent clocking out closes the session of the item it worked.
 ///
 /// # Errors
 /// The mark could not be written.
 pub fn handback(site: &Site) -> std::io::Result<()> {
+    handback_at(site, None)
+}
+
+/// The same for an agent whose work ended at `at`; now when it is `None`.
+///
+/// # Errors
+/// The mark could not be written.
+pub fn handback_at(site: &Site, at: Option<i64>) -> std::io::Result<()> {
     if !accounting(site) {
         return Ok(());
     }
     let Some(owner) = usage::active(site) else {
         return Ok(());
     };
-    usage::mark(site, &owner, "switch", None, None, None)?;
+    usage::mark(site, &owner, "switch", at, None, None)?;
     session_row(site, &owner, "switched-away");
     set_active(site, None);
     receipts_index::write_index(site, false)
@@ -655,7 +688,7 @@ pub fn sync(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
     if usage::mark_count(site) == 0 {
         mark_arm(site, transcripts)?;
     }
-    if site.parent_run().is_some() {
+    if site.parent_shift().is_some() {
         return Ok(());
     }
     let mut labels = uncharged_labels(site, true)?;

@@ -18,7 +18,7 @@ import { NOTHING_LACKS, NO_PARTS, NO_ROLES } from "../../../../test/plans";
 
 const AT = "2026-12-13T09:00:00Z";
 const BOARD_URL = "/api/projects/p1/plans/alpha/board";
-const ITEM: PlanItem = { id: "aa11", number: 1, title: "Keep this.", body: "", state: "open", worker: null, review: null, fallback: [], attempts: null, ...NO_PARTS, priority: null };
+const ITEM: PlanItem = { id: "aa11", number: 1, title: "Keep this.", body: "", state: "open", builder: null, review: null, fallback: [], competition: null, ...NO_PARTS, priority: null };
 const PLAN: Plan = { key: "alpha", name: "Alpha", path: null, contract: "# Alpha\n", gates: [], roles: NO_ROLES, items: [ITEM], record: null, ...NOTHING_LACKS };
 
 const proposalOf = (id: string, title: string, position: number, overrides: Partial<Proposal> = {}): Proposal => ({
@@ -108,7 +108,7 @@ let answer: (change: BoardChange) => Response;
 const applied = (change: BoardChange): BoardDetail => {
   const next = { ...board, revision: board.revision + 1 };
   if (change.op === "approve") return { ...next, approved: { revision: change.planRevision, by: "owner", at: AT } };
-  if (change.op === "dispatch") return { ...next, dispatched: { revision: change.planRevision, run: "alpha-run", failure: null, at: AT } };
+  if (change.op === "dispatch") return { ...next, dispatched: { revision: change.planRevision, shift: "alpha-run", failure: null, at: AT } };
   if (change.op === "accept") {
     const accepted = board.proposals.find((proposal) => proposal.id === change.id);
     if (accepted === undefined) throw new Error(`no proposal ${change.id}`);
@@ -172,7 +172,7 @@ describe("the plan's proposal board", () => {
       if (url === "/api/agents/claude") return json(agentOf("claude", ["opus"]));
       if (url === "/api/agents/codex") return json(agentOf("codex", ["gpt-5"]));
       if (url === "/api/settings") return json({ settings: { models: { connections: {}, roles: {}, projects: {} } }, hasOwnBackground: false });
-      if (url.endsWith("/workers")) return json({ workers: { coordinator: { host: "claude", model: "opus", effort: "" }, helper: { host: "", model: "", effort: "" }, reviewer: { host: "", model: "", effort: "" } } });
+      if (url.endsWith("/agent-defaults")) return json({ agents: { coordinator: { host: "claude", model: "opus", effort: "" }, builder: { host: "", model: "", effort: "" }, reviewer: { host: "", model: "", effort: "" } } });
       if (url === "/api/projects/p1/plans/alpha") return json({ plan });
       return json({ error: ERROR_CODES.notFound }, HTTP_STATUS.notFound);
     });
@@ -248,7 +248,7 @@ describe("the plan's proposal board", () => {
     await userEvent.click(screen.getByRole("button", { name: "Dispatch the approved revision" }));
     await waitFor(() => { expect(lastChange()).toEqual({ op: "dispatch", planRevision: "rev-1", host: "codex", model: "gpt-5", boardRevision: 17 }); });
     expect(clicked.at(-1)).toBe(true);
-    expect(await within(screen.getByTestId("board-dispatched")).findByRole("link", { name: "alpha-run" })).toHaveAttribute("href", "/projects/p1/runs/alpha-run");
+    expect(await within(screen.getByTestId("board-dispatched")).findByRole("link", { name: "alpha-run" })).toHaveAttribute("href", "/projects/p1/shifts/alpha-run");
     expect(changes).toHaveLength(11);
   });
 

@@ -30,7 +30,7 @@ Plugin for Claude Code, Codex, Cursor, and Antigravity
 <tr>
 <td width="50%" valign="top">
 <p align="center"><strong><a href="#orchestrate">Orchestrate</a></strong></p>
-<p>Hand independent items to <strong>helper agents</strong> that work <strong>side by side</strong>, each in <strong>its own worktree</strong>, on Claude Code, Codex, Cursor or Antigravity. A <strong>coordinator</strong> merges, checks and ticks their work, and a <strong>reviewer</strong> can read each finished item. One shift finished <strong>31 items in 11h 36m instead of 39h 50m</strong>.</p>
+<p>Hand independent items to <strong>Builders</strong> that work <strong>side by side</strong>, each in <strong>its own worktree</strong>, on Claude Code, Codex, Cursor or Antigravity. A <strong>Coordinator</strong> merges, checks and ticks their work, and a <strong>Reviewer</strong> can read each finished item. One shift finished <strong>31 items in 11h 36m instead of 39h 50m</strong>.</p>
 </td>
 <td width="50%" valign="top">
 <p align="center"><strong><a href="#review">Review</a></strong></p>
@@ -39,7 +39,7 @@ Plugin for Claude Code, Codex, Cursor, and Antigravity
 </tr>
 </table>
 
-[![Timeline of a 31-item shift: Claude Code (Opus 5.5) coordinating and Cursor (Grok 4.7) helpers working up to 15 items at once, 11h 36m instead of 39h 50m](docs/assets/parallel-shift-timeline.svg)](docs/assets/parallel-shift-timeline.svg)
+[![Timeline of a 31-item shift: Claude Code (Opus 5.5) coordinating and Cursor (Grok 4.7) building up to 15 items at once, 11h 36m instead of 39h 50m](docs/assets/parallel-shift-timeline.svg)](docs/assets/parallel-shift-timeline.svg)
 
 [![Nine finished items with receipts, working time, and measured token usage](docs/assets/finished-shift-receipts.png)](docs/assets/finished-shift-receipts.png)
 
@@ -49,7 +49,7 @@ Plugin for Claude Code, Codex, Cursor, and Antigravity
 
 **Two agents worked the same plan.** When the Claude Code session ran out of allowance, the maintainer stopped it. **Ten minutes later**, Cursor resumed on the same branch with the same punch list. The shift spanned **45 elapsed hours**. After review and further fixes, the maintainer merged **67 commits** and closed **57 issues**. [Handoff timeline](examples/adapttable-continuity.md) · [Merged PR #353](https://github.com/orwa-mahmoud/adapttable/pull/353)
 
-For a smaller run, follow the **nine-item shift** that shipped inline editing and row grouping in **AdaptTable v1.2.0**. [Overnight punch list](examples/adapttable-overnight.md) · [Merged PR #75](https://github.com/orwa-mahmoud/adapttable/pull/75)
+For a smaller shift, follow the **nine-item shift** that shipped inline editing and row grouping in **AdaptTable v1.2.0**. [Overnight punch list](examples/adapttable-overnight.md) · [Merged PR #75](https://github.com/orwa-mahmoud/adapttable/pull/75)
 
 ## Install
 
@@ -115,11 +115,11 @@ When you enter the room, the agent asks you once, up front:
 
 Pick any or none. What you pick is applied as each item takes shape; with none, these never come up again unless you ask. Every suggestion is yours to keep, edit, or drop. As the list nears completion, Nightshift estimates **working time** and **token usage** from your past receipts. For an item likely to get stuck, the agent offers a **budget** in working time, tokens, or both, and says why. At the **soft limit** the agent is told to finish the item. At the **hard limit** it can only commit the **work in progress**, write the **receipt**, and move on to the next item. [Item budgets](docs/item-budgets.md)
 
-Each plan is its own file, a complete punch list with its own contract and checks, so plans never mix. Each item is written to it as soon as you agree with it, and edited in place as the discussion moves. The **plan record** keeps **decisions, rejected options, and open questions**, so a new day or a closed tab picks up exactly where you stopped. [Inside the plan room](docs/plan-room.md)
+Each plan is its own folder, a complete punch list with its own contract and checks, so plans never mix. Each item is written to it as soon as you agree with it, and edited in place as the discussion moves. The plan's **discussion** keeps **decisions, rejected options, and open questions**, so a new day or a closed tab picks up exactly where you stopped. [Inside the plan room](docs/plan-room.md)
 
 ### Execute
 
-When you’re ready, run `/nightshift:start`. If the punch list has open items, the agent works those. If it is empty, Start offers your **plans** by name, and any staged items, and runs the one you pick. Prepare several plans, then run them one after another.
+When you’re ready, run `/nightshift:start`. If a shift has open items, the agent works those. Otherwise Start offers your **plans** by name, and any drafts, and the one you pick becomes a shift. Its folder moves whole, from planning to work to the archive. Prepare several plans, then start them one after another. [A shift from plan to archive](docs/shift-lifecycle.md)
 
 A shift runs one of **two ways**:
 
@@ -128,21 +128,21 @@ A shift runs one of **two ways**:
 
 You don't need a **backlog** to start. Nightshift ships **ready-made shifts**: **open-ended** ones (coverage hunt, defect hunt, product evolution, and your own objective) and **finite** ones such as dependency upgrades, vulnerability sweeps, flaky-test repair, accessibility repair, documentation drift, and release readiness. Pick entries yourself or let **Hunt** choose them for your goal, and review the composed shift first or run it directly. `/nightshift:quality` surveys tests, accessibility, dependencies, and other **quality debt**, and you choose what to **fix now** or **draft for later**. [Ready-made shifts](docs/shift-modes.md#ready-made-shifts) · [Shift modes](docs/shift-modes.md)
 
-While the shift runs, `/nightshift:status` shows the open item, the deadline, parked decisions, snags, and whether the watchman is on duty. Decisions go in the **parking lot** with the default the agent used and its reason. Use `/nightshift:stop` to pause and keep unfinished items open. `/nightshift:doctor` diagnoses the workspace and changes nothing. [Preparing for an unattended shift](docs/first-night-checklist.md)
+While the shift runs, `/nightshift:status` shows the open item, the deadline, parked decisions, snags, and whether the watchman is on duty. Decisions go in the **parking lot** with the default the agent used and its reason. Use `/nightshift:stop` to pause: the shift keeps its folder, worktrees and open items, and Start **resumes it in place**. Want it to go on longer, or to change a rule? **Say so** while it runs: *“two more hours”* is enough. `/nightshift:doctor` diagnoses the workspace and changes nothing. [Preparing for an unattended shift](docs/first-night-checklist.md)
 
 ### Orchestrate
 
-Let a shift work several items at once by allowing helpers in the contract above `## Items`, for example "use at most three helpers". The agent then becomes the **coordinator**. It hands an item that touches different files, and needs nothing from the work in hand, to a **helper** with `ns start-helper --item <id> --host <host>`. Each helper gets its own run, its own **worktree** branched from the coordinator's commit, and a headless agent on a host you allow: **Claude Code, Codex, Cursor, or Antigravity**, or a CLI you add. The coordinator keeps working, then merges each helper's branch, runs the item's gates on the combined tree, and ticks the item when they pass.
+Let a shift work several items at once by allowing Builders in the contract above `## Items`, for example "use at most three Builders". The agent then becomes the **Coordinator**. It hands an item that touches different files, and needs nothing from the work in hand, to a **Builder** with `ns start-agent --item <id> --host <host>`. Each Builder gets its own **worktree**, branched from the Coordinator's commit, and a headless agent on a host you allow: **Claude Code, Codex, Cursor, or Antigravity**, or a CLI you add. The Coordinator keeps working, then merges each Builder's branch, runs the item's gates on the combined tree, and ticks the item when they pass. A merged Builder's worktree **leaves by itself**; its branch stays. One shift can work **several repositories**, with a branch and a worktree in each.
 
-An item can name who builds it, who reviews it, and what takes over when that agent gets stuck, errors, or runs out of usage, in `Worker:`, `Review:` and `Fallback:` lines, each a host with an optional model and effort. When an item names a reviewer, or the contract asks for a review of each finished item, a **reviewer** reads the item, its diff, its receipt and its evidence, changes nothing, and adds what it finds to the snag log. Every receipt names who built and who reviewed its item, and the index draws the whole shift on one timeline, a bar per session in each model's colour. [Helpers and reviewers](plugins/nightshift/skills/nightshift/references/shift/helpers.md) · [Receipts and the timeline](docs/receipts.md)
+An item can name who builds it, who reviews it, and what takes over when that agent gets stuck, errors, or runs out of usage, in `Builder:`, `Review:` and `Fallback:` lines, each a host with an optional model and effort. When an item names a Reviewer, or the contract asks for a review of each finished item, a **Reviewer** reads the work where it is, before it is merged, with its receipt and evidence. It changes nothing, and the work goes in once its findings are settled. Where the best way isn't clear, ask for a **competition**: several candidates for one item, judged by the Coordinator, by **majority vote** or by **ranked voting**, with the final say yours if you want it. Any of these agents can act as a **character** of yours, with your own instructions and skills. Every receipt names who built and who reviewed its item, and the index draws the whole shift on one timeline, a bar per session in each model's colour. [Agents and competitions](docs/agents.md) · [Several repositories](docs/repositories.md) · [Characters](docs/characters.md) · [Receipts and the timeline](docs/receipts.md)
 
 ### Review
 
-Open the **morning receipt** to see how the shift ended, which changes to inspect first, which **decisions** need your attention, and what the whole shift cost: **working time**, **paused time**, and **tokens**. Follow an item to see what the agent **delivered**, what it **tried and rejected**, which **checks ran**, any checks it couldn’t run, and the **time and tokens that item took**, session by session. Both come from the host’s own records, never the agent’s estimate. [Example receipts](examples/receipts.md) · [Reading the morning receipt](docs/morning-receipt.md) · [How usage is measured](docs/receipts.md#token-usage-is-measured-by-the-runtime)
+Open the **morning receipt** to see how the shift ended, which changes to inspect first, which **decisions** need your attention, and what the whole shift cost: **working time**, **paused time**, and **tokens**. Follow an item to see what the agent **delivered**, what it **tried and rejected**, which **checks ran**, any checks it couldn’t run, and the **time and tokens that item took**, session by session. Both come from the host’s own records, never the agent’s estimate. Prefer to watch? [The app](docs/app.md) opens every project in one place and replays a shift on its **3D Floor**. [Example receipts](examples/receipts.md) · [Reading the morning receipt](docs/morning-receipt.md) · [How usage is measured](docs/receipts.md#token-usage-is-measured-by-the-runtime)
 
 You choose the **evidence** and judge the result. For a layout change, open the screenshot and check the interaction yourself. For a performance change, compare the before-and-after measurements. With `check: block`, normal clock-out waits for the required evidence to pass its file checks. [Evidence options](docs/evidence.md)
 
-Run `/nightshift:archive` to file the shift into its own folder, with its **receipts** and **evidence**. Open items and unanswered decisions stay in the live files for the next shift. [Archive and continue](docs/archive.md)
+Run `/nightshift:archive` to file a finished shift's whole folder, with its **receipts** and **evidence**. Open decisions and findings go to the project for the next shift, and a paused shift stays where it is. [Archive and continue](docs/archive.md)
 
 ## What else Nightshift handles
 
@@ -151,9 +151,9 @@ Run `/nightshift:archive` to file the shift into its own folder, with its **rece
 | [Finish an agreed list](docs/how-it-works.md#the-work-contract) | The **punch list** lives on disk, so it survives **compaction** and new sessions. If the agent tries to stop with work still open, the **clock-out gate** sends it back to the list. |
 | [Switch agents mid-shift](examples/adapttable-continuity.md) | The whole shift lives on disk, so moving between **Claude Code, Codex, Cursor, and Antigravity**, in any order, is just `/nightshift:stop` in one and `/nightshift:start` in the other. The new agent reads the **punch list**, **receipts**, **parked decisions**, **snag log**, and **shift log** and carries on, with nothing to re-explain. |
 | [Keep the agent inside your rules](docs/how-it-works.md#mechanical-gates-and-owner-rules) | Deny **commands**, **protected paths**, **secret patterns**, or commits under the wrong **identity**. Hooks enforce them in **every permission mode**, fully unattended included. |
-| [Keep your checkout untouched](docs/knobs.md#shift-worktrees) | With `shift.isolation` set to `worktree`, each shift gets its own **worktree and branch**. Your checkout, index, and uncommitted edits stay as you left them. |
+| [Keep your checkout untouched](docs/knobs.md#shift-worktrees) | A shift started from a plan gets its own **worktree and branch**, and so does every shift with `shift.isolation` set to `worktree`. Your checkout, index, and uncommitted edits stay as you left them. |
 | [Recover an interrupted shift](docs/how-it-works.md#recovery) | A **watchman outside the session** monitors the shift and **resumes interrupted work**. If Claude’s API starts returning **500 errors overnight**, the watchman retries recovery and resumes the shift when the service responds again. **You can stay asleep.** It also handles crashes, stalls, and usage limits using your host’s recovery signals, carrying on from the **punch list and saved progress**. |
-| [Start at a fixed time](docs/commands.md#start-at-a-fixed-time) | `/nightshift:schedule` checks that work is queued and that permissions won't stall a **headless run**, then prints the **launchd, cron, systemd, or Task Scheduler** entry. It registers nothing itself. |
+| [Start at a fixed time](docs/commands.md#start-at-a-fixed-time) | `/nightshift:schedule` checks that work is queued and that permissions won't stall a **headless start**, then prints the **launchd, cron, systemd, or Task Scheduler** entry. It registers nothing itself. |
 
 ## Make it yours
 
@@ -166,7 +166,7 @@ Open `/nightshift:customize` to see **every setting, template, and catalog entry
 - **Share a workflow that works for you.** Turn a recurring task into a shift others can use, whether it works on a Git repository or a folder of research, documents, or other deliverables. Share the idea or contribute the Markdown entry. [Shift ideas and contributions · #21](https://github.com/orwa-mahmoud/nightshift/issues/21)
 - **Share how you judge the work.** A screenshot, benchmark, recording, or another artifact can help someone review a change. Contribute your way of capturing it as an evidence entry. [Evidence ideas and contributions · #219](https://github.com/orwa-mahmoud/nightshift/issues/219)
 - **Share your checks and edge cases.** Bring the commands that catch problems in your stack, or the cases you always test before shipping. Add a gate stack or an edge-case pack. [Checks and edge cases · #220](https://github.com/orwa-mahmoud/nightshift/issues/220)
-- **Share what your shift delivered.** Link the requested work, the result, and what you found in review. Successful runs, interrupted shifts, and things you had to fix all help. [Run receipts · #22](https://github.com/orwa-mahmoud/nightshift/issues/22)
+- **Share what your shift delivered.** Link the requested work, the result, and what you found in review. Successful nights, interrupted shifts, and things you had to fix all help. [Shift receipts · #22](https://github.com/orwa-mahmoud/nightshift/issues/22)
 - **Build an improvement to Nightshift.** Have an idea that makes Nightshift more useful? Build it and open a pull request, or propose the enhancement for discussion. [Contribute a change](CONTRIBUTING.md) · [Propose an enhancement](https://github.com/orwa-mahmoud/nightshift/issues/new?template=feature_request.yml)
 
 [Contribution guide](CONTRIBUTING.md) · [Where to contribute code](docs/contribution-map.md)
@@ -175,7 +175,7 @@ If Nightshift is useful to you, [star the repository](https://github.com/orwa-ma
 
 ## Documentation
 
-[Documentation index](docs/README.md#documentation) · [Website](https://nightshift.orwamahmoud.com/) · [FAQ](https://nightshift.orwamahmoud.com/faq) · [Command reference](docs/commands.md) · [Troubleshooting](docs/troubleshooting.md) · [Remote SSH and devcontainers](docs/remote-environments.md) · [Changelog](CHANGELOG.md)
+[Documentation index](docs/README.md#documentation) · [Website](https://nightshift.orwamahmoud.com/) · [FAQ](https://nightshift.orwamahmoud.com/faq) · [Command reference](docs/commands.md) · [Troubleshooting](docs/troubleshooting.md) · [Migrate an existing project](docs/migrate.md) · [Remote SSH and devcontainers](docs/remote-environments.md) · [Changelog](CHANGELOG.md)
 
 ## License
 

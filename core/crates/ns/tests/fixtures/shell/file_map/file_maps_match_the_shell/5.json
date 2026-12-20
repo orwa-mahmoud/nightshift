@@ -23,7 +23,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/run/work-mode",
+      "path": ".nightshift/runtime/work-mode",
       "bytes": {
         "text": "artifact\n"
       },
@@ -31,7 +31,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/run/work-target",
+      "path": ".nightshift/runtime/work-target",
       "bytes": {
         "text": "<root0.c>/code\n"
       },

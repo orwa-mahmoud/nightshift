@@ -1,0 +1,122 @@
+.page {
+  block-size: calc(100vh - 140px);
+}
+
+/* The scene and its lists side by side; on a narrow screen the lists follow the scene. */
+.panes {
+  flex: 1;
+  flex-wrap: nowrap;
+  min-block-size: 0;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+.lists {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  inline-size: 320px;
+}
+
+.controls {
+  flex-wrap: nowrap;
+}
+
+.slider {
+  flex: 1;
+}
+
+@media (max-width: 48em) {
+  .page {
+    block-size: auto;
+  }
+
+  .panes {
+    flex-direction: column;
+  }
+
+  .stage {
+    flex: none;
+    block-size: 60vw;
+    min-block-size: 220px;
+  }
+
+  .lists {
+    inline-size: auto;
+    block-size: 60vh;
+  }
+
+  .controls {
+    flex-wrap: wrap;
+  }
+
+  .slider {
+    flex: 1 0 100%;
+  }
+}
+
+/* One moment of the shift: its mark, what happened, and when. */
+.moment {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  width: 100%;
+  block-size: 30px;
+  padding: 4px 6px;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.moment:hover {
+  background: var(--mantine-color-default-hover);
+}
+
+.moment[data-now="true"] {
+  background: var(--mantine-primary-color-light);
+}
+
+.moment[data-ahead="true"] {
+  opacity: 0.5;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+}
+
+.time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Who left and who came on, over the foot of the scene. */
+.departures {
+  position: absolute;
+  inset-block-end: 12px;
+  inset-inline: 12px;
+  align-items: center;
+  pointer-events: none;
+}
+
+.departure {
+  max-inline-size: min(100%, 640px);
+  padding: 6px 14px;
+  border-radius: var(--mantine-radius-xl);
+  background: color-mix(in srgb, var(--mantine-color-body) 90%, transparent);
+  color: var(--mantine-color-text);
+  text-align: center;
+  animation: departure-in 400ms ease-out;
+}
+
+@keyframes departure-in {
+  from {
+    opacity: 0;
+  }
+}

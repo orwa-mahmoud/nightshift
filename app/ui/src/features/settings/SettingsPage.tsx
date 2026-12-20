@@ -27,7 +27,6 @@ import { Section } from "@shared/ui/Section";
 import { IconPhotoUp, IconRestore } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { AccentPicker } from "./AccentPicker";
-import { LookPreview } from "./LookPreview";
 import { SettingRow } from "./SettingRow";
 import { TextScaleSlider } from "./TextScaleSlider";
 import { VoiceSection } from "./VoiceSection";
@@ -42,6 +41,7 @@ import { ModelsSection } from "./ModelsSection";
 import { MoreSection } from "./MoreSection";
 import { TourSection } from "./TourSection";
 import { UpdatesSection } from "./UpdatesSection";
+import { WorktreesSection } from "./WorktreesSection";
 import classes from "./settings.module.css";
 
 type ChoiceField = "corners" | "density" | "contrast" | "motion";
@@ -124,7 +124,7 @@ export const SettingsPage = () => {
             </Section>
 
             <Section title={t("sections.text")}>
-              <SettingRow label={t("textSize.label")} hint={t("textSize.hint")} alignTop>
+              <SettingRow label={t("textSize.label")} hint={t("textSize.hint")} labelRef={bodyPixels.ref} alignTop>
                 {(labelId) => <TextScaleSlider labelId={labelId} value={current.textScale} bodyPixels={bodyPixels.pixels} onSave={(textScale) => run("textScale.set", { textScale })} />}
               </SettingRow>
               <SettingRow label={t("language.label")} hint={t("language.hint")}>
@@ -153,9 +153,25 @@ export const SettingsPage = () => {
               {choiceRow("motion.set", "motion", current.motion, Object.values(MOTIONS).map((value) => ({ value, label: t(`motion.${value}`) })))}
             </Section>
 
+            {!isOriginalLook(current) && (
+              <Section title={t("reset.title")}>
+                <SettingRow label={t("reset.label")} hint={t("reset.hint")}>
+                  {(labelId) => (
+                    <Group justify="flex-end">
+                      <Button variant="default" aria-describedby={labelId} leftSection={<IconRestore size={16} />} onClick={() => { call("appearance.reset", {}); }}>
+                        {t("reset.action")}
+                      </Button>
+                    </Group>
+                  )}
+                </SettingRow>
+              </Section>
+            )}
+
             <VoiceSection voice={current.voice} call={call} />
 
             <AskOwnerSection />
+
+            <WorktreesSection />
 
             <ReviewSection commentKind={current.commentKind} />
 
@@ -194,7 +210,7 @@ export const SettingsPage = () => {
                         )}
                       </FileButton>
                       {settings.data.hasOwnBackground && (
-                        <ConfirmButton variant="subtle" size="sm" loading={removeBackground.isPending} label={t("background.remove")} onConfirm={() => { removeBackground.mutate(); }} />
+                        <ConfirmButton variant="subtle" size="sm" loading={removeBackground.isPending} label={t("background.remove")} body={t("background.removeBody")} onConfirm={() => { removeBackground.mutate(); }} />
                       )}
                     </Group>
                     <MutationError error={setBackground.error ?? removeBackground.error} />
@@ -231,18 +247,12 @@ export const SettingsPage = () => {
 
             <MoreSection />
 
-            {callProblem !== null && <StateView state={{ kind: "failed", message: callProblem }} />}
+            {callProblem !== null && (
+              <div className={classes.problem}>
+                <StateView state={{ kind: "failed", message: callProblem }} />
+              </div>
+            )}
           </Stack>
-          <div className={classes.previewColumn}>
-            <Stack gap="sm">
-              <LookPreview bodyRef={bodyPixels.ref} />
-              {!isOriginalLook(current) && (
-                <Button variant="default" leftSection={<IconRestore size={16} />} onClick={() => { call("appearance.reset", {}); }}>
-                  {t("reset")}
-                </Button>
-              )}
-            </Stack>
-          </div>
         </div>
       )}
     </QueryState>

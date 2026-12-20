@@ -9,7 +9,7 @@
     "where": "Belongs to",
     "kind": "Does",
     "repeats": "Repeats",
-    "next": "Next run",
+    "next": "Next start",
     "state": "State",
     "agent": "Runs on"
   },
@@ -40,15 +40,15 @@
     "preview": "Preview",
     "apply": "Apply"
   },
-  "runs": {
-    "title": "Last runs",
-    "none": "It has not run yet.",
+  "starts": {
+    "title": "Last starts",
+    "none": "It has not started yet.",
     "started": "Started",
     "outcome": "Ended",
     "took": "Took",
     "tokens": "Tokens",
     "link": "Opened",
-    "session": "Session {{id}}",
+    "session": "Conversation {{id}}",
     "shift": "Shift {{id}}",
     "unfinished": "Still running"
   },
@@ -65,7 +65,7 @@
     "resume": "Resume",
     "remove": "Remove",
     "removeTitle": "Remove {{name}}?",
-    "removeBody": "The schedule and the record of its runs are deleted. This cannot be undone.",
+    "removeBody": "The schedule and the record of its starts are deleted. This cannot be undone.",
     "started": "Started."
   },
   "form": {
@@ -92,7 +92,7 @@
     "cleanMode": "Each time",
     "cleanHint": {
       "preview": "Cleaner records what it would remove and changes nothing. No agent runs.",
-      "apply": "Cleaner removes the leftovers whose results are safe and records the pass in each run's shift log. No agent runs."
+      "apply": "Cleaner removes the leftovers whose results are safe and records the pass in each shift's log. No agent runs."
     },
     "more": "More options",
     "less": "Fewer options",
@@ -108,7 +108,7 @@
     "effortNone": "{{agent}} takes no effort here: it runs each model at its own level, so leave this empty.",
     "effortInModel": "{{agent}} carries the effort in the model's id, so an effort needs a model.",
     "overlap": "If it is still running",
-    "overlapSkip": "Skip the new run",
+    "overlapSkip": "Skip the new start",
     "overlapQueue": "Run it after",
     "missed": "If a time is missed",
     "missedRun": "Run once when the app opens",

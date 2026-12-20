@@ -3,22 +3,39 @@
 //! The layout table is the whole plan: every file found at an earlier path of a key moves to that
 //! key's current path, whichever layout the workspace started in, so a legacy workspace, a move cut
 //! short and a folder tidied by hand are served alike, and a second run finds nothing to do.
-//! [`plan`] changes nothing; [`apply`] performs a plan. Nothing is deleted or overwritten, and the
-//! state-version marker is written last.
+//! [`plan`] changes nothing: it works out every step from the state folder as it is, and [`apply`]
+//! takes exactly those. A journal holds the steps until the last one is taken, so an apply cut
+//! short is finished from it, never from what the half-moved folder looks like. Nothing is deleted
+//! or overwritten, and the state-version marker is written last.
 
+mod filed;
+mod halves;
+mod ignore;
+mod layout4;
 mod links;
+mod place;
 mod records;
 mod settings;
+mod steps;
+#[cfg(test)]
+mod tests;
+mod waiting;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::{run_dir, runs, Row, RowKind, LAYOUT_VERSION};
-use nightshift_domain::migrate::{Change, Links, Mode, Record};
+use nightshift_domain::layout::{
+    shifts, Row, RowKind, AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER,
+    LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, SHIFTS_FOLDER,
+};
+use nightshift_domain::migrate::{Change, Links, Record, Whole};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use serde_json::Value;
+
+use layout4::Place;
+use steps::{Disk, Setting, Step, Steps};
 
 use crate::process::{recorded, Alive};
 use crate::site::Site;
@@ -31,6 +48,13 @@ const SCHEMA_PREVIOUS: &str =
 
 /// Moves of state paths, `(from, to)`, in the order they are made.
 type Moves = [(String, String)];
+
+/// The key of the journal that holds an apply's steps until the last one is taken.
+const JOURNAL_KEY: &str = "migration-moves";
+
+/// The keys whose earlier paths the layout-4 steps move a whole folder at a time: the waiting
+/// plans, each into a folder of its own.
+const WHOLE_FOLDER_KEYS: [&str; 1] = ["plans"];
 
 /// Whether anything, even a dangling link, is at `path`.
 fn entry(path: &Path) -> bool {
@@ -79,6 +103,11 @@ struct Plan<'a> {
     run: Option<String>,
     several: bool,
     version: String,
+    /// Whether Git shares the archive, so a folder in it is tagged with its shift's identity.
+    shared: bool,
+    /// Whether the marker names an earlier layout. A clone that pulled a migration is not behind,
+    /// though private files of its own are still at the earlier places.
+    behind: bool,
 }
 
 impl<'a> Plan<'a> {
@@ -87,7 +116,7 @@ impl<'a> Plan<'a> {
         let per_run = site
             .table()
             .path_at(LAYOUT_VERSION, "punch-list")
-            .is_some_and(|p| p.starts_with("runs/*/"));
+            .is_some_and(nightshift_domain::layout::is_per_shift);
         let (run, several) = if per_run {
             match run_name(site, &rows) {
                 Some(r) => (Some(r), false),
@@ -105,6 +134,8 @@ impl<'a> Plan<'a> {
             run,
             several,
             version: version_text(site).unwrap_or_default(),
+            shared: false,
+            behind: kind(site.workspace()) == StateKind::Legacy,
         }
     }
 }
@@ -139,31 +170,43 @@ impl Plan<'_> {
         out
     }
 
-    /// `key`'s current path, the run this move fills written for `runs/*/`.
+    /// `key`'s current path, the shift this move fills written for its `*`.
     fn cur(&self, key: &str) -> Option<String> {
         let rel = self.site.table().path_at(LAYOUT_VERSION, key)?;
-        Some(match rel.strip_prefix("runs/*/") {
-            Some(rest) => format!("runs/{}/{rest}", self.run.as_deref().unwrap_or("*")),
-            None => rel.to_owned(),
-        })
+        Some(filled(rel, self.run.as_deref().unwrap_or("*")))
     }
 
-    /// A table path as this move sees it: a per-run file names the run it goes into, or each run.
+    /// A table path as this move sees it: a per-shift file names the shift it goes into and every
+    /// shift and agent there is, under the folders of either layout.
     fn concrete(&self, path: &str) -> Vec<String> {
-        let Some(rest) = path.strip_prefix("runs/*/") else {
+        let Some(rest) = nightshift_domain::layout::shift_tail(path) else {
             return vec![path.to_owned()];
         };
-        if let Some(run) = &self.run {
-            return vec![format!("runs/{run}/{rest}")];
+        let mut out: Vec<String> = self.run.iter().map(|run| filled(path, run)).collect();
+        for folder in self.shift_folders() {
+            let at = under(&folder, rest);
+            if !out.contains(&at) {
+                out.push(at);
+            }
         }
-        if !self.several {
-            return Vec::new();
+        out
+    }
+
+    /// The folder of every live shift, and of every agent in it, in either layout.
+    fn shift_folders(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for name in self.shift_names() {
+            for root in [LAYOUT_3_SHIFTS_FOLDER, SHIFTS_FOLDER] {
+                let shift = under(root, &name);
+                for agents in [LAYOUT_3_AGENTS_FOLDER, AGENTS_FOLDER] {
+                    let agents = under(&shift, agents);
+                    out.extend(ls(&self.abs(&agents)).iter().map(|a| under(&agents, a)));
+                }
+                out.push(shift);
+            }
         }
-        runs(self.site.state())
-            .iter()
-            .filter_map(|r| run_dir(self.site.state(), r))
-            .map(|d| format!("{d}/{rest}"))
-            .collect()
+        out.retain(|f| is_plain_folder(&self.abs(f)));
+        out
     }
 
     fn concrete_rows(&self, key: &str) -> Vec<String> {
@@ -200,7 +243,7 @@ impl Plan<'_> {
                 continue;
             }
             for p in self.paths(&key) {
-                if !p.is_empty() && p != cur {
+                if !p.is_empty() && p != cur && !self.claimed(&p, &key) {
                     out.push((p, cur.clone()));
                 }
             }
@@ -214,12 +257,20 @@ impl Plan<'_> {
         let dir = rel.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
         let none = |_: &str| false;
         Links {
+            was: &none,
             exists: &none,
+            made: carry,
             moves: carry,
+            from: dir.clone(),
             dir,
             olds: vec![String::new()],
-            mode: Mode::Canon,
+            canon: true,
             textpaths: false,
+            whole: Whole {
+                homes: &[],
+                home: "",
+                moves: &[],
+            },
         }
         .run(&text)
         .0
@@ -248,6 +299,9 @@ impl Plan<'_> {
         if is_plain_folder(&src) && is_plain_folder(&dst) && ls(&src).is_empty() {
             return "empty";
         }
+        if is_plain_folder(&src) && is_plain_folder(&dst) && ls(&dst).is_empty() {
+            return "move";
+        }
         "conflict"
     }
 
@@ -265,7 +319,13 @@ impl Plan<'_> {
     /// The first file at an earlier path of a per-run key, outside `runs/`.
     fn leftover(&self, key: &str, cur: &str) -> Option<String> {
         for p in self.paths(key) {
-            if p.is_empty() || p == cur || p.starts_with("runs/") {
+            let in_a_shift = [
+                nightshift_domain::layout::SHIFTS_FOLDER,
+                nightshift_domain::layout::LAYOUT_3_SHIFTS_FOLDER,
+            ]
+            .iter()
+            .any(|root| p.starts_with(&format!("{root}/")));
+            if p.is_empty() || p == cur || in_a_shift {
                 continue;
             }
             if p.contains('*') {
@@ -353,12 +413,40 @@ impl Plan<'_> {
             v @ ("same" | "empty") => {
                 out.push(Record::Leave(from.to_owned(), to.to_owned(), v.to_owned()));
             }
-            _ => out.push(Record::Conflict(
-                from.to_owned(),
-                to.to_owned(),
-                String::new(),
-            )),
+            _ if !self.behind
+                && is_plain_folder(&self.abs(from))
+                && is_plain_folder(&self.abs(to)) =>
+            {
+                let (src, dst) = (Place::still(from), Place::still(to));
+                let names = ls(&self.abs(from));
+                let mut joined = layout4::Moves::default();
+                if self.settle((src, dst), layout4::AS_NAMED, &names, &mut joined, out) {
+                    joined.empty(src, to);
+                }
+                joined.prunes(out);
+                moves.extend(joined.list);
+            }
+            _ => out.push(self.clash(from, to)),
         }
+    }
+
+    /// The record for a file whose place another holds. A first migration is refused whole until
+    /// one is kept; in a clone that pulled one, only that file waits.
+    fn clash(&self, from: &str, to: &str) -> Record {
+        if self.behind {
+            Record::Conflict(from.to_owned(), to.to_owned(), String::new())
+        } else {
+            Record::Stays(from.to_owned(), to.to_owned())
+        }
+    }
+
+    /// Whether the folders `p` is in, or is, were already joined entry by entry.
+    fn joined(&self, p: &str, moves: &Moves, out: &[Record]) -> bool {
+        !self.behind
+            && (moves.iter().any(|(src, _)| inside_of(src, p).is_some())
+                || out.iter().any(
+                    |r| matches!(r, Record::Stays(a, _) | Record::Leave(a, ..) if inside_of(a, p).is_some()),
+                ))
     }
 
     /// Every file found at an earlier path of its key, bound for its current one.
@@ -366,10 +454,10 @@ impl Plan<'_> {
         let mut moves: Vec<(String, String)> = Vec::new();
         for key in self.keys() {
             let Some(cur) = self.cur(&key) else { continue };
-            if self.several && cur.starts_with("runs/*/") {
+            if self.several && nightshift_domain::layout::is_per_shift(&cur) {
                 if let Some(p) = self.leftover(&key, &cur) {
                     out.push(Record::Note(format!(
-                        "{p} stays: runs/ holds several runs, so it has no single run to move into"
+                        "{p} stays: runs/ holds several shifts, so it has no single shift to move into"
                     )));
                 }
                 continue;
@@ -388,15 +476,22 @@ impl Plan<'_> {
         carry: &Moves,
         out: &mut Vec<Record>,
     ) {
+        if WHOLE_FOLDER_KEYS.contains(&key) {
+            return;
+        }
         for p in self.paths(key) {
-            if p.is_empty() || p == cur {
+            if p.is_empty() || p == cur || layout4::moved_whole(&p) {
                 continue;
             }
             if p.contains('*') {
                 self.wildcard_moves(key, cur, &p, moves, carry, out);
                 continue;
             }
-            if !entry(&self.abs(&p)) || self.claimed(&p, key) || carried_by(moves, &p, cur) {
+            if !entry(&self.abs(&p))
+                || self.claimed(&p, key)
+                || carried_by(moves, &p, cur)
+                || self.joined(&p, moves, out)
+            {
                 continue;
             }
             self.judged(&p, cur, moves, carry, out);
@@ -429,7 +524,10 @@ impl Plan<'_> {
             };
             let rel = under(parent, &name);
             let to = format!("{cpre}{inst}{cpost}");
-            if self.claimed(&rel, key) || carried_by(moves, &rel, &to) {
+            if self.claimed(&rel, key)
+                || carried_by(moves, &rel, &to)
+                || self.joined(&rel, moves, out)
+            {
                 continue;
             }
             self.judged(&rel, &to, moves, carry, out);
@@ -499,23 +597,6 @@ impl Plan<'_> {
                         .map(Record::Unknown),
                 );
             }
-        }
-    }
-
-    /// An `ignore` record when the state `.gitignore` does not yet leave out the run folder.
-    fn ignore(&self, out: &mut Vec<Record>) {
-        let (Some(f), Some(d)) = (self.cur("gitignore"), self.cur("run")) else {
-            return;
-        };
-        let file = self.abs(&f);
-        let line = format!("/{d}/");
-        if is_plain_file(&file)
-            && !fs::read_to_string(&file)
-                .unwrap_or_default()
-                .lines()
-                .any(|l| l == line)
-        {
-            out.push(Record::Ignore(f, line));
         }
     }
 }
@@ -673,32 +754,76 @@ fn walk(root: &Path, dir: &Path, visit: &mut dyn FnMut(&str, bool)) {
     }
 }
 
-/// The run a plan record's last `started` line names.
-fn record_run(file: &Path) -> Option<String> {
+/// The shift a plan record's last `started` line names, and the revision it started from.
+fn record_started(file: &Path) -> Option<(String, String)> {
     let text = fs::read_to_string(file).ok()?;
-    let mut run = None;
-    for line in text.lines() {
-        if !line.starts_with("- started · ") {
-            continue;
-        }
+    let mut found = None;
+    for line in text.lines().filter(|l| l.starts_with("- started · ")) {
+        let (mut run, mut revision) = (None, None);
         for part in line.split(" · ").skip(1) {
-            if let Some(r) = part.strip_prefix("run ") {
-                run = Some(r.trim_end_matches('\r').to_owned());
+            let part = part.trim_end_matches('\r');
+            if let Some(r) = crate::plan_record::shift_named(part) {
+                run = Some(r.to_owned());
+            } else if let Some(r) = part.strip_prefix("revision ") {
+                revision = Some(r.to_owned());
+            }
+        }
+        if let Some(run) = run.filter(|r| !r.is_empty()) {
+            found = Some((run, revision.unwrap_or_default()));
+        }
+    }
+    found
+}
+
+/// `(where it is before the first move, where it ends)` for every move of `moves`, made one
+/// after another in their order.
+fn composed(moves: &Moves) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (from, to) in moves {
+        let first = before(&out, from);
+        for e in &mut out {
+            if let Some(rest) = inside_of(&e.1, from) {
+                e.1 = format!("{to}{rest}");
+            }
+        }
+        out.push((first, to.clone()));
+    }
+    out
+}
+
+/// Where `path`, as it is once the moves of `map` are made, was before them.
+fn before(map: &Moves, path: &str) -> String {
+    map.iter()
+        .filter_map(|(o, f)| inside_of(path, f).map(|rest| (f.len(), format!("{o}{rest}"))))
+        .max_by_key(|(n, _)| *n)
+        .map_or_else(|| path.to_owned(), |(_, p)| p)
+}
+
+/// The key-by-key moves, each planned from where its file is now, put in an order they can be
+/// made in one after another: a file moves out of a folder before the folder itself moves, the
+/// deepest source first. `records` holds their `move` records, in the same order as `moves`.
+fn inner_first(moves: &mut [(String, String)], records: &mut [Record]) {
+    let depth = |p: &str| p.matches('/').count();
+    moves.sort_by_key(|(from, _)| std::cmp::Reverse(depth(from)));
+    let mut sorted = moves.iter();
+    for r in records.iter_mut() {
+        if let Record::Move(a, b) = r {
+            if let Some((from, to)) = sorted.next() {
+                a.clone_from(from);
+                b.clone_from(to);
             }
         }
     }
-    run.filter(|r| !r.is_empty())
 }
 
-/// Rewrite a JSON settings file with `edit` applied, sorted and indented.
-fn edit_json(path: &Path, edit: &dyn Fn(&mut Value)) -> io::Result<()> {
-    let mut doc: Value = serde_json::from_str(&fs::read_to_string(path)?)
-        .map_err(|e| io::Error::other(format!("{} is not JSON: {e}", path.display())))?;
-    edit(&mut doc);
-    crate::write::replace(
-        path,
-        &format!("{}\n", nightshift_domain::json::pretty(&doc)),
-    )
+/// The moves and catalog sorts a plan makes, in its order.
+fn planned_moves(plan: &[Record]) -> Vec<(String, String)> {
+    plan.iter()
+        .filter_map(|r| match r {
+            Record::Move(a, b) | Record::Sort(a, b) => Some((a.clone(), b.clone())),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Whether a path names a Markdown file, by its extension as written.
@@ -711,10 +836,18 @@ fn at<'v>(doc: &'v Value, dotted: &str) -> Option<&'v Value> {
     dotted.split('.').try_fold(doc, |v, part| v.get(part))
 }
 
+/// The setting at the dotted path `from` moved to `to`, a name beside it in the same block.
 fn rename_key(doc: &mut Value, from: &str, to: &str) {
-    if let Value::Object(map) = doc {
-        if let Some(v) = map.remove(from) {
-            map.insert(to.to_owned(), v);
+    let (parent, old) = from.rsplit_once('.').map_or(("", from), |(p, l)| (p, l));
+    let new = to.rsplit_once('.').map_or(to, |(_, l)| l);
+    let target = if parent.is_empty() {
+        Some(doc)
+    } else {
+        parent.split('.').try_fold(doc, |v, part| v.get_mut(part))
+    };
+    if let Some(Value::Object(map)) = target {
+        if let Some(v) = map.remove(old) {
+            map.insert(new.to_owned(), v);
         }
     }
 }
@@ -734,7 +867,7 @@ fn drop_key(doc: &mut Value, dotted: &str) {
 }
 
 /// The run folder a live shift moves into: the only run, or the name `runs.layout` gives it.
-/// `None` when `runs/` already holds several runs.
+/// `None` when the shifts folder already holds several shifts.
 /// Every key of `rows` that names a file or folder, each once, table order.
 fn resolving_keys(rows: &[Row]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -746,8 +879,28 @@ fn resolving_keys(rows: &[Row]) -> Vec<String> {
     out
 }
 
+/// The text the project's own rules file holds at `block.key`, as the owner wrote it, read as
+/// plain JSON: the file may still hold the settings of an earlier layout, which the rules reader
+/// no longer takes.
+pub(crate) fn rules_value(site: &Site, block: &str, key: &str) -> Option<String> {
+    let path = site.path("rules").filter(|p| is_plain_file(p))?;
+    let doc: Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
+    doc.get(block)?
+        .get(key)?
+        .as_str()
+        .filter(|v| !v.is_empty())
+        .map(str::to_owned)
+}
+
+impl Plan<'_> {
+    /// The value the project's own rules file holds at `block.key`.
+    fn rules_value(&self, block: &str, key: &str) -> Option<String> {
+        rules_value(self.site, block, key)
+    }
+}
+
 fn run_name(site: &Site, rows: &[Row]) -> Option<String> {
-    let all = runs(site.state());
+    let all = shifts(site.state());
     match all.as_slice() {
         [one] => return Some(one.clone()),
         [] => {}
@@ -765,11 +918,8 @@ fn run_name(site: &Site, rows: &[Row]) -> Option<String> {
         .path("ended")
         .and_then(|e| crate::records::field(&e, "shiftId"))
         .unwrap_or_else(|| "unknown".to_owned());
-    let layout = site
-        .path("rules")
-        .filter(|p| p.is_file())
-        .and_then(|p| crate::rules_loader::ingest(&p).ok())
-        .and_then(|rows| crate::rules_loader::Rules { rows }.get_in("runs", "layout"))
+    let layout = rules_value(site, "runs", "layout")
+        .or_else(|| rules_value(site, "shifts", "layout"))
         .filter(|v| matches!(v.as_str(), "date" | "shift" | "name" | "date-name"))
         .unwrap_or_else(|| "name".to_owned());
     Some(nightshift_domain::archive::named_base(
@@ -780,11 +930,19 @@ fn run_name(site: &Site, rows: &[Row]) -> Option<String> {
     ))
 }
 
+/// What a migration of one workspace does: the records an owner reads, and the steps an apply
+/// takes, worked out together so the two never differ.
+#[derive(Debug, Clone)]
+pub struct Migration {
+    pub records: Vec<Record>,
+    steps: Steps,
+}
+
 /// The plan for `site`'s workspace. `Err` carries the refusal when there is no usable state folder.
 ///
 /// # Errors
-/// No state folder, or one newer or malformed.
-pub fn plan(site: &Site) -> Result<Vec<Record>, String> {
+/// No state folder, one newer or malformed, or a journal or ignore rules that cannot be read.
+pub fn plan(site: &Site) -> Result<Migration, String> {
     let ws = site.workspace();
     match kind(ws) {
         StateKind::Absent => {
@@ -796,156 +954,211 @@ pub fn plan(site: &Site) -> Result<Vec<Record>, String> {
         k @ (StateKind::Future | StateKind::Malformed) => return Err(refuse_message(k)),
         _ => {}
     }
-    let p = Plan::new(site);
-    let version = p.version.clone();
-    let mut out = vec![Record::State(version.clone())];
+    let mut p = Plan::new(site);
+    let mut out = vec![Record::State(p.version.clone())];
     p.refusals(&mut out);
-    let carry = p.carry();
-    let mut moves = p.moves(&carry, &mut out);
-    if let Some(plugin) = crate::plugin::root() {
-        p.catalogs(&plugin, &mut moves, &mut out);
-    }
-    p.settings(&mut out);
-    p.links(&moves, false, &mut out)
-        .map_err(|e| e.to_string())?;
-    p.plan_records(&mut out);
-    p.ignore(&mut out);
-    p.schema(&mut out);
-    p.unknowns(&mut out);
-    if let Some(log) = p.cur("scheduled-log") {
-        if moves.iter().any(|(_, to)| *to == log) {
-            out.push(Record::Note("a schedule registered before this move still appends to scheduled.log; print it again with Schedule".into()));
+    if let Some(steps) = Steps::journaled(&p.abs(&journal_path(site)))? {
+        out.push(Record::Note(
+            "an earlier apply stopped part way; what is left of it is below".into(),
+        ));
+        out.extend(steps.remaining(&p.ns));
+        if let Some(to) = steps.marker {
+            out.push(Record::Marker(p.version.clone(), to.to_string()));
         }
+        return Ok(Migration {
+            records: out,
+            steps,
+        });
     }
-    if p.cur("receipts-repo").is_some_and(|f| p.abs(&f).is_dir()) && !moves.is_empty() {
-        out.push(Record::Note("the receipts repository shows each move once you commit; run/ is left out of it from now on".into()));
-    }
-    if kind(ws) == StateKind::Legacy {
-        out.push(Record::Marker(version, LAYOUT_VERSION.to_string()));
-    }
-    Ok(out)
+    p.shared = p.shares_archive()?;
+    p.migration(out)
 }
 
-/// Perform a plan [`plan`] wrote and that holds no refusal or conflict.
+/// The first file or folder of the project's live records still to move in a clone that pulled a
+/// migration made in another: its own private files, which Git left at the earlier places. `None`
+/// when there is none, or when only files whose place another holds are left.
 ///
 /// # Errors
-/// A move or write failed; whatever finished stands, and running it again completes it.
-pub fn apply(site: &Site, plan: &[Record]) -> io::Result<()> {
-    let ns = site.state().root().to_path_buf();
-    apply_moves(&ns, plan)?;
-    apply_relinks(&ns, plan)?;
-    apply_settings(&ns, plan)?;
-    if plan
-        .iter()
-        .any(|r| matches!(r, Record::Link(..) | Record::Path(..)))
+/// As [`plan`].
+pub fn left_behind(site: &Site) -> Result<Option<String>, String> {
+    let live = [LAYOUT_3_SHIFTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER];
+    let root = site.state().root();
+    if kind(site.workspace()) != StateKind::Current
+        || !live.iter().any(|d| is_plain_folder(&root.join(d)))
     {
-        let p = Plan::new(site);
-        p.links(&[], true, &mut Vec::new())?;
+        return Ok(None);
     }
-    apply_ignores(&ns, plan)?;
-    apply_schemas(&ns, plan)?;
-    if let Some(Record::Marker(_, to)) = plan.iter().find(|r| matches!(r, Record::Marker(..))) {
-        let n: u32 = to
-            .parse()
-            .map_err(|_| io::Error::other(format!("{to} is not a version")))?;
-        crate::setup::write_state_version(site, n)?;
-    }
-    Ok(())
+    Ok(plan(site)?.records.into_iter().find_map(|r| match r {
+        Record::Move(from, _) if live.iter().any(|d| inside_of(&from, d).is_some()) => Some(from),
+        _ => None,
+    }))
 }
 
-/// Every `move` and `sort` record, refusing to land on anything already there.
-fn apply_moves(ns: &Path, plan: &[Record]) -> io::Result<()> {
-    for r in plan {
-        if let Record::Move(a, b) | Record::Sort(a, b) = r {
-            let to = ns.join(b);
-            if entry(&to) {
-                return Err(io::Error::other(format!("{b} is already there")));
-            }
-            if let Some(parent) = to.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            fs::rename(ns.join(a), &to)?;
+/// What to tell somebody whose project has to be migrated before a shift of it starts: it is on an
+/// earlier layout, or this clone pulled a migration and its own private files are still to follow.
+/// `None` for a project that is where this version keeps it.
+///
+/// # Errors
+/// As [`plan`].
+pub fn due(site: &Site) -> Result<Option<String>, String> {
+    if kind(site.workspace()) == StateKind::Legacy {
+        let version = crate::state_dir::version_text(site).unwrap_or_default();
+        return Ok(Some(format!(
+            "this project is on layout {version}; move it to layout {LAYOUT_VERSION} with ns migrate-state --apply, then run this again"
+        )));
+    }
+    Ok(left_behind(site)?.map(|place| format!(
+        "this clone keeps private files at their earlier places ({place}); join them to the records it pulled with ns migrate-state --apply, then run this again"
+    )))
+}
+
+/// Where the journal is kept, relative to the state folder.
+fn journal_path(site: &Site) -> String {
+    site.table()
+        .path_at(LAYOUT_VERSION, JOURNAL_KEY)
+        .unwrap_or(".migration-moves")
+        .to_owned()
+}
+
+impl Plan<'_> {
+    /// Every step of this workspace's migration, worked out from the state folder as it is, with
+    /// its records after those of `out`.
+    fn migration(&self, mut out: Vec<Record>) -> Result<Migration, String> {
+        let carry = self.carry();
+        let mut whole = self.layout4(&mut out);
+        let placed = self.waiting_plans(&mut whole, &mut out);
+        whole.prunes(&mut out);
+        let mut moves = whole.list;
+        let first = out.len();
+        let mut each = self.moves(&carry, &mut out);
+        inner_first(&mut each, &mut out[first..]);
+        moves.extend(each);
+        if let Some(plugin) = crate::plugin::root() {
+            self.catalogs(&plugin, &mut moves, &mut out);
         }
-    }
-    Ok(())
-}
-
-/// Every `relink` record: each link to the old path in the file points at the new one.
-fn apply_relinks(ns: &Path, plan: &[Record]) -> io::Result<()> {
-    for r in plan {
-        if let Record::Relink(file, old, new) = r {
-            let path = ns.join(file);
-            let text = fs::read_to_string(&path)?;
-            let text: String = text
-                .split('\n')
-                .map(|l| l.replace(&format!("]({old})"), &format!("]({new})")))
-                .collect::<Vec<_>>()
-                .join("\n");
-            crate::write::replace(&path, &text)?;
+        self.plan_records(&composed(&moves), &placed, &mut out);
+        let mut map = composed(&planned_moves(&out));
+        map.extend(whole.renamed);
+        self.settings(&mut out);
+        self.saved_settings(&map, &whole.kept, &mut out);
+        self.worker_records(&map, &mut out);
+        let home = if map.is_empty() {
+            String::new()
+        } else {
+            self.written_home()?
+        };
+        let edits = self.rewrites(&map, &home, &mut out);
+        let ignore = self.ignores(&map, &mut out)?;
+        self.schema(&mut out);
+        self.unknowns(&mut out);
+        if let Some(log) = self.cur("scheduled-log") {
+            if moves.iter().any(|(_, to)| *to == log) {
+                out.push(Record::Note("a schedule registered before this move writes its output to the log's earlier place; ns doctor names each one and what to write in it".into()));
+            }
         }
+        if self
+            .cur("receipts-repo")
+            .is_some_and(|f| self.abs(&f).is_dir())
+            && !moves.is_empty()
+        {
+            out.push(Record::Note("the receipts repository shows each move once you commit; runtime/ is left out of it from now on".into()));
+        }
+        let mut list = steps_of(&out);
+        list.extend(edits);
+        list.extend(ignore);
+        let behind = self.behind;
+        let marker = behind.then_some(LAYOUT_VERSION);
+        let mut hold = self.held();
+        if hold.is_some() && list.is_empty() && !behind {
+            out.extend(hold.clone().map(Record::Release));
+        }
+        if hold.is_none() && !list.is_empty() {
+            hold = self.hold();
+        }
+        if behind {
+            out.push(Record::Marker(
+                self.version.clone(),
+                LAYOUT_VERSION.to_string(),
+            ));
+        }
+        Ok(Migration {
+            records: out,
+            steps: Steps { list, hold, marker },
+        })
     }
-    Ok(())
 }
 
-/// Every `rename`, `drop` and `retire` record, each written to its settings file.
-fn apply_settings(ns: &Path, plan: &[Record]) -> io::Result<()> {
-    for r in plan {
+/// The steps that make the moves, writes and settings changes `records` name, in their order: the
+/// moves first, then what is written, the folders left empty, and the settings, each file once.
+fn steps_of(records: &[Record]) -> Vec<Step> {
+    let (mut moves, mut writes, mut prunes, mut schemas) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut settings: Vec<(String, Vec<Setting>)> = Vec::new();
+    let mut set =
+        |file: &String, change: Setting| match settings.iter_mut().find(|(f, _)| f == file) {
+            Some((_, changes)) => changes.push(change),
+            None => settings.push((file.clone(), vec![change])),
+        };
+    for r in records {
         match r {
-            Record::Rename(f, a, b) => edit_json(&ns.join(f), &|d| rename_key(d, a, b))?,
-            Record::Drop(f, a, _) | Record::Retire(f, a) => {
-                edit_json(&ns.join(f), &|d| drop_key(d, a))?;
-            }
+            Record::Move(from, to) | Record::Sort(from, to) => moves.push(Step::Move {
+                from: from.clone(),
+                to: to.clone(),
+                sort: matches!(r, Record::Sort(..)),
+            }),
+            Record::Write(file, text) => writes.push(Step::Write {
+                file: file.clone(),
+                text: text.clone(),
+            }),
+            Record::Prune(dir) => prunes.push(Step::Prune(dir.clone())),
+            Record::Rename(f, old, new) => set(f, Setting::Rename(old.clone(), new.clone())),
+            Record::Drop(f, old, new) => set(f, Setting::Drop(old.clone(), new.clone())),
+            Record::Retire(f, key) => set(f, Setting::Retire(key.clone())),
+            Record::Schema(file, old, new) => schemas.push(Step::Schema {
+                file: file.clone(),
+                old: old.clone(),
+                new: new.clone(),
+            }),
             _ => {}
         }
     }
-    Ok(())
+    let settings = settings
+        .into_iter()
+        .map(|(file, changes)| Step::Settings { file, changes });
+    moves
+        .into_iter()
+        .chain(writes)
+        .chain(prunes)
+        .chain(settings)
+        .chain(schemas)
+        .collect()
 }
 
-/// Every `ignore` record, its line appended to the file.
-fn apply_ignores(ns: &Path, plan: &[Record]) -> io::Result<()> {
-    for r in plan {
-        if let Record::Ignore(file, line) = r {
-            let path = ns.join(file);
-            let mut text = fs::read_to_string(&path).unwrap_or_default();
-            if !text.is_empty() && !text.ends_with('\n') {
-                text.push('\n');
-            }
-            text.push_str(line);
-            text.push('\n');
-            fs::write(&path, text)?;
+/// Take the steps of a plan [`plan`] made and that holds no refusal or conflict.
+///
+/// # Errors
+/// A move or write failed; whatever finished stands, and running it again completes it.
+pub fn apply(site: &Site, migration: &Migration) -> io::Result<()> {
+    let root = site.state().root();
+    take(site, migration, &Disk::new(root, &journal_path(site)))
+}
+
+fn take(site: &Site, migration: &Migration, disk: &Disk<'_>) -> io::Result<()> {
+    let marker = site
+        .table()
+        .path_at(LAYOUT_VERSION, "state-version")
+        .ok_or_else(|| io::Error::other("the layout keeps no state-version"))?;
+    migration.steps.take(disk, marker)
+}
+
+/// A per-shift layout path with its shift's `*` filled with `shift`, in the folder of the layout
+/// the row belongs to; any other path as it is.
+fn filled(path: &str, shift: &str) -> String {
+    match nightshift_domain::layout::shift_tail(path) {
+        Some(rest) => {
+            let root = &path[..path.len() - rest.len() - "/*/".len()];
+            format!("{root}/{shift}/{rest}")
         }
+        None => path.to_owned(),
     }
-    Ok(())
-}
-
-/// Every `schema` record, the rules file's `$schema` URL replaced where it is written.
-fn apply_schemas(ns: &Path, plan: &[Record]) -> io::Result<()> {
-    for r in plan {
-        if let Record::Schema(file, old, new) = r {
-            let path = ns.join(file);
-            let text = fs::read_to_string(&path)?;
-            crate::write::replace(&path, &replace_schema(&text, old, new))?;
-        }
-    }
-    Ok(())
-}
-
-/// `text` with the quoted `old` on its first `"$schema"` line written as `new`.
-fn replace_schema(text: &str, old: &str, new: &str) -> String {
-    let (o, n) = (format!("\"{old}\""), format!("\"{new}\""));
-    let mut done = false;
-    let lines: Vec<String> = text
-        .split('\n')
-        .map(|l| {
-            if done || !l.contains("\"$schema\"") {
-                return l.to_owned();
-            }
-            let Some(i) = l.find(&o) else {
-                return l.to_owned();
-            };
-            done = true;
-            format!("{}{n}{}", &l[..i], &l[i + o.len()..])
-        })
-        .collect();
-    lines.join("\n")
 }

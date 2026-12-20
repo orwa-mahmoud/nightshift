@@ -4,6 +4,8 @@ use super::{
     refuse_message, rule, shift_log, watch, watch_loop, ExitCode, Growth, Path, PathBuf, Site,
     StateKind, Watch, WatchHost,
 };
+use nightshift_infra::cast;
+use nightshift_infra::prompt::Prompt;
 
 fn usage_error(message: &str) -> ExitCode {
     eprintln!("watchman: {message}");
@@ -36,7 +38,7 @@ fn parse(args: &[String]) -> Result<Args, ExitCode> {
         match args[i].as_str() {
             "--host" => a.host = value()?,
             "--project" => a.project = PathBuf::from(value()?),
-            "--run" => a.run = Some(value()?),
+            "--shift" => a.run = Some(value()?),
             "--interval" => a.interval = Some(value()?),
             "--agent" => a.agent = Some(value()?),
             "--max-wakes" => {
@@ -67,7 +69,7 @@ fn host_for(name: &str) -> Option<Box<dyn WatchHost>> {
     crate::host_registry::watchman(name)
 }
 
-/// `ns watchman --host <host> [--project DIR] [--run NAME] [--interval MIN] [--agent CMD]
+/// `ns watchman --host <host> [--project DIR] [--shift NAME] [--interval MIN] [--agent CMD]
 /// [--max-wakes N]`.
 pub fn run(args: &[String]) -> u8 {
     match start(args) {
@@ -92,7 +94,7 @@ fn open_site(project: &Path, run: Option<String>) -> Result<(PathBuf, Site), u8>
         eprintln!("watchman: no .nightshift at {}", project.display());
         return Err(1);
     }
-    let Ok(site) = Site::open(&project, run.or_else(crate::verbs::named_run)) else {
+    let Ok(site) = Site::open(&project, run.or_else(crate::verbs::named_shift)) else {
         eprintln!("watchman: the layout table cannot be read");
         return Err(1);
     };
@@ -121,8 +123,8 @@ struct Knobs {
     agent: String,
     agent_is_default: bool,
     retry_spacing: String,
-    prompt_resume: String,
-    prompt_fresh: String,
+    prompt_resume: Prompt,
+    prompt_fresh: Prompt,
 }
 
 /// The knobs from the command line and the rules; a rule the watch cannot arm without is refused,
@@ -151,25 +153,36 @@ fn knobs(
             site.table(),
             &project.display().to_string(),
             nightshift_domain::layout::layout_version(site.state()),
-            &site.selected_run().unwrap_or_default(),
+            &site.selected_shift().unwrap_or_default(),
             t,
         )
     };
     let ordered = |key, env| {
         nightshift_infra::worker::coordinator_prompt(site, &expand(&rule(site, key, env)))
     };
+    let resumed = |prompt: String| {
+        if prompt.is_empty() {
+            prompt
+        } else {
+            prompt + &cast::reminder(site)
+        }
+    };
     let k = Knobs {
         interval_min,
         agent,
         agent_is_default,
         retry_spacing: rule(site, "watchRetrySeconds", "NIGHTSHIFT_WATCH_RETRY"),
-        prompt_resume: ordered("revivalPrompt", "NIGHTSHIFT_REVIVAL_PROMPT"),
-        prompt_fresh: ordered("freshRevivalPrompt", "NIGHTSHIFT_FRESH_PROMPT"),
+        prompt_resume: resumed(ordered("revivalPrompt", "NIGHTSHIFT_REVIVAL_PROMPT")).into(),
+        // A session started fresh is told who it acts as; one that goes on was told already.
+        prompt_fresh: cast::told(
+            site,
+            ordered("freshRevivalPrompt", "NIGHTSHIFT_FRESH_PROMPT"),
+        ),
     };
     for (key, value) in [
         ("watchRetrySeconds", &k.retry_spacing),
-        ("revivalPrompt", &k.prompt_resume),
-        ("freshRevivalPrompt", &k.prompt_fresh),
+        ("revivalPrompt", &k.prompt_resume.text),
+        ("freshRevivalPrompt", &k.prompt_fresh.text),
     ] {
         if value.is_empty() {
             watch::note(site, "unreadable-rules", key);

@@ -21,17 +21,17 @@
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/inbox"
+      "dir": ".nightshift/shifts/night/inbox"
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/inbox/decisions"
+      "dir": ".nightshift/shifts/night/inbox/decisions"
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/inbox/decisions/which-database-anvf.md",
+      "path": ".nightshift/shifts/night/inbox/decisions/which-database-anvf.md",
       "bytes": {
-        "text": "---\nkind: decision\nrun: night\nitem: Item 2 — Second item.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# Which database?\n\ndefault Postgres · why it matters\n\n  - Default: Postgres\n"
+        "text": "---\nkind: decision\nshift: night\nitem: Item 2 — Second item.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# Which database?\n\ndefault Postgres · why it matters\n\n  - Default: Postgres\n"
       },
       "keptTime": false
     }

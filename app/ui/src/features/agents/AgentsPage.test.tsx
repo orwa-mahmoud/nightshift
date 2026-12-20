@@ -46,7 +46,7 @@ const SEEDED: readonly AgentInfo[] = [
     plugin: plugin({ state: "unknown", installed: false, version: null, compatible: false, installable: false, root: null, hooks: "unknown", verify: "Open Cursor, then Settings and Plugins, and look for Nightshift." }),
   }),
   agent({ host: "antigravity", installed: false, path: null, version: null, signedIn: "unknown", connection: "none" }),
-  agent({ host: "chatty", capabilities: { chat: true, worker: false, schedule: false, signInProbe: true, apiKey: false, pluginInstall: false, chatEffort: "none", workerEffort: "none", chatCompact: false }, plugin: NO_PLUGIN }),
+  agent({ host: "chatty", capabilities: { chat: true, shift: false, schedule: false, signInProbe: true, apiKey: false, pluginInstall: false, chatEffort: "none", shiftEffort: "none", chatCompact: false }, plugin: NO_PLUGIN }),
 ];
 
 let agents: AgentInfo[];
@@ -187,6 +187,24 @@ describe("the agents screen", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("takes Escape back from the question to the agent, with what was typed kept, then from the agent to the list", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Codex"));
+    const agent = await screen.findByRole("dialog", { name: "Codex" });
+    await userEvent.click(within(agent).getByRole("button", { name: "Add a connection" }));
+    const name = within(agent).getByLabelText(/^Id/);
+    await userEvent.type(name, "mine");
+    await userEvent.click(within(agent).getByRole("button", { name: "Remove the key" }));
+    await screen.findByRole("dialog", { name: "Remove the key?" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByRole("dialog", { name: "Remove the key?" })).toBeNull(); });
+    expect(agent).toBeInTheDocument();
+    expect(name).toHaveValue("mine");
+    expect(calls).toEqual([]);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+  });
+
   it("installs Nightshift into an agent after a yes", async () => {
     start();
     await userEvent.click(await screen.findByText("Claude Code"));
@@ -251,7 +269,7 @@ describe("the agents screen", () => {
     start();
     expect(await within(await rowOf("Cursor")).findByText("Can't tell")).toBeInTheDocument();
     expect(await within(await rowOf("Codex")).findByText("Skills only")).toBeInTheDocument();
-    expect(await within(await rowOf("Claude Code")).findByText("Not installed")).toBeInTheDocument();
+    expect(await within(await rowOf("Claude Code")).findByText("No Nightshift")).toBeInTheDocument();
     await userEvent.click(await screen.findByText("Cursor"));
     expect(await screen.findByText("The app cannot see whether Nightshift is installed in Cursor.")).toBeInTheDocument();
     expect(screen.getByText("Open Cursor, then Settings and Plugins, and look for Nightshift.")).toBeInTheDocument();

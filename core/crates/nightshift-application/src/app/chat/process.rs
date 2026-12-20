@@ -1,13 +1,15 @@
 //! Running a conversation's agent: launching its process, its hooks, what happens when it exits, and its questions to the person and their answers.
 
+use nightshift_infra::owner_request;
+
 use super::{
     connectors, domain, folder_for, mpsc, number, text, value, values, Agent, Answer, Arc, Chat,
     ChatError, Event, Hooks, Launch, Path, PathBuf, Pending, State, Value, ASSISTANT_FOLDER,
     QUESTION_TOOL,
 };
 
-/// What an agent with no one to ask is told when it asks: the action is refused, and the run goes on.
-const UNATTENDED_REFUSAL: &str = "No one is here to answer: this scheduled run works unattended, so the action is refused. Carry on without it, and record what was refused and why.";
+/// What an agent with no one to ask is told when it asks: the action is refused, and the work goes on.
+const UNATTENDED_REFUSAL: &str = "No one is here to answer: this scheduled prompt works unattended, so the action is refused. Carry on without it, and record what was refused and why.";
 
 impl Chat {
     pub(super) fn launch(&self, id: &str) -> Result<Arc<dyn Agent>, ChatError> {
@@ -30,11 +32,11 @@ impl Chat {
         let name = folder_for(summary.project_id.as_deref()).and_then(|(_, n)| n);
         let server = text("MCP_SERVER_NAME");
         let instructions = [
-            Some(domain::instructions(
-                summary.purpose,
-                name.as_deref(),
-                server,
-            )),
+            Some(if unattended.is_some() {
+                domain::scheduled_instructions(name.as_deref(), server)
+            } else {
+                domain::instructions(summary.purpose, name.as_deref(), server)
+            }),
             handoff,
         ]
         .into_iter()
@@ -52,8 +54,13 @@ impl Chat {
             summary.effort.as_deref(),
         )
         .map_err(fail)?;
-        let env = crate::app::agents::environment_for(&summary.host, summary.connection.as_deref())
-            .map_err(fail)?;
+        let mut env =
+            crate::app::agents::environment_for(&summary.host, summary.connection.as_deref())
+                .map_err(fail)?;
+        // Nobody answers a scheduled conversation, so nothing said there is a person's request.
+        if unattended.is_none() {
+            env.push((owner_request::CHAT_ENV.to_owned(), id.to_owned()));
+        }
         // The agent reads what the person attaches from the conversation's own folder.
         let attachments = self.attachments_folder(id);
         std::fs::create_dir_all(&attachments).map_err(|e| {
@@ -293,7 +300,7 @@ impl Chat {
         };
         self.record(id, &event);
         rx.recv()
-            .unwrap_or_else(|_| Answer::Deny("The run was stopped.".into()))
+            .unwrap_or_else(|_| Answer::Deny("The turn was stopped.".into()))
     }
 
     /// The person's answer to a permission or a question.

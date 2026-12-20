@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::catalog::{self as cat, Catalog};
 
-use crate::rules_loader::{load, NoNotice, Strictness};
+use crate::rules_loader::{load_read_only, NoNotice, Strictness};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
 
@@ -53,20 +53,21 @@ fn rules_value(site: &Site, dotted: &str) -> String {
     if !site.path("rules").is_some_and(|r| r.is_file()) {
         return String::new();
     }
-    load(site, Strictness::Lenient, &NoNotice)
+    load_read_only(site, Strictness::Lenient, &NoNotice)
         .ok()
         .and_then(|r| r.get_in(group, field))
         .unwrap_or_default()
 }
 
 /// The owner's value for a catalog's `paths` or `template`, and the key that holds it:
-/// `catalogs.<name>.<field>`, else the legacy key the registry names.
+/// `catalogs.<name>.<field>`, else the legacy key the registry names. It writes nothing, so a
+/// preview that places catalog entries changes no file.
 #[must_use]
 pub fn setting(site: Option<&Site>, name: &str, field: &str) -> Option<(String, String)> {
     let site = site?;
     let c = row(name)?;
     let empty = |v: &str| matches!(v, "" | "null" | "[]");
-    let v = crate::prefs::pref(site, "catalogs", &format!("{name}.{field}"));
+    let v = crate::prefs::pref_read_only(site, "catalogs", &format!("{name}.{field}"));
     if !empty(&v) {
         return Some((format!("catalogs.{name}.{field}"), v));
     }

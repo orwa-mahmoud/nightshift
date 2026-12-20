@@ -8,7 +8,7 @@
   },
   "areas": {
     "project": "The project",
-    "runs": "Its runs",
+    "shifts": "Its shifts",
     "rules": "Its rules",
     "hooks": "Hooks",
     "watchman": "The watchman",
@@ -19,7 +19,7 @@
   },
   "counts": "{{broken}} broken · {{attention}} need attention · {{works}} work",
   "allWorks": "Everything checked works.",
-  "run": "Run {{run}}",
+  "shift": "Shift {{shift}}",
   "showWorks": "Show what works ({{count}})",
   "hideWorks": "Hide what works",
   "whatToDo": "What to do",
@@ -43,9 +43,9 @@
   "refresh": "Check again",
   "maintenance": {
     "title": "Maintenance",
-    "intro": "Cleaner removes the leftovers of temporary files once the results they served are safe: a finished or filed run's scratch, a lock whose holder exited, the watchman's or provisioning's scratch once they are done. It never takes records, logs, evidence, usage, personal files, source files or worktrees. Looking changes nothing; removing happens only when you apply.",
-    "runs": "Runs",
-    "allRuns": "All runs",
+    "intro": "Cleaner removes the leftovers of temporary files once the results they served are safe: a finished or filed shift's scratch, a lock whose holder exited, the watchman's or provisioning's scratch once they are done. It never takes records, logs, evidence, usage, personal files, source files or worktrees. Looking changes nothing; removing happens only when you apply.",
+    "shifts": "Shifts",
+    "allShifts": "All shifts",
     "apply": "Apply",
     "summary_one": "{{count}} leftover can be removed, {{size}}.",
     "summary_other": "{{count}} leftovers can be removed, {{size}}.",
@@ -66,7 +66,7 @@
     "kinds_other": "{{count}} kinds",
     "confirmTitle_one": "Remove {{count}} leftover ({{size}})?",
     "confirmTitle_other": "Remove {{count}} leftovers ({{size}})?",
-    "confirmBody": "Cleaner looks again before it removes anything, and leaves a file that changed since this preview. Each pass is written to the shift log of every run it covers. Removed files cannot be restored.",
+    "confirmBody": "Cleaner looks again before it removes anything, and leaves a file that changed since this preview. Each pass is written to the log of every shift it covers. Removed files cannot be restored.",
     "confirm": "Remove them",
     "removed_one": "Removed {{count}} leftover, {{size}}.",
     "removed_other": "Removed {{count}} leftovers, {{size}}.",
@@ -213,12 +213,13 @@
     "apply": "Remove approved",
     "protected": "Protected, and why",
     "why": {
-      "active": "It belongs to an active run.",
+      "active": "It belongs to an active shift.",
       "referenced": "A kept record links to it.",
       "disputed": "It is disputed.",
       "recoveryCritical": "Recovery needs it.",
       "signed": "It is needed to verify a signed action.",
-      "pinned": "It is pinned."
+      "pinned": "It is pinned.",
+      "notCovered": "Its delivery summary leaves out items it completed."
     },
     "export": "Export",
     "exportIntro": "Write the candidates to a compressed archive with a manifest of SHA-256 digests. The archive is read back and checked before it counts as recoverable. Exporting removes nothing.",
@@ -259,6 +260,13 @@
     "missing": "Links whose target is gone",
     "evidenceMissing": "Missing: retention never expired it.",
     "expiredOn": "Expired by retention on {{date}}.",
-    "armed": "Run {{run}} is armed, so nothing is removed until it ends."
+    "armed": "Shift {{shift}} is running, so nothing is removed until it ends."
+  },
+  "choice": {
+    "choose": "Which shift does it belong to?",
+    "fileWith": "File it with {{shift}}",
+    "leave": "Leave it",
+    "left": "You left it where it is.",
+    "decide": "Decide again"
   }
 }

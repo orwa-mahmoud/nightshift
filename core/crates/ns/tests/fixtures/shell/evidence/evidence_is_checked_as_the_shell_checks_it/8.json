@@ -6,7 +6,7 @@
     "bash",
     "<root0.c>/.nightshift",
     "<root0.c>",
-    "<root0.c>/.nightshift/runs/night/punch-list.md",
+    "<root0.c>/.nightshift/shifts/night/punch-list.md",
     "3. Off."
   ],
   "stdout": {

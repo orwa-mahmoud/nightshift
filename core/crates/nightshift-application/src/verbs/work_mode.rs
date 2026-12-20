@@ -2,7 +2,9 @@
 
 use std::path::Path;
 
-use nightshift_infra::work_mode::{propose, ProposeError};
+use nightshift_domain::repositories::record_line;
+use nightshift_infra::repositories::offered;
+use nightshift_infra::work_mode::{propose, ProposeError, WorkMode};
 
 const USAGE: &str = include_str!("../../usage/work-mode.txt");
 
@@ -36,6 +38,11 @@ pub fn run(args: &[String]) -> u8 {
     match propose(Path::new(&project)) {
         Ok(mode) => {
             println!("{}", mode.as_str());
+            if mode == WorkMode::Workspace {
+                for repository in offered(Path::new(&project)) {
+                    println!("{}", record_line(&repository));
+                }
+            }
             0
         }
         Err(ProposeError::Scratch) => {

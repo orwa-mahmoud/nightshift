@@ -1,13 +1,58 @@
 //! The Claude Code connector: its stream-json conversation over the agent's pipes.
 
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::chat::Event;
 use nightshift_infra::chat_wire::claude;
+use nightshift_infra::clock::epoch_now;
+use nightshift_infra::{allowance, host_adapter};
 
-use super::{with_env, Agent, Hooks, Launch, Proc, Spawner};
+use super::{lock, with_env, Agent, Hooks, Launch, Proc, Spawner};
+
+/// What the conversation's stream says is left of the subscription, kept for the shift the
+/// conversation works. A statement printed before it works one is recorded once it does.
+struct Limits {
+    cwd: PathBuf,
+    /// The last statement no shift took yet, and when it was printed.
+    waiting: Mutex<Option<(String, i64)>>,
+}
+
+impl Limits {
+    fn new(cwd: &Path) -> Self {
+        Self {
+            cwd: cwd.to_path_buf(),
+            waiting: Mutex::new(None),
+        }
+    }
+
+    fn read(&self, line: &str, session: Option<&str>) {
+        let mut waiting = lock(&self.waiting);
+        if line.contains(claude::RATE_LIMIT_EVENT) && claude::is_rate_limit(line) {
+            *waiting = Some((line.to_owned(), epoch_now()));
+        }
+        // A reply streams in many small pieces; its whole message comes after them.
+        let (Some((said, at)), Some(session)) = (waiting.as_ref(), session) else {
+            return;
+        };
+        if line.contains(claude::PIECE) {
+            return;
+        }
+        let kept = host_adapter::for_host("claude").map_or(Ok(false), |adapter| {
+            allowance::observe_chat(&self.cwd, adapter, session, said, *at)
+        });
+        match kept {
+            Ok(true) => *waiting = None,
+            Ok(false) => {}
+            Err(e) => {
+                eprintln!("ns ui: the allowance of chat session {session} was not recorded: {e}");
+                *waiting = None;
+            }
+        }
+    }
+}
 
 pub(super) struct Claude {
     proc: Arc<Proc>,
@@ -29,19 +74,32 @@ impl Claude {
                 )
             })?;
         }
-        std::fs::write(&l.instructions_file, &l.instructions).map_err(|e| {
-            format!(
-                "the session's instructions could not be written to {}: {e}",
-                l.instructions_file.display()
-            )
-        })?;
-        let instructions_file = l.instructions_file.display().to_string();
+        let private = |what: &str, file: &std::path::Path, text: &str| {
+            nightshift_infra::write::replace_private(file, text)
+                .map(|()| file.display().to_string())
+                .map_err(|e| {
+                    format!(
+                        "the session's {what} could not be written to {}: {e}",
+                        file.display()
+                    )
+                })
+        };
+        let instructions_file = private("instructions", &l.instructions_file, &l.instructions)?;
+        let tools = claude::Tools {
+            server: &l.server,
+            url: &l.mcp_url,
+            token: &l.token,
+            wait_ms: l.wait_ms,
+        };
+        let mcp_config_file = private(
+            "tools",
+            &l.instructions_file.with_extension("tools.json"),
+            &tools.config(),
+        )?;
         let args = claude::arguments(&claude::Launch {
             server: &l.server,
-            mcp_url: &l.mcp_url,
-            token: &l.token,
             permission_tool: &l.permission_tool,
-            wait_ms: l.wait_ms,
+            mcp_config_file: &mcp_config_file,
             instructions_file: &instructions_file,
             model: l.model.as_deref(),
             effort: l.effort.as_deref(),
@@ -60,6 +118,7 @@ impl Claude {
         let h = Arc::clone(hooks);
         let in_turn = Arc::new(AtomicBool::new(false));
         let (agent, turn) = (Arc::clone(&proc), Arc::clone(&in_turn));
+        let limits = Limits::new(&l.cwd);
         proc.run(
             stdout,
             hooks,
@@ -69,6 +128,7 @@ impl Claude {
                     return;
                 }
                 let (id, events) = claude::parse_line(line);
+                limits.read(line, id.as_deref());
                 if let Some(id) = id {
                     (h.host_session)(id);
                 }

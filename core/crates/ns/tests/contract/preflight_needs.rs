@@ -26,8 +26,8 @@ fn rules(f: &Fixture, elevation: &str) {
 }
 
 fn site(f: &Fixture) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", LIST);
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", LIST);
     f.file("staging/work-orders.md", ORDERS);
 }
 
@@ -70,7 +70,7 @@ fn preflight_needs_reads_the_open_items_as_the_shell_does() {
     let exact = |f: &Fixture| {
         site(f);
         f.file(
-            "runs/night/run/shift-policy.json",
+            "shifts/night/runtime/shift-policy.json",
             r#"{"schemaVersion":1,"shiftId":"0123456789abcdef","createdAt":"2026-12-12T00:00:00Z","source":"composition","verificationLevel":"final","toolingPolicy":"existing-tools","allowances":[{"category":"containers","scope":"exact-plan","provenance":"one-shift","plan":{"workTarget":"/w","digest":"0000000000000000000000000000000000000000000000000000000000000000","commands":["docker run x"]}}],"shift":{"hours":2,"copyIn":[]}}"#,
         );
     };

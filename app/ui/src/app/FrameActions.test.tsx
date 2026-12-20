@@ -48,7 +48,7 @@ describe("the frame's actions", () => {
   it("does from a recorded script of calls exactly what the clicks do", async () => {
     const clicked = start();
     await screen.findByText("Projects page");
-    await userEvent.click(screen.getByRole("link", { name: "Settings" }));
+    await userEvent.click(await screen.findByRole("link", { name: "Settings" }));
     await screen.findByText("Settings page");
     await userEvent.click(screen.getByRole("button", { name: "Collapse" }));
     await waitFor(() => { expect(saved).toHaveLength(1); });

@@ -1,6 +1,42 @@
 //! Migrating settings: fields renamed or retired in the rules and the shift policies.
 
-use super::{at, cached_doc, fs, is_plain_file, renamed_setting, Plan, Record, RowKind, Value};
+use nightshift_domain::migrate::carried;
+
+use super::place::{is_shift_record, samples};
+use super::{
+    at, cached_doc, fs, inside_of, is_plain_file, renamed_setting, walk, Moves, Plan, Record,
+    RowKind, Value,
+};
+
+/// The file names of the copies of the rules a shift keeps: its own rules, and the last copy the
+/// rules reader kept of each layer.
+const RULES_COPIES: [&str; 5] = [
+    "rules.json",
+    "last-rules.json",
+    "last-rules-member.json",
+    super::layout4::OLD_SHIFT_RULES,
+    crate::rules_loader::LAST_SHIFT,
+];
+/// The file name of a shift's saved policy.
+const POLICY_COPY: &str = "shift-policy.json";
+
+/// The `output=` line for the log `log` in its new place, when the moves of `map` carry it.
+fn moved_log(map: &Moves, root: &str, log: &str) -> Option<String> {
+    let (inside, absolute) = match log.strip_prefix(&format!("{root}/")) {
+        Some(r) => (r.to_owned(), true),
+        None if !nightshift_domain::path_text::is_absolute(log) => (log.to_owned(), false),
+        None => return None,
+    };
+    let moved = carried(map, &inside);
+    if moved == inside {
+        return None;
+    }
+    Some(if absolute {
+        format!("output={root}/{moved}")
+    } else {
+        format!("output={moved}")
+    })
+}
 
 impl Plan<'_> {
     /// Settings blocks under their current names, then settings no version reads.
@@ -17,7 +53,8 @@ impl Plan<'_> {
         }
     }
 
-    /// One field key's earlier names in the settings file it lives in.
+    /// One field key's earlier names in the settings file it lives in. A file every shift keeps
+    /// its own copy of is left to [`Plan::saved_settings`].
     pub(super) fn renamed_field(
         &self,
         fkey: &str,
@@ -31,6 +68,9 @@ impl Plan<'_> {
         let Some((file, newv)) = last.split_once('#') else {
             return;
         };
+        if self.per_shift_file(file) {
+            return;
+        }
         let Some(rel) = self.live_file(file).filter(|r| is_plain_file(&self.abs(r))) else {
             return;
         };
@@ -71,6 +111,9 @@ impl Plan<'_> {
                 let Some((file, p)) = line.split_once('#') else {
                     continue;
                 };
+                if self.per_shift_file(file) {
+                    continue;
+                }
                 let load = || {
                     self.live_file(file)
                         .filter(|r| is_plain_file(&self.abs(r)))
@@ -82,6 +125,117 @@ impl Plan<'_> {
                         p.to_owned(),
                     ));
                 }
+            }
+        }
+    }
+}
+
+impl Plan<'_> {
+    /// Whether the settings file key `file` names a file each shift keeps a copy of.
+    fn per_shift_file(&self, file: &str) -> bool {
+        self.site
+            .table()
+            .path_at(nightshift_domain::layout::LAYOUT_VERSION, file)
+            .is_some_and(nightshift_domain::layout::is_per_shift)
+    }
+
+    /// Every copy of the settings a shift keeps, live or filed, in the folder the moves of `map`
+    /// give it: its own rules and the last copies the rules reader kept, and its saved policy,
+    /// each with the earlier names of its settings renamed and the retired ones removed as the
+    /// project's own files are. A group in `kept` stays as filed, its settings included, and a
+    /// file of one of these names anywhere else is no shift's settings.
+    pub(super) fn saved_settings(&self, map: &Moves, kept: &[String], out: &mut Vec<Record>) {
+        let project = self.cur("rules").unwrap_or_default();
+        let archive = self.archive_root();
+        let mut still = samples(&self.ns);
+        still.extend(kept.iter().cloned());
+        let mut copies: Vec<(String, String, &str)> = Vec::new();
+        walk(&self.ns, &self.ns, &mut |rel, is_file| {
+            if !is_file || still.iter().any(|s| inside_of(rel, s).is_some()) {
+                return;
+            }
+            let now = carried(map, rel);
+            let is = |name: &str| is_shift_record(rel, &archive, name);
+            if RULES_COPIES.iter().any(|name| is(name)) && now != project {
+                copies.push((rel.to_owned(), now, "rules"));
+            } else if is(POLICY_COPY) {
+                copies.push((rel.to_owned(), now, "shift-policy"));
+            }
+        });
+        copies.sort();
+        for (rel, now, file) in copies {
+            self.saved_copy((&rel, &now), file, out);
+        }
+    }
+
+    /// One copy of the settings file `file`, at `rel` and moved to `now`: its settings under their
+    /// current names, and the retired ones named.
+    fn saved_copy(&self, (rel, now): (&str, &str), file: &str, out: &mut Vec<Record>) {
+        let Some(mut doc) = self.json_doc(rel) else {
+            return;
+        };
+        for fkey in self.kind_keys(RowKind::Field) {
+            let paths = self.paths(&fkey);
+            let Some((last, earlier)) = paths.split_last() else {
+                continue;
+            };
+            let Some(newv) = last.strip_prefix(&format!("{file}#")) else {
+                continue;
+            };
+            for old in earlier {
+                let oldv = old.split_once('#').map_or(old.as_str(), |(_, v)| v);
+                renamed_setting(&mut doc, (rel, now), oldv, newv, out);
+            }
+        }
+        for key in self.kind_keys(RowKind::Retired) {
+            for line in self.paths(&key) {
+                if let Some(p) = line.strip_prefix(&format!("{file}#")) {
+                    if at(&doc, p).is_some() {
+                        out.push(Record::Retire(now.to_owned(), p.to_owned()));
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl Plan<'_> {
+    /// The `output=` line of every agent's and shift's worker record that names a log the moves of
+    /// `map` carry, written for the log's new place: as an absolute path when it was one, else
+    /// relative to the state folder.
+    pub(super) fn worker_records(&self, map: &Moves, out: &mut Vec<Record>) {
+        let Some(name) = self
+            .site
+            .table()
+            .path_at(nightshift_domain::layout::LAYOUT_VERSION, "worker-result")
+            .and_then(|p| p.rsplit('/').next())
+            .map(str::to_owned)
+        else {
+            return;
+        };
+        let root = self.ns.to_string_lossy().replace('\\', "/");
+        let archive = self.archive_root();
+        let still = samples(&self.ns);
+        let mut found: Vec<(String, String)> = Vec::new();
+        walk(&self.ns, &self.ns, &mut |rel, is_file| {
+            if is_file
+                && is_shift_record(rel, &archive, &name)
+                && !still.iter().any(|s| inside_of(rel, s).is_some())
+            {
+                found.push((rel.to_owned(), carried(map, rel)));
+            }
+        });
+        found.sort();
+        for (rel, now) in found {
+            let text = fs::read_to_string(self.abs(&rel)).unwrap_or_default();
+            for line in text.lines() {
+                let Some(log) = line.strip_prefix("output=") else {
+                    continue;
+                };
+                let Some(new) = moved_log(map, &root, log) else {
+                    continue;
+                };
+                out.push(Record::Line(now.clone(), line.to_owned(), new));
             }
         }
     }

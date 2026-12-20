@@ -2,13 +2,18 @@
 //! 1 refused, 2 usage.
 
 mod bind;
+mod characters;
 mod preflight;
 mod snapshot;
 mod worktree;
+mod worktrees;
+
+pub(crate) use worktrees::{branches, unready, unready_alone};
 
 use std::path::{Path, PathBuf};
 
 use nightshift_infra::site::Site;
+use nightshift_infra::starting::{self, Busy, Held};
 use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::{hosts, workspace};
 
@@ -23,7 +28,7 @@ pub struct Opts {
 }
 
 /// The step of Start a call runs.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
     Preflight,
     Snapshot,
@@ -93,8 +98,9 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
 }
 
 /// The keys Setup leaves behind; with none of them there is no site to run.
-const SITE_KEYS: [&str; 6] = [
+const SITE_KEYS: [&str; 7] = [
     "punch-list",
+    "plans",
     "rules",
     "work-orders",
     "drafting-table",
@@ -171,7 +177,7 @@ fn site_check(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<Site, u8>
     let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
     let is_link = std::fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
     let site = (!is_link && ns.is_dir())
-        .then(|| Site::open(ws, super::named_run()).ok())
+        .then(|| Site::open(ws, super::named_shift()).ok())
         .flatten();
     let Some(site) = site else {
         v.refuse(&format!(
@@ -192,6 +198,23 @@ fn site_check(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<Site, u8>
         return Err(1);
     }
     Ok(site)
+}
+
+/// The start lock of the site's shift, which a step of `ns start-shift` finds held for it. A dry
+/// run changes nothing and takes none.
+fn held(site: &Site, o: &Opts, v: &mut Verdicts) -> Result<Option<Held>, u8> {
+    if o.dry_run {
+        return Ok(None);
+    }
+    starting::hold(site).map(Some).map_err(|Busy(pid)| {
+        v.refuse(&format!(
+            "start another Start of this shift is under way (process {pid})"
+        ));
+        v.repair(&format!(
+            "run this again once it is through; if it hangs, end process {pid} first"
+        ));
+        1
+    })
 }
 
 /// `ns start-preflight --project DIR [--host claude|codex|cursor]

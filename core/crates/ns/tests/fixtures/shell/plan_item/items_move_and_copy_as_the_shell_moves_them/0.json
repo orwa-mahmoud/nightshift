@@ -11,7 +11,7 @@
     "other"
   ],
   "stdout": {
-    "text": "moved bb22 .nightshift/staging/plans/other.md\n"
+    "text": "moved bb22 .nightshift/plans/other/punch-list.md\n"
   },
   "stderr": {
     "text": ""
@@ -20,23 +20,21 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/run"
+      "dir": ".nightshift/runtime"
     },
     {
       "root": 0,
-      "path": ".nightshift/staging/plans/later.md",
+      "path": ".nightshift/plans/later/punch-list.md",
       "bytes": {
         "text": "# Punch List — Later\n\n## Shift contract\n\nBe careful.\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n  - a note\n- [ ] **3. Open two.** <!-- id: cc33 -->\n\n## Notes\n\nAfter the items.\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/staging/plans/other.md",
+      "path": ".nightshift/plans/other/punch-list.md",
       "bytes": {
         "text": "# Punch List — Other\n\n## Items\n\n- [ ] **1. Theirs.** <!-- id: dd44 -->\n\n- [ ] **2. Open one.** <!-- id: bb22 -->\n  - Done when: it works.\n"
-      },
-      "keptTime": false
+      }
     }
   ]
 }

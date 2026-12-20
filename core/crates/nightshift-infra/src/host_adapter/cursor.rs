@@ -7,8 +7,8 @@ use std::path::PathBuf;
 use serde_json::Value;
 
 use super::{
-    cli, fs, gate_usage, io, is_plain_file, lease, lease_pid_live, record_line, session_line,
-    usage, Ask, Cursor, HostAdapter, Path, Places, Refused, Site, Verdicts,
+    cli, fs, gate_usage, io, is_plain_file, lease, lease_pid_live, record_line, said, session_line,
+    usage, Ask, Cursor, HostAdapter, Path, Places, Reading, Refused, Site, Verdicts,
 };
 
 impl HostAdapter for Cursor {
@@ -74,7 +74,6 @@ impl HostAdapter for Cursor {
             ask.project.display().to_string(),
             "--output-format".to_owned(),
             "stream-json".to_owned(),
-            ask.prompt.to_owned(),
         ];
         Ok((argv, session))
     }
@@ -219,6 +218,22 @@ impl HostAdapter for Cursor {
             },
         )?;
         cursor_turn(site, &identity, &fields, &model)
+    }
+
+    fn allowance(&self, record: &Path, _limited: &[Reading]) -> Vec<Reading> {
+        crate::allowance::last_line(record)
+            .and_then(|(line, at)| said::cursor(&line, at))
+            .into_iter()
+            .collect()
+    }
+
+    /// The CLI's settings name its account. The editor signs in by itself, so only a CLI worker's
+    /// account is known.
+    fn allowance_account(&self, site: &Site, session: &str) -> Option<String> {
+        if session != cursor_worker_id(site) {
+            return None;
+        }
+        said::cursor_account(&settings(&cursor_config_dir()?.join("cli-config.json"))?)
     }
 
     /// The first Cursor hook freezes the CLI ancestor's `--model`, `--force` and `--trust`; a
@@ -609,7 +624,7 @@ pub struct CursorLaunch {
     pub trust: Option<bool>,
 }
 
-/// The run's Cursor launch record; a model Cursor would not accept reads as named but empty.
+/// The shift's Cursor launch record; a model Cursor would not accept reads as named but empty.
 #[must_use]
 pub fn cursor_launch(site: &Site) -> CursorLaunch {
     let mut launch = CursorLaunch::default();

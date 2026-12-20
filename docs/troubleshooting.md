@@ -7,11 +7,14 @@ nothing. For a failed night you want to report, use the
 [Failed shift](https://github.com/orwa-mahmoud/nightshift/issues/new?template=failed_shift.yml)
 form — not a paste of the transcript.
 
+Each shift keeps its files in its own folder, `.nightshift/shifts/<name>/`. Below, `night-work` stands for
+the name of yours: `ns status` lists them, and `ns path <key>` prints where one file is.
+
 Use the dispatcher in your installed plugin from the folder that holds `.nightshift/`:
 
 | To | Run | Native Windows |
 | --- | --- | --- |
-| Stop a shift and stand down recovery | `ns stop-shift [--run <name>]` | `ns.ps1 stop-shift [--run <name>]` |
+| Stop a shift and stand down recovery | `ns stop-shift [--shift <name>]` | `ns.ps1 stop-shift [--shift <name>]` |
 | Delete this project's `.nightshift/` | `ns purge-workspace --confirm-path <path to .nightshift>` | `ns.ps1 purge-workspace --confirm-path <path to .nightshift>` |
 
 See [Terminal controls](commands.md#terminal-controls) for dispatcher paths and the manual stop-work
@@ -33,7 +36,7 @@ Native Windows PowerShell: `Get-Location` and
 
 | You see | Meaning |
 |---|---|
-| `.nightshift/` directory | This folder owns run state. |
+| `.nightshift/` directory | This folder holds the project's shifts and records. |
 | `.nightshift-link` file, no directory | This task root points at another workspace. |
 | neither | Nightshift is not set up here. |
 
@@ -45,7 +48,7 @@ under `/workspace/scratch/` are refused on purpose — open the repository in Co
 has `.nightshift/`, create an explicit pointer. Nightshift never searches nearby folders:
 
 ```sh
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" link-workspace \
+ns link-workspace \
   --host-root /absolute/task/root \
   --workspace /absolute/nightshift/workspace
 ```
@@ -55,40 +58,26 @@ Native Windows runs the same verb: `ns.ps1 link-workspace --host-root <path> --w
 The target must already contain `.nightshift/`. Relative, missing, multiline, and symlink pointers
 are rejected.
 
-## 1. Unsupported or malformed `state-version`
+## 1. A command says the project is in an earlier layout
 
-**Check.** After resolving the workspace:
+**Symptom:** Start, `ns plan-new` or Doctor says the project keeps its files in an older layout and names
+`ns migrate-state`, or a command you typed answers that its name is now another one.
 
-```sh
-ls -l .nightshift/state-version
-cat .nightshift/state-version
-```
+**Check.** Doctor says whether the workspace's version is current, supported but older, or invalid, and
+`ns migrate-state` previews the move without changing anything. The current version is 4.
 
-Doctor reports whether this workspace's marker is current, supported but older, or invalid.
-Layout 3 keeps each shift under `.nightshift/runs/<run>/`. Layout 2 groups one shift's files by
-purpose. Layout 1 and a missing marker (legacy layout 0) keep state at the top of `.nightshift/`.
-The runtime refuses unsupported or malformed markers and leaves them in place.
-
-**Repair.** Upgrade Nightshift when the marker is newer than this plugin supports. Never
-downgrade or overwrite a future version. To move an older workspace into the current layout,
-preview the move while unarmed:
+**Repair.** [Migrate an existing project](migrate.md#migrate-an-existing-project) has the steps, also for a
+[project with several clones](migrate.md#a-project-shared-through-git-with-several-clones), and the
+[new names](migrate.md#commands-and-settings-with-new-names) of commands and settings. In a
+[terminal](commands.md#terminal-controls):
 
 ```sh
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" migrate-state
+ns migrate-state
+ns migrate-state --apply
 ```
 
-On native Windows:
-
-```powershell
-& "$env:CLAUDE_PLUGIN_ROOT\runtime\windows\ns.ps1" migrate-state --project C:\path\to\workspace
-```
-
-The preview lists every move with its old and new path, every link it rewrites, every conflict
-and every file it leaves in place, and changes nothing. Run it again with `--apply` to make exactly
-those changes. It refuses while a shift is armed, a watchman is alive or a lock is held, refuses by
-name a file present at both paths with different content, never deletes or overwrites anything,
-and writes `state-version` last, so running it again finishes an interrupted move. Doctor offers it
-as a confirmation repair; invoking Doctor does not run it.
+When the version is newer than this plugin supports, or is not a number, the runtime refuses it and leaves it
+in place. Upgrade Nightshift. Never downgrade or overwrite it.
 
 ## 2. Invalid `.nightshift-link`
 
@@ -109,39 +98,40 @@ that already owns `.nightshift/`. Do not hand-write a relative path.
 
 ## 3. Wrong workspace or work target
 
-**Check.** Run state lives in the resolved workspace. Read the mode first:
+**Check.** The records live in the resolved workspace. Read the mode first:
 
 ```sh
 # after resolving the workspace (pwd, or the link target)
-sed -n '1p' .nightshift/run/work-mode 2>/dev/null
-sed -n '1p' .nightshift/run/work-target 2>/dev/null
+sed -n '1p' .nightshift/runtime/work-mode 2>/dev/null
+sed -n '1p' .nightshift/runtime/work-target 2>/dev/null
 ```
 
-Native Windows: `Get-Content -TotalCount 1 .nightshift\run\work-mode` and
-`Get-Content -TotalCount 1 .nightshift\run\work-target`.
+Native Windows: `Get-Content -TotalCount 1 .nightshift\runtime\work-mode` and
+`Get-Content -TotalCount 1 .nightshift\runtime\work-target`.
 
 Missing `work-mode` means repository for legacy repositories; Start refuses a non-Git folder until
 Setup records artifact mode. In repository mode the code repository may be that same
-folder, or the single git child named in `.nightshift/run/work-target`:
+folder, or the single git child named in `.nightshift/runtime/work-target`:
 
 ```sh
-git -C "$(sed -n '1p' .nightshift/run/work-target 2>/dev/null || pwd)" rev-parse --show-toplevel
+git -C "$(sed -n '1p' .nightshift/runtime/work-target 2>/dev/null || pwd)" rev-parse --show-toplevel
 ```
 
-Two git repositories as siblings of `.nightshift/` with no `work-target` is undecidable: commit
-guards deny rather than pick one.
+Several Git repositories beside `.nightshift/` with no recorded choice are undecidable: commit guards deny
+rather than pick one. `ns work-target --mode workspace --repository <path> --repository <path>` records
+[the ones your shifts work on](repositories.md#choose-the-repositories).
 
 In artifact mode the work target is the plain folder itself, so a failing `git -C … rev-parse`
-here is expected, not a broken site. Review the output files and `.nightshift/receipts/` instead.
+here is expected, not a broken site. Review the output files and the shift's `receipts/` folder instead.
 Doctor reports how many item receipts exist and names the newest. When the receipts path is not a
 usable folder, Doctor warns and offers to replace it, and Start, Hunt, Quality and Schedule refuse
 to begin until it is fixed.
 
 ```sh
-ls .nightshift/receipts 2>/dev/null
+ls .nightshift/shifts/night-work/receipts 2>/dev/null
 ```
 
-Native Windows: `Get-ChildItem .nightshift\receipts -ErrorAction SilentlyContinue`
+Native Windows: `Get-ChildItem .nightshift\shifts\night-work\receipts -ErrorAction SilentlyContinue`
 
 **Repair.** Re-run setup and choose the folder explicitly. Do not invent a `work-target` by
 hand unless it is the absolute git top-level of the repo you mean. Do not `git init` an artifact
@@ -153,7 +143,7 @@ folder to satisfy this page.
 
 ```sh
 ls -l .nightshift/rules.json
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" doctor   # prints what the shipped reader made of the file
+ns doctor   # prints what the shipped reader made of the file
 ```
 
 Doctor is the authority here because it uses the same reader the hooks use: it prints
@@ -167,8 +157,8 @@ Watchman refuses to arm when `watchMinutes` is missing or not a whole number, or
 guard stands down if `stallMax` / `stallWarnEvery` cannot be read. Editors can validate the file
 against the [rules schema](knobs.md#editor-schema) without changing behaviour.
 
-`toolDeny` must contain three native question keys: `AskUserQuestion` for Claude Code,
-`request_user_input` for Codex, and `AskQuestion` for Cursor. Missing one does not activate a
+`toolDeny` must contain four native question keys: `AskUserQuestion` for Claude Code,
+`request_user_input` for Codex, `AskQuestion` for Cursor, and `ask_question` for Antigravity. Missing one does not activate a
 hidden default; that question call is denied with a configuration repair. A non-empty value denies
 with that message and an empty value explicitly allows the tool.
 
@@ -183,11 +173,10 @@ editing this file — change it yourself between sessions.
 
 ## 5. STOP vs stale arming
 
-**Check.** Use Status and Doctor to identify the affected run. To locate its markers, use
+**Check.** Use Status and Doctor to identify the affected shift. To locate its markers, use
 `ns path stop armed ended session-end pulse lease stall watchman` (native Windows: `ns.ps1 path`
-with the same keys). Set `NIGHTSHIFT_RUN` to the run name in that terminal when several runs exist.
-Inspect the marker names and timestamps first. The run-aware paths keep the inspection scoped to
-the run you intend to repair.
+with the same keys). Set `NIGHTSHIFT_SHIFT` to the shift's name in that terminal when several exist, so the paths are
+those of the shift you intend to repair. Inspect the marker names and timestamps first.
 
 | Marker | Meaning |
 |---|---|
@@ -204,24 +193,19 @@ A leftover `STOP`, `.ended`, `.session-end`, `.shift-pulse`, `.shift-session`, o
 will surprise tonight. Start clears stale run-control markers before it arms. Do not delete them by
 hand while a session is still working the list.
 
-A leftover Shift contract is what is still live before Archive. While an item is open or stopped,
-Archive and Start leave the contract in place. When the shift has ended and nothing is open or
-stopped, Archive files that contract with the items and removes the live list; a run folder moves
-with it. Until that filing, `punch-list.md` can have zero open boxes and still name last night's
-branch, release, and issue-close list, and the next Hunt cut inherits that text. Status and Doctor
-report a contract that is still live; review it before composing a new campaign. Do not delete the
-punch list by hand to clear it. Re-run Setup while Items are empty to be offered a restore of the
-shipped contract.
+A shift that stopped with items left is paused, not stale: Start resumes it in place. A finished one stays in
+`shifts/` until you archive it, contract and gates included, so review them before you add items to its list by
+hand. A new plan never inherits them.
 
 **Repair (you want to stop the shift).** From the workspace, run `ns stop-shift` (native Windows:
-`ns.ps1 stop-shift`). Add `--run <name>` when several runs are present. This records the stop
-order and stands down recovery for that run. The active session honors the order at its next
+`ns.ps1 stop-shift`). Add `--shift <name>` when several shifts are present. This records the stop
+order and stands down recovery for that shift, which is then paused. The active session honors the order at its next
 stop attempt.
 
 **Repair (you want a new shift and no session is alive).** Run start. It is what clears last
 night's leftovers. Killing `.watchman`'s pid is start's job when that pid is still live.
 
-If Doctor calls the lease malformed, Start fails closed instead. Issue STOP and confirm no worker
+If Doctor calls the lease malformed, Start fails closed instead. Issue STOP and confirm no session
 or watchman is alive, then run Reset (`ns reset-shift`), which clears a lease no live process
 holds. Never print, hand-edit, or selectively delete the lease.
 
@@ -230,7 +214,7 @@ holds. Never print, hand-edit, or selectively delete the lease.
 **Check.** Immediately after arming, Start — and Hunt or Quality when they start immediately —
 make a harmless Bash binding probe on POSIX or a
 PowerShell binding probe on native Windows. It writes
-`.nightshift/run/.shift-session` before item work. Typical layout: session id, transcript or rollout
+`.nightshift/shifts/night-work/runtime/.shift-session` before item work. Typical layout: session id, transcript or rollout
 path, pid, process start time, host (`claude` or `codex`). Claude fills the process fields when it
 can verify them. Codex leaves lines 3–4 empty on POSIX because its hook cannot vouch for a process
 identity; native Windows records them when process ancestry is available.
@@ -242,15 +226,15 @@ generation, mode, and holder liveness without printing it. A missing lease on an
 workspace is bootstrapped by the bound session's next tool call.
 
 ```sh
-sed -n '1,5p' .nightshift/run/.shift-session 2>/dev/null
+sed -n '1,5p' .nightshift/shifts/night-work/runtime/.shift-session 2>/dev/null
 ```
 
-Native Windows: `Get-Content -TotalCount 5 .nightshift\run\.shift-session`
+Native Windows: `Get-Content -TotalCount 5 .nightshift\shifts\night-work\runtime\.shift-session`
 
 A 500 can land **before** the binding probe, so the file may be missing while the punch list is
 open. On Claude Code the watchman then treats the newest conversation ending in the host's API-error
 event as the wedge and resumes with `--continue`. On Codex, with no recorded id, revival falls
-back to a fresh headless run; the punch list on disk is the handover.
+back to a fresh headless session; the punch list on disk is the handover.
 
 An armed site with no session record holds no conversation to the shift: the clock-out gate
 releases every stop and the shift rules bind no one until Start binds a conversation again. The one
@@ -266,17 +250,17 @@ another project will append to the wrong conversation.
 **Check (read-only).** Tail the journal; do not truncate it:
 
 ```sh
-tail -n 40 .nightshift/run/shift-log.md
-tail -n 20 .nightshift/run/watchman.log
-ls -l .nightshift/run/.watchman .nightshift/run/.watchman-tick 2>/dev/null
+tail -n 40 .nightshift/shifts/night-work/runtime/shift-log.md
+tail -n 20 .nightshift/shifts/night-work/runtime/watchman.log
+ls -l .nightshift/shifts/night-work/runtime/.watchman .nightshift/shifts/night-work/runtime/.watchman-tick 2>/dev/null
 ```
 
-Native Windows: `Get-Content -Tail 40 .nightshift\run\shift-log.md`
+Native Windows: `Get-Content -Tail 40 .nightshift\shifts\night-work\runtime\shift-log.md`
 
 Start launches the watchman with `ns start-watchman`, which waits for the pid file and the
 `watchman armed` line and refuses to let work begin without them. A watchman that never armed
-leaves its reason in `run/watchman.log`, and Doctor and Status flag an armed shift that nothing is
-watching.
+leaves its reason in `runtime/watchman.log`. Doctor and Status flag an armed shift that nothing is
+watching, with the command that starts its watchman.
 
 Stand-down is success when the night already reached a declared ending. Matching log lines:
 
@@ -286,18 +270,19 @@ Stand-down is success when the night already reached a declared ending. Matching
 | `shift is owned by` | both | This watchman is the wrong host. The other host's watchman owns the shift. |
 | `clean session end` | Claude Code | Owner closed the session on purpose. |
 | `owner pressed Esc — standing by` | Claude Code | Interrupt in the transcript tail. Not a death. `STOP` ends the shift. |
-| `long silent work; standing by` | Claude Code | Process alive and quiet, still inside `idleWindowMinutes`. A worker quiet past that window is stopped and revived. |
+| `long silent work; standing by` | Claude Code | Process alive and quiet, still inside `idleWindowMinutes`. A session quiet past that window is stopped and revived. |
 | `a claude session is live in this project` | Claude Code | Another Claude process in the project; revival refused to avoid two writers. |
 | Codex process or rollout still growing | Codex | Alive; stood by. A live-but-errored Codex session is **not** revived. |
 | `watchMinutes missing` / `cannot arm` | both | Unreadable rules. See §4. |
 | `all N attempts failed` | Claude Code | Revival failed; the next knock comes at the interval. |
 | `backing off, knocking again in Mm` | Claude Code | The last error named a limit. The wait doubles, up to an hour; a pulse or a revival puts it back to the interval. |
 | `the armed marker is gone` | both | `.shift-armed` is no longer there. Nothing is armed, so nothing is watched. Start re-arms. |
-| `the watchman pidfile is gone` / `another watchman owns this site` | Claude Code | `.nightshift/run/.watchman` was removed or claimed by another loop. |
+| `the watchman pidfile is gone` / `another watchman owns this site` | Claude Code | `.nightshift/shifts/night-work/runtime/.watchman` was removed or claimed by another loop. |
 | `resumed session returned` / `revival returned` | both | Revival succeeded. |
 
 **Repair.** None, if the line is a declared ending. If rules cannot arm, fix `rules.json` and
-re-run start. If the wrong-host watchman stood down, leave it — the recorded host's watchman is
+re-run start. After a watchman stood down over a blocked session, your next message that makes the shift work
+brings it back. If the wrong-host watchman stood down, leave it — the recorded host's watchman is
 the one that should be running. If you pressed Esc and wanted the night to continue, resume that
 session yourself; the watchman will not.
 
@@ -309,7 +294,7 @@ with sanitized markers only.
 
 **Check.** An already-open Claude Code or Codex conversation panel may not reload turns appended by
 a headless resume. The unchanged error screen therefore does not prove recovery failed, and the
-owner does not need to watch the recovery. The headless worker continues against the punch list; if
+owner does not need to watch the recovery. The headless session continues against the punch list; if
 you want confirmation, inspect `shift-log.md` for the watchman's revival attempt rather than
 sending another prompt from that panel. If the stale process later reports that the shift continued
 in a recovered process, the process lease is working: its tool call was rejected before execution.
@@ -317,7 +302,7 @@ in a recovered process, the process lease is working: its tool call was rejected
 **Repair.** Close and reopen the recorded conversation from the IDE's conversation history. When a
 Claude session ID was recorded, Nightshift writes its `claude --resume <session-id>` command and
 IDE deep links to `parking-lot.md` after the headless subprocess exits successfully. That may not
-happen until the revived run finishes. `shift-log.md` provides an optional live receipt through its
+happen until the revived session finishes. `shift-log.md` provides an optional live receipt through its
 `resume attempt` entry. Codex records its recovery in the shift log; reopen the durable thread from
 history only when you want to inspect or interact with it.
 
@@ -328,8 +313,8 @@ active.
 
 If Doctor says the lease is malformed, or work was already interleaved before the fence took
 effect, run Stop (`/nightshift:stop`) from a separate conversation, or use `ns stop-shift` from a
-terminal. Add `--project <path>` when you are outside the project and `--run <name>` when several
-runs are present. Wait for the active process to stop, inspect the work target and shift log, then
+terminal. Add `--project <path>` when you are outside the project and `--shift <name>` when several
+shifts are present. Wait for the active process to stop, inspect the work target and shift log, then
 run Start. Leave the lease file to the runtime.
 
 Automatic refresh is tracked in
@@ -338,7 +323,7 @@ Automatic refresh is tracked in
 [openai/codex#21743](https://github.com/openai/codex/issues/21743). Resolving those display-sync
 gaps would remove the manual reopen and make the handoff more consistent; it would not switch
 recovery on. The watchman already runs the recovery, and the process lease already fences the stale
-worker.
+session.
 
 ## 9. The core is not installed
 
@@ -360,17 +345,20 @@ installed`, or `install-core:` followed by a reason.
 - `publishes no core for`: no core is built for this operating system and processor. Build one in a
   checkout with `cargo build --release --manifest-path core/Cargo.toml`.
 
-## 10. An archive was cut short
+## 10. A shift was not filed, or only in part
 
-Doctor reports `an archive of <run> to <folder> was started and did not finish`. Nothing is lost: every
-record is in the archive folder, still live, or both. Finish it with
-`ns repair archive --run <run>`; `--check` first shows what it would file. See
-[Finish an archive that was cut short](archive.md#finish-an-archive-that-was-cut-short).
+| You see | Meaning | Do |
+| --- | --- | --- |
+| `nothing filed: <name> is paused` | The shift has items left, so it waits for Start | Resume it, or add `--carry-forward` to file it for good |
+| Doctor reports that an archive was started and did not finish, or Archive exits with status 4 | A filing was cut short. Nothing is lost: every record is in the archive, still live, or both | `ns repair archive --shift <name>`; `--check` first shows what is left |
+| `ns repair archive` exits with status 3 | What is left is yours to decide | Run the listed command for the choice you make |
+
+[Finish a filing that was cut short](archive.md#finish-a-filing-that-was-cut-short) has the details.
 
 ## 11. A record cannot be read
 
 A receipt, a decision or a plan that is not readable text, or is gone, is one damaged file: the
-other records, runs and projects still open. Run `ns repair record --file <path>`.
+other records, shifts and projects still open. Run `ns repair record --file <path>`.
 
 - The bytes that are there are kept first, beside the file, as `<file>.damaged-<time>`.
 - When the last commit that touched the file and the version Git has staged agree, or only one
@@ -393,6 +381,25 @@ plugin, has the skills without the runtime, or has a copy whose runtime cannot r
 conversation in the host afterwards so the hooks load. A plugin turned off in the host's own
 settings is turned back on there: Nightshift changes no host's settings.
 
+## 13. A Builder's worktree stays, or work is not merged
+
+`ns status` names each Builder's worktree that stays and each item whose work is not in the shift yet, with
+the reason and the command that moves it on. [Worktrees leave by themselves](agents.md#worktrees-leave-by-themselves) lists the reasons. Put right
+what it names, then run `ns release-worktrees`, or `ns integrate --item <id>` for the work. Never delete a
+worktree to go on: it may hold the only copy of a change.
+
+## 14. `ns extend` or `ns set-rule` is refused
+
+The command makes a change only when your whole message asks for exactly that change. Answer the one question
+the agent puts to you with `yes`, write one of the [messages that count](shift-lifecycle.md#which-messages-count),
+accept the change on the shift's page in the app, or type the command in your own terminal. A background shift,
+a revived session and an item's agent cannot make it.
+
+## 15. The app opens an older version, or not at all
+
+`ns ui` opens the app that is already running. When that one is of another version, the command says so: close
+it, then run the command again. [Open it](app.md#open-it) has the options.
+
 ## Known limitations
 
 - **A tick is the agent's claim.** The clock-out gate checks that every box is ticked, not that
@@ -407,10 +414,10 @@ settings is turned back on there: Nightshift changes no host's settings.
 - **Cursor reports fewer token figures.** Claude Code and Codex give full figures for every item.
   The Cursor app reports usage once per agent turn, so a turn that covers several items is shared
   rather than split, and a hook payload reports no reasoning tokens. A Cursor session the
-  watchman revives through the CLI reports the model and the tokens of that run:
+  watchman revives through the CLI reports the model and the tokens of that session:
   [Token usage](receipts.md#token-usage-is-measured-by-the-runtime).
 - **Native Windows:** Git Bash as the hook shell is not yet CI-verified, and a split Windows/WSL
-  run or a workspace on a network share is unsupported:
+  shift or a workspace on a network share is unsupported:
   [Choose the runtime deliberately](windows.md#choose-the-runtime-deliberately).
 
 ## See also

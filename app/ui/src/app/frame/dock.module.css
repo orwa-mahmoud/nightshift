@@ -120,3 +120,24 @@
   background: var(--mantine-color-teal-6);
   transform: translateX(-50%);
 }
+
+/* A phone is narrower than the entries: the dock spans the screen, and its entries scroll inside it. */
+@media (max-width: 600px) {
+  .dock.bottom:has(> .toolbar) {
+    inset-inline: 8px;
+    transform: none;
+  }
+
+  .dock.hidden.bottom:has(> .toolbar) { transform: translateY(calc(100% + 16px)); }
+
+  .bottom .toolbar {
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* Room for an entry's count, which sits on its corner. */
+    padding-block-start: 8px;
+    margin-block-start: -8px;
+  }
+
+  .bottom .toolbar > * { flex: none; }
+}

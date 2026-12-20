@@ -8,8 +8,8 @@ import { renderWithProviders } from "../../../test/render";
 import { FindingActions } from "./FindingActions";
 import { FindingsPanel } from "./FindingsPanel";
 
-const LAMP: OpenFinding = { id: "25e6eff9", title: "The lamp flickers", evidence: "seen twice in the hall", day: "2026-12-10", run: "night", runId: "r1", item: { id: "bb22", title: "2. Fix the lamp." }, path: ".nightshift/runs/night/inbox/snag-log.md" };
-const DOOR: OpenFinding = { ...LAMP, id: "0aa1bb2c", title: "A door sticks", evidence: "", day: "", run: "", runId: null, item: null, path: ".nightshift/inbox/snag-log.md" };
+const LAMP: OpenFinding = { id: "25e6eff9", title: "The lamp flickers", evidence: "seen twice in the hall", day: "2026-12-10", shift: "night", shiftId: "r1", item: { id: "bb22", title: "2. Fix the lamp." }, path: ".nightshift/shifts/night/inbox/snag-log.md" };
+const DOOR: OpenFinding = { ...LAMP, id: "0aa1bb2c", title: "A door sticks", evidence: "", day: "", shift: "", shiftId: null, item: null, path: ".nightshift/inbox/snag-log.md" };
 
 let left: readonly OpenFinding[];
 let sent: { url: string; body: unknown }[];
@@ -40,10 +40,10 @@ describe("a project's open findings", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it("names the run and the item each was found in, and what was seen", async () => {
+  it("names the shift and the item each was found in, and what was seen", async () => {
     show();
     const lamp = await card(LAMP.title);
-    expect(lamp.getByRole("link", { name: "night" })).toHaveAttribute("href", "/projects/p1/runs/r1");
+    expect(lamp.getByRole("link", { name: "night" })).toHaveAttribute("href", "/projects/p1/shifts/r1");
     expect(lamp.getByText(/2\. Fix the lamp\./)).toBeInTheDocument();
     expect(lamp.getByText("seen twice in the hall")).toBeInTheDocument();
     expect((await card(DOOR.title)).getByText("Carried over from a finished shift")).toBeInTheDocument();

@@ -1,4 +1,4 @@
-//! Schedules: the list with each one's next due time, a schedule's runs, and the changes, which go
+//! Schedules: the list with each one's next due time, a schedule's starts, and the changes, which go
 //! through the plugin's `ns schedule`.
 
 use serde_json::{json, Map, Value};
@@ -101,8 +101,8 @@ pub fn route(shared: &Shared, call: &Call) -> Option<Answer> {
     }
     let verb = if path == root {
         "add"
-    } else if path == value("SCHEDULE_PATHS", "runs") {
-        "runs"
+    } else if path == value("SCHEDULE_PATHS", "starts") {
+        "starts"
     } else {
         let found = path_match(value("SCHEDULE_PATHS", "action"), path)?;
         ACTIONS.iter().copied().find(|a| *a == found[0])?
@@ -121,16 +121,18 @@ pub fn route(shared: &Shared, call: &Call) -> Option<Answer> {
             status("created"),
             schedules::add(&place, b.get("fields")),
         ),
-        "runs" => match schedules::id_of(b.get("id")).and_then(|id| schedules::runs(&place, &id)) {
-            Ok(runs) => Answer::json(
-                status("ok"),
-                &json!({ "runs": runs.iter().map(|r| json!({
+        "starts" => {
+            match schedules::id_of(b.get("id")).and_then(|id| schedules::starts(&place, &id)) {
+                Ok(starts) => Answer::json(
+                    status("ok"),
+                    &json!({ "starts": starts.iter().map(|r| json!({
                     "id": r.id, "started": r.started, "ended": r.ended, "outcome": r.outcome,
                     "tokens": r.tokens, "session": r.session, "shift": r.shift,
                 })).collect::<Vec<_>>() }),
-            ),
-            Err(e) => failed(e),
-        },
+                ),
+                Err(e) => failed(e),
+            }
+        }
         "run" => match schedules::id_of(b.get("id"))
             .and_then(|id| shared.scheduler.run_now(&place, &id))
         {

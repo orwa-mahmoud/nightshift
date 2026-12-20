@@ -32,14 +32,14 @@ fn diagnoses_match_the_shell() {
     ];
     for (name, tx) in cases {
         let f = Fixture::new(&format!("prov-{name}"));
-        f.file("state-version", "3\n");
-        f.file("runs/night/punch-list.md", "# Punch List — night\n");
+        f.file("state-version", "4\n");
+        f.file("shifts/night/punch-list.md", "# Punch List — night\n");
         std::fs::create_dir_all(f.project.join("made")).expect("a folder");
         if !tx.is_empty() {
-            f.file("runs/night/run/provision-transaction.json", &tx);
+            f.file("shifts/night/runtime/provision-transaction.json", &tx);
         }
         f.file(
-            &format!("runs/night/run/provision-baseline/{DIGEST_HI}"),
+            &format!("shifts/night/runtime/provision-baseline/{DIGEST_HI}"),
             "hi\n",
         );
         let out = {
@@ -49,7 +49,7 @@ fn diagnoses_match_the_shell() {
                 .args(["--project"])
                 .arg(&f.project)
                 .arg("--diagnose")
-                .env("NIGHTSHIFT_RUN", "night");
+                .env("NIGHTSHIFT_SHIFT", "night");
             crate::recorded::shell(&mut command)
         };
         let theirs = String::from_utf8_lossy(&out.stdout).into_owned();

@@ -17,7 +17,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/active",
+      "path": ".nightshift/shifts/night/runtime/usage/active",
       "bytes": {
         "text": "3. Third\n"
       },

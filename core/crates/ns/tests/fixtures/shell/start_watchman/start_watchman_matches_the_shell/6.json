@@ -11,7 +11,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "start-watchman: several runs and none named - set NIGHTSHIFT_RUN to one of: day night \n"
+    "text": "start-watchman: there are several shifts - set NIGHTSHIFT_SHIFT to one of: day night \n"
   },
   "code": 1,
   "changes": []

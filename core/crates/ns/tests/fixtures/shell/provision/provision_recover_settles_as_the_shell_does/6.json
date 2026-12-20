@@ -16,7 +16,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/provision-transaction.json",
+      "path": ".nightshift/shifts/night/runtime/provision-transaction.json",
       "removed": true
     },
     {

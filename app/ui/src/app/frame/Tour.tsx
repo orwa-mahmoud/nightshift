@@ -3,7 +3,8 @@ import { NAMESPACES } from "@core/constants";
 import { healthNav } from "@features/health/nav";
 import { projectsNav } from "@features/projects/nav";
 import { settingsNav } from "@features/settings/nav";
-import { Button, Group, Modal, Portal, Stack, Text, ThemeIcon, Title, getDefaultZIndex } from "@mantine/core";
+import { Button, Group, Portal, Stack, Text, ThemeIcon, Title, getDefaultZIndex } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { useAction } from "@shared/catalog/context";
 import { useSettings, useUpdateSettings } from "@shared/settings/use-settings";
 import { TOUR_ASSISTANT, TOUR_TARGET_ATTRIBUTE } from "@shared/ui/tour-target";
@@ -131,7 +132,7 @@ export const Tour = () => {
   const StopIcon = stop.icon;
   return (
     <>
-      <Modal
+      <Dialog
         opened={opened}
         onClose={close}
         title={t("tour.title")}
@@ -186,7 +187,7 @@ export const Tour = () => {
             </Group>
           </Group>
         </Stack>
-      </Modal>
+      </Dialog>
       {opened && place !== null && <Spotlight place={place} />}
     </>
   );

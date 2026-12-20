@@ -1,0 +1,25 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/agents.sh",
+    "--project",
+    "<root0.c>",
+    "--role",
+    "builder",
+    "--host",
+    "codex"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "agents: a shift is on; who does the work stays as it is until the shift stops\nagents: stop the shift with ns stop-shift, then set the default again\n"
+  },
+  "code": 2,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/runtime"
+    }
+  ]
+}

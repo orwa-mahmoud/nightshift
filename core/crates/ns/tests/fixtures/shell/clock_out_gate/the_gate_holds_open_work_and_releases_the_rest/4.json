@@ -19,7 +19,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/run/hook-copies",
+      "path": ".nightshift/runtime/hook-copies",
       "bytes": {
         "text": "1797086473\tcodex\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
       },
@@ -27,7 +27,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.clock-out-reminder",
+      "path": ".nightshift/shifts/night/runtime/.clock-out-reminder",
       "bytes": {
         "text": "open=1 ticked=1 item=2. Open two. stopped=no deadline=pending stall=quiet list=2af94c33302af07f81416776d91245bb2edac812e5dcc49ec61c318826679331\n0\n"
       },
@@ -35,7 +35,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.list-seen",
+      "path": ".nightshift/shifts/night/runtime/.list-seen",
       "bytes": {
         "text": "contract\t698f38f27f8b429b954fcac4cf1ff750e77020c544e58e129b419708093e298d\nitem\taa11\t1. Done one.\t- [ ] **1. Done one.**\nitem\tbb22\t2. Open two.\t- [ ] **2. Open two.**\n"
       },
@@ -43,7 +43,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.shift-lease",
+      "path": ".nightshift/shifts/night/runtime/.shift-lease",
       "bytes": {
         "text": "s1\ncodex\n1\n\n\n\n"
       },
@@ -51,17 +51,25 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.stall",
+      "path": ".nightshift/shifts/night/runtime/.stall",
       "bytes": {
-        "text": "1:nohead:none\n1\n"
+        "text": "{\"read\":{\"items\":[\"aa11\"],\"checkpoints\":[],\"snags\":[],\"log\":[],\"receipt/aa11\":[],\"receipt/bb22\":[]},\"unread\":{\"branch/night/\":\"the work target of <root0.c> could not be found; run Setup to record it again\"}}\n1\n"
       },
       "keptTime": false
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/last-rules.json",
+      "path": ".nightshift/shifts/night/runtime/last-rules.json",
       "bytes": {
         "text": "{\"clockOutMessage\":\"DO NOT STOP — keep working the punch list at ${punch}.\",\"stallMax\":0,\"stallWarnEvery\":3}"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/shift-log.md",
+      "bytes": {
+        "text": "2026-12-12 15:42:57 (UTC+04:00) · progress could not be read in full: the commits of night — the work target of <root0.c> could not be found; run Setup to record it again; until it can, no stop attempt counts as stuck\n"
       },
       "keptTime": false
     }

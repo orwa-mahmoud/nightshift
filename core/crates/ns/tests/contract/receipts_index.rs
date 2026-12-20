@@ -53,7 +53,7 @@ fn receipt_indexes_match_the_shell() {
     for (n, ws) in crate::support::sample_workspaces().iter().enumerate() {
         let label = ws.display();
         let state = ws.join(".nightshift");
-        let Ok(runs) = std::fs::read_dir(state.join("runs")) else {
+        let Ok(runs) = std::fs::read_dir(state.join("shifts")) else {
             continue;
         };
         let (theirs, ours) = (
@@ -79,7 +79,7 @@ fn receipt_indexes_match_the_shell() {
                     ))
                     .arg("bash")
                     .arg(&theirs)
-                    .env("NIGHTSHIFT_RUN", &run);
+                    .env("NIGHTSHIFT_SHIFT", &run);
                 crate::recorded::shell(&mut command)
             };
             let site = Site::open(&ours, Some(run.clone())).expect("the site opens");
@@ -89,7 +89,7 @@ fn receipt_indexes_match_the_shell() {
                 status.success(),
                 "{label} {run}: {native:?}"
             );
-            let dir = |root: &Path| root.join(".nightshift/runs").join(&run).join("receipts");
+            let dir = |root: &Path| root.join(".nightshift/shifts").join(&run).join("receipts");
             let (a, b) = (receipts(&dir(&ours)), receipts(&dir(&theirs)));
             assert!(
                 b.iter().any(|(p, _)| p == "README.md"),
@@ -101,8 +101,10 @@ fn receipt_indexes_match_the_shell() {
             }
             assert_eq!(a.len(), b.len(), "{label} {run}");
             let page = |root: &Path| {
-                std::fs::read_to_string(root.join(".nightshift/runs").join(&run).join("README.md"))
-                    .ok()
+                std::fs::read_to_string(
+                    root.join(".nightshift/shifts").join(&run).join("README.md"),
+                )
+                .ok()
             };
             assert_eq!(page(&ours), page(&theirs), "{label} {run} run page");
         }

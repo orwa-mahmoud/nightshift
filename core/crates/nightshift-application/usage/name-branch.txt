@@ -1,0 +1,17 @@
+ns name-branch — give the shift's branch the name the Coordinator chose.
+
+  ns name-branch --project DIR --name NAME [--shift NAME]
+
+Run by the Coordinator before the first commit, when Start left the name to it. The branch is
+renamed in every repository the shift works in, and the name is kept with the shift, so a resume,
+the Builders and the app's changes view use it. Until then the branch has the shift's own default
+name, and a shift whose Coordinator never names it goes on under that.
+
+A branch the owner named keeps its name, and so does one that holds commits or that agents already
+work from. A name Git cannot use, or that is taken, is refused and nothing changes.
+
+With the name the branch has already, after somebody renamed it with Git or went on on a branch made
+from it, the command puts that name on record, whatever was committed since.
+
+Prints one verdict per line; a refusal is followed by its repair.
+Exit: 0 the branch has the name · 1 it keeps the one it had · 2 usage

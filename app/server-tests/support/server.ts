@@ -75,10 +75,12 @@ export const personEnv = (env: Readonly<Record<string, string>>): Record<string,
 
 const RUNNING_LINE = /^Nightshift is running at (http:\/\/\S+)$/m;
 const OPEN_LINE = /^(http:\/\/\S+\?\S+)$/m;
+const KEY_LINE = new RegExp(`the header ${AUTH.headerName}: (\\S+)$`, "m");
 const START_TIMEOUT_MS = 10_000;
 
 export interface RunningServer {
   readonly url: string;
+  /** The link that signs one browser in, once. */
   readonly openUrl: string;
   readonly port: number;
   /** The server's process id. */
@@ -127,10 +129,10 @@ export const processesUnder = (pids: readonly number[]): Promise<string> =>
 /** Every server the current test started, closed or not, so a failed test can show what each said. */
 export const startedServers = new Set<RunningServer>();
 
-/** Start `ns ui` on a free port with `env` as its whole environment, and read its link. */
+/** Start an `ns ui` of its own, on a free port, with `env` as its whole environment, and read its link. */
 export const startServer = (env: Readonly<Record<string, string>>, args: readonly string[] = []): Promise<RunningServer> =>
   new Promise((resolve, reject) => {
-    const child = spawn(coreBinary(), ["ui", "--port", "0", "--no-open", ...args], {
+    const child = spawn(coreBinary(), ["ui", "--isolated", "--port", "0", "--no-open", ...args], {
       env: { PATH: process.env.PATH ?? "", NIGHTSHIFT_UPDATES_INDEX: unpublished, NIGHTSHIFT_UI_MIRROR: noReleases, ...personEnv(env) },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -155,11 +157,11 @@ export const startServer = (env: Readonly<Record<string, string>>, args: readonl
       if (started) return;
       const url = RUNNING_LINE.exec(out)?.[1];
       const openUrl = OPEN_LINE.exec(out)?.[1];
-      if (url === undefined || openUrl === undefined) return;
+      const key = KEY_LINE.exec(out)?.[1];
+      if (url === undefined || openUrl === undefined || key === undefined) return;
       clearTimeout(timer);
       started = true;
       child.removeAllListeners("exit");
-      const key = new URL(openUrl).searchParams.get(AUTH.queryParam) ?? "";
       const server: RunningServer = {
         url,
         openUrl,
@@ -215,7 +217,7 @@ export const projectIdOf = (path: string): string => createHash("sha256").update
 /** Bindings of a conversation that would steer `ns` at another project or run, and the marks of a shift's own worker, which a test run from inside a shift would otherwise hand on. */
 const SESSION_BINDINGS = [
   "NIGHTSHIFT_WORKSPACE",
-  "NIGHTSHIFT_RUN",
+  "NIGHTSHIFT_SHIFT",
   "CLAUDE_PROJECT_DIR",
   "CODEX_PROJECT_DIR",
   "CURSOR_PROJECT_DIR",
@@ -265,7 +267,8 @@ export const claudeMcpOf = async (argsFile: string): Promise<{ url: string; toke
   for (let tries = 0; tries < 250; tries += 1) {
     try {
       const args = JSON.parse(await readFile(argsFile, "utf8")) as string[];
-      const config = JSON.parse(args[args.indexOf("--mcp-config") + 1] ?? "{}") as { mcpServers: Record<string, { url: string; headers: { Authorization: string } }> };
+      // The token stands in a file only its user can read, never in the arguments.
+      const config = JSON.parse(await readFile(args[args.indexOf("--mcp-config") + 1] ?? "", "utf8")) as { mcpServers: Record<string, { url: string; headers: { Authorization: string } }> };
       const server = Object.values(config.mcpServers)[0];
       if (server !== undefined) return { url: server.url, token: server.headers.Authorization.replace(/^Bearer /, "") };
     } catch {

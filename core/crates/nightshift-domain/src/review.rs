@@ -332,7 +332,7 @@ pub fn notice(run: &str, label: &str, item: &str, comment: &Comment) -> String {
         _ => ("asks about", "Answer it"),
     };
     format!(
-        "The owner {what} the receipt of '{label}' (run {run}), on \"{}\": {}\n{then} with `ns review reply --run {run} --item {item} --comment {} --text \"<your reply>\"`, adding `--commit <sha>` when a commit resolved it.",
+        "The owner {what} the receipt of '{label}' (shift {run}), on \"{}\": {}\n{then} with `ns review reply --shift {run} --item {item} --comment {} --text \"<your reply>\"`, adding `--commit <sha>` when a commit resolved it.",
         comment.on,
         one_line(&comment.text),
         comment.id
@@ -431,14 +431,14 @@ mod tests {
         let item = revision_item(
             "r4k2",
             "2. Keep the heading.",
-            "[item aa11](../runs/night/receipts/02-keep-aa11.md) of run night",
+            "[item aa11](../shifts/night/receipts/02-keep-aa11.md) of shift night",
             "Sam",
             "The heading is still wrong\nin the PDF export.",
             &["The export keeps its heading.".into()],
         );
         assert_eq!(
             item,
-            "- [ ] **Revision of 2. Keep the heading** <!-- id: r4k2 -->\n  - Revises [item aa11](../runs/night/receipts/02-keep-aa11.md) of run night.\n  - Sent back by Sam: The heading is still wrong in the PDF export.\n  - Done when:\n    1. The export keeps its heading.\n    2. The heading is still wrong in the PDF export.\n"
+            "- [ ] **Revision of 2. Keep the heading** <!-- id: r4k2 -->\n  - Revises [item aa11](../shifts/night/receipts/02-keep-aa11.md) of shift night.\n  - Sent back by Sam: The heading is still wrong in the PDF export.\n  - Done when:\n    1. The export keeps its heading.\n    2. The heading is still wrong in the PDF export.\n"
         );
         assert_eq!(
             crate::done_criteria::in_body(&item.lines().skip(1).collect::<Vec<_>>()).len(),

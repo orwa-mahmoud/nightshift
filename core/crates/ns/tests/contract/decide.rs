@@ -14,9 +14,9 @@ fn repo() -> PathBuf {
 }
 
 fn site(f: &Fixture) {
-    f.file("state-version", "3\n");
+    f.file("state-version", "4\n");
     f.file(
-        "runs/night/punch-list.md",
+        "shifts/night/punch-list.md",
         "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
     );
     for (name, title) in [
@@ -26,9 +26,9 @@ fn site(f: &Fixture) {
         ("later-tt44", "Do it later?"),
         ("again-uu55", "Another later?"),
     ] {
-        f.file(&format!("runs/night/inbox/decisions/{name}.md"), &format!("---\nkind: decision\nrun: night\nstatus: open\ncreated: 2026-12-10 09:00 (UTC+04:00)\n---\n# {title}\n\nSome context.\n"));
+        f.file(&format!("shifts/night/inbox/decisions/{name}.md"), &format!("---\nkind: decision\nrun: night\nstatus: open\ncreated: 2026-12-10 09:00 (UTC+04:00)\n---\n# {title}\n\nSome context.\n"));
     }
-    f.file("runs/night/inbox/decisions/notice-vv66.md", "---\nkind: notice\nstatus: open\ncreated: 2026-12-10 09:00 (UTC+04:00)\n---\n# [notice] revived the shift\n");
+    f.file("shifts/night/inbox/decisions/notice-vv66.md", "---\nkind: notice\nstatus: open\ncreated: 2026-12-10 09:00 (UTC+04:00)\n---\n# [notice] revived the shift\n");
     f.file("inbox/decisions/carried-ww77.md", "---\nkind: decision\nstatus: open\ncreated: 2026-12-02 10:00 (UTC+04:00)\n---\n# A carried choice\n");
 }
 
@@ -60,12 +60,13 @@ fn tree(root: &Path) -> Vec<(String, String)> {
                     .expect("inside")
                     .display()
                     .to_string();
-                out.push((
-                    rel,
-                    normal(&crate::support::dated(
-                        &std::fs::read_to_string(&path).unwrap_or_default(),
-                    )),
-                ));
+                let text = std::fs::read_to_string(&path).unwrap_or_default();
+                let text = if rel.ends_with(".plan-id") {
+                    crate::support::plan_identity_read_as_one(&text)
+                } else {
+                    text
+                };
+                out.push((rel, normal(&crate::support::dated(&text))));
             }
         }
     }
@@ -76,7 +77,7 @@ fn tree(root: &Path) -> Vec<(String, String)> {
 fn call(command: &mut Command, project: &Path) -> (String, String, i32) {
     command
         .env("NIGHTSHIFT_PLUGIN_ROOT", repo().join("plugins/nightshift"))
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .current_dir(project);
     let run = std::mem::replace(command, Command::new("true"));
     let (out, err, code) = crate::support::execute(run, None);
@@ -169,7 +170,7 @@ fn decisions_are_answered_as_the_shell_answers_them() {
     let plan = std::fs::read_to_string(
         theirs
             .project
-            .join(".nightshift/staging/plans/later-work.md"),
+            .join(".nightshift/plans/later-work/punch-list.md"),
     )
     .unwrap_or_default();
     assert!(

@@ -12,7 +12,7 @@ proxy, or a second agent runtime.
   host session.
 - **WSL is supported as Linux.** Install and run the host, plugin, repository, and watchman inside
   the same WSL distribution, then use the POSIX commands documented elsewhere.
-- **A split Windows/WSL run is unsupported.** Do not keep the host process on one side and the
+- **A split Windows/WSL shift is unsupported.** Do not keep the host process on one side and the
   workspace, hooks, or watchman on the other.
 - **Network shares and filesystems without Windows access lists are unsupported for an active
   shift.** The session and lease records are given an access list of their own, and a volume that
@@ -65,8 +65,8 @@ Reset drops the deadline afterward (`ns.ps1 reset-shift`). Purge deletes only th
 (`ns.ps1 purge-workspace`), and refuses a drive's root and Windows' own folders. None of them
 uninstall the plugin.
 
-Add `--run <name>` to select a named run. The command records the order and stands down recovery
-for that run. The active session honors the order at its next stop attempt. For manual marker paths,
+Add `--shift <name>` to select a named shift. The command records the order and stands down recovery
+for that shift. The active session honors the order at its next stop attempt. For the manual marker,
 see [Terminal controls](commands.md#terminal-controls).
 
 ## Task Scheduler
@@ -86,17 +86,17 @@ Generate and inspect a task without registering it:
 
 The generator prints one PowerShell registration command and the complete XML. The action invokes
 `powershell.exe` with an encoded command, preserves paths containing spaces and quotes, writes
-output to `.nightshift\run\scheduled.log`, and registers nothing itself. The `Nightshift-*` task
+output to `.nightshift\runtime\scheduled.log`, and registers nothing itself. The `Nightshift-*` task
 name is derived from the workspace path and lives in Task Scheduler's root folder, so first
 registration needs no separate folder. `MultipleInstancesPolicy` is `IgnoreNew`, so Task Scheduler
 and the process lease both refuse overlapping starts.
 
-The generated task uses the current user's interactive token. It can start a missed run when that
+The generated task uses the current user's interactive token. It can make a missed start when that
 user is next logged in, but it does not wake or power on the machine and does not survive a logout
 as a credentialed background account. Configure a credentialed task yourself only if that broader
 Windows trust boundary is intentional.
 
-## Doctor and other helpers
+## Doctor and the other commands
 
 The same launcher runs Doctor, state migration, archive retention, the support bundle, receipt
 filing and the output normaliser:
@@ -120,7 +120,7 @@ repository are skipped there; [Shift modes](shift-modes.md#tools-and-workspaces)
 The core reads native process records through CIM (`Win32_Process`); a recorded holder is
 identified by both its PID and its creation time. A process query that is denied or unavailable is
 treated as uncertainty and the watchman stands down. It never converts missing evidence into
-permission to spawn. Stopping a worker ends its whole process tree with `taskkill`.
+permission to spawn. Stopping a session ends its whole process tree with `taskkill`.
 
 Windows does not report another process's working folder, so a watchman that looks for a host
 process working in the project cannot tell one project from another there. That can delay
@@ -143,9 +143,10 @@ case-insensitive. Implicitly staging commits (`-a`, `--all`, or a pathspec after
 
 ## Verification
 
-The `windows-native` CI job builds the core and runs its unit tests and its contract suite, the
-recorded behaviour of every verb and hook, under both Windows PowerShell 5.1 and PowerShell 7. It
-uses local fixtures and no account or model subscription. The hook launchers, a live watchman
+The `windows-core` CI jobs run the core's unit tests and its contract suite, the recorded behaviour of
+every verb and hook. The `windows-native` jobs install the core and the app's screens under Windows
+PowerShell 5.1 and PowerShell 7. They use local fixtures and no account or model subscription. The
+hook launchers, a live watchman
 revival, and Task Scheduler registration are not exercised there.
 
 The checked Windows runner is x64. Native Windows on ARM64 is not yet a verified claim.

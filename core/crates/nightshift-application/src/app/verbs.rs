@@ -6,7 +6,8 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-use super::plugin;
+use super::plugin::{self, Installed, Runtime};
+use crate::dispatch::ARGS_ON_INPUT;
 
 /// How long one verb may run before it is stopped.
 const VERB_TIMEOUT: Duration = Duration::from_secs(60);
@@ -31,6 +32,36 @@ pub struct Ran {
     pub stderr: String,
 }
 
+/// The copy that runs verbs for `host`.
+///
+/// # Errors
+/// No plugin copy is installed, or none that can run for that host, as a verb's own refusal.
+fn copy_for(host: &str) -> Result<Installed, VerbError> {
+    let title = crate::host_registry::title(host);
+    let why = match plugin::runtime_for(host) {
+        Runtime::Usable(copy) => match copy.unsupported() {
+            None => return Ok(copy),
+            Some(why) => why,
+        },
+        Runtime::Unusable { why, .. } => why,
+        Runtime::Missing => {
+            let other = plugin::locate().ok_or(VerbError::PluginMissing)?;
+            format!(
+                "Nightshift is not installed in {title}, and the copy at {} answers only {}",
+                other.root.display(),
+                other
+                    .owner()
+                    .map_or_default(|owner| crate::host_registry::title(&owner)),
+            )
+        }
+    };
+    let stderr = format!(
+        "refuse runtime {why}\nrepair install or update Nightshift in {title}, then try again"
+    );
+    eprintln!("ns ui: no runtime for {host}: {stderr}");
+    Err(VerbError::Refused { code: None, stderr })
+}
+
 /// Run `ns <args>` in `project` with `env` added, and answer what it printed whatever its exit.
 ///
 /// # Errors
@@ -44,28 +75,48 @@ pub fn run(project: &Path, args: &[String], env: &[(String, String)]) -> Result<
             stderr: why,
         });
     }
+    let owner = installed.owner();
+    launch(&installed, owner.as_deref(), project, args, env)
+}
+
+/// Run `ns <args>` with `installed`, for `host` when the verb runs for one.
+fn launch(
+    installed: &Installed,
+    host: Option<&str>,
+    project: &Path,
+    args: &[String],
+    env: &[(String, String)],
+) -> Result<Ran, VerbError> {
     let mut cmd = Command::new(&installed.core);
-    cmd.arg("dispatch").args(args).current_dir(project);
-    // No conversation's project, session or run rides into a verb: every call names its own.
+    // What a person wrote, such as a prompt, an answer or a message, is among the arguments, and the
+    // process list shows a program's to every user of the computer.
+    cmd.args(["dispatch", ARGS_ON_INPUT]).current_dir(project);
+    let input = serde_json::json!(args).to_string().into_bytes();
+    // No conversation's project, session or shift rides into a verb: every call names its own.
     for name in nightshift_infra::hosts::conversation_bindings() {
         cmd.env_remove(name);
     }
     cmd.env("NIGHTSHIFT_PLUGIN_ROOT", &installed.root);
+    // The app's own environment names the host it was opened from, or none.
+    if let Some(host) = host {
+        cmd.env(nightshift_infra::hosts::HOST_ENV, host);
+    }
     for (k, v) in env {
         cmd.env(k, v);
     }
     let verb = args.first().map_or("", String::as_str);
     let done =
-        nightshift_infra::process::run_bounded(cmd, VERB_TIMEOUT, OUTPUT_LIMIT).map_err(|e| {
-            eprintln!(
-                "ns ui: ns {verb} could not start in {}: {e}",
-                project.display()
-            );
-            VerbError::Refused {
-                code: None,
-                stderr: e.to_string(),
-            }
-        })?;
+        nightshift_infra::process::run_bounded_on(cmd, Some(input), VERB_TIMEOUT, OUTPUT_LIMIT)
+            .map_err(|e| {
+                eprintln!(
+                    "ns ui: ns {verb} could not start in {}: {e}",
+                    project.display()
+                );
+                VerbError::Refused {
+                    code: None,
+                    stderr: e.to_string(),
+                }
+            })?;
     if done.timed_out {
         eprintln!(
             "ns ui: ns {verb} ran past {}s in {}",
@@ -102,7 +153,8 @@ fn refusal_words(ran: &Ran) -> String {
 }
 
 /// A refused verb's reason and repair as a person reads them, without the words that mark and sort
-/// each verdict; `None` when it printed no verdict.
+/// each verdict; `None` when it printed no verdict. A repair that is only for who types the command
+/// is left out.
 #[must_use]
 pub fn reason(said: &str) -> Option<String> {
     let after = |mark: &str| said.lines().find_map(|line| line.strip_prefix(mark));
@@ -114,7 +166,8 @@ pub fn reason(said: &str) -> Option<String> {
     };
     // A refusal opens with its topic, as in `refuse worker <why>`.
     let why = after("refuse ")?.split_once(' ')?.1;
-    let parts = [sentence(why), after("repair ").and_then(sentence)];
+    let repair = after("repair ").filter(|r| !r.starts_with(crate::verbs::CLI_OPTION));
+    let parts = [sentence(why), repair.and_then(sentence)];
     Some(parts.into_iter().flatten().collect::<Vec<_>>().join(" "))
 }
 
@@ -129,7 +182,53 @@ pub fn run_accepted(
     env: &[(String, String)],
     accept: impl Fn(i32) -> bool,
 ) -> Result<String, VerbError> {
-    let ran = run(project, args, env)?;
+    accepted(project, args, run(project, args, env)?, accept)
+}
+
+/// [`run_accepted`] for `host`, through the copy that serves it.
+///
+/// # Errors
+/// No plugin copy that serves the host is installed, or the verb refused.
+pub fn run_accepted_for(
+    host: &str,
+    project: &Path,
+    args: &[String],
+    env: &[(String, String)],
+    accept: impl Fn(i32) -> bool,
+) -> Result<String, VerbError> {
+    let ran = launch(&copy_for(host)?, Some(host), project, args, env)?;
+    accepted(project, args, ran, accept)
+}
+
+/// [`run_accepted`] on `shift`, through the copy that serves the host it runs on. A
+/// shift that names no host, or whose host no longer has a copy, goes through the app's own: an
+/// order to stop must reach a shift whatever was uninstalled since it started.
+///
+/// # Errors
+/// No plugin copy is installed, or the verb refused.
+pub fn run_accepted_on(
+    shift: &str,
+    project: &Path,
+    args: &[String],
+    accept: impl Fn(i32) -> bool,
+) -> Result<String, VerbError> {
+    let served = nightshift_infra::site::Site::open(project, None)
+        .ok()
+        .and_then(|site| nightshift_infra::shift_records::recorded_host(&site.for_shift(shift)))
+        .filter(|host| matches!(plugin::runtime_for(host), Runtime::Usable(copy) if copy.unsupported().is_none()));
+    match served {
+        Some(host) => run_accepted_for(&host, project, args, &[], accept),
+        None => run_accepted(project, args, &[], accept),
+    }
+}
+
+/// A verb's output when `accept` takes its exit code, else its refusal, logged.
+fn accepted(
+    project: &Path,
+    args: &[String],
+    ran: Ran,
+    accept: impl Fn(i32) -> bool,
+) -> Result<String, VerbError> {
     if ran.code.is_some_and(accept) {
         return Ok(ran.stdout);
     }
@@ -159,5 +258,11 @@ mod tests {
             Some("Codex's own Nightshift copy cannot run a shift. Update Nightshift in codex, then run this again.")
         );
         assert_eq!(reason("thread panicked at src/lib.rs"), None);
+        // What only a command line can do is not told in the app.
+        let said = format!(
+            "refuse worker the agent ended\nrepair {}: ns start-shift",
+            crate::verbs::CLI_OPTION
+        );
+        assert_eq!(reason(&said).as_deref(), Some("The agent ended."));
     }
 }

@@ -1,0 +1,22 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/agents.sh",
+    "--project",
+    "<root0.c>",
+    "--shift",
+    "night",
+    "--item",
+    "aa11",
+    "--builder",
+    "none"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "agents: builder: \"none\" is no agent\nagents: for example: cursor model grok effort xhigh\n"
+  },
+  "code": 2,
+  "changes": []
+}

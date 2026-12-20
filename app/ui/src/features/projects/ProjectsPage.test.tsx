@@ -91,6 +91,16 @@ describe("the projects screen", () => {
     expect(await screen.findByText("third is on your list.")).toBeInTheDocument();
   });
 
+  it("gives the focus back to the button that opened the folders once they are closed", async () => {
+    start();
+    const opener = await screen.findByRole("button", { name: "Add a project" });
+    await userEvent.click(opener);
+    await screen.findAllByTestId("folder-row");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+    await waitFor(() => { expect(opener).toHaveFocus(); });
+  });
+
   it("keeps a path typed before the listing arrives, and says plainly when that folder cannot be opened", async () => {
     let arrive: (answer: Response) => void = () => undefined;
     const late = new Promise<Response>((resolve) => { arrive = resolve; });
@@ -131,10 +141,11 @@ describe("the projects screen", () => {
     }
     expect(within(dialog).getByLabelText("Hours a composed shift runs")).toHaveValue("");
     await userEvent.click(within(dialog).getByRole("switch", { name: /Give each shift its own worktree/ }));
+    await userEvent.click(within(dialog).getByRole("switch", { name: /Automatically remove merged Builder worktrees/ }));
     await userEvent.type(within(dialog).getByLabelText("Hours a composed shift runs"), "4");
     await userEvent.click(within(dialog).getByRole("button", { name: "Set up" }));
     // Only what was changed is sent; the command keeps its shipped value for the rest.
-    await waitFor(() => { expect(posts).toContainEqual({ url: "/api/projects/setup", body: { projectId: "p2", hours: 4, worktree: true } }); });
+    await waitFor(() => { expect(posts).toContainEqual({ url: "/api/projects/setup", body: { projectId: "p2", hours: 4, worktree: true, autoRemoveMergedWorktrees: false } }); });
     expect(await screen.findByText("fresh is set up and ready.")).toBeInTheDocument();
     await waitFor(() => { expect(screen.queryByRole("dialog")).not.toBeInTheDocument(); });
   });
@@ -193,7 +204,7 @@ describe("the projects screen", () => {
     const fetched = globalThis.fetch;
     vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
       input === "/api/projects/overview"
-        ? Promise.resolve(Response.json({ projects: [{ projectId: "p1", running: [{ run: "Harbor lights", itemsDone: 2, items: 5, workingOn: "Wire it", lastActivityAt: null, link: "/projects/p1/runs/lights" }], openDecisions: { total: 3, link: "/projects/p1?tab=decisions" }, openFindings: { total: 1, link: "/projects/p1?tab=findings" }, draftsWaiting: { drafts: 2, ideas: 1, orders: 1, link: "/projects/p1?tab=drafts" }, plansWaiting: [{ plan: "Tidy", link: "/projects/p1/plans/tidy" }], lastRun: null }], unreadable: [] }))
+        ? Promise.resolve(Response.json({ projects: [{ projectId: "p1", running: [{ shift: "Harbor lights", itemsDone: 2, items: 5, workingOn: "Wire it", lastActivityAt: null, link: "/projects/p1/shifts/lights" }], openDecisions: { total: 3, link: "/projects/p1?tab=decisions" }, openFindings: { total: 1, link: "/projects/p1?tab=findings" }, draftsWaiting: { drafts: 2, ideas: 1, orders: 1, link: "/projects/p1?tab=drafts" }, plansWaiting: [{ plan: "Tidy", link: "/projects/p1/plans/tidy" }], lastShift: null }], unreadable: [] }))
         : fetched(input, init),
     );
     start();

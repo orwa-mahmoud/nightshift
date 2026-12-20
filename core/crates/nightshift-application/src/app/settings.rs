@@ -48,7 +48,7 @@ pub fn defaults() -> Value {
     json!({
         "theme": value("THEME_MODES", "system"),
         "language": null,
-        "dock": { "side": value("DOCK_SIDES", "bottom"), "visibility": value("DOCK_VISIBILITY", "shown") },
+        "dock": { "side": value("DOCK_SIDES", "left"), "visibility": value("DOCK_VISIBILITY", "shown") },
         "background": value("BACKGROUND_CHOICES", "shipped"),
         "assistantPlace": {
             "inline": value("DEFAULT_ASSISTANT_PLACE", "inline"),
@@ -395,6 +395,24 @@ fn apply_model_orders(entries: &mut Map<String, Value>, change: &Value) {
     }
 }
 
+/// What an app before the shift's roles had their present names kept a Builder's model order under.
+const EARLIER_BUILDER_ROLE: &str = "helper";
+
+/// A stored field under the names it has now: a Builder's model order keeps the person's choice.
+fn as_kept_now(key: &str, stored: &Value) -> Value {
+    let mut now = stored.clone();
+    if key == MODELS {
+        if let Some(Value::Object(roles)) = now.get_mut("roles") {
+            if let Some(orders) = roles.remove(EARLIER_BUILDER_ROLE) {
+                roles
+                    .entry(value("MODEL_ROLES", "builder"))
+                    .or_insert(orders);
+            }
+        }
+    }
+    now
+}
+
 /// Stored settings with every valid field kept; a field no longer valid falls back to its default
 /// and is named among the dropped ones.
 #[must_use]
@@ -408,7 +426,7 @@ pub fn from_stored(stored: Option<&Value>) -> (Value, Vec<String>) {
     let (mut settings, mut dropped) = (defaults(), Vec::new());
     for (key, v) in fields {
         let mut one = Map::new();
-        one.insert(key.clone(), v.clone());
+        one.insert(key.clone(), as_kept_now(key, v));
         match parse_patch(&Value::Object(one)) {
             Ok(patch) => settings = apply(&settings, &patch),
             Err(e) => dropped.push(e.field),
@@ -876,5 +894,24 @@ mod tests {
         assert_eq!(settings["theme"], "dark");
         assert_eq!(settings["corners"], "standard");
         assert_eq!(dropped, ["corners"]);
+    }
+
+    #[test]
+    fn a_builders_model_order_kept_by_an_earlier_app_stays_with_every_other_choice() {
+        let orders = json!({ "claude/sign-in": ["opus"] });
+        let (settings, dropped) = from_stored(Some(&json!({ "models": {
+            "connections": { "claude/sign-in": { "hidden": ["haiku"] } },
+            "roles": { "helper": orders, "reviewer": orders },
+        } })));
+        assert!(dropped.is_empty(), "{dropped:?}");
+        let models = &settings["models"];
+        assert_eq!(
+            models["roles"],
+            json!({ "builder": orders, "reviewer": orders })
+        );
+        assert_eq!(
+            models["connections"]["claude/sign-in"]["hidden"],
+            json!(["haiku"])
+        );
     }
 }

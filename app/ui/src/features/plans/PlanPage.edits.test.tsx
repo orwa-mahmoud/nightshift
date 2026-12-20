@@ -10,12 +10,13 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
-import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_WORK } from "../../../test/plans";
+import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_WORK, planAgent } from "../../../test/plans";
 import { renderWithProviders } from "../../../test/render";
-import { PLAN_ACTIONS, PlanActions } from "./PlanActions";
+import { PLAN_ACTIONS } from "./action-keys";
+import { PlanActions } from "./PlanActions";
 import { PlanPage } from "./PlanPage";
 
-const item = (number: number, id: string, title: string, over: Partial<PlanItem> = {}): PlanItem => ({ id, number, title, body: "", state: ITEM_STATES.open, worker: null, review: null, fallback: [], attempts: null, priority: null, ...NO_PARTS, ...over });
+const item = (number: number, id: string, title: string, over: Partial<PlanItem> = {}): PlanItem => ({ id, number, title, body: "", state: ITEM_STATES.open, builder: null, review: null, fallback: [], competition: null, priority: null, ...NO_PARTS, ...over });
 
 let plan: Plan;
 let edits: PlanEdit[];
@@ -49,7 +50,7 @@ describe("writing a plan on its page", () => {
     edits = [];
     plan = {
       key: "evening", name: "Evening", path: null, contract: "# Evening\n\n## Gates\n\n_None configured._\n", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS,
-      items: [item(1, "la1p", "Light the lamp.", { what: "- Make it shine." }), item(2, "be2l", "Ring the bell.", { worker: { host: "codex" } })],
+      items: [item(1, "la1p", "Light the lamp.", { what: "- Make it shine." }), item(2, "be2l", "Ring the bell.", { builder: { host: "codex" } })],
       sections: [{ heading: "Gates", text: "_None configured._", revision: "g1" }],
       lacks: [{ kind: "missing", items: [2], waitsFor: 9 }, { kind: "verify", items: [1, 2] }, { kind: "gates", items: [] }],
     };
@@ -60,8 +61,9 @@ describe("writing a plan on its page", () => {
       if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));
       if (url === "/api/agents/codex") return json({ ...agentOf("codex", ["gpt-5"]), connection: "none" });
       if (url === "/api/agents/claude") return json(agentOf("claude", ["opus"]));
+      if (url.endsWith("/plans/evening/agents")) return json({ agents: [planAgent("coordinator", "claude"), planAgent("any-builder", "codex", { number: 1 })], misread: [] });
       if (url.endsWith("/work")) return json({ work: { ...NO_WORK, asksFirst: [{ host: "codex", file: "/home/mina/.codex/config.toml" }, { host: "cursor", file: "/home/mina/.cursor/cli-config.json" }] } });
-      if (url.endsWith("/workers")) return json({ workers: { coordinator: { host: "" }, helper: { host: "" }, reviewer: { host: "" } } });
+      if (url.endsWith("/agent-defaults")) return json({ agents: { coordinator: { host: "" }, builder: { host: "" }, reviewer: { host: "" } } });
       if (url.endsWith("/labels")) return json({ priorities: [], tags: [] });
       return json({ plan });
     });
@@ -74,7 +76,7 @@ describe("writing a plan on its page", () => {
     expect(await within(lacks).findByTestId("asks-first")).toHaveTextContent("/home/mina/.codex/config.toml");
     await waitFor(() => { expect(within(lacks).getByTestId("try-agent")).toHaveAttribute("data-standing", "signed-out"); });
     expect(lacks).toHaveTextContent("Item 2 waits for item 9, which is not in the plan.");
-    const checks = within(lacks).getAllByTestId("plan-lack").find((row) => row.textContent.includes("No way to check"));
+    const checks = within(lacks).getAllByTestId("plan-lack").find((row) => row.textContent.includes("Missing verification instructions"));
     if (checks === undefined) throw new Error("no row about checks");
     await userEvent.click(within(checks).getByRole("button", { name: "Item 1" }));
     const how = await field("How it is checked");
@@ -107,18 +109,18 @@ describe("writing a plan on its page", () => {
   });
 
   it("sets how the run works on the plan, each choice saying where it comes from and what it does", async () => {
-    plan = { ...plan, run: { checks: { value: { kind: "never", count: null }, source: "built-in" }, questions: { value: { ask: true, minutes: 10, onTimeout: "defer" }, source: "project" }, hours: { value: 5, source: "plan" } } };
+    plan = { ...plan, shift: { checks: { value: { kind: "never", count: null }, source: "built-in" }, questions: { value: { ask: true, minutes: 10, onTimeout: "defer" }, source: "project" }, hours: { value: 5, source: "plan" } } };
     start();
-    const settings = await screen.findByTestId("run-settings");
+    const settings = await screen.findByTestId("shift-settings");
     expect(settings).toHaveTextContent("No check runs. The built-in value.");
     expect(settings).toHaveTextContent("It asks you, waits 10 minutes, then goes on with other work. The project's setting.");
     expect(settings).toHaveTextContent("It starts nothing new after 5 hours, and finishes what is in hand. Set on this plan.");
     await userEvent.click(within(settings).getByRole("combobox", { name: "When the checks run" }));
     await userEvent.click(await screen.findByRole("option", { name: "After every so many items" }));
-    await waitFor(() => { expect(edits[0]).toEqual({ op: "run", checks: { kind: "items", count: 3 } }); });
+    await waitFor(() => { expect(edits[0]).toEqual({ op: "shift", checks: { kind: "items", count: 3 } }); });
     await userEvent.clear(within(settings).getByRole("textbox", { name: "Hours" }));
     await userEvent.type(within(settings).getByRole("textbox", { name: "Hours" }), "8{Enter}");
-    await waitFor(() => { expect(edits[1]).toEqual({ op: "run", hours: 8 }); });
+    await waitFor(() => { expect(edits[1]).toEqual({ op: "shift", hours: 8 }); });
   });
 
   it("adds, moves and removes items, and writes the gates one command a line", async () => {

@@ -16,11 +16,11 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/receipts/01-renamed-first-aa11"
+      "dir": ".nightshift/shifts/night/receipts/01-renamed-first-aa11"
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/01-renamed-first-aa11.md",
+      "path": ".nightshift/shifts/night/receipts/01-renamed-first-aa11.md",
       "bytes": {
         "text": "# 1. First\n\n![shot](./01-renamed-first-aa11/a.png)\n"
       },
@@ -28,7 +28,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/01-renamed-first-aa11/a.png",
+      "path": ".nightshift/shifts/night/receipts/01-renamed-first-aa11/a.png",
       "bytes": {
         "text": "png"
       },
@@ -36,7 +36,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/morning-2026-12-12.md",
+      "path": ".nightshift/shifts/night/receipts/morning-2026-12-12.md",
       "bytes": {
         "text": "- [1](./01-renamed-first-aa11.md) [ev](./01-renamed-first-aa11/)\n"
       },
@@ -44,7 +44,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/item-sessions/01-renamed-first-aa11.md.tsv",
+      "path": ".nightshift/shifts/night/runtime/item-sessions/01-renamed-first-aa11.md.tsv",
       "bytes": {
         "text": "s-1 1797000000 1797000600 500 10 2 switched-away checkpoint=g:1\n"
       },
@@ -52,22 +52,22 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/01-first-aa11.md",
+      "path": ".nightshift/shifts/night/receipts/01-first-aa11.md",
       "removed": true
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/01-first-aa11/a.png",
+      "path": ".nightshift/shifts/night/receipts/01-first-aa11/a.png",
       "removed": true
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/item-sessions/01-first-aa11.md.tsv",
+      "path": ".nightshift/shifts/night/runtime/item-sessions/01-first-aa11.md.tsv",
       "removed": true
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/receipts/01-first-aa11",
+      "dir": ".nightshift/shifts/night/receipts/01-first-aa11",
       "removed": true
     }
   ]

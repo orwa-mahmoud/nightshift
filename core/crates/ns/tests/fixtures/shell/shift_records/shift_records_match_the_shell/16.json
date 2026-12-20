@@ -2,7 +2,7 @@
   "args": [
     "bash",
     "-c",
-    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; NIGHTSHIFT_RUN= ns_session_launch_effort \"$1\"",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; NIGHTSHIFT_SHIFT= ns_session_launch_effort \"$1\"",
     "bash",
     "<root0.c>/.nightshift",
     "<root0.c>"

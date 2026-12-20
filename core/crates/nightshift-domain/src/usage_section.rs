@@ -4,8 +4,9 @@
 
 use crate::session_words::{
     decode, duration, extra, fields, host_words, is_count, items_words, ran_words, scale,
-    session_dim, session_shared, session_total, turn_words, turns,
+    session_dim, session_shared, session_total, shift_of, turn_words, turns,
 };
+use crate::shift_records::AgentRole;
 use std::fmt::Write as _;
 
 use crate::usage::{add, field};
@@ -45,15 +46,13 @@ impl Totals {
     }
 }
 
-/// The helper or reviewer run's coordinator, when one of those runs worked the item.
+/// The shift of the item's Builder or Reviewer, when one of those worked the item.
 fn owner_guess(data: &str) -> (bool, String) {
     let mut out = (false, String::new());
     for line in data.split('\n').filter(|l| !l.is_empty()) {
-        let run = extra(line, "run");
-        for marker in ["-helper-", "-review-"] {
-            if let Some(at) = run.find(marker) {
-                out = (true, run[..at].to_owned());
-            }
+        let agent = crate::shift_records::agent_name_parts(shift_of(line));
+        if let Some((shift, AgentRole::Builder | AgentRole::Review(_), _)) = agent {
+            out = (true, shift);
         }
     }
     out
@@ -287,7 +286,7 @@ impl Gathered {
         let mut line = Line::read(raw);
         self.n += 1;
         self.budget(&line, lt);
-        let run = extra(raw, "run");
+        let run = shift_of(raw);
         let blank = owner.0 && line.ended == "ticked" && (run.is_empty() || run == owner.1);
         if blank && blank_zero(&line.tokens.iter().map(String::as_str).collect::<Vec<_>>()) {
             for v in &mut line.tokens {

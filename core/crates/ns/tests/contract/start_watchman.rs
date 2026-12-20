@@ -3,8 +3,8 @@
 use crate::support::{compare_writes, plugin_root, project_args, Fixture};
 
 fn site(f: &Fixture) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", "# Punch List — night\n");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", "# Punch List — night\n");
 }
 
 #[test]
@@ -33,7 +33,7 @@ fn start_watchman_matches_the_shell() {
         "sw-several",
         |f| {
             site(f);
-            f.file("runs/day/punch-list.md", "# Punch List — day\n");
+            f.file("shifts/day/punch-list.md", "# Punch List — day\n");
         },
         project_args(&["--host", "claude"]),
     );
@@ -53,7 +53,7 @@ fn start_watchman_matches_the_shell() {
         |f| {
             site(f);
             f.file(
-                "runs/night/run/.watchman",
+                "shifts/night/runtime/.watchman",
                 &format!("{pid}\nstart:{start}\nscript:/x/watchman.sh\n"),
             );
         },

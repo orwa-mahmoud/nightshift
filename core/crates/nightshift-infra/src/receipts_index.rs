@@ -18,6 +18,9 @@ use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
 use crate::write;
 
+/// The shift's drawn timeline, beside its receipts index.
+pub const TIMELINE_FILE: &str = "timeline.svg";
+
 /// The model colours the timeline uses.
 const COLOURS: &str = include_str!("../../../../plugins/nightshift/lib/model-colours.tsv");
 /// The file an item that changes a database fills in its receipt's folder.
@@ -31,10 +34,17 @@ fn is_link(path: &Path) -> bool {
 /// local day it armed, else today.
 #[must_use]
 pub fn shift_date(site: &Site) -> String {
-    if let Some(text) = site
-        .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
-    {
+    shift_date_of(
+        site.path("punch-list").as_deref(),
+        site.path("shift-policy").as_deref(),
+        crate::usage::dir(site).as_deref(),
+    )
+}
+
+/// As [`shift_date`], from a shift's punch list, policy and usage folder wherever they are kept.
+#[must_use]
+pub fn shift_date_of(punch: Option<&Path>, policy: Option<&Path>, usage: Option<&Path>) -> String {
+    if let Some(text) = punch.and_then(|p| fs::read_to_string(p).ok()) {
         if let Some(day) = text.lines().find_map(|l| l.strip_prefix("Date:")) {
             let day = day.trim_start_matches([' ', '\t']);
             let day = day.split(['\r', '\n']).next().unwrap_or("");
@@ -43,8 +53,7 @@ pub fn shift_date(site: &Site) -> String {
             }
         }
     }
-    let created = site
-        .path("shift-policy")
+    let created = policy
         .and_then(|p| fs::read_to_string(p).ok())
         .and_then(|t| {
             let at = t.find("\"createdAt\"")?;
@@ -61,7 +70,7 @@ pub fn shift_date(site: &Site) -> String {
     {
         return day;
     }
-    let armed = crate::usage::dir(site)
+    let armed = usage
         .and_then(|d| fs::read_to_string(d.join(nightshift_domain::layout::MARKS_FILE)).ok())
         .and_then(|m| {
             m.lines().find_map(|l| {
@@ -99,15 +108,15 @@ pub fn morning_names(dir: &Path) -> Vec<String> {
     out
 }
 
-/// The run whose receipts a folder holds, or empty for a workspace that keeps one shift.
+/// The shift whose receipts a folder holds, or empty for a workspace that keeps one shift.
 #[must_use]
-pub fn owner_run(dir: &Path) -> String {
+pub fn owner_shift(dir: &Path) -> String {
     let parent = dir.parent();
     let shaped = dir.file_name().is_some_and(|n| n == "receipts")
         && parent
             .and_then(Path::parent)
             .and_then(Path::file_name)
-            .is_some_and(|n| n == "runs");
+            .is_some_and(|n| n == nightshift_domain::layout::SHIFTS_FOLDER);
     if shaped {
         parent
             .and_then(Path::file_name)
@@ -244,7 +253,7 @@ fn timeline_text(
 }
 
 /// What one receipt contributes to an index.
-/// What a run's records say about where its time went: the claims, when there are any to draw,
+/// What a shift's records say about where its time went: the claims, when there are any to draw,
 /// and the event ids its streams disagree about.
 #[derive(Default)]
 struct Time {
@@ -278,7 +287,7 @@ struct Gathered {
 }
 
 impl Gathered {
-    /// Give each item's receipt the time its workers spent in each state, from the run's claims
+    /// Give each item's receipt the time its workers spent in each state, from the shift's claims
     /// laid over that item's sessions. A receipt the block cannot be written to keeps its text.
     fn write_state_totals(&self, claims: &[nightshift_domain::time_states::Claim]) {
         use nightshift_domain::time_states::{accumulated, worker_lanes, State};
@@ -393,7 +402,7 @@ impl Gathered {
         let (chart, summary) = timeline_text(
             &self.intervals,
             time.claims.as_deref(),
-            &dir.join("timeline.svg"),
+            &dir.join(TIMELINE_FILE),
             shift_name,
             date,
         );
@@ -407,7 +416,7 @@ impl Gathered {
                 time.conflicts.join(", ")
             );
         }
-        out.push_str("| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n");
+        out.push_str("| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n");
         out.push_str(&index::rows(
             &self.rows,
             &index::coordination(&self.intervals),
@@ -496,7 +505,7 @@ pub fn write_index(site: &Site, remaining: bool) -> io::Result<()> {
         crate::receipt_ledger::rename_receipts(site)?;
     }
     let date = shift_date(site);
-    let owner = owner_run(&dir);
+    let owner = owner_shift(&dir);
     let punch = site
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
@@ -508,8 +517,8 @@ pub fn write_index(site: &Site, remaining: bool) -> io::Result<()> {
     }
     if remaining && g.rows.is_empty() {
         remove_stale(&index_file);
-        remove_stale(&dir.join("timeline.svg"));
-        run_page(site);
+        remove_stale(&dir.join(TIMELINE_FILE));
+        shift_page(site);
         return Ok(());
     }
     let page = g.page(
@@ -520,11 +529,11 @@ pub fn write_index(site: &Site, remaining: bool) -> io::Result<()> {
     );
     write::replace(&index_file, &page)?;
     let stamped = stamp_nav(&dir, &g.nav, site.path("punch-list").as_deref());
-    run_page(site);
+    shift_page(site);
     stamped
 }
 
-/// Every item receipt of the run, gathered: its row, its sessions and its usage. `refreshing`
+/// Every item receipt of the shift, gathered: its row, its sessions and its usage. `refreshing`
 /// brings each receipt's usage up to date first.
 fn gather(
     site: &Site,
@@ -560,21 +569,21 @@ fn gather(
     Ok(g)
 }
 
-/// Every session interval of the run's items, read without writing anything.
+/// Every session interval of the shift's items, read without writing anything.
 #[must_use]
-pub fn run_intervals(site: &Site) -> Vec<Interval> {
+pub fn shift_intervals(site: &Site) -> Vec<Interval> {
     let dir = crate::receipts::dir(site);
     let punch = site
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
         .unwrap_or_default();
-    gather(site, &dir, &punch, &owner_run(&dir), false, false).map_or_default(|g| g.intervals)
+    gather(site, &dir, &punch, &owner_shift(&dir), false, false).map_or_default(|g| g.intervals)
 }
 
-/// The run's overview page follows its index; a page that cannot be written leaves the index.
-fn run_page(site: &Site) {
-    if let Err(e) = crate::run_page::write_page(site) {
-        eprintln!("ns: the run page was not written: {e}");
+/// The shift's overview page follows its index; a page that cannot be written leaves the index.
+fn shift_page(site: &Site) {
+    if let Err(e) = crate::shift_page::write_page(site) {
+        eprintln!("ns: the shift's page was not written: {e}");
     }
 }
 
@@ -625,7 +634,7 @@ pub fn write_archive_index(dir: &Path, date: &str, open: &[String]) -> io::Resul
     if !is_plain_folder(dir) || is_link(&index_file) {
         return Ok(());
     }
-    let owner = owner_run(dir);
+    let owner = owner_shift(dir);
     let mut g = Gathered::new();
     for (label, receipt) in filed_receipts(dir) {
         let name = receipt
@@ -639,7 +648,7 @@ pub fn write_archive_index(dir: &Path, date: &str, open: &[String]) -> io::Resul
         g.add(dir, &receipt, &label, state, &owner, &usage_cells(&receipt));
     }
     if g.rows.is_empty() {
-        remove_stale(&dir.join("timeline.svg"));
+        remove_stale(&dir.join(TIMELINE_FILE));
         return Ok(());
     }
     if let Err(e) = write::replace(&index_file, &g.page(date, dir, "", &Time::default())) {

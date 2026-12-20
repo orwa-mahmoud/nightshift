@@ -10,13 +10,13 @@ import { useChatPanel } from "@shared/chat/panel";
 import { sendMessage, startSession } from "@shared/chat/api";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
 import { PathText } from "@shared/ui/PathText";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { TFunction } from "i18next";
-import { AddProjectDrawer } from "./AddProjectDrawer";
+import { AddProjectDialog } from "./AddProjectDialog";
 import { fillPath } from "@shared/api/paths";
 import { useQueryClient } from "@tanstack/react-query";
 import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
@@ -24,18 +24,21 @@ import { IconFolder } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router";
+import { SET_UP_PARAM } from "@shared/project-tabs";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { addProject, removeProject, setUpProject, useFoundProjects, usePlugin } from "./api";
+import { OlderProject } from "@shared/projects/OlderProject";
 import { SetupDialog } from "./SetupDialog";
 import classes from "./projects.module.css";
-import { ProjectDecisions, ProjectDrafts, ProjectFindings, ProjectNow, ProjectPlans, ProjectRuns, useProjectsNow, waitingDrafts } from "./ProjectNow";
+import { ProjectDecisions, ProjectDrafts, ProjectFindings, ProjectNow, ProjectPlans, ProjectShifts, useProjectsNow, waitingDrafts } from "./ProjectNow";
 import { PROJECTS_PATHS } from "./paths";
 import { enumOf } from "@shared/catalog/arguments";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
 
 const STATE_COLORS: Readonly<Record<ProjectState, string>> = {
   [PROJECT_STATES.ready]: "teal",
+  [PROJECT_STATES.older]: "orange",
   [PROJECT_STATES.missing]: "red",
   [PROJECT_STATES.notSetUp]: "gray",
 };
@@ -71,7 +74,7 @@ const PluginVersion = () => {
 
 type Click = (key: string, args: Record<string, unknown>) => Promise<unknown>;
 
-/** The one thing a project that is not ready needs: setting up, or taking off the list. */
+/** The one thing a project that is not ready needs: setting up, migrating, or taking off the list. */
 const NextStep = ({ project, click, onSetUp }: Readonly<{ project: ProjectSummary; click: Click; onSetUp: (project: ProjectSummary) => void }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   if (project.state === PROJECT_STATES.notSetUp) {
@@ -84,6 +87,7 @@ const NextStep = ({ project, click, onSetUp }: Readonly<{ project: ProjectSummar
       </Button>
     );
   }
+  if (project.state === PROJECT_STATES.older) return <OlderProject />;
   if (project.state !== PROJECT_STATES.missing) return null;
   return (
     <Button size="compact-xs" variant="subtle" color="red" title={t("removeHint")} onClick={(event) => {
@@ -182,11 +186,11 @@ const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, click: Clic
   { key: "name", header: t("columns.name"), sortable: true, sortValue: (project) => project.name, accessor: (project) => <Text size="sm" fw={500} style={{ whiteSpace: "nowrap" }}>{project.name}</Text> },
   { key: "path", header: t("columns.path"), accessor: (project) => <PathText path={project.path} size="xs" c="dimmed" maw={220} /> },
   {
-    key: "runs",
-    header: t("columns.runs"),
+    key: "shifts",
+    header: t("columns.shifts"),
     sortable: true,
-    sortValue: (project) => nowOf(project.id)?.running[0]?.lastActivityAt ?? nowOf(project.id)?.lastRun?.lastActivityAt ?? "",
-    accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ProjectRuns now={now} />}</NowCell>,
+    sortValue: (project) => nowOf(project.id)?.running[0]?.lastActivityAt ?? nowOf(project.id)?.lastShift?.lastActivityAt ?? "",
+    accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ProjectShifts now={now} />}</NowCell>,
   },
   { key: "waiting", header: t("columns.waiting"), sortable: true, sortValue: (project) => nowOf(project.id)?.openDecisions.total ?? 0, accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <><ProjectDecisions now={now} /><ProjectFindings now={now} /></>}</NowCell> },
   { key: "plans", header: t("columns.plans"), sortable: true, sortValue: (project) => nowOf(project.id)?.plansWaiting.length ?? 0, accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ProjectPlans now={now} />}</NowCell> },
@@ -253,6 +257,14 @@ export const ProjectsPage = () => {
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState<{ kind: "added" | "settingUp" | "needsPlugin" | "setUpDone"; name: string } | null>(null);
   const [settingUp, setSettingUp] = useState<ProjectSummary | null>(null);
+  // A link elsewhere in the app opens a project's setup here, once.
+  const [search, setSearch] = useSearchParams();
+  const asked = projects.data === undefined ? null : search.get(SET_UP_PARAM);
+  useEffect(() => {
+    if (asked === null) return;
+    setSettingUp(waiting.find((project) => project.id === asked) ?? null);
+    setSearch((current) => { current.delete(SET_UP_PARAM); return current; }, { replace: true });
+  }, [asked]);
   const setupHost = pluginHost(agents);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.projects });
   const idEnum = (values: readonly ProjectSummary[]) => enumOf(values.map((project) => project.id));
@@ -333,6 +345,7 @@ export const ProjectsPage = () => {
             toolingPolicy: { type: "string", enum: [...SETUP_CHOICES.toolingPolicy], description: "What a shift does about tooling the project does not have." },
             hours: { type: "number", minimum: 1, description: "The hours a composed shift runs. Left out, a shift ends with its list." },
             worktree: { type: "boolean", description: "Each shift works in a Git worktree of its own." },
+            autoRemoveMergedWorktrees: { type: "boolean", description: "Whether a Builder's worktree goes by itself once its work is merged and nobody uses it. Left out, it does." },
           },
           required: ["projectId"],
           additionalProperties: false,
@@ -393,7 +406,7 @@ export const ProjectsPage = () => {
       descriptor: {
         key: "project.open",
         kind: ACTION_KINDS.navigate,
-        description: "Open a project's page: its runs, plans, decisions and history.",
+        description: "Open a project's page: its shifts, plans, decisions and history.",
         projectArgument: "projectId",
         arguments: {
           type: "object",
@@ -454,7 +467,7 @@ export const ProjectsPage = () => {
           </Group>
         </Alert>
       )}
-      <AddProjectDrawer
+      <AddProjectDialog
         opened={adding}
         onClose={() => { setAdding(false); }}
         onAdded={(project) => {

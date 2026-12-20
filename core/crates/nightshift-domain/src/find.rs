@@ -12,7 +12,7 @@ use crate::calendar::{civil_from_days, days_from_civil, weekday};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Project,
-    Run,
+    Shift,
     Item,
     Receipt,
     Evidence,
@@ -28,7 +28,7 @@ impl Kind {
     /// Every kind, in the contract's order.
     pub const ALL: [Self; 11] = [
         Self::Project,
-        Self::Run,
+        Self::Shift,
         Self::Item,
         Self::Receipt,
         Self::Evidence,
@@ -45,7 +45,7 @@ impl Kind {
     pub fn key(self) -> &'static str {
         match self {
             Self::Project => "project",
-            Self::Run => "run",
+            Self::Shift => "shift",
             Self::Item => "item",
             Self::Receipt => "receipt",
             Self::Evidence => "evidence",
@@ -62,7 +62,7 @@ impl Kind {
     fn words(self) -> &'static [&'static str] {
         match self {
             Self::Project => &["project", "projects"],
-            Self::Run => &["run", "runs", "shift", "shifts"],
+            Self::Shift => &["run", "runs", "shift", "shifts"],
             Self::Item => &["item", "items", "task", "tasks"],
             Self::Receipt => &["receipt", "receipts"],
             Self::Evidence => &["evidence", "screenshot", "screenshots"],
@@ -279,7 +279,7 @@ pub struct Candidate<T> {
     pub title: Vec<String>,
     /// The words of its own records and of the records it sits in.
     pub words: Vec<String>,
-    /// How it turned out, and when; a run has one for itself and one for each of its items.
+    /// How it turned out, and when; a shift has one for itself and one for each of its items.
     pub facets: Vec<Facet>,
     /// When it happened, UNIX seconds; newer comes first among equal matches.
     pub at: Option<i64>,
@@ -426,7 +426,7 @@ mod tests {
         assert_eq!(q.text, ["inspection"]);
         assert_eq!(q.outcomes, [("failed".to_owned(), Outcome::Failed)]);
         assert_eq!(q.days, [("yesterday".to_owned(), "2026-12-12".to_owned())]);
-        assert_eq!(q.kinds, [("run".to_owned(), Kind::Run)]);
+        assert_eq!(q.kinds, [("run".to_owned(), Kind::Shift)]);
         // 2026-12-13 is a Sunday.
         assert_eq!(parse("friday", "2026-12-13").days[0].1, "2026-12-11");
         assert_eq!(parse("sunday", "2026-12-13").days[0].1, "2026-12-13");
@@ -451,13 +451,13 @@ mod tests {
             &q,
             vec![
                 candidate(
-                    Kind::Run,
+                    Kind::Shift,
                     "Weekly inspection",
                     vec![failed_on("2026-12-09")],
                     "weekly",
                 ),
                 candidate(
-                    Kind::Run,
+                    Kind::Shift,
                     "Nightly inspection",
                     vec![Facet::default(), failed_on("2026-12-12")],
                     "nightly",
@@ -469,7 +469,7 @@ mod tests {
                     "item",
                 ),
                 candidate(
-                    Kind::Run,
+                    Kind::Shift,
                     "Tidy the logs",
                     vec![failed_on("2026-12-12")],
                     "tidy",
@@ -481,7 +481,7 @@ mod tests {
         assert_eq!(found[0].matched, ["inspection", "failed", "yesterday"]);
         let nothing = rank(
             &parse("the a of", "2026-12-13"),
-            vec![candidate(Kind::Run, "a", vec![], "x")],
+            vec![candidate(Kind::Shift, "a", vec![], "x")],
         );
         assert_eq!(nothing.len(), 0);
     }
@@ -500,7 +500,7 @@ mod tests {
             vec![
                 around("Seven hours of bugs"),
                 around("Catalogs as a place"),
-                candidate(Kind::Run, "Catalogs", vec![], "a run"),
+                candidate(Kind::Shift, "Catalogs", vec![], "a run"),
             ]
         };
         let order = |request: &str| -> Vec<&str> {

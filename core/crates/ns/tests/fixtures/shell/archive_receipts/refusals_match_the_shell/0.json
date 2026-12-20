@@ -14,10 +14,5 @@
     "text": "archive-receipts: --date must be YYYY-MM-DD\n"
   },
   "code": 1,
-  "changes": [
-    {
-      "root": 0,
-      "dir": ".nightshift/run"
-    }
-  ]
+  "changes": []
 }

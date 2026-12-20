@@ -6,25 +6,38 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_infra::repositories::{choose, Chosen};
+use nightshift_infra::rule_change::{self, Scope};
 use nightshift_infra::site::Site;
-use nightshift_infra::work_mode::propose;
+use nightshift_infra::work_mode::{propose, WorkMode};
+use nightshift_infra::worktree_cleanup;
 
 const USAGE: &str = include_str!("../../usage/setup-project.txt");
 const PREFIX: &str = "setup-project";
 const TEMPLATE: &str = "config/nightshift-rules-template.json";
 
-/// How a work target is worked.
-const MODES: [&str; 2] = ["repository", "artifact"];
-
 #[derive(Default)]
 struct Opts {
     project: PathBuf,
     mode: String,
+    /// The repositories a workspace works on, as `ns work-target` takes each.
+    repositories: Vec<String>,
     profile: String,
     hours: String,
     execution: String,
     tooling: String,
     worktree: bool,
+    /// Keep a Builder's worktree after its work is merged.
+    keep_merged: bool,
+}
+
+/// Whether a yes-or-no flag is yes.
+fn yes_or_no(flag: &str, value: &str) -> Result<bool, String> {
+    match value {
+        "yes" => Ok(true),
+        "no" => Ok(false),
+        other => Err(format!("{flag} is yes or no, not {other}")),
+    }
 }
 
 fn parse(args: &[String]) -> Result<Opts, String> {
@@ -43,15 +56,13 @@ fn parse(args: &[String]) -> Result<Opts, String> {
         match flag {
             "--project" => o.project = value.into(),
             "--mode" => o.mode = value,
+            "--repository" => o.repositories.push(value),
             "--verificationProfile" => o.profile = value,
             "--hours" => o.hours = value,
             "--execution" => o.execution = value,
             "--toolingPolicy" => o.tooling = value,
-            "--worktree" => match value.as_str() {
-                "yes" => o.worktree = true,
-                "no" => o.worktree = false,
-                other => return Err(format!("--worktree is yes or no, not {other}")),
-            },
+            "--worktree" => o.worktree = yes_or_no("--worktree", &value)?,
+            "--autoRemoveMergedWorktrees" => o.keep_merged = !yes_or_no(flag, &value)?,
             other => return Err(format!("unknown argument: {other}")),
         }
         i += 2;
@@ -60,6 +71,13 @@ fn parse(args: &[String]) -> Result<Opts, String> {
         return Err("--project is required".into());
     }
     known(&o)?;
+    if !o.repositories.is_empty() {
+        let workspace = WorkMode::Workspace.as_str();
+        if !(o.mode.is_empty() || o.mode == workspace) {
+            return Err(format!("--repository goes with --mode {workspace}"));
+        }
+        workspace.clone_into(&mut o.mode);
+    }
     Ok(o)
 }
 
@@ -67,7 +85,7 @@ fn parse(args: &[String]) -> Result<Opts, String> {
 fn known(o: &Opts) -> Result<(), String> {
     use nightshift_domain::defaults::{EXECUTIONS, PROFILES, TOOLING};
     let checks: [(&str, &str, &[&str]); 4] = [
-        ("--mode", &o.mode, &MODES),
+        ("--mode", &o.mode, &WorkMode::ALL.map(WorkMode::as_str)),
         ("--verificationProfile", &o.profile, &PROFILES),
         ("--execution", &o.execution, &EXECUTIONS),
         ("--toolingPolicy", &o.tooling, &TOOLING),
@@ -98,7 +116,7 @@ fn step(verb: &str, args: &[String]) -> Result<(), String> {
     }
 }
 
-/// Write the rules file from the shipped template when the project has none. Whether this run
+/// Write the rules file from the shipped template when the project has none. Whether this command
 /// wrote it.
 fn rules(site: &Site) -> Result<bool, String> {
     let file = site
@@ -119,7 +137,7 @@ fn rules(site: &Site) -> Result<bool, String> {
     Ok(true)
 }
 
-/// Turn the shift's own worktree on in a rules file this run just wrote from the template.
+/// Turn the shift's own worktree on in a rules file this command just wrote from the template.
 fn isolate(site: &Site) -> Result<(), String> {
     const OFF: &str = "\"isolation\": \"none\"";
     let file = site.path("rules").unwrap_or_default();
@@ -131,6 +149,15 @@ fn isolate(site: &Site) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", file.display()))?;
     println!("set shift.isolation worktree");
     Ok(())
+}
+
+/// The choice `given` names, or `shipped` when it names none.
+fn pick(given: &str, shipped: &str) -> String {
+    if given.is_empty() {
+        shipped.to_owned()
+    } else {
+        given.to_owned()
+    }
 }
 
 fn work(o: &Opts) -> Result<PathBuf, String> {
@@ -145,22 +172,25 @@ fn work(o: &Opts) -> Result<PathBuf, String> {
         o.mode.clone()
     };
     let own = |words: &[&str]| -> Vec<String> { words.iter().map(|w| (*w).to_owned()).collect() };
+    let workspace = mode == WorkMode::Workspace.as_str();
+    if workspace {
+        let chosen: Vec<Chosen> = o.repositories.iter().map(|r| Chosen::parse(r)).collect();
+        choose(&project, &chosen).map_err(|wrong| wrong.join("; "))?;
+    }
     step("scaffold", &own(&["--project", &at]))?;
     let site = Site::open(&project, None).map_err(|e| e.to_string())?;
     let wrote_rules = rules(&site)?;
-    step(
-        "work-target",
-        &own(&["--project", &at, "--path", &at, "--mode", &mode]),
-    )?;
-    // A folder of notes has no repository toolchain: it keeps the fast profile and its own tools.
-    let artifact = mode == "artifact";
-    let pick = |given: &str, shipped: &str| {
-        if given.is_empty() {
-            shipped.to_owned()
-        } else {
-            given.to_owned()
+    let mut target = own(&["--project", &at, "--mode", &mode]);
+    if workspace {
+        for repository in &o.repositories {
+            target.extend(own(&["--repository", repository]));
         }
-    };
+    } else {
+        target.extend(own(&["--path", &at]));
+    }
+    step("work-target", &target)?;
+    // A folder of notes has no repository toolchain: it keeps the fast profile and its own tools.
+    let artifact = mode == WorkMode::Artifact.as_str();
     let profile = if artifact {
         "fast".to_owned()
     } else {
@@ -195,6 +225,17 @@ fn work(o: &Opts) -> Result<PathBuf, String> {
             );
         }
         isolate(&site)?;
+    }
+    if o.keep_merged {
+        let rule = worktree_cleanup::rule();
+        rule_change::change(
+            &site,
+            &rule,
+            Some("false"),
+            Scope::Project,
+            "chosen at setup",
+        )?;
+        println!("set {rule} false");
     }
     Ok(Path::new(&at).to_path_buf())
 }

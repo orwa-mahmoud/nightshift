@@ -2,8 +2,8 @@
 //! server both use. `app/contracts/*.ts` is its one source; the server compiles those files in and
 //! reads their constants:
 //!
-//! - a table, `export const NAME = { key: "value", other: 201, ref: OTHER.key } as const`, on one
-//!   line or many, typed or `as const`;
+//! - a table, `export const NAME = { key: "value", "a.key": "value", other: 201, ref: OTHER.key } as const`,
+//!   on one line or many, typed or `as const`;
 //! - a list, `export const NAME = ["a", "b"] as const`;
 //! - a number, `export const NAME = 15 * 1024 * 1024`;
 //! - a pattern, `export const NAME = /^#[0-9a-f]{6}$/`;
@@ -15,7 +15,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 /// The contract files, compiled in, by name in name order.
-const FILES: [(&str, &str); 26] = [
+const FILES: [(&str, &str); 27] = [
     (
         "agents.ts",
         include_str!("../../../../../app/contracts/agents.ts"),
@@ -97,10 +97,6 @@ const FILES: [(&str, &str); 26] = [
         include_str!("../../../../../app/contracts/punch-list.ts"),
     ),
     (
-        "runs.ts",
-        include_str!("../../../../../app/contracts/runs.ts"),
-    ),
-    (
         "schedules.ts",
         include_str!("../../../../../app/contracts/schedules.ts"),
     ),
@@ -111,6 +107,14 @@ const FILES: [(&str, &str); 26] = [
     (
         "sharing.ts",
         include_str!("../../../../../app/contracts/sharing.ts"),
+    ),
+    (
+        "shifts.ts",
+        include_str!("../../../../../app/contracts/shifts.ts"),
+    ),
+    (
+        "skills.ts",
+        include_str!("../../../../../app/contracts/skills.ts"),
     ),
     (
         "timeline.ts",
@@ -212,7 +216,7 @@ fn flatten(prefix: &str, body: &str, out: &mut Vec<String>) {
         let Some((key, value)) = piece.split_once(':') else {
             continue;
         };
-        let (key, value) = (key.trim(), value.trim());
+        let (key, value) = (key.trim().trim_matches('"'), value.trim());
         if value.starts_with('{') && value.ends_with('}') {
             flatten(&format!("{prefix}{key}."), &value[1..value.len() - 1], out);
         } else {
@@ -224,7 +228,7 @@ fn flatten(prefix: &str, body: &str, out: &mut Vec<String>) {
 static CONTRACT: LazyLock<Contract> = LazyLock::new(|| {
     let table = Regex::new(r"export const ([A-Z_]+)\s*(?::[^=]*)?=\s*\{").expect("compiles");
     let entry = Regex::new(
-        r#"(?s)^([A-Za-z][A-Za-z.]*):\s*(?:"([^"]*)"|([0-9][0-9_]*)|([A-Z_]+)\.([A-Za-z]+)|\([^)]*\)\s*=>\s*`([^`]*)`)$"#,
+        r#"(?s)^([A-Za-z][A-Za-z.-]*):\s*(?:"([^"]*)"|([0-9][0-9_]*)|([A-Z_]+)\.([A-Za-z]+)|\([^)]*\)\s*=>\s*`([^`]*)`)$"#,
     )
     .expect("compiles");
     let list =
@@ -385,6 +389,18 @@ pub fn entries(table: &str) -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
+/// What `name` is called now, when the contract's `table` of earlier names holds it.
+///
+/// # Panics
+/// The contract holds no such table.
+#[must_use]
+pub fn replaced(table: &str, name: &str) -> Option<&'static str> {
+    entries(table)
+        .into_iter()
+        .find(|(earlier, _)| *earlier == name)
+        .map(|(_, now)| now)
+}
+
 /// A list the contract names, in its order.
 ///
 /// # Panics
@@ -507,8 +523,7 @@ mod tests {
 
     #[test]
     fn the_server_reads_its_names_from_the_app_contract() {
-        assert_eq!(value("AUTH", "queryParam"), "key");
-        assert_eq!(value("AUTH", "cookieName"), "nightshift_key");
+        assert_eq!(value("AUTH", "codeParam"), "code");
         assert_eq!(value("AUTH", "headerName"), "x-nightshift-key");
         assert_eq!(value("API_PATHS", "projects"), "/api/projects");
         assert_eq!(status("forbidden"), 403);
@@ -534,7 +549,7 @@ mod tests {
         assert_eq!(value("CONNECTION_IDS", "apiKey"), "api-key");
         assert_eq!(
             super::text("TIMELINE_PATH"),
-            "/api/projects/:projectId/runs/:runId/timeline"
+            "/api/projects/:projectId/shifts/:shiftId/timeline"
         );
         assert_eq!(value("CHAT_PATHS", "mcpPrefix"), "/api/mcp/");
         assert_eq!(
@@ -568,24 +583,24 @@ mod tests {
 
     #[test]
     fn a_path_fills_a_templates_holes_and_a_star_takes_the_rest() {
-        let image = value("RUN_PATHS", "image");
+        let image = value("SHIFT_PATHS", "image");
         assert_eq!(
-            super::path_match(image, "/api/projects/p/runs/r/images/a/b.svg"),
+            super::path_match(image, "/api/projects/p/shifts/r/images/a/b.svg"),
             Some(vec!["p".to_owned(), "r".to_owned(), "a/b.svg".to_owned()])
         );
         assert_eq!(
-            super::path_match(image, "/api/projects/p/runs/r/images/"),
+            super::path_match(image, "/api/projects/p/shifts/r/images/"),
             None
         );
         assert_eq!(
             super::path_match(
-                value("RUN_PATHS", "run"),
-                "/api/projects/p/runs/2026-11-18~x"
+                value("SHIFT_PATHS", "shift"),
+                "/api/projects/p/shifts/2026-11-18~x"
             ),
             Some(vec!["p".to_owned(), "2026-11-18~x".to_owned()])
         );
         assert_eq!(
-            super::path_match(value("RUN_PATHS", "run"), "/api/projects/p/runs/r/x"),
+            super::path_match(value("SHIFT_PATHS", "shift"), "/api/projects/p/shifts/r/x"),
             None
         );
     }

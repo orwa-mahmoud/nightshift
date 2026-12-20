@@ -6,7 +6,7 @@
     "bash",
     "<root0.c>/.nightshift",
     "<root0.c>",
-    "<root0.c>/.nightshift/runs/night/punch-list.md",
+    "<root0.c>/.nightshift/shifts/night/punch-list.md",
     "2. Report."
   ],
   "stdout": {
@@ -19,7 +19,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/02-report-bb22.md",
+      "path": ".nightshift/shifts/night/receipts/02-report-bb22.md",
       "bytes": {
         "text": "# 2. Report\n\n<!-- nightshift:evidence-check -->\nempty r.txt\n<!-- /nightshift:evidence-check -->\n"
       },

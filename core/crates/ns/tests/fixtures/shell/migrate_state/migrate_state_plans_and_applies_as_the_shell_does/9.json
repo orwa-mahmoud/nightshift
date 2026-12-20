@@ -6,7 +6,7 @@
     "<root0.c>"
   ],
   "stdout": {
-    "text": "migrate-state: <root0.c>/.nightshift is state-version 3; version 3 is the current layout\nEvery file is where the current layout keeps it; nothing to do.\n"
+    "text": "migrate-state: <root0.c>/.nightshift is state-version 3; version 4 is the current layout\n  move      runs/night -> shifts/night\n  prune     runs/ (left empty by the moves above)\n  marker    state-version 3 -> 4\nPreview only - nothing was changed. Run it again with --apply to make these changes; no file is deleted or overwritten.\n"
   },
   "stderr": {
     "text": ""

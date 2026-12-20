@@ -6,7 +6,7 @@
     "bash",
     "<root0.c>/.nightshift",
     "<root0.c>",
-    "<root0.c>/.nightshift/runs/night/punch-list.md"
+    "<root0.c>/.nightshift/shifts/night/punch-list.md"
   ],
   "stdout": {
     "text": ""
@@ -18,7 +18,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/active",
+      "path": ".nightshift/shifts/night/runtime/usage/active",
       "bytes": {
         "text": "3. Third item.\n"
       },

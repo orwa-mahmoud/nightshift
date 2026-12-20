@@ -7,7 +7,7 @@
     "render"
   ],
   "stdout": {
-    "text": "# Evidence ledger\n\nMachine source: `evidence/findings.jsonl`. Helpers validate records; they do not\nverify a Nightshift tick or interpret domain meaning.\n\n| ID | Domain | Severity | Ladder | Status | Locator |\n| --- | --- | --- | --- | --- | --- |\n| — | — | — | — | — | empty |\n"
+    "text": "# Evidence ledger\n\nMachine source: `evidence/findings.jsonl`. Nightshift checks the records' shape; it does not\nverify a Nightshift tick or interpret domain meaning.\n\n| ID | Domain | Severity | Ladder | Status | Locator |\n| --- | --- | --- | --- | --- | --- |\n| — | — | — | — | — | empty |\n"
   },
   "stderr": {
     "text": ""
@@ -16,17 +16,17 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run"
+      "dir": ".nightshift/shifts/night/runtime"
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run/evidence"
+      "dir": ".nightshift/shifts/night/runtime/evidence"
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/evidence/findings.md",
+      "path": ".nightshift/shifts/night/runtime/evidence/findings.md",
       "bytes": {
-        "text": "# Evidence ledger\n\nMachine source: `evidence/findings.jsonl`. Helpers validate records; they do not\nverify a Nightshift tick or interpret domain meaning.\n\n| ID | Domain | Severity | Ladder | Status | Locator |\n| --- | --- | --- | --- | --- | --- |\n| — | — | — | — | — | empty |\n"
+        "text": "# Evidence ledger\n\nMachine source: `evidence/findings.jsonl`. Nightshift checks the records' shape; it does not\nverify a Nightshift tick or interpret domain meaning.\n\n| ID | Domain | Severity | Ladder | Status | Locator |\n| --- | --- | --- | --- | --- | --- |\n| — | — | — | — | — | empty |\n"
       },
       "keptTime": false
     }

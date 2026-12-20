@@ -1,7 +1,7 @@
 import type { AskOwnerChange, AskOwnerSettings, Decision, DecisionResponse } from "@contracts/plans";
-import { ASK_OWNER_RUN, PLAN_PATHS } from "@contracts/plans";
-import type { RunsResponse } from "@contracts/runs";
-import { RUN_PATHS } from "@contracts/runs";
+import { ASK_OWNER_SHIFT, PLAN_PATHS } from "@contracts/plans";
+import type { ShiftsResponse } from "@contracts/shifts";
+import { SHIFT_PATHS } from "@contracts/shifts";
 import { QUERY_KEYS } from "@core/constants";
 import { skipToken, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -26,7 +26,7 @@ export const answerOnce = (projectId: string, decisionId: string, answer: CardAn
     ...(note === "" ? {} : { note }),
   });
 
-/** Every decision of every project that a run put on the owner's screen, each with its project. */
+/** Every decision of every project that a shift put on the owner's screen, each with its project. */
 export const useCardDecisions = (): readonly ProjectDecision[] => {
   const projects = useProjects();
   const listed = useMemo(() => projects.data?.projects ?? [], [projects.data]);
@@ -45,31 +45,31 @@ export const useCardDecisions = (): readonly ProjectDecision[] => {
   );
 };
 
-const askOwnerPath = (projectId: string, runId: string | null): string => {
+const askOwnerPath = (projectId: string, shiftId: string | null): string => {
   const path = fillPath(PLAN_PATHS.askOwner, { projectId });
-  return runId === null ? path : `${path}?${ASK_OWNER_RUN}=${encodeURIComponent(runId)}`;
+  return shiftId === null ? path : `${path}?${ASK_OWNER_SHIFT}=${encodeURIComponent(shiftId)}`;
 };
 
-/** How the owner is asked about a parked decision, for a project, or for one run when `runId` names it. */
-export const useAskOwner = (projectId: string, runId: string | null = null) =>
+/** How the owner is asked about a parked decision, for a project, or for one shift when `shiftId` names it. */
+export const useAskOwner = (projectId: string, shiftId: string | null = null) =>
   useQuery({
-    queryKey: QUERY_KEYS.askOwner(projectId, runId),
-    queryFn: ({ signal }) => getJson<AskOwnerSettings>(askOwnerPath(projectId, runId), signal),
+    queryKey: QUERY_KEYS.askOwner(projectId, shiftId),
+    queryFn: ({ signal }) => getJson<AskOwnerSettings>(askOwnerPath(projectId, shiftId), signal),
     enabled: projectId !== "",
   });
 
-/** Changes how the owner is asked, for a project or for one run. */
-export const useSetAskOwner = (projectId: string, runId: string | null = null) => {
+/** Changes how the owner is asked, for a project or for one shift. */
+export const useSetAskOwner = (projectId: string, shiftId: string | null = null) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (change: AskOwnerChange) => sendJson<AskOwnerSettings>(askOwnerPath(projectId, runId), "POST", change),
+    mutationFn: (change: AskOwnerChange) => sendJson<AskOwnerSettings>(askOwnerPath(projectId, shiftId), "POST", change),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.askOwnerOf(projectId) }),
   });
 };
 
-/** A project's runs, for the settings each one keeps for itself. */
-export const useProjectRuns = (projectId: string | null) =>
+/** A project's shifts, for the settings each one keeps for itself. */
+export const useProjectShifts = (projectId: string | null) =>
   useQuery({
-    queryKey: QUERY_KEYS.runs(projectId ?? ""),
-    queryFn: projectId === null ? skipToken : ({ signal }) => getJson<RunsResponse>(fillPath(RUN_PATHS.runs, { projectId }), signal),
+    queryKey: QUERY_KEYS.shifts(projectId ?? ""),
+    queryFn: projectId === null ? skipToken : ({ signal }) => getJson<ShiftsResponse>(fillPath(SHIFT_PATHS.shifts, { projectId }), signal),
   });

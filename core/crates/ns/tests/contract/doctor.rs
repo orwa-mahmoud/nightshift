@@ -1,5 +1,5 @@
 //! `ns doctor` diagnoses a site as the shell does: no state folder, a valid and a broken link, a
-//! legacy workspace with the move it offers, a full run, helpers, a live watchman, every lease
+//! legacy workspace with the move it offers, a full run, agents, a live watchman, every lease
 //! state, rules that are missing, broken or carry bad settings, an owner asked by phone, a Codex
 //! identity, an interrupted install, files Git should not track, several runs, and the usage
 //! errors. Commands are compared by verb: the native core names `ns <verb>` where the shell named
@@ -7,7 +7,7 @@
 
 use regex::Regex;
 
-use crate::status::{full, helpers, now};
+use crate::status::{agents, full, now};
 use crate::support::{compare_writes_as, compare_writes_named, project_args, Fixture};
 
 const TEMPLATE: &str =
@@ -56,19 +56,20 @@ fn plain(name: &str, build: &dyn Fn(&Fixture), rest: &'static [&'static str]) {
 }
 
 #[test]
-fn doctor_diagnoses_a_run_as_the_shell_does() {
+fn doctor_diagnoses_a_shift_as_the_shell_does() {
     night("dr-full", &full);
-    night("dr-helpers", &helpers);
+    night("dr-helpers", &agents);
     let live = |f: &Fixture| {
         full(f);
         let me = std::process::id();
+        let start = nightshift_infra::process::start_time(&me.to_string());
         f.file(
-            "runs/night/run/.watchman",
-            &format!("{me}\nstart:x\nscript:/nowhere/runtime/claude/watchman.sh\n"),
+            "shifts/night/runtime/.watchman",
+            &format!("{me}\nstart:{start}\nscript:/nowhere/runtime/claude/watchman.sh\n"),
         );
-        f.file("runs/night/run/.watch-reason", "clock-out-failed\n");
+        f.file("shifts/night/runtime/.watch-reason", "clock-out-failed\n");
         f.file(
-            "runs/night/run/.shift-lease",
+            "shifts/night/runtime/.shift-lease",
             &format!("sid-1\nclaude\n3\n\n{me}\n\n"),
         );
     };
@@ -76,25 +77,29 @@ fn doctor_diagnoses_a_run_as_the_shell_does() {
     let recovery = |f: &Fixture| {
         full(f);
         f.file(
-            "runs/night/run/.shift-lease",
+            "shifts/night/runtime/.shift-lease",
             "sid-1\ncodex\n2\nn0nce\n999999\nx\n",
         );
         f.file(
-            "runs/night/run/.shift-session",
+            "shifts/night/runtime/.shift-session",
             "019a-not-a-uuid\n/nowhere/rollout.jsonl\n999999\n\ncodex\n",
         );
         f.file(
-            "runs/night/run/.watchman",
-            &format!("{}\n", std::process::id()),
+            "shifts/night/runtime/.watchman",
+            &format!(
+                "{0}\nstart:{1}\n",
+                std::process::id(),
+                nightshift_infra::process::start_time(&std::process::id().to_string())
+            ),
         );
     };
     night("dr-recovery", &recovery);
     let broken_lease = |f: &Fixture| {
         full(f);
-        f.file("runs/night/run/.shift-lease", "nonsense\n");
-        f.file("runs/night/run/.ended", "shiftId=s\n");
-        f.file("runs/night/run/.session-end", "");
-        f.file("runs/night/run/deadline", "soon\n");
+        f.file("shifts/night/runtime/.shift-lease", "nonsense\n");
+        f.file("shifts/night/runtime/.ended", "shiftId=s\n");
+        f.file("shifts/night/runtime/.session-end", "");
+        f.file("shifts/night/runtime/deadline", "soon\n");
     };
     night("dr-broken-lease", &broken_lease);
     let bad_rules = |f: &Fixture| {
@@ -108,14 +113,17 @@ fn doctor_diagnoses_a_run_as_the_shell_does() {
             .replacen("\"fileMap\": \"off\"", "\"fileMap\": \"maybe\"", 1)
             .replacen("\"watchMinutes\": 10", "\"watchMinutes\": \"often\"", 1);
         f.file("rules.json", &rules);
-        f.file("runs/night/run/provision-transaction.json", "{not json\n");
+        f.file(
+            "shifts/night/runtime/provision-transaction.json",
+            "{not json\n",
+        );
     };
     night("dr-bad-rules", &bad_rules);
     let no_rules = |f: &Fixture| {
         full(f);
         std::fs::remove_file(f.project.join(".nightshift/rules.json")).expect("removed");
         f.file(
-            "runs/night/inbox/snag-log.md",
+            "shifts/night/inbox/snag-log.md",
             "# Snags\n\nNot a bullet\n- open one\n- done · fixed in abc\n",
         );
     };
@@ -126,15 +134,15 @@ fn doctor_diagnoses_a_run_as_the_shell_does() {
     };
     night("dr-torn-rules", &torn);
     let quiet = |f: &Fixture| {
-        f.file("state-version", "3\n");
+        f.file("state-version", "4\n");
         f.file("rules.json", TEMPLATE);
         f.file(
-            "runs/night/punch-list.md",
+            "shifts/night/punch-list.md",
             "## Items\n\n- [x] **1. Done.**\n",
         );
         f.file("staging/work-orders.md", "- [ ] an order\n");
-        f.file("staging/plans/p.md", "# Punch List — p\n");
-        f.file("runs/night/STOP", "");
+        f.file("plans/p/punch-list.md", "# Punch List — p\n");
+        f.file("shifts/night/STOP", "");
     };
     night("dr-quiet", &quiet);
 }
@@ -169,22 +177,22 @@ fn doctor_reads_other_layouts_as_the_shell_does() {
         &[],
     );
     let two = |f: &Fixture| {
-        f.file("state-version", "3\n");
+        f.file("state-version", "4\n");
         f.file("rules.json", TEMPLATE);
-        f.file("runs/a/punch-list.md", "## Items\n\n- [ ] **1. a.**\n");
-        f.file("runs/b/punch-list.md", "## Items\n\n- [ ] **1. b.**\n");
-        f.file("runs/b/run/deadline", &format!("{}\n", now() + 600));
+        f.file("shifts/a/punch-list.md", "## Items\n\n- [ ] **1. a.**\n");
+        f.file("shifts/b/punch-list.md", "## Items\n\n- [ ] **1. b.**\n");
+        f.file("shifts/b/runtime/deadline", &format!("{}\n", now() + 600));
     };
     for (name, rest) in [
         ("dr-two", &[][..]),
-        ("dr-two-b", &["--run", "b"][..]),
-        ("dr-two-c", &["--run", "c"][..]),
+        ("dr-two-b", &["--shift", "b"][..]),
+        ("dr-two-c", &["--shift", "c"][..]),
     ] {
         plain(name, &two, rest);
     }
     let tracked = |f: &Fixture| {
-        f.file("state-version", "3\n");
-        f.file("runs/night/punch-list.md", "## Items\n");
+        f.file("state-version", "4\n");
+        f.file("shifts/night/punch-list.md", "## Items\n");
         f.file(".gitignore", "STOP\n");
         f.file("STOP", "");
         let git = |a: &[&str]| {
@@ -213,7 +221,7 @@ fn doctor_refuses_as_the_shell_refuses() {
     for (name, rest) in [
         ("dr-bogus", &["--bogus"][..]),
         ("dr-help", &["--help"][..]),
-        ("dr-run-no-value", &["--run"][..]),
+        ("dr-run-no-value", &["--shift"][..]),
     ] {
         plain(name, &site, rest);
     }
@@ -224,4 +232,158 @@ fn doctor_refuses_as_the_shell_refuses() {
         |p| vec!["--project".into(), p.join("x").display().to_string()],
         &normal,
     );
+}
+
+/// What `ns doctor` says of the project `f`, with `home` as the person's own.
+fn doctor_at(f: &Fixture, home: &std::path::Path) -> String {
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .args(["doctor", "--project"])
+        .arg(&f.project)
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env_remove("NIGHTSHIFT_SHIFT");
+    let (out, err, _) = crate::support::execute(command, None);
+    format!("{out}{err}")
+}
+
+/// A launchd agent `name` in `agents` that runs `line` in a shell.
+#[cfg(not(windows))]
+fn shell_agent(agents: &std::path::Path, name: &str, line: &str) {
+    std::fs::write(
+        agents.join(format!("{name}.plist")),
+        format!("<plist version=\"1.0\"><dict><key>Label</key><string>{name}</string><key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string><string>{}</string></array></dict></plist>", line.replace('&', "&amp;").replace('>', "&gt;")),
+    )
+    .expect("the agent is written");
+}
+
+/// Schedulers keep what they were given, so an entry made for an earlier version is named with
+/// what to write in it, and one that still works is not.
+#[cfg(not(windows))]
+#[test]
+fn doctor_names_only_the_registered_commands_that_no_longer_start() {
+    let f = Fixture::new("dr-registered");
+    f.file("state-version", "4\n");
+    f.file("rules.json", TEMPLATE);
+    f.file("runtime/.keep", "");
+    let home = f.project.join("home");
+    let agents = home.join("Library/LaunchAgents");
+    let units = home.join(".config/systemd/user");
+    for dir in [&agents, &units] {
+        std::fs::create_dir_all(dir).expect("the folder is made");
+    }
+    let root = f.project.display().to_string();
+    let agent = |name: &str, line: &str| shell_agent(&agents, name, line);
+    agent(
+        "old-verb",
+        &format!("cd '{root}' && /opt/nightshift/runtime/ns start-run --plan night --background"),
+    );
+    agent("old-printed", &format!("cd '{root}' && NIGHTSHIFT_RUN='night' claude -p '/nightshift:start' >> '{root}/.nightshift/run/scheduled.log' 2>&1"));
+    agent("current", &format!("cd '{root}' && NIGHTSHIFT_SHIFT='night' claude -p '/nightshift:start' >> '{root}/.nightshift/runtime/scheduled.log' 2>&1"));
+    agent(
+        "elsewhere",
+        "cd '/somewhere/else' && ns start-run --plan night",
+    );
+    std::fs::write(
+        units.join("old-flag.service"),
+        format!(
+            "[Service]\nWorkingDirectory={root}\nExecStart=/bin/sh -c 'ns status --run night'\n"
+        ),
+    )
+    .expect("the unit is written");
+
+    let said = doctor_at(&f, &home);
+    let about = |name: &str| said.lines().find(|l| l.contains(name)).unwrap_or_default();
+    assert!(about("old-verb").contains("`ns start-shift`"), "{said}");
+    assert!(
+        about("old-printed").contains("NIGHTSHIFT_SHIFT")
+            && about("old-printed").contains(".nightshift/run/scheduled.log"),
+        "{said}"
+    );
+    assert!(about("old-flag").contains("--shift"), "{said}");
+    assert!(!said.contains("current.plist"), "{said}");
+    assert!(!said.contains("elsewhere"), "{said}");
+}
+
+/// The same loss in each way an entry can be written, and two programs whose own words look like a
+/// call.
+#[cfg(not(windows))]
+#[test]
+fn doctor_reads_an_entry_however_it_is_written_and_leaves_other_programs_alone() {
+    let f = Fixture::new("dr-registered-forms");
+    f.file("state-version", "4\n");
+    f.file("rules.json", TEMPLATE);
+    f.file("runtime/.keep", "");
+    let home = f.project.join("home");
+    let agents = home.join("Library/LaunchAgents");
+    let units = home.join(".config/systemd/user");
+    for dir in [&agents, &units] {
+        std::fs::create_dir_all(dir).expect("the folder is made");
+    }
+    let root = f.project.display().to_string();
+    let agent = |name: &str, line: &str| shell_agent(&agents, name, line);
+    let gone = f.project.join(".nightshift/run/scheduled.log");
+    let linked = home.join("by-link");
+    std::os::unix::fs::symlink(&f.project, &linked).expect("the link is made");
+    let start = "claude -p '/nightshift:start'";
+    agent(
+        "relative-log",
+        &format!("cd '{root}' && {start} >> .nightshift/run/scheduled.log"),
+    );
+    agent(
+        "linked-log",
+        &format!(
+            "{start} >> '{}/.nightshift/run/scheduled.log'",
+            linked.display()
+        ),
+    );
+    agent(
+        "copies-ns",
+        &format!("cd '{root}' && cp -r /opt/ns workers"),
+    );
+    agent("reads-ns", &format!("cd '{root}' && git -C ns log --run"));
+    std::fs::write(
+        agents.join("own-log.plist"),
+        format!("<plist version=\"1.0\"><dict><key>ProgramArguments</key><array><string>claude</string></array><key>StandardOutPath</key><string>{}</string></dict></plist>", gone.display()),
+    )
+    .expect("the agent is written");
+    for (name, service) in [
+        (
+            "goes-on",
+            format!("WorkingDirectory={root}\nExecStart=/bin/sh -c \\\n  'ns start-run'"),
+        ),
+        (
+            "own-output",
+            format!("ExecStart=claude\nStandardOutput=append:{}", gone.display()),
+        ),
+        (
+            "joined-flag",
+            format!("WorkingDirectory={root}\nExecStart=/opt/ns status --run=night"),
+        ),
+    ] {
+        std::fs::write(
+            units.join(format!("{name}.service")),
+            format!("[Service]\n{service}\n"),
+        )
+        .expect("the unit is written");
+    }
+
+    let said = doctor_at(&f, &home);
+    let about = |name: &str| said.lines().find(|l| l.contains(name)).unwrap_or_default();
+    for (name, says) in [
+        (
+            "relative-log",
+            "writes its output to .nightshift/run/scheduled.log",
+        ),
+        ("linked-log", "/by-link/.nightshift/run/scheduled.log"),
+        ("own-output", ".nightshift/run/scheduled.log"),
+        ("goes-on", "`ns start-shift`"),
+        ("joined-flag", "--shift"),
+    ] {
+        assert!(about(name).contains(says), "{name}: {said}");
+    }
+    // launchd makes the folder of its own output file.
+    assert!(!said.contains("own-log"), "{said}");
+    assert!(!said.contains("copies-ns"), "{said}");
+    assert!(!said.contains("reads-ns"), "{said}");
 }

@@ -172,15 +172,15 @@ describe("a conversation as it happened", () => {
     const followed: string[] = [];
     const items = threadOf([
       kept(1, { kind: "message", role: "user", text: "What runs?" }),
-      kept(2, { kind: "message", role: "assistant", text: "One: [Word tools](/projects/p1/runs/word-tools). Not [this](//evil.example/x)." }),
+      kept(2, { kind: "message", role: "assistant", text: "One: [Word tools](/projects/p1/shifts/word-tools). Not [this](//evil.example/x)." }),
       kept(3, { kind: "turn-end", isError: false, text: "" }),
     ]);
     const links = { link: (href: string) => (isAppPath(href) ? { path: href, onFollow: () => { followed.push(href); } } : null) };
     renderWithProviders(<MemoryRouter><Thread items={items} host="claude" showTools links={links} /></MemoryRouter>);
     const link = await screen.findByRole("link", { name: "Word tools" });
-    expect(link).toHaveAttribute("href", "/projects/p1/runs/word-tools");
+    expect(link).toHaveAttribute("href", "/projects/p1/shifts/word-tools");
     await userEvent.click(link);
-    expect(followed).toEqual(["/projects/p1/runs/word-tools"]);
+    expect(followed).toEqual(["/projects/p1/shifts/word-tools"]);
     expect(screen.queryByRole("link", { name: /this/ })).toBeNull();
   });
 
@@ -204,7 +204,7 @@ describe("a conversation as it happened", () => {
         kind: "attachments",
         items: [
           { id: "at1", kind: "upload", name: "shot.png", mediaType: "image/png", bytes: 2048, path: "/conversations/s1/at1-shot.png", record: null, delivery: "image" },
-          { id: "at2", kind: "record", name: "3-export.md", mediaType: "text/markdown", bytes: 900, path: ".nightshift/runs/r1/receipts/3-export.md", record: "receipt", delivery: "path" },
+          { id: "at2", kind: "record", name: "3-export.md", mediaType: "text/markdown", bytes: 900, path: ".nightshift/shifts/r1/receipts/3-export.md", record: "receipt", delivery: "path" },
         ],
       }),
       kept(3, { kind: "message", role: "assistant", text: "They match." }),
@@ -247,7 +247,7 @@ describe("a conversation that loses its connection", () => {
 
   it("adds what follows on, drops what it has seen, and asks again after a gap or a break", async () => {
     window.EventSource = SpokenEventSource as unknown as typeof EventSource;
-    const session: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, runId: null, title: "Fix it", state: "working", createdAt: AT, character: { character: null, from: null } };
+    const session: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Fix it", state: "working", createdAt: AT, character: { character: null, from: null } };
     const first = TURN.slice(0, 6);
     let detail: SessionDetail = { session, entries: [], pending: [], events: first, lastSeq: 6, turn: 1, partial: "", thinking: "", queue: { revision: 0, mode: "each", messages: [] } };
     let asked = 0;

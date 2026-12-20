@@ -113,7 +113,7 @@ fn push_models(out: &mut String, models: &[Value], installed: bool) {
 /// The capabilities an `offers` line names, by their key in the facts.
 const OFFERS: [(&str, &str); 3] = [
     ("chat", "chat"),
-    ("worker", "worker"),
+    ("shift", "worker"),
     ("schedule", "schedule"),
 ];
 
@@ -159,7 +159,7 @@ fn custom_report() -> String {
     let Ok(workspace) = workspace_root(&project) else {
         return String::new();
     };
-    let Ok(site) = Site::open(&workspace, super::named_run()) else {
+    let Ok(site) = Site::open(&workspace, super::named_shift()) else {
         return String::new();
     };
     if !site
@@ -174,7 +174,10 @@ fn custom_report() -> String {
     let mut names: Vec<String> = rules
         .rows
         .iter()
-        .filter(|r| r.p1 == "workers" && r.kind == nightshift_domain::rules::Kind::String)
+        .filter(|r| {
+            r.p1 == nightshift_domain::rules::AGENTS_BLOCK
+                && r.kind == nightshift_domain::rules::Kind::String
+        })
         .filter_map(|r| {
             r.p2.strip_prefix("custom.")?
                 .strip_suffix(".command")
@@ -194,7 +197,10 @@ fn custom_report() -> String {
             out.push('\n');
         }
         let command = rules
-            .get_in("workers", &format!("custom.{name}.command"))
+            .get_in(
+                nightshift_domain::rules::AGENTS_BLOCK,
+                &format!("custom.{name}.command"),
+            )
             .unwrap_or_default();
         let bin = command
             .split(char::is_whitespace)

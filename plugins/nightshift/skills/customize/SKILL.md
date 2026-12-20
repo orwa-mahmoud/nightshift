@@ -11,15 +11,17 @@ only what they name. This skill is a convenience, never a gate: editing `$NS/rul
 template by hand, or asking for a change in plain words in an ordinary conversation, works exactly
 the same. Say so once, at the top of the screen.
 
-Resolve the installed plugin root to an absolute `$NIGHTSHIFT_PLUGIN_ROOT` — `${CLAUDE_PLUGIN_ROOT}`
-on Claude Code, `$PLUGIN_ROOT` on Codex when set, otherwise the absolute path this skill was
-attached from (`skills/customize/SKILL.md`). Run every command below through
-`"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns"` — native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1"`
-in the PowerShell tool, same verbs — which resolves the host and the workspace; `ns help` lists the
-verbs, and `ns bind` prints the six resolved facts (`TASK_ROOT`, `NIGHTSHIFT_WORKSPACE`, `NS`,
-`NIGHTSHIFT_PLUGIN_ROOT`, `HOST`, `SOURCE`); `$NS` below is that `NS`. Never a bare relative path: the working
-directory persists between calls. Each `$NS/...` path below is where the current layout keeps that file;
-`ns path <key>` prints where this workspace keeps it, and `ns path --list` names every key.
+Resolve `$NIGHTSHIFT_PLUGIN_ROOT` to the copy this host installed, as an absolute path:
+`${CLAUDE_PLUGIN_ROOT}` on Claude Code, `${CURSOR_PLUGIN_ROOT}` on Cursor, `$PLUGIN_ROOT` on Codex when
+set, otherwise the plugin folder this skill was loaded from, which holds `skills/customize/SKILL.md`. A copy
+another host installed is the wrong runtime. Run every command below through
+`"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns"`; on native Windows that is
+`& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1"` in the PowerShell tool, with the same verbs. It finds the
+host and the workspace. `ns help` lists the verbs, `ns <verb> --help` explains one, and `ns bind` prints
+the workspace and `$NS`, its `.nightshift/` folder. `$SHIFT` below is the folder of the shift in hand,
+`$NS/shifts/<name>/`. Set `NIGHTSHIFT_SHIFT=<name>` on a command to say which shift it means (native
+Windows: `$env:NIGHTSHIFT_SHIFT`), and `ns path <key>` prints where a file is (`ns path --list` names
+every key). The working directory persists between calls, so never use a bare relative path.
 
 If `$NS/` does not exist yet, run the Setup skill first, then come back.
 
@@ -50,17 +52,16 @@ line of meaning. Nothing is asked line by line.
   `idleWindowMinutes`, `stallMax`, `notifyCommand`.
 - **Asking by phone** — `askOwner.enabled`, `askOwner.waitMinutes`.
 - **Asking live in the app** — `askOwner.mode` (`default`, `ask`), `askOwner.onTimeout` (`default`,
-  `defer`, `wait`); `ns ask-owner` shows and sets them, for the project or with `--run` for one run.
+  `defer`, `wait`); `ns ask-owner` shows and sets them, for the project or with `--shift` for one shift.
 - **Shift defaults** — the `shift` block: verification profile, typical hours, execution, tooling
-  policy, worktree isolation, prepare command, copy-in files, item budget, and `baselineGates`
-  (run the gates once before arming).
-- **Workers** — `workers.coordinator`, `workers.helper` and `workers.reviewer`: the host, model,
-  effort and ordered fallback recorded for that role. Empty means a launch that reads the role
-  passes no model or effort. `workers.coordinator.waitMinutes` (default 20) is how long a usage
-  limit is waited out before the coordinator moves to the next fallback host; the run's own rules
-  file overrides the shared one. `start-helper` reads `workers.helper`; `start-helper --review`
-  reads `workers.reviewer`. An explicit `--model` or `--effort` wins, and a member settings file
-  overrides the team file.
+  policy, worktree isolation, `autoRemoveMergedWorktrees` (a merged Builder's worktree leaves by itself;
+  its branch and commits stay), the `prepare`, `prepareBuilder` and `teardown` commands, copy-in files, item
+  budget, and `baselineGates` (run the gates once before arming).
+- **Agents** — `agents.coordinator`, `agents.builder` and `agents.reviewer`: the host, model, effort and
+  ordered fallback of that role, used when a plan's lines do not say. Empty leaves the choice to the launch.
+  `agents.coordinator.waitMinutes` (default 20) is how long a usage limit is waited out before the
+  Coordinator moves to the next fallback host. `agents.custom` holds the owner's own agent CLIs. A shift's
+  own rules file overrides a member settings file, which overrides the team file.
 - **Evidence** — `receipts.evidence`: default, file map, architecture, check, unavailable, review.
 - **Receipts, handoff and archive** — the `receipts`, `handoff` and `archive` blocks, including
   each `templatePath`: the owner's own receipt, morning-page and archive templates, and
@@ -97,10 +98,16 @@ does. Answer a question from the schema description; never invent a meaning.
 
 ## 3. Change only what the owner named
 
-**Refuse while a shift is armed** (`$NS/run/.shift-armed` exists, as `ns path armed` prints): the
-night is held to the settings it started with. Say so, and name what to change once it ends.
+**While a shift is armed** (`ns status` lists it as armed), one rule at a time changes through one command,
+at the owner's own word: `ns set-rule <rule> <value> --scope shift` for that shift alone, or
+`--scope project` for every shift from now on, with `--shift <name>` when the project has several. The
+deadline moves later with `ns extend`. Run it as "When the owner changes the shift" in
+`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/owner-live.md` says: the message that asks for
+exactly that change is the proof, and otherwise the refusal gives one question to put to the owner word for
+word. This works from any conversation of the project. Files are not edited then, so a profile, the shift
+defaults and the `agents` block wait until the shift has ended: say so, and name what to change.
 
-Write through the existing helpers, and nothing else:
+With no shift armed, write through the existing commands, and nothing else:
 
 - **Shift defaults** — `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" shift-policy defaults-set` with only
   the fields the owner named.
@@ -128,7 +135,10 @@ Write through the existing helpers, and nothing else:
   `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/history/keep-drop.md`. A template copied
   from a plugin file opens with the marker described under Template status, so a later check can
   tell when the plugin's file has changed.
-- **Any other setting** — keep a copy of `$NS/rules.json`, then edit it in the skill, changing
+- **Who works by default** — `ns agents --role coordinator|builder|reviewer` with `--host`, `--model` and
+  `--effort`; a fallback list is edited in the rules file.
+- **Any other setting** — one rule with `ns set-rule <rule> <value> --scope project`, checked against the
+  schema. For several at once, keep a copy of `$NS/rules.json`, then edit it, changing
   only the keys the owner named and keeping every other value byte for byte.
 - **Phone questions on Claude Code** — when the host is Claude Code and the change turns
   `askOwner.enabled` on or off, or the owner asks to set up phone questions or their phone, or

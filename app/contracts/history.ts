@@ -21,9 +21,9 @@ export interface ProjectUsage {
   readonly totals: UsageTotals;
 }
 
-export interface RunUsage {
+export interface ShiftUsage {
   readonly projectId: string;
-  readonly run: string;
+  readonly shift: string;
   readonly filed: boolean;
   readonly teammate: string | null;
   readonly totals: UsageTotals;
@@ -58,15 +58,47 @@ export const USAGE_QUERY = { from: "from", to: "to", model: "model" } as const;
 export interface UsageOverview {
   readonly total: UsageTotals;
   readonly byProject: readonly ProjectUsage[];
-  readonly byRun: readonly RunUsage[];
+  readonly byShift: readonly ShiftUsage[];
   readonly byModel: readonly ModelUsage[];
   readonly byTeammate: readonly TeammateUsage[];
   /** Every model the sessions in the period name, before the model filter narrows them. */
   readonly models: readonly string[];
 }
 
+/** What one completed item of a shift came to, kept once the shift's own records may be gone. A field the summary leaves out is null. */
+export interface DeliveredItem {
+  readonly number: number | null;
+  readonly id: string | null;
+  readonly title: string;
+  readonly outcome: string | null;
+  readonly verification: string | null;
+  readonly limitations: string | null;
+  readonly decisions: string | null;
+  readonly references: string | null;
+}
+
+/** What a condensed shift delivered, item by item. */
+export interface DeliverySummary {
+  /** The shift's archive folder. */
+  readonly folder: string;
+  /** The summary's file, relative to the project. */
+  readonly path: string;
+  readonly title: string;
+  readonly usage: string | null;
+  /** The filed shift's id while its own records are still there; null once they are removed. */
+  readonly records: string | null;
+  /** How many items the shift completed, and how many of them have an outcome and a verification here. */
+  readonly completed: number;
+  readonly covered: number;
+  /** The completed items not covered, as far as the records or the summary name them. */
+  readonly missing: readonly string[];
+  readonly items: readonly DeliveredItem[];
+}
+
 /** One filed shift, as its history-index entry records it. A missing field is null. */
 export interface FiledShift {
+  /** The filed shift's id while its own records are still there; null once only this entry is left. */
+  readonly records: string | null;
   readonly folder: string;
   readonly title: string;
   readonly version: string | null;
@@ -103,6 +135,8 @@ export interface ProjectHistory {
   /** The index file the entries come from, relative to the project; null when the project has none. */
   readonly indexPath: string | null;
   readonly entries: readonly FiledShift[];
+  /** What each condensed shift delivered, the newest first. */
+  readonly summaries: readonly DeliverySummary[];
   readonly condensed: string | null;
   readonly subjects: readonly HistorySubject[];
   readonly usage: UsageOverview;

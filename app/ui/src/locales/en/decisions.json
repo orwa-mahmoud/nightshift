@@ -3,7 +3,7 @@
   "columns": {
     "title": "Decision",
     "project": "Project",
-    "run": "Run",
+    "shift": "Shift",
     "item": "Item",
     "created": "Parked",
     "status": "Status",
@@ -56,7 +56,8 @@
     "went": {
       "plan": "In the plan",
       "draft": "In the draft"
-    }
+    },
+    "default": "Default:"
   },
   "emptyFound": "No decision matches what you chose.",
   "state": {
@@ -75,7 +76,7 @@
     "search": "Find in decisions",
     "more": "Filters",
     "project": "Project",
-    "run": "Run",
+    "shift": "Shift",
     "item": "Item",
     "by": "Answered by",
     "parkedFrom": "Parked from",
@@ -90,7 +91,7 @@
   "sort": {
     "parked": "When parked",
     "answered": "When answered",
-    "run": "Run",
+    "shift": "Shift",
     "title": "Title",
     "state": "State",
     "priority": "Priority"
@@ -102,9 +103,9 @@
   "group": {
     "none": "One list",
     "project": "By project",
-    "run": "By run",
+    "shift": "By shift",
     "state": "By state",
-    "unnamed": "No run"
+    "unnamed": "No shift"
   },
   "view": {
     "cards": "Cards",

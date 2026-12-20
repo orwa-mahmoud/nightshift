@@ -1,0 +1,127 @@
+/* A slab that stands off the bar: lit from above, with an edge below it that a press pushes in. */
+.button {
+  --edge: 3px;
+  --slab: var(--mantine-color-indigo-6);
+  --slab-lit: var(--mantine-color-violet-5);
+  --slab-edge: var(--mantine-color-indigo-9);
+
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin-bottom: var(--edge);
+  padding-inline: 10px 14px;
+  border-radius: calc(10px * var(--app-corner-scale, 1));
+  color: var(--mantine-color-white);
+  white-space: nowrap;
+  background: linear-gradient(160deg, var(--slab-lit), var(--slab) 65%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 45%),
+    0 var(--edge) 0 var(--slab-edge),
+    0 calc(var(--edge) + 4px) 10px rgb(40 30 120 / 35%);
+  transition: transform 140ms ease, box-shadow 140ms ease, filter 140ms ease;
+}
+
+.button:hover {
+  filter: brightness(1.08);
+}
+
+.button:active {
+  transform: translateY(var(--edge));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 30%),
+    0 0 0 var(--slab-edge),
+    0 2px 5px rgb(40 30 120 / 35%);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 3px;
+}
+
+/* Each letter is drawn again a step lower and darker, which gives it its thickness. */
+.depth {
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  direction: ltr;
+  transform: skewY(-5deg);
+  text-shadow:
+    1px 1px 0 #c9c4ff,
+    2px 2px 0 #9d95f2,
+    3px 3px 0 #564bc4,
+    4px 5px 5px rgb(20 12 80 / 55%);
+}
+
+.word {
+  padding-inline-start: 3px;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+}
+
+.stage {
+  width: 18px;
+  height: 18px;
+  perspective: 90px;
+}
+
+.cube {
+  --half: 6px;
+
+  position: relative;
+  display: block;
+  width: 12px;
+  height: 12px;
+  margin: 3px;
+  transform-style: preserve-3d;
+  transform: rotateX(-28deg) rotateY(-42deg);
+  transition: transform 700ms cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+
+.button:hover .cube,
+.button:focus-visible .cube {
+  transform: rotateX(-28deg) rotateY(318deg);
+}
+
+.front,
+.side,
+.top {
+  position: absolute;
+  inset: 0;
+  border-radius: 1px;
+}
+
+/* The sides are solid from every turn, so a face and the one behind it share a colour. */
+.front {
+  background: #ffd43b;
+  transform: translateZ(var(--half));
+}
+
+.side {
+  background: #f59f00;
+  transform: rotateY(90deg) translateZ(var(--half));
+}
+
+.top {
+  background: #fff3bf;
+  transform: rotateX(90deg) translateZ(var(--half));
+}
+
+.cube::before,
+.cube::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 1px;
+}
+
+.cube::before {
+  background: #fab005;
+  transform: rotateY(180deg) translateZ(var(--half));
+}
+
+.cube::after {
+  background: #e8890c;
+  transform: rotateY(-90deg) translateZ(var(--half));
+}

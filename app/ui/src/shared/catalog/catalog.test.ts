@@ -80,8 +80,8 @@ describe("the action catalog", () => {
   it("records a declined write as rejected and never runs it", async () => {
     const catalog = new ActionCatalog();
     const run = vi.fn();
-    catalog.register(action("run.stop", ACTION_KINDS.destructive, run));
-    await catalog.execute({ key: "run.stop", args: { side: "left" }, idempotencyKey: "d" });
+    catalog.register(action("shift.stop", ACTION_KINDS.destructive, run));
+    await catalog.execute({ key: "shift.stop", args: { side: "left" }, idempotencyKey: "d" });
     expect(await catalog.decide("d", false)).toMatchObject({ status: "rejected", reason: "declined-by-person" });
     expect(run).not.toHaveBeenCalled();
   });
@@ -100,10 +100,10 @@ describe("the action catalog", () => {
   it("runs the person's own click without asking, and still asks an agent", async () => {
     const catalog = new ActionCatalog();
     const run = vi.fn();
-    catalog.register(action("run.message", ACTION_KINDS.write, run));
-    expect((await catalog.execute({ key: "run.message", args: { side: "left" }, idempotencyKey: "agent" })).status).toBe("awaiting-approval");
+    catalog.register(action("shift.message", ACTION_KINDS.write, run));
+    expect((await catalog.execute({ key: "shift.message", args: { side: "left" }, idempotencyKey: "agent" })).status).toBe("awaiting-approval");
     expect(run).not.toHaveBeenCalled();
-    expect((await catalog.execute({ key: "run.message", args: { side: "left" }, idempotencyKey: "click", byPerson: true })).status).toBe("executed");
+    expect((await catalog.execute({ key: "shift.message", args: { side: "left" }, idempotencyKey: "click", byPerson: true })).status).toBe("executed");
     expect(run).toHaveBeenCalledTimes(1);
   });
 
@@ -116,5 +116,20 @@ describe("the action catalog", () => {
     expect((await catalog.execute({ key: "table.runs.view.set", args, idempotencyKey: "n" })).status).toBe("executed");
     expect(run).toHaveBeenCalledWith(args, expect.any(AbortSignal), BY_PERSON);
     expect(catalog.describe("table.runs.view.set")?.jsonSchema).toEqual(jsonSchema);
+  });
+
+  it("answers a change that shows nothing in good time when the browser slows the tab's timers", async () => {
+    const slowed = globalThis.setTimeout;
+    vi.stubGlobal("setTimeout", (work: () => void, ms = 0) => slowed(work, Math.max(ms, 200)));
+    try {
+      const catalog = new ActionCatalog();
+      catalog.register(action("shift.stop", ACTION_KINDS.destructive));
+      const asked = performance.now();
+      const receipt = await catalog.execute({ key: "shift.stop", args: { side: "left" }, idempotencyKey: "hidden", byPerson: true });
+      expect(receipt.status).toBe("executed");
+      expect(performance.now() - asked).toBeLessThan(2_000);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

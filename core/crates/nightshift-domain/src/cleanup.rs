@@ -4,7 +4,7 @@
 
 use crate::lifecycle::Release;
 
-/// Where a run stands, for its leftovers.
+/// Where a shift stands, for its leftovers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Standing {
     /// Done: every item closed, nothing works on it.
@@ -18,7 +18,7 @@ pub enum Standing {
 }
 
 impl Standing {
-    /// The standing of something every run shares: the least settled of them.
+    /// The standing of something every shift shares: the least settled of them.
     #[must_use]
     pub fn of_all(runs: &[Self]) -> Self {
         runs.iter().copied().max().unwrap_or(Self::Finished)
@@ -59,10 +59,12 @@ pub enum Verdict {
 
 fn run_stands(standing: Standing) -> Result<&'static str, String> {
     match standing {
-        Standing::Finished => Ok("its run finished"),
-        Standing::Filed => Ok("its run is filed"),
-        Standing::Resumable => Err("its run stopped with work open and can be resumed".to_owned()),
-        Standing::Working => Err("its run is working".to_owned()),
+        Standing::Finished => Ok("its shift finished"),
+        Standing::Filed => Ok("its shift is filed"),
+        Standing::Resumable => {
+            Err("its shift stopped with work open and can be resumed".to_owned())
+        }
+        Standing::Working => Err("its shift is working".to_owned()),
     }
 }
 
@@ -178,7 +180,7 @@ mod tests {
             ..facts(Release::ShiftEnded, Standing::Finished)
         };
         assert!(matches!(judge(&young), Verdict::Skip(s) if s.contains("7 days")));
-        // However old, scratch of a working run stays.
+        // However old, scratch of a working shift stays.
         let old = Facts {
             age_days: 10_000,
             ..facts(Release::ShiftEnded, Standing::Working)

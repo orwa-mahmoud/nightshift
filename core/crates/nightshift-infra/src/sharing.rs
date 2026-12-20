@@ -85,7 +85,7 @@ fn joined(rel: &str, name: String) -> String {
 }
 
 /// Adds everything under `dir`, named from `rel`, to `out`. A folder that holds a repository of
-/// its own, such as a run's worktree, is listed but not walked: its files are that repository's.
+/// its own, such as a shift's worktree, is listed but not walked: its files are that repository's.
 fn walk_tree(dir: &Path, rel: &str, out: &mut Tree) -> Result<(), String> {
     for entry in fs::read_dir(dir).map_err(|e| unreadable(dir, &e))? {
         let entry = entry.map_err(|e| unreadable(dir, &e))?;
@@ -225,14 +225,22 @@ pub fn ignored_with(
     paths: &[String],
     dirs: &[String],
 ) -> Result<BTreeSet<String>, String> {
-    let mirror = Mirror::new(repo, text, paths, dirs)?;
-    let mut config = Vec::new();
-    if repo.online {
-        if let Some(file) = excludes_file(repo)? {
-            config.push(format!("core.excludesFile={file}"));
-        }
-    }
-    check(&mirror.root, paths, &config)
+    let mirror = Mirror::new(repo, text, (paths, dirs), &str::to_owned)?;
+    mirror.ignored(repo, paths)
+}
+
+/// Which of `paths` (named from the repository's top) Git would ignore if the state folder's ignore
+/// file read `text` and each file and folder in it were where `place` puts it.
+///
+/// # Errors
+/// The scratch repository cannot be made, or Git cannot answer.
+pub fn ignored_moved(
+    repo: &Repo,
+    text: &str,
+    paths: &[String],
+    place: &dyn Fn(&str) -> String,
+) -> Result<BTreeSet<String>, String> {
+    Mirror::new(repo, text, (paths, &[]), place)?.ignored(repo, paths)
 }
 
 /// The excludes file the repository's own configuration names, if any.
@@ -274,7 +282,25 @@ struct Mirror {
 }
 
 impl Mirror {
-    fn new(repo: &Repo, text: &str, paths: &[String], dirs: &[String]) -> Result<Self, String> {
+    /// Which of `paths` Git ignores here, under the excludes file the project's repository names.
+    fn ignored(&self, repo: &Repo, paths: &[String]) -> Result<BTreeSet<String>, String> {
+        let mut config = Vec::new();
+        if repo.online {
+            if let Some(file) = excludes_file(repo)? {
+                config.push(format!("core.excludesFile={file}"));
+            }
+        }
+        check(&self.root, paths, &config)
+    }
+
+    /// The scratch repository for `paths`, `dirs` of them folders though not on disk yet, with the
+    /// state folder's own files and folders where `place` puts them.
+    fn new(
+        repo: &Repo,
+        text: &str,
+        (paths, dirs): (&[String], &[String]),
+        place: &dyn Fn(&str) -> String,
+    ) -> Result<Self, String> {
         let root = std::env::temp_dir().join(format!(
             "nightshift-sharing-{}-{}",
             std::process::id(),
@@ -310,10 +336,10 @@ impl Mirror {
             .iter()
             .filter(|f| f.ends_with(&format!("/{IGNORE_FILE}")))
         {
-            mirror.copy_ignore(&repo.state.join(file), &state_rel.join(file))?;
+            mirror.copy_ignore(&repo.state.join(file), &state_rel.join(place(file)))?;
         }
         for dir in &inside.dirs {
-            let at = mirror.root.join(&state_rel).join(dir);
+            let at = mirror.root.join(&state_rel).join(place(dir));
             fs::create_dir_all(&at).map_err(|e| made(e, &at))?;
         }
         // A folder Git is asked about must exist for a folder-only rule to match it.
@@ -408,8 +434,8 @@ mod tests {
     fn a_worktree_inside_the_state_folder_is_listed_but_not_walked() {
         let state = std::env::temp_dir().join(format!("ns-sharing-tree-{}", std::process::id()));
         let _ = fs::remove_dir_all(&state);
-        fs::create_dir_all(state.join("runs/r1")).expect("the run folder is made");
-        fs::write(state.join("runs/r1/punch-list.md"), "# r1\n")
+        fs::create_dir_all(state.join("shifts/r1")).expect("the run folder is made");
+        fs::write(state.join("shifts/r1/punch-list.md"), "# r1\n")
             .expect("the punch list is written");
         fs::create_dir_all(state.join("worktrees/w1/src")).expect("the worktree is made");
         fs::write(state.join("worktrees/w1/.git"), "gitdir: elsewhere\n")
@@ -420,7 +446,10 @@ mod tests {
         let found = tree(&state).expect("the tree is read");
         fs::remove_dir_all(&state).expect("the scratch folder is removed");
 
-        assert_eq!(found.files, ["runs/r1/punch-list.md"]);
-        assert_eq!(found.dirs, ["runs", "runs/r1", "worktrees", "worktrees/w1"]);
+        assert_eq!(found.files, ["shifts/r1/punch-list.md"]);
+        assert_eq!(
+            found.dirs,
+            ["shifts", "shifts/r1", "worktrees", "worktrees/w1"]
+        );
     }
 }

@@ -2,13 +2,14 @@ import type { FiledShift } from "@contracts/history";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import morning from "../../../../fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/receipts/morning-2026-11-18-a11ce001e9701101.md?raw";
+import morning from "../../../../fixtures/harbor/.nightshift/archive/export-notes/receipts/morning-2026-11-18-a11ce001e9701101.md?raw";
 import { renderWithProviders } from "../../../test/render";
 import { logEntries } from "./ShiftLogView";
 import { HistoryEntryCards, SummaryCards } from "./SummaryCards";
 
 const ENTRY: FiledShift = {
   folder: "2026-11-18",
+  records: null,
   title: "Export notes to a folder",
   version: "0.53.0",
   objective: "Export notes to a folder",

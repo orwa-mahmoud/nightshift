@@ -34,6 +34,7 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_KEY_ENV` | The variable the CLI reads an API key from. Empty means the host takes no key. |
 | `NS_HOST_GUIDE_URL` | The host's own install and sign-in steps. |
 | `NS_HOST_PLUGIN_INSTALL`, `NS_HOST_PLUGIN_UPDATE` | The CLI's own arguments that install and update the plugin, each command separated by ` ; `, with `@SOURCE@` for the marketplace source and `@ID@` for the plugin's id. Empty means only the host's own app can. |
+| `NS_HOST_PLUGIN_INSTALL_STEPS`, `NS_HOST_PLUGIN_UPDATE_STEPS` | What Doctor tells a person to do where the host's CLI has no such command. |
 | `NS_HOST_CHAT_COMPACT` | How a conversation with the app is compacted when the person asks: `request` when the host's connector has a request for it, or the message the host reads as that request, such as a slash command. Empty means the host has no way to compact on request. |
 | `NS_HOST_CHAT_FORK` | How the host carries a conversation on from an earlier message: `turn` when its connector forks the conversation through an earlier turn. Empty means a new conversation is started and told what was said up to that point. |
 | `NS_HOST_CHAT_IMAGES` | The media types a conversation with the app takes as images, separated by spaces. Empty means it takes no image; one still goes by its path when the host reads paths. |
@@ -45,16 +46,19 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_SESSION_ENV` | Variables that name the conversation a command runs in. |
 | `NS_HOST_LEGACY_DEFAULT` | `1` on the one host that records written before hosts were named belong to. |
 | `NS_HOST_DETECT_ENV` | Variables whose presence says a command runs under this host. |
+| `NS_HOST_AGENT_SHELL_ENV` | Variables set in a command an agent of this host runs. A command that carries one is never taken for one a person typed in a terminal. |
 | `NS_HOST_DETECT_MASKED_BY` | Hosts whose own signals, when present, mean this host's are an alias and do not count. |
 | `NS_HOST_DETECT_WINS` | `1` when this host wins a tie the installing copy does not settle. |
 | `NS_HOST_INPUT_ENV` | Variables that carry the payload when stdin is empty and no argument was passed. |
 | `NS_HOST_TRANSCRIPT_ENV` | Variables that carry the transcript path when the payload has none. |
 | `NS_HOST_IN_SESSION`, `NS_HOST_IN_TRANSCRIPT`, `NS_HOST_IN_TOOL`, `NS_HOST_IN_COMMAND`, `NS_HOST_IN_CWD`, `NS_HOST_IN_FILEPATH`, `NS_HOST_IN_PROMPT`, `NS_HOST_IN_STOP_STATUS`, `NS_HOST_IN_IDLE`, `NS_HOST_IN_TOOL_INPUT` | Paths to the payload fields whose place differs by host. `a // b` tries `a`, then `b`. |
+| `NS_HOST_PROMPT_REPEATS` | `1` for a host whose prompt hook runs before every model call with the person's last message, so the same words are one message. Empty for a host that runs it once for each message. |
 | `NS_HOST_SHELL_TOOLS` | Tools that run shell commands: their command text meets every command guard. |
 | `NS_HOST_IN_CALL`, `NS_HOST_IN_EVENT`, `NS_HOST_IN_OUTPUT`, `NS_HOST_IN_ERROR_OUTPUT`, `NS_HOST_IN_INTERRUPTED`, `NS_HOST_IN_EXIT` | Paths in a post-tool payload: the host's id for the call, the event's name, what the command printed, its error output, whether it was interrupted, and an exit status given as a field. Empty where the host reports none. |
 | `NS_HOST_FAILED_EVENTS`, `NS_HOST_SUCCESS_EVENTS` | The post-tool events that mean the call failed, and that mean it succeeded. A host whose one event fires for any ended command names neither; a command whose result it does not report is recorded as unknown. |
 | `NS_HOST_READ_TOOLS`, `NS_HOST_IN_DURATION` | For the loop guard: the tools that only read, which neither count nor end a streak of identical failures, and the path in a post-tool payload to how long the call took, in milliseconds. Empty where the host reports none; Doctor names what the guard then cannot see. |
 | `NS_HOST_ASK_ARGS` | What the CLI takes to answer one request and exit, with `@PROMPT@` where the request goes. The app tries an agent with it. Empty for a CLI that cannot. |
+| `NS_HOST_PROMPT_LIMIT` | The longest prompt the CLI takes on its standard input, in characters. A longer one is refused before a launch. Empty means the host states no limit. |
 | `NS_HOST_UNTRUSTED_WORDS`, `NS_HOST_TRUST_FLAG` | The words the CLI refuses a launch with in a folder the person has not trusted yet, and the flag that trusts it. The app passes the flag only when the person says so. Empty for a CLI that asks no such thing. |
 | `NS_HOST_TERMINAL_ERRORS`, `NS_HOST_RESULT_ERROR`, `NS_HOST_RESULT_TURNS`, `NS_HOST_RESULT_TOKENS`, `NS_HOST_RESULT_MS` | How a launch of the CLI ended, for moving a shift's coordinator along its fallback: the words in its output that mean an error trying again cannot fix (separated by `\|`), and the paths in its last JSON result line to whether it failed, its turns, its tokens (several paths are added up) and its run time in milliseconds. Empty where the CLI reports none; a figure not reported is unknown, never zero. |
 | `NS_HOST_WRITE_TOOLS` | Tools whose payload names the files they write. |

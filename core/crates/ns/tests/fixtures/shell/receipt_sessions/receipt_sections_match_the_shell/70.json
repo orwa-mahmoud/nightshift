@@ -3,7 +3,7 @@
     "awk",
     "-f",
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-receipt-session-data.awk",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/runs/sort-index/receipts/README.md"
+    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/shifts/sort-index/receipts/README.md"
   ],
   "stdout": {
     "text": ""

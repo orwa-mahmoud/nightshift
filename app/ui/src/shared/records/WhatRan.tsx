@@ -1,4 +1,4 @@
-import type { CommandAttempt, CommandGroup, CommandOutcome, ReceiptCommands } from "@contracts/runs";
+import type { CommandAttempt, CommandGroup, CommandOutcome, ReceiptCommands } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Button, Code, Group, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
@@ -41,9 +41,9 @@ const Names = ({ label, names }: Readonly<{ label: string; names: readonly strin
   );
 
 /** One command's output, fetched a portion at a time once someone asks for it. */
-const Output = ({ projectId, runId, call }: Readonly<{ projectId: string; runId: string; call: string }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
-  const output = useCommandOutput(projectId, runId, call);
+const Output = ({ projectId, shiftId, call }: Readonly<{ projectId: string; shiftId: string; call: string }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const output = useCommandOutput(projectId, shiftId, call);
   if (output.isPending) return <Text size="xs" c="dimmed">{t("receipt.ran.loading")}</Text>;
   const pages = output.data?.pages ?? [];
   const first = pages[0];
@@ -75,8 +75,8 @@ const Output = ({ projectId, runId, call }: Readonly<{ projectId: string; runId:
   );
 };
 
-const Attempt = ({ attempt, before, projectId, runId }: Readonly<{ attempt: CommandAttempt; before: CommandAttempt | undefined; projectId: string; runId: string }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+const Attempt = ({ attempt, before, projectId, shiftId }: Readonly<{ attempt: CommandAttempt; before: CommandAttempt | undefined; projectId: string; shiftId: string }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const [open, setOpen] = useState(false);
   const change = changeOf(before, attempt);
@@ -108,13 +108,13 @@ const Attempt = ({ attempt, before, projectId, runId }: Readonly<{ attempt: Comm
           <Names label={t("receipt.ran.persisted")} names={change.persisted} />
         </>
       )}
-      {open && <Output projectId={projectId} runId={runId} call={attempt.call} />}
+      {open && <Output projectId={projectId} shiftId={shiftId} call={attempt.call} />}
     </Stack>
   );
 };
 
-const CommandCard = ({ group, projectId, runId }: Readonly<{ group: CommandGroup; projectId: string; runId: string }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+const CommandCard = ({ group, projectId, shiftId }: Readonly<{ group: CommandGroup; projectId: string; shiftId: string }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
   const [open, setOpen] = useState(false);
   const last = group.attempts.at(-1);
   if (last === undefined) return null;
@@ -145,7 +145,7 @@ const CommandCard = ({ group, projectId, runId }: Readonly<{ group: CommandGroup
       )}
       <Stack gap={6} ps="md">
         {shownAttempts.map((attempt, index) => (
-          <Attempt key={`${String(attempt.at)}-${attempt.call}`} attempt={attempt} before={open ? group.attempts[index - 1] : group.attempts.at(-2)} projectId={projectId} runId={runId} />
+          <Attempt key={`${String(attempt.at)}-${attempt.call}`} attempt={attempt} before={open ? group.attempts[index - 1] : group.attempts.at(-2)} projectId={projectId} shiftId={shiftId} />
         ))}
       </Stack>
     </Stack>
@@ -156,8 +156,8 @@ const CommandCard = ({ group, projectId, runId }: Readonly<{ group: CommandGroup
  * The commands the agent's host reported for an item: each command once, how it stands, its
  * attempts on request, and a command's output only when someone asks for it.
  */
-export const WhatRan = ({ projectId, runId, commands }: Readonly<{ projectId: string; runId: string; commands: ReceiptCommands }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+export const WhatRan = ({ projectId, shiftId, commands }: Readonly<{ projectId: string; shiftId: string; commands: ReceiptCommands }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
   return (
     <Stack gap="sm" data-testid="what-ran">
       <Text size="xs" c="dimmed">
@@ -172,7 +172,7 @@ export const WhatRan = ({ projectId, runId, commands }: Readonly<{ projectId: st
         </Alert>
       ))}
       {commands.groups.map((group) => (
-        <CommandCard key={`${group.scope}\n${group.shown}`} group={group} projectId={projectId} runId={runId} />
+        <CommandCard key={`${group.scope}\n${group.shown}`} group={group} projectId={projectId} shiftId={shiftId} />
       ))}
     </Stack>
   );

@@ -2,10 +2,10 @@
   "args": [
     "bash",
     "-c",
-    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_punch_items_digest '<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/staging/plans/label-the-folders.md'"
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_punch_items_digest '<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/plans/retry-a-failed-export/punch-list.md'"
   ],
   "stdout": {
-    "text": "739c1961adb5cb18a17aa8e3ce26fbe788faed9838b7ff5bad1ee9614075889a\n"
+    "text": "8f298c8bc22a33fa64f59a453f935bcb2490c114c5d09bebfb490a71d6bd2599\n"
   },
   "stderr": {
     "text": ""

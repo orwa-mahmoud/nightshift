@@ -1,5 +1,5 @@
-//! A run's event logs on disk: `events/<writer>.jsonl` in the run's own folder, one stream per
-//! writer, appended to and never rewritten. Reading merges every stream of the run.
+//! A shift's event logs on disk: `events/<writer>.jsonl` in the shift's own folder, one stream per
+//! writer, appended to and never rewritten. Reading merges every stream of the shift.
 
 use std::fs;
 use std::io::{self, Write as _};
@@ -57,11 +57,18 @@ pub fn append_in(
     note: Note<'_>,
     id: Option<String>,
 ) -> io::Result<Option<Event>> {
-    fs::create_dir_all(dir)?;
+    append_dated(dir, writer, note, id, crate::clock::epoch_now())
+}
+
+/// The same for what happened at `at`.
+fn append_dated(
+    dir: &Path,
+    writer: &str,
+    note: Note<'_>,
+    id: Option<String>,
+    at: i64,
+) -> io::Result<Option<Event>> {
     let file = dir.join(stream_name(writer));
-    if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Err(io::Error::other(format!("{} is a link", file.display())));
-    }
     if let Some(named) = &id {
         // Already recorded under its own id: a second copy would differ only in its time.
         let held = fs::read_to_string(&file).unwrap_or_default();
@@ -71,21 +78,34 @@ pub fn append_in(
     }
     let event = Event {
         id: id.unwrap_or_else(crate::ids::random_id),
-        at: crate::clock::epoch_now(),
+        at,
         kind: note.kind,
         worker: note.worker.to_owned(),
         item: note.item.to_owned(),
         reason: note.reason.to_owned(),
         data: note.data,
     };
+    append_event(dir, writer, &event)?;
+    Ok(Some(event))
+}
+
+/// Append `event`, which has its own id and time, to `writer`'s stream in the events folder `dir`.
+///
+/// # Errors
+/// The stream cannot be written, or is a link.
+pub fn append_event(dir: &Path, writer: &str, event: &Event) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let file = dir.join(stream_name(writer));
+    if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(io::Error::other(format!("{} is a link", file.display())));
+    }
     let mut stream = fs::OpenOptions::new()
         .create(true)
         .read(true)
         .append(true)
         .open(&file)?;
     let torn = ends_torn(&mut stream)?;
-    stream.write_all(format!("{}{}\n", if torn { "\n" } else { "" }, event.line()).as_bytes())?;
-    Ok(Some(event))
+    stream.write_all(format!("{}{}\n", if torn { "\n" } else { "" }, event.line()).as_bytes())
 }
 
 /// Whether the stream's last line lacks its newline: an append an interruption cut short.
@@ -105,6 +125,17 @@ fn ends_torn(stream: &mut fs::File) -> io::Result<bool> {
 pub fn record(site: &Site, writer: &str, note: Note<'_>) {
     let kind = note.kind.word();
     if let Err(e) = append(site, writer, note) {
+        eprintln!("nightshift: the {kind} event was not recorded for {writer}: {e}");
+    }
+}
+
+/// [`record`] for what happened at `at` and is only written down now.
+pub fn record_at(site: &Site, writer: &str, note: Note<'_>, at: i64) {
+    let kind = note.kind.word();
+    let Some(dir) = site.path("events") else {
+        return;
+    };
+    if let Err(e) = append_dated(&dir, writer, note, None, at) {
         eprintln!("nightshift: the {kind} event was not recorded for {writer}: {e}");
     }
 }
@@ -155,21 +186,51 @@ pub fn writer(role: &str) -> String {
     format!("{role}-{}", machine())
 }
 
-/// Every stream of `site`'s run, merged; empty when the run has none.
+/// Every stream of `site`'s run, merged; empty when the shift has none.
 #[must_use]
 pub fn read(site: &Site) -> Merged {
     site.path("events")
         .map_or_else(Merged::default, |dir| read_folder(&dir))
 }
 
+/// The events of `writer`'s own stream in the events folder `dir`, oldest first; empty when it has
+/// none.
+///
+/// # Errors
+/// The stream is there and cannot be read.
+pub fn read_stream(dir: &Path, writer: &str) -> io::Result<Vec<Event>> {
+    let name = stream_name(writer);
+    match fs::read_to_string(dir.join(&name)) {
+        Ok(text) => Ok(merge(&[(name, text)]).events),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e),
+    }
+}
+
 /// Every stream in the events folder `dir`, merged; empty when it holds none.
 #[must_use]
 pub fn read_folder(dir: &Path) -> Merged {
-    let mut streams: Vec<(String, String)> = fs::read_dir(dir)
+    read_streams(dir, "")
+}
+
+/// The streams in the events folder `dir` whose names open with `role`, merged.
+#[must_use]
+pub fn read_streams(dir: &Path, role: &str) -> Merged {
+    merge(&streams(dir, role))
+}
+
+/// Each stream in `dir` whose name opens with `role`: its file's name and its text, by name.
+#[must_use]
+pub fn streams(dir: &Path, role: &str) -> Vec<(String, String)> {
+    let mut all: Vec<(String, String)> = fs::read_dir(dir)
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
-        .filter(|e| e.file_name().to_string_lossy().ends_with(".jsonl"))
+        .filter(|e| {
+            let name = e.file_name();
+            let name = name.to_string_lossy();
+            name.starts_with(role) && name.ends_with(".jsonl")
+        })
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
             match fs::read_to_string(e.path()) {
@@ -181,6 +242,6 @@ pub fn read_folder(dir: &Path) -> Merged {
             }
         })
         .collect();
-    streams.sort();
-    merge(&streams)
+    all.sort();
+    all
 }

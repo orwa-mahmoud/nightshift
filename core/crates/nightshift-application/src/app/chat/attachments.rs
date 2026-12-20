@@ -501,20 +501,20 @@ mod tests {
         match std::fs::remove_dir_all(&dir) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => panic!("an earlier run's folder {} stayed: {e}", dir.display()),
+            Err(e) => panic!("an earlier turn's folder {} stayed: {e}", dir.display()),
         }
         let project = Folder(dir);
-        let records = project.path().join(STATE_FOLDER).join("runs/r1/receipts");
+        let records = project.path().join(STATE_FOLDER).join("shifts/r1/receipts");
         std::fs::create_dir_all(&records).unwrap();
         std::fs::write(records.join("27.md"), "# 27").unwrap();
         std::fs::write(project.path().join("secret.txt"), "no").unwrap();
-        let found = record_path(project.path(), ".nightshift/runs/r1/receipts/27.md").unwrap();
-        assert!(found.ends_with("runs/r1/receipts/27.md"));
+        let found = record_path(project.path(), ".nightshift/shifts/r1/receipts/27.md").unwrap();
+        assert!(found.ends_with("shifts/r1/receipts/27.md"));
         assert_eq!(
-            record_path(project.path(), "runs/r1/receipts/27.md"),
+            record_path(project.path(), "shifts/r1/receipts/27.md"),
             Some(found)
         );
-        assert!(record_path(project.path(), ".nightshift/runs/r1")
+        assert!(record_path(project.path(), ".nightshift/shifts/r1")
             .unwrap()
             .is_dir());
         for outside in [
@@ -522,7 +522,7 @@ mod tests {
             ".nightshift/../secret.txt",
             "/etc/passwd",
             "",
-            "runs//r1",
+            "shifts//r1",
         ] {
             assert_eq!(record_path(project.path(), outside), None, "{outside}");
         }
@@ -531,7 +531,7 @@ mod tests {
             std::os::unix::fs::symlink(project.path().join("secret.txt"), records.join("link.md"))
                 .unwrap();
             assert_eq!(
-                record_path(project.path(), "runs/r1/receipts/link.md"),
+                record_path(project.path(), "shifts/r1/receipts/link.md"),
                 None
             );
         }

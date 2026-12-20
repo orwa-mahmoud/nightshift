@@ -21,7 +21,7 @@ fn ns(home: &Path, args: &[&str]) -> (String, String, i32) {
             "NIGHTSHIFT_PLUGIN_ROOT",
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
         )
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("CLAUDE_PROJECT_DIR")
         .env_remove("CODEX_PROJECT_DIR");
     without_worker_marks(&mut command);
@@ -110,6 +110,33 @@ fn a_project_is_set_up_with_every_default_and_a_second_run_keeps_what_is_there()
             &serde_json::json!(6)
         )
     );
+}
+
+#[test]
+fn merged_worktrees_are_kept_when_setup_is_told_so() {
+    let f = repository("setup-keeps-worktrees");
+    let at = f.project.display().to_string();
+    let choose = |value| {
+        ns(
+            &f.project,
+            &[
+                "setup-project",
+                "--project",
+                &at,
+                "--autoRemoveMergedWorktrees",
+                value,
+            ],
+        )
+    };
+    let (out, err, code) = choose("no");
+    assert_eq!(code, 0, "{out}{err}");
+    let site = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
+    assert_eq!(
+        nightshift_infra::worktree_cleanup::enabled(&site),
+        Ok(false)
+    );
+    let (_, err, code) = choose("maybe");
+    assert_eq!(code, 1, "{err}");
 }
 
 #[test]

@@ -1,5 +1,6 @@
 import type { ClientErrorReport } from "@contracts/settings";
 import { SETTINGS_PATHS } from "@contracts/settings";
+import { sessionHeaders } from "./session";
 
 /** A thrown value in words: an error's message, else the value written out, so a thrown object is not "[object Object]". */
 const messageOf = (error: unknown): string => {
@@ -24,7 +25,7 @@ export const reportError = (error: unknown, path: string): void => {
   void fetch(SETTINGS_PATHS.clientErrors, {
     method: "POST",
     credentials: "same-origin",
-    headers: { "content-type": "application/json" },
+    headers: { ...sessionHeaders(), "content-type": "application/json" },
     body: JSON.stringify(report),
   }).catch((sendError: unknown) => { console.error("reporting the error to the app's log failed", sendError); });
 };

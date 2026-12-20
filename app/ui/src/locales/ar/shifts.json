@@ -1,0 +1,705 @@
+{
+  "table": "الورديات",
+  "columns": {
+    "title": "الوردية",
+    "state": "الحالة",
+    "items": "البنود",
+    "working": "العمل",
+    "tokens": "الرموز",
+    "models": "النماذج",
+    "when": "تاريخ الأرشفة",
+    "agents": "الوكلاء العاملون الآن",
+    "standing": "الوضع الحالي"
+  },
+  "state": {
+    "armed": "جارية",
+    "stopped": "متوقفة مؤقتًا",
+    "ended": "انتهت",
+    "not-armed": "لم تبدأ",
+    "unfinished": "غير مكتملة",
+    "gone": "لا أحد يعمل"
+  },
+  "item": {
+    "open": "مفتوح",
+    "ticked": "مكتمل",
+    "stopped": "متوقف",
+    "working": "قيد العمل",
+    "since": "منذ {{time}}"
+  },
+  "itemCount": "اكتمل {{ticked}} من {{total}}",
+  "notFiled": "لم تُؤرشف بعد",
+  "timeAndTokens": "{{time}} من العمل · {{tokens}} رمز",
+  "timeNoTokens": "{{time}} من العمل · الرموز غير مسجلة",
+  "empty": "لا ورديات في هذا المشروع بعد. ابدأ خطة فتظهر ورديتها هنا.",
+  "sections": {
+    "items": "البنود",
+    "receipts": "الإيصالات",
+    "evidence": "الأدلة",
+    "snags": "الملاحظات",
+    "log": "سجل الوردية",
+    "messages": "الرسائل",
+    "changes": "ما تغيّر",
+    "gates": "بوابات الفحص"
+  },
+  "changes": {
+    "range": "{{branch}} منذ {{base}}",
+    "none": "لم يتغير شيء على الفرع.",
+    "noBranch": "لم تسجّل هذه الوردية فرعًا، فلا يوجد ما يُقارَن.",
+    "unreadable": "لم يستطع Git قراءة الفرع {{branch}} في {{folder}}. تأكد أن المجلد مستودع Git وأن الفرع ما زال موجودًا."
+  },
+  "from": {
+    "owner": "أنت",
+    "agent": "الوردية"
+  },
+  "actions": {
+    "stop": "إيقاف الوردية",
+    "stopReason": "السبب (اختياري)",
+    "message": "مراسلة الوردية",
+    "messagePlaceholder": "ماذا تريد أن تعرف الوردية؟",
+    "send": "إرسال",
+    "openReceipt": "فتح الإيصال",
+    "stopBody": "يُنهي كل وكيل الخطوة التي يعمل عليها ثم يتوقف. تبقى البنود المفتوحة مفتوحة، ويمكنك استئناف الوردية من هنا.",
+    "stopAgent": "إيقاف هذا الوكيل",
+    "stopAgentTitle": "إيقاف {{who}}؟",
+    "stopAgentBody": "يتوقف هذا الوكيل وحده. تستمر الوردية ووكلاؤها الآخرون، ويقرر المنسّق من يتولى البند.",
+    "stopTitle": "إيقاف الوردية {{title}}؟",
+    "stopsWith": "يتوقف معها: {{agents}}."
+  },
+  "filed": "أُرشفت {{date}}",
+  "none": "لا شيء",
+  "floor": {
+    "word": "أرضية العمل",
+    "back": "العودة إلى القوائم",
+    "play": "تشغيل",
+    "pause": "إيقاف مؤقت",
+    "live": "متابعة مباشرة",
+    "speed": "السرعة",
+    "speeds": {
+      "slow": "بطيء",
+      "normal": "عادي",
+      "fast": "سريع"
+    },
+    "noWebgl": "لا يستطيع هذا المتصفح رسم أرضية العمل. كل ما تعرضه موجود في القوائم.",
+    "empty": "لا لحظات مسجّلة لهذه الوردية بعد.",
+    "paused": "بانتظار تجدّد حدّ الاستخدام",
+    "ended": "انتهت الوردية",
+    "moments": "اللحظات",
+    "item": "البند {{number}}",
+    "noReceipt": "لا إيصال لهذا البند بعد.",
+    "onItem": "{{who}} على البند {{number}}",
+    "openAgent": "فتح صفحة هذا الوكيل",
+    "camera": "تتبّع الحركة",
+    "planBoard": "قائمة المهام",
+    "parkingBoard": "القرارات المعلّقة",
+    "noAgentPage": "لا تحتوي السجلات على صفحة لهذا الوكيل بعد.",
+    "kinds": {
+      "start": "بدأت الوردية",
+      "item-started": "بدأ البند",
+      "item-finished": "انتهى البند",
+      "agent-joined": "انضمّ وكيل",
+      "agent-ended": "انتهى وكيل",
+      "item-stopped": "توقف البند",
+      "usage-limit": "حدّ الاستخدام",
+      "revival": "استؤنف العمل",
+      "decision-parked": "عُلّق قرار",
+      "decision-answered": "أُجيب عن قرار",
+      "clock-out": "انتهت الوردية"
+    },
+    "roles": {
+      "coordinator": "المنسّق",
+      "builder": "المنفّذ",
+      "reviewer": "المدقّق",
+      "candidate": "المنفّذ {{lane}}",
+      "judge": "القاضي {{lane}}"
+    },
+    "glance": {
+      "workers": "من يعمل على ماذا",
+      "active": "يعمل",
+      "blocked": "ينتظر بندًا آخر",
+      "review": "قيد المراجعة",
+      "returned": "أُعيد بعد المراجعة",
+      "decisions": "بانتظارك",
+      "failed": "فشل",
+      "retried": "أُعيدت المحاولة",
+      "finished": "انتهى",
+      "nothing": "لا شيء قيد العمل في هذه اللحظة."
+    },
+    "atOnce_zero": "لا بنود قيد العمل",
+    "atOnce_one": "بند واحد قيد العمل",
+    "atOnce_two": "بندان قيد العمل معًا",
+    "atOnce_few": "{{count}} بنود قيد العمل معًا",
+    "atOnce_many": "{{count}} بندًا قيد العمل معًا",
+    "atOnce_other": "{{count}} بند قيد العمل معًا",
+    "betweenItems": "بين البنود",
+    "waitingOnAgents": "ينتظر الوكلاء الآخرين",
+    "noItem": "بلا بند",
+    "waitsOn": "ينتظر {{items}}",
+    "returns_zero": "لم يُعَد",
+    "returns_one": "أُعيد مرة واحدة",
+    "returns_two": "أُعيد مرتين",
+    "returns_few": "أُعيد {{count}} مرات",
+    "returns_many": "أُعيد {{count}} مرة",
+    "returns_other": "أُعيد {{count}} مرة",
+    "tries_zero": "المحاولة {{count}}",
+    "tries_one": "المحاولة الأولى",
+    "tries_two": "المحاولة {{count}}",
+    "tries_few": "المحاولة {{count}}",
+    "tries_many": "المحاولة {{count}}",
+    "tries_other": "المحاولة {{count}}",
+    "lastRecord": "آخر سجل {{time}}",
+    "noRecord": "لم يُسجَّل شيء بعد",
+    "failedExit": "انتهى بخطأ",
+    "decision": "القرار {{id}}",
+    "left": {
+      "out-of-usage": "نفد حد الاستخدام",
+      "signed-out": "سُجّل خروجه",
+      "crashed": "تعطّل",
+      "stuck": "عالق",
+      "taken-off": "سُحب منه البند"
+    },
+    "departed": {
+      "out-of-usage": "نفد حد استخدام {{who}} أثناء البند {{number}}.",
+      "signed-out": "سُجّل خروج {{who}} أثناء البند {{number}}.",
+      "crashed": "تعطّل {{who}} أثناء البند {{number}}.",
+      "stuck": "علق {{who}} في البند {{number}}.",
+      "taken-off": "سُحب البند {{number}} من {{who}}."
+    },
+    "tookOver": "تولّاه {{who}}.",
+    "subagent": "{{name}} (وكيل فرعي)",
+    "nobodyYet": "لم يتولّه أحد بعد.",
+    "energy": {
+      "unknown": "غير معروف",
+      "stale": "قراءة قديمة",
+      "limited": "بلغ حدّه",
+      "resetsIn": "يتجدد بعد {{time}}",
+      "resetDue": "حان موعد التجدد ولم يتأكد",
+      "title": "حدود الاستخدام",
+      "windows": {
+        "five-hour": "5 ساعات",
+        "weekly": "أسبوع",
+        "monthly": "شهر",
+        "unspecified": "الحد"
+      },
+      "draws": "يستخدمها: {{who}}.",
+      "waits": "ينتظر عند الحد: {{who}}.",
+      "unreadBy": "حد الاستخدام غير معروف لـ: {{who}}."
+    },
+    "competition": {
+      "presenting": "يُعرض الآن المرشّح {{candidate}}.",
+      "unpresented": "لم يُعرض بعد: {{candidates}}.",
+      "presented": "عُرض: {{candidates}}.",
+      "ballot": {
+        "none": "لم يصوّت القاضي {{judge}}.",
+        "sealed": "صوّت القاضي {{judge}}. تُكشف الأصوات بعد عرض كل المرشّحين.",
+        "stale": "صوّت القاضي {{judge}} قبل أن يتغيّر المرشّحون، وعليه أن يصوّت من جديد.",
+        "invalid": "صوت القاضي {{judge}} غير محتسب.",
+        "choice": "يصوّت القاضي {{judge}} للمرشّح {{candidate}}.",
+        "ranking": "يرتّب القاضي {{judge}} المرشّحين هكذا: {{candidates}}.",
+        "recommends": "يوصي القاضي {{judge}} بالمرشّح {{candidate}}.",
+        "leftOut": "يتابع المنسّق من دون القاضي {{judge}}."
+      },
+      "total": "الجولة {{round}}، المرشّح {{candidate}}، الأصوات: {{votes}}.",
+      "eliminated": "خرج المرشّح {{candidate}} بعد الجولة {{round}}.",
+      "transfer": "ينتقل صوت القاضي {{judge}} إلى المرشّح {{candidate}}.",
+      "needed": "الأصوات اللازمة للفوز: {{votes}}.",
+      "noMajority": "لا أغلبية لأي مرشّح.",
+      "tied": "تعادل في المركز الأخير: {{candidates}}. لا يمكن إخراج أيٍّ منهم.",
+      "noValidBallots": "لا يوجد صوت محتسب.",
+      "recommended": {
+        "vote": "تميل الأصوات إلى المرشّح {{candidate}}.",
+        "coordinator": "يوصي المنسّق بالمرشّح {{candidate}}."
+      },
+      "recommendedCombined": "يوصي المنسّق بالجمع بين المرشّحين {{candidates}}.",
+      "pending": {
+        "vote": "لم يُسجَّل الحكم النهائي بعد.",
+        "coordinator": "بانتظار قرار المنسّق.",
+        "owner": "بانتظار اختيارك."
+      },
+      "final": {
+        "vote": "الحكم النهائي، بالتصويت.",
+        "coordinator": "الحكم النهائي، من المنسّق.",
+        "owner": "الحكم النهائي، منك."
+      },
+      "winner": "فاز المرشّح {{candidate}}.",
+      "combined": "تجمع النتيجة بين المرشّحين {{candidates}}.",
+      "noWinner": "لم يُختر أي مرشّح.",
+      "voteDiffers": "كانت الأصوات تميل إلى المرشّح {{candidate}}.",
+      "standing": {
+        "none": "لم يصوّت",
+        "sealed": "صوّت",
+        "stale": "عليه أن يصوّت من جديد",
+        "invalid": "غير محتسب",
+        "leftOut": "مستبعد"
+      },
+      "withdrawn": "انسحب من المنافسة: {{candidates}}."
+    },
+    "scene": "أرضية العمل في هذه الوردية مرسومة بثلاثة أبعاد. القوائم بجانبها تذكر ما تعرضه.",
+    "atDesks": "عند المكاتب",
+    "review": {
+      "made": "اكتمل العمل وهو ينتظر على المكتب.",
+      "reading": "المدقّق يقرأ العمل.",
+      "found": "وجد المدقّق ملاحظة.",
+      "foundSerious": "وجد المدقّق ملاحظة جسيمة.",
+      "returned": "طلب المدقّق تعديلات وأعاد العمل.",
+      "fixing": "التعديلات قيد التنفيذ.",
+      "approved": "وافق المدقّق على العمل.",
+      "integrated": "دُمج العمل الموافَق عليه.",
+      "ended": "انتهت المراجعة ولم يُسجَّل حكم.",
+      "checkFailed": "فشل أحد الفحوص.",
+      "mergeFailed": "تعذّر دمج العمل.",
+      "cancelled": "انقطعت المراجعة قبل اكتمالها.",
+      "round": "جولة المراجعة {{round}}.",
+      "merged": "دُمج العمل في الوردية."
+    },
+    "steps": {
+      "paused": "متوقفة مؤقتًا",
+      "resumed": "استؤنف العمل",
+      "findings": "ملاحظة",
+      "seriousFindings": "ملاحظة جسيمة",
+      "changesRequested": "طُلبت تعديلات",
+      "approved": "تمت الموافقة",
+      "integrated": "دُمج في الوردية",
+      "checkFailed": "فشل فحص",
+      "mergeFailed": "تعذّر الدمج",
+      "presented": "عُرض",
+      "revised": "نُقّح",
+      "withdrawn": "خرج من المنافسة",
+      "withoutJudge": "يستمر بلا صوت",
+      "ballot": "صوّت",
+      "recommended": "توصية",
+      "verdict": "الحكم النهائي"
+    }
+  },
+  "hero": {
+    "items": "البنود",
+    "allDone": "اكتمل كل شيء",
+    "toGo": "بقي {{count}}",
+    "ticked": "اكتمل {{ticked}} من {{total}}",
+    "rest": "موقوف: {{stopped}} · مفتوح: {{open}}",
+    "time": "الوقت",
+    "atOnce": "حتى {{count}} من البنود معًا",
+    "sideBySide": "معًا",
+    "oneAfterAnother": "واحدًا بعد الآخر",
+    "saved": "وقت أقل بنسبة {{percent}}",
+    "agents": "الوكلاء",
+    "out": "الإخراج: {{amount}}",
+    "coordinator": "المنسّق",
+    "notStarted": "لم تبدأ بعد",
+    "noAgent": "لم يعمل عليها أي وكيل بعد.",
+    "startToFinish": "من البداية إلى النهاية"
+  },
+  "meta": {
+    "crew": "المنسّق: {{coordinator}}",
+    "agents": "وكلاء آخرون على {{hosts}}",
+    "decisions_zero": "لا قرارات",
+    "decisions_one": "أُجيب عن {{answered}} من قرار واحد",
+    "decisions_two": "أُجيب عن {{answered}} من قرارين",
+    "decisions_few": "أُجيب عن {{answered}} من {{count}} قرارات",
+    "decisions_many": "أُجيب عن {{answered}} من {{count}} قرارًا",
+    "decisions_other": "أُجيب عن {{answered}} من {{count}} قرار",
+    "branch": "الفرع",
+    "branchDefault": "الاسم الافتراضي",
+    "watchman": "الحارس يعمل: يعيد تشغيل {{agent}} إذا توقّف، ويتفقّده كل {{minutes}} د",
+    "watchmanOff": "الحارس متوقف في الإعدادات"
+  },
+  "tabs": {
+    "timeline": "الخط الزمني",
+    "decisions": "القرارات"
+  },
+  "noDecisions": "لم يُعلَّق أي قرار في هذه الوردية.",
+  "decisionMissing": "تعذّر العثور على سجل هذا القرار. ربما نُقل أو حُذف.",
+  "noMoments": "لم تُسجَّل أي لحظات بعد.",
+  "modelNotRecorded": "النموذج غير مسجّل",
+  "receipt": {
+    "when": "متى",
+    "time": "الوقت",
+    "agents": "العامل عليه",
+    "worked": "{{time}} عمل",
+    "paused": "{{time}} توقف",
+    "commit": "الإيداع",
+    "tokens": {
+      "input": "الإدخال",
+      "cacheWrite": "الكتابة في الذاكرة المؤقتة",
+      "cacheRead": "القراءة من الذاكرة المؤقتة",
+      "output": "الإخراج",
+      "reasoning": "الاستدلال"
+    },
+    "parts": {
+      "summary": "الأسلوب والنتيجة",
+      "gates": "نتائج بوابات الفحص",
+      "sessions": "الجلسات",
+      "ran": "ما شُغِّل",
+      "criteria": "ما كان مطلوبًا"
+    },
+    "evidence": {
+      "before": "قبل",
+      "after": "بعد",
+      "measure": "القياس",
+      "change": "التغيير",
+      "missing": "ناقص"
+    },
+    "ran": {
+      "note": "مسجّل من الأوامر التي أبلغ عنها التطبيق المضيف للوكيل. انتهاء الأمر بنجاح لا يثبت أن كل اختبار نجح.",
+      "outcomes": {
+        "passed": "نجح",
+        "failed": "فشل",
+        "stopped": "توقف",
+        "unknown": "غير معروف"
+      },
+      "exit": "رمز الخروج {{code}}",
+      "in": "في {{scope}}",
+      "attempts_zero": "لا محاولات",
+      "attempts_one": "محاولة واحدة",
+      "attempts_two": "محاولتان",
+      "attempts_few": "{{count}} محاولات",
+      "attempts_many": "{{count}} محاولة",
+      "attempts_other": "{{count}} محاولة",
+      "afterFailures_zero": "نجح من أول محاولة.",
+      "afterFailures_one": "نجح بعد محاولة فاشلة واحدة.",
+      "afterFailures_two": "نجح بعد محاولتين فاشلتين.",
+      "afterFailures_few": "نجح بعد {{count}} محاولات فاشلة.",
+      "afterFailures_many": "نجح بعد {{count}} محاولة فاشلة.",
+      "afterFailures_other": "نجح بعد {{count}} محاولة فاشلة.",
+      "failing": "الفاشل:",
+      "appeared": "فشل حديثًا:",
+      "cleared": "لم يعد يفشل:",
+      "persisted": "ما زال يفشل:",
+      "showOutput": "إظهار المخرجات",
+      "hideOutput": "إخفاء المخرجات",
+      "loading": "جارٍ قراءة المخرجات…",
+      "unavailable": "المخرجات غير متاحة: الجلسة التي شُغِّل فيها الأمر ليست على هذا الحاسوب، أو لم تعد تحتفظ بها.",
+      "cutByHost": "لم يحتفظ التطبيق المضيف للوكيل إلا بجزء من هذه المخرجات.",
+      "more": "إظهار المزيد",
+      "shown": "{{shown}} من {{total}} من الأحرف",
+      "discrepancy": "يخالف الإيصال ما سُجّل فعلًا: آخر نتيجة للأمر {{command}} هي «{{outcome}}»."
+    },
+    "criteria": {
+      "met": "تحقّق",
+      "not-met": "لم يتحقّق",
+      "not-checked": "لم يُفحص",
+      "numbered": "المعيار {{number}}"
+    },
+    "ended": {
+      "ticked": "اكتمل",
+      "switched-away": "انتقل إلى بند آخر",
+      "stopped": "أوقف",
+      "interrupted": "انقطع",
+      "limit": "توقف عند حد الاستخدام",
+      "ended": "انتهى"
+    }
+  },
+  "checks": {
+    "results": {
+      "passed": "نجح",
+      "failed": "فشل",
+      "skipped": "تُخطّي",
+      "pending": "قيد الانتظار",
+      "unavailable": "غير متاح",
+      "not-verified": "لم يُتحقَّق منه"
+    },
+    "categories": {
+      "formatLint": "التنسيق والتدقيق",
+      "types": "الأنواع",
+      "tests": "الاختبارات",
+      "build": "البناء",
+      "coverage": "التغطية",
+      "deadCode": "الشيفرة غير المستخدمة",
+      "security": "الأمان",
+      "other": "فحوص أخرى"
+    },
+    "attempt": "المحاولة {{number}}",
+    "exit": "رمز الخروج {{code}}",
+    "noAttempt": "لا محاولة مسجّلة لهذا الفحص.",
+    "none": "لا تسجّل هذه الوردية أي فحوص.",
+    "wholeShift": "الوردية كلها",
+    "stated": "ما يذكره الإيصال، ولا محاولة مسجّلة تؤكده.",
+    "showOutput": "إظهار المخرجات",
+    "hideOutput": "إخفاء المخرجات",
+    "notYet": "لم تُشغَّل بعد.",
+    "lastRan": "آخر تشغيل {{when}}.",
+    "due": "حان وقتها",
+    "left": "البنود المتبقية حتى المرة التالية: {{number}}"
+  },
+  "review": {
+    "progress": "التقدّم حتى الآن",
+    "morning": "مراجعة الصباح",
+    "first": "ابدأ المراجعة بهذه",
+    "recordedOrder": "ترتيب الوردية نفسه",
+    "suggestedOrder": "ترتيب مقترح",
+    "nothingYet": "لا إيصال لقراءته بعد.",
+    "kinds": {
+      "failed": "فشل",
+      "needs-decision": "يحتاج قرارًا",
+      "unverified": "لم يُتحقَّق منه",
+      "finished": "انتهى"
+    },
+    "showItems": "عرض البنود",
+    "showDecisions": "عرض القرارات",
+    "nothing": "لا شيء هنا",
+    "nothingLeft": "لم يبقَ شيء في هذه القائمة.",
+    "why": {
+      "finished": "سجّلته الوردية مكتملًا.",
+      "stopped": "أُوقف قبل أن يكتمل.",
+      "failed": "فشلت هذه الفحوص:",
+      "noReceipt": "لا إيصال له، فلا شيء يبيّن كيف فُحص.",
+      "unverified": "ما لم يُفحص:"
+    }
+  },
+  "log": {
+    "empty": "لا أسطر في سجل الوردية بعد."
+  },
+  "itemReview": {
+    "title": "مراجعة",
+    "standings": {
+      "waiting": "بانتظار المراجعة",
+      "reviewed": "رُوجع",
+      "sent-back": "أُعيد"
+    },
+    "openComments_zero": "لا تعليقات تنتظر الوكيل",
+    "openComments_one": "تعليق واحد ينتظر الوكيل",
+    "openComments_two": "تعليقان ينتظران الوكيل",
+    "openComments_few": "{{count}} تعليقات تنتظر الوكيل",
+    "openComments_many": "{{count}} تعليقًا ينتظر الوكيل",
+    "openComments_other": "{{count}} تعليق ينتظر الوكيل",
+    "accept": "قبول",
+    "sendBack": "إعادة",
+    "sendBackConfirm": "إعادته",
+    "cancel": "إلغاء",
+    "acceptedBy": "قبله {{who}}، {{when}}.",
+    "sentBackBy": "أعاده {{who}}، {{when}}: {{reason}} ذهب طلب التعديل {{revision}} إلى {{to}}.",
+    "reason": "سبب الإعادة",
+    "reasonHint": "يضيف طلب التعديل هذا شرطًا آخر لاعتبار البند مكتملًا. ويبقى الإيصال السابق كما هو.",
+    "where": "وجهة طلب التعديل",
+    "places": {
+      "next": "أول بند في الوردية التالية",
+      "plan": "إلى خطة",
+      "now": "إلى الوردية الجارية"
+    },
+    "plan": "الخطة",
+    "position": "مكانه في الخطة",
+    "positionHint": "يبدأ العد من 1. اتركه فارغًا ليأتي في الآخر.",
+    "comment": "تعليق",
+    "commentOn": "تعليق على {{section}}",
+    "about": "عن: {{on}}",
+    "kind": "نوعه",
+    "kindChoices": {
+      "note": "ملحوظة تُحفظ كما هي",
+      "question": "سؤال للوكيل",
+      "request": "طلب: اعمل على هذا البند"
+    },
+    "kinds": {
+      "note": "ملحوظة",
+      "question": "سؤال",
+      "request": "طلب"
+    },
+    "states": {
+      "open": "ينتظر",
+      "resolved": "حُلّ",
+      "kept": "محفوظ"
+    },
+    "text": "تعليقك",
+    "send": "إضافة تعليق",
+    "reply": "رد",
+    "resolvedBy": "حلّه",
+    "counts": {
+      "open_zero": "لا تعليقات مفتوحة",
+      "open_one": "تعليق مفتوح واحد",
+      "open_two": "تعليقان مفتوحان",
+      "open_few": "{{count}} تعليقات مفتوحة",
+      "open_many": "{{count}} تعليقًا مفتوحًا",
+      "open_other": "{{count}} تعليق مفتوح",
+      "reviewed": "رُوجع: {{count}}",
+      "sentBack": "أُعيد: {{count}}",
+      "waiting": "بانتظار المراجعة: {{count}}"
+    }
+  },
+  "competition": {
+    "title": "المنافسات",
+    "asked": "عدد المرشّحين {{count}}، {{pace}}. {{strategy}}، والتحكيم: {{judge}}.",
+    "askedPlain": "عدد المرشّحين {{count}}، {{pace}}. التحكيم: {{judge}}.",
+    "pace": {
+      "together": "كلهم معًا",
+      "groups": "على مجموعات",
+      "sequential": "واحدًا بعد الآخر"
+    },
+    "judge": {
+      "person": "أنت",
+      "coordinator": "المنسّق",
+      "personAfter": "أنت، بعد {{others}}"
+    },
+    "candidate": "المرشّح {{number}}",
+    "judgeNumber": "القاضي {{number}}",
+    "ownBuilder": "منفّذ البند نفسه",
+    "states": {
+      "waiting": "لم يبدأ",
+      "running": "يعمل",
+      "ended": "انتهى",
+      "stopped": "توقف"
+    },
+    "columns": {
+      "candidate": "المرشّح",
+      "by": "المنفّذ",
+      "state": "الحالة",
+      "branch": "الفرع",
+      "commits": "الإيداعات",
+      "account": "تقريره"
+    },
+    "account": "قراءة تقريره",
+    "noAccount": "لم يُكتب شيء",
+    "taken": "اختير المرشّح {{take}}",
+    "takenWith": "اختير المرشّح {{take}}، مع أجزاء من {{with}}",
+    "recommended": "المرشّح {{take}} موصى به",
+    "recommendedWith": "المرشّح {{take}} موصى به، مع أجزاء من {{with}}",
+    "by": "{{by}} · {{at}}",
+    "noVerdict": "لا حكم بعد.",
+    "waitsForYou": "هذا البند ينتظر اختيارك.",
+    "earlier": "أحكام أخرى، حسب ترتيب صدورها",
+    "choose": "اختيار مرشّح",
+    "take": "المرشّح المختار",
+    "with": "ضمّ أجزاء من",
+    "why": "السبب",
+    "whyHelp": "تدمج الوردية المرشّح الذي تختاره. اذكر ما يُنقل إليه من الآخرين.",
+    "confirm": "تسجيل اختياري",
+    "cancel": "إلغاء",
+    "chosen": "سُجّل اختيارك، وستُبلَّغ به الوردية وتدمجه.",
+    "failed": "لم يُسجَّل الاختيار.",
+    "strategies": {
+      "coordinator": "يقرر المنسّق",
+      "majority": "تصويت بالأغلبية",
+      "ranked": "تصويت بالترتيب"
+    },
+    "votes": "الأصوات والجولات"
+  },
+  "waitingChanges": {
+    "title": "وكيل يطلب تغييرًا",
+    "extend": "تأخير انتهاء هذه الوردية {{length}}",
+    "until": "إبقاء هذه الوردية تعمل حتى {{when}}",
+    "set": {
+      "shift": "ضبط القاعدة {{rule}} على {{value}} لهذه الوردية فقط",
+      "project": "ضبط القاعدة {{rule}} على {{value}} للمشروع كله"
+    },
+    "unset": {
+      "shift": "إلغاء قيمة القاعدة {{rule}} لهذه الوردية فقط",
+      "project": "إلغاء قيمة القاعدة {{rule}} للمشروع كله"
+    },
+    "accept": "قبول",
+    "decline": "رفض",
+    "note": "لا يتغيّر شيء حتى تقبله."
+  },
+  "agentState": {
+    "armed": "يعمل",
+    "stopped": "متوقف",
+    "ended": "انتهى",
+    "not-armed": "لم يبدأ"
+  },
+  "emptyArchived": "كل ورديات هذا المشروع في الأرشيف.",
+  "openArchive": "فتح الأرشيف",
+  "atWork": {
+    "total_zero": "لا وكيل يعمل الآن",
+    "total_one": "وكيل واحد يعمل الآن",
+    "total_two": "وكيلان يعملان الآن",
+    "total_few": "{{count}} وكلاء يعملون الآن",
+    "total_many": "{{count}} وكيلًا يعملون الآن",
+    "total_other": "{{count}} وكيل يعملون الآن",
+    "roles": {
+      "coordinator_zero": "لا منسّقين",
+      "coordinator_one": "منسّق واحد",
+      "coordinator_two": "منسّقان",
+      "coordinator_few": "{{count}} منسّقين",
+      "coordinator_many": "{{count}} منسّقًا",
+      "coordinator_other": "{{count}} منسّق",
+      "builder_zero": "لا منفّذين",
+      "builder_one": "منفّذ واحد",
+      "builder_two": "منفّذان",
+      "builder_few": "{{count}} منفّذين",
+      "builder_many": "{{count}} منفّذًا",
+      "builder_other": "{{count}} منفّذ",
+      "reviewer_zero": "لا مدقّقين",
+      "reviewer_one": "مدقّق واحد",
+      "reviewer_two": "مدقّقان",
+      "reviewer_few": "{{count}} مدقّقين",
+      "reviewer_many": "{{count}} مدقّقًا",
+      "reviewer_other": "{{count}} مدقّق",
+      "judge_zero": "لا قضاة",
+      "judge_one": "قاضٍ واحد",
+      "judge_two": "قاضيان",
+      "judge_few": "{{count}} قضاة",
+      "judge_many": "{{count}} قاضيًا",
+      "judge_other": "{{count}} قاضٍ"
+    },
+    "title": "يعملون الآن",
+    "nobody": "لا أحد يعمل في هذه اللحظة."
+  },
+  "pause": {
+    "why": {
+      "owner": "أوقفتَها أنت.",
+      "deadline": "انقضى موعدها النهائي.",
+      "stalled": "لم تُحرز أي تقدّم.",
+      "budget": "نفدت ميزانية ما تبقّى منها.",
+      "broke-off": "انتهت جلستها قبل أن ينتهي العمل.",
+      "quiet": "لم يعمل عليها شيء: كان الحاسوب في وضع السكون، أو بقيت الجلسة بلا نشاط."
+    },
+    "since": "متوقفة مؤقتًا منذ {{when}}.",
+    "keeps": "يبقى مجلدها وأشجار عملها وقائمتها كما هي، ويكمل الاستئناف من حيث توقفت.",
+    "notStarted": "لم يعمل أي وكيل على هذه الوردية بعد. قائمتها وإعداداتها جاهزة.",
+    "deadlineDropped": "لن يُحتسب الموعد النهائي الذي انقضى بعد الاستئناف.",
+    "raiseBudget": "للمتابعة بما تبقّى، ارفع ميزانيته في قائمة الوردية أولًا.",
+    "resume": "استئناف",
+    "start": "بدء الوردية",
+    "agent": "الوكيل الذي يكملها",
+    "startAgent": "الوكيل الذي سيعمل عليها",
+    "sameAgent": "الوكيل الذي كان يعمل عليها",
+    "chosenAgent": "الوكيل المختار عند بدئها",
+    "trustAndResume": "الثقة بالمجلد والاستئناف"
+  },
+  "goneCard": {
+    "why": "يُفترض أن الوردية جارية، لكن منسّقها لم يعد موجودًا: تعطّل أو أُغلقت جلسته. البنود المكتملة والإيصالات محفوظة.",
+    "next": "سيعيده حارس الوردية من تلقاء نفسه. ولتكمل بنفسك، أوقف الوردية ثم استأنفها.",
+    "unwatched": "لا حارس لهذه الوردية، فلن يعيده شيء من تلقاء نفسه. لتكمل، أوقف الوردية ثم استأنفها."
+  },
+  "pauses": {
+    "title": "فترات التوقف",
+    "elapsed": "المدة كلها {{elapsed}}، منها {{paused}} توقف",
+    "ongoing": "منذ {{when}}"
+  },
+  "carried": {
+    "title": "عمل مفتوح نُقل إلى المشروع",
+    "about": "أُرشفت هذه الوردية وفيها عمل مفتوح. نُقل كل جزء منه إلى المشروع، حيث يمكن متابعته.",
+    "kinds": {
+      "item": "بند غير مكتمل",
+      "decision": "قرار مفتوح",
+      "snag": "ملاحظة مفتوحة"
+    },
+    "openIn": "فتح في {{place}}"
+  },
+  "agentPage": {
+    "of": "{{who}}، البند {{number}}",
+    "shift": "ضمن الوردية {{title}}"
+  },
+  "archive": {
+    "table": "الورديات المؤرشفة",
+    "empty": "لا ورديات مؤرشفة بعد. تنتقل الوردية المنتهية إلى هنا عند أرشفتها، مع كل ما سجّلته.",
+    "summaryOnly": "الملخص فقط",
+    "recordsGone": "لم تعد سجلات الوردية نفسها هنا. هذا الملخص هو ما احتفظ به فهرس السجل.",
+    "noDay": "تاريخ الأرشفة غير مسجّل",
+    "delivered": "اطّلع على ما أنجزته في السجل"
+  },
+  "watch": {
+    "title": "لا حارس على هذه الوردية",
+    "about": "إذا انتهت جلسة وكيلها قبل اكتمال العمل فلن يعيد أحد تشغيلها. أما الوردية نفسها فتستمر كالمعتاد.",
+    "retry": "تشغيل الحارس",
+    "why": "السبب: {{reason}}",
+    "started": "بدأت الوردية، ووكيلها يعمل الآن.",
+    "openShifts": "فتح الورديات"
+  },
+  "file": {
+    "label": "أرشفة هذه الوردية",
+    "about": "بدل استئنافها يمكنك أرشفة هذه الوردية نهائيًا. لا يضيع منها شيء.",
+    "title": "أرشفة {{title}}؟",
+    "before": "قبل نقلها إلى الأرشيف، ينتقل ما بقي مفتوحًا إلى المشروع:",
+    "items": "البنود غير المكتملة ({{count}}) تصبح مسودات، لكل بند مسودة.",
+    "decisions": "القرارات المفتوحة تنتقل إلى قرارات المشروع.",
+    "snags": "الملاحظات المفتوحة تنتقل إلى سجل ملاحظات المشروع.",
+    "after": "لا يمكن استئناف وردية مؤرشفة، ويمكن لخطة جديدة أن تأخذ مسوداتها."
+  }
+}

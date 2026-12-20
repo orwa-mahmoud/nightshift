@@ -17,9 +17,9 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/inbox/decisions/ship-it-u43p.md",
+      "path": ".nightshift/shifts/night/inbox/decisions/ship-it-u43p.md",
       "bytes": {
-        "text": "---\nkind: decision\nrun: night\nitem: Item 2 — Second item.\nstatus: approved\ncreated: 2026-12-12 18:41 (UTC+04:00)\nby: Ana\nanswered: 2026-12-12 18:41 (UTC+04:00)\n---\n# Ship it?\n\nDefault: yes\n\ngo · answered by Ana: yes\n"
+        "text": "---\nkind: decision\nshift: night\nitem: Item 2 — Second item.\nstatus: approved\ncreated: 2026-12-12 18:41 (UTC+04:00)\nby: Ana\nanswered: 2026-12-12 18:41 (UTC+04:00)\n---\n# Ship it?\n\nDefault: yes\n\ngo · answered by Ana: yes\n"
       },
       "keptTime": false
     }

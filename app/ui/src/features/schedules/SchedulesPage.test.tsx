@@ -1,5 +1,5 @@
 import type { ProjectsResponse } from "@contracts/projects";
-import type { ScheduleRunSummary, ScheduleSummary, SchedulesResponse } from "@contracts/schedules";
+import type { ScheduleStart, ScheduleSummary, SchedulesResponse } from "@contracts/schedules";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -41,7 +41,7 @@ const PROJECTS: ProjectsResponse = {
   projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }],
 };
 
-const RUNS: ScheduleRunSummary[] = [
+const STARTS: ScheduleStart[] = [
   { id: "r1", started: "2026-12-04T03:00:00Z", ended: "2026-12-04T03:00:00Z", outcome: "missed", tokens: null, session: null, shift: null },
   { id: "r2", started: "2026-12-05T03:00:00Z", ended: "2026-12-05T03:20:00Z", outcome: "done", tokens: 1200, session: null, shift: "tidy-logs" },
 ];
@@ -66,7 +66,7 @@ describe("the schedules screen", () => {
     posts = [];
     stubFetch(({ url, method, body }) => {
       if (method === "POST") {
-        if (url === "/api/schedules/runs") return json({ runs: RUNS });
+        if (url === "/api/schedules/starts") return json({ starts: STARTS });
         posts.push({ url, body });
         return json({ schedules: SCHEDULES.schedules });
       }
@@ -90,12 +90,12 @@ describe("the schedules screen", () => {
     expect(within(morning).getByTestId("schedule-state")).toHaveTextContent("Paused");
   });
 
-  it("lists a schedule's runs newest first, a missed time as missed, and links a shift to its run", async () => {
+  it("lists a schedule's starts newest first, a missed time as missed, and links a start to its shift", async () => {
     start();
     await userEvent.click(await screen.findByText("Tidy twice a week"));
-    const outcomes = await screen.findAllByTestId("run-outcome");
+    const outcomes = await screen.findAllByTestId("shift-outcome");
     expect(outcomes.map((badge) => badge.textContent)).toEqual(["Done", "Missed"]);
-    expect(screen.getByRole("link", { name: "Shift tidy-logs" })).toHaveAttribute("href", "/projects/p1/runs/tidy-logs");
+    expect(screen.getByRole("link", { name: "Shift tidy-logs" })).toHaveAttribute("href", "/projects/p1/shifts/tidy-logs");
   });
 
   it("adds a schedule from the short form", async () => {
@@ -165,7 +165,7 @@ describe("the schedules screen", () => {
 
   it("shows what each schedule does, and a cleanup's mode", async () => {
     stubFetch(({ url, method }) => {
-      if (method === "POST") return json({ runs: [] });
+      if (method === "POST") return json({ starts: [] });
       if (url === "/api/projects") return json(PROJECTS);
       return json({ ...SCHEDULES, schedules: [...SCHEDULES.schedules, summary({ id: "cl1", name: "Sweep", kind: "clean", clean: "preview" })] });
     });
@@ -187,7 +187,7 @@ describe("the schedules screen", () => {
     expect(posts).toHaveLength(1);
   });
 
-  it("says in its drawer where a schedule belongs, what it does, when it runs next and on which agent", async () => {
+  it("says in its dialog where a schedule belongs, what it does, when it runs next and on which agent", async () => {
     start();
     await userEvent.click(await screen.findByText("Tidy twice a week"));
     const facts = await screen.findByTestId("schedule-facts");
@@ -210,7 +210,65 @@ describe("the schedules screen", () => {
     await waitFor(() => { expect(posts[1]).toEqual({ url: "/api/schedules/remove", body: { target: { scope: "project", projectId: "p1" }, id: "iqm2" } }); });
   });
 
-  it("resumes a paused schedule from its drawer", async () => {
+  it("keeps the schedule open when Escape leaves the question about removing it", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Tidy twice a week"));
+    await userEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    await screen.findByRole("dialog", { name: /Remove Tidy twice a week/ });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByRole("dialog", { name: /Remove Tidy twice a week/ })).toBeNull(); });
+    expect(screen.getByRole("dialog", { name: "Tidy twice a week" })).toBeInTheDocument();
+    expect(posts).toEqual([]);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+  });
+
+  it("does not say another schedule was started after one was run now", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Tidy twice a week"));
+    await userEvent.click(await screen.findByRole("button", { name: "Run now" }));
+    expect(await screen.findByRole("status")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await userEvent.click(await screen.findByText("Morning summary"));
+    const other = await screen.findByRole("dialog", { name: "Morning summary" });
+    expect(within(other).queryByRole("status")).toBeNull();
+  });
+
+  it("gives the focus back to the button that opened the form, and starts the next one empty", async () => {
+    start();
+    const opener = await screen.findByRole("button", { name: "Add a schedule" });
+    await userEvent.click(opener);
+    await userEvent.type(await screen.findByLabelText(/^Name/), "Evening check");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+    await waitFor(() => { expect(opener).toHaveFocus(); });
+    await userEvent.keyboard("{Enter}");
+    expect(await screen.findByLabelText(/^Name/)).toHaveValue("");
+  });
+
+  it("keeps the form as it was filled when a schedule cannot be saved, and saves it on the next try", async () => {
+    let refused = true;
+    stubFetch(({ url, method, body }) => {
+      if (method !== "POST") return url === "/api/projects" ? json(PROJECTS) : json(SCHEDULES);
+      if (refused) return new Response(JSON.stringify({ error: "internal" }), { status: 500 });
+      posts.push({ url, body });
+      return json({ schedules: SCHEDULES.schedules });
+    });
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Add a schedule" }));
+    await userEvent.type(await screen.findByLabelText(/^Name/), "Evening check");
+    await userEvent.type(screen.getByLabelText("Prompt"), "Check the open decisions.");
+    await userEvent.click(screen.getByRole("button", { name: "Add the schedule" }));
+    const form = screen.getByRole("dialog");
+    expect(await within(form).findByRole("alert")).toBeInTheDocument();
+    expect(within(form).getByLabelText(/^Name/)).toHaveValue("Evening check");
+    refused = false;
+    await userEvent.click(within(form).getByRole("button", { name: "Add the schedule" }));
+    await waitFor(() => { expect(posts).toHaveLength(1); });
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+  });
+
+  it("resumes a paused schedule from its dialog", async () => {
     start();
     await userEvent.click(await screen.findByText("Morning summary"));
     await userEvent.click(await screen.findByRole("button", { name: "Resume" }));

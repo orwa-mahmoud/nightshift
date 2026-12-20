@@ -8,7 +8,7 @@
     "2026-12-12"
   ],
   "stdout": {
-    "text": "<root0.c>/.nightshift/archive/2026-12-12\n"
+    "text": "<root0.c>/.nightshift/archive/night\narchive-receipts: night stays live: it has not ended, so only what is closed was copied\n"
   },
   "stderr": {
     "text": ""
@@ -21,155 +21,146 @@
     },
     {
       "root": 0,
-      "dir": ".nightshift/archive/2026-12-12"
+      "dir": ".nightshift/archive/night"
     },
     {
       "root": 0,
-      "dir": ".nightshift/archive/2026-12-12/runs"
+      "dir": ".nightshift/archive/night/inbox"
     },
     {
       "root": 0,
-      "dir": ".nightshift/archive/2026-12-12/runs/night"
+      "dir": ".nightshift/archive/night/receipts"
     },
     {
       "root": 0,
-      "dir": ".nightshift/archive/2026-12-12/runs/night/inbox"
+      "dir": ".nightshift/archive/night/receipts/01-one-aa11"
     },
     {
       "root": 0,
-      "dir": ".nightshift/archive/2026-12-12/runs/night/receipts"
+      "dir": ".nightshift/archive/night/receipts/notes"
     },
     {
       "root": 0,
-      "dir": ".nightshift/archive/2026-12-12/runs/night/receipts/01-one-aa11"
+      "dir": ".nightshift/runtime"
     },
     {
       "root": 0,
-      "dir": ".nightshift/archive/2026-12-12/runs/night/receipts/notes"
-    },
-    {
-      "root": 0,
-      "dir": ".nightshift/run"
-    },
-    {
-      "root": 0,
-      "path": ".nightshift/archive/2026-12-12/.shift-id",
+      "path": ".nightshift/archive/night/.shift-id",
       "bytes": {
         "text": "unknown\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/archive/2026-12-12/runs/night/inbox/parking-lot.md",
+      "path": ".nightshift/archive/night/inbox/parking-lot.md",
       "bytes": {
-        "text": "# Parking Lot\n\n<!-- nightshift:nav -->\n[Decisions](../../../../../decisions.md)\n<!-- /nightshift:nav -->\n\n---\n\n- a choice · answered with A\n"
-      },
-      "keptTime": false
+        "text": "# Parking Lot\n\n<!-- nightshift:nav -->\n[Decisions](../../../decisions.md)\n<!-- /nightshift:nav -->\n\n---\n\n- a choice · answered with A\n"
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/archive/2026-12-12/runs/night/inbox/snag-log.md",
+      "path": ".nightshift/archive/night/inbox/snag-log.md",
       "bytes": {
         "text": "# Snag Log\n\n---\n\n- a flake · fixed in abc123\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/archive/2026-12-12/runs/night/receipts/01-one-aa11.md",
+      "path": ".nightshift/archive/night/receipts/01-one-aa11.md",
       "bytes": {
         "text": "# 1. One\n\n<!-- nightshift:nav -->\n[Index](./README.md)\n<!-- /nightshift:nav -->\n\nDone. See [shot](01-one-aa11/shot.txt) and [notes](notes/n.txt).\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/archive/2026-12-12/runs/night/receipts/01-one-aa11/shot.txt",
+      "path": ".nightshift/archive/night/receipts/01-one-aa11/.hidden",
+      "bytes": {
+        "text": "x\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/archive/night/receipts/01-one-aa11/shot.txt",
       "bytes": {
         "text": "a shot\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/archive/2026-12-12/runs/night/receipts/README.md",
+      "path": ".nightshift/archive/night/receipts/README.md",
       "bytes": {
-        "text": "# Receipts — 2026-12-11\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. One | ticked | — | **—** | **—** | [./01-one-aa11.md](./01-one-aa11.md) · [evidence](./01-one-aa11/) |\n| **Totals** |  |  | **—** | **—** |  |\n"
-      },
-      "keptTime": false
+        "text": "# Receipts — 2026-12-11\n\n| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. One | ticked | — | **—** | **—** | [./01-one-aa11.md](./01-one-aa11.md) · [evidence](./01-one-aa11/) |\n| **Totals** |  |  | **—** | **—** |  |\n"
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/archive/2026-12-12/runs/night/receipts/notes/n.txt",
+      "path": ".nightshift/archive/night/receipts/notes/n.txt",
       "bytes": {
         "text": "notes\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/decisions.md",
       "bytes": {
-        "text": "# Decisions\n\nAnswer a decision in its own file, or with `ns decide`.\n\n| Decision | Shift | Status | Item | By | Date |\n| --- | --- | --- | --- | --- | --- |\n| [Two](runs/night/inbox/decisions/two.md) | night | open |  |  |  |\n| [a choice](archive/2026-12-12/runs/night/inbox/parking-lot.md) | night | approved |  |  | 2026-12-12 |\n"
-      },
-      "keptTime": false
+        "text": "# Decisions\n\nAnswer a decision in its own file, or with `ns decide`.\n\n| Decision | Shift | Status | Item | By | Date |\n| --- | --- | --- | --- | --- | --- |\n| [Two](shifts/night/inbox/decisions/two.md) | night | open |  |  |  |\n| [a choice](archive/night/inbox/parking-lot.md) | night | approved |  |  |  |\n"
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/README.md",
+      "path": ".nightshift/shifts/night/README.md",
       "bytes": {
         "text": "# night\n\n- State: armed\n- Started: 2026-12-11 18:40 (UTC+04:00)\n- Items: 1 done, 2 total\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| 1. One. | ticked | [receipts/01-one-aa11.md](receipts/01-one-aa11.md) · [evidence](receipts/01-one-aa11/) |\n| 2. Two. | open | [receipts/02-two-bb22.md](receipts/02-two-bb22.md) |\n\n## Open decisions\n\n- Two · Which?\n\n## Records\n\n- [Receipts](receipts/README.md)\n- [Parking lot](inbox/parking-lot.md)\n- [Snag log](inbox/snag-log.md)\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/inbox/parking-lot.md",
+      "path": ".nightshift/shifts/night/inbox/parking-lot.md",
       "bytes": {
-        "text": "# Parking lot\n\n<!-- nightshift:nav -->\n[Decisions](../../../decisions.md)\n<!-- /nightshift:nav -->\n\nAnswer a decision in its own file, or with `ns decide`. A bullet below the line becomes a decision.\n\n| Decision | Status | Item | By | Date |\n| --- | --- | --- | --- | --- |\n| [Two](decisions/two.md) | open |  |  |  |\n\n---\n\nFiled: [2026-12-12](../../../archive/2026-12-12/runs/night/inbox/parking-lot.md)\n"
-      },
-      "keptTime": false
+        "text": "# Parking lot\n\n<!-- nightshift:nav -->\n[Decisions](../../../decisions.md)\n<!-- /nightshift:nav -->\n\nAnswer a decision in its own file, or with `ns decide`. A bullet below the line becomes a decision.\n\n| Decision | Status | Item | By | Date |\n| --- | --- | --- | --- | --- |\n| [Two](decisions/two.md) | open |  |  |  |\n\n---\n\nFiled: [night](../../../archive/night/inbox/parking-lot.md)\n"
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/inbox/snag-log.md",
+      "path": ".nightshift/shifts/night/inbox/snag-log.md",
       "bytes": {
-        "text": "# Snag Log\n\n---\n\n- open one · evidence\n\nFiled: [2026-12-12](../../../archive/2026-12-12/runs/night/inbox/snag-log.md)\n"
-      },
-      "keptTime": false
+        "text": "# Snag Log\n\n---\n\n- open one · evidence\n\nFiled: [night](../../../archive/night/inbox/snag-log.md)\n"
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/01-one-aa11.md",
+      "path": ".nightshift/shifts/night/receipts/01-one-aa11.md",
       "bytes": {
         "text": "# 1. One\n\n<!-- nightshift:nav -->\n[Index](./README.md) · [next item →](./02-two-bb22.md)\n<!-- /nightshift:nav -->\n\nDone. See [shot](01-one-aa11/shot.txt) and [notes](notes/n.txt).\n"
-      },
-      "keptTime": true
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/02-two-bb22.md",
+      "path": ".nightshift/shifts/night/receipts/02-two-bb22.md",
       "bytes": {
         "text": "# 2. Two\n\n<!-- nightshift:nav -->\n[Index](./README.md) · [← previous item](./01-one-aa11.md)\n<!-- /nightshift:nav -->\n\nWorking.\n"
-      },
-      "keptTime": true
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/README.md",
+      "path": ".nightshift/shifts/night/receipts/README.md",
       "bytes": {
-        "text": "# Receipts — 2026-12-11\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. One. | ticked | — | **—** | **—** | [./01-one-aa11.md](./01-one-aa11.md) · [evidence](./01-one-aa11/) |\n| 2. Two. | open | — | **—** | **—** | [./02-two-bb22.md](./02-two-bb22.md) |\n| **Totals** |  |  | **—** | **—** |  |\n"
-      },
-      "keptTime": false
+        "text": "# Receipts — 2026-12-11\n\n| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. One. | ticked | — | **—** | **—** | [./01-one-aa11.md](./01-one-aa11.md) · [evidence](./01-one-aa11/) |\n| 2. Two. | open | — | **—** | **—** | [./02-two-bb22.md](./02-two-bb22.md) |\n| **Totals** |  |  | **—** | **—** |  |\n"
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.parking-entries",
+      "path": ".nightshift/shifts/night/runtime/.parking-entries",
       "bytes": {
         "text": "# Decisions\n\n---\n\n- Two · Which?\n\n"
-      },
-      "keptTime": false
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/filed-copies",
+      "bytes": {
+        "text": "05b1de7b90307c4cb0af9a73992cb7bff81a286dde8782dda2692f75b5d4c746\tarchive/night/receipts/01-one-aa11.md\n73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac\tarchive/night/receipts/01-one-aa11/.hidden\n43ddc2232f3ce99cfd40a796218f256eb7278be63269ccef69d222e526e3187f\tarchive/night/receipts/01-one-aa11/shot.txt\n444e0fffbd825e9610ff5b199485707a0c895339ae80c15cc8a8aee41b106fda\tarchive/night/receipts/notes/n.txt\ne8fd60c0a82505ebfbb5f168de45259f713ae4bd4260668076ae7da8f4729450\tarchive/night/receipts/01-one-aa11.md\n"
+      }
     }
   ]
 }

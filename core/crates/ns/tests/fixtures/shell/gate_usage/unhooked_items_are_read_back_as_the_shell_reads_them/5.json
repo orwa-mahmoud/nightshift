@@ -6,7 +6,7 @@
     "bash",
     "<root0.c>/.nightshift",
     "<root0.c>",
-    "<root0.c>/.nightshift/runs/night/punch-list.md",
+    "<root0.c>/.nightshift/shifts/night/punch-list.md",
     "<root0.c>/.nightshift/rollout.jsonl",
     "input=1000,cache_write=0,cache_read=0,output=100,reasoning=0"
   ],
@@ -20,7 +20,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/segments.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/segments.tsv",
       "bytes": {
         "text": "<root0.c>/.nightshift/rollout.jsonl\tcodex\tgpt-5.5\trollout\t0\tinput=1000,cache_write=0,cache_read=0,output=100,reasoning=0\tinput=1000,cache_write=0,cache_read=0,output=100,reasoning=0\t\n"
       },

@@ -1,20 +1,25 @@
-//! `ns ask-owner`: how the owner is asked about a parked decision, for a project and for one run.
+//! `ns ask-owner`: how the owner is asked about a parked decision, for a project and for one shift.
 //!
 //! With no change it prints the mode, the wait and what happens on a timeout, each with where it
 //! comes from. `--mode`, `--wait`, `--on-timeout` and `--unset` change the shared rules file, or
-//! with `--run` that run's own. Exit 0 done, 1 usage or not written.
+//! with `--shift` that shift's own. While a shift such a change reaches is armed, it is the same
+//! change as `ns set-rule` makes and needs the same request of the owner. Exit 0 done, 1 usage,
+//! refused or not written.
 
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::ask::{Mode, OnTimeout};
+use nightshift_domain::owner_request::SET_RULE;
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::workspace_root;
 use nightshift_infra::{ask_owner, rules_loader};
 use serde_json::{Map, Value};
+
+use super::set_rule;
 
 const USAGE: &str = include_str!("../../usage/ask-owner.txt");
 const BLOCK: &str = "askOwner";
@@ -52,7 +57,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         };
         match flag {
             "--project" => a.project = Some(value.into()),
-            "--run" => value.clone_into(&mut a.run),
+            "--shift" => value.clone_into(&mut a.run),
             "--mode" => {
                 let mode = Mode::parse(value).ok_or("--mode is default or ask")?;
                 a.set.push(("mode", mode.word().into()));
@@ -80,6 +85,68 @@ fn parse(args: &[String]) -> Result<Args, String> {
     Ok(a)
 }
 
+/// Each change `a` asks for as the call of `ns set-rule` that makes it.
+fn as_rules(a: &Args) -> Vec<Vec<String>> {
+    let sets = a.set.iter().map(|(key, value)| {
+        let text = value
+            .as_str()
+            .map_or_else(|| value.to_string(), str::to_owned);
+        (*key, text)
+    });
+    let unsets = a.unset.iter().map(|key| (*key, "--unset".to_owned()));
+    let scope = if a.run.is_empty() { "project" } else { "shift" };
+    sets.chain(unsets)
+        .map(|(key, value)| {
+            let mut call = vec![
+                SET_RULE.to_owned(),
+                format!("{BLOCK}.{key}"),
+                value,
+                "--scope".to_owned(),
+                scope.to_owned(),
+            ];
+            if !a.run.is_empty() {
+                call.extend(["--shift".to_owned(), a.run.clone()]);
+            }
+            call
+        })
+        .collect()
+}
+
+/// The changes the arguments `args` ask for, each as the call of `ns set-rule` that makes it.
+///
+/// # Errors
+/// They cannot be read.
+pub(crate) fn changes(args: &[String]) -> Result<Vec<Vec<String>>, String> {
+    parse(args).map(|a| as_rules(&a))
+}
+
+/// Make the changes of `a` as `ns set-rule` does, each with the owner's own request, when a shift
+/// they reach is armed. Answers whether they were.
+fn made_as_rules(a: &Args, workspace: &Path) -> Result<bool, String> {
+    let calls = as_rules(a);
+    let mut armed = false;
+    for call in &calls {
+        armed |= super::owner_change(call, workspace)?.is_some();
+    }
+    if !armed {
+        return Ok(false);
+    }
+    let mut done: Vec<&str> = Vec::new();
+    for call in &calls {
+        let mut args = call[1..].to_vec();
+        args.extend(["--project".to_owned(), workspace.display().to_string()]);
+        set_rule::work(&args).map_err(|why| {
+            if done.is_empty() {
+                why
+            } else {
+                format!("{} changed; {}: {why}", done.join(", "), call[1])
+            }
+        })?;
+        done.push(&call[1]);
+    }
+    Ok(true)
+}
+
 /// The `askOwner` block of a rules file; empty for a file that is missing or holds none.
 fn block(file: &Path) -> Map<String, Value> {
     fs::read_to_string(file)
@@ -89,7 +156,7 @@ fn block(file: &Path) -> Map<String, Value> {
         .unwrap_or_default()
 }
 
-/// Write the changes into `file`, keeping everything else it holds; a run's file that is missing
+/// Write the changes into `file`, keeping everything else it holds; a shift's file that is missing
 /// starts with the block alone.
 fn write(file: &Path, a: &Args, whole_file: bool) -> Result<(), String> {
     let mut doc = match fs::read_to_string(file) {
@@ -128,15 +195,15 @@ fn shown(site: &Site, shared: &Path, run: Option<&Path>, for_run: bool) -> Strin
     let (run_block, shared_block) = (run.map_or_default(block), block(shared));
     let source = |key: &str| {
         if run_block.contains_key(key) {
-            "run"
+            "shift"
         } else if shared_block.contains_key(key) {
             "rules"
         } else {
             "built-in"
         }
     };
-    // A run's settings are the ones its shift reads. The project's are the shared file's own,
-    // whatever run happens to be selected.
+    // A shift's settings are the ones its shift reads. The project's are the shared file's own,
+    // whatever shift happens to be selected.
     let own = |key: &str| shared_block.get(key);
     let values = if for_run {
         [
@@ -186,9 +253,12 @@ fn work(a: &Args) -> Result<String, String> {
         .path("rules")
         .ok_or("this layout names no rules file")?;
     let run = (!a.run.is_empty())
-        .then(|| rules_loader::run_file_path(&site).ok_or("this layout keeps no rules for a run"))
+        .then(|| {
+            rules_loader::shift_file_path(&site).ok_or("this layout keeps no rules for a shift")
+        })
         .transpose()?;
-    if !a.set.is_empty() || !a.unset.is_empty() {
+    let changing = !a.set.is_empty() || !a.unset.is_empty();
+    if changing && !made_as_rules(a, &workspace)? {
         let _held = site
             .path("lock")
             .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))

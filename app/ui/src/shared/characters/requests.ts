@@ -1,4 +1,4 @@
-import type { CharacterChange, CharacterChoice, CharacterScope, CharacterSeat } from "@contracts/characters";
+import type { CharacterChange, CharacterChoice, CharacterScope, CharacterSeat, CharacterSkill } from "@contracts/characters";
 import { CHARACTER_EXAMPLES, CHARACTER_SCOPES } from "@contracts/characters";
 import { isRecord, nullableTextArgument } from "@shared/catalog/arguments";
 
@@ -9,7 +9,13 @@ const seatArgument = (value: unknown, name: string): CharacterSeat => {
   return { host: value.host, connection: nullableTextArgument(value.connection, `${name}.connection`), model: nullableTextArgument(value.model, `${name}.model`), effort: nullableTextArgument(value.effort, `${name}.effort`) };
 };
 
-const TEXT_FIELDS = ["name", "description", "instructions", "style", "avatar"] as const;
+const skillArgument = (value: unknown, name: string): CharacterSkill => {
+  if (!isRecord(value) || typeof value.source !== "string" || value.source === "" || typeof value.key !== "string" || value.key === "") throw new Error(`${name} must name its source and key`);
+  if (typeof value.enabled !== "boolean") throw new Error(`${name}.enabled must be true or false`);
+  return { source: value.source, key: value.key, enabled: value.enabled };
+};
+
+const TEXT_FIELDS = ["name", "instructions", "avatar"] as const;
 
 /** A new character or a change to one from an assistant's call: only the fields it names. */
 export const characterChangeArgument = (args: Readonly<Record<string, unknown>>): CharacterChange => {
@@ -20,10 +26,10 @@ export const characterChangeArgument = (args: Readonly<Record<string, unknown>>)
     if (typeof value !== "string") throw new Error(`${field} must be text`);
     change[field] = value;
   }
-  const specialties = args.specialties;
-  if (specialties !== undefined) {
-    if (!Array.isArray(specialties) || !specialties.every((entry) => typeof entry === "string")) throw new Error("specialties must be a list of text");
-    change.specialties = specialties;
+  const skills = args.skills;
+  if (skills !== undefined) {
+    if (!Array.isArray(skills)) throw new Error("skills must be a list of skills");
+    change.skills = skills.map((skill, index) => skillArgument(skill, `skills[${String(index)}]`));
   }
   const seats = args.preferredSeats;
   if (seats !== undefined) {
@@ -68,10 +74,12 @@ export const SEAT_SCHEMA = {
 /** Every field a character has, for a new one or a change; only the fields named are set. */
 export const characterFieldsSchema = {
   name: { type: "string", description: "What the character is called." },
-  description: { type: "string" },
-  instructions: { type: "string", description: "How the agent is told to work when it acts as this character." },
-  specialties: { type: "array", items: { type: "string" } },
-  style: { type: "string" },
+  instructions: { type: "string", description: "How it thinks and works: the one text the agent is told when it acts as this character." },
   avatar: { type: "string", description: "A short mark shown beside its name: an emoji or one or two letters." },
   preferredSeats: { type: "array", items: SEAT_SCHEMA, description: "Seats it prefers, as suggestions the person applies; choosing the character never moves a conversation." },
+  skills: {
+    type: "array",
+    description: "Every skill it has after the change, each by the source and key the skills listing gives it; one not enabled is kept but not offered to the agent.",
+    items: { type: "object", properties: { source: { type: "string" }, key: { type: "string" }, enabled: { type: "boolean" } }, required: ["source", "key", "enabled"], additionalProperties: false },
+  },
 } as const;

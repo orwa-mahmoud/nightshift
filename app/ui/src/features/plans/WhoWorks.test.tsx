@@ -11,10 +11,11 @@ import { agentOf, connectionOf, modelOf, overviewOf } from "../../../test/agents
 import { NO_LABELS, stubFetch } from "../../../test/fetch-stub";
 import { NO_PARTS, NO_ROLES, NOTHING_LACKS } from "../../../test/plans";
 import { renderWithProviders } from "../../../test/render";
-import { PLAN_ACTIONS, PlanActions } from "./PlanActions";
+import { PLAN_ACTIONS } from "./action-keys";
+import { PlanActions } from "./PlanActions";
 import { PlanPage } from "./PlanPage";
 
-const item = (number: number, id: string) => ({ id, number, title: `Note ${id}.`, body: "", state: ITEM_STATES.open, worker: null, review: null, fallback: [], attempts: null, priority: null, ...NO_PARTS });
+const item = (number: number, id: string) => ({ id, number, title: `Note ${id}.`, body: "", state: ITEM_STATES.open, builder: null, review: null, fallback: [], competition: null, priority: null, ...NO_PARTS });
 
 const WORK: PlanWork = {
   order: {
@@ -55,7 +56,7 @@ describe("who works on what in a plan", () => {
   beforeEach(() => {
     edits = [];
     changes = [];
-    const plan = { key: "notes", name: "Notes", path: null, contract: "", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS, team: { main: { host: "claude", model: "opus", effort: "high" }, helpers: { atOnce: 2, seats: [{ count: 2, seat: { host: "codex", model: "gpt-5" } }] } }, items: [1, 2, 3, 4, 5].map((n) => item(n, `i${String(n)}${"abcde".charAt(n - 1).repeat(2)}`)) };
+    const plan = { key: "notes", name: "Notes", path: null, contract: "", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS, team: { coordinator: { host: "claude", model: "opus", effort: "high" }, builders: { atOnce: 2, seats: [{ count: 2, seat: { host: "codex", model: "gpt-5" } }] }, commits: { value: "builders", source: "built-in" } }, items: [1, 2, 3, 4, 5].map((n) => item(n, `i${String(n)}${"abcde".charAt(n - 1).repeat(2)}`)) };
     stubFetch(({ url, method, body }) => {
       if (url.endsWith("/work")) {
         if (method === "POST") changes.push(body as PlanWorkChange);
@@ -71,7 +72,7 @@ describe("who works on what in a plan", () => {
       if (url === "/api/agents/claude") return Response.json(agentOf("claude", ["opus"]));
       if (url === "/api/agents/codex") return Response.json({ ...agentOf("codex", ["gpt-5"]), connection: "none" });
       if (url === "/api/agents/cursor") return Response.json(agentOf("cursor", [], { connections: [connectionOf("sign-in", { models: ["low", "high"].map((effort) => modelOf(`grok-${effort}`, { carriedEffort: effort })) })] }));
-      if (url.endsWith("/workers")) return Response.json({ workers: { coordinator: { host: "" }, helper: { host: "" }, reviewer: { host: "" } } });
+      if (url.endsWith("/agent-defaults")) return Response.json({ agents: { coordinator: { host: "" }, builder: { host: "" }, reviewer: { host: "" } } });
       if (url.endsWith("/labels")) return Response.json(NO_LABELS);
       return Response.json({ plan });
     });
@@ -100,12 +101,12 @@ describe("who works on what in a plan", () => {
     await waitFor(() => { expect(changes).toEqual([{ op: "accept", items: ["i1aa"] }, { op: "ignore", items: ["i2bb"] }]); });
   });
 
-  it("writes one more helper on the plan, the number at once growing with it", async () => {
+  it("writes one more Builder on the plan and leaves the others out of it", async () => {
     start();
-    const seats = await screen.findByTestId("helper-seats");
-    await userEvent.click(within(seats).getByRole("combobox", { name: "Add a model" }));
+    const seats = await screen.findByTestId("builder-seats");
+    await userEvent.click(within(seats).getByRole("combobox", { name: "Add a Builder" }));
     await userEvent.click(await screen.findByRole("option", { name: /opus/ }));
-    await waitFor(() => { expect(edits).toEqual([{ op: "team", helpers: { atOnce: 3, seats: [{ count: 2, seat: { host: "codex", model: "gpt-5" } }, { count: 1, seat: { host: "claude", model: "opus" } }] } }]); });
+    await waitFor(() => { expect(edits).toEqual([{ op: "agent", at: "any-builder", to: { host: "claude", model: "opus" } }]); });
   });
 
   it("keeps an agent to the models that are signed in and on, and reads a team as it says it", async () => {
@@ -117,13 +118,13 @@ describe("who works on what in a plan", () => {
     expect(changes).toEqual([]);
     expect((await suggest("claude model opus effort high")).status).toBe(RECEIPT_STATUSES.executed);
     expect(changes).toEqual([{ op: "suggest", items: [{ item: 3, seat: { host: "claude", model: "opus", effort: "high" }, why: "It is hard.", files: [] }] }]);
-    await catalog.execute(clickCall(PLAN_ACTIONS.team, { projectId: "p1", planKey: "notes", main: null, helpers: { atOnce: 1, seats: [{ count: 1, seat: "claude model opus" }] } }));
-    expect(edits).toEqual([{ op: "team", main: null, helpers: { atOnce: 1, seats: [{ count: 1, seat: { host: "claude", model: "opus" } }] } }]);
-    await catalog.execute(clickCall(PLAN_ACTIONS.team, { projectId: "p1", planKey: "notes", main: "cursor model grok effort high" }));
-    expect(edits.at(-1)).toEqual({ op: "team", main: { host: "cursor", model: "grok-high" } });
+    await catalog.execute(clickCall(PLAN_ACTIONS.team, { projectId: "p1", planKey: "notes", coordinator: null, builders: { atOnce: 1, seats: [{ count: 1, seat: "claude model opus" }] } }));
+    expect(edits).toEqual([{ op: "team", coordinator: null, builders: { atOnce: 1, seats: [{ count: 1, seat: { host: "claude", model: "opus" } }] } }]);
+    await catalog.execute(clickCall(PLAN_ACTIONS.team, { projectId: "p1", planKey: "notes", coordinator: "cursor model grok effort high" }));
+    expect(edits.at(-1)).toEqual({ op: "team", coordinator: { host: "cursor", model: "grok-high" } });
     const before = edits.length;
-    expect((await catalog.execute(clickCall(PLAN_ACTIONS.team, { projectId: "p1", planKey: "notes", main: "cursor model Grok high" }))).status).toBe(RECEIPT_STATUSES.failed);
-    expect(await catalog.execute(clickCall(PLAN_ACTIONS.team, { projectId: "p1", planKey: "notes", main: "cursor model grok-9 effort high" }))).toMatchObject({ status: RECEIPT_STATUSES.failed, detail: expect.stringContaining('"model":"grok"') as unknown });
+    expect((await catalog.execute(clickCall(PLAN_ACTIONS.team, { projectId: "p1", planKey: "notes", coordinator: "cursor model Grok high" }))).status).toBe(RECEIPT_STATUSES.failed);
+    expect(await catalog.execute(clickCall(PLAN_ACTIONS.team, { projectId: "p1", planKey: "notes", coordinator: "cursor model grok-9 effort high" }))).toMatchObject({ status: RECEIPT_STATUSES.failed, detail: expect.stringContaining('"model":"grok"') as unknown });
     expect(edits).toHaveLength(before);
   });
 });

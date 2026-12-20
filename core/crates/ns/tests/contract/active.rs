@@ -37,22 +37,22 @@ fn shell(site: &Fixture) -> String {
                 lib.display(),
                 site.project.display()
             ))
-            .env("NIGHTSHIFT_RUN", "night");
+            .env("NIGHTSHIFT_SHIFT", "night");
         crate::recorded::shell(&mut command)
     };
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
 fn native(site: &Fixture) -> String {
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     let s = Site::open(&site.project, Some("night".to_owned())).expect("the site opens");
     item(&s).unwrap_or_default()
 }
 
 fn base(name: &str) -> Fixture {
     let site = Fixture::new(name);
-    site.file("state-version", "3\n");
-    site.file("runs/night/punch-list.md", LIST);
+    site.file("state-version", "4\n");
+    site.file("shifts/night/punch-list.md", LIST);
     site
 }
 
@@ -62,14 +62,14 @@ fn the_active_item_matches_the_shell_runtime() {
     assert_eq!(native(&none), shell(&none), "no receipts");
 
     let newer = base("active-newer");
-    touch(&newer, "runs/night/receipts/02-second-bb22.md", 300);
-    touch(&newer, "runs/night/receipts/03-third-cc33.md", 100);
+    touch(&newer, "shifts/night/receipts/02-second-bb22.md", 300);
+    touch(&newer, "shifts/night/receipts/03-third-cc33.md", 100);
     assert_eq!(native(&newer), shell(&newer), "the newest receipt");
 
     let reference = base("active-reference");
-    touch(&reference, "runs/night/receipts/03-third-cc33.md", 600);
-    touch(&reference, "runs/night/run/usage/item-start", 60);
-    reference.file("runs/night/run/usage/active", "4. Fourth.\n");
+    touch(&reference, "shifts/night/receipts/03-third-cc33.md", 600);
+    touch(&reference, "shifts/night/runtime/usage/item-start", 60);
+    reference.file("shifts/night/runtime/usage/active", "4. Fourth.\n");
     assert_eq!(
         native(&reference),
         shell(&reference),
@@ -77,12 +77,12 @@ fn the_active_item_matches_the_shell_runtime() {
     );
 
     let legacy = base("active-legacy");
-    touch(&legacy, "runs/night/receipts/04-fourth.md", 10);
+    touch(&legacy, "shifts/night/receipts/04-fourth.md", 10);
     assert_eq!(native(&legacy), shell(&legacy), "a receipt named by label");
 
     let held = base("active-held");
-    let mut sleeper = crate::support::helper_at_work(&held);
-    touch(&held, "runs/night/receipts/02-second-bb22.md", 10);
+    let mut sleeper = crate::support::agent_at_work(&held);
+    touch(&held, "shifts/night/receipts/02-second-bb22.md", 10);
     assert_eq!(
         native(&held),
         shell(&held),
@@ -93,20 +93,20 @@ fn the_active_item_matches_the_shell_runtime() {
 }
 
 #[test]
-fn an_item_given_to_a_worker_is_not_the_coordinators_while_a_helper_runs() {
+fn an_item_given_to_a_worker_is_not_the_coordinators_while_a_agent_runs() {
     let site = base("active-given");
     site.file(
-        "runs/night/punch-list.md",
+        "shifts/night/punch-list.md",
         &LIST.replace(
             "<!-- id: cc33 -->\n",
             "<!-- id: cc33 -->\n  - Worker: codex\n",
         ),
     );
-    let mut sleeper = crate::support::helper_at_work(&site);
+    let mut sleeper = crate::support::agent_at_work(&site);
     assert_eq!(native(&site), "4. Fourth.", "the next one nobody was given");
-    touch(&site, "runs/night/receipts/03-third-cc33.md", 10);
+    touch(&site, "shifts/night/receipts/03-third-cc33.md", 10);
     assert_eq!(native(&site), "3. Third.", "its receipt says it took it on");
-    let receipt = ".nightshift/runs/night/receipts/03-third-cc33.md";
+    let receipt = ".nightshift/shifts/night/receipts/03-third-cc33.md";
     std::fs::remove_file(site.project.join(receipt)).expect("removed");
     sleeper.kill().expect("the sleeper is stopped");
     sleeper.wait().expect("the sleeper is reaped");

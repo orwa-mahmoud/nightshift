@@ -2,9 +2,10 @@
 //! the session, and a host whose recorded identity decides how a revival resumes checks it. A
 //! refused bind takes back what this start armed.
 
+use nightshift_infra::fence::{self, Occupant};
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
-use nightshift_infra::{control, hosts, shift_log, shift_records};
+use nightshift_infra::{control, hosts, lease, shift_log, shift_records};
 
 use super::Opts;
 
@@ -64,8 +65,22 @@ fn check_identity(host: &str, sid: &str, v: &mut Verdicts) -> bool {
     true
 }
 
+/// Whether this process belongs to the worker the lease was issued to.
+fn its_worker(site: &Site) -> bool {
+    let nonce = std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default();
+    !nonce.is_empty() && lease::load(site).is_some_and(|l| l.nonce == nonce)
+}
+
 /// Run the phase. Returns the exit status.
 pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
+    // Another Start launched a worker after this conversation's preflight: the shift is that
+    // worker's, so nothing of it is taken back.
+    let by = fence::occupant(site).filter(|by| matches!(by, Occupant::Worker(_)));
+    if let Some(by) = by.filter(|_| !its_worker(site)) {
+        v.refuse(&format!("session {}", by.works("this shift")));
+        v.repair(&by.gives_way(site));
+        return 1;
+    }
     let sid = shift_records::session_line(site, 1);
     let host = shift_records::session_host(site);
     v.ok(&format!("session-host {host}"));

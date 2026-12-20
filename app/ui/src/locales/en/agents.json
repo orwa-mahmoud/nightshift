@@ -29,7 +29,7 @@
     "current": "{{version}}",
     "currentNoVersion": "Installed",
     "old": "Update to {{min}} or later",
-    "missing": "Not installed",
+    "missing": "No Nightshift",
     "installedLine": "Nightshift {{version}} is installed.",
     "oldLine": "Nightshift {{version}} is older than this app needs ({{min}} or later).",
     "missingLine": "Nightshift is not installed in {{agent}}.",
@@ -106,7 +106,7 @@
   "offers": {
     "title": "What it can do",
     "chat": "Conversations in the app",
-    "worker": "Unattended shifts",
+    "shift": "Unattended shifts",
     "schedule": "Started by a system schedule",
     "yes": "Yes",
     "no": "Not offered",
@@ -114,7 +114,7 @@
     "why": {
       "needsNightshift": "{{agent}} works a shift with its own Nightshift copy, which cannot run yet: install or update it above.",
       "chat": "{{agent}} holds no conversation with the app.",
-      "worker": "Nothing supervises or revives a shift on {{agent}}, so a plan that runs unattended is not started on it.",
+      "shift": "Nothing supervises or revives a shift on {{agent}}, so a plan that runs unattended is not started on it.",
       "schedule": "{{agent}} has no command a system schedule can start. The app's own schedules still run on it where it holds a conversation."
     }
   },
@@ -148,7 +148,7 @@
     "keyLabel": "Key for {{connection}}"
   },
   "runtime": {
-    "missing": "The app found no Nightshift runtime, so it can read no record and steer no run. Each agent's command line, sign-in and models are still shown.",
+    "missing": "The app found no Nightshift runtime, so it can read no record and steer no shift. Each agent's command line, sign-in and models are still shown.",
     "unusable": "The Nightshift runtime the app found cannot run.",
     "incompatible": "The Nightshift runtime the app found is older than this app needs."
   },
@@ -173,7 +173,7 @@
     "fields": "One of the fields holds something it cannot take. Check each one and try again.",
     "seat-text": "Write an agent, an agent and connection as agent/connection, or either followed by model and effort."
   },
-  "asksFirst": "{{agent}} asks before it runs a command. A run works in the background, where nobody can answer, so its commands would be refused. Allow them in its settings file first:",
+  "asksFirst": "{{agent}} asks before it runs a command. A shift works in the background, where nobody can answer, so its commands would be refused. Allow them in its settings file first:",
   "try": {
     "answered": "{{agent}} answered. It is ready.",
     "action": "Try it",
@@ -187,6 +187,32 @@
       "failed": "{{agent}} could not answer.",
       "signed-out": "{{agent}} is signed out.",
       "out-of-usage": "{{agent}} is out of usage."
+    }
+  },
+  "fix": {
+    "title": {
+      "hooks": "To turn the hooks on",
+      "install": "To install it",
+      "update": "To update it",
+      "updated": "Codex holds updated hooks until you trust them"
+    },
+    "steps": {
+      "codexOpen": "In the Codex app, open Settings → Hooks, or select Review hooks in the message box.",
+      "codexTrust": "Find Nightshift's hooks, review them and trust them.",
+      "codexTerminal": "Or in a terminal: start codex and type",
+      "claudeEnable": "Turn the plugin on, in a terminal:",
+      "claudeRestart": "Restart Claude Code so the hooks load.",
+      "cursorOn": "In Cursor, open Customize and check that Nightshift is installed and on.",
+      "cursorReload": "Run Reload Window from the command palette.",
+      "cursorChat": "Start a new agent chat.",
+      "antigravityEnable": "Turn the plugin on, in a terminal:",
+      "antigravityChat": "Start a new conversation in Antigravity.",
+      "cursorImport": "In Cursor, open Customize → Add → From GitHub Repository.",
+      "cursorPaste": "Paste this address, choose a scope and select Import:",
+      "cursorSelect": "Select Nightshift in the imported marketplace and install it.",
+      "cursorRefresh": "Refresh the marketplace, in a terminal:",
+      "cursorRestart": "Restart Cursor. It downloads the new version as it opens.",
+      "cursorAgain": "If the old version stays, remove the marketplace in Customize and import it again."
     }
   }
 }

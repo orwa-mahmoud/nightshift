@@ -3,15 +3,23 @@
 //!   path [--project DIR] <key>...    one absolute path per key, in the order named
 //!   path [--project DIR] --list      every key with its path, tab separated
 //!
-//! Exit: 0 printed · 1 usage or a key this layout does not have
+//! A key each shift has a file of its own for answers for the shift `NIGHTSHIFT_SHIFT` names, else
+//! for the only one.
+//!
+//! Exit: 0 printed · 1 usage, a key this layout does not have, or one of a shift with none chosen
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::{layout_version, Layout};
+use nightshift_domain::layout::{
+    is_per_shift, layout_version, shift_name_ok, Layout, UNNAMED_SHIFT,
+};
+use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::StateDir;
 use nightshift_infra::workspace::workspace_root;
 
+/// How `--list` writes the shift in a path when none is chosen.
+const ANY_SHIFT: &str = "/<shift>/";
 const USAGE: &str = include_str!("../../usage/path.txt");
 
 pub fn run(args: &[String]) -> u8 {
@@ -32,11 +40,16 @@ pub fn run(args: &[String]) -> u8 {
         }
     };
     let view = StateDir::new(&ns);
-    let named = super::named_run();
+    let (shift, no_shift) = chosen(&workspace);
     let layout = Layout {
         table: &table,
         view: &view,
-        named_run: named.as_deref(),
+        named_shift: shift.as_deref(),
+    };
+    let of_a_shift = |key: &str| {
+        table
+            .path_at(layout_version(&view), key)
+            .is_some_and(is_per_shift)
     };
     let absolute = |rel: String| format!("{}/{rel}", ns.display());
     // A personal key the person's room moves is where the room keeps it.
@@ -49,7 +62,14 @@ pub fn run(args: &[String]) -> u8 {
     };
 
     if list {
-        print_list(&layout, &at);
+        // With no shift chosen, a shift's own files are shown by where each shift keeps them.
+        print_list(&layout, &|key, rel| match &no_shift {
+            Some(_) if of_a_shift(key) => at(
+                key,
+                rel.replacen(&format!("/{UNNAMED_SHIFT}/"), ANY_SHIFT, 1),
+            ),
+            _ => at(key, rel),
+        });
         return 0;
     }
 
@@ -62,9 +82,44 @@ pub fn run(args: &[String]) -> u8 {
             eprintln!("path: layout {} has no {key}", layout_version(&view));
             return 1;
         };
+        if let Some(why) = no_shift.as_ref().filter(|_| of_a_shift(key)) {
+            eprintln!("path: {key} is a file of one shift, and {why}");
+            return 1;
+        }
         println!("{}", at(key, rel));
     }
     0
+}
+
+/// The shift a shift's own keys are for, as `NIGHTSHIFT_SHIFT` names it, else the only one; or why
+/// there is none to choose.
+fn chosen(workspace: &Path) -> (Option<String>, Option<String>) {
+    let named = super::named_shift().filter(|n| !n.is_empty());
+    let Ok(site) = Site::open(workspace, named.clone()) else {
+        return (named, None);
+    };
+    if !site.keeps_shifts() {
+        return (named, None);
+    }
+    if let Some(name) = named {
+        let unusable =
+            (!shift_name_ok(&name)).then(|| format!("{name} is not a name a shift can have"));
+        return (Some(name), unusable);
+    }
+    match site.planned_shifts().as_slice() {
+        [only] => (Some(only.clone()), None),
+        [] => (
+            None,
+            Some("there are no shifts yet; start a plan with ns start-shift".to_owned()),
+        ),
+        several => (
+            None,
+            Some(format!(
+                "there are several; name one with NIGHTSHIFT_SHIFT: {}",
+                several.join(" ")
+            )),
+        ),
+    }
 }
 
 /// The project, whether the list is asked for, and the keys the arguments name; the exit status

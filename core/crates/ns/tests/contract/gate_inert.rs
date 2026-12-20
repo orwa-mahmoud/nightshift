@@ -28,7 +28,7 @@ fn stop(f: &Fixture) -> String {
         .env("CLAUDE_PROJECT_DIR", &f.project)
         .env("NIGHTSHIFT_PLUGIN_ROOT", plugin())
         .env("HOME", f.project.join(".home"))
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .current_dir(&f.project);
     crate::support::without_worker_marks(&mut gate);
     let mut child = gate

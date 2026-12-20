@@ -1,37 +1,49 @@
 ns archive-receipts — file a shift into its archive folder, laid out the way it was live.
 
-The folder holds the shift's records at the paths they have under .nightshift/: the punch list,
-receipts/ with its index and the morning page, the parking lot and the snag log where the
-workspace keeps them (inbox/), and the shift log, the usage readings and the policy where the
-runtime keeps them (run/). Links between those records keep working as written. A link to one
+The folder holds the shift's records directly, at the paths they have inside the shift's own
+folder: the punch list, receipts/ with its index and the morning page, the parking lot and the
+snag log (inbox/), its agents (agents/), and the shift log, the usage readings and the policy
+(runtime/). Links between those records keep working as written. A link to one
 that stays live is repointed back to it in the filed page, which is the only copy filed.
 
-Only what is closed is filed, and each record lives in one place: the punch list's ticked items
-with its contract, the receipts of ticked items with every evidence folder they link to,
-including the folder named after the receipt, and the parking lot's and snag log's entries that
-carry a disposition. While an item is still open, the live side
-keeps the contract, the open items, their receipts, and the entries with no disposition, plus one
-Filed: pointer to the filed copy. When the shift has ended and nothing is open or stopped, the
-contract is filed with the items and what is left in runs/<run>/ moves into the archive at the
-same paths; lease and lock files are dropped, and the empty run folder is removed. A record
-leaves live storage only once its filed copy reads back. Once the shift has ended, its shift log
-moves and starts again, its usage readings and a policy of that shift still live move too, and a
-usage-<id>/ folder the Start preflight retired moves into the folder of the shift it belongs to.
-While a shift is armed, or before it has ended, nothing leaves live storage. A leftover shift
-report leaves only when named.
+A finished shift is filed whole. A paused one, whatever paused it, with an item still open or
+stopped at its budget, is left as it is: nothing of it is filed, and Start resumes it.
+--carry-forward files it for good all the same. Nothing is filed, moved or released while anything
+still works on the shift: the watchman, a process that holds a lease or a lock, or an agent of any
+kind, a subagent included. What a filed shift leaves open goes to the project first, each record
+once: an unanswered decision to inbox/decisions/, an unfinished item to a draft of its
+own in staging/drafts/, with every line it has, what it waited for and links to its receipt, and an
+open snag to inbox/snag-log.md. Each names the shift and item it came from, and a reference with how
+it stood stays where it was. Then the shift's folder moves into the archive in one move, hidden
+files, notes and everything else in it included. Only the runtime's own markers go, once nothing
+works in the folder. A record Git ignores where it was live stays ignored in the archive, by a
+.gitignore in the shift's archive folder. When the archive already holds part of the shift, the rest
+joins it file by file.
+
+A line written to the shift while it is filed is kept, and carried or filed like the rest. An item an
+earlier shift carried that is open again is carried again. A snag edited after an interrupted filing
+copied it takes the copy's place in its newest words; one edited on both sides is named.
+
+A filing that leaves anything where it was says what and why, and exits 4, whether it files the
+shift whole or only what is closed. Nothing is lost: run the command it names, which is
+ns repair archive --shift NAME once the filing has begun, and --check shows first what is left.
+
+While a shift works, the receipts of finished items are copied and stay live, and closed snags and
+answered decisions move. The command says that the shift stays live. It can be run as often as
+wanted: a later one, and the final one, put each record as it is then in place of its earlier copy.
 
 Two different records under one name never overwrite each other: the filed one stands and the
-live one is kept. Skips hidden files and does not follow symlinks. Missing or empty receipts is
-success and creates no receipts folder.
+live one is kept. That is so for a copy somebody changed in the archive too. Two that differ only in
+what the runtime writes into a page (its navigation, usage and command blocks), and two drawings of
+the timeline or the database, are one record. No link is followed. Missing or empty receipts is success and creates no receipts
+folder.
 Archive-only. Hooks, start, status, Doctor, and recovery must never invoke this.
 
   ns archive-receipts [--project DIR] [--date YYYY-MM-DD] [--retire NAME]... [--carry-forward]
 
-  --retire NAME   a record established as closed, by file name. Repeatable. On an ended shift the
-                  receipts of ticked items and the shift's own records leave without a name; an
-                  open item's receipt never does.
-  --carry-forward on an ended run, send its open items to a plan and move its unanswered
-                  decisions and open snags to the project inbox. A .pending-filing marker does
-                  the same without this flag. Neither is asked here: the owner was asked already.
+  --retire NAME   a record established as closed, by file name. Repeatable. A name the shift does
+                  not hold is told back.
+  --carry-forward file a paused shift for good, carrying its open work to the project. Not asked
+                  here: the owner was asked already.
 
-Exit: 0 filed or nothing to file · 1 usage · 2 refused
+Exit: 0 filed or nothing to file · 1 usage · 2 refused · 4 incomplete, with the command that goes on

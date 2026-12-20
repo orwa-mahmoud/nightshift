@@ -6,7 +6,7 @@
     "<root0.c>"
   ],
   "stdout": {
-    "text": "Nightshift Status\nWorkspace:   <root0.c>\nRuns:        0\n\nfacts\nschema 3\nrun none named (name one with --run for its facts)\n"
+    "text": "Nightshift Status\nWorkspace:   <root0.c>\nShifts:      0\n\nfacts\nschema 4\nshift none named (name one with --shift for its facts)\n"
   },
   "stderr": {
     "text": ""

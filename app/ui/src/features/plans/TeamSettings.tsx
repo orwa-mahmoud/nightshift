@@ -1,107 +1,109 @@
-import type { HelperSeats, PlanHelpers, PlanTeam } from "@contracts/plans";
-import { RUN_CHOICE_SOURCES } from "@contracts/plans";
+import type { PlanBuilders } from "@contracts/plans";
+import { COMMIT_POLICIES, PLAN_PLACES, SHIFT_CHOICE_SOURCES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Group, Select, Stack, Text } from "@mantine/core";
-import { ModelFlag } from "@shared/agents/ModelFlag";
-import type { ModelChoice } from "@shared/agents/use-agents";
+import { Select, Stack, Text } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { StateView } from "@shared/ui/StateView";
-import { IconX } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import { choiceOfSeat, seatOfChoice } from "./api";
-import { PLAN_ACTIONS } from "./PlanActions";
+import { PLAN_ACTIONS } from "./action-keys";
+import { AddAgent } from "./assignments/AddAgent";
+import { AssignmentRow } from "./assignments/AssignmentRow";
+import { usePlanInHand } from "./assignments/context";
+import { Fallbacks, numbered } from "./assignments/Fallbacks";
+import { useLine } from "./assignments/use-line";
+import { useReturnFocus } from "./assignments/use-return-focus";
 import { Count, SettingRow } from "./SettingRow";
-import { useSeatName } from "@shared/agents/use-seat-name";
 
-const [FROM_PLAN, , BUILT_IN] = RUN_CHOICE_SOURCES;
+const [FROM_PLAN, , BUILT_IN] = SHIFT_CHOICE_SOURCES;
 const HELP = { none: "none", some: "some" } as const;
-/** What a plan starts at when it first asks for helpers. */
-const FIRST_HELPERS = 2;
+/** What a plan starts at when it first asks for Builders. */
+const FIRST_BUILDERS = 2;
 
-/** Whether a plan asks for helpers, as the picker says it; null while it leaves that to its contract. */
-const helpChosen = (helpers: PlanHelpers | null): string | null => {
-  if (helpers === null) return null;
-  return helpers.atOnce === 0 ? HELP.none : HELP.some;
+/** Whether a plan asks for Builders, as the picker says it; null while it leaves that to its contract. */
+const helpChosen = (builders: PlanBuilders | null): string | null => {
+  if (builders === null) return null;
+  return builders.atOnce === 0 ? HELP.none : HELP.some;
 };
 
-const inAll = (seats: readonly HelperSeats[]): number => seats.reduce((sum, { count }) => sum + count, 0);
-
 /**
- * Who works the plan's run: the agent that coordinates it, how many helpers may work at once, and
- * which agents they are. Each is written on the plan as it is chosen.
+ * Who works the plan's shift: the Coordinator, how many Builders may work at once and who they
+ * are, and who builds, reviews and takes over every item that names nobody. Each is written on
+ * the plan as it is chosen.
  */
-export const TeamSettings = ({ projectId, planKey, team, mainChoices, helperChoices }: Readonly<{ projectId: string; planKey: string; team: PlanTeam; mainChoices: readonly ModelChoice[]; helperChoices: readonly ModelChoice[] }>) => {
+export const TeamSettings = () => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const saving = useActionClick(PLAN_ACTIONS.team);
-  const nameOf = useSeatName(projectId);
-  const { main, helpers } = team;
-  const seats = helpers?.seats ?? [];
-  const setHelpers = (next: PlanHelpers | null) => { saving.send({ projectId, planKey, helpers: next }); };
-  const setSeats = (next: readonly HelperSeats[]) => { setHelpers({ atOnce: next.length === 0 ? (helpers?.atOnce ?? FIRST_HELPERS) : inAll(next), seats: next }); };
-  const addSeat = (value: string | null) => {
-    if (value === null) return;
-    const known = seats.findIndex((each) => choiceOfSeat(each.seat) === value);
-    setSeats(known === -1 ? [...seats, { count: 1, seat: seatOfChoice(value) }] : seats.map((each, index) => (index === known ? { ...each, count: each.count + 1 } : each)));
+  const { projectId, plan, choices } = usePlanInHand();
+  const atOnce = useActionClick(PLAN_ACTIONS.atOnce);
+  const counting = useActionClick(PLAN_ACTIONS.agent);
+  const committing = useActionClick(PLAN_ACTIONS.commits);
+  const { write, pending, problem } = useLine(projectId, plan);
+  const { list, askFocus } = useReturnFocus(pending);
+  const { builders } = plan.team;
+  const seats = builders?.seats ?? [];
+  const setAtOnce = (next: number | null) => { atOnce.send({ projectId, planKey: plan.key, atOnce: next }); };
+  const { commits } = plan.team;
+  const buildersSay = () => {
+    if (builders === null) return t("team.builders.says.contract");
+    return builders.atOnce === 0 ? t("team.builders.says.none") : t("team.builders.says.some", { number: builders.atOnce });
   };
-  const helperSays = () => {
-    if (helpers === null) return t("team.helpers.says.contract");
-    return helpers.atOnce === 0 ? t("team.helpers.says.none") : t("team.helpers.says.some", { number: helpers.atOnce });
-  };
-  const mainValue = choiceOfSeat(main);
-  const mainData = mainValue === null || mainChoices.some((choice) => choice.value === mainValue) ? [...mainChoices] : [{ value: mainValue, label: mainValue }, ...mainChoices];
+  const busy = atOnce.pending || counting.pending || pending;
+  const failed = atOnce.problem ?? counting.problem ?? committing.problem ?? problem;
   return (
     <Stack gap="md" data-testid="team-settings">
-      <SettingRow label={t("team.main.label")} choice={{ value: main, source: main === null ? BUILT_IN : FROM_PLAN }} says={main === null ? t("team.main.says.none") : t("team.main.says.some", { agent: nameOf(main) })}>
+      <Stack gap={4}>
+        <AssignmentRow line={{ place: PLAN_PLACES.coordinator }} />
+        <Text size="xs" c="dimmed">{t(plan.team.coordinator === null ? "team.main.says.none" : "team.main.says.some")}</Text>
+      </Stack>
+      <SettingRow label={t("team.builders.label")} choice={{ value: builders, source: builders === null ? BUILT_IN : FROM_PLAN }} says={buildersSay()}>
         <Select
-          aria-label={t("team.main.label")}
+          aria-label={t("team.builders.label")}
           size="xs"
           w={280}
-          data={mainData}
-          value={mainValue}
-          placeholder={t("team.main.none")}
-          onChange={(value) => { saving.send({ projectId, planKey, main: value === null ? null : seatOfChoice(value) }); }}
+          data={[{ value: HELP.none, label: t("team.builders.none") }, { value: HELP.some, label: t("team.builders.some") }]}
+          value={helpChosen(builders)}
+          placeholder={t("team.builders.contract")}
+          onChange={(value) => {
+            const next = value === HELP.none ? 0 : Math.max(builders?.atOnce ?? 0, FIRST_BUILDERS);
+            setAtOnce(value === null ? null : next);
+          }}
           clearable
-          searchable
-          disabled={saving.pending}
+          disabled={busy}
         />
-        <ModelFlag seat={main} />
+        {builders !== null && builders.atOnce > 0 && <Count label={t("team.builders.count")} value={builders.atOnce} unit={t("team.builders.atOnce")} onSave={setAtOnce} />}
       </SettingRow>
-      <SettingRow label={t("team.helpers.label")} choice={{ value: helpers, source: helpers === null ? BUILT_IN : FROM_PLAN }} says={helperSays()}>
-        <Select
-          aria-label={t("team.helpers.label")}
-          size="xs"
-          w={280}
-          data={[{ value: HELP.none, label: t("team.helpers.none") }, { value: HELP.some, label: t("team.helpers.some") }]}
-          value={helpChosen(helpers)}
-          placeholder={t("team.helpers.contract")}
-          onChange={(value) => { setHelpers(value === null ? null : { atOnce: value === HELP.none ? 0 : Math.max(helpers?.atOnce ?? 0, FIRST_HELPERS), seats: value === HELP.none ? [] : seats }); }}
-          clearable
-          disabled={saving.pending}
-        />
-        {helpers !== null && helpers.atOnce > 0 && <Count label={t("team.helpers.count")} value={helpers.atOnce} unit={t("team.helpers.atOnce")} onSave={(atOnce) => { setHelpers({ ...helpers, atOnce }); }} />}
-      </SettingRow>
-      {helpers !== null && helpers.atOnce > 0 && (
-        <Stack gap="xs" data-testid="helper-seats">
-          <Text size="sm" fw={500}>
-            {t("team.models.label")}
-          </Text>
-          {seats.map((each, index) => (
-            <Group key={choiceOfSeat(each.seat)} gap="xs" wrap="nowrap">
-              <Count label={t("team.models.count", { model: nameOf(each.seat) })} value={each.count} unit="×" onSave={(count) => { setSeats(seats.map((seat, at) => (at === index ? { ...seat, count } : seat))); }} />
-              <Text size="sm">{nameOf(each.seat)}</Text>
-              <ActionIcon variant="subtle" size="sm" color="gray" aria-label={t("team.models.remove", { model: nameOf(each.seat) })} onClick={() => { setSeats(seats.filter((_, at) => at !== index)); }}>
-                <IconX size={14} />
-              </ActionIcon>
-              <ModelFlag seat={each.seat} />
-            </Group>
-          ))}
-          <Select aria-label={t("team.models.add")} placeholder={t("team.models.add")} size="xs" w={280} data={[...helperChoices]} value={null} onChange={addSeat} searchable disabled={saving.pending} />
-          <Text size="xs" c="dimmed">
-            {seats.length === 0 ? t("team.models.any") : t("team.models.named")}
-          </Text>
+      {builders !== null && builders.atOnce > 0 && (
+        <Stack gap="xs" ref={list} tabIndex={-1} role="group" aria-label={t("team.models.label")} data-testid="builder-seats">
+          <Text size="sm" fw={500}>{t("team.models.label")}</Text>
+          {numbered(seats.map(({ seat }) => seat)).map(({ key, entry }) => {
+            const line = { place: PLAN_PLACES.anyBuilder, entry } as const;
+            const count = seats[entry - 1]?.count ?? 1;
+            return (
+              <AssignmentRow key={key} line={line} onRemove={() => { askFocus(); write(line, null); }}>
+                <Count
+                  label={t("team.models.count", { number: entry })}
+                  value={count}
+                  unit="×"
+                  onSave={(next) => { const said = seats[entry - 1]?.seat ?? null; counting.send({ projectId, planKey: plan.key, at: line.place, entry, was: said, to: said, count: next }); }}
+                />
+              </AssignmentRow>
+            );
+          })}
+          <AddAgent label={t("team.models.add")} choices={choices.builder} disabled={busy} onAdd={(seat) => { write({ place: PLAN_PLACES.anyBuilder, entry: seats.length + 1 }, seat); }} />
+          <Text size="xs" c="dimmed">{seats.length === 0 ? t("team.models.any") : t("team.models.named")}</Text>
         </Stack>
       )}
-      {saving.problem !== null && <StateView state={{ kind: "failed", message: saving.problem }} />}
+      <SettingRow label={t("team.commits.label")} choice={commits} says={t(`team.commits.says.${commits.value}`)}>
+        <Select aria-label={t("team.commits.label")} size="xs" w={280} data={Object.values(COMMIT_POLICIES).map((who) => ({ value: who, label: t(`team.commits.${who}`) }))} value={commits.value} onChange={(value) => { const who = Object.values(COMMIT_POLICIES).find((each) => each === value); if (who !== undefined) committing.send({ projectId, planKey: plan.key, commits: who }); }} allowDeselect={false} disabled={committing.pending} />
+      </SettingRow>
+      <Stack gap="xs" data-testid="plan-roles">
+        <Text size="sm" fw={500}>{t("team.every.label")}</Text>
+        <Text size="xs" c="dimmed">{t("team.every.hint")}</Text>
+        <AssignmentRow line={{ place: PLAN_PLACES.builder, item: null }} />
+        <AssignmentRow line={{ place: PLAN_PLACES.reviewer, item: null }} offersNobody />
+        <Text size="sm" c="dimmed">{t("fallback")}</Text>
+        <Fallbacks item={null} entries={plan.roles.fallback} />
+      </Stack>
+      {failed !== null && <StateView state={{ kind: "failed", message: failed }} />}
     </Stack>
   );
 };

@@ -19,14 +19,14 @@ fn args(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<String> {
 }
 
 fn site(f: &Fixture, lease_pid: &str, session_pid: &str, host: &str) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", "## Items\n");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", "## Items\n");
     f.file(
-        "runs/night/run/.shift-lease",
+        "shifts/night/runtime/.shift-lease",
         &format!("sid-1\nclaude\n1\n\n{lease_pid}\n\n"),
     );
     f.file(
-        "runs/night/run/.shift-session",
+        "shifts/night/runtime/.shift-session",
         &format!("sid-1\n/t\n{session_pid}\n\n{host}\n"),
     );
 }
@@ -64,13 +64,16 @@ fn fence_check_reads_the_fence_as_the_shell_does() {
     );
     let no_lease = |f: &Fixture| {
         site(f, "1", "", "claude");
-        std::fs::remove_file(f.project.join(".nightshift/runs/night/run/.shift-lease"))
-            .expect("removed");
+        std::fs::remove_file(
+            f.project
+                .join(".nightshift/shifts/night/runtime/.shift-lease"),
+        )
+        .expect("removed");
     };
     case("ch-no-lease", &no_lease, args(&[]));
     let no_sid = |f: &Fixture| {
         site(f, "999999", "", "claude");
-        f.file("runs/night/run/.shift-session", "\n");
+        f.file("shifts/night/runtime/.shift-session", "\n");
     };
     case("ch-no-sid", &no_sid, args(&[]));
     let bare = |f: &Fixture| site(f, "999999", "", "claude");

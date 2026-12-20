@@ -7,6 +7,7 @@ mod hardhat;
 mod prompt_expansion;
 mod prompt_submit;
 mod pulse;
+mod rearm;
 mod session_end;
 mod session_start;
 mod subagent_stop;
@@ -17,7 +18,7 @@ use std::path::{Path, PathBuf};
 use nightshift_infra::hook_io::{self, HookInput};
 use nightshift_infra::host_adapter::{self, HostAdapter};
 use nightshift_infra::site::Site;
-use nightshift_infra::{hosts, plugin, workspace};
+use nightshift_infra::{hosts, open_calls, plugin, turn, workspace};
 
 /// What a hook runs with: its host, the payload it read and the plugin copy answering.
 pub struct Hook {
@@ -38,9 +39,9 @@ impl Hook {
         workspace::workspace_root(Path::new(&self.host_dir())).ok()
     }
 
-    /// The workspace's site, resolved for this conversation's run.
+    /// The workspace's site, resolved for this conversation's shift.
     pub fn site(&self, workspace: &Path) -> Option<Site> {
-        Site::open(workspace, crate::verbs::named_run())
+        Site::open(workspace, crate::verbs::named_shift())
             .ok()
             .map(|s| s.for_session(&self.input.session_id))
     }
@@ -109,7 +110,7 @@ fn cold(host: &str, stop: bool) -> bool {
     if std::fs::symlink_metadata(&link).is_ok() {
         return false;
     }
-    let Ok(site) = Site::open(&dir, crate::verbs::named_run()) else {
+    let Ok(site) = Site::open(&dir, crate::verbs::named_shift()) else {
         return false;
     };
     if site.is_live() {
@@ -124,7 +125,7 @@ fn cold(host: &str, stop: bool) -> bool {
 /// Whether the workspace has a live shift, or an open plan room, which holds whether or not a
 /// shift is armed: the check every hook makes once the workspace is known.
 pub fn live_or_planning(workspace: &Path) -> bool {
-    Site::open(workspace, crate::verbs::named_run())
+    Site::open(workspace, crate::verbs::named_shift())
         .is_ok_and(|site| site.path("plan-room").is_some_and(|p| p.is_file()) || site.is_live())
 }
 
@@ -203,6 +204,31 @@ pub fn plan_room_left_context(word: &str) -> &'static str {
     }
 }
 
+/// The tool call the hook fired for: its id, and who makes it.
+pub fn call(hook: &Hook) -> (&str, open_calls::Caller<'_>) {
+    let who = open_calls::Caller {
+        session: &hook.input.session_id,
+        agent: &hook.input.agent_id,
+    };
+    (&hook.input.call, who)
+}
+
+/// Mark the calls of this conversation that are `over` without an end of their own. A record that
+/// cannot be written is named on stderr and never stops the hook.
+pub fn cut_calls(hook: &Hook, site: &Site, over: open_calls::Over<'_>) {
+    if let Err(e) = open_calls::cut(site, &hook.input.session_id, over) {
+        eprintln!("nightshift: the calls left open were not all marked: {e}");
+    }
+}
+
+/// Record that the turn of `session` ended. A record that cannot be written is named on stderr and
+/// never stops the hook.
+pub fn end_turn(site: &Site, session: &str) {
+    if let Err(e) = turn::ended(site, session) {
+        eprintln!("nightshift: the end of this turn was not recorded: {e}");
+    }
+}
+
 /// Record that this plugin copy answered a hook of this conversation. A record that cannot be
 /// written is named on stderr and never stops the hook.
 pub fn note_copy(hook: &Hook, site: &Site) {
@@ -216,6 +242,22 @@ pub fn note_copy(hook: &Hook, site: &Site) {
         root,
     ) {
         eprintln!("nightshift: the hook-copies record was not written: {e}");
+    }
+}
+
+/// Keep what the owner wrote, which the hook `name` was handed, as the proof of a change of an
+/// armed shift they may ask for.
+pub fn hear(hook: &Hook, site: &Site, name: &str, said: &str) {
+    use nightshift_infra::owner_request;
+    if site.path("owner-requests").is_none() {
+        return;
+    }
+    let talk = (
+        hook.input.session_id.as_str(),
+        hook.input.transcript.as_str(),
+    );
+    if let Err(e) = owner_request::hear(site, hook.host, name, talk, said) {
+        eprintln!("nightshift: the owner's message was not kept, so it proves no change of the shift's rules or deadline: {e}");
     }
 }
 

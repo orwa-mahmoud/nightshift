@@ -19,11 +19,11 @@
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run/usage"
+      "dir": ".nightshift/shifts/night/runtime/usage"
     },
     {
       "root": 0,
-      "path": ".nightshift/run/hook-copies",
+      "path": ".nightshift/runtime/hook-copies",
       "bytes": {
         "text": "1797086485\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
       },
@@ -31,7 +31,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.session-end",
+      "path": ".nightshift/shifts/night/runtime/.session-end",
       "bytes": {
         "text": "2026-12-12 18:41:26 · clean session end (clear)\n"
       },
@@ -39,7 +39,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/pause-open",
+      "path": ".nightshift/shifts/night/runtime/usage/pause-open",
       "bytes": {
         "text": ""
       },
@@ -47,7 +47,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/pauses.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/pauses.tsv",
       "bytes": {
         "text": "1797086486\tthe session ended and the shift was revived\n"
       },

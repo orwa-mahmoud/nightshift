@@ -23,13 +23,13 @@ describe("the largest attachment, in Settings", () => {
     const box = await screen.findByRole("textbox", { name: "Largest attachment" });
     // No limit is set until the person sets one.
     expect(box).toHaveValue("");
-    expect(screen.queryByRole("button", { name: "No limit" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove the limit" })).toBeNull();
 
     await userEvent.type(box, "25{Enter}");
     await waitFor(() => { expect(saves).toHaveLength(1); });
     expect(saves[0]?.body).toEqual({ attachments: { maxBytes: 25_000_000 } });
 
-    await userEvent.click(await screen.findByRole("button", { name: "No limit" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Remove the limit" }));
     await waitFor(() => { expect(saves).toHaveLength(2); });
     expect(saves[1]?.body).toEqual({ attachments: { maxBytes: null } });
     await waitFor(() => { expect(box).toHaveValue(""); });

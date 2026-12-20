@@ -9,6 +9,7 @@ use std::process::{Command, Stdio};
 use nightshift_domain::worker_choice::{extra_value, launch_choice, Kind};
 
 use crate::lease::{self, Refused};
+use crate::prompt::{self, Prompt};
 use crate::shift_records::session_line;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
@@ -23,7 +24,7 @@ fn worker_program(program: &str) -> bool {
     })
 }
 
-/// The model and effort a revival carries from the run's worker-result record, with the flags
+/// The model and effort a revival carries from the shift's worker-result record, with the flags
 /// that pass them; nothing when the command already names a model, or for another program.
 fn revival_choice(site: &Site, host: &str, argv: &[String]) -> (Vec<String>, String, String) {
     let Some(program) = argv.first() else {
@@ -73,7 +74,7 @@ pub enum Child {
     Exited(i32),
     /// The lease could not be taken, so nothing was started beside an unfenced session.
     LeaseRefused,
-    /// The program could not be started.
+    /// The program could not be started; the shift log says why.
     NotStarted,
 }
 
@@ -86,46 +87,78 @@ pub struct Revival<'a> {
     /// The host's project variable, and the workspace it names.
     pub project_env: &'a str,
     pub project: &'a Path,
-    /// The command, its last word the prompt; the worker's flags go before the prompt.
+    /// The command, without the prompt; the worker's flags go after it.
     pub argv: Vec<String>,
+    /// Whether the command is one the owner wrote, which takes its prompt as its last argument. A
+    /// host's own CLI reads it from its standard input.
+    pub is_owners: bool,
+    pub prompt: &'a Prompt,
+}
+
+/// The file that keeps what a worker says, for its output and for its errors, or why there is none.
+fn worker_output(site: &Site) -> Result<(Stdio, Stdio), String> {
+    let Some(log) = site.path("worker-output") else {
+        return Err("this layout keeps no worker output".to_owned());
+    };
+    if let Some(dir) = log.parent() {
+        if let Err(e) = fs::create_dir_all(dir) {
+            eprintln!("nightshift: {} was not created: {e}", dir.display());
+        }
+    }
+    let opened = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log)
+        .and_then(|file| Ok((file.try_clone()?, file)));
+    match opened {
+        Ok((copy, file)) => Ok((Stdio::from(file), Stdio::from(copy))),
+        Err(e) => Err(format!("{} could not be opened: {e}", log.display())),
+    }
 }
 
 /// Run a revival child to its end and report how it ended.
 #[must_use]
 pub fn run_child(site: &Site, r: &Revival<'_>) -> Child {
+    let not_started = |why: &str| {
+        crate::shift_log::note(
+            site,
+            &format!("the {} CLI could not be started: {why}", r.host),
+        );
+        Child::NotStarted
+    };
     let (flags, model, effort) = revival_choice(site, r.host, &r.argv);
     let mut argv = r.argv.clone();
-    if !flags.is_empty() {
-        // The flags go before the last word, the prompt.
-        let at = argv.len().saturating_sub(1);
-        argv.splice(at..at, flags);
+    argv.extend(flags);
+    let whole = r.prompt.whole();
+    if let Some(why) = prompt::refused(r.host, &whole) {
+        return not_started(&format!("it cannot be given this prompt, which {why}"));
     }
+    let input = if r.is_owners {
+        argv.push(r.prompt.shown());
+        Stdio::null()
+    } else {
+        match prompt::input(site, &whole) {
+            Ok(file) => Stdio::from(file),
+            Err(e) => return not_started(&format!("its prompt could not be written: {e}")),
+        }
+    };
     let Ok((generation, nonce)) = lease::takeover(site, r.session, r.host) else {
         return Child::LeaseRefused;
     };
-    let mark = crate::worker::progress_mark(site);
+    crate::progress::mark_launch(site, &nonce);
+    // What a stream says is kept: no other record of the host has all of it.
     let cli_worker = crate::hosts::field(r.host, "CLI_WORKER").as_deref() == Some("1");
-    let (out, err) = if cli_worker {
-        let Some(log) = site.path("worker-output") else {
-            return Child::NotStarted;
-        };
-        if let Some(dir) = log.parent() {
-            if let Err(e) = fs::create_dir_all(dir) {
-                eprintln!("nightshift: {} was not created: {e}", dir.display());
-            }
+    let streams = cli_worker || argv.iter().any(|a| a == "stream-json");
+    let (out, err) = if streams {
+        match worker_output(site) {
+            Ok(both) => both,
+            Err(why) => return not_started(&why),
         }
-        let Ok(file) = fs::OpenOptions::new().create(true).append(true).open(&log) else {
-            return Child::NotStarted;
-        };
-        let Ok(copy) = file.try_clone() else {
-            return Child::NotStarted;
-        };
-        (Stdio::from(file), Stdio::from(copy))
     } else {
         (Stdio::null(), Stdio::null())
     };
     let Some((program, rest)) = argv.split_first() else {
-        return Child::NotStarted;
+        return not_started("no command names it");
     };
     let spawned = Command::new(crate::hosts::invocable(program))
         .args(rest)
@@ -134,15 +167,15 @@ pub fn run_child(site: &Site, r: &Revival<'_>) -> Child {
         .env("NIGHTSHIFT_REVIVAL", "1")
         .env("NIGHTSHIFT_LEASE_GENERATION", generation.to_string())
         .env("NIGHTSHIFT_LEASE_NONCE", &nonce)
-        .env("NIGHTSHIFT_WORKER_MARK", &mark)
         .env("NIGHTSHIFT_WORKER_MODEL", &model)
         .env("NIGHTSHIFT_WORKER_EFFORT", &effort)
-        .stdin(Stdio::null())
+        .stdin(input)
         .stdout(out)
         .stderr(err)
         .spawn();
-    let Ok(mut child) = spawned else {
-        return Child::NotStarted;
+    let mut child = match spawned {
+        Ok(child) => child,
+        Err(e) => return not_started(&format!("{program}: {e}")),
     };
     let pid = child.id().to_string();
     let start = crate::process::start_time(&pid);

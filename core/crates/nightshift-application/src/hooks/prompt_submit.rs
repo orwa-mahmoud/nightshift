@@ -1,10 +1,12 @@
 //! The prompt hook. The owner's own exit command closes the plan room: a prompt whose first word
 //! is `nightshift:plan-exit` or `nightshift:start` (after `/` or `$`). While the room binds this
 //! conversation, every other owner message carries one line reminding the model that it is
-//! planning, not building. On a host whose adapter knows conversations the shift moved away from,
+//! planning, not building. The owner's latest message is kept for an hour as the proof of a change of
+//! an armed shift they ask for. A prompt begins a turn, so no call of the last one is under way. On a host whose adapter knows conversations the shift moved away from,
 //! the first typed message there is turned back with a pointer, unless it asks the shift to stop.
 
-use nightshift_infra::{hook_io, plan_room, punch_file, state_dir};
+use nightshift_infra::open_calls::Over;
+use nightshift_infra::{hook_io, plan_room, pulse, punch_file, state_dir, turn};
 
 use super::{plan_room_exit_word, plan_room_left_context, Hook};
 
@@ -25,27 +27,8 @@ pub fn run(hook: &Hook) -> u8 {
         return 0;
     };
     super::note_copy(hook, &site);
-    if let Some(word) = plan_room_exit_word(&hook.input.prompt) {
-        // A host that fires the expansion event closes the room there, from the command it ran.
-        if !hook_io::listed(hook.host, "CONTEXT_EVENTS", "UserPromptExpansion")
-            && plan_room::leave(&site, &format!("typed the {word} command")).is_ok()
-        {
-            Hook::say(&hook_io::context(
-                hook.host,
-                "UserPromptSubmit",
-                plan_room_left_context(word),
-            ));
-        }
-    } else if !session.is_empty()
-        && plan_room::is_open(&site)
-        && plan_room::bound(&site) == *session
-    {
-        Hook::say(&hook_io::context(
-            hook.host,
-            "UserPromptSubmit",
-            &reminder(&site),
-        ));
-    }
+    super::hear(hook, &site, "prompt-submit", &hook.input.prompt);
+    keep_plan_room(hook, &site);
     let (Some(punch), Some(armed), Some(ended)) = (
         site.path("punch-list"),
         site.path("armed"),
@@ -59,6 +42,12 @@ pub fn run(hook: &Hook) -> u8 {
     if punch_file::count(&punch, ' ').unwrap_or(1) == 0 {
         return 0;
     }
+    if pulse::holds(&site, session) {
+        super::cut_calls(hook, &site, Over::Prompt);
+        if let Err(e) = turn::began(&site) {
+            eprintln!("nightshift: the end of the last turn still stands on record: {e}");
+        }
+    }
     if hook.adapter.stale_origin(&site, session)
         && !hook
             .adapter
@@ -69,4 +58,29 @@ pub fn run(hook: &Hook) -> u8 {
         }
     }
     0
+}
+
+/// Close the plan room when the prompt leaves it, or remind its own session that it is open.
+fn keep_plan_room(hook: &Hook, site: &nightshift_infra::site::Site) {
+    if let Some(word) = plan_room_exit_word(&hook.input.prompt) {
+        // A host that fires the expansion event closes the room there, from the command it ran.
+        if !hook_io::listed(hook.host, "CONTEXT_EVENTS", "UserPromptExpansion")
+            && plan_room::leave(site, &format!("typed the {word} command")).is_ok()
+        {
+            Hook::say(&hook_io::context(
+                hook.host,
+                "UserPromptSubmit",
+                plan_room_left_context(word),
+            ));
+        }
+    } else if !hook.input.session_id.is_empty()
+        && plan_room::is_open(site)
+        && plan_room::bound(site) == hook.input.session_id
+    {
+        Hook::say(&hook_io::context(
+            hook.host,
+            "UserPromptSubmit",
+            &reminder(site),
+        ));
+    }
 }

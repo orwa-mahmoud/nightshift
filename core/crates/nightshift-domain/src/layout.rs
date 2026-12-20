@@ -1,30 +1,47 @@
 //! Where each state file sits under `.nightshift/`.
 //!
 //! Every path comes from `state-layout.tsv`, the table the plugin ships: a key resolves to the row
-//! with the highest version at or below the workspace's own layout. Layout 3 keeps each shift in its
-//! own folder, `runs/<run>/`; a helper of that shift lives in `runs/<run>/helpers/<role>-<item>/`,
-//! and a helper folder already at `runs/<name>/` is still that run. A per-run key resolves inside
-//! the run the caller names, else inside the only run; with several runs and none named it resolves
-//! inside `runs/.unnamed/`, a folder no run is ever given, so nothing guesses between two runs.
+//! with the highest version at or below the workspace's own layout. Layout 4 keeps each shift in its
+//! own folder, `shifts/<shift>/`; an agent of one of its items lives in
+//! `shifts/<shift>/agents/<role>-<item>/`, and an agent folder already at `shifts/<name>/` is still
+//! that shift. Layout 3 kept the same folders as `runs/<shift>/` and `runs/<shift>/helpers/`. A
+//! per-shift key resolves inside the shift the caller names, else inside the only shift; with
+//! several shifts and none named it resolves inside `shifts/.unnamed/`, a folder no shift is ever
+//! given, so nothing guesses between two shifts.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// The newest layout this runtime writes.
-pub const LAYOUT_VERSION: u32 = 3;
+pub const LAYOUT_VERSION: u32 = 4;
+/// The first layout that keeps each shift in a folder of its own.
+pub const FIRST_SHIFT_FOLDER_LAYOUT: u32 = 3;
+
+/// The folder that holds the live shifts, one folder each.
+pub const SHIFTS_FOLDER: &str = "shifts";
+/// The folder layout 3 held the live shifts in.
+pub const LAYOUT_3_SHIFTS_FOLDER: &str = "runs";
+/// The folder inside a schedules folder that holds each schedule's starts, one folder each.
+pub const STARTS_FOLDER: &str = "starts";
+/// The folder layout 3 held them in.
+pub const LAYOUT_3_STARTS_FOLDER: &str = "runs";
+/// The folder that holds the plans waiting to start, one folder each.
+pub const PLANS_FOLDER: &str = "plans";
+/// The folder inside a shift's folder, and inside an agent's, that holds its runtime files.
+pub const RUNTIME_FOLDER: &str = "runtime";
 
 /// The folder in a project that holds its Nightshift records.
 pub const STATE_FOLDER: &str = ".nightshift";
 /// The file in a project folder that points at records kept in another folder.
 pub const LINK_FILE: &str = ".nightshift-link";
-/// The file inside a run's `evidence` folder that holds its findings, one JSON record a line.
+/// The file inside a shift's `evidence` folder that holds its findings, one JSON record a line.
 pub const FINDINGS_FILE: &str = "findings.jsonl";
-/// The file inside a run's `usage` folder that holds its usage segments.
+/// The file inside a shift's `usage` folder that holds its usage segments.
 pub const SEGMENTS_FILE: &str = "segments.tsv";
-/// The file inside a run's `usage` folder that holds its tick and arm marks.
+/// The file inside a shift's `usage` folder that holds its tick and arm marks.
 pub const MARKS_FILE: &str = "marks.tsv";
-/// The file inside a run's `usage` folder that holds its pauses and their reasons.
+/// The file inside a shift's `usage` folder that holds its pauses and their reasons.
 pub const PAUSES_FILE: &str = "pauses.tsv";
-/// The file inside a run's `usage` folder that holds the times work resumed.
+/// The file inside a shift's `usage` folder that holds the times work resumed.
 pub const RESUMES_FILE: &str = "resumes.tsv";
 /// The index of filed shifts, at the top of the archive.
 pub const HISTORY_INDEX_FILE: &str = "history-index.md";
@@ -34,11 +51,67 @@ pub const LEGACY_HISTORY_INDEX_FILE: &str = "index.md";
 pub const LEGACY_HISTORY_HEADING: &str = "# Archived shifts";
 /// The folder inside the archive that holds condensed history, one file a subject.
 pub const HISTORY_SUBJECTS_FOLDER: &str = "history";
-/// The folder inside a shift's run folder that holds its helpers' run folders.
-pub const HELPERS_FOLDER: &str = "helpers";
+/// The folder inside that one that holds the delivery summary of each filed shift, one file a shift
+/// named as its archive folder.
+pub const HISTORY_DELIVERY_FOLDER: &str = "shifts";
+/// The folder inside a shift's folder that holds the folders of its items' agents.
+pub const AGENTS_FOLDER: &str = "agents";
+/// The key of the record that names an agent's shift, item and role.
+pub const AGENT_RECORD: &str = "agent";
+/// The folder layout 3 kept a shift's agents in.
+pub const LAYOUT_3_AGENTS_FOLDER: &str = "helpers";
+/// The folder layout 3 kept runtime files in, inside a shift's folder, an agent's and at the top.
+pub const LAYOUT_3_RUNTIME_FOLDER: &str = "run";
 
-/// The folder a per-run key resolves in when no single run is named.
-pub const UNNAMED_RUN: &str = ".unnamed";
+/// The folder a per-shift key resolves in when no single shift is named.
+pub const UNNAMED_SHIFT: &str = ".unnamed";
+
+/// The folder that holds the live shifts in layout `version`: `shifts`, or `runs` in layout 3.
+#[must_use]
+pub fn shifts_folder_at(version: u32) -> &'static str {
+    if version <= FIRST_SHIFT_FOLDER_LAYOUT {
+        LAYOUT_3_SHIFTS_FOLDER
+    } else {
+        SHIFTS_FOLDER
+    }
+}
+
+/// The folder inside a shift's folder that holds its agents in layout `version`.
+#[must_use]
+pub fn agents_folder_at(version: u32) -> &'static str {
+    if version <= FIRST_SHIFT_FOLDER_LAYOUT {
+        LAYOUT_3_AGENTS_FOLDER
+    } else {
+        AGENTS_FOLDER
+    }
+}
+
+/// The part of a per-shift row's path after its `shifts/*/` (or layout 3's `runs/*/`); `None` for
+/// a path every shift shares.
+#[must_use]
+pub fn shift_tail(path: &str) -> Option<&str> {
+    [SHIFTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER]
+        .into_iter()
+        .find_map(|root| path.strip_prefix(root)?.strip_prefix("/*/"))
+}
+
+/// Where a record kept at `rel` (relative to the state folder) sits inside its shift's archive
+/// folder: a shift's own file directly in it (`shifts/<shift>/receipts/a.md` files as
+/// `receipts/a.md`, an agent's as `agents/<role>-<item>/...`), and a record every shift shares
+/// under its own path.
+#[must_use]
+pub fn filed_rel(rel: &str) -> &str {
+    rel.strip_prefix(SHIFTS_FOLDER)
+        .and_then(|r| r.strip_prefix('/'))
+        .and_then(|r| r.split_once('/'))
+        .map_or(rel, |(_, tail)| tail)
+}
+
+/// Whether a row's path belongs to one shift.
+#[must_use]
+pub fn is_per_shift(path: &str) -> bool {
+    shift_tail(path).is_some()
+}
 
 /// What a layout row names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,7 +154,7 @@ pub struct Row {
     pub since: u32,
     pub path: String,
     pub kind: RowKind,
-    /// A per-run key a helper reads from its parent run.
+    /// A per-shift key an item's agent reads from the shift it works for.
     pub parent: bool,
 }
 
@@ -178,7 +251,7 @@ impl LayoutTable {
             .map(String::as_str)
     }
 
-    /// Whether a helper reads `key` from its parent run.
+    /// Whether an item's agent reads `key` from the shift it works for.
     #[must_use]
     pub fn reads_from_parent(&self, key: &str) -> bool {
         self.parent_keys.contains(key)
@@ -215,9 +288,15 @@ pub fn layout_version(view: &dyn StateView) -> u32 {
     version.clamp(1, LAYOUT_VERSION)
 }
 
-/// A name a run folder may have: one path segment, not hidden.
+/// The folder that holds the live shifts of this state folder.
 #[must_use]
-pub fn run_name_ok(name: &str) -> bool {
+pub fn shifts_folder(view: &dyn StateView) -> &'static str {
+    shifts_folder_at(layout_version(view))
+}
+
+/// A name a shift folder may have: one path segment, not hidden.
+#[must_use]
+pub fn shift_name_ok(name: &str) -> bool {
     !(name.is_empty()
         || name.starts_with('.')
         || name.contains('/')
@@ -225,51 +304,58 @@ pub fn run_name_ok(name: &str) -> bool {
         || name.contains('\n'))
 }
 
-/// Whether `role` is one a helper's folder is named for: `helper`, `review`, or one lane of an
-/// item's several attempts or of its judges, `attempt<n>` and `judge<n>`.
+/// Whether `n` numbers a candidate or a Judge: one to three digits, no leading zero.
 #[must_use]
-pub fn helper_role_ok(role: &str) -> bool {
-    let lane = |word: &str| {
-        role.strip_prefix(word).is_some_and(|n| {
-            !n.is_empty()
-                && n.len() <= 3
-                && !n.starts_with('0')
-                && n.bytes().all(|b| b.is_ascii_digit())
-        })
-    };
-    role == "helper" || role == "review" || lane("attempt") || lane("judge")
+pub fn agent_number_ok(n: &str) -> bool {
+    !n.is_empty() && n.len() <= 3 && !n.starts_with('0') && n.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// Every run name, in byte order: each folder under `runs/`, and each helper kept inside a shift
-/// at `runs/<run>/helpers/<role>-<item>/`, named `<run>-<role>-<item>`.
+/// Whether `role` is one an agent's folder is named for: `builder`, `review` and `review<n>` from
+/// the second review on, the Builder of one candidate of a competition, `builder<n>`, or one of its
+/// Judges, `judge<n>`.
 #[must_use]
-pub fn runs(view: &dyn StateView) -> Vec<String> {
+pub fn agent_role_ok(role: &str) -> bool {
+    use crate::shift_records::{BUILDER, JUDGE, REVIEW};
+    let numbered = |word: &str| role.strip_prefix(word).is_some_and(agent_number_ok);
+    let later_review = numbered(REVIEW) && role.strip_prefix(REVIEW) != Some("1");
+    role == BUILDER || role == REVIEW || later_review || numbered(BUILDER) || numbered(JUDGE)
+}
+
+/// Every shift name, in byte order: each folder under the shifts folder, and each agent kept
+/// inside a shift at `<shift>/agents/<role>-<item>/`, named `<shift>-<role>-<item>`.
+#[must_use]
+pub fn shifts(view: &dyn StateView) -> Vec<String> {
+    let version = layout_version(view);
+    let root = shifts_folder_at(version);
+    let agents = agents_folder_at(version);
     let mut names = BTreeSet::new();
-    for run in view.folders("runs") {
-        if !run_name_ok(&run) {
+    for shift in view.folders(root) {
+        if !shift_name_ok(&shift) {
             continue;
         }
-        for helper in view.folders(&format!("runs/{run}/helpers")) {
-            let Some((role, item)) = helper.split_once('-') else {
+        for agent in view.folders(&format!("{root}/{shift}/{agents}")) {
+            let Some((role, item)) = agent.split_once('-') else {
                 continue;
             };
-            if helper_role_ok(role) && crate::punch::is_item_id(item) {
-                names.insert(format!("{run}-{helper}"));
+            if agent_role_ok(role) && crate::punch::is_item_id(item) {
+                names.insert(format!("{shift}-{agent}"));
             }
         }
-        names.insert(run);
+        names.insert(shift);
     }
     names.into_iter().collect()
 }
 
-/// The folder of the run `name`, relative to the state folder: `runs/<name>`, or for a helper
-/// `runs/<parent>/helpers/<role>-<item>` when that folder exists.
+/// The folder of the shift `name`, relative to the state folder: `shifts/<name>`, or for an
+/// item's agent `shifts/<parent>/agents/<role>-<item>` when that folder exists.
 #[must_use]
-pub fn run_dir(view: &dyn StateView, name: &str) -> Option<String> {
-    if !run_name_ok(name) {
+pub fn shift_dir(view: &dyn StateView, name: &str) -> Option<String> {
+    if !shift_name_ok(name) {
         return None;
     }
-    let top = format!("runs/{name}");
+    let version = layout_version(view);
+    let root = shifts_folder_at(version);
+    let top = format!("{root}/{name}");
     if view.is_folder(&top) {
         return Some(top);
     }
@@ -278,20 +364,24 @@ pub fn run_dir(view: &dyn StateView, name: &str) -> Option<String> {
         return None;
     }
     let (parent, role) = rest.rsplit_once('-')?;
-    if !helper_role_ok(role) || !run_name_ok(parent) {
+    if !agent_role_ok(role) || !shift_name_ok(parent) {
         return None;
     }
-    let nested = format!("runs/{parent}/helpers/{role}-{item}");
+    let nested = format!(
+        "{root}/{parent}/{}/{role}-{item}",
+        agents_folder_at(version)
+    );
     view.is_folder(&nested).then_some(nested)
 }
 
-/// The run a per-run key resolves in: `named` when it is a run folder name, else the only run.
+/// The shift a per-shift key resolves in: `named` when it is a shift folder name, else the only
+/// shift.
 #[must_use]
-pub fn selected_run(view: &dyn StateView, named: Option<&str>) -> Option<String> {
+pub fn selected_shift(view: &dyn StateView, named: Option<&str>) -> Option<String> {
     if let Some(name) = named.filter(|n| !n.is_empty()) {
-        return run_name_ok(name).then(|| name.to_owned());
+        return shift_name_ok(name).then(|| name.to_owned());
     }
-    let all = runs(view);
+    let all = shifts(view);
     (all.len() == 1).then(|| all[0].clone())
 }
 
@@ -299,17 +389,19 @@ pub fn selected_run(view: &dyn StateView, named: Option<&str>) -> Option<String>
 pub struct Layout<'a> {
     pub table: &'a LayoutTable,
     pub view: &'a dyn StateView,
-    /// The run the caller names, as `NIGHTSHIFT_RUN` does.
-    pub named_run: Option<&'a str>,
+    /// The shift the caller names, as `NIGHTSHIFT_SHIFT` does.
+    pub named_shift: Option<&'a str>,
 }
 
 impl Layout<'_> {
-    /// One `field=value` line of a helper run's record.
+    /// One `field=value` line of an agent's record.
     #[must_use]
-    pub fn helper_field(&self, run: &str, field: &str) -> Option<String> {
-        let record = self.table.path_at(LAYOUT_VERSION, "helper")?;
-        let dir = run_dir(self.view, run)?;
-        let rel = format!("{dir}/{}", record.strip_prefix("runs/*/").unwrap_or(record));
+    pub fn agent_field(&self, shift: &str, field: &str) -> Option<String> {
+        let record = self
+            .table
+            .path_at(layout_version(self.view), AGENT_RECORD)?;
+        let dir = shift_dir(self.view, shift)?;
+        let rel = format!("{dir}/{}", shift_tail(record).unwrap_or(record));
         let text = self.view.read_text(&rel)?;
         let prefix = format!("{field}=");
         text.lines()
@@ -326,18 +418,21 @@ impl Layout<'_> {
     pub fn relative(&self, key: &str, instance: &str) -> Option<String> {
         let version = layout_version(self.view);
         let mut rel = self.table.path_at(version, key)?.to_owned();
-        if let Some(tail) = rel.strip_prefix("runs/*/") {
+        if let Some(tail) = shift_tail(&rel) {
             let tail = tail.to_owned();
-            let mut run =
-                selected_run(self.view, self.named_run).unwrap_or_else(|| UNNAMED_RUN.to_owned());
-            if self.table.reads_from_parent(key) && run != UNNAMED_RUN {
-                if let Some(parent) = self.helper_field(&run, "parent").filter(|p| run_name_ok(p)) {
-                    run = parent;
+            let mut shift = selected_shift(self.view, self.named_shift)
+                .unwrap_or_else(|| UNNAMED_SHIFT.to_owned());
+            if self.table.reads_from_parent(key) && shift != UNNAMED_SHIFT {
+                if let Some(parent) = self
+                    .agent_field(&shift, "parent")
+                    .filter(|p| shift_name_ok(p))
+                {
+                    shift = parent;
                 }
             }
-            rel = match run_dir(self.view, &run).filter(|_| run != UNNAMED_RUN) {
+            rel = match shift_dir(self.view, &shift).filter(|_| shift != UNNAMED_SHIFT) {
                 Some(dir) => format!("{dir}/{tail}"),
-                None => format!("runs/{run}/{tail}"),
+                None => format!("{}/{shift}/{tail}", shifts_folder_at(version)),
             };
         }
         if let Some(at) = rel.find('*') {
@@ -349,14 +444,14 @@ impl Layout<'_> {
 
 /// A text an owner wrote for a session prompt, with `$NIGHTSHIFT_WORKSPACE` and `$NS` filled in and
 /// every `.nightshift/` path written for an older layout moved to where this layout keeps it. A
-/// path already absolute is left as written; a per-run path is named inside `run`, and left as
-/// written with no run. Lines are joined, as the prompt is one line.
+/// path already absolute is left as written; a per-shift path is named inside `shift`, and left as
+/// written with no shift. Lines are joined, as the prompt is one line.
 #[must_use]
 pub fn expand_injected(
     table: &LayoutTable,
     ws: &str,
     version: u32,
-    run: &str,
+    shift: &str,
     text: &str,
 ) -> String {
     if ws.is_empty() {
@@ -365,7 +460,7 @@ pub fn expand_injected(
     let text = text
         .replace("$NIGHTSHIFT_WORKSPACE", ws)
         .replace("$NS", &format!("{ws}/.nightshift"));
-    let rows = run_paths(table, run);
+    let rows = shift_paths(table, shift);
     let moves = moves(&rows, version);
     let mut out = String::new();
     for line in text.split('\n') {
@@ -374,20 +469,18 @@ pub fn expand_injected(
     out
 }
 
-/// Every layout path that resolves, as `(key, since, path)`, a per-run path named inside `run`;
-/// per-run paths are left out with no run, and patterns always.
-fn run_paths(table: &LayoutTable, run: &str) -> Vec<(String, u32, String)> {
-    let mut rows: Vec<(String, u32, String)> = Vec::new();
+/// Every layout path that resolves, as `(key, since, path)`, a per-shift path named inside
+/// `shift`; with no shift a per-shift path is `None`, as it has no one place, and patterns are
+/// always left out.
+fn shift_paths(table: &LayoutTable, shift: &str) -> Vec<(String, u32, Option<String>)> {
+    let mut rows: Vec<(String, u32, Option<String>)> = Vec::new();
     for row in table.rows().iter().filter(|r| r.kind.resolves()) {
-        let path = if let Some(tail) = row.path.strip_prefix("runs/*/") {
-            if run.is_empty() {
-                continue;
-            }
-            format!("runs/{run}/{tail}")
+        let path = if let Some(tail) = shift_tail(&row.path) {
+            (!shift.is_empty()).then(|| format!("{}/{shift}/{tail}", shifts_folder_at(row.since)))
         } else {
-            row.path.clone()
+            Some(row.path.clone())
         };
-        if path.contains('*') {
+        if path.as_deref().is_some_and(|p| p.contains('*')) {
             continue;
         }
         rows.push((row.key.clone(), row.since, path));
@@ -396,19 +489,24 @@ fn run_paths(table: &LayoutTable, run: &str) -> Vec<(String, u32, String)> {
 }
 
 /// Each older path and where layout `version` keeps it, the longest first so a file is never
-/// read as the folder it sits in.
-fn moves(rows: &[(String, u32, String)], version: u32) -> Vec<(&str, &str)> {
-    let mut best: HashMap<&str, (&str, u32)> = HashMap::new();
+/// read as the folder it sits in. A key whose newest place belongs to a shift none is named for
+/// stays where it is written, even inside a folder that moved.
+fn moves(rows: &[(String, u32, Option<String>)], version: u32) -> Vec<(&str, &str)> {
+    let mut best: HashMap<&str, (Option<&str>, u32)> = HashMap::new();
     for (key, since, path) in rows {
         if *since <= version && best.get(key.as_str()).is_none_or(|(_, v)| since >= v) {
-            best.insert(key, (path, *since));
+            best.insert(key, (path.as_deref(), *since));
         }
     }
     let mut moves: Vec<(&str, &str)> = rows
         .iter()
         .filter_map(|(key, _, path)| {
             let (to, _) = best.get(key.as_str())?;
-            (path != to).then_some((path.as_str(), *to))
+            let from = path.as_deref()?;
+            // With no place to go, the path stays, matched before the folder it sits in.
+            let to = to.unwrap_or(from);
+            (from != to || best.get(key.as_str()).is_some_and(|(t, _)| t.is_none()))
+                .then_some((from, to))
         })
         .collect();
     moves.sort_by_key(|m| std::cmp::Reverse(m.0.len()));
@@ -486,13 +584,26 @@ mod tests {
 
     const TABLE: &str = "punch-list\t0\tpunch-list.md\tfile\n\
         punch-list\t3\truns/*/punch-list.md\tfile\tparent\n\
+        punch-list\t4\tshifts/*/punch-list.md\tfile\tparent\n\
         armed\t3\truns/*/run/.shift-armed\tfile\n\
+        armed\t4\tshifts/*/runtime/.shift-armed\tfile\n\
         usage\t3\truns/*/run/usage-*/\tdir\n\
-        helper\t3\truns/*/run/helper\tfile\n\
+        usage\t4\tshifts/*/runtime/usage-*/\tdir\n\
+        agent\t3\truns/*/run/helper\tfile\n\
+        agent\t4\tshifts/*/runtime/agent\tfile\n\
+        plan-list\t4\tplans/*/punch-list.md\tfile\n\
         note\t0\trules.json#note\tfield\n";
 
     fn table() -> LayoutTable {
         LayoutTable::parse(TABLE).expect("the test table reads")
+    }
+
+    fn at(version: &str, folders: &[&str]) -> Fake {
+        Fake {
+            version: Some(version.into()),
+            folders: folders.iter().map(|f| (*f).to_owned()).collect(),
+            ..Fake::default()
+        }
     }
 
     #[test]
@@ -507,74 +618,119 @@ mod tests {
         let layout = Layout {
             table: &t,
             view: &view,
-            named_run: None,
+            named_shift: None,
         };
         assert_eq!(layout.relative("note", ""), None);
     }
 
     #[test]
-    fn a_per_run_key_resolves_in_the_only_run_and_unnamed_among_several() {
-        let mut view = Fake {
-            version: Some("3".into()),
-            ..Fake::default()
-        };
-        view.folders = vec!["runs".into(), "runs/night".into()];
+    fn a_per_shift_key_resolves_in_the_only_shift_and_unnamed_among_several() {
+        let mut view = at("4", &["shifts", "shifts/night"]);
         let t = table();
         let layout = Layout {
             table: &t,
             view: &view,
-            named_run: None,
+            named_shift: None,
         };
         assert_eq!(
             layout.relative("punch-list", "").as_deref(),
-            Some("runs/night/punch-list.md")
+            Some("shifts/night/punch-list.md")
         );
-        view.folders.push("runs/day".into());
+        view.folders.push("shifts/day".into());
         let layout = Layout {
             table: &t,
             view: &view,
-            named_run: None,
+            named_shift: None,
         };
         assert_eq!(
             layout.relative("armed", "").as_deref(),
-            Some("runs/.unnamed/run/.shift-armed")
+            Some("shifts/.unnamed/runtime/.shift-armed")
         );
         let layout = Layout {
             table: &t,
             view: &view,
-            named_run: Some("day"),
+            named_shift: Some("day"),
         };
         assert_eq!(
             layout.relative("usage", "s1").as_deref(),
-            Some("runs/day/run/usage-s1/")
+            Some("shifts/day/runtime/usage-s1/")
+        );
+        assert_eq!(
+            layout.relative("plan-list", "night-work").as_deref(),
+            Some("plans/night-work/punch-list.md")
         );
     }
 
     #[test]
-    fn a_helper_reads_its_parents_contract_from_the_parent_folder() {
-        let mut view = Fake {
-            version: Some("3".into()),
-            ..Fake::default()
-        };
-        view.folders = vec![
-            "runs".into(),
-            "runs/night".into(),
-            "runs/night/helpers".into(),
-            "runs/night/helpers/helper-ab12".into(),
-        ];
+    fn an_agent_reads_its_shifts_contract_from_the_shift_folder() {
+        let mut view = at(
+            "4",
+            &[
+                "shifts",
+                "shifts/night",
+                "shifts/night/agents",
+                "shifts/night/agents/builder-ab12",
+            ],
+        );
         view.files.insert(
-            "runs/night/helpers/helper-ab12/run/helper".into(),
+            "shifts/night/agents/builder-ab12/runtime/agent".into(),
             "parent=night\nitem=ab12\n".into(),
         );
         let t = table();
         assert_eq!(
-            runs(&view),
-            vec!["night".to_owned(), "night-helper-ab12".to_owned()]
+            shifts(&view),
+            vec!["night".to_owned(), "night-builder-ab12".to_owned()]
         );
         let layout = Layout {
             table: &t,
             view: &view,
-            named_run: Some("night-helper-ab12"),
+            named_shift: Some("night-builder-ab12"),
+        };
+        assert_eq!(
+            layout.relative("punch-list", "").as_deref(),
+            Some("shifts/night/punch-list.md")
+        );
+        assert_eq!(
+            layout.relative("armed", "").as_deref(),
+            Some("shifts/night/agents/builder-ab12/runtime/.shift-armed")
+        );
+    }
+
+    #[test]
+    fn a_shifts_own_record_files_directly_in_its_archive_folder() {
+        assert_eq!(
+            filed_rel("shifts/night/receipts/01-a.md"),
+            "receipts/01-a.md"
+        );
+        assert_eq!(
+            filed_rel("shifts/night/agents/builder-ab12/runtime/agent"),
+            "agents/builder-ab12/runtime/agent"
+        );
+        assert_eq!(filed_rel("shifts/night"), "shifts/night");
+        assert_eq!(filed_rel("inbox/snag-log.md"), "inbox/snag-log.md");
+    }
+
+    #[test]
+    fn a_layout_3_folder_still_resolves_where_it_keeps_its_shifts() {
+        let mut view = at(
+            "3",
+            &[
+                "runs",
+                "runs/night",
+                "runs/night/helpers",
+                "runs/night/helpers/review-ab12",
+            ],
+        );
+        view.files.insert(
+            "runs/night/helpers/review-ab12/run/helper".into(),
+            "parent=night\n".into(),
+        );
+        let t = table();
+        assert_eq!(shifts_folder(&view), "runs");
+        let layout = Layout {
+            table: &t,
+            view: &view,
+            named_shift: Some("night-review-ab12"),
         };
         assert_eq!(
             layout.relative("punch-list", "").as_deref(),
@@ -582,7 +738,8 @@ mod tests {
         );
         assert_eq!(
             layout.relative("armed", "").as_deref(),
-            Some("runs/night/helpers/helper-ab12/run/.shift-armed")
+            Some("runs/night/helpers/review-ab12/run/.shift-armed")
         );
+        assert_eq!(layout.relative("plan-list", "x"), None);
     }
 }

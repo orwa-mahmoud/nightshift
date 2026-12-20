@@ -8,7 +8,7 @@ use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::resolve::{resolve, Setting};
 
 use crate::decisions::ParkNotice;
-use crate::rules_loader::{json_text, load, Rules, Strictness};
+use crate::rules_loader::{json_text, load, load_read_only, Rules, Strictness};
 use crate::site::Site;
 
 /// The live shift policy.
@@ -27,11 +27,13 @@ pub fn settings(site: &Site) -> (Vec<Setting>, Option<String>) {
     let rules_file = site.path("rules").unwrap_or_default();
     let present = rules_file.is_file();
     let why = present
-        .then(|| match load(site, Strictness::Strict, &ParkNotice) {
-            Ok(_) => None,
-            Err(reason) if reason.is_empty() => Some("unreadable".to_owned()),
-            Err(reason) => Some(reason),
-        })
+        .then(
+            || match load_read_only(site, Strictness::Strict, &ParkNotice) {
+                Ok(_) => None,
+                Err(reason) if reason.is_empty() => Some("unreadable".to_owned()),
+                Err(reason) => Some(reason),
+            },
+        )
         .flatten();
     let rules = present
         .then(|| load(site, Strictness::Lenient, &ParkNotice).ok())

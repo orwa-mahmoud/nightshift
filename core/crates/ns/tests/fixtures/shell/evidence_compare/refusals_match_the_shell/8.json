@@ -11,7 +11,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "evidence-compare: no ledger at <root0.c>/.nightshift/runs/night/run/evidence/findings.jsonl\n"
+    "text": "evidence-compare: no ledger at <root0.c>/.nightshift/shifts/night/runtime/evidence/findings.jsonl\n"
   },
   "code": 2,
   "changes": []

@@ -11,7 +11,7 @@ impl Chat {
     /// up to it. Answers the new session and which of the two it was.
     ///
     /// # Errors
-    /// No such session or message, a session bound to a run, or a record that cannot be kept.
+    /// No such session or message, a session bound to a shift, or a record that cannot be kept.
     pub fn rewind(
         &self,
         id: &str,
@@ -26,10 +26,10 @@ impl Chat {
             let l = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
             (l.stored.summary.clone(), l.stored.host_session.clone())
         };
-        if from.purpose == Purpose::Run {
-            // A second conversation on a run would be a second agent on the same shift.
+        if from.purpose == Purpose::Shift {
+            // A second conversation on a shift would be a second agent on the same shift.
             return Err(ChatError::Invalid(
-                "a conversation with a run's agent is not rewound: the run has one agent, and its work is not undone by a conversation".into(),
+                "a conversation with a shift's agent is not rewound: the shift has one Coordinator, and its work is not undone by a conversation".into(),
             ));
         }
         let events = self.with_store(|store| store.events(id, 0))?;
@@ -70,7 +70,7 @@ impl Chat {
             model: from.model.clone(),
             effort: from.effort.clone(),
         };
-        let new = self.start_on(&seat, from.purpose, from.project_id.clone(), None)?;
+        let new = self.open(&seat, from.purpose, from.project_id.clone(), None)?;
         // The new conversation shows, and is told, what came before the message.
         let carried = domain::transcript_before(&self.read_transcript(id)?, said_before);
         self.with_store(|store| {
@@ -115,12 +115,12 @@ impl Chat {
         Ok((self.session(&new.id)?, how))
     }
 
-    /// What an agent taking over a run session is told: the short handoff made from the run's
-    /// own files. `None` when the run can no longer be found, and the agent then starts with the
+    /// What an agent taking over a shift session is told: the short handoff made from the shift's
+    /// own files. `None` when the shift can no longer be found, and the agent then starts with the
     /// session's instructions alone.
-    pub(super) fn run_handoff(folder: &str, run_id: &str) -> Option<String> {
+    pub(super) fn shift_handoff(folder: &str, shift_id: &str) -> Option<String> {
         let project = std::path::Path::new(folder);
-        let name = crate::app::runs::action_name(project, run_id).ok()?;
+        let name = crate::app::shifts::action_name(project, shift_id).ok()?;
         let site = nightshift_infra::site::Site::open(project, Some(name)).ok()?;
         Some(nightshift_infra::handoff::brief(&site))
     }

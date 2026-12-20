@@ -57,15 +57,20 @@ pub fn claude_repo_root(dir: &Path) -> Option<String> {
     Some(common.strip_suffix("/.git").unwrap_or(&common).to_owned())
 }
 
+/// The file Claude Code keeps its own state in, with the account it is signed in to.
+#[must_use]
+pub fn claude_state() -> Option<Value> {
+    let base = std::env::var_os("CLAUDE_CONFIG_DIR")
+        .filter(|v| !v.is_empty())
+        .map_or_else(|| crate::paths::home().unwrap_or_default(), PathBuf::from);
+    serde_json::from_str(&fs::read_to_string(base.join(".claude.json")).ok()?).ok()
+}
+
 /// Whether Claude Code has trusted the repository `dir` belongs to; `None` when that cannot be
 /// read.
 #[must_use]
 pub fn claude_trusts_repo(dir: &Path) -> Option<bool> {
-    let base = std::env::var_os("CLAUDE_CONFIG_DIR")
-        .filter(|v| !v.is_empty())
-        .map_or_else(|| crate::paths::home().unwrap_or_default(), PathBuf::from);
-    let text = fs::read_to_string(base.join(".claude.json")).ok()?;
-    let doc: Value = serde_json::from_str(&text).ok()?;
+    let doc = claude_state()?;
     let repo = claude_repo_root(dir)?;
     Some(
         doc.get("projects")
@@ -88,12 +93,13 @@ pub(crate) fn claude_permissions(site: &Site, target: &Path, v: &mut Verdicts) {
     let mut reads = format!("{}/.claude", target.display());
     let mut grant: Option<String> = None;
     let chosen = site
-        .path("run-branch")
+        .path("shift-branch")
         .filter(|p| p.is_file())
         .and_then(|p| records::first_line(&p))
         .unwrap_or_default();
     let new_worktree = prefs::pref(site, "shift", "isolation") == "worktree"
         && work_target::shift_worktree_current(site).is_none()
+        && crate::checkouts::folder(site).is_none()
         && (chosen.is_empty()
             || git(target, &["symbolic-ref", "--quiet", "--short", "HEAD"]).unwrap_or_default()
                 != chosen);

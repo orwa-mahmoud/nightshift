@@ -135,7 +135,7 @@ const WATCH_SETTINGS: [(&str, &str, bool); 3] = [
 #[must_use]
 pub fn empty_watch_settings(site: &Site) -> Vec<&'static str> {
     let ws = site.workspace().display().to_string();
-    let run = site.selected_run().unwrap_or_default();
+    let run = site.selected_shift().unwrap_or_default();
     WATCH_SETTINGS
         .into_iter()
         .filter(|(key, var, injected)| {

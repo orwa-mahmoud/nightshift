@@ -1,9 +1,12 @@
 //! Who may talk to the server. Every request must name the loopback address as its host, so no other
 //! name reaches the server through a DNS trick, and must not come from another site, except a tab
-//! opening the app's page. `/api/` also needs the app's private key, from the cookie the first
-//! visit sets or from the header; a chat session's MCP endpoint checks its own token instead.
+//! opening the app's page. `/api/` also needs the app's private key or the session of a browser that
+//! signed in; a chat session's MCP endpoint checks its own token instead.
 
 use nightshift_application::app::contract::{error, value};
+use nightshift_domain::url_text::query_value;
+
+use crate::sign_in::{self, SignIns};
 
 /// The loopback address the server listens on; nothing off the computer reaches it.
 pub const LOOPBACK: &str = "127.0.0.1";
@@ -21,7 +24,27 @@ pub struct Request<'a> {
     pub fetch_mode: Option<&'a str>,
     pub fetch_dest: Option<&'a str>,
     pub key_header: Option<&'a str>,
-    pub cookie: Option<&'a str>,
+    pub session_header: Option<&'a str>,
+}
+
+/// What a caller proves itself with: the app's key, or what a browser signed in with.
+pub struct Keys<'a> {
+    pub key: &'a str,
+    pub sign_ins: &'a SignIns,
+}
+
+impl Keys<'_> {
+    /// Whether `r` carries the app's key, a browser's session, or the pass for what a browser loads
+    /// by itself.
+    fn open(&self, r: &Request<'_>) -> bool {
+        keys_match(r.key_header, self.key)
+            || r.session_header
+                .is_some_and(|s| self.sign_ins.is_session(s))
+            || r.method == "GET"
+                && sign_in::is_loaded(crate::path_of(r.url))
+                && query_value(r.url, value("AUTH", "passParam"))
+                    .is_some_and(|pass| self.sign_ins.is_pass(&pass))
+    }
 }
 
 /// Why a request is refused: its status and the error code it gets.
@@ -49,15 +72,6 @@ pub fn keys_match(given: Option<&str>, expected: &str) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0_u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-/// A cookie's value from a `Cookie` header, percent-decoded.
-#[must_use]
-pub fn cookie_value(header: Option<&str>, name: &str) -> Option<String> {
-    header?.split(';').find_map(|part| {
-        let (key, rest) = part.trim().split_once('=')?;
-        (key == name).then(|| nightshift_domain::url_text::percent_decoded(rest))?
-    })
-}
-
 /// A browser opening the app's page in its own tab, from a link in another app or a typed
 /// address. It reads nothing and changes nothing; every call the page then makes is checked.
 fn opens_page(r: &Request<'_>) -> bool {
@@ -69,7 +83,7 @@ fn opens_page(r: &Request<'_>) -> bool {
 
 /// The refusal a request gets, or `None` when it may go on.
 #[must_use]
-pub fn check(r: &Request<'_>, port: u16, key: &str) -> Option<Refusal> {
+pub fn check(r: &Request<'_>, port: u16, keys: &Keys<'_>) -> Option<Refusal> {
     let refused = |status: u16, code: &str| {
         Some(Refusal {
             status,
@@ -92,12 +106,18 @@ pub fn check(r: &Request<'_>, port: u16, key: &str) -> Option<Refusal> {
             "forbiddenOrigin",
         );
     }
-    if !r.url.starts_with(API_PREFIX) || r.url.starts_with(value("CHAT_PATHS", "mcpPrefix")) {
+    let path = crate::path_of(r.url);
+    // A start asks the server to prove itself, and a browser gives the code it signs in with.
+    let proves = r.method == "GET" && path == value("API_PATHS", "instance");
+    let signs_in = r.method == "POST" && path == value("API_PATHS", "signIn");
+    if !r.url.starts_with(API_PREFIX)
+        || proves
+        || signs_in
+        || r.url.starts_with(value("CHAT_PATHS", "mcpPrefix"))
+    {
         return None;
     }
-    let cookie = cookie_value(r.cookie, value("AUTH", "cookieName"));
-    let given = r.key_header.or(cookie.as_deref());
-    if keys_match(given, key) {
+    if keys.open(r) {
         None
     } else {
         refused(
@@ -121,20 +141,16 @@ const PERSON_CLICKED: &str = "1";
 /// The fetch site a browser names for a request from the app's own page.
 const SAME_ORIGIN: &str = "same-origin";
 
-/// The cookie the first visit gets: readable by no script, sent to this server only.
-#[must_use]
-pub fn key_cookie(key: &str) -> String {
-    format!(
-        "{}={key}; HttpOnly; SameSite=Strict; Path=/",
-        value("AUTH", "cookieName")
-    )
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{check, keys_match, Request};
+    use super::{check, keys_match, Keys, Refusal, Request};
+    use crate::sign_in::{self, SignIns};
 
     const KEY: &str = "k3y";
+
+    fn checked(r: &Request<'_>, sign_ins: &SignIns) -> Option<Refusal> {
+        check(r, 4100, &Keys { key: KEY, sign_ins })
+    }
 
     fn request<'a>() -> Request<'a> {
         Request {
@@ -146,24 +162,51 @@ mod tests {
             fetch_mode: None,
             fetch_dest: None,
             key_header: Some(KEY),
-            cookie: None,
+            session_header: None,
         }
     }
 
     #[test]
     fn a_request_with_the_key_from_this_computer_passes() {
-        assert_eq!(check(&request(), 4100, KEY), None);
-        let cookie = Request {
+        assert_eq!(checked(&request(), &SignIns::default()), None);
+    }
+
+    #[test]
+    fn a_browser_calls_with_its_session_and_loads_files_with_its_pass() {
+        let sign_ins = SignIns::default();
+        let code = sign_in::code(KEY, 4100).expect("a code");
+        let browser = sign_ins
+            .redeem(&code, KEY, 4100)
+            .expect("random")
+            .expect("signed in");
+        let call = Request {
             key_header: None,
-            cookie: Some("a=b; nightshift_key=k3y"),
+            session_header: Some(&browser.session),
             ..request()
         };
-        assert_eq!(check(&cookie, 4100, KEY), None);
+        assert_eq!(checked(&call, &sign_ins), None);
+        assert!(checked(&call, &SignIns::default()).is_some());
+        let load = |path: &str, method: &str| {
+            let url = format!("{path}?v=1&pass={}", browser.pass);
+            checked(
+                &Request {
+                    url: &url,
+                    method,
+                    key_header: None,
+                    ..request()
+                },
+                &sign_ins,
+            )
+        };
+        assert_eq!(load("/api/settings/background", "GET"), None);
+        assert!(load("/api/settings/background", "PUT").is_some());
+        assert!(load("/api/projects", "GET").is_some());
     }
 
     #[test]
     fn another_host_another_origin_or_no_key_is_refused() {
-        let code = |r: &Request<'_>| check(r, 4100, KEY).map(|x| (x.status, x.code));
+        let nobody = SignIns::default();
+        let code = |r: &Request<'_>| checked(r, &nobody).map(|x| (x.status, x.code));
         assert_eq!(
             code(&Request {
                 host: Some("evil.test:4100"),
@@ -221,6 +264,6 @@ mod tests {
             key_header: None,
             ..request()
         };
-        assert_eq!(check(&page, 4100, KEY), None);
+        assert_eq!(checked(&page, &SignIns::default()), None);
     }
 }
