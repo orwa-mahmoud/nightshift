@@ -513,6 +513,7 @@ fn links_open(tree: &BTreeMap<String, String>) {
 }
 
 /// `git` with `args` in `dir`.
+#[cfg(unix)]
 fn git(dir: &Path, args: &[&str]) {
     let out = Command::new("git")
         .arg("-C")
@@ -529,6 +530,7 @@ fn git(dir: &Path, args: &[&str]) {
 }
 
 /// The records a team shares, or with `private` the files one clone keeps to itself.
+#[cfg(unix)]
 fn half(p: &Project, private: bool) {
     let files: &[(&str, &str)] = if private {
         &[
@@ -578,6 +580,7 @@ fn half(p: &Project, private: bool) {
 }
 
 /// A clone with private files of its own that has just pulled the migration another clone made.
+#[cfg(unix)]
 fn pulled() -> Project {
     let first = Project::new("first-clone");
     half(&first, false);
@@ -597,6 +600,7 @@ fn pulled() -> Project {
 }
 
 /// A copy of `p` in a folder of its own.
+#[cfg(unix)]
 fn copied(p: &Project) -> Project {
     let copy = Project::new("clone-cut");
     fs::remove_dir_all(&copy.0).expect("the folder gives way");

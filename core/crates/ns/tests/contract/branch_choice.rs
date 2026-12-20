@@ -1,6 +1,8 @@
 //! The branch a shift works on: the owner's name as written, or the one the Coordinator gives it
 //! before the first commit, and the same name afterwards in the records, at a resume and in the app.
 
+#![cfg(unix)]
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

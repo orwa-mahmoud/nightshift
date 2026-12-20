@@ -10,7 +10,7 @@ import { ASK_OWNER_SHIFT, PLAN_LACKS, PLAN_PLACES } from "../contracts/plans.js"
 import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, PlanAgentsResponse, AgentDefaults, WorktreeSettings } from "../contracts/plans.js";
 import type { ShiftsResponse } from "../contracts/shifts.js";
 import { SKILL_PATHS } from "../contracts/skills.js";
-import { nsCommand, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { fakeAgentPath, nsCommand, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const run = promisify(execFile);
 const repo = fileURLToPath(new URL("../..", import.meta.url));
@@ -125,7 +125,9 @@ describe("plans and decisions", () => {
     await cp(project, direct, { recursive: true });
     const config = await registerProjects(root, [harbor, project]);
     const env = { HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: plugin };
-    app = await startServer(env);
+    // What a plan may name depends on the agents installed, so the test brings its own.
+    const agents = await fakeAgentPath(join(root, "bin"), "claude", join(root, "agent-args.json"));
+    app = await startServer({ ...env, ...agents });
     harborId = projectIdOf(harbor);
     projectId = projectIdOf(project);
   });
@@ -255,12 +257,14 @@ describe("plans and decisions", () => {
     // Somebody else changed that Judge since it was read.
     const late = await call("POST", at, edits[0]);
     expect([late.status, ((await late.json()) as { error: string }).error]).toEqual([409, ERROR_CODES.planChanged]);
-    await chmod(folder, 0o500);
+    // Windows goes by the file's own right to be written, the others by its folder's.
+    const [held, shut, open] = process.platform === "win32" ? [file, 0o444, 0o666] : [folder, 0o500, 0o700];
+    await chmod(held, shut);
     try {
       const unsaved = await call("POST", at, { op: "competition", item: "aa11", pace: "together" });
       expect(await unsaved.json()).toEqual({ error: ERROR_CODES.planNotSaved });
     } finally {
-      await chmod(folder, 0o700);
+      await chmod(held, open);
     }
     expect(await readFile(file, "utf8")).toBe(after);
   });

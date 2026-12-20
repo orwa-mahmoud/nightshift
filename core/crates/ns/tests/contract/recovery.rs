@@ -480,7 +480,11 @@ fn a_watchman_that_cannot_come_back_is_named_with_the_command_that_works() {
     assert_eq!(code, 0, "{command}: {out}{err}");
     assert_eq!(n.watchmen().len(), 1);
     let pid = n.watchmen()[0];
-    assert!(says("status").contains(&format!("watchman alive (pid {pid})")));
+    let status = says("status");
+    assert!(
+        status.contains(&format!("watchman alive (pid {pid})")),
+        "{pid}: {status}"
+    );
     assert!(says("doctor").contains(&format!("watchman pid {pid} is alive")));
 }
 

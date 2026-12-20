@@ -117,8 +117,8 @@ const projectId = async (app, path) => {
   return found.id;
 };
 
-const runFolder = (path, run) => join(path, ".nightshift", "runs", run);
-const runsOf = (path) => (existsSync(join(path, ".nightshift", "runs")) ? readdirSync(join(path, ".nightshift", "runs")).sort() : []);
+const runFolder = (path, run) => join(path, ".nightshift", "shifts", run);
+const runsOf = (path) => (existsSync(join(path, ".nightshift", "shifts")) ? readdirSync(join(path, ".nightshift", "shifts")).sort() : []);
 
 const work = join(home, "work");
 const harbor = join(work, "harbor");
@@ -171,7 +171,7 @@ plan(harbor, "later");
 const marker = join(harbor, ".nightshift", "state-version");
 const current = readFileSync(marker, "utf8");
 writeFileSync(marker, `${Number(current.trim()) + 1}\n`);
-const plans = join(harbor, ".nightshift", "staging", "plans");
+const plans = join(harbor, ".nightshift", "plans");
 const snapshot = () => JSON.stringify([runsOf(harbor), readdirSync(plans).sort(), readFileSync(messages, "utf8")]);
 const untouched = snapshot();
 const refusedPlan = ns(harbor, ["plan-new", "--project", harbor, "--name", "much later"]);

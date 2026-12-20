@@ -1148,7 +1148,14 @@ mod tests {
             .map(|e| e.expect("one").path().display().to_string())
             .collect();
         files.sort();
-        let mut am = vec!["am"];
+        // Git asks for a name before it applies the first patch.
+        let mut am = vec![
+            "-c",
+            "user.name=Builder",
+            "-c",
+            "user.email=builder@example.com",
+            "am",
+        ];
         am.extend(files.iter().map(String::as_str));
         assert!(git(&wt, &am).is_err(), "it stops on the first");
         assert_eq!(run(&wt, &["status", "--porcelain"]), "");

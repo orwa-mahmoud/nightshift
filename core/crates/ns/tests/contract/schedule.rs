@@ -92,6 +92,26 @@ fn compare(name: &str, rest: &[&str]) {
 /// `ns schedule` with `rest` on `f`, its scheduled host `seat` from the person's agents file:
 /// what it printed, what it said on its error stream, and its exit code.
 fn schedule(f: &Fixture, seat: &str, rest: &[&str]) -> (String, String, i32) {
+    crate::support::execute(schedule_command(f, seat, rest), None)
+}
+
+/// `command` run where a `codex` is installed, whatever the computer of the test has.
+fn with_codex(mut command: Command, f: &Fixture) -> (String, String, i32) {
+    let bin = f.project.join("agents");
+    std::fs::create_dir_all(&bin).expect("the folder is made");
+    let codex = bin.join(if cfg!(windows) { "codex.cmd" } else { "codex" });
+    std::fs::write(&codex, "#!/bin/sh\n").expect("the stand-in is written");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755))
+            .expect("it can run");
+    }
+    command.env("PATH", crate::support::system_path(&bin));
+    crate::support::execute(command, None)
+}
+
+fn schedule_command(f: &Fixture, seat: &str, rest: &[&str]) -> Command {
     let agents = f.project.join("xdg/nightshift/agents.json");
     std::fs::create_dir_all(agents.parent().expect("a folder")).expect("the folder is made");
     std::fs::write(
@@ -105,7 +125,7 @@ fn schedule(f: &Fixture, seat: &str, rest: &[&str]) -> (String, String, i32) {
         .args(args(&f.project, rest))
         .envs(env(&f.project))
         .env_remove("NIGHTSHIFT_SHIFT");
-    crate::support::execute(command, None)
+    command
 }
 
 /// The scheduled command line of a cron entry: what runs in the project, before its marker.
@@ -200,7 +220,10 @@ fn every_scheduler_starts_the_agent_in_the_project_and_bad_input_is_refused() {
         );
         assert!(!out.contains("Note:"), "{target}: {out}");
     }
-    let (out, err, code) = schedule(&f, "codex", &["--preflight", "--target", "cron"]);
+    let (out, err, code) = with_codex(
+        schedule_command(&f, "codex", &["--preflight", "--target", "cron"]),
+        &f,
+    );
     assert_eq!(code, 0, "{out}{err}");
     assert!(
         out.contains("OK   recommended agent: codex exec -s workspace-write"),
