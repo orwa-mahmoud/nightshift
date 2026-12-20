@@ -45,6 +45,22 @@ const start = () => {
   return { catalog, router };
 };
 
+const ASSIGNMENT = "/api/projects/p1/plans/alpha/items/aa11/assignment";
+
+/** The plan's first item with its agents open to change. */
+const openItem = async (): Promise<HTMLElement> => {
+  const item = await screen.findByTestId("plan-item");
+  await userEvent.click(within(item).getByRole("button", { name: /^Change: who works on/ }));
+  return item;
+};
+
+/** Opens a role's fields and picks one option in the field called `field`. */
+const pick = async (item: HTMLElement, role: string, field: string, option: string) => {
+  await userEvent.click(within(item).getByRole("button", { name: `Change: ${role}` }));
+  await userEvent.click(within(item).getByRole("combobox", { name: field }));
+  await userEvent.click(await screen.findByRole("option", { name: option }));
+};
+
 let claudeModels: string[];
 let modelChoices: ModelPreferences;
 
@@ -82,42 +98,29 @@ describe("the plan screen", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it("says which roles an item takes from the plan's own lines, and which from the project", async () => {
+  it("says who an item takes from the plan's own lines, and who builds it when nobody is named", async () => {
     const [item] = PLAN.items;
     if (item === undefined) throw new Error("the plan has no item");
     shown = {
       ...PLAN,
-      roles: { builder: { host: "codex", model: "gpt-6.2-sol" }, review: null, fallback: [{ host: "cursor", model: "composer-2.5" }, { host: "antigravity" }] },
-      items: [{ ...item, builder: null, review: null, fallback: [] }],
+      roles: { builder: null, review: { host: "codex", model: "gpt-5" }, fallback: [{ host: "claude", model: "opus" }, { host: "antigravity" }] },
+      items: [{ ...item, builder: null, review: null, fallback: [], assigned: { coordinator: 1, builder: 0, reviewer: 1, judge: 0 } }],
     };
     start();
-    const row = await screen.findByTestId("plan-item");
-    const line = within(row).getByTestId("plan-item-roles");
-    expect(line).toHaveTextContent("Builds it: codex · gpt-6.2-sol");
-    expect(line).toHaveTextContent("Reviews it: Project default");
-    expect(line).toHaveTextContent("Takes over: cursor · composer-2.5 then antigravity");
-    await userEvent.click(within(row).getByRole("button", { name: "Change" }));
-    expect(within(row).getByRole("combobox", { name: "Builds it" })).toHaveAttribute("placeholder", "From the plan: codex · gpt-6.2-sol");
-    expect(within(row).getByRole("combobox", { name: "Reviews it" })).toHaveAttribute("placeholder", "Project default");
-    expect(within(row).getByPlaceholderText(/^From the plan: cursor/)).toHaveAttribute("placeholder", "From the plan: cursor · composer-2.5 then antigravity");
+    const roles = within(await screen.findByTestId("plan-item")).getByTestId("plan-item-roles");
+    expect(roles).toHaveTextContent("Builder:The Coordinator");
+    await waitFor(() => { expect(roles).toHaveTextContent("Reviewer:codex · gpt-5"); });
+    expect(roles).toHaveTextContent("Takes over, 1:claude · opus");
+    expect(roles).toHaveTextContent("Takes over, 2:antigravity");
   });
 
-  it("shows an item's text and the contract, and saves an item's changed seats with the others as they were", async () => {
-    shown = { ...PLAN, items: PLAN.items.map((item) => ({ ...item, builder: { host: "claude", model: "opus", effort: "high" } })) };
+  it("shows an item's text and the contract, and writes one changed line with the others as they were", async () => {
     start();
     expect(await screen.findByText(/Keep the contract\./)).toBeInTheDocument();
-    const item = await screen.findByTestId("plan-item");
+    const item = await openItem();
     expect(within(item).getByTestId("plan-item-body")).toHaveTextContent("Keep it short.");
-    await userEvent.click(within(item).getByRole("button", { name: "Change" }));
-    const save = within(item).getByRole("button", { name: "Save" });
-    expect(save).toBeDisabled();
-    await userEvent.click(within(item).getByRole("combobox", { name: "Reviews it" }));
-    await userEvent.click(await screen.findByRole("option", { name: "claude · opus" }));
-    await userEvent.click(save);
-    await waitFor(() => {
-      expect(posts).toEqual([{ url: "/api/projects/p1/plans/alpha/items/aa11/assignment", body: { builder: { host: "claude", model: "opus", effort: "high" }, review: { host: "claude", model: "opus" }, fallback: [{ host: "codex" }] } }]);
-    });
-    expect(await within(item).findByRole("status")).toHaveTextContent("Saved");
+    await pick(item, "Reviewer", "Agent and model of Reviewer", "claude · opus");
+    await waitFor(() => { expect(posts).toEqual([{ url: ASSIGNMENT, body: { review: { host: "claude", model: "opus" } } }]); });
   });
 
   it("lists the models for the reviewer in the reviewer's own order, and for this project in the project's", async () => {
@@ -128,27 +131,24 @@ describe("the plan screen", () => {
       projects: {},
     };
     start();
-    const item = await screen.findByTestId("plan-item");
-    await userEvent.click(within(item).getByRole("button", { name: "Change" }));
-    const listed = async (label: string): Promise<string[]> => {
-      await userEvent.click(within(item).getByRole("combobox", { name: label }));
+    const item = await openItem();
+    for (const role of ["Builder", "Reviewer"]) await userEvent.click(within(item).getByRole("button", { name: `Change: ${role}` }));
+    const listed = async (role: string): Promise<string[]> => {
+      await userEvent.click(within(item).getByRole("combobox", { name: `Agent and model of ${role}` }));
       const all = (await screen.findAllByRole("option")).map((option) => option.textContent);
       await userEvent.keyboard("{Escape}");
       return all.filter((text) => text.startsWith("claude ·"));
     };
     // The builder follows the order of every picker; sonnet is turned off, so it is offered to neither.
-    await waitFor(async () => { expect(await listed("Builds it")).toEqual(["claude · haiku", "claude · opus"]); });
-    expect(await listed("Reviews it")).toEqual(["claude · opus", "claude · haiku"]);
+    await waitFor(async () => { expect(await listed("Builder")).toEqual(["claude · haiku", "claude · opus"]); });
+    expect(await listed("Reviewer")).toEqual(["claude · opus", "claude · haiku"]);
   });
 
-  it("says why an item's seats were not saved", async () => {
+  it("says why a line was not written", async () => {
     refuseAssignment = true;
     start();
-    const item = await screen.findByTestId("plan-item");
-    await userEvent.click(within(item).getByRole("button", { name: "Change" }));
-    await userEvent.click(within(item).getByRole("combobox", { name: "Reviews it" }));
-    await userEvent.click(await screen.findByRole("option", { name: "claude · opus" }));
-    await userEvent.click(within(item).getByRole("button", { name: "Save" }));
+    const item = await openItem();
+    await pick(item, "Reviewer", "Agent and model of Reviewer", "claude · opus");
     expect(await within(item).findByText("That request is missing something or has a value the app does not accept.")).toBeInTheDocument();
   });
 

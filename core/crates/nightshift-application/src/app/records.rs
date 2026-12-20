@@ -114,6 +114,20 @@ pub fn shared(table: &LayoutTable, key: &str) -> Result<String, RecordError> {
         .ok_or_else(|| RecordError::Unreadable(format!("the layout keeps no {key}")))
 }
 
+/// The folder filed shifts live in, relative to the records folder: the one `archive.root` names.
+/// A setting Archive refuses has nothing filed under it, so the layout's own folder answers then.
+///
+/// # Errors
+/// The layout keeps no archive, or its table cannot be read.
+pub fn archive_folder(table: &LayoutTable, project: &Path) -> Result<String, RecordError> {
+    let site = nightshift_infra::site::Site::open(project, None)
+        .map_err(|e| RecordError::Unreadable(format!("the layout table: {e:?}")))?;
+    match nightshift_infra::archive::root(&site) {
+        Some(root) => Ok(relative(site.state().root(), &root)),
+        None => shared(table, ARCHIVE),
+    }
+}
+
 /// # Errors
 /// A row of the shipped layout table cannot be read.
 pub fn layout() -> Result<LayoutTable, RecordError> {
@@ -295,7 +309,7 @@ pub fn filed_shift(
     }
     let folder = project
         .join(STATE_FOLDER)
-        .join(shared(table, "archive")?)
+        .join(archive_folder(table, project)?)
         .join(archive);
     let grouped = folder.join(LAYOUT_3_SHIFTS_FOLDER).join(name);
     let own = (name == archive).then_some(folder);
@@ -314,7 +328,9 @@ pub fn filed_shift(
 /// # Errors
 /// A folder cannot be listed, or the layout keeps no archive.
 pub fn filed_shifts(table: &LayoutTable, project: &Path) -> Result<Vec<Filed>, RecordError> {
-    let archive_root = project.join(STATE_FOLDER).join(shared(table, "archive")?);
+    let archive_root = project
+        .join(STATE_FOLDER)
+        .join(archive_folder(table, project)?);
     let mut out = Vec::new();
     for archive in folder_names(&archive_root)? {
         let mut names = folder_names(&archive_root.join(&archive).join(LAYOUT_3_SHIFTS_FOLDER))?;
@@ -564,6 +580,9 @@ pub fn has_extension(name: &str, ext: &str) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case(ext))
 }
 
+/// The layout's key of the folder filed shifts live in, which opens its record folders below.
+const ARCHIVE: &str = "archive";
+
 /// The folders under a records folder where records live, relative to it, `*` each subfolder.
 /// Only these are watched: worktrees and saved evidence can hold whole code trees.
 pub const RECORD_FOLDERS: [&str; 28] = [
@@ -597,11 +616,30 @@ pub const RECORD_FOLDERS: [&str; 28] = [
     "schedules/starts/*",
 ];
 
-/// The record folders under `root` that exist now, each `*` expanded to every real subfolder.
+/// The record folders under `root` that exist now, each `*` expanded to every real subfolder, those
+/// of the archive in the folder the project files its shifts in.
 #[must_use]
 pub fn record_folders(root: &Path) -> std::collections::BTreeSet<PathBuf> {
+    let archive = root
+        .parent()
+        .filter(|_| root.file_name().is_some_and(|n| n == STATE_FOLDER))
+        .map_or_else(
+            || Ok(ARCHIVE.to_owned()),
+            |project| archive_folder(&layout()?, project),
+        )
+        .unwrap_or_else(|e| {
+            eprintln!(
+                "ns ui: the archive of {} was not found: {e:?}",
+                root.display()
+            );
+            ARCHIVE.to_owned()
+        });
     let mut found = std::collections::BTreeSet::new();
     for pattern in RECORD_FOLDERS {
+        let pattern = match pattern.strip_prefix(ARCHIVE) {
+            Some(inside) => format!("{archive}{inside}"),
+            None => pattern.to_owned(),
+        };
         let mut current = vec![root.to_path_buf()];
         for part in pattern.split('/').filter(|p| !p.is_empty()) {
             current = current
@@ -635,7 +673,7 @@ mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    use super::{current_id, filed_shifts, layout};
+    use super::{current_id, filed_shifts, layout, record_folders};
 
     struct Project(PathBuf);
 
@@ -684,6 +722,38 @@ mod tests {
                 eprintln!("{} stays: {e}", self.0.display());
             }
         }
+    }
+
+    #[test]
+    fn shifts_are_read_and_watched_where_the_project_files_them() {
+        let p = Project::new("archive-root");
+        let state = p.0.join(".nightshift");
+        let put = |rel: &str, text: &str| {
+            let at = state.join(rel);
+            fs::create_dir_all(at.parent().expect("a folder")).expect("the folder is made");
+            fs::write(at, text).expect("the record is written");
+        };
+        put("state-version", "4\n");
+        put("rules.json", r#"{"archive": {"root": "history/shifts"}}"#);
+        put(
+            "history/shifts/night/punch-list.md",
+            "# Punch List — Night\n\n## Items\n",
+        );
+        put("history/shifts/night/receipts/01-a-aa11.md", "# 1. A\n");
+        assert_eq!(p.names(), [("night".to_owned(), "night".to_owned())]);
+        let watched = record_folders(&state);
+        for folder in ["history/shifts", "history/shifts/night/receipts"] {
+            assert!(watched.contains(&state.join(folder)), "{folder}");
+        }
+        let touched = crate::app::timeline::shifts_touched(
+            &p.0,
+            &[".nightshift/history/shifts/night/punch-list.md".to_owned()],
+        );
+        assert_eq!(touched, Ok(vec!["night~night".to_owned()]));
+        // One Archive refuses, as it names where live shifts are.
+        put("rules.json", r#"{"archive": {"root": "shifts"}}"#);
+        p.shift("plain");
+        assert_eq!(p.names(), [("plain".to_owned(), "plain".to_owned())]);
     }
 
     const AT_WORK: &str = "a1 1794967200 1794970800 3600 1 1 ticked";

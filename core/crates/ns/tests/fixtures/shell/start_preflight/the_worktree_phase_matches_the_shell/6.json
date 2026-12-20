@@ -19,18 +19,19 @@
   "changes": [
     {
       "root": 0,
+      "dir": ".nightshift/runtime"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runtime/starting"
+    },
+    {
+      "root": 0,
       "dir": ".nightshift/worktrees"
     },
     {
       "root": 0,
       "dir": ".nightshift/worktrees/9f2c40ab77e51d63"
-    },
-    {
-      "root": 0,
-      "path": ".nightshift/shifts/night/runtime/last-rules.json",
-      "bytes": {
-        "text": "{\"shift\": {\"isolation\": \"worktree\"}}\n"
-      }
     },
     {
       "root": 0,

@@ -56,8 +56,9 @@ fn pref_as(site: &Site, block: &str, key: &str, load: Loader) -> String {
         .unwrap_or_default()
 }
 
-/// The setting as the shift policy froze it, when the policy holds `block`: empty when the
-/// setting is not one a policy freezes or the policy leaves it out. `None` without the block.
+/// The setting as the shift policy froze it: empty when it is not one a policy freezes or was frozen
+/// with no value. `None` when the policy has no word on it, neither the block nor the setting, as
+/// one written before the setting existed: the rules answer then, as they do for `ns status`.
 fn frozen_pref(
     document: &serde_json::Map<String, serde_json::Value>,
     block: &str,
@@ -73,16 +74,11 @@ fn frozen_pref(
     if frozen_field(&name).is_none() {
         return Some(String::new());
     }
-    let mut value = serde_json::Value::Object(document.clone());
-    for part in name.split('.') {
-        value = value.get(part).cloned().unwrap_or(serde_json::Value::Null);
-    }
+    let value = document.get(block)?.get(key)?;
     if value.is_null() {
         return Some(String::new());
     }
-    Some(json_text(
-        &serde_json::to_string(&value).unwrap_or_default(),
-    ))
+    Some(json_text(&serde_json::to_string(value).unwrap_or_default()))
 }
 
 /// The archive setting the end marker of a shift with no policy recorded; empty for any other.
@@ -95,4 +91,38 @@ fn ended_pref(site: &Site, block: &str, key: &str) -> String {
     field
         .and_then(|f| site.path("ended").and_then(|e| records::field(&e, f)))
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::pref;
+    use crate::site::Site;
+
+    #[test]
+    fn a_setting_the_policy_never_heard_of_is_the_rules_and_one_it_froze_is_its_own() {
+        let root = std::env::temp_dir().join(format!("ns-prefs-{}", std::process::id()));
+        let shift = root.join(".nightshift/shifts/night");
+        fs::create_dir_all(shift.join("runtime")).expect("a folder");
+        for (file, text) in [
+            (root.join(".nightshift/state-version"), "4\n"),
+            (
+                root.join(".nightshift/rules.json"),
+                r#"{"shift": {"hours": 3, "isolation": "none", "teardown": "make clean"}}"#,
+            ),
+            (
+                shift.join("runtime/shift-policy.json"),
+                r#"{"schemaVersion":1,"shiftId":"0123456789abcdef","createdAt":"2026-12-12T00:00:00Z","source":"start-defaults","verificationLevel":"none","toolingPolicy":"auto-add","shift":{"hours":null,"isolation":"worktree"}}"#,
+            ),
+        ] {
+            fs::write(file, text).expect("written");
+        }
+        let site = Site::open(&root, Some("night".to_owned())).expect("the site opens");
+        let read = |key| pref(&site, "shift", key);
+        assert_eq!(read("teardown"), "make clean");
+        assert_eq!(read("isolation"), "worktree");
+        assert_eq!(read("hours"), "", "frozen with no limit");
+        fs::remove_dir_all(&root).expect("removed");
+    }
 }

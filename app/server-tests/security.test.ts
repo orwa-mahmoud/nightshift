@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { connect } from "node:net";
 import { networkInterfaces } from "node:os";
@@ -181,6 +181,7 @@ describe("who may talk to ns ui", () => {
     const first = await start();
     await call(app, CHAT_PATHS.messages(first.id), { text: "hello" });
     const { token } = await claudeMcpOf(argsFile);
+    expect(await readFile(argsFile, "utf8")).not.toContain(token);
     const second = await start();
     const list = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" });
     const ask = (path: string, headers: Record<string, string>) =>

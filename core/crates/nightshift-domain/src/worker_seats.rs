@@ -135,7 +135,9 @@ pub enum Role {
 impl Role {
     const ALL: [Self; 3] = [Self::Builder, Self::Review, Self::Fallback];
 
-    fn label(self) -> &'static str {
+    /// The word its line opens with, on an item and in the contract.
+    #[must_use]
+    pub fn label(self) -> &'static str {
         match self {
             Self::Builder => "Builder",
             Self::Review => "Review",
@@ -164,10 +166,15 @@ impl Role {
     fn of(line: &str) -> Option<(Self, &str)> {
         let rest = line.trim_start().strip_prefix("- ")?;
         let (label, spec) = rest.split_once(':')?;
-        let role = Self::ALL
+        Some((Self::named(label)?, spec.trim_start()))
+    }
+
+    /// The role whose line opens with `label`, an earlier plan's word for it included.
+    #[must_use]
+    pub fn named(label: &str) -> Option<Self> {
+        Self::ALL
             .into_iter()
-            .find(|r| r.label() == label || (*r == Self::Builder && label == EARLIER_BUILDER))?;
-        Some((role, spec.trim_start()))
+            .find(|r| r.label() == label || (*r == Self::Builder && label == EARLIER_BUILDER))
     }
 }
 

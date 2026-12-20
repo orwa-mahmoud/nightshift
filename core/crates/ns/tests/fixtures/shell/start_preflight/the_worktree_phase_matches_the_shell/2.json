@@ -46,13 +46,6 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/shifts/night/runtime/last-rules.json",
-      "bytes": {
-        "text": "{\"shift\": {\"isolation\": \"worktree\", \"copyIn\": [\"env.local\", \"../escape\", \"missing.txt\"], \"prepare\": \"printf prepared > prepared.txt\"}}\n"
-      }
-    },
-    {
-      "root": 0,
       "path": ".nightshift/shifts/night/runtime/resources/worktree",
       "bytes": {
         "text": "repository=\nworktree=<root0.c>/.nightshift/worktrees/9f2c40ab77e51d63\nindex=0\nstate=ready\n"

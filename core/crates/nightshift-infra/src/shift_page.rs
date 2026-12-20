@@ -68,7 +68,8 @@ fn dir_fresh(dir: Option<&Path>, cache: &Path) -> bool {
     newer(cache, dir) && md_files(dir).iter().all(|f| newer(cache, f))
 }
 
-fn bullets(dir: &Path) -> String {
+/// Every decision file in `dir` as a bullet of the page in the folder `to`, its links repointed.
+fn bullets(site: &Site, dir: &Path, to: &Path) -> String {
     let mut files: Vec<(String, PathBuf)> = md_files(dir)
         .into_iter()
         .map(|f| {
@@ -89,7 +90,12 @@ fn bullets(dir: &Path) -> String {
         if decision::is_notice(&text) {
             continue;
         }
-        out.push_str(&decision::bullet(&text));
+        out.push_str(&crate::trail::moved(
+            site,
+            &decision::bullet(&text),
+            dir,
+            to,
+        ));
         out.push('\n');
     }
     out
@@ -115,16 +121,19 @@ pub fn parking_entries(site: &Site) -> Option<PathBuf> {
         && dir_fresh(parked.as_deref(), &cache)
         && dir_fresh(project.as_deref(), &cache);
     if !fresh {
+        let folder = cache.parent().unwrap_or(&cache);
         let mut text = "# Decisions\n\n---\n\n".to_owned();
         for dir in [parked.as_deref(), project.as_deref()]
             .into_iter()
             .flatten()
         {
-            text.push_str(&bullets(dir));
+            text.push_str(&bullets(site, dir, folder));
         }
         if is_plain_file(&lot) {
             let lot_text = fs::read_to_string(&lot).unwrap_or_default();
-            text.push_str(&crate::decision_pages::filed(&lot_text));
+            let filed = crate::decision_pages::filed(&lot_text);
+            let from = lot.parent().unwrap_or(&lot);
+            text.push_str(&crate::trail::moved(site, &filed, from, folder));
         }
         let written = cache
             .parent()
@@ -257,7 +266,7 @@ fn page_text(site: &Site, run: &str, from: &Path) -> String {
         out.push_str(&items_section(site, &punch_text, rel.as_deref(), &receipts));
     }
     out.push_str(&pauses_section(&history));
-    out.push_str(&open_decisions(site));
+    out.push_str(&open_decisions(site, from));
     let records = record_links(site, from, &receipts, morning.as_deref(), &shift);
     if !records.is_empty() {
         out.push_str("\n## Records\n\n");
@@ -341,12 +350,15 @@ fn items_section(site: &Site, punch_text: &str, rel: Option<&str>, receipts: &Pa
     out
 }
 
-fn open_decisions(site: &Site) -> String {
+/// The decisions still open, their links working from the page's folder `page`.
+fn open_decisions(site: &Site, page: &Path) -> String {
     let mut out = String::new();
     if let Some(entries) = parking_entries(site).filter(|e| is_plain_file(e)) {
-        let text = fs::read_to_string(entries)
+        let text = fs::read_to_string(&entries)
             .unwrap_or_default()
             .replace('\r', "");
+        let folder = entries.parent().unwrap_or(&entries);
+        let text = crate::trail::moved(site, &text, folder, page);
         let open: Vec<String> = inbox::read(&text)
             .open(REVIEW_DISPOSITIONS)
             .into_iter()

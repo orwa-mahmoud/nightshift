@@ -227,11 +227,24 @@ impl Page<'_> {
         }
         let lot =
             crate::shift_page::parking_entries(self.site).or_else(|| self.site.path("parking-lot"));
+        let folder = lot
+            .as_deref()
+            .and_then(std::path::Path::parent)
+            .map(std::path::Path::to_path_buf);
+        let mut entries = read(lot).unwrap_or_default();
+        if let Some(folder) = folder {
+            entries = crate::trail::moved(
+                self.site,
+                &entries,
+                &folder,
+                &crate::receipts::dir(self.site),
+            );
+        }
         for Parked {
             title,
             default,
             rollback,
-        } in parked(&read(lot).unwrap_or_default(), REVIEW_DISPOSITIONS)
+        } in parked(&entries, REVIEW_DISPOSITIONS)
         {
             sec.push(format!("- {title}"));
             if !default.is_empty() {

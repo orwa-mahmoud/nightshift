@@ -5,11 +5,15 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use nightshift_application::app::contract::{error, path_match, status, text, value};
-use nightshift_application::app::plan_edits;
 use nightshift_application::app::plans::{self, PlansError};
+use nightshift_application::app::{plan_agents, plan_edits};
 use nightshift_application::app::{projects, who_works};
+use nightshift_domain::assignment::Assignment;
+use nightshift_domain::assignment_places::{self, Assigned, Said};
+use nightshift_domain::competition::{Pace, Plan as Competition};
 use nightshift_domain::plan_edit;
-use nightshift_domain::plan_records::{Decision, HostSeat, Plan, Review, RoleSeat, Roles};
+use nightshift_domain::plan_records::{Decision, HostSeat, Plan, RoleSeat};
+use nightshift_domain::repositories;
 use nightshift_infra::record_index::{Query, Sort};
 use nightshift_infra::rule_change::StatedBy;
 
@@ -70,14 +74,38 @@ pub(super) fn seat_json(s: &HostSeat) -> Value {
     out
 }
 
-fn roles_json(r: &Roles) -> Value {
+fn roles_json(said: &Said) -> Value {
+    let none = || value("REVIEW_CHOICES", "none");
     json!({
-        "builder": r.worker.as_ref().map(seat_json),
-        "review": r.review.as_ref().map(|r| match r {
-            Review::None => json!("none"),
-            Review::Seat(s) => seat_json(s),
-        }),
-        "fallback": r.fallback.iter().map(seat_json).collect::<Vec<_>>(),
+        "builder": said.builder.as_ref().map(Assignment::to_json),
+        "review": said.review.as_ref().map(|r| r.as_ref().map_or_else(|| json!(none()), Assignment::to_json)),
+        "fallback": said.fallback.iter().map(Assignment::to_json).collect::<Vec<_>>(),
+    })
+}
+
+fn assigned_json(a: &Assigned) -> Value {
+    json!({
+        value("AGENT_ROLES", "coordinator"): a.coordinator,
+        value("AGENT_ROLES", "builder"): a.builders,
+        value("AGENT_ROLES", "reviewer"): a.reviewers,
+        value("AGENT_ROLES", "judge"): a.judges,
+    })
+}
+
+fn competition_json(c: &Competition) -> Value {
+    let said = |spec: &String| assignment_places::words(spec).map(|a| a.to_json());
+    json!({
+        "count": c.count,
+        "pace": c.pace.word(),
+        "groupSize": match c.pace { Pace::Groups(n) => Some(n), _ => None },
+        "paceWords": c.pace.words(),
+        "candidates": c.seats.iter().map(said).collect::<Vec<_>>(),
+        "judge": {
+            "person": c.judge.person,
+            "coordinator": c.judge.coordinator,
+            "agents": c.judge.models.iter().filter_map(said).collect::<Vec<_>>(),
+        },
+        "strategy": c.judging.as_ref().ok().map(|s| s.key()),
     })
 }
 
@@ -94,8 +122,15 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
         let part = id.as_ref().and_then(|id| plan_edit::item_written(text, id));
         plan_edits::revision(&part.unwrap_or_default())
     };
+    let (all, by_item) = assignment_places::assigned(p);
+    let assigned = |number: usize| {
+        let of_item = by_item.iter().find(|(n, _)| *n == number);
+        assigned_json(&of_item.map_or_default(|(_, a)| *a))
+    };
     json!({
         "key": p.key,
+        "assigned": assigned_json(&all),
+        "repositories": plans::repositories(project),
         "path": plans::plan_path(project, &p.key).ok(),
         "sections": extras.as_ref().map_or_else(|| json!([]), |e| e.sections.clone()),
         "lacks": extras.as_ref().map_or_else(|| json!([]), |e| e.lacks.clone()),
@@ -104,8 +139,8 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
         "name": p.name,
         "contract": p.contract,
         "gates": nightshift_domain::morning_read::gate_commands(&p.contract),
-        "roles": roles_json(&p.roles),
-        "items": p.items.iter().map(|i| (i, roles_json(&i.roles), plan_edit::parts(&i.body))).map(|(i, roles, parts)| json!({
+        "roles": roles_json(&Said::by_plan(p)),
+        "items": p.items.iter().map(|i| (i, roles_json(&Said::by_item(i)), plan_edit::parts(&i.body))).map(|(i, roles, parts)| json!({
             "id": i.id,
             "number": i.number,
             "title": i.title,
@@ -120,14 +155,9 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
             "builder": roles["builder"],
             "review": roles["review"],
             "fallback": roles["fallback"],
-            "competition": i.competition.as_ref().map(|a| json!({
-                "count": a.count,
-                "pace": a.pace.word(),
-                "paceWords": a.pace.words(),
-                "candidates": a.seats,
-                "judge": a.judge.words(),
-                "strategy": a.judging.as_ref().ok().map(|s| s.key()),
-            })),
+            "competition": i.competition.as_ref().map(competition_json),
+            "repositories": repositories::named(&i.body),
+            "assigned": assigned(i.number),
         })).collect::<Vec<_>>(),
         "record": p.record,
     })
@@ -348,6 +378,14 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
     }
     if let Some(h) = at("planWork") {
         return Some(with(&h[0], &|p| work_answer(call, &p, &h[0], &h[1])));
+    }
+    if let (true, Some(h)) = (get, at("planAgents")) {
+        return Some(with(&h[0], &|p| {
+            plan_agents::of(&p, &h[1]).map_or_else(
+                |e| failed("reading who a plan's agents work as", e),
+                |who| ok(&who),
+            )
+        }));
     }
     if let (true, Some(h)) = (post, at("planEdit")) {
         return Some(with(&h[0], &|p| edit_answer(call, &p, &h[1])));
