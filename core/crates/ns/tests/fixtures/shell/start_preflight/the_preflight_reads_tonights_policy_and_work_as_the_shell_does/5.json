@@ -31,27 +31,31 @@
     },
     {
       "root": 0,
+      "dir": ".nightshift/runtime/starting"
+    },
+    {
+      "root": 0,
       "dir": ".nightshift/shifts/night/runtime/events"
     },
     {
       "root": 0,
       "path": ".home/.config/nightshift/machine-id",
       "bytes": {
-        "text": "ph2m\n"
+        "text": "gva6\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.shift-log-own",
       "bytes": {
-        "text": "ad191cca73d21d71\n"
+        "text": "1e3e44ade9382511\n"
       }
     },
     {
       "root": 0,
-      "path": ".nightshift/shifts/night/runtime/events/cli-ph2m.jsonl",
+      "path": ".nightshift/shifts/night/runtime/events/cli-gva6.jsonl",
       "bytes": {
-        "text": "{\"id\":\"j9rj\",\"at\":1797732012,\"kind\":\"check\",\"reason\":\"gate baseline before the shift\",\"data\":{\"command\":\"true\",\"exit\":0}}\n{\"id\":\"u8l4\",\"at\":1797732012,\"kind\":\"check\",\"reason\":\"gate baseline before the shift\",\"data\":{\"command\":\"exit 3\",\"exit\":3}}\n"
+        "text": "{\"id\":\"kgke\",\"at\":1797738023,\"kind\":\"check\",\"reason\":\"gate baseline before the shift\",\"data\":{\"command\":\"true\",\"exit\":0}}\n{\"id\":\"uusl\",\"at\":1797738023,\"kind\":\"check\",\"reason\":\"gate baseline before the shift\",\"data\":{\"command\":\"exit 3\",\"exit\":3}}\n"
       }
     },
     {
@@ -65,7 +69,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 06:00:12 (UTC+04:00) · gate-baseline: red before the shift (exit 3): exit 3\n"
+        "text": "2026-12-12 07:40:23 (UTC+04:00) · gate-baseline: red before the shift (exit 3): exit 3\n"
       }
     }
   ]
