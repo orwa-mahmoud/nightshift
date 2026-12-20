@@ -85,9 +85,11 @@ export const FloorScenes = ({ activity, stage, timing, words }: Readonly<{ activ
   });
 
   const windowLine = ({ label, remaining, availability, stale, resetsAt }: EnergyWindow): string => {
-    const reset = resetsAt === null ? "" : resetsAt > clock.at ? words.energy.resetsIn(resetsAt - clock.at) : words.energy.resetDue;
+    const resetWords = resetsAt !== null && resetsAt > clock.at ? words.energy.resetsIn(resetsAt - clock.at) : words.energy.resetDue;
+    const reset = resetsAt === null ? "" : resetWords;
     const left = remaining === null ? words.energy.unknown : words.energy.remaining(remaining);
-    return `${[`${label}: ${left}`, availability === "limited" ? words.energy.limited : "", stale ? words.energy.stale : "", reset].filter((part) => part !== "").join(" · ")}.`;
+    const named = `${label}: ${left}`;
+    return `${[named, availability === "limited" ? words.energy.limited : "", stale ? words.energy.stale : "", reset].filter((part) => part !== "").join(" · ")}.`;
   };
   /** Everyone at a desk who draws on an allowance, or on one not known for null, or only those who wait at its limit. */
   const drawing = (dispenserId: string | null, waiting: boolean): string =>

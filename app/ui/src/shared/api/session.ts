@@ -27,7 +27,8 @@ export const sessionHeaders = (): Readonly<Record<string, string>> => {
 /** The address of something the browser loads by itself, without headers: an image, a record's file, the live stream. */
 export const withPass = (path: string): string => {
   const session = kept();
-  return session === null ? path : `${path}${path.includes("?") ? "&" : "?"}${AUTH.passParam}=${encodeURIComponent(session.pass)}`;
+  const join = path.includes("?") ? "&" : "?";
+  return session === null ? path : `${path}${join}${AUTH.passParam}=${encodeURIComponent(session.pass)}`;
 };
 
 /**

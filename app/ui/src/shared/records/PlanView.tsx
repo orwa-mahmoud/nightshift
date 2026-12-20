@@ -106,9 +106,11 @@ export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) =
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tShifts } = useTranslation(NAMESPACES.shifts);
   const nameOf = useAssignmentName();
+  const reviewSaid = (review: NonNullable<PlanItem["review"]>): string => (review === "none" ? t("reviewNone") : nameOf(review));
   const judgedBy = ({ judge, strategy }: PlanCompetition): string => {
     const names = [...(judge.coordinator ? [t("agents.places.coordinator")] : []), ...judge.agents.map(nameOf), ...(judge.person ? [t("competition.you")] : [])].join(", ");
-    return strategy === null ? t("competition.judgedBy", { names }) : `${t("competition.judgedBy", { names })} · ${t(`competition.strategy.${strategy}.name`)}`;
+    const judged = t("competition.judgedBy", { names });
+    return strategy === null ? judged : `${judged} · ${t(`competition.strategy.${strategy}.name`)}`;
   };
   return (
     <Stack gap="xs" component="ol" m={0} p={0} style={{ listStyle: "none" }} data-testid="plan-items">
@@ -124,7 +126,7 @@ export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) =
             <Text size="xs" c="dimmed">
               {[
                 item.builder === null ? null : `${t("builtBy")}: ${nameOf(item.builder)}`,
-                item.review === null ? null : `${t("review")}: ${item.review === "none" ? t("reviewNone") : nameOf(item.review)}`,
+                item.review === null ? null : `${t("review")}: ${reviewSaid(item.review)}`,
                 item.fallback.length === 0 ? null : `${t("fallback")}: ${item.fallback.map(nameOf).join(", ")}`,
                 item.competition === null ? null : t("competition.inPlan", { count: item.competition.count, pace: item.competition.paceWords }),
                 item.competition === null ? null : t("competition.builtBy", { names: item.competition.candidates.map((lane) => (lane === null ? t("competition.itemsBuilder") : nameOf(lane))).join(", ") }),

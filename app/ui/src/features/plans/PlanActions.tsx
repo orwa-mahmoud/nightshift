@@ -37,6 +37,9 @@ const PARTS = {
 
 const namedAs = (projectId: string, plan: Plan) => ({ projectId, planKey: plan.key, plan: plan.name, link: planPagePath(projectId, plan.key) });
 
+/** The plan as it stands, for an edit that needs what it says now. */
+const planNow = (projectId: string, planKey: string) => async (): Promise<Plan> => (await readPlan(projectId, planKey)).plan;
+
 const itemTold = ({ number, id, title, state, what, verify, evidence, commit, revision, builder, review, fallback, competition, repositories }: Plan["items"][number]) => ({ number, id, title, state, what, verify, evidence, commit, revision, builder, review, fallback, competition, repositories });
 
 /** How the shift works, with the limit in words: an agent reads a bare 0 as no time at all. */
@@ -143,7 +146,7 @@ export const PlanActions = () => {
           const projectId = requiredTextArgument(args, "projectId");
           const planKey = requiredTextArgument(args, "planKey");
           try {
-            const { plan, itemId } = await editPlan(projectId, planKey, await editOf(args, async () => (await readPlan(projectId, planKey)).plan));
+            const { plan, itemId } = await editPlan(projectId, planKey, await editOf(args, planNow(projectId, planKey)));
             return changedIn(projectId, plan, itemId);
           } catch (error) {
             throw explained(error);

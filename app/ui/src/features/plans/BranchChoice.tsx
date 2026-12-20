@@ -23,8 +23,11 @@ const CHECK_AFTER_MS = 250;
 const nameIn = (draft: BranchDraft, options: StartOptions): string => (draft.name ?? options.branch ?? "").trim();
 
 /** What a start is asked for: the name as typed, or what was said about naming it. */
-export const branchArguments = (draft: BranchDraft, options: StartOptions) =>
-  draft.choice === BRANCH_CHOICES.name ? { branch: nameIn(draft, options) } : draft.instruction.trim() === "" ? {} : { branchInstruction: draft.instruction.trim() };
+export const branchArguments = (draft: BranchDraft, options: StartOptions) => {
+  if (draft.choice === BRANCH_CHOICES.name) return { branch: nameIn(draft, options) };
+  const instruction = draft.instruction.trim();
+  return instruction === "" ? {} : { branchInstruction: instruction };
+};
 
 /** What is wrong with the name chosen, in words; null when a shift can start on it or the agent names it. */
 export const useBranchProblemWords = (projectId: string, draft: BranchDraft, options: StartOptions | undefined): string | null => {

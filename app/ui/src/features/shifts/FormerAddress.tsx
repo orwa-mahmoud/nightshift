@@ -5,5 +5,7 @@ import { Navigate, useLocation, useParams } from "react-router";
 export const FormerAddress = () => {
   const { projectId = "", shiftId = "", "*": rest = "" } = useParams();
   const { search, hash } = useLocation();
-  return <Navigate to={{ pathname: `${projectShiftPath(projectId, shiftId)}${rest === "" ? "" : `/${rest}`}`, search, hash }} replace />;
+  const path = projectShiftPath(projectId, shiftId);
+  const pathname = rest === "" ? path : `${path}/${rest}`;
+  return <Navigate to={{ pathname, search, hash }} replace />;
 };

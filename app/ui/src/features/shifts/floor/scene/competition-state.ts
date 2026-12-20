@@ -73,7 +73,7 @@ export interface CompetitionState {
 
 type StepOf<K extends CompetitionStep["kind"]> = Extract<CompetitionStep, { readonly kind: K }>;
 type Placed<T> = T & { readonly place: number };
-const isOf = <K extends CompetitionStep["kind"]>(...kinds: readonly K[]) => (step: Placed<CompetitionStep>): step is Placed<StepOf<K>> => kinds.some((kind) => kind === step.kind);
+const isOf = <K extends CompetitionStep["kind"]>(...kinds: readonly K[]) => (step: Placed<CompetitionStep>): step is Placed<StepOf<K>> => kinds.includes(step.kind as K);
 
 const sameRevisions = (left: Revisions, right: Revisions): boolean => {
   const places = Object.keys(left);

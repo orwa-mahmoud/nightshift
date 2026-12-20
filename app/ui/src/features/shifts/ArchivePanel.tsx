@@ -49,6 +49,36 @@ const Details = ({ row }: Readonly<{ row: ArchiveRow }>) => {
   );
 };
 
+/** The title of a filed shift, as the table shows it. */
+const ArchiveTitle = ({ title }: Readonly<{ title: string }>) => <InlineText text={title} />;
+
+/** The day a filed shift is listed under; a dash when its folder names none. */
+const ArchiveWhen = ({ day }: Readonly<{ day: string | null }>) => {
+  const format = useFormat();
+  return day === null ? "—" : format.calendarDate(day);
+};
+
+/** How far a filed shift got: its items, or the outcome the history kept. */
+const ArchiveDone = ({ shift, entry }: Readonly<{ shift: ShiftSummary | null; entry: FiledShift | null }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  if (shift === null) return entry?.outcome ?? "—";
+  return (
+    <Stack gap={4} miw={110}>
+      <Text size="xs">{t("itemCount", { ticked: shift.ticked, total: itemsOf(shift) })}</Text>
+      <ShiftProgress shift={shift} />
+    </Stack>
+  );
+};
+
+/** How long a filed shift worked; a dash when only its summary remains. */
+const ArchiveWorking = ({ shift }: Readonly<{ shift: ShiftSummary | null }>) => {
+  const format = useFormat();
+  return shift === null ? "—" : format.duration(shift.time.workingSeconds);
+};
+
+/** The models a filed shift used; a dash when only its summary remains. */
+const ArchiveModels = ({ shift }: Readonly<{ shift: ShiftSummary | null }>) => (shift === null ? "—" : <ShiftModels shift={shift} />);
+
 const ArchiveCard = ({ row }: Readonly<{ row: ArchiveRow }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   if (row.shift !== null) return <ShiftCard shift={row.shift}><FiledDay day={row.day} /></ShiftCard>;
@@ -74,7 +104,6 @@ const ArchiveCard = ({ row }: Readonly<{ row: ArchiveRow }>) => {
  */
 export const ArchivePanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const format = useFormat();
   const navigate = useNavigate();
   const shifts = useShifts(projectId);
   const history = useProjectHistory(projectId);
@@ -94,26 +123,20 @@ export const ArchivePanel = ({ projectId }: Readonly<{ projectId: string }>) => 
   );
   const columns = useMemo<ColumnInput<ArchiveRow>[]>(
     () => [
-      { key: "title", header: t("columns.title"), sortable: true, sortValue: (row) => row.title, accessor: (row) => <InlineText text={row.title} /> },
-      { key: "day", header: t("columns.when"), sortable: true, sortValue: (row) => row.day ?? "", accessor: (row) => (row.day === null ? "—" : format.calendarDate(row.day)) },
+      { key: "title", header: t("columns.title"), sortable: true, sortValue: (row) => row.title, accessor: (row) => <ArchiveTitle title={row.title} /> },
+      { key: "day", header: t("columns.when"), sortable: true, sortValue: (row) => row.day ?? "", accessor: (row) => <ArchiveWhen day={row.day} /> },
       { key: "details", header: t("columns.state"), accessor: (row) => <Details row={row} /> },
       {
         key: "done",
         header: t("columns.items"),
         sortable: true,
         sortValue: (row) => (row.shift === null ? -1 : doneShare(row.shift)),
-        accessor: ({ shift, entry }) =>
-          shift === null ? (entry?.outcome ?? "—") : (
-            <Stack gap={4} miw={110}>
-              <Text size="xs">{t("itemCount", { ticked: shift.ticked, total: itemsOf(shift) })}</Text>
-              <ShiftProgress shift={shift} />
-            </Stack>
-          ),
+        accessor: ({ shift, entry }) => <ArchiveDone shift={shift} entry={entry} />,
       },
-      { key: "working", header: t("columns.working"), sortable: true, sortValue: (row) => row.shift?.time.workingSeconds ?? -1, accessor: ({ shift }) => (shift === null ? "—" : format.duration(shift.time.workingSeconds)) },
-      { key: "models", header: t("columns.models"), accessor: ({ shift }) => (shift === null ? "—" : <ShiftModels shift={shift} />) },
+      { key: "working", header: t("columns.working"), sortable: true, sortValue: (row) => row.shift?.time.workingSeconds ?? -1, accessor: ({ shift }) => <ArchiveWorking shift={shift} /> },
+      { key: "models", header: t("columns.models"), accessor: ({ shift }) => <ArchiveModels shift={shift} /> },
     ],
-    [t, format],
+    [t],
   );
   const card = useCallback((row: ArchiveRow) => <ArchiveCard row={row} />, []);
   const indexPath = history.data?.indexPath ?? null;

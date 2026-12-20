@@ -440,9 +440,7 @@ export class FloorScene {
     for (const desk of stage.desks) this.#stand(desk, rolls.size > 0 && [...rolls.values()].includes(desk));
     const [hung, taken] = [[...trips.values()].flatMap((trip) => trip.hang), [...trips.values()].flatMap((trip) => trip.take)];
     for (const itemId of taken) this.#coming.add(itemId);
-    for (const paper of stage.papers) if (!hung.includes(paper.itemId) && !taken.includes(paper.itemId)) this.#hang(paper.itemId);
-    // A desk whose paper is being taken back to the board stands until it has been.
-    for (const id of this.#desks.keys()) if (!hung.includes(id)) this.#lay(id);
+    this.#placePapers(hung, taken, stage.papers);
     const notes = this.#notesBetween(before, stage);
     this.#park();
     // Those who leave go first, so whoever comes for them knows to wait.
@@ -524,7 +522,15 @@ export class FloorScene {
   /** Its role, with the number of its candidate, and its character when it has one. */
   #titleOf(role: WorkerRole, { number, character }: Actor): string {
     const title = this.palette.labels?.role(role, number) ?? `${role} ${number === null ? "" : String(number)}`.trim();
-    return character === null ? title : `${title} · ${`${character.mark} ${character.name}`.trim()}`;
+    const named = character === null ? "" : `${character.mark} ${character.name}`.trim();
+    return character === null ? title : `${title} · ${named}`;
+  }
+
+  /** Hangs papers that stay on the board, and lays desks whose papers are not being carried back. */
+  #placePapers(hung: readonly string[], taken: readonly string[], papers: readonly Paper[]): void {
+    for (const paper of papers) if (!hung.includes(paper.itemId) && !taken.includes(paper.itemId)) this.#hang(paper.itemId);
+    // A desk whose paper is being taken back to the board stands until it has been.
+    for (const id of this.#desks.keys()) if (!hung.includes(id)) this.#lay(id);
   }
 
   /** Draws an item's paper on the board as it stands now. */
@@ -1004,35 +1010,39 @@ export class FloorScene {
     if (document.hidden) return;
     this.#frame = requestAnimationFrame(this.#loop);
     this.#timer.update();
-    if (!this.reducedMotion) {
-      const passed = Math.min(this.#timer.getDelta(), LONGEST_FRAME);
-      const time = this.#timer.getElapsed();
-      if (!this.busy) this.#ranOn = Math.min(RUN_ON_MS, this.#ranOn + passed * SECOND_MS);
-      for (const { robot, errands } of this.#players.values()) {
-        errands.live(passed, this.pace);
-        robot.live(time, passed);
-      }
-      for (const [id, desk] of this.#desks) {
-        desk.live(time, passed * this.pace);
-        if (desk.gone && this.#stage?.desks.some((standing) => standing.id === id) !== true) this.#remove(id, desk);
-      }
-      for (const { crew } of this.#crews) crew.live(time, passed, this.pace);
-      this.#crews = this.#crews.filter(({ crew }) => {
-        if (!crew.gone) return true;
-        discard(crew.group);
-        return false;
-      });
-      if (this.#following && this.#pressedAt === null) this.#director.follow(this.#players.values(), passed, this.#camera.aspect);
-      this.#bursts = this.#bursts.filter((burst) => {
-        if (burst.live(passed)) return true;
-        discard(burst.group);
-        return false;
-      });
-      if (this.#behind && !this.busy && this.#stage !== null) this.#refresh(this.#stage);
-    }
+    this.#live();
     this.#play();
     for (const { robot, sits } of this.#players.values()) if (robot.seated && sits !== null) this.#desks.get(sits.deskId)?.face(sits, robot.group.rotation.y);
     this.#controls.update();
     this.#renderer.render(this.#scene, this.#camera);
   };
+
+  /** Moves the figures, desks, crews and bursts on by one frame, unless motion is reduced. */
+  #live(): void {
+    if (this.reducedMotion) return;
+    const passed = Math.min(this.#timer.getDelta(), LONGEST_FRAME);
+    const time = this.#timer.getElapsed();
+    if (!this.busy) this.#ranOn = Math.min(RUN_ON_MS, this.#ranOn + passed * SECOND_MS);
+    for (const { robot, errands } of this.#players.values()) {
+      errands.live(passed, this.pace);
+      robot.live(time, passed);
+    }
+    for (const [id, desk] of this.#desks) {
+      desk.live(time, passed * this.pace);
+      if (desk.gone && this.#stage?.desks.some((standing) => standing.id === id) !== true) this.#remove(id, desk);
+    }
+    for (const { crew } of this.#crews) crew.live(time, passed, this.pace);
+    this.#crews = this.#crews.filter(({ crew }) => {
+      if (!crew.gone) return true;
+      discard(crew.group);
+      return false;
+    });
+    if (this.#following && this.#pressedAt === null) this.#director.follow(this.#players.values(), passed, this.#camera.aspect);
+    this.#bursts = this.#bursts.filter((burst) => {
+      if (burst.live(passed)) return true;
+      discard(burst.group);
+      return false;
+    });
+    if (this.#behind && !this.busy && this.#stage !== null) this.#refresh(this.#stage);
+  }
 }

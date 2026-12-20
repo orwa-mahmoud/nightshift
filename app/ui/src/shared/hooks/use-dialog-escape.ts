@@ -16,7 +16,7 @@ const inFront = (): OpenDialog | undefined => dialogs.toSorted((left, right) => 
 const onKeyDown = (event: KeyboardEvent): void => {
   if (event.key !== "Escape" || event.isComposing) return;
   // A list open inside the dialog marks its field and closes first.
-  if (event.target instanceof Element && event.target.getAttribute("data-mantine-stop-propagation") === "true") return;
+  if ((event.target instanceof HTMLElement || event.target instanceof SVGElement) && event.target.dataset.mantineStopPropagation === "true") return;
   inFront()?.close();
 };
 

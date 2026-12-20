@@ -156,7 +156,8 @@ export const PlanProblems = ({ misread, onPick }: Readonly<{ misread: readonly M
       ))}
       {misread.map((line) => {
         const place = placeOf(line);
-        const named = place === null ? (line.item === null ? t("agents.misread.plan", { line: line.line }) : t("agents.misread.item", { line: line.line, item: line.item })) : who(place);
+        const unnamed = line.item === null ? t("agents.misread.plan", { line: line.line }) : t("agents.misread.item", { line: line.line, item: line.item });
+        const named = place === null ? unnamed : who(place);
         return (
           <Row key={`${String(line.item)}-${line.line}-${String(line.entry)}`} who={named} text={<UnreadLine unread={line} />}>
             {place !== null && choose(named, place)}

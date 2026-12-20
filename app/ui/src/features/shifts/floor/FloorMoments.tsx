@@ -115,6 +115,13 @@ const Chunk = ({ view, lines, kept, children }: Readonly<{ view: HTMLElement | n
 
 const chunked = <T,>(lines: readonly T[]): readonly (readonly T[])[] => Array.from({ length: Math.ceil(lines.length / CHUNK) }, (_, index) => lines.slice(index * CHUNK, (index + 1) * CHUNK));
 
+/** The rows of one chunk of the story, as they stand at `at`. */
+const chunkRows = (lines: readonly StoryLine[], reached: string | null, at: number, numberOf: (itemId: string) => number, onSeek: (time: number) => void) =>
+  lines.map((line) => {
+    const itemId = itemOf(line);
+    return <Row key={line.id} line={line} itemNumber={itemId === null ? null : numberOf(itemId)} now={line.id === reached} ahead={Date.parse(line.at) > at} onSeek={onSeek} />;
+  });
+
 interface Props {
   readonly story: readonly StoryLine[];
   /** The moment the floor shows, as a time. */
@@ -147,10 +154,7 @@ export const FloorMoments = ({ story, at, numberOf, onSeek }: Readonly<Props>) =
             </Text>
             {chunks.map((lines) => (
               <Chunk key={lines[0]?.id} view={view} lines={lines.length} kept={story.length <= WHOLE || lines.some(({ id }) => id === reached)}>
-                {() => lines.map((line) => {
-                  const itemId = itemOf(line);
-                  return <Row key={line.id} line={line} itemNumber={itemId === null ? null : numberOf(itemId)} now={line.id === reached} ahead={Date.parse(line.at) > at} onSeek={onSeek} />;
-                })}
+                {() => chunkRows(lines, reached, at, numberOf, onSeek)}
               </Chunk>
             ))}
           </Stack>

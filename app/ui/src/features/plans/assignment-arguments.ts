@@ -52,15 +52,19 @@ export const assignmentGiven = async (value: unknown, now: Assignment | null, pl
   if (isRecord(value.unread)) return value;
   const { character, skills } = value as { readonly character?: unknown; readonly skills?: Assignment["skills"] };
   const asked = seatSaid(value);
-  return onSeat({ ...(character === undefined ? {} : { character: await characterGiven(character) }), ...(skills === undefined ? {} : { skills }) }, asked === null ? null : sameSeat(asked, had) ? asked : placed(asked));
+  let taken: Seat | null = null;
+  if (asked !== null) taken = sameSeat(asked, had) ? asked : placed(asked);
+  return onSeat({ ...(character === undefined ? {} : { character: await characterGiven(character) }), ...(skills === undefined ? {} : { skills }) }, taken);
 };
 
 /** The entries of a list a call names, each on its own; text holds several, joined by `;`. */
 export const assignmentsGiven = async (value: unknown, now: readonly Assignment[], placed: (seat: Seat) => Seat): Promise<readonly Assignment[]> => {
-  const entries: readonly unknown[] = typeof value === "string" ? value.split(";").map((each) => each.trim()) : Array.isArray(value) ? value : [];
+  const listed: readonly unknown[] = Array.isArray(value) ? value : [];
+  const entries: readonly unknown[] = typeof value === "string" ? value.split(";").map((each) => each.trim()) : listed;
   const said = await Promise.all(
     entries.map((each) => {
-      const asked = typeof each === "string" && each !== "" ? seatGiven(each) : isRecord(each) ? seatSaid(each) : null;
+      const fromText = typeof each === "string" && each !== "" ? seatGiven(each) : null;
+      const asked = fromText ?? (isRecord(each) ? seatSaid(each) : null);
       const had = asked === null ? undefined : now.find((one) => { const seat = seatSaid(one); return seat !== null && seat.host === asked.host && seat.model === asked.model; });
       return assignmentGiven(each, had ?? null, placed);
     }),

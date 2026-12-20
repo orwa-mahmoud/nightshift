@@ -78,6 +78,26 @@ export interface ReviewState {
 
 const START: ReviewState = { phase: REVIEW_PHASES.working, since: -Infinity, revision: 0, round: 0, makerId: null, madeAt: null, reviewerId: null, findings: null, approvedAt: null, returnedTo: null };
 
+type ByStep = Extract<ReviewStep, { readonly by: string }>;
+type FindingsStep = Extract<ReviewStep, { readonly serious: boolean }>;
+
+/** The review after the maker finishes or fixes the work. */
+const afterMade = (state: ReviewState, step: ByStep, since: number): ReviewState => {
+  if (state.phase === REVIEW_PHASES.made && state.makerId === step.by) return state;
+  return { ...state, phase: REVIEW_PHASES.made, since, makerId: step.by, madeAt: since, revision: state.revision + 1, findings: null, approvedAt: null, returnedTo: null };
+};
+
+/** The review after a Reviewer takes it up. */
+const afterAsked = (state: ReviewState, step: ByStep, since: number): ReviewState => {
+  const reading = state.phase === REVIEW_PHASES.reading;
+  if (reading && state.reviewerId === step.by) return state;
+  return { ...state, phase: REVIEW_PHASES.reading, since, reviewerId: step.by, round: reading ? state.round : state.round + 1, findings: null, approvedAt: null };
+};
+
+/** The review after findings on the revision on the desk. */
+const afterFindings = (state: ReviewState, step: FindingsStep, since: number): ReviewState =>
+  ({ ...state, phase: REVIEW_PHASES.found, since, findings: { at: since, serious: step.serious || (state.phase === REVIEW_PHASES.found && state.findings?.serious === true) }, approvedAt: null });
+
 /** What one more step makes of a review. A step recorded twice changes nothing the second time. */
 const after = (state: ReviewState, step: ReviewStep): ReviewState => {
   const { phase } = state;
@@ -85,16 +105,12 @@ const after = (state: ReviewState, step: ReviewStep): ReviewState => {
   switch (step.kind) {
     case REVIEW_STEPS.finished:
     case REVIEW_STEPS.fixed:
-      if (phase === REVIEW_PHASES.made && state.makerId === step.by) return state;
-      return { ...state, phase: REVIEW_PHASES.made, since, makerId: step.by, madeAt: since, revision: state.revision + 1, findings: null, approvedAt: null, returnedTo: null };
+      return afterMade(state, step, since);
     case REVIEW_STEPS.asked:
-    case REVIEW_STEPS.askedAgain: {
-      const reading = phase === REVIEW_PHASES.reading;
-      if (reading && state.reviewerId === step.by) return state;
-      return { ...state, phase: REVIEW_PHASES.reading, since, reviewerId: step.by, round: reading ? state.round : state.round + 1, findings: null, approvedAt: null };
-    }
+    case REVIEW_STEPS.askedAgain:
+      return afterAsked(state, step, since);
     case REVIEW_STEPS.findings:
-      return { ...state, phase: REVIEW_PHASES.found, since, findings: { at: since, serious: step.serious || (phase === REVIEW_PHASES.found && state.findings?.serious === true) }, approvedAt: null };
+      return afterFindings(state, step, since);
     case REVIEW_STEPS.changesRequested:
       if (phase === REVIEW_PHASES.returned) return state;
       return { ...state, phase: REVIEW_PHASES.returned, since, approvedAt: null, returnedTo: state.makerId };
@@ -327,7 +343,8 @@ const integrate = (now: Instant): Shown => {
   now.act(reviewerId, "watch", now.look(collector));
   now.act(collector, "collect", PAPER, elapsed, BEATS.collect);
   // With no Coordinator at the desk the paper is simply gone from it.
-  const paper = coordinator === null ? null : along(elapsed, approvedAt === null ? DESK : READER, [{ to: now.hand(coordinator.id), seconds: BEATS.collect }]);
+  const from = approvedAt === null ? DESK : READER;
+  const paper = coordinator === null ? null : along(elapsed, from, [{ to: now.hand(coordinator.id), seconds: BEATS.collect }]);
   return { paper, stamped: approvedAt !== null };
 };
 

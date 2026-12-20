@@ -34,7 +34,8 @@ const useHowItEnds = () => {
     // One Judge alone always settles it.
     if (judges < 2) return won;
     const isEven = judges % 2 === 0;
-    return `${won} ${t(`competition.ends.${isEven ? "evenVote" : "noWinner"}.${whose}`, { half: judges / 2 })}`;
+    const ending = t(`competition.ends.${isEven ? "evenVote" : "noWinner"}.${whose}`, { half: judges / 2 });
+    return `${won} ${ending}`;
   };
 };
 

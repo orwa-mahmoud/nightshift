@@ -76,15 +76,20 @@ const search = (from: Spot, to: Spot, boxes: readonly Box[], bounds: Box): Spot[
     const key = `${String(step.column)} ${String(step.row)} ${String(step.across)}`;
     if (reached.has(key)) continue;
     reached.add(key);
-    for (const [right, down] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-      const next = { column: step.column + right, row: step.row + down };
-      if (columns[next.column] === undefined || rows[next.row] === undefined) continue;
-      const there = spotOf(next);
-      if (boxes.some((box) => crosses(here, there, box))) continue;
-      const across = right !== 0;
-      const corner = step.across !== null && step.across !== across ? CORNER : 0;
-      open.push({ ...next, across, cost: step.cost + Math.abs(there.x - here.x) + Math.abs(there.z - here.z) + corner, before: step });
-    }
+    openNeighbours(step, here, columns, rows, boxes, spotOf, open);
+  }
+};
+
+/** Offers the four neighbouring places of `step` as further ways. */
+const openNeighbours = (step: Step, here: Spot, columns: readonly number[], rows: readonly number[], boxes: readonly Box[], spotOf: (step: Pick<Step, "column" | "row">) => Spot, open: Step[]): void => {
+  for (const [right, down] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    const next = { column: step.column + right, row: step.row + down };
+    if (columns[next.column] === undefined || rows[next.row] === undefined) continue;
+    const there = spotOf(next);
+    if (boxes.some((box) => crosses(here, there, box))) continue;
+    const across = right !== 0;
+    const corner = step.across !== null && step.across !== across ? CORNER : 0;
+    open.push({ ...next, across, cost: step.cost + Math.abs(there.x - here.x) + Math.abs(there.z - here.z) + corner, before: step });
   }
 };
 

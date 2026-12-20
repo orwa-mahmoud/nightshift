@@ -8,5 +8,7 @@ export const useCall = (place: string) => {
   const call = usePendingCall(place);
   const reason = call.error instanceof ApiError ? call.error.detail : undefined;
   const words = call.error === null ? null : t(`errors.${errorCodeOf(call.error)}`);
-  return { ...call, error: words === null ? null : reason === undefined ? words : `${words} ${reason}` };
+  if (words === null) return { ...call, error: null };
+  const said = reason === undefined ? words : `${words} ${reason}`;
+  return { ...call, error: said };
 };

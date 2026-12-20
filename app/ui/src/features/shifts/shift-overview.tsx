@@ -126,6 +126,7 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
   const took = neverWorked(shift) ? null : pace.tookSeconds;
   const sequential = pace.oneAfterAnotherSeconds;
   const saving = took !== null && sequential !== null && sequential > took ? 1 - took / sequential : null;
+  const roleSaid = shift.role === AGENT_ROLES.coordinator ? t("hero.coordinator") : workerName(shift);
   return (
     <div className={classes.hero}>
       {shift.parentId === null && (
@@ -207,7 +208,7 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
                 </Text>
                 <Text size="xs" c="dimmed" truncate>
                   {group.hosts.map((host) => tAgents(`hosts.${host}`, { defaultValue: host })).join(", ")}
-                  {group.agents > 0 ? ` ×${format.number(group.agents)}` : ` · ${shift.role === AGENT_ROLES.coordinator ? t("hero.coordinator") : workerName(shift)}`}
+                  {group.agents > 0 ? ` ×${format.number(group.agents)}` : ` · ${roleSaid}`}
                 </Text>
               </Group>
               <div className={classes.track}>
