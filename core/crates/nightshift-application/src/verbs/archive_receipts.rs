@@ -1033,16 +1033,6 @@ fn file_closed_records(
         .unwrap_or_else(|| format!("{}/{run}", nightshift_domain::layout::SHIFTS_FOLDER));
     redraw_live(site, &t.group, &run_rel);
     report(f, &o.retire, &lines);
-    if !rotate {
-        let shift = if run.is_empty() {
-            String::new()
-        } else {
-            format!(" --shift {run}")
-        };
-        println!(
-            "{VERB}: the shift has not ended, so this is no finished filing: its receipts were copied as they are now, and its folder stays live. File it once it has ended, with: ns {VERB}{shift}"
-        );
-    }
     Ok(())
 }
 

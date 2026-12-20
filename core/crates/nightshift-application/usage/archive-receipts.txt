@@ -29,7 +29,7 @@ shift whole or only what is closed. Nothing is lost: run the command it names, w
 ns repair archive --shift NAME once the filing has begun, and --check shows first what is left.
 
 While a shift works, the receipts of finished items are copied and stay live, and closed snags and
-answered decisions move. The command says that this is no finished filing. It can be run as often as
+answered decisions move. The command says that the shift stays live. It can be run as often as
 wanted: a later one, and the final one, put each record as it is then in place of its earlier copy.
 
 Two different records under one name never overwrite each other: the filed one stands and the

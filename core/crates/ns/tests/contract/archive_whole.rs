@@ -858,8 +858,7 @@ fn a_shift_copied_while_it_works_is_filed_as_it_is_at_its_end() {
         let (out, code) = ns(&f, &["archive-receipts", "--shift", "night"]);
         assert_eq!(code, 0, "filed early, time {n}: {out}");
         assert!(
-            out.contains("the shift has not ended")
-                && out.contains("ns archive-receipts --shift night"),
+            out.contains("night stays live: it has not ended, so only what is closed was copied"),
             "{out}"
         );
         assert_eq!(
