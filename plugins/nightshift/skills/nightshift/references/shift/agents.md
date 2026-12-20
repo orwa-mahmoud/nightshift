@@ -118,7 +118,10 @@ finished item, start a Reviewer once the work is done: `ns start-agent --item <i
 --review`, on the host, model and effort that line names (the same host gives the same model a
 separate session). `Review: none` means you review it yourself. A Reviewer reads the work where it
 is, the Builder's worktrees or your checkout for what you built, with the item, its receipt and any
-evidence, and changes nothing there. You may keep working the next item while it runs.
+evidence, and changes nothing there. Commit an item you built yourself before its review. You may then
+keep working the next item while it runs: commits that leave the reviewed files alone do not undo the
+review. One that changes them asks for another review, or for `ns integrate --item <id> --commits-of
+<other id>` when it belongs to another item.
 
 The Reviewer records each problem with `ns review finding --item <id> --what "<problem>"`, adding
 `--serious` when the work must not go in with it, appends it to the snag log, and gives its verdict

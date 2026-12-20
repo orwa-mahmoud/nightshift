@@ -6,17 +6,18 @@ use std::process::{Command, Stdio};
 
 use nightshift_domain::agent_line;
 use nightshift_domain::gates;
+use nightshift_domain::punch::ItemState;
 use nightshift_domain::review_step::Step;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_infra::checkouts::Checkout;
-use nightshift_infra::integration::{self, Part, Reviewed};
+use nightshift_infra::integration::{self, Part, Reviewed, Since};
 use nightshift_infra::review_steps::{self, Said, Steps};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 use nightshift_infra::worktree_cleanup::{sweep, When};
 use nightshift_infra::{
-    checkouts, commit_credit, git, own_work, punch_file, reading, receipts, records, repositories,
-    resources, shift_log, work_target,
+    cast, checkouts, commit_credit, competition, git, own_work, process, punch_file, reading,
+    receipts, records, repositories, resources, shift_log, work_target, worktree_release,
 };
 
 const USAGE: &str = include_str!("../../usage/integrate.txt");
@@ -30,6 +31,8 @@ struct Opts {
     repositories: Vec<String>,
     /// Why the review the plan asks for was not made.
     unreviewed: String,
+    /// The other item that the commits made since this one's review belong to.
+    commits_of: String,
     /// The check that failed on the merged work, when that is what is recorded.
     check_failed: String,
 }
@@ -54,6 +57,7 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
             "--candidate",
             "--repository",
             "--without-review",
+            "--commits-of",
             "--check-failed",
         ];
         if !known.contains(&flag.as_str()) {
@@ -69,6 +73,7 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
             "--item" => o.item = value,
             "--repository" => o.repositories.push(value),
             "--without-review" => value.trim().clone_into(&mut o.unreviewed),
+            "--commits-of" => value.trim().clone_into(&mut o.commits_of),
             "--check-failed" => value.trim().clone_into(&mut o.check_failed),
             _ => {
                 o.candidate = value
@@ -94,6 +99,8 @@ struct Work<'a> {
     o: &'a Opts,
     site: Site,
     shift: String,
+    /// Whether the item's box is ticked, so nobody can be started on it.
+    ticked: bool,
     receipt: PathBuf,
     /// The Builder, or the candidate's; `None` when the Coordinator built the item itself.
     agent: Option<String>,
@@ -178,12 +185,25 @@ fn open(o: &Opts) -> Result<Work<'_>, u8> {
             Some("the Coordinator merges the work of its Builders"),
         ));
     }
+    worktree_release::ours(&site).map_err(|(why, repair)| super::refuse(&why, Some(&repair)))?;
     let text = punch_file::text(&site);
     gates_named(&site, &text)?;
-    let label = nightshift_domain::punch::items(&text)
+    let items = nightshift_domain::punch::items(&text);
+    if !o.commits_of.is_empty()
+        && (o.commits_of == o.item || !items.iter().any(|i| i.id == o.commits_of))
+    {
+        return Err(super::refuse(
+            &format!(
+                "commits-of {} is no other item of shift {shift}",
+                o.commits_of
+            ),
+            Some("name the item the later commits belong to by the id on its line"),
+        ));
+    }
+    let (label, ticked) = items
         .into_iter()
         .find(|i| i.id == o.item)
-        .map(|i| i.label)
+        .map(|i| (i.label, i.state == ItemState::Ticked))
         .ok_or_else(|| {
             super::refuse(
                 &format!("item no item {} in shift {shift}", o.item),
@@ -211,6 +231,7 @@ fn open(o: &Opts) -> Result<Work<'_>, u8> {
         receipt: receipts::dir(&site).join(format!("{base}.md")),
         site,
         shift,
+        ticked,
         agent,
     })
 }
@@ -220,12 +241,13 @@ impl Work<'_> {
         let Some(agent) = &self.agent else {
             return Ok(Vec::new());
         };
-        let all = integration::parts(&self.site, agent).map_err(|why| {
+        let unread = |why: String| {
             super::refuse(
                 &format!("work {why}"),
                 Some("settle what it names, then run this again"),
             )
-        })?;
+        };
+        let all = integration::parts(&self.site, agent).map_err(unread)?;
         let unknown = self
             .o
             .repositories
@@ -259,6 +281,54 @@ impl Work<'_> {
         }
     }
 
+    /// How a new review of the item is asked for.
+    fn review_again(&self) -> String {
+        let start = format!(
+            "`ns start-agent --item {} --review --shift {}`",
+            self.o.item, self.shift
+        );
+        if self.ticked {
+            format!(
+                "open the box of item {} again, then start one with {start}",
+                self.o.item
+            )
+        } else {
+            format!("start one with {start}")
+        }
+    }
+
+    /// The processes at work in the worktree of `p`, this command's own line left out. It may have
+    /// been typed there.
+    fn occupied(p: &Part) -> Vec<(String, String)> {
+        if p.unreachable.is_some() || !p.path.is_dir() {
+            return Vec::new();
+        }
+        let inside = match process::inside(&p.path) {
+            Ok(inside) => inside,
+            Err(why) => {
+                println!(
+                    "warn {} cannot tell what works in its worktree: {why}",
+                    p.name()
+                );
+                return Vec::new();
+            }
+        };
+        let own = process::line();
+        inside
+            .iter()
+            .filter(|one| !own.contains(&one.pid))
+            .map(|one| {
+                (
+                    format!("{} {one} is at work in {}", p.name(), p.path.display()),
+                    format!(
+                        "end it or have it leave that folder, on macOS and Linux with `kill {}`, then run this again",
+                        one.pid
+                    ),
+                )
+            })
+            .collect()
+    }
+
     /// The agents at work in `paths`, each as what keeps the work from being merged.
     fn at_work(&self, agent: &str, paths: &[&Path]) -> Vec<(String, String)> {
         integration::using(&self.site, &self.shift, agent, paths)
@@ -287,8 +357,27 @@ impl Work<'_> {
                         f.what
                     ),
                     format!(
-                        "have it fixed and review the fix with ns start-agent --item {item} --review, or set it aside with ns review set-aside --item {item} --review {review} --finding {} --why \"<reason>\"",
-                        f.number
+                        "have it fixed and the fix reviewed: {}; or set it aside with `ns review set-aside --item {item} --review {review} --finding {} --why \"<reason>\" --shift {}`",
+                        self.review_again(),
+                        f.number,
+                        self.shift
+                    ),
+                )
+            })
+            .chain(self.unread(owner))
+            .collect()
+    }
+
+    /// The lines under the findings of the reviews of `owner`'s work that nobody can read as one.
+    fn unread(&self, owner: &str) -> Vec<(String, String)> {
+        integration::unread_findings(&self.site, (&self.shift, owner, &self.o.item))
+            .into_iter()
+            .map(|(review, page, line)| {
+                (
+                    format!("finding review {review} holds a line that cannot be read as one: {line:?}"),
+                    format!(
+                        "in {}, write it as - [ ] <number>. serious · <what is wrong>, with minor for a small one, or move it above the findings when it is none; then run this again",
+                        page.display()
                     ),
                 )
             })
@@ -302,24 +391,37 @@ impl Work<'_> {
         name: &str,
         reviewed: Reviewed,
         now: &str,
-        since: &[String],
+        since: &Since,
     ) -> Option<(String, String)> {
-        let item = &self.o.item;
+        let (item, shift) = (&self.o.item, &self.shift);
         let again = format!(
-            "start one with ns start-agent --item {item} --review, or, when it cannot be made, say why with --without-review"
+            "{}, or, when it cannot be made, say why with `ns integrate --item {item} --without-review \"<reason>\" --shift {shift}`",
+            self.review_again()
         );
         match reviewed {
             Reviewed::As(_) => None,
             Reviewed::No => Some((format!("{name} was not reviewed yet"), again)),
             Reviewed::NoVerdict(reader) => Some((
                 format!("{name} was read by {}, whose review ended without a verdict", agent_line::words(&reader)),
-                format!("{again}; when its page holds what it found in words, record that with ns review finding and ns review finish --item {item}"),
+                format!("{again}; when its page holds what it found in words, record that with `ns review finding --item {item} --what \"<problem>\" --shift {shift}` and `ns review finish --item {item} --shift {shift}`"),
             )),
             Reviewed::Changed(reader, at) => {
-                let made = if since.is_empty() {
+                let mut what = since.changed.clone();
+                if !since.edits.is_empty() {
+                    what.push(format!(
+                        "edits that are not committed: {}",
+                        since.edits.join(", ")
+                    ));
+                }
+                let made = if what.is_empty() {
                     String::new()
                 } else {
-                    format!(", since then {}", since.join("; "))
+                    format!(", since then {}", what.join("; "))
+                };
+                let repair = if since.changed.is_empty() {
+                    again
+                } else {
+                    format!("{again}; when those commits are another item's, say whose with `ns integrate --item {item} --commits-of <its id> --shift {shift}`")
                 };
                 Some((
                     format!(
@@ -327,7 +429,7 @@ impl Work<'_> {
                         agent_line::words(&reader),
                         at.short()
                     ),
-                    again,
+                    repair,
                 ))
             }
         }
@@ -336,6 +438,25 @@ impl Work<'_> {
     /// What keeps the branch of `p` from holding the work its Builder left.
     fn unsettled(p: &Part) -> Vec<(String, String)> {
         let name = p.name();
+        if let Some(why) = &p.unreachable {
+            return vec![(
+                format!("{name} the worktree of its Builder cannot be reached, so what it holds is not known: {why}"),
+                format!(
+                    "bring the disk or the folder back, then run this again; only when it was deleted for good, `git -C \"{}\" worktree remove \"{}\"` drops Git's record of it",
+                    p.history.display(),
+                    p.path.display()
+                ),
+            )];
+        }
+        if let Some(command) = p.unfinished {
+            return vec![(
+                format!("{name} git {command} is not finished in {}", p.path.display()),
+                format!(
+                    "finish it there, or give it up, as `git -C \"{}\" status` says, then run this again",
+                    p.path.display()
+                ),
+            )];
+        }
         let own = work_target::Worktree::read(&p.record).ok().flatten();
         let mut out: Vec<(String, String)> = p
             .stray()
@@ -372,20 +493,35 @@ impl Work<'_> {
         out
     }
 
-    /// What keeps `waiting` from being merged now, each with what to do about it.
-    fn unready(&self, agent: &str, waiting: &[&Part]) -> Vec<(String, String)> {
-        if waiting.is_empty() {
+    /// Whether the commit `p` stands on was said to go on without its review.
+    fn waived(p: &Part) -> bool {
+        records::field(&p.record, integration::UNREVIEWED).as_ref() == Some(&p.now.commit)
+    }
+
+    /// What keeps the work of `parts` from counting as the item's, each with what to do about it:
+    /// what is not settled in those that wait to be merged, and what any of them lacks of its
+    /// review, however it came into the shift.
+    fn unready(&self, agent: &str, parts: &[&Part]) -> Vec<(String, String)> {
+        let work: Vec<&&Part> = parts
+            .iter()
+            .filter(|p| p.waits() || p.holds_work())
+            .collect();
+        if work.is_empty() {
             return Vec::new();
         }
-        let mut out: Vec<(String, String)> =
-            waiting.iter().flat_map(|p| Self::unsettled(p)).collect();
+        let mut out: Vec<(String, String)> = work
+            .iter()
+            .filter(|p| p.waits())
+            .flat_map(|p| Self::unsettled(p))
+            .collect();
         let asked = integration::needs_review(&self.site, &self.o.item);
         let mut lacking = self.findings(agent);
         let mut unread = Vec::new();
-        for p in waiting {
+        for p in work.iter().filter(|p| !Self::waived(p)) {
             let reviewed = integration::reviewed(&self.site, (&self.shift, agent, &self.o.item), p);
-            if asked || reviewed != Reviewed::No {
-                unread.extend(self.unreviewed(p.name(), reviewed, &p.now.short(), &[]));
+            if asked || p.waits() && reviewed != Reviewed::No {
+                let now = p.now.short();
+                unread.extend(self.unreviewed(p.name(), reviewed, &now, &Since::default()));
             }
         }
         if self.wants_review() {
@@ -401,6 +537,74 @@ impl Work<'_> {
         out
     }
 
+    /// The candidates the verdict did not take whose work is in the shift all the same, and that no
+    /// review of the shift has read there.
+    fn not_taken(&self, agent: &str) -> Result<Vec<(String, Part)>, u8> {
+        let mut out = Vec::new();
+        for other in competition::agents(&self.site, &self.shift, &self.o.item, false) {
+            if other.agent == agent {
+                continue;
+            }
+            let all = integration::parts(&self.site, &other.agent).map_err(|why| {
+                super::refuse(
+                    &format!("work of {} {why}", agent_line::words(&other.agent)),
+                    Some("settle what it names, then run this again"),
+                )
+            })?;
+            let of = (&*self.shift, &*other.agent, &*self.o.item);
+            out.extend(
+                all.into_iter()
+                    .filter(|p| p.merged && !p.built.is_empty() && !Self::waived(p))
+                    .filter(|p| {
+                        !matches!(integration::reviewed(&self.site, of, p), Reviewed::As(_))
+                    })
+                    .map(|p| (other.agent.clone(), p)),
+            );
+        }
+        Ok(out)
+    }
+
+    /// Whether only what the item's verdict took counts as integrated: work of another candidate
+    /// that came into the shift has to be reviewed there too.
+    fn only_the_taken(&self, agent: &str) -> Result<(), u8> {
+        let mut wrong = Vec::new();
+        for (other, p) in self.not_taken(agent)? {
+            let why = format!(
+                "{} {} was not taken, and its work is in {}",
+                p.name(),
+                agent_line::words(&other),
+                p.into_branch
+            );
+            if self.wants_review() {
+                wrong.push((why, format!(
+                    "take out what is not meant to stay, commit, and have the shift as it is then reviewed: {}",
+                    self.review_again()
+                )));
+            } else {
+                println!("warn {why}");
+                self.waive_part(&p)?;
+            }
+        }
+        if Self::refused(&wrong) {
+            Ok(())
+        } else {
+            Err(1)
+        }
+    }
+
+    /// Keep with the worktree of `p` that its commit goes on without a review, when that was said.
+    fn waive_part(&self, p: &Part) -> Result<(), u8> {
+        if self.o.unreviewed.is_empty() {
+            return Ok(());
+        }
+        records::set(&p.record, integration::UNREVIEWED, &p.now.commit).map_err(|e| {
+            super::refuse(
+                &format!("{} its record was not written: {e}", p.name()),
+                Some("check that .nightshift/ is writable, then run this again"),
+            )
+        })
+    }
+
     /// Merge one repository's work; what stands in the way stays in the shift's worktree.
     fn merge(&self, p: &Part) -> Result<(), (String, String)> {
         let (name, into) = (p.name(), p.into.display());
@@ -409,9 +613,12 @@ impl Work<'_> {
                 .map_or_default(|(text, _)| text.lines().collect::<Vec<_>>().join(", "))
         };
         let settle = format!("settle it in {into} and commit, then run this again");
-        if git::succeeds(&p.into, &["rev-parse", "--verify", "--quiet", "MERGE_HEAD"]) {
+        if let Ok(Some(command)) = git::unfinished(&p.into) {
             return Err((
-                format!("{name} a merge is still open in {into}: {}", conflicts()),
+                format!(
+                    "{name} a {command} is still open in {into}: {}",
+                    conflicts()
+                ),
                 settle,
             ));
         }
@@ -491,7 +698,9 @@ impl Work<'_> {
                 paths.push(&p.into);
             }
         }
-        if !Self::refused(&self.at_work(agent, &paths)) {
+        let mut busy = self.at_work(agent, &paths);
+        busy.extend(waiting.iter().flat_map(|p| Self::occupied(p)));
+        if !Self::refused(&busy) {
             return None;
         }
         for p in &chosen {
@@ -504,12 +713,19 @@ impl Work<'_> {
             } else if !p.waits() {
                 ok(&format!("{} nothing to merge", p.name()));
             }
-            if !p.private.is_empty() {
+            if let (Some(why), false) = (&p.unreachable, p.waits()) {
                 println!(
-                    "warn {} keeps files Git ignores in {}: {}; add one that belongs to the work with git add -f and commit it",
+                    "warn {} the worktree of its Builder cannot be reached: {why}",
+                    p.name()
+                );
+            }
+            if let Some(first) = p.private.first() {
+                println!(
+                    "warn {} keeps files Git ignores in {}: {}; add one that belongs to the work, as with `git -C \"{}\" add -f \"{first}\"`, and commit it",
                     p.name(),
                     p.path.display(),
-                    p.private.join(", ")
+                    p.private.join(", "),
+                    p.path.display()
                 );
             }
             for side in p.sides.iter().filter(|s| s.taken_back) {
@@ -521,15 +737,16 @@ impl Work<'_> {
                 );
             }
         }
-        if waiting.is_empty() && integration::needs_review(&self.site, &self.o.item) {
-            for (why, _) in self.findings(agent) {
-                println!("warn {why}");
-            }
-        }
-        if !Self::refused(&self.unready(agent, &waiting)) {
+        if !Self::refused(&self.unready(agent, &chosen)) {
             return None;
         }
-        if !waiting.is_empty() {
+        let merged = |p: &&&Part| !p.waits() && p.holds_work() && !Self::waived(p);
+        let mut named = !waiting.is_empty();
+        for p in chosen.iter().filter(merged) {
+            self.waive_part(p).ok()?;
+            named = true;
+        }
+        if named {
             self.waive(&format!("the work of {}", agent_line::words(agent)));
         }
         let mut good = true;
@@ -593,7 +810,7 @@ impl Work<'_> {
         }
         if self.wants_review() && wrong.is_empty() {
             for c in &places {
-                let (reviewed, since) =
+                let (mut reviewed, since) =
                     integration::own_reviewed(&self.site, (&self.shift, &self.o.item), c)
                         .map_err(unread)?;
                 let name = if c.repository.is_empty() {
@@ -603,6 +820,31 @@ impl Work<'_> {
                 };
                 let now = git::head(&c.worktree.path).unwrap_or_default();
                 let now: String = now.chars().take(7).collect();
+                if !self.o.commits_of.is_empty()
+                    && !since.changed.is_empty()
+                    && since.edits.is_empty()
+                {
+                    if let Reviewed::Changed(reader, _) = reviewed {
+                        shift_log::note(
+                            &self.site,
+                            &format!(
+                                "item {} stands as {} read it; what changed its files since belongs to item {}: {}",
+                                self.o.item,
+                                agent_line::words(&reader),
+                                self.o.commits_of,
+                                since.changed.join("; ")
+                            ),
+                        );
+                        reviewed = Reviewed::As(reader);
+                    }
+                }
+                if matches!(reviewed, Reviewed::As(_)) && !since.beside.is_empty() {
+                    println!(
+                        "warn {name} has commits since its review, in files it did not read: {}; have them reviewed too if they belong to item {}",
+                        since.beside.join("; "),
+                        self.o.item
+                    );
+                }
                 wrong.extend(self.unreviewed(name, reviewed, &now, &since));
             }
         }
@@ -706,7 +948,21 @@ fn integrate(o: &Opts) -> Result<(), u8> {
         ));
         return Ok(());
     }
-    let before = work.parts()?;
+    for line in &cast::places(&work.site).1 {
+        let item = line.item.as_ref().and_then(|i| i.id.as_deref());
+        if line.line == "Review" && item.is_none_or(|id| id == o.item) {
+            println!("warn plan {line}; no review is asked for by that line");
+        }
+    }
+    let mut before = work.parts()?;
+    for part in &mut before {
+        if let Err(why) = part.look_through() {
+            println!(
+                "warn {} its ignored files were not all seen: {why}",
+                part.name()
+            );
+        }
+    }
     let built = before
         .iter()
         .any(|p| p.holds_work() || !p.private.is_empty());
@@ -734,6 +990,7 @@ fn integrate(o: &Opts) -> Result<(), u8> {
     let missing: Vec<&str> = after.iter().filter(|p| p.waits()).map(Part::name).collect();
     if missing.is_empty() {
         if good {
+            work.only_the_taken(&agent)?;
             work.integrated(
                 after
                     .iter()
