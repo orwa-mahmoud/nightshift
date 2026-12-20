@@ -19,7 +19,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/inbox/decisions/no-title-ono2.md",
       "bytes": {
-        "text": "---\nkind: decision\nrun: night\nitem: Item 2 — Second item.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# · no title\n"
+        "text": "---\nkind: decision\nshift: night\nitem: Item 2 — Second item.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# · no title\n"
       },
       "keptTime": false
     }

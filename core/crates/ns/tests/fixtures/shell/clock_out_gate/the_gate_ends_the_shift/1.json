@@ -57,7 +57,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/receipts/README.md",
       "bytes": {
-        "text": "# Receipts — 2026-12-12\n\nShift summary: [morning-2026-12-12.md](./morning-2026-12-12.md)\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. Done one. | ticked | — | **—** | **—** | `01-done-one-aa11.md` |\n| **Totals** |  |  | **—** | **—** |  |\n"
+        "text": "# Receipts — 2026-12-12\n\nShift summary: [morning-2026-12-12.md](./morning-2026-12-12.md)\n\n| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. Done one. | ticked | — | **—** | **—** | `01-done-one-aa11.md` |\n| **Totals** |  |  | **—** | **—** |  |\n"
       },
       "keptTime": false
     },

@@ -1979,7 +1979,7 @@ fn a_run_session_that_changes_agent_starts_from_the_runs_records_alone() {
     assert!(
         taken_over
             .instructions
-            .contains("Handoff from the run's records:"),
+            .contains("Handoff from the shift's records:"),
         "{}",
         taken_over.instructions
     );
@@ -2294,7 +2294,7 @@ fn a_conversation_with_a_runs_agent_is_not_rewound() {
     let first = said(&chat, &run.id)[0].0;
     let refused = chat.rewind(&run.id, first, "tick item two instead");
     assert!(
-        matches!(&refused, Err(ChatError::Invalid(why)) if why.contains("run")),
+        matches!(&refused, Err(ChatError::Invalid(why)) if why.contains("shift")),
         "{refused:?}"
     );
     assert_eq!(

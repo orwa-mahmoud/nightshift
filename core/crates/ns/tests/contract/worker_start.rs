@@ -224,7 +224,7 @@ fn an_agent_whose_worker_finishes_is_clocked_out_to_its_parent() {
     )
     .unwrap_or_default();
     assert!(
-        parent_log.contains("helper night-h1 clocked out: the worker finished"),
+        parent_log.contains("night-h1 clocked out: its process finished"),
         "{parent_log}"
     );
 }

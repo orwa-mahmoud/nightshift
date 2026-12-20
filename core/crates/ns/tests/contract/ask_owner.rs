@@ -110,7 +110,7 @@ fn a_project_and_one_run_each_keep_their_own_way_of_asking() {
     assert_eq!(code, 0);
     assert_eq!(
         out,
-        "mode ask rules\nwaitMinutes 5 rules\nonTimeout wait run\n"
+        "mode ask rules\nwaitMinutes 5 rules\nonTimeout wait shift\n"
     );
     assert_eq!(
         ns(&f, &["ask-owner"]).0,
@@ -157,7 +157,7 @@ fn a_card_opens_once_and_its_time_runs_out_once_each_rule_its_own_way() {
     for (rule, state, said) in [
         ("default", CardState::DefaultApplied, "Apply your default."),
         ("defer", CardState::Deferred, "It stays undecided"),
-        ("wait", CardState::Waiting, "This run waits for it"),
+        ("wait", CardState::Waiting, "This shift waits for it"),
     ] {
         let f = Fixture::new(&format!("ask-card-{rule}"));
         let site = site_with(
