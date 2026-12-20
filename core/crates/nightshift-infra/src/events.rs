@@ -216,7 +216,13 @@ pub fn read_folder(dir: &Path) -> Merged {
 /// The streams in the events folder `dir` whose names open with `role`, merged.
 #[must_use]
 pub fn read_streams(dir: &Path, role: &str) -> Merged {
-    let mut streams: Vec<(String, String)> = fs::read_dir(dir)
+    merge(&streams(dir, role))
+}
+
+/// Each stream in `dir` whose name opens with `role`: its file's name and its text, by name.
+#[must_use]
+pub fn streams(dir: &Path, role: &str) -> Vec<(String, String)> {
+    let mut all: Vec<(String, String)> = fs::read_dir(dir)
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
@@ -236,6 +242,6 @@ pub fn read_streams(dir: &Path, role: &str) -> Merged {
             }
         })
         .collect();
-    streams.sort();
-    merge(&streams)
+    all.sort();
+    all
 }

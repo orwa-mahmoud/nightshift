@@ -861,8 +861,11 @@ fn a_copied_in_file_is_the_builders_work_only_once_it_changed_there() {
         said
     };
     again();
+    let read = agent(&f, "builder-aa11").join("events/allowance-m1.jsonl");
+    fs::write(&read, "{}\n").expect("what its host said is left");
     let said = again();
     assert!(said.contains("it had ended with no work"), "{said}");
+    assert!(read.is_file(), "what its host said outlives its folder");
     let wt = worktree(&agent(&f, "builder-aa11").join("shift-worktree"));
     for (file, was) in [(".env", "KEY=1\n"), ("local.txt", "mine\n")] {
         fs::write(wt.join(file), "changed\n").expect("changed there");

@@ -899,6 +899,7 @@ fn a_judge_that_never_started_is_owed_its_vote_until_the_coordinator_goes_on_wit
         code == 0 && out.contains("never started on these candidates: Judge 2;"),
         "{out}"
     );
+    assert!(steps(&f).ends_with(&["withoutJudge".into()]));
 
     // Judge 2's agent is there now; the one the Coordinator went on without stays out.
     let rules = [
@@ -1202,6 +1203,11 @@ fn the_candidates_there_are_go_to_the_judges_when_a_builder_cannot_start() {
         "the reason is on record: {shown}"
     );
     assert!(record(&f).contains("its agent is not installed"));
+    assert_eq!(
+        steps(&f)[..4],
+        ["competition", "withdrawn", "presented", "presented"],
+        "the one nobody built is out before the others are presented"
+    );
 
     // One that is built is not gone on without.
     let (out, code) = competition(&f, &["start", "--without", "3", "--why", "x"]);
