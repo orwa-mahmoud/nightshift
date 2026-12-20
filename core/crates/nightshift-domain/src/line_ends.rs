@@ -33,6 +33,21 @@ fn usual<'a>(before: &[(&str, &'a str)]) -> &'a str {
     }
 }
 
+/// The longest run of lines both stretches have, in order, from each pair of places on.
+fn longest_runs(old: usize, new: usize, same: impl Fn(usize, usize) -> bool) -> Vec<Vec<usize>> {
+    let mut long = vec![vec![0usize; new + 1]; old + 1];
+    for b in (0..old).rev() {
+        for a in (0..new).rev() {
+            long[b][a] = if same(b, a) {
+                long[b + 1][a + 1] + 1
+            } else {
+                long[b + 1][a].max(long[b][a + 1])
+            };
+        }
+    }
+    long
+}
+
 /// For each line of `after`, the line of `before` it still is.
 fn still(before: &[(&str, &str)], after: &[(&str, &str)]) -> Vec<Option<usize>> {
     let same = |b: usize, a: usize| before[b].0 == after[a].0;
@@ -52,17 +67,7 @@ fn still(before: &[(&str, &str)], after: &[(&str, &str)]) -> Vec<Option<usize>> 
     if old * new == 0 || old * new > MOST_COMPARED {
         return out;
     }
-    // The longest run of lines both have, in order.
-    let mut long = vec![vec![0usize; new + 1]; old + 1];
-    for b in (0..old).rev() {
-        for a in (0..new).rev() {
-            long[b][a] = if same(head + b, head + a) {
-                long[b + 1][a + 1] + 1
-            } else {
-                long[b + 1][a].max(long[b][a + 1])
-            };
-        }
-    }
+    let long = longest_runs(old, new, |b, a| same(head + b, head + a));
     let (mut b, mut a) = (0, 0);
     while b < old && a < new {
         if same(head + b, head + a) {

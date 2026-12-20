@@ -912,6 +912,25 @@ pub(crate) fn section_at(lines: &[String], name: &str) -> Option<Range<usize>> {
     Some(start..end)
 }
 
+/// Write `to` over the words of the section at `range`; whether it had any.
+fn words_replaced(all: &mut Vec<String>, range: Range<usize>, name: &str, to: &str) -> bool {
+    // The words alone are written over, so the space around them stays.
+    let words = range.start + 1..range.end;
+    let first = words.clone().find(|at| !all[*at].trim().is_empty());
+    let last = words.rev().find(|at| !all[*at].trim().is_empty());
+    if let (Some(first), Some(last)) = (first, last) {
+        let now = all[first..=last].join("\n");
+        if now.trim() != to.trim() {
+            all.splice(first..=last, to.trim().lines().map(str::to_owned));
+        }
+        if !is_heading(&all[range.start], name) {
+            all[range.start] = format!("## {name}");
+        }
+        return true;
+    }
+    false
+}
+
 fn section(text: &str, name: &str, to: &str) -> Result<String, Refused> {
     let name = name.trim();
     if name.is_empty() || name.contains('\n') || name.eq_ignore_ascii_case(ITEMS) {
@@ -935,18 +954,7 @@ fn section(text: &str, name: &str, to: &str) -> Result<String, Refused> {
         block.push(String::new());
     }
     if let Some(range) = section_at(&all, name).filter(|_| !block.is_empty()) {
-        // The words alone are written over, so the space around them stays.
-        let words = range.start + 1..range.end;
-        let first = words.clone().find(|at| !all[*at].trim().is_empty());
-        let last = words.rev().find(|at| !all[*at].trim().is_empty());
-        if let (Some(first), Some(last)) = (first, last) {
-            let now = all[first..=last].join("\n");
-            if now.trim() != to.trim() {
-                all.splice(first..=last, to.trim().lines().map(str::to_owned));
-            }
-            if !is_heading(&all[range.start], name) {
-                all[range.start] = format!("## {name}");
-            }
+        if words_replaced(&mut all, range, name, to) {
             return Ok(all.join("\n") + "\n");
         }
     }

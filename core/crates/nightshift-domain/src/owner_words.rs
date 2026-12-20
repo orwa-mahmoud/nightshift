@@ -893,6 +893,25 @@ mod tests {
         }
     }
 
+    /// Each row that reads what the owner says is a pattern once the change fills it.
+    fn every_form_compiles(language: &'static str, change: &Change, place: &Place) {
+        for row in ROWS.iter().filter(|r| r[0] == language) {
+            if ["ask", "where", "answer"]
+                .iter()
+                .any(|t| row[1].starts_with(t))
+            {
+                continue;
+            }
+            let forms = Forms {
+                language,
+                change: Some((change, place)),
+            };
+            if let Some(form) = forms.row(row[1]) {
+                assert!(Regex::new(&form).is_ok(), "{row:?}: {form}");
+            }
+        }
+    }
+
     #[test]
     fn every_language_has_every_form_and_a_question_that_names_the_change() {
         for language in LANGUAGES.iter() {
@@ -922,21 +941,7 @@ mod tests {
                     expected: true,
                     until,
                 };
-                for row in ROWS.iter().filter(|r| r[0] == *language) {
-                    if ["ask", "where", "answer"]
-                        .iter()
-                        .any(|t| row[1].starts_with(t))
-                    {
-                        continue;
-                    }
-                    let forms = Forms {
-                        language,
-                        change: Some((&change, &place)),
-                    };
-                    if let Some(form) = forms.row(row[1]) {
-                        assert!(Regex::new(&form).is_ok(), "{row:?}: {form}");
-                    }
-                }
+                every_form_compiles(language, &change, &place);
             }
         }
     }
