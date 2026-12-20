@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::receipt_text;
 
+use crate::revise::{revise, Revised};
 use crate::state_dir::{is_plain_file, is_plain_folder};
 use crate::write;
 
@@ -25,6 +26,23 @@ pub fn rewrite_keeping_time(file: &Path, text: &str) -> io::Result<()> {
         .write(true)
         .open(file)?
         .set_modified(when)
+}
+
+/// Replace `file`'s text, which read `seen`, and give it back the modification time it had. Lines
+/// added to it since are kept, after the new text; one changed otherwise stays as it is.
+///
+/// # Errors
+/// The file could not be read, written or re-timed.
+pub fn revise_keeping_time(file: &Path, seen: &str, text: &str) -> io::Result<Revised> {
+    let when = fs::metadata(file)?.modified()?;
+    let revised = revise(file, seen.as_bytes(), Some(text.as_bytes()))?;
+    if revised == Revised::Done {
+        fs::File::options()
+            .write(true)
+            .open(file)?
+            .set_modified(when)?;
+    }
+    Ok(revised)
 }
 
 /// Set the generated block `name` in a receipt to `body`.

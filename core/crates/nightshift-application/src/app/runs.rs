@@ -11,6 +11,7 @@ use nightshift_domain::run_records::{
 };
 use nightshift_domain::run_review as review;
 use nightshift_domain::shift_history::History;
+use nightshift_infra::checkouts;
 use nightshift_infra::{record_files, shift_history};
 use serde_json::{json, Value};
 
@@ -40,7 +41,7 @@ impl Role {
         match self {
             Self::Shift => value("RUN_ROLES", "shift"),
             Self::Agent(AgentRole::Builder) => value("RUN_ROLES", "helper"),
-            Self::Agent(AgentRole::Review) => value("RUN_ROLES", "review"),
+            Self::Agent(AgentRole::Review(_)) => value("RUN_ROLES", "review"),
             Self::Agent(AgentRole::Candidate(_)) => value("RUN_ROLES", "attempt"),
             Self::Agent(AgentRole::Judge(_)) => value("RUN_ROLES", "judge"),
         }
@@ -721,18 +722,60 @@ pub enum NoDiff {
     },
 }
 
-/// The run's diff, or why there is none.
+/// The run's diff, or why there is none. A workspace's is that of each repository in turn, every
+/// path under its repository's name.
 ///
 /// # Errors
 /// No such run, or its records cannot be read.
 pub fn diff(project: &Path, run_id: &str) -> Result<Result<Diff, NoDiff>, RunError> {
     let (run, _) = one(project, run_id)?;
     let table = layout()?;
-    let worktree = text(&in_folder(&table, &run.dir, "shift-worktree")?)?;
-    let branch = text(&in_folder(&table, &run.dir, "shift-branch")?)?;
-    let Some(at) = records::run_branch(worktree.as_deref(), branch.as_deref()) else {
-        return Ok(Err(NoDiff::NoBranch));
-    };
+    let only = in_folder(&table, &run.dir, "shift-worktree")?;
+    let runtime = only.parent().unwrap_or(&run.dir);
+    let several: Vec<PathBuf> = checkouts::records_in(runtime)
+        .into_iter()
+        .filter(|record| *record != only)
+        .collect();
+    if several.is_empty() {
+        let worktree = text(&only)?;
+        let branch = text(&in_folder(&table, &run.dir, "shift-branch")?)?;
+        return Ok(
+            match records::run_branch(worktree.as_deref(), branch.as_deref()) {
+                Some(at) => diff_of(project, &at, ""),
+                None => Err(NoDiff::NoBranch),
+            },
+        );
+    }
+    let mut all: Option<Diff> = None;
+    for record in several {
+        let name = record
+            .file_name()
+            .map_or_default(|n| n.to_string_lossy().into_owned());
+        let Some(at) = records::run_branch(text(&record)?.as_deref(), None) else {
+            continue;
+        };
+        let one = match diff_of(project, &at, &name) {
+            Ok(one) => one,
+            Err(why) => return Ok(Err(why)),
+        };
+        let base = format!("{name} {}", one.base.chars().take(7).collect::<String>());
+        let stat = format!("{name}\n{}", one.stat);
+        match &mut all {
+            None => all = Some(Diff { base, stat, ..one }),
+            Some(sum) => {
+                sum.base.push_str(", ");
+                sum.base.push_str(&base);
+                sum.stat.push('\n');
+                sum.stat.push_str(&stat);
+                sum.patch.push_str(&one.patch);
+            }
+        }
+    }
+    Ok(all.ok_or(NoDiff::NoBranch))
+}
+
+/// The diff of the branch `at`, with the paths in its patch under `repository` when it is named.
+fn diff_of(project: &Path, at: &records::RunBranch, repository: &str) -> Result<Diff, NoDiff> {
     let cwd = at
         .checkout
         .as_deref()
@@ -748,18 +791,27 @@ pub fn diff(project: &Path, run_id: &str) -> Result<Result<Diff, NoDiff>, RunErr
             None => git(&["merge-base", "HEAD", &at.branch])?.trim().to_owned(),
         };
         let range = format!("{base}...{}", at.branch);
+        let patch = if repository.is_empty() {
+            git(&["diff", &range])?
+        } else {
+            let (from, to) = (
+                format!("--src-prefix=a/{repository}/"),
+                format!("--dst-prefix=b/{repository}/"),
+            );
+            git(&["diff", &from, &to, &range])?
+        };
         Ok(Diff {
             branch: at.branch.clone(),
             base: base.clone(),
             stat: git(&["diff", "--stat", &range])?,
-            patch: git(&["diff", &range])?,
+            patch,
         })
     };
-    Ok(read().map_err(|why| NoDiff::Unreadable {
+    read().map_err(|why| NoDiff::Unreadable {
         branch: at.branch.clone(),
         folder: cwd.clone(),
         why,
-    }))
+    })
 }
 
 /// The name the actions on the run `run_id` take. A filed run takes none: a live one that has its

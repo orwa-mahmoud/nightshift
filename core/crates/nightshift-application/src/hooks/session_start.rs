@@ -6,7 +6,7 @@
 use std::fmt::Write as _;
 
 use nightshift_domain::state_kind::StateKind;
-use nightshift_infra::{active, hook_io, receipts, shift_records, state_dir, write};
+use nightshift_infra::{active, hook_io, receipts, shift_records, state_dir, subagent_work, write};
 
 use super::Hook;
 
@@ -36,6 +36,10 @@ pub fn run(hook: &Hook) -> u8 {
     let record = shift_records::session_line(&site, 1);
     if record.is_empty() || session.is_empty() || *session != record {
         return 0;
+    }
+    // A conversation resumed runs in a new process: the subagents of the last one are gone.
+    if hook.input.source == "resume" {
+        subagent_work::session_over(&site, session);
     }
     if let Some(reset) = site.path("context-reset") {
         if let Err(e) = write::marker(&reset, "") {

@@ -2,15 +2,18 @@
 //! open decision, item and snag keeps at its new place, the reference left where it was, and which
 //! entries of a list or a log are still to carry.
 
+use std::collections::BTreeSet;
+
 use crate::archive::{links, resolve};
-use crate::inbox::{self, Inbox, Piece};
+use crate::fence::Fences;
+use crate::inbox::{self, Piece};
 use crate::punch::{self, digest_bytes, ItemState};
 
 /// How a reference to a carried record opens, at the place the record was.
 pub const REFERENCE: &str = "Carried forward: [";
 /// The header field, of a carried decision or draft, that names the record it was.
 pub const SOURCE: &str = "source";
-/// What the fragment of a carried snag's links starts with; its identity follows.
+/// What the fragment of a carried record's links starts with; its identity follows.
 const ANCHOR: &str = "carried-";
 /// How much of a digest an identity keeps.
 const DIGITS: usize = 12;
@@ -58,7 +61,7 @@ pub fn names(field: &str, identity: &str) -> bool {
     field.split('.').next() == Some(identity)
 }
 
-/// The fragment that names the snag `identity` in a link.
+/// The fragment that names the record `identity` in a link.
 #[must_use]
 pub fn anchor(identity: &str) -> String {
     format!("{ANCHOR}{identity}")
@@ -95,17 +98,15 @@ pub struct Block {
 }
 
 impl Block {
-    /// Whether the item is open or stopped and nothing says it was carried yet.
+    /// Whether the item is open or stopped, and no reference under it names the draft made for
+    /// `identity`. A reference an earlier shift left names another identity.
     #[must_use]
-    pub fn is_unfinished(&self) -> bool {
-        self.state != ItemState::Ticked && !self.is_carried()
-    }
-
-    fn is_carried(&self) -> bool {
-        self.text.lines().skip(1).any(|l| {
-            l.strip_prefix("  - ")
-                .is_some_and(|l| l.starts_with(REFERENCE))
-        })
+    pub fn is_unfinished(&self, identity: &str) -> bool {
+        self.state != ItemState::Ticked
+            && !self.text.lines().skip(1).any(|l| {
+                l.trim_start().starts_with(&format!("- {REFERENCE}"))
+                    && named(l).as_deref() == Some(identity)
+            })
     }
 
     /// How the item stood, in the words a reference uses.
@@ -125,39 +126,48 @@ impl Block {
     }
 }
 
-/// The items of the list `text`, each with its lines, in list order.
+/// The items of the list `text`, in list order, each with every line up to the next one: code
+/// blocks and text that is not indented too. A heading right above the next item is that one's.
 #[must_use]
 pub fn blocks(text: &str) -> Vec<Block> {
     let lines: Vec<&str> = text.split('\n').collect();
-    let heading = |l: &str| {
+    let opens = |l: &str| {
         l.strip_prefix("## Items")
             .is_some_and(|rest| rest.chars().all(char::is_whitespace))
     };
-    let Some(first) = lines.iter().position(|l| heading(l)) else {
+    let Some(first) = lines.iter().position(|l| opens(l)) else {
         return Vec::new();
     };
-    let mut out: Vec<(usize, usize)> = Vec::new();
-    let mut taking = false;
+    let fences = Fences::of(&lines[first + 1..]);
+    let mut starts = Vec::new();
+    let mut end = lines.len();
     for (at, line) in lines.iter().enumerate().skip(first + 1) {
-        if line.starts_with("## ") {
-            break;
-        }
-        if line.trim().is_empty() {
+        if fences.covers(at - first - 1) {
             continue;
         }
+        if line.starts_with("## ") {
+            end = at;
+            break;
+        }
         if punch::box_state(line).is_some() {
-            taking = true;
-            out.push((at, at + 1));
-        } else if line.starts_with(char::is_whitespace) {
-            if let Some(last) = out.last_mut().filter(|_| taking) {
-                last.1 = at + 1;
-            }
-        } else {
-            taking = false;
+            starts.push(at);
         }
     }
-    out.into_iter()
-        .filter_map(|(start, end)| {
+    let heading = |at: usize| {
+        let rest = lines[at].trim_start_matches('#');
+        rest.len() < lines[at].len()
+            && rest.starts_with(char::is_whitespace)
+            && !fences.covers(at - first - 1)
+    };
+    let ends = starts.iter().skip(1).copied().chain([end]);
+    starts
+        .iter()
+        .copied()
+        .zip(ends)
+        .filter_map(|(start, mut end)| {
+            while end > start + 1 && (lines[end - 1].trim().is_empty() || heading(end - 1)) {
+                end -= 1;
+            }
             let head = lines[start];
             Some(Block {
                 state: punch::box_state(head)?,
@@ -196,17 +206,26 @@ pub struct Snag {
     pub identity: String,
     /// The finding in a few words, for a reference.
     pub title: String,
+    /// Its place among the pieces of the log.
+    at: usize,
 }
 
 /// The entries of the log `text` with none of `dispositions`, each with its own identity: two
 /// with the same words are told apart by their place among the entries and references that share
-/// them, so carrying the first does not rename the second.
+/// them, so carrying the first does not rename the second. `gone` names the ones carried from a
+/// part of the log that is filed already.
 #[must_use]
-pub fn open_snags(shift: &str, text: &str, dispositions: &str) -> Vec<Snag> {
+pub fn open_snags(
+    shift: &str,
+    text: &str,
+    dispositions: &str,
+    gone: &BTreeSet<String>,
+) -> Vec<Snag> {
     let read = inbox::read(text);
-    let gone = carried_snags(&read);
+    let mut taken = carried_snags(text);
+    taken.extend(gone.iter().cloned());
     let mut out: Vec<Snag> = Vec::new();
-    for piece in &read.pieces {
+    for (at, piece) in read.pieces.iter().enumerate() {
         let Piece::Entry { text, .. } = piece else {
             continue;
         };
@@ -214,31 +233,38 @@ pub fn open_snags(shift: &str, text: &str, dispositions: &str) -> Vec<Snag> {
             continue;
         }
         let words = text.trim_end();
-        let identity = (1..=read.pieces.len() + 1)
-            .map(|nth| identity(shift, Kind::Snag, &format!("{words}\n{nth}")))
-            .find(|id| !gone.contains(id) && !out.iter().any(|s| s.identity == *id));
-        out.extend(identity.map(|identity| Snag {
-            text: words.to_owned(),
-            identity,
-            title: inbox::key(words),
-        }));
+        let identity = (1..=taken.len() + 1)
+            .map(|nth| snag_identity(shift, words, nth))
+            .find(|id| !taken.contains(id));
+        if let Some(identity) = identity {
+            taken.insert(identity.clone());
+            out.push(Snag {
+                text: words.to_owned(),
+                identity,
+                title: inbox::key(words),
+                at,
+            });
+        }
     }
     out
 }
 
-/// The identities the references in a log name.
-fn carried_snags(read: &Inbox) -> Vec<String> {
-    read.pieces
-        .iter()
-        .filter_map(|p| match p {
-            Piece::Kept(line) if line.starts_with(REFERENCE) => named_snag(line),
-            _ => None,
-        })
+/// The identity of the `nth` snag of `shift` that reads `words`.
+fn snag_identity(shift: &str, words: &str, nth: usize) -> String {
+    identity(shift, Kind::Snag, &format!("{words}\n{nth}"))
+}
+
+/// The identities the references in the log `text` name.
+#[must_use]
+pub fn carried_snags(text: &str) -> BTreeSet<String> {
+    text.lines()
+        .filter(|l| l.starts_with(REFERENCE))
+        .filter_map(named)
         .collect()
 }
 
-/// The snag identity the links of `line` name.
-fn named_snag(line: &str) -> Option<String> {
+/// The identity the links of `line` name.
+fn named(line: &str) -> Option<String> {
     let (_, rest) = line.split_once(&format!("#{ANCHOR}"))?;
     let id: String = rest
         .chars()
@@ -247,37 +273,237 @@ fn named_snag(line: &str) -> Option<String> {
     (!id.is_empty()).then_some(id)
 }
 
+/// How the line under a carried snag that names where it came from opens.
+const ORIGIN: &str = "  From: [";
+
+/// A snag as the project's log holds it once carried.
+#[must_use]
+pub fn carried_entry(words: &str, from: &str) -> String {
+    format!("{words}\n  From: {from}")
+}
+
 /// Whether the log `text` holds the carried snag `identity`.
 #[must_use]
 pub fn holds_snag(text: &str, identity: &str) -> bool {
-    text.lines().any(|l| {
-        l.trim_start().starts_with("From: [") && named_snag(l).as_deref() == Some(identity)
-    })
+    text.lines()
+        .any(|l| l.starts_with(ORIGIN) && named(l).as_deref() == Some(identity))
 }
 
-/// The log `text` with its first open entry that reads as `snag` replaced by `reference`; `None`
-/// when no entry does.
+/// One snag the project's log has from a shift.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Copied {
+    pub identity: String,
+    /// Its words, without the line that says where it came from.
+    pub text: String,
+    /// The original's words, when the copy is still as it was made.
+    was: Option<String>,
+    at: usize,
+}
+
+/// The snags the project's log `text` has from the log of `shift` that links name `target`.
+/// `back` gives a copy's words as the original had them, with its links as written there.
 #[must_use]
-pub fn retire_snag(text: &str, snag: &Snag, dispositions: &str, reference: &str) -> Option<String> {
-    let mut done = false;
-    let mut out = String::new();
-    for piece in inbox::read(text).pieces {
-        let words = match piece {
-            Piece::Entry { text, .. }
-                if !done
-                    && text.trim_end() == snag.text
-                    && !inbox::handled(&text, dispositions) =>
-            {
-                done = true;
-                let after = &text[text.trim_end().len()..];
-                format!("{reference}{after}")
+pub fn copied_snags(
+    shift: &str,
+    text: &str,
+    target: &str,
+    back: impl Fn(&str) -> String,
+) -> Vec<Copied> {
+    let link = format!("]({target}#{ANCHOR}");
+    let read = inbox::read(text);
+    let found: Vec<(usize, &str, &str)> = read
+        .pieces
+        .iter()
+        .enumerate()
+        .filter_map(|(at, piece)| {
+            let Piece::Entry { text, .. } = piece else {
+                return None;
+            };
+            let (words, from) = text.trim_end().rsplit_once(&format!("\n{ORIGIN}"))?;
+            from.contains(&link).then_some((at, words, from))
+        })
+        .collect();
+    let all = read.pieces.len();
+    found
+        .into_iter()
+        .filter_map(|(at, words, from)| {
+            let identity = named(from)?;
+            let original = back(words);
+            // A disposition or a note added later stands after the link or on a line below it.
+            let whole = from.ends_with(')') && !from.contains('\n');
+            let untouched =
+                whole && (1..=all).any(|nth| snag_identity(shift, &original, nth) == identity);
+            Some(Copied {
+                identity,
+                text: words.to_owned(),
+                was: untouched.then_some(original),
+                at,
+            })
+        })
+        .collect()
+}
+
+/// What is to be done with one open snag.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Step {
+    /// The project's log has it: an earlier attempt put it there.
+    There,
+    Add,
+    /// It was edited after it was copied: its newest words take the place of this copy.
+    Instead(Copied),
+    /// It was edited after it was copied, and so was this copy.
+    Both(Copied),
+    /// It may be this copy with other words, or another snag.
+    Unsure(Copied),
+}
+
+/// What is to be done with the snags of a log, given the copies the project has of it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SnagPlan {
+    pub open: Vec<(Snag, Step)>,
+    /// Copies of snags that were closed in the shift's log since.
+    pub closed: Vec<Copied>,
+}
+
+/// The words of `text`, for telling an edited entry from another one.
+fn words_of(text: &str) -> BTreeSet<String> {
+    text.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// How alike two entries are, `None` when nothing says they are one: half of the shorter one's
+/// words in the other. The same finding in other words comes before any other.
+fn likeness(one: &str, other: &str) -> Option<(bool, usize)> {
+    let (a, b) = (words_of(one), words_of(other));
+    let shared = a.intersection(&b).count();
+    (shared > 0 && shared * 2 >= a.len().min(b.len()))
+        .then(|| (inbox::key(one) == inbox::key(other), shared))
+}
+
+/// The place in `copies` of the one most like `text`, the earliest among equals.
+fn most_alike(text: &str, copies: &[Copied]) -> Option<usize> {
+    copies
+        .iter()
+        .enumerate()
+        .filter_map(|(at, c)| {
+            let was = c.was.as_deref().unwrap_or(&c.text);
+            Some((likeness(text, was)?, std::cmp::Reverse(at)))
+        })
+        .max()
+        .map(|(_, std::cmp::Reverse(at))| at)
+}
+
+/// Settle each of the `open` snags of the log `text` against the `copies` the project has. A copy
+/// whose original still reads as it did is told by its identity; one whose original was edited, by
+/// being the copy no original claims and reading alike. `gone` is as for [`open_snags`], and
+/// `shown` gives a snag's words as the project's log has them.
+#[must_use]
+pub fn settle_snags(
+    text: &str,
+    open: Vec<Snag>,
+    copies: &[Copied],
+    (dispositions, gone): (&str, &BTreeSet<String>),
+    shown: impl Fn(&str) -> String,
+) -> SnagPlan {
+    let referred = carried_snags(text);
+    let mut left: Vec<Copied> = copies
+        .iter()
+        .filter(|c| {
+            !referred.contains(&c.identity)
+                && !gone.contains(&c.identity)
+                && !open.iter().any(|s| s.identity == c.identity)
+        })
+        .cloned()
+        .collect();
+    let read = inbox::read(text);
+    let closed: Vec<&str> = read
+        .pieces
+        .iter()
+        .filter_map(|p| match p {
+            Piece::Entry { text, .. } if inbox::handled(text, dispositions) => {
+                Some(text.trim_end())
             }
-            Piece::Entry { text, .. } | Piece::Kept(text) => text,
-        };
-        out.push_str(&words);
+            _ => None,
+        })
+        .collect();
+    let mut out = SnagPlan::default();
+    // A disposition is written after the words: an original that only gained one is plain to see.
+    let ended = |c: &Copied| {
+        c.was
+            .as_deref()
+            .is_some_and(|was| closed.iter().any(|e| e.starts_with(was)))
+    };
+    out.closed.extend(left.extract_if(.., |c| ended(c)));
+    out.open = open
+        .into_iter()
+        .map(|snag| {
+            let step = if copies.iter().any(|c| c.identity == snag.identity) {
+                Step::There
+            } else if let Some(at) = most_alike(&snag.text, &left) {
+                let copy = left.remove(at);
+                if copy.was.is_some() || copy.text == shown(&snag.text) {
+                    Step::Instead(copy)
+                } else {
+                    Step::Both(copy)
+                }
+            } else {
+                Step::Add
+            };
+            (snag, step)
+        })
+        .collect();
+    out.closed.extend(left.extract_if(.., |c| {
+        c.was
+            .as_deref()
+            .is_some_and(|was| closed.iter().any(|e| likeness(e, was).is_some()))
+    }));
+    if let Some(copy) = left.first() {
+        for (_, step) in out.open.iter_mut().filter(|(_, s)| *s == Step::Add) {
+            *step = Step::Unsure(copy.clone());
+        }
+    }
+    out
+}
+
+/// The log `text` with the pieces `at` names replaced by what is given for each, or taken out.
+fn with_pieces(text: &str, changes: &[(usize, Option<String>)]) -> String {
+    let mut out = String::new();
+    for (at, piece) in inbox::read(text).pieces.into_iter().enumerate() {
+        let (Piece::Entry { text, .. } | Piece::Kept(text)) = piece;
+        match changes.iter().find(|(place, _)| *place == at) {
+            Some((_, None)) => continue,
+            Some((_, Some(now))) => {
+                out.push_str(now);
+                out.push_str(&text[text.trim_end().len()..]);
+            }
+            None => out.push_str(&text),
+        }
         out.push('\n');
     }
-    done.then_some(out)
+    out
+}
+
+/// The log `text` each open snag was read from, with the given reference in the place of each.
+#[must_use]
+pub fn with_references(text: &str, snags: &[(Snag, String)]) -> String {
+    let changes: Vec<_> = snags
+        .iter()
+        .map(|(snag, line)| (snag.at, Some(line.clone())))
+        .collect();
+    with_pieces(text, &changes)
+}
+
+/// The project's log `text` with each copy as its entry reads now, or without it.
+#[must_use]
+pub fn with_copies(text: &str, copies: &[(Copied, Option<String>)]) -> String {
+    let changes: Vec<_> = copies
+        .iter()
+        .map(|(copy, now)| (copy.at, now.clone()))
+        .collect();
+    with_pieces(text, &changes)
 }
 
 /// A folder under the state folder that moves, with every link to it following: `from` and `to`
@@ -356,38 +582,156 @@ mod tests {
     const LOG: &str =
         "# Snag Log\n\n---\n\n- same · seen\n- done · fixed in abc\n- same · seen\n\n- other\n  wrapped\n";
 
-    #[test]
-    fn two_snags_with_the_same_words_keep_their_own_identities_as_they_are_carried() {
-        let before = open_snags("s1", LOG, DISPOSITIONS);
-        assert_eq!(before.len(), 3);
-        assert_ne!(before[0].identity, before[1].identity);
-        let line = reference(
-            "same",
-            &format!("../snag-log.md#{}", anchor(&before[0].identity)),
+    fn open(text: &str) -> Vec<Snag> {
+        open_snags("s1", text, DISPOSITIONS, &BTreeSet::new())
+    }
+
+    fn line_for(snag: &Snag) -> String {
+        reference(
+            &snag.title,
+            &format!("../snag-log.md#{}", anchor(&snag.identity)),
             "open",
             "2026-12-12",
-        );
-        let now = retire_snag(LOG, &before[0], DISPOSITIONS, &line).unwrap();
-        assert_eq!(open_snags("s1", &now, DISPOSITIONS), before[1..]);
-        assert!(now.contains("- done · fixed in abc\n- same · seen\n\n- other\n  wrapped\n"));
+        )
     }
 
     #[test]
-    fn an_item_is_unfinished_until_its_reference_is_under_it() {
+    fn two_snags_with_the_same_words_keep_their_own_identities_as_they_are_carried() {
+        let before = open(LOG);
+        assert_eq!(before.len(), 3);
+        assert_ne!(before[0].identity, before[1].identity);
+        let now = with_references(LOG, &[(before[0].clone(), line_for(&before[0]))]);
+        let ids =
+            |all: &[Snag]| -> Vec<String> { all.iter().map(|s| s.identity.clone()).collect() };
+        assert_eq!(ids(&open(&now)), ids(&before[1..]));
+        assert!(now.contains("- done · fixed in abc\n- same · seen\n\n- other\n  wrapped\n"));
+        // A part of the log written after the first was filed holds a snag of its own.
+        let gone = carried_snags(&now);
+        let late = open_snags("s1", "- same · seen\n", DISPOSITIONS, &gone);
+        assert_ne!(late[0].identity, before[0].identity);
+    }
+
+    /// The project's log once every open snag of `log` was copied there and none was referred to.
+    fn copied(log: &str) -> String {
+        open(log)
+            .iter()
+            .fold("# Snag Log\n\n---\n\n- mine\n".to_owned(), |out, s| {
+                let from = format!("[night](shift.md#{})", anchor(&s.identity));
+                out + &carried_entry(&s.text, &from) + "\n"
+            })
+    }
+
+    fn settled(log: &str, project: &str) -> SnagPlan {
+        let none = BTreeSet::new();
+        settle_snags(
+            log,
+            open(log),
+            &copied_snags("s1", project, "shift.md", str::to_owned),
+            (DISPOSITIONS, &none),
+            str::to_owned,
+        )
+    }
+
+    fn steps(plan: &SnagPlan) -> Vec<&str> {
+        plan.open
+            .iter()
+            .map(|(_, step)| match step {
+                Step::There => "there",
+                Step::Add => "add",
+                Step::Instead(_) => "instead",
+                Step::Both(_) => "both",
+                Step::Unsure(_) => "unsure",
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_edited_snag_takes_the_place_of_its_copy_and_a_new_one_is_added() {
+        let project = copied(LOG);
+        assert_eq!(steps(&settled(LOG, &project)), ["there"; 3]);
+        // One of two alike is edited, one is retitled, and one is new.
+        let edited = LOG
+            .replacen("- same · seen\n", "- same · seen again, worse\n", 1)
+            .replace("- other\n  wrapped", "- other one\n  wrapped twice")
+            + "- brand new · today\n";
+        let plan = settled(&edited, &project);
+        assert_eq!(steps(&plan), ["instead", "there", "instead", "add"]);
+        assert_eq!(plan.closed, []);
+
+        let (snag, Step::Instead(copy)) = &plan.open[0] else {
+            panic!("{plan:?}");
+        };
+        let entry = carried_entry(&snag.text, "[night](shift.md#x)");
+        let now = with_copies(&project, &[(copy.clone(), Some(entry))]);
+        assert_eq!(now.matches("- same · seen\n").count(), 1);
+        assert_eq!(now.matches("- same · seen again, worse\n").count(), 1);
+        assert!(now.contains("- mine\n"));
+    }
+
+    #[test]
+    fn a_copy_is_never_overwritten_on_a_guess() {
+        let project = copied(LOG);
+        // The copy was edited too.
+        let both = project.replacen("- other\n  wrapped\n", "- other\n  wrapped, mine\n", 1);
+        let edited = LOG.replace("  wrapped", "  wrapped, worse");
+        assert_eq!(steps(&settled(&edited, &both)), ["there", "there", "both"]);
+        // Nothing in common: the original may have been rewritten, or removed and another added.
+        let another = LOG.replace("- other\n  wrapped", "- paint dries slowly");
+        assert_eq!(
+            steps(&settled(&another, &project)),
+            ["there", "there", "unsure"]
+        );
+        // Closed since it was copied, as it read or with more words.
+        for closed in ["wrapped · fixed in abc", "wrapped worse · fixed in abc"] {
+            let plan = settled(&LOG.replace("wrapped", closed), &project);
+            assert_eq!(steps(&plan), ["there", "there"]);
+            assert_eq!(plan.closed.len(), 1);
+            let now = with_copies(&project, &[(plan.closed[0].clone(), None)]);
+            assert!(!now.contains("other") && now.contains("- mine\n"));
+        }
+    }
+
+    #[test]
+    fn an_item_is_unfinished_until_its_own_reference_is_under_it() {
         let list = "# P\n\n## Items\n\n- [x] **1. A.** <!-- id: aa11 -->\n- [-] **2. B.** <!-- id: bb22 -->\n  - Do it.\n\n  - Verify: it.\n\n- [ ] **3. B.** <!-- id: cc33 -->\n\n## After\n\n- [ ] not an item\n";
         let all = blocks(list);
         assert_eq!(all.len(), 3);
         assert_eq!(all[1].text.lines().count(), 4);
-        let now = with_reference(list, &all[1], &reference("B", "x.md", all[1].status(), "d"));
+        let target = format!("x.md#{}", anchor("one"));
+        let now = with_reference(
+            list,
+            &all[1],
+            &reference("B", &target, all[1].status(), "d"),
+        );
         assert!(now.contains(
-            "  - Verify: it.\n  - Carried forward: [B](x.md) · stopped at its budget when filed on d\n\n- [ ]"
+            "  - Verify: it.\n  - Carried forward: [B](x.md#carried-one) · stopped at its budget when filed on d\n\n- [ ]"
         ));
-        let open: Vec<String> = blocks(&now)
-            .into_iter()
-            .filter(Block::is_unfinished)
-            .map(|b| b.id)
-            .collect();
-        assert_eq!(open, ["cc33"]);
+        let open = |identity: &str| -> Vec<String> {
+            blocks(&now)
+                .into_iter()
+                .filter(|b| b.is_unfinished(identity))
+                .map(|b| b.id)
+                .collect()
+        };
+        assert_eq!(open("one"), ["cc33"]);
+        assert_eq!(open("two"), ["bb22", "cc33"]);
+    }
+
+    #[test]
+    fn an_item_holds_every_line_up_to_the_next_one() {
+        let code = "```bash\n## not a heading\n- [ ] not an item\n```";
+        let first = format!(
+            "- [ ] **1. A.** <!-- id: aa11 -->\n  - Run:\n\n{code}\n\nPlain words.\n\n- Verify: it runs."
+        );
+        let list = format!(
+            "# P\n\n## Items\n\n{first}\n\n### Second half\n\n- [ ] **2. B.** <!-- id: bb22 -->\n```\nnever closed\n\n- [ ] **3. C.**\n\n## After\n\nwords\n"
+        );
+        let all = blocks(&list);
+        assert_eq!(all.len(), 3);
+        assert_eq!(all[0].text, first);
+        assert!(all[1].text.ends_with("never closed"));
+        let now = with_reference(&list, &all[0], "R");
+        assert!(now.contains("- Verify: it runs.\n  - R\n\n### Second half\n"));
     }
 
     #[test]

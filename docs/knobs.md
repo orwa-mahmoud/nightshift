@@ -440,6 +440,8 @@ the default in the table.
 | `itemBudget` | `""` | The budget every item gets when it names none of its own, in the words of an item's `Budget:` line. Empty means no limit |
 | `isolation` | `none` | `none` works in the work target itself, and Start warns when that work target has uncommitted changes. `worktree` gives each shift its own git worktree and branch: the owner's checkout, index and uncommitted edits stay untouched, and ignored files such as `.env` are absent unless listed in `copyIn`. Artifact mode ignores it |
 | `prepare` | `""` | One command run in a new shift worktree before the first item, such as `pnpm install --frozen-lockfile`. A failure stops Start and arms nothing |
+| `prepareBuilder` | `""` | One command run in each Builder's worktree in place of `prepare`. Both run with `NIGHTSHIFT_BUILDER_INDEX` (0 for the Coordinator, a number of its own for each Builder), `NIGHTSHIFT_ASSIGNMENT`, `NIGHTSHIFT_ITEM` and `NIGHTSHIFT_REPOSITORY`, so each can have its own ports, databases and caches, and may name what they made in the file `NIGHTSHIFT_RESOURCES` names, a line for each |
+| `teardown` | `""` | One command that takes away what the preparation made, in the same worktree with the same variables: when the work is integrated, when the shift ends, stops or is archived, and when a start fails part way |
 | `copyIn` | `[]` | Ignored files, relative to the work target, copied into a new shift worktree, such as `.env.test`. Nothing else ignored is copied |
 | `worktreeRoot` | `.nightshift/worktrees` | The folder that holds shift worktrees, relative to the workspace |
 

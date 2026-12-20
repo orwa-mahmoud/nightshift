@@ -316,6 +316,24 @@ fn record_line(
     )
 }
 
+/// Take the reading of what the Claude Code transcript `path` gained since the last one.
+pub(crate) fn read_transcript(site: &Site, path: &Path) -> io::Result<()> {
+    let id = path.display().to_string();
+    let Some(reading) =
+        usage::read_claude(path, &usage::offset(site, &id), &usage::carry(site, &id))
+    else {
+        return Ok(());
+    };
+    record_line(
+        site,
+        "claude",
+        "transcript-incremental",
+        &id,
+        &reading,
+        false,
+    )
+}
+
 /// Claude Code.
 pub struct Claude;
 /// Codex.
@@ -436,6 +454,8 @@ impl HostAdapter for Claude {
         if !session.is_empty() {
             argv.extend(["--session-id".to_owned(), session.clone()]);
         }
+        // As a stream it also prints how much of each usage window is used, which no transcript has.
+        argv.extend(CLAUDE_STREAM_ARGS.map(str::to_owned));
         argv.extend(["-p".to_owned(), ask.prompt.to_owned()]);
         Ok((argv, session))
     }
@@ -466,7 +486,11 @@ impl HostAdapter for Claude {
     }
 
     fn allowance(&self, record: &Path, limited: &[Reading]) -> Vec<Reading> {
-        said::claude(crate::allowance::tail(record).lines(), limited)
+        let text = crate::allowance::tail(record);
+        let mut all = said::claude(text.lines(), limited);
+        let written = crate::allowance::written(record).unwrap_or_else(crate::clock::epoch_now);
+        all.extend(said::claude_stream(text.lines(), written));
+        all
     }
 
     /// The desktop app signs its own conversations in and names their account in the environment,
@@ -499,28 +523,23 @@ impl HostAdapter for Claude {
     }
 
     /// The transcript's appended bytes, and each subagent transcript beside it as a segment of
-    /// its own, so a child that replays history it did not spend cannot inflate the shift.
+    /// its own, so a child that replays history it did not spend cannot inflate the shift. One an
+    /// agent of the shift answers for is charged to that agent, not to this session.
     fn read_usage(&self, site: &Site, _session: &str, source: &str) -> io::Result<()> {
         let transcript = Path::new(source);
-        let agents = usage::subagents(transcript);
+        let given = crate::subagent_work::answered_for(site, transcript);
+        for (path, agent) in &given {
+            usage::hand_over(site, &path.display().to_string())?;
+            crate::subagent_work::catch_up(site, agent)?;
+        }
+        let elsewhere = usage::handed_over(site);
+        let mut agents = usage::subagents(transcript);
+        agents.retain(|path| !elsewhere.contains(path));
         let mut armed: Vec<&Path> = vec![transcript];
         armed.extend(agents.iter().map(PathBuf::as_path));
         gate_usage::mark_arm(site, &armed)?;
         for path in std::iter::once(transcript).chain(agents.iter().map(PathBuf::as_path)) {
-            let id = path.display().to_string();
-            let Some(reading) =
-                usage::read_claude(path, &usage::offset(site, &id), &usage::carry(site, &id))
-            else {
-                continue;
-            };
-            record_line(
-                site,
-                "claude",
-                "transcript-incremental",
-                &id,
-                &reading,
-                false,
-            )?;
+            read_transcript(site, path)?;
         }
         Ok(())
     }
@@ -603,7 +622,7 @@ impl HostAdapter for Codex {
         })
     }
 
-    fn worker_command(&self, _site: &Site, ask: &Ask) -> Result<(Vec<String>, String), Refused> {
+    fn worker_command(&self, site: &Site, ask: &Ask) -> Result<(Vec<String>, String), Refused> {
         let recorded = ask.scope.strip_prefix("recorded:");
         if ask.scope != "host-default" && recorded.is_none() {
             return Err(Refused::NoCommand(String::new()));
@@ -612,6 +631,7 @@ impl HostAdapter for Codex {
         if let Some(sandbox) = recorded {
             argv.extend(["-s".to_owned(), sandbox.to_owned()]);
         }
+        argv.extend(codex_outside_git(site));
         argv.extend([
             "--add-dir".to_owned(),
             ask.project.display().to_string(),
@@ -712,6 +732,16 @@ impl HostAdapter for Antigravity {
     }
 }
 
+/// The option Codex needs to start in a folder that is in no Git repository, as the one that holds
+/// a workspace's worktrees is; `None` in a repository.
+#[must_use]
+pub fn codex_outside_git(site: &Site) -> Option<String> {
+    let work = crate::work_target::work_target(site).ok()?;
+    crate::git::toplevel(&work)
+        .is_none()
+        .then(|| "--skip-git-repo-check".to_owned())
+}
+
 /// The environment variables that sign Claude Code in to something other than its own login.
 const CLAUDE_CREDENTIALS: [&str; 5] = [
     "ANTHROPIC_API_KEY",
@@ -735,6 +765,8 @@ fn codex_home(home: &Path) -> PathBuf {
         .map_or_else(|| home.join(".codex"), PathBuf::from)
 }
 
+/// The arguments that make Claude Code print its conversation as it goes, one JSON object a line.
+pub const CLAUDE_STREAM_ARGS: [&str; 3] = ["--output-format", "stream-json", "--verbose"];
 /// The arguments that open Claude Code's print mode for control requests, keeping no session.
 const CLAUDE_CONTROL_ARGS: [&str; 7] = [
     "-p",

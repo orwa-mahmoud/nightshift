@@ -17,7 +17,7 @@ use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::work_mode::WorkMode;
 use crate::work_target::{self, Worktree};
-use crate::{agents, clock, git, receipts, repositories};
+use crate::{agents, checkouts, clock, git, reading, receipts, repositories};
 
 /// One look at the work, and the repository each branch in it was read from.
 #[derive(Debug, Clone, Default)]
@@ -84,54 +84,58 @@ pub fn read(site: &Site) -> Reading {
         return out;
     }
     let mut owned = Vec::new();
-    // An agent's record is its own whichever shift id it carries; a shift's may be left by an
-    // earlier shift.
-    let record = if item.is_some() {
-        worktree(site)
-    } else {
-        work_target::recorded_worktree(site).and_then(|w| w.map(Worktree::on_branch).transpose())
-    };
-    match record {
-        Ok(Some(worktree)) => owned.push(Owned::of(&shift, worktree, Standing::Looking)),
-        Ok(None) => in_place(site, &shift, &mut out),
-        Err(why) => {
-            out.snapshot.unread.insert(branch(&shift, ""), why);
-        }
+    let own = checkouts::each(site);
+    // What a Reviewer or a Judge reads is someone else's work.
+    if own.is_empty() && reading::of(site).is_empty() {
+        in_place(site, &shift, &mut out);
     }
+    collect(&mut out, &mut owned, &shift, own, Standing::Looking);
     if !shift.is_empty() {
         for agent in agents::of(site, &shift) {
-            let own = site.for_shift(&agent);
-            let live = !own.path("ended").is_some_and(|e| is_plain_file(&e));
-            match worktree(&own) {
-                Ok(Some(worktree)) => {
-                    let standing = if !live {
-                        Standing::Ended
-                    } else if agents::abandoned(site, &agent) {
-                        Standing::Abandoned
-                    } else {
-                        Standing::AtWork
-                    };
-                    owned.push(Owned::of(&agent, worktree, standing));
-                }
-                Err(why) if live => {
-                    out.snapshot.unread.insert(branch(&agent, ""), why);
-                }
-                _ => {}
-            }
+            let one = site.for_shift(&agent);
+            let live = !one.path("ended").is_some_and(|e| is_plain_file(&e));
+            let standing = if !live {
+                Standing::Ended
+            } else if agents::abandoned(site, &agent) {
+                Standing::Abandoned
+            } else {
+                Standing::AtWork
+            };
+            collect(
+                &mut out,
+                &mut owned,
+                &agent,
+                checkouts::each(&one),
+                standing,
+            );
         }
     }
     branches(&mut out, owned);
     out
 }
 
-/// The worktree an agent is recorded to work in, when it has one.
-fn worktree(agent: &Site) -> Result<Option<Worktree>, String> {
-    let Some(record) = agent.path("shift-worktree") else {
-        return Ok(None);
-    };
-    Worktree::read(&record)?
-        .map(Worktree::on_branch)
-        .transpose()
+/// Add the worktrees `who` has on record, one for each repository, or why one cannot be read
+/// while it is at work.
+fn collect(
+    out: &mut Reading,
+    owned: &mut Vec<Owned>,
+    who: &str,
+    worktrees: Vec<(String, Result<Worktree, String>)>,
+    standing: Standing,
+) {
+    for (repository, read) in worktrees {
+        match read {
+            Ok(worktree) => owned.push(Owned {
+                source: branch(who, &repository),
+                worktree,
+                standing,
+            }),
+            Err(why) if standing != Standing::Ended => {
+                out.snapshot.unread.insert(branch(who, &repository), why);
+            }
+            Err(_) => {}
+        }
+    }
 }
 
 /// The branch `owner` works on in `repository`, empty for the only one.
@@ -243,14 +247,6 @@ struct Owned {
 }
 
 impl Owned {
-    fn of(owner: &str, worktree: Worktree, standing: Standing) -> Self {
-        Self {
-            source: branch(owner, ""),
-            worktree,
-            standing,
-        }
-    }
-
     /// The folder to ask for the branch: the repository the worktree was made from, which keeps
     /// the branch when the worktree is gone.
     fn repository(&self) -> &Path {

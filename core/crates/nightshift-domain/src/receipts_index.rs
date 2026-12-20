@@ -349,7 +349,9 @@ fn worker_name(s: &Session, mine: bool) -> String {
         .next()
         .unwrap_or("");
     let h = known(first_host);
-    let role = if s.run.contains("-review-") {
+    let role = if crate::run_records::agent_name_parts(&s.run)
+        .is_some_and(|(_, role, _)| matches!(role, crate::run_records::AgentRole::Review(_)))
+    {
         "reviewer"
     } else {
         "helper"

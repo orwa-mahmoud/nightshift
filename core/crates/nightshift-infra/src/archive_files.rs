@@ -10,7 +10,9 @@ use nightshift_domain::plan::{split_items, Split};
 use nightshift_domain::punch;
 use nightshift_domain::record;
 
+use crate::older_records;
 use crate::paths::{relative, resolved};
+use crate::revise::{attempted, revise, Attempt, Revised};
 use crate::run_page::REVIEW_DISPOSITIONS;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
@@ -25,6 +27,17 @@ fn is_link(path: &Path) -> bool {
 
 /// Why filing stopped: 2 a write or check failed, 3 a different record is already filed.
 pub type Failure = u8;
+
+/// The live record at `path`, which read `seen`, as `now`, or gone; false when it was edited since.
+fn put_over(path: &Path, seen: &str, now: Option<&str>) -> Result<bool, Failure> {
+    match revise(path, seen.as_bytes(), now.map(str::as_bytes)) {
+        Ok(revised) => Ok(revised == Revised::Done),
+        Err(e) => {
+            eprintln!("archive-receipts: {} was not written: {e}", path.display());
+            Err(2)
+        }
+    }
+}
 
 /// Whether a filed copy may be written at `dest`: nothing there, or a plain file.
 #[must_use]
@@ -74,15 +87,20 @@ fn upto_items(text: &str) -> String {
 /// # Errors
 /// 3 when a list with a different contract is already filed there; 2 when a write failed.
 pub fn punch_list(site: &Site, group: &Path) -> Result<Option<PathBuf>, Failure> {
+    attempted(2, || punch_list_once(site, group))
+}
+
+/// [`punch_list`] once: again when the live list was edited meanwhile.
+fn punch_list_once(site: &Site, group: &Path) -> Result<Attempt<Option<PathBuf>>, Failure> {
     let ns = site.state().root();
     let (Some(live), Some(rel)) = (
         site.path("punch-list"),
         site.layout().relative("punch-list", ""),
     ) else {
-        return Ok(None);
+        return Ok(Attempt::Done(None));
     };
     if !is_plain_file(&live) {
-        return Ok(None);
+        return Ok(Attempt::Done(None));
     }
     let text = fs::read_to_string(&live).map_err(|_| 2_u8)?;
     let ticked = punch::items(&text)
@@ -94,7 +112,7 @@ pub fn punch_list(site: &Site, group: &Path) -> Result<Option<PathBuf>, Failure>
         punch::count_boxes(&text, '-'),
     );
     if ticked == 0 && (open > 0 || stopped > 0) {
-        return Ok(None);
+        return Ok(Attempt::Done(None));
     }
     let dest = group.join(nightshift_domain::layout::filed_rel(&rel));
     if !dest_ok(&dest) {
@@ -134,12 +152,13 @@ pub fn punch_list(site: &Site, group: &Path) -> Result<Option<PathBuf>, Failure>
     if !arc::missing_blocks(&fs::read_to_string(&dest).map_err(|_| 2_u8)?, &chunk).is_empty() {
         return Err(2);
     }
-    if open == 0 && stopped == 0 {
-        fs::remove_file(&live).map_err(|_| 2_u8)?;
+    let left = (open > 0 || stopped > 0).then(|| arc::drop_ticked(&text));
+    let done = put_over(&live, &text, left.as_deref())?;
+    Ok(if done {
+        Attempt::Done(Some(dest))
     } else {
-        write::replace(&live, &arc::drop_ticked(&text)).map_err(|_| 2_u8)?;
-    }
-    Ok(Some(dest))
+        Attempt::Again
+    })
 }
 
 /// Move the shift log into `group` and start the live one again under its heading; a log filed
@@ -149,14 +168,19 @@ pub fn punch_list(site: &Site, group: &Path) -> Result<Option<PathBuf>, Failure>
 /// # Errors
 /// A write failed.
 pub fn journal(site: &Site, group: &Path) -> Result<Option<PathBuf>, Failure> {
+    attempted(2, || journal_once(site, group))
+}
+
+/// [`journal`] once: again when the live log was edited meanwhile.
+fn journal_once(site: &Site, group: &Path) -> Result<Attempt<Option<PathBuf>>, Failure> {
     let (Some(live), Some(rel)) = (
         site.path("shift-log"),
         site.layout().relative("shift-log", ""),
     ) else {
-        return Ok(None);
+        return Ok(Attempt::Done(None));
     };
     if !is_plain_file(&live) {
-        return Ok(None);
+        return Ok(Attempt::Done(None));
     }
     let text = fs::read_to_string(&live).map_err(|_| 2_u8)?;
     let first = text.split('\n').next().unwrap_or("").trim_end_matches('\r');
@@ -172,7 +196,7 @@ pub fn journal(site: &Site, group: &Path) -> Result<Option<PathBuf>, Failure> {
         .map(|(_, l)| l)
         .collect();
     if !body.iter().any(|l| !l.trim().is_empty()) {
-        return Ok(None);
+        return Ok(Attempt::Done(None));
     }
     let dest = group.join(nightshift_domain::layout::filed_rel(&rel));
     if !dest_ok(&dest) {
@@ -180,18 +204,19 @@ pub fn journal(site: &Site, group: &Path) -> Result<Option<PathBuf>, Failure> {
     }
     fs::create_dir_all(dest.parent().ok_or(2_u8)?).map_err(|_| 2_u8)?;
     let merged = if dest.is_file() {
-        let mut t = fs::read_to_string(&dest).map_err(|_| 2_u8)?;
-        for l in body {
-            t.push_str(l);
-            t.push('\n');
-        }
-        t
+        // A filing cut short before the live log started again has these lines there already.
+        let filed = fs::read_to_string(&dest).map_err(|_| 2_u8)?;
+        crate::shift_folder::merged_log(&format!("{head}\n{}\n", body.join("\n")), &filed)
     } else {
         text.clone()
     };
     write::replace(&dest, &merged).map_err(|_| 2_u8)?;
-    fs::write(&live, format!("{head}\n")).map_err(|_| 2_u8)?;
-    Ok(Some(dest))
+    let done = put_over(&live, &text, Some(&format!("{head}\n")))?;
+    Ok(if done {
+        Attempt::Done(Some(dest))
+    } else {
+        Attempt::Again
+    })
 }
 
 /// Whether nothing of the owner's is left in a review page: no entry and no paragraph below its rule.
@@ -204,10 +229,12 @@ pub fn page_stub(file: &Path) -> bool {
     ib.keys().is_empty() && ib.strays().is_empty()
 }
 
-/// Move every answered decision file into the shift's folder, at its live path.
-fn answered(site: &Site, group: &Path) -> Result<(), Failure> {
+/// Move every answered decision file into the shift's folder, at its live path. One that differs
+/// from the decision filed under its name stays, and is named.
+fn answered(site: &Site, group: &Path) -> Result<Vec<String>, Failure> {
+    let mut kept = Vec::new();
     let (Some(dir), Some(rel)) = (site.path("parked"), site.layout().relative("parked", "")) else {
-        return Ok(());
+        return Ok(kept);
     };
     for f in md_files(&dir) {
         let status = record::get(&fs::read_to_string(&f).unwrap_or_default(), "status");
@@ -221,9 +248,16 @@ fn answered(site: &Site, group: &Path) -> Result<(), Failure> {
         }
         if !dest.exists() {
             fs::rename(&f, &dest).map_err(|_| 2_u8)?;
+        } else if crate::archive::same(&f, &dest, Some((group, site.state().root()))) {
+            fs::remove_file(&f).map_err(|_| 2_u8)?;
+        } else {
+            let name = f.file_name().unwrap_or_default().to_string_lossy();
+            kept.push(format!(
+                "{name} (a different decision is already filed under that name)"
+            ));
         }
     }
-    Ok(())
+    Ok(kept)
 }
 
 fn md_files(dir: &Path) -> Vec<PathBuf> {
@@ -247,50 +281,95 @@ fn md_files(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// File the handled entries of a live review file (`snag-log`, `parking-lot` or `plan-record`)
-/// into `group`, and leave one pointer to the filed copy.
+/// into `group`, and leave one pointer to the filed copy. Returns the decisions that stay live
+/// though they were answered, each with why.
 ///
 /// # Errors
 /// A write or a read-back check failed.
-pub fn review_source(site: &Site, key: &str, group: &Path, label: &str) -> Result<(), Failure> {
+pub fn review_source(
+    site: &Site,
+    key: &str,
+    group: &Path,
+    label: &str,
+) -> Result<Vec<String>, Failure> {
+    let kept = if key == "parking-lot" {
+        answered(site, group)?
+    } else {
+        Vec::new()
+    };
+    attempted(2, || review_source_once(site, key, group, label))?;
+    Ok(kept)
+}
+
+/// The entries of [`review_source`] once: again when the live file was edited meanwhile.
+fn review_source_once(
+    site: &Site,
+    key: &str,
+    group: &Path,
+    label: &str,
+) -> Result<Attempt<()>, Failure> {
     let ns = site.state().root();
     let (Some(live), Some(rel)) = (site.path(key), site.layout().relative(key, "")) else {
         return Err(2);
     };
-    if key == "parking-lot" {
-        answered(site, group)?;
-    }
     if !is_plain_file(&live) {
-        return Ok(());
+        return Ok(Attempt::Done(()));
     }
     let text = fs::read_to_string(&live).map_err(|_| 2_u8)?;
     if !has_entries(&text) {
-        return Ok(());
+        return Ok(Attempt::Done(()));
     }
     let dest = group.join(nightshift_domain::layout::filed_rel(&rel));
     if !dest.starts_with(ns) || !dest_ok(&dest) {
         return Err(2);
     }
-    let (left, filed) = inbox::read(&text).split(review_dispositions(key), false);
+    let (left, filed) = if key == "plan-record" {
+        notebook(site, &text, group)?
+    } else {
+        inbox::read(&text).split(REVIEW_DISPOSITIONS, false)
+    };
     if filed.is_empty() {
-        return Ok(());
+        return Ok(Attempt::Done(()));
     }
     file_entries(&dest, (&text, &filed), live_folder(&rel), group, ns)?;
-    leave_pointer(&live, &dest, label, left)
+    leave_pointer((&live, &text), &dest, label, left)
 }
 
-/// The live review file at `live` rewritten as what stays in it, `left`, with a pointer named
-/// `label` to where its entries were filed, `dest`.
+/// The planning notebook split into what stays and what is filed at `group`: its closed entries,
+/// but for those of a plan that waits or of another shift.
+fn notebook(site: &Site, text: &str, group: &Path) -> Result<(String, String), Failure> {
+    let dir = group.strip_prefix(site.state().root()).map_err(|_| 2_u8)?;
+    let others = older_records::of_others(site, &crate::filing_links::place(dir)).map_err(|e| {
+        eprintln!("archive-receipts: {e}");
+        2_u8
+    })?;
+    Ok(inbox::read(text)
+        .part(|entry| inbox::handled(entry, PLAN_RECORD_CLOSED) && !others.contains(entry)))
+}
+
+/// The live review file at `live`, which read `text`, rewritten as what stays in it, `left`, with a
+/// pointer named `label` to where its entries were filed, `dest`; again when it was edited since.
 ///
 /// # Errors
 /// `dest` has no relative path from `live`, or the write failed.
-fn leave_pointer(live: &Path, dest: &Path, label: &str, left: String) -> Result<(), Failure> {
+pub(crate) fn leave_pointer(
+    (live, text): (&Path, &str),
+    dest: &Path,
+    label: &str,
+    left: String,
+) -> Result<Attempt<()>, Failure> {
     let from = live.parent().map_or_default(|p| p.display().to_string());
     let prel = relative(&from, &dest.display().to_string());
     if prel.is_empty() || nightshift_domain::path_text::is_absolute(&prel) {
         return Err(2);
     }
     let out = with_line(left, &arc::pointer_line(label, &prel));
-    write::replace(live, &out).map_err(|_| 2_u8)
+    let done = put_over(live, text, Some(&out))?;
+    Ok(if done {
+        Attempt::Done(())
+    } else {
+        Attempt::Again
+    })
 }
 
 /// The `filed` entries of the review file `text` written into the group's copy at `dest`, its
@@ -306,16 +385,26 @@ fn file_entries(
     group: &Path,
     ns: &Path,
 ) -> Result<(), Failure> {
+    file_under(dest, (&arc::review_head(text), filed), live, group, ns)
+}
+
+/// As [`file_entries`], with `head` as what a new copy opens with.
+///
+/// # Errors
+/// As for [`file_entries`].
+pub(crate) fn file_under(
+    dest: &Path,
+    (head, filed): (&str, &str),
+    live: &str,
+    group: &Path,
+    ns: &Path,
+) -> Result<(), Failure> {
     fs::create_dir_all(dest.parent().ok_or(2_u8)?).map_err(|_| 2_u8)?;
     let chunk = tmp_relocated(filed, live, dest, group, ns).ok_or(2_u8)?;
     if dest.exists() {
         append_missing(dest, &chunk)?;
     } else {
-        let view = format!(
-            "{}\n{}",
-            arc::review_head(text),
-            arc::missing_blocks("", filed)
-        );
+        let view = format!("{head}\n{}", arc::missing_blocks("", filed));
         let first = tmp_relocated(&view, live, dest, group, ns).ok_or(2_u8)?;
         if write::replace(dest, &first).is_err() {
             discard(dest);
@@ -326,15 +415,6 @@ fn file_entries(
         Ok(())
     } else {
         Err(2)
-    }
-}
-
-/// The dispositions a review file files: a plan record's closed ones, else the reviewed ones.
-fn review_dispositions(key: &str) -> &'static str {
-    if key == "plan-record" {
-        PLAN_RECORD_CLOSED
-    } else {
-        REVIEW_DISPOSITIONS
     }
 }
 

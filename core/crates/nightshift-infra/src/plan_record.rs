@@ -1,6 +1,7 @@
 //! A plan's record: one line per action, appended and never rewritten, saying who proposed it,
 //! who approved which revision, who started a run from it and who reviewed the outcome.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -27,6 +28,27 @@ pub fn revision(plan: &str) -> String {
         part(digest(&gates)),
         part(digest(&items_normalised(plan)))
     )
+}
+
+/// The revision of a plan with the item ids Start gives each item left out, so a staged plan and
+/// the punch list a shift started from it compare alike.
+pub(crate) fn unnumbered_revision(text: &str) -> String {
+    let plain: Vec<&str> = text
+        .split('\n')
+        .map(nightshift_domain::punch::without_id)
+        .collect();
+    revision(&plain.join("\n"))
+}
+
+/// Every revision a record's lines name, ` · revision <r>`.
+pub(crate) fn revisions_in(text: &str) -> BTreeSet<String> {
+    text.lines()
+        .filter(|l| l.starts_with("- "))
+        .flat_map(|l| l.split(" · "))
+        .filter_map(|part| part.strip_prefix("revision "))
+        .map(|r| r.trim_end_matches('\r').to_owned())
+        .filter(|r| !r.is_empty())
+        .collect()
 }
 
 /// The record of the waiting plan `key`, inside its folder.
@@ -153,4 +175,16 @@ pub fn lines(file: &Path) -> Vec<(String, String, String)> {
             Some((action, name, rev))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::revisions_in;
+
+    #[test]
+    fn a_record_names_each_revision_it_was_written_at() {
+        let text = "# Record — Night\n\n- proposed · A · 2026-12-01 10:00 · revision a.b.c\n- started · A · 2026-12-02 10:00 · revision d.e.f · run night\nrevision x.y.z in prose\n";
+        let revs: Vec<String> = revisions_in(text).into_iter().collect();
+        assert_eq!(revs, ["a.b.c", "d.e.f"]);
+    }
 }

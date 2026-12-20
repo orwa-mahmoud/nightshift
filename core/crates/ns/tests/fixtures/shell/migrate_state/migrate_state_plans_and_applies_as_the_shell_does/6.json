@@ -7,7 +7,7 @@
     "--apply"
   ],
   "stdout": {
-    "text": "migrate-state: <root0.c>/.nightshift is state-version 2; version 4 is the current layout\n  move      run/shift-log.md -> shifts/2026-12-12/runtime/shift-log.md\n  move      inbox -> shifts/2026-12-12/inbox\n  move      run -> runtime\n  note      staging/records/p.md stays: shift night has no single live or filed folder to take it\n  marker    state-version 2 -> 4\nApplied. No file was deleted or overwritten.\nBring old records up to date: follow the \"Bring old records up to date\" section of the Archive skill. It lists what to fill in and where each fact may come from.\n"
+    "text": "migrate-state: <root0.c>/.nightshift is state-version 2; version 4 is the current layout\n  move      run/shift-log.md -> shifts/2026-12-12/runtime/shift-log.md\n  move      inbox -> shifts/2026-12-12/inbox\n  move      run -> runtime\n  note      staging/records/p.md stays: shift night, which started from it, is not in this project\n  marker    state-version 2 -> 4\nApplied. No file was deleted or overwritten.\nBring old records up to date: follow the \"Bring old records up to date\" section of the Archive skill. It lists what to fill in and where each fact may come from.\n"
   },
   "stderr": {
     "text": ""

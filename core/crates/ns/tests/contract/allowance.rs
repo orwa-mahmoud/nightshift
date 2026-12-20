@@ -124,3 +124,107 @@ fn a_codex_pulse_records_what_is_left_of_each_window() {
     let left: Vec<Option<f64>> = now[0].readings.iter().map(|r| r.remaining).collect();
     assert_eq!(left, [Some(88.0), Some(60.0)]);
 }
+
+/// What a headless `claude` prints of its weekly window, with `used` of it spent.
+fn weekly(used: f64) -> String {
+    serde_json::json!({ "type": "rate_limit_event", "session_id": "s1", "rate_limit_info": {
+        "status": "allowed", "resetsAt": 4_000_000_000_i64, "rateLimitType": "seven_day", "overageStatus": "rejected", "isUsingOverage": false,
+        "unifiedWindows": { "seven_day": { "utilization": used, "resetsAt": 4_000_000_000_i64, "status": "allowed" } },
+    } })
+    .to_string()
+}
+
+#[test]
+fn what_a_claude_conversation_prints_is_kept_once_it_works_a_shift() {
+    let f = Fixture::new("allowance-claude-chat");
+    let adapter = nightshift_infra::host_adapter::for_host("claude").expect("its adapter");
+    let says = |used: f64, at: i64| {
+        allowance::observe_chat(&f.project, adapter, "s1", &weekly(used), at).expect("it is kept")
+    };
+    assert!(!says(0.08, 1_797_069_600), "no shift yet");
+    armed(&f, "claude");
+    assert!(says(0.08, 1_797_069_600));
+    assert!(says(0.08, 1_797_069_700));
+    assert!(says(0.093, 1_797_069_800));
+    let (now, count, text) = recorded(&f);
+    assert_eq!(count, 2, "{text}");
+    assert_eq!(now[0].workers, ["s1"]);
+    assert_eq!(now[0].readings[0].remaining, Some(90.7));
+}
+
+/// A stand-in for the CLI that prints its usage only when it is asked for a stream, as Claude Code
+/// does, and fails with `error` when there is one.
+#[cfg(unix)]
+fn background_worker(name: &str, error: &str) -> (Fixture, Site) {
+    let f = crate::competition::shift(name, "- [ ] **1. One.** <!-- id: aa11 -->\n");
+    let bin = f.project.join(".home/bin");
+    std::fs::create_dir_all(&bin).expect("a folder");
+    let result = serde_json::json!({ "type": "result", "subtype": "success", "is_error": !error.is_empty(), "result": if error.is_empty() { "Done." } else { error } });
+    let reply = serde_json::json!({ "type": "assistant", "timestamp": "2026-12-18T05:00:00.000Z", "message": { "content": [{ "type": "text", "text": "The API said Credit balance is too low in the test." }] } });
+    std::fs::write(
+        bin.join("stream"),
+        format!("{reply}\n{}\n{result}\n", weekly(0.25)),
+    )
+    .expect("its stream");
+    crate::agents_gone::stand_in(
+        &f,
+        &bin.join("claude"),
+        &format!(
+            "sleep 3\ncase \"$*\" in *'--output-format stream-json --verbose'*) cat '{}';; esac\nexit {}\n",
+            bin.join("stream").display(),
+            i32::from(!error.is_empty())
+        ),
+    );
+    let path = std::env::var("PATH").unwrap_or_default();
+    let (out, err, code) = crate::competition::ns_with(
+        &f,
+        &["start-agent", "--item", "aa11", "--host", "claude"],
+        &[
+            ("PATH", format!("{}:{path}", bin.display())),
+            ("NIGHTSHIFT_WORKER_SETTLE_SECONDS", "1".to_owned()),
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let site = Site::open(&f.project, Some("night".into())).expect("the site opens");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while nightshift_infra::agents::worker_result(&site, "night-builder-aa11", "exit").is_none() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the worker never ended"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    (f, site)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_background_claude_worker_leaves_what_it_printed_of_its_allowance() {
+    let (_f, site) = background_worker("allowance-worker", "");
+    let seen = allowance::read(&site.for_shift("night-builder-aa11"));
+    let left: Vec<_> = seen
+        .iter()
+        .filter_map(|o| o.reading.as_ref())
+        .map(|r| (r.at, r.window, r.remaining))
+        .collect();
+    assert_eq!(left, [(1_797_570_000, Window::Weekly, Some(75.0))]);
+    let log = std::fs::read_to_string(site.path("shift-log").expect("its path")).expect("the log");
+    assert!(
+        log.contains("helper night-builder-aa11 clocked out: the worker finished"),
+        "{log}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_background_claude_worker_that_streams_still_says_why_it_failed() {
+    let (_f, site) = background_worker(
+        "allowance-worker-failed",
+        "You've hit your weekly limit · resets 9am (Asia/Dubai)",
+    );
+    let log = std::fs::read_to_string(site.path("shift-log").expect("its path")).expect("the log");
+    assert!(
+        log.contains("helper night-builder-aa11 left item aa11: out of usage · “You've hit your weekly limit · resets 9am (Asia/Dubai)”"),
+        "{log}"
+    );
+}

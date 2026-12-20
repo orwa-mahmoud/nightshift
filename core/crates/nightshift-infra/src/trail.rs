@@ -13,7 +13,8 @@ use nightshift_domain::naming::slug;
 use nightshift_domain::nav;
 use nightshift_domain::{carry, decision, path_text, punch, record};
 
-use crate::receipt_files::rewrite_keeping_time;
+use crate::receipt_files::{revise_keeping_time, rewrite_keeping_time};
+use crate::revise::{self, Revised, ATTEMPTS};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 
@@ -208,7 +209,18 @@ impl Records {
     }
 
     fn read_folder(&mut self, places: &Places, dir: &str, stack: &mut Vec<String>) {
-        let entries = fs::read_dir(self.root.join(dir));
+        let here = self.root.join(dir);
+        let names = fs::read_dir(&here).into_iter().flatten().flatten();
+        if names
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .any(|name| revise::is_aside(&name))
+        {
+            // One whose writer still runs is that writer's to finish.
+            if let Err(e) = revise::recover(&here) {
+                eprintln!("ns: {e}");
+            }
+        }
+        let entries = fs::read_dir(&here);
         for entry in entries.into_iter().flatten().filter_map(Result::ok) {
             let name = entry.file_name().to_string_lossy().into_owned();
             let rel = if dir.is_empty() {
@@ -350,6 +362,9 @@ impl Records {
         let filed = moves
             .iter()
             .filter_map(|(from, filed)| {
+                if path == from {
+                    return Some(filed.clone());
+                }
                 let rest = path.strip_prefix(&format!("{from}/"))?;
                 Some(format!("{filed}/{rest}"))
             })
@@ -525,8 +540,48 @@ fn text_now(
     }
 }
 
+/// Whether people and agents add lines to the page at `rel` whenever they find something.
+fn is_log(rel: &str) -> bool {
+    ["snag-log.md", "parking-lot.md"].contains(&name_of(rel))
+}
+
+/// Write `page` with its links and navigation as they are now; one edited since it was read is
+/// read again first.
+fn write_now(
+    site: &Site,
+    records: &Records,
+    page: &Page,
+    listed: Option<&Listed>,
+    moves: &[(String, String)],
+) -> Result<(), String> {
+    let file = records.root.join(&page.rel);
+    let failed = |e: std::io::Error| format!("writing {}: {e}", page.rel);
+    let mut read = page.text.clone();
+    for _ in 0..ATTEMPTS {
+        let page = Page {
+            rel: page.rel.clone(),
+            kind: page.kind,
+            id: page.id.clone(),
+            text: read,
+        };
+        let text = text_now(site, records, &page, listed, moves);
+        if text == page.text {
+            return Ok(());
+        }
+        if is_log(&page.rel) {
+            if revise_keeping_time(&file, &page.text, &text).map_err(failed)? == Revised::Done {
+                return Ok(());
+            }
+        } else if fs::read_to_string(&file).map_err(failed)? == page.text {
+            return rewrite_keeping_time(&file, &text).map_err(failed);
+        }
+        read = fs::read_to_string(&file).map_err(failed)?;
+    }
+    Err(format!("{} is edited again and again", page.rel))
+}
+
 /// Bring every record's links up to date: point the ones that no longer open at where the record
-/// is now, with `moves` naming folders that just moved, and write the navigation of each decision
+/// is now, with `moves` naming folders and records that just moved, and write the navigation of each decision
 /// and draft. The caller holds the site lock.
 ///
 /// # Errors
@@ -580,11 +635,7 @@ pub fn refresh_held(site: &Site, moves: &[(String, String)]) -> Result<(), Strin
             Kind::Draft => Some(&drafts),
             _ => None,
         };
-        let text = text_now(site, &records, page, listed, moves);
-        if text != page.text {
-            rewrite_keeping_time(&records.root.join(&page.rel), &text)
-                .map_err(|e| format!("writing {}: {e}", page.rel))?;
-        }
+        write_now(site, &records, page, listed, moves)?;
     }
     Ok(())
 }

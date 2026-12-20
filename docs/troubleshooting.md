@@ -90,6 +90,15 @@ name a file present at both paths with different content, never deletes or overw
 and writes `state-version` last, so running it again finishes an interrupted move. Doctor offers it
 as a confirmation repair; invoking Doctor does not run it.
 
+**A project shared through Git.** Migrate in one clone and commit. Every other clone pulls, then runs
+the same command. Between the two, the pulled records are in their new folders and the clone's own
+private files (runtime files, evidence, messages) are still under `runs/`, `run/` and the old archive
+folders, where the ignore file keeps them out of Git. Doctor offers the move, and Start waits for it.
+The apply puts each private file into the pulled folder of its shift. A file whose place another file
+holds stays and is named; keep one of the two, then run it again. Clones that each migrated before
+pulling hold the same records, so they merge as usual. Keep the old lines in
+`.nightshift/.gitignore` until every clone has migrated.
+
 ## 2. Invalid `.nightshift-link`
 
 **Check.** If `.nightshift-link` exists:
