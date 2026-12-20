@@ -284,6 +284,31 @@ fn a_shift_worked_in_a_conversation_is_neither_joined_nor_taken() {
 
 #[cfg(unix)]
 #[test]
+fn a_conversation_that_starts_as_a_worker_is_launched_leaves_the_shift_to_it() {
+    let p = Project::new("again-late-bind");
+    p.placed();
+    let preflight = ["start-preflight", "--host", "claude"];
+    let (said, code) = p.ns(&preflight, None);
+    assert_eq!(code, 0, "{said}");
+    // Before the conversation arms, another Start launches a worker.
+    let (said, code) = p.start(&["--background"]);
+    assert_eq!(code, 0, "{said}");
+    p.hook("pulse");
+    let (said, code) = p.ns(
+        &["start-preflight", "--host", "claude", "--phase", "bind"],
+        None,
+    );
+    assert!(
+        code == 1 && said.contains("a headless worker already works this shift"),
+        "{said}"
+    );
+    assert!(p.site().is_live(), "the worker keeps the shift");
+    assert_eq!(p.workers().1.len(), 1);
+    p.end_workers();
+}
+
+#[cfg(unix)]
+#[test]
 fn a_shift_whose_worktree_is_gone_goes_on_from_its_own_commits_or_not_at_all() {
     let p = Project::new("again-worktree");
     p.placed();
