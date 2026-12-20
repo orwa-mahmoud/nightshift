@@ -19,18 +19,18 @@ const PLAN: &str = "# Punch List — Night Work\n\n## Shift contract\n\nWork it.
 /// An agent's CLI: it answers every probe at once, and a worker stays at work.
 const AGENT: &str =
     "#!/bin/sh\ncase \"$*\" in *' -p '*|exec*) env > \"$HOME/worker-env\"; exec sleep 60 ;; agents*) echo '[]' ;; esac\n";
-const CODEX_COPY: &str = ".codex/plugins/cache/nightshift/nightshift/9.9.9";
-const CLAUDE_COPY: &str = ".claude/plugins/cache/nightshift/nightshift/9.9.9";
-const SHIFT: &str = "shifts/night-work";
+pub(crate) const CODEX_COPY: &str = ".codex/plugins/cache/nightshift/nightshift/9.9.9";
+pub(crate) const CLAUDE_COPY: &str = ".claude/plugins/cache/nightshift/nightshift/9.9.9";
+pub(crate) const SHIFT: &str = "shifts/night-work";
 
 /// A person's home with the plugin copies named, and a project that holds one waiting plan.
-struct Person {
-    f: Fixture,
-    home: PathBuf,
+pub(crate) struct Person {
+    pub(crate) f: Fixture,
+    pub(crate) home: PathBuf,
 }
 
 impl Person {
-    fn new(name: &str, copies: &[&str]) -> Self {
+    pub(crate) fn new(name: &str, copies: &[&str]) -> Self {
         let f = Fixture::new(name);
         f.file("state-version", "4\n");
         f.file("rules.json", TEMPLATE);
@@ -51,6 +51,13 @@ impl Person {
             )
             .expect("Claude Code's record");
         }
+        if copies.contains(&CODEX_COPY) {
+            std::fs::write(
+                home.join(".codex/config.toml"),
+                "[plugins.\"nightshift@nightshift\"]\nenabled = true\n",
+            )
+            .expect("Codex's record");
+        }
         let config = home.join("config/nightshift");
         std::fs::create_dir_all(&config).expect("the config folder");
         std::fs::write(
@@ -67,16 +74,16 @@ impl Person {
         Self { f, home }
     }
 
-    fn state(&self, rel: &str) -> PathBuf {
+    pub(crate) fn state(&self, rel: &str) -> PathBuf {
         self.f.project.join(".nightshift").join(rel)
     }
 
-    fn text(&self, rel: &str) -> String {
+    pub(crate) fn text(&self, rel: &str) -> String {
         std::fs::read_to_string(self.state(rel)).unwrap_or_default()
     }
 
     /// The live watchman's pid, as the shift's own record names it.
-    fn watchman(&self) -> Option<String> {
+    pub(crate) fn watchman(&self) -> Option<String> {
         let pid = self
             .text(&format!("{SHIFT}/runtime/.watchman"))
             .lines()
@@ -100,19 +107,31 @@ impl Drop for Person {
         }
         if let Some(pid) = self.watchman().and_then(|pid| pid.parse().ok()) {
             let _ = nightshift_infra::process::signal(pid, nightshift_infra::process::Signal::Kill);
+            // It writes in the folder that goes next.
+            for _ in 0..20 {
+                if self.watchman().is_none() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
         }
     }
 }
 
 /// The app, opened from the plugin copy `copy`.
-struct App {
+pub(crate) struct App {
     child: Child,
     port: u16,
     key: String,
 }
 
 impl App {
-    fn opened_from(person: &Person, copy: &str) -> Self {
+    pub(crate) fn opened_from(person: &Person, copy: &str) -> Self {
+        Self::opened_with(person, copy, &[])
+    }
+
+    /// [`App::opened_from`] with more in its environment, which what it starts gets too.
+    pub(crate) fn opened_with(person: &Person, copy: &str, env: &[(&str, &str)]) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_ns"))
             .args(["ui", "--port", "0", "--no-open"])
             .env_clear()
@@ -124,6 +143,7 @@ impl App {
             .env("NIGHTSHIFT_UPDATES_INDEX", "file:///nowhere/{package}")
             .env("NIGHTSHIFT_UI_MIRROR", "file:///nowhere/{version}")
             .env("NIGHTSHIFT_PLUGIN_ROOT", person.home.join(copy))
+            .envs(env.iter().copied())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -146,7 +166,7 @@ impl App {
         Self { child, port, key }
     }
 
-    fn call(&self, method: &str, path: &str, body: &Value) -> (u16, Value) {
+    pub(crate) fn call(&self, method: &str, path: &str, body: &Value) -> (u16, Value) {
         let mut stream = TcpStream::connect(("127.0.0.1", self.port)).expect("the app answers");
         let body = body.to_string();
         write!(
@@ -172,13 +192,13 @@ impl App {
     }
 
     /// The path of the one project's shifts.
-    fn shifts(&self) -> String {
+    pub(crate) fn shifts(&self) -> String {
         let (_, listed) = self.call("GET", "/api/projects", &Value::Null);
         let id = listed["projects"][0]["id"].as_str().expect("the project");
         format!("/api/projects/{id}/runs")
     }
 
-    fn start(&self, host: &str) -> (u16, Value) {
+    pub(crate) fn start(&self, host: &str) -> (u16, Value) {
         self.call(
             "POST",
             &self.shifts(),
@@ -194,7 +214,7 @@ impl Drop for App {
     }
 }
 
-fn until(what: &str, holds: impl Fn() -> bool) {
+pub(crate) fn until(what: &str, holds: impl Fn() -> bool) {
     let end = Instant::now() + Duration::from_secs(20);
     while !holds() {
         assert!(Instant::now() < end, "{what}");

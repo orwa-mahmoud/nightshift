@@ -79,6 +79,7 @@ mod receipts;
 mod receipts_index;
 mod record;
 mod recorded;
+mod recovery;
 mod repair;
 mod retain_history;
 mod review;

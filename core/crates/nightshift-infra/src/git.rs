@@ -112,6 +112,15 @@ pub fn user_name(site: &crate::site::Site) -> String {
         })
 }
 
+/// The email Git puts on a commit made in `dir` now; `None` when it has none to put.
+#[must_use]
+pub fn committer_email(dir: &Path) -> Option<String> {
+    let (_, ident) = exchange(dir, &["var", "GIT_COMMITTER_IDENT"], b"", |code| code == 0).ok()?;
+    let ident = String::from_utf8_lossy(&ident);
+    let (_, rest) = ident.split_once('<')?;
+    rest.split_once('>').map(|(email, _)| email.to_owned())
+}
+
 /// How long one read-only Git command may take before it is stopped.
 const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
 

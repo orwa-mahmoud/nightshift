@@ -248,6 +248,16 @@ receipt, the snag log or the shift log. What the runtime writes itself never cou
 work on branches the shift does not own. When a worktree or a record cannot be read, the shift log
 and Doctor say which one and what to do, and no stop attempt counts as stuck until it can.
 
+Commits made in an agent's own worktree count on any branch, or on none, and the shift log says once
+when that is not the branch on its record. A shift that works in the project's own checkout shares it
+with people. There, a new commit on the branch the checkout stands on, or on one that continues it,
+counts whoever made it. After a switch to another line of work, only commits made in that checkout
+since, under the email Git is set to use there, count. A person who commits there under the same email
+cannot be told apart from the agent, an agent that commits under another email is not recognized, and
+Git has to keep its log of where HEAD was, as it does by default. An agent with no ending on record
+whose worktree is gone, and whose branch or worker is gone too, is named once in the shift log and
+then no longer holds back the stall count.
+
 **Revival after a usage limit.** `watchAfterUsageLimit` (shipped `true`) lets the watchman revive a
 shift that stopped on a usage limit: on Codex it waits for the reset time Codex reported, then
 resumes the thread; on Claude Code it retries as for any other API error, and also revives a session

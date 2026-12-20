@@ -167,9 +167,12 @@ fn status_reports_a_run_as_the_shell_does() {
     let live = |f: &Fixture| {
         full(f);
         let me = std::process::id();
+        let start = nightshift_infra::process::start_time(&me.to_string());
         f.file(
             "shifts/night/runtime/.watchman",
-            &format!("{me}\nstart:x\nscript:/nowhere/runtime/claude/watchman.sh\nversion:0.1.0\n"),
+            &format!(
+                "{me}\nstart:{start}\nscript:/nowhere/runtime/claude/watchman.sh\nversion:0.1.0\n"
+            ),
         );
         f.file(
             "shifts/night/runtime/.idle-watch",

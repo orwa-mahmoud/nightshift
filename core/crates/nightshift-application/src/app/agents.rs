@@ -122,6 +122,21 @@ pub fn environment_for(
     Ok(env)
 }
 
+/// [`environment_for`] for a launch that becomes a shift's worker, with the connection named, so
+/// the shift keeps it and its revivals run on it too.
+///
+/// # Errors
+/// As [`environment_for`].
+pub fn worker_environment(
+    host: &str,
+    connection: Option<&str>,
+) -> Result<Vec<(String, String)>, String> {
+    let mut env = environment_for(host, connection)?;
+    let named = connection.map_or_else(|| default_connection(host), str::to_owned);
+    env.push((nightshift_infra::worker::CONNECTION_ENV.to_owned(), named));
+    Ok(env)
+}
+
 /// The runtime the app runs verbs through, found whatever each agent has installed.
 fn runtime_json() -> Value {
     match super::plugin::runtime() {

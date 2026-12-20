@@ -10,7 +10,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::progress::{self, Progress, Seen, Snapshot, Source, Tip};
+use nightshift_domain::progress::{self, Made, Progress, Seen, Snapshot, Source, Tip};
 use nightshift_domain::{punch, repositories::Repository};
 
 use crate::site::Site;
@@ -89,12 +89,25 @@ pub fn read(site: &Site) -> Reading {
     if own.is_empty() && reading::of(site).is_empty() {
         in_place(site, &shift, &mut out);
     }
-    collect(&mut out, &mut owned, &shift, own, true);
+    collect(&mut out, &mut owned, &shift, own, Standing::Looking);
     if !shift.is_empty() {
         for agent in agents::of(site, &shift) {
             let one = site.for_shift(&agent);
             let live = !one.path("ended").is_some_and(|e| is_plain_file(&e));
-            collect(&mut out, &mut owned, &agent, checkouts::each(&one), live);
+            let standing = if !live {
+                Standing::Ended
+            } else if agents::abandoned(site, &agent) {
+                Standing::Abandoned
+            } else {
+                Standing::AtWork
+            };
+            collect(
+                &mut out,
+                &mut owned,
+                &agent,
+                checkouts::each(&one),
+                standing,
+            );
         }
     }
     branches(&mut out, owned);
@@ -108,16 +121,16 @@ fn collect(
     owned: &mut Vec<Owned>,
     who: &str,
     worktrees: Vec<(String, Result<Worktree, String>)>,
-    live: bool,
+    standing: Standing,
 ) {
     for (repository, read) in worktrees {
         match read {
             Ok(worktree) => owned.push(Owned {
                 source: branch(who, &repository),
                 worktree,
-                live,
+                standing,
             }),
-            Err(why) if live => {
+            Err(why) if standing != Standing::Ended => {
                 out.snapshot.unread.insert(branch(who, &repository), why);
             }
             Err(_) => {}
@@ -155,7 +168,7 @@ fn records(site: &Site, out: &mut Reading, item: Option<&str>) -> String {
             .map(Option::unwrap_or_default);
         out.entries(
             Source::Checkpoints,
-            ledger.map(|text| progress::checkpoints(&text).into_iter().collect()),
+            ledger.map(|text| progress::latest_checkpoints(&text)),
         );
         let snags = record(site, "snag-log").map(Option::unwrap_or_default);
         out.entries(Source::Snags, snags.map(|text| progress::snags(&text)));
@@ -213,12 +226,24 @@ fn text_of(path: &Path) -> Result<Option<String>, String> {
     })
 }
 
+/// What the records say of the one who works on a branch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Standing {
+    /// The shift or agent whose own work is looked at.
+    Looking,
+    /// One of the shift's agents, with no ending on record.
+    AtWork,
+    /// An agent with no ending on record, whose worker ran and is gone.
+    Abandoned,
+    /// An agent that ended: its worktree and branch may be taken away, which is no loss.
+    Ended,
+}
+
 /// A branch the shift owns, as a record names it.
 struct Owned {
     source: Source,
     worktree: Worktree,
-    /// Whether its owner is still at work: a worktree taken away after that is no loss.
-    live: bool,
+    standing: Standing,
 }
 
 impl Owned {
@@ -232,10 +257,21 @@ impl Owned {
         }
     }
 
-    /// What is wrong when the worktree of a live owner is not there.
+    /// Whether the agent left for good: its worktree is gone, and its branch or its worker too. A
+    /// folder that could not be looked for is not one that is gone.
+    fn gone(&self, has_branch: bool) -> bool {
+        matches!(self.worktree.path.try_exists(), Ok(false))
+            && match self.standing {
+                Standing::Looking | Standing::Ended => false,
+                Standing::AtWork => !has_branch,
+                Standing::Abandoned => true,
+            }
+    }
+
+    /// What is wrong when the worktree of an owner still at work is not there.
     fn missing(&self) -> Option<String> {
         let w = &self.worktree;
-        (self.live && !w.path.is_dir()).then(|| {
+        (self.standing != Standing::Ended && !w.path.is_dir()).then(|| {
             let path = w.path.display();
             let back = if w.checkout.is_dir() {
                 format!(
@@ -249,45 +285,117 @@ impl Owned {
             format!("the worktree {path} is not there; bring it back{back}, or stop the agent that worked in it")
         })
     }
+
+    /// Where the worktree itself stands, whatever is checked out there; `None` when it is not
+    /// there. Every commit made in it is its owner's, so nobody's name is asked.
+    fn checked_out(&self) -> Result<Option<Tip>, String> {
+        let dir = &self.worktree.path;
+        if !git::holds_repository(dir) {
+            return Ok(None);
+        }
+        let mut tip = head(dir)?;
+        tip.made = made(dir, &tip, &self.worktree.base, None)?;
+        Ok(Some(tip))
+    }
+
+    /// What is told once of an agent that left for good, its branch there or not.
+    fn gone_note(&self, has_branch: bool) -> String {
+        let Worktree { path, branch, .. } = &self.worktree;
+        let path = path.display();
+        let rest = if has_branch {
+            format!("its branch {branch} is still followed")
+        } else {
+            format!("its branch {branch} is gone too")
+        };
+        format!("its worktree {path} is gone with no ending on record, and {rest}; it no longer holds back the stall count. Start the item again if its work is missing")
+    }
+
+    /// What is told once when the worktree, standing at `here`, is not on the recorded branch.
+    fn elsewhere_note(&self, here: &Tip) -> Option<String> {
+        let Worktree { path, branch, .. } = &self.worktree;
+        if self.standing == Standing::Ended || here.commit.is_empty() || here.branch == *branch {
+            return None;
+        }
+        let on = if here.branch.is_empty() {
+            "no branch".to_owned()
+        } else {
+            format!("the branch {}", here.branch)
+        };
+        Some(format!("its worktree {} is on {on}, and its record names {branch}; the commits made there count, and have to be brought to {branch} to be integrated", path.display()))
+    }
+
+    /// Put where the owner stands in `out`, given the last commit of its branch in the
+    /// repository `dir`, if the branch is there.
+    fn read(self, out: &mut Reading, dir: &Path, held: Result<Option<String>, String>) {
+        let has_branch = matches!(held, Ok(Some(_)));
+        let gone = held.is_ok() && self.gone(has_branch);
+        let seen = &mut out.snapshot;
+        if gone {
+            let note = self.gone_note(has_branch);
+            seen.notes.insert(self.source.clone(), note);
+        } else if let Some(why) = self.missing() {
+            seen.unread.insert(self.source.clone(), why);
+        }
+        let here = match self.checked_out() {
+            Ok(here) => here.unwrap_or_default(),
+            Err(why) => {
+                if self.standing != Standing::Ended {
+                    seen.unread.insert(self.source.clone(), why);
+                }
+                Tip::default()
+            }
+        };
+        if let Some(note) = self.elsewhere_note(&here) {
+            seen.notes.insert(self.source.clone(), note);
+        }
+        let branch = self.worktree.branch;
+        // A branch deleted or renamed under its worktree: what is checked out there is the work.
+        let commit = held.and_then(|commit| {
+            commit
+                .or_else(|| (!here.commit.is_empty()).then_some(here.commit))
+                .ok_or_else(|| {
+                    format!(
+                        "the branch {branch} is not in {}; bring it back with: git -C {} branch {branch} <commit>, or stop the agent that worked on it",
+                        dir.display(),
+                        dir.display()
+                    )
+                })
+        });
+        if commit.is_err() && (gone || self.standing == Standing::Ended) {
+            return;
+        }
+        let tip = commit.map(|commit| Tip {
+            branch,
+            commit,
+            base: self.worktree.base,
+            made: here.made,
+        });
+        out.tip(self.source, dir, tip);
+    }
 }
 
-/// Read every owned branch, asking each repository once.
+/// Read every owned branch, asking each repository for its branches once.
 fn branches(out: &mut Reading, owned: Vec<Owned>) {
     let mut by_repository: BTreeMap<PathBuf, Vec<Owned>> = BTreeMap::new();
     for one in owned {
-        if let Some(why) = one.missing() {
-            out.snapshot.unread.insert(one.source.clone(), why);
-        }
         if one.repository().is_dir() {
             by_repository
                 .entry(one.repository().to_path_buf())
                 .or_default()
                 .push(one);
+        } else if let Some(why) = one.missing() {
+            out.snapshot.unread.insert(one.source, why);
         }
     }
     for (dir, all) in by_repository {
         let names: Vec<&str> = all.iter().map(|o| o.worktree.branch.as_str()).collect();
         let tips = tips(&dir, &names);
         for one in all {
-            let branch = one.worktree.branch;
-            let tip = tips.as_ref().map_err(Clone::clone).and_then(|tips| {
-                let commit = tips.get(&branch).cloned().ok_or_else(|| {
-                    format!(
-                        "the branch {branch} is not in {}; bring it back with: git -C {} branch {branch} <commit>, or stop the agent that worked on it",
-                        dir.display(),
-                        dir.display()
-                    )
-                })?;
-                Ok(Tip {
-                    branch: branch.clone(),
-                    commit,
-                    base: one.worktree.base,
-                })
-            });
-            // A finished agent's branch may be deleted once it is merged.
-            if tip.is_ok() || one.live {
-                out.tip(one.source, &dir, tip);
-            }
+            let held = match &tips {
+                Ok(tips) => Ok(tips.get(&one.worktree.branch).cloned()),
+                Err(why) => Err(why.clone()),
+            };
+            one.read(out, &dir, held);
         }
     }
 }
@@ -319,7 +427,7 @@ fn in_place(site: &Site, shift: &str, out: &mut Reading) {
             Ok(all) => {
                 for Repository { name, path } in all {
                     let dir = site.workspace().join(path);
-                    out.tip(source(&name), &dir, head(&dir));
+                    out.tip(source(&name), &dir, in_checkout(&dir));
                 }
             }
             Err(why) => {
@@ -332,7 +440,7 @@ fn in_place(site: &Site, shift: &str, out: &mut Reading) {
         return;
     }
     match work_target::owner_work_target(site) {
-        Ok(dir) => out.tip(source(""), &dir, head(&dir)),
+        Ok(dir) => out.tip(source(""), &dir, in_checkout(&dir)),
         Err(_) => {
             out.snapshot.unread.insert(
                 source(""),
@@ -345,23 +453,86 @@ fn in_place(site: &Site, shift: &str, out: &mut Reading) {
     }
 }
 
+/// What the read-only `git -C <dir> <args>` printed; nothing when it has no answer.
+fn ask(dir: &Path, args: &[&str]) -> Result<String, String> {
+    git::exchange(dir, args, b"", |code| matches!(code, 0 | 1))
+        .map(|(_, printed)| String::from_utf8_lossy(&printed).trim().to_owned())
+        .map_err(|why| {
+            format!(
+                "{why}; check the repository with: git -C {} status",
+                dir.display()
+            )
+        })
+}
+
 /// Where the checkout `dir` stands: its branch, if it is on one, and its last commit.
 fn head(dir: &Path) -> Result<Tip, String> {
-    let ask = |args: &[&str]| {
-        git::exchange(dir, args, b"", |code| matches!(code, 0 | 1))
-            .map(|(_, printed)| String::from_utf8_lossy(&printed).trim().to_owned())
-            .map_err(|why| {
-                format!(
-                    "{why}; check the repository with: git -C {} status",
-                    dir.display()
-                )
-            })
-    };
     Ok(Tip {
-        branch: ask(&["symbolic-ref", "--quiet", "--short", "HEAD"])?,
-        commit: ask(&["rev-parse", "--verify", "--quiet", "HEAD"])?,
-        base: String::new(),
+        branch: ask(dir, &["symbolic-ref", "--quiet", "--short", "HEAD"])?,
+        commit: ask(dir, &["rev-parse", "--verify", "--quiet", "HEAD"])?,
+        ..Tip::default()
     })
+}
+
+/// Where a checkout the shift shares with people stands. The commits made there are told apart
+/// by the name they were made under: the one Git gives a commit made there now. Without such a
+/// name nobody's can be told apart, and all of them count.
+fn in_checkout(dir: &Path) -> Result<Tip, String> {
+    let mut tip = head(dir)?;
+    let name = git::committer_email(dir);
+    tip.made = made(dir, &tip, "", name.as_deref())?;
+    Ok(tip)
+}
+
+/// How far back in the moves of HEAD the last commit made in a checkout is looked for.
+const MOVES: &str = "200";
+
+/// The last commit made in the checkout `dir`, which stands at `tip`, by `name`, or by anyone
+/// without one, as the history of its HEAD tells it: a commit is made in the same second, under
+/// the same name, as the first move of HEAD to it. `base` is never one.
+fn made(dir: &Path, tip: &Tip, base: &str, name: Option<&str>) -> Result<Made, String> {
+    if tip.commit.is_empty() {
+        return Ok(Made::default());
+    }
+    let moves = ask(
+        dir,
+        &[
+            "log",
+            "--walk-reflogs",
+            "--no-show-signature",
+            "--date=unix",
+            "--max-count",
+            MOVES,
+            "--format=%H%x09%ct%x09%ce%x09%gd%x09%ge",
+            "HEAD",
+        ],
+    )?;
+    let mut out = Made::default();
+    let mut older = moves.lines();
+    while let Some(line) = older.next() {
+        let mut fields = line.split('\t');
+        let mut field = || fields.next().unwrap_or_default();
+        let (commit, made_at, made_by, reached_at, reached_by) =
+            (field(), field(), field(), field(), field());
+        let Some(at) = reached_at
+            .split_once("@{")
+            .and_then(|(_, at)| at.trim_end_matches('}').parse::<i64>().ok())
+        else {
+            continue;
+        };
+        out.looked = out.looked.max(at);
+        if made_at.parse() == Ok(at)
+            && made_by == reached_by
+            && name.is_none_or(|name| name == made_by)
+            && commit != base
+            && !older.clone().any(|l| l.starts_with(commit))
+        {
+            commit.clone_into(&mut out.commit);
+            out.at = at;
+            break;
+        }
+    }
+    Ok(out)
 }
 
 /// Keep the work as it stands at the launch of the worker that holds the lease `nonce`. Without
@@ -404,6 +575,8 @@ pub struct Stops {
     pub moved_at: Option<i64>,
     /// What could not be read and was not told at the last attempt.
     pub untold: Vec<String>,
+    /// What else is worth telling once and was not told at the last attempt.
+    pub notes: Vec<String>,
     /// Whether this attempt may be held against the shift: nothing moved, and everything was
     /// there to say so.
     pub stuck: bool,
@@ -423,15 +596,8 @@ impl Stops {
         } else {
             &now.snapshot.unread
         };
-        let untold = unread
-            .iter()
-            .filter(|(source, why)| {
-                before
-                    .as_ref()
-                    .is_none_or(|b| b.unread.get(*source) != Some(*why))
-            })
-            .map(|(source, why)| format!("{source} — {why}"))
-            .collect();
+        let untold = told_first(unread, before.as_ref().map(|b| &b.unread));
+        let notes = told_first(&now.snapshot.notes, before.as_ref().map(|b| &b.notes));
         // The first look has nothing to compare with, and counts as the first attempt.
         let stuck = if before.is_some() {
             progress.proven_still()
@@ -458,6 +624,7 @@ impl Stops {
             },
             attempts,
             untold,
+            notes,
             stuck,
             progress,
             now,
@@ -478,6 +645,17 @@ impl Stops {
             &format!("{}\n{attempts}\n{at}", self.now.snapshot.render()),
         )
     }
+}
+
+/// The lines of `now` that `before` did not hold, each with what it is about.
+fn told_first(
+    now: &BTreeMap<Source, String>,
+    before: Option<&BTreeMap<Source, String>>,
+) -> Vec<String> {
+    now.iter()
+        .filter(|(source, what)| before.is_none_or(|b| b.get(*source) != Some(*what)))
+        .map(|(source, what)| format!("{source} — {what}"))
+        .collect()
 }
 
 /// The look at the last stop attempt, its count and when the shift last moved.
