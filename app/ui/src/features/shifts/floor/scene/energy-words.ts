@@ -27,7 +27,7 @@ const timeLeft = (language: string, milliseconds: number, unitDisplay: "short" |
   return `${unit(left / DAY_MS, "day")} ${unit((left % DAY_MS) / HOUR_MS, "hour")}`;
 };
 
-export const energyWords = (t: TFunction<typeof NAMESPACES.runs>, language: string): EnergyWords => ({
+export const energyWords = (t: TFunction<typeof NAMESPACES.shifts>, language: string): EnergyWords => ({
   remaining: (percent) => formatNumber(language, percent / 100, { style: "percent", maximumFractionDigits: 0 }),
   unknown: t("floor.energy.unknown"),
   stale: t("floor.energy.stale"),

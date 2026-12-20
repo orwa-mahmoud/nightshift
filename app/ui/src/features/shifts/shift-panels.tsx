@@ -21,7 +21,7 @@ import { withKeys } from "@shared/ui/keys";
 
 /** What the stop button asks before it stops: exactly what stops, and everyone who stops with it. */
 const useStopWords = (projectId: string, shift: ShiftDetail, work: AtWork) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const { who } = useAgentPlace(projectId, shift);
   const counts = useRoleCounts();
   if (shift.role !== AGENT_ROLES.coordinator) return { label: t("actions.stopAgent"), title: t("actions.stopAgentTitle", { who }), body: t("actions.stopAgentBody") };
@@ -32,7 +32,7 @@ const useStopWords = (projectId: string, shift: ShiftDetail, work: AtWork) => {
 /** Message or stop a running shift, or one of its agents, and its thread of messages. */
 export const ShiftActions = ({ shift, projectId, work }: Readonly<{ shift: ShiftDetail; projectId: string; /** Who works on it at this moment. */ work: AtWork }>) => {
   const stopWords = useStopWords(projectId, shift, work);
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const queryClient = useQueryClient();
   const [message, setMessage] = useState("");
   const [reason, setReason] = useState("");
@@ -121,7 +121,7 @@ export const ShiftActions = ({ shift, projectId, work }: Readonly<{ shift: Shift
 
 /** The shift's messages, the person's and the shift's replies, oldest first. */
 export const MessageThread = ({ messages }: Readonly<{ messages: readonly ShiftMessage[] }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   if (messages.length === 0) return null;
   return (

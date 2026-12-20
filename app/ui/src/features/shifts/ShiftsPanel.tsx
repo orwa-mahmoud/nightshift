@@ -28,7 +28,7 @@ const NO_ITEMS: ReadonlyMap<string, AtWork> = new Map();
 
 /** What a shift that is not filed does now: who works on it, why it is paused, or that it is finished and waits to be filed. */
 const NowLine = ({ shift, work }: Readonly<{ shift: ShiftSummary; work: AtWork | undefined }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   if (isPaused(shift)) return <PauseLine pause={shift.pause} />;
   if (shift.state === SHIFT_STATES.armed) return work === undefined ? null : <AgentsAtWork work={work} />;
   if (shift.state !== SHIFT_STATES.ended) return null;
@@ -37,7 +37,7 @@ const NowLine = ({ shift, work }: Readonly<{ shift: ShiftSummary; work: AtWork |
 
 /** A project's shifts that are not filed: the ones at work, paused or finished, each with its progress, time and tokens. */
 export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const read = useShifts(projectId);
   const navigate = useNavigate();
   const format = useFormat();

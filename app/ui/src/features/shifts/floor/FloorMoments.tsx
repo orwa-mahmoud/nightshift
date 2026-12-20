@@ -45,7 +45,7 @@ const itemOf = (line: StoryLine): string | null => {
 
 /** A line in words: what happened, who did it, and at which item. */
 const useLineWords = () => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const workerName = useWorkerName();
   return (line: StoryLine, itemNumber: number | null): string => {
     const item = itemNumber === null ? [] : [t("floor.item", { number: itemNumber })];

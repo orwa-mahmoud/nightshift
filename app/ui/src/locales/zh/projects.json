@@ -3,7 +3,7 @@
   "empty": "还没有项目。添加一个项目文件夹，或在其中运行 Nightshift 的设置，它就会出现在这里。",
   "found": {
     "title": "你已在使用的项目",
-    "body": "Claude Code、Codex 或 Cursor 曾在这些 Nightshift 项目中工作。把你想要的添加到这里。",
+    "body": "Claude Code、Codex 或 Cursor 曾在这些 Nightshift 项目中工作。把需要的项目添加到这里。",
     "add": "添加所选项目",
     "failed": "无法查找你已在使用的项目。"
   },
@@ -14,11 +14,11 @@
     "missing": "文件夹缺失",
     "not-set-up": "尚未设置"
   },
-  "older": "这个项目由较早版本的 Nightshift 设置。先停止其中正在进行的班次，然后在它的文件夹里运行：",
+  "older": "这个项目由较早版本的 Nightshift 设置。请先停止其中正在运行的班次，然后在它的文件夹中运行：",
   "plugin": {
     "installed": "找到 Nightshift {{version}}",
     "installedNoVersion": "找到 Nightshift",
-    "missing": "Nightshift 插件还没有安装。",
+    "missing": "尚未安装 Nightshift 插件。",
     "install": "如何安装"
   },
   "columns": {
@@ -38,35 +38,35 @@
     "go": "打开",
     "up": "上一级文件夹",
     "home": "主目录",
-    "here": "添加这个文件夹",
+    "here": "添加此文件夹",
     "pick": "添加",
     "hasNightshift": "Nightshift",
     "empty": "这里没有文件夹。",
-    "unreadable": "Nightshift 打不开这个文件夹。请确认它存在，并且路径完整，以 / 或 ~ 开头。",
-    "added": "{{name}} 已在你的列表里。",
+    "unreadable": "Nightshift 无法打开这个文件夹。请确认它存在，并填写以 / 或 ~ 开头的完整路径。",
+    "added": "{{name}} 已加入你的列表。",
     "setUp": "在 {{name}} 中设置 Nightshift",
-    "settingUp": "{{name}} 的设置会话已在面板中打开。",
-    "needsPlugin": "你的代理都还没有 Nightshift 插件，所以没有代理能设置这个项目。请先到代理画面安装它。",
-    "toAgents": "打开代理画面",
-    "setUpDone": "{{name}} 已设置好，可以使用。"
+    "settingUp": "用于设置 {{name}} 的对话已在面板中打开。",
+    "needsPlugin": "你的智能体都没有安装 Nightshift 插件，无法设置这个项目。请先到智能体页面安装。",
+    "toAgents": "打开智能体页面",
+    "setUpDone": "{{name}} 已设置完成，可以使用。"
   },
   "remove": "从列表移除",
   "removeHint": "它的文件夹和记录仍留在原处。",
   "setup": {
     "title": "在 {{name}} 中设置 Nightshift",
-    "intro": "每个选择都从 Nightshift 自带的值开始。改你想改的，或者按原样设置；之后都可以再改。",
+    "intro": "每个选项都以 Nightshift 的默认值开始。可以按需更改，也可以直接完成设置；以后随时可以再改。",
     "mode": {
-      "label": "这个文件夹是什么",
-      "hint": "代码仓库每完成一个条目就有一次提交。笔记文件夹每个条目一份回执，没有提交。",
+      "label": "这个文件夹的类型",
+      "hint": "代码仓库：每完成一个条目提交一次。笔记文件夹：每个条目留一份回执，不提交。",
       "options": {
-        "by-folder": "让文件夹决定",
+        "by-folder": "根据文件夹判断",
         "repository": "代码仓库",
         "artifact": "笔记或文档文件夹"
       }
     },
     "verificationProfile": {
-      "label": "检查多久跑一次",
-      "hint": "项目自己的检查，比如它的测试。快速从不运行它们，均衡在班次结束前运行一次，严格在每个完成的条目前运行，并在结束时再运行一次。",
+      "label": "检查的频率",
+      "hint": "指项目自己的检查，例如测试。“快速”从不运行；“均衡”在班次结束前运行一次；“严格”在每个条目完成前运行，结束时再运行一次。",
       "options": {
         "fast": "快速",
         "balanced": "均衡",
@@ -74,47 +74,47 @@
       }
     },
     "execution": {
-      "label": "一次编排好的班次何时开始",
-      "hint": "从目录组成的班次可以马上开始，也可以等你先读过。",
+      "label": "组合班次何时开始",
+      "hint": "从目录组合出的班次可以立即开始，也可以等你先看过。",
       "options": {
-        "run-direct": "马上开始",
-        "review-first": "等我先看"
+        "run-direct": "立即开始",
+        "review-first": "等我先看过"
       }
     },
     "toolingPolicy": {
       "label": "缺少的工具",
-      "hint": "当项目没有这项工作所需的检查器、格式化工具或测试运行器时，班次做什么。",
+      "hint": "当项目缺少这项工作所需的代码检查器、格式化工具或测试运行器时，班次怎么做。",
       "options": {
-        "auto-add": "补上缺少的",
-        "review-missing": "提出来并等待",
-        "existing-tools": "只用已有的"
+        "auto-add": "补上缺少的工具",
+        "review-missing": "提出建议并等待",
+        "existing-tools": "只用已有的工具"
       }
     },
     "hours": {
-      "label": "编排好的班次运行几小时",
-      "hint": "留空则班次在清单做完时结束。",
-      "none": "直到清单做完"
+      "label": "组合班次运行几小时",
+      "hint": "留空则在列表完成时结束。",
+      "none": "直到列表完成"
     },
     "worktree": {
-      "label": "让每次班次有自己的工作树",
-      "hint": "班次在自己的分支上单独检出工作，所以不会碰到你打开的文件。"
+      "label": "让每个班次使用独立的工作树",
+      "hint": "班次在单独的检出目录和自己的分支上工作，不会改动你打开的文件。"
     },
     "autoRemoveMergedWorktrees": {
       "label": "自动移除已合并的构建者工作树",
-      "hint": "构建者在自己的 Git 工作树（一个单独的文件夹）中完成条目。开启后，当条目完成、工作已审阅并合并到每个仓库、检查通过且没有代理在使用时，该文件夹会被移除。分支、提交、回执、审阅和投票都会保留，含有未提交内容的工作树也会保留。关闭后，所有构建者的工作树都会保留，归档班次时也不例外。"
+      "hint": "构建者在自己的 Git 工作树（一个单独的文件夹）中完成条目。开启后，当条目完成、工作已审阅并合并到每个仓库、检查通过且没有智能体在使用时，该文件夹会被移除。分支、提交、回执、审阅和投票都会保留，含有未提交内容的工作树也会保留。关闭后，所有构建者的工作树都会保留，归档班次时也不例外。"
     },
-    "later": "这个画面不会探测项目的检查。它们的位置保持空白，直到你填上，或在对话里请代理提出来。",
+    "later": "这个页面不会检测项目的检查。对应位置会保持空白，直到你填写，或在对话中请智能体提出建议。",
     "go": "设置",
-    "chat": "改为在和代理的对话里设置",
-    "refused": "设置没有完成。它这样说："
+    "chat": "改为在与智能体的对话中设置",
+    "refused": "设置没有完成。返回的信息如下："
   },
   "now": {
-    "running": "{{run}} 正在运行 · 已完成 {{done}}/{{total}}",
-    "decisions_other": "{{count}} 项决定等待你处理",
-    "findings_other": "{{count}} 项未关闭的发现",
+    "running": "{{shift}} 正在运行 · 已完成 {{done}}/{{total}}",
+    "decisions_other": "{{count}} 个决定等待你处理",
+    "findings_other": "{{count}} 个未关闭的发现项",
     "plans_other": "{{count}} 个计划可以开始",
-    "drafts_other": "{{count}} 份草稿等待中",
+    "drafts_other": "{{count}} 份草稿等待处理",
     "nothing": "这里还没有内容",
-    "unreadable": "无法读取它的记录。请查看健康状况"
+    "unreadable": "无法读取它的记录。请查看“健康状况”"
   }
 }

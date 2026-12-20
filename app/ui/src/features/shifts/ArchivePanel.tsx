@@ -29,7 +29,7 @@ const NO_ENTRIES: readonly FiledShift[] = [];
 
 /** The day a shift was filed, or ended when its folder names no day. */
 const FiledDay = ({ day }: Readonly<{ day: string | null }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   return (
     <Text size="xs" c="dimmed">
@@ -40,7 +40,7 @@ const FiledDay = ({ day }: Readonly<{ day: string | null }>) => {
 
 /** What is left of a filed shift: all of its records, or its summary alone. */
 const Details = ({ row }: Readonly<{ row: ArchiveRow }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   if (row.shift !== null) return <StandingBadge shift={row.shift} />;
   return (
     <Badge variant="default" tt="none" style={{ flex: "none" }} data-testid="summary-only">
@@ -50,7 +50,7 @@ const Details = ({ row }: Readonly<{ row: ArchiveRow }>) => {
 };
 
 const ArchiveCard = ({ row }: Readonly<{ row: ArchiveRow }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   if (row.shift !== null) return <ShiftCard shift={row.shift}><FiledDay day={row.day} /></ShiftCard>;
   return (
     <Stack gap="xs" data-testid="archive-entry">
@@ -73,7 +73,7 @@ const ArchiveCard = ({ row }: Readonly<{ row: ArchiveRow }>) => {
  * shift has; one only the history index still names opens as the summary it left there.
  */
 export const ArchivePanel = ({ projectId }: Readonly<{ projectId: string }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const navigate = useNavigate();
   const shifts = useShifts(projectId);
@@ -141,7 +141,7 @@ export const ArchivePanel = ({ projectId }: Readonly<{ projectId: string }>) => 
 
 /** What the history index kept of a shift whose own records are gone. */
 const SummaryLeft = ({ projectId, entry, delivered }: Readonly<{ projectId: string; entry: FiledShift; /** History keeps what each of its items delivered. */ delivered: boolean }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   return (
     <Stack gap="md">
       <Text size="sm" c="dimmed">

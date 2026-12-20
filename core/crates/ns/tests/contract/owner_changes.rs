@@ -1097,7 +1097,7 @@ fn a_question_about_an_unset_rule_has_no_word_of_another_language() {
     let wait = ["set-rule", "stallWarnEvery", "9", "--scope", "project"];
     let asked = question(&agent_runs(&f, COORDINATOR, &wait).expect_err("a change"));
     assert!(
-        asked.contains("القيمة المدمجة") && !asked.contains("built-in"),
+        asked.contains("القيمة الافتراضية") && !asked.contains("built-in"),
         "{asked}"
     );
 }

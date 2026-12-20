@@ -49,7 +49,7 @@ const folderOf = (path: string): string => path.slice(0, Math.max(path.lastIndex
 
 /** The tokens of an item as five bars on one scale, each with its figure. */
 const TokenChart = ({ tokens }: Readonly<{ tokens: TokenCount }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const rows = [
     ["input", tokens.input],
@@ -81,7 +81,7 @@ const TokenChart = ({ tokens }: Readonly<{ tokens: TokenCount }>) => {
 
 /** The receipt's header: which item it is, how it stands, when and how long, who worked it and what it spent. */
 const Header = ({ parts, projectId, receipt, shift }: Readonly<{ parts: ReceiptParts } & Pick<Props, "projectId" | "receipt" | "shift">>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
   const item = shift?.items.find((candidate) => candidate.id === receipt.itemId);
@@ -129,7 +129,7 @@ const Header = ({ parts, projectId, receipt, shift }: Readonly<{ parts: ReceiptP
               </Fact>
             )}
             {workers.length > 0 && (
-              <Fact label={t("receipt.workers")}>
+              <Fact label={t("receipt.agents")}>
                 {workers.map(worker).join(", ")}
               </Fact>
             )}
@@ -143,7 +143,7 @@ const Header = ({ parts, projectId, receipt, shift }: Readonly<{ parts: ReceiptP
 
 /** The receipt's sessions on one bar, each placed by when it ran and coloured by its model. */
 const SessionsBar = ({ sessions }: Readonly<{ sessions: readonly ReceiptSession[] }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
   const from = Math.min(...sessions.map((session) => session.start));
@@ -223,7 +223,7 @@ const receiptContext = ({ projectId, shiftId, folder, receiptIds, onOpenReceipt 
  * writes them, each drawn for what it is. A section the app does not know shows as its text.
  */
 export const ReceiptView = ({ projectId, shiftId, receipt, shift, onOpenReceipt }: Readonly<Props>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const parts = useMemo(() => receiptParts(receipt.markdown), [receipt.markdown]);
   const folder = folderOf(receipt.path);
   const evidencePaths = useMemo(() => new Set((shift?.evidence ?? []).filter((entry) => entry.kind === EVIDENCE_KINDS.file).map((entry) => entry.path)), [shift]);

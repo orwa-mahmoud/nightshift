@@ -42,7 +42,7 @@ export const ProjectShifts = ({ now }: Readonly<{ now: ProjectOverview }>) => {
   if (now.running.length > 0) {
     return now.running.map((shift) => (
       <Line key={shift.link} strong icon={<IconPlayerPlay size={ICON} color="var(--mantine-color-teal-6)" style={{ flex: "none" }} />} to={shift.link}>
-        {t("now.running", { run: shift.shift, done: shift.itemsDone, total: shift.items })}
+        {t("now.running", { shift: shift.shift, done: shift.itemsDone, total: shift.items })}
       </Line>
     ));
   }

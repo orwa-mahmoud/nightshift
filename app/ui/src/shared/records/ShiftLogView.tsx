@@ -57,7 +57,7 @@ export const logEntries = (lines: readonly string[]): readonly LogEntry[] => {
 
 /** A shift log as a timeline: one moment a line, its time first, never the log's own text in a block. */
 export const ShiftLogView = ({ lines }: Readonly<{ lines: readonly string[] }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const entries = logEntries(lines);
   if (entries.length === 0) {

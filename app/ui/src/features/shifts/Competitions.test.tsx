@@ -134,6 +134,6 @@ describe("an item's competition on its shift's page", () => {
     renderWithProviders(<Competitions projectId="p1" shift={shiftWith([{ ...COMPETITION, strategy: "ranked", judging: { ...some, ballots: some.ballots.slice(0, 2), settled: null } }])} />);
     const votes = await screen.findByTestId("competition-votes");
     expect(votes).toHaveTextContent("Judge 3 has not voted.");
-    expect(votes).not.toHaveTextContent(/wins|favors/);
+    expect(votes).not.toHaveTextContent(/wins|favours/);
   });
 });

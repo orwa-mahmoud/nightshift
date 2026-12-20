@@ -33,7 +33,7 @@ const plain = (title: string): string => plainText(parseInline(title));
 /** Exactly what a call on a shift acts on and, when it stops something, whether anybody else stops with it. */
 export const ShiftTarget = ({ target, stops }: Readonly<{ target: Target; stops: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.approval);
-  const { t: tShifts } = useTranslation(NAMESPACES.runs);
+  const { t: tShifts } = useTranslation(NAMESPACES.shifts);
   const workerName = useWorkerName();
   const { shift, agent, working } = target;
   const numberOf = (itemId: string | null) => shift.items.find((item) => item.id === itemId)?.number;

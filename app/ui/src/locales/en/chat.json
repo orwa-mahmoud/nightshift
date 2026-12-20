@@ -5,9 +5,9 @@
   "fullScreen": "Full screen",
   "exitFullScreen": "Exit full screen",
   "closePanel": "Close the panel",
-  "allSessions": "All sessions",
+  "allSessions": "All conversations",
   "newAssistant": "New conversation",
-  "sessions": "Sessions",
+  "sessions": "Conversations",
   "empty": {
     "assistant": "Ask anything about your projects. The assistant can show you what it means in the app.",
     "plan": "Say what you want done in this project. The agent plans it with you and writes the plan; nothing is built until the plan runs.",
@@ -60,7 +60,7 @@
     "started": "Started"
   },
   "projectSession": {
-    "start": "Start a session",
+    "start": "Start a conversation",
     "plan": "Plan with an agent",
     "shift": "Run a plan with an agent",
     "review": "Review a shift with an agent"
@@ -98,7 +98,7 @@
         "blocked": "The browser is keeping the microphone from this page. Allow the microphone for this site in the browser's site settings, then try again.",
         "no-microphone": "No microphone could be opened. Connect one, or close another app that is using it, then try again.",
         "network": "The speech engine could not be reached. Check the connection, then try again.",
-        "language": "The speech engine does not recognise {{language}}. Pick another speech language in Settings.",
+        "language": "The speech engine does not recognize {{language}}. Pick another speech language in Settings.",
         "failed": "Dictation stopped unexpectedly. Try again."
       }
     },

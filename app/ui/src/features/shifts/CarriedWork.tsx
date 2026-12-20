@@ -17,7 +17,7 @@ const PLACES: Readonly<Record<CarriedKind, ProjectTab>> = {
 
 /** Where each piece of work a filed shift left open went; nothing for a shift that left none. */
 export const CarriedWork = ({ projectId, carried }: Readonly<{ projectId: string; carried: readonly CarriedRecord[] }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tCommon } = useTranslation();
   if (carried.length === 0) return null;
   return (
