@@ -588,15 +588,69 @@ fn nobody_but_the_owner_changes_an_armed_shift() {
     assert_eq!(log(&f, "night").matches("rule changed").count(), 1);
 }
 
-/// The prompt hook of `host`, handed what the owner typed in `session`.
+/// The prompt hook, handed what the owner typed in `session` as their host hands it over.
 fn prompt(f: &Fixture, session: &str, text: &str, env: &[(&str, &str)]) {
     let mut payload = json!({ "session_id": session, "prompt": text, "cwd": f.project });
     if let Some(file) = with_record(f, session).get("transcript_path") {
         payload["transcript_path"] = file.clone();
     }
+    let (err, code) = host_hook(f, &payload, env);
+    assert_eq!((code, err.as_str()), (0, ""));
+}
+
+/// What the prompt hook says on its error output and its exit status. A host a person opened
+/// starts it, one with nothing of the test's own above it: whoever runs the tests, an agent or a
+/// background shell, is no part of the answer.
+#[cfg(unix)]
+fn host_hook(f: &Fixture, payload: &Value, env: &[(&str, &str)]) -> (String, i32) {
+    const HOST: &str = r#"while [ "$(ps -o ppid= -p $$ | tr -d ' ')" = "$OPENER" ]; do sleep 0.05; done
+"$NS" hook codex prompt-submit < payload > out 2> err
+echo $? > status.part
+mv status.part status"#;
+    let home = f.project.join(".home/host");
+    if home.exists() {
+        crate::support::clean(&home);
+    }
+    fs::create_dir_all(&home).expect("a folder");
+    std::os::unix::fs::symlink("/bin/sh", home.join("codex")).expect("linked");
+    fs::write(home.join("payload"), payload.to_string()).expect("the payload");
+    let mut opener = Command::new("/bin/sh");
+    opener.args(["-c", "OPENER=$$ ./codex -c \"$HOST\" &"]);
+    for (name, value) in command(f, &[], env).get_envs() {
+        match value {
+            Some(value) => opener.env(name, value),
+            None => opener.env_remove(name),
+        };
+    }
+    crate::support::without_worker_marks(&mut opener);
+    let opened = opener
+        .env("HOST", HOST)
+        .env("NS", env!("CARGO_BIN_EXE_ns"))
+        .current_dir(&home)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .expect("the host opens");
+    assert!(opened.success());
+    let read = |name: &str| fs::read_to_string(home.join(name)).unwrap_or_default();
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while !home.join("status").exists() {
+        let said = read("err");
+        assert!(std::time::Instant::now() < end, "it never ended: {said}");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    (
+        read("err"),
+        read("status").trim().parse().expect("a status"),
+    )
+}
+
+#[cfg(windows)]
+fn host_hook(f: &Fixture, payload: &Value, env: &[(&str, &str)]) -> (String, i32) {
     let hook = command(f, &["hook", "codex", "prompt-submit"], env);
     let (_, err, code) = execute(hook, Some(payload.to_string().as_bytes()));
-    assert_eq!((code, err.as_str()), (0, ""));
+    (err, code)
 }
 
 /// The owner answers `text` in a conversation whose record shows `last` as the agent's last words.

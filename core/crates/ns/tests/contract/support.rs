@@ -225,6 +225,36 @@ pub fn sleeper() -> std::process::Child {
     cmd.spawn().expect("a long-lived process starts")
 }
 
+/// End every process that names the test's own folder `project`, and wait until none is left: what
+/// a test started, and what that started, may write there until its last one is gone.
+#[cfg(unix)]
+pub fn end_all_in(project: &Path) {
+    use nightshift_infra::process::{commands, signal, Signal};
+
+    let project = nightshift_infra::paths::resolved(project).expect("the folder resolves");
+    let named = project.display().to_string();
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    loop {
+        let left: Vec<(u32, String)> = commands()
+            .expect("the processes are read")
+            .into_iter()
+            .filter(|(_, command)| command.contains(&named))
+            .collect();
+        if left.is_empty() {
+            return;
+        }
+        for (pid, _) in &left {
+            // One that ended by itself meanwhile is what was asked for.
+            let _ = signal(*pid, Signal::Kill);
+        }
+        if std::time::Instant::now() > end {
+            eprintln!("still at work in {named}: {left:?}");
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
 /// The time zone the fixtures were recorded in, as a POSIX `TZ` string that needs no zone files.
 pub const RECORDED_ZONE: &str = "<+04>-04";
 
