@@ -101,6 +101,9 @@ struct Work<'a> {
     shift: String,
     /// Whether the item's box is ticked, so nobody can be started on it.
     ticked: bool,
+    /// Another item of the shift, an open one before one that is done, which later commits may
+    /// belong to.
+    other: Option<String>,
     receipt: PathBuf,
     /// The Builder, or the candidate's; `None` when the Coordinator built the item itself.
     agent: Option<String>,
@@ -200,6 +203,11 @@ fn open(o: &Opts) -> Result<Work<'_>, u8> {
             Some("name the item the later commits belong to by the id on its line"),
         ));
     }
+    let other = items
+        .iter()
+        .filter(|i| i.id != o.item && !i.id.is_empty())
+        .min_by_key(|i| i.state != ItemState::Open)
+        .map(|i| i.id.clone());
     let (label, ticked) = items
         .into_iter()
         .find(|i| i.id == o.item)
@@ -232,6 +240,7 @@ fn open(o: &Opts) -> Result<Work<'_>, u8> {
         site,
         shift,
         ticked,
+        other,
         agent,
     })
 }
@@ -418,10 +427,9 @@ impl Work<'_> {
                 } else {
                     format!(", since then {}", what.join("; "))
                 };
-                let repair = if since.changed.is_empty() {
-                    again
-                } else {
-                    format!("{again}; when those commits are another item's, say whose with `ns integrate --item {item} --commits-of <its id> --shift {shift}`")
+                let repair = match &self.other {
+                    Some(other) if !since.changed.is_empty() => format!("{again}; when those commits are another item's, go on with `ns integrate --item {item} --commits-of {other} --shift {shift}`, with the id of the item they belong to"),
+                    _ => again,
                 };
                 Some((
                     format!(

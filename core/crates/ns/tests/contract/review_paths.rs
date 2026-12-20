@@ -245,7 +245,8 @@ fn a_review_stands_while_the_coordinator_goes_on_with_the_next_item() {
         "refuse web changed since the Reviewer of item aa11 read it",
     );
     assert!(said.contains("item two needs it so"), "{said}");
-    assert!(said.contains("--commits-of <its id>"), "{said}");
+    let whose = "`ns integrate --item aa11 --commits-of bb22 --shift later`";
+    assert!(said.contains(whose), "{said}");
     let (said, code) = integrate(&f, &["--commits-of", "zz99"]);
     assert_eq!(code, 1, "{said}");
     passes(&f, &["--commits-of", "bb22"]);
@@ -466,4 +467,25 @@ fn work_in_the_middle_of_something_is_not_merged() {
     drop(busy.stdin.take());
     busy.wait().expect("ended");
     passes(&f, &[]);
+}
+
+#[test]
+fn a_builder_whose_worktree_is_out_of_reach_is_neither_merged_nor_started_again() {
+    let f = started(
+        "paths-away",
+        "- [ ] **1. One.** <!-- id: aa11 -->\n  - Repositories: web\n",
+    );
+    let web = built(&f, "aa11");
+    fs::write(web.join("b.txt"), "not committed\n").expect("an edit");
+    let away = f.project.join(".away");
+    fs::rename(&web, &away).expect("its disk is away");
+    refused(&f, &[], "the worktree of its Builder cannot be reached");
+    let (status, _) = ns(&f, &["status"]);
+    assert!(status.contains("its folder cannot be reached"), "{status}");
+    let (said, code) = hand_out(&f, "aa11", &["--custom", "quick"]);
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("cannot be reached"), "{said}");
+    fs::rename(&away, &web).expect("the disk is back");
+    assert_eq!(git(&web, &["status", "--porcelain"]), "?? b.txt");
+    refused(&f, &[], "holds edits that are not committed");
 }

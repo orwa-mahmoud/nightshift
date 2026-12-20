@@ -82,10 +82,15 @@ impl Part {
         self.sides.iter().filter(|s| !s.taken_back)
     }
 
-    /// Whether something of it is still to be merged.
+    /// Whether something of it is still to be merged. A worktree that cannot be reached may hold
+    /// edits, and they are all there is of a Builder that committed nothing.
     #[must_use]
     pub fn waits(&self) -> bool {
-        self.dirty || !self.merged || self.unfinished.is_some() || self.stray().next().is_some()
+        self.dirty
+            || !self.merged
+            || self.unfinished.is_some()
+            || self.unreachable.is_some() && self.built.is_empty()
+            || self.stray().next().is_some()
     }
 
     /// Read the folders with the name of build output too, for files somebody keeps there.
