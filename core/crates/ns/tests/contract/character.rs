@@ -557,29 +557,37 @@ fn with_builders(f: &Fixture, pool: &str) {
     );
 }
 
-#[test]
-fn an_agent_stays_what_it_was_started_as_until_words_change_it() {
-    let (f, _) = night("character-stays");
+/// Starts the Builder of item cc33 with `more` and waits for it to end: what was said, the exit
+/// code and the record of what it was started as.
+fn go(f: &Fixture, more: &[&str]) -> (String, i32, String) {
+    let (said, code) = ns(f, &[&["start-agent", "--item", "cc33"], more].concat());
+    (said, code, ended(f, "builder-cc33", "agent"))
+}
+
+/// A shift whose second line of Builders, which names no character, has built item cc33 once; and
+/// the record of what that Builder was started as.
+fn built_once(name: &str) -> (Fixture, String) {
+    let (f, _) = night(name);
     with_builders(&f, r#"1 × claude as "Ada" (k3x9); 2 × claude model opus"#);
-    let item = ["start-agent", "--item", "cc33"];
-    let go = |more: &[&str]| {
-        let (said, code) = ns(&f, &[&item[..], more].concat());
-        (said, code, ended(&f, "builder-cc33", "agent"))
-    };
-    // The second entry, which names no character.
-    let (said, code, first) = go(&["--host", "claude", "--model", "opus"]);
+    let (said, code, first) = go(&f, &["--host", "claude", "--model", "opus"]);
     assert_eq!(code, 0, "{said}");
     assert!(
         first.contains("host=claude\n") && first.contains("model=opus\n"),
         "{first}"
     );
     assert!(!first.contains("acts="), "{first}");
+    (f, first)
+}
+
+#[test]
+fn an_agent_started_again_stays_what_it_was_started_as() {
+    let (f, first) = built_once("character-stays");
     for more in [
         &[][..],
         &["--host", "claude"],
         &["--follow-up", "Say more."],
     ] {
-        let (said, code, record) = go(more);
+        let (said, code, record) = go(&f, more);
         assert_eq!(code, 0, "{more:?}: {said}");
         let given = |record: &str| {
             let is_given = |l: &&str| !l.starts_with("starter");
@@ -593,8 +601,11 @@ fn an_agent_stays_what_it_was_started_as_until_words_change_it() {
         assert!(!home(&f, "told.night-builder-cc33").contains("act as"));
         assert!(home(&f, "args.night-builder-cc33").contains("--model\nopus"));
     }
+}
 
-    // A refused start changes nothing, whatever it named.
+#[test]
+fn a_refused_start_changes_nothing_whatever_it_named() {
+    let (f, _) = built_once("character-refused");
     let runtime = f
         .project
         .join(".nightshift/shifts/night/agents/builder-cc33/runtime");
@@ -603,20 +614,22 @@ fn an_agent_stays_what_it_was_started_as_until_words_change_it() {
             .map(|name| fs::read_to_string(runtime.join(name)).ok())
     };
     let before = records();
-    let (said, code, _) = go(&["--host", "codex", "--follow-up", "Never asked."]);
+    let (said, code, _) = go(&f, &["--host", "codex", "--follow-up", "Never asked."]);
     assert_eq!(code, 1, "{said}");
     assert_eq!(records(), before, "{said}");
     // So does one whose CLI is there and leaves at once.
     let cli = f.project.join(".home/bin/claude");
-    let works = fs::read_to_string(&cli).expect("the stand-in");
     fs::write(&cli, "#!/bin/sh\necho 'no such model' >&2\nexit 1\n").expect("a broken one");
-    let (said, code, _) = go(&["--model", "sonnet", "--follow-up", "Never asked."]);
+    let (said, code, _) = go(&f, &["--model", "sonnet", "--follow-up", "Never asked."]);
     assert_eq!(code, 1, "{said}");
     assert_eq!(records()[..3], before[..3], "{said}");
-    fs::write(&cli, works).expect("the stand-in is back");
+}
 
+#[test]
+fn words_change_one_part_of_an_agent_and_the_rest_stays() {
+    let (f, _) = built_once("character-words");
     // The Coordinator changes one part in words, and the rest stays.
-    let (said, code, record) = go(&["--model", "sonnet"]);
+    let (said, code, record) = go(&f, &["--model", "sonnet"]);
     assert_eq!(code, 0, "{said}");
     assert!(
         record.contains("model=sonnet\n") && !record.contains("acts="),
@@ -624,7 +637,7 @@ fn an_agent_stays_what_it_was_started_as_until_words_change_it() {
     );
     // The owner changes the line it worked by.
     with_builders(&f, r#"1 × claude as "Ada" (k3x9); 2 × claude model haiku"#);
-    let (said, code, record) = go(&[]);
+    let (said, code, record) = go(&f, &[]);
     assert_eq!(code, 0, "{said}");
     assert!(record.contains(r#"acts=as "Ada" (k3x9)"#), "{record}");
 }

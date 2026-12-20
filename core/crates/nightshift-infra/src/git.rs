@@ -62,7 +62,7 @@ struct Marks {
 impl Marks {
     /// The marks of the repository that holds `dir`; `None` when nothing above it names one.
     fn of(dir: &Path) -> Option<Self> {
-        let dir = std::fs::canonicalize(dir).ok()?;
+        let dir = crate::paths::resolved(dir).ok()?;
         let entry = dir
             .ancestors()
             .find(|above| holds_repository(above))?
@@ -353,7 +353,7 @@ mod tests {
     #[test]
     fn where_a_repository_is_follows_what_happens_to_it() {
         let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).expect("a folder");
-        let base = fs::canonicalize(scratch.path()).expect("it resolves");
+        let base = crate::paths::resolved(scratch.path()).expect("it resolves");
         let same = |said: Option<std::path::PathBuf>, is: &Path| {
             said.and_then(|s| fs::canonicalize(s).ok()) == fs::canonicalize(is).ok()
         };

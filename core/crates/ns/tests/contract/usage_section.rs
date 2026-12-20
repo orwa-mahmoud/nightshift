@@ -57,6 +57,8 @@ const MADE: [&str; 4] = [
 
 #[test]
 fn usage_sections_match_the_shell() {
+    // The times are written in this process, in the zone the fixtures were recorded in.
+    crate::support::git_identity();
     let mut cases: Vec<String> = MADE
         .iter()
         .map(|s| {

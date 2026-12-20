@@ -421,13 +421,15 @@ pub fn git_identity() {
         std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
         // What a test computes in its own process reads local time as the fixtures do.
         std::env::set_var("TZ", RECORDED_ZONE);
-        // PowerShell lists the commands of every module on the machine when a name is new to it,
-        // which takes it many seconds of the processor, and keeps the list in the user's profile.
-        // Every fixture has a profile of its own: they share one list.
-        std::env::set_var(
-            "PSModuleAnalysisCachePath",
-            std::env::temp_dir().join("ns-contract-powershell-modules"),
-        );
+        // To find a command such as Set-Content, Windows PowerShell lists those of every module on
+        // the machine, many seconds of the processor, and keeps the list in the user's profile.
+        // Every fixture has a profile of its own, so they read the list of the user who runs them.
+        if let Some(own) = std::env::var_os("LOCALAPPDATA").filter(|_| cfg!(windows)) {
+            std::env::set_var(
+                "PSModuleAnalysisCachePath",
+                Path::new(&own).join("Microsoft/Windows/PowerShell/ModuleAnalysisCache"),
+            );
+        }
     });
 }
 

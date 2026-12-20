@@ -150,10 +150,16 @@ fn a_set_threshold_refuses_the_identical_request_once_and_lets_a_different_one_t
     assert!(log.contains("loop guard: refused one Bash request after 12 identical failures in a row during 2. Open two. (loopGuard.stopAt 12)"), "{log}");
 }
 
-#[test]
-fn ordinary_work_is_never_counted() {
-    let f = Fixture::new("loop-quiet");
+/// A project whose loop guard warns, and stops a request that goes on.
+fn ordinary(name: &str) -> Fixture {
+    let f = Fixture::new(name);
     armed(&f, "{\"loopGuard\": {\"stopAt\": 3}}\n");
+    f
+}
+
+#[test]
+fn a_failing_test_run_again_after_each_edit_is_never_counted() {
+    let f = ordinary("loop-edits");
     let mut replies = Vec::new();
     let mut n = 0;
     let mut next = || {
@@ -172,6 +178,18 @@ fn ordinary_work_is_never_counted() {
         ));
         assert_eq!(asked(&f, "cargo test"), "");
     }
+    assert_eq!(warnings(&replies), 0, "{replies:#?}");
+}
+
+#[test]
+fn a_changing_result_a_poll_and_a_planned_retry_are_never_counted() {
+    let f = ordinary("loop-changing");
+    let mut replies = Vec::new();
+    let mut n = 0;
+    let mut next = || {
+        n += 1;
+        n
+    };
     // A result that changes, a poll that waits, a planned retry after a pause.
     for round in 0..20 {
         replies.push(failed(
@@ -198,6 +216,18 @@ fn ordinary_work_is_never_counted() {
         replies.push(done(&f, "s1", next(), "Bash", r#"{"command":"sleep 10"}"#));
         assert_eq!(asked(&f, "make deploy"), "");
     }
+    assert_eq!(warnings(&replies), 0, "{replies:#?}");
+}
+
+#[test]
+fn repeated_reads_and_unreported_results_are_never_counted() {
+    let f = ordinary("loop-reads");
+    let mut replies = Vec::new();
+    let mut n = 0;
+    let mut next = || {
+        n += 1;
+        n
+    };
     // Repeated reads, failing or not.
     for _ in 0..20 {
         replies.push(done(
