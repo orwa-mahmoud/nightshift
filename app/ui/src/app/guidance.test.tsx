@@ -154,7 +154,7 @@ describe("finding a place and going there", () => {
     await settled(window);
     const receipt = await window.catalog.execute(clickCall(REPRESENTATIVE_KEYS.startShift, { projectId: "p1", planKey: "inspection" }));
     expect(receipt).toMatchObject({ status: "executed", result: { shiftId: "r-new", floor: "/projects/p1/runs/r-new/floor" } });
-    expect(sent[0]?.body).toEqual({ plan: "inspection", host: "codex", model: "gpt-5", background: true, branch: "main" });
+    expect(sent[0]?.body).toEqual({ plan: "inspection", host: "codex", model: "gpt-5", background: true });
     expect(window.router.state.location.pathname).toBe("/projects/p1/runs/r-new");
   });
 
