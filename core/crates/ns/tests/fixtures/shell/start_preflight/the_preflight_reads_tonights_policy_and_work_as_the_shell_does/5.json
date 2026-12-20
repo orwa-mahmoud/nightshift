@@ -37,21 +37,21 @@
       "root": 0,
       "path": ".home/.config/nightshift/machine-id",
       "bytes": {
-        "text": "t9n8\n"
+        "text": "w0dd\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.shift-log-own",
       "bytes": {
-        "text": "958f31b7533f3d5f\n"
+        "text": "a17dd54eab9371d8\n"
       }
     },
     {
       "root": 0,
-      "path": ".nightshift/shifts/night/runtime/events/cli-t9n8.jsonl",
+      "path": ".nightshift/shifts/night/runtime/events/cli-w0dd.jsonl",
       "bytes": {
-        "text": "{\"id\":\"x4ha\",\"at\":1797727093,\"kind\":\"check\",\"reason\":\"gate baseline before the shift\",\"data\":{\"command\":\"true\",\"exit\":0}}\n{\"id\":\"zdo1\",\"at\":1797727093,\"kind\":\"check\",\"reason\":\"gate baseline before the shift\",\"data\":{\"command\":\"exit 3\",\"exit\":3}}\n"
+        "text": "{\"id\":\"jmcp\",\"at\":1797727859,\"kind\":\"check\",\"reason\":\"gate baseline before the shift\",\"data\":{\"command\":\"true\",\"exit\":0}}\n{\"id\":\"grxj\",\"at\":1797727859,\"kind\":\"check\",\"reason\":\"gate baseline before the shift\",\"data\":{\"command\":\"exit 3\",\"exit\":3}}\n"
       }
     },
     {
@@ -65,7 +65,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 04:38:13 (UTC+04:00) · gate-baseline: red before the shift (exit 3): exit 3\n"
+        "text": "2026-12-12 04:50:59 (UTC+04:00) · gate-baseline: red before the shift (exit 3): exit 3\n"
       }
     }
   ]

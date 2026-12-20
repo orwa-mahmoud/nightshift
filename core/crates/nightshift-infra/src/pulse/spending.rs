@@ -85,6 +85,15 @@ pub(super) fn over(spent: Option<i64>, limit: Option<u64>) -> bool {
     }
 }
 
+/// Whether the item has spent the hard budget its own line or the shift gives it now.
+pub(crate) fn hard_budget_spent(site: &Site, label: &str) -> bool {
+    let Ok(limits) = budget::parse(&crate::shift_records::budget_text(site, label)) else {
+        return false;
+    };
+    let (secs, toks) = budget_spent(site, label);
+    over(secs, limits.hard.seconds) || over(toks, limits.hard.tokens)
+}
+
 /// When the item being worked has just spent a limit: record it once, journal it, and the notice
 /// for the agent.
 pub(super) fn budget_check(site: &Site) -> Option<String> {

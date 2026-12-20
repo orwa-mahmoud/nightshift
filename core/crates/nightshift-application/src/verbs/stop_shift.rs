@@ -8,10 +8,13 @@ use std::time::Duration;
 use super::is_link;
 use nightshift_domain::leaving::Why;
 use nightshift_domain::punch;
+use nightshift_domain::shift_history::PauseWhy;
 use nightshift_infra::control::{self, Resolved};
 use nightshift_infra::process::{self, pid_alive, recorded, Alive};
 use nightshift_infra::site::Site;
-use nightshift_infra::{gate_usage, lock, resources, shift_log, shift_records, usage};
+use nightshift_infra::{
+    gate_usage, lock, resources, shift_history, shift_log, shift_records, usage,
+};
 
 fn fail(verb: &str, message: &str, code: u8) -> u8 {
     eprintln!("{verb}: {message}");
@@ -89,8 +92,14 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
     if control::write_stop(&site, reason).is_err() {
         return (1, None);
     }
-    if let Err(e) = usage::pause(&site, "owner stop-work", Some(at)) {
-        eprintln!("ns: the pause was not recorded: {e}");
+    // A shift that has ended or is paused already left its work earlier, not now.
+    let over = site
+        .path("ended")
+        .is_some_and(|e| nightshift_infra::state_dir::is_plain_file(&e));
+    if !over {
+        if let Err(e) = shift_history::pause(&site, PauseWhy::Owner, reason, at) {
+            eprintln!("ns: the pause was not recorded: {e}");
+        }
     }
     settle_accounting(&site, at);
     if let Some(session) = site.path("session") {
@@ -272,7 +281,7 @@ pub fn run_stop(argv: &[String]) -> u8 {
     let Some(project) = value(&pairs, "--project").filter(|p| !p.is_empty()) else {
         return fail("stop-shift", "--project is required", 1);
     };
-    let reason = value(&pairs, "--reason").unwrap_or_else(|| "stopped by owner".to_owned());
+    let reason = value(&pairs, "--reason").unwrap_or_else(|| control::STOPPED_BY_OWNER.to_owned());
     if let Ok(r) = control::resolve(Path::new(&project)) {
         if let Ok(site) = Site::choose(&r.workspace, value(&pairs, "--shift")) {
             taken_off(&site, &reason);
@@ -280,6 +289,9 @@ pub fn run_stop(argv: &[String]) -> u8 {
     }
     let (mut rc, done) = stop(Path::new(&project), &reason, value(&pairs, "--shift"));
     if let Some((_, site)) = done {
+        if shift_history::paused(&site) {
+            println!("paused its folder stays whole; Start resumes it there");
+        }
         if (rc == 0 || rc == 2) && !stop_named_agent(&site, &reason) {
             rc = 2;
         }

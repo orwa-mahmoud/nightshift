@@ -13,11 +13,13 @@ use nightshift_application::app::projects;
 use nightshift_application::app::run_actions::{self, ChangeError, Changed};
 use nightshift_application::app::runs::{self, Run, RunError};
 use nightshift_application::app::verbs::{self, VerbError};
+use nightshift_domain::calendar::utc_text;
 use nightshift_domain::observed::Observation;
 use nightshift_domain::owner_request::{EXTEND, SET_RULE};
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::run_records::{RunState, Sender};
 use nightshift_domain::run_review::{Check, Review};
+use nightshift_domain::shift_history::History;
 use nightshift_infra::owner_request::InApp;
 
 use super::{internal, item_state, Call};
@@ -136,6 +138,23 @@ fn review_json(r: &Review) -> Value {
         })).collect::<Vec<_>>(),
         "first": r.first,
         "recordedOrder": r.recorded_order,
+    })
+}
+
+/// A shift's history as the contract shapes it; its times are as they stand at `now`.
+fn history_json(h: &History, now: i64) -> Value {
+    let time = h.seconds(now);
+    json!({
+        "startedAt": h.started.map(utc_text),
+        "finishedAt": h.finished.map(utc_text),
+        "elapsedSeconds": time.map(|(elapsed, _)| elapsed),
+        "pausedSeconds": time.map(|(_, paused)| paused),
+        "pauses": h.pauses.iter().map(|p| json!({
+            "from": utc_text(p.from),
+            "to": p.to.map(utc_text),
+            "why": value("PAUSE_REASONS", p.why.key()),
+            "said": p.said,
+        })).collect::<Vec<_>>(),
     })
 }
 
@@ -288,6 +307,9 @@ fn one(project_id: &str, run_id: &str) -> Answer {
         let attempts = runs::attempts(&project, &run).unwrap_or_default();
         let mut body = detail(&run, &agents, &checks, &review, &attempts);
         body["checking"] = runs::checking(&project, &run)?.unwrap_or(Value::Null);
+        if let Some(history) = runs::history(&run)? {
+            body["history"] = history_json(&history, nightshift_infra::clock::epoch_now());
+        }
         body["waitingChanges"] = if run.archive.is_none() {
             run_actions::waiting_changes(&project, &run.run_name)
                 .iter()
