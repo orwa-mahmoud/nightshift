@@ -371,7 +371,7 @@
       "approveNone": "计划还没有可批准的修订",
       "seat": "班次开始所用的代理",
       "dispatch": "派出已批准的修订",
-      "dispatchedAs": "修订 {{revision}} 已于 {{at}} 作为运行派出",
+      "dispatchedAs": "修订 {{revision}} 已于 {{at}} 作为班次派出",
       "failed": "修订 {{revision}} 无法开始：{{failure}}"
     },
     "problems": {
@@ -447,7 +447,7 @@
     "verifyHeading": "缺少验证说明",
     "evidenceHeading": "缺少证据要求"
   },
-  "run": {
+  "shift": {
     "label": "班次如何运行",
     "source": {
       "plan": "在此计划中设置。",

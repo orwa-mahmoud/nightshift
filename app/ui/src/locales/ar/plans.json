@@ -376,7 +376,7 @@
       "approveNone": "الخطة بلا مراجعة للموافقة بعد",
       "seat": "الوكيل الذي تبدأ عليه الوردية",
       "dispatch": "أرسِل المراجعة الموافَق عليها",
-      "dispatchedAs": "أُرسلت المراجعة {{revision}} {{at}} كتشغيل",
+      "dispatchedAs": "أُرسلت المراجعة {{revision}} {{at}} كوردية",
       "failed": "تعذّر بدء المراجعة {{revision}}: {{failure}}"
     },
     "problems": {
@@ -452,7 +452,7 @@
     "verifyHeading": "تعليمات التحقق ناقصة",
     "evidenceHeading": "متطلبات الأدلة ناقصة"
   },
-  "run": {
+  "shift": {
     "label": "كيف تعمل الوردية",
     "source": {
       "plan": "محدد في هذه الخطة.",

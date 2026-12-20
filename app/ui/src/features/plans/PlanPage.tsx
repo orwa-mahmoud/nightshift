@@ -40,7 +40,7 @@ import { ItemEditor } from "./ItemEditor";
 import { PlanItemCard } from "./PlanItemCard";
 import { PlanLacks, type PlanPart } from "./PlanLacks";
 import { GATES_HEADING, TextEditor } from "./TextEditor";
-import { RunSettings } from "./RunSettings";
+import { ShiftSettings } from "./ShiftSettings";
 import { StartDialog } from "./StartDialog";
 import { WhoWorks } from "./WhoWorks";
 
@@ -276,8 +276,8 @@ export const PlanPage = () => {
             )}
           </Section>
           {plan.data.plan.shift !== null && (
-            <Section title={t("run.label")}>
-              <RunSettings projectId={projectId} planKey={planKey} run={plan.data.plan.shift} />
+            <Section title={t("shift.label")}>
+              <ShiftSettings projectId={projectId} planKey={planKey} shift={plan.data.plan.shift} />
             </Section>
           )}
           <Section title={t("defaults.label")}>

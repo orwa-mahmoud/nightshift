@@ -371,7 +371,7 @@
       "approveNone": "計画には、まだ承認する改訂がありません",
       "seat": "シフトを始めるエージェント",
       "dispatch": "承認された改訂を送り出す",
-      "dispatchedAs": "改訂 {{revision}} は {{at}} に実行として送り出されました",
+      "dispatchedAs": "改訂 {{revision}} は {{at}} にシフトとして送り出されました",
       "failed": "改訂 {{revision}} を始められませんでした: {{failure}}"
     },
     "problems": {
@@ -447,7 +447,7 @@
     "verifyHeading": "確認方法の指定がありません",
     "evidenceHeading": "証拠の指定がありません"
   },
-  "run": {
+  "shift": {
     "label": "シフトの進め方",
     "source": {
       "plan": "このプランで設定。",

@@ -28,7 +28,7 @@ export const useAgentChecks = (projectId: string, plan: Plan): readonly { readon
 };
 
 /**
- * Whether each agent a plan names can work, before its run needs it. One whose sign-in cannot be
+ * Whether each agent a plan names can work, before its shift needs it. One whose sign-in cannot be
  * read is said so, with the one tiny request that finds out; nothing is sent until it is clicked.
  */
 export const AgentChecks = ({ projectId, plan, all = false }: Readonly<{ projectId: string; plan: Plan; /** Also offer to try every agent, the ones that look ready too. */ all?: boolean }>) => {

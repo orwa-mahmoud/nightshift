@@ -18,18 +18,18 @@ const GO_ON = "go-on";
 const NO_LIMIT = 0;
 
 /**
- * How the plan's run will work: when its checks run, what happens to a question only the person can
+ * How the plan's shift will work: when its checks run, what happens to a question only the person can
  * answer, and how long it may last. Each shows today's value, where it comes from and what it does,
- * and is written on the plan as it is chosen. It reaches that run alone.
+ * and is written on the plan as it is chosen. It reaches that shift alone.
  */
-export const RunSettings = ({ projectId, planKey, run }: Readonly<{ projectId: string; planKey: Plan["key"]; run: PlanShift }>) => {
+export const ShiftSettings = ({ projectId, planKey, shift }: Readonly<{ projectId: string; planKey: Plan["key"]; shift: PlanShift }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const lines = useShiftLines();
   const saving = useActionClick(PLAN_ACTIONS.shift);
   const set = (change: Readonly<{ checks?: ShiftChecks; questions?: ShiftQuestions; hours?: number }>) => { saving.send({ projectId, planKey, ...change }); };
-  const checks = run.checks.value;
-  const questions = run.questions.value;
-  const hours = run.hours.value;
+  const checks = shift.checks.value;
+  const questions = shift.questions.value;
+  const hours = shift.hours.value;
   const pickChecks = (value: string | null) => {
     const kind = TIMES.find((time) => time === value);
     if (kind === undefined) return;
@@ -40,28 +40,28 @@ export const RunSettings = ({ projectId, planKey, run }: Readonly<{ projectId: s
     set({ questions: onTimeout === undefined ? { ask: false, minutes: null, onTimeout: "default" } : { ask: true, minutes: questions.minutes ?? WAIT_MINUTES, onTimeout } });
   };
   return (
-    <Stack gap="md" data-testid="run-settings">
-      <SettingRow label={t("run.checks.label")} choice={run.checks} says={lines.checks(checks)}>
-        <Select aria-label={t("run.checks.label")} size="xs" w={240} data={TIMES.map((time) => ({ value: time, label: t(`run.checks.${time}`) }))} value={checks?.kind ?? null} placeholder={t("run.checks.plan")} onChange={pickChecks} allowDeselect={false} disabled={saving.pending} comboboxProps={{ withinPortal: false }} />
-        {checks?.count != null && <Count label={t("run.checks.count")} value={checks.count} unit={t(checks.kind === CHECK_TIMES.items ? "run.units.items" : "run.units.minutes")} onSave={(count) => { set({ checks: { kind: checks.kind, count } }); }} />}
+    <Stack gap="md" data-testid="shift-settings">
+      <SettingRow label={t("shift.checks.label")} choice={shift.checks} says={lines.checks(checks)}>
+        <Select aria-label={t("shift.checks.label")} size="xs" w={240} data={TIMES.map((time) => ({ value: time, label: t(`shift.checks.${time}`) }))} value={checks?.kind ?? null} placeholder={t("shift.checks.plan")} onChange={pickChecks} allowDeselect={false} disabled={saving.pending} comboboxProps={{ withinPortal: false }} />
+        {checks?.count != null && <Count label={t("shift.checks.count")} value={checks.count} unit={t(checks.kind === CHECK_TIMES.items ? "shift.units.items" : "shift.units.minutes")} onSave={(count) => { set({ checks: { kind: checks.kind, count } }); }} />}
       </SettingRow>
-      <SettingRow label={t("run.questions.label")} choice={run.questions} says={lines.questions(questions)}>
-        <Select aria-label={t("run.questions.label")} size="xs" w={240} data={[{ value: GO_ON, label: t("run.questions.go-on") }, ...ASK_TIMEOUTS.map((rule) => ({ value: rule, label: t(`run.questions.${rule}`) }))]} value={questions.ask ? questions.onTimeout : GO_ON} onChange={pickQuestions} allowDeselect={false} disabled={saving.pending} comboboxProps={{ withinPortal: false }} />
-        {questions.ask && <Count label={t("run.questions.waitMinutes")} value={questions.minutes ?? WAIT_MINUTES} unit={t("run.units.minutes")} onSave={(minutes) => { set({ questions: { ...questions, minutes } }); }} />}
+      <SettingRow label={t("shift.questions.label")} choice={shift.questions} says={lines.questions(questions)}>
+        <Select aria-label={t("shift.questions.label")} size="xs" w={240} data={[{ value: GO_ON, label: t("shift.questions.go-on") }, ...ASK_TIMEOUTS.map((rule) => ({ value: rule, label: t(`shift.questions.${rule}`) }))]} value={questions.ask ? questions.onTimeout : GO_ON} onChange={pickQuestions} allowDeselect={false} disabled={saving.pending} comboboxProps={{ withinPortal: false }} />
+        {questions.ask && <Count label={t("shift.questions.waitMinutes")} value={questions.minutes ?? WAIT_MINUTES} unit={t("shift.units.minutes")} onSave={(minutes) => { set({ questions: { ...questions, minutes } }); }} />}
       </SettingRow>
-      <SettingRow label={t("run.hours.label")} choice={run.hours} says={lines.hours(hours)}>
+      <SettingRow label={t("shift.hours.label")} choice={shift.hours} says={lines.hours(hours)}>
         <Select
-          aria-label={t("run.hours.label")}
+          aria-label={t("shift.hours.label")}
           size="xs"
           w={240}
-          data={[{ value: "none", label: t("run.hours.none") }, { value: "some", label: t("run.hours.some") }]}
+          data={[{ value: "none", label: t("shift.hours.none") }, { value: "some", label: t("shift.hours.some") }]}
           value={hours === NO_LIMIT ? "none" : "some"}
           onChange={(value) => { set({ hours: value === "some" ? Math.max(hours, 1) : NO_LIMIT }); }}
           allowDeselect={false}
           disabled={saving.pending}
           comboboxProps={{ withinPortal: false }}
         />
-        {hours !== NO_LIMIT && <Count label={t("run.hours.count")} value={hours} unit={t("run.units.hours")} onSave={(next) => { set({ hours: next }); }} />}
+        {hours !== NO_LIMIT && <Count label={t("shift.hours.count")} value={hours} unit={t("shift.units.hours")} onSave={(next) => { set({ hours: next }); }} />}
       </SettingRow>
       {saving.problem !== null && <StateView state={{ kind: "failed", message: saving.problem }} />}
     </Stack>

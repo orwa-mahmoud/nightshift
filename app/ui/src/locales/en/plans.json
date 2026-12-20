@@ -372,7 +372,7 @@
       "approveNone": "The plan has no revision to approve yet",
       "seat": "Agent the shift starts on",
       "dispatch": "Dispatch the approved revision",
-      "dispatchedAs": "Revision {{revision}} was dispatched {{at}} as run",
+      "dispatchedAs": "Revision {{revision}} was dispatched {{at}} as shift",
       "failed": "Revision {{revision}} could not start: {{failure}}"
     },
     "problems": {
@@ -448,8 +448,8 @@
     "verifyHeading": "Missing verification instructions",
     "evidenceHeading": "Missing evidence requirements"
   },
-  "run": {
-    "label": "How the run works",
+  "shift": {
+    "label": "How the shift works",
     "source": {
       "plan": "Set on this plan.",
       "project": "The project's setting.",

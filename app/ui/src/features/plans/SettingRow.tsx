@@ -30,17 +30,17 @@ export const Count = ({ label, value, unit, min = 1, onSave }: Readonly<{ label:
   );
 };
 
-/** One choice about a run: its control, what it does, and where it comes from. */
+/** One choice about a shift: its control, what it does, and where it comes from. */
 export const SettingRow = ({ label, choice, says, children }: Readonly<{ label: string; choice: ShiftChoice<unknown>; says: string; children: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   return (
-    <Stack gap={4} data-testid="run-setting" data-source={choice.source}>
+    <Stack gap={4} data-testid="shift-setting" data-source={choice.source}>
       <Text size="sm" fw={500}>
         {label}
       </Text>
       <Group gap="xs">{children}</Group>
       <Text size="xs" c="dimmed">
-        {says} {t(`run.source.${choice.source}`)}
+        {says} {t(`shift.source.${choice.source}`)}
       </Text>
     </Stack>
   );

@@ -12,13 +12,13 @@ import { AgentChecks } from "./AgentChecks";
 import type { LineRef } from "./assignments/lines";
 import { PlanProblems } from "./assignments/PlanProblems";
 import { Roster } from "./assignments/Roster";
-import { RunSettings } from "./RunSettings";
+import { ShiftSettings } from "./ShiftSettings";
 
 /** The choice that starts a plan on the project's own rules, with no member settings. */
 const NO_SETTINGS = "";
 
 /**
- * Start shows the branch, the settings and how the run will work, each with today's choice already
+ * Start shows the branch, the settings and how the shift will work, each with today's choice already
  * in place: the branch the checkout is on, the project's own rules, and what the plan says. The agent the shift starts on is the one
  * the plan names, which the person may change; with none, a project with no coordinator default
  * picks it here.
@@ -94,7 +94,7 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, misrea
             )}
             <Roster />
             <PlanProblems misread={misread} onPick={onPick} />
-            {plan.shift !== null && <RunSettings projectId={projectId} planKey={plan.key} run={plan.shift} />}
+            {plan.shift !== null && <ShiftSettings projectId={projectId} planKey={plan.key} shift={plan.shift} />}
             <AgentChecks projectId={projectId} plan={plan} all />
             {data.planRoomOpen && (
               <Alert color="yellow" variant="light" title={t("start.planRoomTitle")}>
