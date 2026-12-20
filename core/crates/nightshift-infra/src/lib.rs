@@ -151,6 +151,7 @@ pub mod work_target;
 pub mod worker;
 pub mod worker_block;
 pub mod workspace;
+pub mod worktree_cleanup;
 pub mod worktree_release;
 pub mod write;
 pub mod zones;

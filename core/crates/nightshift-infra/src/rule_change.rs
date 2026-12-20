@@ -102,6 +102,37 @@ fn stated(site: &Site, rule: &Rule) -> Result<Option<Value>, String> {
     Ok(None)
 }
 
+/// Which rules file states a rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatedBy {
+    /// The shift's own.
+    Shift,
+    /// The project's.
+    Project,
+    /// None does, so the built-in value answers.
+    Nobody,
+}
+
+/// Who states the rule `name` for the site's shift.
+///
+/// # Errors
+/// It is no rule, or a rules file cannot be read.
+pub fn stated_by(site: &Site, name: &str) -> Result<StatedBy, String> {
+    let schema = schema()?;
+    let rule = rule_schema::find(&schema, name).ok_or_else(|| format!("{name} is not a rule"))?;
+    let own = rules_loader::shift_file_path(site);
+    for file in rules_loader::layers(site)? {
+        if rule.of(&document(&file)?).is_some() {
+            return Ok(if own.as_ref() == Some(&file) {
+                StatedBy::Shift
+            } else {
+                StatedBy::Project
+            });
+        }
+    }
+    Ok(StatedBy::Nobody)
+}
+
 /// Whether the guards can run with `value`: a pattern must be one `grep -E` takes.
 fn usable(rule: &Rule, value: Option<&Value>) -> Result<(), String> {
     let name = rule.name();

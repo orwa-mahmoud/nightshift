@@ -13,6 +13,7 @@ use nightshift_infra::integration::{self, Part, Reviewed};
 use nightshift_infra::review_steps::{self, Said, Steps};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::worktree_cleanup::{sweep, When};
 use nightshift_infra::{
     checkouts, commit_credit, git, own_work, punch_file, reading, receipts, records, repositories,
     resources, shift_log, work_target,
@@ -401,7 +402,7 @@ impl Work<'_> {
     }
 
     /// Merge one repository's work; what stands in the way stays in the shift's worktree.
-    fn merge(p: &Part) -> Result<(), (String, String)> {
+    fn merge(&self, p: &Part) -> Result<(), (String, String)> {
         let (name, into) = (p.name(), p.into.display());
         let conflicts = || {
             git::read(&p.into, &["diff", "--name-only", "--diff-filter=U"], 16_384)
@@ -414,14 +415,19 @@ impl Work<'_> {
                 settle,
             ));
         }
-        if records::field(&p.record, integration::BEFORE).is_none() {
-            let before = git::head(&p.into).unwrap_or_default();
-            records::set(&p.record, integration::BEFORE, &before).map_err(|e| {
+        let note = |field: &str, value: &str| {
+            records::set(&p.record, field, value).map_err(|e| {
                 (
                     format!("{name} its record was not written: {e}"),
                     "check that .nightshift/ is writable, then run this again".to_owned(),
                 )
-            })?;
+            })
+        };
+        if records::field(&p.record, integration::BEFORE).is_none() {
+            note(integration::BEFORE, &git::head(&p.into).unwrap_or_default())?;
+        }
+        if !self.o.unreviewed.is_empty() {
+            note(integration::UNREVIEWED, &p.now.commit)?;
         }
         let out = Command::new("git")
             .arg("-C")
@@ -460,8 +466,8 @@ impl Work<'_> {
         wrong.is_empty()
     }
 
-    /// Keep why the work of `who` goes on without its review, with the files it is about.
-    fn waive(&self, who: &str, waiting: &[&Part]) {
+    /// Say in the shift log why the work of `who` goes on without its review.
+    fn waive(&self, who: &str) {
         if self.o.unreviewed.is_empty() {
             return;
         }
@@ -469,11 +475,6 @@ impl Work<'_> {
             &self.site,
             &format!("merging {who} without its review: {}", self.o.unreviewed),
         );
-        for p in waiting {
-            if let Err(e) = records::set(&p.record, integration::UNREVIEWED, &p.now.tree) {
-                println!("warn {} its record was not written: {e}", p.name());
-            }
-        }
     }
 
     /// Merge what waits. Answers whether everything asked for is in, and `None` when nothing was
@@ -529,14 +530,11 @@ impl Work<'_> {
             return None;
         }
         if !waiting.is_empty() {
-            self.waive(
-                &format!("the work of {}", agent_line::words(agent)),
-                &waiting,
-            );
+            self.waive(&format!("the work of {}", agent_line::words(agent)));
         }
         let mut good = true;
         for p in &waiting {
-            match Self::merge(p) {
+            match self.merge(p) {
                 Ok(()) => ok(&format!(
                     "{} merged {} into {}, {} commit(s)",
                     p.name(),
@@ -619,7 +617,7 @@ impl Work<'_> {
         if !Self::refused(&wrong) {
             return Err(1);
         }
-        self.waive("the Coordinator's own work", &[]);
+        self.waive("the Coordinator's own work");
         ok(&format!(
             "item {} has no Builder's work to merge; what the Coordinator built is in the shift already",
             self.o.item
@@ -723,6 +721,7 @@ fn integrate(o: &Opts) -> Result<(), u8> {
         }
         work.own_work()?;
         work.checks(&[]);
+        release(&work.site);
         return Ok(());
     };
     let Some(good) = work.merge_all(&agent, &before) else {
@@ -746,10 +745,28 @@ fn integrate(o: &Opts) -> Result<(), u8> {
     } else {
         println!("warn still to merge: {}", missing.join(", "));
     }
+    release(&work.site);
     if good {
         Ok(())
     } else {
         Err(1)
+    }
+}
+
+/// Take away the worktrees of ticked items that need nothing more. The merge stands whatever comes
+/// of it.
+fn release(site: &Site) {
+    match sweep(site, When::Working) {
+        Ok(all) => {
+            for one in all {
+                if one.needs_attention() {
+                    println!("warn {one}");
+                } else {
+                    ok(&one.to_string());
+                }
+            }
+        }
+        Err(why) => println!("warn worktrees {why}"),
     }
 }
 

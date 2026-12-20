@@ -179,6 +179,7 @@ that turn; do not ask a second round.
 | Share through Git | no; with the site inside the repository, offer yes | the team sees the plans, decisions, rules, run receipts and filed shifts through Git, under the shipped `.nightshift/.gitignore` the owner can edit; `ns share` changes it by category or path, with a preview first |
 | Receipts repo | no | a local-only git repo inside `$NS/`, so every punch-list change has history; never pushed, never touches the project's history. Not offered when sharing through Git: the project's Git cannot see into a repository inside `.nightshift/` |
 | Shift worktree | no | each shift works in its own git worktree and branch, so the owner's checkout and uncommitted edits stay untouched; show the proposed `shift.prepare` command beside it |
+| Remove merged Builder worktrees | yes | a Builder's worktree goes by itself once its item is ticked, its work reviewed, merged and checked, and nobody uses it; branches, commits, receipts and votes stay, and so does a worktree that holds anything not committed |
 | Site inspection | hourly | the heavier batch (coverage, dead code, Sonar) every N items or H hours; only when gates were accepted or edited |
 | Verification profile | `fast` | `fast`, `balanced`, `strict`, or `custom`: when the `## Gates` commands run |
 | Typical hours | none | the hours a composed shift gets when the owner names none |
@@ -230,6 +231,8 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
  `--work-target` plus `--receipts`; the idempotent pass creates only this local receipts repo.
 - **Shift worktree** — on yes set `shift.isolation` to `worktree`, `shift.prepare` to the proposed
  command (or the owner's), and `shift.copyIn` to question 4's answer, in `$NS/rules.json`.
+- **Remove merged Builder worktrees** — on no set `shift.autoRemoveMergedWorktrees` to `false` in
+ `$NS/rules.json`.
 - **Gates** — write the accepted or edited commands and the site-inspection interval into the
  `## Gates` block of `$NS/punch-list.md`, replacing the placeholder. On none, leave the placeholder
  as-is. The block is plain markdown the owner may edit anytime; run Setup again

@@ -14,7 +14,7 @@ use nightshift_infra::checkouts;
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_target::Worktree;
-use nightshift_infra::{bases, prefs, records, repositories};
+use nightshift_infra::{bases, prefs, records, repositories, worktree_release};
 
 use super::worktree::{
     current_branch, exists_or_link, git, has_branch, on_branch, prepare, shift_branch,
@@ -451,16 +451,19 @@ impl Phase<'_> {
                 ),
             )
         })?;
+        let mut brought = Vec::new();
         for (_, file) in copies.iter().filter(|(name, _)| *name == p.name) {
             let to = p.wt.join(file);
             to.parent()
                 .map_or(Ok(()), fs::create_dir_all)
                 .and_then(|()| fs::copy(p.top.join(file), &to))
                 .map_err(|e| refuse(v, &format!("{file} could not be copied in: {e}")))?;
+            brought.push(file.clone());
         }
         prepare(self.site, v, &p.name, &p.wt, false)?;
         let file = checkouts::record(self.site, &p.name).unwrap_or_default();
-        records::set(&file, READY, "yes")
+        worktree_release::note_copied(&file, &brought)
+            .and_then(|()| records::set(&file, READY, "yes"))
             .map_err(|e| refuse(v, &format!("its record was not written: {e}")))
     }
 }

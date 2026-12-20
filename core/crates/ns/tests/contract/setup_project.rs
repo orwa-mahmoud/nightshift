@@ -113,6 +113,33 @@ fn a_project_is_set_up_with_every_default_and_a_second_run_keeps_what_is_there()
 }
 
 #[test]
+fn merged_worktrees_are_kept_when_setup_is_told_so() {
+    let f = repository("setup-keeps-worktrees");
+    let at = f.project.display().to_string();
+    let choose = |value| {
+        ns(
+            &f.project,
+            &[
+                "setup-project",
+                "--project",
+                &at,
+                "--autoRemoveMergedWorktrees",
+                value,
+            ],
+        )
+    };
+    let (out, err, code) = choose("no");
+    assert_eq!(code, 0, "{out}{err}");
+    let site = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
+    assert_eq!(
+        nightshift_infra::worktree_cleanup::enabled(&site),
+        Ok(false)
+    );
+    let (_, err, code) = choose("maybe");
+    assert_eq!(code, 1, "{err}");
+}
+
+#[test]
 fn a_shift_worktree_is_turned_on_at_setup_and_a_notes_folder_keeps_its_own_tools() {
     let f = repository("setup-worktree");
     let home = f.project.join(".home");

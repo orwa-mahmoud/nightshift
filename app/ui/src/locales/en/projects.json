@@ -97,6 +97,10 @@
       "label": "Give each shift its own worktree",
       "hint": "The shift works in a separate checkout on its own branch, so your open files are never touched."
     },
+    "autoRemoveMergedWorktrees": {
+      "label": "Automatically remove merged Builder worktrees",
+      "hint": "A Builder works on its item in a Git worktree, a folder of its own. With this on, that folder is removed once the item is done, its work is reviewed, merged in every repository and checked, and no agent uses it. Branches, commits, receipts, reviews and votes are kept, and so is a worktree that holds anything not committed. With this off, every Builder's worktree stays, also when the shift is archived."
+    },
     "later": "The project's checks are not detected on this screen. Their place stays empty until you fill it in, or ask an agent to propose them in a chat.",
     "go": "Set up",
     "chat": "Set up in a chat with an agent instead",

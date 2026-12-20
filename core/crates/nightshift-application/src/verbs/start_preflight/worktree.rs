@@ -9,7 +9,9 @@ use std::process::{Command, Stdio};
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::WorkMode;
-use nightshift_infra::{checkouts, clock, prefs, records, resources, shift_log, work_target};
+use nightshift_infra::{
+    checkouts, clock, prefs, records, resources, shift_log, work_target, worktree_release,
+};
 
 use super::Opts;
 
@@ -289,10 +291,17 @@ impl Phase<'_> {
             v.ok(&format!(
                 "worktree already done - branch {branch} already exists"
             ));
+            // A Builder that goes on after its worktree was removed keeps the commit it began at.
+            let began = self
+                .site
+                .for_shift(run)
+                .path("shift-worktree")
+                .filter(|file| records::field(file, "branch").as_ref() == Some(&branch))
+                .and_then(|file| records::field(&file, "base"));
             return Ok(Plan {
                 wt,
                 branch,
-                base,
+                base: began.unwrap_or(base),
                 new_branch: false,
                 reuse: false,
             });
@@ -474,8 +483,8 @@ impl Phase<'_> {
         }
     }
 
-    /// Copy the owner's `shift.copyIn` files into the new worktree.
-    fn copy_in(&self, v: &mut Verdicts, plan: &Plan) -> Result<(), u8> {
+    /// Copy the owner's `shift.copyIn` files into the new worktree. Returns the ones copied.
+    fn copy_in(&self, v: &mut Verdicts, plan: &Plan) -> Result<Vec<String>, u8> {
         let list = prefs::pref(self.site, "shift", "copyIn");
         let entries: Vec<String> = serde_json::from_str::<serde_json::Value>(&list)
             .ok()
@@ -484,6 +493,7 @@ impl Phase<'_> {
             .iter()
             .filter_map(|e| e.as_str().map(str::to_owned))
             .collect();
+        let mut done = Vec::new();
         for entry in entries.iter().filter(|e| !e.is_empty()) {
             let framed = format!("/{entry}/");
             if framed.contains("/../") || framed.starts_with("//") {
@@ -511,11 +521,12 @@ impl Phase<'_> {
                     "check the copyIn entry and the folder's permissions, then run Start again",
                 ));
             }
+            done.push(entry.clone());
         }
-        Ok(())
+        Ok(done)
     }
 
-    fn record(&self, plan: &Plan) -> std::io::Result<()> {
+    fn record(&self, plan: &Plan, copied: &[String]) -> std::io::Result<()> {
         let record = self
             .site
             .path("shift-worktree")
@@ -533,7 +544,8 @@ impl Phase<'_> {
                 self.checkout.display(),
                 self.shift_id
             ),
-        )
+        )?;
+        worktree_release::note_copied(&record, copied)
     }
 
     fn make(&self, v: &mut Verdicts, plan: &Plan, root: &Path) -> Result<(), u8> {
@@ -593,9 +605,9 @@ impl Phase<'_> {
                 ));
             }
         }
-        self.copy_in(v, plan)?;
+        let copied = self.copy_in(v, plan)?;
         prepare(self.site, v, "", &plan.wt, false)?;
-        if self.record(plan).is_err() {
+        if self.record(plan, &copied).is_err() {
             self.undo(plan);
             return Err(Self::refuse(
                 v,

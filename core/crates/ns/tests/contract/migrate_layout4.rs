@@ -1018,3 +1018,28 @@ fn every_form_of_link_opens_after_the_move() {
         assert!(there(&f, "shifts/night/receipts/whole-link/shift-log.md"));
     }
 }
+
+#[test]
+fn an_owner_who_keeps_merged_worktrees_still_does_after_the_move() {
+    let f = Fixture::new("migrate-keeps-worktrees");
+    f.file("state-version", "3\n");
+    let rules = layout_3_rules("name", "archive").replace(
+        "\"autoRemoveMergedWorktrees\": true",
+        "\"autoRemoveMergedWorktrees\": false",
+    );
+    assert!(rules.contains("\"autoRemoveMergedWorktrees\": false"));
+    f.file("rules.json", &rules);
+    f.file(
+        "runs/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
+    );
+    let (out, err, code) = ns(&f, &["migrate-state", "--apply"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(read(&f, "rules.json").contains("\"autoRemoveMergedWorktrees\": false"));
+    let site = nightshift_infra::site::Site::open(&f.project, Some("night".to_owned()))
+        .expect("the site opens");
+    assert_eq!(
+        nightshift_infra::worktree_cleanup::enabled(&site),
+        Ok(false)
+    );
+}

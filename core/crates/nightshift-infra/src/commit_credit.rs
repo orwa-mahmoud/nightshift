@@ -97,7 +97,7 @@ pub fn write(site: &Site, receipt: &Path, agent: Option<&str>) -> std::io::Resul
     for p in &theirs {
         let who = builder(site, agent.unwrap_or_default());
         for commit in made(
-            &p.into,
+            &p.history,
             &format!("{}..refs/heads/{}", p.base, p.branch),
             &[],
         ) {

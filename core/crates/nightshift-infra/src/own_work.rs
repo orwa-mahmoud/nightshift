@@ -3,7 +3,6 @@
 //! when only the branch is asked, and removing the worktree would lose them.
 
 use std::collections::HashSet;
-use std::fs;
 use std::path::Path;
 
 use nightshift_domain::builder_commits::{Fate, Log};
@@ -71,13 +70,21 @@ fn holding(dir: &Path, commit: &str) -> Result<Vec<String>, String> {
     Ok(all)
 }
 
+/// Whether a commit on the branch of `w`, past the one it began at, holds the same files as `commit`.
+fn again(w: &Worktree, commit: &str) -> Result<bool, String> {
+    let tree = ask(&w.path, &["rev-parse", &format!("{commit}^{{tree}}")])?;
+    let range = format!("{}..refs/heads/{}", w.base, w.branch);
+    let trees = ask(&w.path, &["log", "--format=%T", &range])?;
+    Ok(trees.lines().any(|t| t == tree))
+}
+
 /// The last commits made in the worktree of `w` that its branch does not hold, and neither does
-/// the checkout `shift` its work is merged into. One that was amended or rebased is held by the
-/// commit that took its place.
+/// the shift's own at the commit `shift`. One that was amended or rebased is held by the commit that
+/// took its place, and so is one taken back whose files were committed again.
 ///
 /// # Errors
 /// Git cannot answer.
-pub fn sides(w: &Worktree, shift: Option<&Path>) -> Result<Vec<Side>, String> {
+pub fn sides(w: &Worktree, shift: Option<&str>) -> Result<Vec<Side>, String> {
     if !w.path.is_dir() {
         return Ok(Vec::new());
     }
@@ -96,8 +103,7 @@ pub fn sides(w: &Worktree, shift: Option<&Path>) -> Result<Vec<Side>, String> {
     if git::succeeds(&w.path, &["rev-parse", "--verify", "--quiet", &branch]) {
         args.push(&branch);
     }
-    let into = shift.and_then(git::head);
-    args.extend(into.as_deref());
+    args.extend(shift);
     if !w.base.is_empty() {
         args.push(&w.base);
     }
@@ -113,7 +119,8 @@ pub fn sides(w: &Worktree, shift: Option<&Path>) -> Result<Vec<Side>, String> {
     for commit in lines(&ask(&w.path, &args)?) {
         let fate = log.fate(&commit);
         let branch = holding(&w.path, &commit)?.into_iter().next();
-        if fate == Fate::Replaced && branch.is_none() {
+        let gone = branch.is_none();
+        if gone && (fate == Fate::Replaced || fate == Fate::TakenBack && again(w, &commit)?) {
             continue;
         }
         out.push(Side {
@@ -122,27 +129,9 @@ pub fn sides(w: &Worktree, shift: Option<&Path>) -> Result<Vec<Side>, String> {
             branch,
         });
     }
-    out.sort_by(|a, b| a.commit.cmp(&b.commit));
+    // The ones that would be lost come first.
+    out.sort_by(|a, b| (a.branch.is_some(), &a.commit).cmp(&(b.branch.is_some(), &b.commit)));
     Ok(out)
-}
-
-/// The files in the worktree of `w` that Git ignores and no build makes again, as far as their
-/// names tell, without those that are as the owner's checkout has them.
-///
-/// # Errors
-/// Git cannot answer.
-pub fn private_files(w: &Worktree) -> Result<Vec<String>, String> {
-    if !w.path.is_dir() {
-        return Ok(Vec::new());
-    }
-    let copied = |file: &String| {
-        let read = |dir: &Path| fs::read(dir.join(file)).ok();
-        read(&w.path).is_some_and(|own| read(&w.checkout).as_ref() == Some(&own))
-    };
-    Ok(worktree_release::private_files(&w.path)?
-        .into_iter()
-        .filter(|file| !copied(file))
-        .collect())
 }
 
 /// Whether the worktree of `w` holds anything a Builder could have made: a change, a file only it
@@ -150,8 +139,8 @@ pub fn private_files(w: &Worktree) -> Result<Vec<String>, String> {
 #[must_use]
 pub fn any(w: &Worktree) -> bool {
     if w.path.is_dir() {
-        let clean = matches!(crate::revision::dirty(&w.path), Ok(false))
-            && private_files(w).is_ok_and(|files| files.is_empty())
+        let clean = matches!(worktree_release::dirty(w), Ok(false))
+            && worktree_release::private_files(w).is_ok_and(|files| files.is_empty())
             && sides(w, None).is_ok_and(|sides| sides.is_empty());
         if !clean {
             return true;

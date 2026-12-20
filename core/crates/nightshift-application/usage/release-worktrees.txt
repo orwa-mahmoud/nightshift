@@ -1,0 +1,19 @@
+ns release-worktrees — remove the Builders' worktrees a shift needs no more, and say why others stay.
+
+  ns release-worktrees [--project DIR] [--shift NAME] [--check]
+
+Nightshift does this by itself as items are ticked, when the shift ends and when it is archived.
+Run it to try again at once, after putting right what kept a worktree. --check says what would
+happen and changes nothing.
+
+A worktree goes once its item is ticked, its review and judging are done, its work is merged into
+the shift's branch in every repository, no check of the item last failed, and no agent works in it
+or reads it. Build output and unchanged copies of shift.copyIn files go with it. It stays when it
+holds anything else that is not committed, a private ignored file included, when it is locked, and
+when its repository has submodules, which Git removes only by force.
+
+Branches, commits, receipts, reviews and votes always stay. The shift's own worktree and your own
+checkouts are never touched. With shift.autoRemoveMergedWorktrees set to false nothing is removed.
+
+Prints one line for each worktree looked at.
+Exit: 0 done, also when some stay · 1 one could not be removed, or nothing could be read · 2 usage
