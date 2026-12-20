@@ -976,7 +976,7 @@ impl Plan<'_> {
             .is_some_and(|f| self.abs(&f).is_dir())
             && !moves.is_empty()
         {
-            out.push(Record::Note("the receipts repository shows each move once you commit; run/ is left out of it from now on".into()));
+            out.push(Record::Note("the receipts repository shows each move once you commit; runtime/ is left out of it from now on".into()));
         }
         let mut list = steps_of(&out);
         list.extend(edits);

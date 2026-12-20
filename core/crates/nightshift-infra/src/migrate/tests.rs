@@ -446,7 +446,7 @@ fn the_finished_project_is_whole() {
     let has = |rel: &str| tree.contains_key(rel);
     for rel in [
         "shifts/night/agents/builder-ab12/runtime/worker-output.log",
-        "shifts/night/agents/builder1-ab12/runtime/helper",
+        "shifts/night/agents/builder1-ab12/runtime/agent",
         "shifts/night/receipts/01-one-ab12/competition.md",
         "shifts/night/receipts/01-one-ab12/candidates/candidate-1.md",
         "shifts/night/runtime/competition-told",
