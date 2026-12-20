@@ -11,8 +11,9 @@ use crate::archive::{relocate, same};
 use crate::archive_files::dest_ok;
 use crate::receipt_ledger::{forget_sessions, refresh};
 use crate::revise::{revise, Revised};
-use crate::shift_folder::one_page;
+use crate::shift_folder::{entries, one_page};
 use crate::state_dir::is_plain_file;
+use crate::write;
 
 /// A refusal that ends the filing: the exit status and the message.
 pub type Fatal = (u8, String);
@@ -35,6 +36,12 @@ fn is_link(path: &Path) -> bool {
 fn name_of(path: &Path) -> String {
     path.file_name()
         .map_or_default(|n| n.to_string_lossy().into_owned())
+}
+
+/// The refusal of a folder that cannot be read, which nothing is then removed from.
+fn unread(dir: &Path, e: &std::io::Error) -> Fatal {
+    let why = format!("archive-receipts: {} cannot be read: {e}", dir.display());
+    (2, why)
 }
 
 /// The state of one filing run.
@@ -99,7 +106,7 @@ impl Filing {
                 format!("archive-receipts: receipt redraw failed: {base}"),
             ));
         }
-        if base.is_empty() || base.starts_with('.') {
+        if base.is_empty() {
             return Ok(false);
         }
         Self::ensure_dir(dir)?;
@@ -138,7 +145,7 @@ impl Filing {
             }
             return Ok(true);
         }
-        if fs::copy(f, to).is_err() {
+        if write::copy(f, to).is_err() {
             return Err((2, format!("archive-receipts: failed to copy {base}")));
         }
         self.copied += 1;
@@ -164,7 +171,7 @@ impl Filing {
         let Some(page) = one_page(&live, &filed) else {
             return Ok(false);
         };
-        crate::write::replace(to, page).map_err(|e| {
+        write::replace(to, page).map_err(|e| {
             (
                 2,
                 format!("archive-receipts: {} was not written: {e}", to.display()),
@@ -201,20 +208,16 @@ impl Filing {
         self.removed += 1;
     }
 
-    /// One folder of readings filed as one record under `name`: only when every record in it was,
-    /// and removed from live storage only then.
+    /// One folder of readings filed as one record under `name`: only when every file in it was,
+    /// hidden ones too, and removed from live storage only then.
     ///
     /// # Errors
     /// A record in it could not be copied.
     pub fn file_folder(&mut self, live: &Path, to: &Path, name: &str) -> Result<(), Fatal> {
         let mut whole = true;
         let mut entries: Vec<PathBuf> = fs::read_dir(live)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .map(|e| e.path())
-            .filter(|p| !name_of(p).starts_with('.'))
-            .collect();
+            .and_then(|all| all.map(|e| e.map(|e| e.path())).collect())
+            .map_err(|e| unread(live, &e))?;
         entries.sort();
         for f in entries {
             if is_plain_file(&f) {
@@ -255,9 +258,9 @@ impl Filing {
             return Ok(());
         }
         let mut whole = true;
-        for rel in evidence_files(live) {
+        for rel in entries(live).map_err(|e| unread(live, &e))? {
             let f = live.join(&rel);
-            let sub = Path::new(&rel)
+            let sub = rel
                 .parent()
                 .filter(|p| !p.as_os_str().is_empty())
                 .map_or_else(|| to.to_path_buf(), |p| to.join(p));
@@ -314,35 +317,4 @@ impl Filing {
         }
         Ok(())
     }
-}
-
-/// Every file under an evidence folder, relative to it, in byte order; nothing under a hidden
-/// name, and links listed so the caller can refuse them.
-fn evidence_files(live: &Path) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut stack = vec![(live.to_path_buf(), String::new())];
-    while let Some((d, rel)) = stack.pop() {
-        for e in fs::read_dir(&d)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-        {
-            let name = e.file_name().to_string_lossy().into_owned();
-            if name.starts_with('.') {
-                continue;
-            }
-            let r = if rel.is_empty() {
-                name
-            } else {
-                format!("{rel}/{name}")
-            };
-            if e.file_type().is_ok_and(|t| t.is_dir()) {
-                stack.push((e.path(), r));
-            } else {
-                out.push(r);
-            }
-        }
-    }
-    out.sort_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
-    out
 }

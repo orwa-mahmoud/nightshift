@@ -113,9 +113,11 @@ pub fn starter_lines() -> String {
 /// Whether an agent is at work, or a start of it is under way.
 #[must_use]
 pub fn busy(site: &Site, agent: &str) -> bool {
-    if running(site, agent) {
-        return true;
-    }
+    running(site, agent) || starting(site, agent)
+}
+
+/// Whether another process is starting the agent now: its record is written before its worker runs.
+fn starting(site: &Site, agent: &str) -> bool {
     if site
         .for_shift(agent)
         .path("ended")
@@ -372,15 +374,17 @@ pub fn at_work(site: &Site, agent: &str) -> bool {
             .is_some_and(|at| at.elapsed().map_or(true, |quiet| quiet.as_secs() < window))
 }
 
-/// Whether an agent may still write to its shift's records: its process lives, or it is a subagent
-/// at work. A subagent has no process to ask, so one whose session died is told by its silence.
+/// Whether an agent may still write to its shift's records: its process lives, it is a subagent at
+/// work, or a start of it is under way. A subagent has no process to ask, so one whose session died
+/// is told by its silence.
 #[must_use]
 pub fn may_write(site: &Site, agent: &str) -> bool {
-    if subagent(site, agent).is_some() {
-        at_work(site, agent)
-    } else {
-        running(site, agent)
-    }
+    starting(site, agent)
+        || if subagent(site, agent).is_some() {
+            at_work(site, agent)
+        } else {
+            running(site, agent)
+        }
 }
 
 /// The branch an agent works on, from its worktree records: the same in every repository, or each

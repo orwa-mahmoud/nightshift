@@ -335,16 +335,16 @@ fn review_source_once(
     leave_pointer((&live, &text), &dest, label, left)
 }
 
-/// The planning notebook split into what stays and what is filed at `group`: its closed entries,
-/// but for those of a plan that waits or of another shift.
+/// The planning notebook split into what stays and what is filed at `group`: the closed entries of
+/// that shift.
 fn notebook(site: &Site, text: &str, group: &Path) -> Result<(String, String), Failure> {
     let dir = group.strip_prefix(site.state().root()).map_err(|_| 2_u8)?;
-    let others = older_records::of_others(site, &crate::filing_links::place(dir)).map_err(|e| {
+    let own = older_records::of_group(site, &crate::filing_links::place(dir)).map_err(|e| {
         eprintln!("archive-receipts: {e}");
         2_u8
     })?;
     Ok(inbox::read(text)
-        .part(|entry| inbox::handled(entry, PLAN_RECORD_CLOSED) && !others.contains(entry)))
+        .part(|entry| inbox::handled(entry, PLAN_RECORD_CLOSED) && own.contains(entry)))
 }
 
 /// The live review file at `live`, which read `text`, rewritten as what stays in it, `left`, with a
@@ -392,7 +392,7 @@ fn file_entries(
 ///
 /// # Errors
 /// As for [`file_entries`].
-pub(crate) fn file_under(
+fn file_under(
     dest: &Path,
     (head, filed): (&str, &str),
     live: &str,

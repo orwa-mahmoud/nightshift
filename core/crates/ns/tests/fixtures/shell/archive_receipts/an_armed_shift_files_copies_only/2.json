@@ -73,6 +73,13 @@
     },
     {
       "root": 0,
+      "path": ".nightshift/archive/night/receipts/01-one-aa11/.hidden",
+      "bytes": {
+        "text": "x\n"
+      }
+    },
+    {
+      "root": 0,
       "path": ".nightshift/archive/night/receipts/01-one-aa11/shot.txt",
       "bytes": {
         "text": "a shot\n"
