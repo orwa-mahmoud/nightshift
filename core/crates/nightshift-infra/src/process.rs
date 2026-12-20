@@ -80,7 +80,7 @@ pub fn recorded(pid: &str, start: &str) -> Alive {
         return alive;
     }
     let now = start_time(pid);
-    if now.is_empty() || now == start {
+    if now.is_empty() || now == start || sys::start_time_here(pid) == start {
         Alive::Yes
     } else {
         Alive::No
@@ -680,9 +680,25 @@ mod sys {
         }
     }
 
+    /// `ps` writes the time in the language and the time zone of whoever asks, so both are fixed:
+    /// the same process reads the same from a terminal, a scheduler and the app.
     pub fn start_time(pid: &str) -> String {
         let mut cmd = Command::new("ps");
+        cmd.args(["-o", "lstart=", "-p", pid])
+            .env("LC_ALL", "C")
+            .env("TZ", "UTC0");
+        said(cmd)
+    }
+
+    /// The start time as this process's own language and time zone write it, which is how an
+    /// earlier version kept it.
+    pub fn start_time_here(pid: &str) -> String {
+        let mut cmd = Command::new("ps");
         cmd.args(["-o", "lstart=", "-p", pid]);
+        said(cmd)
+    }
+
+    fn said(cmd: Command) -> String {
         quiet(cmd).map_or_default(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
     }
 
@@ -1062,6 +1078,11 @@ mod sys {
             .ok()
             .and_then(native::start_time)
             .unwrap_or_default()
+    }
+
+    /// The same: Windows gives the time itself, in no language.
+    pub fn start_time_here(pid: &str) -> String {
+        start_time(pid)
     }
 
     pub fn started(pid: &str) -> Option<i64> {

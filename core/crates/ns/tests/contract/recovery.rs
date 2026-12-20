@@ -471,8 +471,12 @@ fn a_watchman_that_cannot_come_back_is_named_with_the_command_that_works() {
     );
     assert!(says("doctor").contains("no watchman"), "{}", says("doctor"));
     fs::remove_dir(n.at("runtime/watchman.log")).expect("the place is free");
+    // Started by somebody in another language and time zone, it is the same watchman.
     let mut shell = Command::new("sh");
-    shell.args(["-c", command.lines().next().expect("one line")]);
+    shell
+        .args(["-c", command.lines().next().expect("one line")])
+        .env("LC_ALL", "ru_RU.UTF-8")
+        .env("TZ", "Asia/Tokyo");
     for (k, v) in n.ns(&[], &[]).get_envs() {
         shell.env(k, v.expect("a value"));
     }
