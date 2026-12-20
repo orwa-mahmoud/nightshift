@@ -509,3 +509,42 @@ fn a_workspace_that_keeps_one_shift_files_hidden_evidence_too() {
         assert_eq!(read(&f, &at), text, "{out}");
     }
 }
+
+#[test]
+fn a_filed_shift_still_shows_who_approved_and_started_it() {
+    let f = night("safety-verify");
+    f.file(
+        "shifts/night/plan-record.md",
+        "# Record — night\n\n- approved · Ali · 2026-12-01 10:00 · revision 1.2.3\n- started · Mina · 2026-12-01 11:00 · revision 1.2.3 · shift night\n",
+    );
+    let lines = || {
+        let (out, code) = ns(&f, &["verify", "--json"]);
+        assert_eq!(code, 0, "{out}");
+        let report: serde_json::Value = serde_json::from_str(out.trim()).expect("JSON");
+        let of = |a: &serde_json::Value| {
+            let p = &a["payload"];
+            [&p["actionId"], &p["action"], &p["actor"], &p["targets"]].map(ToString::to_string)
+        };
+        let actions = report["actions"].as_array().expect("actions");
+        (
+            actions.iter().map(of).collect::<Vec<_>>(),
+            report["missingHistory"].to_string(),
+        )
+    };
+    let before = lines();
+    assert_eq!(before.0.len(), 2, "{before:?}");
+    let (out, code) = archive(&f);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(lines(), before);
+    // The next shift of the same name has lines of its own.
+    f.file("shifts/night/punch-list.md", LIST);
+    f.file(
+        "shifts/night/plan-record.md",
+        "# Record — night\n\n- started · Omar · 2026-12-09 11:00 · revision 4.5.6 · shift night\n",
+    );
+    let (now, _) = lines();
+    let mut ids: Vec<&String> = now.iter().map(|line| &line[0]).collect();
+    ids.sort();
+    ids.dedup();
+    assert_eq!((now.len(), ids.len()), (3, 3), "{now:?}");
+}
