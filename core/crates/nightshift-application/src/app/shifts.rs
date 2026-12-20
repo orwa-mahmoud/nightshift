@@ -1067,7 +1067,7 @@ pub fn competitions(project: &Path, shift: &Shift) -> Result<Vec<ItemCompetition
                             state: l.state.word().to_owned(),
                             agent: Some(l.agent.clone()),
                             branch: l.branch.clone(),
-                            commits: l.commits.clone(),
+                            commits: site.as_ref().map_or_default(|s| l.work(s).0),
                             account,
                         },
                         (None, Some(l)) => Competitor {

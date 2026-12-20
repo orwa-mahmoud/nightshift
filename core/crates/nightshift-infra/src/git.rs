@@ -16,29 +16,123 @@ pub fn holds_repository(dir: &Path) -> bool {
 /// The top folder of the Git repository that holds `dir`, when it is inside one.
 #[must_use]
 pub fn toplevel(dir: &Path) -> Option<PathBuf> {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(["rev-parse", "--show-toplevel"])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let text = String::from_utf8(out.stdout).ok()?;
-    let top = text.trim_end_matches(['\n', '\r']);
-    (!top.is_empty()).then(|| PathBuf::from(top))
+    located(dir, Place::Top).map(PathBuf::from)
 }
 
 /// The Git folder of the repository that holds `dir`, shared by all its linked worktrees.
 #[must_use]
 pub fn common_dir(dir: &Path) -> Option<PathBuf> {
+    located(dir, Place::Shared).map(|said| dir.join(said))
+}
+
+/// A question about where a repository is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Place {
+    Top,
+    Shared,
+}
+
+impl Place {
+    fn flag(self) -> &'static str {
+        match self {
+            Self::Top => "--show-toplevel",
+            Self::Shared => "--git-common-dir",
+        }
+    }
+}
+
+/// The variables that name a repository whatever folder Git is asked in.
+const NAMED_ELSEWHERE: [&str; 3] = ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"];
+
+/// What makes a folder part of a repository, as it stands on the disk: while it is the same, so is
+/// Git's answer about where that repository is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Marks {
+    /// The folder asked about, resolved.
+    dir: PathBuf,
+    /// The nearest entry above it that names a repository, and what it says when it is a link file.
+    entry: PathBuf,
+    link: Option<String>,
+    /// The repository's own state: whether it has a head, and when its settings last changed.
+    head: bool,
+    shared: Option<String>,
+    settings: Option<(u64, Option<std::time::SystemTime>)>,
+}
+
+impl Marks {
+    /// The marks of the repository that holds `dir`; `None` when nothing above it names one.
+    fn of(dir: &Path) -> Option<Self> {
+        let dir = std::fs::canonicalize(dir).ok()?;
+        let entry = dir
+            .ancestors()
+            .find(|above| holds_repository(above))?
+            .join(GIT_FOLDER);
+        let link = std::fs::read_to_string(&entry).ok();
+        let own = link
+            .as_deref()
+            .and_then(|said| said.trim_end().strip_prefix("gitdir: "))
+            .map_or_else(
+                || entry.clone(),
+                |to| entry.parent().unwrap_or(&entry).join(to),
+            );
+        let shared = std::fs::read_to_string(own.join("commondir")).ok();
+        let common = shared
+            .as_deref()
+            .map_or_else(|| own.clone(), |to| own.join(to.trim_end()));
+        Some(Self {
+            dir,
+            head: own.join("HEAD").exists(),
+            settings: std::fs::metadata(common.join("config"))
+                .ok()
+                .map(|m| (m.len(), m.modified().ok())),
+            entry,
+            link,
+            shared,
+        })
+    }
+}
+
+/// Git's answer to where the repository that holds `dir` is. Starting a program is slow, on Windows
+/// above all, and one command asks this about the same few folders again and again: an answer
+/// serves until what it was read from changes. "In no repository" is asked anew, except where no
+/// folder above names one.
+fn located(dir: &Path, place: Place) -> Option<String> {
+    type Answers = std::collections::HashMap<(PathBuf, Place), (Marks, String)>;
+    static ANSWERS: std::sync::LazyLock<std::sync::Mutex<Answers>> =
+        std::sync::LazyLock::new(std::sync::Mutex::default);
+    let answers = || {
+        ANSWERS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    if NAMED_ELSEWHERE
+        .iter()
+        .any(|n| std::env::var_os(n).is_some())
+    {
+        return ask_place(dir, place);
+    }
+    let Some(marks) = Marks::of(dir) else {
+        // A bare repository has a Git folder and no top folder.
+        return (place == Place::Shared)
+            .then(|| ask_place(dir, place))
+            .flatten();
+    };
+    let key = (dir.to_path_buf(), place);
+    if let Some((then, said)) = answers().get(&key) {
+        if *then == marks {
+            return Some(said.clone());
+        }
+    }
+    let said = ask_place(dir, place)?;
+    answers().insert(key, (marks, said.clone()));
+    Some(said)
+}
+
+fn ask_place(dir: &Path, place: Place) -> Option<String> {
     let out = Command::new("git")
         .arg("-C")
         .arg(dir)
-        .args(["rev-parse", "--git-common-dir"])
+        .args(["rev-parse", place.flag()])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
@@ -47,7 +141,8 @@ pub fn common_dir(dir: &Path) -> Option<PathBuf> {
         return None;
     }
     let text = String::from_utf8(out.stdout).ok()?;
-    Some(dir.join(text.trim_end_matches(['\n', '\r'])))
+    let said = text.trim_end_matches(['\n', '\r']);
+    (!said.is_empty()).then(|| said.to_owned())
 }
 
 /// The Git command that was begun in the checkout `dir` and is not finished, such as a merge with
@@ -240,4 +335,53 @@ pub fn exchange(
         ));
     }
     Ok((code, out.stdout))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{common_dir, toplevel};
+    use std::fs;
+    use std::path::Path;
+    use std::process::Command;
+
+    fn git(dir: &Path, args: &[&str]) {
+        let ran = Command::new("git").arg("-C").arg(dir).args(args).output();
+        let ran = ran.expect("git runs");
+        assert!(ran.status.success(), "git {args:?}: {ran:?}");
+    }
+
+    #[test]
+    fn where_a_repository_is_follows_what_happens_to_it() {
+        let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).expect("a folder");
+        let base = fs::canonicalize(scratch.path()).expect("it resolves");
+        let same = |said: Option<std::path::PathBuf>, is: &Path| {
+            said.and_then(|s| fs::canonicalize(s).ok()) == fs::canonicalize(is).ok()
+        };
+        let (outer, inner) = (base.join("outer"), base.join("outer/inner"));
+        fs::create_dir_all(&inner).expect("the folders");
+        assert_eq!(toplevel(&inner), None);
+        git(&outer, &["init", "-q"]);
+        assert!(same(toplevel(&inner), &outer));
+        assert!(same(common_dir(&inner), &outer.join(".git")));
+
+        // A repository made closer by is the one from then on, and the outer one once it is gone.
+        git(&inner, &["init", "-q"]);
+        assert!(same(toplevel(&inner), &inner));
+        assert!(same(common_dir(&inner), &inner.join(".git")));
+        fs::remove_dir_all(inner.join(".git")).expect("it goes");
+        assert!(same(toplevel(&inner), &outer));
+
+        // A linked worktree shares the Git folder, and is none once the repository forgets it.
+        let who = ["-c", "user.name=T", "-c", "user.email=t@example.invalid"];
+        let commit = ["commit", "-q", "--allow-empty", "-m", "one"];
+        git(&outer, &[who.as_slice(), &commit].concat());
+        let linked = base.join("linked");
+        let at = linked.display().to_string();
+        git(&outer, &["worktree", "add", "-q", "--detach", &at]);
+        assert!(same(toplevel(&linked), &linked));
+        assert!(same(common_dir(&linked), &outer.join(".git")));
+        fs::remove_dir_all(outer.join(".git/worktrees")).expect("it is forgotten");
+        assert_eq!(toplevel(&linked), None);
+        assert_eq!(common_dir(&linked), None);
+    }
 }
