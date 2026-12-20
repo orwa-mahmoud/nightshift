@@ -6,7 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::LazyLock;
-use std::time::Duration;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use nightshift_domain::replaced::{self, Simple};
 use regex::Regex;
@@ -386,6 +387,11 @@ const TASKS: &str = "$s = New-Object -ComObject Schedule.Service; $s.Connect(); 
 /// How long Task Scheduler may take to answer, which is at once unless something holds it: a page
 /// that shows more than schedules does not wait for it.
 const TASKS_TIMEOUT: Duration = Duration::from_secs(4);
+const SILENT: &str = "it did not answer in time";
+/// How long a Task Scheduler that did not answer is left alone, so a page with many projects waits
+/// for it once and not once for each.
+const TASKS_REST: Duration = Duration::from_secs(60);
+static TASKS_SILENT: Mutex<Option<Instant>> = Mutex::new(None);
 const TASKS_OUTPUT: usize = 4 * 1024 * 1024;
 
 /// The tasks in Task Scheduler's root folder.
@@ -399,10 +405,18 @@ fn task_scheduler() -> Read {
             vec![format!("Task Scheduler cannot be read: {why}")],
         )
     };
+    let mut silent = TASKS_SILENT.lock().unwrap_or_else(PoisonError::into_inner);
+    if silent.is_some_and(|since| since.elapsed() < TASKS_REST) {
+        return unread(SILENT);
+    }
+    *silent = None;
     let mut command = crate::process::windows_powershell_command();
     command.args(["-NoProfile", "-NonInteractive", "-Command", TASKS]);
     match crate::process::run_bounded(command, TASKS_TIMEOUT, TASKS_OUTPUT) {
-        Ok(out) if out.timed_out => unread("it did not answer in time"),
+        Ok(out) if out.timed_out => {
+            *silent = Some(Instant::now());
+            unread(SILENT)
+        }
         Ok(out) if out.code == Some(0) => (
             String::from_utf8_lossy(&out.stdout)
                 .lines()
