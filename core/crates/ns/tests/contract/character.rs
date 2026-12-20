@@ -485,4 +485,223 @@ fn a_revived_coordinator_is_reminded_and_one_started_fresh_is_told_again() {
     assert!(!resumed.contains("keeps the plan in view"), "{resumed}");
     assert!(fresh.contains("Mo keeps the plan in view."), "{fresh}");
     assert!(!fresh.contains("Mo forgot."), "{fresh}");
+    let launched = home(&f, "launched");
+    assert!(
+        launched.contains("--resume\ns1") && !launched.contains("keeps the plan in view"),
+        "{launched}"
+    );
+}
+
+/// The punch list `LIST`, with `pool` as its Builders line.
+fn with_builders(f: &Fixture, pool: &str) {
+    f.file(
+        "shifts/night/punch-list.md",
+        &LIST.replace(
+            "at most 3 at once: 2 × quick as \"Bo\" (b2b2)",
+            &format!("at most 9 at once: {pool}"),
+        ),
+    );
+}
+
+#[test]
+fn an_agent_stays_what_it_was_started_as_until_words_change_it() {
+    let (f, _) = night("character-stays");
+    with_builders(&f, r#"1 × claude as "Ada" (k3x9); 2 × claude model opus"#);
+    let item = ["start-agent", "--item", "cc33"];
+    let go = |more: &[&str]| {
+        let (said, code) = ns(&f, &[&item[..], more].concat());
+        (said, code, ended(&f, "builder-cc33", "agent"))
+    };
+    // The second entry, which names no character.
+    let (said, code, first) = go(&["--host", "claude", "--model", "opus"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        first.contains("host=claude\n") && first.contains("model=opus\n"),
+        "{first}"
+    );
+    assert!(!first.contains("acts="), "{first}");
+    for more in [
+        &[][..],
+        &["--host", "claude"],
+        &["--follow-up", "Say more."],
+    ] {
+        let (said, code, record) = go(more);
+        assert_eq!(code, 0, "{more:?}: {said}");
+        let given = |record: &str| {
+            let is_given = |l: &&str| !l.starts_with("starter");
+            record
+                .lines()
+                .filter(is_given)
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(given(&record), given(&first), "{more:?}");
+        assert!(!home(&f, "told.night-builder-cc33").contains("act as"));
+        assert!(home(&f, "args.night-builder-cc33").contains("--model\nopus"));
+    }
+
+    // A refused start changes nothing, whatever it named.
+    let runtime = f
+        .project
+        .join(".nightshift/shifts/night/agents/builder-cc33/runtime");
+    let records = || {
+        ["agent", ".ended", "follow-ups.md", "worker-result"]
+            .map(|name| fs::read_to_string(runtime.join(name)).ok())
+    };
+    let before = records();
+    let (said, code, _) = go(&["--host", "codex", "--follow-up", "Never asked."]);
+    assert_eq!(code, 1, "{said}");
+    assert_eq!(records(), before, "{said}");
+    // So does one whose CLI is there and leaves at once.
+    let cli = f.project.join(".home/bin/claude");
+    let works = fs::read_to_string(&cli).expect("the stand-in");
+    fs::write(&cli, "#!/bin/sh\necho 'no such model' >&2\nexit 1\n").expect("a broken one");
+    let (said, code, _) = go(&["--model", "sonnet", "--follow-up", "Never asked."]);
+    assert_eq!(code, 1, "{said}");
+    assert_eq!(records()[..3], before[..3], "{said}");
+    fs::write(&cli, works).expect("the stand-in is back");
+
+    // The Coordinator changes one part in words, and the rest stays.
+    let (said, code, record) = go(&["--model", "sonnet"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        record.contains("model=sonnet\n") && !record.contains("acts="),
+        "{record}"
+    );
+    // The owner changes the line it worked by.
+    with_builders(&f, r#"1 × claude as "Ada" (k3x9); 2 × claude model haiku"#);
+    let (said, code, record) = go(&[]);
+    assert_eq!(code, 0, "{said}");
+    assert!(record.contains(r#"acts=as "Ada" (k3x9)"#), "{record}");
+}
+
+#[test]
+fn a_fallback_that_took_an_item_over_goes_on_with_it() {
+    let (f, _) = night("character-fallback-stays");
+    start(&f, &["--host", "claude"]);
+    ended(&f, "builder-aa11", "agent");
+    start(&f, &["--custom", "quick"]);
+    ended(&f, "builder-aa11", "agent");
+    start(&f, &[]);
+    let record = ended(&f, "builder-aa11", "agent");
+    assert!(
+        record.contains("host=quick\n") && record.contains(r#"acts=as "Bo" (b2b2)"#),
+        "{record}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_skill_that_cannot_be_read_is_told_before_the_start_and_mending_it_is_enough() {
+    let (f, person) = night("character-unreadable");
+    let file = person.app.join("skills/pdf/SKILL.md");
+    let outside = f.project.join(".home/pdf.md");
+    fs::rename(&file, &outside).expect("moved out");
+    std::os::unix::fs::symlink(&outside, &file).expect("linked");
+    let why = "the skill personal/pdf cannot be read: ";
+    let (said, _) = ns(&f, &["character", "list"]);
+    assert!(said.contains(&format!("  problem: {why}")), "{said}");
+    let (said, _) = ns(&f, &["start-preflight", "--host", "claude"]);
+    assert!(
+        said.contains(&format!("warn character Builder of item aa11: {why}")),
+        "{said}"
+    );
+    f.file("shifts/night/runtime/.shift-armed", "");
+    let (said, code) = ns(&f, &["start-agent", "--item", "aa11"]);
+    assert!(
+        code == 1 && said.contains(&format!("refuse character {why}")),
+        "{said}"
+    );
+    let kept = f
+        .project
+        .join(".nightshift/shifts/night/runtime/characters");
+    assert!(!kept.join("skills").exists(), "nothing of it is kept");
+
+    fs::remove_file(&file).expect("the link goes");
+    fs::rename(&outside, &file).expect("mended");
+    asks(
+        &f,
+        "\"$NS_BIN\" character --project \"$CLAUDE_PROJECT_DIR\" skill personal/pdf\n",
+    );
+    start(&f, &[]);
+    ended(&f, "builder-aa11", "agent");
+    assert!(home(&f, "said.night-builder-aa11").contains("PDF BODY"));
+
+    // A copy the shift cannot read is taken anew.
+    let copies = fs::read_dir(kept.join("skills")).expect("the copies");
+    for copy in copies.map(|c| c.expect("a copy").path()) {
+        fs::remove_file(copy.join("package/SKILL.md")).expect("it breaks");
+    }
+    start(&f, &[]);
+    ended(&f, "builder-aa11", "agent");
+    assert!(home(&f, "said.night-builder-aa11").contains("PDF BODY"));
+}
+
+#[test]
+fn instructions_a_host_cannot_be_given_are_refused_before_a_launch_with_the_reason() {
+    let (f, person) = night("character-too-long");
+    let long = "word ".repeat(2_200_000);
+    for (words, why) in [
+        (
+            long.as_str(),
+            "is 11000000 characters long, and claude takes at most",
+        ),
+        ("Ada\u{0}doubts", "holds a NUL character"),
+    ] {
+        person.character("k3x9", "Ada", words, &json!([]));
+        let (said, _) = ns(&f, &["character", "list"]);
+        assert!(said.contains(why), "{said}");
+        let (said, code) = ns(&f, &["start-agent", "--item", "aa11"]);
+        assert!(
+            code == 1 && said.contains("the text of Ada's instructions") && said.contains(why),
+            "{said}"
+        );
+        assert!(!f
+            .project
+            .join(".nightshift/shifts/night/agents/builder-aa11")
+            .exists());
+    }
+    // A long text that the host takes gets there whole.
+    person.character("k3x9", "Ada", &"word ".repeat(600_000), &json!([]));
+    start(&f, &[]);
+    ended(&f, "builder-aa11", "agent");
+    assert!(home(&f, "told.night-builder-aa11").len() > 2_900_000);
+}
+
+#[test]
+fn a_launch_that_fails_leaves_its_error_in_the_log() {
+    let (f, _) = night("character-launch-fails");
+    start(&f, &[]);
+    ended(&f, "builder-aa11", "agent");
+    let runtime = f
+        .project
+        .join(".nightshift/shifts/night/agents/builder-aa11/runtime");
+    let output = runtime.join("worker-output.log");
+    fs::remove_file(&output).expect("the output goes");
+    fs::create_dir(&output).expect("a folder where the output belongs");
+    let records = || ["agent", "worker-result"].map(|n| fs::read_to_string(runtime.join(n)).ok());
+    let before = records();
+    let (said, code) = ns(&f, &["start-agent", "--item", "aa11"]);
+    assert_eq!(code, 1, "{said}");
+    assert_eq!(records(), before, "{said}");
+    let left = fs::read_dir(&runtime).expect("the runtime folder");
+    assert!(
+        !left
+            .filter_map(Result::ok)
+            .any(|e| e.file_name().to_string_lossy().starts_with("worker-prompt")),
+        "its prompt is taken away"
+    );
+    let log = fs::read_to_string(
+        f.project
+            .join(".nightshift/shifts/night/runtime/shift-log.md"),
+    )
+    .expect("the log");
+    let why = std::io::Error::from(std::io::ErrorKind::IsADirectory).to_string();
+    let told = |text: &str| {
+        let line = text
+            .lines()
+            .find(|l| l.contains("could not be started headless: "));
+        line.is_some_and(|l| l.to_lowercase().contains(&why))
+    };
+    assert!(told(&said) && told(&log), "{said}\n{log}");
 }

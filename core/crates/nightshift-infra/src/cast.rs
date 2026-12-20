@@ -15,7 +15,7 @@ use nightshift_domain::agent_line;
 use nightshift_domain::assignment::Assignment;
 use nightshift_domain::assignment_pick::character_id;
 use nightshift_domain::assignment_places::{self, Misread, Place, Placed};
-use nightshift_domain::assignment_resolve::{Available, Effective, Offer, Origin};
+use nightshift_domain::assignment_resolve::{Available, Effective, Offer, Origin, Unusable};
 use nightshift_domain::character::{shift_brief, Book, Character};
 use nightshift_domain::layout::AGENT_RECORD;
 use nightshift_domain::plan_records::{self, HostSeat, RoleSeat};
@@ -25,7 +25,7 @@ use nightshift_domain::worker_choice::name_ok;
 
 use crate::prompt::Prompt;
 use crate::site::Site;
-use crate::{hosts, lease, plugin, prefs, skills, worker, write};
+use crate::{hosts, lease, plugin, prefs, prompt as prompts, skills, worker, write};
 
 /// The layout's key for the folder they are kept in.
 const KEY: &str = "characters";
@@ -37,6 +37,12 @@ const ABOUT: &str = "skill.json";
 const PACKAGE: &str = "package";
 /// The field of an agent's record that names its character and its skills.
 pub const ACTS_FIELD: &str = "acts";
+/// The fields of an agent's record that name what it was given when it was started: its host or the
+/// name of a custom agent, its model and effort, and the plan's words its place came from.
+pub const HOST_FIELD: &str = "host";
+pub const MODEL_FIELD: &str = "model";
+pub const EFFORT_FIELD: &str = "effort";
+pub const PLACE_FIELD: &str = "place";
 /// The variable a launched worker is told the nonce of its lease by.
 const NONCE_ENV: &str = "NIGHTSHIFT_LEASE_NONCE";
 
@@ -65,6 +71,14 @@ impl Kept {
     #[must_use]
     pub fn skill(&self, skill: &SkillRef) -> Option<&KeptSkill> {
         self.skills.iter().find(|s| s.skill == *skill)
+    }
+
+    /// Whether the shift has `skill` to give.
+    ///
+    /// # Errors
+    /// It has none.
+    pub fn offers(&self, skill: &SkillRef) -> Result<(), Unusable> {
+        self.skill(skill).map(drop).ok_or(Unusable::Missing)
     }
 }
 
@@ -101,7 +115,8 @@ fn record(file: &Path) -> Result<Value, String> {
         .map_err(|e| format!("reading {} failed: {e}", file.display()))
 }
 
-/// What the shift of `site` keeps; nothing before its first character.
+/// What the shift of `site` keeps; nothing before its first character. A kept skill whose copy
+/// cannot be read is not among them, so it is taken anew.
 ///
 /// # Errors
 /// A kept record cannot be read, by its path.
@@ -122,6 +137,10 @@ pub fn load(site: &Site) -> Result<Kept, String> {
         if !file.is_file() {
             continue;
         }
+        let package = dir.join(PACKAGE);
+        if skills::read(&package).is_err() {
+            continue;
+        }
         let about = record(&file)?;
         let text = |key: &str| {
             about[key]
@@ -135,7 +154,7 @@ pub fn load(site: &Site) -> Result<Kept, String> {
                 key: text("key")?,
             },
             description: text("description")?,
-            folder: dir.join(PACKAGE),
+            folder: package,
         });
     }
     Ok(kept)
@@ -156,8 +175,8 @@ pub fn keep_character(site: &Site, c: &Character) -> Result<(), String> {
         .map_err(|e| format!("writing {} failed: {e}", file.display()))
 }
 
-/// Keep a copy of the skill `skill`, whose package is in `from`, unless the shift keeps one
-/// already. Returns what the copy leaves out, by its path in the package.
+/// Keep a copy of the skill `skill`, whose package is in `from`, unless the shift keeps one that
+/// can be read. Returns what the copy leaves out, by its path in the package.
 ///
 /// # Errors
 /// The package cannot be read or copied.
@@ -169,7 +188,8 @@ pub fn keep_skill(
 ) -> Result<Vec<String>, String> {
     let root = folder(site)?;
     let place = skill_folder(&root, skill);
-    if place.exists() {
+    let is_kept = || skills::read(&place.join(PACKAGE)).is_ok();
+    if is_kept() {
         return Ok(Vec::new());
     }
     // Filled beside its place and renamed in, so a copy cut short is never read as a skill.
@@ -179,9 +199,12 @@ pub fn keep_skill(
     let done = skills::copy_for_reading(from, &filling.join(PACKAGE)).and_then(|left_out| {
         let about = json!({ "source": skill.source, "key": skill.key, "description": description });
         write::replace(&filling.join(ABOUT), &format!("{about:#}\n")).map_err(failed)?;
+        if place.exists() && !is_kept() {
+            fs::remove_dir_all(&place).map_err(failed)?;
+        }
         match fs::rename(&filling, &place) {
             // Another start of this shift kept it first.
-            Err(_) if place.exists() => Ok(Vec::new()),
+            Err(_) if is_kept() => Ok(Vec::new()),
             Err(e) => Err(failed(e)),
             Ok(()) => Ok(left_out),
         }
@@ -250,7 +273,7 @@ pub fn effective(
     lines: &[(Origin, Assignment)],
     project: &RoleSeat,
     book: &Book,
-    skill: &dyn Fn(&SkillRef) -> bool,
+    skill: &dyn Fn(&SkillRef) -> Result<(), Unusable>,
 ) -> Effective {
     Effective::of(
         lines,
@@ -259,6 +282,7 @@ pub fn effective(
             characters: book,
             offer: &|_: &HostSeat| Offer::Unknown,
             skill,
+            untold: &|host, c| prompts::refused(host, &c.instructions),
         },
     )
 }
@@ -292,7 +316,7 @@ pub fn acts(site: &Site) -> Result<Option<(Assignment, Kept)>, String> {
                     characters: kept.characters.clone(),
                     ..Book::default()
                 };
-                let offered = |s: &SkillRef| kept.skill(s).is_some();
+                let offered = |s: &SkillRef| kept.offers(s);
                 let who = effective(&own.lines, &RoleSeat::default(), &book, &offered);
                 Some(acting(&who.assignment()))
             }

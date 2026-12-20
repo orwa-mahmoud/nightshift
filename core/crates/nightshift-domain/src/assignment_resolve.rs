@@ -64,8 +64,19 @@ pub enum Offer {
 pub struct Available<'a> {
     pub characters: &'a Book,
     pub offer: &'a dyn Fn(&HostSeat) -> Offer,
-    /// Whether a skill's source offers it.
-    pub skill: &'a dyn Fn(&SkillRef) -> bool,
+    /// Whether a skill can be given to an agent.
+    pub skill: &'a dyn Fn(&SkillRef) -> Result<(), Unusable>,
+    /// Why the host cannot be given the character's instructions; `None` when it can.
+    pub untold: &'a dyn Fn(&str, &Character) -> Option<String>,
+}
+
+/// Why an enabled skill cannot be given to an agent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unusable {
+    /// Its source does not offer it.
+    Missing,
+    /// Its source offers it, and its files cannot be read: why.
+    Unreadable(String),
 }
 
 /// Why a place cannot start as its assignment says.
@@ -93,9 +104,21 @@ pub enum Problem {
         name: String,
         from: Origin,
     },
+    /// The host cannot be given the character's instructions: why, after their name.
+    Untold {
+        name: String,
+        why: String,
+        from: Origin,
+    },
     /// An enabled skill its source does not offer.
     MissingSkill {
         skill: SkillRef,
+        from: Origin,
+    },
+    /// An enabled skill its source offers and nobody can read: why.
+    UnreadableSkill {
+        skill: SkillRef,
+        why: String,
         from: Origin,
     },
 }
@@ -117,6 +140,12 @@ impl fmt::Display for Problem {
             Self::RetiredCharacter { name, .. } => write!(
                 f,
                 "{name} is retired, and a retired character takes no new work: choose another, or no character"
+            ),
+            Self::Untold { name, why, .. } => write!(f, "the text of {name}'s instructions {why}"),
+            Self::UnreadableSkill { skill, why, .. } => write!(
+                f,
+                "the skill {}/{} cannot be read: {why}; mend it in its source or switch the skill off",
+                skill.source, skill.key
             ),
             Self::MissingSkill { skill, .. } => write!(
                 f,
@@ -207,7 +236,9 @@ impl Effective {
                 p,
                 Problem::UnknownCharacter { .. }
                     | Problem::RetiredCharacter { .. }
+                    | Problem::Untold { .. }
                     | Problem::MissingSkill { .. }
+                    | Problem::UnreadableSkill { .. }
             )
         })
     }
@@ -225,6 +256,7 @@ impl Effective {
         let (choice, reach) = chosen(lines);
         let character = choice.and_then(|(from, c)| out.take_character(from, c, available));
         out.take_seat(lines, project, character, available);
+        out.check_told(character, available);
         out.take_skills(&lines[..reach], character, available);
         out
     }
@@ -330,6 +362,19 @@ impl Effective {
         }
     }
 
+    fn check_told(&mut self, character: Option<&Character>, available: &Available<'_>) {
+        let (Some(c), Some(said), Some(host)) = (character, &self.character, &self.host) else {
+            return;
+        };
+        if let Some(why) = (available.untold)(&host.value, c) {
+            self.problems.push(Problem::Untold {
+                name: c.name.clone(),
+                why,
+                from: said.from,
+            });
+        }
+    }
+
     /// `lines` are those up to the one that names the character.
     fn take_skills(
         &mut self,
@@ -358,13 +403,13 @@ impl Effective {
                 }
             }
         }
-        self.problems
-            .extend(on.iter().filter(|s| !(available.skill)(&s.value)).map(|s| {
-                Problem::MissingSkill {
-                    skill: s.value.clone(),
-                    from: s.from,
-                }
-            }));
+        self.problems.extend(on.iter().filter_map(|s| {
+            let (skill, from) = (s.value.clone(), s.from);
+            Some(match (available.skill)(&skill).err()? {
+                Unusable::Missing => Problem::MissingSkill { skill, from },
+                Unusable::Unreadable(why) => Problem::UnreadableSkill { skill, why, from },
+            })
+        }));
         self.skills = on;
     }
 }
@@ -432,7 +477,12 @@ mod tests {
             &Available {
                 characters: &book,
                 offer: &offer,
-                skill: &|s: &SkillRef| s.source == "personal",
+                skill: &|s: &SkillRef| {
+                    (s.source == "personal")
+                        .then_some(())
+                        .ok_or(Unusable::Missing)
+                },
+                untold: &|_, _| None,
             },
         )
     }
