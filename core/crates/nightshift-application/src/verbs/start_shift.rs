@@ -22,8 +22,8 @@ use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::{
     archive, cast, clock, folder_move, hosts, migrate, plan_record, plans, records, recovery,
-    resources, rules_check, scaffold, shift_history, shift_log, shift_records, shifts, trail,
-    usage, work_target, worker, workspace,
+    resources, rules_check, scaffold, shift_branch, shift_history, shift_log, shift_records,
+    shifts, trail, usage, work_target, worker, workspace,
 };
 
 use crate::casting::{self, Casting};
@@ -41,6 +41,8 @@ struct Opts {
     host: String,
     settings: String,
     branch: String,
+    /// How the Coordinator should name the branch, in the owner's words.
+    instruction: String,
     model: String,
     effort: String,
     /// When the shift is to end, as its owner says now.
@@ -69,6 +71,7 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
             "--host" => Some(&mut o.host),
             "--settings" => Some(&mut o.settings),
             "--branch" => Some(&mut o.branch),
+            "--branch-instruction" => Some(&mut o.instruction),
             _ => None,
         };
         if let Some(slot) = slot {
@@ -115,6 +118,11 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
     o.plan = o.plan.replace(['\r', '\n'], "");
     match (o.plan.trim().is_empty(), o.shift.is_empty()) {
         (true, true) => return Err(usage_error("--plan or --shift is required")),
+        _ if !o.branch.is_empty() && !o.instruction.trim().is_empty() => {
+            return Err(usage_error(
+                "give --branch or --branch-instruction: a name is used as written",
+            ));
+        }
         (false, false) => return Err(usage_error("pass --plan or --shift, not both")),
         _ => {}
     }
@@ -801,16 +809,16 @@ fn opening(o: &Opts) -> Result<Site, u8> {
         }
     }
     if !o.branch.is_empty() {
-        let ok_name = Command::new("git")
-            .args(["check-ref-format", "--branch", &o.branch])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success());
-        if !ok_name {
+        let wrong = super::name_branch::name_problem(&o.branch).map_err(|why| {
+            super::refuse(
+                &format!("branch {why}"),
+                Some("check that git runs, then run this again"),
+            )
+        })?;
+        if let Some(wrong) = wrong {
             return Err(super::refuse(
-                &format!("branch {} is not a branch name", o.branch),
-                Some("pass a branch name Git accepts"),
+                &format!("branch {}", wrong.of_name(&o.branch)),
+                Some("pass another name, or leave --branch out and the Coordinator names it"),
             ));
         }
     }
@@ -848,6 +856,7 @@ fn choices(r: &Run, live: Option<&str>) -> Result<(), u8> {
         }
         ok(&format!("branch {}", o.branch));
     }
+    keep_choice(r)?;
     let selected = member_settings(r)?;
     if !selected.is_empty() {
         ok(&format!(
@@ -855,6 +864,29 @@ fn choices(r: &Run, live: Option<&str>) -> Result<(), u8> {
         ));
     }
     Ok(())
+}
+
+/// Keeps who names the shift's branch: the owner, who did, or the Coordinator.
+fn keep_choice(r: &Run) -> Result<(), u8> {
+    let o = r.o;
+    let kept = if o.branch.is_empty() {
+        shift_branch::by_coordinator(&r.site, &o.instruction)
+    } else {
+        shift_branch::by_owner(&r.site).map(|()| true)
+    };
+    match kept {
+        Ok(true) => Ok(()),
+        Ok(false) => {
+            if !o.instruction.is_empty() {
+                warn("branch this shift's branch has its name already, so the instruction changes nothing");
+            }
+            Ok(())
+        }
+        Err(e) => Err(super::refuse(
+            &format!("branch how it is named could not be kept: {e}"),
+            Some("check that .nightshift/ is writable, then run this again"),
+        )),
+    }
 }
 
 /// Checks that the branch asked for is the one the shift's live worker (`pid`) already works on,
@@ -1124,6 +1156,7 @@ fn retry_run(o: &Opts) -> String {
     for (flag, v) in [
         ("--settings", &o.settings),
         ("--branch", &o.branch),
+        ("--branch-instruction", &o.instruction),
         ("--model", &o.model),
         ("--effort", &o.effort),
     ] {
@@ -1496,6 +1529,9 @@ fn start(o: &Opts) -> Result<(), u8> {
     phases(&r, until)?;
     if !o.background {
         r.record_start();
+        if let Some(ask) = shift_branch::ask(&r.site, "ns") {
+            ok(&format!("branch-name {ask}"));
+        }
         ok(&format!(
             "next run Start in this conversation with NIGHTSHIFT_SHIFT={}",
             r.name
@@ -1506,7 +1542,7 @@ fn start(o: &Opts) -> Result<(), u8> {
 }
 
 /// `ns start-shift --project DIR (--plan NAME | --shift NAME) [--host HOST] [--background] [--settings NAME]
-/// [--branch NAME] [--model NAME] [--effort LEVEL] [-- CLI-arg...]`.
+/// [--branch NAME | --branch-instruction TEXT] [--model NAME] [--effort LEVEL] [-- CLI-arg...]`.
 pub fn run(args: &[String]) -> u8 {
     let o = match parse(args).and_then(with_main) {
         Ok(o) => o,

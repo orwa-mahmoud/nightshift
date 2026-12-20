@@ -100,7 +100,7 @@ impl App {
     }
 
     fn start_with(home: &Home, args: &[&str], env: &[(&str, &str)]) -> Self {
-        let mut all = vec!["--port", "0", "--no-open"];
+        let mut all = vec!["--isolated", "--port", "0", "--no-open"];
         all.extend_from_slice(args);
         let mut child = home
             .command(&all)

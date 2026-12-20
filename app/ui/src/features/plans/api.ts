@@ -1,7 +1,7 @@
 import type { ItemAssignment, PlanEdit, PlanEditResponse, PlanResponse, PlanWorkChange, PlanWorkResponse, Seat, StartOptions, TemplatesResponse, SeatRole, AgentDefaultsResponse } from "@contracts/plans";
 import { type Seat as StartSeat, seatOf, seatText } from "@contracts/agents";
 import { PLAN_PATHS } from "@contracts/plans";
-import { SHIFT_PATHS, type ShiftActionReceipt } from "@contracts/shifts";
+import { SHIFT_PATHS, type ShiftActionReceipt, type StartShiftRequest } from "@contracts/shifts";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
@@ -49,7 +49,10 @@ export const leavePlanRoom = (projectId: string) => sendJson<{ left: boolean }>(
 /** The choices a start is made with: the seat that coordinates (its agent, and the connection, model and effort chosen with it), and the branch and member settings when one is chosen. */
 export interface StartChoices {
   readonly seat: StartSeat;
+  /** The branch to work on, as written; null or empty leaves its name to the Coordinator. */
   readonly branch: string | null;
+  /** How the Coordinator should name the branch, in the person's words. */
+  readonly branchInstruction?: string;
   readonly settings: string | null;
   /** The person trusts the project's folder, for an agent that asks before it works in one. */
   readonly trustFolder?: boolean;
@@ -63,10 +66,11 @@ export const startPlan = (projectId: string, plan: string, choices: StartChoices
     ...(choices.seat.connection === undefined || choices.seat.connection === "" ? {} : { connection: choices.seat.connection }),
     ...(choices.seat.model === undefined || choices.seat.model === "" ? {} : { model: choices.seat.model }),
     ...(choices.seat.effort === undefined || choices.seat.effort === "" ? {} : { effort: choices.seat.effort }),
-    ...(choices.branch === null ? {} : { branch: choices.branch }),
+    ...(choices.branch === null || choices.branch === "" ? {} : { branch: choices.branch }),
+    ...(choices.branchInstruction === undefined || choices.branchInstruction === "" ? {} : { branchInstruction: choices.branchInstruction }),
     ...(choices.settings === null ? {} : { settings: choices.settings }),
     ...(choices.trustFolder === true ? { trustFolder: true } : {}),
-  });
+  } satisfies StartShiftRequest);
 
 /** Gives every item of the plan that has none its id, as Start would, and answers the plan as it then stands. */
 export const assignItemIds = (projectId: string, planKey: string) => sendJson<PlanResponse>(fillPath(PLAN_PATHS.itemIds, { projectId, planKey }), "POST", {});
