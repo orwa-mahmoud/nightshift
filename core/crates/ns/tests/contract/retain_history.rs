@@ -362,6 +362,30 @@ fn pins_open_work_and_an_interrupted_archive_protect_what_they_name() {
 }
 
 #[test]
+fn a_condensed_shift_whose_summary_leaves_out_a_completed_item_is_refused_by_name() {
+    let f = Fixture::new("rh-covered");
+    for name in ["2024-01-01", "2024-02-01"] {
+        shift(&f, name, false);
+    }
+    rules(&f, r#"{ "archiveDays": 30 }"#);
+    let covered = "# Night\nItems: 1\n\n## 1. Done. <!-- id: aa11 -->\nOutcome: It is in.\nVerification: `make test` passed\n";
+    f.file("archive/history/shifts/2024-01-01.md", covered);
+    let approved = approve(&f, &preview(&f), "archive/2024-02-01");
+    f.file(
+        "archive/history/shifts/2024-02-01.md",
+        "# Night\nItems: 1\n",
+    );
+    let p = preview(&f);
+    assert_eq!(named(&f, &p["candidates"]), ["archive/2024-01-01"]);
+    let kept = find(&f, &p["protected"], "archive/2024-02-01");
+    assert_eq!(kept["why"], "notCovered");
+    assert!(kept["detail"].as_str().unwrap().contains("1. Done."));
+    let (out, err, _) = ns(&f, &["--apply", "--approve", &approved], &[]);
+    assert!(format!("{out}{err}").contains("1. Done."), "{out}{err}");
+    assert!(at(&f, "archive/2024-02-01").is_dir());
+}
+
+#[test]
 fn a_kept_record_that_links_into_a_candidate_keeps_it_until_it_goes_too() {
     let f = Fixture::new("rh-shared");
     shift(&f, "2024-01-01", false);

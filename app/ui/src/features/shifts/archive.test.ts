@@ -23,4 +23,9 @@ describe("the Archive's list", () => {
       ["lamp", "2026-12-01", true],
     ]);
   });
+
+  it("has a row for each shift of one day's folder whose records are gone", () => {
+    const rows = archiveRows([], [{ ...entry("2026-08-01", null), title: "First", shiftId: "cc11" }, { ...entry("2026-08-01", null), title: "Second" }]);
+    expect(new Set(rows.map((row) => row.key)).size).toBe(2);
+  });
 });

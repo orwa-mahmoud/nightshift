@@ -11,9 +11,8 @@ use nightshift_domain::layout::{
     HISTORY_DELIVERY_FOLDER, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER, LEGACY_HISTORY_HEADING,
     LEGACY_HISTORY_INDEX_FILE, STATE_FOLDER,
 };
-use nightshift_domain::punch::ItemState;
+use nightshift_domain::naming::slug;
 use nightshift_domain::session_spend;
-use nightshift_domain::shift_records;
 use nightshift_domain::usage_rollup::{self, Filter, Overview, Place, Placed};
 
 use nightshift_infra::shift_folder::CLAIM;
@@ -177,8 +176,13 @@ fn subjects(archive: &Path) -> Vec<(String, String)> {
     .collect()
 }
 
+/// A filed shift and the identity its folder records.
+type Kept = (Filed, Option<String>);
+/// Whether an index entry is about a filed shift.
+type Same<'a> = &'a dyn Fn(&FiledShift, &Kept) -> bool;
+
 /// The shifts whose own records the archive still holds, each with the identity it records.
-fn kept_shifts(project: &Path) -> Vec<(Filed, Option<String>)> {
+fn kept_shifts(project: &Path) -> Vec<Kept> {
     let found = layout().and_then(|table| filed_shifts(&table, project));
     kept("the archive", found)
         .into_iter()
@@ -190,24 +194,31 @@ fn kept_shifts(project: &Path) -> Vec<(Filed, Option<String>)> {
         .collect()
 }
 
-/// The index `entries`, each with the filed shift whose records it is about: the one in its folder,
-/// else the one with its identity, since a folder may have been renamed since.
-fn entries_of(entries: Vec<FiledShift>, shifts: &[(Filed, Option<String>)]) -> Vec<Entry> {
+/// The index `entries`, each with the filed shift whose records it is about, which no two share: the
+/// one with its identity, since a folder may have been renamed since, else one in its folder that no
+/// identity tells apart from it, the one named as its title first. Several shifts may share a folder.
+fn entries_of(entries: Vec<FiledShift>, shifts: &[Kept]) -> Vec<Entry> {
+    let same_id = |e: &FiledShift, (_, id): &Kept| id.is_some() && *id == e.shift_id;
+    let same_folder = |e: &FiledShift, (filed, id): &Kept| {
+        filed.archive == e.folder && (id.is_none() || e.shift_id.is_none())
+    };
+    let same_name = |e: &FiledShift, of: &Kept| same_folder(e, of) && of.0.name == slug(&e.title);
+    let ways: [Same; 3] = [&same_id, &same_name, &same_folder];
+    let mut own: Vec<Option<usize>> = vec![None; entries.len()];
+    for same in ways {
+        for (at, entry) in entries.iter().enumerate() {
+            if own[at].is_none() {
+                own[at] = (0..shifts.len())
+                    .find(|i| !own.contains(&Some(*i)) && same(entry, &shifts[*i]));
+            }
+        }
+    }
     entries
         .into_iter()
-        .map(|shift| {
-            let own = shifts
-                .iter()
-                .find(|(filed, _)| filed.archive == shift.folder)
-                .or_else(|| {
-                    shifts
-                        .iter()
-                        .find(|(_, id)| id.is_some() && *id == shift.shift_id)
-                });
-            Entry {
-                records: own.map(|(filed, _)| filed.id()),
-                shift,
-            }
+        .zip(own)
+        .map(|(shift, own)| Entry {
+            records: own.map(|i| shifts[i].0.id()),
+            shift,
         })
         .collect()
 }
@@ -216,21 +227,11 @@ fn entries_of(entries: Vec<FiledShift>, shifts: &[(Filed, Option<String>)]) -> V
 fn completed(filed: &Filed) -> Option<Vec<(String, String)>> {
     let list = layout().and_then(|table| head(&in_folder(&table, &filed.dir, "punch-list")?));
     let text = kept("a filed punch list", list)?;
-    Some(
-        shift_records::items(Some(&text))
-            .into_iter()
-            .filter(|i| i.state == ItemState::Ticked)
-            .map(|i| (i.id, format!("{}. {}", i.number, i.title)))
-            .collect(),
-    )
+    Some(delivery::completed(&text))
 }
 
 /// The delivery summaries the archive keeps, the newest folder first.
-fn summaries(
-    project: &Path,
-    archive: &Path,
-    shifts: &[(Filed, Option<String>)],
-) -> Vec<Summarized> {
+fn summaries(project: &Path, archive: &Path, shifts: &[Kept]) -> Vec<Summarized> {
     let folder = archive
         .join(HISTORY_SUBJECTS_FOLDER)
         .join(HISTORY_DELIVERY_FOLDER);
@@ -242,7 +243,13 @@ fn summaries(
             let delivery = delivery::parse(&kept("a delivery summary", head(&file))?);
             let folder = Path::new(&name).file_stem()?.to_string_lossy().into_owned();
             let own = shifts.iter().find(|(f, _)| f.archive == folder);
-            let done = own.and_then(|(filed, _)| completed(filed));
+            // The summary is the folder's, and so are the items of every shift in it.
+            let done: Vec<_> = shifts
+                .iter()
+                .filter(|(f, _)| f.archive == folder)
+                .filter_map(|(filed, _)| completed(filed))
+                .collect();
+            let done = (!done.is_empty()).then(|| done.concat());
             Some(Summarized {
                 path: super::records::relative(project, &file),
                 coverage: delivery.coverage(done.as_deref()),

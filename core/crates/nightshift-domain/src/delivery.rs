@@ -17,7 +17,12 @@
 //!
 //! A field runs to the next one or to the next item, over as many lines as it needs.
 
-use crate::punch;
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+use crate::punch::{self, ItemState};
+use crate::shift_records;
 
 /// The fields of an item, in the order a person reads them.
 const FIELDS: [&str; 5] = [
@@ -106,6 +111,37 @@ fn heading(text: &str) -> Delivered {
     }
 }
 
+static NEXT_ITEM: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r";\s*(\d+\. )").expect("compiles"));
+
+/// The titles a `Missing:` line names. Titles with their numbers part where the next number opens,
+/// so a title keeps a semicolon of its own.
+fn titles(text: &str) -> Vec<String> {
+    let numbered = text
+        .split_once(". ")
+        .is_some_and(|(n, _)| n.parse::<u64>().is_ok());
+    let parted = if numbered {
+        NEXT_ITEM.replace_all(text, "\n$1").into_owned()
+    } else {
+        text.replace(';', "\n")
+    };
+    parted
+        .split('\n')
+        .map(|one| one.trim().to_owned())
+        .filter(|one| !one.is_empty())
+        .collect()
+}
+
+/// The items a shift's punch list `text` has ticked, each `(id, label)`.
+#[must_use]
+pub fn completed(text: &str) -> Vec<(String, String)> {
+    shift_records::items(Some(text))
+        .into_iter()
+        .filter(|i| i.state == ItemState::Ticked)
+        .map(|i| (i.id, format!("{}. {}", i.number, i.title)))
+        .collect()
+}
+
 /// Reads a delivery summary.
 #[must_use]
 pub fn parse(text: &str) -> Delivery {
@@ -145,8 +181,7 @@ pub fn parse(text: &str) -> Delivery {
             .to_owned(),
         completed: completed.and_then(|n| n.parse().ok()),
         usage,
-        missing: missing
-            .map_or_default(|m| m.split(';').map(|one| one.trim().to_owned()).collect()),
+        missing: missing.map_or_default(|m| titles(&m)),
         items,
     }
 }
@@ -222,6 +257,13 @@ mod tests {
             Some("Skip empty notes: they hold nothing.")
         );
         assert_eq!(read.items[1].verification, None);
+    }
+
+    #[test]
+    fn a_title_with_a_semicolon_is_one_missing_item() {
+        let read = parse("# Night\nItems: 3\nMissing: 3. Lock it; also at night; 4. Dim it\n");
+        assert_eq!(read.missing, ["3. Lock it; also at night", "4. Dim it"]);
+        assert_eq!(read.coverage(None).completed, 3);
     }
 
     #[test]
