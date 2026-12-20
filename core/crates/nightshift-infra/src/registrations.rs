@@ -25,12 +25,56 @@ impl Registration {
             .flat_map(|c| c.words.iter().chain(&c.outputs))
             .any(|word| {
                 let path = from_home(word);
-                path.is_absolute()
-                    && folders.iter().any(|folder| {
-                        path.starts_with(folder)
-                            || crate::paths::resolved(&path).is_ok_and(|p| p.starts_with(folder))
-                    })
+                path.is_absolute() && folders.iter().any(|folder| inside(&path, folder))
             })
+    }
+
+    /// Each file the commands write their output to, as the entry writes it and in full: a relative
+    /// one is in the folder the commands changed into before it.
+    #[must_use]
+    pub fn outputs(&self) -> Vec<(&str, PathBuf)> {
+        let mut at = PathBuf::new();
+        let mut files = Vec::new();
+        for command in &self.commands {
+            if let [first, .., folder] = command.words.as_slice() {
+                if CHANGES_FOLDER.contains(&first.as_str()) {
+                    at.push(from_home(folder));
+                }
+            }
+            files.extend(
+                command
+                    .outputs
+                    .iter()
+                    .map(|file| (file.as_str(), at.join(from_home(file)))),
+            );
+        }
+        files
+    }
+}
+
+/// The commands that change the folder the ones after them work in.
+const CHANGES_FOLDER: [&str; 2] = ["cd", "Set-Location"];
+
+/// Whether `path` is `folder` or in it, read as written or through the links on the way.
+#[must_use]
+pub fn inside(path: &Path, folder: &Path) -> bool {
+    let resolved = crate::paths::resolved_as_far;
+    path.starts_with(folder) || resolved(path).starts_with(resolved(folder))
+}
+
+/// Starting in `folder`, as the command that does it.
+fn starts_in(folder: &str) -> Simple {
+    Simple {
+        words: vec![CHANGES_FOLDER[0].to_owned(), folder.to_owned()],
+        outputs: Vec::new(),
+    }
+}
+
+/// Sending a program's output to `file`, with no command of its own.
+fn writes_to(file: &str) -> Simple {
+    Simple {
+        words: Vec::new(),
+        outputs: vec![file.to_owned()],
     }
 }
 
@@ -124,26 +168,27 @@ fn plist_text(file: &Path) -> Result<String, String> {
     String::from_utf8(out.stdout).map_err(|e| e.to_string())
 }
 
-/// What a property list starts: the folder it starts in, the variables it sets, and its program.
+/// What a property list starts: the folder it starts in, the variables it sets, and its program. The
+/// files it names for its output are left out: launchd makes their folder when it is gone.
 fn plist_commands(plist: &str) -> Vec<Simple> {
-    let settings = SETTING.captures_iter(plist).map(|pair| {
+    let (mut folder, mut rest) = (Vec::new(), Vec::new());
+    for pair in SETTING.captures_iter(plist) {
         let value = unescaped(&pair[2]);
         if &pair[1] == "WorkingDirectory" {
-            vec!["cd".to_owned(), value]
+            folder.push(starts_in(&value));
         } else {
-            vec![format!("{}={value}", &pair[1])]
+            rest.extend(replaced::program(&[format!("{}={value}", &pair[1])]));
         }
-    });
-    let program = ARGUMENTS.captures(plist).map(|array| {
+    }
+    let program = ARGUMENTS.captures(plist).map_or_default(|array| {
         STRING
             .captures_iter(&array[1])
             .map(|s| unescaped(&s[1]))
             .collect::<Vec<_>>()
     });
-    settings
-        .chain(program)
-        .flat_map(|words| replaced::program(&words))
-        .collect()
+    folder.extend(rest);
+    folder.extend(replaced::program(&program));
+    folder
 }
 
 fn unescaped(xml: &str) -> String {
@@ -168,7 +213,47 @@ fn cron() -> Read {
         .ok()
         .filter(|o| o.status.success())
         .map_or_default(|o| String::from_utf8_lossy(&o.stdout).into_owned());
-    (lines.lines().filter_map(cron_line).collect(), Vec::new())
+    (crontab(&lines), Vec::new())
+}
+
+/// The entries of a crontab. A line that sets a variable holds for every entry after it, so an entry
+/// that gets a name `ns` no longer takes from one is kept in both lines.
+fn crontab(text: &str) -> Vec<Registration> {
+    let mut set: Option<(&str, Vec<Simple>)> = None;
+    let mut found = Vec::new();
+    for line in text.lines().map(str::trim) {
+        if let Some(variable) = cron_variable(line) {
+            let commands = replaced::program(&[variable]);
+            if !replaced::in_commands(&commands).is_empty() {
+                set = Some((line, commands));
+            }
+            continue;
+        }
+        let Some(mut entry) = cron_line(line) else {
+            continue;
+        };
+        if let Some((above, variable)) = &set {
+            let with: Vec<Simple> = variable.iter().chain(&entry.commands).cloned().collect();
+            if replaced::in_commands(&with) != replaced::in_commands(&entry.commands) {
+                entry = Registration {
+                    kept: format!("the crontab lines `{above}` and `{line}`"),
+                    commands: with,
+                };
+            }
+        }
+        found.push(entry);
+    }
+    found
+}
+
+/// The variable a crontab line sets for the entries after it, as `NAME=value`.
+fn cron_variable(line: &str) -> Option<String> {
+    if line.starts_with(|c: char| c.is_ascii_digit() || "*@#".contains(c)) {
+        return None;
+    }
+    let bare = |s: &str| s.trim().trim_matches(['"', '\'']).to_owned();
+    let (name, value) = line.split_once('=')?;
+    Some(format!("{}={}", bare(name), bare(value)))
 }
 
 /// What a crontab line runs: what follows its five fields, or its `@daily` and the like.
@@ -184,8 +269,23 @@ fn cron_line(line: &str) -> Option<Registration> {
     }
     Some(Registration {
         kept: format!("the crontab line `{line}`"),
-        commands: replaced::commands(rest),
+        commands: replaced::commands(&cron_command(rest)),
     })
+}
+
+/// The command cron hands its shell: `\%` is a percent sign, and a bare one ends the command.
+fn cron_command(written: &str) -> String {
+    let mut command = String::new();
+    for c in written.chars() {
+        if c == '%' {
+            if !command.ends_with('\\') {
+                break;
+            }
+            command.pop();
+        }
+        command.push(c);
+    }
+    command
 }
 
 /// The user's own systemd services.
@@ -214,21 +314,64 @@ pub fn systemd_folder() -> PathBuf {
         .join("systemd/user")
 }
 
-/// What a unit starts, the folder it starts in and the variables it sets, `%%` being how systemd
-/// writes a percent sign.
+/// What a unit starts, the folder it starts in, the files it sends its output to and the variables it
+/// sets, `%%` and `$$` being how systemd writes a percent and a dollar sign.
 fn unit_commands(text: &str) -> Vec<Simple> {
-    text.lines()
-        .filter_map(|l| {
-            let (key, value) = l.trim().split_once('=')?;
-            let value = value.replace("%%", "%");
-            match key {
-                "WorkingDirectory" => Some(format!("cd {value}")),
-                "ExecStart" | "Environment" => Some(value),
-                _ => None,
+    let (mut folder, mut rest) = (Vec::new(), Vec::new());
+    for line in unit_lines(text) {
+        let Some((key, value)) = line.trim().split_once('=') else {
+            continue;
+        };
+        // `%h` is the person's home folder.
+        let value = value
+            .trim()
+            .split("%%")
+            .map(|part| part.replace("%h", "$HOME"));
+        let value = value.collect::<Vec<_>>().join("%");
+        match key.trim_end() {
+            "WorkingDirectory" => {
+                folder.push(starts_in(value.trim_start_matches('-').trim_matches('"')));
             }
-        })
-        .flat_map(|line| replaced::commands(&line))
-        .collect()
+            "StandardOutput" | "StandardError" => {
+                let file = ["append:", "file:", "truncate:"]
+                    .iter()
+                    .find_map(|way| value.strip_prefix(way));
+                rest.extend(file.map(writes_to));
+            }
+            "Environment" => rest.extend(replaced::commands(&value)),
+            key if key.starts_with("ExecStart") => {
+                let program = value.trim_start_matches(['-', '+', '!', ':', '@']);
+                rest.extend(replaced::commands(&program.replace("$$", "$")));
+            }
+            _ => {}
+        }
+    }
+    folder.extend(rest);
+    folder
+}
+
+/// The settings of a unit, one a line: a line that ends in a backslash goes on in the next one that
+/// is no comment.
+fn unit_lines(text: &str) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    let mut goes_on = false;
+    for line in text.lines() {
+        if line.trim_start().starts_with(['#', ';']) {
+            continue;
+        }
+        let (part, more) = line
+            .strip_suffix('\\')
+            .map_or((line, false), |part| (part, true));
+        match lines.last_mut().filter(|_| goes_on) {
+            Some(last) => {
+                last.push(' ');
+                last.push_str(part);
+            }
+            None => lines.push(part.to_owned()),
+        }
+        goes_on = more;
+    }
+    lines
 }
 
 /// Each task in Task Scheduler's root folder with what it starts, the action in base64 of UTF-16
@@ -276,7 +419,7 @@ fn task_line(line: &str) -> Option<Registration> {
 
 #[cfg(test)]
 mod tests {
-    use super::{cron_line, plist_commands, task_line, unit_commands, Registration};
+    use super::{cron_line, crontab, plist_commands, task_line, unit_commands, Registration};
     use std::path::Path;
 
     /// The words of every command, for a test to look through.
@@ -327,5 +470,31 @@ mod tests {
         assert!(held("claude -p go >> /w/api/.nightshift/runtime/l").concerns(&[project]));
         assert!(!held("cd /w/api-2 && ns start-run").concerns(&[project]));
         assert!(!held("ns start-run --plan api").concerns(&[project]));
+    }
+
+    #[test]
+    fn a_crontab_is_read_as_cron_reads_it() {
+        let held = crontab("MAILTO = \"a b c d e f\"\n0 1 * * * claude -p first\nNIGHTSHIFT_RUN=night\n0 2 * * * cd '/w/50\\%' && claude -p go\n0 3 * * * NIGHTSHIFT_SHIFT=night claude -p go\n0 4 * * * mail me%ns start-run\n");
+        let kept: Vec<&str> = held.iter().map(|r| r.kept.as_str()).collect();
+        assert_eq!(held.len(), 4, "{kept:?}");
+        assert!(
+            kept[1].contains("`NIGHTSHIFT_RUN=night` and `0 2"),
+            "{kept:?}"
+        );
+        assert!(held[1].concerns(&[Path::new("/w/50%")]));
+        assert!(kept[2].starts_with("the crontab line `0 3"), "{kept:?}");
+        assert!(words(&held[3].commands).ends_with("mail me"));
+    }
+
+    #[test]
+    fn a_unit_is_read_as_systemd_reads_it() {
+        let held = Registration {
+            kept: String::new(),
+            commands: unit_commands("[Service]\nExecStart=-/bin/sh -c \"echo $$HOME 5%% \\\n# a comment\n  && ns start-run >> out/log\"\nWorkingDirectory=/w/a b\nStandardOutput=append:/w/a b/run/log\n"),
+        };
+        assert!(words(&held.commands).contains("echo $HOME 5% ; ns start-run"));
+        let outputs: Vec<_> = held.outputs().into_iter().map(|(_, f)| f).collect();
+        assert!(outputs.contains(&"/w/a b/out/log".into()), "{outputs:?}");
+        assert!(outputs.contains(&"/w/a b/run/log".into()), "{outputs:?}");
     }
 }
