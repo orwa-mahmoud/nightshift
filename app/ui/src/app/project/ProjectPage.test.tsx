@@ -3,7 +3,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
-import { ProjectPage } from "@app/project/ProjectPage";
+import { ProjectPage } from "./ProjectPage";
 
 describe("a project an earlier version set up", () => {
   afterEach(() => vi.unstubAllGlobals());

@@ -10,5 +10,8 @@ name, and a shift whose Coordinator never names it goes on under that.
 A branch the owner named keeps its name, and so does one that holds commits or that agents already
 work from. A name Git cannot use, or that is taken, is refused and nothing changes.
 
+With the name the branch has already, after somebody renamed it with Git or went on on a branch made
+from it, the command puts that name on record, whatever was committed since.
+
 Prints one verdict per line; a refusal is followed by its repair.
 Exit: 0 the branch has the name · 1 it keeps the one it had · 2 usage

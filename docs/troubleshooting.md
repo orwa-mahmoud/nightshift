@@ -48,7 +48,7 @@ under `/workspace/scratch/` are refused on purpose — open the repository in Co
 has `.nightshift/`, create an explicit pointer. Nightshift never searches nearby folders:
 
 ```sh
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" link-workspace \
+ns link-workspace \
   --host-root /absolute/task/root \
   --workspace /absolute/nightshift/workspace
 ```
@@ -68,11 +68,12 @@ are rejected.
 
 **Repair.** [Migrate an existing project](migrate.md#migrate-an-existing-project) has the steps, also for a
 [project with several clones](migrate.md#a-project-shared-through-git-with-several-clones), and the
-[new names](migrate.md#commands-and-settings-with-new-names) of commands and settings:
+[new names](migrate.md#commands-and-settings-with-new-names) of commands and settings. In a
+[terminal](commands.md#terminal-controls):
 
 ```sh
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" migrate-state
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" migrate-state --apply
+ns migrate-state
+ns migrate-state --apply
 ```
 
 When the version is newer than this plugin supports, or is not a number, the runtime refuses it and leaves it
@@ -142,7 +143,7 @@ folder to satisfy this page.
 
 ```sh
 ls -l .nightshift/rules.json
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" doctor   # prints what the shipped reader made of the file
+ns doctor   # prints what the shipped reader made of the file
 ```
 
 Doctor is the authority here because it uses the same reader the hooks use: it prints

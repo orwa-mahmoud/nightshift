@@ -46,12 +46,22 @@ copyable Hunt and Quality requests, and [The plan room](plan-room.md#the-plan-ro
 ## Terminal controls
 
 These run from any terminal, with no model and no tokens, in the folder that holds `.nightshift/`
-(or pass `--project <path>`). Below, `ns` is `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns"`; on native
-Windows, `ns.ps1` takes the same verbs.
+(or pass `--project <path>`).
 
-In a terminal outside the agent, set `NIGHTSHIFT_HOST` to the host that installed the plugin
-(`claude`, `codex`, or `cursor`). For example, prefix a Codex command on macOS or Linux with
-`NIGHTSHIFT_HOST=codex`, or set `$env:NIGHTSHIFT_HOST = 'codex'` in PowerShell.
+`ns` is the launcher in the installed plugin, `runtime/ns`. Give your terminal the name once, in your shell's
+profile; this one always runs the copy your agent updated last:
+
+```sh
+alias ns='"$(ls -td ~/.claude/plugins/cache/*/nightshift/*/runtime/ns | head -1)"'
+```
+
+For Codex or Cursor, write `~/.codex` or `~/.cursor` in place of `~/.claude`; Antigravity keeps one copy, at
+`~/.gemini/config/plugins/nightshift/runtime/ns`. On native Windows, `runtime\windows\ns.ps1`
+takes the same verbs.
+
+A command typed in a terminal answers for the agent that installed the copy, so there is nothing else to set.
+Where your shell exports a variable another agent is known by, such as `CODEX_HOME`, put
+`NIGHTSHIFT_HOST=claude`, or the agent you mean, before the command.
 
 | Command | What it does |
 | --- | --- |
@@ -78,7 +88,7 @@ In a terminal outside the agent, set `NIGHTSHIFT_HOST` to the host that installe
 | `ns agents [--role coordinator\|builder\|reviewer] [--host <host>] [--model <name>] [--effort <level>]` | Prints the Coordinator, Builder and Reviewer defaults, and with `--role` sets the host, model or effort you name. A flag you leave out keeps its value, including that role's fallback and wait. An empty value clears the field. A host is one this plugin knows, and an effort needs a model. Refused while a shift is armed. |
 | `ns agents (--plan <name>\|--shift <name>) --item <id> [--builder <spec>] [--review <spec>] [--fallback <spec>]` | Prints one item's Builder, Review and Fallback lines, and with a spec writes that line. A spec is `none` for Review, or `<host>`, `<host> model <name>`, or `<host> model <name> effort <level>`. Fallback entries are separated by `;`. An empty spec removes the line. These are the lines a shift reads. [Agents and competitions](agents.md#say-who-works) explains them. |
 | `ns start-shift (--plan <name>\|--shift <name>) [--host <host>] [--background] [--branch <name>\|--branch-instruction <text>] [--hours <n>\|--until <time>] [--settings <name>] [--model <name>] [--effort <level>]` | Starts a waiting plan as a shift of its own, in its own folder and git worktree, or resumes a paused one in place (`--shift` names its folder). Without `--host` it starts on the agent the plan's `Main:` line names. With `--background`, a headless agent and the shift's watchman work it while your conversation stays free, and `--model` and `--effort` are that agent's; without it, Start continues in the conversation already open. `--branch` names the branch: your current one, an existing work branch, or a new one from the remote's default branch. Left out, the Coordinator names it, following `--branch-instruction` when you give one. `--hours`, from now, or `--until` sets when the shift ends. With `--settings <name>`, the shift reads your settings file of that name in `.nightshift/settings/` over the team's rules. Running it again finishes a start that stopped part way and never starts a second agent. |
-| `ns name-branch --name <name>` | The Coordinator's: gives the shift's branch its name before the first commit, when Start left that to it. |
+| `ns name-branch --name <name>` | The Coordinator's: gives the shift's branch its name before the first commit, when Start left that to it. Also records the name of a branch somebody renamed with Git. |
 | `ns hosts [--json] [<host>]` | Prints every supported host, in name order, or only the one named: whether its CLI is installed, its version, whether it is signed in where the CLI can say so, its provider connections, what it has of Nightshift, what it offers, and the model ids of its default connection. `--json` prints every connection with its models. Custom agents follow the hosts. Writes nothing and reads no key. A probe that has not finished in ten seconds is ended. |
 | `ns projects` | Lists the person's Nightshift projects, one absolute path per line, from the per-user folder (`$XDG_CONFIG_HOME/nightshift/projects.md`, or `$HOME/.config/nightshift/projects.md`; `$env:APPDATA\nightshift\projects.md` on Windows). |
 | `ns projects add [folder]` | Adds a folder. With no folder, adds the project this command runs in. Setup and a shift already add their project once; a second add changes nothing. |
@@ -213,7 +223,7 @@ The moment you most want to schedule a shift is often the moment your quota is g
 slash command works, because a command is read by the model. The generator underneath is plain
 shell that spends no tokens and needs no session:
 
-| Command (`ns` is `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns"`) | What it does |
+| [Command](#terminal-controls) | What it does |
 | --- | --- |
 | `ns schedule --preflight` | Checks both hosts. Writes nothing. |
 | `ns schedule --at 04:05` | Prints the config and the command that installs it. |
@@ -223,7 +233,6 @@ shell that spends no tokens and needs no session:
 | `ns schedule --list` | Shows what is already registered for this project. |
 | `ns schedule --remove` | Prints the command that unregisters it. |
 
-Run it from a terminal with `NIGHTSHIFT_PLUGIN_ROOT` set to the absolute installed plugin directory.
 Keep the bundled runtime and libraries together. It refuses a second entry for a project
 that already has one, and identifies projects by path rather than folder name, so two checkouts
 called `api` never collide. It cannot queue your work for you, though — that part has to be in the

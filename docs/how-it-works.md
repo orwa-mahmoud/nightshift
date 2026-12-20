@@ -460,7 +460,7 @@ re-arms. To stop the shift itself on any host, use `/nightshift:stop` or the ter
 folder you opened:
 
 ```bash
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" stop-shift
+ns stop-shift
 ```
 
 Native Windows PowerShell:
@@ -666,7 +666,7 @@ them.
 If the host task and state workspace must be different folders, create one explicit link:
 
 ```bash
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" link-workspace \
+ns link-workspace \
   --host-root /absolute/task/root \
   --workspace /absolute/nightshift/workspace
 ```

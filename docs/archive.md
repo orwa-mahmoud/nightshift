@@ -1,7 +1,7 @@
 # Archive and continue
 
 Archive files a finished shift so you can read it later, and carries what it left open to the project, where
-the next shift can reach it. Run `/nightshift:archive` after you review a shift, or in a terminal:
+the next shift can reach it. Run `/nightshift:archive` after you review a shift, or in a [terminal](commands.md#terminal-controls):
 
 ```bash
 ns archive-receipts --shift <name>

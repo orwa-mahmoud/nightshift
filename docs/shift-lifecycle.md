@@ -42,7 +42,7 @@ Setup also makes an empty shift folder, named by the day, so there is a punch li
 
 ## Start, and the branch it works on
 
-`/nightshift:start` works the shift that has open items, or offers your plans. From a terminal:
+`/nightshift:start` works the shift that has open items, or offers your plans. From a [terminal](commands.md#terminal-controls):
 
 ```bash
 ns start-shift --plan "Night Work" --host claude
@@ -65,9 +65,13 @@ name the branch you are on: then it works in the checkout itself. The branch is 
 
 A name Git does not accept, such as one with spaces, is refused before anything starts, with what is wrong
 with it. So is a branch that is checked out somewhere else, because Git gives a branch to one worktree at a
-time. When the Coordinator does not name the branch, the shift goes on as `shift/<date>-<name>`. Once the
-branch holds a commit its name stays. Resume, the Builders and the app's list of changes all use the branch
-kept with the shift.
+time. On a disk that ignores case, as on most Macs and on Windows, `Main` is the branch `main`. When the
+Coordinator does not name the branch, the shift goes on as `shift/<date>-<name>`, or a name like it when
+another branch stands in the way.
+
+Once the branch holds a commit, has a Builder's branch made from it or was named by you, its name stays:
+`--branch` on a paused shift then says why it goes on on the branch it has. Resume, the Builders and the app's
+list of changes all use that branch. When somebody renames it with Git itself, they follow the new name.
 
 ## Pause and resume
 
@@ -78,15 +82,17 @@ folder, worktrees, branch and receipts, and nothing of it is filed, however many
 Start resumes it in place, with the same history:
 
 ```bash
-ns start-shift --shift night-work --host claude
+ns start-shift --shift night-work
 ```
 
+- It goes on with the agent that worked it, unless `--host` or the plan's `Main:` line names another.
 - `--shift` takes the folder's name. `--plan` finds a paused shift too, when one live shift alone has that
   name; with several it lists them and starts none.
 - A finished shift, with every item done, is not started again. Write its plan anew and it is another shift.
 - A shift an agent works now is not given a second one. The refusal says who works it.
 - When the worktree's folder is gone, it is made again on the shift's branch. When the branch is gone as
-  well, nothing starts and the refusal says so.
+  well, nothing starts and the refusal says so. If it was only renamed, `ns name-branch --name <its name>`
+  puts that on record.
 - Each pause is on the shift's own page with its reason. Hours in which nothing worked on the shift, such as
   a night the computer slept, count as a pause.
 

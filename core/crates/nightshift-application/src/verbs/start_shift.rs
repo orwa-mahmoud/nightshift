@@ -1432,7 +1432,13 @@ fn named_list(site: &Site, o: &Opts) -> Option<(Site, String)> {
 /// the command leaves out. What the command does say wins.
 fn with_main(mut o: Opts) -> Result<Opts, u8> {
     let site = opening(&o)?;
-    let main = named_list(&site, &o).and_then(|(own, text)| {
+    let named = named_list(&site, &o);
+    // A shift that goes on goes on where it was worked.
+    let ran = named
+        .as_ref()
+        .and_then(|(own, _)| shift_records::recorded_host(own))
+        .filter(|host| hosts::known(host));
+    let main = named.and_then(|(own, text)| {
         let (placed, _) = cast::places_in(&own, &text);
         let placed = placed
             .into_iter()
@@ -1440,6 +1446,9 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
         Some((own, placed.lines))
     });
     let Some((own, mut lines)) = main else {
+        if let (true, Some(host)) = (o.host.is_empty(), ran) {
+            o.host = host;
+        }
         if !o.host.is_empty() {
             return Ok(o);
         }

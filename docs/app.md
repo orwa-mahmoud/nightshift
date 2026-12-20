@@ -6,7 +6,8 @@ the `ns` commands.
 
 ## Open it
 
-Ask the agent to open Nightshift, or run this in a terminal, in a project's folder:
+Ask the agent to open Nightshift, or run this in a terminal, in a project's folder.
+[Terminal controls](commands.md#terminal-controls) has the one line that gives your terminal `ns`.
 
 ```bash
 ns ui
