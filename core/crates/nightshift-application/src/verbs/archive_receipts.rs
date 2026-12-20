@@ -18,7 +18,7 @@ use nightshift_infra::state_dir::{self, is_plain_file, is_plain_folder};
 use nightshift_infra::worktree_release::{release, Released};
 use nightshift_infra::{
     archive, control, decision_pages, drafts, gate_usage, lock, prefs, receipts, receipts_index,
-    records, shift_folder, shift_history, shift_page, work_target,
+    records, shift_folder, shift_history, shift_page, unfinished, work_target,
 };
 
 const USAGE: &str = include_str!("../../usage/archive-receipts.txt");
@@ -812,6 +812,10 @@ fn recover_records(
     run: &str,
     begun: Option<&archive_journal::Journal>,
 ) -> Result<(), u8> {
+    unfinished::settle(site).map_err(|e| {
+        eprintln!("{VERB}: incomplete: {e}");
+        INCOMPLETE
+    })?;
     let root = site.state().root();
     let live = root
         .join(nightshift_domain::layout::SHIFTS_FOLDER)

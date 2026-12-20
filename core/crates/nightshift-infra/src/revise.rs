@@ -237,6 +237,11 @@ pub fn is_aside(name: &str) -> bool {
     parts(name).is_some()
 }
 
+/// The record and the process that a file [`revise`] sets aside names.
+pub(crate) fn aside_of(name: &str) -> Option<(&str, &str)> {
+    parts(name).map(|(record, pid, _)| (record, pid))
+}
+
 /// Finish what a process that stopped in [`revise`] left in the folder `dir`: a change that was in
 /// place stays, and any other record is as it was, with what was written since.
 ///
