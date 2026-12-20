@@ -36,6 +36,7 @@ fn a_background_worker_runs_detached_and_records_its_end() {
         effort: "high",
         extra: &[],
         env: &[],
+        connection: "",
     };
     let pid = start_background(&site, &spec).expect("the worker starts");
     assert!(pid > 0);
@@ -103,6 +104,7 @@ fn launched_with(name: &str, model: &str, effort: &str) -> String {
         effort,
         extra: &[],
         env: &[],
+        connection: "",
     };
     start_background(&site, &spec).expect("the worker starts");
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -196,6 +198,7 @@ fn helper_worker(name: &str, agent: &str) -> Fixture {
         effort: "",
         extra: &[],
         env: &[],
+        connection: "",
     };
     start_background(&site, &spec).expect("the worker starts");
     let result = f
@@ -278,6 +281,7 @@ fn over_after_its_worker(name: &str, items: &str) -> bool {
         effort: "",
         extra: &[],
         env: &[],
+        connection: "",
     };
     start_background(&site, &spec).expect("the worker starts");
     let deadline = Instant::now() + Duration::from_secs(10);

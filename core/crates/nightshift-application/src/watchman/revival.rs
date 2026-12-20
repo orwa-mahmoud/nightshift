@@ -76,6 +76,7 @@ pub(super) fn switch_coordinator(
         effort: &dest.effort,
         extra: &[],
         env: &connection_env,
+        connection: &dest.connection,
     };
     let Ok(pid) = nightshift_infra::worker::start_background(&w.site, &spec) else {
         failed(w);
@@ -114,7 +115,7 @@ pub(super) fn switch_coordinator(
 
 /// Start the new host's watchman once this one has exited, and release this watch.
 pub(super) fn release_to(w: &Watch, host: &str) {
-    let argv = vec![
+    let mut argv = vec![
         w.program.display().to_string(),
         "start-watchman".to_owned(),
         "--project".to_owned(),
@@ -122,6 +123,9 @@ pub(super) fn release_to(w: &Watch, host: &str) {
         "--host".to_owned(),
         host.to_owned(),
     ];
+    if let Some(shift) = w.site.selected_shift().filter(|s| !s.is_empty()) {
+        argv.extend(["--run".to_owned(), shift]);
+    }
     if let Err(e) = nightshift_infra::process::detach_after(
         std::process::id(),
         &w.project,
@@ -183,8 +187,13 @@ pub(super) fn rung(
     verdict: &str,
     l: &mut Ladder,
 ) -> Result<bool, u8> {
-    if let Some(code) = disarmed_or_blocked(w, h) {
-        return Err(code);
+    match disarmed_or_blocked(w, h) {
+        Some(Wake::Exit(code)) => return Err(code),
+        Some(Wake::Next) => {
+            l.aborted = true;
+            return Ok(false);
+        }
+        None => {}
     }
     if l.attempt > 1 {
         if let Some(why) = hold_reason(w, h) {

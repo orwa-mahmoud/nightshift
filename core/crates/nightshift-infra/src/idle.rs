@@ -325,6 +325,36 @@ fn begin_quiet(r: &mut Record, now: i64, cpu: String, bytes: String) {
     }
 }
 
+/// Keep the idle check current while the worker waits for agents at work, without judging it: its
+/// quiet time is no idleness then. Once the wait is over the worker has `grace` seconds to go on by
+/// itself before a check can find the window passed.
+pub fn rest(site: &Site, transcript: &str, pids: &[u32], grace: i64) {
+    let mut r = load(site);
+    if r.stuck || r.episode {
+        return;
+    }
+    let bytes = transcript_bytes(transcript).to_string();
+    if r.bytes != bytes {
+        r = Record::default();
+    }
+    let now = crate::clock::epoch_now();
+    let since = r.since.parse().unwrap_or(now);
+    r.since = since
+        .max(now - window(site) * 60 + grace)
+        .min(now)
+        .to_string();
+    let (cpu, known, _) = sample(pids);
+    r.cpu = if known || pids.is_empty() {
+        cpu.to_string()
+    } else {
+        String::new()
+    };
+    r.bytes = bytes;
+    if let Err(e) = save(site, &r) {
+        eprintln!("nightshift: the idle record was not saved: {e}");
+    }
+}
+
 /// How long the worker has been quiet, in whole minutes, at least one.
 fn quiet_minutes(r: &Record, now: i64) -> i64 {
     ((now - r.since.parse::<i64>().unwrap_or(now)) / 60).max(1)

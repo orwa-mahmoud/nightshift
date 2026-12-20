@@ -1,11 +1,13 @@
-//! Finding a watchman already at work on a site: the one its pid file names, or one whose command
-//! line still names the workspace after its pid file went.
+//! Whether a watchman watches a site, as Status, Doctor, the app and the clock-out gate all say it,
+//! and finding one already at work: the one its pid file names, or one whose command line still
+//! names the workspace after its pid file went.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::control::{pidfile, watchman_command_ok};
 use crate::process::{recorded, Alive};
+use crate::site::Site;
 
 /// The live watchman the pid file names: the process alive now is the one recorded (same start
 /// time) or, with no start recorded, its command line runs a watchman.
@@ -17,6 +19,95 @@ pub fn holder(file: &Path) -> Option<String> {
         return None;
     }
     (!start.is_empty() || watchman_command_ok(&pid, &script)).then_some(pid)
+}
+
+/// How a site is watched.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Watching {
+    /// The watchman `pid` watches it.
+    Alive(String),
+    /// The watchman `pid` runs, from a plugin copy that was removed: the sentence says so.
+    Removed(String, String),
+    /// The pid file names `pid`, which is no watchman's any more.
+    Stale(String),
+    /// The pid file's place holds something else.
+    Unusable,
+    None,
+}
+
+impl Watching {
+    /// Whether a watchman is at work, whichever copy it runs from.
+    #[must_use]
+    pub fn at_work(&self) -> bool {
+        matches!(self, Self::Alive(_) | Self::Removed(..))
+    }
+}
+
+/// How the site's shift is watched now.
+#[must_use]
+pub fn watching(site: &Site) -> Watching {
+    let Some(file) = site.path("watchman") else {
+        return Watching::None;
+    };
+    if file.is_symlink() {
+        return Watching::Unusable;
+    }
+    let numeric = |pid: &String| !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit());
+    let Some(pid) = pidfile(&file).map(|[pid, ..]| pid).filter(numeric) else {
+        return Watching::None;
+    };
+    if holder(&file).is_none() {
+        return Watching::Stale(pid);
+    }
+    match crate::status::removed_install(site, &file, &pid) {
+        Some(sentence) => Watching::Removed(pid, sentence),
+        None => Watching::Alive(pid),
+    }
+}
+
+/// Whether the owner turned the watchman off for the site's shift: `watchMinutes` is 0.
+#[must_use]
+pub fn turned_off(site: &Site) -> bool {
+    crate::shift_end::rule(site, "watchMinutes", "NIGHTSHIFT_WATCH").parse::<u64>() == Ok(0)
+}
+
+/// Whether the site's shift goes on and is to be watched: armed with open items, not stopped,
+/// ended, past its deadline or closed by its owner, and the watchman is not turned off.
+#[must_use]
+pub fn wanted(site: &Site) -> bool {
+    let there = |key: &str| site.path(key).is_some_and(|p| p.is_file());
+    let open = site
+        .path("punch-list")
+        .and_then(|p| crate::punch_file::count(&p, ' '))
+        .is_some_and(|open| open > 0);
+    there("armed")
+        && open
+        && !["ended", "stop", "session-end"].into_iter().any(there)
+        && crate::deadline::in_force(site).is_none_or(|at| crate::clock::epoch_now() < at)
+        && !turned_off(site)
+}
+
+/// The command that brings the watchman of the site's shift back, through the plugin copy at
+/// `root`, else the one its agent has installed.
+#[must_use]
+pub fn command(site: &Site, root: Option<&Path>) -> String {
+    let mut host = crate::shift_records::session_host(site);
+    if !crate::hosts::known(&host) {
+        crate::hosts::legacy_default().clone_into(&mut host);
+    }
+    let installed = root
+        .is_none()
+        .then(|| crate::installs::current(&host))
+        .flatten();
+    let shift = site
+        .selected_shift()
+        .filter(|s| !s.is_empty())
+        .map_or_default(|s| format!(" --run {s}"));
+    format!(
+        "{} start-watchman --host {host} --project \"{}\"{shift}",
+        crate::plugin::ns_command(root.or(installed.as_deref())),
+        site.workspace().display()
+    )
 }
 
 fn unquote(tok: &str) -> &str {

@@ -287,6 +287,9 @@ fn one(project_id: &str, run_id: &str) -> Answer {
         let attempts = runs::attempts(&project, &run).unwrap_or_default();
         let mut body = detail(&run, &helpers, &checks, &review, &attempts);
         body["checking"] = runs::checking(&project, &run)?.unwrap_or(Value::Null);
+        if let Some(watch) = run_actions::watch_state(&project, &run) {
+            body["watch"] = json!(watch);
+        }
         Ok(body)
     });
     match read {

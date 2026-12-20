@@ -879,6 +879,9 @@ fn launch(
     };
     let out = site.path("worker-output").unwrap_or_default();
     let exe = std::env::current_exe().unwrap_or_default();
+    // The record names the connection; an agent this worker starts may run on another one.
+    let connection = std::env::var(worker::CONNECTION_ENV).unwrap_or_default();
+    std::env::remove_var(worker::CONNECTION_ENV);
     let spec = worker::Spec {
         ns: &exe,
         host: &o.host,
@@ -891,6 +894,7 @@ fn launch(
         effort: &o.effort,
         extra: &o.extra,
         env: &[],
+        connection: &connection,
     };
     let pid = match worker::start_background(site, &spec) {
         Ok(pid) => pid,
@@ -1013,36 +1017,16 @@ pub(crate) fn unarmed(said: &str) -> Option<String> {
 }
 
 fn watchman(r: &Run) {
-    let exe = std::env::current_exe().unwrap_or_default();
-    let out = Command::new(exe)
-        .arg("start-watchman")
-        .arg("--project")
-        .arg(r.site.workspace())
-        .args(["--host", &r.o.host])
-        .env("NIGHTSHIFT_RUN", &r.name)
-        .stdin(Stdio::null())
-        .output();
-    let (okay, text) = match out {
-        Ok(o) => (
-            o.status.success(),
-            format!(
-                "{}{}",
-                String::from_utf8_lossy(&o.stdout),
-                String::from_utf8_lossy(&o.stderr)
-            ),
-        ),
-        Err(e) => (false, format!("start-watchman: {e}")),
-    };
-    if okay {
-        ok(text.lines().last().unwrap_or(""));
-    } else {
-        let [opens, because] = UNARMED;
-        let why = super::start_watchman::why_not_armed(&text);
-        warn(&format!("{opens}{}{because}{why}", r.name));
-        println!(
-            "repair run NIGHTSHIFT_RUN={} ns start-watchman --host {}",
-            r.name, r.o.host
-        );
+    match super::start_watchman::arm(&r.site, &r.o.host) {
+        Ok(said) => ok(&said),
+        Err(why) => {
+            let [opens, because] = UNARMED;
+            warn(&format!("{opens}{}{because}{why}", r.name));
+            println!(
+                "repair run NIGHTSHIFT_RUN={} ns start-watchman --host {}",
+                r.name, r.o.host
+            );
+        }
     }
 }
 

@@ -817,6 +817,7 @@ fn launch(
         effort: &h.effort,
         extra: &o.extra,
         env: &[],
+        connection: "",
     };
     worker::start_background(&h.site, &spec).map_err(|e| {
         disarm();
