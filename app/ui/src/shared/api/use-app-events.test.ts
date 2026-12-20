@@ -1,5 +1,5 @@
 import { EVENT_TYPES } from "@contracts/events";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createStream, STREAM_CHANNEL, type StreamSource } from "./use-app-events";
 
 /** A source the test fires by hand, as the server's stream would. */
@@ -50,9 +50,8 @@ describe("the live stream", () => {
     expect(heard.toSorted()).toEqual([["first", type], ["second", type]]);
 
     leaveFirst();
-    await settle();
+    await vi.waitFor(() => { expect(sources).toHaveLength(2); });
     expect(sources[0]?.isClosed()).toBe(true);
-    expect(sources).toHaveLength(2);
   });
 
   it("hands the stream to another tab when the one keeping it loses it for good", async () => {
