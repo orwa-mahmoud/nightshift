@@ -35,6 +35,10 @@ On native Windows: `ns.ps1 migrate-state --project C:\path\to\workspace`, and th
 - Cut short, it is finished by running it again. Run once more, it says there is nothing to do.
 - A signed record is never written again, so `ns verify` says the same before and after.
 - Filed shifts that cannot be told apart stay as they were filed, and are named.
+- A waiting plan that a shift already started from, unchanged, stays where it is.
+
+When it has moved records, ask the agent to bring the old records up to date: the Archive skill fills in missing
+history entries and mends old links. The project works without it.
 
 A workspace newer than your plugin is refused as well: update Nightshift, and never edit `state-version`.
 
@@ -81,7 +85,7 @@ that shift, and joins it. Doctor and the preview say which.
 ```bash
 ns repair archive --check                                      # what would be filed, and what is yours to decide
 ns repair archive                                              # file the ones that are proven
-ns repair archive --file <record> --shift <name>               # file one that is your choice
+ns repair archive --file <record> --shift <name>               # file one that only you can place
 ```
 
 A record that shares only a name with a shift, and a discussion nobody closed, are listed for you with the
