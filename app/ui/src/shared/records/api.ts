@@ -1,3 +1,5 @@
+import type { ProjectHistory } from "@contracts/history";
+import { API_PATHS } from "@contracts/api";
 import type { CommandOutput, ReceiptCommands, ReceiptDocument, ShiftDetail } from "@contracts/shifts";
 import { COMMAND_OUTPUT_PORTION, SHIFT_PATHS } from "@contracts/shifts";
 import { QUERY_KEYS } from "@core/constants";
@@ -36,3 +38,7 @@ export const useCommandOutput = (projectId: string, shiftId: string, callId: str
       return last.available && last.text.length > 0 && end < last.total ? end : undefined;
     },
   });
+
+/** A project's history: its index entries, what each condensed shift delivered, its subjects and its usage. */
+export const useProjectHistory = (projectId: string) =>
+  useQuery({ queryKey: QUERY_KEYS.history(projectId), queryFn: ({ signal }) => getJson<ProjectHistory>(fillPath(API_PATHS.projectHistory, { projectId }), signal) });

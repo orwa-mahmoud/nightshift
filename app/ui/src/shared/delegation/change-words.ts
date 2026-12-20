@@ -37,6 +37,7 @@ const DOES = {
   "board.dispatch": "startShift",
   "shift.stop": "stopShift",
   "assistant.shift.stop": "stopShift",
+  "shift.resume": "resumeShift",
   "shift.message": "messageShift",
   "assistant.relay": "relay",
   "assistant.council.convene": "convene",

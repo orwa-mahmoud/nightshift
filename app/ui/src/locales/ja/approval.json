@@ -73,6 +73,8 @@
     "setTeam": "コーディネーターとビルダーを選ぶ",
     "acceptSuggestions": "プランに提案を使う",
     "tryAgent": "小さなリクエストでエージェントを試す",
+    "resumeShift": "一時停止中のシフトを再開",
+    "stopAgent": "シフトのエージェントを 1 つ止める",
     "setRoles": "プランの全項目の担当を選ぶ",
     "setCompetition": "項目のコンペを設定",
     "setRepositories": "項目が作業するリポジトリを選ぶ"
@@ -128,5 +130,10 @@
     "delegation": "あなたの委任",
     "setting": "あなたの設定"
   },
-  "allowed": "許可済み：{{what}}"
+  "allowed": "許可済み：{{what}}",
+  "target": {
+    "agent": "項目 {{number}} の{{who}} · シフト {{title}}",
+    "only": "止まるのはこのエージェントだけです。シフトとほかのエージェントは続きます。",
+    "agents_other": "作業中のエージェント {{count}} 件も一緒に止まります: {{names}}。"
+  }
 }

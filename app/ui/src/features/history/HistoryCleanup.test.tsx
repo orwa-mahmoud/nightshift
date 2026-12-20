@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { agentOf, overviewOf } from "../../../test/agents";
 import { type StubRequest, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
-import { OrganizeHistory } from "./OrganizeHistory";
+import { HistoryCleanup } from "./HistoryCleanup";
 
 let calls: StubRequest[];
 let installed: string[];
@@ -30,17 +30,27 @@ beforeEach(() => {
 
 const body = (request: StubRequest | undefined): unknown => request?.body;
 
-describe("organizing a project's history", () => {
+const openCleanup = async () => {
+  renderWithProviders(
+    <MemoryRouter>
+      <HistoryCleanup projectId="p1" />
+    </MemoryRouter>,
+  );
+  await userEvent.click(await screen.findByRole("button", { name: "History cleanup" }));
+  return screen.findByRole("dialog");
+};
+
+describe("cleaning up a project's history", () => {
   it.each([
-    ["Organize history", "organize-history"],
-    ["History cleanup", "history-cleanup"],
-  ])("%s starts a review conversation about the project that follows the %s skill", async (button, skill) => {
-    renderWithProviders(
-      <MemoryRouter>
-        <OrganizeHistory projectId="p1" />
-      </MemoryRouter>,
-    );
-    await userEvent.click(await screen.findByRole("button", { name: button }));
+    ["keeps every original unless asked", false, "organize-history"],
+    ["deletes originals only with the box the person ticked", true, "history-cleanup"],
+  ])("%s", async (_, ticked, skill) => {
+    await openCleanup();
+    expect(calls).toEqual([]);
+    const box = screen.getByRole("checkbox", { name: "Delete original records after summarizing them" });
+    expect(box).not.toBeChecked();
+    if (ticked) await userEvent.click(box);
+    await userEvent.click(screen.getByRole("button", { name: "Start" }));
     await waitFor(() => { expect(calls).toHaveLength(2); });
     expect(calls[0]?.url).toBe(CHAT_PATHS.sessions);
     expect(body(calls[0])).toEqual({ host: "claude", purpose: "review", projectId: "p1" });
@@ -50,12 +60,8 @@ describe("organizing a project's history", () => {
 
   it("starts nothing and says why when no agent has the plugin", async () => {
     installed = [];
-    renderWithProviders(
-      <MemoryRouter>
-        <OrganizeHistory projectId="p1" />
-      </MemoryRouter>,
-    );
-    await userEvent.click(await screen.findByRole("button", { name: "Organize history" }));
+    await openCleanup();
+    await userEvent.click(screen.getByRole("button", { name: "Start" }));
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(calls).toEqual([]);
   });

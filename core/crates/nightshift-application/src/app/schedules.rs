@@ -753,7 +753,7 @@ impl Scheduler {
                 let env =
                     super::agents::worker_environment(&seat.host, seat.connection.as_deref())?;
                 let request = super::shift_actions::Start {
-                    plan: plan.clone(),
+                    target: super::shift_actions::Target::Plan(plan.clone()),
                     host: seat.host,
                     connection: seat.connection,
                     background: true,

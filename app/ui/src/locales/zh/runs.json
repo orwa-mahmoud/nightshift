@@ -7,13 +7,16 @@
     "working": "工作",
     "tokens": "令牌",
     "models": "模型",
-    "when": "归档日期"
+    "when": "归档日期",
+    "agents": "工作中的代理",
+    "standing": "目前情况"
   },
   "state": {
     "armed": "正在运行",
-    "stopped": "已停止",
-    "ended": "已结束",
-    "not-armed": "未开始"
+    "stopped": "已暂停",
+    "ended": "已完成",
+    "not-armed": "未开始",
+    "unfinished": "未完成"
   },
   "item": {
     "open": "未完成",
@@ -23,11 +26,10 @@
     "since": "自 {{time}} 起"
   },
   "itemCount": "{{ticked}} / {{total}} 已完成",
-  "liveNow": "进行中",
   "notFiled": "尚未归档",
   "timeAndTokens": "工作 {{time}} · {{tokens}} 令牌",
   "timeNoTokens": "工作 {{time}} · 未记录令牌",
-  "empty": "这个项目还没有班次。",
+  "empty": "这个项目还没有班次。开始一个计划，它的班次就会出现在这里。",
   "sections": {
     "items": "条目",
     "receipts": "回执",
@@ -55,7 +57,12 @@
     "messagePlaceholder": "班次需要知道什么？",
     "send": "发送",
     "openReceipt": "打开回执",
-    "stopBody": "智能体完成当前步骤后停止。未完成的条目保持打开，班次可以重新开始。"
+    "stopBody": "每个代理做完手上的步骤后停止。未完成的条目保持不变，你可以在这里继续这个班次。",
+    "stopAgent": "停止这个代理",
+    "stopAgentTitle": "停止{{who}}？",
+    "stopAgentBody": "只有这个代理停止。班次和其他代理继续工作，由协调者决定谁接手这个条目。",
+    "stopTitle": "停止班次 {{title}}？",
+    "stopsWith": "一起停止的有：{{agents}}。"
   },
   "filed": "归档于 {{date}}",
   "none": "无",
@@ -246,7 +253,9 @@
   "meta": {
     "crew": "{{coordinator}} 负责协调",
     "agents": "其他代理在 {{hosts}}",
-    "decisions_other": "已回答 {{answered}} / {{count}} 个决定"
+    "decisions_other": "已回答 {{answered}} / {{count}} 个决定",
+    "branch": "分支",
+    "branchDefault": "默认名称"
   },
   "tabs": {
     "timeline": "时间线",
@@ -439,9 +448,9 @@
       "waiting": "{{count}} 个等待复查"
     }
   },
-  "attempts": {
-    "title": "多次尝试",
-    "asked": "{{count}} 次尝试，{{pace}}，由 {{judge}} 评判",
+  "competition": {
+    "title": "竞赛",
+    "asked": "{{count}} 个候选，{{pace}}。{{strategy}}，由{{judge}}评判。",
     "pace": {
       "together": "一次全部",
       "groups": "每次几个",
@@ -452,9 +461,9 @@
       "coordinator": "协调者",
       "personAfter": "你，在 {{others}} 之后"
     },
-    "lane": "尝试 {{number}}",
-    "judgeLane": "评判 {{number}}",
-    "ownWorker": "条目自己的工作者",
+    "candidate": "候选 {{number}}",
+    "judgeNumber": "评判 {{number}}",
+    "ownBuilder": "条目自己的构建者",
     "states": {
       "waiting": "未开始",
       "running": "正在工作",
@@ -462,8 +471,8 @@
       "stopped": "已停止"
     },
     "columns": {
-      "attempt": "尝试",
-      "by": "工作者",
+      "candidate": "候选",
+      "by": "构建者",
       "state": "状态",
       "branch": "分支",
       "commits": "提交",
@@ -471,23 +480,29 @@
     },
     "account": "阅读它的说明",
     "noAccount": "没有写",
-    "taken": "采用了尝试 {{take}}",
-    "takenWith": "采用了尝试 {{take}}，并带上 {{with}} 的部分",
-    "recommended": "推荐尝试 {{take}}",
-    "recommendedWith": "推荐尝试 {{take}}，并带上 {{with}} 的部分",
+    "taken": "已选定候选 {{take}}",
+    "takenWith": "已选定候选 {{take}}，并采用 {{with}} 的部分内容",
+    "recommended": "推荐候选 {{take}}",
+    "recommendedWith": "推荐候选 {{take}}，并采用 {{with}} 的部分内容",
     "by": "由 {{by}} · {{at}}",
     "noVerdict": "还没有评判。",
     "waitsForYou": "这个条目在等你的选择。",
     "earlier": "其他评判，按给出的顺序",
-    "choose": "选择一次尝试",
+    "choose": "选择候选",
     "take": "采用",
     "with": "合并来自的部分",
     "why": "为什么",
-    "whyHelp": "班次会合并你采用的那次尝试。说说要从其他尝试带来什么。",
+    "whyHelp": "班次会合并你选择的候选。请说明要从其他候选带过来什么。",
     "confirm": "记录我的选择",
     "cancel": "取消",
     "chosen": "你的选择已记录。班次已被告知并会合并它。",
-    "failed": "选择没有被记录。"
+    "failed": "选择没有被记录。",
+    "strategies": {
+      "coordinator": "由协调者决定",
+      "majority": "多数票",
+      "ranked": "排序投票"
+    },
+    "votes": "投票与轮次"
   },
   "waitingChanges": {
     "title": "有智能体请求更改",
@@ -504,5 +519,69 @@
     "accept": "接受",
     "decline": "拒绝",
     "note": "在您接受之前不会有任何更改。"
+  },
+  "agentState": {
+    "armed": "工作中",
+    "stopped": "已停止",
+    "ended": "已结束",
+    "not-armed": "未开始"
+  },
+  "emptyArchived": "这个项目的所有班次都在归档里。",
+  "openArchive": "打开归档",
+  "atWork": {
+    "total_other": "现在有 {{count}} 个代理在工作",
+    "roles": {
+      "coordinator_other": "{{count}} 个协调者",
+      "builder_other": "{{count}} 个构建者",
+      "reviewer_other": "{{count}} 个审阅者",
+      "judge_other": "{{count}} 个评判"
+    },
+    "title": "现在工作的",
+    "nobody": "此刻没有人在工作。"
+  },
+  "pause": {
+    "why": {
+      "owner": "你停止了它。",
+      "deadline": "它的截止时间已过。",
+      "stalled": "它没有进展。",
+      "budget": "剩下的条目已用完预算。",
+      "broke-off": "会话在工作完成之前就结束了。",
+      "quiet": "没有人在处理它：电脑休眠了，或会话没有动静。"
+    },
+    "since": "自 {{when}} 起暂停。",
+    "keeps": "它的文件夹、工作树和清单都保持原样。继续时会从那里接着做。",
+    "deadlineDropped": "继续后，已过的截止时间不再生效。",
+    "raiseBudget": "要继续剩下的条目，请先在班次的清单里提高它的预算。",
+    "resume": "继续",
+    "agent": "继续它的代理",
+    "sameAgent": "原来的代理",
+    "trustAndResume": "信任该文件夹并继续"
+  },
+  "pauses": {
+    "title": "暂停记录",
+    "elapsed": "共 {{elapsed}}，其中暂停 {{paused}}",
+    "ongoing": "自 {{when}}"
+  },
+  "carried": {
+    "title": "转交给项目的未完成工作",
+    "about": "这个班次归档时仍有未完成的工作。每一项现在都在项目里，可以接着做。",
+    "kinds": {
+      "item": "未完成条目",
+      "decision": "未决决定",
+      "snag": "未解决的问题"
+    },
+    "openIn": "在{{place}}中打开"
+  },
+  "agentPage": {
+    "of": "条目 {{number}} 的{{who}}",
+    "shift": "属于班次 {{title}}"
+  },
+  "archive": {
+    "table": "已归档的班次",
+    "empty": "还没有归档的班次。完成的班次归档后会出现在这里，并保留它的全部记录。",
+    "summaryOnly": "仅剩摘要",
+    "recordsGone": "这个班次自己的记录已不在这里。这份摘要是历史索引保留下来的内容。",
+    "noDay": "未记录归档日期",
+    "delivered": "在历史中查看它的成果"
   }
 }

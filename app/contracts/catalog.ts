@@ -41,6 +41,11 @@ export interface ActionDescriptor {
   /** The argument naming the project the action acts on; a project session binds it to its own project. */
   readonly projectArgument?: string;
   /**
+   * The records an action of the open screen acts on that its arguments do not name, such as the open
+   * shift by `projectId` and `shiftId`, so the person who is asked about a call sees what it is about.
+   */
+  readonly on?: Readonly<Record<string, string>>;
+  /**
    * A full JSON schema for actions whose arguments nest, such as a table's filters. Its owner checks
    * such arguments itself, so the catalog passes them through.
    */
@@ -119,7 +124,7 @@ export const APPROVAL_POLICIES = { writes: "writes", destructive: "destructive",
 export type ApprovalPolicy = (typeof APPROVAL_POLICIES)[keyof typeof APPROVAL_POLICIES];
 
 /** The actions that start or stop a shift: asked about each on its own, and as what cannot be undone. */
-export const SHIFT_ACTIONS = ["assistant.shift.start", "assistant.shift.stop", "plan.start", "shift.stop", "schedule.run", "board.dispatch"] as const;
+export const SHIFT_ACTIONS = ["assistant.shift.start", "assistant.shift.stop", "plan.start", "shift.stop", "shift.resume", "schedule.run", "board.dispatch"] as const;
 
 /** Whether an action's change cannot simply be undone: it says so, or it starts or stops a shift. */
 export const isLasting = (action: Pick<ActionDescriptor, "key" | "kind">): boolean => action.kind === ACTION_KINDS.destructive || (action.kind === ACTION_KINDS.write && (SHIFT_ACTIONS as readonly string[]).includes(action.key));
