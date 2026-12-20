@@ -7,6 +7,11 @@ ns start-shift — start a named plan as a shift of its own.
 or a new one made from the remote's default branch. Without it the shift gets a branch of its own.
 Git refuses a branch another worktree holds.
 
+In a workspace of several repositories the shift gets one worktree, on the same branch name, in each
+repository its open items work in. With --branch a new branch starts from each repository's own
+remote default branch, as last fetched; a repository where that is missing or ambiguous is named
+before anything moves or is made. Starting again goes on from the worktrees already there.
+
 Without --host the shift starts on the agent the plan's `Main:` line names, under `## Run`, with the
 model and effort written there: `- Main: claude model opus effort high`. --host, --model and --effort
 win over that line.

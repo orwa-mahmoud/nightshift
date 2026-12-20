@@ -425,13 +425,25 @@ fn report_release(r: Released) {
     }
 }
 
+/// Releases the worktree `record` names, and the folder it stood in once none of a workspace's
+/// worktrees is left there.
+fn release_one(workspace: &Path, record: &Path, kind: &str) {
+    let folder = records::field(record, "repository")
+        .and_then(|_| records::field(record, "path"))
+        .and_then(|path| Path::new(&path).parent().map(Path::to_path_buf));
+    report_release(release(workspace, record, kind));
+    if let Some(folder) = folder.filter(|dir| dir.is_dir()) {
+        checkouts::clear_folder(&folder);
+    }
+}
+
 /// The shift's own worktree leaves once its branch is in the owner's checkout. A record left by
 /// an earlier shift is never followed.
 pub(super) fn release_shift_worktree(site: &Site) {
     for (_, record) in checkouts::records(site) {
         let shift = records::field(&record, "shift").unwrap_or_default();
         if work_target::is_current(site, &shift) {
-            report_release(release(site.workspace(), &record, "shift"));
+            release_one(site.workspace(), &record, "shift");
         }
     }
 }
@@ -457,7 +469,7 @@ pub(super) fn release_agents(workspace: &Path, run_dir: &Path) {
         let kind = if reviewer { "reviewer" } else { "helper" };
         let runtime = dir.join(nightshift_domain::layout::RUNTIME_FOLDER);
         for record in checkouts::records_in(&runtime) {
-            report_release(release(workspace, &record, kind));
+            release_one(workspace, &record, kind);
         }
     }
 }

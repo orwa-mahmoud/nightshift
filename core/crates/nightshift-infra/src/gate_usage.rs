@@ -100,31 +100,36 @@ pub fn session_end(site: &Site, label: &str) -> &'static str {
     }
 }
 
+/// The commits made between `start` and `end` where the shift works, joined by commas; in a
+/// workspace each with its repository's name before it, as `api:1a2b3c4`.
 fn commits(site: &Site, start: i64, end: i64) -> String {
-    if crate::work_target::work_mode(site) != Some(crate::work_mode::WorkMode::Repository) {
+    let artifact =
+        crate::work_target::work_mode(site) == Some(crate::work_mode::WorkMode::Artifact);
+    // What a Reviewer or a Judge reads was committed by others.
+    if artifact || !crate::reading::of(site).is_empty() {
         return String::new();
     }
-    let Ok(target) = crate::work_target::work_target(site) else {
-        return String::new();
-    };
-    Command::new("git")
-        .arg("-C")
-        .arg(target)
-        .args([
-            "log",
-            &format!("--since=@{start}"),
-            &format!("--until=@{end}"),
-            "--format=%h",
-        ])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map_or_default(|o| {
-            String::from_utf8_lossy(&o.stdout)
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(",")
-        })
+    let since = format!("--since=@{start}");
+    let until = format!("--until=@{end}");
+    let mut all = Vec::new();
+    for c in crate::checkouts::worked(site).unwrap_or_default() {
+        let said = Command::new("git")
+            .arg("-C")
+            .arg(&c.worktree.path)
+            .args(["log", &since, &until, "--format=%h"])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map_or_default(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+        all.extend(said.split_whitespace().map(|commit| {
+            if c.repository.is_empty() {
+                commit.to_owned()
+            } else {
+                format!("{}:{commit}", c.repository)
+            }
+        }));
+    }
+    all.join(",")
 }
 
 fn progress_note(receipt: &Path) -> String {
@@ -448,10 +453,11 @@ pub fn usage_tick(site: &Site, label: &str) {
         .any(|i| i.state.as_str() == "stopped" && i.label == label);
     session_row(site, label, if stopped { "stopped" } else { "ticked" });
     let day = crate::clock::today();
-    let steps: [(&str, std::io::Result<()>); 5] = [
+    let steps: [(&str, std::io::Result<()>); 6] = [
         ("budget", records::budget_forget(site, label)),
         ("label", receipt_files::track_label(&receipt, label, &day)),
         ("file map", crate::file_map::tick(site, label)),
+        ("repository", crate::checkouts::tick(site)),
         ("architecture", crate::architecture::tick(site, label)),
         ("evidence", crate::evidence::record(site, label)),
     ];

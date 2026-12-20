@@ -15,8 +15,9 @@ use nightshift_domain::team::Team;
 use nightshift_domain::worker_choice::launch_choice;
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
+use nightshift_infra::work_target::Worktree;
 use nightshift_infra::{
-    agents, control, gate_usage, hosts, prefs, receipts, records, recovery, shift_log,
+    agents, checkouts, control, gate_usage, hosts, prefs, receipts, recovery, shift_log,
     shift_records, usage, work_target, worker, workspace,
 };
 
@@ -49,22 +50,24 @@ struct Opts {
 }
 
 /// Removes the agent's worktree at `wt`, through the checkout `co` when it is there.
-fn remove_worktree(co: &Path, wt: &str) {
+fn remove_worktree(co: &Path, wt: &Path) {
     if co.as_os_str().is_empty() || !co.is_dir() {
-        remove(Path::new(wt));
+        remove(wt);
         return;
     }
-    git(co, &["worktree", "remove", "--force", wt]);
-    if Path::new(wt).exists() {
-        remove(Path::new(wt));
+    git(
+        co,
+        &["worktree", "remove", "--force", &wt.display().to_string()],
+    );
+    if wt.exists() {
+        remove(wt);
     }
     git(co, &["worktree", "prune"]);
 }
 
-/// Deletes the agent's `branch` in the checkout `co` when it has no commit past `base` and is
-/// not checked out; answers the branch when it is kept because it has one.
-fn drop_branch(co: &Path, branch: String, base: &str) -> String {
-    let tip = git(
+/// The last commit of `branch` in the checkout `co`; empty when it has no such branch.
+fn tip(co: &Path, branch: &str) -> String {
+    git(
         co,
         &[
             "rev-parse",
@@ -73,17 +76,29 @@ fn drop_branch(co: &Path, branch: String, base: &str) -> String {
             &format!("refs/heads/{branch}"),
         ],
     )
-    .unwrap_or_default();
-    let current = git(co, &["symbolic-ref", "--quiet", "--short", "HEAD"]).unwrap_or_default();
-    if !tip.is_empty() && tip == base && branch != current {
-        git(co, &["branch", "-D", &branch]);
-        return String::new();
-    }
+    .unwrap_or_default()
+}
+
+/// Deletes the agent's `branch` in the checkout `co` when it has no commit past `base` and is
+/// not checked out; answers the branch when it is kept because it has one.
+fn drop_branch(co: &Path, branch: &str, base: &str) -> Option<String> {
+    let tip = tip(co, branch);
     if tip.is_empty() {
-        String::new()
-    } else {
-        branch
+        return None;
     }
+    if tip == base && nightshift_infra::git::branch(co).as_deref() != Some(branch) {
+        git(co, &["branch", "-D", branch]);
+        return None;
+    }
+    Some(branch.to_owned())
+}
+
+/// Whether the worktree holds changes, or its branch a commit past where it began.
+fn holds_work(w: &Worktree) -> bool {
+    let changed = w.path.is_dir()
+        && git(&w.path, &["status", "--porcelain"]).is_some_and(|said| !said.is_empty());
+    let tip = || tip(&w.checkout, &w.branch);
+    changed || w.checkout.is_dir() && !matches!(tip(), t if t.is_empty() || t == w.base)
 }
 
 impl Opts {
@@ -330,15 +345,18 @@ impl Agent<'_> {
         self.parent.selected_shift().unwrap_or_default()
     }
 
-    fn worktree_field(&self, key: &str) -> String {
-        self.site
-            .path("shift-worktree")
-            .and_then(|r| records::field(&r, key))
+    /// The worktrees its records name, one for each repository.
+    fn own(&self) -> Vec<Worktree> {
+        checkouts::recorded(&self.site)
             .unwrap_or_default()
+            .into_iter()
+            .map(|c| c.worktree)
+            .collect()
     }
 
-    /// Take back the run folder, its worktree, and its branch when that has no commit of its
-    /// own. A resumed agent keeps everything. Returns a branch kept because it has a commit.
+    /// Take back the run folder, its worktrees, and each branch that has no commit of its own. A
+    /// resumed agent keeps everything, and a reader has nothing of its own but its records. Returns
+    /// the branches kept because they have a commit.
     fn undo(&self) -> String {
         if self.resume {
             if let Some(armed) = self.site.path("armed") {
@@ -346,64 +364,36 @@ impl Agent<'_> {
             }
             return String::new();
         }
-        let (wt, branch, base, checkout) = (
-            self.worktree_field("path"),
-            self.worktree_field("branch"),
-            self.worktree_field("base"),
-            self.worktree_field("checkout"),
-        );
-        let ws = self.site.workspace().display().to_string();
-        let co = Path::new(&checkout);
-        if !wt.is_empty() && wt != ws && wt != checkout && Path::new(&wt).exists() {
-            remove_worktree(co, &wt);
+        let folder = checkouts::folder(&self.site);
+        let mut kept = Vec::new();
+        for w in self.own() {
+            let co = w.checkout.as_path();
+            if w.path != self.site.workspace() && w.path != co && w.path.exists() {
+                remove_worktree(co, &w.path);
+            }
+            if co.is_dir() && !w.base.is_empty() {
+                kept.extend(drop_branch(co, &w.branch, &w.base));
+            }
         }
-        let kept = if co.is_dir() && !branch.is_empty() && !base.is_empty() {
-            drop_branch(co, branch, &base)
-        } else {
-            String::new()
-        };
+        if let Some(folder) = folder.filter(|dir| dir.is_dir()) {
+            checkouts::clear_folder(&folder);
+        }
         self.drop_page();
         remove(&self.dir);
         if let Some(up) = self.dir.parent() {
             remove_empty(up);
         }
-        kept
+        kept.sort();
+        kept.dedup();
+        kept.join(", ")
     }
 
     /// Whether the agent already there ended and left no work. A reader leaves what it found.
     fn spent(&self) -> bool {
-        if self.role.reads_only()
-            || !nightshift_infra::state_dir::is_plain_folder(&self.dir)
-            || self.site.is_live()
-        {
-            return false;
-        }
-        let (wt, branch, base, checkout) = (
-            self.worktree_field("path"),
-            self.worktree_field("branch"),
-            self.worktree_field("base"),
-            self.worktree_field("checkout"),
-        );
-        if !wt.is_empty()
-            && Path::new(&wt).is_dir()
-            && git(Path::new(&wt), &["status", "--porcelain"]).is_some_and(|s| !s.is_empty())
-        {
-            return false;
-        }
-        if branch.is_empty() || checkout.is_empty() || !Path::new(&checkout).is_dir() {
-            return true;
-        }
-        let tip = git(
-            Path::new(&checkout),
-            &[
-                "rev-parse",
-                "--verify",
-                "--quiet",
-                &format!("refs/heads/{branch}"),
-            ],
-        )
-        .unwrap_or_default();
-        tip.is_empty() || tip == base
+        !self.role.reads_only()
+            && nightshift_infra::state_dir::is_plain_folder(&self.dir)
+            && !self.site.is_live()
+            && !self.own().iter().any(holds_work)
     }
 
     /// The agent, model and effort it runs on, as a `Builder:` line writes them.

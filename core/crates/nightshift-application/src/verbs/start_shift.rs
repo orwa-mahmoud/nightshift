@@ -14,7 +14,6 @@ use nightshift_domain::worker_choice::launch_choice;
 use nightshift_domain::worker_seats::{render, Seat};
 use nightshift_infra::plans::Waiting;
 use nightshift_infra::process::{recorded, Alive};
-use nightshift_infra::repositories::CANNOT_START;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
@@ -374,6 +373,23 @@ fn free_folder(site: &Site, name: &str) -> Result<(PathBuf, String), u8> {
     Ok((dest, shift))
 }
 
+/// Refuses, before anything moves, a workspace's shift whose branch cannot start in each repository
+/// the plan `list` works in.
+fn branch_ready(site: &Site, o: &Opts, list: &str) -> Result<(), u8> {
+    if o.branch.is_empty() || work_target::work_mode(site) != Some(WorkMode::Workspace) {
+        return Ok(());
+    }
+    let wrong = super::start_preflight::unready(site, &o.branch, list);
+    if wrong.is_empty() {
+        return Ok(());
+    }
+    for why in wrong {
+        println!("refuse branch {why}");
+    }
+    println!("repair settle each one, then run this again; the plan stays where it waits");
+    Err(1)
+}
+
 /// Moves the waiting plan's whole folder into `shifts/`, once, and returns the shift's name and
 /// the plan as it was read. The preflight runs first, without writing, on the revision read; the
 /// move then runs under the site lock, only while the plan still reads as it did, and is checked
@@ -403,6 +419,7 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<(String, String), u8> {
             Some("add an item to the plan, then run this again"),
         ));
     }
+    branch_ready(site, o, &snapshot)?;
     let name = shift_name(&snapshot);
     let name = if name.is_empty() { w.key.clone() } else { name };
     let (_, shift) = free_folder(site, &name)?;
@@ -1077,9 +1094,6 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
 
 fn start(o: &Opts) -> Result<(), u8> {
     let site = opening(o)?;
-    if work_target::work_mode(&site) == Some(WorkMode::Workspace) {
-        return Err(super::refuse(CANNOT_START, None));
-    }
     let key = slug(&o.plan);
     if key.is_empty() {
         return Err(super::refuse(

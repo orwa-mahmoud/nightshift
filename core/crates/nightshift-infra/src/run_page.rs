@@ -233,8 +233,9 @@ fn page_text(site: &Site, run: &str, from: &Path) -> String {
         })
         .filter(|b| !b.is_empty())
         .or_else(|| {
-            site.path("shift-worktree")
-                .and_then(|f| records::field(&f, "branch"))
+            crate::checkouts::records(site)
+                .first()
+                .and_then(|(_, record)| records::field(record, "branch"))
                 .map(|b| b.replace('\r', ""))
                 .filter(|b| !b.is_empty())
         });

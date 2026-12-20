@@ -17,7 +17,9 @@ parked decisions and shift-log lines go into the shift's records: those keys res
 folder (state-layout.tsv marks them). Its own folder keeps its record and its output log. It works
 in a worktree of its own, on a branch made from the commit the shift's worktree stands on now, and
 a headless session of the host works it. An agent folder already at shifts/<shift>-builder-<id>/
-is left there and still found.
+is left there and still found. In a workspace of several repositories a Builder gets a worktree in
+each one the item's `Repositories:` line names, or in all the shift's when it has none, side by side
+in the folder it works from.
 
 With --review it is the item's Reviewer instead, <shift>-review-<id>, with role=review in its
 record. It gets no checkout and no branch: it reads the work where it is, in the Builder's own

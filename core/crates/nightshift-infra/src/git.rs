@@ -64,6 +64,14 @@ pub fn branch(dir: &Path) -> Option<String> {
     .filter(|b| !b.is_empty())
 }
 
+/// The commit checked out in `dir`; `None` when it has none or cannot be read.
+#[must_use]
+pub fn head(dir: &Path) -> Option<String> {
+    exchange(dir, &["rev-parse", "--verify", "HEAD"], b"", |c| c == 0)
+        .ok()
+        .map(|(_, out)| String::from_utf8_lossy(&out).trim().to_owned())
+}
+
 /// Whether the commit, branch or tag `of` is part of the history of `into` in the repository `dir`.
 ///
 /// # Errors

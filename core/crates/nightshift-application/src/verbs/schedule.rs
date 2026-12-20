@@ -436,8 +436,8 @@ fn receipts_refusal(site: &Site) -> Option<&'static str> {
     {
         return Some("work mode is unset; Setup would propose artifact - a scheduled start will refuse to arm");
     }
-    if mode == WorkMode::Workspace {
-        return Some(nightshift_infra::repositories::CANNOT_START);
+    if mode == WorkMode::Workspace && nightshift_infra::repositories::selected(site).is_err() {
+        return Some("the workspace's repositories cannot be used as they are chosen; ns doctor names what is wrong - a scheduled start will refuse to arm");
     }
     if mode == WorkMode::Artifact {
         let dir = nightshift_infra::receipts::dir(site);

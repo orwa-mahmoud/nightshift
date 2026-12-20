@@ -584,13 +584,30 @@ fn work(out: &mut String, site: &Site) {
         };
         fact(out, "repositories", &chosen);
     }
+    let worktrees = crate::checkouts::recorded(site).unwrap_or_default();
     if mode == Some(WorkMode::Artifact) {
         fact(out, "isolation", "not-applicable (artifact mode)");
+    } else if mode == Some(WorkMode::Workspace) && !worktrees.is_empty() {
+        let mut branches: Vec<&str> = worktrees
+            .iter()
+            .map(|c| c.worktree.branch.as_str())
+            .collect();
+        branches.dedup();
+        fact(
+            out,
+            "isolation",
+            &format!("worktrees, branch {}", branches.join(", ")),
+        );
+        for c in &worktrees {
+            let w = &c.worktree;
+            fact(
+                out,
+                "worktree",
+                &format!("{} {} branch {}", c.repository, w.path.display(), w.branch),
+            );
+        }
     } else if work_target::shift_worktree_current(site).is_some() {
-        let branch = site
-            .path("shift-worktree")
-            .and_then(|r| crate::records::field(&r, "branch"))
-            .unwrap_or_default();
+        let branch = worktrees.first().map_or("", |c| c.worktree.branch.as_str());
         fact(out, "isolation", &format!("worktree, branch {branch}"));
     } else {
         fact(out, "isolation", &prefs::pref(site, "shift", "isolation"));

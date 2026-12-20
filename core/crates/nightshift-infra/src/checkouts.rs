@@ -20,6 +20,34 @@ pub struct Checkout {
     pub worktree: Worktree,
 }
 
+/// The field of a worktree's record that holds its commit at the shift's last tick.
+const TICKED: &str = "ticked";
+
+impl Checkout {
+    /// The commit the worktree stood on at the shift's last tick, or where it began.
+    #[must_use]
+    pub fn ticked(&self) -> String {
+        crate::records::field(self.worktree.record(), TICKED)
+            .unwrap_or_else(|| self.worktree.base.clone())
+    }
+}
+
+/// Keep the commit each of a workspace's worktrees stands on, as an item is ticked.
+///
+/// # Errors
+/// A record could not be written.
+pub fn tick(site: &Site) -> std::io::Result<()> {
+    for c in recorded(site).unwrap_or_default() {
+        if c.repository.is_empty() {
+            continue;
+        }
+        if let Some(head) = git::head(&c.worktree.path) {
+            crate::records::set(c.worktree.record(), TICKED, &head)?;
+        }
+    }
+    Ok(())
+}
+
 /// The record of the worktree in `repository`; the only one's when that is empty.
 #[must_use]
 pub fn record(site: &Site, repository: &str) -> Option<PathBuf> {
@@ -164,4 +192,23 @@ pub fn folder(site: &Site) -> Option<PathBuf> {
     let own = recorded(site).ok()?;
     let paths: Vec<&Path> = own.iter().map(|c| c.worktree.path.as_path()).collect();
     holding(own.first()?.repository.as_str(), &paths).filter(|dir| dir.is_dir())
+}
+
+/// Remove the folder that held a workspace's worktrees once none is left in it: the link that leads
+/// back to the workspace goes, and then the folder when it is empty.
+pub fn clear_folder(folder: &Path) {
+    let entries = |dir: &Path| fs::read_dir(dir).map_or(0, Iterator::count);
+    let link = folder.join(crate::workspace::LINK_FILE);
+    let only_link = entries(folder) == 1 && is_plain_file(&link);
+    if folder.join(git::GIT_FOLDER).exists() || entries(folder) > 0 && !only_link {
+        return;
+    }
+    let gone = if only_link {
+        fs::remove_file(&link).and_then(|()| fs::remove_dir(folder))
+    } else {
+        fs::remove_dir(folder)
+    };
+    if let Err(e) = gone {
+        eprintln!("ns: {} was not removed: {e}", folder.display());
+    }
 }

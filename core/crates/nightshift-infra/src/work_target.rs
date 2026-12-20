@@ -302,10 +302,7 @@ pub fn msys_path(text: &str) -> PathBuf {
 /// # Errors
 /// A record could not be rewritten.
 pub fn shift_carry(site: &Site) -> std::io::Result<()> {
-    if let Some(record) = site
-        .path("shift-worktree")
-        .filter(|p| crate::state_dir::is_plain_file(p))
-    {
+    for (_, record) in crate::checkouts::records(site) {
         if records::field(&record, "path").is_some() {
             records::set(&record, "shift", SHIFT_CONTINUED)?;
         }

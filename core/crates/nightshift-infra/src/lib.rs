@@ -18,6 +18,7 @@ pub mod archive_filing;
 pub mod archive_journal;
 pub mod ask_owner;
 pub mod attestation;
+pub mod bases;
 pub mod carry_forward;
 pub mod catalog;
 pub mod catalog_shape;

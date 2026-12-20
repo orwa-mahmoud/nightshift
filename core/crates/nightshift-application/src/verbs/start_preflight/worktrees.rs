@@ -1,0 +1,583 @@
+//! The worktree phase in a workspace: one worktree and branch in each repository the shift, or an
+//! agent's item, works in, side by side in one folder. Everything is looked at before anything is
+//! made, and each worktree is recorded before it is made, so a start that was cut short goes on
+//! from what it left.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use nightshift_domain::punch::ItemState;
+use nightshift_domain::repositories::Repository;
+use nightshift_infra::checkouts;
+use nightshift_infra::site::Site;
+use nightshift_infra::verdicts::Verdicts;
+use nightshift_infra::{bases, prefs, records, repositories};
+
+use super::worktree::{
+    current_branch, exists_or_link, git, has_branch, on_branch, prepare, shift_branch,
+    worktree_root,
+};
+use super::Opts;
+
+/// The field of a worktree's record that says its files and its preparation are done.
+const READY: &str = "ready";
+
+/// How a repository's worktree comes to be.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Step {
+    /// It is there, and ready to work in.
+    Keep,
+    /// It is there, and was not prepared to the end.
+    Finish,
+    /// It is made, on a new branch or on one there is.
+    Add { new_branch: bool },
+}
+
+/// One repository's worktree.
+struct Part {
+    name: String,
+    /// The owner's checkout it is made from.
+    top: PathBuf,
+    wt: PathBuf,
+    branch: String,
+    base: String,
+    step: Step,
+}
+
+/// Why nothing is made: what is wrong, and what to do about it.
+type Wrong = (String, &'static str);
+
+const AGAIN: &str = "settle what is named, then run this again; nothing was made or changed";
+
+/// The repositories the open items of the shift work in together.
+fn shift_scope(site: &Site, chosen: &[Repository]) -> Result<Vec<Repository>, String> {
+    let text = nightshift_infra::punch_file::text(site);
+    let mut names = BTreeSet::new();
+    for item in nightshift_domain::punch::items(&text) {
+        if item.state == ItemState::Open {
+            names.extend(
+                repositories::scope_of(site, &item.id)?
+                    .into_iter()
+                    .map(|r| r.name),
+            );
+        }
+    }
+    Ok(chosen
+        .iter()
+        .filter(|r| names.is_empty() || names.contains(&r.name))
+        .cloned()
+        .collect())
+}
+
+/// Whether two paths name one folder, also when it is gone and only its parent can be asked.
+fn same(a: &Path, b: &Path) -> bool {
+    let real = |p: &Path| {
+        let up = p
+            .parent()
+            .and_then(|up| nightshift_infra::paths::resolved(up).ok());
+        up.zip(p.file_name()).map(|(up, name)| up.join(name))
+    };
+    a == b || real(a).is_some_and(|r| real(b) == Some(r))
+}
+
+/// The folder the branch `branch` of the repository at `top` is checked out in, and whether Git
+/// still lists `wt` although its folder is gone.
+fn held(top: &Path, branch: &str, wt: &Path) -> (Option<PathBuf>, bool) {
+    let listed = git(top, &["worktree", "list", "--porcelain"]).unwrap_or_default();
+    let (mut holder, mut lost, mut at) = (None, false, PathBuf::new());
+    for line in listed.lines() {
+        if let Some(path) = line.strip_prefix("worktree ") {
+            at = PathBuf::from(path);
+            lost |= same(&at, wt) && !at.is_dir();
+        } else if line.strip_prefix("branch refs/heads/") == Some(branch) && at.is_dir() {
+            holder = Some(at.clone());
+        }
+    }
+    (holder, lost)
+}
+
+struct Phase<'a> {
+    site: &'a Site,
+    shift_id: &'a str,
+    root: PathBuf,
+}
+
+impl Phase<'_> {
+    /// The worktree a record names, kept, finished or made again.
+    fn on_record(one: checkouts::Checkout) -> Result<Part, Wrong> {
+        let w = one.worktree;
+        let ready = records::field(w.record(), READY).is_some();
+        let step = if on_branch(&w.path, &w.branch) {
+            if ready {
+                Step::Keep
+            } else {
+                Step::Finish
+            }
+        } else if exists_or_link(&w.path) {
+            return Err((
+                format!(
+                    "{}: {} is not on {}, the branch its record names",
+                    one.repository,
+                    w.path.display(),
+                    w.branch
+                ),
+                "put that worktree back on its branch, then run this again",
+            ));
+        } else {
+            if let (Some(at), _) = held(&w.checkout, &w.branch, &w.path) {
+                return Err((
+                    format!(
+                        "{}: {} is checked out in {}",
+                        one.repository,
+                        w.branch,
+                        at.display()
+                    ),
+                    "put that checkout on another branch, then run this again",
+                ));
+            }
+            Step::Add {
+                new_branch: !has_branch(&w.checkout, &w.branch),
+            }
+        };
+        Ok(Part {
+            name: one.repository,
+            top: w.checkout,
+            wt: w.path,
+            branch: w.branch,
+            base: w.base,
+            step,
+        })
+    }
+
+    /// A worktree of `repository` that no record names yet, in `folder` on `branch`, which starts
+    /// at `base` when it is new.
+    fn fresh(
+        &self,
+        repository: &Repository,
+        folder: &Path,
+        branch: &str,
+        base: impl FnOnce(&Path) -> Result<String, String>,
+    ) -> Result<Part, Wrong> {
+        let name = &repository.name;
+        let top = self.site.workspace().join(&repository.path);
+        let wt = folder.join(name);
+        let exists = has_branch(&top, branch);
+        let (holder, _) = held(&top, branch, &wt);
+        if let Some(at) = holder.filter(|at| !same(at, &wt)) {
+            return Err((
+                format!("{name}: {branch} is checked out in {}", at.display()),
+                "put that checkout on another branch, or pass another branch name, then run this again",
+            ));
+        }
+        let step = if on_branch(&wt, branch) {
+            Step::Finish
+        } else if exists_or_link(&wt) {
+            return Err((
+                format!(
+                    "{name}: {} already exists and is not on {branch}",
+                    wt.display()
+                ),
+                "move that folder aside without deleting it, then run this again",
+            ));
+        } else {
+            Step::Add {
+                new_branch: !exists,
+            }
+        };
+        let from = if exists {
+            git(
+                &top,
+                &["merge-base", "HEAD", &format!("refs/heads/{branch}")],
+            )
+            .or_else(|| git(&top, &["rev-parse", &format!("refs/heads/{branch}")]))
+            .ok_or_else(|| format!("{branch} cannot be read"))
+        } else {
+            base(&top)
+        }
+        .map_err(|why| (format!("{name}: {why}"), AGAIN))?;
+        Ok(Part {
+            name: name.clone(),
+            top,
+            wt,
+            branch: branch.to_owned(),
+            base: from,
+            step,
+        })
+    }
+
+    /// The branch the shift takes in every repository: the one its records name, the one it was
+    /// started with, or one of its own that no repository has yet. `true` when it was asked for.
+    fn branch(&self, own: &[checkouts::Checkout], scope: &[Repository]) -> Option<(String, bool)> {
+        let chosen = self
+            .site
+            .path("shift-branch")
+            .filter(|p| p.is_file())
+            .and_then(|p| records::first_line(&p))
+            .filter(|b| !b.is_empty());
+        if let Some(branch) = chosen {
+            return Some((branch, true));
+        }
+        if let Some(one) = own.first() {
+            return Some((one.worktree.branch.clone(), false));
+        }
+        let name = shift_branch(self.site, self.shift_id);
+        (1..1000)
+            .map(|n| match n {
+                1 => name.clone(),
+                _ => format!("{name}-{n}"),
+            })
+            .find(|b| {
+                !scope
+                    .iter()
+                    .any(|r| has_branch(&self.site.workspace().join(&r.path), b))
+            })
+            .map(|b| (b, false))
+    }
+
+    /// The shift's worktrees: those on record, and one for each other repository of `scope`.
+    fn shift(&self, scope: &[Repository]) -> Vec<Result<Part, Wrong>> {
+        let own = match checkouts::recorded(self.site) {
+            Ok(own) => own,
+            Err(why) => return vec![Err((why, AGAIN))],
+        };
+        let Some((branch, asked)) = self.branch(&own, scope) else {
+            return vec![Err((
+                "no free name for the shift's branch".to_owned(),
+                "name this shift differently on the punch list's title line, then run Start again",
+            ))];
+        };
+        let folder = own
+            .first()
+            .and_then(|c| c.worktree.path.parent())
+            .map_or_else(|| self.root.join(self.shift_id), Path::to_path_buf);
+        let missing: Vec<&Repository> = scope
+            .iter()
+            .filter(|r| !own.iter().any(|c| c.repository == r.name))
+            .collect();
+        let mut all: Vec<_> = own.into_iter().map(Self::on_record).collect();
+        all.extend(missing.into_iter().map(|r| {
+            self.fresh(r, &folder, &branch, |top| {
+                if asked {
+                    return bases::of(top);
+                }
+                git(top, &["rev-parse", "--verify", "--quiet", "HEAD"])
+                    .filter(|h| !h.is_empty())
+                    .ok_or_else(|| format!("{} has no commit yet", top.display()))
+            })
+        }));
+        all
+    }
+
+    /// The worktrees of an agent that works `item` as `role`: each on a branch of its own from
+    /// the commit the shift's worktree there stands on now.
+    fn agent(
+        &self,
+        parent: &Site,
+        role: &str,
+        item: &str,
+        scope: &[Repository],
+    ) -> Vec<Result<Part, Wrong>> {
+        let wrong = |why: String| vec![Err((why, AGAIN))];
+        let (own, ours) = match (checkouts::recorded(self.site), checkouts::recorded(parent)) {
+            (Ok(own), Ok(ours)) => (own, ours),
+            (Err(why), _) | (_, Err(why)) => return wrong(why),
+        };
+        let folder = self.root.join(format!("{}-{role}-{item}", self.shift_id));
+        let missing: Vec<&Repository> = scope
+            .iter()
+            .filter(|r| !own.iter().any(|c| c.repository == r.name))
+            .collect();
+        let mut all: Vec<_> = own.into_iter().map(Self::on_record).collect();
+        for r in missing {
+            let Some(from) = ours.iter().find(|c| c.repository == r.name) else {
+                all.push(Err((
+                    format!("{}: the shift has no worktree there to branch from", r.name),
+                    AGAIN,
+                )));
+                continue;
+            };
+            let at = &from.worktree;
+            let branch = format!("{}-{role}-{item}", at.branch);
+            all.push(self.fresh(r, &folder, &branch, |_| {
+                git(&at.path, &["rev-parse", "HEAD"])
+                    .ok_or_else(|| format!("{} cannot be read", at.path.display()))
+            }));
+        }
+        all
+    }
+
+    fn record(&self, p: &Part) -> std::io::Result<PathBuf> {
+        let file = checkouts::record(self.site, &p.name)
+            .ok_or_else(|| std::io::Error::other("this layout keeps no record of worktrees"))?;
+        if let Some(dir) = file.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        nightshift_infra::write::replace(
+            &file,
+            &format!(
+                "path={}\nbranch={}\nbase={}\ncheckout={}\nshift={}\nrepository={}\n",
+                p.wt.display(),
+                p.branch,
+                p.base,
+                p.top.display(),
+                self.shift_id,
+                p.name
+            ),
+        )?;
+        Ok(file)
+    }
+
+    /// Add the worktree of `p`, when it is not there yet.
+    fn add(p: &Part) -> Result<(), String> {
+        let Step::Add { new_branch } = p.step else {
+            return Ok(());
+        };
+        if let Some(folder) = p.wt.parent() {
+            fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        }
+        let wt = p.wt.display().to_string();
+        let mut args = vec!["worktree", "add", "-q"];
+        if held(&p.top, &p.branch, &p.wt).1 {
+            // Git still lists the folder that is gone.
+            args.push("--force");
+        }
+        if new_branch {
+            args.extend(["-b", &p.branch, &wt, &p.base]);
+        } else {
+            args.extend([wt.as_str(), p.branch.as_str()]);
+        }
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(&p.top)
+            .args(&args)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| e.to_string())?;
+        if out.status.success() {
+            return Ok(());
+        }
+        let said = String::from_utf8_lossy(&out.stderr);
+        Err(said
+            .trim_end()
+            .lines()
+            .last()
+            .unwrap_or("git failed")
+            .to_owned())
+    }
+
+    /// Make one repository's worktree ready: added, the owner's files copied in, prepared.
+    fn make(&self, v: &mut Verdicts, p: &Part, copies: &[(String, String)]) -> Result<(), u8> {
+        let refuse = |v: &mut Verdicts, why: &str| {
+            v.refuse(&format!("worktree {}: {why}", p.name));
+            v.repair("fix what is named, then run this again; it goes on from the worktrees already made");
+            1
+        };
+        Self::add(p).map_err(|why| {
+            refuse(
+                v,
+                &format!(
+                    "git could not add {} on {}: {why}",
+                    p.wt.display(),
+                    p.branch
+                ),
+            )
+        })?;
+        for (_, file) in copies.iter().filter(|(name, _)| *name == p.name) {
+            let to = p.wt.join(file);
+            to.parent()
+                .map_or(Ok(()), fs::create_dir_all)
+                .and_then(|()| fs::copy(p.top.join(file), &to))
+                .map_err(|e| refuse(v, &format!("{file} could not be copied in: {e}")))?;
+        }
+        prepare(self.site, v, &p.wt)?;
+        let file = checkouts::record(self.site, &p.name).unwrap_or_default();
+        records::set(&file, READY, "yes")
+            .map_err(|e| refuse(v, &format!("its record was not written: {e}")))
+    }
+}
+
+/// The files of `shift.copyIn`, each with the repository it is copied in: `<repository>/<path>`
+/// names one repository's file, and a plain path the file of every repository that has it.
+fn copies(site: &Site, v: &mut Verdicts, parts: &[Part]) -> Vec<(String, String)> {
+    let listed = prefs::pref(site, "shift", "copyIn");
+    let entries: Vec<String> = serde_json::from_str(&listed).unwrap_or_default();
+    let mut out = Vec::new();
+    for entry in entries.iter().filter(|e| !e.is_empty()) {
+        let framed = format!("/{entry}/");
+        if framed.contains("/../") || framed.starts_with("//") {
+            v.warn(&format!(
+                "worktree copyIn entry {entry} leaves the repository - not copied"
+            ));
+            continue;
+        }
+        let before = out.len();
+        let has =
+            |p: &Part, file: &str| nightshift_infra::state_dir::is_plain_file(&p.top.join(file));
+        let named = entry
+            .split_once('/')
+            .and_then(|(name, file)| Some((parts.iter().find(|p| p.name == name)?, file)))
+            .filter(|(p, file)| has(p, file));
+        if let Some((p, file)) = named {
+            out.push((p.name.clone(), file.to_owned()));
+        } else {
+            out.extend(
+                parts
+                    .iter()
+                    .filter(|p| has(p, entry))
+                    .map(|p| (p.name.clone(), entry.clone())),
+            );
+        }
+        if out.len() == before {
+            v.warn(&format!(
+                "worktree copyIn entry {entry} is not a regular file in any of the repositories - not copied"
+            ));
+        }
+    }
+    out
+}
+
+/// What the phase makes or keeps, or every reason it makes nothing.
+fn plan(site: &Site, shift_id: &str) -> Result<Vec<Part>, Vec<Wrong>> {
+    let phase = Phase {
+        site,
+        shift_id,
+        root: worktree_root(site),
+    };
+    let one = |why: String| vec![(why, AGAIN)];
+    let chosen = repositories::selected(site)
+        .map_err(|all| all.into_iter().map(|why| (why, AGAIN)).collect::<Vec<_>>())?;
+    let agent = nightshift_infra::competition::role_of(site);
+    let found = match agent {
+        Some((role, parent, item)) => {
+            let parent = site.for_shift(&parent);
+            let scope = repositories::scope_of(&parent, &item).map_err(one)?;
+            phase.agent(&parent, &role.word(), &item, &scope)
+        }
+        None => phase.shift(&shift_scope(site, &chosen).map_err(one)?),
+    };
+    let (good, bad): (Vec<_>, Vec<_>) = found.into_iter().partition(Result::is_ok);
+    if bad.is_empty() {
+        Ok(good.into_iter().filter_map(Result::ok).collect())
+    } else {
+        Err(bad.into_iter().filter_map(Result::err).collect())
+    }
+}
+
+fn said(p: &Part) -> String {
+    let base: String = p.base.chars().take(7).collect();
+    let how = match p.step {
+        Step::Keep => "kept".to_owned(),
+        _ => format!("from {base}"),
+    };
+    format!(
+        "worktree {}: {} branch {} {how}",
+        p.name,
+        p.wt.display(),
+        p.branch
+    )
+}
+
+/// Run the phase. Returns the exit status.
+pub fn run(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str) -> u8 {
+    if let Some((_, parent, _)) = nightshift_infra::competition::role_of(site) {
+        // The shift may not have worked in all of the item's repositories yet.
+        let code = ready(&site.for_shift(&parent), o, v, shift_id, false);
+        if code != 0 {
+            return code;
+        }
+    }
+    ready(site, o, v, shift_id, true)
+}
+
+/// Bring the site's own worktrees about. With `tell` each one is named, else only a new one is.
+fn ready(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str, tell: bool) -> u8 {
+    let parts = match plan(site, shift_id) {
+        Ok(parts) => parts,
+        Err(wrong) => {
+            for (why, repair) in wrong {
+                v.refuse(&format!("worktree {why}"));
+                v.repair(repair);
+            }
+            return 1;
+        }
+    };
+    if o.dry_run {
+        for p in &parts {
+            v.ok(&format!("{} (dry-run)", said(p)));
+        }
+        return 0;
+    }
+    let phase = Phase {
+        site,
+        shift_id,
+        root: PathBuf::new(),
+    };
+    let unwritten = |v: &mut Verdicts, e: &std::io::Error| {
+        v.refuse(&format!("worktree its record was not written: {e}"));
+        v.repair("check that .nightshift/ is writable, then run this again");
+        1
+    };
+    for p in &parts {
+        let written = if p.step == Step::Keep {
+            // A shift that is continued takes its worktrees under its new id.
+            let file = checkouts::record(site, &p.name).unwrap_or_default();
+            records::set(&file, "shift", shift_id)
+        } else {
+            phase.record(p).map(|_| ())
+        };
+        if let Err(e) = written {
+            return unwritten(v, &e);
+        }
+    }
+    let copies = copies(site, v, &parts);
+    for p in &parts {
+        if p.step != Step::Keep {
+            if let Err(code) = phase.make(v, p, &copies) {
+                return code;
+            }
+        }
+        if tell || p.step != Step::Keep {
+            v.ok(&said(p));
+        }
+    }
+    0
+}
+
+/// What keeps the shift branch `branch` from starting in the repositories the plan `text` works
+/// in, read before anything moves: a base that is missing or ambiguous, or a checkout on it.
+pub fn unready(site: &Site, branch: &str, text: &str) -> Vec<String> {
+    let Ok(chosen) = repositories::selected(site) else {
+        return Vec::new();
+    };
+    let items = nightshift_domain::plan_records::plan("", text, None).items;
+    chosen
+        .iter()
+        .filter(|r| {
+            items
+                .iter()
+                .filter(|i| i.state == ItemState::Open)
+                .any(|i| {
+                    nightshift_domain::repositories::scope(&i.body, &chosen)
+                        .is_ok_and(|of| of.contains(r))
+                })
+        })
+        .filter_map(|r| {
+            let top = site.workspace().join(&r.path);
+            if current_branch(&top) == branch {
+                return Some(format!(
+                    "{}: {} is on {branch} itself; put it on another branch, or pass another name",
+                    r.name,
+                    top.display()
+                ));
+            }
+            if has_branch(&top, branch) {
+                return None;
+            }
+            bases::of(&top)
+                .err()
+                .map(|why| format!("{}: {why}", r.name))
+        })
+        .collect()
+}

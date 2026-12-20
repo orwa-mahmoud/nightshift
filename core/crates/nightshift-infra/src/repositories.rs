@@ -12,9 +12,6 @@ use crate::paths::resolved;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 
-/// Why a shift does not start in a workspace of several repositories, and what starts one today.
-pub const CANNOT_START: &str = "work-mode workspace: a shift cannot start across several repositories yet; run Setup and choose one of them as the work target to start a shift in it";
-
 /// A repository as its owner names it: its folder, and the name to call it by when it is not the
 /// folder's own.
 #[derive(Debug, Clone, PartialEq, Eq)]
