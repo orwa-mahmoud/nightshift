@@ -297,6 +297,11 @@ export const Dock = ({ entries, side: chosenSide, visibility, onChange }: Readon
   const { drag, dragged, grip } = useDockDrag(navRef, chosenSide, dir, onChange);
   const dragging = drag !== null;
   const onKeyDown = useDockKeys(navRef, vertical, dir);
+  const { pathname } = useLocation();
+  // On a phone the entries scroll inside the dock, so the open page's own is brought into sight.
+  useEffect(() => {
+    if (phone) navRef.current?.querySelector("[data-active='true']")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [phone, pathname]);
   const landing = drag !== null && <Landing drag={drag} />;
 
   if (visibility === DOCK_VISIBILITY.collapsed) {

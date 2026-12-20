@@ -2,6 +2,7 @@ import type { PendingAsk, TranscriptEntry } from "@contracts/chat";
 import { PERMISSION_DECISIONS } from "@contracts/chat";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Button, Code, Group, Paper, Radio, Stack, Text } from "@mantine/core";
+import { useAgentTitle } from "@shared/agents/use-agents";
 import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { useFormat } from "@shared/format";
 import { StateView } from "@shared/ui/StateView";
@@ -15,6 +16,7 @@ import { ReadAloudButton } from "./voice/ReadAloud";
 export const Entry = ({ entry, host, readKey }: Readonly<{ entry: TranscriptEntry; host: string; readKey?: string }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const format = useFormat();
+  const agentTitle = useAgentTitle();
   if (entry.kind === "note") {
     return (
       <Text size="xs" c="dimmed" data-testid="chat-note">
@@ -27,7 +29,7 @@ export const Entry = ({ entry, host, readKey }: Readonly<{ entry: TranscriptEntr
     <Paper p="xs" radius="md" withBorder={!person} {...(person ? { bg: "var(--mantine-primary-color-light)" } : {})} data-testid={`chat-${entry.role}`}>
       <Group justify="space-between" gap="xs" wrap="nowrap">
         <Text size="xs" c="dimmed">
-          {person ? t("you") : t("agent", { host: entry.host ?? host })} · {format.dateTime(entry.at)}
+          {person ? t("you") : t("agent", { host: agentTitle(entry.host ?? host) })} · {format.dateTime(entry.at)}
         </Text>
         {!person && readKey !== undefined && <ReadAloudButton readKey={readKey} text={entry.text} />}
       </Group>
@@ -35,6 +37,28 @@ export const Entry = ({ entry, host, readKey }: Readonly<{ entry: TranscriptEntr
         {entry.text}
       </Text>
     </Paper>
+  );
+};
+
+/** What an agent wants to do, as a person reads it: a command as it would run under what the agent says of it, anything else by its fields. */
+const Asked = ({ input }: Readonly<{ input: PendingAsk["input"] }>) => {
+  const { command, description, ...rest } = { ...(input as Readonly<Record<string, unknown>>) };
+  const isCommand = typeof command === "string";
+  const fields = isCommand ? rest : input;
+  return (
+    <>
+      {isCommand && typeof description === "string" && <Text size="sm">{description}</Text>}
+      {isCommand && (
+        <Code block dir="ltr" style={{ maxHeight: 160, overflow: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+          {command}
+        </Code>
+      )}
+      {(!isCommand || Object.keys(rest).length > 0) && (
+        <Code block dir="ltr" style={{ maxHeight: 160, overflow: "auto" }}>
+          {JSON.stringify(fields, null, 2)}
+        </Code>
+      )}
+    </>
   );
 };
 
@@ -63,9 +87,7 @@ export const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string;
           {questions === null ? t("ask.permission", { agent, tool: ask.tool }) : t("ask.question", { agent })}
         </Text>
         {questions === null ? (
-          <Code block dir="ltr" style={{ maxHeight: 160, overflow: "auto" }}>
-            {JSON.stringify(ask.input, null, 2)}
-          </Code>
+          <Asked input={ask.input} />
         ) : (
           questions.map((question) => (
             <Radio.Group key={question.question} label={question.question} value={chosen[question.question] ?? null} onChange={(value) => { setChosen({ ...chosen, [question.question]: value }); }}>

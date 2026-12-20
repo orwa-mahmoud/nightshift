@@ -44,7 +44,7 @@ export const QuickAnswers = ({ decision, onOpen }: Readonly<{ decision: ProjectD
   if (decision.state !== DECISION_STATES.open) return null;
   return (
     <Stack gap={4}>
-      <Group gap={6} wrap="nowrap" onClick={(event) => { event.stopPropagation(); }}>
+      <Group gap={6} onClick={(event) => { event.stopPropagation(); }}>
         <Button
           size="xs"
           px="xs"

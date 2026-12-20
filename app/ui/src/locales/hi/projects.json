@@ -110,7 +110,7 @@
   },
   "now": {
     "running": "{{shift}} चल रही है · {{total}} में से {{done}} पूरे",
-    "deserted": "{{shift}}: कोई काम पर नहीं · {{total}} में से {{done}} पूरे",
+    "deserted": "कोई काम पर नहीं: {{shift}} · {{total}} में से {{done}} पूरे",
     "decisions_one": "{{count}} निर्णय आपकी प्रतीक्षा में",
     "decisions_other": "{{count}} निर्णय आपकी प्रतीक्षा में",
     "findings_one": "{{count}} खुली समस्या",

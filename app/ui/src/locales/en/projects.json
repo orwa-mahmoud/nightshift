@@ -110,7 +110,7 @@
   },
   "now": {
     "running": "{{shift}} is running · {{done}} of {{total}} done",
-    "deserted": "{{shift}}: nobody at work · {{done}} of {{total}} done",
+    "deserted": "Nobody at work on {{shift}} · {{done}} of {{total}} done",
     "decisions_one": "{{count}} decision waits for you",
     "decisions_other": "{{count}} decisions wait for you",
     "findings_one": "{{count}} open finding",

@@ -1123,7 +1123,14 @@ fn settle(h: &Agent, pid: u32, before: &[Option<String>]) -> Result<(), u8> {
     }
     if h.resume {
         h.undo();
-        return Err(super::refuse(&verdict, Some(&format!("the worktree and branch were left as they are; {}: {}", super::CLI_OPTION, h.retry()))));
+        return Err(super::refuse(
+            &verdict,
+            Some(&format!(
+                "the worktree and branch were left as they are; {}: {}",
+                super::CLI_OPTION,
+                h.retry()
+            )),
+        ));
     }
     h.undo();
     let punch = h
@@ -1131,11 +1138,7 @@ fn settle(h: &Agent, pid: u32, before: &[Option<String>]) -> Result<(), u8> {
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
         .unwrap_or_default();
-    let retry = format!(
-        "{}: {}",
-        super::CLI_OPTION,
-        h.retry()
-    );
+    let retry = format!("{}: {}", super::CLI_OPTION, h.retry());
     let repair = nightshift_infra::agents::taken_over_by(&punch, &h.o.item, &h.o.host)
         .filter(|_| !h.role.reads_only())
         .map_or_else(|| retry.clone(), |fallback| format!("hand the item to its fallback: {fallback}; only when the message asks for an option, {retry}"));

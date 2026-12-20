@@ -72,7 +72,7 @@ describe("a conversation", () => {
   it("shows each reply under the agent that wrote it, and the move between agents", async () => {
     start();
     expect(await screen.findByText("Two shifts ended.")).toBeInTheDocument();
-    expect(screen.getByText(/^codex ·/)).toBeInTheDocument();
+    expect(screen.getByText(/^Codex ·/)).toBeInTheDocument();
     expect(screen.getByTestId("chat-note")).toHaveTextContent("moved from codex to claude");
   });
 

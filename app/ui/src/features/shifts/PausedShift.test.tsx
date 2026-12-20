@@ -48,6 +48,13 @@ describe("a paused shift", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
   });
 
+  it("starts a shift whose agent never came up", async () => {
+    const sent = open(() => Response.json({ shiftId: "day" }));
+    renderWithProviders(<PausedShift projectId="p1" shift={{ ...paused, state: SHIFT_STATES.notArmed, pause: null, open: 2 }} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Start the shift" }));
+    await vi.waitFor(() => { expect(sent).toEqual([{}]); });
+  });
+
   it.each<[string, Partial<ShiftDetail>]>([
     ["a running shift", { state: SHIFT_STATES.armed, pause: null }],
     ["a filed shift that kept open work", { place: SHIFT_PLACES.filed, archive: "night", pause: null }],

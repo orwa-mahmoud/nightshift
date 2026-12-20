@@ -269,7 +269,7 @@ describe("the agents screen", () => {
     start();
     expect(await within(await rowOf("Cursor")).findByText("Can't tell")).toBeInTheDocument();
     expect(await within(await rowOf("Codex")).findByText("Skills only")).toBeInTheDocument();
-    expect(await within(await rowOf("Claude Code")).findByText("Not installed")).toBeInTheDocument();
+    expect(await within(await rowOf("Claude Code")).findByText("No Nightshift")).toBeInTheDocument();
     await userEvent.click(await screen.findByText("Cursor"));
     expect(await screen.findByText("The app cannot see whether Nightshift is installed in Cursor.")).toBeInTheDocument();
     expect(screen.getByText("Open Cursor, then Settings and Plugins, and look for Nightshift.")).toBeInTheDocument();

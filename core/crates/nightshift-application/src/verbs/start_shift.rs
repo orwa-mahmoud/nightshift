@@ -1352,11 +1352,7 @@ fn launch(
                 o.host,
                 worker::cli_text(&out)
             ),
-            Some(&format!(
-                "{}: {}",
-                super::CLI_OPTION,
-                retry_run(o)
-            )),
+            Some(&format!("{}: {}", super::CLI_OPTION, retry_run(o))),
         ));
     }
     Ok(pid)

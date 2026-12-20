@@ -110,7 +110,7 @@
   },
   "now": {
     "running": "{{shift}} جارية · اكتمل {{done}} من {{total}}",
-    "deserted": "{{shift}}: لا أحد يعمل · اكتمل {{done}} من {{total}}",
+    "deserted": "لا أحد يعمل على {{shift}} · اكتمل {{done}} من {{total}}",
     "decisions_zero": "لا قرارات بانتظارك",
     "decisions_one": "قرار واحد بانتظارك",
     "decisions_two": "قراران بانتظارك",

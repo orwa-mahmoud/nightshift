@@ -42,10 +42,10 @@ const optionLabel = <V extends string>(option: ViewOption<V>, iconsOnly: boolean
 /** One view of a page at a time: a switch between its views, each with its icon. */
 export const ViewSwitch = <V extends string>({ label, value, options, onChange, inBar = false, iconsOnly = false }: Readonly<Props<V>>) => {
   const root = useRef<HTMLDivElement>(null);
-  // In a bar too narrow for every view, the chosen one is brought into sight.
+  // In a bar too narrow for every view, the chosen one is brought into sight. A switch of icons is a tool beside them, and pulls nothing.
   useEffect(() => {
-    if (inBar) root.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [inBar, value]);
+    if (inBar && !iconsOnly) root.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [inBar, iconsOnly, value]);
   return (
     <SegmentedControl
       ref={root}

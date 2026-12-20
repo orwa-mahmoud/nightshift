@@ -194,6 +194,9 @@
     min-height: 44px;
   }
 
+  /* The assistant's button sits above the dock there, so the page's end clears both. */
+  .content[data-dock="bottom"] { padding-block-end: calc(var(--dock-room) + 60px); }
+
   .pageIcon { grid-area: 1 / 1; }
 
   .barTitle {

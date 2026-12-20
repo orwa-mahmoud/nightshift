@@ -150,9 +150,7 @@ impl Report {
     fn say(&mut self, text: impl Into<String>, action: &str) {
         if let Some(last) = self.findings.last_mut().filter(|f| f.level != Level::Works) {
             last.text = text.into();
-            last.action = Some(action)
-                .filter(|a| !a.is_empty())
-                .map(str::to_owned);
+            last.action = Some(action).filter(|a| !a.is_empty()).map(str::to_owned);
         }
     }
     /// Leaves the last warning to the text report: nothing about it wants a person's look.

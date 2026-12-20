@@ -1,12 +1,17 @@
 /* The app's custom properties, which every layer, strip and surface reads. */
 :root {
   /* The frame's layers, lowest first: the page bar, the note an agent's move leaves, where a dragged
-     dock will land, the dock, then the assistant's button and panel. Menus and tooltips sit above all of them. */
+     dock will land, the dock, the assistant's button, then its panel. A dialog (level 200) covers the button, so
+     it hides none of the dialog's own; the panel stays above it. Menus and tooltips sit above all of them. */
   --layer-page-bar: 140;
   --layer-agent-mark: 160;
-  --layer-dock-landing: 199;
-  --layer-dock: 200;
+  --layer-dock-landing: 189;
+  --layer-dock: 190;
+  --layer-assistant-button: 195;
   --layer-assistant: 250;
+
+  /* How far from the bottom the assistant's button stays at least: on a phone the dock spans that edge. */
+  --assistant-floor: 0px;
 
   /* The strip across the top of the window: the page card sits in it, and so does a top dock. */
   --top-strip: 64px;
@@ -30,6 +35,10 @@
   /* The face and line height; the script the active language uses changes the line height and the size step below. */
   --app-font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mantine-line-height: 1.5;
+}
+
+@media (max-width: 600px) {
+  :root { --assistant-floor: 84px; }
 }
 
 /* Dark: a panel is lighter than the page it sits on, its edge a faint light line, and its shadow

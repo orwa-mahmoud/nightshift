@@ -30,6 +30,13 @@ describe("who works on a shift now", () => {
     expect(on([...solo, moment(itemFinished, "aa11")], "aa11")).toEqual([]);
   });
 
+  it("does not give the Coordinator an item whose Builder left before anyone took it up", () => {
+    const left: TimelineEvent = { ...moment(ended, "aa11", "builder"), left: LEAVE_REASONS.signedOut };
+    const events = [moment(start), moment(joined, "aa11", "builder"), moment(itemStarted, "aa11"), { ...left, id: "left", at: new Date(Date.UTC(2026, 11, 20, 3)).toISOString() }];
+    expect(on(events, "aa11")).toEqual([]);
+    expect(counts(events)).toEqual(["1 coordinator"]);
+  });
+
   it("follows a competition from its Builders to its Judges, with a Reviewer at work on another item", () => {
     const events = [moment(start), moment(joined, "aa11", "builder", 1), moment(joined, "aa11", "builder", 2), moment(joined, "bb22", "reviewer")];
     expect(counts(events)).toEqual(["1 coordinator", "2 builder", "1 reviewer"]);

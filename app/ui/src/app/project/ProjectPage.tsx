@@ -9,21 +9,21 @@ import { HistoryPanel } from "@features/history/HistoryPanel";
 import { PlansPanel } from "@features/plans/PlansPanel";
 import { ArchivePanel } from "@features/shifts/ArchivePanel";
 import { ShiftsPanel } from "@features/shifts/ShiftsPanel";
-import { Stack } from "@mantine/core";
+import { Button, Stack } from "@mantine/core";
 import { SESSION_PURPOSES, type SessionPurpose } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
 import { useChatPanel } from "@shared/chat/panel";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { InPageBar, PageAction, PageHeading } from "@shared/ui/PageActions";
-import { FORMER_CATALOGS_TAB, isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, PROJECTS_LIST_PATH, type ProjectTab } from "@shared/project-tabs";
+import { FORMER_CATALOGS_TAB, isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, projectSetUpPath, PROJECTS_LIST_PATH, type ProjectTab } from "@shared/project-tabs";
 import { IconArchive, IconBug, IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus, IconNotes } from "@tabler/icons-react";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Navigate, useParams, useSearchParams } from "react-router";
+import { Link, Navigate, useParams, useSearchParams } from "react-router";
 import { PROJECT_STATES } from "@contracts/projects";
 import { OlderProject } from "@shared/projects/OlderProject";
 import { projectById, useProjects } from "@shared/projects/use-projects";
@@ -49,6 +49,7 @@ export const ProjectPage = () => {
   const projects = useProjects();
   const project = projectById(projects.data, projectId);
   const show = (next: ProjectTab) => { setSearch((current) => ({ ...Object.fromEntries(current), [PROJECT_TAB_PARAM]: next }), { replace: true }); };
+  const { t: tHealth } = useTranslation(NAMESPACES.health);
   const { t: tChat } = useTranslation(NAMESPACES.chat);
   const panel = useChatPanel();
   const catalog = useCatalog();
@@ -103,6 +104,19 @@ export const ProjectPage = () => {
       <Stack gap="lg">
         {heading}
         <OlderProject />
+      </Stack>
+    );
+  }
+  if (project?.state === PROJECT_STATES.notSetUp) {
+    return (
+      <Stack gap="lg">
+        {heading}
+        <Stack gap="sm" align="center" data-testid="project-not-set-up">
+          <StateView state={{ kind: "empty", message: tHealth("notSetUp") }} />
+          <Button component={Link} to={projectSetUpPath(projectId)}>
+            {tHealth("setUp")}
+          </Button>
+        </Stack>
       </Stack>
     );
   }
