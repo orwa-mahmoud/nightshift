@@ -6,7 +6,9 @@
 use std::fmt::Write as _;
 
 use nightshift_domain::state_kind::StateKind;
-use nightshift_infra::{active, hook_io, receipts, shift_records, state_dir, subagent_work, write};
+use nightshift_infra::{
+    active, cast, hook_io, receipts, shift_records, state_dir, subagent_work, write,
+};
 
 use super::Hook;
 
@@ -57,6 +59,7 @@ pub fn run(hook: &Hook) -> u8 {
             receipts::base(&site, &item, None)
         );
     }
+    line.push_str(&cast::reminder(&site));
     Hook::say(&hook_io::context(hook.host, "SessionStart", &line));
     0
 }

@@ -5,24 +5,26 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use nightshift_domain::assignment_places::Place;
 use nightshift_domain::naming::slug;
 use nightshift_domain::plan::owner_template;
+use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::punch::{shift_name, ItemState};
 use nightshift_domain::shift_choices::Choices;
 use nightshift_domain::shift_records::ShiftState;
-use nightshift_domain::team::Team;
 use nightshift_domain::worker_choice::launch_choice;
-use nightshift_domain::worker_seats::{render, Seat};
 use nightshift_infra::plans::Waiting;
 use nightshift_infra::process::{recorded, Alive};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::{
-    archive, clock, folder_move, hosts, lease, migrate, plan_record, plans, records, recovery,
-    resources, rules_check, scaffold, shift_history, shift_log, shifts, trail, work_target, worker,
-    workspace,
+    archive, cast, clock, folder_move, hosts, lease, migrate, plan_record, plans, records,
+    recovery, resources, rules_check, scaffold, shift_history, shift_log, shifts, trail,
+    work_target, worker, workspace,
 };
+
+use crate::casting::{self, Casting};
 
 const USAGE: &str = include_str!("../../usage/start-shift.txt");
 
@@ -197,6 +199,7 @@ impl Run<'_> {
         for line in text.lines() {
             let relayed = kinds.iter().any(|p| line.starts_with(p))
                 || (name == "worktree" && line.starts_with("ok worktree "))
+                || (name == "snapshot" && line.starts_with("ok character "))
                 || (name == "preflight" && line.starts_with("ok resume "));
             if relayed {
                 println!("{line}");
@@ -1048,7 +1051,7 @@ fn background(r: &Run) -> Result<(), u8> {
             Some("run Setup again, then run this again"),
         ));
     }
-    let prompt = worker::coordinator_prompt(site, &prompt);
+    let prompt = cast::told(site, worker::coordinator_prompt(site, &prompt));
     let scope = recovery::effective_scope(site, &o.host);
     let program = match worker::program(site, &o.host, &scope) {
         Ok(p) => p,
@@ -1120,62 +1123,97 @@ fn watchman(r: &Run) {
     }
 }
 
-/// The start with the agent the plan's own `Main:` line names, when the command names none. What
-/// the command does say wins.
-fn with_main(mut o: Opts) -> Result<Opts, u8> {
-    if !o.host.is_empty() {
-        return Ok(o);
+/// The punch list the start is about, and the site that keeps its characters: the waiting plan's,
+/// or the started shift's own.
+fn named_list(site: &Site, o: &Opts) -> Option<(Site, String)> {
+    let read = |file: PathBuf| fs::read_to_string(file).ok();
+    if let Some(text) = plans::list_of(site, &o.plan).and_then(read) {
+        return Some((site.for_shift(""), text));
     }
-    let site = opening(&o)?;
-    // A shift that goes on runs on the agent its own list names.
-    let started = || {
-        if o.shift.is_empty() {
-            let key = slug(&o.plan);
-            plans::started(&site, &o.plan).or_else(|| {
-                Some(live_copies(&site, &key))
-                    .filter(|c| c.len() == 1)?
-                    .pop()
-            })
-        } else {
-            Some(o.shift.clone())
-        }
+    let shift = if o.shift.is_empty() {
+        let key = slug(&o.plan);
+        plans::started(site, &o.plan).or_else(|| {
+            Some(live_copies(site, &key))
+                .filter(|c| c.len() == 1)?
+                .pop()
+        })?
+    } else {
+        o.shift.clone()
     };
-    let main = plans::list_of(&site, &o.plan)
-        .or_else(|| site.for_shift(&started()?).path("punch-list"))
-        .and_then(|file| fs::read_to_string(file).ok())
-        .and_then(|text| Team::of(&text).main);
-    let Some(Seat::Host {
-        host,
-        model,
-        effort,
-    }) = main
-    else {
+    let own = site.for_shift(&shift);
+    let text = own.path("punch-list").and_then(read)?;
+    Some((own, text))
+}
+
+/// The start with the agent the plan's own `Main:` line comes to: the host, the model and the effort
+/// the command leaves out. What the command does say wins.
+fn with_main(mut o: Opts) -> Result<Opts, u8> {
+    let site = opening(&o)?;
+    let main = named_list(&site, &o).and_then(|(own, text)| {
+        let (placed, _) = cast::places_in(&own, &text);
+        let placed = placed
+            .into_iter()
+            .find(|p| p.place == Place::Coordinator && !p.lines.is_empty())?;
+        Some((own, placed.lines))
+    });
+    let Some((own, mut lines)) = main else {
+        if !o.host.is_empty() {
+            return Ok(o);
+        }
         return Err(usage_error(&format!(
             "--host is required: the plan has no Main line. {}",
             super::unknown_host()
         )));
     };
-    if !hosts::known(&host) {
+    let project = cast::project_seat(&own, cast::rules_role(Place::Coordinator));
+    let unread = |why: String| {
+        super::refuse(
+            &format!("character {why}"),
+            Some("fix what it names, then run this again"),
+        )
+    };
+    let casting = Casting::of(&own).map_err(unread)?;
+    let mut who = casting.effective(&lines, &project).map_err(unread)?;
+    let is_named = !o.host.is_empty();
+    if is_named {
+        let some = |v: &String| Some(v.clone()).filter(|v| !v.is_empty());
+        let asked = HostSeat {
+            host: o.host.clone(),
+            model: some(&o.model),
+            effort: some(&o.effort),
+        };
+        if let Some(line) = casting::command_line(&asked, &who) {
+            lines.insert(0, line);
+            who = casting.effective(&lines, &project).map_err(unread)?;
+        }
+    }
+    let problems: Vec<String> = who.character_problems().map(ToString::to_string).collect();
+    if !problems.is_empty() {
+        return Err(super::refuse(
+            &format!("character {}", problems.join("; ")),
+            Some("change the plan's Main line, then run this again"),
+        ));
+    }
+    let said = who.assignment();
+    let Some(seat) = said.seat.clone() else {
         return Err(usage_error(&format!(
-            "the plan's Main line names {host}. {}",
+            "--host is required: the plan's Main line names no agent. {}",
+            super::unknown_host()
+        )));
+    };
+    if !hosts::known(&seat.host) {
+        return Err(usage_error(&format!(
+            "the plan's Main line names {}. {}",
+            seat.host,
             super::unknown_host()
         )));
     }
-    ok(&format!(
-        "main {}",
-        render(&Seat::Host {
-            host: host.clone(),
-            model: model.clone(),
-            effort: effort.clone(),
-        })
-    ));
-    o.host = host;
-    if o.model.is_empty() {
-        o.model = model;
+    if !is_named {
+        ok(&format!("main {said}"));
     }
-    if o.effort.is_empty() {
-        o.effort = effort;
-    }
+    o.host = seat.host;
+    o.model = seat.model.unwrap_or_default();
+    o.effort = seat.effort.unwrap_or_default();
     Ok(o)
 }
 

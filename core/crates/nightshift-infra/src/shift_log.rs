@@ -55,6 +55,17 @@ pub fn note_stamped(site: &Site, line: &str) {
     }
 }
 
+/// As [`note`], unless the log says it already.
+pub fn note_once(site: &Site, line: &str) {
+    let said = site
+        .path("shift-log")
+        .and_then(|log| fs::read_to_string(log).ok())
+        .is_some_and(|text| text.lines().any(|l| l.ends_with(&format!(" · {line}"))));
+    if !said {
+        note(site, line);
+    }
+}
+
 /// Append `line`, saying on stderr when the log could not take it: a lost line never stops the
 /// work that wrote it.
 pub fn note(site: &Site, line: &str) {

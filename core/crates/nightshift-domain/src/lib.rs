@@ -16,6 +16,7 @@ pub mod allowance;
 pub mod archive;
 pub mod ask;
 pub mod assignment;
+pub mod assignment_pick;
 pub mod assignment_places;
 pub mod assignment_resolve;
 pub mod attachment;

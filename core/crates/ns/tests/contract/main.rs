@@ -22,6 +22,8 @@ mod catalog;
 mod catalog_index;
 mod catalog_shape;
 mod catalog_tree;
+#[cfg(unix)]
+mod character;
 mod clean;
 mod clock_out_gate;
 mod continuity_handoff;

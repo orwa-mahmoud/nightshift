@@ -8,6 +8,7 @@ mod ask_owner;
 mod attest;
 mod catalog;
 mod catalog_index;
+mod character;
 pub mod clean;
 mod competition;
 mod continuity_handoff;
@@ -99,6 +100,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("verify", attest::run_verify),
     ("catalog", catalog::run),
     ("catalog-index", catalog_index::run),
+    ("character", character::run),
     ("clean", clean::run),
     ("continuity-handoff", continuity_handoff::run),
     ("custom-done", worker_done::run_custom),

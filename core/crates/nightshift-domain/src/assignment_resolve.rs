@@ -19,7 +19,7 @@
 use std::fmt;
 
 use crate::agent_identity;
-use crate::assignment::{Assignment, Chosen};
+use crate::assignment::{Assignment, Chosen, Switch};
 use crate::character::{Book, Character};
 use crate::plan_records::{HostSeat, RoleSeat};
 use crate::skill::SkillRef;
@@ -27,6 +27,8 @@ use crate::skill::SkillRef;
 /// Where one part of an effective assignment comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
+    /// The command that starts the agent.
+    Command,
     /// The place's own line or entry.
     Assignment,
     /// The `Builder` line of the item, for a candidate or a fallback of it.
@@ -174,6 +176,42 @@ fn preferred(c: Option<&Character>) -> impl Iterator<Item = HostSeat> + '_ {
 }
 
 impl Effective {
+    /// The assignment in full, as a record keeps it: the agent, the character, and every skill it
+    /// has. It reads back with nothing left for a wider line to say.
+    #[must_use]
+    pub fn assignment(&self) -> Assignment {
+        let words = |f: &Option<Found<String>>| f.as_ref().map(|f| f.value.clone());
+        Assignment {
+            seat: words(&self.host).map(|host| HostSeat {
+                host,
+                model: words(&self.model),
+                effort: words(&self.effort),
+            }),
+            character: self.character.as_ref().map(|c| c.value.clone()),
+            skills: self
+                .skills
+                .iter()
+                .map(|s| Switch {
+                    skill: s.value.clone(),
+                    on: true,
+                })
+                .collect(),
+        }
+    }
+
+    /// The problems with the character and its skills. The others are the agent's own to report
+    /// when it is launched.
+    pub fn character_problems(&self) -> impl Iterator<Item = &Problem> {
+        self.problems.iter().filter(|p| {
+            matches!(
+                p,
+                Problem::UnknownCharacter { .. }
+                    | Problem::RetiredCharacter { .. }
+                    | Problem::MissingSkill { .. }
+            )
+        })
+    }
+
     /// Who works the place `lines` speak of, the narrowest first, as
     /// [`crate::assignment_places::of`] lists them. `project` is the project's host, model and
     /// effort for the role, each empty when it names none.

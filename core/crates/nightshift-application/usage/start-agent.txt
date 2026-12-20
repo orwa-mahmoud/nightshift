@@ -1,7 +1,7 @@
 ns start-agent — start an agent on one item of a running shift: its Builder, its Reviewer, or a
 Builder or a Judge of its competition.
 
-  ns start-agent --project DIR --item ID --host claude|codex|cursor [--shift NAME]
+  ns start-agent --project DIR --item ID [--host claude|codex|cursor] [--shift NAME]
                  [--review | --candidate N | --judge N] [--follow-up TEXT]
                  [--model NAME] [--effort LEVEL] [-- CLI-arg...]
   ns start-agent --project DIR --item ID --custom NAME [--shift NAME]
@@ -74,9 +74,16 @@ the Coordinator. Sent a message after its end, it takes the item up again at its
 
 --model and --effort are the common spelling. Each host puts them on its own command line.
 Anything after -- is passed to the host CLI as written, just before its prompt, and wins over
-that spelling. A flag the command omits comes from agents.builder, or from agents.reviewer
-when --review is set. An empty value there leaves that flag off. An explicit flag wins over
-the role, and anything after -- wins over both.
+that spelling. What the command omits, the host included, comes from the item's own line for this
+agent, then from the model its character prefers on that host, then from agents.builder, or from
+agents.reviewer when --review or --judge is set. A model there is used only on the host it is for.
+An empty value there leaves that flag off. An explicit flag wins over them all, and anything after
+-- wins over the flag. With no host named anywhere, the agent runs on the Coordinator's own.
+
+An item's line can also name the character its agent acts as and switch skills on or off. The agent
+is told them when it starts; `ns character --help` says how. A Builder started on a host its
+item's Fallback line names works as that entry says. One that is missing is refused, and nothing
+takes its place.
 A first launch whose process exits at once is cleared: its worktree goes, and its branch too
 when that branch has no commit of its own, and the refusal prints the CLI's own message and
 the command to retry with. Starting an agent that has ended resumes it: the same worktree and

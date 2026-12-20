@@ -2,6 +2,7 @@
 //! 1 refused, 2 usage.
 
 mod bind;
+mod characters;
 mod preflight;
 mod snapshot;
 mod worktree;

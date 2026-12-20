@@ -57,7 +57,8 @@ const WRITING: [&str; 35] = [
 const WRITES_ANY_STATE: [&str; 2] = ["stop-shift", "migrate-state"];
 
 /// The verbs any copy answers, whichever host it was installed for.
-const READ_ONLY: [&str; 9] = [
+const READ_ONLY: [&str; 10] = [
+    "character",
     "files",
     "help",
     "bind",
@@ -70,7 +71,8 @@ const READ_ONLY: [&str; 9] = [
 ];
 
 /// The verbs that act on a project named by `--project`; the dispatcher passes the workspace.
-const TAKE_PROJECT: [&str; 66] = [
+const TAKE_PROJECT: [&str; 67] = [
+    "character",
     "extend",
     "set-rule",
     "archive-receipts",

@@ -73,3 +73,36 @@ When a library's folder is moved or deleted, its source shows **Folder missing**
 not offered. A character that had one keeps it, marked **Missing**, and its agent is not told about
 it. Bring the folder back, add the library again, or remove the skill from the character. Forgetting
 a library removes it from the list and leaves its folder alone.
+
+## In a shift
+
+A line of a plan that names an agent can name its character too, and switch skills on or off for
+that assignment alone:
+
+```text
+- Main: claude model opus as "Ada" (k3x9)
+  - Builder: cursor as "Ada" (k3x9) with personal/charts without personal/pdf
+  - Review: codex as no character
+```
+
+`ns character list` prints every agent the plan names with the model, the character and the skills
+it would work with, and what stands in its way. A character's preferred model is used when no line
+names one, and only on the agent it is for. No default you set for conversations applies.
+
+The shift takes each character and a copy of each skill once, when it starts or when an agent first
+needs them, and keeps them with its private runtime files. Retries, a resumed shift and a revived
+session go on with those. A character you edit or retire, or a library that goes away, changes
+nothing the shift does, and its log says so. Change the agent's line in the plan to give it another
+character. A character or a skill that is missing at the first need is never replaced: the
+Coordinator's stops the start, and another agent's stops that agent alone.
+
+An agent Nightshift launches is told its role, the character's text, and each skill by its key and
+description. It reads a skill with `ns character skill <source>/<key>`, and a file of it by adding
+the file's path. Only a skill switched on for its own assignment is read. A Coordinator in your
+conversation, and a subagent it starts, are told with `ns character`. The role keeps its limits: a
+Reviewer or a Judge changes nothing, whoever it acts as. The agent's own tools, permissions and
+other skills are left alone.
+
+What the shift shares, its plan, receipts and log, names the character and its skills and never
+holds the character's text. The limit on skills is what the command answers. It is not a wall
+between agents that run as the same user on one computer.
