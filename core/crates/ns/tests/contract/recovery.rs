@@ -30,7 +30,7 @@ const RECEIPT: &str = "shifts/night/receipts/01-fix-it-aa11.md";
 const AGENT: &str = r#"#!/bin/sh
 case "$*" in
   agents*) echo '[]' ;;
-  *' -p '*|exec*)
+  *' -p'*|exec*)
     me=$(basename "$0")
     echo "$me $(echo "$*" | tr '\n' ' ')" >> "$HOME/launches"
     env > "$HOME/worker-env"
@@ -265,11 +265,14 @@ fn end(mut child: Child) {
 
 #[test]
 fn work_after_the_warning_keeps_the_worker_and_standing_still_lets_it_go() {
-    let n = Night::new("recovery-gate", LIST);
-    n.rule("stallWarnEvery", serde_json::json!(2));
-    n.launched();
-    let warned = || (0..3).any(|_| n.stop().contains("Nothing has moved"));
-    assert!(warned(), "{}", n.text("runtime/shift-log.md"));
+    let told = |name: &str| {
+        let n = Night::new(name, LIST);
+        n.rule("stallWarnEvery", serde_json::json!(2));
+        n.launched();
+        assert!(warned(&n), "{}", n.text("runtime/shift-log.md"));
+        n
+    };
+    let n = told("recovery-gate");
     n.0.f
         .file(RECEIPT, "# 1. Fix it.\n\nHalf of it is in place.\n");
     assert!(n.stop().contains("block"), "the work moved: it is held");
@@ -280,10 +283,18 @@ fn work_after_the_warning_keeps_the_worker_and_standing_still_lets_it_go() {
     let attempts = n.text("runtime/.stall");
     assert_eq!(attempts.lines().nth(1), Some("1"), "counted from here");
 
-    // Nothing more: told once more, then let go.
-    assert!(warned());
-    assert!(!n.stop().contains("block"), "it is let go");
-    assert!(n.at("runtime/.worker-blocked").exists());
+    // It did something since its launch, as one that was never told had.
+    assert!(!warned(&n), "{}", n.text("runtime/shift-log.md"));
+    assert!(n.stop().contains("block"), "it keeps its place");
+
+    let still = told("recovery-gate-still");
+    assert!(!still.stop().contains("block"), "it is let go");
+    assert!(still.at("runtime/.worker-blocked").exists());
+}
+
+/// Whether the worker of `n` is told, within three stops, that nothing moved.
+fn warned(n: &Night) -> bool {
+    (0..3).any(|_| n.stop().contains("Nothing has moved"))
 }
 
 #[test]

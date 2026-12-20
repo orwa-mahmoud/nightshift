@@ -74,19 +74,32 @@ impl Claude {
                 )
             })?;
         }
-        std::fs::write(&l.instructions_file, &l.instructions).map_err(|e| {
-            format!(
-                "the session's instructions could not be written to {}: {e}",
-                l.instructions_file.display()
-            )
-        })?;
-        let instructions_file = l.instructions_file.display().to_string();
+        let private = |what: &str, file: &std::path::Path, text: &str| {
+            nightshift_infra::write::replace_private(file, text)
+                .map(|()| file.display().to_string())
+                .map_err(|e| {
+                    format!(
+                        "the session's {what} could not be written to {}: {e}",
+                        file.display()
+                    )
+                })
+        };
+        let instructions_file = private("instructions", &l.instructions_file, &l.instructions)?;
+        let tools = claude::Tools {
+            server: &l.server,
+            url: &l.mcp_url,
+            token: &l.token,
+            wait_ms: l.wait_ms,
+        };
+        let mcp_config_file = private(
+            "tools",
+            &l.instructions_file.with_extension("tools.json"),
+            &tools.config(),
+        )?;
         let args = claude::arguments(&claude::Launch {
             server: &l.server,
-            mcp_url: &l.mcp_url,
-            token: &l.token,
             permission_tool: &l.permission_tool,
-            wait_ms: l.wait_ms,
+            mcp_config_file: &mcp_config_file,
             instructions_file: &instructions_file,
             model: l.model.as_deref(),
             effort: l.effort.as_deref(),

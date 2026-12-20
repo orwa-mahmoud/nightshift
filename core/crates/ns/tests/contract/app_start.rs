@@ -18,7 +18,7 @@ const TEMPLATE: &str =
 const PLAN: &str = "# Punch List — Night Work\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n";
 /// An agent's CLI: it answers every probe at once, and a worker stays at work.
 const AGENT: &str =
-    "#!/bin/sh\ncase \"$*\" in *' -p '*|exec*) env > \"$HOME/worker-env\"; exec sleep 60 ;; agents*) echo '[]' ;; esac\n";
+    "#!/bin/sh\ncase \"$*\" in *' -p'*|exec*) env > \"$HOME/worker-env\"; exec sleep 60 ;; agents*) echo '[]' ;; esac\n";
 pub(crate) const CODEX_COPY: &str = ".codex/plugins/cache/nightshift/nightshift/9.9.9";
 pub(crate) const CLAUDE_COPY: &str = ".claude/plugins/cache/nightshift/nightshift/9.9.9";
 pub(crate) const SHIFT: &str = "shifts/night-work";

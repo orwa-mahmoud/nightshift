@@ -93,6 +93,7 @@ pub mod prefs;
 pub mod process;
 pub mod progress;
 pub mod projects;
+pub mod prompt;
 pub mod provision;
 pub mod pulse;
 pub mod punch_file;
