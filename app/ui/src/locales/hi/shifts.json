@@ -282,7 +282,9 @@
     "decisions_one": "{{count}} में से {{answered}} निर्णय का जवाब दिया गया",
     "decisions_other": "{{count}} में से {{answered}} निर्णयों का जवाब दिया गया",
     "branch": "ब्रांच",
-    "branchDefault": "डिफ़ॉल्ट नाम"
+    "branchDefault": "डिफ़ॉल्ट नाम",
+    "watchman": "पहरेदार चालू है: {{agent}} रुक जाए तो उसे फिर शुरू करता है, और हर {{minutes}} मिनट पर देखता है",
+    "watchmanOff": "पहरेदार सेटिंग में बंद है"
   },
   "tabs": {
     "timeline": "टाइमलाइन",

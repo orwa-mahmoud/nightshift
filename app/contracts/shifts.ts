@@ -470,6 +470,12 @@ export interface ShiftChecking {
 export const SHIFT_WATCH = { watched: "watched", unwatched: "unwatched", off: "off" } as const;
 export type ShiftWatch = (typeof SHIFT_WATCH)[keyof typeof SHIFT_WATCH];
 
+/** The watchman of a running shift: the agent whose sessions it starts again, and how often it looks. */
+export interface ShiftWatchman {
+  readonly host: string;
+  readonly everyMinutes: number;
+}
+
 /** Why a shift left its work with items still to do: its owner stopped it, its deadline passed, it stood still, what was left reached its budget, its session ended by itself, or nothing worked on it while the computer slept or the session sat still. */
 export const PAUSE_REASONS = {
   owner: "owner",
@@ -525,6 +531,8 @@ export interface ShiftDetail extends ShiftSummary {
   readonly history?: ShiftHistory;
   /** How it is watched, as `ns status` and `ns doctor` say it; only on a shift that is running. */
   readonly watch?: ShiftWatch;
+  /** Who watches it; only on a shift that is watched. */
+  readonly watchman?: ShiftWatchman;
   /** Only on a shift that works on a branch of its own. */
   readonly branch?: ShiftBranch;
   readonly items: readonly ShiftItem[];

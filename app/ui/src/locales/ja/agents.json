@@ -187,5 +187,31 @@
       "signed-out": "{{agent}} からサインアウトしています。",
       "out-of-usage": "{{agent}} の使用量の上限に達しました。"
     }
+  },
+  "fix": {
+    "title": {
+      "hooks": "フックを有効にする手順",
+      "install": "インストールの手順",
+      "update": "更新の手順",
+      "updated": "Codex は更新されたフックを、信頼するまで止めておきます"
+    },
+    "steps": {
+      "codexOpen": "Codex アプリで Settings → Hooks を開くか、メッセージ欄の Review hooks を選びます。",
+      "codexTrust": "Nightshift のフックを探し、内容を確認して信頼します。",
+      "codexTerminal": "ターミナルの場合は codex を起動して、次を入力します",
+      "claudeEnable": "ターミナルでプラグインを有効にします:",
+      "claudeRestart": "Claude Code を再起動してフックを読み込みます。",
+      "cursorOn": "Cursor で Customize を開き、Nightshift がインストール済みで有効になっていることを確認します。",
+      "cursorReload": "コマンドパレットから Reload Window を実行します。",
+      "cursorChat": "エージェントとの新しいチャットを始めます。",
+      "antigravityEnable": "ターミナルでプラグインを有効にします:",
+      "antigravityChat": "Antigravity で新しい会話を始めます。",
+      "cursorImport": "Cursor で Customize → Add → From GitHub Repository を開きます。",
+      "cursorPaste": "次のアドレスを貼り付け、範囲を選んで Import を選びます:",
+      "cursorSelect": "インポートしたマーケットプレイスで Nightshift を選び、インストールします。",
+      "cursorRefresh": "ターミナルでマーケットプレイスを更新します:",
+      "cursorRestart": "Cursor を再起動します。起動時に新しいバージョンがダウンロードされます。",
+      "cursorAgain": "古いバージョンのままの場合は、Customize でマーケットプレイスを削除し、もう一度インポートします。"
+    }
   }
 }

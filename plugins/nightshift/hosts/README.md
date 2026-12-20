@@ -34,6 +34,7 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_KEY_ENV` | The variable the CLI reads an API key from. Empty means the host takes no key. |
 | `NS_HOST_GUIDE_URL` | The host's own install and sign-in steps. |
 | `NS_HOST_PLUGIN_INSTALL`, `NS_HOST_PLUGIN_UPDATE` | The CLI's own arguments that install and update the plugin, each command separated by ` ; `, with `@SOURCE@` for the marketplace source and `@ID@` for the plugin's id. Empty means only the host's own app can. |
+| `NS_HOST_PLUGIN_INSTALL_STEPS`, `NS_HOST_PLUGIN_UPDATE_STEPS` | What Doctor tells a person to do where the host's CLI has no such command. |
 | `NS_HOST_CHAT_COMPACT` | How a conversation with the app is compacted when the person asks: `request` when the host's connector has a request for it, or the message the host reads as that request, such as a slash command. Empty means the host has no way to compact on request. |
 | `NS_HOST_CHAT_FORK` | How the host carries a conversation on from an earlier message: `turn` when its connector forks the conversation through an earlier turn. Empty means a new conversation is started and told what was said up to that point. |
 | `NS_HOST_CHAT_IMAGES` | The media types a conversation with the app takes as images, separated by spaces. Empty means it takes no image; one still goes by its path when the host reads paths. |

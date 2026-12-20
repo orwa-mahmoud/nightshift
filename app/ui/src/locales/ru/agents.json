@@ -190,5 +190,31 @@
       "signed-out": "{{agent}}: вход не выполнен.",
       "out-of-usage": "{{agent}}: лимит исчерпан."
     }
+  },
+  "fix": {
+    "title": {
+      "hooks": "Как включить хуки",
+      "install": "Как установить",
+      "update": "Как обновить",
+      "updated": "Codex не запускает обновлённые хуки, пока вы им не доверите"
+    },
+    "steps": {
+      "codexOpen": "В приложении Codex откройте Settings → Hooks или выберите Review hooks в поле сообщения.",
+      "codexTrust": "Найдите хуки Nightshift, просмотрите их и доверьте им.",
+      "codexTerminal": "Или в терминале: запустите codex и введите",
+      "claudeEnable": "Включите плагин в терминале:",
+      "claudeRestart": "Перезапустите Claude Code, чтобы хуки загрузились.",
+      "cursorOn": "В Cursor откройте Customize и проверьте, что Nightshift установлен и включён.",
+      "cursorReload": "Выполните Reload Window из палитры команд.",
+      "cursorChat": "Начните новый чат с агентом.",
+      "antigravityEnable": "Включите плагин в терминале:",
+      "antigravityChat": "Начните новый разговор в Antigravity.",
+      "cursorImport": "В Cursor откройте Customize → Add → From GitHub Repository.",
+      "cursorPaste": "Вставьте этот адрес, выберите область и нажмите Import:",
+      "cursorSelect": "Выберите Nightshift в импортированном каталоге и установите его.",
+      "cursorRefresh": "Обновите каталог в терминале:",
+      "cursorRestart": "Перезапустите Cursor. При запуске он загрузит новую версию.",
+      "cursorAgain": "Если осталась старая версия, удалите каталог в Customize и импортируйте его снова."
+    }
   }
 }

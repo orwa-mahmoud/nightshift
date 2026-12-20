@@ -298,7 +298,9 @@
     "decisions_many": "أُجيب عن {{answered}} من {{count}} قرارًا",
     "decisions_other": "أُجيب عن {{answered}} من {{count}} قرار",
     "branch": "الفرع",
-    "branchDefault": "الاسم الافتراضي"
+    "branchDefault": "الاسم الافتراضي",
+    "watchman": "الحارس يعمل: يعيد تشغيل {{agent}} إذا توقّف، ويتفقّده كل {{minutes}} د",
+    "watchmanOff": "الحارس متوقف في الإعدادات"
   },
   "tabs": {
     "timeline": "الخط الزمني",

@@ -282,7 +282,9 @@
     "decisions_one": "{{answered}} of {{count}} decision answered",
     "decisions_other": "{{answered}} of {{count}} decisions answered",
     "branch": "Branch",
-    "branchDefault": "default name"
+    "branchDefault": "default name",
+    "watchman": "Watchman on: it starts {{agent}} again if it stops, and looks every {{minutes}} min",
+    "watchmanOff": "Watchman turned off in the settings"
   },
   "tabs": {
     "timeline": "Timeline",

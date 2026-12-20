@@ -1,6 +1,7 @@
 import { agentOf, overviewOf } from "../../../test/agents";
 import type { Plan, PlanItem, PlanRoles, AgentDefaults, PlanTeam } from "@contracts/plans";
 import { ITEM_STATES } from "@contracts/plans";
+import { HOOK_STATES, type HookState } from "@contracts/agents";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -39,6 +40,7 @@ let roomOpen: boolean;
 let team: PlanTeam;
 /** The plan file has moved into its shift. */
 let gone: boolean;
+let codexHooks: HookState;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -64,6 +66,7 @@ describe("a plan's view", () => {
     runsAnswer = () => json({ outcome: "started", shiftId: "draft" });
     roomOpen = false;
     gone = false;
+    codexHooks = HOOK_STATES.on;
     team = NOTHING_LACKS.team;
     branch = "shift/2026-12-06-a-local-ui";
     workers = { coordinator: { host: "claude", model: "opus", effort: "high" }, builder: SEAT, reviewer: SEAT };
@@ -86,7 +89,10 @@ describe("a plan's view", () => {
       if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
       if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));
       if (url === "/api/agents/claude") return json(agentOf("claude", ["opus"]));
-      if (url === "/api/agents/codex") return json(agentOf("codex", ["gpt-5"]));
+      if (url === "/api/agents/codex") {
+        const codex = agentOf("codex", ["gpt-5"]);
+        return json({ ...codex, plugin: { ...codex.plugin, hooks: codexHooks } });
+      }
       if (url.endsWith("/work")) return json({ work: NO_WORK });
       if (url.endsWith("/agent-defaults")) return json({ agents: workers });
       if (url.includes("/branch-name?")) return json({ problem: url.endsWith("my%20new%20branch") ? { kind: "spaces", said: "it has spaces" } : null });
@@ -176,8 +182,9 @@ describe("a plan's view", () => {
     const branchBox = within(dialog).getByRole("combobox", { name: "Branch name" });
     expect(branchBox).toHaveValue("shift/2026-12-06-a-local-ui");
     expect(within(dialog).getByRole("combobox", { name: "Settings" })).toHaveValue("The project's own rules");
-    // Only the branch and the settings are asked for: the coordinator default names the agent.
-    expect(within(dialog).queryByRole("combobox", { name: "Coordinator's agent and model" })).toBeNull();
+    // The coordinator default is in place, with its effort.
+    expect(within(dialog).getByRole("combobox", { name: "Coordinator's agent and model" })).toHaveValue("claude · opus · high");
+    expect(within(dialog).queryByTestId("hooks-missing")).toBeNull();
 
     await userEvent.clear(branchBox);
     await userEvent.type(branchBox, "shift/retry-the-export");
@@ -224,6 +231,24 @@ describe("a plan's view", () => {
     await waitFor(() => { expect(within(dialog).getByRole("combobox", { name: "Coordinator's agent and model" })).toHaveValue("codex · gpt-5 · high"); });
     await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
     await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "codex", background: true, model: "gpt-5", effort: "high" } }]); });
+  });
+
+  it("starts on another agent than the project's default, and warns first when its hooks do not run", async () => {
+    items = MIXED;
+    codexHooks = HOOK_STATES.off;
+    start();
+    await screen.findAllByTestId("plan-item");
+    await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
+    const dialog = await screen.findByTestId("start-dialog");
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "Coordinator's agent and model" }));
+    await userEvent.click(await screen.findByRole("option", { name: /gpt-5/ }));
+    const warning = await within(dialog).findByTestId("hooks-missing");
+    expect(within(warning).getByTestId("fix-steps")).toHaveTextContent("/hooks");
+    codexHooks = HOOK_STATES.on;
+    await userEvent.click(within(warning).getByRole("button", { name: "Check again" }));
+    await waitFor(() => { expect(within(dialog).queryByTestId("hooks-missing")).toBeNull(); });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "codex", background: true, model: "gpt-5" } }]); });
   });
 
   it("keeps why the agent did not start when the plan has already become a shift", async () => {

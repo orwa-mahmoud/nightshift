@@ -1,4 +1,4 @@
-import { seatOf } from "@contracts/agents";
+import { seatOf, seatText } from "@contracts/agents";
 import type { Plan } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Select, Stack, Text } from "@mantine/core";
@@ -9,12 +9,13 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { leavePlanRoom, startSeatOfChoice, usePlanAgents, useStartOptions } from "./api";
+import { choiceOfSeat, leavePlanRoom, startSeatOfChoice, usePlanAgents, useStartOptions } from "./api";
 import { AgentChecks } from "./AgentChecks";
 import { BranchChoice, branchArguments, FIRST_BRANCH, useBranchProblemWords } from "./BranchChoice";
 import { PlanInHandProvider, usePlanInHand } from "./assignments/context";
 import { PlanProblems, type ProblemPlace } from "./assignments/PlanProblems";
 import { Roster } from "./assignments/Roster";
+import { HooksMissing } from "./HooksMissing";
 import { ShiftSettings } from "./ShiftSettings";
 
 /** The choice that starts a plan on the project's own rules, with no member settings. */
@@ -24,8 +25,8 @@ const NO_SETTINGS = "";
  * Start shows the branch, the settings and how the shift will work, each with today's choice already
  * in place: a branch the agent names, the project's own rules, and what the plan says. Who works the
  * shift and what stands in its way can be read before it starts. The agent the shift starts on is
- * the one the plan names, which the person may change; with none, a project with no coordinator
- * default picks it here.
+ * the one the plan names, else the project's coordinator default, and the person may change it; a
+ * project with neither picks it here. An agent that does not run Nightshift's hooks is warned about.
  */
 export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick, choices, onStart, busy, error, untrusted }: Readonly<{
   projectId: string;
@@ -54,8 +55,10 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
   const failure = useFailureText();
   const nameOf = useSeatName(projectId);
   const data = options.data;
-  // The seat the start is asked to run on, when it is not the plan's own.
-  const asked = seat === null || seat === planSeat ? null : seat;
+  const projectSeat = data === undefined || choiceOfSeat(data.coordinator) === null ? null : seatText(data.coordinator);
+  const namedSeat = planSeat ?? projectSeat;
+  // The seat the start is asked to run on, when it is not the one it has anyway.
+  const asked = seat === null || seat === namedSeat ? null : seat;
   const inHand = usePlanInHand();
   const working = usePlanAgents(projectId, plan.key, asked === null ? null : startSeatOfChoice(asked));
   const branchProblem = useBranchProblemWords(projectId, branch, data);
@@ -73,10 +76,14 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
   };
   // A project of files alone has no branch to name.
   const hasBranches = data !== undefined && (data.branch !== null || data.branches.length > 0 || plan.repositories.length > 0);
-  const needsSeat = planSeat === null && data?.coordinator.host === "";
-  const chosenSeat = seat ?? planSeat;
-  const planned = planSeat === null ? null : seatOf(planSeat);
-  // Left as it is, the agent is the plan's own, whose effort no picker value carries.
+  const chosenSeat = seat ?? namedSeat;
+  const named = namedSeat === null ? null : seatOf(namedSeat);
+  const chosen = chosenSeat === null ? null : seatOf(chosenSeat);
+  const hostHint = () => {
+    if (planSeat !== null) return t("start.hostFromPlan");
+    return t(projectSeat === null ? "start.hostHint" : "start.hostFromProject");
+  };
+  // Left as it is, the agent keeps its effort, which no picker value carries.
   const go = (trustFolder: boolean) => { onStart({ ...(hasBranches ? branchArguments(branch, data) : {}), settings, ...(asked === null ? {} : { seat: asked }), ...(trustFolder ? { trustFolder } : {}) }); };
   return (
     <Dialog opened={opened} onClose={onClose} title={t("start.label")} radius="lg">
@@ -92,17 +99,16 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
               allowDeselect={false}
               comboboxProps={{ withinPortal: false }}
             />
-            {(needsSeat || planSeat !== null) && (
-              <Select
-                label={t("start.host")}
-                description={planSeat === null ? t("start.hostHint") : t("start.hostFromPlan")}
-                data={planSeat === null || choices.some((choice) => choice.value === planSeat) ? choices : [{ value: planSeat, label: planned === null ? planSeat : nameOf(planned) }, ...choices]}
-                value={chosenSeat}
-                onChange={setSeat}
-                searchable
-                comboboxProps={{ withinPortal: false }}
-              />
-            )}
+            <Select
+              label={t("start.host")}
+              description={hostHint()}
+              data={namedSeat === null || choices.some((choice) => choice.value === namedSeat) ? choices : [{ value: namedSeat, label: named === null ? namedSeat : nameOf(named) }, ...choices]}
+              value={chosenSeat}
+              onChange={setSeat}
+              searchable
+              comboboxProps={{ withinPortal: false }}
+            />
+            {chosen !== null && <HooksMissing host={chosen.host} />}
             <PlanInHandProvider value={{ ...inHand, agents: working.data?.agents }}>
               <Roster />
               <PlanProblems misread={working.data?.misread ?? []} onPick={onPick} />
@@ -132,7 +138,7 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
               </Alert>
             )}
             {error !== null && !untrusted && <StateView state={{ kind: "failed", message: error }} />}
-            <Button fullWidth loading={busy} disabled={data.planRoomOpen || (needsSeat && chosenSeat === null) || branchProblem !== null} onClick={() => { go(false); }}>
+            <Button fullWidth loading={busy} disabled={data.planRoomOpen || chosenSeat === null || branchProblem !== null} onClick={() => { go(false); }}>
               {t("start.go")}
             </Button>
           </Stack>

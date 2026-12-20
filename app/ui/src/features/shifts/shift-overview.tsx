@@ -1,6 +1,6 @@
 import { scaledText, TYPE_SCALE } from "@core/theme";
 import type { ItemState, ShiftDetail, ShiftItem } from "@contracts/shifts";
-import { AGENT_ROLES, BRANCH_NAMED_BY, ITEM_STATES, SHIFT_STATES } from "@contracts/shifts";
+import { AGENT_ROLES, BRANCH_NAMED_BY, ITEM_STATES, SHIFT_STATES, SHIFT_WATCH } from "@contracts/shifts";
 import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
 import { Inlines } from "@shared/markdown/Blocks";
 import { parseInline, plainText } from "@shared/markdown/parse";
@@ -13,7 +13,7 @@ import { modelColourOf, modelNameOf } from "@shared/models/models";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
-import { IconBolt, IconCalendarTime, IconGavel, IconGitBranch, IconUsers } from "@tabler/icons-react";
+import { IconBolt, IconCalendarTime, IconEye, IconEyeOff, IconGavel, IconGitBranch, IconUsers } from "@tabler/icons-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentsAtWork } from "./AgentsAtWork";
@@ -78,6 +78,18 @@ export const ShiftMeta = ({ shift, pace }: Readonly<{ shift: ShiftDetail; pace: 
             {t("meta.branch")} <bdi dir="ltr">{shift.branch.name}</bdi>
             {shift.branch.namedBy === BRANCH_NAMED_BY.default && ` · ${t("meta.branchDefault")}`}
           </Text>
+        </Group>
+      )}
+      {shift.watchman !== undefined && (
+        <Group gap={6} data-testid="shift-watchman">
+          <IconEye size={14} />
+          <Text size="sm">{t("meta.watchman", { agent: host(shift.watchman.host), minutes: shift.watchman.everyMinutes })}</Text>
+        </Group>
+      )}
+      {shift.watch === SHIFT_WATCH.off && (
+        <Group gap={6} data-testid="shift-watchman">
+          <IconEyeOff size={14} />
+          <Text size="sm">{t("meta.watchmanOff")}</Text>
         </Group>
       )}
       {decisions > 0 && (

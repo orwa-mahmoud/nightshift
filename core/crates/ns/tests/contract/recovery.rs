@@ -620,7 +620,10 @@ fn revived_from_another_agents_app(name: &str, app_copy: &str, host: &str, resum
         person.text(&pulse).contains(SESSION)
     });
     let shift = format!("{}/night-work", app.shifts());
-    assert_eq!(app.call("GET", &shift, &().into()).1["watch"], "watched");
+    let shown = app.call("GET", &shift, &().into()).1;
+    assert_eq!(shown["watch"], "watched");
+    assert_eq!(shown["watchman"]["host"], host, "{shown}");
+    assert!(shown["watchman"]["everyMinutes"].is_u64(), "{shown}");
 
     end_worker(&person, SHIFT);
     person.f.file(&pulse, &format!("1000000000 {SESSION}\n"));

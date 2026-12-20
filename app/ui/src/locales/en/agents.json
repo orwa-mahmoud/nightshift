@@ -188,5 +188,31 @@
       "signed-out": "{{agent}} is signed out.",
       "out-of-usage": "{{agent}} is out of usage."
     }
+  },
+  "fix": {
+    "title": {
+      "hooks": "To turn the hooks on",
+      "install": "To install it",
+      "update": "To update it",
+      "updated": "Codex holds updated hooks until you trust them"
+    },
+    "steps": {
+      "codexOpen": "In the Codex app, open Settings → Hooks, or select Review hooks in the message box.",
+      "codexTrust": "Find Nightshift's hooks, review them and trust them.",
+      "codexTerminal": "Or in a terminal: start codex and type",
+      "claudeEnable": "Turn the plugin on, in a terminal:",
+      "claudeRestart": "Restart Claude Code so the hooks load.",
+      "cursorOn": "In Cursor, open Customize and check that Nightshift is installed and on.",
+      "cursorReload": "Run Reload Window from the command palette.",
+      "cursorChat": "Start a new agent chat.",
+      "antigravityEnable": "Turn the plugin on, in a terminal:",
+      "antigravityChat": "Start a new conversation in Antigravity.",
+      "cursorImport": "In Cursor, open Customize → Add → From GitHub Repository.",
+      "cursorPaste": "Paste this address, choose a scope and select Import:",
+      "cursorSelect": "Select Nightshift in the imported marketplace and install it.",
+      "cursorRefresh": "Refresh the marketplace, in a terminal:",
+      "cursorRestart": "Restart Cursor. It downloads the new version as it opens.",
+      "cursorAgain": "If the old version stays, remove the marketplace in Customize and import it again."
+    }
   }
 }

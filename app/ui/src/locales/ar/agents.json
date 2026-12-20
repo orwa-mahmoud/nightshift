@@ -192,5 +192,31 @@
       "signed-out": "سُجّل الخروج من {{agent}}.",
       "out-of-usage": "نفد حد استخدام {{agent}}."
     }
+  },
+  "fix": {
+    "title": {
+      "hooks": "لتشغيل الخطافات",
+      "install": "لتثبيته",
+      "update": "لتحديثه",
+      "updated": "يوقف Codex الخطافات المحدَّثة حتى تثق بها"
+    },
+    "steps": {
+      "codexOpen": "في تطبيق Codex افتح Settings → Hooks، أو اختر Review hooks في مربع الرسالة.",
+      "codexTrust": "ابحث عن خطافات Nightshift وراجعها ثم امنحها الثقة.",
+      "codexTerminal": "أو من الطرفية: شغّل codex ثم اكتب",
+      "claudeEnable": "شغّل الإضافة من الطرفية:",
+      "claudeRestart": "أعد تشغيل Claude Code لتُحمَّل الخطافات.",
+      "cursorOn": "في Cursor افتح Customize وتأكد أن Nightshift مثبّت ومفعّل.",
+      "cursorReload": "نفّذ Reload Window من لوحة الأوامر.",
+      "cursorChat": "ابدأ محادثة جديدة مع الوكيل.",
+      "antigravityEnable": "شغّل الإضافة من الطرفية:",
+      "antigravityChat": "ابدأ محادثة جديدة في Antigravity.",
+      "cursorImport": "في Cursor افتح Customize → Add → From GitHub Repository.",
+      "cursorPaste": "الصق هذا العنوان واختر النطاق ثم اختر Import:",
+      "cursorSelect": "اختر Nightshift من المتجر المستورَد وثبّته.",
+      "cursorRefresh": "حدّث المتجر من الطرفية:",
+      "cursorRestart": "أعد تشغيل Cursor. ينزّل الإصدار الجديد عند فتحه.",
+      "cursorAgain": "إذا بقي الإصدار القديم فاحذف المتجر من Customize واستورده مجددًا."
+    }
   }
 }

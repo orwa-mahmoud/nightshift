@@ -55,7 +55,7 @@ describe("newer versions", () => {
 
   it("updates one agent's copy and leaves the one only its own settings can update", async () => {
     const list = await open();
-    expect(within(list).getByText(/Update it in Cursor's own plugin settings/)).toBeInTheDocument();
+    expect(within(list).getByTestId("fix-steps")).toHaveTextContent("agent plugin marketplace update");
     await userEvent.click(within(list).getByRole("button", { name: "Update" }));
     expect(await within(list).findByRole("status")).toHaveTextContent("Claude Code");
     expect(sent.map((one) => one.url)).toEqual(["/api/agents/claude/plugin"]);

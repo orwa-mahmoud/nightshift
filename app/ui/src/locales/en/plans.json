@@ -64,7 +64,15 @@
     "noSettings": "The project's own rules",
     "optionsFailed": "The branches and settings for Start could not be read.",
     "movedOn": "The plan is now a shift, but its agent did not start. The shift holds everything the plan said, and can be started from there.",
-    "openShifts": "Open the shifts"
+    "openShifts": "Open the shifts",
+    "hostFromProject": "The project's default Coordinator runs the shift. Change it here for this start.",
+    "hooksOffTitle": "The watchman will not run on {{agent}}",
+    "hooksOff": "Nightshift's hooks are not running in {{agent}}. Without them nothing starts the shift again if its session ends, and nothing holds it to its list.",
+    "hooksUnknownTitle": "{{agent}} may not run Nightshift's hooks",
+    "hooksUnknown": "The app cannot tell whether they run in {{agent}}. Without them the watchman will not run, so nothing starts the shift again if its session ends.",
+    "hooksAgents": "Open the Agents page",
+    "hooksAgain": "Check again",
+    "hooksInstall": "Set it up on the Agents page"
   },
   "saved": "Saved",
   "templates": {

@@ -290,7 +290,9 @@
     "decisions_many": "ответ дан на {{answered}} из {{count}} решений",
     "decisions_other": "ответ дан на {{answered}} из {{count}} решения",
     "branch": "Ветка",
-    "branchDefault": "имя по умолчанию"
+    "branchDefault": "имя по умолчанию",
+    "watchman": "Сторож на месте: запустит {{agent}} снова, если тот остановится; проверяет каждые {{minutes}} мин",
+    "watchmanOff": "Сторож выключен в настройках"
   },
   "tabs": {
     "timeline": "Хронология",

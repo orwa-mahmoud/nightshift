@@ -64,7 +64,15 @@
     "noSettings": "项目自己的规则",
     "optionsFailed": "无法读取开始计划所需的分支和设置。",
     "movedOn": "计划已成为班次，但它的智能体没有启动。班次保留了计划的全部内容，可以从班次页面启动。",
-    "openShifts": "打开班次"
+    "openShifts": "打开班次",
+    "hostFromProject": "由项目默认的协调者负责这个班次。可以在这里为这一次更换。",
+    "hooksOffTitle": "看守不会在 {{agent}} 上运行",
+    "hooksOff": "Nightshift 的钩子没有在 {{agent}} 中运行。没有钩子，会话结束后不会有人再次启动班次，也没有机制让它做完清单。",
+    "hooksUnknownTitle": "{{agent}} 可能没有运行 Nightshift 的钩子",
+    "hooksUnknown": "应用无法得知钩子是否在 {{agent}} 中运行。没有钩子，看守就不会运行，会话结束后不会有人再次启动班次。",
+    "hooksAgents": "打开智能体页面",
+    "hooksAgain": "重新检查",
+    "hooksInstall": "在智能体页面中设置"
   },
   "saved": "已保存",
   "templates": {

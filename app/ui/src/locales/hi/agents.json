@@ -188,5 +188,31 @@
       "signed-out": "आप {{agent}} से साइन आउट हैं।",
       "out-of-usage": "{{agent}} की उपयोग सीमा पूरी हो गई है।"
     }
+  },
+  "fix": {
+    "title": {
+      "hooks": "हुक चालू करने के लिए",
+      "install": "इसे इंस्टॉल करने के लिए",
+      "update": "इसे अपडेट करने के लिए",
+      "updated": "Codex अपडेट हुए हुक तब तक रोके रखता है जब तक आप उन पर भरोसा न करें"
+    },
+    "steps": {
+      "codexOpen": "Codex ऐप में Settings → Hooks खोलें, या संदेश बॉक्स में Review hooks चुनें।",
+      "codexTrust": "Nightshift के हुक ढूँढें, उन्हें देखें और उन पर भरोसा करें।",
+      "codexTerminal": "या टर्मिनल में: codex चलाएँ और लिखें",
+      "claudeEnable": "टर्मिनल में प्लगइन चालू करें:",
+      "claudeRestart": "Claude Code को फिर शुरू करें ताकि हुक लोड हों।",
+      "cursorOn": "Cursor में Customize खोलें और देखें कि Nightshift इंस्टॉल है और चालू है।",
+      "cursorReload": "कमांड पैलेट से Reload Window चलाएँ।",
+      "cursorChat": "एजेंट के साथ नई चैट शुरू करें।",
+      "antigravityEnable": "टर्मिनल में प्लगइन चालू करें:",
+      "antigravityChat": "Antigravity में नई बातचीत शुरू करें।",
+      "cursorImport": "Cursor में Customize → Add → From GitHub Repository खोलें।",
+      "cursorPaste": "यह पता चिपकाएँ, दायरा चुनें और Import चुनें:",
+      "cursorSelect": "आयात किए गए मार्केटप्लेस में Nightshift चुनें और इंस्टॉल करें।",
+      "cursorRefresh": "टर्मिनल में मार्केटप्लेस ताज़ा करें:",
+      "cursorRestart": "Cursor को फिर शुरू करें। खुलते समय वह नया संस्करण डाउनलोड करता है।",
+      "cursorAgain": "अगर पुराना संस्करण बना रहे, तो Customize में मार्केटप्लेस हटाकर फिर आयात करें।"
+    }
   }
 }

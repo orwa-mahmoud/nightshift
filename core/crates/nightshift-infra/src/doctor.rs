@@ -506,9 +506,15 @@ fn hooks_finding(host: &str) -> Finding {
             ]),
         ),
         (true, false) => (
-            Some(format!(
-                "install the Nightshift plugin into {title} from its own guide; Doctor does not install it"
-            )),
+            Some(
+                hosts::field(host, "PLUGIN_INSTALL_STEPS")
+                    .filter(|steps| !steps.is_empty())
+                    .unwrap_or_else(|| {
+                        format!(
+                            "install the Nightshift plugin into {title} from its own guide; Doctor does not install it"
+                        )
+                    }),
+            ),
             None,
         ),
         (false, _) => (action, None),

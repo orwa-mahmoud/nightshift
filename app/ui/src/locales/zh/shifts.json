@@ -278,7 +278,9 @@
     "agents": "其他智能体：{{hosts}}",
     "decisions_other": "已回答 {{answered}}/{{count}} 个决定",
     "branch": "分支",
-    "branchDefault": "默认名称"
+    "branchDefault": "默认名称",
+    "watchman": "看守已开启：{{agent}} 停止时会重新启动它，每 {{minutes}} 分钟检查一次",
+    "watchmanOff": "看守已在设置中关闭"
   },
   "tabs": {
     "timeline": "时间线",

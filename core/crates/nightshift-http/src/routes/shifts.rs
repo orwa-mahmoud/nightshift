@@ -352,6 +352,9 @@ fn one(project_id: &str, shift_id: &str) -> Answer {
         if let Some(watch) = shift_actions::watch_state(&project, &shift) {
             body["watch"] = json!(watch);
         }
+        if let Some((host, minutes)) = shift_actions::watchman_of(&project, &shift) {
+            body["watchman"] = json!({ "host": host, "everyMinutes": minutes });
+        }
         Ok(body)
     });
     match read {

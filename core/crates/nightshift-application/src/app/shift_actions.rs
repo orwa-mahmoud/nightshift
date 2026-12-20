@@ -459,6 +459,22 @@ pub fn watch_state(project: &Path, shift: &Shift) -> Option<&'static str> {
     Some(super::contract::value("SHIFT_WATCH", state))
 }
 
+/// The watchman of the running `shift`: the host whose sessions it starts again, which is the one
+/// that works the shift, and how many minutes pass between its looks. `None` when nothing watches.
+#[must_use]
+pub fn watchman_of(project: &Path, shift: &Shift) -> Option<(String, u64)> {
+    if shift.role != Role::Shift || shift.state != ShiftState::Armed {
+        return None;
+    }
+    let site = Site::open(project, None).ok()?.for_shift(&shift.live_name);
+    if !nightshift_infra::watchman_start::watching(&site).at_work() {
+        return None;
+    }
+    let host = nightshift_infra::shift_records::recorded_host(&site)?;
+    let minutes = nightshift_infra::shift_end::rule(&site, "watchMinutes", "NIGHTSHIFT_WATCH");
+    Some((host, minutes.parse().ok()?))
+}
+
 /// Arm the watchman of the running `shift`, on the host that works it.
 ///
 /// # Errors

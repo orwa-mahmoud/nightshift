@@ -2,6 +2,7 @@ import type { AgentInfo } from "@contracts/agents";
 import { CONNECTIONS, HOOK_STATES, PLUGIN_COMPATIBLE_FROM, PLUGIN_STATES, SIGN_IN_STATES } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Badge, Button, Code, Group, Stack, Text } from "@mantine/core";
+import { FixSteps, FIXES, hasSteps } from "@shared/agents/FixSteps";
 import { Dialog } from "@shared/ui/Dialog";
 import { TryAgent } from "@shared/agents/TryAgent";
 import { type AgentEntry, useAgentTitle } from "@shared/agents/use-agents";
@@ -31,6 +32,8 @@ const PluginSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
   const [asking, setAsking] = useState(false);
   const plugin = agent.plugin;
   const current = plugin.installed && plugin.compatible;
+  // A copy that is there and too old is updated; anything less is installed.
+  const byHand = plugin.installed || plugin.state === PLUGIN_STATES.unusable ? FIXES.update : FIXES.install;
   const updates = useUpdates().data;
   const behind = current ? updates?.plugin.old.find((copy) => copy.host === agent.host) : undefined;
 
@@ -56,6 +59,7 @@ const PluginSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
           )}
         </Group>
       )}
+      {behind !== undefined && !behind.updatable && <FixSteps fix={FIXES.update} host={agent.host} />}
       {plugin.detail !== null && <Text size="sm" c="dimmed" dir="ltr">{plugin.detail}</Text>}
       {plugin.verify !== null && <Text size="sm" c="dimmed">{plugin.verify}</Text>}
       {!current && agent.installed && (plugin.installable ? (
@@ -65,12 +69,20 @@ const PluginSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
           </Button>
         </Group>
       ) : (
-        <Text size="sm" c="dimmed">
-          {t("plugin.manual", { agent: name })}{" "}
-          <Anchor href={agent.guideUrl} target="_blank" rel="noreferrer">
-            {t("steps.guide", { agent: name })}
-          </Anchor>
-        </Text>
+        <>
+          <Text size="sm" c="dimmed">
+            {t("plugin.manual", { agent: name })}
+            {!hasSteps(byHand, agent.host) && (
+              <>
+                {" "}
+                <Anchor href={agent.guideUrl} target="_blank" rel="noreferrer">
+                  {t("steps.guide", { agent: name })}
+                </Anchor>
+              </>
+            )}
+          </Text>
+          <FixSteps fix={byHand} host={agent.host} />
+        </>
       ))}
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}
       <Dialog opened={asking} onClose={() => { setAsking(false); }} title={t("plugin.confirmTitle", { agent: name })} centered>
@@ -123,7 +135,7 @@ const StatusSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
       <Fact label={t("status.hooks")}>
         <Badge variant="light" color={HOOK_COLORS[agent.plugin.hooks]} data-testid="agent-hooks">{t(`status.hooksState.${agent.plugin.hooks}`)}</Badge>
       </Fact>
-      {agent.plugin.installed && agent.plugin.hooks !== HOOK_STATES.on && agent.plugin.hooksHint !== null && <Text size="xs" c="dimmed">{agent.plugin.hooksHint}</Text>}
+      {agent.plugin.installed && agent.plugin.hooks !== HOOK_STATES.on && <FixSteps fix={FIXES.hooks} host={agent.host} hint={agent.plugin.hooksHint} />}
     </Stack>
   );
 };

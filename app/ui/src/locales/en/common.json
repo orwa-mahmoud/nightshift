@@ -175,7 +175,7 @@
     "plugin": {
       "name": "Nightshift in {{agent}}",
       "line": "Version {{newest}} is out. You have {{version}}.",
-      "manual": "Update it in {{agent}}'s own plugin settings.",
+      "manual": "The app cannot update {{agent}} by itself.",
       "update": "Update",
       "done": "Nightshift in {{agent}} is updated. New sessions use it. Start the app again to use it here too."
     }

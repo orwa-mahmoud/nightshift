@@ -278,7 +278,9 @@
     "agents": "ほかのエージェント: {{hosts}}",
     "decisions_other": "{{count}} 件中 {{answered}} 件の判断に回答済み",
     "branch": "ブランチ",
-    "branchDefault": "既定の名前"
+    "branchDefault": "既定の名前",
+    "watchman": "監視役が付いています: {{agent}} が止まると再開し、{{minutes}} 分ごとに確認します",
+    "watchmanOff": "監視役は設定でオフになっています"
   },
   "tabs": {
     "timeline": "タイムライン",

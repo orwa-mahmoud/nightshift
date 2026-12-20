@@ -175,7 +175,7 @@
     "plugin": {
       "name": "{{agent}} の Nightshift",
       "line": "バージョン {{newest}} が公開されています。現在のバージョンは {{version}} です。",
-      "manual": "{{agent}} のプラグイン設定から更新してください。",
+      "manual": "{{agent}} はアプリから更新できません。",
       "update": "更新",
       "done": "{{agent}} の Nightshift を更新しました。新しいセッションから使われます。このアプリでも使うには、アプリを起動し直してください。"
     }
