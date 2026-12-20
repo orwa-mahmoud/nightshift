@@ -48,7 +48,7 @@ describe("the frame", () => {
   it("shows a broken page's failure in place and keeps the dock working", async () => {
     const router = renderFrame("/broken");
     expect(await screen.findByText("This page failed to show. The rest of the app still works.")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("link", { name: "Settings" }));
+    await userEvent.click(await screen.findByRole("link", { name: "Settings" }));
     expect(await screen.findByText("Settings page")).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/settings");
   });

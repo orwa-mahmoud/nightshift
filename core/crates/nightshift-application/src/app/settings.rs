@@ -48,7 +48,7 @@ pub fn defaults() -> Value {
     json!({
         "theme": value("THEME_MODES", "system"),
         "language": null,
-        "dock": { "side": value("DOCK_SIDES", "bottom"), "visibility": value("DOCK_VISIBILITY", "shown") },
+        "dock": { "side": value("DOCK_SIDES", "left"), "visibility": value("DOCK_VISIBILITY", "shown") },
         "background": value("BACKGROUND_CHOICES", "shipped"),
         "assistantPlace": {
             "inline": value("DEFAULT_ASSISTANT_PLACE", "inline"),

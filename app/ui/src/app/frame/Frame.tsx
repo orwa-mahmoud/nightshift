@@ -50,7 +50,7 @@ export const Frame = () => {
   const settings = useSettings();
   const catalog = useCatalog();
   const phone = useMediaQuery(`(max-width: ${String(LAYOUT.phoneMaxWidth)}px)`);
-  const dock = settings.data?.settings.dock ?? { side: DOCK_SIDES.bottom, visibility: DOCK_VISIBILITY.shown };
+  const dock = settings.data?.settings.dock ?? { side: DOCK_SIDES.left, visibility: DOCK_VISIBILITY.shown };
   const side: DockSide = phone ? DOCK_SIDES.bottom : dock.side;
   const reserved = dock.visibility === DOCK_VISIBILITY.shown;
   const assistantPlace = settings.data?.settings.assistantPlace ?? DEFAULT_ASSISTANT_PLACE;
@@ -133,7 +133,8 @@ export const Frame = () => {
         </main>
       </div>
       {move !== null && <AgentMark move={move} onDone={onMoveSeen} />}
-      <Dock entries={NAV_ENTRIES} side={dock.side} visibility={dock.visibility} onChange={changeDock} />
+      {/* Until the settings answer, the dock's place is unknown: drawn at once, it would jump and lose a click. */}
+      {!settings.isPending && <Dock entries={NAV_ENTRIES} side={dock.side} visibility={dock.visibility} onChange={changeDock} />}
       {/* The panel follows its button, so Tab goes from the button straight into the panel it opened. */}
       <AssistantLauncher
         place={assistantPlace}
