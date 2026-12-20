@@ -135,8 +135,8 @@ export interface BoardDetail {
   readonly sequence: SequencePreview;
   /** The revision approved for launch and by whom; null until the person approves one. */
   readonly approved: { readonly revision: string; readonly by: string; readonly at: string } | null;
-  /** The run the approved revision was dispatched as, once it was; null before. */
-  readonly dispatched: { readonly revision: string; readonly run: string | null; readonly failure: string | null; readonly at: string } | null;
+  /** The shift the approved revision was dispatched as, once it was; null before. */
+  readonly dispatched: { readonly revision: string; readonly shift: string | null; readonly failure: string | null; readonly at: string } | null;
 }
 
 /** A change to the board, one per request. `revision` is the board's own revision the change was made from; an older one is refused with the board as it stands. */

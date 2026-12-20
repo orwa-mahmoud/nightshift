@@ -134,12 +134,12 @@ export class DeskPlaces {
 export interface SeatPlan extends DeskSeat {
   /** The same for as long as the chair stands. */
   readonly id: string;
-  /** The agent in the shift, such as `review-ab12`: the key `FloorScene.figureOf` takes. */
+  /** The agent in the shift, such as `reviewer-ab12`: the key `FloorScene.figureOf` takes. */
   readonly agentId: string;
   readonly figureId: string;
   readonly role: WorkerRole;
   /** The number of the candidate it builds, or its own as a judge. */
-  readonly lane: number | null;
+  readonly number: number | null;
   readonly character: CharacterTag | null;
   /** Whether it is at work just now, rather than waiting or asleep. */
   readonly working: boolean;
@@ -179,10 +179,10 @@ const topOf = (places: DeskPlaces, desk: StandingDesk): Box => {
 };
 
 const seatsOf = (stage: Stage, places: DeskPlaces, desk: StandingDesk): readonly SeatPlan[] =>
-  stage.actors.flatMap(({ seat, workerId, figureId, role, lane, character, asleep, waits }): readonly SeatPlan[] => {
+  stage.actors.flatMap(({ seat, workerId, figureId, role, number, character, asleep, waits }): readonly SeatPlan[] => {
     if (seat?.deskId !== desk.id || workerId === null || role === null) return [];
     const { x, z, facing } = places.chair(desk.place, seat);
-    return [{ ...seat, id: `${desk.id}/${seat.side}${String(seat.index)}`, agentId: workerId, figureId, role, lane, character, working: !asleep && !waits, at: { x, y: SITS, z }, facing }];
+    return [{ ...seat, id: `${desk.id}/${seat.side}${String(seat.index)}`, agentId: workerId, figureId, role, number, character, working: !asleep && !waits, at: { x, y: SITS, z }, facing }];
   }).sort((left, right) => Number(left.side === SIDES.far) - Number(right.side === SIDES.far) || left.index - right.index);
 
 /** The plan of a moment, for a room with `furniture` of its own besides the desks. */

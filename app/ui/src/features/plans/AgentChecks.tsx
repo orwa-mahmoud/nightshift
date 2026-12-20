@@ -15,13 +15,13 @@ import { choiceOfSeat, usePlanWork } from "./api";
 /** Every agent a plan's run would use, each with the first seat that names it. */
 const seatsOf = (plan: Plan): readonly Seat[] => {
   const named = [
-    plan.team.main,
-    ...(plan.team.helpers?.seats ?? []).map(({ seat }) => seat),
+    plan.team.coordinator,
+    ...(plan.team.builders?.seats ?? []).map(({ seat }) => seat),
     ...plan.items
       .filter((item) => item.state === ITEM_STATES.open)
       .flatMap((item) => {
         const review = item.review ?? plan.roles.review;
-        return [item.worker ?? plan.roles.worker, review === "none" ? null : review, ...(item.fallback.length > 0 ? item.fallback : plan.roles.fallback)];
+        return [item.builder ?? plan.roles.builder, review === "none" ? null : review, ...(item.fallback.length > 0 ? item.fallback : plan.roles.fallback)];
       }),
   ];
   return [...new Map(named.flatMap((seat) => (seat === null ? [] : [[seat.host, seat] as const])).reverse()).values()].reverse();

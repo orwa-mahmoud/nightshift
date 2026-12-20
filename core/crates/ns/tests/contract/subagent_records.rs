@@ -296,10 +296,10 @@ fn subagents_at_once_are_each_charged_to_their_own_item_and_once() {
         seats.contains(&(t0, Some(t0 + 100), "claude-opus-5-5", true)),
         "{seats:?}"
     );
-    let runs = nightshift_application::app::runs::all(&n.f.project).expect("the runs read");
+    let runs = nightshift_application::app::shifts::all(&n.f.project).expect("the runs read");
     let page = runs
         .iter()
-        .find(|r| r.run_name == "night-builder-aa11")
+        .find(|r| r.live_name == "night-builder-aa11")
         .expect("the agent's run");
     assert_eq!(
         [

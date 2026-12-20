@@ -260,7 +260,7 @@ pub struct Approval {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dispatch {
     pub revision: String,
-    pub run: Option<String>,
+    pub shift: Option<String>,
     pub failure: Option<String>,
     pub at: String,
 }
@@ -747,18 +747,18 @@ impl Board {
         self.dispatched
             .as_ref()
             .filter(|d| d.revision == approved.revision)
-            .and_then(|d| d.run.as_deref())
+            .and_then(|d| d.shift.as_deref())
     }
 
     /// Record how the dispatch of `revision` went. The board revision goes up by one.
-    pub fn dispatch(&mut self, revision: &str, run: Result<String, String>, at: &str) {
-        let (run, failure) = match run {
+    pub fn dispatch(&mut self, revision: &str, shift: Result<String, String>, at: &str) {
+        let (shift, failure) = match shift {
             Ok(r) => (Some(r), None),
             Err(why) => (None, Some(why)),
         };
         self.dispatched = Some(Dispatch {
             revision: revision.to_owned(),
-            run,
+            shift,
             failure,
             at: at.to_owned(),
         });
@@ -878,7 +878,7 @@ impl Board {
                 "revision": a.revision, "by": a.by, "at": a.at, "text": a.text,
             })),
             "dispatched": self.dispatched.as_ref().map(|d| json!({
-                "revision": d.revision, "run": d.run, "failure": d.failure, "at": d.at,
+                "revision": d.revision, "shift": d.shift, "failure": d.failure, "at": d.at,
             })),
         })
     }
@@ -916,7 +916,8 @@ impl Board {
                         let t = |k: &str| d.get(k).and_then(Value::as_str).map(str::to_owned);
                         Some(Dispatch {
                             revision: t("revision")?,
-                            run: t("run"),
+                            // A board kept by an earlier app names the field `run`.
+                            shift: t("shift").or_else(|| t("run")),
                             failure: t("failure"),
                             at: t("at")?,
                         })
@@ -962,7 +963,7 @@ impl Board {
             },
             "approved": self.approved.as_ref().map(|a| json!({ "revision": a.revision, "by": a.by, "at": a.at })),
             "dispatched": self.dispatched.as_ref().map(|d| json!({
-                "revision": d.revision, "run": d.run, "failure": d.failure, "at": d.at,
+                "revision": d.revision, "shift": d.shift, "failure": d.failure, "at": d.at,
             })),
         })
     }

@@ -1,5 +1,5 @@
-import type { CheckResult, CriterionAnswer, TokenCount } from "@contracts/runs";
-import { CHECK_RESULTS, CRITERION_ANSWERS, RECEIPT_IMAGE_TYPES } from "@contracts/runs";
+import type { CheckResult, CriterionAnswer, TokenCount } from "@contracts/shifts";
+import { CHECK_RESULTS, CRITERION_ANSWERS, RECEIPT_IMAGE_TYPES } from "@contracts/shifts";
 import type { Block, Inline, ListItem, RecordSection } from "@shared/markdown/parse";
 import { lineRest, plainText, recordParts } from "@shared/markdown/parse";
 

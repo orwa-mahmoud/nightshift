@@ -36,7 +36,7 @@ export const playbackTimes = (events: readonly TimelineEvent[]): number[] => {
   const batches = new Map<number, boolean>();
   for (const event of events) {
     const time = Date.parse(event.at);
-    const delivery = event.kind === TIMELINE_KINDS.helperEnded && !event.failed;
+    const delivery = event.kind === TIMELINE_KINDS.agentEnded && !event.failed;
     batches.set(time, delivery && batches.get(time) !== false);
   }
   const times: number[] = [];

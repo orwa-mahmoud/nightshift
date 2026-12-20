@@ -84,7 +84,7 @@ const EFFORT_NOTES: Readonly<Partial<Record<EffortSupport, "form.effortNone" | "
 };
 
 /** How the agent takes an effort level for this kind of schedule: a plan's workers or a prompt's conversation. */
-const effortSupportOf = (agent: AgentInfo, plan: boolean): EffortSupport => (plan ? agent.capabilities.workerEffort : agent.capabilities.chatEffort);
+const effortSupportOf = (agent: AgentInfo, plan: boolean): EffortSupport => (plan ? agent.capabilities.shiftEffort : agent.capabilities.chatEffort);
 
 /**
  * The agent a schedule runs on, with its model and effort. Each takes what the agents list and
@@ -95,7 +95,7 @@ const effortSupportOf = (agent: AgentInfo, plan: boolean): EffortSupport => (pla
 const SeatFields = ({ plan, seat, onChange }: Readonly<{ plan: boolean; seat: { host: string; model: string; effort: string }; onChange: (change: Partial<{ host: string; model: string; effort: string }>) => void }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const { agents, overview } = useAgents();
-  const fits = agents.filter((agent) => (plan ? agent.capabilities.worker : agent.capabilities.chat));
+  const fits = agents.filter((agent) => (plan ? agent.capabilities.shift : agent.capabilities.chat));
   const named = seatOf(seat.host);
   const agent = agents.find((candidate) => candidate.host === named?.host);
   const connection = agent === undefined ? undefined : connectionOf(agent, named?.connection);
@@ -104,7 +104,7 @@ const SeatFields = ({ plan, seat, onChange }: Readonly<{ plan: boolean; seat: { 
   const models = agent === undefined || connection === undefined ? [] : pickable(connection.models, preferences, modelConnectionKey(agent.host, connection.id), { role: plan ? MODEL_ROLES.coordinator : MODEL_ROLES.chat }, [seat.model]);
   const efforts = [...new Set((models.find((model) => model.id === seat.model)?.efforts ?? models.flatMap((model) => model.efforts)))];
   const noteKey = agent === undefined ? undefined : EFFORT_NOTES[effortSupportOf(agent, plan)];
-  const cannot = agent !== undefined && !(plan ? agent.capabilities.worker : agent.capabilities.chat);
+  const cannot = agent !== undefined && !(plan ? agent.capabilities.shift : agent.capabilities.chat);
   const effortNote = noteKey === undefined ? undefined : t(noteKey, { agent: agent?.title ?? "" });
   const noSeatKey = plan ? "form.hostNoWorker" : "form.hostNoChat";
   return (

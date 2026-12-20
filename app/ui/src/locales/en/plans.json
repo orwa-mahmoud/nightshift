@@ -19,7 +19,7 @@
   "defaults": {
     "label": "Project defaults",
     "coordinator": "Coordinator",
-    "helper": "Helper",
+    "builder": "Helper",
     "reviewer": "Reviewer",
     "notSet": "Not set"
   },

@@ -1,5 +1,5 @@
 //! Who could work on what in a waiting plan: which items can go at the same time, how the items of
-//! earlier runs went with each model, and what an agent suggested for each item. A suggestion is
+//! earlier shifts went with each model, and what an agent suggested for each item. A suggestion is
 //! kept beside the plan, in the person's own app folder, and reaches the plan only when it is taken.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,8 +20,8 @@ use nightshift_infra::hosts;
 use super::council::{NsPlans, PlanFiles};
 use super::plan_edits::{self, revision};
 use super::plans::{self, PlansError};
-use super::records::{in_folder, layout, RunError};
-use super::{history, runs, settings};
+use super::records::{in_folder, layout, RecordError};
+use super::{history, settings, shifts};
 
 /// What an agent suggested for one item, with the item's text as it read then: a suggestion made
 /// for other words is gone.
@@ -93,15 +93,18 @@ fn built_by(lines: &[String]) -> Option<(String, String, u64)> {
         .map(|((host, model), seconds)| (host, model, seconds))
 }
 
-/// How every closed item of the project's runs went, by the agent and model that built it.
-fn went(project: &Path) -> Result<BTreeMap<(String, String), Went>, RunError> {
+/// How every closed item of the project's shifts went, by the agent and model that built it.
+fn went(project: &Path) -> Result<BTreeMap<(String, String), Went>, RecordError> {
     let table = layout()?;
     let mut out: BTreeMap<(String, String), Went> = BTreeMap::new();
-    for run in runs::all(project)?.iter().filter(|r| r.parent_id.is_none()) {
-        let reviews = runs::reviews(run)?;
-        let receipts = in_folder(&table, &run.dir, "receipts")?;
-        let ledgers = in_folder(&table, &run.dir, "item-sessions")?;
-        for item in run.items.iter().filter(|i| i.state != ItemState::Open) {
+    for shift in shifts::all(project)?
+        .iter()
+        .filter(|r| r.parent_id.is_none())
+    {
+        let reviews = shifts::reviews(shift)?;
+        let receipts = in_folder(&table, &shift.dir, "receipts")?;
+        let ledgers = in_folder(&table, &shift.dir, "item-sessions")?;
+        for item in shift.items.iter().filter(|i| i.state != ItemState::Open) {
             let Some(receipt) = &item.receipt_id else {
                 continue;
             };
@@ -322,7 +325,7 @@ fn take(project: &Path, key: &str, s: &Suggestion) -> Result<(), PlansError> {
             project,
             key,
             &s.item,
-            &json!({ "worker": team::seat_json(seat) }),
+            &json!({ "builder": team::seat_json(seat) }),
         )?;
     }
     touches(project, key, s)

@@ -14,7 +14,7 @@ use nightshift_infra::site::Site;
 
 use crate::verbs::start_watchman;
 
-use super::runs::{Role, Run};
+use super::shifts::{Role, Shift};
 use super::verbs::{self, VerbError};
 
 static NAME: LazyLock<Regex> =
@@ -40,7 +40,7 @@ pub struct Invalid(pub String);
 pub struct Start {
     pub plan: String,
     pub host: String,
-    /// The provider connection the worker starts on; `None` is the host's default one.
+    /// The provider connection the agent starts on; `None` is the host's default one.
     pub connection: Option<String>,
     pub background: bool,
     pub model: Option<String>,
@@ -204,14 +204,14 @@ fn start_args(project: &Path, request: &Start) -> Vec<String> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Started {
     pub shift: String,
-    /// Why its watchman did not arm, so nothing revives its worker; `None` when it did.
+    /// Why its watchman did not arm, so nothing revives its agent; `None` when it did.
     pub unwatched: Option<String>,
 }
 
 /// Start the plan; the shift it became.
 ///
 /// # Errors
-/// No plugin, or the verb refused or printed no run.
+/// No plugin, or the verb refused or printed no shift.
 pub fn start(
     project: &Path,
     request: &Start,
@@ -255,7 +255,7 @@ pub fn start(
 /// Why a checked start did not start.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StartError {
-    /// The request's agent or connection cannot start a worker, in words a person reads.
+    /// The request's agent or connection cannot start a shift, in words a person reads.
     Unavailable(String),
     /// The project's plan room is open, and a shift never starts over it.
     PlanRoomOpen,
@@ -311,11 +311,11 @@ pub fn leave_plan_room(project: &Path) -> Result<bool, String> {
         .map_err(|e| format!("leaving the plan room of {}: {e}", project.display()))
 }
 
-/// Start the plan once its agent is known to start a worker, with the environment its
+/// Start the plan once its agent is known to start a shift, with the environment its
 /// connection needs; the shift it became.
 ///
 /// # Errors
-/// The agent or its connection cannot start a worker, or the verb did not start it.
+/// The agent or its connection cannot start a shift, or the verb did not start it.
 pub fn checked_start(project: &Path, request: &Start) -> Result<Started, StartError> {
     if Site::open(project, None).is_ok_and(|site| nightshift_infra::plan_room::is_open(&site)) {
         return Err(StartError::PlanRoomOpen);
@@ -336,7 +336,7 @@ pub fn checked_start(project: &Path, request: &Start) -> Result<Started, StartEr
     })
 }
 
-/// A request to arm a shift's watchman, checked: the provider connection a revived worker runs
+/// A request to arm a shift's watchman, checked: the provider connection a revived agent runs
 /// on; an empty body is the one the shift was started on.
 ///
 /// # Errors
@@ -348,15 +348,15 @@ pub fn parse_watch(body: Option<&Value>) -> Result<Option<String>, Invalid> {
     connection_of(&object(body, &["connection"])?)
 }
 
-/// How the running shift `run` is watched, by the contract's word; `None` for any other run.
+/// How the running `shift` is watched, by the contract's word; `None` for any other shift.
 #[must_use]
-pub fn watch_state(project: &Path, run: &Run) -> Option<&'static str> {
-    if run.role != Role::Shift || run.state != ShiftState::Armed {
+pub fn watch_state(project: &Path, shift: &Shift) -> Option<&'static str> {
+    if shift.role != Role::Shift || shift.state != ShiftState::Armed {
         return None;
     }
     let site = nightshift_infra::site::Site::open(project, None)
         .ok()?
-        .for_shift(&run.run_name);
+        .for_shift(&shift.live_name);
     let state = if nightshift_infra::watchman_start::watching(&site).at_work() {
         "watched"
     } else if nightshift_infra::watchman_start::turned_off(&site) {
@@ -367,24 +367,28 @@ pub fn watch_state(project: &Path, run: &Run) -> Option<&'static str> {
     Some(super::contract::value("SHIFT_WATCH", state))
 }
 
-/// Arm the watchman of the running shift `run`, on the host that works it.
+/// Arm the watchman of the running `shift`, on the host that works it.
 ///
 /// # Errors
 /// No plugin copy serves that host, the shift has nothing to watch, or the watchman did not arm,
 /// each as a verb's refusal.
-pub fn arm_watchman(project: &Path, run: &Run, connection: Option<&str>) -> Result<(), VerbError> {
+pub fn arm_watchman(
+    project: &Path,
+    shift: &Shift,
+    connection: Option<&str>,
+) -> Result<(), VerbError> {
     let refused = |why: &str| VerbError::Refused {
         code: None,
         stderr: format!("refuse watchman {why}"),
     };
-    if run.role != Role::Shift || run.state != ShiftState::Armed {
+    if shift.role != Role::Shift || shift.state != ShiftState::Armed {
         return Err(refused(
             "only a running shift has a watchman, and this one is not running",
         ));
     }
     let site = Site::open(project, None)
         .map_err(|e| refused(&format!("the project's records cannot be read: {e}")))?
-        .for_shift(&run.run_name);
+        .for_shift(&shift.live_name);
     if nightshift_infra::watchman_start::turned_off(&site) {
         return Err(refused(
             "watchMinutes is 0 in the project's rules, so its shifts run without a watchman",
@@ -399,7 +403,7 @@ pub fn arm_watchman(project: &Path, run: &Run, connection: Option<&str>) -> Resu
         None => Ok(Vec::new()),
     }
     .map_err(|why| refused(&why))?;
-    env.push(("NIGHTSHIFT_SHIFT".to_owned(), run.run_name.clone()));
+    env.push(("NIGHTSHIFT_SHIFT".to_owned(), shift.live_name.clone()));
     let path = project.to_string_lossy();
     let a = args(&["start-watchman", "--project", &path, "--host", &host]);
     verbs::run_accepted_for(&host, project, &a, &env, |c| c == 0)
@@ -412,17 +416,17 @@ pub fn arm_watchman(project: &Path, run: &Run, connection: Option<&str>) -> Resu
         })
 }
 
-/// Stop the shift `run`.
+/// Stop `shift`.
 ///
 /// # Errors
 /// No plugin, or the verb refused.
-pub fn stop(project: &Path, run: &str, reason: Option<&str>) -> Result<(), VerbError> {
+pub fn stop(project: &Path, shift: &str, reason: Option<&str>) -> Result<(), VerbError> {
     let path = project.to_string_lossy();
-    let mut a = args(&["stop-shift", "--project", &path, "--shift", run]);
+    let mut a = args(&["stop-shift", "--project", &path, "--shift", shift]);
     if let Some(r) = reason {
         a.extend(["--reason".to_owned(), r.to_owned()]);
     }
-    verbs::run_accepted_on(run, project, &a, |c| c == 0 || c == STOP_UNCONFIRMED).map(drop)
+    verbs::run_accepted_on(shift, project, &a, |c| c == 0 || c == STOP_UNCONFIRMED).map(drop)
 }
 
 /// A later deadline for a shift, as a request's body asks for it: `hours` to add, or `until` as a
@@ -495,29 +499,29 @@ fn change_refused(verb: &str, why: &str) -> VerbError {
     }
 }
 
-/// The command `verb` with `change` on the shift `run`, as its records name it.
-fn change_call(run: &str, verb: &str, change: &[String]) -> Vec<String> {
+/// The command `verb` with `change` on `shift`, as its records name it.
+fn change_call(shift: &str, verb: &str, change: &[String]) -> Vec<String> {
     let mut call = vec![verb.to_owned()];
     call.extend(change.iter().cloned());
-    call.extend(args(&["--shift", run]));
+    call.extend(args(&["--shift", shift]));
     call
 }
 
-/// Run one of the owner's two commands on the shift `run`. The person's click, `by_person`, is its
+/// Run one of the owner's two commands on `shift`. The person's click, `by_person`, is its
 /// proof; asked for by anyone else, the change waits for that click, shown with the shift.
 ///
 /// # Errors
 /// Nothing waits without an armed shift; no plugin; or the change cannot be made, with its reason.
 pub fn change(
     project: &Path,
-    run: &str,
+    shift: &str,
     verb: &str,
     change: &[String],
     by_person: bool,
 ) -> Result<Changed, ChangeError> {
-    let call = change_call(run, verb, change);
+    let call = change_call(shift, verb, change);
     if by_person {
-        return make(project, run, &call, "the owner changed it in the app")
+        return make(project, shift, &call, "the owner changed it in the app")
             .map(|()| Changed::Made)
             .map_err(ChangeError::Verb);
     }
@@ -531,32 +535,37 @@ pub fn change(
     Site::open(project, None)
         .map_err(|e| refused(e.to_string()))
         .and_then(|site| {
-            owner_request::wait_in_app(&site, run, &call, &asked)
+            owner_request::wait_in_app(&site, shift, &call, &asked)
                 .map_err(|e| refused(format!("the change could not be put to the owner: {e}")))
         })
         .map(|waiting| Changed::Waiting(Box::new(waiting)))
 }
 
-/// The changes that wait for the person's click with the shift `run`.
+/// The changes that wait for the person's click with `shift`.
 #[must_use]
-pub fn waiting_changes(project: &Path, run: &str) -> Vec<InApp> {
+pub fn waiting_changes(project: &Path, shift: &str) -> Vec<InApp> {
     let Ok(site) = Site::open(project, None) else {
         return Vec::new();
     };
     let mut all = owner_request::waiting_in_app(&site);
-    all.retain(|w| w.shift == run);
+    all.retain(|w| w.shift == shift);
     all
 }
 
-/// The person accepts the waiting change `id` of the shift `run`, or turns it down; false when it
+/// The person accepts the waiting change `id` of `shift`, or turns it down; false when it
 /// no longer waits.
 ///
 /// # Errors
 /// The records could not be written, or the change could not be made.
-pub fn answer_change(project: &Path, run: &str, id: &str, accept: bool) -> Result<bool, VerbError> {
+pub fn answer_change(
+    project: &Path,
+    shift: &str,
+    id: &str,
+    accept: bool,
+) -> Result<bool, VerbError> {
     let failed = |why: String| change_refused("change", &why);
     let site = Site::open(project, None).map_err(|e| failed(e.to_string()))?;
-    let found = owner_request::answered_in_app(&site, run, id)
+    let found = owner_request::answered_in_app(&site, shift, id)
         .map_err(|e| failed(format!("the waiting change could not be read: {e}")))?;
     let Some(waiting) = found else {
         return Ok(false);
@@ -568,13 +577,13 @@ pub fn answer_change(project: &Path, run: &str, id: &str, accept: bool) -> Resul
             "confirmed: the owner was asked in the app \"{}\" and accepted",
             waiting.waiting.question
         );
-        make(project, run, &call, &said)?;
+        make(project, shift, &call, &said)?;
     }
     Ok(true)
 }
 
-/// Run `call` on the shift `run`, the person's click being its proof, as `said` puts it.
-fn make(project: &Path, run: &str, call: &[String], said: &str) -> Result<(), VerbError> {
+/// Run `call` on `shift`, the person's click being its proof, as `said` puts it.
+fn make(project: &Path, shift: &str, call: &[String], said: &str) -> Result<(), VerbError> {
     let verb = call.first().map_or("", String::as_str);
     let refused = |why: &str| change_refused(verb, why);
     let asked = crate::verbs::owner_change(call, project).map_err(|why| refused(&why))?;
@@ -588,7 +597,7 @@ fn make(project: &Path, run: &str, call: &[String], said: &str) -> Result<(), Ve
     }
     let mut a = call.to_vec();
     a.extend(args(&["--project", &project.to_string_lossy()]));
-    verbs::run_accepted_on(run, project, &a, |c| c == 0)
+    verbs::run_accepted_on(shift, project, &a, |c| c == 0)
         .map(drop)
         .map_err(|e| match e {
             VerbError::Refused { stderr, .. } if verbs::reason(&stderr).is_none() => {
@@ -599,22 +608,22 @@ fn make(project: &Path, run: &str, call: &[String], said: &str) -> Result<(), Ve
         })
 }
 
-/// Send the shift `run` a message.
+/// Send `shift` a message.
 ///
 /// # Errors
 /// No plugin, or the verb refused.
-pub fn message(project: &Path, run: &str, text: &str) -> Result<(), VerbError> {
+pub fn message(project: &Path, shift: &str, text: &str) -> Result<(), VerbError> {
     let path = project.to_string_lossy();
     let a = args(&[
         "send-message",
         "--project",
         &path,
         "--shift",
-        run,
+        shift,
         "--text",
         text,
     ]);
-    verbs::run_accepted_on(run, project, &a, |c| c == 0).map(drop)
+    verbs::run_accepted_on(shift, project, &a, |c| c == 0).map(drop)
 }
 
 /// One review action on a finished item's receipt, as a request's body asks for it: `comment`
@@ -672,7 +681,7 @@ pub fn parse_review(body: &Value) -> Result<Vec<String>, Invalid> {
     Ok(out)
 }
 
-/// A person's choice among an item's attempts: the attempt taken, the attempts whose parts go
+/// A person's choice among an item's candidates: the candidate taken, the candidates whose parts go
 /// with it, and the reason.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Choice {
@@ -693,16 +702,16 @@ pub fn parse_choice(body: &Value) -> Result<Choice, Invalid> {
     {
         return Err(Invalid(other.clone()));
     }
-    let lane = |v: &Value| v.as_u64().filter(|n| (1..=999).contains(n));
+    let candidate = |v: &Value| v.as_u64().filter(|n| (1..=999).contains(n));
     let take = f
         .get("take")
-        .and_then(lane)
+        .and_then(candidate)
         .ok_or_else(|| Invalid("take".into()))?;
     let with = match f.get("with") {
         None | Some(Value::Null) => Vec::new(),
         Some(Value::Array(all)) => all
             .iter()
-            .map(|v| lane(v).filter(|n| *n != take))
+            .map(|v| candidate(v).filter(|n| *n != take))
             .collect::<Option<Vec<_>>>()
             .ok_or_else(|| Invalid("with".into()))?,
         Some(_) => return Err(Invalid("with".into())),
@@ -720,13 +729,13 @@ pub fn parse_choice(body: &Value) -> Result<Choice, Invalid> {
     })
 }
 
-/// Record a person's choice among the attempts at the item `item` of the run `run`.
+/// Record a person's choice among the candidates of the item `item` of `shift`.
 ///
 /// # Errors
 /// No plugin, or the verb refused.
-pub fn choose_attempt(
+pub fn choose_candidate(
     project: &Path,
-    run: &str,
+    shift: &str,
     item: &str,
     choice: &Choice,
 ) -> Result<(), VerbError> {
@@ -737,7 +746,7 @@ pub fn choose_attempt(
         "--project",
         &path,
         "--shift",
-        run,
+        shift,
         "--item",
         item,
         "--by",
@@ -751,20 +760,27 @@ pub fn choose_attempt(
         let with: Vec<String> = choice.with.iter().map(u64::to_string).collect();
         a.extend(["--with".to_owned(), with.join(",")]);
     }
-    verbs::run_accepted_on(run, project, &a, |c| c == 0).map(drop)
+    verbs::run_accepted_on(shift, project, &a, |c| c == 0).map(drop)
 }
 
-/// Do one review action on the item `item` of the run `run`.
+/// Do one review action on the item `item` of `shift`.
 ///
 /// # Errors
 /// No plugin, or the verb refused.
-pub fn review(project: &Path, run: &str, item: &str, action: &[String]) -> Result<(), VerbError> {
+pub fn review(project: &Path, shift: &str, item: &str, action: &[String]) -> Result<(), VerbError> {
     let path = project.to_string_lossy();
     let mut a = args(&["review"]);
     a.push(action.first().cloned().unwrap_or_default());
-    a.extend(args(&["--project", &path, "--shift", run, "--item", item]));
+    a.extend(args(&[
+        "--project",
+        &path,
+        "--shift",
+        shift,
+        "--item",
+        item,
+    ]));
     a.extend(action.iter().skip(1).cloned());
-    verbs::run_accepted_on(run, project, &a, |c| c == 0).map(drop)
+    verbs::run_accepted_on(shift, project, &a, |c| c == 0).map(drop)
 }
 
 #[cfg(test)]

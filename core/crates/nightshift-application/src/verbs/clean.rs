@@ -20,7 +20,7 @@ use nightshift_infra::rules_loader::{ingest, json_text};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
-use crate::app::runs::{self, Run};
+use crate::app::shifts::{self, Shift};
 use crate::ports::Lifecycle as _;
 
 const USAGE: &str = include_str!("../../usage/clean.txt");
@@ -127,7 +127,7 @@ pub struct Pass {
     pub protected: (usize, usize),
 }
 
-fn standing(run: &Run) -> Standing {
+fn standing(run: &Shift) -> Standing {
     if run.archive.is_some() {
         return Standing::Filed;
     }
@@ -167,9 +167,9 @@ fn watchman_runs(site: &Site) -> bool {
 }
 
 /// A key's file for one shift: in the shift's own folder, which for a filed shift is in the archive.
-fn run_path(live: &Site, run: &Run, key: &str) -> Option<PathBuf> {
+fn run_path(live: &Site, run: &Shift, key: &str) -> Option<PathBuf> {
     let path = live.path(key)?;
-    let runs = live.path("shifts")?.join(&run.run_name);
+    let runs = live.path("shifts")?.join(&run.live_name);
     match path.strip_prefix(&runs) {
         Ok(inside) => Some(run.dir.join(inside)),
         Err(_) => None,
@@ -190,11 +190,11 @@ struct Scan {
 impl Scan {
     /// Looks at every record of `run` the lifecycle names, and at its worktree once the shift is
     /// finished or filed.
-    fn look_run(&mut self, table: &[FileClass], site: &Site, run: &Run) {
+    fn look_run(&mut self, table: &[FileClass], site: &Site, run: &Shift) {
         let s = standing(run);
         for class in table {
             if let Some(path) = run_path(site, run, &class.key) {
-                self.look(class, path, s, vec![run.run_name.clone()]);
+                self.look(class, path, s, vec![run.live_name.clone()]);
             }
         }
         if matches!(s, Standing::Finished | Standing::Filed) {
@@ -288,10 +288,10 @@ impl Scan {
 pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
     let table = crate::ports::ShippedLifecycle.classes()?;
     let shared_site = Site::open(workspace, None).map_err(|e| e.to_string())?;
-    let all = runs::all(workspace).map_err(|e| format!("the shifts cannot be read: {e:?}"))?;
-    let chosen: Vec<&Run> = all
+    let all = shifts::all(workspace).map_err(|e| format!("the shifts cannot be read: {e:?}"))?;
+    let chosen: Vec<&Shift> = all
         .iter()
-        .filter(|r| named.is_none_or(|n| r.run_name == n || r.id == n))
+        .filter(|r| named.is_none_or(|n| r.live_name == n || r.id == n))
         .collect();
     if let Some(n) = named.filter(|_| chosen.is_empty()) {
         return Err(format!("no shift {n} in {}", workspace.display()));
@@ -308,12 +308,12 @@ pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
         pass: Pass::default(),
     };
     for run in &chosen {
-        let site = Site::open(workspace, Some(run.run_name.clone())).map_err(|e| e.to_string())?;
+        let site = Site::open(workspace, Some(run.live_name.clone())).map_err(|e| e.to_string())?;
         scan.look_run(&table, &site, run);
     }
     // What every shift shares is as settled as the least settled shift.
     let every: Vec<Standing> = all.iter().map(standing).collect();
-    let covered: Vec<String> = chosen.iter().map(|r| r.run_name.clone()).collect();
+    let covered: Vec<String> = chosen.iter().map(|r| r.live_name.clone()).collect();
     scan.look_shared(&table, &shared_site, Standing::of_all(&every), &covered);
     scan.pass.protected.1 = scan.protected_keys.len();
     Ok(scan.pass)

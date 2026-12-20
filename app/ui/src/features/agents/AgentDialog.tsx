@@ -128,7 +128,7 @@ const StatusSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
   );
 };
 
-const OFFERS = ["chat", "worker", "schedule"] as const;
+const OFFERS = ["chat", "shift", "schedule"] as const;
 
 /** What the agent can do, each on its own; what it cannot do says why, and the rest still works. */
 const OffersSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
@@ -138,7 +138,7 @@ const OffersSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
       {OFFERS.map((offer) => {
         const offered = agent.capabilities[offer];
         // An agent that can work a shift does so with its own Nightshift copy; until that copy can run, it cannot.
-        const waiting = offered && offer === "worker" && shiftsWaitOnCopy(agent);
+        const waiting = offered && offer === "shift" && shiftsWaitOnCopy(agent);
         return (
           <Stack key={offer} gap={2}>
             <Fact label={t(`offers.${offer}`)}>

@@ -1,5 +1,5 @@
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
-import type { Plan, WorkerDefaults } from "@contracts/plans";
+import type { Plan, AgentDefaults } from "@contracts/plans";
 import type { ModelPreferences } from "@contracts/settings";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { clickCall } from "@shared/catalog/context";
@@ -20,11 +20,11 @@ const PLAN: Plan = {
   path: ".nightshift/staging/plans/alpha.md",
   contract: "# Punch List — Alpha\n\nKeep the contract.\n",
   gates: [], roles: NO_ROLES,
-  items: [{ id: "aa11", number: 1, title: "Keep this.", body: "Keep it short.", state: "open", worker: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }], attempts: null, ...NO_PARTS, priority: null }],
+  items: [{ id: "aa11", number: 1, title: "Keep this.", body: "Keep it short.", state: "open", builder: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }], competition: null, ...NO_PARTS, priority: null }],
   record: null, ...NOTHING_LACKS,
 };
 const SEAT = { host: "", model: "", effort: "" };
-const WORKERS: WorkerDefaults = { coordinator: { host: "claude", model: "opus", effort: "" }, helper: SEAT, reviewer: SEAT };
+const WORKERS: AgentDefaults = { coordinator: { host: "claude", model: "opus", effort: "" }, builder: SEAT, reviewer: SEAT };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 let posts: { url: string; body: unknown }[];
@@ -61,8 +61,8 @@ describe("the plan screen", () => {
       if (method === "POST") {
         posts.push({ url, body });
         if (url.endsWith("/assignment") && refuseAssignment) return json({ error: "invalid-request", detail: "no item aa11" }, 400);
-        if (url.endsWith("/workers")) return json({ workers: WORKERS });
-        if (url.endsWith("/runs")) return json({ outcome: "started", runId: "alpha-run" });
+        if (url.endsWith("/agent-defaults")) return json({ agents: WORKERS });
+        if (url.endsWith("/shifts")) return json({ outcome: "started", shiftId: "alpha-run" });
         return json({ plan: shown });
       }
       if (url.startsWith("/api/councils")) return json({ councils: [] });
@@ -73,8 +73,8 @@ describe("the plan screen", () => {
       if (url === "/api/agents/codex") return json(agentOf("codex", ["gpt-5"]));
       if (url.endsWith("/start-options")) return json({ branch: "main", branches: ["main", "shift/alpha"], settings: ["mina"], coordinator: WORKERS.coordinator, planRoomOpen: false });
       if (url.endsWith("/work")) return json({ work: NO_WORK });
-      if (url.endsWith("/workers")) {
-        return workerDefaultsAvailable ? json({ workers: WORKERS }) : json({ error: ERROR_CODES.internal }, HTTP_STATUS.internalError);
+      if (url.endsWith("/agent-defaults")) {
+        return workerDefaultsAvailable ? json({ agents: WORKERS }) : json({ error: ERROR_CODES.internal }, HTTP_STATUS.internalError);
       }
       return json({ plan: shown });
     });
@@ -87,8 +87,8 @@ describe("the plan screen", () => {
     if (item === undefined) throw new Error("the plan has no item");
     shown = {
       ...PLAN,
-      roles: { worker: { host: "codex", model: "gpt-6.2-sol" }, review: null, fallback: [{ host: "cursor", model: "composer-2.5" }, { host: "antigravity" }] },
-      items: [{ ...item, worker: null, review: null, fallback: [] }],
+      roles: { builder: { host: "codex", model: "gpt-6.2-sol" }, review: null, fallback: [{ host: "cursor", model: "composer-2.5" }, { host: "antigravity" }] },
+      items: [{ ...item, builder: null, review: null, fallback: [] }],
     };
     start();
     const row = await screen.findByTestId("plan-item");
@@ -103,7 +103,7 @@ describe("the plan screen", () => {
   });
 
   it("shows an item's text and the contract, and saves an item's changed seats with the others as they were", async () => {
-    shown = { ...PLAN, items: PLAN.items.map((item) => ({ ...item, worker: { host: "claude", model: "opus", effort: "high" } })) };
+    shown = { ...PLAN, items: PLAN.items.map((item) => ({ ...item, builder: { host: "claude", model: "opus", effort: "high" } })) };
     start();
     expect(await screen.findByText(/Keep the contract\./)).toBeInTheDocument();
     const item = await screen.findByTestId("plan-item");
@@ -115,7 +115,7 @@ describe("the plan screen", () => {
     await userEvent.click(await screen.findByRole("option", { name: "claude · opus" }));
     await userEvent.click(save);
     await waitFor(() => {
-      expect(posts).toEqual([{ url: "/api/projects/p1/plans/alpha/items/aa11/assignment", body: { worker: { host: "claude", model: "opus", effort: "high" }, review: { host: "claude", model: "opus" }, fallback: [{ host: "codex" }] } }]);
+      expect(posts).toEqual([{ url: "/api/projects/p1/plans/alpha/items/aa11/assignment", body: { builder: { host: "claude", model: "opus", effort: "high" }, review: { host: "claude", model: "opus" }, fallback: [{ host: "codex" }] } }]);
     });
     expect(await within(item).findByRole("status")).toHaveTextContent("Saved");
   });
@@ -162,7 +162,7 @@ describe("the plan screen", () => {
     expect(helper).toBeDisabled();
     if (coordinator === undefined) throw new Error("no save for the coordinator");
     await userEvent.click(coordinator);
-    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/workers", body: { role: "coordinator", host: "claude", model: "opus", effort: "" } }]); });
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/agent-defaults", body: { role: "coordinator", host: "claude", model: "opus", effort: "" } }]); });
   });
 
   it("keeps the plan visible and retries when the project defaults cannot be loaded", async () => {
@@ -186,18 +186,18 @@ describe("the plan screen", () => {
   it("clears or sets every seat from one call, and starts the plan on the chosen agent", async () => {
     const { catalog, router } = start();
     await screen.findByTestId("plan-item");
-    await catalog.execute(clickCall("plan.assign", { projectId: "p1", planKey: "alpha", item: "aa11", worker: "", review: "codex model gpt-5", fallback: "claude; codex model gpt-5 ;" }));
+    await catalog.execute(clickCall("plan.assign", { projectId: "p1", planKey: "alpha", item: "aa11", builder: "", review: "codex model gpt-5", fallback: "claude; codex model gpt-5 ;" }));
     await waitFor(() => {
       expect(posts[0]).toEqual({
         url: "/api/projects/p1/plans/alpha/items/aa11/assignment",
-        body: { worker: null, review: { host: "codex", model: "gpt-5" }, fallback: [{ host: "claude" }, { host: "codex", model: "gpt-5" }] },
+        body: { builder: null, review: { host: "codex", model: "gpt-5" }, fallback: [{ host: "claude" }, { host: "codex", model: "gpt-5" }] },
       });
     });
     expect(screen.getByText("Alpha")).toBeInTheDocument();
     await catalog.execute(clickCall("plan.start", { seat: "codex model gpt-5" }));
-    await waitFor(() => { expect(posts[1]).toEqual({ url: "/api/projects/p1/runs", body: { plan: "alpha", host: "codex", background: true, model: "gpt-5" } }); });
-    await catalog.execute(clickCall("workers.set", { role: "reviewer", seat: "codex" }));
-    await waitFor(() => { expect(posts[2]).toEqual({ url: "/api/projects/p1/workers", body: { role: "reviewer", host: "codex", model: "", effort: "" } }); });
+    await waitFor(() => { expect(posts[1]).toEqual({ url: "/api/projects/p1/shifts", body: { plan: "alpha", host: "codex", background: true, model: "gpt-5" } }); });
+    await catalog.execute(clickCall("agents.set", { role: "reviewer", seat: "codex" }));
+    await waitFor(() => { expect(posts[2]).toEqual({ url: "/api/projects/p1/agent-defaults", body: { role: "reviewer", host: "codex", model: "", effort: "" } }); });
     expect(router.state.location.pathname).toBe("/projects/p1/plans/alpha");
   });
 });

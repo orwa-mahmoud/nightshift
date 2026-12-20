@@ -19,7 +19,7 @@
   "defaults": {
     "label": "परियोजना के डिफ़ॉल्ट",
     "coordinator": "समन्वयक",
-    "helper": "सहयोगी",
+    "builder": "सहयोगी",
     "reviewer": "समीक्षक",
     "notSet": "सेट नहीं"
   },

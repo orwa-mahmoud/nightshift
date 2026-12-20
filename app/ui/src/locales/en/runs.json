@@ -46,7 +46,7 @@
   },
   "from": {
     "owner": "You",
-    "worker": "The shift"
+    "agent": "The shift"
   },
   "actions": {
     "stop": "Stop the shift",
@@ -88,8 +88,8 @@
       "start": "Shift started",
       "item-started": "Item started",
       "item-finished": "Item finished",
-      "helper-joined": "Helper joined",
-      "helper-ended": "Helper ended",
+      "agent-joined": "Helper joined",
+      "agent-ended": "Helper ended",
       "item-stopped": "Item stopped",
       "usage-limit": "Usage limit",
       "revival": "Brought back",
@@ -99,9 +99,9 @@
     },
     "roles": {
       "coordinator": "Coordinator",
-      "helper": "Helper",
-      "review": "Reviewer",
-      "attempt": "Attempt {{lane}}",
+      "builder": "Helper",
+      "reviewer": "Reviewer",
+      "candidate": "Attempt {{lane}}",
       "judge": "Judge {{lane}}"
     },
     "glance": {

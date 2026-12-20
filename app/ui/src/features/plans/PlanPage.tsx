@@ -1,7 +1,7 @@
 import { seatText } from "@contracts/agents";
-import { RUN_ERROR_CODES } from "@contracts/runs";
-import type { Plan, Seat, WorkerRole } from "@contracts/plans";
-import { WORKER_ROLES } from "@contracts/plans";
+import { SHIFT_ERROR_CODES } from "@contracts/shifts";
+import type { Plan, Seat, SeatRole } from "@contracts/plans";
+import { SEAT_ROLES } from "@contracts/plans";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Button, Group, Select, Skeleton, Stack, Text } from "@mantine/core";
@@ -40,11 +40,11 @@ import { WhoWorks } from "./WhoWorks";
 
 /** The agent a plan's run starts on, as a picker value: its main one, else the one its contract names for every item. */
 const mainOf = (plan: Plan | undefined): string | null => {
-  const seat = plan?.team.main ?? plan?.roles.worker ?? null;
+  const seat = plan?.team.coordinator ?? plan?.roles.builder ?? null;
   return seat === null ? null : seatText(seat);
 };
 
-const RoleDefault = ({ role, seat, choices }: Readonly<{ role: WorkerRole; seat: Seat; choices: { value: string; label: string }[] }>) => {
+const RoleDefault = ({ role, seat, choices }: Readonly<{ role: SeatRole; seat: Seat; choices: { value: string; label: string }[] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
   const { call, error, done } = useClick();
@@ -53,7 +53,7 @@ const RoleDefault = ({ role, seat, choices }: Readonly<{ role: WorkerRole; seat:
     <Stack gap={4}>
       <Group align="flex-end" gap="xs">
         <Select label={t(`defaults.${role}`)} placeholder={t("defaults.notSet")} data={choices} value={value} onChange={setValue} searchable style={{ flex: 1 }} />
-        <Button size="xs" variant="light" disabled={value === null} onClick={() => { if (value !== null) call("workers.set", { role, seat: value }); }}>
+        <Button size="xs" variant="light" disabled={value === null} onClick={() => { if (value !== null) call("agents.set", { role, seat: value }); }}>
           {tCommon("actions.save")}
         </Button>
       </Group>
@@ -83,18 +83,18 @@ export const PlanPage = () => {
   const items = plan.data?.plan.items ?? [];
   // Every seat the plan and the project's defaults already name: a model one of them uses stays in its picker.
   const keep = [
-    ...items.flatMap((item) => [choiceOfSeat(item.worker), item.review === "none" ? null : choiceOfSeat(item.review), ...item.fallback.map((seat) => choiceOfSeat(seat))]),
-    ...Object.values(WORKER_ROLES).map((role) => choiceOfSeat(workers.data?.workers[role])),
-    choiceOfSeat(plan.data?.plan.team.main),
-    ...(plan.data?.plan.team.helpers?.seats ?? []).map(({ seat }) => choiceOfSeat(seat)),
+    ...items.flatMap((item) => [choiceOfSeat(item.builder), item.review === "none" ? null : choiceOfSeat(item.review), ...item.fallback.map((seat) => choiceOfSeat(seat))]),
+    ...Object.values(SEAT_ROLES).map((role) => choiceOfSeat(workers.data?.agents[role])),
+    choiceOfSeat(plan.data?.plan.team.coordinator),
+    ...(plan.data?.plan.team.builders?.seats ?? []).map(({ seat }) => choiceOfSeat(seat)),
   ];
   // Each role lists the models in its own order, and the project's where it has one.
-  const choices = useModelChoices({ role: MODEL_ROLES.helper, projectId, keep });
+  const choices = useModelChoices({ role: MODEL_ROLES.builder, projectId, keep });
   const reviewChoices = useModelChoices({ role: MODEL_ROLES.reviewer, projectId, keep });
   const coordinatorChoices = useModelChoices({ role: MODEL_ROLES.coordinator, projectId, keep });
-  const roleChoices = { coordinator: coordinatorChoices, helper: choices, reviewer: reviewChoices } as const;
+  const roleChoices = { coordinator: coordinatorChoices, builder: choices, reviewer: reviewChoices } as const;
   /** A plan starts only on an agent that works unattended, on any of its connections. */
-  const startChoices = useModelChoices({ connections: true, needs: "worker", role: MODEL_ROLES.coordinator, projectId });
+  const startChoices = useModelChoices({ connections: true, needs: "shift", role: MODEL_ROLES.coordinator, projectId });
   const choiceValues = [...new Set([...choices, ...reviewChoices, ...coordinatorChoices].map((choice) => choice.value))];
   const startValues = startChoices.map((choice) => choice.value);
   /** What a click on the list of what is missing opens: an item's part, or the gates. */
@@ -110,13 +110,13 @@ export const PlanPage = () => {
   useAction(
     () => ({
       descriptor: {
-        key: "workers.set",
+        key: "agents.set",
         kind: ACTION_KINDS.write,
-        description: "Set the project's default coordinator, helper or reviewer.",
+        description: "Set the project's default Coordinator, Builder or Reviewer.",
         arguments: {
           type: "object",
           properties: {
-            role: { type: "string", enum: Object.values(WORKER_ROLES), description: "Which default." },
+            role: { type: "string", enum: Object.values(SEAT_ROLES), description: "Which default." },
             seat: { type: "string", enum: enumOf(choiceValues), description: "`host` or `host model <id>`." },
           },
           required: ["role", "seat"],
@@ -124,7 +124,7 @@ export const PlanPage = () => {
         },
       },
       run: async (args) => {
-        const result = await setRoleDefault(projectId, args.role as WorkerRole, seatOfChoice(String(args.seat)));
+        const result = await setRoleDefault(projectId, args.role as SeatRole, seatOfChoice(String(args.seat)));
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.workers(projectId) });
         return result;
       },
@@ -137,7 +137,7 @@ export const PlanPage = () => {
       descriptor: {
         key: "plan.start",
         kind: ACTION_KINDS.write,
-        description: "Start the open plan as a shift of its own, in the background. Without a seat it starts on the coordinator the plan names, else the project's coordinator default; without a branch, on the branch the checkout is on; without settings, on the project's own rules.",
+        description: "Start the open plan as a shift of its own, in the background. Without a seat it starts on the coordinator the plan names, else the project's Coordinator default; without a branch, on the branch the checkout is on; without settings, on the project's own rules.",
         arguments: {
           type: "object",
           properties: {
@@ -182,7 +182,7 @@ export const PlanPage = () => {
             choices={startChoices}
             busy={start.busy !== null}
             error={start.error}
-            untrusted={start.code === RUN_ERROR_CODES.folderUntrusted}
+            untrusted={start.code === SHIFT_ERROR_CODES.folderUntrusted}
             onStart={(args) => { start.call("plan.start", args, () => void navigate(projectTabPath(projectId, "runs"))); }}
           />
           <Group justify="space-between" align="center">
@@ -209,7 +209,7 @@ export const PlanPage = () => {
           </Section>
           <Section title={t("team.label")}>
             <QueryState isPending={work.isPending} error={work.error} hasData={work.data !== undefined} onRetry={() => void work.refetch()}>
-              {work.data !== undefined && <WhoWorks projectId={projectId} plan={plan.data.plan} work={work.data.work} mainChoices={coordinatorChoices} helperChoices={choices} />}
+              {work.data !== undefined && <WhoWorks projectId={projectId} plan={plan.data.plan} work={work.data.work} coordinatorChoices={coordinatorChoices} builderChoices={choices} />}
             </QueryState>
           </Section>
           <Section title={t("gates.label")}>
@@ -224,9 +224,9 @@ export const PlanPage = () => {
               </Group>
             )}
           </Section>
-          {plan.data.plan.run !== null && (
+          {plan.data.plan.shift !== null && (
             <Section title={t("run.label")}>
-              <RunSettings projectId={projectId} planKey={planKey} run={plan.data.plan.run} />
+              <RunSettings projectId={projectId} planKey={planKey} run={plan.data.plan.shift} />
             </Section>
           )}
           <Section title={t("defaults.label")}>
@@ -237,7 +237,7 @@ export const PlanPage = () => {
               onRetry={() => void workers.refetch()}
               skeleton={(
                 <Group grow align="flex-start" aria-busy="true">
-                  {Object.values(WORKER_ROLES).map((role) => (
+                  {Object.values(SEAT_ROLES).map((role) => (
                     <Skeleton key={role} height={88} radius="md" />
                   ))}
                 </Group>
@@ -246,8 +246,8 @@ export const PlanPage = () => {
               {workers.data !== undefined && !changingDefaults && (
                 <Group justify="space-between" align="center" wrap="nowrap" gap="sm">
                   <Group gap="lg" data-testid="project-defaults">
-                    {Object.values(WORKER_ROLES).map((role) => {
-                      const seat = workers.data.workers[role];
+                    {Object.values(SEAT_ROLES).map((role) => {
+                      const seat = workers.data.agents[role];
                       return (
                         <Text key={role} size="xs">
                           <Text span size="xs" c="dimmed">
@@ -266,8 +266,8 @@ export const PlanPage = () => {
               {workers.data !== undefined && changingDefaults && (
                 <Stack gap="xs">
                   <Group grow align="flex-start">
-                    {Object.values(WORKER_ROLES).map((role) => (
-                      <RoleDefault key={role} role={role} seat={workers.data.workers[role]} choices={roleChoices[role]} />
+                    {Object.values(SEAT_ROLES).map((role) => (
+                      <RoleDefault key={role} role={role} seat={workers.data.agents[role]} choices={roleChoices[role]} />
                     ))}
                   </Group>
                   <Group justify="flex-end">

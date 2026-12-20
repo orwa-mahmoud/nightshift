@@ -21,9 +21,9 @@ export interface ProjectUsage {
   readonly totals: UsageTotals;
 }
 
-export interface RunUsage {
+export interface ShiftUsage {
   readonly projectId: string;
-  readonly run: string;
+  readonly shift: string;
   readonly filed: boolean;
   readonly teammate: string | null;
   readonly totals: UsageTotals;
@@ -58,7 +58,7 @@ export const USAGE_QUERY = { from: "from", to: "to", model: "model" } as const;
 export interface UsageOverview {
   readonly total: UsageTotals;
   readonly byProject: readonly ProjectUsage[];
-  readonly byRun: readonly RunUsage[];
+  readonly byShift: readonly ShiftUsage[];
   readonly byModel: readonly ModelUsage[];
   readonly byTeammate: readonly TeammateUsage[];
   /** Every model the sessions in the period name, before the model filter narrows them. */

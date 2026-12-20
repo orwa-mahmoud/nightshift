@@ -1,4 +1,4 @@
-import { RUN_ROLES, RUN_STATES } from "@contracts/runs";
+import { AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Select, Stack, Text } from "@mantine/core";
 import { useProjectRuns } from "@shared/decisions/ask-owner";
@@ -12,8 +12,8 @@ interface ProjectSettingsProps {
   readonly title: string;
   /** What to read when there is no project to choose a setting for. */
   readonly noProject: string;
-  /** The rows of one project, or of one of its shifts when `runId` names it. */
-  readonly children: (projectId: string, runId: string | null) => ReactNode;
+  /** The rows of one project, or of one of its shifts when `shiftId` names it. */
+  readonly children: (projectId: string, shiftId: string | null) => ReactNode;
 }
 
 /** Settings a project keeps in its rules file, shown for it and for each of its shifts that is not filed. */
@@ -24,7 +24,7 @@ export const ProjectSettings = ({ title, noProject, children }: ProjectSettingsP
   const [chosen, setChosen] = useState<string | null>(null);
   const projectId = chosen !== null && listed.some((project) => project.id === chosen) ? chosen : (listed[0]?.id ?? "");
   const runs = useProjectRuns(projectId === "" ? null : projectId);
-  const live = (runs.data?.runs ?? []).filter((run) => run.role === RUN_ROLES.shift && run.archive === null && run.state !== RUN_STATES.ended);
+  const live = (runs.data?.shifts ?? []).filter((run) => run.role === AGENT_ROLES.coordinator && run.archive === null && run.state !== SHIFT_STATES.ended);
 
   return (
     <Section title={title}>

@@ -28,7 +28,7 @@ describe("an image a record names", () => {
   it("keeps its place, label and file name when the file is missing, says so, and shows it once the file is back", async () => {
     let onDisk = false;
     const asked = stubFetch(() => new Response(null, { status: onDisk ? 200 : 404 }));
-    renderWithProviders(<EvidenceImage src="/api/projects/p1/runs/r1/images/01-a/before.png" label="Before the change" fileName="01-a/before.png" />);
+    renderWithProviders(<EvidenceImage src="/api/projects/p1/shifts/r1/images/01-a/before.png" label="Before the change" fileName="01-a/before.png" />);
     const frame = await screen.findByTestId("evidence-image");
     fireEvent.error(within(frame).getByRole("img"));
     await waitFor(() => { expect(stateOf(frame)).toBe("missing"); });
@@ -40,7 +40,7 @@ describe("an image a record names", () => {
     onDisk = true;
     await userEvent.click(within(frame).getByRole("button", { name: "Try again" }));
     const retried = within(frame).getByRole("img");
-    expect(retried.getAttribute("src")).not.toBe("/api/projects/p1/runs/r1/images/01-a/before.png");
+    expect(retried.getAttribute("src")).not.toBe("/api/projects/p1/shifts/r1/images/01-a/before.png");
     fireEvent.load(retried);
     expect(stateOf(frame)).toBe("shown");
     expect(within(frame).queryByRole("alert")).toBeNull();

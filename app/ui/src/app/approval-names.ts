@@ -4,8 +4,8 @@ import type { FindingsResponse } from "@contracts/findings";
 import { FINDING_PATHS } from "@contracts/findings";
 import type { PlansResponse } from "@contracts/plans";
 import { PLAN_PATHS } from "@contracts/plans";
-import type { RunsResponse } from "@contracts/runs";
-import { RUN_PATHS } from "@contracts/runs";
+import type { ShiftsResponse } from "@contracts/shifts";
+import { SHIFT_PATHS } from "@contracts/shifts";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { decisionsQuery } from "@shared/decisions/use-open-decisions";
@@ -27,7 +27,7 @@ const TITLES: Readonly<Record<string, (client: QueryClient, projectId: string, a
     (await getJson<PlansResponse>(fillPath(PLAN_PATHS.plans, { projectId }))).plans
       .filter((plan) => plan.key === args.planKey)
       .flatMap((plan) => plan.items.flatMap((item) => [...(item.id === null ? [] : [[item.id, item.title] as const]), [String(item.number), item.title] as const])),
-  runId: async (_client, projectId) => (await getJson<RunsResponse>(fillPath(RUN_PATHS.runs, { projectId }))).runs.map((run) => [run.id, run.title]),
+  shiftId: async (_client, projectId) => (await getJson<ShiftsResponse>(fillPath(SHIFT_PATHS.shifts, { projectId }))).shifts.map((run) => [run.id, run.title]),
 };
 
 /** The arguments that name a record, so they read as its title and never as an id. */

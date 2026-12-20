@@ -1,5 +1,5 @@
-import type { ItemState, ReceiptDocument, RunDetail, TokenCount } from "@contracts/runs";
-import { EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS } from "@contracts/runs";
+import type { ItemState, ReceiptDocument, ShiftDetail, TokenCount } from "@contracts/shifts";
+import { EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Group, Paper, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
 import { RecordSignatures } from "@shared/attestation/RecordSignatures";
@@ -37,10 +37,10 @@ const SECTION_KINDS = new Map<string, ReceiptSectionKind>(Object.entries(RECEIPT
 
 interface Props {
   readonly projectId: string;
-  readonly runId: string;
+  readonly shiftId: string;
   readonly receipt: ReceiptDocument;
   /** The run the receipt belongs to: its items, its recorded checks and its evidence files. */
-  readonly run: RunDetail | null;
+  readonly run: ShiftDetail | null;
   /** Opens another receipt of the run, where the view can. */
   readonly onOpenReceipt?: ((receiptId: string) => void) | undefined;
 }
@@ -198,16 +198,16 @@ const SessionsBar = ({ sessions }: Readonly<{ sessions: readonly ReceiptSession[
 /** Where a receipt's pictures and links come from: its run's files, its sibling receipts, or the record file a link names. */
 interface ReceiptPlace {
   readonly projectId: string;
-  readonly runId: string;
+  readonly shiftId: string;
   readonly folder: string;
   readonly receiptIds: ReadonlySet<string>;
   readonly onOpenReceipt: Props["onOpenReceipt"];
 }
 
 /** How a receipt's text draws its pictures and where its links lead: a sibling receipt opens in the view, another Markdown file of the run opens as a file. */
-const receiptContext = ({ projectId, runId, folder, receiptIds, onOpenReceipt }: ReceiptPlace): BlockContext => ({
+const receiptContext = ({ projectId, shiftId, folder, receiptIds, onOpenReceipt }: ReceiptPlace): BlockContext => ({
   softBreaks: true,
-  image: (src, alt) => <EvidenceImage src={receiptImageUrl(projectId, runId, receiptRelative(src))} label={alt} fileName={receiptRelative(src)} />,
+  image: (src, alt) => <EvidenceImage src={receiptImageUrl(projectId, shiftId, receiptRelative(src))} label={alt} fileName={receiptRelative(src)} />,
   link: (href) => {
     const path = receiptRelative(href);
     if (!MARKDOWN_FILE.test(path)) return null;
@@ -222,14 +222,14 @@ const receiptContext = ({ projectId, runId, folder, receiptIds, onOpenReceipt }:
  * One item's receipt, laid out by its parts: a header card, then its sections in the order it
  * writes them, each drawn for what it is. A section the app does not know shows as its text.
  */
-export const ReceiptView = ({ projectId, runId, receipt, run, onOpenReceipt }: Readonly<Props>) => {
+export const ReceiptView = ({ projectId, shiftId, receipt, run, onOpenReceipt }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const parts = useMemo(() => receiptParts(receipt.markdown), [receipt.markdown]);
   const folder = folderOf(receipt.path);
   const evidencePaths = useMemo(() => new Set((run?.evidence ?? []).filter((entry) => entry.kind === EVIDENCE_KINDS.file).map((entry) => entry.path)), [run]);
   const receiptIds = useMemo(() => new Set((run?.receipts ?? []).map((entry) => entry.id)), [run]);
-  const context = useMemo(() => receiptContext({ projectId, runId, folder, receiptIds, onOpenReceipt }), [projectId, runId, folder, receiptIds, onOpenReceipt]);
-  const commands = useReceiptCommands(projectId, runId, receipt.id).data;
+  const context = useMemo(() => receiptContext({ projectId, shiftId, folder, receiptIds, onOpenReceipt }), [projectId, shiftId, folder, receiptIds, onOpenReceipt]);
+  const commands = useReceiptCommands(projectId, shiftId, receipt.id).data;
   const checks = (run?.checks ?? []).filter((check) => receipt.itemId !== null && check.itemId === receipt.itemId);
   const unverified = run?.review.findings.some((finding) => finding.kind === FINDING_KINDS.unverified && finding.receiptId === receipt.id) ?? false;
   const gates = checks.length > 0 && (
@@ -245,7 +245,7 @@ export const ReceiptView = ({ projectId, runId, receipt, run, onOpenReceipt }: R
   const review = run?.reviews.find((candidate) => candidate.receiptId === receipt.id) ?? null;
   const reviewable = receipt.kind === RECEIPT_KINDS.receipt && item !== null;
   const canWrite = reviewable && run?.archive === null;
-  const target = { projectId, runId, receiptId: receipt.id };
+  const target = { projectId, shiftId, receiptId: receipt.id };
   const hasChecksSection = parts.sections.some((section) => SECTION_KINDS.get(sectionKey(section.heading)) === "checks");
 
   const draw = (section: RecordSection, index: number) => {
@@ -275,7 +275,7 @@ export const ReceiptView = ({ projectId, runId, receipt, run, onOpenReceipt }: R
       case "evidence":
         return (
           <RecordPart key={key} title={section.heading} part="evidence">
-            <ReceiptEvidence blocks={section.blocks} context={context} projectId={projectId} runId={runId} hasFile={(path) => evidencePaths.has(`${folder}/${path}`)} />
+            <ReceiptEvidence blocks={section.blocks} context={context} projectId={projectId} shiftId={shiftId} hasFile={(path) => evidencePaths.has(`${folder}/${path}`)} />
           </RecordPart>
         );
       case "steps":
@@ -337,7 +337,7 @@ export const ReceiptView = ({ projectId, runId, receipt, run, onOpenReceipt }: R
       })}
       {commands !== undefined && commands.groups.length > 0 ? (
         <RecordPart title={t("receipt.parts.ran")} part="ran">
-          <WhatRan projectId={projectId} runId={runId} commands={commands} />
+          <WhatRan projectId={projectId} shiftId={shiftId} commands={commands} />
         </RecordPart>
       ) : (
         parts.ran !== null && (

@@ -101,14 +101,14 @@
     "commands": "Commands",
     "heading": "Section",
     "place": "Place",
-    "worker": "Builds it",
+    "builder": "Builds it",
     "review": "Reviews it",
     "fallback": "Takes over",
     "checks": "When the checks run",
     "questions": "When only you can decide",
     "hours": "How long it may last",
-    "main": "Main agent",
-    "helpers": "Helpers",
+    "coordinator": "Main agent",
+    "builders": "Helpers",
     "seat": "Agent and model"
   },
   "by": {

@@ -1,5 +1,5 @@
-import type { EvidenceLink, ReceiptLink, RunDetail } from "@contracts/runs";
-import { RECEIPT_KINDS } from "@contracts/runs";
+import type { EvidenceLink, ReceiptLink, ShiftDetail } from "@contracts/shifts";
+import { RECEIPT_KINDS } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Paper, Stack, Text } from "@mantine/core";
 import type { BlockContext } from "@shared/markdown/Blocks";
@@ -21,7 +21,7 @@ import { useTranslation } from "react-i18next";
  * A run's receipts in the order a person reads them: each item's receipt in item order, then
  * receipts that belong to no item, then the morning pages and the shift's other pages.
  */
-export const receiptOrder = (run: RunDetail): readonly ReceiptLink[] => {
+export const receiptOrder = (run: ShiftDetail): readonly ReceiptLink[] => {
   const place = new Map(run.items.map((item, index) => [item.id, index]));
   const rank = (receipt: ReceiptLink): number => {
     if (receipt.kind === RECEIPT_KINDS.morning) return run.items.length + 1;
@@ -32,7 +32,7 @@ export const receiptOrder = (run: RunDetail): readonly ReceiptLink[] => {
 };
 
 /** What a receipt is called in a list: its item's number and title, else its own name. */
-export const receiptLabel = (run: RunDetail, receipt: ReceiptLink): string => {
+export const receiptLabel = (run: ShiftDetail, receipt: ReceiptLink): string => {
   const item = run.items.find((candidate) => candidate.id === receipt.itemId);
   return item === undefined ? receipt.id : `${String(item.number)}. ${item.title}`;
 };
@@ -45,7 +45,7 @@ export interface EvidenceGroup {
 }
 
 /** The run's evidence by the receipt whose folder holds it, in the receipts' order; other folders after. */
-export const evidenceGroups = (run: RunDetail): readonly EvidenceGroup[] => {
+export const evidenceGroups = (run: ShiftDetail): readonly EvidenceGroup[] => {
   const byFolder = new Map<string, EvidenceLink[]>();
   for (const file of run.evidence) {
     const folder = file.path.slice(0, Math.max(file.path.lastIndexOf("/"), 0));
@@ -58,7 +58,7 @@ export const evidenceGroups = (run: RunDetail): readonly EvidenceGroup[] => {
 };
 
 /** One file of the run's receipts folder, read and laid out for what it is. */
-const ReceiptRecord = ({ projectId, run, receiptId, onOpen }: Readonly<{ projectId: string; run: RunDetail; receiptId: string; onOpen: (receiptId: string) => void }>) => {
+const ReceiptRecord = ({ projectId, run, receiptId, onOpen }: Readonly<{ projectId: string; run: ShiftDetail; receiptId: string; onOpen: (receiptId: string) => void }>) => {
   const receipt = useReceipt(projectId, run.id, receiptId);
   const data = receipt.data;
   const folder = data === undefined ? "" : data.path.slice(0, Math.max(data.path.lastIndexOf("/"), 0));
@@ -80,7 +80,7 @@ const ReceiptRecord = ({ projectId, run, receiptId, onOpen }: Readonly<{ project
     <QueryState isPending={receipt.isPending} error={receipt.error} hasData={data !== undefined} onRetry={() => void receipt.refetch()}>
       {data !== undefined &&
         (data.kind === RECEIPT_KINDS.receipt ? (
-          <ReceiptView projectId={projectId} runId={run.id} receipt={data} run={run} onOpenReceipt={onOpen} />
+          <ReceiptView projectId={projectId} shiftId={run.id} receipt={data} run={run} onOpenReceipt={onOpen} />
         ) : (
           <SummaryCards markdown={data.markdown} context={pageContext} />
         ))}
@@ -89,7 +89,7 @@ const ReceiptRecord = ({ projectId, run, receiptId, onOpen }: Readonly<{ project
 };
 
 /** The run's receipts, one open at a time, filling the screen, in reading order. */
-export const ReceiptReader = ({ projectId, run, receiptId, onOpen }: Readonly<{ projectId: string; run: RunDetail; receiptId: string | null; onOpen: (receiptId: string | null) => void }>) => {
+export const ReceiptReader = ({ projectId, run, receiptId, onOpen }: Readonly<{ projectId: string; run: ShiftDetail; receiptId: string | null; onOpen: (receiptId: string | null) => void }>) => {
   const entries = useMemo<readonly RecordEntry[]>(
     () =>
       receiptOrder(run).map((receipt) => ({
@@ -108,7 +108,7 @@ export const LOG_RECORDS = { snags: "snags", shiftLog: "shift-log" } as const;
 export type LogRecord = (typeof LOG_RECORDS)[keyof typeof LOG_RECORDS];
 
 /** The snags a run logged, each on its own card. */
-export const Snags = ({ projectId, run }: Readonly<{ projectId: string; run: RunDetail }>) => {
+export const Snags = ({ projectId, run }: Readonly<{ projectId: string; run: ShiftDetail }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const entries = run.snags?.entries ?? [];
   const path = run.snags?.path ?? null;
@@ -126,7 +126,7 @@ export const Snags = ({ projectId, run }: Readonly<{ projectId: string; run: Run
 };
 
 /** The run's snag log and shift log, one open at a time, the shift log as a timeline. */
-export const LogReader = ({ projectId, run, open, onOpen }: Readonly<{ projectId: string; run: RunDetail; open: LogRecord | null; onOpen: (record: LogRecord | null) => void }>) => {
+export const LogReader = ({ projectId, run, open, onOpen }: Readonly<{ projectId: string; run: ShiftDetail; open: LogRecord | null; onOpen: (record: LogRecord | null) => void }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const entries = useMemo<readonly RecordEntry[]>(
     () => [

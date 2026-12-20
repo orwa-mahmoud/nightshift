@@ -8,23 +8,23 @@ import { ProjectSettings } from "./ProjectSettings";
 import { SettingRow } from "./SettingRow";
 
 /** The switch of one project or one shift, saved as soon as it is turned. */
-const RemoveMerged = ({ projectId, runId }: Readonly<{ projectId: string; runId: string | null }>) => {
+const RemoveMerged = ({ projectId, shiftId }: Readonly<{ projectId: string; shiftId: string | null }>) => {
   const { t } = useTranslation(NAMESPACES.settings);
   const { t: tCommon } = useTranslation();
-  const settings = useWorktreeSettings(projectId, runId);
-  const change = useSetWorktreeSettings(projectId, runId);
+  const settings = useWorktreeSettings(projectId, shiftId);
+  const change = useSetWorktreeSettings(projectId, shiftId);
   const current = settings.data?.autoRemoveMerged;
-  const from = runId === null || current === undefined ? "" : ` ${t(`askOwner.source.${current.source}`)}`;
+  const from = shiftId === null || current === undefined ? "" : ` ${t(`askOwner.source.${current.source}`)}`;
 
   return (
     <QueryState isPending={settings.isPending} error={settings.error} hasData={current !== undefined} onRetry={() => void settings.refetch()}>
       {current !== undefined && (
-        <div data-testid="worktree-rows" data-scope={runId ?? "project"}>
+        <div data-testid="worktree-rows" data-scope={shiftId ?? "project"}>
           <SettingRow label={t("worktrees.autoRemoveMerged.label")} hint={`${t("worktrees.autoRemoveMerged.hint")}${from}`}>
             {(labelId) => (
               <Group gap="xs">
                 <Switch aria-labelledby={labelId} checked={current.value} disabled={change.isPending} onChange={(event) => { change.mutate({ autoRemoveMerged: event.currentTarget.checked }); }} />
-                {runId !== null && current.source === "run" && (
+                {shiftId !== null && current.source === "shift" && (
                   <Button size="compact-xs" variant="subtle" onClick={() => { change.mutate({ autoRemoveMerged: null }); }}>
                     {t("askOwner.useProject")}
                   </Button>
@@ -48,7 +48,7 @@ export const WorktreesSection = () => {
   const { t } = useTranslation(NAMESPACES.settings);
   return (
     <ProjectSettings title={t("worktrees.title")} noProject={t("worktrees.noProject")}>
-      {(projectId, runId) => <RemoveMerged projectId={projectId} runId={runId} />}
+      {(projectId, shiftId) => <RemoveMerged projectId={projectId} shiftId={shiftId} />}
     </ProjectSettings>
   );
 };

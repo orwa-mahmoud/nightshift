@@ -259,7 +259,7 @@ pub struct Decision {
     pub title: String,
     pub kind: String,
     pub status: String,
-    pub run: String,
+    pub shift: String,
     pub item: String,
     pub by: String,
     pub created: String,
@@ -358,7 +358,7 @@ pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
         answer,
         text,
         status: field("status"),
-        run: Some(field("shift"))
+        shift: Some(field("shift"))
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| field("run")),
         item: field("item"),
@@ -404,18 +404,18 @@ pub fn linked_receipt(
     receipts: &[(String, String)],
     filed: &[(String, String)],
 ) -> Option<String> {
-    if d.run.is_empty() || d.item.is_empty() {
+    if d.shift.is_empty() || d.item.is_empty() {
         return None;
     }
     // Each path is read with a leading `/`, so a folder at the top matches as any other. The
     // shift's receipts are in its own folder, live or filed under its name.
-    let live = format!("/{}/{}/", crate::layout::SHIFTS_FOLDER, d.run);
+    let live = format!("/{}/{}/", crate::layout::SHIFTS_FOLDER, d.shift);
     let archive = format!("/{FILED_PREFIX}");
     let filed_here: Vec<String> = filed
         .iter()
-        .filter(|(name, _)| *name == d.run)
+        .filter(|(name, _)| *name == d.shift)
         .map(|(_, folder)| format!("/{folder}/"))
-        .chain([format!("{archive}{}/", d.run)])
+        .chain([format!("{archive}{}/", d.shift)])
         .collect();
     let mut matches: Vec<&String> = receipts
         .iter()

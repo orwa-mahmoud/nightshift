@@ -109,7 +109,7 @@
     "run": "Shift: {{name}}",
     "useProject": "Use the project's setting",
     "source": {
-      "run": "Set for this shift only.",
+      "shift": "Set for this shift only.",
       "rules": "Uses the project's setting.",
       "built-in": "Neither the shift nor the project sets this, so Nightshift's own default applies."
     },
@@ -169,7 +169,7 @@
       "roles": {
         "chat": "Conversations",
         "coordinator": "The coordinator of a shift",
-        "helper": "Helpers",
+        "builder": "Helpers",
         "reviewer": "Reviewers"
       },
       "project": "The project {{name}}",

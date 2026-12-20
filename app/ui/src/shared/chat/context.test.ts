@@ -73,10 +73,10 @@ describe("how much room a conversation has left", () => {
     const small = windowFor(null, null, "claude-4-sonnet");
     // However large the conversation was, a fresh shift session starts from the run's files.
     for (const used of [5_000, 900_000, null]) {
-      expect(switchCheck({ purpose: SESSION_PURPOSES.run, change: { host: "codex" }, used, destinationWindow: small })).toEqual({ kind: "fresh" });
-      expect(switchCheck({ purpose: SESSION_PURPOSES.run, change: { connection: "work" }, used, destinationWindow: small })).toEqual({ kind: "fresh" });
+      expect(switchCheck({ purpose: SESSION_PURPOSES.shift, change: { host: "codex" }, used, destinationWindow: small })).toEqual({ kind: "fresh" });
+      expect(switchCheck({ purpose: SESSION_PURPOSES.shift, change: { connection: "work" }, used, destinationWindow: small })).toEqual({ kind: "fresh" });
     }
     // A model change on the same connection keeps the session, so it is weighed.
-    expect(switchCheck({ purpose: SESSION_PURPOSES.run, change: { model: "claude-4-sonnet" }, used: 900_000, destinationWindow: small }).kind).toBe("over");
+    expect(switchCheck({ purpose: SESSION_PURPOSES.shift, change: { model: "claude-4-sonnet" }, used: 900_000, destinationWindow: small }).kind).toBe("over");
   });
 });

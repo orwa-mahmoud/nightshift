@@ -215,7 +215,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
       descriptor: {
         key: BOARD_DISPATCH_ACTION,
         kind: write,
-        description: "Dispatch the approved revision of the plan once, through its Start, on the seat named. Refused when the plan changed since the approval; a repeat answers the run already started.",
+        description: "Dispatch the approved revision of the plan once, through its Start, on the seat named. Refused when the plan changed since the approval; a repeat answers the shift already started.",
         arguments: object({ seat: { type: "string", enum: enumOf(startValues), description: "`host`, then `model <id>` and `effort <level>` when chosen; the shift runs on the agent's default connection." } }, ["seat"]),
       },
       isAvailable: () => board?.approved !== null && known,

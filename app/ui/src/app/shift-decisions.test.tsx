@@ -1,5 +1,5 @@
 import { type Decision, DECISION_STATES } from "@contracts/plans";
-import { FINDING_KINDS, ITEM_STATES, RUN_PLACES, RUN_STATES, type RunDetail } from "@contracts/runs";
+import { FINDING_KINDS, ITEM_STATES, SHIFT_PLACES, SHIFT_STATES, type ShiftDetail } from "@contracts/shifts";
 import { TIMELINE_KINDS, type TimelineEvent } from "@contracts/timeline";
 import { DecisionActions } from "@features/decisions/DecisionActions";
 import { DecisionsPage } from "@features/decisions/DecisionsPage";
@@ -14,33 +14,33 @@ import { emptyRun } from "../../test/run";
 
 const PARKED = "2026-11-18 07:05 (UTC+04:00)";
 const decisionOf = (id: string, title: string, over: Partial<Decision> = {}): Decision => ({
-  id, title, kind: "decision", status: "open", state: DECISION_STATES.open, run: "export-notes", item: "b2bb", by: "", created: PARKED, answered: "", answeredAt: "", answer: "",
+  id, title, kind: "decision", status: "open", state: DECISION_STATES.open, shift: "export-notes", item: "b2bb", by: "", created: PARKED, answered: "", answeredAt: "", answer: "",
   archived: false, notice: false, text: "Keep it? · Default: keep the heading.", path: `runs/export-notes/inbox/decisions/${id}.md`, receipt: null, ask: null, followUp: false, priority: "high", tags: ["docs"], ...over,
 });
 const APPROVED = { status: "approved", state: DECISION_STATES.approved, by: "Mina", answeredAt: PARKED } as const;
 
 const event = (id: string, kind: TimelineEvent["kind"], decisionId: string, title: string): TimelineEvent =>
-  ({ id, kind, at: "2026-11-18T07:05:00+04:00", itemId: "b2bb", decisionId, title, role: null, lane: null, failed: false, left: null, said: null });
+  ({ id, kind, at: "2026-11-18T07:05:00+04:00", itemId: "b2bb", decisionId, title, role: null, number: null, failed: false, left: null, said: null });
 
 /** The project's records: a question still open, one answered before, one of another shift, and one the timeline names whose file is gone. */
 let records: Decision[];
 let refuse: boolean;
 
-const runNow = (id: string): RunDetail =>
+const runNow = (id: string): ShiftDetail =>
   emptyRun(id, {
     title: "Export the notes",
-    place: id.includes("~") ? RUN_PLACES.filed : RUN_PLACES.live,
-    state: id.includes("~") ? RUN_STATES.ended : RUN_STATES.armed,
-    items: [{ number: 2, id: "b2bb", title: "Check the export.", state: ITEM_STATES.open, receiptId: null, criteria: [], worker: null }],
+    place: id.includes("~") ? SHIFT_PLACES.filed : SHIFT_PLACES.live,
+    state: id.includes("~") ? SHIFT_STATES.ended : SHIFT_STATES.armed,
+    items: [{ number: 2, id: "b2bb", title: "Check the export.", state: ITEM_STATES.open, receiptId: null, criteria: [], builder: null }],
     review: {
-      findings: records.filter((one) => one.run === "export-notes" && one.state === DECISION_STATES.open).map((one) => ({ kind: FINDING_KINDS.needsDecision, itemId: "b2bb", receiptId: null, decisionId: one.id, title: one.title, note: null })),
+      findings: records.filter((one) => one.shift === "export-notes" && one.state === DECISION_STATES.open).map((one) => ({ kind: FINDING_KINDS.needsDecision, itemId: "b2bb", receiptId: null, decisionId: one.id, title: one.title, note: null })),
       first: [], recordedOrder: false,
     },
   });
 
 const open = (path: string) => {
   const router = createMemoryRouter(
-    [{ path: "/projects/:projectId/runs/:runId", element: <><DecisionActions beside={() => undefined} /><RunPage /></> }, { path: "/decisions", element: <DecisionsPage /> }],
+    [{ path: "/projects/:projectId/runs/:shiftId", element: <><DecisionActions beside={() => undefined} /><RunPage /></> }, { path: "/decisions", element: <DecisionsPage /> }],
     { initialEntries: [path] },
   );
   renderWithProviders(<RouterProvider router={router} />);
@@ -57,7 +57,7 @@ const waitingCount = (): string | null | undefined =>
 
 describe("a shift's decisions", () => {
   beforeEach(() => {
-    records = [decisionOf("k7qm", "Keep the column name"), decisionOf("a1pp", "Ship the export", APPROVED), decisionOf("z9zz", "Another shift's question", { run: "tidy-logs" })];
+    records = [decisionOf("k7qm", "Keep the column name"), decisionOf("a1pp", "Ship the export", APPROVED), decisionOf("z9zz", "Another shift's question", { shift: "tidy-logs" })];
     refuse = false;
     stubFetch(({ url, method }) => {
       if (method === "POST") {
@@ -73,7 +73,7 @@ describe("a shift's decisions", () => {
         return Response.json({ decisions: records.filter((one) => state === null || state === one.state) });
       }
       if (url.endsWith("/timeline")) {
-        return Response.json({ projectId: "p1", runId: "export-notes", decisions: { parked: 3, answered: 1 }, after: {}, seats: [], events: [
+        return Response.json({ projectId: "p1", shiftId: "export-notes", decisions: { parked: 3, answered: 1 }, after: {}, seats: [], events: [
           event("e1", TIMELINE_KINDS.decisionParked, "k7qm", "Keep the column name"),
           event("e2", TIMELINE_KINDS.decisionParked, "a1pp", "Ship the export"),
           event("e3", TIMELINE_KINDS.decisionParked, "g0ne", "Which folder?"),
@@ -81,7 +81,7 @@ describe("a shift's decisions", () => {
         ] });
       }
       if (url.includes("/images/")) return new Response(null, { status: 404 });
-      const run = /\/runs\/([^/]+)$/.exec(url)?.[1];
+      const run = /\/shifts\/([^/]+)$/.exec(url)?.[1];
       return run === undefined ? Response.json({}) : Response.json(runNow(decodeURIComponent(run)));
     });
   });

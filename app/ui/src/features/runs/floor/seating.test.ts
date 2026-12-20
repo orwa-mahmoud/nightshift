@@ -9,14 +9,14 @@ import { SIX_EVENTS, SIX_ITEMS, sixAt } from "./six-runs.fixture";
 import { stageAt } from "./stage";
 
 const moment = (time: string, kind: TimelineKind, itemId: string | null = null, extra: Partial<TimelineEvent> = {}): TimelineEvent => ({
-  id: `${kind}:${itemId ?? ""}:${extra.role ?? ""}${String(extra.lane ?? "")}:${time}`,
-  kind, at: sixAt(time), itemId, decisionId: null, title: null, role: null, lane: null, failed: false, left: null, said: null,
+  id: `${kind}:${itemId ?? ""}:${extra.role ?? ""}${String(extra.number ?? "")}:${time}`,
+  kind, at: sixAt(time), itemId, decisionId: null, title: null, role: null, number: null, failed: false, left: null, said: null,
   ...extra,
 });
-const helper = { role: "helper" } as const;
-const review = { role: "review" } as const;
-const attempt = (lane: number) => ({ role: "attempt", lane }) as const;
-const judge = (lane: number) => ({ role: "judge", lane }) as const;
+const helper = { role: "builder" } as const;
+const review = { role: "reviewer" } as const;
+const attempt = (number: number) => ({ role: "builder", number }) as const;
+const judge = (number: number) => ({ role: "judge", number }) as const;
 const on = (time: string): number => Date.parse(sixAt(time));
 const ITEM = "a1aa";
 
@@ -29,11 +29,11 @@ const desksAt = (events: readonly TimelineEvent[], time: string) => {
 /** Three candidates and two Judges on one item, and a Builder on another. */
 const COMPETITION = [
   moment("06:00", "start"),
-  moment("06:05", "helper-joined", ITEM, attempt(1)), moment("06:05", "helper-joined", ITEM, attempt(2)), moment("06:06", "helper-joined", ITEM, attempt(3)),
-  moment("06:07", "helper-joined", "b2bb", helper),
-  moment("06:20", "helper-joined", ITEM, judge(1)), moment("06:20", "helper-joined", ITEM, judge(2)),
-  moment("06:40", "helper-ended", ITEM, judge(1)), moment("06:40", "helper-ended", ITEM, judge(2)),
-  moment("06:41", "helper-ended", ITEM, attempt(1)), moment("06:41", "helper-ended", ITEM, attempt(2)), moment("06:41", "helper-ended", ITEM, attempt(3)),
+  moment("06:05", "agent-joined", ITEM, attempt(1)), moment("06:05", "agent-joined", ITEM, attempt(2)), moment("06:06", "agent-joined", ITEM, attempt(3)),
+  moment("06:07", "agent-joined", "b2bb", helper),
+  moment("06:20", "agent-joined", ITEM, judge(1)), moment("06:20", "agent-joined", ITEM, judge(2)),
+  moment("06:40", "agent-ended", ITEM, judge(1)), moment("06:40", "agent-ended", ITEM, judge(2)),
+  moment("06:41", "agent-ended", ITEM, attempt(1)), moment("06:41", "agent-ended", ITEM, attempt(2)), moment("06:41", "agent-ended", ITEM, attempt(3)),
   moment("06:50", "item-finished", ITEM),
 ];
 
@@ -41,8 +41,8 @@ describe("one desk for everyone on an item", () => {
   it("seats five agents in five chairs of one desk, the Judges across from the Builders, and another item's Builder at its own", () => {
     expect(desksAt(COMPETITION, "06:30")).toEqual({
       [LEAD_DESK]: { coordinator: "near 0" },
-      [ITEM]: { [`attempt1-${ITEM}`]: "near 0", [`attempt2-${ITEM}`]: "near 1", [`attempt3-${ITEM}`]: "near 2", [`judge1-${ITEM}`]: "far 0", [`judge2-${ITEM}`]: "far 1" },
-      b2bb: { "helper-b2bb": "near 0" },
+      [ITEM]: { [`builder1-${ITEM}`]: "near 0", [`builder2-${ITEM}`]: "near 1", [`builder3-${ITEM}`]: "near 2", [`judge1-${ITEM}`]: "far 0", [`judge2-${ITEM}`]: "far 1" },
+      b2bb: { "builder-b2bb": "near 0" },
     });
   });
 
@@ -60,9 +60,9 @@ describe("one desk for everyone on an item", () => {
   });
 
   it("sits the coordinator at the item it works itself, the Reviewer across from it, and at its own desk in between", () => {
-    const events = [moment("06:00", "start"), moment("06:01", "item-started", ITEM), moment("06:20", "helper-joined", ITEM, review), moment("06:30", "helper-ended", ITEM, review), moment("06:40", "item-finished", ITEM)];
+    const events = [moment("06:00", "start"), moment("06:01", "item-started", ITEM), moment("06:20", "agent-joined", ITEM, review), moment("06:30", "agent-ended", ITEM, review), moment("06:40", "item-finished", ITEM)];
     expect(desksAt(events, "06:00")).toEqual({ [LEAD_DESK]: { coordinator: "near 0" } });
-    expect(desksAt(events, "06:25")[ITEM]).toEqual({ coordinator: "near 0", [`review-${ITEM}`]: "far 0" });
+    expect(desksAt(events, "06:25")[ITEM]).toEqual({ coordinator: "near 0", [`reviewer-${ITEM}`]: "far 0" });
     expect(desksAt(events, "06:40")).toEqual({ [LEAD_DESK]: { coordinator: "near 0" } });
   });
 });
@@ -71,30 +71,30 @@ describe("chairs through a handoff", () => {
   // The Builder crashes and another takes over; a Reviewer reads the work, goes, and comes back.
   const events = [
     moment("06:00", "start"),
-    moment("06:05", "helper-joined", ITEM, helper),
-    moment("06:10", "helper-joined", "b2bb", helper),
-    moment("06:20", "helper-ended", ITEM, { ...helper, left: "crashed" }),
-    moment("06:30", "helper-joined", ITEM, helper),
-    moment("06:40", "helper-joined", ITEM, review),
-    moment("06:50", "helper-ended", ITEM, review),
-    moment("06:55", "helper-joined", ITEM, review),
+    moment("06:05", "agent-joined", ITEM, helper),
+    moment("06:10", "agent-joined", "b2bb", helper),
+    moment("06:20", "agent-ended", ITEM, { ...helper, left: "crashed" }),
+    moment("06:30", "agent-joined", ITEM, helper),
+    moment("06:40", "agent-joined", ITEM, review),
+    moment("06:50", "agent-ended", ITEM, review),
+    moment("06:55", "agent-joined", ITEM, review),
   ];
 
   it("gives a replacement the chair of whoever left, a returning Reviewer its own, and moves no desk", () => {
     const before = seatingAt(seatingOf(events), on("06:10"));
     const empty = seatingAt(seatingOf(events), on("06:25"));
     const after = seatingAt(seatingOf(events), on("06:55"));
-    const builder = `helper-${ITEM}`;
+    const builder = `builder-${ITEM}`;
     expect(after.seats.get(builder)).toMatchObject({ side: before.seats.get(builder)?.side, index: before.seats.get(builder)?.index });
     expect(empty.seats.has(builder)).toBe(false);
     expect(empty.desks.find((desk) => desk.itemId === ITEM)?.place).toBe(before.desks.find((desk) => desk.itemId === ITEM)?.place);
     expect(after.desks.map((desk) => [desk.id, desk.place])).toEqual(before.desks.map((desk) => [desk.id, desk.place]));
-    expect(after.seats.get(`review-${ITEM}`)).toMatchObject({ side: "far", index: 0, since: on("06:55") });
+    expect(after.seats.get(`reviewer-${ITEM}`)).toMatchObject({ side: "far", index: 0, since: on("06:55") });
   });
 
   it("has nobody at the desk once the item closed, even where the records never say that the Builder ended", () => {
-    const closed = [moment("06:00", "start"), moment("06:05", "helper-joined", ITEM, helper), moment("06:40", "item-finished", ITEM)];
-    const late = [...closed, moment("06:45", "helper-ended", ITEM, { ...helper, failed: true, left: "crashed" })];
+    const closed = [moment("06:00", "start"), moment("06:05", "agent-joined", ITEM, helper), moment("06:40", "item-finished", ITEM)];
+    const late = [...closed, moment("06:45", "agent-ended", ITEM, { ...helper, failed: true, left: "crashed" })];
     expect(Object.keys(desksAt(closed, "06:40"))).toEqual([LEAD_DESK]);
     expect(floorAt(SIX_ITEMS, late, on("06:45")).exits).toEqual([]);
   });
@@ -135,16 +135,16 @@ describe("the same seating however the moment is reached", () => {
 });
 
 describe("what the records of a seat say about it", () => {
-  const stretch = (from: string, role: CastSeat["role"], lane: number | null): CastSeat => ({ from: on(from) / 1000, to: null, itemId: ITEM, role, lane, host: "claude", model: "claude-opus-5-5", subagent: false });
+  const stretch = (from: string, role: CastSeat["role"], number: number | null): CastSeat => ({ from: on(from) / 1000, to: null, itemId: ITEM, role, number, host: "claude", model: "claude-opus-5-5", subagent: false });
 
   it("names the role, the candidate and the character of each agent, and no character where the archive has none", () => {
-    const seats = [{ ...stretch("06:05", "attempt", 1), character: { name: "Inspector", mark: "I" } }, stretch("06:05", "attempt", 2)];
+    const seats = [{ ...stretch("06:05", "builder", 1), character: { name: "Inspector", mark: "I" } }, stretch("06:05", "builder", 2)];
     const at = on("06:10");
     const stage = stageAt(floorAt(SIX_ITEMS, COMPETITION, at), castOf(COMPETITION, seats), at);
     const places = new DeskPlaces(seatingOf(COMPETITION).places, 0, -2);
     const desk = planOf(stage, places, { minX: -9, maxX: 9, minZ: -4, maxZ: 4 }, []).desks.find((each) => each.itemId === ITEM);
-    expect(desk?.seats.map(({ agentId, role, lane, character }) => [agentId, role, lane, character?.name ?? null])).toEqual([
-      [`attempt1-${ITEM}`, "attempt", 1, "Inspector"], [`attempt2-${ITEM}`, "attempt", 2, null], [`attempt3-${ITEM}`, "attempt", 3, null],
+    expect(desk?.seats.map(({ agentId, role, number, character }) => [agentId, role, number, character?.name ?? null])).toEqual([
+      [`builder1-${ITEM}`, "builder", 1, "Inspector"], [`builder2-${ITEM}`, "builder", 2, null], [`builder3-${ITEM}`, "builder", 3, null],
     ]);
   });
 });
@@ -157,9 +157,9 @@ describe("a tube to every seat", () => {
     const { desks, obstacles } = planOf(stageAt(floorAt(SIX_ITEMS, COMPETITION, at), cast, at), new DeskPlaces(cast.seating.places, 0, -2), bounds, []);
     const seats = desks.flatMap((desk) => desk.seats.map((seat) => seat.at));
     expect(seats).toHaveLength(7);
-    seats.forEach((seat, lane) => {
+    seats.forEach((seat, number) => {
       const cup = cupPlace(seat, obstacles, seats.filter((other) => other !== seat));
-      const way = routeBetween({ x: -11, z: -3 }, cup, obstacles, bounds, lane);
+      const way = routeBetween({ x: -11, z: -3 }, cup, obstacles, bounds, number);
       way.slice(1).forEach((corner, index) => {
         const from = way[index] ?? corner;
         for (const box of obstacles) expect(Math.max(from.x, corner.x) > box.minX && Math.min(from.x, corner.x) < box.maxX && Math.max(from.z, corner.z) > box.minZ && Math.min(from.z, corner.z) < box.maxZ).toBe(false);

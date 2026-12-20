@@ -1,17 +1,17 @@
-import type { RunDetail } from "@contracts/runs";
-import { RUN_PLACES, RUN_ROLES, RUN_STATES } from "@contracts/runs";
+import type { ShiftDetail } from "@contracts/shifts";
+import { SHIFT_PLACES, AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
 
 /** A run with nothing in it, for a test to fill with what it is about. */
-export const emptyRun = (id: string, over: Partial<RunDetail> = {}): RunDetail => ({
+export const emptyRun = (id: string, over: Partial<ShiftDetail> = {}): ShiftDetail => ({
   id,
-  place: RUN_PLACES.live,
+  place: SHIFT_PLACES.live,
   archive: null,
   filedOn: null,
-  role: RUN_ROLES.shift,
-  lane: null,
+  role: AGENT_ROLES.coordinator,
+  number: null,
   parentId: null,
   itemId: null,
-  state: RUN_STATES.ended,
+  state: SHIFT_STATES.ended,
   title: id,
   open: 0,
   ticked: 0,
@@ -26,11 +26,11 @@ export const emptyRun = (id: string, over: Partial<RunDetail> = {}): RunDetail =
   snags: null,
   messages: null,
   shiftLog: null,
-  helpers: [],
+  agents: [],
   checks: [], checking: null,
   review: { findings: [], first: [], recordedOrder: false },
   reviews: [],
-  attempts: [],
+  competitions: [],
   waitingChanges: [],
   ...over,
 });

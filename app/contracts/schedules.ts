@@ -1,6 +1,6 @@
-/** How a scheduled run ended, as the plugin's run records spell it. */
-export const RUN_OUTCOMES = { done: "done", stopped: "stopped", skipped: "skipped", missed: "missed", failed: "failed" } as const;
-export type ScheduleRunOutcome = (typeof RUN_OUTCOMES)[keyof typeof RUN_OUTCOMES];
+/** How one start of a schedule ended, as its records spell it. */
+export const START_OUTCOMES = { done: "done", stopped: "stopped", skipped: "skipped", missed: "missed", failed: "failed" } as const;
+export type ScheduleStartOutcome = (typeof START_OUTCOMES)[keyof typeof START_OUTCOMES];
 
 export const SCHEDULE_SCOPES = { project: "project", person: "person" } as const;
 export type ScheduleScope = (typeof SCHEDULE_SCOPES)[keyof typeof SCHEDULE_SCOPES];
@@ -44,14 +44,20 @@ export interface ScheduleSummary {
   readonly file: string;
 }
 
-export interface ScheduleRunSummary {
+/** One time a schedule started its work. */
+export interface ScheduleStart {
   readonly id: string;
   readonly started: string;
   readonly ended: string | null;
-  readonly outcome: ScheduleRunOutcome | null;
+  readonly outcome: ScheduleStartOutcome | null;
   readonly tokens: number | null;
   readonly session: string | null;
   readonly shift: string | null;
+}
+
+export interface ScheduleStartsResponse {
+  /** Newest first. */
+  readonly starts: readonly ScheduleStart[];
 }
 
 export interface SchedulesResponse {
@@ -95,6 +101,7 @@ export interface ScheduleTarget {
 
 export const SCHEDULE_PATHS = {
   schedules: "/api/schedules",
-  runs: "/api/schedules/runs",
+  /** The past starts of one schedule. */
+  starts: "/api/schedules/starts",
   action: (verb: "change" | "pause" | "resume" | "remove" | "run") => `/api/schedules/${verb}`,
 } as const;

@@ -1,5 +1,5 @@
-//! What a project's filed shifts were and what every run spent: the archive's history index, its
-//! condensed subjects, and time and tokens from each run's sessions. A record that cannot be read
+//! What a project's filed shifts were and what every shift spent: the archive's history index, its
+//! condensed subjects, and time and tokens from each shift's sessions. A record that cannot be read
 //! is reported to the log and left out, so one damaged file never hides the rest.
 
 use std::path::Path;
@@ -14,7 +14,7 @@ use nightshift_domain::usage_rollup::{self, Filter, Overview, Place, Placed};
 
 use super::projects::{self, State, Summary};
 use super::records::{
-    file_names, folder_names, has_extension, head, in_folder, layout, shared, RunError,
+    file_names, folder_names, has_extension, head, in_folder, layout, shared, RecordError,
 };
 use super::timeline::is_receipt;
 
@@ -31,14 +31,14 @@ pub struct History {
 }
 
 /// What a read that should not hide the rest gives when it fails: nothing, and a log line.
-fn kept<T: Default>(what: &str, read: Result<T, RunError>) -> T {
+fn kept<T: Default>(what: &str, read: Result<T, RecordError>) -> T {
     read.unwrap_or_else(|e| {
         eprintln!("ns ui: reading {what} for the history failed: {e:?}");
         T::default()
     })
 }
 
-/// A teammate's name from a run's member settings: one word on its first line.
+/// A teammate's name from a shift's member settings: one word on its first line.
 fn member_name(text: &str) -> Option<String> {
     let line = text.lines().next().unwrap_or("").trim();
     (!line.is_empty()
@@ -47,7 +47,7 @@ fn member_name(text: &str) -> Option<String> {
     .then(|| line.to_owned())
 }
 
-/// The session lines of the receipt file `name`: its ledger once the run keeps one, which the
+/// The session lines of the receipt file `name`: its ledger once the shift keeps one, which the
 /// runtime owns, else the copy in the receipt.
 pub(super) fn receipt_lines(receipts: &Path, ledgers: &Path, name: &str) -> Vec<String> {
     let owned = |lines: Vec<&str>| lines.into_iter().map(str::to_owned).collect();
@@ -61,9 +61,9 @@ pub(super) fn receipt_lines(receipts: &Path, ledgers: &Path, name: &str) -> Vec<
     }
 }
 
-/// A run's session lines, every item's.
-fn run_lines(table: &nightshift_domain::layout::LayoutTable, dir: &Path) -> Vec<String> {
-    let read = || -> Result<Vec<String>, RunError> {
+/// A shift's session lines, every item's.
+fn session_lines(table: &nightshift_domain::layout::LayoutTable, dir: &Path) -> Vec<String> {
+    let read = || -> Result<Vec<String>, RecordError> {
         let receipts = in_folder(table, dir, "receipts")?;
         let ledgers = in_folder(table, dir, "item-sessions")?;
         let skipped = super::timeline::receipts_pages(table)?;
@@ -78,7 +78,7 @@ fn run_lines(table: &nightshift_domain::layout::LayoutTable, dir: &Path) -> Vec<
 
 fn sessions_of(project: &Summary) -> Vec<Placed> {
     let path = Path::new(&project.path);
-    let read = || -> Result<Vec<Placed>, RunError> {
+    let read = || -> Result<Vec<Placed>, RecordError> {
         let table = layout()?;
         let root = path.join(STATE_FOLDER);
         let shifts = shared(&table, "shifts")?;
@@ -103,11 +103,11 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
             let at = Place {
                 project_id: project.id.clone(),
                 project_name: project.name.clone(),
-                run: name,
+                shift: name,
                 filed,
                 teammate: member.as_deref().and_then(member_name),
             };
-            let lines = run_lines(&table, &dir);
+            let lines = session_lines(&table, &dir);
             let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
             out.extend(
                 session_spend::dedupe(&refs)

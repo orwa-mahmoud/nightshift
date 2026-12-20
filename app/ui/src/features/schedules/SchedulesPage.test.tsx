@@ -1,5 +1,5 @@
 import type { ProjectsResponse } from "@contracts/projects";
-import type { ScheduleRunSummary, ScheduleSummary, SchedulesResponse } from "@contracts/schedules";
+import type { ScheduleStart, ScheduleSummary, SchedulesResponse } from "@contracts/schedules";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -41,7 +41,7 @@ const PROJECTS: ProjectsResponse = {
   projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }],
 };
 
-const RUNS: ScheduleRunSummary[] = [
+const RUNS: ScheduleStart[] = [
   { id: "r1", started: "2026-12-04T03:00:00Z", ended: "2026-12-04T03:00:00Z", outcome: "missed", tokens: null, session: null, shift: null },
   { id: "r2", started: "2026-12-05T03:00:00Z", ended: "2026-12-05T03:20:00Z", outcome: "done", tokens: 1200, session: null, shift: "tidy-logs" },
 ];
@@ -66,7 +66,7 @@ describe("the schedules screen", () => {
     posts = [];
     stubFetch(({ url, method, body }) => {
       if (method === "POST") {
-        if (url === "/api/schedules/runs") return json({ runs: RUNS });
+        if (url === "/api/schedules/starts") return json({ starts: RUNS });
         posts.push({ url, body });
         return json({ schedules: SCHEDULES.schedules });
       }
@@ -165,7 +165,7 @@ describe("the schedules screen", () => {
 
   it("shows what each schedule does, and a cleanup's mode", async () => {
     stubFetch(({ url, method }) => {
-      if (method === "POST") return json({ runs: [] });
+      if (method === "POST") return json({ starts: [] });
       if (url === "/api/projects") return json(PROJECTS);
       return json({ ...SCHEDULES, schedules: [...SCHEDULES.schedules, summary({ id: "cl1", name: "Sweep", kind: "clean", clean: "preview" })] });
     });

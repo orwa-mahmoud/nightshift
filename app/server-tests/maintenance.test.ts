@@ -38,14 +38,14 @@ describe("Cleaner from the app", () => {
 
   it("previews without changing anything, applies to the run named, and lists the pass in the history", async () => {
     const pulse = join(project, ".nightshift", "shifts", "swept", "runtime", ".shift-pulse");
-    const preview = await fetch(`${app.url}${path(HEALTH_PATHS.clean)}?run=swept`, { headers: headers() });
+    const preview = await fetch(`${app.url}${path(HEALTH_PATHS.clean)}?shift=swept`, { headers: headers() });
     expect(preview.status, app.log()).toBe(200);
     const found = (await preview.json()) as CleanPass;
     expect(found.candidates.map((c) => [c.key, c.reason])).toEqual([["pulse", "its shift finished"]]);
     expect(found.protected.files).toBeGreaterThan(0);
     expect(await exists(pulse)).toBe(true);
 
-    const applied = await fetch(`${app.url}${path(HEALTH_PATHS.clean)}`, { method: "POST", headers: headers(), body: JSON.stringify({ run: "swept" }) });
+    const applied = await fetch(`${app.url}${path(HEALTH_PATHS.clean)}`, { method: "POST", headers: headers(), body: JSON.stringify({ shift: "swept" }) });
     expect(applied.status, app.log()).toBe(200);
     const done = (await applied.json()) as CleanPass;
     expect(done.removed?.map((r) => r.bytes)).toEqual([6]);
@@ -54,7 +54,7 @@ describe("Cleaner from the app", () => {
     expect(await readFile(join(project, ".nightshift", "shifts", "swept", "runtime", "shift-log.md"), "utf8")).toContain("cleaner: removed 1 leftover(s)");
 
     const history = (await (await fetch(`${app.url}${path(HEALTH_PATHS.cleanHistory)}`, { headers: headers() })).json()) as { entries: CleanHistoryEntry[] };
-    expect(history.entries[0]).toMatchObject({ run: "swept" });
+    expect(history.entries[0]).toMatchObject({ shift: "swept" });
     expect(history.entries[0]?.text).toContain("reclaimed 6 bytes");
   });
 });

@@ -105,7 +105,7 @@ interface SwitchInput {
  */
 export const switchCheck = ({ purpose, change, used, destinationWindow }: SwitchInput): SwitchCheck => {
   const moves = change.host !== undefined || change.connection !== undefined;
-  if (purpose === SESSION_PURPOSES.run && moves) return { kind: "fresh" };
+  if (purpose === SESSION_PURPOSES.shift && moves) return { kind: "fresh" };
   if (used !== null && destinationWindow !== null && used > destinationWindow.tokens) return { kind: "over", carried: used, window: destinationWindow.tokens };
   return { kind: "fits" };
 };
