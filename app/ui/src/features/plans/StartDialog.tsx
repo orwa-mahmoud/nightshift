@@ -1,5 +1,5 @@
 import { seatOf } from "@contracts/agents";
-import type { MisreadLine, Plan } from "@contracts/plans";
+import type { Plan } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Select, Stack, Text } from "@mantine/core";
 import { useSeatName } from "@shared/agents/use-seat-name";
@@ -9,11 +9,11 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { leavePlanRoom, useStartOptions } from "./api";
+import { leavePlanRoom, startSeatOfChoice, usePlanAgents, useStartOptions } from "./api";
 import { AgentChecks } from "./AgentChecks";
 import { BranchChoice, branchArguments, FIRST_BRANCH, useBranchProblemWords } from "./BranchChoice";
-import type { LineRef } from "./assignments/lines";
-import { PlanProblems } from "./assignments/PlanProblems";
+import { PlanInHandProvider, usePlanInHand } from "./assignments/context";
+import { PlanProblems, type ProblemPlace } from "./assignments/PlanProblems";
 import { Roster } from "./assignments/Roster";
 import { ShiftSettings } from "./ShiftSettings";
 
@@ -27,17 +27,15 @@ const NO_SETTINGS = "";
  * the one the plan names, which the person may change; with none, a project with no coordinator
  * default picks it here.
  */
-export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, misread, onPick, choices, onStart, busy, error, untrusted }: Readonly<{
+export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick, choices, onStart, busy, error, untrusted }: Readonly<{
   projectId: string;
   plan: Plan;
   opened: boolean;
   onClose: () => void;
   /** The coordinator the plan's own Worker line names, as a picker value. */
   planSeat: string | null;
-  /** The plan's lines that cannot be read. */
-  misread: readonly MisreadLine[];
   /** Opens the fields of a line, on the plan behind this window. */
-  onPick: (line: LineRef) => void;
+  onPick: (place: ProblemPlace) => void;
   choices: { value: string; label: string }[];
   onStart: (args: Record<string, unknown>) => void;
   /** A start is under way. */
@@ -47,7 +45,7 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, misrea
   untrusted: boolean;
 }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const options = useStartOptions(projectId, opened);
+  const options = useStartOptions(projectId, plan.key, opened);
   const [branch, setBranch] = useState(FIRST_BRANCH);
   const [settings, setSettings] = useState<string>(NO_SETTINGS);
   const [seat, setSeat] = useState<string | null>(null);
@@ -56,6 +54,10 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, misrea
   const failure = useFailureText();
   const nameOf = useSeatName(projectId);
   const data = options.data;
+  // The seat the start is asked to run on, when it is not the plan's own.
+  const asked = seat === null || seat === planSeat ? null : seat;
+  const inHand = usePlanInHand();
+  const working = usePlanAgents(projectId, plan.key, asked === null ? null : startSeatOfChoice(asked));
   const branchProblem = useBranchProblemWords(projectId, branch, data);
   // Leaving the room is the person's own step, so it is a click here and never a catalog action an agent could call.
   const leave = () => {
@@ -75,7 +77,7 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, misrea
   const chosenSeat = seat ?? planSeat;
   const planned = planSeat === null ? null : seatOf(planSeat);
   // Left as it is, the agent is the plan's own, whose effort no picker value carries.
-  const go = (trustFolder: boolean) => { onStart({ ...(hasBranches ? branchArguments(branch, data) : {}), settings, ...(seat === null || seat === planSeat ? {} : { seat }), ...(trustFolder ? { trustFolder } : {}) }); };
+  const go = (trustFolder: boolean) => { onStart({ ...(hasBranches ? branchArguments(branch, data) : {}), settings, ...(asked === null ? {} : { seat: asked }), ...(trustFolder ? { trustFolder } : {}) }); };
   return (
     <Dialog opened={opened} onClose={onClose} title={t("start.label")} radius="lg">
       <QueryState isPending={options.isPending} error={options.error} hasData={data !== undefined} onRetry={() => void options.refetch()} failureMessage={t("start.optionsFailed")}>
@@ -101,8 +103,11 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, misrea
                 comboboxProps={{ withinPortal: false }}
               />
             )}
-            <Roster />
-            <PlanProblems misread={misread} onPick={onPick} />
+            <PlanInHandProvider value={{ ...inHand, agents: working.data?.agents }}>
+              <Roster />
+              <PlanProblems misread={working.data?.misread ?? []} onPick={onPick} />
+            </PlanInHandProvider>
+            {working.error !== null && <StateView state={{ kind: "failed", message: t("agents.unreadable"), onRetry: () => void working.refetch() }} />}
             {plan.shift !== null && <ShiftSettings projectId={projectId} planKey={plan.key} shift={plan.shift} />}
             <AgentChecks projectId={projectId} plan={plan} all />
             {data.planRoomOpen && (

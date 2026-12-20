@@ -26,7 +26,7 @@
   },
   "start": {
     "label": "Start this plan",
-    "host": "Agent",
+    "host": "Coordinator's agent and model",
     "hostHint": "The project has no default Coordinator, so pick the agent the shift starts on.",
     "hostFromPlan": "The plan names the agent the shift starts on. Change it here for this start.",
     "trustTitle": "Do you trust this folder?",
@@ -558,6 +558,15 @@
     "every": {
       "label": "For every item",
       "hint": "An item that names its own replaces these."
+    },
+    "commits": {
+      "label": "Who commits the Builders' work",
+      "builders": "Each Builder",
+      "coordinator": "The Coordinator",
+      "says": {
+        "builders": "Each Builder commits on its own branch as it works.",
+        "coordinator": "Builders leave their edits. The Coordinator reviews them and commits them on the same branches."
+      }
     }
   },
   "order": {
@@ -632,7 +641,8 @@
     "from": {
       "character": "The character prefers {{agent}}",
       "builder": "As the item's Builder: {{agent}}",
-      "project": "Project default: {{agent}}"
+      "project": "Project default: {{agent}}",
+      "coordinator": "As the Coordinator: {{agent}}"
     },
     "coordinatorsChoice": "The Coordinator's own agent",
     "startersChoice": "Chosen when you start",
@@ -664,12 +674,14 @@
       "unknown-character": "{{character}} is not among your characters on this computer.",
       "retired-character": "{{character}} is retired and takes no new work.",
       "missing-skill": "The skill {{skill}} is on, and its source no longer offers it.",
-      "host": "{{agent}} is not installed on this computer.",
       "choose": "Choose another",
       "clear": "Use no character",
       "switchOff": "Switch the skill off",
       "untold-character": "The text of {{character}} cannot be given to this agent as it is written. Change it on the Characters page, or choose another.",
-      "unreadable-skill": "The skill {{skill}} is on, and it cannot be read from its source."
+      "unreadable-skill": "The skill {{skill}} is on, and it cannot be read from its source.",
+      "not-installed": "{{agent}} is not installed on this computer.",
+      "no-plugin": "{{agent}} has no Nightshift plugin, so it cannot work in a shift. Install it on the Agents page, or choose another.",
+      "no-launch": "{{agent}} cannot be started for a shift as it is set up. Look at it on the Agents page, or choose another."
     },
     "misread": {
       "plan": "The plan's {{line}} line",
@@ -677,7 +689,10 @@
       "why": "It cannot be read:"
     },
     "oneOfTheBuilders": "One of the shift's Builders",
-    "coordinatorBuilds": "The Coordinator"
+    "coordinatorBuilds": "The Coordinator",
+    "notWritten": "{{name}} was not changed.",
+    "asCoordinator": "as the Coordinator",
+    "troubled": "Something is in the way before a start"
   },
   "competition": {
     "label": "How it is built",
@@ -697,21 +712,18 @@
     },
     "ownBuilder": "Builds each candidate that names no Builder",
     "judges": "Judges",
-    "noJudges": "No Judge is named. The Coordinator compares the candidates.",
+    "noJudges": "No Judge is named.",
     "addJudge": "Add a Judge",
     "strategy": {
       "label": "How the winner is chosen",
       "coordinator": {
-        "name": "Coordinator decides",
-        "says": "The Judges recommend, and the Coordinator compares the evidence and decides."
+        "name": "Coordinator decides"
       },
       "majority": {
-        "name": "Majority vote",
-        "says": "Each Judge votes for one candidate. The one that more than half of the Judges choose wins."
+        "name": "Majority vote"
       },
       "ranked": {
-        "name": "Ranked voting",
-        "says": "Each Judge ranks every candidate. The last one drops out round by round until one has more than half."
+        "name": "Ranked voting"
       }
     },
     "votesNeedJudges": "A vote needs a Judge.",
@@ -720,12 +732,50 @@
     "inPlan": "{{count}} candidates, {{pace}}",
     "builtBy": "Built by: {{names}}",
     "judgedBy": "Judged by: {{names}}",
-    "itemsBuilder": "the item's Builder"
+    "itemsBuilder": "the item's Builder",
+    "everyNamed": "Every candidate names its own",
+    "lastJudge": "A vote needs a Judge. Choose another way to find the winner before you remove the last one.",
+    "coordinatorVotes": "The Coordinator casts no vote. Leave it out of the Judges to hold one.",
+    "coordinatorJudges": "The Coordinator is among the Judges",
+    "leaveOut": "Leave it out",
+    "unworkable": {
+      "unknown": "“{{words}}” names no way to find the winner. Choose one.",
+      "no-judges": "A vote needs a Judge. Add one, or choose another way.",
+      "coordinator-votes": "The Coordinator is among the Judges and casts no vote. Leave it out, or choose another way."
+    },
+    "ends": {
+      "compared": {
+        "coordinator": "The Coordinator compares the candidates and decides.",
+        "person": "The Coordinator compares the candidates and recommends one. You decide."
+      },
+      "advised": {
+        "coordinator": "The Judges recommend, and the Coordinator compares the evidence and decides.",
+        "person": "The Judges recommend, the Coordinator compares the evidence and recommends one, and you decide."
+      },
+      "majority": {
+        "coordinator": "Each Judge votes for one candidate. The one that more than half of the Judges choose wins.",
+        "person": "Each Judge votes for one candidate. The one that more than half of the Judges choose is recommended to you, and you decide."
+      },
+      "ranked": {
+        "coordinator": "Each Judge ranks every candidate. The last one drops out round by round until one has more than half, and that one wins.",
+        "person": "Each Judge ranks every candidate. The last one drops out round by round until one has more than half. That one is recommended to you, and you decide."
+      },
+      "noWinner": {
+        "coordinator": "When the vote finds no winner, the Coordinator compares the evidence and decides.",
+        "person": "When the vote finds no winner, the Coordinator compares the evidence and recommends one to you."
+      },
+      "evenVote": {
+        "coordinator": "When the vote finds no winner, as in a {{half}}–{{half}} tie, the Coordinator compares the evidence and decides.",
+        "person": "When the vote finds no winner, as in a {{half}}–{{half}} tie, the Coordinator compares the evidence and recommends one to you."
+      }
+    }
   },
   "repositories": {
     "label": "Works in",
     "of": "repositories of {{title}}",
     "all": "every repository",
-    "unknown": "Not among this project's repositories: {{names}}. Choose again before you start."
+    "unknown": "Not among this project's repositories: {{names}}. Choose again before you start.",
+    "notHere": "{{name}} (not in this project)",
+    "last": "An item works in one repository at least. Tick another before you untick this one."
   }
 }

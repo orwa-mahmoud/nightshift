@@ -1,5 +1,5 @@
 import type { PlanBuilders } from "@contracts/plans";
-import { PLAN_PLACES, SHIFT_CHOICE_SOURCES } from "@contracts/plans";
+import { COMMIT_POLICIES, PLAN_PLACES, SHIFT_CHOICE_SOURCES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Select, Stack, Text } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
@@ -11,6 +11,7 @@ import { AssignmentRow } from "./assignments/AssignmentRow";
 import { usePlanInHand } from "./assignments/context";
 import { Fallbacks, numbered } from "./assignments/Fallbacks";
 import { useLine } from "./assignments/use-line";
+import { useReturnFocus } from "./assignments/use-return-focus";
 import { Count, SettingRow } from "./SettingRow";
 
 const [FROM_PLAN, , BUILT_IN] = SHIFT_CHOICE_SOURCES;
@@ -32,18 +33,21 @@ const helpChosen = (builders: PlanBuilders | null): string | null => {
 export const TeamSettings = () => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { projectId, plan, choices } = usePlanInHand();
-  const saving = useActionClick(PLAN_ACTIONS.team);
+  const atOnce = useActionClick(PLAN_ACTIONS.atOnce);
+  const counting = useActionClick(PLAN_ACTIONS.agent);
+  const committing = useActionClick(PLAN_ACTIONS.commits);
   const { write, pending, problem } = useLine(projectId, plan);
+  const { list, askFocus } = useReturnFocus(pending);
   const { builders } = plan.team;
   const seats = builders?.seats ?? [];
-  const setBuilders = (next: PlanBuilders | null) => { saving.send({ projectId, planKey: plan.key, builders: next }); };
-  const inAll = (counts: readonly number[]): number => counts.reduce((sum, count) => sum + count, 0);
+  const setAtOnce = (next: number | null) => { atOnce.send({ projectId, planKey: plan.key, atOnce: next }); };
+  const { commits } = plan.team;
   const buildersSay = () => {
     if (builders === null) return t("team.builders.says.contract");
     return builders.atOnce === 0 ? t("team.builders.says.none") : t("team.builders.says.some", { number: builders.atOnce });
   };
-  const busy = saving.pending || pending;
-  const failed = saving.problem ?? problem;
+  const busy = atOnce.pending || counting.pending || pending;
+  const failed = atOnce.problem ?? counting.problem ?? committing.problem ?? problem;
   return (
     <Stack gap="md" data-testid="team-settings">
       <Stack gap={4}>
@@ -58,36 +62,36 @@ export const TeamSettings = () => {
           data={[{ value: HELP.none, label: t("team.builders.none") }, { value: HELP.some, label: t("team.builders.some") }]}
           value={helpChosen(builders)}
           placeholder={t("team.builders.contract")}
-          onChange={(value) => { setBuilders(value === null ? null : { atOnce: value === HELP.none ? 0 : Math.max(builders?.atOnce ?? 0, FIRST_BUILDERS), seats: value === HELP.none ? [] : seats }); }}
+          onChange={(value) => { setAtOnce(value === null ? null : value === HELP.none ? 0 : Math.max(builders?.atOnce ?? 0, FIRST_BUILDERS)); }}
           clearable
           disabled={busy}
         />
-        {builders !== null && builders.atOnce > 0 && <Count label={t("team.builders.count")} value={builders.atOnce} unit={t("team.builders.atOnce")} onSave={(atOnce) => { setBuilders({ ...builders, atOnce }); }} />}
+        {builders !== null && builders.atOnce > 0 && <Count label={t("team.builders.count")} value={builders.atOnce} unit={t("team.builders.atOnce")} onSave={setAtOnce} />}
       </SettingRow>
       {builders !== null && builders.atOnce > 0 && (
-        <Stack gap="xs" data-testid="builder-seats">
+        <Stack gap="xs" ref={list} tabIndex={-1} role="group" aria-label={t("team.models.label")} data-testid="builder-seats">
           <Text size="sm" fw={500}>{t("team.models.label")}</Text>
           {numbered(seats.map(({ seat }) => seat)).map(({ key, entry }) => {
             const line = { place: PLAN_PLACES.anyBuilder, entry } as const;
             const count = seats[entry - 1]?.count ?? 1;
             return (
-              <AssignmentRow key={key} line={line} onRemove={() => { write(line, null); }}>
+              <AssignmentRow key={key} line={line} onRemove={() => { askFocus(); write(line, null); }}>
                 <Count
                   label={t("team.models.count", { number: entry })}
                   value={count}
                   unit="×"
-                  onSave={(next) => {
-                    const changed = seats.map((each, at) => (at === entry - 1 ? { ...each, count: next } : each));
-                    setBuilders({ atOnce: inAll(changed.map((each) => each.count)), seats: changed });
-                  }}
+                  onSave={(next) => { const said = seats[entry - 1]?.seat ?? null; counting.send({ projectId, planKey: plan.key, at: line.place, entry, was: said, to: said, count: next }); }}
                 />
               </AssignmentRow>
             );
           })}
-          <AddAgent label={t("team.models.add")} choices={choices.builder} disabled={busy} onAdd={(seat) => { const all = [...seats, { count: 1, seat }]; setBuilders({ atOnce: inAll(all.map(({ count }) => count)), seats: all }); }} />
+          <AddAgent label={t("team.models.add")} choices={choices.builder} disabled={busy} onAdd={(seat) => { write({ place: PLAN_PLACES.anyBuilder, entry: seats.length + 1 }, seat); }} />
           <Text size="xs" c="dimmed">{seats.length === 0 ? t("team.models.any") : t("team.models.named")}</Text>
         </Stack>
       )}
+      <SettingRow label={t("team.commits.label")} choice={commits} says={t(`team.commits.says.${commits.value}`)}>
+        <Select aria-label={t("team.commits.label")} size="xs" w={280} data={Object.values(COMMIT_POLICIES).map((who) => ({ value: who, label: t(`team.commits.${who}`) }))} value={commits.value} onChange={(value) => { const who = Object.values(COMMIT_POLICIES).find((each) => each === value); if (who !== undefined) committing.send({ projectId, planKey: plan.key, commits: who }); }} allowDeselect={false} disabled={committing.pending} />
+      </SettingRow>
       <Stack gap="xs" data-testid="plan-roles">
         <Text size="sm" fw={500}>{t("team.every.label")}</Text>
         <Text size="xs" c="dimmed">{t("team.every.hint")}</Text>

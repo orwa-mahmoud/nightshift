@@ -686,6 +686,8 @@ pub enum Why {
     RecoveryCritical,
     Signed,
     Pinned,
+    /// Its delivery summary leaves out items it completed.
+    NotCovered,
 }
 
 impl Why {
@@ -698,6 +700,7 @@ impl Why {
             Self::RecoveryCritical => "recoveryCritical",
             Self::Signed => "signed",
             Self::Pinned => "pinned",
+            Self::NotCovered => "notCovered",
         }
     }
 }

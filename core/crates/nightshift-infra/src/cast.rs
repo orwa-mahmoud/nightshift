@@ -230,7 +230,7 @@ pub fn places(site: &Site) -> (Vec<Placed>, Vec<Misread>) {
 /// As [`places`], for the punch list `text` of a plan not started yet.
 #[must_use]
 pub fn places_in(site: &Site, text: &str) -> (Vec<Placed>, Vec<Misread>) {
-    let known = |name: &str| hosts::known(name) || worker::custom_load(site, name).is_ok();
+    let known = |name: &str| known(site, name);
     assignment_places::of(&plan_records::plan("", text, None), &known, &name_ok)
 }
 
@@ -265,26 +265,33 @@ pub fn rules_role(place: Place) -> &'static str {
     }
 }
 
-/// Who works as `lines` say, with the characters of `book` and the skills `skill` offers. Whether
-/// a host runs and has a model is for its launch to say: a character's preferred model is only
-/// ever given to the host it is for.
+/// Who works as `lines` say, with the characters of `book`, the skills `skill` offers and the hosts
+/// that run as `offer` says. Which models a host has is for its launch to say: a character's
+/// preferred model is only ever given to the host it is for.
 #[must_use]
 pub fn effective(
     lines: &[(Origin, Assignment)],
     project: &RoleSeat,
     book: &Book,
     skill: &dyn Fn(&SkillRef) -> Result<(), Unusable>,
+    offer: &dyn Fn(&HostSeat) -> Offer,
 ) -> Effective {
     Effective::of(
         lines,
         project,
         &Available {
             characters: book,
-            offer: &|_: &HostSeat| Offer::Unknown,
+            offer,
             skill,
             untold: &|host, c| prompts::refused(host, &c.instructions),
         },
     )
+}
+
+/// Whether a word names an agent of the project: a host, or a custom agent its rules define.
+#[must_use]
+pub fn known(site: &Site, name: &str) -> bool {
+    hosts::known(name) || worker::custom_load(site, name).is_ok()
 }
 
 /// The character and skills the agent of `site` works with: an agent's from its record, the
@@ -317,7 +324,14 @@ pub fn acts(site: &Site) -> Result<Option<(Assignment, Kept)>, String> {
                     ..Book::default()
                 };
                 let offered = |s: &SkillRef| kept.offers(s);
-                let who = effective(&own.lines, &RoleSeat::default(), &book, &offered);
+                let who = effective(
+                    &own.lines,
+                    &RoleSeat::default(),
+                    &book,
+                    &offered,
+                    // It is at work already: whether its host runs is no question here.
+                    &|_| Offer::Unknown,
+                );
                 Some(acting(&who.assignment()))
             }
         }

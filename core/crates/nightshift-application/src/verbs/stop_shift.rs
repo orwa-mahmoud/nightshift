@@ -99,9 +99,9 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
     };
     let mut rc = 0;
     let at = nightshift_infra::clock::epoch_now();
-    if control::write_stop(&site, reason).is_err() {
+    let Ok(first) = control::write_stop(&site, reason) else {
         return (1, None);
-    }
+    };
     // A shift that has ended or is paused already left its work earlier, not now.
     let over = site
         .path("ended")
@@ -132,9 +132,12 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
         .parent_shift()
         .and_then(|_| site.selected_shift())
         .filter(|name| !name.is_empty());
-    match &agent {
-        Some(name) => shift_log::note(&site, &stopped_line(name, reason)),
-        None => shift_log::note(&site, reason),
+    // The same order given again, from a second window say, is one stop.
+    if first {
+        match &agent {
+            Some(name) => shift_log::note(&site, &stopped_line(name, reason)),
+            None => shift_log::note(&site, reason),
+        }
     }
     let agents = site.selected_shift().map_or(Ok(String::new()), |run| {
         control::stop_agents(&site, &run, "stopped with its shift")

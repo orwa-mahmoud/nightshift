@@ -1,4 +1,4 @@
-import type { ItemState, Plan, PlanCompetition, PlanItem, Seat } from "@contracts/plans";
+import type { ItemState, Plan, PlanCompetition, PlanItem } from "@contracts/plans";
 import { ITEM_STATES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Accordion, Badge, Button, Code, Group, Stack, Text } from "@mantine/core";
@@ -100,9 +100,6 @@ export const PlanContract = ({ plan, onEdit }: Readonly<{ plan: Plan; onEdit?: (
     </Accordion>
   );
 };
-
-/** A seat as the screens show it: its host, model and effort joined by dots. */
-export const seatLabel = (seat: Seat): string => [seat.host, seat.model, seat.effort].filter((part) => part !== undefined && part !== "").join(" · ");
 
 /** A plan's items as they stand: each one's place, state and who it names. An item not yet given an id shows like any other. */
 export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) => {

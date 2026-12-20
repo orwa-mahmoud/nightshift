@@ -193,6 +193,41 @@ fn a_plan_offers_the_repositories_chosen_for_the_workspace_and_refuses_any_other
 }
 
 #[test]
+fn a_repository_the_workspace_does_not_have_is_named_before_the_plan_moves() {
+    use nightshift_application::app::plans;
+    let (f, _) = planned(
+        "workspace-gone",
+        &ITEMS.replace("Repositories: web", "Repositories: web, gone"),
+    );
+    known(&f);
+    let waits = f.project.join(".nightshift/plans/later/punch-list.md");
+    let (said, code) = start(&f);
+    assert_eq!(code, 1, "{said}");
+    assert!(
+        said.contains("refuse repositories item 1") && said.contains("gone"),
+        "{said}"
+    );
+    assert!(waits.is_file(), "{said}");
+
+    // The branches offered are the ones no repository of the plan has in use.
+    git(&f.project.join("api"), &["branch", "feature/free"]);
+    let offered = plans::start_options(&f.project, "later").expect("the options");
+    assert_eq!(
+        (offered.branch, offered.branches),
+        (None, vec!["feature/free".to_owned()])
+    );
+    fs::write(
+        &waits,
+        fs::read_to_string(&waits)
+            .expect("the plan")
+            .replace(", gone", ""),
+    )
+    .expect("the plan");
+    let (said, code) = start(&f);
+    assert_eq!(code, 0, "{said}");
+}
+
+#[test]
 fn a_base_that_is_not_known_is_named_before_anything_is_made() {
     let (f, _) = planned("shift-bases", ITEMS);
     let (said, code) = start(&f);

@@ -499,7 +499,7 @@ fn plan(site: &Site, a: &Args) -> Result<String, Die> {
         Refused::Invalid(why) => die(2, why),
     };
     if a.shift_flags() {
-        text = plan_edit::apply(&text, &change.edit(&text)).map_err(refused)?;
+        text = plan_edit::apply(&text, &change.edit()).map_err(refused)?;
     }
     if !set.is_empty() {
         text = plan_edit::apply(&text, &Edit::Roles { set }).map_err(refused)?;

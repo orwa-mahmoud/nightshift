@@ -26,7 +26,7 @@ import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { projectShiftPath } from "@shared/project-tabs";
 import { SHIFTS_PAGE_PATHS } from "./paths";
 import { useShift, useShiftDiff, useTimeline } from "./api";
-import { neverWorked, paceOf } from "./shift-insights";
+import { momentsOfAgent, neverWorked, paceOf, paceOfAgent } from "./shift-insights";
 import { atWork } from "./at-work";
 import { CarriedWork } from "./CarriedWork";
 import { Competitions } from "./Competitions";
@@ -144,7 +144,6 @@ export const ShiftPage = () => {
   const timeline = useTimeline(projectId, shiftId);
   const events = useMemo(() => timeline.data?.events ?? [], [timeline.data]);
   const decisionCounts = timeline.data?.decisions;
-  const pace = useMemo(() => paceOf(events, decisionCounts ?? { parked: 0, answered: 0 }), [events, decisionCounts]);
   // An agent has the one item its shift gave it, and no list of its own.
   const ofAgent = shift.data !== undefined && shift.data.parentId !== null;
   const sections = useMemo(() => Object.values(SECTIONS).filter((each) => !(ofAgent && each === SECTIONS.items)), [ofAgent]);
@@ -220,6 +219,12 @@ export const ShiftPage = () => {
   );
   // A refresh that is still answering for the shift just left never shows under this shift's address.
   const data = shift.data?.id === shiftId ? shift.data : undefined;
+  // The page of one agent tells that agent's moments and time; the timeline it reads is its whole shift's.
+  const own = useMemo(() => (data === undefined || data.parentId === null ? events : momentsOfAgent(events, data)), [events, data]);
+  const pace = useMemo(
+    () => (data === undefined || data.parentId === null ? paceOf(events, decisionCounts ?? { parked: 0, answered: 0 }) : paceOfAgent(own, data, Date.now())),
+    [events, own, decisionCounts, data],
+  );
   const seats = useCastSeats(timeline.data?.seats ?? NO_SEATS);
   const ownModel = data?.models[0];
   // Beside its role and item an agent needs no number to tell it from another of its model.
@@ -227,8 +232,8 @@ export const ShiftPage = () => {
     const told = castOf(events, seats, ownModel);
     return { ...told, figures: told.figures.map((figure) => ({ ...figure, twin: null })) };
   }, [events, seats, ownModel?.host, ownModel?.model]);
-  const work = useMemo(() => atWork({ state: data?.state ?? SHIFT_STATES.notArmed }, data?.items ?? [], timeline.data), [data?.state, data?.items, timeline.data]);
-  const decisions = useShiftDecisions(projectId, data, events);
+  const work = useMemo(() => atWork(data ?? { state: SHIFT_STATES.notArmed }, data?.items ?? [], timeline.data), [data, timeline.data]);
+  const decisions = useShiftDecisions(projectId, data, own);
   // An earlier id of a filed shift answers with the one it has now, and the address follows it.
   const movedTo = shift.data !== undefined && !shift.isPlaceholderData && data === undefined ? shift.data.id : null;
   useEffect(() => {
@@ -291,7 +296,7 @@ export const ShiftPage = () => {
               {section === SECTIONS.timeline && (
                 <Stack gap="md">
                   <EvidenceImage src={receiptImageUrl(projectId, shiftId, TIMELINE_IMAGE)} label={t("tabs.timeline")} fileName={TIMELINE_IMAGE} optional />
-                  <Moments shift={data} events={events} decisions={decisions} empty={t("noMoments")} onOpenDecision={openCard} />
+                  <Moments shift={data} events={own} decisions={decisions} empty={t("noMoments")} onOpenDecision={openCard} />
                 </Stack>
               )}
               {section === SECTIONS.decisions && (

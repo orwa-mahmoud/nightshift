@@ -464,7 +464,7 @@ describe("run actions", () => {
     const app = await startListed(root, right);
     try {
       const projectId = projectIdOf(right);
-      const options = async () => ((await (await fetch(`${app.url}/api/projects/${projectId}/start-options`, { headers: headers(app) })).json()) as { planRoomOpen: boolean }).planRoomOpen;
+      const options = async () => ((await (await fetch(`${app.url}/api/projects/${projectId}/plans/retry-a-failed-export/start-options`, { headers: headers(app) })).json()) as { planRoomOpen: boolean }).planRoomOpen;
       expect(await options()).toBe(true);
       const left = await fetch(`${app.url}/api/projects/${projectId}/plan-room/leave`, { method: "POST", headers: headers(app), body: "{}" });
       expect(await left.json()).toEqual({ left: true });

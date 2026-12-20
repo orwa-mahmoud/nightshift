@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use nightshift_domain::assignment_places::Place;
+use nightshift_domain::assignment_places::{Misread, Place, Placed};
 use nightshift_domain::naming::slug;
 use nightshift_domain::plan::owner_template;
 use nightshift_domain::plan_records::HostSeat;
@@ -24,8 +24,8 @@ use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::{
     archive, cast, checkouts, clock, folder_move, git, hosts, migrate, plan_record, plans, records,
-    recovery, resources, rules_check, scaffold, shift_branch, shift_history, shift_log,
-    shift_records, shifts, trail, usage, work_target, worker, workspace,
+    resources, rules_check, scaffold, shift_branch, shift_history, shift_log, shift_records,
+    shifts, trail, usage, work_target, worker, workspace,
 };
 
 use crate::casting::{self, Casting};
@@ -467,12 +467,39 @@ fn free_folder(site: &Site, name: &str) -> Result<(PathBuf, String), u8> {
     Ok((dest, shift))
 }
 
+/// Refuses, before anything moves, a plan with an open item whose line names a repository the
+/// workspace does not work in.
+fn repositories_named(site: &Site, list: &str) -> Result<(), u8> {
+    let Ok(chosen) = nightshift_infra::repositories::selected(site) else {
+        // Why they cannot be read is said with the branch.
+        return Ok(());
+    };
+    let wrong: Vec<String> = nightshift_domain::plan_records::plan("", list, None)
+        .items
+        .iter()
+        .filter(|i| i.state == ItemState::Open)
+        .filter_map(|i| {
+            let why = nightshift_domain::repositories::scope(&i.body, &chosen).err()?;
+            Some(format!("item {}: {why}", i.number))
+        })
+        .collect();
+    if wrong.is_empty() {
+        return Ok(());
+    }
+    for why in wrong {
+        println!("refuse repositories {why}");
+    }
+    println!("repair change the Repositories line of each item named, then run this again; the plan stays where it waits");
+    Err(1)
+}
+
 /// Refuses, before anything moves, a shift whose worktree cannot start on the branch asked for, or a
 /// workspace's whose plan `list` names a repository's gate wrongly.
 fn worktree_ready(site: &Site, o: &Opts, list: &str) -> Result<(), u8> {
     let wrong = match work_target::work_mode(site) {
         Some(WorkMode::Workspace) => {
             super::integrate::gates_named(site, list)?;
+            repositories_named(site, list)?;
             super::start_preflight::unready(site, &o.branch, list)
         }
         Some(WorkMode::Repository) => super::start_preflight::unready_alone(site, &o.branch, list),
@@ -510,6 +537,40 @@ fn start_lock(site: &Site) -> Result<Held, u8> {
     })
 }
 
+/// Refuses, before anything moves, a background start on an agent that cannot be started, and says
+/// what of the plan `list` cannot work as it is written: a Builder, Reviewer or Judge whose agent
+/// cannot run, a line nobody can read, a way of finding a winner that finds none.
+fn agents_ready(site: &Site, o: &Opts, list: &str) -> Result<(), u8> {
+    if o.background {
+        super::host_ready(
+            site,
+            &o.host,
+            "then run this again; the plan stays where it waits",
+        )?;
+    }
+    for why in casting::ahead(site, list, &asked(o)).map_err(|why| unread(&why))? {
+        warn(&format!("plan {why}"));
+    }
+    Ok(())
+}
+
+/// The agent the command asks for, once the plan's own line has filled in what it leaves out.
+fn asked(o: &Opts) -> HostSeat {
+    let some = |v: &String| Some(v.clone()).filter(|v| !v.is_empty());
+    HostSeat {
+        host: o.host.clone(),
+        model: some(&o.model),
+        effort: some(&o.effort),
+    }
+}
+
+fn unread(why: &str) -> u8 {
+    super::refuse(
+        &format!("character {why}"),
+        Some("fix what it names, then run this again"),
+    )
+}
+
 /// Moves the waiting plan's whole folder into `shifts/`, once, and returns the shift's name and
 /// the plan as it was read. The preflight runs first, without writing, on the revision read; the
 /// move then runs under the site lock, only while the plan still reads as it did, and is checked
@@ -544,6 +605,7 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<Option<Begun>, u8> {
         ));
     }
     worktree_ready(site, o, &snapshot)?;
+    agents_ready(&site.for_shift(""), o, &snapshot)?;
     let name = shift_name(&snapshot);
     let name = if name.is_empty() { w.key.clone() } else { name };
     let (_, shift) = free_folder(site, &name)?;
@@ -1331,23 +1393,7 @@ fn background(r: &Run) -> Result<(), u8> {
         ));
     }
     let prompt = cast::told(site, worker::coordinator_prompt(site, &prompt));
-    let scope = recovery::effective_scope(site, &o.host);
-    let program = match worker::program(site, &o.host, &scope) {
-        Ok(p) => p,
-        Err(e) => {
-            let repair = recovery::repair(site, &scope);
-            return Err(super::refuse(&format!("worker {e}"), Some(&repair)));
-        }
-    };
-    if hosts::on_path(&program).is_none() {
-        return Err(super::refuse(
-            &format!("worker {program} is not installed or not on PATH"),
-            Some(&format!(
-                "install and sign in to the {} CLI, then run this again",
-                o.host
-            )),
-        ));
-    }
+    let (scope, program) = super::host_ready(site, &o.host, "then run this again")?;
     let Ok(work) = work_target::work_target(site) else {
         return Err(super::refuse(
             "worktree the folder the shift would work in cannot be found",
@@ -1438,47 +1484,42 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
         .as_ref()
         .and_then(|(own, _)| shift_records::recorded_host(own))
         .filter(|host| hosts::known(host));
-    let main = named.and_then(|(own, text)| {
-        let (placed, _) = cast::places_in(&own, &text);
-        let placed = placed
-            .into_iter()
-            .find(|p| p.place == Place::Coordinator && !p.lines.is_empty())?;
-        Some((own, placed.lines))
+    let is_named = !o.host.is_empty();
+    let main = named.map(|(own, text)| {
+        let (placed, misread) = cast::places_in(&own, &text);
+        let misread = misread.into_iter().find(Misread::is_coordinators);
+        (own, placed, misread)
     });
-    let Some((own, mut lines)) = main else {
-        if let (true, Some(host)) = (o.host.is_empty(), ran) {
-            o.host = host;
-        }
-        if !o.host.is_empty() {
+    let is_said = |placed: &[Placed]| {
+        placed
+            .iter()
+            .any(|p| p.place == Place::Coordinator && !p.lines.is_empty())
+    };
+    let (own, placed) = match main {
+        Some((_, _, Some(misread))) if !is_named => return Err(super::refuse(
+            &format!("plan {misread}"),
+            Some(
+                "change that line of the plan, or name the agent with --host, then run this again",
+            ),
+        )),
+        Some((own, placed, None)) if is_said(&placed) => (own, placed),
+        _ if is_named => return Ok(o),
+        _ if ran.is_some() => {
+            o.host = ran.unwrap_or_default();
             return Ok(o);
         }
-        return Err(usage_error(&format!(
-            "--host is required: the plan has no Main line. {}",
-            super::unknown_host()
-        )));
-    };
-    let project = cast::project_seat(&own, cast::rules_role(Place::Coordinator));
-    let unread = |why: String| {
-        super::refuse(
-            &format!("character {why}"),
-            Some("fix what it names, then run this again"),
-        )
-    };
-    let casting = Casting::of(&own).map_err(unread)?;
-    let mut who = casting.effective(&lines, &project).map_err(unread)?;
-    let is_named = !o.host.is_empty();
-    if is_named {
-        let some = |v: &String| Some(v.clone()).filter(|v| !v.is_empty());
-        let asked = HostSeat {
-            host: o.host.clone(),
-            model: some(&o.model),
-            effort: some(&o.effort),
-        };
-        if let Some(line) = casting::command_line(&asked, &who) {
-            lines.insert(0, line);
-            who = casting.effective(&lines, &project).map_err(unread)?;
+        _ => {
+            return Err(usage_error(&format!(
+                "--host is required: the plan has no Main line. {}",
+                super::unknown_host()
+            )))
         }
-    }
+    };
+    let casting = Casting::of(&own).map_err(|why| unread(&why))?;
+    let named = asked(&o);
+    let who = casting
+        .coordinator(&placed, is_named.then_some(&named))
+        .map_err(|why| unread(&why))?;
     let problems: Vec<String> = who.character_problems().map(ToString::to_string).collect();
     if !problems.is_empty() {
         return Err(super::refuse(

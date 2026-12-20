@@ -16,7 +16,8 @@
     "stopped": "متوقفة مؤقتًا",
     "ended": "انتهت",
     "not-armed": "لم تبدأ",
-    "unfinished": "غير مكتملة"
+    "unfinished": "غير مكتملة",
+    "gone": "لا أحد يعمل"
   },
   "item": {
     "open": "مفتوح",

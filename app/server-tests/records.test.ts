@@ -320,7 +320,7 @@ describe("records over HTTP", () => {
     expect((await readdir(state("shifts"))).sort()).toEqual(shifts);
   }, 90_000);
 
-  it("offers Start the checkout's branch, its other branches, the member settings and the coordinator default", async () => {
+  it("offers Start the checkout's branch, the branches it can work on, the member settings and the coordinator default", async () => {
     const git = (...args: string[]) => run("git", args, { cwd: project });
     await git("init", "-q", "-b", "main");
     await git("config", "user.email", "dev@example.com");
@@ -328,7 +328,9 @@ describe("records over HTTP", () => {
     await git("commit", "-q", "--allow-empty", "-m", "start");
     await git("branch", "shift/retry-the-export");
     await git("checkout", "-q", "-b", "shift/2026-12-06-a-local-ui");
-    const options = (await (await get(`/api/projects/${projectId}/start-options`)).json()) as StartOptions;
+    // Open in another folder, so a start could not work on it.
+    await git("worktree", "add", "-q", "-b", "elsewhere", join(project, ".elsewhere"));
+    const options = (await (await get(`/api/projects/${projectId}/plans/retry-a-failed-export/start-options`)).json()) as StartOptions;
     expect(options.branch).toBe("shift/2026-12-06-a-local-ui");
     expect(options.branches).toEqual(["main", "shift/2026-12-06-a-local-ui", "shift/retry-the-export"]);
     expect(options.settings).toEqual(["jules", "mina"]);

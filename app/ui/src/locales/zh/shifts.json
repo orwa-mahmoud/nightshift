@@ -16,7 +16,8 @@
     "stopped": "已暂停",
     "ended": "已完成",
     "not-armed": "未开始",
-    "unfinished": "未完成"
+    "unfinished": "未完成",
+    "gone": "无人工作"
   },
   "item": {
     "open": "未完成",
@@ -85,7 +86,7 @@
     "moments": "时刻",
     "item": "条目 {{number}}",
     "noReceipt": "这个条目还没有回执。",
-    "onItem": "{{who}} 在条目 {{number}}",
+    "onItem": "{{who}}：条目 {{number}}",
     "openAgent": "打开这个智能体的页面",
     "camera": "跟随动作",
     "planBoard": "任务列表",

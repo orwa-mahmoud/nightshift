@@ -45,7 +45,7 @@ const start = () => {
   return { catalog, router };
 };
 
-const ASSIGNMENT = "/api/projects/p1/plans/alpha/items/aa11/assignment";
+const EDITS = "/api/projects/p1/plans/alpha/edits";
 
 /** The plan's first item with its agents open to change. */
 const openItem = async (): Promise<HTMLElement> => {
@@ -76,7 +76,7 @@ describe("the plan screen", () => {
       if (url.endsWith("/labels")) return json(NO_LABELS);
       if (method === "POST") {
         posts.push({ url, body });
-        if (url.endsWith("/assignment") && refuseAssignment) return json({ error: "invalid-request", detail: "no item aa11" }, 400);
+        if (url.endsWith("/edits") && refuseAssignment) return json({ error: "plan-not-saved" }, 409);
         if (url.endsWith("/agent-defaults")) return json({ agents: WORKERS });
         if (url.endsWith("/shifts")) return json({ outcome: "started", shiftId: "alpha-run" });
         return json({ plan: shown });
@@ -120,7 +120,7 @@ describe("the plan screen", () => {
     const item = await openItem();
     expect(within(item).getByTestId("plan-item-body")).toHaveTextContent("Keep it short.");
     await pick(item, "Reviewer", "Agent and model of Reviewer", "claude · opus");
-    await waitFor(() => { expect(posts).toEqual([{ url: ASSIGNMENT, body: { review: { host: "claude", model: "opus" } } }]); });
+    await waitFor(() => { expect(posts).toMatchObject([{ url: EDITS, body: { op: "agent", item: "aa11", at: "reviewer", to: { host: "claude", model: "opus" } } }]); });
   });
 
   it("lists the models for the reviewer in the reviewer's own order, and for this project in the project's", async () => {
@@ -149,7 +149,7 @@ describe("the plan screen", () => {
     start();
     const item = await openItem();
     await pick(item, "Reviewer", "Agent and model of Reviewer", "claude · opus");
-    expect(await within(item).findByText("That request is missing something or has a value the app does not accept.")).toBeInTheDocument();
+    expect(await within(item).findByText(/^Reviewer was not changed\. The plan was not saved/)).toBeInTheDocument();
   });
 
   it("saves a project default that is set, and offers no save for one that is not", async () => {

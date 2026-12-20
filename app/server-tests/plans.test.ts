@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -223,16 +223,46 @@ describe("plans and decisions", () => {
 
     const who = async () => ((await (await call("GET", `${at}/agents`)).json()) as PlanAgentsResponse).agents;
     const reviewer = (await who()).find((agent) => agent.place === PLAN_PLACES.reviewer);
-    expect(reviewer).toMatchObject({ item: 1, model: { value: "gpt-5", from: "assignment" }, skills: [skill("pdf"), skill("charts")], problems: [] });
+    expect(reviewer).toMatchObject({ item: 1, model: { value: "gpt-5", from: "assignment" }, skills: [skill("pdf"), skill("charts")] });
+    expect(reviewer?.problems.filter((problem) => !("host" in problem))).toEqual([]);
     const candidate = (await who()).find((agent) => agent.place === PLAN_PLACES.candidate && agent.number === 2);
     expect(candidate).toMatchObject({ item: 2, model: { value: "opus", from: "character" }, skills: [] });
     const { stdout } = await ns("agents", project, ["--plan", "Alpha", "--item", "aa11"]);
     expect(stdout).toContain(`review codex model gpt-5 as "Ada" (${ada.id}) with personal/charts`);
 
     expect((await call("PATCH", CHARACTER_PATHS.character(ada.id), { retired: true })).ok).toBe(true);
-    expect((await who()).find((agent) => agent.place === PLAN_PLACES.builder)?.problems).toEqual([{ kind: "retired-character", from: "assignment", character: ada }]);
+    expect((await who()).find((agent) => agent.place === PLAN_PLACES.builder)?.problems).toContainEqual({ kind: "retired-character", from: "assignment", character: ada });
     // The plan holds the character by name and id alone.
     expect(await readFile(join(project, ".nightshift/plans/alpha/punch-list.md"), "utf8")).not.toContain("What pdf is for.");
+  });
+
+  it("keeps two changes made at once, every other line as it was, and what nobody can read, and says so when nothing was saved", async () => {
+    const folder = join(project, ".nightshift", "plans", "alpha");
+    const file = join(folder, "punch-list.md");
+    const before = ["# Punch List — Alpha", "", "## Items", "", "- [ ] **One.** <!-- id: aa11 -->", "  - Candidates: 2, all at once", "    <!-- the second tries the simple way -->", "    - claude", "  - Judge: claude model opus; the fast one; claude model sonnet", "  - Judging: majority vote", ""].join("\r\n");
+    await writeFile(file, before);
+    const at = `/api/projects/${projectId}/plans/alpha/edits`;
+    const edits = [
+      { op: "agent", at: "judge", item: "aa11", entry: 1, was: { host: "claude", model: "opus" }, to: { host: "codex" } },
+      { op: "agent", at: "judge", item: "aa11", entry: 3, was: { host: "claude", model: "sonnet" }, to: null },
+      { op: "competition", item: "aa11", pace: "sequential" },
+    ];
+    const answers = await Promise.all(edits.map((edit) => call("POST", at, edit)));
+    expect(answers.map((answer) => answer.status)).toEqual([200, 200, 200]);
+    const after = before.replace("claude model opus; the fast one; claude model sonnet", "codex; the fast one").replace("all at once", "one after the other");
+    expect(await readFile(file, "utf8")).toBe(after);
+
+    // Somebody else changed that Judge since it was read.
+    const late = await call("POST", at, edits[0]);
+    expect([late.status, ((await late.json()) as { error: string }).error]).toEqual([409, ERROR_CODES.planChanged]);
+    await chmod(folder, 0o500);
+    try {
+      const unsaved = await call("POST", at, { op: "competition", item: "aa11", pace: "together" });
+      expect(await unsaved.json()).toEqual({ error: ERROR_CODES.planNotSaved });
+    } finally {
+      await chmod(folder, 0o700);
+    }
+    expect(await readFile(file, "utf8")).toBe(after);
   });
 
   it("reads the fixture plans, the open decision and the shipped contract", async () => {

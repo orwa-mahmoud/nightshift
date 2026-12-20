@@ -63,6 +63,48 @@ impl fmt::Display for UnknownStrategy {
 
 impl std::error::Error for UnknownStrategy {}
 
+/// Why an item's way of finding the winner cannot work.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unworkable {
+    Unknown(UnknownStrategy),
+    /// A vote with nobody to cast one.
+    NoJudges(Strategy),
+    /// A vote with the Coordinator among its Judges.
+    CoordinatorVotes(Strategy),
+}
+
+impl Unworkable {
+    /// The contract's key for it.
+    #[must_use]
+    pub fn key(&self) -> &'static str {
+        match self {
+            Self::Unknown(_) => "unknown",
+            Self::NoJudges(_) => "noJudges",
+            Self::CoordinatorVotes(_) => "coordinatorVotes",
+        }
+    }
+}
+
+impl fmt::Display for Unworkable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unknown(words) => words.fmt(f),
+            Self::NoJudges(strategy) => write!(
+                f,
+                "{} needs Judges: name one agent or more",
+                strategy.words()
+            ),
+            Self::CoordinatorVotes(strategy) => write!(
+                f,
+                "the Coordinator casts no ballot in {}: leave it out, it decides what the vote does not",
+                strategy.words()
+            ),
+        }
+    }
+}
+
+impl std::error::Error for Unworkable {}
+
 impl Strategy {
     /// The strategy as an item's line writes it.
     #[must_use]

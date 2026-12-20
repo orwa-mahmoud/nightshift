@@ -48,7 +48,7 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const running = shifts.filter((shift) => shift.state === SHIFT_STATES.armed);
   const timelines = useTimelines(projectId, running.map((shift) => shift.id));
   // The agents are counted from what happened, which needs no item's own words.
-  const works = useMemo(() => (timelines.length === 0 ? NO_ITEMS : new Map(timelines.map((timeline) => [timeline.shiftId, atWork({ state: SHIFT_STATES.armed }, [], timeline)]))), [timelines]);
+  const works = useMemo(() => (timelines.length === 0 ? NO_ITEMS : new Map(timelines.map((timeline) => [timeline.shiftId, atWork(read.data?.shifts.find((shift) => shift.id === timeline.shiftId) ?? { state: SHIFT_STATES.notArmed }, [], timeline)]))), [timelines, read.data]);
   const columns = useMemo(() => {
     const standing: ColumnInput<ShiftSummary> = {
       key: "state",

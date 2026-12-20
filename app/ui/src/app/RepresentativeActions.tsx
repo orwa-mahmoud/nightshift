@@ -306,7 +306,7 @@ export const RepresentativeActions = () => {
       run: async (args, _signal, onBehalf) => {
         const projectId = requiredTextArgument(args, "projectId");
         const planKey = requiredTextArgument(args, "planKey");
-        const [{ plan }, options] = await Promise.all([readPlan(projectId, planKey), readStartOptions(projectId)]);
+        const [{ plan }, options] = await Promise.all([readPlan(projectId, planKey), readStartOptions(projectId, planKey)]);
         if (options.planRoomOpen) throw new Error("the project's plan room is open, and no shift starts while it is; the person leaves it in the plan's Start window");
         const host = textArgument(args.host);
         const model = textArgument(args.model);

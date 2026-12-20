@@ -9,7 +9,8 @@ import { AsksFirst } from "@shared/agents/AsksFirst";
 import { useCatalog, clickCall } from "@shared/catalog/context";
 import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { choiceOfSeat, usePlanAgents, usePlanWork } from "./api";
+import { choiceOfSeat, usePlanWork } from "./api";
+import { usePlanInHand } from "./assignments/context";
 import { seatOfAgent } from "./assignments/use-words";
 
 /** Every agent of a plan's shift, each with the first seat that names it, as they would work in the end. */
@@ -19,7 +20,7 @@ const seatsOf = (agents: readonly PlanAgent[]): readonly Seat[] =>
 /** Every agent a plan names, with the settings file that has it ask before each command, and whether there is something to say about it. */
 export const useAgentChecks = (projectId: string, plan: Plan): readonly { readonly agent: AgentInfo; readonly seat: Seat; readonly asksIn: string | null; readonly unsure: boolean }[] => {
   const { agents } = useAgents();
-  const named = usePlanAgents(projectId, plan.key).data?.agents ?? [];
+  const named = usePlanInHand().agents ?? [];
   const asking = usePlanWork(projectId, plan.key).data?.work.asksFirst ?? [];
   return seatsOf(named).flatMap((seat) => {
     const agent = agents.find((each) => each.host === seat.host);

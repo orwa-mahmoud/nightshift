@@ -9,6 +9,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use nightshift_domain::agent_line;
+use nightshift_domain::assignment_resolve::Unready;
 use nightshift_domain::worker_choice::{extra_value, launch_choice, Choice, Kind};
 
 use crate::prompt::{self, Prompt};
@@ -215,12 +216,17 @@ pub fn plannable(adapter: &dyn crate::host_adapter::HostAdapter) -> bool {
 /// # Errors
 /// The host has no copy installed and no session loader.
 fn load_plugin(host: &str, argv: &mut Vec<String>) -> Result<(), Refused> {
+    loads_plugin(host, crate::plugin::root().as_deref(), argv)
+}
+
+/// [`load_plugin`] with the copy at `plugin` as the launching one.
+fn loads_plugin(host: &str, plugin: Option<&Path>, argv: &mut Vec<String>) -> Result<(), Refused> {
     let found = crate::installs::integration(host);
     if matches!(found, crate::installs::Integration::Installed { .. }) {
         return Ok(());
     }
     let loader = crate::hosts::field(host, "SESSION_LOADER").filter(|f| !f.is_empty());
-    with_loader(host, &found, loader, crate::plugin::root().as_deref(), argv)
+    with_loader(host, &found, loader, plugin, argv)
 }
 
 /// `argv` loading the plugin at `root` through `loader`, for a host whose own copy, `found`, cannot
@@ -294,6 +300,30 @@ pub fn program(site: &Site, host: &str, scope: &str) -> Result<String, String> {
     .ok()
     .and_then(|l| l.argv.into_iter().next())
     .ok_or_else(|| format!("{host} has no headless launch at launch scope {scope}"))
+}
+
+/// Why `host` cannot be given an agent of a shift of `site`: its program is not there, nothing can
+/// be launched on it, or it has no plugin that can run a shift. `plugin` is the copy that would
+/// launch it. `None` when it can.
+#[must_use]
+pub fn unready(site: &Site, host: &str, plugin: Option<&Path>) -> Option<Unready> {
+    if !crate::hosts::known(host) {
+        return custom_load(site, host).err().map(Unready::NoLaunch);
+    }
+    let program = match program(site, host, &recovery::effective_scope(site, host)) {
+        Ok(program) => program,
+        Err(why) => return Some(Unready::NoLaunch(why)),
+    };
+    if crate::hosts::on_path(&program).is_none() {
+        return Some(Unready::NotInstalled(program));
+    }
+    if !owner_agent(site).is_empty() {
+        return None;
+    }
+    match loads_plugin(host, plugin, &mut vec![program]) {
+        Err(Refused::NoPlugin(why)) => Some(Unready::NoPlugin(why)),
+        _ => None,
+    }
 }
 
 /// What a worker launch needs to know.

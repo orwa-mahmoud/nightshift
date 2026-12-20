@@ -16,7 +16,8 @@
     "stopped": "रुकी हुई",
     "ended": "पूरी हुई",
     "not-armed": "शुरू नहीं हुई",
-    "unfinished": "अधूरी"
+    "unfinished": "अधूरी",
+    "gone": "कोई काम पर नहीं"
   },
   "item": {
     "open": "खुला",

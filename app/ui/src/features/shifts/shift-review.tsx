@@ -1,5 +1,5 @@
 import type { FindingKind, ShiftDetail, ShiftFinding } from "@contracts/shifts";
-import { FINDING_KINDS, ITEM_STATES, REVIEW_STANDINGS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
+import { AGENT_ROLES, FINDING_KINDS, ITEM_STATES, REVIEW_STANDINGS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Group, Stack, Text, UnstyledButton } from "@mantine/core";
 import type { ProjectDecision } from "@shared/decisions/answer";
@@ -205,7 +205,8 @@ export const FindingsDialog = ({ kind, onClose, shift, projectId, decisions, onO
  */
 export const ShiftReviewCard = ({ shift, onOpenReceipt, onList }: Readonly<{ shift: ShiftDetail; onOpenReceipt: (receiptId: string) => void; onList: (kind: FindingKind) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const running = shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.armed;
+  const left = shift.gone !== undefined && shift.role !== AGENT_ROLES.coordinator;
+  const running = shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.armed && !left;
   const first = shift.review.first.map((id) => shift.receipts.find((receipt) => receipt.id === id)).filter((receipt) => receipt !== undefined);
   return (
     <Section title={t(running ? "review.progress" : "review.morning")}>

@@ -26,7 +26,7 @@
   },
   "start": {
     "label": "开始这个计划",
-    "host": "智能体",
+    "host": "协调者的智能体和模型",
     "hostHint": "项目没有默认的协调者，请选择开始班次所用的智能体。",
     "hostFromPlan": "计划指定了开始班次所用的智能体。可以在这里为这一次更换。",
     "trustTitle": "你信任这个文件夹吗？",
@@ -557,6 +557,15 @@
     "every": {
       "label": "适用于所有条目",
       "hint": "条目自己的指定会取代这些设置。"
+    },
+    "commits": {
+      "label": "谁提交构建者的工作",
+      "builders": "每个构建者",
+      "coordinator": "协调者",
+      "says": {
+        "builders": "每个构建者边工作边提交到自己的分支。",
+        "coordinator": "构建者留下改动，由协调者审阅后提交到同一分支。"
+      }
     }
   },
   "order": {
@@ -626,7 +635,8 @@
     "from": {
       "character": "角色偏好：{{agent}}",
       "builder": "与条目的构建者相同：{{agent}}",
-      "project": "项目默认：{{agent}}"
+      "project": "项目默认：{{agent}}",
+      "coordinator": "与协调者相同：{{agent}}"
     },
     "coordinatorsChoice": "协调者自己的智能体",
     "startersChoice": "启动时选择",
@@ -657,12 +667,14 @@
       "unknown-character": "这台电脑上没有角色 {{character}}。",
       "retired-character": "{{character}} 已停用，不再接受新工作。",
       "missing-skill": "技能 {{skill}} 已启用，但其来源不再提供。",
-      "host": "这台电脑上没有安装 {{agent}}。",
       "choose": "另选一个",
       "clear": "不使用角色",
       "switchOff": "关闭该技能",
       "untold-character": "{{character}} 的内容无法按原样交给这个智能体。请在角色页面修改，或另选一个。",
-      "unreadable-skill": "技能 {{skill}} 已启用，但无法从其来源读取。"
+      "unreadable-skill": "技能 {{skill}} 已启用，但无法从其来源读取。",
+      "not-installed": "这台电脑上没有安装 {{agent}}。",
+      "no-plugin": "{{agent}} 没有 Nightshift 插件，无法在班次中工作。请在智能体页面安装，或选择其他智能体。",
+      "no-launch": "{{agent}} 按当前设置无法为班次启动。请在智能体页面查看，或选择其他智能体。"
     },
     "misread": {
       "plan": "计划的 {{line}} 行",
@@ -670,7 +682,10 @@
       "why": "无法读取："
     },
     "oneOfTheBuilders": "班次的构建者之一",
-    "coordinatorBuilds": "协调者"
+    "coordinatorBuilds": "协调者",
+    "notWritten": "{{name}} 没有更改。",
+    "asCoordinator": "与协调者相同",
+    "troubled": "开始之前有问题需要解决"
   },
   "competition": {
     "label": "构建方式",
@@ -690,21 +705,18 @@
     },
     "ownBuilder": "没有指定构建者的候选方案由谁构建",
     "judges": "评委",
-    "noJudges": "没有指定评委，由协调者比较候选方案。",
+    "noJudges": "没有指定评委。",
     "addJudge": "添加评委",
     "strategy": {
       "label": "如何选出胜者",
       "coordinator": {
-        "name": "由协调者决定",
-        "says": "评委提出建议，协调者比较证据后决定。"
+        "name": "由协调者决定"
       },
       "majority": {
-        "name": "多数投票",
-        "says": "每位评委投票给一个候选方案。获得超过半数评委选择的方案胜出。"
+        "name": "多数投票"
       },
       "ranked": {
-        "name": "排序投票",
-        "says": "每位评委为所有候选方案排序。每轮淘汰最后一名，直到有方案超过半数。"
+        "name": "排序投票"
       }
     },
     "votesNeedJudges": "投票需要评委。",
@@ -713,12 +725,50 @@
     "inPlan": "{{count}} 个候选方案，{{pace}}",
     "builtBy": "构建者：{{names}}",
     "judgedBy": "评委：{{names}}",
-    "itemsBuilder": "条目的构建者"
+    "itemsBuilder": "条目的构建者",
+    "everyNamed": "每个候选方案都指定了自己的",
+    "lastJudge": "投票需要评委。移除最后一个之前，请先选择其他决出胜者的方式。",
+    "coordinatorVotes": "协调者不投票。要进行投票，请将其移出评委。",
+    "coordinatorJudges": "协调者在评委之中",
+    "leaveOut": "移出",
+    "unworkable": {
+      "unknown": "“{{words}}”不是决出胜者的方式。请选择一种。",
+      "no-judges": "投票需要评委。请添加一个，或选择其他方式。",
+      "coordinator-votes": "协调者在评委之中，但不投票。请将其移出，或选择其他方式。"
+    },
+    "ends": {
+      "compared": {
+        "coordinator": "协调者比较各候选方案并决定。",
+        "person": "协调者比较各候选方案并推荐一个，由你决定。"
+      },
+      "advised": {
+        "coordinator": "评委给出建议，协调者比较证据并决定。",
+        "person": "评委给出建议，协调者比较证据并推荐一个，由你决定。"
+      },
+      "majority": {
+        "coordinator": "每个评委投给一个候选方案。超过半数评委选择的方案获胜。",
+        "person": "每个评委投给一个候选方案。超过半数评委选择的方案会推荐给你，由你决定。"
+      },
+      "ranked": {
+        "coordinator": "每个评委为所有候选方案排序。每轮淘汰最后一名，直到有一个超过半数，该方案获胜。",
+        "person": "每个评委为所有候选方案排序。每轮淘汰最后一名，直到有一个超过半数，该方案会推荐给你，由你决定。"
+      },
+      "noWinner": {
+        "coordinator": "投票没有决出胜者时，协调者比较证据并决定。",
+        "person": "投票没有决出胜者时，协调者比较证据并向你推荐一个。"
+      },
+      "evenVote": {
+        "coordinator": "投票没有决出胜者时（例如 {{half}} 比 {{half}} 平票），协调者比较证据并决定。",
+        "person": "投票没有决出胜者时（例如 {{half}} 比 {{half}} 平票），协调者比较证据并向你推荐一个。"
+      }
+    }
   },
   "repositories": {
     "label": "工作仓库",
     "of": "{{title}} 的仓库",
     "all": "所有仓库",
-    "unknown": "不属于这个项目的仓库：{{names}}。开始前请重新选择。"
+    "unknown": "不属于这个项目的仓库：{{names}}。开始前请重新选择。",
+    "notHere": "{{name}}（不在此项目中）",
+    "last": "每个条目至少在一个仓库中工作。取消这个之前请先勾选另一个。"
   }
 }

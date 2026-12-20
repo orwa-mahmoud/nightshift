@@ -218,7 +218,8 @@
       "disputed": "It is disputed.",
       "recoveryCritical": "Recovery needs it.",
       "signed": "It is needed to verify a signed action.",
-      "pinned": "It is pinned."
+      "pinned": "It is pinned.",
+      "notCovered": "Its delivery summary leaves out items it completed."
     },
     "export": "Export",
     "exportIntro": "Write the candidates to a compressed archive with a manifest of SHA-256 digests. The archive is read back and checked before it counts as recoverable. Exporting removes nothing.",
