@@ -600,7 +600,8 @@
   },
   "goneCard": {
     "why": "The shift should be running, but its Coordinator is gone: it crashed, or its session was closed. Finished items and receipts are safe.",
-    "next": "A watchman, if the shift has one, brings it back by itself. To go on yourself, stop the shift and then resume it."
+    "next": "Its watchman brings it back by itself. To go on yourself, stop the shift and then resume it.",
+    "unwatched": "Nothing watches this shift, so nothing brings it back by itself. To go on, stop the shift and then resume it."
   },
   "pauses": {
     "title": "Pauses",

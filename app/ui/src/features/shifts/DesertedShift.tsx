@@ -1,5 +1,5 @@
 import type { ShiftDetail } from "@contracts/shifts";
-import { AGENT_ROLES } from "@contracts/shifts";
+import { AGENT_ROLES, SHIFT_WATCH } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Stack, Text } from "@mantine/core";
 import { Section } from "@shared/ui/Section";
@@ -15,7 +15,7 @@ export const DesertedShift = ({ shift }: Readonly<{ shift: ShiftDetail }>) => {
       <Stack gap="xs" data-testid="deserted-shift">
         <Text size="sm">{t("goneCard.why")}</Text>
         <Text size="sm" c="dimmed">
-          {t("goneCard.next")}
+          {t(shift.watch === SHIFT_WATCH.watched ? "goneCard.next" : "goneCard.unwatched")}
         </Text>
       </Stack>
     </Section>

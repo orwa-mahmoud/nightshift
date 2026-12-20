@@ -285,7 +285,7 @@ export const ShiftPage = () => {
           <div className={layout.split}>
             <aside className={layout.aside}>
               <DesertedShift shift={data} />
-              {data.watch === SHIFT_WATCH.unwatched && <Unwatched projectId={projectId} shiftId={data.id} />}
+              {data.watch === SHIFT_WATCH.unwatched && data.gone === undefined && <Unwatched projectId={projectId} shiftId={data.id} />}
               <PausedShift projectId={projectId} shift={data} />
               <FileShift projectId={projectId} shift={data} />
               <WaitingChanges shift={data} projectId={projectId} />
