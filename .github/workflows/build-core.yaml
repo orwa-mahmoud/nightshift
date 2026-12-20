@@ -136,7 +136,7 @@ jobs:
       # The core compiles SQLite in, which is C: a musl target needs musl's own C compiler.
       - name: Install the C compiler a static Linux build needs
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y musl-tools
+        run: sudo apt-get install -y musl-tools || { sudo apt-get update && sudo apt-get install -y musl-tools; }
       - name: Build the core for ${{ matrix.target }}
         env:
           NIGHTSHIFT_CORE_VERSION: ${{ inputs.version }}

@@ -1,8 +1,8 @@
 name: Set up the core's toolchain
 description: >-
-  Installs the toolchain rust-toolchain.toml pins and, when asked, restores the dependencies main
-  compiled. A pull request only ever reads that cache: .github/workflows/ci-cache.yaml writes it,
-  from main.
+  Installs the toolchain rust-toolchain.toml pins and, when asked, restores what main compiled: the
+  dependencies, and the workspace's crates that have not changed since. A pull request only ever
+  reads that cache: .github/workflows/ci-cache.yaml writes it, from main.
 
 inputs:
   target:
@@ -55,10 +55,17 @@ runs:
           printf 'path<<PATHS\n%s\n%s\n%s\n%s\nPATHS\n' \
             '~/.cargo/registry/index' '~/.cargo/registry/cache' '~/.cargo/git/db' 'core/target'
         } >>"$GITHUB_OUTPUT"
-    - name: Restore compiled dependencies
+    - name: Restore what main compiled
+      id: cache
       if: inputs.restore == 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.key.outputs.path }}
         key: ${{ steps.key.outputs.key }}
         restore-keys: ${{ steps.key.outputs.prefix }}
+    - name: Keep the crates that have not changed since
+      if: steps.cache.outputs.cache-matched-key != ''
+      shell: bash
+      env:
+        KEY: ${{ steps.cache.outputs.cache-matched-key }}
+      run: .github/actions/setup-core/date-sources.sh "$KEY"
