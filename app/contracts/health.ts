@@ -14,13 +14,16 @@ export const HEALTH_PATHS = {
   clean: "/api/projects/:projectId/maintenance/clean",
   /** GET: every Cleaner pass the project's shifts recorded, newest first. */
   cleanHistory: "/api/projects/:projectId/maintenance/history",
-  /** GET: what `ns retain-history` would expire, keep and protect; POST a `RetentionApplyRequest`: remove the approved candidates. */
+  /** GET: what `ns retain-history` would expire, keep and protect, and with `?condensed` the filed shifts the condensed history stands for instead; POST a `RetentionApplyRequest`: remove the approved candidates. */
   retention: "/api/projects/:projectId/maintenance/retention",
   /** POST a `RetentionExportRequest`: write candidates to a verified compressed archive; removes nothing. */
   retentionExport: "/api/projects/:projectId/maintenance/retention/export",
   /** POST a `RetentionRestoreRequest`: put an exported archive back, verified against its manifest. */
   retentionRestore: "/api/projects/:projectId/maintenance/retention/restore",
 } as const;
+
+/** The query parameter of the retention preview: `condensed`, with any value. */
+export const RETENTION_QUERY = { condensed: "condensed" } as const;
 
 /** A leftover Cleaner may take: a temporary file whose release, as the lifecycle table declares it, now holds. */
 export interface CleanCandidate {
@@ -102,6 +105,14 @@ export interface HealthFinding {
   readonly action: string | null;
   /** The `ns` command's arguments that make the fix, when one does; the project is added by the server. */
   readonly fix: readonly string[] | null;
+  /** What only the person can decide: one choice for each shift the record may be of. Doing nothing leaves it as it is. */
+  readonly choices: readonly HealthChoice[];
+}
+
+/** One way to settle a finding: the shift it is about, and the `ns` command's arguments that do it. */
+export interface HealthChoice {
+  readonly shift: string;
+  readonly fix: readonly string[];
 }
 
 /** One report: a shift's, or the project's own when it keeps one shift or has no state yet. */
@@ -201,6 +212,8 @@ export interface RetentionCandidate {
   readonly reason: string;
   readonly bytes: number;
   readonly files: number;
+  /** The absolute path of every file that goes with it. */
+  readonly contents: readonly string[];
   readonly ageDays: number | null;
   readonly ageFrom: RetentionAgeSource | null;
   /** What an apply checks it still is; an apply removes it only with the same fingerprint. */
@@ -264,6 +277,8 @@ export interface RetentionPreview {
 
 /** The candidates the person approved, each as the preview showed it. */
 export interface RetentionApplyRequest {
+  /** The candidates are those of the `?condensed` preview. */
+  readonly condensed?: true;
   readonly approved: readonly Pick<RetentionCandidate, "path" | "fingerprint">[];
 }
 

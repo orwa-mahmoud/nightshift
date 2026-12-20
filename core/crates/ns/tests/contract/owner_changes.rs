@@ -384,6 +384,12 @@ fn the_gate_finishes_an_interrupted_extension_and_keeps_the_earlier_of_an_unexpl
     let record = json!({ "file": old, "policy": old, "to": new, "ask": "hours 2", "line": "deadline extended" });
     f.file("shifts/night/runtime/.deadline-change", &record.to_string());
     f.file("shifts/night/runtime/deadline", &format!("{new}\n"));
+    let doctor = || {
+        crate::archive_whole::ns(&f, &["doctor", "--shift", "night"])
+            .0
+            .contains("does not match shift-policy")
+    };
+    assert!(!doctor(), "Doctor sees one deadline while it is written");
     assert!(
         stop_is_held(&f, "night", COORDINATOR),
         "the extension holds"
@@ -392,6 +398,7 @@ fn the_gate_finishes_an_interrupted_extension_and_keeps_the_earlier_of_an_unexpl
 
     // A deadline someone else wrote is not the record's, so the earlier one is the whistle.
     f.file("shifts/night/runtime/deadline", &format!("{old}\n"));
+    assert!(doctor());
     assert!(!stop_is_held(&f, "night", COORDINATOR));
 }
 

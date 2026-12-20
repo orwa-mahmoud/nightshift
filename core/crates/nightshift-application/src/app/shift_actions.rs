@@ -568,6 +568,69 @@ pub fn stop(project: &Path, shift: &str, reason: Option<&str>) -> Result<(), Ver
     verbs::run_accepted_on(shift, project, &a, |c| c == 0 || c == STOP_UNCONFIRMED).map(drop)
 }
 
+/// How filing a shift for good went.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Filed {
+    Done,
+    /// Something is still where it was: what, why, and the command that goes on.
+    Incomplete(String),
+}
+
+/// File the paused `shift` for good, what it leaves open carried to the project first.
+///
+/// # Errors
+/// The shift is not a paused one, no plugin is installed, or the verb refused.
+pub fn file(project: &Path, shift: &Shift) -> Result<Filed, VerbError> {
+    let refused = |stderr: String| VerbError::Refused { code: None, stderr };
+    if shift.role != Role::Shift || shift.archive.is_some() || shift.state != ShiftState::Stopped {
+        return Err(refused(
+            "refuse archive only a paused shift can be filed from its page".into(),
+        ));
+    }
+    let path = project.to_string_lossy();
+    let verb = crate::verbs::archive_receipts::VERB;
+    let a = args(&[
+        verb,
+        "--project",
+        &path,
+        "--shift",
+        &shift.live_name,
+        "--carry-forward",
+    ]);
+    let ran = verbs::run(project, &a, &[])?;
+    let said: Vec<&str> = ran
+        .stderr
+        .lines()
+        .map(|l| {
+            l.strip_prefix(verb)
+                .map_or(l, |l| l.trim_start_matches(": "))
+        })
+        .map(|l| l.strip_prefix("incomplete: ").unwrap_or(l).trim())
+        .filter(|l| !l.is_empty())
+        .collect();
+    let said = said.join("\n");
+    match ran.code {
+        Some(0) => Ok(Filed::Done),
+        Some(c) if c == i32::from(crate::verbs::archive_final::INCOMPLETE) => {
+            eprintln!(
+                "ns ui: filing {} in {path} is incomplete: {said}",
+                shift.live_name
+            );
+            Ok(Filed::Incomplete(said))
+        }
+        code => {
+            eprintln!(
+                "ns ui: filing {} in {path} was refused (exit {code:?}): {said}",
+                shift.live_name
+            );
+            Err(VerbError::Refused {
+                code,
+                stderr: format!("refuse archive {said}"),
+            })
+        }
+    }
+}
+
 /// A later deadline for a shift, as a request's body asks for it: `hours` to add, or `until` as a
 /// time with its offset or an epoch in text.
 ///

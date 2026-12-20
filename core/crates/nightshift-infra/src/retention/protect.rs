@@ -1,9 +1,9 @@
 //! What keeps a retention candidate: the fixed protections, the records that still need it, and the standing each candidate is judged to have.
 
 use super::{
-    expiries, index_names, inside, live_folders, matching, records, rel_of, rules, shift_open_work,
-    target_records, Action, BTreeSet, Category, Judged, Records, Settings, Site, Standing, Unit,
-    Why, ACTION_TARGET, DISPUTE,
+    condensed_expiry, condensed_folder, expiries, index_names, inside, live_folders, matching,
+    records, rel_of, rules, shift_open_work, target_records, Action, BTreeSet, Basis, Category,
+    Judged, Records, Settings, Site, Standing, Unit, Why, ACTION_TARGET, DISPUTE,
 };
 
 /// What keeps each item whatever the policies say: open work, a live shift, an interrupted
@@ -167,14 +167,25 @@ pub(super) fn judge(
     site: &Site,
     settings: &Settings,
     units: Vec<Unit>,
-    considered: &dyn Fn(&Unit) -> bool,
+    (basis, considered): (Basis, &dyn Fn(&Unit) -> bool),
 ) -> Vec<Judged> {
-    let recs = records(site, &index_names(site));
+    let mut recs = records(site, &index_names(site));
+    if basis == Basis::Condensed {
+        // The condensed history stands for the originals it links to, so it keeps none of them.
+        let condensed = crate::archive::root(site)
+            .and_then(|root| rel_of(site.state().root(), &condensed_folder(&root)));
+        for (from, _, index) in &mut recs.links {
+            *index |= condensed.as_deref().is_some_and(|dir| inside(dir, from));
+        }
+    }
     let excluded: Vec<Option<String>> = units
         .iter()
         .map(|u| matching(&settings.exclude, u))
         .collect();
-    let expiry = expiries(settings, &units, &excluded);
+    let expiry = match basis {
+        Basis::Policies => expiries(settings, &units, &excluded),
+        Basis::Condensed => units.iter().map(|u| condensed_expiry(site, u)).collect(),
+    };
     let mut protected = fixed_protections(site, settings, &units);
     let eligible: Vec<bool> = (0..units.len())
         .map(|i| expiry[i].is_some() && considered(&units[i]))

@@ -87,12 +87,22 @@ fn retain(id: &str, rest: Vec<String>) -> Result<Value, HealthError> {
     }
 }
 
-/// What the project's retention rules would expire, keep and protect. Writes nothing.
+/// What the project's retention rules would expire, keep and protect; with `condensed`, the filed
+/// shifts the condensed history stands for, whatever the rules say. Writes nothing.
 ///
 /// # Errors
 /// No such project, or the verb did not answer.
-pub fn preview(id: &str) -> Result<Value, HealthError> {
-    retain(id, Vec::new())
+pub fn preview(id: &str, condensed: bool) -> Result<Value, HealthError> {
+    retain(id, basis(condensed))
+}
+
+/// The argument that makes condensed shifts the candidates, in place of what the policies expire.
+fn basis(condensed: bool) -> Vec<String> {
+    if condensed {
+        vec!["--condensed".to_owned()]
+    } else {
+        Vec::new()
+    }
 }
 
 /// Remove the approved candidates `body.approved` names.
@@ -101,7 +111,8 @@ pub fn preview(id: &str) -> Result<Value, HealthError> {
 /// No such project, no approved candidate, or the verb refused: a shift is armed, the rules do not
 /// read.
 pub fn apply(id: &str, body: &Value) -> Result<Value, HealthError> {
-    let mut rest = vec!["--apply".to_owned()];
+    let mut rest = basis(body.get("condensed").and_then(Value::as_bool) == Some(true));
+    rest.push("--apply".to_owned());
     rest.extend(approvals(body, true)?);
     retain(id, rest)
 }

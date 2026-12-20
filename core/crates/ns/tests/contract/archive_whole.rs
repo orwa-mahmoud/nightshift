@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use nightshift_domain::draft::State;
 use nightshift_infra::drafts;
 use nightshift_infra::site::Site;
 
@@ -945,4 +946,30 @@ fn an_unnoted_drawing_gives_way_to_the_later_one() {
     assert_eq!(code, 0, "{out}");
     assert!(!there(&f, "shifts/night"), "{out}");
     assert!(!read(&f, "archive/night/receipts/README.md").contains("old"));
+}
+
+#[test]
+fn an_item_taken_into_a_plan_from_a_half_filed_shift_leaves_no_open_draft_beside_it() {
+    let f = night("whole-taken");
+    let list = read(&f, "shifts/night/punch-list.md");
+    f.file("archive/night/.shift-id", "fedcba9876543210\n");
+    f.file("runtime/filing-night.journal", JOURNAL);
+    assert_eq!(archive(&f).1, INCOMPLETE);
+    f.file("shifts/night/punch-list.md", &list);
+    let site = Site::open(&f.project, None).expect("a site");
+    let open = || {
+        let all = drafts::all(&site).into_iter();
+        all.filter(|k| k.draft.state == State::Open).count()
+    };
+    let before = open();
+    let (out, code) = ns(&f, &["plan-new", "--from-shift", "night"]);
+    assert_eq!(code, 0, "{out}");
+    let taken: Vec<String> = drafts::all(&site)
+        .into_iter()
+        .filter(|k| k.draft.state == State::Planned)
+        .map(|k| k.draft.plan)
+        .collect();
+    // Its stopped item stays in the shift, and so does that one's draft.
+    assert_eq!((taken.len(), open()), (1, before - 1), "{taken:?}");
+    assert!(taken[0].ends_with("punch-list.md#bb22)"), "{taken:?}");
 }

@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::attestation::{ACTION_TARGET, DISPUTE};
 use nightshift_domain::events::Kind as EventKind;
 use nightshift_domain::layout::{
-    shifts, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION,
-    LEGACY_HISTORY_INDEX_FILE, STATE_FOLDER,
+    shifts, HISTORY_DELIVERY_FOLDER, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER,
+    LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, LEGACY_HISTORY_INDEX_FILE, STATE_FOLDER,
 };
 use nightshift_domain::lifecycle::{Lifecycle, Writer};
 use nightshift_domain::punch::count_boxes;
@@ -242,6 +242,43 @@ fn filed_name(dir: &Path, name: &str) -> bool {
         || grouped_shifts(dir)
             .iter()
             .any(|shift| claimed(shift) || is_plain_file(&shift.join("punch-list.md")))
+}
+
+/// What makes an item a candidate.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Basis {
+    /// The owner's retention policies.
+    #[default]
+    Policies,
+    /// A delivery summary in the condensed history that can be checked against the filed shift's
+    /// own list, whatever the policies say.
+    Condensed,
+}
+
+/// What the rule that makes a condensed shift a candidate is called.
+const CONDENSED: &str = "condensed";
+
+/// Where the condensed history keeps its summaries and details, under the archive root `root`.
+fn condensed_folder(root: &Path) -> PathBuf {
+    root.join(HISTORY_SUBJECTS_FOLDER)
+}
+
+/// Why the filed shift `u` is a candidate once its history is condensed: its delivery summary is
+/// there, and so is the list it is checked against.
+fn condensed_expiry(site: &Site, u: &Unit) -> Option<rules::Expiry> {
+    let name = u.path.file_name()?.to_string_lossy();
+    let summary = condensed_folder(u.path.parent()?)
+        .join(HISTORY_DELIVERY_FOLDER)
+        .join(format!("{name}.md"));
+    let checked = u.category == Category::FiledShifts
+        && is_plain_file(&summary)
+        && filed_paths(site, &u.path, "punch-list")
+            .iter()
+            .any(|list| is_plain_file(list) && fs::read_to_string(list).is_ok());
+    checked.then(|| rules::Expiry {
+        rules: vec![CONDENSED.to_owned()],
+        reasons: vec!["its delivery summary covers every item it completed".to_owned()],
+    })
 }
 
 /// Where an item's age was read from.
@@ -989,11 +1026,11 @@ fn dangling(site: &Site, log: &[LogLine]) -> Vec<Missing> {
 /// What the owner's rules make of the history: every item judged, what is skipped and why, the
 /// links whose targets are gone, Git tracking and the exports that hold each item. Writes nothing.
 #[must_use]
-pub fn preview(site: &Site) -> Preview {
-    preview_of(site, &|_| true)
+pub fn preview(site: &Site, basis: Basis) -> Preview {
+    preview_of(site, basis, &|_| true)
 }
 
-fn preview_of(site: &Site, considered: &dyn Fn(&Unit) -> bool) -> Preview {
+fn preview_of(site: &Site, basis: Basis, considered: &dyn Fn(&Unit) -> bool) -> Preview {
     let settings = settings(site);
     let found = find(site);
     let mut problems = Vec::new();
@@ -1014,7 +1051,7 @@ fn preview_of(site: &Site, considered: &dyn Fn(&Unit) -> bool) -> Preview {
             }
         }
     }
-    let judged = judge(site, &settings, found.units, considered);
+    let judged = judge(site, &settings, found.units, (basis, considered));
     let mut settings = settings;
     settings.problems.extend(problems);
     Preview {

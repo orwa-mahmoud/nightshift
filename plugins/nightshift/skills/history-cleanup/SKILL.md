@@ -46,8 +46,8 @@ run deletes only when its order says to apply directly; otherwise it writes the 
 report and stops there.
 
 Delete exactly the approved paths and nothing else, and only while no shift is armed in this
-workspace. Where the owner approved a whole shift folder, run `ns retain-history` first: for each
-approved folder its preview lists as a candidate, `ns retain-history --apply` with that folder's
+workspace. Where the owner approved a whole shift folder, run `ns retain-history --condensed` first: for each
+approved folder its preview lists as a candidate, `ns retain-history --condensed --apply` with that folder's
 `--approve` value deletes it and records it; delete each other approved path by name. Never delete by pattern or loop over a listing; name each path.
 
 Then record the removal, and repoint every mention of a deleted path.

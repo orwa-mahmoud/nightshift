@@ -28,6 +28,7 @@ fn findings_json(shift: Option<&str>, findings: &[Finding]) -> serde_json::Value
             "text": f.text,
             "action": f.action,
             "fix": f.fix,
+            "choices": f.choices.iter().map(|(shift, fix)| serde_json::json!({ "shift": shift, "fix": fix })).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
     })
 }

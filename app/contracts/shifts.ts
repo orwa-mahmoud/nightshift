@@ -25,6 +25,8 @@ export const SHIFT_PATHS = {
   stop: "/api/projects/:projectId/shifts/:shiftId/stop",
   /** POST a `ResumeRequest`: go on with a paused shift in place. */
   resume: "/api/projects/:projectId/shifts/:shiftId/resume",
+  /** POST: file a paused shift for good, with what it leaves open carried to the project first. */
+  file: "/api/projects/:projectId/shifts/:shiftId/file",
   /** POST an `ExtendRequest`: move a running shift's deadline later. The person's own click (`PERSON_CLICK_HEADER`) does it at once; any other call is answered `waiting`, and the person accepts it at `waitingChange`. */
   extend: "/api/projects/:projectId/shifts/:shiftId/extend",
   /** POST a `RuleChangeRequest`: set one rule for the shift or for its project; a click and any other call are told apart as for `extend`. */
@@ -129,6 +131,7 @@ export const SHIFT_OUTCOMES = {
   started: "started",
   stopped: "stopped",
   sent: "sent",
+  filed: "filed",
   /** A watchman watches the shift. */
   watched: "watched",
   changed: "changed",
