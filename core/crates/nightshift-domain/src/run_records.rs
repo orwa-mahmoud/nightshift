@@ -196,6 +196,14 @@ pub fn helper_dir_parts(dir: &str) -> Option<(HelperRole, String)> {
     Some((HelperRole::from_word(&c[1])?, c[2].to_owned()))
 }
 
+/// An agent's folder name under the `helpers/` of a shift that stays as layout 3 filed it, taken
+/// apart.
+#[must_use]
+pub fn layout_3_dir_parts(dir: &str) -> Option<(HelperRole, String)> {
+    let c = HELPER_DIR.captures(dir)?;
+    Some((HelperRole::from_layout_3(&c[1])?, c[2].to_owned()))
+}
+
 /// A helper's run name.
 #[must_use]
 pub fn helper_run_name(shift: &str, role: HelperRole, item: &str) -> String {

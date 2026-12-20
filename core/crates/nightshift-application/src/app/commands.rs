@@ -7,7 +7,7 @@ use nightshift_domain::observed::{self, Discrepancy, Group};
 use nightshift_domain::receipt_text::tracked_label;
 use nightshift_infra::observed::Output;
 
-use super::records::{in_run, layout, RunError};
+use super::records::{in_folder, layout, RunError};
 use super::runs;
 
 /// What was observed for the item a receipt belongs to: its commands grouped, and the receipt's
@@ -31,16 +31,16 @@ pub fn of_receipt(
     let Some(label) = tracked_label(&markdown).map(str::to_owned).or(listed) else {
         return Ok((Vec::new(), Vec::new()));
     };
-    let events = in_run(&layout()?, "events")?;
-    let mut seen = nightshift_infra::observed::in_folder(&run.dir.join(&events), &label);
+    let table = layout()?;
+    let events = in_folder(&table, &run.dir, "events")?;
+    let mut seen = nightshift_infra::observed::in_folder(&events, &label);
     // A helper's run is the one item it was given, so all it ran belongs under that item.
     for helper in helpers
         .iter()
         .filter(|h| link.item_id.is_some() && h.item_id == link.item_id)
     {
-        seen.extend(nightshift_infra::observed::whole_folder(
-            &helper.dir.join(&events),
-        ));
+        let events = in_folder(&table, &helper.dir, "events")?;
+        seen.extend(nightshift_infra::observed::whole_folder(&events));
     }
     let groups = observed::groups(&seen);
     let found = observed::discrepancies(&markdown, &groups);
@@ -61,10 +61,14 @@ pub fn output(
     limit: usize,
 ) -> Result<Option<Output>, RunError> {
     let (run, helpers) = runs::one(project, run_id)?;
-    let events = in_run(&layout()?, "events")?;
-    let session = std::iter::once(&run)
+    let table = layout()?;
+    let folders = std::iter::once(&run)
         .chain(&helpers)
-        .find_map(|r| nightshift_infra::observed::session_of(&r.dir.join(&events), call))
+        .map(|r| in_folder(&table, &r.dir, "events"))
+        .collect::<Result<Vec<_>, _>>()?;
+    let session = folders
+        .iter()
+        .find_map(|events| nightshift_infra::observed::session_of(events, call))
         .ok_or(RunError::NotFound)?;
     Ok(
         nightshift_infra::observed::transcript_of(&session).and_then(|transcript| {
