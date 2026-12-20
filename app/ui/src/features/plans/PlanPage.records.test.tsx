@@ -116,15 +116,16 @@ describe("a plan's view", () => {
     const before = await screen.findAllByTestId("plan-item");
     const read = (cards: HTMLElement[]) => cards.map((card) => [card.getAttribute("data-number"), card.textContent.includes("Done"), within(card).getByTestId("plan-item-roles").textContent]);
     const shown = read(before);
-    expect(shown[0]?.[2]).toContain("Builds it: claude · opus");
-    expect(shown[2]?.[2]).toContain("Reviews it: No review");
+    expect(shown[0]?.[2]).toContain("Builder:claude · opus");
+    expect(shown[2]?.[2]).toContain("Reviewer:No review");
     expect(before.map((card) => card.getAttribute("data-item"))).toEqual(["aa11", "", "cc33", ""]);
     expect(shown.map(([, done]) => done)).toEqual([true, false, false, false]);
     const noReview = async (card: HTMLElement) => {
-      await userEvent.click(within(card).getByRole("button", { name: "Change" }));
-      await userEvent.click(within(card).getByRole("combobox", { name: "Reviews it" }));
+      await userEvent.click(within(card).getByRole("button", { name: /^Change: who works on/ }));
+      await userEvent.click(within(card).getByRole("button", { name: "Change: Reviewer" }));
+      await userEvent.click(within(card).getByRole("combobox", { name: "Agent and model of Reviewer" }));
       await userEvent.click(await screen.findByRole("option", { name: "No review" }));
-      await userEvent.click(within(card).getByRole("button", { name: "Save" }));
+      await userEvent.click(within(card).getByRole("button", { name: /^Close: who works on/ }));
     };
 
     // The fourth item shares its title with the first two and has no id yet.
@@ -132,7 +133,7 @@ describe("a plan's view", () => {
     await waitFor(() => { expect(posts).toHaveLength(2); });
     expect(posts[0]).toEqual({ url: "/api/projects/p1/plans/draft/item-ids", body: {} });
     expect(posts[1]?.url).toBe("/api/projects/p1/plans/draft/items/n004/assignment");
-    expect(posts[1]?.body).toEqual({ builder: null, review: "none", fallback: [{ host: "codex" }] });
+    expect(posts[1]?.body).toEqual({ review: "none" });
 
     // The plan as it stands after the ids: the same items in the same places.
     await waitFor(() => { expect(screen.getAllByTestId("plan-item").map((card) => card.getAttribute("data-item"))).toEqual(["aa11", "n002", "cc33", "n004"]); });

@@ -3,7 +3,8 @@
   "columns": {
     "name": "Plan",
     "items": "Items",
-    "open": "Open"
+    "open": "Open",
+    "agents": "Agents"
   },
   "empty": "No plans waiting in this project.",
   "contract": "Contract",
@@ -19,7 +20,7 @@
   "defaults": {
     "label": "Project defaults",
     "coordinator": "Coordinator",
-    "builder": "Helper",
+    "builder": "Builder",
     "reviewer": "Reviewer",
     "notSet": "Not set"
   },
@@ -54,10 +55,6 @@
   "contractEmpty": "This plan has no contract text.",
   "contractOpening": "Opening",
   "read": "Read the plan here",
-  "attempts": "{{count}} attempts, {{pace}}",
-  "attemptLanes": "Lanes: {{lanes}}",
-  "attemptJudge": "Judge: {{judge}}",
-  "attemptOwn": "its own worker",
   "council": {
     "label": "Planning council",
     "intro": "Plan this with any number of models together. You decide.",
@@ -403,7 +400,6 @@
     "message": "Open the plan room for this project with the plan skill. Ask me first what I want to build, then shape the plan with me.",
     "needsAgent": "Install an agent with the Nightshift plugin to make a plan."
   },
-  "inheritAll": "Built, reviewed and taken over by the project's defaults",
   "pick": {
     "placeholder": "Pick a plan, or name a new one",
     "starts": "Starts a new plan: {{name}}"
@@ -440,15 +436,17 @@
     }
   },
   "lacks": {
-    "label": "What this plan lacks",
-    "note": "A list to read. The plan starts with or without them.",
+    "label": "Plan recommendations",
+    "note": "These recommendations are optional and do not prevent you from starting the plan.",
     "item": "Item {{item}}",
-    "verify": "No way to check these is written down.",
-    "evidence": "Nothing is named that will show these are done.",
+    "verify": "Describe how the agent should verify that the work is correct.",
+    "evidence": "Specify what the agent should capture as proof, such as screenshots, test results, or logs.",
     "gates": "No command checks the work as a whole.",
     "addGates": "Add checks",
     "missing": "Item {{item}} waits for item {{other}}, which is not in the plan.",
-    "later": "Item {{item}} waits for item {{other}}, which comes after it."
+    "later": "Item {{item}} waits for item {{other}}, which comes after it.",
+    "verifyHeading": "Missing verification instructions",
+    "evidenceHeading": "Missing evidence requirements"
   },
   "run": {
     "label": "How the run works",
@@ -508,33 +506,34 @@
   "team": {
     "label": "Who works on what",
     "main": {
-      "label": "Main agent",
-      "none": "Whoever starts it",
       "says": {
-        "none": "You pick the agent when you start the plan.",
-        "some": "{{agent}} runs the plan and hands items out."
+        "none": "You choose the agent when you start the plan. It runs the plan and hands items out.",
+        "some": "It runs the plan and hands items out."
       }
     },
     "helpers": {
-      "label": "Helpers",
+      "label": "Builders",
       "contract": "As the contract says",
-      "none": "Works alone",
+      "none": "None: the Coordinator builds",
       "some": "Up to so many at once",
-      "count": "How many helpers at once",
+      "count": "How many Builders at once",
       "atOnce": "at once",
       "says": {
-        "contract": "It works alone, unless the contract allows helpers.",
-        "none": "It works every item itself.",
-        "some": "Never more than {{number}} helpers work at the same time."
+        "contract": "The Coordinator works alone, unless the contract allows Builders.",
+        "none": "The Coordinator works every item itself.",
+        "some": "Never more than {{number}} Builders work at the same time."
       }
     },
     "models": {
-      "label": "Which models the helpers are",
-      "count": "How many of {{model}}",
-      "remove": "Remove {{model}}",
-      "add": "Add a model",
-      "any": "The main agent picks them.",
-      "named": "Each one works the item that names it. A fallback may still step in."
+      "label": "Who the Builders are",
+      "count": "How many of entry {{number}}",
+      "add": "Add a Builder",
+      "any": "The Coordinator picks them.",
+      "named": "They take the items that name nobody. A fallback may still step in."
+    },
+    "every": {
+      "label": "For every item",
+      "hint": "An item that names its own replaces these."
     }
   },
   "order": {
@@ -575,5 +574,133 @@
     "note": "A suggestion changes nothing until you use it.",
     "needsAgent": "Install an agent and sign in to ask for suggestions.",
     "message": "Suggest who works on what in the plan \"{{name}}\" ({{key}}). Read it with plan.work, and look in the project for the files each item will touch. For each open item suggest a model by how hard it is and how it can be checked, using how earlier items went when there are enough. When there is not enough to tell, say so and what is missing. Show them with plan.suggest, change nothing in the plan, and end with two or three sentences on what can run at the same time and why."
+  },
+  "agents": {
+    "assigned_one": "{{count}} agent assigned",
+    "assigned_other": "{{count}} agents assigned",
+    "roles": {
+      "coordinator_one": "{{count}} Coordinator",
+      "coordinator_other": "{{count}} Coordinators",
+      "builder_one": "{{count}} Builder",
+      "builder_other": "{{count}} Builders",
+      "reviewer_one": "{{count}} Reviewer",
+      "reviewer_other": "{{count}} Reviewers",
+      "judge_one": "{{count}} Judge",
+      "judge_other": "{{count}} Judges"
+    },
+    "places": {
+      "coordinator": "Coordinator",
+      "any-builder": "Builder for any item, {{number}}",
+      "builder": "Builder",
+      "reviewer": "Reviewer",
+      "candidate": "Builder of candidate {{number}}",
+      "judge": "Judge {{number}}",
+      "fallback": "Takes over, {{number}}"
+    },
+    "fields": {
+      "model": "Agent and model",
+      "modelOf": "Agent and model of {{name}}",
+      "effort": "Effort",
+      "effortOf": "Effort of {{name}}",
+      "character": "Character",
+      "characterOf": "Character of {{name}}"
+    },
+    "from": {
+      "character": "The character prefers {{agent}}",
+      "builder": "As the item's Builder: {{agent}}",
+      "project": "Project default: {{agent}}"
+    },
+    "coordinatorsChoice": "The Coordinator's own agent",
+    "startersChoice": "Chosen when you start",
+    "noCharacter": "No character",
+    "notHere": "{{character}} (not on this computer)",
+    "as": "{{agent}} as {{character}}",
+    "usePreferred": "Use what {{character}} prefers: {{agent}}",
+    "reset": "Back to {{character}}'s own choices",
+    "skills": {
+      "label": "Skills: {{on}} of {{total}} on",
+      "count_one": "{{count}} skill",
+      "count_other": "{{count}} skills",
+      "use": "{{skill}} from {{source}}, for {{name}}",
+      "here": "Changed here",
+      "addFor": "Add a skill for {{name}}"
+    },
+    "of": "who works on {{title}}",
+    "onItem": "Item {{item}}, {{role}}",
+    "everyItem": "Every item, {{role}}",
+    "remove": "Remove {{name}}",
+    "addFallback": "Add who takes over next",
+    "fallbackFromPlan": "As the plan says for every item.",
+    "noneOffered": "No agent offers that",
+    "show": "Show each agent",
+    "hide": "Hide the agents",
+    "unreadable": "Who each agent would work as could not be read.",
+    "problems": {
+      "label": "Choose before you start",
+      "unknown-character": "{{character}} is not among your characters on this computer.",
+      "retired-character": "{{character}} is retired and takes no new work.",
+      "missing-skill": "The skill {{skill}} is on, and its source no longer offers it.",
+      "host": "{{agent}} is not installed on this computer.",
+      "choose": "Choose another",
+      "clear": "Use no character",
+      "switchOff": "Switch the skill off",
+      "stops": "The shift cannot start until the Coordinator has one it can use."
+    },
+    "misread": {
+      "plan": "The plan's {{line}} line",
+      "item": "Item {{item}}, its {{line}} line",
+      "why": "It cannot be read:"
+    },
+    "oneOfTheBuilders": "One of the shift's Builders",
+    "coordinatorBuilds": "The Coordinator"
+  },
+  "competition": {
+    "label": "How it is built",
+    "once": "Once",
+    "compared": "As a competition",
+    "onceSays": "One Builder makes it.",
+    "comparedSays": "Several Builders each make a candidate, and the best one is taken.",
+    "count": "How many candidates",
+    "candidates": "candidates",
+    "pace": {
+      "label": "When they are built",
+      "together": "All at once",
+      "groups": "In groups",
+      "sequential": "One after the other",
+      "size": "How many in a group",
+      "atOnce": "at a time"
+    },
+    "ownBuilder": "Builds each candidate that names no Builder",
+    "judges": "Judges",
+    "noJudges": "No Judge is named. The Coordinator compares the candidates.",
+    "addJudge": "Add a Judge",
+    "strategy": {
+      "label": "How the winner is chosen",
+      "coordinator": {
+        "name": "Coordinator decides",
+        "says": "The Judges recommend, and the Coordinator compares the evidence and decides."
+      },
+      "majority": {
+        "name": "Majority vote",
+        "says": "Each Judge votes for one candidate. The one that more than half of the Judges choose wins."
+      },
+      "ranked": {
+        "name": "Ranked voting",
+        "says": "Each Judge ranks every candidate. The last one drops out round by round until one has more than half."
+      }
+    },
+    "votesNeedJudges": "A vote needs a Judge.",
+    "person": "I have the final say",
+    "you": "you",
+    "inPlan": "{{count}} candidates, {{pace}}",
+    "builtBy": "Built by: {{names}}",
+    "judgedBy": "Judged by: {{names}}",
+    "itemsBuilder": "the item's Builder"
+  },
+  "repositories": {
+    "label": "Works in",
+    "of": "repositories of {{title}}",
+    "all": "every repository",
+    "unknown": "Not among this project's repositories: {{names}}. Choose again before you start."
   }
 }

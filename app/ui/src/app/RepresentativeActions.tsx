@@ -309,10 +309,10 @@ export const RepresentativeActions = () => {
         if (options.planRoomOpen) throw new Error("the project's plan room is open, and no shift starts while it is; the person leaves it in the plan's Start window");
         const host = textArgument(args.host);
         const model = textArgument(args.model);
-        const own = plan.team.coordinator ?? plan.roles.builder ?? options.coordinator;
+        const own = [plan.team.coordinator, plan.roles.builder].find((said) => said?.host !== undefined) ?? options.coordinator;
         const seat = host === "" ? own : { host, ...(model === "" ? {} : { model }) };
-        if (seat.host === "") throw new Error("neither the plan nor the project names an agent to start on; ask which one");
-        const result = await startPlan(projectId, planKey, { seat, branch: textArgument(args.branch) || options.branch, settings: null, trustFolder: args.trustFolder === true });
+        if (seat.host === undefined || seat.host === "") throw new Error("neither the plan nor the project names an agent to start on; ask which one");
+        const result = await startPlan(projectId, planKey, { seat: { ...seat, host: seat.host }, branch: textArgument(args.branch) || options.branch, settings: null, trustFolder: args.trustFolder === true });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.runs(projectId) });
         await show(runPagePath(projectId, result.shiftId, false), onBehalf);
         return { ...result, link: runPagePath(projectId, result.shiftId, false), floor: runPagePath(projectId, result.shiftId, true), say: "The same work shows in 3D on the Floor; offer it." };

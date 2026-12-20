@@ -836,7 +836,7 @@ fn a_plans_item_keeps_the_strategy_it_is_given_beside_its_judges() {
     assert_eq!(code, 0);
     assert_eq!(
         shown,
-        "plan 2 candidates, all at once, judge claude; codex; claude\njudging ranked voting\n"
+        "plan 2 candidates, all at once, judge claude; codex; claude\njudging ranked voting\ncandidate 1 by codex\ncandidate 2 by claude\n"
     );
     let text = fs::read_to_string(f.project.join(".nightshift/plans/next/punch-list.md"))
         .expect("the plan");

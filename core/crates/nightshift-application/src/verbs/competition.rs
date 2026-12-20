@@ -59,6 +59,9 @@ struct Args {
     ranking: Vec<usize>,
     examined: Option<String>,
     strategy: Option<String>,
+    /// The candidates a plan's item gets, and who builds one of them, by its number.
+    candidates: Option<String>,
+    seats: Vec<(usize, String)>,
     /// The Judges the Coordinator goes on without.
     without: Vec<usize>,
 }
@@ -104,7 +107,11 @@ fn parse(args: &[String]) -> Result<Args, Stop> {
                     "--project" => a.project = Some(value.into()),
                     "--shift" => a.shift = value,
                     "--item" => a.item = value,
-                    "--candidate" => a.candidate = number(&value, arg)?,
+                    "--candidates" => a.candidates = Some(value),
+                    "--candidate" => match value.split_once('=') {
+                        Some((n, seat)) => a.seats.push((number(n, arg)?, seat.trim().to_owned())),
+                        None => a.candidate = number(&value, arg)?,
+                    },
                     "--with" => a.with = numbers(&value, arg)?,
                     "--without" => a.without = numbers(&value, arg)?,
                     "--ranking" => a.ranking = numbers(&value, arg)?,
@@ -667,7 +674,46 @@ fn judge_words(words: &str) -> Result<(), Stop> {
     Ok(())
 }
 
-/// Sets who judges an item and how the winner is found, or with neither shows them.
+/// The candidates `a` asks for over those the item has now; `None` when it names none.
+fn candidates_of(a: &Args, now: Option<&Plan>) -> Result<Option<plan::Candidates>, Stop> {
+    if a.candidates.is_none() && a.seats.is_empty() {
+        return Ok(None);
+    }
+    let unread = || {
+        refuse(
+            "candidates it asks for fewer than two",
+            "write a number from 2 and a pace, such as --candidates \"3, one after the other\", or none for no competition",
+        )
+    };
+    let mut to = match &a.candidates {
+        None => now.map(Plan::candidates).ok_or_else(unread)?,
+        Some(words) => {
+            let mut to = plan::Candidates::parse(words).ok_or_else(unread)?;
+            to.seats = now.map_or_default(|p| p.seats.clone());
+            to
+        }
+    };
+    to.seats.resize(to.count, String::new());
+    for (n, seat) in &a.seats {
+        let slot = to.seats.get_mut(n - 1).ok_or_else(|| {
+            refuse(
+                format!("candidate there is no candidate {n}"),
+                "name one the item asks for, or ask for more with --candidates",
+            )
+        })?;
+        if !seat.is_empty() && seat_args(seat).is_none() {
+            return Err(refuse(
+                format!("candidate names no host or custom worker this project knows: {seat}"),
+                "name who builds it as a Builder line does, or leave it empty for the item's own Builder",
+            ));
+        }
+        slot.clone_from(seat);
+    }
+    Ok(Some(to))
+}
+
+/// Sets an item's candidates, who judges them and how the winner is found, or with none of them
+/// shows them.
 fn set(a: &Args) -> Result<String, Stop> {
     let strategy = a
         .strategy
@@ -679,8 +725,16 @@ fn set(a: &Args) -> Result<String, Stop> {
     if let Some(words) = &judge {
         judge_words(words)?;
     }
-    if judge.is_none() && strategy.is_none() {
-        return Err(usage("set needs --judge, --judging or both"));
+    let names_candidates = a.candidates.is_some() || !a.seats.is_empty();
+    if judge.is_none() && strategy.is_none() && !names_candidates {
+        return Err(usage(
+            "set needs --candidates, --candidate, --judge or --judging",
+        ));
+    }
+    if names_candidates && a.plan.is_empty() {
+        return Err(usage(
+            "a waiting plan's candidates are set with --plan; a shift's stay as they are",
+        ));
     }
     let (site, file) = list_file(a)?;
     let _held = site
@@ -695,10 +749,16 @@ fn set(a: &Args) -> Result<String, Stop> {
     let unread =
         |e: std::io::Error| refuse(format!("file {}: {e}", file.display()), "check the file");
     let text = fs::read_to_string(&file).map_err(unread)?;
-    let edit = Edit::Judging {
-        id: a.item.clone(),
-        judge,
-        strategy,
+    let edit = if a.candidates.as_deref() == Some("none") {
+        Edit::NoCompetition { id: a.item.clone() }
+    } else {
+        let now = asked_in(&text, &a.item);
+        Edit::Competition {
+            id: a.item.clone(),
+            candidates: candidates_of(a, now.as_ref())?,
+            judge,
+            strategy,
+        }
     };
     let next = plan_edit::apply(&text, &edit).map_err(|e| match e {
         Refused::NoItem => refuse(
@@ -714,13 +774,22 @@ fn set(a: &Args) -> Result<String, Stop> {
     Ok(format!("ok item {}\n{}", a.item, shown_in(&next, &a.item)))
 }
 
-/// What the item `id` of the list `text` asks for.
+/// The competition the item `id` of the list `text` asks for.
+fn asked_in(text: &str, id: &str) -> Option<Plan> {
+    let label = punch::items(text).into_iter().find(|i| i.id == id)?.label;
+    plan::of_label(text, &label)
+}
+
+/// What the item `id` of the list `text` asks for, each candidate that names its Builder included.
 fn shown_in(text: &str, id: &str) -> String {
-    let label = punch::items(text)
-        .into_iter()
-        .find(|i| i.id == id)
-        .map(|i| i.label);
-    show_plan(label.and_then(|l| plan::of_label(text, &l)).as_ref())
+    let asked = asked_in(text, id);
+    let mut out = show_plan(asked.as_ref());
+    for (n, seat) in (1..).zip(asked.iter().flat_map(|p| &p.seats)) {
+        if !seat.is_empty() {
+            put!(out, "candidate {n} by {seat}\n");
+        }
+    }
+    out
 }
 
 /// An item of a waiting plan, which nobody works yet.

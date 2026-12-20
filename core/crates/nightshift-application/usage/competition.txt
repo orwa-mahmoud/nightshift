@@ -1,6 +1,7 @@
 ns competition — several candidates for one item, and the verdict that takes the best.
 
   ns competition set     --item ID (--plan NAME | --shift NAME) [--judge WHO] [--judging HOW]
+                         [--candidates "N, PACE" | none] [--candidate N=WHO]...
   ns competition start   --item ID [--shift NAME] [--judges]
   ns competition show    --item ID [--shift NAME | --plan NAME]
   ns competition account --item ID --candidate N [--shift NAME]
@@ -20,7 +21,8 @@ An item asks for a competition in its own lines:
   - Judging: majority vote
 
 The number is how many candidates there are. A line under it names who builds one, as a Builder
-line does, and a candidate left out is built by the item's own Builder. The pace is `all at once`
+line does, and a candidate left out, or called `the item's Builder`, is built by the item's own
+Builder. Any of them, and any Judge, can name a character as a Builder line does. The pace is `all at once`
 (the default), `in groups of N`, or `one after the other`. The judge is `coordinator` (the
 default), `person`, one or more agents, or `person after` any of those, when the person chooses
 once the others have given their verdict. An item that names fewer than two candidates is built
@@ -43,7 +45,9 @@ that was recommended, and no other.
 A candidate that gets a commit after it was taken is not merged until the Judges were asked again.
 
 set      writes the item's Judge and Judging lines in a waiting plan, or in a shift's list until the
-         first ballot. What is left out stays as it is.
+         first ballot. In a waiting plan it writes the candidates too: how many and their pace, then
+         who builds each, an empty WHO for the item's own Builder, or none for no competition. What
+         is left out stays as it is.
 start    starts a Builder for each candidate whose turn has come, in its own worktree, on a branch
          from the shift's current commit: all of them, the next group, or the next one. Run it
          again when some have ended; it starts no candidate twice. With --judges, once every

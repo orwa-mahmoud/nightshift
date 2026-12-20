@@ -162,6 +162,21 @@ fn contract_roles(contract: &str) -> Roles {
     roles
 }
 
+/// The words of the contract's own `Builder`, `Review` and `Fallback` lines, each empty when it has
+/// none, as [`worker_seats::read`] gives an item's.
+#[must_use]
+pub fn contract_lines(markdown: &str) -> [String; 3] {
+    let mut out: [String; 3] = Default::default();
+    for line in split(markdown).0.lines() {
+        if let Some(c) = PLAN_FIELD.captures(line.trim_end_matches('\r')) {
+            if let Some(role) = worker_seats::Role::named(&c[1]) {
+                c[2].trim().clone_into(&mut out[role as usize]);
+            }
+        }
+    }
+    out
+}
+
 /// Who the contract says builds every item, when it names someone.
 #[must_use]
 pub fn worker_of_all(markdown: &str) -> Option<HostSeat> {

@@ -1,4 +1,6 @@
 import type { ItemState } from "./punch-list.js";
+import type { AgentRole } from "./shifts.js";
+import type { SkillRef } from "./skills.js";
 import type { Strategy } from "./timeline.js";
 
 export { ITEM_STATES, type ItemState } from "./punch-list.js";
@@ -10,14 +12,46 @@ export interface Seat {
   readonly effort?: string;
 }
 
-export type ReviewSeat = Seat | "none";
+/** A character a plan names: by its id, with its name when it was chosen. Nothing else of it reaches a plan. */
+export interface NamedCharacter {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** What a plan says instead of a character: the agent acts as none, whatever a wider line names. */
+export const NO_CHARACTER = "none";
+
+/** One skill switched on or off for one assignment, over what the character has. */
+export interface SkillSwitch extends SkillRef {
+  readonly on: boolean;
+}
+
+/**
+ * What one line of a plan says about its agent. Each part may be left out, for a wider line, the
+ * project or the character itself to say. It holds references only, never a character's
+ * instructions or a skill's text.
+ */
+export interface Assignment {
+  readonly host?: string;
+  readonly model?: string;
+  readonly effort?: string;
+  readonly character?: NamedCharacter | typeof NO_CHARACTER;
+  readonly skills?: readonly SkillSwitch[];
+}
+
+/** What a review line can say instead of an agent: nobody reviews. */
+export const REVIEW_CHOICES = { none: "none" } as const;
+export type ReviewAssignment = Assignment | typeof REVIEW_CHOICES.none;
 
 /** Who builds, who reviews and what takes over, as a plan's lines name them; null or empty where they name none. */
 export interface PlanRoles {
-  readonly builder: Seat | null;
-  readonly review: ReviewSeat | null;
-  readonly fallback: readonly Seat[];
+  readonly builder: Assignment | null;
+  readonly review: ReviewAssignment | null;
+  readonly fallback: readonly Assignment[];
 }
+
+/** How many agents are assigned, by role. A Builder of a candidate is a Builder; a candidate is no agent. */
+export type AssignedAgents = Readonly<Record<AgentRole, number>>;
 
 export interface PlanItem {
   /** Null until Start, or a write that needs one, gives the item its id. */
@@ -37,11 +71,22 @@ export interface PlanItem {
   readonly state: ItemState;
   /** The key of the priority its own line names, kept from the draft it came from; null when it names none. */
   readonly priority: string | null;
-  readonly builder: Seat | null;
-  readonly review: ReviewSeat | null;
-  readonly fallback: readonly Seat[];
+  readonly builder: Assignment | null;
+  readonly review: ReviewAssignment | null;
+  readonly fallback: readonly Assignment[];
   /** The competition the item asks for; null for an ordinary item. */
   readonly competition: PlanCompetition | null;
+  /** The repositories its own line narrows its work to; null for every one the project works in. */
+  readonly repositories: readonly string[] | null;
+  /** The agents it is assigned to while it is open; the Coordinator only when nobody else builds it. */
+  readonly assigned: AssignedAgents;
+}
+
+/** Who judges a competition. With the person, the others give their word first and the person's choice stands. */
+export interface CompetitionJudge {
+  readonly person: boolean;
+  readonly coordinator: boolean;
+  readonly agents: readonly Assignment[];
 }
 
 /** What an item asks for when several candidates are to be made of it. */
@@ -49,12 +94,13 @@ export interface PlanCompetition {
   readonly count: number;
   /** `together`, `groups` or `sequential`. */
   readonly pace: string;
+  /** With `groups`, how many work at the same time; null for another pace. */
+  readonly groupSize: number | null;
   /** The pace as the item's own line writes it. */
   readonly paceWords: string;
-  /** One seat for each candidate, as a Builder's line writes it; empty for the item's own Builder. */
-  readonly candidates: readonly string[];
-  /** Who judges, as the item's own line writes it. */
-  readonly judge: string;
+  /** Who builds each candidate; null for the item's own Builder. */
+  readonly candidates: readonly (Assignment | null)[];
+  readonly judge: CompetitionJudge;
   /** How the Judges' ballots are counted; null when the item's line names none that can be read. */
   readonly strategy: Strategy | null;
 }
@@ -71,6 +117,10 @@ export interface Plan {
   /** The roles the contract names for every item; an item's own lines replace them for that item. */
   readonly roles: PlanRoles;
   readonly items: readonly PlanItem[];
+  /** The agents its open work is assigned to. */
+  readonly assigned: AssignedAgents;
+  /** The repositories chosen for a project that holds several; none for any other. */
+  readonly repositories: readonly string[];
   readonly record: string | null;
   /** The contract's sections under their headings, the gates among them. */
   readonly sections: readonly PlanSection[];
@@ -84,7 +134,7 @@ export interface Plan {
 /** How many Builders of one agent a plan asks for. */
 export interface BuilderSeats {
   readonly count: number;
-  readonly seat: Seat;
+  readonly seat: Assignment;
 }
 
 /** How many Builders may work at once, 0 for none, and the agents they are; no agents leaves them to the Coordinator. */
@@ -95,8 +145,65 @@ export interface PlanBuilders {
 
 /** Who works a plan's shift, as the plan's own lines say it; null where they do not. */
 export interface PlanTeam {
-  readonly coordinator: Seat | null;
+  readonly coordinator: Assignment | null;
   readonly builders: PlanBuilders | null;
+}
+
+/** Where a plan has an agent work. `anyBuilder` is one entry of the shift's own Builders, for whichever item it takes. */
+export const PLAN_PLACES = { coordinator: "coordinator", anyBuilder: "any-builder", builder: "builder", reviewer: "reviewer", candidate: "candidate", judge: "judge", fallback: "fallback" } as const;
+export type PlanPlace = (typeof PLAN_PLACES)[keyof typeof PLAN_PLACES];
+
+/** Where one part of who works a place comes from: its own line, the item's Builder line, the plan's line for every item, the project's default, or the character. */
+export const ASSIGNMENT_ORIGINS = { command: "command", assignment: "assignment", builder: "builder", plan: "plan", project: "project", character: "character" } as const;
+export type AssignmentOrigin = (typeof ASSIGNMENT_ORIGINS)[keyof typeof ASSIGNMENT_ORIGINS];
+
+export interface Chosen<T> {
+  readonly value: T;
+  readonly from: AssignmentOrigin;
+}
+
+/** What stands in the way of a place's character and skills. Nothing takes the place of what is missing. */
+export const ASSIGNMENT_PROBLEMS = { unknownCharacter: "unknown-character", retiredCharacter: "retired-character", missingSkill: "missing-skill" } as const;
+export type AssignmentProblem = {
+  /** The line that asks for what is missing; `character` for a skill the character has by itself. */
+  readonly from: AssignmentOrigin;
+} & (
+  | { readonly kind: typeof ASSIGNMENT_PROBLEMS.unknownCharacter | typeof ASSIGNMENT_PROBLEMS.retiredCharacter; readonly character: NamedCharacter }
+  | { readonly kind: typeof ASSIGNMENT_PROBLEMS.missingSkill; readonly skill: SkillRef }
+);
+
+/** Who would work one place in the end, each part with where it comes from; null leaves the part to the host, or the host to the Coordinator's own. */
+export interface PlanAgent {
+  readonly place: PlanPlace;
+  /** Which entry, candidate, Judge or fallback, from 1; null for the others. */
+  readonly number: number | null;
+  /** How many agents work as it at once. */
+  readonly count: number;
+  /** The item's place in the list; null for the shift's own agents. */
+  readonly item: number | null;
+  readonly host: Chosen<string> | null;
+  readonly model: Chosen<string> | null;
+  readonly effort: Chosen<string> | null;
+  readonly character: Chosen<NamedCharacter | typeof NO_CHARACTER> | null;
+  /** The name the plan gives the character, when it has another now. */
+  readonly renamedFrom: string | null;
+  readonly skills: readonly (SkillRef & { readonly from: AssignmentOrigin })[];
+  readonly problems: readonly AssignmentProblem[];
+}
+
+/** A line of the plan whose agent cannot be read: the item's, or the contract's when it names none. */
+export interface MisreadLine {
+  readonly item: number | null;
+  /** The word the line opens with. */
+  readonly line: string;
+  /** Why, in an English sentence that names the word at fault. */
+  readonly why: string;
+}
+
+/** Every agent the open work of a plan names, as each would work. */
+export interface PlanAgentsResponse {
+  readonly agents: readonly PlanAgent[];
+  readonly misread: readonly MisreadLine[];
 }
 
 /** How an open item stands beside the others, by its place. */
@@ -232,7 +339,22 @@ export type PlanEdit =
   | { readonly op: "section"; readonly heading: string; readonly text: string; readonly revision?: string }
   | { readonly op: "shift"; readonly checks?: ShiftChecks; readonly questions?: ShiftQuestions; readonly hours?: number }
   | { readonly op: "touches"; readonly item: PlanItemRef; readonly files: readonly string[]; readonly revision?: string }
-  | { readonly op: "team"; readonly coordinator?: Seat | null; readonly builders?: PlanBuilders | null };
+  | { readonly op: "team"; readonly coordinator?: Assignment | null; readonly builders?: PlanBuilders | null }
+  /** Who builds, reviews and takes over every item that names nobody; a role left out stays, null takes it off. */
+  | ({ readonly op: "roles" } & Partial<ItemAssignment>)
+  /** None for every repository the project works in. */
+  | { readonly op: "repositories"; readonly item: PlanItemRef; readonly names: readonly string[]; readonly revision?: string }
+  | ({ readonly op: "competition"; readonly item: PlanItemRef; readonly revision?: string } & CompetitionChange);
+
+/** What changes of an item's competition; a part left out stays, and a count of one ends it. */
+export interface CompetitionChange {
+  readonly count?: number;
+  readonly pace?: string;
+  readonly groupSize?: number;
+  readonly candidates?: readonly (Assignment | null)[];
+  readonly judge?: CompetitionJudge;
+  readonly strategy?: Strategy;
+}
 
 export interface PlanEditResponse {
   readonly plan: Plan;
@@ -456,13 +578,8 @@ export interface StartOptions {
   readonly planRoomOpen: boolean;
 }
 
-/** Who an item names, as a change sends it. A null clears that line. */
-export interface ItemAssignment {
-  readonly builder: Seat | null;
-  readonly review: ReviewSeat | null;
-  readonly fallback: readonly Seat[];
-}
-
+/** Who an item names, as a change sends it: each line whole, and a null clears it. */
+export type ItemAssignment = PlanRoles;
 
 export const PLAN_PATHS = {
   plans: "/api/projects/:projectId/plans",
@@ -483,6 +600,8 @@ export const PLAN_PATHS = {
   planEdit: "/api/projects/:projectId/plans/:planKey/edits",
   /** GET who could work on what; POST a `PlanWorkChange`. */
   planWork: "/api/projects/:projectId/plans/:planKey/work",
+  /** GET a `PlanAgentsResponse`: who each agent of the plan would work as, and what stands in its way. */
+  planAgents: "/api/projects/:projectId/plans/:planKey/agents",
   itemIds: "/api/projects/:projectId/plans/:planKey/item-ids",
   startOptions: "/api/projects/:projectId/start-options",
 } as const;

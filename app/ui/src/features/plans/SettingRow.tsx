@@ -5,12 +5,12 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 /** A whole number that is saved when the person leaves the field or presses Enter. */
-export const Count = ({ label, value, unit, onSave }: Readonly<{ label: string; value: number; unit: string; onSave: (value: number) => void }>) => {
+export const Count = ({ label, value, unit, min = 1, onSave }: Readonly<{ label: string; value: number; unit: string; min?: number; onSave: (value: number) => void }>) => {
   const [typed, setTyped] = useState<number | string>(value);
   useEffect(() => { setTyped(value); }, [value]);
   const save = () => {
     const next = Number(typed);
-    if (!Number.isInteger(next) || next < 1) setTyped(value);
+    if (!Number.isInteger(next) || next < min) setTyped(value);
     else if (next !== value) onSave(next);
   };
   return (
@@ -18,7 +18,7 @@ export const Count = ({ label, value, unit, onSave }: Readonly<{ label: string; 
       aria-label={label}
       size="xs"
       w={120}
-      min={1}
+      min={min}
       allowDecimal={false}
       allowNegative={false}
       value={typed}

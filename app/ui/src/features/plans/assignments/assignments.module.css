@@ -1,0 +1,27 @@
+/* One agent of a plan: its role, then who it is, side by side where there is room. */
+.row + .row {
+  border-block-start: 1px solid var(--mantine-color-default-border);
+  padding-block-start: var(--mantine-spacing-xs);
+}
+
+.who {
+  display: grid;
+  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+  column-gap: var(--mantine-spacing-sm);
+  row-gap: 2px;
+  align-items: center;
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.role {
+  display: flex;
+  align-items: center;
+  min-block-size: 26px;
+}
+
+@media (max-width: 36em) {
+  .who {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -2,14 +2,13 @@ import { SESSION_PURPOSES } from "@contracts/chat";
 import type { Plan, PlanOrder, PlanWork } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Stack, Text } from "@mantine/core";
-import type { ModelChoice } from "@shared/agents/use-agents";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { useProjectSession } from "@shared/chat/use-project-session";
 import { useFormat } from "@shared/format";
 import { StateView } from "@shared/ui/StateView";
 import { IconArrowsSplit2, IconHelpCircle, IconHourglass, IconListNumbers, IconSparkles, type Icon } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import { PLAN_ACTIONS } from "./PlanActions";
+import { PLAN_ACTIONS } from "./action-keys";
 import { TeamSettings } from "./TeamSettings";
 import { useSeatName } from "@shared/agents/use-seat-name";
 
@@ -83,10 +82,10 @@ const History = ({ projectId, history }: Readonly<{ projectId: string; history: 
 };
 
 /**
- * Who works on what: the main agent and its helpers, what can run at the same time and why, and an
+ * Who works on what: the Coordinator and its Builders, what can run at the same time and why, and an
  * agent's suggestion of a model for each item. Nothing suggested reaches the plan until it is taken.
  */
-export const WhoWorks = ({ projectId, plan, work, coordinatorChoices, builderChoices }: Readonly<{ projectId: string; plan: Plan; work: PlanWork; coordinatorChoices: readonly ModelChoice[]; builderChoices: readonly ModelChoice[] }>) => {
+export const WhoWorks = ({ projectId, plan, work }: Readonly<{ projectId: string; plan: Plan; work: PlanWork }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { start, failure } = useProjectSession(projectId, SESSION_PURPOSES.plan, t("suggest.needsAgent"), { plugin: false });
   const taking = useActionClick(PLAN_ACTIONS.accept);
@@ -96,7 +95,7 @@ export const WhoWorks = ({ projectId, plan, work, coordinatorChoices, builderCho
   const problem = failure ?? taking.problem ?? ignoring.problem;
   return (
     <Stack gap="lg" data-testid="who-works">
-      <TeamSettings projectId={projectId} planKey={plan.key} team={plan.team} coordinatorChoices={coordinatorChoices} builderChoices={builderChoices} />
+      <TeamSettings />
       <Order order={work.order} />
       <History projectId={projectId} history={work.history} />
       <Group gap="xs">

@@ -1,4 +1,4 @@
-import type { Plan } from "@contracts/plans";
+import type { MisreadLine, Plan } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Autocomplete, Button, Select, Stack, Text } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
@@ -9,6 +9,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { leavePlanRoom, useStartOptions } from "./api";
 import { AgentChecks } from "./AgentChecks";
+import type { LineRef } from "./assignments/lines";
+import { PlanProblems } from "./assignments/PlanProblems";
+import { Roster } from "./assignments/Roster";
 import { RunSettings } from "./RunSettings";
 
 /** The choice that starts a plan on the project's own rules, with no member settings. */
@@ -20,13 +23,17 @@ const NO_SETTINGS = "";
  * the plan names, which the person may change; with none, a project with no coordinator default
  * picks it here.
  */
-export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, choices, onStart, busy, error, untrusted }: Readonly<{
+export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, misread, onPick, choices, onStart, busy, error, untrusted }: Readonly<{
   projectId: string;
   plan: Plan;
   opened: boolean;
   onClose: () => void;
   /** The coordinator the plan's own Worker line names, as a picker value. */
   planSeat: string | null;
+  /** The plan's lines that cannot be read. */
+  misread: readonly MisreadLine[];
+  /** Opens the fields of a line, on the plan behind this window. */
+  onPick: (line: LineRef) => void;
   choices: { value: string; label: string }[];
   onStart: (args: Record<string, unknown>) => void;
   /** A start is under way. */
@@ -85,6 +92,8 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, choice
                 comboboxProps={{ withinPortal: false }}
               />
             )}
+            <Roster />
+            <PlanProblems misread={misread} onPick={onPick} />
             {plan.shift !== null && <RunSettings projectId={projectId} planKey={plan.key} run={plan.shift} />}
             <AgentChecks projectId={projectId} plan={plan} all />
             {data.planRoomOpen && (

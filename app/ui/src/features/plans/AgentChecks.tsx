@@ -1,6 +1,5 @@
 import type { AgentInfo } from "@contracts/agents";
-import type { Plan, Seat } from "@contracts/plans";
-import { ITEM_STATES } from "@contracts/plans";
+import type { Plan, PlanAgent, Seat } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Stack } from "@mantine/core";
 import { TryAgent } from "@shared/agents/TryAgent";
@@ -10,28 +9,19 @@ import { AsksFirst } from "@shared/agents/AsksFirst";
 import { useCatalog, clickCall } from "@shared/catalog/context";
 import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { choiceOfSeat, usePlanWork } from "./api";
+import { choiceOfSeat, usePlanAgents, usePlanWork } from "./api";
+import { seatOfAgent } from "./assignments/use-words";
 
-/** Every agent a plan's run would use, each with the first seat that names it. */
-const seatsOf = (plan: Plan): readonly Seat[] => {
-  const named = [
-    plan.team.coordinator,
-    ...(plan.team.builders?.seats ?? []).map(({ seat }) => seat),
-    ...plan.items
-      .filter((item) => item.state === ITEM_STATES.open)
-      .flatMap((item) => {
-        const review = item.review ?? plan.roles.review;
-        return [item.builder ?? plan.roles.builder, review === "none" ? null : review, ...(item.fallback.length > 0 ? item.fallback : plan.roles.fallback)];
-      }),
-  ];
-  return [...new Map(named.flatMap((seat) => (seat === null ? [] : [[seat.host, seat] as const])).reverse()).values()].reverse();
-};
+/** Every agent of a plan's shift, each with the first seat that names it, as they would work in the end. */
+const seatsOf = (agents: readonly PlanAgent[]): readonly Seat[] =>
+  [...new Map(agents.flatMap((agent) => { const seat = seatOfAgent(agent); return seat === null ? [] : [[seat.host, seat] as const]; }).reverse()).values()].reverse();
 
 /** Every agent a plan names, with the settings file that has it ask before each command, and whether there is something to say about it. */
 export const useAgentChecks = (projectId: string, plan: Plan): readonly { readonly agent: AgentInfo; readonly seat: Seat; readonly asksIn: string | null; readonly unsure: boolean }[] => {
   const { agents } = useAgents();
+  const named = usePlanAgents(projectId, plan.key).data?.agents ?? [];
   const asking = usePlanWork(projectId, plan.key).data?.work.asksFirst ?? [];
-  return seatsOf(plan).flatMap((seat) => {
+  return seatsOf(named).flatMap((seat) => {
     const agent = agents.find((each) => each.host === seat.host);
     return agent === undefined ? [] : [{ agent, seat, asksIn: asking.find((each) => each.host === seat.host)?.file ?? null, unsure: standingOf(agent) !== AGENT_STANDINGS.ready || agent.lastTry !== null }];
   });

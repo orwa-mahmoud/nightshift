@@ -6,7 +6,7 @@ import { useActionClick } from "@shared/catalog/use-action-click";
 import { useRunLines } from "@shared/records/run-lines";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
-import { PLAN_ACTIONS } from "./PlanActions";
+import { PLAN_ACTIONS } from "./action-keys";
 import { Count, SettingRow } from "./SettingRow";
 
 const TIMES = Object.values(CHECK_TIMES);

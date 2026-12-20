@@ -3,7 +3,8 @@
   "columns": {
     "name": "计划",
     "items": "条目",
-    "open": "未完成"
+    "open": "未完成",
+    "agents": "代理"
   },
   "empty": "这个项目没有等待中的计划。",
   "contract": "约定",
@@ -19,7 +20,7 @@
   "defaults": {
     "label": "项目默认",
     "coordinator": "协调者",
-    "builder": "助手",
+    "builder": "构建者",
     "reviewer": "审阅者",
     "notSet": "未设置"
   },
@@ -54,10 +55,6 @@
   "contractEmpty": "这个计划没有约定文本。",
   "contractOpening": "正在打开",
   "read": "在这里阅读计划",
-  "attempts": "{{count}} 次尝试，{{pace}}",
-  "attemptLanes": "车道：{{lanes}}",
-  "attemptJudge": "评判：{{judge}}",
-  "attemptOwn": "它自己的工作者",
   "council": {
     "label": "规划理事会",
     "intro": "和任意数量的模型一起计划这件事。你来决定。",
@@ -402,7 +399,6 @@
     "message": "请用 plan 技能打开此项目的计划室。先问我想构建什么，再和我一起制定计划。",
     "needsAgent": "请安装带有 Nightshift 插件的代理来制定计划。"
   },
-  "inheritAll": "构建、审查和接手均使用项目默认设置",
   "pick": {
     "placeholder": "选择一个计划，或输入新计划的名称",
     "starts": "将开始新计划：{{name}}"
@@ -439,15 +435,17 @@
     }
   },
   "lacks": {
-    "label": "此计划缺少什么",
-    "note": "仅供阅读。无论是否补上，计划都能开始。",
+    "label": "计划建议",
+    "note": "这些建议是可选的，不会妨碍你启动计划。",
     "item": "条目 {{item}}",
-    "verify": "没有写明如何检查这些条目。",
-    "evidence": "没有指明用什么展示这些条目已完成。",
+    "verify": "说明代理应如何验证工作是否正确。",
+    "evidence": "指明代理应保留哪些证据，例如截图、测试结果或日志。",
     "gates": "没有检查整体工作的命令。",
     "addGates": "添加检查",
     "missing": "条目 {{item}} 等待条目 {{other}}，但计划中没有它。",
-    "later": "条目 {{item}} 等待排在它后面的条目 {{other}}。"
+    "later": "条目 {{item}} 等待排在它后面的条目 {{other}}。",
+    "verifyHeading": "缺少验证说明",
+    "evidenceHeading": "缺少证据要求"
   },
   "run": {
     "label": "班次如何运行",
@@ -507,33 +505,34 @@
   "team": {
     "label": "谁负责什么",
     "main": {
-      "label": "主代理",
-      "none": "由启动者决定",
       "says": {
-        "none": "启动计划时由你选择代理。",
-        "some": "{{agent}} 负责推进计划并分派条目。"
+        "none": "启动计划时由你选择代理。它推进计划并分派条目。",
+        "some": "它推进计划并分派条目。"
       }
     },
     "helpers": {
-      "label": "助手",
+      "label": "构建者",
       "contract": "按合约所述",
-      "none": "独自工作",
+      "none": "无：由协调者构建",
       "some": "同时最多若干个",
-      "count": "同时工作的助手数",
+      "count": "同时工作的构建者数",
       "atOnce": "个同时",
       "says": {
-        "contract": "除非合约允许助手，否则独自工作。",
-        "none": "每个条目都由它自己完成。",
-        "some": "同时工作的助手不超过 {{number}} 个。"
+        "contract": "除非合约允许构建者，否则协调者独自工作。",
+        "none": "每个条目都由协调者自己完成。",
+        "some": "同时工作的构建者不超过 {{number}} 个。"
       }
     },
     "models": {
-      "label": "助手使用的模型",
-      "count": "{{model}} 的数量",
-      "remove": "移除 {{model}}",
-      "add": "添加模型",
-      "any": "由主代理选择。",
-      "named": "每个助手处理指定它的条目。必要时仍可由后备接手。"
+      "label": "构建者是谁",
+      "count": "第 {{number}} 项的数量",
+      "add": "添加构建者",
+      "any": "由协调者选择。",
+      "named": "他们处理未指定人选的条目。必要时仍可由后备接手。"
+    },
+    "every": {
+      "label": "适用于所有条目",
+      "hint": "条目自己的指定会取代这些设置。"
     }
   },
   "order": {
@@ -574,5 +573,127 @@
     "note": "在你采用之前，建议不会改变任何内容。",
     "needsAgent": "安装并登录一个代理后即可请求建议。",
     "message": "请建议计划“{{name}}”（{{key}}）中谁负责什么。用 plan.work 读取计划，并在项目中查看每个条目会涉及哪些文件。按难度和可验证的方式为每个未完成的条目建议模型；以往条目足够时也参考其结果。信息不足时请直说，并指出缺少什么。用 plan.suggest 展示，不要改动计划，最后用两三句话说明哪些可以同时进行以及原因。"
+  },
+  "agents": {
+    "assigned_other": "已分配 {{count}} 个代理",
+    "roles": {
+      "coordinator_other": "{{count}} 个协调者",
+      "builder_other": "{{count}} 个构建者",
+      "reviewer_other": "{{count}} 个审阅者",
+      "judge_other": "{{count}} 个评判"
+    },
+    "places": {
+      "coordinator": "协调者",
+      "any-builder": "任意条目的构建者 {{number}}",
+      "builder": "构建者",
+      "reviewer": "审阅者",
+      "candidate": "候选 {{number}} 的构建者",
+      "judge": "评判 {{number}}",
+      "fallback": "接手 {{number}}"
+    },
+    "fields": {
+      "model": "代理和模型",
+      "modelOf": "{{name}}的代理和模型",
+      "effort": "力度",
+      "effortOf": "{{name}}的力度",
+      "character": "角色",
+      "characterOf": "{{name}}的角色"
+    },
+    "from": {
+      "character": "角色偏好：{{agent}}",
+      "builder": "与条目的构建者相同：{{agent}}",
+      "project": "项目默认：{{agent}}"
+    },
+    "coordinatorsChoice": "协调者自己的代理",
+    "startersChoice": "启动时选择",
+    "noCharacter": "无角色",
+    "notHere": "{{character}}（不在此电脑上）",
+    "as": "{{agent}}，扮演 {{character}}",
+    "usePreferred": "使用 {{character}} 的偏好：{{agent}}",
+    "reset": "恢复 {{character}} 自己的选择",
+    "skills": {
+      "label": "技能：已启用 {{on}}/{{total}}",
+      "count_other": "{{count}} 项技能",
+      "use": "{{name}}使用 {{source}} 的 {{skill}}",
+      "here": "在此更改",
+      "addFor": "为{{name}}添加技能"
+    },
+    "of": "谁负责 {{title}}",
+    "onItem": "条目 {{item}}，{{role}}",
+    "everyItem": "所有条目，{{role}}",
+    "remove": "移除{{name}}",
+    "addFallback": "添加下一个接手者",
+    "fallbackFromPlan": "按计划对所有条目的设定。",
+    "noneOffered": "没有代理提供该选项",
+    "show": "显示每个代理",
+    "hide": "隐藏代理",
+    "unreadable": "无法读取每个代理将以什么身份工作。",
+    "problems": {
+      "label": "启动前请选择",
+      "unknown-character": "{{character}} 不在此电脑的角色中。",
+      "retired-character": "{{character}} 已停用，不再接受新工作。",
+      "missing-skill": "技能 {{skill}} 已启用，但其来源不再提供。",
+      "host": "此电脑未安装 {{agent}}。",
+      "choose": "另选一个",
+      "clear": "移除角色",
+      "switchOff": "关闭该技能",
+      "stops": "在协调者有可用的选择之前，班次无法启动。"
+    },
+    "misread": {
+      "plan": "计划的 {{line}} 行",
+      "item": "条目 {{item}} 的 {{line}} 行",
+      "why": "无法读取："
+    },
+    "oneOfTheBuilders": "班次的构建者之一",
+    "coordinatorBuilds": "协调者"
+  },
+  "competition": {
+    "label": "构建方式",
+    "once": "一次",
+    "compared": "以竞赛方式",
+    "onceSays": "由一个构建者完成。",
+    "comparedSays": "多个构建者各做一个候选，采用最好的。",
+    "count": "候选数量",
+    "candidates": "个候选",
+    "pace": {
+      "label": "构建时机",
+      "together": "全部同时",
+      "groups": "分组进行",
+      "sequential": "依次进行",
+      "size": "每组数量",
+      "atOnce": "个一组"
+    },
+    "ownBuilder": "构建未指定构建者的候选",
+    "judges": "评判",
+    "noJudges": "未指定评判。由协调者比较候选。",
+    "addJudge": "添加评判",
+    "strategy": {
+      "label": "如何选出胜者",
+      "coordinator": {
+        "name": "由协调者决定",
+        "says": "评判提出建议，协调者比较证据后决定。"
+      },
+      "majority": {
+        "name": "多数票",
+        "says": "每位评判投票给一个候选。超过半数评判选择的候选获胜。"
+      },
+      "ranked": {
+        "name": "排序投票",
+        "says": "每位评判为所有候选排序。每轮淘汰最后一名，直到有候选超过半数。"
+      }
+    },
+    "votesNeedJudges": "投票需要评判。",
+    "person": "由我最终决定",
+    "you": "你",
+    "inPlan": "{{count}} 个候选，{{pace}}",
+    "builtBy": "构建者：{{names}}",
+    "judgedBy": "评判：{{names}}",
+    "itemsBuilder": "条目的构建者"
+  },
+  "repositories": {
+    "label": "工作于",
+    "of": "{{title}} 的仓库",
+    "all": "所有仓库",
+    "unknown": "不在此项目的仓库中：{{names}}。启动前请重新选择。"
   }
 }

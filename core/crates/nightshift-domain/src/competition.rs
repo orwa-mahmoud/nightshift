@@ -92,6 +92,42 @@ impl Judge {
     }
 }
 
+/// How a candidate's line says the item's own Builder builds it.
+const OWN_BUILDER: &str = "the item's Builder";
+
+/// The candidates of a competition: how many, their pace and the seat of each Builder, an empty one
+/// for the item's own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Candidates {
+    pub count: usize,
+    pub pace: Pace,
+    pub seats: Vec<String>,
+}
+
+impl Candidates {
+    /// The candidates the words of a `Candidates:` line name, each built by the item's own Builder.
+    #[must_use]
+    pub fn parse(words: &str) -> Option<Self> {
+        in_body(&[&format!("- Candidates: {words}")]).map(|plan| plan.candidates())
+    }
+
+    /// The line and the lines under it, each behind `depth`.
+    fn lines(&self, depth: &str) -> Vec<String> {
+        let named = self.seats.iter().take(self.count);
+        let last = named.clone().rposition(|s| !s.is_empty());
+        let mut out = vec![format!(
+            "{depth}- Candidates: {}, {}",
+            self.count,
+            self.pace.words()
+        )];
+        out.extend(named.take(last.map_or(0, |n| n + 1)).map(|seat| {
+            let words = if seat.is_empty() { OWN_BUILDER } else { seat };
+            format!("{depth}  - {words}")
+        }));
+        out
+    }
+}
+
 /// What an item asks for: how many candidates, their pace, the seat of each Builder and the judge.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
@@ -105,6 +141,15 @@ pub struct Plan {
 }
 
 impl Plan {
+    #[must_use]
+    pub fn candidates(&self) -> Candidates {
+        Candidates {
+            count: self.count,
+            pace: self.pace,
+            seats: self.seats.clone(),
+        }
+    }
+
     /// How the winner is found.
     ///
     /// # Errors
@@ -182,7 +227,10 @@ pub fn in_body(body: &[&str]) -> Option<Plan> {
             continue;
         }
         if within.is_some_and(|opened| depth > opened) {
-            seats.extend(SEAT.captures(text).map(|found| found[1].trim().to_owned()));
+            seats.extend(SEAT.captures(text).map(|found| match found[1].trim() {
+                own if own.eq_ignore_ascii_case(OWN_BUILDER) => String::new(),
+                seat => seat.to_owned(),
+            }));
             continue;
         }
         within = None;
@@ -215,6 +263,51 @@ pub fn in_body(body: &[&str]) -> Option<Plan> {
     })
 }
 
+/// Where the `Candidates:` line of `lines` is and how many lines under it name a seat.
+fn block(lines: &[&str]) -> Option<(usize, usize)> {
+    let opens = lines.iter().position(|l| CANDIDATES.is_match(l.trim()))?;
+    let depth = indent(lines[opens]);
+    let seats = lines[opens + 1..]
+        .iter()
+        .take_while(|l| !l.trim().is_empty() && indent(l) > depth)
+        .count();
+    Some((opens, seats))
+}
+
+/// Whether `line` is one of those that ask for a competition.
+#[must_use]
+pub fn is_line(line: &str) -> bool {
+    let line = line.trim();
+    [&*CANDIDATES, &*JUDGE, &*judging::JUDGING]
+        .iter()
+        .any(|names| names.is_match(line))
+}
+
+/// The lines under an item with the candidates `to`, its judge and its strategy left as they are;
+/// `None` takes the whole competition off.
+#[must_use]
+pub fn staged(body: &[String], to: Option<&Candidates>) -> Vec<String> {
+    let lines: Vec<&str> = body.iter().map(String::as_str).collect();
+    let now = block(&lines);
+    let mut out = body.to_vec();
+    let Some(to) = to else {
+        if let Some((opens, seats)) = now {
+            out.drain(opens..=opens + seats);
+        }
+        out.retain(|l| !is_line(l));
+        return out;
+    };
+    if let Some((opens, seats)) = now {
+        let depth = &lines[opens][..indent(lines[opens])];
+        out.splice(opens..=opens + seats, to.lines(depth));
+    } else {
+        let end = lines.iter().rposition(|l| !l.trim().is_empty());
+        let end = end.map_or(0, |n| n + 1);
+        out.splice(end..end, to.lines("  "));
+    }
+    out
+}
+
 /// The lines under an item with its judge and its strategy as given; a part left out stays as it
 /// is. `None` for an item that holds no competition.
 #[must_use]
@@ -225,13 +318,8 @@ pub fn judged(
 ) -> Option<Vec<String>> {
     let lines: Vec<&str> = body.iter().map(String::as_str).collect();
     in_body(&lines)?;
-    let opens = lines.iter().position(|l| CANDIDATES.is_match(l.trim()));
-    let opens = opens.unwrap_or_default();
+    let (opens, seats) = block(&lines)?;
     let depth = indent(lines[opens]);
-    let seats = lines[opens + 1..]
-        .iter()
-        .take_while(|l| !l.trim().is_empty() && indent(l) > depth)
-        .count();
     let mut out: Vec<String> = body.to_vec();
     // After the candidates, and the strategy after the judge.
     let mut after = opens + seats;

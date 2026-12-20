@@ -7,6 +7,8 @@ use std::path::Path;
 use serde_json::{json, Map, Value};
 
 use nightshift_domain::ask::OnTimeout;
+use nightshift_domain::competition::{Candidates, Judge, Pace, Plan as Competition};
+use nightshift_domain::judging::Strategy;
 use nightshift_domain::plan_edit::{self, Edit, Lack, Parts, Refused};
 use nightshift_domain::plan_records::Plan;
 use nightshift_domain::punch;
@@ -19,6 +21,9 @@ use super::plans::{self, PlansError};
 
 /// How many times an edit is made again on a plan that moved on while it was written.
 const TRIES: usize = 4;
+/// The candidates of a competition that is asked for without a number, and the most one can have.
+const FIRST_CANDIDATES: usize = 2;
+const MOST_CANDIDATES: usize = 99;
 
 /// An edit's outcome: the plan as it stands, and the item it wrote.
 #[derive(Debug, Clone)]
@@ -113,6 +118,108 @@ fn shift_edit(f: &Map<String, Value>, now: &str) -> Result<Edit, PlansError> {
     Ok(choices.edit(now))
 }
 
+/// Which competition the request asks of an item: the candidates it names, over those there now, its
+/// judge and its strategy; a part left out stays.
+fn competition_edit(
+    f: &Map<String, Value>,
+    id: String,
+    now: Option<&Competition>,
+) -> Result<Edit, PlansError> {
+    let count = match f.get("count") {
+        None => None,
+        Some(v) => Some(
+            v.as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .filter(|n| (1..=MOST_CANDIDATES).contains(n))
+                .ok_or(PlansError::Invalid)?,
+        ),
+    };
+    if count == Some(1) {
+        return Ok(Edit::NoCompetition { id });
+    }
+    let pace = match f.get("pace").map(Value::as_str) {
+        None => None,
+        Some(Some("together")) => Some(Pace::Together),
+        Some(Some("sequential")) => Some(Pace::Sequential),
+        Some(Some("groups")) => {
+            let size = f.get("groupSize").and_then(Value::as_u64);
+            let size = size.and_then(|n| usize::try_from(n).ok());
+            Some(Pace::Groups(
+                size.filter(|n| *n > 0).ok_or(PlansError::Invalid)?,
+            ))
+        }
+        Some(_) => return Err(PlansError::Invalid),
+    };
+    let seats = match f.get("candidates") {
+        None => None,
+        Some(v) => Some(
+            v.as_array()
+                .ok_or(PlansError::Invalid)?
+                .iter()
+                .map(|s| {
+                    if s.is_null() {
+                        Ok(String::new())
+                    } else {
+                        plans::assignment(s)
+                    }
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
+    };
+    let candidates = (count.is_some() || pace.is_some() || seats.is_some()).then(|| {
+        let mut all = now.map_or(
+            Candidates {
+                count: FIRST_CANDIDATES,
+                pace: Pace::Together,
+                seats: Vec::new(),
+            },
+            Competition::candidates,
+        );
+        all.seats = seats.unwrap_or(all.seats);
+        all.count = count.unwrap_or(all.count.max(all.seats.len()));
+        all.pace = pace.unwrap_or(all.pace);
+        all
+    });
+    let judge = match f.get("judge") {
+        None => None,
+        Some(v) => {
+            let j = plans::object(v, &["person", "coordinator", "agents"])?;
+            let is = |key: &str| j.get(key).and_then(Value::as_bool).unwrap_or(false);
+            let models = j
+                .get("agents")
+                .and_then(Value::as_array)
+                .ok_or(PlansError::Invalid)?
+                .iter()
+                .map(plans::assignment)
+                .collect::<Result<Vec<_>, _>>()?;
+            let judge = Judge {
+                person: is("person"),
+                coordinator: is("coordinator"),
+                models,
+            };
+            Some(judge.words())
+        }
+    };
+    let strategy = match text(f, "strategy")? {
+        None => None,
+        Some(word) => Some(Strategy::parse(&word).map_err(|_| PlansError::Invalid)?),
+    };
+    Ok(Edit::Competition {
+        id,
+        candidates,
+        judge,
+        strategy,
+    })
+}
+
+/// The texts of the list `name`.
+fn texts(f: &Map<String, Value>, name: &str) -> Result<Vec<String>, PlansError> {
+    f.get(name)
+        .and_then(Value::as_array)
+        .and_then(|all| all.iter().map(|v| v.as_str().map(str::to_owned)).collect())
+        .ok_or(PlansError::Invalid)
+}
+
 /// What the request asks for on the plan as it is now, and the part it changes as that reads now.
 fn asked(
     project: &Path,
@@ -162,13 +269,7 @@ fn asked(
             (Edit::Remove { id }, part)
         }
         "gates" => {
-            let commands = f
-                .get("commands")
-                .and_then(Value::as_array)
-                .ok_or(PlansError::Invalid)?
-                .iter()
-                .map(|c| c.as_str().map(str::to_owned).ok_or(PlansError::Invalid))
-                .collect::<Result<_, _>>()?;
+            let commands = texts(f, "commands")?;
             (
                 Edit::Gates { commands },
                 plan_edit::section_text(now, "Gates"),
@@ -192,14 +293,36 @@ fn asked(
             (change.edit(now), None)
         }
         "touches" => {
-            let files = f
-                .get("files")
-                .and_then(Value::as_array)
-                .and_then(|all| all.iter().map(|v| v.as_str().map(str::to_owned)).collect())
-                .ok_or(PlansError::Invalid)?;
+            let files = texts(f, "files")?;
             let id = item(f, plan)?;
             let part = written(&id);
             (Edit::Touches { id, files }, part)
+        }
+        "roles" => (
+            Edit::Roles {
+                set: plans::role_lines(f)?,
+            },
+            None,
+        ),
+        "repositories" => {
+            let names = texts(f, "names")?;
+            let known = plans::repositories(project);
+            if let Some(unknown) = names.iter().find(|n| !known.contains(n)) {
+                return Err(PlansError::Refused(Some(format!(
+                    "{unknown} is not one of the repositories chosen for this project: {}",
+                    known.join(", ")
+                ))));
+            }
+            let id = item(f, plan)?;
+            let part = written(&id);
+            (Edit::Repositories { id, names }, part)
+        }
+        "competition" => {
+            let id = item(f, plan)?;
+            let part = written(&id);
+            let found = plan.items.iter().find(|i| i.id.as_ref() == Some(&id));
+            let now = found.and_then(|i| i.competition.as_ref());
+            (competition_edit(f, id, now)?, part)
         }
         _ => return Err(PlansError::Invalid),
     })
@@ -274,7 +397,10 @@ fn item_of(edit: Edit) -> Option<String> {
         Edit::Add { id, .. }
         | Edit::Change { id, .. }
         | Edit::Move { id, .. }
-        | Edit::Touches { id, .. } => Some(id),
+        | Edit::Touches { id, .. }
+        | Edit::Repositories { id, .. }
+        | Edit::Competition { id, .. }
+        | Edit::NoCompetition { id } => Some(id),
         _ => None,
     }
 }
@@ -305,6 +431,16 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
             "coordinator",
             "builders",
             "files",
+            "names",
+            "builder",
+            "review",
+            "fallback",
+            "count",
+            "pace",
+            "groupSize",
+            "candidates",
+            "judge",
+            "strategy",
             "revision",
         ],
     )?;

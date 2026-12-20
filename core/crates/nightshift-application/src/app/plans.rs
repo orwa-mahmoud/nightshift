@@ -5,13 +5,17 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
+use nightshift_domain::assignment::Assignment;
 use nightshift_domain::layout::{LAYOUT_VERSION, STATE_FOLDER};
 use nightshift_domain::naming::slug;
 use nightshift_domain::plan_records::{self as records, Decision, Plan};
 use nightshift_domain::punch::is_item_id;
+use nightshift_domain::worker_seats::Role;
 use nightshift_infra::record_index::{self, Index, Query, Stamp};
 use nightshift_infra::rule_change::{self, Scope, StatedBy};
 use nightshift_infra::site::Site;
+use nightshift_infra::work_mode::WorkMode;
+use nightshift_infra::work_target;
 use nightshift_infra::workspace::workspace_root;
 use nightshift_infra::worktree_cleanup;
 
@@ -409,27 +413,45 @@ pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
     plan(project, &slug(&name)).map_err(|_| PlansError::Refused(None))
 }
 
-/// A seat from its JSON form: a host, a model, and an effort only with a model.
-fn seat(v: &Value) -> Result<String, PlansError> {
-    let f = object(v, &["host", "model", "effort"])?;
-    let part = |k: &str| match f.get(k) {
-        None => Ok(None),
-        Some(Value::String(s)) if !s.is_empty() => Ok(Some(s.clone())),
-        Some(_) => Err(PlansError::Invalid),
-    };
-    let host = part("host")?.ok_or(PlansError::Invalid)?;
-    let (model, effort) = (part("model")?, part("effort")?);
-    if effort.is_some() && model.is_none() {
-        return Err(PlansError::Invalid);
+/// What one line says of its agent, from its JSON form, in the words the line holds.
+pub(super) fn assignment(v: &Value) -> Result<String, PlansError> {
+    object(v, &["host", "model", "effort", "character", "skills"])?;
+    Assignment::from_json(v)
+        .map(|said| said.to_string())
+        .map_err(|_| PlansError::Invalid)
+}
+
+/// The words of each role line that the fields `builder`, `review` and `fallback` of `f` set;
+/// empty for a line a null takes off.
+pub(super) fn role_lines(f: &Map<String, Value>) -> Result<Vec<(Role, String)>, PlansError> {
+    let mut out = Vec::new();
+    if let Some(b) = f.get("builder") {
+        let words = if b.is_null() {
+            String::new()
+        } else {
+            assignment(b)?
+        };
+        out.push((Role::Builder, words));
     }
-    let mut out = host;
-    if let Some(m) = model {
-        out.push_str(" model ");
-        out.push_str(&m);
+    if let Some(r) = f.get("review") {
+        let words = match r {
+            Value::Null => String::new(),
+            Value::String(s) if s == "none" => s.clone(),
+            other => assignment(other)?,
+        };
+        out.push((Role::Review, words));
     }
-    if let Some(e) = effort {
-        out.push_str(" effort ");
-        out.push_str(&e);
+    if let Some(fb) = f.get("fallback") {
+        let words = match fb {
+            Value::Null => String::new(),
+            Value::Array(entries) => entries
+                .iter()
+                .map(assignment)
+                .collect::<Result<Vec<_>, _>>()?
+                .join("; "),
+            _ => return Err(PlansError::Invalid),
+        };
+        out.push((Role::Fallback, words));
     }
     Ok(out)
 }
@@ -457,31 +479,8 @@ pub fn assign(project: &Path, key: &str, item: &str, body: &Value) -> Result<Pla
         "--item".to_owned(),
         item.to_owned(),
     ]);
-    if let Some(w) = f.get("builder") {
-        args.extend([
-            "--builder".to_owned(),
-            if w.is_null() { String::new() } else { seat(w)? },
-        ]);
-    }
-    if let Some(r) = f.get("review") {
-        let spec = match r {
-            Value::Null => String::new(),
-            Value::String(s) if s == "none" => s.clone(),
-            other => seat(other)?,
-        };
-        args.extend(["--review".to_owned(), spec]);
-    }
-    if let Some(fb) = f.get("fallback") {
-        let spec = match fb {
-            Value::Null => String::new(),
-            Value::Array(seats) => seats
-                .iter()
-                .map(seat)
-                .collect::<Result<Vec<_>, _>>()?
-                .join("; "),
-            _ => return Err(PlansError::Invalid),
-        };
-        args.extend(["--fallback".to_owned(), spec]);
+    for (role, words) in role_lines(f)? {
+        args.extend([format!("--{}", role.word()), words]);
     }
     run(project, &args)?;
     plan(project, key).map_err(|_| PlansError::Refused(None))
@@ -491,6 +490,28 @@ pub fn assign(project: &Path, key: &str, item: &str, body: &Value) -> Result<Pla
 const LOCK_TRIES: u32 = 20;
 /// The most branch names read for the start choices; Git's own listing is cut there.
 const BRANCH_LIST_BYTES: usize = 256 * 1024;
+
+/// The repositories a person chose for a project that holds several, by name; none for any other.
+#[must_use]
+pub fn repositories(project: &Path) -> Vec<String> {
+    let Ok(site) = site(project) else {
+        return Vec::new();
+    };
+    if work_target::work_mode(&site) != Some(WorkMode::Workspace) {
+        return Vec::new();
+    }
+    match nightshift_infra::repositories::selected(&site) {
+        Ok(all) => all.into_iter().map(|r| r.name).collect(),
+        Err(why) => {
+            eprintln!(
+                "ns ui: the repositories of {} could not be read: {}",
+                project.display(),
+                why.join("; ")
+            );
+            Vec::new()
+        }
+    }
+}
 
 /// Give every item of the plan `key` that has none its id, with the plugin's own id assignment:
 /// a fresh id no list, archive or receipt of the project uses, written under the site lock.

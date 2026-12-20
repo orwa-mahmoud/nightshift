@@ -1,4 +1,4 @@
-import type { ItemAssignment, PlanEdit, PlanEditResponse, PlanResponse, PlanWorkChange, PlanWorkResponse, Seat, StartOptions, TemplatesResponse, SeatRole, AgentDefaultsResponse } from "@contracts/plans";
+import type { Assignment, ItemAssignment, PlanAgentsResponse, PlanEdit, PlanEditResponse, PlanResponse, PlanWorkChange, PlanWorkResponse, Seat, StartOptions, TemplatesResponse, SeatRole, AgentDefaultsResponse } from "@contracts/plans";
 import { type Seat as StartSeat, seatOf, seatText } from "@contracts/agents";
 import { PLAN_PATHS } from "@contracts/plans";
 import { SHIFT_PATHS, type ShiftActionReceipt } from "@contracts/shifts";
@@ -80,7 +80,13 @@ export const seatOfChoice = (value: string): Seat => {
   return { host, ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) };
 };
 
-export const choiceOfSeat = (seat: Seat | null | undefined): string | null => {
-  if (seat === null || seat === undefined || seat.host === "") return null;
+export const choiceOfSeat = (seat: Pick<Assignment, "host" | "model"> | null | undefined): string | null => {
+  if (seat?.host === undefined || seat.host === "") return null;
   return seatText({ host: seat.host, ...(seat.model === undefined ? {} : { model: seat.model }) });
 };
+
+/** Who each agent of a plan would work as, and what stands in its way; read again whenever the plan is. */
+export const usePlanAgents = (projectId: string, planKey: string) =>
+  useQuery({ queryKey: QUERY_KEYS.planAgents(projectId, planKey), queryFn: ({ signal }) => getJson<PlanAgentsResponse>(fillPath(PLAN_PATHS.planAgents, { projectId, planKey }), signal) });
+
+export const readPlanAgents = (projectId: string, planKey: string) => getJson<PlanAgentsResponse>(fillPath(PLAN_PATHS.planAgents, { projectId, planKey }));

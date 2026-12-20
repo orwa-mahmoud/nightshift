@@ -70,9 +70,12 @@
     "setGates": "Set the checks a plan runs",
     "setSection": "Write a section of a plan's contract",
     "setRun": "Set how a run works",
-    "setTeam": "Choose the main agent and helpers",
+    "setTeam": "Choose the Coordinator and Builders",
     "acceptSuggestions": "Use the suggestions on a plan",
-    "tryAgent": "Try an agent with one tiny request"
+    "tryAgent": "Try an agent with one tiny request",
+    "setRoles": "Choose who works every item of a plan",
+    "setCompetition": "Set an item's competition",
+    "setRepositories": "Choose the repositories an item works in"
   },
   "facts": {
     "trustFolder": "This project's folder",
@@ -107,9 +110,16 @@
     "checks": "When the checks run",
     "questions": "When only you can decide",
     "hours": "How long it may last",
-    "coordinator": "Main agent",
-    "builders": "Helpers",
-    "seat": "Agent and model"
+    "coordinator": "Coordinator",
+    "builders": "Builders",
+    "seat": "Agent and model",
+    "count": "Candidates",
+    "pace": "When they are built",
+    "groupSize": "How many in a group",
+    "candidates": "Who builds each candidate",
+    "judge": "Who judges",
+    "strategy": "How the winner is chosen",
+    "names": "Repositories"
   },
   "by": {
     "label": "Allowed by",
