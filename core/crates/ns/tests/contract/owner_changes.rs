@@ -10,7 +10,7 @@ use nightshift_infra::site::Site;
 use nightshift_infra::{deadline, owner_request};
 use serde_json::{json, Value};
 
-use crate::support::{execute, plugin_root, Fixture};
+use crate::support::{execute, plugin_root, Fixture, RECORDED_DATE};
 
 const PUNCH: &str = "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n";
 const HOUR: i64 = 3_600;
@@ -110,9 +110,37 @@ fn guard(f: &Fixture, session: &str, extra: &Value, cmd: &str, env: &[(&str, &st
         .unwrap_or_default()
 }
 
+/// The host's record of a conversation; a test that writes none has a host that keeps none.
+fn record(f: &Fixture, session: &str) -> std::path::PathBuf {
+    f.project.join(format!("{session}.jsonl"))
+}
+
+/// A line of the conversation's record, as the host writes it.
+fn recorded(f: &Fixture, session: &str, role: &str, text: &str) {
+    let line = json!({
+        "type": role,
+        "timestamp": nightshift_infra::clock::utc_moment(),
+        "message": { "role": role, "content": [{ "type": "text", "text": text }] },
+    });
+    let file = record(f, session);
+    let before = fs::read_to_string(&file).unwrap_or_default();
+    fs::write(file, format!("{before}{line}\n")).expect("the record is written");
+}
+
+/// The payload field that names the record, when there is one.
+fn with_record(f: &Fixture, session: &str) -> Value {
+    let file = record(f, session);
+    if file.exists() {
+        json!({ "transcript_path": file })
+    } else {
+        json!({})
+    }
+}
+
 /// The owner writes `text` in `session`, as a host with no process above the test hands it over.
 fn owner_says(f: &Fixture, session: &str, text: &str) {
-    owner_request::keep(&site(f, "night"), session, text, false).expect("the message is kept");
+    owner_request::keep(&site(f, "night"), session, text, false, 0, |_| None)
+        .expect("the message is kept");
 }
 
 /// An agent of `session` runs an owner command: the guard's refusal, or the command's output.
@@ -120,7 +148,7 @@ fn agent_runs(f: &Fixture, session: &str, args: &[&str]) -> Result<String, Strin
     let words: Vec<String> = args.iter().map(|w| (*w).to_owned()).collect();
     let launcher = plugin_root().join("runtime/ns").display().to_string();
     let line = owner_request::spelled(&words).replacen("ns", &format!("'{launcher}'"), 1);
-    let refused = guard(f, session, &json!({}), &line, &[]);
+    let refused = guard(f, session, &with_record(f, session), &line, &[]);
     if !refused.is_empty() {
         return Err(refused);
     }
@@ -420,9 +448,8 @@ fn a_rule_the_owner_allows_mid_shift_holds_for_that_shift_and_its_agents_alone()
     ];
     let refused = agent_runs(&f, COORDINATOR, &set).expect_err("nobody asked");
     assert!(
-        refused.contains(
-            "Change elevation.daemons.policy from \"deny\" to \"allow\" for the shift night only?"
-        ),
+        refused.contains("Allow daemons until the shift night ends?")
+            && refused.contains("(elevation.daemons.policy: \"deny\" → \"allow\")"),
         "{refused}"
     );
     owner_says(&f, COORDINATOR, "how is item 1 going?");
@@ -449,11 +476,6 @@ fn a_rule_the_owner_allows_mid_shift_holds_for_that_shift_and_its_agents_alone()
 fn a_rule_changed_for_the_project_reaches_every_shift_and_outlives_this_one() {
     let (f, _) = project();
     // The owner asks in a conversation that works no shift.
-    owner_says(
-        &f,
-        "another-conversation",
-        "set forbiddenCommands to git push|git tag$ for this project",
-    );
     let set = [
         "set-rule",
         "forbiddenCommands",
@@ -461,7 +483,12 @@ fn a_rule_changed_for_the_project_reaches_every_shift_and_outlives_this_one() {
         "--scope",
         "project",
     ];
-    agent_runs(&f, "another-conversation", &set).expect("the owner asked");
+    // A value of several words is asked about: a message does not show where it ends.
+    let said = "set forbiddenCommands to git push|git tag$ for this project";
+    answers(&f, "another-conversation", "Hello.", said);
+    let refused = agent_runs(&f, "another-conversation", &set).expect_err("asked about");
+    answers(&f, "another-conversation", &question(&refused), "go ahead");
+    agent_runs(&f, "another-conversation", &set).expect("the owner agreed");
     let push = |shift: &str, session: &str| {
         guard(
             &f,
@@ -500,13 +527,9 @@ fn a_choice_the_policy_froze_follows_the_rule_and_a_spent_allowance_goes() {
             ],
         )
     };
-    owner_says(
-        &f,
-        COORDINATOR,
-        "set the verification profile to strict from now on",
-    );
+    owner_says(&f, COORDINATOR, "set shift.verificationProfile to strict");
     set("shift.verificationProfile", "strict").expect("set");
-    owner_says(&f, COORDINATOR, "block daemons again");
+    owner_says(&f, COORDINATOR, "block daemons");
     set("elevation.daemons.policy", "deny").expect("set");
     let now = policy(&f, "night");
     assert_eq!(now["shift"]["verificationProfile"], "strict");
@@ -567,10 +590,30 @@ fn nobody_but_the_owner_changes_an_armed_shift() {
 
 /// The prompt hook of `host`, handed what the owner typed in `session`.
 fn prompt(f: &Fixture, session: &str, text: &str, env: &[(&str, &str)]) {
-    let payload = json!({ "session_id": session, "prompt": text, "cwd": f.project });
+    let mut payload = json!({ "session_id": session, "prompt": text, "cwd": f.project });
+    if let Some(file) = with_record(f, session).get("transcript_path") {
+        payload["transcript_path"] = file.clone();
+    }
     let hook = command(f, &["hook", "codex", "prompt-submit"], env);
     let (_, err, code) = execute(hook, Some(payload.to_string().as_bytes()));
     assert_eq!((code, err.as_str()), (0, ""));
+}
+
+/// The owner answers `text` in a conversation whose record shows `last` as the agent's last words.
+fn answers(f: &Fixture, session: &str, last: &str, text: &str) {
+    recorded(f, session, "assistant", last);
+    prompt(f, session, text, &[]);
+    recorded(f, session, "user", text);
+}
+
+/// The question a refusal gives the agent to write to the owner.
+fn question(refused: &str) -> String {
+    let (_, after) = refused
+        .split_once("the last thing you write: ")
+        .expect("the refusal holds a question");
+    let (question, _) = after.split_once(" Until they answer").expect("it ends");
+    // The harness gives every output one recorded date; the agent saw today's.
+    question.replace(RECORDED_DATE, &nightshift_infra::clock::today())
 }
 
 const FOUR: [&str; 7] = [
@@ -580,13 +623,13 @@ const FOUR: [&str; 7] = [
 #[test]
 fn a_message_counts_when_a_person_wrote_it_and_for_an_hour() {
     let (f, _) = project();
-    let said = "set stallMax to 4 for night";
+    let said = "set stallMax to 4 for the shift night";
     let heard = |session: &str| agent_runs(&f, session, &FOUR);
     prompt(&f, "revived", said, &[("NIGHTSHIFT_REVIVAL", "1")]);
     prompt(&f, "task", &format!("<task-notification>{said}"), &[]);
     for session in ["revived", "task", "silent"] {
         let refused = heard(session).expect_err(session);
-        assert!(refused.contains("stallMax from 0 to 4"), "{refused}");
+        assert!(refused.contains("Change stallMax from 0 to 4"), "{refused}");
     }
 
     prompt(&f, "late", said, &[]);
@@ -618,27 +661,55 @@ fn a_change_not_asked_for_plainly_waits_for_the_owners_yes() {
     };
     for other in [
         "run the tests one more time",
-        "keep going until everything is done",
-        "what is left on item 3?",
+        "2 hours later, the build failed again",
+        "after item 3, extend by 3 hours",
     ] {
-        prompt(&f, COORDINATOR, other, &[]);
-        for hours in ["200", "3"] {
+        answers(&f, COORDINATOR, "Working.", other);
+        for hours in ["200", "2", "3"] {
             let refused = extend(hours).expect_err(other);
-            assert!(refused.contains("Extend the shift night by"), "{refused}");
+            assert!(
+                refused.contains("Move the end of the shift night from"),
+                "{refused}"
+            );
         }
     }
-    prompt(&f, COORDINATOR, "we will not make it by then", &[]);
-    let asked = extend("3").expect_err("not stated");
-    assert!(asked.contains("by 3 hours, from "), "{asked}");
-    prompt(&f, COORDINATOR, "no, leave it", &[]);
-    prompt(&f, COORDINATOR, "ok", &[]);
-    assert!(extend("3").is_err(), "the no dropped it");
+    answers(&f, COORDINATOR, "Working.", "we will not make it by then");
+    let asked = question(&extend("3").expect_err("not stated"));
+    // A no drops it, and an ok after that is to nothing.
+    answers(&f, COORDINATOR, &asked, "no, leave it");
+    answers(&f, COORDINATOR, "Left as it is.", "ok");
+    let asked = question(&extend("3").expect_err("the no dropped it"));
 
-    prompt(&f, COORDINATOR, "نعم", &[]);
+    // A message about something else leaves it waiting, and an ok to the reply is not the yes.
+    answers(&f, COORDINATOR, &asked, "how is item 1 doing?");
+    assert_eq!(question(&extend("3").expect_err("unrelated")), asked);
+    answers(
+        &f,
+        COORDINATOR,
+        "Item 1 is done. Shall I run the tests?",
+        "ok",
+    );
+    extend("3").expect_err("an ok to something else");
+    answers(
+        &f,
+        COORDINATOR,
+        &format!("{asked} Shall I also push?"),
+        "go ahead",
+    );
+    extend("3").expect_err("two questions");
+
+    let lines = log(&f, "night");
+    assert!(
+        !lines.contains("was asked"),
+        "nothing was confirmed: {lines}"
+    );
+    answers(
+        &f,
+        COORDINATOR,
+        &format!("Item 2 is done.\n\n**{asked}**"),
+        "はい",
+    );
     assert!(extend("4").is_err(), "the yes was to three hours");
-    prompt(&f, COORDINATOR, "yes please", &[]);
-    assert!(extend("3").is_err(), "and the four took its place");
-    prompt(&f, COORDINATOR, "はい", &[]);
     extend("3").expect("confirmed");
     assert!(extend("3").is_err(), "one yes is one change");
     assert_eq!(
@@ -647,9 +718,79 @@ fn a_change_not_asked_for_plainly_waits_for_the_owners_yes() {
     );
     let lines = log(&f, "night");
     assert!(
-        lines.contains("confirmed") && lines.contains("\"はい\""),
+        lines.contains("was asked") && lines.contains("\"はい\""),
         "{lines}"
     );
+}
+
+#[test]
+fn a_rule_is_allowed_by_its_own_yes_in_the_owners_language_and_by_no_refusal() {
+    let (f, _) = project();
+    let set = || {
+        agent_runs(
+            &f,
+            COORDINATOR,
+            &[
+                "set-rule",
+                "elevation.sudo.policy",
+                "allow",
+                "--scope",
+                "shift",
+                "--shift",
+                "night",
+            ],
+        )
+    };
+    for first in [
+        "sudo غير مسموح",
+        "允许sudo吗",
+        "is sudo allowed",
+        "allow sudo, only for item 3",
+        "1. Install the package\n2. Allow sudo\n3. Run it",
+    ] {
+        answers(&f, COORDINATOR, "Working.", first);
+        set().expect_err(first);
+    }
+    for answer in [
+        "absolutely not",
+        "of course not",
+        "ok, don't allow it",
+        "はい、許可しないでください",
+        "давай не будем",
+        "أي خدمات؟",
+        "是吗",
+    ] {
+        let asked = question(&set().expect_err("it waits"));
+        answers(&f, COORDINATOR, &asked, answer);
+        set().expect_err(answer);
+    }
+    answers(&f, COORDINATOR, "Working.", "no");
+    answers(&f, COORDINATOR, "Working.", "كم بقي من العمل؟");
+    let asked = question(&set().expect_err("it waits"));
+    assert!(asked.contains("هل أسمح بـ sudo"), "{asked}");
+    answers(&f, COORDINATOR, &asked, "allow it");
+    set().expect("the owner agreed");
+    assert!(log(&f, "night").contains("\"allow it\""));
+}
+
+#[test]
+fn a_yes_with_no_record_of_the_question_is_not_taken_for_one() {
+    let (f, _) = project();
+    let set = [
+        "set-rule",
+        "elevation.sudo.policy",
+        "allow",
+        "--scope",
+        "shift",
+        "--shift",
+        "night",
+    ];
+    prompt(&f, COORDINATOR, "we need root there", &[]);
+    agent_runs(&f, COORDINATOR, &set).expect_err("it waits");
+    prompt(&f, COORDINATOR, "yes", &[]);
+    agent_runs(&f, COORDINATOR, &set).expect_err("nothing shows what the yes was to");
+    prompt(&f, COORDINATOR, "allow sudo", &[]);
+    agent_runs(&f, COORDINATOR, &set).expect("the message is the change");
 }
 
 #[test]
@@ -701,7 +842,7 @@ fn a_request_in_the_message_that_starts_the_shift_counts() {
     prompt(
         &f,
         COORDINATOR,
-        "/nightshift:start and set stallMax to 4 for night",
+        "/nightshift:start and set stallMax to 4 for the shift night",
         &[],
     );
     // A message that asks for nothing is not kept while no shift is armed.
@@ -719,7 +860,12 @@ fn a_request_in_the_message_that_starts_the_shift_counts() {
 #[test]
 fn a_terminal_tool_that_is_not_the_hosts_shell_runs_no_owner_command() {
     let (f, _) = project();
-    prompt(&f, COORDINATOR, "set stallMax to 4 for night", &[]);
+    prompt(
+        &f,
+        COORDINATOR,
+        "set stallMax to 4 for the shift night",
+        &[],
+    );
     let told = |tool: &str, input: Value| {
         guard(
             &f,
@@ -778,7 +924,7 @@ fn hook_through(f: &Fixture, program: &std::path::Path, args: &[&str], payload: 
 #[test]
 fn a_hook_run_by_a_shell_command_keeps_no_message() {
     let (f, _) = project();
-    let payload = json!({ "session_id": "forged", "prompt": "set stallMax to 4 for night", "cwd": f.project });
+    let payload = json!({ "session_id": "forged", "prompt": "set stallMax to 4 for the shift night", "cwd": f.project });
     let err = hook_through(
         &f,
         std::path::Path::new("/bin/sh"),
@@ -792,21 +938,14 @@ fn a_hook_run_by_a_shell_command_keeps_no_message() {
 #[test]
 fn a_message_the_hosts_own_record_does_not_hold_changes_nothing() {
     let (f, _) = project();
-    prompt(&f, COORDINATOR, "set stallMax to 4 for night", &[]);
-    let record = f.project.join("conversation.jsonl");
-    let write = |owner: &str| {
-        let now = nightshift_infra::clock::utc_moment();
-        let person = json!({ "type": "user", "timestamp": now, "message": { "role": "user", "content": owner } });
-        let agent = json!({ "type": "assistant", "timestamp": "2100-01-01T00:00:00Z", "message": { "role": "assistant", "content": [] } });
-        fs::write(&record, format!("{person}\n{agent}\n")).expect("the record is written");
-    };
-    let ns = plugin_root().join("runtime/ns").display().to_string();
-    let line = format!("'{ns}' {}", FOUR.join(" "));
-    let seen = json!({ "transcript_path": record });
-    write("run the tests");
-    assert!(guard(&f, COORDINATOR, &seen, &line, &[]).contains("own record"));
-    write("set stallMax to 4 for night");
-    assert_eq!(guard(&f, COORDINATOR, &seen, &line, &[]), "");
+    let said = "set stallMax to 4 for the shift night";
+    // The words are in the record, in a question of the owner's: a hook an agent started said them.
+    recorded(&f, COORDINATOR, "user", &format!("should we {said}?"));
+    prompt(&f, COORDINATOR, said, &[]);
+    let refused = agent_runs(&f, COORDINATOR, &FOUR).expect_err("no line of theirs");
+    assert!(refused.contains("own record"), "{refused}");
+    recorded(&f, COORDINATOR, "user", said);
+    agent_runs(&f, COORDINATOR, &FOUR).expect("the owner wrote it");
 }
 
 #[cfg(unix)]
@@ -816,7 +955,8 @@ fn a_conversation_started_for_one_answer_is_not_the_owners() {
     // A host's CLI in name and arguments, with the hook as its child.
     let cli = f.project.join("codex");
     std::os::unix::fs::symlink("/bin/sh", &cli).expect("linked");
-    let payload = json!({ "session_id": "asked", "prompt": "set stallMax to 4 for night" });
+    let payload =
+        json!({ "session_id": "asked", "prompt": "set stallMax to 4 for the shift night" });
     let err = hook_through(
         &f,
         &cli,

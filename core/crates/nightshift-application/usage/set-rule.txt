@@ -16,14 +16,16 @@ shift. A rule the watchman reads as it starts, such as watchMinutes, holds from 
 
 While a shift the change reaches is armed, only the owner's own request makes it: their latest
 message in this conversation, a click in the app, or the command typed in a terminal no agent runs
-in. A message that states the change plainly ("allow daemons for this shift", "set stallMax to 4")
-is enough; a change for the project needs the message to say so. Any other, and the change waits: the
-refusal gives the one question to ask the owner, and when their next message says yes the same
-command makes it. Another message drops it, and half an hour or the shift's end does too. One message
-allows one change, once. An agent runs this as one command on its own, with the host's shell tool. A
-worker no person answers, a revived session and an item's agent are refused. The shift log gets the
-rule, the old and new values, the owner's words, and whether they said it outright or confirmed it.
-With no shift armed the rule is written directly.
+in. A message counts when the whole of it asks for exactly this change ("allow daemons for this
+shift", "set stallMax to 4"), in any of the app's six languages; a change for the project is asked
+for as one ("allow daemons for the whole project"). With anything more in it, a question, a
+condition, a limit or a second sentence, the change waits instead: the refusal gives the one question
+to put to the owner, word for word and last. Their plain yes to it lets the same command run; a no
+drops the change; any other message leaves it waiting, and the question is put again. It waits half
+an hour at most, and never past the shift. One message allows one change, once. An agent runs this as
+one command on its own, with the host's shell tool. A worker no person answers, a revived session and
+an item's agent are refused. The shift log gets the rule, the old and new values, the owner's words as
+written and how they were read. With no shift armed the rule is written directly.
 
 Prints the rule with its new value and the old one, and a note for anything that still answers
 before it: a shift's own value, or a variable the session sets.

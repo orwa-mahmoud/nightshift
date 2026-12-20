@@ -108,9 +108,8 @@ pub fn parse_moment(text: &str) -> Result<i64, String> {
 pub fn moment_after(from: i64, at: i64) -> Option<nightshift_domain::owner_words::Moment> {
     const DAY: i64 = 24 * 60 * 60;
     let local = |epoch| Local.timestamp_opt(epoch, 0).single();
-    let (written, meant) = (local(from)?, local(at)?);
+    let meant = local(at)?;
     Some(nightshift_domain::owner_words::Moment {
-        days: (meant.date_naive() - written.date_naive()).num_days(),
         hour: chrono::Timelike::hour(&meant),
         minute: chrono::Timelike::minute(&meant),
         soon: (0..=DAY).contains(&(at - from)),

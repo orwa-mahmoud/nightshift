@@ -3,6 +3,7 @@
 //! permission and question its agent raises, and resumes the host's own conversation after the
 //! app restarts. An agent left idle gives its process back; the next message resumes it.
 
+use nightshift_domain::owner_request::Since;
 use nightshift_infra::app_store::{AppStore, Lazy};
 use nightshift_infra::owner_request;
 use std::collections::BTreeMap;
@@ -884,10 +885,30 @@ impl Chat {
             .and_then(|w| nightshift_infra::site::Site::open(&w, None).ok())
             .filter(|site| site.path("owner-requests").is_some());
         if let Some(site) = site {
-            if let Err(e) = owner_request::keep(&site, &owner_request::chat(id), text, false) {
+            let wrote = |since: Since| self.agent_wrote(id, since);
+            let last = self.with_store(|store| store.last_event(id));
+            let reached = last.map_or(0, |(seq, _)| seq.unsigned_abs());
+            let talk = owner_request::chat(id);
+            if let Err(e) = owner_request::keep(&site, &talk, text, false, reached, wrote) {
                 eprintln!("ns ui: the message of the conversation {id} was not kept, so it proves no change of a shift's rules or deadline: {e}");
             }
         }
+    }
+
+    /// All the agent wrote in the conversation from `since` on, what it is writing now included; `None` when that cannot be read.
+    fn agent_wrote(&self, id: &str, since: Since) -> Option<String> {
+        let now = self.lock().get(id)?.thread.partial.clone();
+        let reached = i64::try_from(since.record).ok()?;
+        let events = self.with_store(|store| store.events(id, reached)).ok()?;
+        let mut wrote: Vec<String> = events
+            .iter()
+            .filter(|e| nightshift_infra::clock::parse_moment(&e.at).is_ok_and(|at| at >= since.at))
+            .filter_map(|e| serde_json::from_str::<Value>(&e.json).ok())
+            .filter(|e| e["kind"] == "message" && e["role"] == "assistant")
+            .filter_map(|e| e["text"].as_str().map(str::to_owned))
+            .collect();
+        wrote.push(now);
+        Some(wrote.join("\n"))
     }
 
     /// The person's message enters the conversation: its words, then what it carries.
