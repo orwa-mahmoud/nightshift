@@ -99,6 +99,7 @@ pub(crate) fn claude_permissions(site: &Site, target: &Path, v: &mut Verdicts) {
         .unwrap_or_default();
     let new_worktree = prefs::pref(site, "shift", "isolation") == "worktree"
         && work_target::shift_worktree_current(site).is_none()
+        && crate::checkouts::folder(site).is_none()
         && (chosen.is_empty()
             || git(target, &["symbolic-ref", "--quiet", "--short", "HEAD"]).unwrap_or_default()
                 != chosen);

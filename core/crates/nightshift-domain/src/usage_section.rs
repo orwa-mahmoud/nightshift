@@ -51,7 +51,7 @@ fn owner_guess(data: &str) -> (bool, String) {
     let mut out = (false, String::new());
     for line in data.split('\n').filter(|l| !l.is_empty()) {
         let agent = crate::run_records::agent_name_parts(extra(line, "run"));
-        if let Some((shift, AgentRole::Builder | AgentRole::Review, _)) = agent {
+        if let Some((shift, AgentRole::Builder | AgentRole::Review(_), _)) = agent {
             out = (true, shift);
         }
     }

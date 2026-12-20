@@ -133,8 +133,7 @@ impl Main<'_> {
         }
     }
 
-    /// The repositories a workspace works on, and the ones its open items narrow their work to. A
-    /// shift across them is refused, with nothing written.
+    /// The repositories a workspace works on, and the ones its open items narrow their work to.
     pub(super) fn repositories(&self, v: &mut Verdicts) -> Result<(), u8> {
         if self.mode != Some(WorkMode::Workspace) {
             return Ok(());
@@ -160,8 +159,10 @@ impl Main<'_> {
                 v.repair("put the repository back where it was, or run Setup to choose the repositories again");
             }
         }
-        v.refuse(repositories::CANNOT_START);
-        Err(1)
+        if v.refused {
+            return Err(1);
+        }
+        Ok(())
     }
 
     pub(super) fn work_target(&mut self, v: &mut Verdicts) {

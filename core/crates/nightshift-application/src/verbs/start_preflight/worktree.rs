@@ -9,12 +9,12 @@ use std::process::{Command, Stdio};
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::WorkMode;
-use nightshift_infra::{clock, prefs, records, shift_log, work_target};
+use nightshift_infra::{clock, prefs, records, resources, shift_log, work_target};
 
 use super::Opts;
 
 /// `git -C <dir> <args>`: its output when it succeeds.
-fn git(dir: &Path, args: &[&str]) -> Option<String> {
+pub(super) fn git(dir: &Path, args: &[&str]) -> Option<String> {
     let out = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -30,7 +30,7 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
     })
 }
 
-fn has_branch(checkout: &Path, branch: &str) -> bool {
+pub(super) fn has_branch(checkout: &Path, branch: &str) -> bool {
     git(
         checkout,
         &[
@@ -43,16 +43,16 @@ fn has_branch(checkout: &Path, branch: &str) -> bool {
     .is_some()
 }
 
-fn current_branch(dir: &Path) -> String {
+pub(super) fn current_branch(dir: &Path) -> String {
     git(dir, &["symbolic-ref", "--quiet", "--short", "HEAD"]).unwrap_or_default()
 }
 
-fn exists_or_link(p: &Path) -> bool {
+pub(super) fn exists_or_link(p: &Path) -> bool {
     fs::symlink_metadata(p).is_ok()
 }
 
 /// A real folder whose checkout is that branch: one a failed prepare left behind.
-fn on_branch(path: &Path, branch: &str) -> bool {
+pub(super) fn on_branch(path: &Path, branch: &str) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_dir())
         && git(path, &["rev-parse", "--is-inside-work-tree"]).is_some()
         && current_branch(path) == branch
@@ -104,6 +104,46 @@ fn name_slug(title: &str) -> String {
     let out = out.strip_prefix('-').unwrap_or(&out);
     let out = out.strip_suffix('-').unwrap_or(out);
     out.chars().take(40).collect()
+}
+
+/// The branch a shift gets when its start names none: `shift/<date>-<name>`, after the punch
+/// list's title, or the shift's id when that has none.
+pub(super) fn shift_branch(site: &Site, shift_id: &str) -> String {
+    let title = site
+        .path("punch-list")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .map_or_default(|t| nightshift_domain::punch::shift_name(&t));
+    let mut name = name_slug(&title);
+    if name.is_empty() {
+        name = shift_id.chars().take(8).collect();
+    }
+    format!("shift/{}-{name}", clock::today())
+}
+
+/// Run the owner's preparation in the worktree `wt` of `repository`; with `again` only when what it
+/// made was torn down since. A failure leaves the worktree for the next try.
+pub(super) fn prepare(
+    site: &Site,
+    v: &mut Verdicts,
+    repository: &str,
+    wt: &Path,
+    again: bool,
+) -> Result<(), u8> {
+    let done = if again {
+        resources::restore(site, repository, wt)
+    } else {
+        resources::prepare(site, repository, wt)
+    };
+    done.map_err(|failed| {
+        Phase::refuse(
+            v,
+            &format!("prepare exited {} in {}: {}", failed.code, wt.display(), failed.said),
+            &format!(
+                "read the output above, fix the failure in {}, then run the worktree phase again; nothing was armed",
+                wt.display()
+            ),
+        )
+    })
 }
 
 /// Where and on which branch the worktree goes, and whether it is made, reused or found.
@@ -340,16 +380,7 @@ impl Phase<'_> {
     /// The shift's own branch, `shift/<date>-<name>`, on the next free name when another shift
     /// already uses it.
     fn named(&self, v: &mut Verdicts, wt: &Path) -> Result<Plan, u8> {
-        let title = self
-            .site
-            .path("punch-list")
-            .and_then(|p| fs::read_to_string(p).ok())
-            .map_or_default(|t| nightshift_domain::punch::shift_name(&t));
-        let mut name = name_slug(&title);
-        if name.is_empty() {
-            name = self.shift_id.chars().take(8).collect();
-        }
-        let branch = format!("shift/{}-{name}", clock::today());
+        let branch = shift_branch(self.site, &self.shift_id);
         let base = git(&self.checkout, &["rev-parse", "HEAD"]).unwrap_or_default();
         if on_branch(wt, &branch) {
             let merged =
@@ -464,40 +495,6 @@ impl Phase<'_> {
         Ok(())
     }
 
-    /// Run the owner's `shift.prepare` in the worktree; a failure leaves it for the next try.
-    fn prepare(&self, v: &mut Verdicts, plan: &Plan) -> Result<(), u8> {
-        let prepare = prefs::pref(self.site, "shift", "prepare");
-        if prepare.is_empty() {
-            return Ok(());
-        }
-        let out = nightshift_infra::process::owner_command_merged(&prepare)
-            .current_dir(&plan.wt)
-            .stdin(Stdio::null())
-            .output();
-        let (code, text) = match out {
-            Ok(o) => (
-                o.status.code().unwrap_or(1),
-                String::from_utf8_lossy(&o.stdout).into_owned(),
-            ),
-            Err(e) => (127, e.to_string()),
-        };
-        if code == 0 {
-            return Ok(());
-        }
-        // As a shell's command substitution reads it: trailing newlines gone, the last three
-        // lines on one line, a Windows line ending read as one.
-        let lines: Vec<&str> = text.trim_end_matches(['\n', '\r']).lines().collect();
-        let tail = lines[lines.len().saturating_sub(3)..].join(" ");
-        Err(Self::refuse(
-            v,
-            &format!("prepare exited {code} in {}: {tail}", plan.wt.display()),
-            &format!(
-                "read the output above, fix the failure in {}, then run the worktree phase again; nothing was armed",
-                plan.wt.display()
-            ),
-        ))
-    }
-
     fn record(&self, plan: &Plan) -> std::io::Result<()> {
         let record = self
             .site
@@ -573,7 +570,7 @@ impl Phase<'_> {
             }
         }
         self.copy_in(v, plan)?;
-        self.prepare(v, plan)?;
+        prepare(self.site, v, "", &plan.wt, false)?;
         if self.record(plan).is_err() {
             self.undo(plan);
             return Err(Self::refuse(
@@ -602,6 +599,11 @@ fn kept(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str) -> Option<u8> {
             site.name("shift-worktree")
         ));
         return Some(1);
+    }
+    if !o.dry_run {
+        if let Err(code) = prepare(site, v, "", &path, true) {
+            return Some(code);
+        }
     }
     let run = super::super::named_shift().unwrap_or_default();
     if !run.is_empty() && site.layout().agent_field(&run, "item").is_some() {
@@ -675,6 +677,9 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
         v.repair("run the snapshot phase first, then the worktree phase");
         return 1;
     };
+    if work_target::work_mode(site) == Some(WorkMode::Workspace) {
+        return super::worktrees::run(site, o, v, &shift_id);
+    }
     if let Some(code) = kept(site, o, v, &shift_id) {
         return code;
     }
@@ -714,7 +719,7 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
 
 /// The folder shift worktrees go in: the owner's `shift.worktreeRoot`, from the workspace when
 /// it is relative, or the records' own worktrees folder.
-fn worktree_root(site: &Site) -> PathBuf {
+pub(super) fn worktree_root(site: &Site) -> PathBuf {
     let mut root = prefs::pref(site, "shift", "worktreeRoot");
     if root.is_empty() {
         ".nightshift/worktrees".clone_into(&mut root);

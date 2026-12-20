@@ -305,13 +305,15 @@ pub fn agent_number_ok(n: &str) -> bool {
     !n.is_empty() && n.len() <= 3 && !n.starts_with('0') && n.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// Whether `role` is one an agent's folder is named for: `builder`, `review`, the Builder of one
-/// candidate of a competition, `builder<n>`, or one of its Judges, `judge<n>`.
+/// Whether `role` is one an agent's folder is named for: `builder`, `review` and `review<n>` from
+/// the second review on, the Builder of one candidate of a competition, `builder<n>`, or one of its
+/// Judges, `judge<n>`.
 #[must_use]
 pub fn agent_role_ok(role: &str) -> bool {
     use crate::run_records::{BUILDER, JUDGE, REVIEW};
     let numbered = |word: &str| role.strip_prefix(word).is_some_and(agent_number_ok);
-    role == BUILDER || role == REVIEW || numbered(BUILDER) || numbered(JUDGE)
+    let later_review = numbered(REVIEW) && role.strip_prefix(REVIEW) != Some("1");
+    role == BUILDER || role == REVIEW || later_review || numbered(BUILDER) || numbered(JUDGE)
 }
 
 /// Every shift name, in byte order: each folder under the shifts folder, and each agent kept

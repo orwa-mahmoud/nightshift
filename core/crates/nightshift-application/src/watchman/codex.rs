@@ -162,9 +162,11 @@ impl Codex {
             (_, Some(mode)) => Some(mode),
             _ => return None,
         };
+        let outside = nightshift_infra::host_adapter::codex_outside_git(&w.site);
         let mut argv: Vec<String> = vec!["codex".into(), "exec".into()];
         if resume {
             argv.push("resume".into());
+            argv.extend(outside);
             if let Some(mode) = mode {
                 argv.extend(["-c".into(), format!("sandbox_mode=\"{mode}\"")]);
             }
@@ -173,6 +175,7 @@ impl Codex {
             if let Some(mode) = mode {
                 argv.extend(["-s".into(), mode.to_owned()]);
             }
+            argv.extend(outside);
             argv.extend([
                 "--add-dir".into(),
                 w.project.display().to_string(),
