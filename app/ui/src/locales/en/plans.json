@@ -62,7 +62,9 @@
     },
     "settings": "Settings",
     "noSettings": "The project's own rules",
-    "optionsFailed": "The branches and settings for Start could not be read."
+    "optionsFailed": "The branches and settings for Start could not be read.",
+    "movedOn": "The plan is now a shift, but its agent did not start. The shift holds everything the plan said, and can be started from there.",
+    "openShifts": "Open the shifts"
   },
   "saved": "Saved",
   "templates": {

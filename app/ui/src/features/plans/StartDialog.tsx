@@ -74,7 +74,8 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, misrea
   const needsSeat = planSeat === null && data?.coordinator.host === "";
   const chosenSeat = seat ?? planSeat;
   const planned = planSeat === null ? null : seatOf(planSeat);
-  const go = (trustFolder: boolean) => { onStart({ ...(hasBranches ? branchArguments(branch, data) : {}), settings, ...(chosenSeat === null ? {} : { seat: chosenSeat }), ...(trustFolder ? { trustFolder } : {}) }); };
+  // Left as it is, the agent is the plan's own, whose effort no picker value carries.
+  const go = (trustFolder: boolean) => { onStart({ ...(hasBranches ? branchArguments(branch, data) : {}), settings, ...(seat === null || seat === planSeat ? {} : { seat }), ...(trustFolder ? { trustFolder } : {}) }); };
   return (
     <Dialog opened={opened} onClose={onClose} title={t("start.label")} radius="lg">
       <QueryState isPending={options.isPending} error={options.error} hasData={data !== undefined} onRetry={() => void options.refetch()} failureMessage={t("start.optionsFailed")}>
@@ -115,9 +116,6 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, misrea
                 </Stack>
               </Alert>
             )}
-            <Button fullWidth loading={busy} disabled={data.planRoomOpen || (needsSeat && chosenSeat === null) || branchProblem !== null} onClick={() => { go(false); }}>
-              {t("start.go")}
-            </Button>
             {untrusted && (
               <Alert color="yellow" variant="light" title={t("start.trustTitle")}>
                 <Stack gap="xs" align="flex-start">
@@ -129,6 +127,9 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, misrea
               </Alert>
             )}
             {error !== null && !untrusted && <StateView state={{ kind: "failed", message: error }} />}
+            <Button fullWidth loading={busy} disabled={data.planRoomOpen || (needsSeat && chosenSeat === null) || branchProblem !== null} onClick={() => { go(false); }}>
+              {t("start.go")}
+            </Button>
           </Stack>
         )}
       </QueryState>

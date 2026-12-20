@@ -1,5 +1,5 @@
 import { agentOf, overviewOf } from "../../../test/agents";
-import type { Plan, PlanItem, PlanRoles, AgentDefaults } from "@contracts/plans";
+import type { Plan, PlanItem, PlanRoles, AgentDefaults, PlanTeam } from "@contracts/plans";
 import { ITEM_STATES } from "@contracts/plans";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -27,7 +27,7 @@ const MIXED: readonly PlanItem[] = [
   item(4, "Read the list.", { fallback: [{ host: "codex" }] }),
 ];
 
-const planOf = (items: readonly PlanItem[]): Plan => ({ key: "draft", path: ".nightshift/staging/plans/draft.md", name: "First draft", contract: CONTRACT, gates: ["npm run lint", "npm test"], roles, items, record: null, ...NOTHING_LACKS });
+const planOf = (items: readonly PlanItem[]): Plan => ({ key: "draft", path: ".nightshift/staging/plans/draft.md", name: "First draft", contract: CONTRACT, gates: ["npm run lint", "npm test"], roles, items, record: null, ...NOTHING_LACKS, team });
 
 let items: readonly PlanItem[];
 let workers: AgentDefaults;
@@ -36,6 +36,9 @@ let branch: string | null;
 let roles: PlanRoles;
 let runsAnswer: () => Response;
 let roomOpen: boolean;
+let team: PlanTeam;
+/** The plan file has moved into its shift. */
+let gone: boolean;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -60,6 +63,8 @@ describe("a plan's view", () => {
     roles = NO_ROLES;
     runsAnswer = () => json({ outcome: "started", shiftId: "draft" });
     roomOpen = false;
+    gone = false;
+    team = NOTHING_LACKS.team;
     branch = "shift/2026-12-06-a-local-ui";
     workers = { coordinator: { host: "claude", model: "opus", effort: "high" }, builder: SEAT, reviewer: SEAT };
     stubFetch(({ url, method, body }) => {
@@ -86,6 +91,7 @@ describe("a plan's view", () => {
       if (url.endsWith("/agent-defaults")) return json({ agents: workers });
       if (url.includes("/branch-name?")) return json({ problem: url.endsWith("my%20new%20branch") ? { kind: "spaces", said: "it has spaces" } : null });
       if (url.endsWith("/start-options")) return json({ branch, branches: ["main", "shift/2026-12-06-a-local-ui"], settings: ["mina", "one-core"], coordinator: workers.coordinator, planRoomOpen: roomOpen });
+      if (gone) return json({ error: "not-found" }, 404);
       return json({ plan: planOf(items) });
     });
   });
@@ -208,6 +214,34 @@ describe("a plan's view", () => {
     await userEvent.click(within(dialog).getByRole("radio", { name: "Let the agent decide" }));
     await userEvent.click(go);
     await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "claude", background: true, model: "opus", effort: "high", branchInstruction: "after the main feature" } }]); });
+  });
+
+  it("starts on the plan's own Coordinator with its effort, which the window shows by name", async () => {
+    items = MIXED;
+    team = { coordinator: { host: "codex", model: "gpt-5", effort: "high" }, builders: null };
+    start();
+    await screen.findAllByTestId("plan-item");
+    await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
+    const dialog = await screen.findByTestId("start-dialog");
+    await waitFor(() => { expect(within(dialog).getByRole("combobox", { name: "On" })).toHaveValue("codex · gpt-5 · high"); });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "codex", background: true, model: "gpt-5", effort: "high" } }]); });
+  });
+
+  it("keeps why the agent did not start when the plan has already become a shift", async () => {
+    items = MIXED;
+    runsAnswer = () => {
+      gone = true;
+      return json({ error: "shift-action-failed", detail: "the claude CLI exited at once" }, 409);
+    };
+    const router = start();
+    await screen.findAllByTestId("plan-item");
+    await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
+    await userEvent.click(within(await screen.findByTestId("start-dialog")).getByRole("button", { name: "Start in the background" }));
+    const moved = await screen.findByTestId("plan-moved-on");
+    expect(moved).toHaveTextContent("the claude CLI exited at once");
+    await userEvent.click(within(moved).getByRole("button", { name: "Open the shifts" }));
+    expect(router.state.location).toMatchObject({ pathname: "/projects/p1", search: "?tab=shifts" });
   });
 
   it("starts in one click on today's choices, and asks for the agent only when the project names no coordinator", async () => {

@@ -2,12 +2,14 @@ import { seatText } from "@contracts/agents";
 import { SHIFT_ERROR_CODES } from "@contracts/shifts";
 import type { Assignment, MisreadLine, Plan, PlanAgent, PlanRoles, Seat, SeatRole } from "@contracts/plans";
 import { ASSIGNMENT_ORIGINS, PLAN_PLACES, SEAT_ROLES } from "@contracts/plans";
+import { HTTP_STATUS } from "@contracts/api";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Button, Group, Select, Skeleton, Stack, Text } from "@mantine/core";
 import { useModelChoices } from "@shared/agents/use-agents";
 import { ModelFlag } from "@shared/agents/ModelFlag";
 import { MODEL_ROLES } from "@contracts/settings";
+import { ApiError } from "@shared/api/client";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { projectTabPath } from "@shared/project-tabs";
@@ -211,6 +213,21 @@ export const PlanPage = () => {
 
   const fullEntries = shown === undefined ? [] : [{ key: shown.key, title: shown.name, filePath: shown.path, render: () => <PlanView plan={shown} /> }];
 
+  // A start moves the plan into its shift before the agent is up, so the plan can be gone while the window still waits, or has why the agent did not start.
+  const movedOn = plan.error instanceof ApiError && plan.error.status === HTTP_STATUS.notFound && (start.busy !== null || start.error !== null);
+  if (movedOn) {
+    return start.error === null ? (
+      <StateView state={{ kind: "loading" }} />
+    ) : (
+      <Stack gap="sm" align="flex-start" data-testid="plan-moved-on">
+        <PageHeading name={planKey} trail={trail} />
+        <Text size="sm">{t("start.movedOn")}</Text>
+        <StateView state={{ kind: "failed", message: start.error }} />
+        <Button onClick={() => void navigate(projectTabPath(projectId, "shifts"))}>{t("start.openShifts")}</Button>
+      </Stack>
+    );
+  }
+
   return (
     <QueryState isPending={plan.isPending} error={plan.error} hasData={plan.data !== undefined} onRetry={() => void plan.refetch()}>
       {plan.data !== undefined && (
@@ -230,7 +247,7 @@ export const PlanPage = () => {
             busy={start.busy !== null}
             error={start.error}
             untrusted={start.code === SHIFT_ERROR_CODES.folderUntrusted}
-            onStart={(args) => { start.call("plan.start", args, () => void navigate(projectTabPath(projectId, "shifts"))); }}
+            onStart={(args) => { void start.click("plan.start", args).then((ran) => { void (ran ? navigate(projectTabPath(projectId, "shifts")) : plan.refetch()); }); }}
           />
           <Group justify="space-between" align="center">
             {plan.data.plan.path === null ? <span /> : <OpenFileLink projectId={projectId} path={plan.data.plan.path} />}

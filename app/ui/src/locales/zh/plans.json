@@ -62,7 +62,9 @@
     },
     "settings": "设置",
     "noSettings": "项目自己的规则",
-    "optionsFailed": "无法读取开始所需的分支和设置。"
+    "optionsFailed": "无法读取开始所需的分支和设置。",
+    "movedOn": "计划已成为班次，但其代理未能启动。班次保留了计划的全部内容，可从那里启动。",
+    "openShifts": "打开班次"
   },
   "saved": "已保存",
   "templates": {
