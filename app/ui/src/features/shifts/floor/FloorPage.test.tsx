@@ -166,6 +166,27 @@ describe("the shift floor", () => {
     });
   });
 
+  it("says why the shift was paused and has nobody at work meanwhile, in the scene and in the list", async () => {
+    const pause = { from: "2026-11-18T07:40:00+04:00", to: "2026-11-18T08:10:00+04:00", why: "owner", said: "Back after lunch" };
+    stubFetch(({ url }) => {
+      if (url.endsWith("/timeline")) return json(TIMELINE);
+      if (url.endsWith("/decisions")) return json({ decisions: [] });
+      if (url === "/api/projects") return json({ listPath: "/x", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
+      return json({ ...SHIFT, history: { startedAt: null, finishedAt: null, elapsedSeconds: null, pausedSeconds: null, pauses: [pause] } });
+    });
+    start();
+    const line = (word: string) => screen.getAllByTestId("floor-moment").find((each) => each.textContent.startsWith(word));
+    await screen.findAllByTestId("floor-moment");
+    await userEvent.click(line("Paused") ?? document.body);
+    expect(await screen.findByTestId("floor-pause")).toHaveTextContent("“Back after lunch”");
+    expect(shown.at(-1)).toMatchObject({ paused: true });
+    expect(shown.at(-1)?.actors.every(({ asleep }) => asleep)).toBe(true);
+    expect(screen.queryByTestId("floor-glance-workers")).not.toBeInTheDocument();
+    await userEvent.click(line("Work went on") ?? document.body);
+    expect(shown.at(-1)).toMatchObject({ paused: false });
+    expect(screen.queryByTestId("floor-pause")).not.toBeInTheDocument();
+  });
+
   it("says nothing of reviews' findings, votes or allowances a shift did not record", async () => {
     start();
     await screen.findAllByTestId("floor-moment");

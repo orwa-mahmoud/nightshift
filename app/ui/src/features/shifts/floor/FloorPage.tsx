@@ -40,9 +40,10 @@ import { type FloorPalette, type FloorPick, FloorScene } from "./floor-scene";
 import { glanceOf } from "./glance";
 import { paceOf, playbackTimes, playOn, type Speed, SPEEDS } from "./playback";
 import classes from "./floor.module.css";
-import { COORDINATOR, type FloorWorker, floorAt, spanOf, withLive, roleKey } from "./replay";
+import { breaksOf, COORDINATOR, type FloorState, type FloorWorker, floorAt, spanOf, withLive, roleKey } from "./replay";
 import { TICK_MS, type Timing, untilNext } from "./scene/timing";
 import { stageAt } from "./stage";
+import { storyOf } from "./story";
 import { SECOND_MS } from "@core/time";
 import { enumOf } from "@shared/catalog/arguments";
 
@@ -107,14 +108,30 @@ const shownReceiptOf = (pickedReceipt: string | null, stepped: { readonly from: 
 };
 
 /** Whether the shift stands paused or ended at the moment shown; nothing while it is under way. */
-const FloorStatus = ({ paused, ended }: Readonly<{ paused: boolean; ended: boolean }>) => {
+const FloorStatus = ({ paused, pause, ended }: Readonly<Pick<FloorState, "paused" | "pause" | "ended">>) => {
   const { t } = useTranslation(NAMESPACES.runs);
-  if (!paused && !ended) return null;
+  if (!paused && pause === null && !ended) return null;
   return (
     <Group gap="xs">
       {paused && <Badge color="gray">{t("floor.paused")}</Badge>}
-      {ended && <Badge color="teal">{t("floor.ended")}</Badge>}
+      {pause !== null && <Badge color="gray">{t("floor.steps.paused")}</Badge>}
+      {ended && pause === null && <Badge color="teal">{t("floor.ended")}</Badge>}
     </Group>
+  );
+};
+
+/** Why the shift is paused at the moment shown, with what its owner said. */
+const PauseNote = ({ pause }: Readonly<Pick<FloorState, "pause">>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  if (pause === null) return null;
+  return (
+    <Text size="xs" data-testid="floor-pause">
+      <Text span inherit fw={600}>
+        {t("floor.steps.paused")}
+      </Text>{" "}
+      {t(`pause.why.${pause.why}`)}
+      {pause.said !== null && pause.said !== "" && ` “${pause.said}”`}
+    </Text>
   );
 };
 
@@ -172,7 +189,10 @@ export const FloorPage = () => {
 
   const events = useMemo(() => withLive(timeline.data?.events ?? [], extra), [timeline.data, extra]);
   const records = recordsOf(timeline.data);
-  const recorded = useMemo(() => [...events, ...records], [events, records]);
+  const history = shift.data?.history;
+  const pauses = useMemo(() => breaksOf(history), [history]);
+  const story = useMemo(() => storyOf(events, records, pauses), [events, records, pauses]);
+  const recorded = useMemo(() => [...records, ...story], [records, story]);
   const span = spanOf(recorded);
   const items = shift.data?.items ?? [];
   const live = shift.data?.state === SHIFT_STATES.armed;
@@ -180,14 +200,15 @@ export const FloorPage = () => {
   // Following live reads the newest moment in the same render it arrives in, so no update waits.
   const at = (following ? span?.to : cursor) ?? span?.to ?? 0;
   const order = timeline.data?.after;
-  const state = useMemo(() => floorAt(items, events, at, order), [items, events, at, order]);
   const seats = useCastSeats(timeline.data?.seats ?? NO_SEATS);
+  const activity = useMemo(() => activityOf(events, records, seats), [events, records, seats]);
+  const beside = useMemo(() => ({ pauses, reviews: activity.reviews }), [pauses, activity]);
+  const state = useMemo(() => floorAt(items, events, at, order, beside), [items, events, at, order, beside]);
   const ownModel = shift.data?.models[0];
   const cast = useMemo(() => castOf(events, seats, ownModel), [events, seats, ownModel?.host, ownModel?.model]);
   const stage = useMemo(() => stageAt(state, cast, at), [state, cast, at]);
   const times = useMemo(() => timesOf(recorded), [recorded]);
-  const stops = useMemo(() => [...new Set([...playbackTimes(events), ...timesOf(records)])].sort((left, right) => left - right), [events, records]);
-  const activity = useMemo(() => activityOf(events, records, seats), [events, records, seats]);
+  const stops = useMemo(() => [...new Set([...playbackTimes(events), ...timesOf(records), ...timesOf(story.filter(({ kind }) => kind !== "moment"))])].sort((left, right) => left - right), [events, records, story]);
   const words = useSceneWords();
   const liveNow = following && live;
   const timing = useMemo((): Timing => {
@@ -197,6 +218,8 @@ export const FloorPage = () => {
   }, [liveNow, playing, at, times, stops, speed]);
   const stageRef = useRef(stage);
   stageRef.current = stage;
+  const spanRef = useRef(span);
+  spanRef.current = span;
   const atRef = useRef(at);
   atRef.current = at;
 
@@ -290,10 +313,10 @@ export const FloorPage = () => {
     if (following) setCursor(at);
     setFollowed(!following);
   };
-  const seek = (time: number) => {
+  const seek = useCallback((time: number) => {
     setFollowed(false);
-    setCursor(within(span, time));
-  };
+    setCursor(within(spanRef.current, time));
+  }, []);
   const stationIds = items.map((item) => item.id);
   const decisionIds = glanceOf(state).decisions.map((decision) => decision.decisionId);
 
@@ -308,14 +331,14 @@ export const FloorPage = () => {
       isAvailable: () => span !== null,
       run: (args) => {
         const to = String(args.to);
-        const moment = events.find((event) => event.id === to);
+        const moment = story.find((line) => line.id === to);
         const time = Date.parse(moment?.at ?? to);
         if (Number.isNaN(time)) throw new Error(`${to} is neither a time nor a moment of this shift`);
         seek(time);
         return { at: new Date(time).toISOString(), last: floorAt(items, events, time).last };
       },
     }),
-    [events.length, span?.from, span?.to],
+    [story, span?.from, span?.to],
   );
   useAction(
     () => ({
@@ -403,7 +426,7 @@ export const FloorPage = () => {
           <PageHeading
             name={shift.data.title}
             trail={trail}
-            status={<FloorStatus paused={state.paused} ended={state.ended} />}
+            status={<FloorStatus paused={state.paused} pause={state.pause} ended={state.ended} />}
           />
           <PageAction label={t("floor.back")} icon={<IconArrowLeft size={16} />} onClick={() => void navigate(projectShiftPath(projectId, shiftId))} />
           {span === null ? (
@@ -417,6 +440,7 @@ export const FloorPage = () => {
               <Paper withBorder radius="lg" p="sm" className={classes.lists}>
                 <ScrollArea.Autosize mah="50%">
                   <Stack gap="xs">
+                    <PauseNote pause={state.pause} />
                     <FloorGlance state={state} agentOf={agentOf} decisionTitle={decisionTitle} onPick={setPicked} />
                     <FloorScenes activity={activity} stage={stage} timing={timing} words={words} />
                   </Stack>
@@ -426,7 +450,7 @@ export const FloorPage = () => {
                   {t("floor.moments")}
                 </Text>
                 <ScrollArea style={{ flex: 1 }}>
-                  <FloorMoments events={events} at={at} lastId={state.last?.id ?? null} numberOf={numberOf} onSeek={seek} />
+                  <FloorMoments story={story} at={at} numberOf={numberOf} onSeek={seek} />
                 </ScrollArea>
               </Paper>
             </Group>

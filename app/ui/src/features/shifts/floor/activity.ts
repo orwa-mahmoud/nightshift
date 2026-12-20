@@ -145,8 +145,8 @@ export const activityOf = (events: readonly TimelineEvent[], records: readonly T
       const before = readings.findLast(({ agentId }) => agentId === reading.agentId);
       readings.push(reading);
       if (reading.availability === AVAILABILITY.limited) mark(limits, reading.agentId, at);
-      // It fell back to another allowance, so it goes on.
-      else if (before !== undefined && before.source !== reading.source) mark(wakes, reading.agentId, at);
+      // It fell back to another allowance, so it goes on. A reading that names no account says nothing of that.
+      else if (before !== undefined && (before.host !== reading.host || (before.account !== null && reading.account !== null && before.account !== reading.account))) mark(wakes, reading.agentId, at);
       return;
     }
     const { itemId } = record;
@@ -208,6 +208,15 @@ const gathered = (readings: readonly TimedReading[], keyOf: (reading: TimedReadi
   }
   return groups;
 };
+/**
+ * The readings with whose allowance each speaks of, as far as they say. One that names no account, such
+ * as a limit read from what an agent printed, speaks of the account that agent is known to draw on there.
+ */
+const settled = (readings: readonly TimedReading[]): readonly TimedReading[] => {
+  const keyOf = ({ agentId, host }: TimedReading): string => JSON.stringify([agentId, host]);
+  const known = new Map(readings.filter(({ account }) => account !== null).map((reading) => [keyOf(reading), reading.source]));
+  return readings.map((reading) => (reading.account === null ? { ...reading, source: known.get(keyOf(reading)) ?? reading.source } : reading));
+};
 const windowKeyOf = ({ limit, window }: TimedReading): string => JSON.stringify([limit, window]);
 
 /** One window of an allowance after each of its readings, oldest first. */
@@ -255,7 +264,7 @@ const waitOf = ({ limits, wakes }: FloorActivity, agentId: string, at: number): 
 
 /** The allowances at `at`, from the readings made by then. They stand in the order they were first read. */
 export const energyAt = (activity: FloorActivity, at: number, names: AllowanceNames): EnergyMoment => {
-  const past = activity.readings.filter((reading) => reading.at <= at);
+  const past = settled(activity.readings.filter((reading) => reading.at <= at));
   const sources = [...gathered(past, ({ source }) => source)];
   const counts = new Map<string, number>();
   const several = new Set(sources.map(([, readings]) => readings[0]?.host ?? "").filter((host, index, hosts) => hosts.indexOf(host) !== index));
@@ -279,4 +288,4 @@ export const energyAt = (activity: FloorActivity, at: number, names: AllowanceNa
 
 /** How many windows each allowance of the shift ever has, so the room has space for all of them from the start. */
 export const allowanceSizes = ({ readings }: FloorActivity): readonly number[] =>
-  [...gathered(readings, ({ source }) => source).values()].map((own) => Math.max(1, new Set(own.filter(({ window }) => window !== null).map(windowKeyOf)).size));
+  [...gathered(settled(readings), ({ source }) => source).values()].map((own) => Math.max(1, new Set(own.filter(({ window }) => window !== null).map(windowKeyOf)).size));

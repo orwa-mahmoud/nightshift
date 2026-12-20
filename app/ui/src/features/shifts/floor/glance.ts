@@ -34,7 +34,8 @@ export const glanceOf = (state: FloorState): FloorGlance => {
   /** The coordinator looks in on an item an agent holds, or one already closed: neither is its own work. */
   const ownItem = (itemId: string | null) => (itemId !== null && inHand.has(itemId) && !helped.has(itemId) ? itemId : null);
   return {
-    workers: state.workers.filter((worker) => worker.state !== WORKER_STATES.away).map((worker) => (worker.role === COORDINATOR ? { ...worker, itemId: ownItem(worker.itemId) } : worker)),
+    // While the shift is paused nobody works on anything.
+    workers: state.pause !== null ? [] : state.workers.filter((worker) => worker.state !== WORKER_STATES.away).map((worker) => (worker.role === COORDINATOR ? { ...worker, itemId: ownItem(worker.itemId) } : worker)),
     active: where((station) => ACTIVE.has(station.state)),
     blocked: where((station) => station.state === STATION_STATES.blocked),
     review: where((station) => station.state === STATION_STATES.review),

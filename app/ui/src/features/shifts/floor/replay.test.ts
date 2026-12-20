@@ -2,7 +2,7 @@ import type { ShiftItem } from "@contracts/shifts";
 import type { TimelineEvent, TimelineKind } from "@contracts/timeline";
 import { describe, expect, it } from "vitest";
 import { glanceOf } from "./glance";
-import { type FloorState, floorAt, spanOf, withLive } from "./replay";
+import { breaksOf, floorAt, spanOf, type FloorState, withLive } from "./replay";
 import { DECISION_ID, SIX_EVENTS, SIX_ITEMS, SIX_ORDER, sixAt } from "./six-shifts.fixture";
 
 const ITEMS: ShiftItem[] = [
@@ -90,6 +90,19 @@ describe("replaying a shift on the floor", () => {
     expect(station(end, "s3op")).toMatchObject({ state: "stopped", failed: true });
     expect(station(floorAt(ITEMS, EVENTS, moment("08:00")), "s3op")?.state).toBe("waiting");
     expect(end.last?.kind).toBe("clock-out");
+  });
+
+  it("stands in a pause from when it began until work went on, whatever else is recorded of it", () => {
+    const pauses = breaksOf({ pauses: [{ from: "2026-11-18T07:00:00+04:00", to: "2026-11-18T07:15:00+04:00", why: "quiet", said: null }, { from: "2026-11-18T08:30:00+04:00", to: null, why: "owner", said: "Enough for today" }] });
+    const pauseAt = (time: string) => floorAt(ITEMS, EVENTS, moment(time), {}, { pauses }).pause;
+    expect(["06:59", "07:00", "07:14", "07:15", "08:29"].map((time) => pauseAt(time)?.why ?? null)).toEqual([null, "quiet", "quiet", null, null]);
+    expect(pauseAt("08:30")).toMatchObject({ why: "owner", said: "Enough for today" });
+  });
+
+  it("counts as handed back what a Reviewer's verdict asked to change, and not an approval", () => {
+    const steps = [{ kind: "changesRequested", at: moment("07:05") }, { kind: "approved", at: moment("07:10") }] as const;
+    const returns = (time: string, of: readonly (typeof steps)[number][]) => station(floorAt(ITEMS, EVENTS, moment(time), {}, { reviews: new Map([["n2co", of]]) }), "n2co")?.returns;
+    expect([returns("07:04", steps), returns("07:05", steps), returns("07:20", steps), returns("08:25", [steps[1]])]).toEqual([0, 1, 1, 0]);
   });
 
   it("works again once a shift that clocked out is brought back", () => {

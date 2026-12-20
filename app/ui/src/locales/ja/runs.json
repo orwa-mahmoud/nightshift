@@ -172,7 +172,8 @@
         "invalid": "判定 {{judge}} の票は数えられません。",
         "choice": "判定 {{judge}} は候補 {{candidate}} に投票しました。",
         "ranking": "判定 {{judge}} の順位: {{candidates}}。",
-        "recommends": "判定 {{judge}} は候補 {{candidate}} を推奨しています。"
+        "recommends": "判定 {{judge}} は候補 {{candidate}} を推奨しています。",
+        "leftOut": "コーディネーターは判定 {{judge}} なしで進めます。"
       },
       "total": "第 {{round}} 回、候補 {{candidate}}、票数: {{votes}}。",
       "eliminated": "候補 {{candidate}} は第 {{round}} 回の後に脱落しました。",
@@ -204,8 +205,10 @@
         "none": "未投票",
         "sealed": "投票済み",
         "stale": "再投票",
-        "invalid": "無効"
-      }
+        "invalid": "無効",
+        "leftOut": "対象外"
+      },
+      "withdrawn": "対象外: {{candidates}}。"
     },
     "scene": "シフトのフロアの3D表示です。表示内容は横のリストに書かれています。",
     "atDesks": "デスクの様子",
@@ -222,7 +225,26 @@
       "checkFailed": "チェックに失敗しました。",
       "mergeFailed": "作業をマージできませんでした。",
       "cancelled": "レビューは途中で終わりました。",
-      "round": "レビュー {{round}} 回目。"
+      "round": "レビュー {{round}} 回目。",
+      "merged": "作業がシフトに統合されました。"
+    },
+    "steps": {
+      "paused": "一時停止",
+      "resumed": "作業を再開",
+      "findings": "指摘",
+      "seriousFindings": "重大な指摘",
+      "changesRequested": "修正依頼",
+      "approved": "承認",
+      "integrated": "シフトに統合",
+      "checkFailed": "チェック失敗",
+      "mergeFailed": "マージ失敗",
+      "presented": "発表",
+      "revised": "改訂",
+      "withdrawn": "対象外",
+      "withoutJudge": "投票なしで続行",
+      "ballot": "投票",
+      "recommended": "推奨",
+      "verdict": "最終判定"
     }
   },
   "hero": {
@@ -504,5 +526,15 @@
     "accept": "承認する",
     "decline": "断る",
     "note": "承認するまで何も変わりません。"
+  },
+  "pause": {
+    "why": {
+      "owner": "あなたが止めました。",
+      "deadline": "期限が過ぎました。",
+      "stalled": "進みがありませんでした。",
+      "budget": "残りの項目が予算に達しました。",
+      "broke-off": "作業が終わる前にセッションが終了しました。",
+      "quiet": "何も進みませんでした。コンピューターがスリープしたか、セッションが動いていませんでした。"
+    }
   }
 }

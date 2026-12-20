@@ -1,5 +1,5 @@
 import type * as Three from "three";
-import { type Camera, type Object3D, Raycaster, type Scene, Sprite, Vector3 } from "three";
+import { Box3, type Camera, type Object3D, Raycaster, type Scene, Sprite, Vector3 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { activityOf } from "./activity";
 import { crowdOf, TOLD_ITEMS, toldAt } from "./activity.fixture";
@@ -30,7 +30,7 @@ vi.mock("three", async (importOriginal) => {
 });
 
 const PALETTE: FloorPalette = { station: { waiting: "#202020", blocked: "#212121", working: "#303030", review: "#313131", done: "#404040", stopped: "#505050" }, paused: "#808080", decision: "#909090", failed: "#c00000" };
-const WORDS: SceneWords = { energy: { remaining: String, unknown: "unknown", stale: "stale", limited: "limited", resetsIn: String, resetDue: "due" }, say: ({ fact }) => fact, judge: String, ballot: String, allowance: (host) => host, window: (_, window) => window };
+const WORDS: SceneWords = { energy: { remaining: String, unknown: "unknown", stale: "stale", limited: "limited", resetsIn: String, resetClock: String, resetDue: "due" }, say: ({ fact }) => fact, judge: String, ballot: String, allowance: (host) => host, window: (_, window) => window };
 /** A floor as wide as a laptop shows it, and one nearly square. */
 const VIEWS = [{ width: 1122, height: 558 }, { width: 620, height: 520 }];
 const CROWDS = [1, 3, 8].flatMap((agents) => [1, 2, 3, 4].map((allowances) => ({ agents, allowances })));
@@ -114,6 +114,20 @@ describe("what the floor shows from where its camera first stands", () => {
     expect(boxes.length).toBeGreaterThanOrEqual((agents + 1) * 2);
     const covered = boxes.flatMap((one, index) => boxes.slice(index + 1).filter((other) => one.left < other.right && other.left < one.right && one.low < other.high && other.low < one.high).map((other) => `${one.name} and ${other.name}`));
     expect(covered).toEqual([]);
+  });
+
+  it.each(CROWDS.filter(({ agents }) => agents === 8))("keeps the board of a competition clear of the plan on the wall, with $allowances allowances", ({ allowances }) => {
+    for (const view of VIEWS) {
+      const { scene, camera } = look(8, allowances, view);
+      const [board] = named(scene, "board");
+      const [plan] = named(scene, "plan");
+      if (board === undefined || plan === undefined) throw new Error("no board");
+      const edges = (node: Object3D): readonly number[] => {
+        const box = new Box3().setFromObject(node);
+        return [box.min, box.max].flatMap(({ x }) => [box.min, box.max].flatMap(({ y }) => [box.min, box.max].map(({ z }) => new Vector3(x, y, z).project(camera).x)));
+      };
+      expect(Math.max(...edges(board))).toBeLessThan(Math.min(...edges(plan)));
+    }
   });
 
   it("says at the seat of an agent whose allowance nobody knows that it is not known", () => {
