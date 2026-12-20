@@ -18,14 +18,14 @@ const HOUR: i64 = 3_600;
 const COORDINATOR: &str = "conversation-one";
 
 /// A project whose shifts `night` and `other` are armed, each with a deadline in both places, and
-/// whose rules deny daemons.
+/// whose rules deny daemons and sudo.
 fn project() -> (Fixture, i64) {
     let f = Fixture::new("owner-changes");
     let ends = epoch_now() + HOUR;
     f.file("state-version", "4\n");
     f.file(
         "rules.json",
-        r#"{"elevation": {"daemons": {"policy": "deny"}}, "forbiddenCommands": "", "stallMax": 0}"#,
+        r#"{"elevation": {"daemons": {"policy": "deny"}, "sudo": {"policy": "deny"}}, "forbiddenCommands": "", "stallMax": 0}"#,
     );
     for (name, session) in [("night", COORDINATOR), ("other", "conversation-two")] {
         f.file(&format!("shifts/{name}/punch-list.md"), PUNCH);
@@ -978,4 +978,72 @@ fn with_no_shift_armed_a_rule_is_written_directly() {
     run(&f, &["set-rule", "stallMax", "4", "--scope", "project"]).expect("written");
     let shared = fs::read_to_string(path(&f, "rules.json")).expect("the rules read");
     assert!(shared.contains("\"stallMax\": 4"), "{shared}");
+}
+
+#[test]
+fn a_change_to_the_value_in_force_is_answered_without_a_question() {
+    let (f, _) = project();
+    let rules = || fs::read_to_string(path(&f, "rules.json")).expect("the rules read");
+    let before = rules();
+    let set = |args: &[&str]| {
+        let mut all = vec!["set-rule"];
+        all.extend(args);
+        agent_runs(&f, COORDINATOR, &all)
+    };
+    let daemons = "elevation.daemons.policy";
+    // The project denies them, so the shift does too; nobody states a rule for containers, and
+    // what nobody states is allowed.
+    for args in [
+        [daemons, "deny", "--scope", "shift", "--shift", "night"],
+        [daemons, "--unset", "--scope", "shift", "--shift", "night"],
+        [
+            "elevation.containers.policy",
+            "allow",
+            "--scope",
+            "shift",
+            "--shift",
+            "night",
+        ],
+    ] {
+        let said = set(&args).unwrap_or_else(|why| panic!("{args:?} was asked about: {why}"));
+        assert!(said.contains("it was set so already"), "{said}");
+    }
+    let said = set(&["elevation.containers.policy", "allow", "--scope", "project"]);
+    assert!(said.is_ok_and(|s| s.contains("it was set so already")));
+    assert_eq!(rules(), before);
+    assert!(!path(&f, "shifts/night/rules.json").exists());
+    assert!(!log(&f, "night").contains("rule changed"));
+
+    // An allowance of this shift's own lets them through, so to deny them is a change.
+    let policy_file = path(&f, "shifts/night/runtime/shift-policy.json");
+    let mut held = policy(&f, "night");
+    held["allowances"] = json!([{
+        "category": "daemons", "scope": "shift", "reason": "once", "expiry": "shift-end",
+        "targets": ["postgres"], "source": "owner-confirmed",
+    }]);
+    fs::write(&policy_file, held.to_string()).expect("the policy");
+    let refused = set(&[daemons, "deny", "--scope", "shift", "--shift", "night"])
+        .expect_err("the allowance would go");
+    assert!(refused.contains("Forbid daemons"), "{refused}");
+}
+
+#[test]
+fn a_question_about_an_unset_rule_has_no_word_of_another_language() {
+    let (f, _) = project();
+    answers(&f, COORDINATOR, "Working.", "كم بقي من العمل؟");
+    let unset = [
+        "set-rule",
+        "elevation.daemons.policy",
+        "--unset",
+        "--scope",
+        "project",
+    ];
+    let asked = question(&agent_runs(&f, COORDINATOR, &unset).expect_err("a change"));
+    assert!(asked.contains("من \"deny\" إلى \"allow\""), "{asked}");
+    let wait = ["set-rule", "stallWarnEvery", "9", "--scope", "project"];
+    let asked = question(&agent_runs(&f, COORDINATOR, &wait).expect_err("a change"));
+    assert!(
+        asked.contains("القيمة المدمجة") && !asked.contains("built-in"),
+        "{asked}"
+    );
 }
