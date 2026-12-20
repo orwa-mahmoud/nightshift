@@ -18,6 +18,12 @@ pub struct SkillRef {
 }
 
 impl SkillRef {
+    /// The skill `words` name as its source and its key, joined by a slash.
+    #[must_use]
+    pub fn read(words: &str) -> Option<Self> {
+        crate::assignment::skill_of(words.trim())
+    }
+
     /// As the contract's `SkillRef` shapes it.
     #[must_use]
     pub fn to_json(&self) -> Value {

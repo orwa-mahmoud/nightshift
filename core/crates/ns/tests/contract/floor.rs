@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use nightshift_domain::base64;
+use nightshift_infra::app_store::AppStore;
 use nightshift_infra::site::Site;
 use serde_json::{json, Value};
 
@@ -110,6 +111,10 @@ fn a_shifts_ballots_and_allowances_read_the_same_while_it_runs_and_once_it_is_fi
     let signed_in = json!({ "auth_mode": "chatgpt", "tokens": { "account_id": "workspace-id", "id_token": token } });
     put(&home.join(".codex/auth.json"), &signed_in.to_string());
     fs::write(f.project.join("choices"), "1 2\n2 1\n3 2\n").expect("the choices");
+    let ada = json!({ "id": "k3x9", "createdAt": "2026-12-13T08:00:00.000Z", "name": "Ada" });
+    AppStore::open(&home.join(".config/nightshift/app"))
+        .and_then(|store| store.put_character("k3x9", &ada.to_string()))
+        .expect("the character is kept");
 
     ns(&f, &["competition", "start", "--item", "aa11"]);
     wait_for(&f, |shown| {

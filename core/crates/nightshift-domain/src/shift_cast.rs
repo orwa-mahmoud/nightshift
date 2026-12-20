@@ -25,12 +25,17 @@ fn host(placed: &Placed) -> Option<&str> {
     seats.next().map(|seat| seat.host.as_str())
 }
 
-fn character(placed: &Placed) -> Option<CharacterName> {
-    let said = |a: &Assignment| a.character.clone();
-    match placed.lines.iter().find_map(|(_, a)| said(a))? {
+/// The character `said` names.
+pub(crate) fn named(said: &Assignment) -> Option<CharacterName> {
+    match said.character.clone()? {
         Chosen::NoCharacter => None,
         Chosen::Character { id, name } => Some(CharacterName { id, name }),
     }
+}
+
+fn character(placed: &Placed) -> Option<CharacterName> {
+    let mut lines = placed.lines.iter().map(|(_, a)| a);
+    named(lines.find(|a| a.character.is_some())?)
 }
 
 impl Named {

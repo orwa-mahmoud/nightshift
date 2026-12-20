@@ -1,0 +1,31 @@
+ns character — who an agent of a shift acts as, and the skills it has for its assignment.
+
+  ns character       [--shift NAME] [--project DIR]
+  ns character skill [--shift NAME] [--project DIR] SOURCE/KEY [FILE]
+  ns character list  [--shift NAME | --plan NAME] [--project DIR]
+
+An agent's line in the punch list can name a character and switch skills on or off:
+
+  - Main: claude model opus as "Ada" (k3x9)
+  - Builder: cursor as "Ada" (k3x9) with personal/charts without personal/pdf
+
+With no word after it, the command prints what the agent that asks was given: its role, its
+character's instructions, and its skills by their keys and what each is for. --shift names the
+agent's records, or the shift for its Coordinator; NIGHTSHIFT_SHIFT names them otherwise. A worker
+Nightshift launches is told the same when it starts. The Coordinator of a shift started in a
+conversation, and a subagent it declares, read it here.
+
+skill prints the instructions of one skill, then the other files of it by name. With FILE it prints
+that file, by its path inside the skill. Only a skill switched on for the agent's own assignment is
+read. Another agent's, one switched off, and a path that leads out of the skill are refused. No
+other skill of the agent's host is touched.
+
+list prints every agent the punch list names, with the host, model, effort, character and skills it
+would work with, and what stands in its way. Of a waiting plan with --plan, else of the shift. It
+never prints a character's instructions.
+
+The shift takes a character and its skills once, when it starts or when an agent first needs them,
+and keeps its own copy. An edit, a retired character or a library that goes away changes nothing it
+does; the shift log says so.
+
+Exit: 0 printed · 1 refused · 2 usage
