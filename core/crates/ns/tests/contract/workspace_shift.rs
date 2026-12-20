@@ -277,6 +277,9 @@ fn a_start_cut_short_goes_on_from_the_worktrees_it_made() {
         &["worktree", "remove", "--force", &web.display().to_string()],
     );
     git(&top, &["branch", "-D", "feat/later"]);
+    let record = runtime(&f, "").join("repository-worktrees/web");
+    let written = fs::read_to_string(&record).expect("its record");
+    fs::write(&record, written.replace("ready=yes\n", "")).expect("not ready yet");
     let head = git(&api, &["rev-parse", "HEAD"]);
     let (said, code) = start(&f);
     assert_eq!(code, 0, "{said}");
@@ -287,6 +290,22 @@ fn a_start_cut_short_goes_on_from_the_worktrees_it_made() {
     commit(&web, "c.txt", "kept too");
     let head = git(&web, &["rev-parse", "HEAD"]);
     fs::remove_dir_all(&web).expect("removed");
+    let (said, code) = start(&f);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(git(&web, &["rev-parse", "HEAD"]), head);
+    // Gone with its branch, the work in it cannot be gone on from: nothing is made in its place.
+    git(
+        &top,
+        &["worktree", "remove", "--force", &web.display().to_string()],
+    );
+    git(&top, &["branch", "-m", "feat/later", "put-aside"]);
+    let (said, code) = start(&f);
+    assert!(
+        code == 1 && said.contains("web: the folder") && said.contains("its branch feat/later"),
+        "{said}"
+    );
+    assert!(!web.exists());
+    git(&top, &["branch", "-m", "put-aside", "feat/later"]);
     let (said, code) = start(&f);
     assert_eq!(code, 0, "{said}");
     assert_eq!(git(&web, &["rev-parse", "HEAD"]), head);

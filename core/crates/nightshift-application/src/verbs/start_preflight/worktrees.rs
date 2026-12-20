@@ -13,6 +13,7 @@ use nightshift_domain::repositories::Repository;
 use nightshift_infra::checkouts;
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
+use nightshift_infra::work_target::Worktree;
 use nightshift_infra::{bases, prefs, records, repositories, worktree_release};
 
 use super::worktree::{
@@ -84,7 +85,7 @@ fn same(a: &Path, b: &Path) -> bool {
 
 /// The folder the branch `branch` of the repository at `top` is checked out in, and whether Git
 /// still lists `wt` although its folder is gone.
-fn held(top: &Path, branch: &str, wt: &Path) -> (Option<PathBuf>, bool) {
+pub(super) fn held(top: &Path, branch: &str, wt: &Path) -> (Option<PathBuf>, bool) {
     let listed = git(top, &["worktree", "list", "--porcelain"]).unwrap_or_default();
     let (mut holder, mut lost, mut at) = (None, false, PathBuf::new());
     for line in listed.lines() {
@@ -96,6 +97,72 @@ fn held(top: &Path, branch: &str, wt: &Path) -> (Option<PathBuf>, bool) {
         }
     }
     (holder, lost)
+}
+
+/// Why a worktree whose folder is gone cannot come back: its branch, which held its commits, is
+/// gone too.
+fn gone(repository: &str, w: &Worktree) -> Wrong {
+    (
+        format!(
+            "{}the folder {} is gone, and so is its branch {} with the commits made on it",
+            named(repository),
+            w.path.display(),
+            w.branch
+        ),
+        "bring the branch back with git branch <name> <commit>, then run this again",
+    )
+}
+
+/// What opens a line about `repository`; nothing for a project's only one.
+fn named(repository: &str) -> String {
+    if repository.is_empty() {
+        String::new()
+    } else {
+        format!("{repository}: ")
+    }
+}
+
+/// Refuses a shift that cannot go on from its own commits: a worktree on record whose folder is
+/// gone, and cannot be made again on the branch the record names. An agent's is left to its Start,
+/// which makes it anew from the shift's worktree.
+pub(super) fn lost(site: &Site, v: &mut Verdicts) -> Result<(), u8> {
+    if site.parent_shift().is_some() || prefs::pref(site, "shift", "isolation") != "worktree" {
+        return Ok(());
+    }
+    let wrong: Vec<Wrong> = match checkouts::recorded(site) {
+        Err(why) => vec![(why, AGAIN)],
+        Ok(own) => own
+            .into_iter()
+            .filter(|c| !exists_or_link(&c.worktree.path))
+            .filter_map(|c| {
+                let w = &c.worktree;
+                let made = c.repository.is_empty() || records::field(w.record(), READY).is_some();
+                if made && !has_branch(&w.checkout, &w.branch) {
+                    return Some(gone(&c.repository, w));
+                }
+                let at = held(&w.checkout, &w.branch, &w.path).0?;
+                Some((
+                    format!(
+                        "{}the folder {} is gone, and its branch {} is checked out in {}",
+                        named(&c.repository),
+                        w.path.display(),
+                        w.branch,
+                        at.display()
+                    ),
+                    "put that checkout on another branch, then run this again",
+                ))
+            })
+            .collect(),
+    };
+    for (why, repair) in &wrong {
+        v.refuse(&format!("worktree {why}"));
+        v.repair(repair);
+    }
+    if wrong.is_empty() {
+        Ok(())
+    } else {
+        Err(1)
+    }
 }
 
 struct Phase<'a> {
@@ -137,9 +204,11 @@ impl Phase<'_> {
                     "put that checkout on another branch, then run this again",
                 ));
             }
-            Step::Add {
-                new_branch: !has_branch(&w.checkout, &w.branch),
+            let new_branch = !has_branch(&w.checkout, &w.branch);
+            if new_branch && ready {
+                return Err(gone(&one.repository, &w));
             }
+            Step::Add { new_branch }
         };
         Ok(Part {
             name: one.repository,

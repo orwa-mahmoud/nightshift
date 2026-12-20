@@ -247,7 +247,7 @@ impl Gate<'_> {
     }
 
     fn blocked_worker_message(&self) -> String {
-        format!("Nothing has moved this shift since this headless session started, or since it was last told so: no tick, no commit, no checkpoint, and nothing new in a receipt, the snag log or the shift log. Something blocks you that only the owner can clear (a refused folder, a permission prompt nobody can answer, a missing tool). Write it as one entry in {}: what you tried, what was refused, and what would unblock it. Then end your turn: unless the work moves again, this session will be let go, and the watchman will not start another worker on this shift until the owner takes a turn in its conversation or runs Start again.", self.site.name("parking-lot"))
+        format!("Nothing has moved this shift since this headless session started, or since it was last told so: no tick, no commit, no checkpoint, and nothing new in a receipt or the snag log; a line in the shift log alone does not count. Something blocks you that only the owner can clear (a refused folder, a permission prompt nobody can answer, a missing tool). Write it as one entry in {}: what you tried, what was refused, and what would unblock it. Then end your turn: unless the work moves again, this session will be let go, and the watchman will not start another worker on this shift until the owner takes a turn in its conversation or runs Start again.", self.site.name("parking-lot"))
     }
 
     fn long_unit_warn_due(&self, minutes: &str, stops: &progress::Stops) -> bool {
@@ -799,7 +799,7 @@ fn release_for_subagents(gate: &Gate<'_>, transcript: &Path) -> Option<Answer> {
 /// stop, and so does an agent that died or went idle: its coordinator has to look at it.
 fn release_for_agents(gate: &Gate<'_>) -> Option<Answer> {
     if !resumed_after_waiting(gate) {
-        return None;
+        return wait_in_turn(gate);
     }
     let wait = waiting::only_for(&gate.site, Agents::All)?;
     gate.log(&format!(
@@ -809,15 +809,34 @@ fn release_for_agents(gate: &Gate<'_>) -> Option<Answer> {
     Some(Answer::Release)
 }
 
-/// Whether something brings this session back once its agents report. A headless session ends
-/// with its turn, and its host or the watchman resumes the shift, as for any worker that ended. An
-/// interactive one stays open and idle: no host wakes it for an agent with a process of its own, so
-/// it is let go only while a live watchman watches the shift, which resumes a session that stays
-/// idle. One waiting on its own subagents is woken by its host, and [`release_for_subagents`] lets
+/// A headless session that only waits for agents with processes of their own, on a shift nothing
+/// watches: its end would leave the shift with nobody, so it waits for them in its turn.
+fn wait_in_turn(gate: &Gate<'_>) -> Option<Answer> {
+    if !headless() {
+        return None;
+    }
+    let wait = waiting::only_for(&gate.site, Agents::Processes)?;
+    gate.log(&format!(
+        "waiting on {} agent(s) still at work with no watchman to bring this session back — held with {} open",
+        wait.agents, gate.open
+    ));
+    Some(Answer::Hold(gate.expand(&format!(
+        "DO NOT STOP — every open item waits for {} agent(s) still at work, and no watchman watches this shift, so nothing would bring this session back once they end. Wait for them in this turn: run ns wait-agents in the foreground, act on the line it ends with, and run it again while agents are at work.",
+        wait.agents
+    ))))
+}
+
+/// Whether this session runs without a person, as a worker Start or the watchman launched.
+fn headless() -> bool {
+    std::env::var_os("NIGHTSHIFT_LEASE_NONCE").is_some_and(|n| !n.is_empty())
+}
+
+/// Whether something brings this session back once its agents report: a live watchman, which
+/// starts the next headless session when one has ended, and resumes an interactive one that stays
+/// idle. No host wakes either for an agent with a process of its own. One waiting on its own subagents is woken by its host, and [`release_for_subagents`] lets
 /// it go.
 fn resumed_after_waiting(gate: &Gate<'_>) -> bool {
-    let headless = std::env::var_os("NIGHTSHIFT_LEASE_NONCE").is_some_and(|n| !n.is_empty());
-    headless || nightshift_infra::watchman_start::watching(&gate.site).at_work()
+    nightshift_infra::watchman_start::watching(&gate.site).at_work()
 }
 
 /// Nothing released the stop: the stall and long-unit checks, then the hold that re-injects the
