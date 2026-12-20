@@ -5,8 +5,7 @@ use nightshift_infra::site::Site;
 
 use crate::support::{agent_at_work, Fixture};
 
-const STARTED: &str =
-    "2026-12-17 00:55:59 (UTC+04:00) · helper helper-bb22 started on item bb22 (pid 1)\n";
+const STARTED: &str = "2026-12-17 00:55:59 (UTC+04:00) · Builder of item bb22 started (pid 1)\n";
 
 #[test]
 fn an_agent_is_told_as_gone_once_its_process_is_and_only_until_the_log_says_so() {
@@ -20,9 +19,8 @@ fn an_agent_is_told_as_gone_once_its_process_is_and_only_until_the_log_says_so()
     for key in ["armed", "worker-output"] {
         std::fs::write(run.path(key).expect("its path"), "x\n").expect("written");
     }
-    let started = STARTED.replace("helper helper-bb22", &format!("helper {agent}"));
     assert!(
-        gone_unsaid(&site, "night", &started).is_empty(),
+        gone_unsaid(&site, "night", STARTED).is_empty(),
         "still at work"
     );
     sleeper.kill().expect("the sleeper is stopped");
@@ -33,21 +31,21 @@ fn an_agent_is_told_as_gone_once_its_process_is_and_only_until_the_log_says_so()
         "host=codex\nstarted=2099-01-01 10:00:00 (UTC+00:00)\n",
     )
     .expect("written");
-    let said = gone_unsaid(&site, "night", &started);
+    let said = gone_unsaid(&site, "night", STARTED);
     assert_eq!(said.len(), 1);
     let at =
         nightshift_domain::scheduled::parse_stamp(said[0].1.split(" · ").next().expect("a time"));
     assert_eq!(at, Some(4_070_944_801));
     let (gone, line) = &said[0];
     assert_eq!((&gone.agent, gone.item.as_str()), (&agent, "bb22"));
-    assert!(line.contains(&format!("helper {agent} left item bb22")));
-    let told = format!("{started}{line}\n");
+    assert!(line.contains("Builder of item bb22 left: crashed"));
+    let told = format!("{STARTED}{line}\n");
     assert!(
         gone_unsaid(&site, "night", &told).is_empty(),
         "the log says it now"
     );
-    assert!(!dropped_out(&started, &agent) && dropped_out(&told, &agent));
-    let taken = format!("{told}{}", started.replace(" started ", " resumed "));
+    assert!(!dropped_out(STARTED, &agent) && dropped_out(&told, &agent));
+    let taken = format!("{told}{}", STARTED.replace(" started ", " resumed "));
     assert!(!dropped_out(&taken, &agent), "somebody took it over");
 }
 
@@ -72,11 +70,7 @@ fn the_coordinator_is_told_once_who_takes_over() {
     put(&run, "worker-result", "host=antigravity\n");
     put(&site, "armed", "");
     put(&site, "session", "s1\nclaude\n");
-    put(
-        &site,
-        "shift-log",
-        &STARTED.replace("helper helper-bb22", &format!("helper {agent}")),
-    );
+    put(&site, "shift-log", STARTED);
     let told = || nightshift_infra::pulse::notices_for(&site, "s1", "claude");
     assert!(!told().contains("is gone"), "still at work");
     sleeper.kill().expect("the sleeper is stopped");
@@ -127,7 +121,7 @@ fn an_agent_that_exits_at_once_is_told_as_gone_with_who_takes_its_item_over() {
     let site = Site::open(&fixture.project, Some("night".to_owned())).expect("the site opens");
     let log = std::fs::read_to_string(site.path("shift-log").expect("its path")).expect("the log");
     assert_eq!(
-        log.matches("left item aa11: signed out").count(),
+        log.matches("Builder of item aa11 left: signed out").count(),
         1,
         "{log}"
     );
@@ -140,7 +134,7 @@ const WEEKLY_LIMIT: &str = "You've hit your weekly limit · resets 9am (Asia/Dub
 /// A shift whose item `aa11` goes to a stand-in `claude` that waits `delay` seconds, prints the
 /// weekly limit as its result, and exits 1; the agent's timeline once that worker has ended.
 #[cfg(unix)]
-fn spent_agent(name: &str, delays: &[u32]) -> Vec<nightshift_domain::run_timeline::Moment> {
+fn spent_agent(name: &str, delays: &[u32]) -> Vec<nightshift_domain::shift_timeline::Moment> {
     let fixture = crate::competition::shift(
         name,
         "- [ ] **1. One.** <!-- id: aa11 -->\n  - Worker: claude\n",
@@ -177,7 +171,7 @@ fn spent_agent(name: &str, delays: &[u32]) -> Vec<nightshift_domain::run_timelin
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         while std::fs::read_to_string(&log)
             .unwrap_or_default()
-            .matches("left item aa11")
+            .matches("Builder of item aa11 left")
             .count()
             <= time
         {
@@ -202,7 +196,7 @@ fn spent_agent(name: &str, delays: &[u32]) -> Vec<nightshift_domain::run_timelin
 #[test]
 fn an_agent_that_hits_the_weekly_limit_leaves_out_of_usage_however_soon_it_exits() {
     use nightshift_domain::leaving::Why;
-    use nightshift_domain::run_timeline::Kind;
+    use nightshift_domain::shift_timeline::Kind;
 
     for (name, delays) in [
         ("spent-at-once", &[0][..]),

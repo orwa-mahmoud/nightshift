@@ -225,13 +225,13 @@ pub fn known_shift(site: &nightshift_infra::site::Site, named: &str) -> Result<(
     if known {
         return Ok(());
     }
-    let all = nightshift_domain::layout::shifts(site.state());
+    let all = site.planned_shifts();
     let list = if all.is_empty() {
         "none".to_owned()
     } else {
         all.join(" ")
     };
-    Err(format!("no shift named {named}; shifts: {list}"))
+    Err(format!("there is no shift named {named}; shifts: {list}"))
 }
 
 /// Print a refused verdict and, when there is one, the repair that follows it; the exit status a

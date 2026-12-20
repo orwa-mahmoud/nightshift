@@ -1,6 +1,6 @@
-//! The effective rules a caller reads: the team's `rules.json`, the member settings the run
-//! selected laid over it, and the run's own `rules.json` over both. A read whose elevation patterns
-//! are usable is copied into the run folder; while a shift is armed, a read that fails falls back
+//! The effective rules a caller reads: the team's `rules.json`, the member settings the shift
+//! selected laid over it, and the shift's own `rules.json` over both. A read whose elevation patterns
+//! are usable is copied into the shift folder; while a shift is armed, a read that fails falls back
 //! to that copy and says so once. A strict read, the one Start makes, never takes the copy.
 
 use std::collections::BTreeMap;
@@ -18,10 +18,10 @@ use crate::state_dir::is_plain_file;
 
 const LAST: &str = "last-rules.json";
 const LAST_MEMBER: &str = "last-rules-member.json";
-const LAST_RUN: &str = "last-rules-run.json";
+pub const LAST_SHIFT: &str = "last-rules-shift.json";
 const NOTED: &str = "last-rules-noted";
 /// Every file the loader keeps beside a shift at work, written again whenever the rules are read.
-pub const COPIES: [&str; 4] = [LAST, LAST_MEMBER, LAST_RUN, NOTED];
+pub const COPIES: [&str; 4] = [LAST, LAST_MEMBER, LAST_SHIFT, NOTED];
 
 /// How a read treats a file that fails.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -147,20 +147,20 @@ fn relative_name(site: &Site, path: &Path) -> String {
         .map_or_else(|_| path.display().to_string(), |p| p.display().to_string())
 }
 
-/// The run this read is for, when the layout keeps runs and one is selected: an item's agent reads
+/// The shift this read is for, when the layout keeps shifts and one is selected: an item's agent reads
 /// the rules of the shift it works for.
-fn the_run(site: &Site) -> Option<String> {
+fn the_shift(site: &Site) -> Option<String> {
     if !site.keeps_shifts() {
         return None;
     }
     site.parent_shift().or_else(|| site.selected_shift())
 }
 
-/// Where the selected run keeps its own rules, whether or not it has written any; `None` when the
-/// layout keeps no runs or none is selected.
+/// Where the selected shift keeps its own rules, whether or not it has written any; `None` when the
+/// layout keeps no shifts or none is selected.
 #[must_use]
-pub fn run_file_path(site: &Site) -> Option<PathBuf> {
-    let run = the_run(site)?;
+pub fn shift_file_path(site: &Site) -> Option<PathBuf> {
+    let run = the_shift(site)?;
     let rules = site.table().path_at(LAYOUT_VERSION, "rules")?;
     let dir = shift_dir(site.state(), &run)?;
     Some(site.state().root().join(dir).join(rules))
@@ -170,14 +170,14 @@ fn run_file(site: &Site, shared: &Path) -> Option<PathBuf> {
     if site.path("rules").as_deref() != Some(shared) {
         return None;
     }
-    run_file_path(site).filter(|file| is_plain_file(file))
+    shift_file_path(site).filter(|file| is_plain_file(file))
 }
 
 fn member_file(site: &Site, shared: &Path) -> Result<Option<PathBuf>, String> {
     if site.path("rules").as_deref() != Some(shared) {
         return Ok(None);
     }
-    let Some(run) = the_run(site) else {
+    let Some(run) = the_shift(site) else {
         return Ok(None);
     };
     let Some(record) = site.for_shift(&run).path("member-settings") else {
@@ -196,17 +196,17 @@ fn member_file(site: &Site, shared: &Path) -> Result<Option<PathBuf>, String> {
     let file = dir.join(format!("{name}.json"));
     if !is_plain_file(&file) {
         return Err(format!(
-            "settings/{name}.json is selected for run {run} but is not there"
+            "settings/{name}.json is selected for shift {run} but is not there"
         ));
     }
     Ok(Some(file))
 }
 
-/// The rules files this site reads, the narrowest first: the run's own, the member settings it
+/// The rules files this site reads, the narrowest first: the shift's own, the member settings it
 /// selected, the shared one.
 ///
 /// # Errors
-/// The member settings the run selected are not there.
+/// The member settings the shift selected are not there.
 pub fn layers(site: &Site) -> Result<Vec<PathBuf>, String> {
     let Some(shared) = site.path("rules") else {
         return Ok(Vec::new());
@@ -219,7 +219,7 @@ pub fn layers(site: &Site) -> Result<Vec<PathBuf>, String> {
         .collect())
 }
 
-/// The run folder that keeps the last rules that read: the armed marker's `run/` folder, for the
+/// The shift folder that keeps the last rules that read: the armed marker's `run/` folder, for the
 /// shared rules file.
 fn copy_dir(site: &Site, shared: &Path) -> Option<PathBuf> {
     if site.path("rules").as_deref() != Some(shared) {
@@ -272,7 +272,7 @@ fn remember(site: &Site, shared: &Path, member: Option<&Path>, run: Option<&Path
     if !copy_if_changed(shared, &dir.join(LAST)) {
         return;
     }
-    for (layer, name) in [(member, LAST_MEMBER), (run, LAST_RUN)] {
+    for (layer, name) in [(member, LAST_MEMBER), (run, LAST_SHIFT)] {
         match layer {
             Some(file) => {
                 if !copy_if_changed(file, &dir.join(name)) {
@@ -321,7 +321,7 @@ fn use_last(site: &Site, shared: &Path, reason: &str, notice: &dyn Notice) -> Op
         return None;
     }
     let mut rows = ingest(&dir.join(LAST)).ok()?;
-    for layer in [LAST_MEMBER, LAST_RUN] {
+    for layer in [LAST_MEMBER, LAST_SHIFT] {
         let file = dir.join(layer);
         if is_plain_file(&file) {
             rows = overlay(&ingest(&file).ok()?, &rows);

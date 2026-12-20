@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use nightshift_domain::run_records::AgentRole;
+use nightshift_domain::shift_records::AgentRole;
 
 use crate::site::Site;
 use crate::state_dir::is_plain_file;

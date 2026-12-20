@@ -7,7 +7,7 @@ use nightshift_domain::layout::{
     AGENTS_FOLDER, HISTORY_SUBJECTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER,
     LAYOUT_3_SHIFTS_FOLDER, RUNTIME_FOLDER,
 };
-use nightshift_domain::run_records::archive_date;
+use nightshift_domain::shift_records::archive_date;
 
 use super::halves::Home;
 use super::layout4::{is_litter, outside, Moves, Place, SHIFT_ID_FILE};

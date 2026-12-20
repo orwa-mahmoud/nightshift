@@ -54,11 +54,21 @@ pub(super) fn acts(text: &str) -> Vec<Act> {
             Some(Act {
                 action: (*action).to_owned(),
                 revision: value("revision ").unwrap_or_default(),
-                run: value("run "),
+                run: named(&parts),
                 rest: rest.join(" · "),
             })
         })
         .collect()
+}
+
+/// The shift the parts of an action line name.
+fn named(parts: &[&str]) -> Option<String> {
+    parts
+        .iter()
+        .filter_map(|p| crate::plan_record::shift_named(p))
+        .next_back()
+        .filter(|shift| !shift.is_empty())
+        .map(str::to_owned)
 }
 
 /// A plan that waits to be started.

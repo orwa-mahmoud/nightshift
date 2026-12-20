@@ -1,5 +1,6 @@
 //! What a Claude Code subagent's transcript and records say of its work as an agent of a shift.
 
+use crate::agent_line::{self, AgentLine, RESUMED, STARTED};
 use std::fmt::Write as _;
 
 use crate::usage_scan::line_epoch;
@@ -87,16 +88,18 @@ pub fn started_again(record: &str, started: &str) -> String {
 /// `log`, as a resumption.
 #[must_use]
 pub fn resumed(log: &str, agent: &str) -> Option<String> {
-    let head = format!("helper {agent} ");
     log.lines()
         .filter_map(|l| l.split_once(" · "))
-        .filter_map(|(_, said)| said.strip_prefix(&head))
-        .filter_map(|rest| {
-            rest.strip_prefix("started on item ")
-                .or_else(|| rest.strip_prefix("resumed on item "))
+        .filter_map(|(_, said)| AgentLine::parse(said))
+        .filter(|line| line.is_about(agent))
+        .filter_map(|line| {
+            [STARTED, RESUMED]
+                .iter()
+                .find_map(|verb| line.said.strip_prefix(verb))
+                .map(str::to_owned)
         })
         .next_back()
-        .map(|rest| format!("{head}resumed on item {rest}"))
+        .map(|rest| agent_line::line(agent, &format!("{RESUMED}{rest}")))
 }
 
 #[cfg(test)]
@@ -135,11 +138,11 @@ mod tests {
 
     #[test]
     fn a_resumption_is_told_in_the_words_of_the_last_start() {
-        let log = "05:00 · helper n-b started on item bb (subagent a1, worktree /w) · claude\n05:10 · helper n-b clocked out: its subagent finished\n05:11 · helper n-bc started on item cc (pid 1)\n";
+        let log = "05:00 · Builder of item bb22 started (subagent a1, worktree /w) · claude\n05:10 · Builder of item bb22 clocked out: its subagent finished\n05:11 · Builder of item cc33 started (pid 1)\n";
         assert_eq!(
-            resumed(log, "n-b").as_deref(),
-            Some("helper n-b resumed on item bb (subagent a1, worktree /w) · claude")
+            resumed(log, "n-builder-bb22").as_deref(),
+            Some("Builder of item bb22 resumed (subagent a1, worktree /w) · claude")
         );
-        assert_eq!(resumed(log, "n-x"), None);
+        assert_eq!(resumed(log, "n-review-bb22"), None);
     }
 }

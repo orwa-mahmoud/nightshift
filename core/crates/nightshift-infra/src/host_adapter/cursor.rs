@@ -625,7 +625,7 @@ pub struct CursorLaunch {
     pub trust: Option<bool>,
 }
 
-/// The run's Cursor launch record; a model Cursor would not accept reads as named but empty.
+/// The shift's Cursor launch record; a model Cursor would not accept reads as named but empty.
 #[must_use]
 pub fn cursor_launch(site: &Site) -> CursorLaunch {
     let mut launch = CursorLaunch::default();

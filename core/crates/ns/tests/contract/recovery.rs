@@ -213,7 +213,7 @@ impl Night {
     fn builder(&self, item: &str, pid: &str, result: &str) -> String {
         let at = format!("agents/builder-{item}/runtime");
         self.file(
-            &format!("{at}/helper"),
+            &format!("{at}/agent"),
             &format!("parent=night\nitem={item}\n"),
         );
         self.file(&format!("{at}/.shift-armed"), "");

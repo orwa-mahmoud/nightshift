@@ -10,7 +10,7 @@ use nightshift_domain::judging::{
     Vote,
 };
 use nightshift_domain::judging_words::{examined, read_examined};
-use nightshift_domain::run_records::AgentRole;
+use nightshift_domain::shift_records::AgentRole;
 use nightshift_infra::clock::{local_now, Precision};
 use nightshift_infra::judging::{self, Steps};
 

@@ -10,7 +10,7 @@ use nightshift_domain::events::{Event, Kind};
 use nightshift_domain::judging::{
     Ballot, Candidates, Change, Judging, Outcome, Revisions, Strategy,
 };
-use nightshift_domain::run_records::AgentRole;
+use nightshift_domain::shift_records::AgentRole;
 use nightshift_domain::{judging_words, punch, record};
 use serde_json::{json, Map, Value};
 

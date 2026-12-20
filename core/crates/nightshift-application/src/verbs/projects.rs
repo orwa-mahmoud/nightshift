@@ -137,7 +137,7 @@ fn print_all(lines: Result<Vec<String>, String>) -> u8 {
     }
 }
 
-/// Adds every project found, each on its own; one that is not added is named and fails the run.
+/// Adds every project found, each on its own; one that is not added is named and fails the command.
 fn import() -> u8 {
     let folders = match found() {
         Ok(folders) => folders,

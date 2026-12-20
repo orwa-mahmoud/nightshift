@@ -123,7 +123,7 @@ describe("a competition at one item, over HTTP", () => {
 
   it("marks a plan's item with its attempts, lanes and judge", async () => {
     const plan = (await (await send(`/api/projects/${projectId}/plans/next`)).json()) as PlanResponse;
-    expect(plan.plan.items[0]?.attempts).toEqual({ count: 3, pace: ATTEMPT_PACES.groups, paceWords: "in groups of 2", lanes: ["claude model opus", "codex", ""], judge: "person after coordinator" });
+    expect(plan.plan.items[0]?.attempts).toEqual({ count: 3, pace: ATTEMPT_PACES.groups, paceWords: "in groups of 2", lanes: ["claude model opus", "codex", ""], judge: "person after coordinator", strategy: "coordinator" });
     expect(plan.plan.items[1]?.attempts).toBeNull();
   });
 });

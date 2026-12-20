@@ -326,7 +326,7 @@ fn drafts_go_straight_into_the_run_in_hand_when_asked() {
     );
     assert!(place
         .done(&["draft", "show", &id])
-        .contains("plan: [run night](../../shifts/night/punch-list.md#"));
+        .contains("plan: [shift night](../../shifts/night/punch-list.md#"));
 }
 
 #[test]

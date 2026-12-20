@@ -462,7 +462,7 @@ pub struct Context {
 #[must_use]
 pub fn decision_file(bullet: &Bullet, context: &Context) -> String {
     let open = bullet.status == "open";
-    let mut fields: Vec<(&str, &str)> = vec![("kind", "decision"), ("run", &context.run)];
+    let mut fields: Vec<(&str, &str)> = vec![("kind", "decision"), ("shift", &context.run)];
     if !context.item.is_empty() {
         fields.push(("item", &context.item));
     }
@@ -485,7 +485,7 @@ pub fn decision_file(bullet: &Bullet, context: &Context) -> String {
 /// A new notice file's text: no status, who or answer, since a notice asks nothing.
 #[must_use]
 pub fn notice_file(bullet: &Bullet, context: &Context) -> String {
-    let mut fields: Vec<(&str, &str)> = vec![("kind", "notice"), ("run", &context.run)];
+    let mut fields: Vec<(&str, &str)> = vec![("kind", "notice"), ("shift", &context.run)];
     if !context.item.is_empty() {
         fields.push(("during", &context.item));
     }

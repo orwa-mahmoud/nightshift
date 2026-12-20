@@ -3,7 +3,7 @@ ns park-needs — park the items whose elevation the owner has not granted.
   ns park-needs --project DIR
 
 Start asks nothing. It arms, parks every item the permission preflight found a gap for, and
-works the rest. This helper is that parking step, so it is mechanical rather than remembered:
+works the rest. This command is that parking step, so it is mechanical rather than remembered:
 one entry per item and category. A workspace that keeps decision files gets one file each; an
 older workspace gets a bullet on the parking lot. Running it again adds nothing.
 It reads the preflight's own report, so the guard, the preflight and the parking entry can

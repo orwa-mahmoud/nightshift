@@ -29,7 +29,7 @@ impl Chat {
         if from.purpose == Purpose::Run {
             // A second conversation on a run would be a second agent on the same shift.
             return Err(ChatError::Invalid(
-                "a conversation with a run's agent is not rewound: the run has one agent, and its work is not undone by a conversation".into(),
+                "a conversation with a shift's agent is not rewound: the shift has one Coordinator, and its work is not undone by a conversation".into(),
             ));
         }
         let events = self.with_store(|store| store.events(id, 0))?;

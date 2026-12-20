@@ -276,11 +276,11 @@ fn hooks_notice(site: &Site, host: &str, since: i64, span: i64, now: i64) {
     if !silent {
         return;
     }
-    let open = crate::run_page::parking_entries(site)
+    let open = crate::shift_page::parking_entries(site)
         .and_then(|lot| fs::read_to_string(lot).ok())
         .is_some_and(|t| {
             nightshift_domain::inbox::read(&t)
-                .open(crate::run_page::REVIEW_DISPOSITIONS)
+                .open(crate::shift_page::REVIEW_DISPOSITIONS)
                 .iter()
                 .any(|(_, first)| first.contains(HOOKS_SILENT_MARK))
         });

@@ -1,5 +1,5 @@
 //! `ns send-message`: send a running shift a question or an answer, appended under
-//! `## Owner · <time>` in the run's messages file, then print that file's path. Without `--text`
+//! `## Owner · <time>` in the shift's messages file, then print that file's path. Without `--text`
 //! the message is read from stdin. Exit 0 sent, 1 usage or refused.
 
 use std::io::Read as _;

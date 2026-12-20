@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::competition::{self, Candidate, Record};
 use nightshift_domain::judging::Authority;
 use nightshift_domain::punch::ItemState;
-use nightshift_domain::run_records::AgentRole;
+use nightshift_domain::shift_records::AgentRole;
 
 use crate::agents;
 use crate::site::Site;
@@ -19,10 +19,10 @@ pub const FILE: &str = "competition.md";
 pub const FOLDER: &str = "candidates";
 /// What the name of a candidate's account opens with, before its number.
 pub const CANDIDATE: &str = "candidate-";
-/// Where a run notes the verdicts its shift was already told about.
+/// Where a shift notes the verdicts it was already told about.
 pub const TOLD: &str = "competition-told";
 
-/// The competition record of the item whose receipt is `base`, in the site's run.
+/// The competition record of the item whose receipt is `base`, in the site's shift.
 #[must_use]
 pub fn file(site: &Site, base: &str) -> PathBuf {
     crate::receipts::dir(site).join(base).join(FILE)
@@ -63,7 +63,7 @@ pub fn save(file: &Path, label: &str, record: &Record) -> std::io::Result<()> {
     crate::write::replace(file, &competition::render(label, record))
 }
 
-/// The role, parent and item of the site's own run, when it is an agent of some kind.
+/// The role, parent and item of the site's own shift, when it is an agent of some kind.
 #[must_use]
 pub fn role_of(site: &Site) -> Option<(AgentRole, String, String)> {
     let run = site.selected_shift()?;
@@ -81,7 +81,7 @@ pub fn role_of(site: &Site) -> Option<(AgentRole, String, String)> {
 pub enum AgentState {
     Running,
     Ended,
-    /// Its worker is gone and its run has not ended: stopped, or failed.
+    /// Its process is gone and it has not ended: stopped, or failed.
     Stopped,
 }
 
@@ -124,7 +124,7 @@ fn agent_state(site: &Site, agent: &str) -> AgentState {
     }
 }
 
-/// The candidates of `item` in the run `parent` that have an agent, in number order: the Builders of its
+/// The candidates of `item` in the shift `parent` that have an agent, in number order: the Builders of its
 /// candidates,
 /// or with `judges` the models that judge them.
 #[must_use]
@@ -156,7 +156,7 @@ pub fn agents(site: &Site, parent: &str, item: &str, judges: bool) -> Vec<AgentN
     out
 }
 
-/// The candidates as the record keeps them: each candidate's seat, run, branch and commits, how it
+/// The candidates as the record keeps them: each candidate's seat, agent, branch and commits, how it
 /// ended, and its own account when it wrote one.
 #[must_use]
 pub fn snapshot(site: &Site, parent: &str, item: &str, base: &str) -> Vec<Candidate> {
@@ -179,7 +179,9 @@ pub fn snapshot(site: &Site, parent: &str, item: &str, base: &str) -> Vec<Candid
 }
 
 /// What the shift is told about the judging of its items, each thing once: which candidate a vote
-/// or a person took, that the Judges are done, and what the owner answered. The note of what was told sits with the run's own runtime files.
+/// or a person took, that the Judges are done, and what the owner answered. The note of what was told sits
+/// with the shift's own runtime
+/// files.
 #[must_use]
 pub fn notice(site: &Site) -> String {
     let Some(told_file) = site

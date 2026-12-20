@@ -209,7 +209,7 @@ impl Whole<'_> {
         for _ in 0..PASSES {
             // A decision typed as a bullet in the parking lot gets a file of its own first.
             if at == self.live {
-                if let Err(why) = decision_pages::run_page(self.site) {
+                if let Err(why) = decision_pages::shift_page(self.site) {
                     let lot = Unfiled::new(
                         at.display().to_string(),
                         format!("its parking lot could not be read: {why}"),

@@ -89,7 +89,7 @@ impl Main<'_> {
         }
     }
 
-    /// The member settings the run selected, checked again: the file may have changed in Git.
+    /// The member settings the shift selected, checked again: the file may have changed in Git.
     pub(super) fn member_settings(&self, v: &mut Verdicts) {
         let Some(record) = self.site.path("member-settings").filter(|p| p.is_file()) else {
             return;
@@ -101,7 +101,7 @@ impl Main<'_> {
                 "settings settings/{name}.json over the team's rules.json"
             ));
         } else {
-            v.refuse(&format!("settings {name} cannot be used for this run"));
+            v.refuse(&format!("settings {name} cannot be used for this shift"));
             for p in problems {
                 println!("explain {p}");
             }

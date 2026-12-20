@@ -13,7 +13,7 @@ use nightshift_domain::record;
 use crate::older_records;
 use crate::paths::{relative, resolved};
 use crate::revise::{attempted, revise, Attempt, Revised};
-use crate::run_page::REVIEW_DISPOSITIONS;
+use crate::shift_page::REVIEW_DISPOSITIONS;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
 use crate::write;
@@ -589,7 +589,7 @@ pub fn adopt_agents(site: &Site, parent: &str) -> std::io::Result<()> {
         let role = layout
             .agent_field(&h, "role")
             .filter(|r| nightshift_domain::layout::agent_role_ok(r))
-            .unwrap_or_else(|| nightshift_domain::run_records::BUILDER.to_owned());
+            .unwrap_or_else(|| nightshift_domain::shift_records::BUILDER.to_owned());
         let Some(item) = layout.agent_field(&h, "item").filter(|i| {
             i.bytes()
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())

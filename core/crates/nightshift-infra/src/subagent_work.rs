@@ -9,6 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use nightshift_domain::agent_line;
 use nightshift_domain::leaving::Why;
 use nightshift_domain::subagent;
 
@@ -191,7 +192,10 @@ pub fn take_up_again(parent: &Site, agent: &str, transcript: &Path) -> bool {
         .and_then(|()| again(&run, at))
         .and_then(|()| open_span(&run, &label, at));
     if let Err(e) = opened {
-        eprintln!("nightshift: helper {agent} went on, and its records were not all opened: {e}");
+        eprintln!(
+            "nightshift: {} went on, and its records were not all opened: {e}",
+            agent_line::words(agent)
+        );
     }
     let log = parent
         .path("shift-log")
@@ -297,7 +301,10 @@ pub fn stopped(parent: &Site, agent: &str, named: Option<&Path>) {
         }
         if !take_up_again(parent, agent, file.as_deref().unwrap_or(Path::new(""))) {
             if let Err(e) = catch_up(parent, agent) {
-                eprintln!("nightshift: what helper {agent} did after its end was not counted: {e}");
+                eprintln!(
+                    "nightshift: what {} did after its end was not counted: {e}",
+                    agent_line::words(agent)
+                );
             }
             return;
         }
@@ -325,13 +332,17 @@ fn end(run: &Site, agent: &str, left: Option<(Why, Option<String>)>, summary: &s
     if let Some(result) = run.path("worker-result") {
         if let Err(e) = worker::record_end(&result, i32::from(failed)) {
             eprintln!(
-                "nightshift: the end of helper {agent} was not recorded in {}: {e}",
+                "nightshift: the end of {} was not recorded in {}: {e}",
+                agent_line::words(agent),
                 result.display()
             );
         }
     }
     if !shift_end::end(run, summary) {
-        eprintln!("nightshift: helper {agent} was not clocked out after its subagent");
+        eprintln!(
+            "nightshift: {} was not clocked out after its subagent",
+            agent_line::words(agent)
+        );
     }
 }
 

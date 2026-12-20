@@ -283,11 +283,11 @@ Estimate: <the shift-estimate figures for these items, or "no history yet">
   - Commit: `<type: message>`
 ```
 
-How this plan's own run works goes under a `## Run` heading above `## Plan`, only the lines the owner
+How this plan's own shift works goes under a `## Shift` heading above `## Plan`, only the lines the owner
 decides; a line left out keeps the project's setting:
 
 ```text
-## Run
+## Shift
 
 - Checks: once, at the end
 - Questions: ask, wait 10 minutes, then use the default

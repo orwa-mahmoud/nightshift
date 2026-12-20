@@ -7,7 +7,7 @@ use nightshift_domain::layout::{
     LayoutTable, AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION,
     STATE_FOLDER,
 };
-use nightshift_domain::run_records::{self as records, AgentRole, RunId};
+use nightshift_domain::shift_records::{self as records, AgentRole, ShiftId};
 use nightshift_infra::record_files;
 
 /// Why an operation on a run did not answer with it.
@@ -39,7 +39,7 @@ pub fn in_run(table: &LayoutTable, key: &str) -> Result<String, RunError> {
         .path_at(LAYOUT_VERSION, key)
         .and_then(nightshift_domain::layout::shift_tail)
         .map(str::to_owned)
-        .ok_or_else(|| RunError::Unreadable(format!("the layout keeps no per-run {key}")))
+        .ok_or_else(|| RunError::Unreadable(format!("the layout keeps no {key} in a shift")))
 }
 
 /// Whether `dir` is a shift that stays in its group's folder of the archive, as layout 3 filed it:
@@ -164,7 +164,7 @@ impl Filed {
     /// The shift's id in the app: its archive folder and its name.
     #[must_use]
     pub fn id(&self) -> String {
-        records::shift_run_id(Some(&self.archive), &self.name)
+        records::listed_shift_id(Some(&self.archive), &self.name)
     }
 
     /// The name the shift had while it was live, which its sessions, its agents and the decisions
@@ -187,12 +187,16 @@ impl Filed {
         }
         let agents = agents_folder(&self.dir);
         for agent in folder_names(&agents)? {
-            let record = in_folder(table, &agents.join(agent), "helper")?;
+            let record = in_folder(
+                table,
+                &agents.join(agent),
+                nightshift_domain::layout::AGENT_RECORD,
+            )?;
             let parent = head(&record)?.and_then(|t| {
                 t.lines()
                     .find_map(|l| l.strip_prefix("parent=").map(|p| p.trim().to_owned()))
             });
-            if let Some(name) = parent.filter(|n| records::is_run_name(n)) {
+            if let Some(name) = parent.filter(|n| records::is_shift_name(n)) {
                 return Ok(name);
             }
         }
@@ -201,7 +205,7 @@ impl Filed {
             let run = head(&parked.join(&file))?
                 .and_then(|t| nightshift_domain::plan_records::decision(&file, &t))
                 .map(|d| d.run);
-            if let Some(name) = run.filter(|n| records::is_run_name(n)) {
+            if let Some(name) = run.filter(|n| records::is_shift_name(n)) {
                 return Ok(name);
             }
         }
@@ -286,7 +290,7 @@ pub fn filed_shift(
     archive: &str,
     name: &str,
 ) -> Result<Option<PathBuf>, RunError> {
-    if !records::is_archive_folder(archive) || !records::is_run_name(name) {
+    if !records::is_archive_folder(archive) || !records::is_shift_name(name) {
         return Ok(None);
     }
     let folder = project
@@ -381,19 +385,19 @@ fn filed_as(
 /// # Errors
 /// The archive cannot be read.
 pub fn current_id(table: &LayoutTable, project: &Path, id: &str) -> Result<String, RunError> {
-    let (archive, name) = match records::parse_run_id(id) {
+    let (archive, name) = match records::parse_shift_id(id) {
         None => return Ok(id.to_owned()),
-        Some(RunId::Live { name }) => return live_id(table, project, name),
-        Some(RunId::Filed { archive, name }) => (archive, name),
+        Some(ShiftId::Live { name }) => return live_id(table, project, name),
+        Some(ShiftId::Filed { archive, name }) => (archive, name),
     };
     let agent = records::agent_name_parts(&name);
     if filed_shift(table, project, &archive, &name)?.is_some() {
-        return Ok(records::shift_run_id(Some(&archive), &name));
+        return Ok(records::listed_shift_id(Some(&archive), &name));
     }
     if let Some((shift, role, item)) = &agent {
         if filed_shift(table, project, &archive, shift)?.is_some() {
-            let own = records::agent_run_name(shift, *role, item);
-            return Ok(records::shift_run_id(Some(&archive), &own));
+            let own = records::agent_name(shift, *role, item);
+            return Ok(records::listed_shift_id(Some(&archive), &own));
         }
     }
     if let Some(filed) = filed_as(table, project, &archive, &name)? {
@@ -401,8 +405,8 @@ pub fn current_id(table: &LayoutTable, project: &Path, id: &str) -> Result<Strin
     }
     if let Some((shift, role, item)) = agent {
         if let Some(filed) = filed_as(table, project, &archive, &shift)? {
-            let agent = records::agent_run_name(&filed.name, role, &item);
-            return Ok(records::shift_run_id(Some(&filed.archive), &agent));
+            let agent = records::agent_name(&filed.name, role, &item);
+            return Ok(records::listed_shift_id(Some(&filed.archive), &agent));
         }
     }
     Ok(id.to_owned())
@@ -421,7 +425,7 @@ fn live_id(table: &LayoutTable, project: &Path, name: String) -> Result<String, 
     Ok(if is_folder(&folder)? {
         name
     } else {
-        records::agent_run_name(&shift, role, &item)
+        records::agent_name(&shift, role, &item)
     })
 }
 
@@ -435,10 +439,10 @@ pub fn shift_dir(
     project: &Path,
     id: &str,
 ) -> Result<Option<(Option<String>, String, PathBuf)>, RunError> {
-    let (archive, name) = match records::parse_run_id(id) {
+    let (archive, name) = match records::parse_shift_id(id) {
         None => return Ok(None),
-        Some(RunId::Live { name }) => (None, name),
-        Some(RunId::Filed { archive, name }) => (Some(archive), name),
+        Some(ShiftId::Live { name }) => (None, name),
+        Some(ShiftId::Filed { archive, name }) => (Some(archive), name),
     };
     let find = |shift: &str| -> Result<Option<PathBuf>, RunError> {
         if let Some(folder) = &archive {
@@ -467,7 +471,7 @@ pub fn shift_dir(
 pub fn run_dir(project: &Path, id: &str) -> Result<Option<PathBuf>, RunError> {
     let table = layout()?;
     let id = current_id(&table, project, id)?;
-    let Some(parsed) = records::parse_run_id(&id) else {
+    let Some(parsed) = records::parse_shift_id(&id) else {
         return Ok(None);
     };
     let Some((_, shift, dir)) = shift_dir(&table, project, &id)? else {
@@ -478,8 +482,8 @@ pub fn run_dir(project: &Path, id: &str) -> Result<Option<PathBuf>, RunError> {
             Some(dir.clone())
         } else {
             let owner_id = match &parsed {
-                RunId::Live { .. } => owner,
-                RunId::Filed { archive, .. } => records::shift_run_id(Some(archive), &owner),
+                ShiftId::Live { .. } => owner,
+                ShiftId::Filed { archive, .. } => records::listed_shift_id(Some(archive), &owner),
             };
             shift_dir(&table, project, &owner_id)?.map(|(_, _, d)| d)
         };
@@ -695,7 +699,7 @@ mod tests {
             ),
         );
         p.file(
-            "agents/agents/helper-aa11/runtime/helper",
+            "agents/agents/helper-aa11/runtime/agent",
             "parent=dawn\nitem=aa11\n",
         );
         p.file(

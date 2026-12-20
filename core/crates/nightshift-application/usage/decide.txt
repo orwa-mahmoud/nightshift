@@ -17,8 +17,8 @@ that list decisions are rebuilt after the file is written.
 
 With --submission the first answer is the answer: the same submission sent again
 changes nothing and is acknowledged again, and any other submission to a decision
-already answered is refused with who answered. An answer to a decision a run put
-to the owner live is also sent to that run as a message; one that comes after the
+already answered is refused with who answered. An answer to a decision a shift put
+to the owner live is also sent to that shift as a message; one that comes after the
 default shipped is recorded as a follow-up.
 
 wait returns once the decision is answered, printing the answer, or after N

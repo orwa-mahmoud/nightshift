@@ -586,7 +586,7 @@ impl Boards {
                 });
             }
         }
-        if board.started_run().is_some() {
+        if board.started_shift().is_some() {
             return Ok(self.detail_of(key, &board, plan.as_ref()));
         }
         if board.current(request.board_revision).is_err() {

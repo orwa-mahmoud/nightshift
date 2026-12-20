@@ -1,4 +1,4 @@
-//! A run's gate checks and its review summary, as the app shows them: every check the punch list
+//! A shift's gate checks and its review summary, as the app shows them: every check the punch list
 //! names and every check the event log recorded, per item, with each attempt in order; then what
 //! finished, what failed, what waits for a decision, what no check covered, and where review
 //! starts. A check with no recorded attempt is pending or not verified, never passed.
@@ -11,7 +11,7 @@ use crate::events::{Event, Kind};
 use crate::morning_read::gate_commands;
 use crate::observed::Outcome;
 use crate::punch::{self, ItemState};
-use crate::run_records::RunItem;
+use crate::shift_records::ShiftItem;
 
 /// The exit statuses a shell gives a command it could not run: not runnable, and not found.
 const NOT_RUNNABLE: [i64; 2] = [126, 127];
@@ -110,7 +110,7 @@ fn attempt(event: &Event) -> Attempt {
 }
 
 /// The item an event names: by its label, its id or its number.
-fn item_of(label: &str, punch_items: &[punch::Item], items: &[RunItem]) -> Option<String> {
+fn item_of(label: &str, punch_items: &[punch::Item], items: &[ShiftItem]) -> Option<String> {
     if label.is_empty() {
         return None;
     }
@@ -129,10 +129,10 @@ fn item_of(label: &str, punch_items: &[punch::Item], items: &[RunItem]) -> Optio
         })
 }
 
-/// Every check of the run: the shift's own first, then each item's in list order, the gate
+/// Every check of the shift: the shift's own first, then each item's in list order, the gate
 /// commands the punch list names before any other the log recorded for that item.
 #[must_use]
-pub fn checks(punch_list: Option<&str>, items: &[RunItem], events: &[Event]) -> Vec<Check> {
+pub fn checks(punch_list: Option<&str>, items: &[ShiftItem], events: &[Event]) -> Vec<Check> {
     let punch_text = punch_list.unwrap_or("");
     let punch_items = punch::items(punch_text);
     let gates = gate_commands(punch_text);
@@ -154,7 +154,7 @@ fn recorded_checks(
     events: &[Event],
     gates: &[String],
     punch_items: &[punch::Item],
-    items: &[RunItem],
+    items: &[ShiftItem],
 ) -> Vec<Recorded> {
     let mut recorded: Vec<Recorded> = Vec::new();
     let mut put = |item: Option<String>, command: &str, attempt: Attempt| {
@@ -182,7 +182,7 @@ fn recorded_checks(
         );
     }
     // A gate an agent typed itself is a check like any other.
-    for ran in crate::run_choices::gate_runs(events, gates) {
+    for ran in crate::shift_choices::gate_runs(events, gates) {
         let result = match ran.outcome {
             Outcome::Passed => CheckResult::Passed,
             Outcome::Failed => CheckResult::Failed,
@@ -211,7 +211,7 @@ fn cover_earlier_items(
     gates: &[String],
     events: &[Event],
     punch_items: &[punch::Item],
-    items: &[RunItem],
+    items: &[ShiftItem],
     recorded: &mut Vec<Recorded>,
 ) {
     let mut covered: Vec<Recorded> = Vec::new();
@@ -257,7 +257,7 @@ fn cover_earlier_items(
 /// The checks of one item, or of the shift for `None`: an item's gate commands first, then the
 /// other commands the log recorded for it.
 fn item_checks(
-    item: Option<&RunItem>,
+    item: Option<&ShiftItem>,
     gates: &[String],
     recorded: &[Recorded],
     out: &mut Vec<Check>,
@@ -329,7 +329,7 @@ pub struct Finding {
     pub note: Option<String>,
 }
 
-/// An open decision of the run.
+/// An open decision of the shift.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenDecision {
     pub id: String,
@@ -338,13 +338,13 @@ pub struct OpenDecision {
     pub item: String,
 }
 
-/// A run's review summary.
+/// A shift's review summary.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Review {
     pub findings: Vec<Finding>,
     /// The receipts to read, first to last.
     pub first: Vec<String>,
-    /// Whether that order is the run's own, from its morning page.
+    /// Whether that order is the shift's own, from its morning page.
     pub recorded_order: bool,
 }
 
@@ -364,7 +364,7 @@ fn recorded_order(mornings: &[String], receipt_ids: &[String]) -> Vec<String> {
     out
 }
 
-/// Adds the receipts `line` links that the run holds, each once.
+/// Adds the receipts `line` links that the shift holds, each once.
 fn push_linked(line: &str, receipt_ids: &[String], out: &mut Vec<String>) {
     for link in RECEIPT_LINK.captures_iter(line) {
         let id = &link[1];
@@ -411,7 +411,7 @@ pub fn not_verified(receipt: &str) -> Option<String> {
 }
 
 /// A finding about `item`.
-fn of_item(item: &RunItem, kind: FindingKind, note: Option<String>) -> Finding {
+fn of_item(item: &ShiftItem, kind: FindingKind, note: Option<String>) -> Finding {
     Finding {
         kind,
         item_id: Some(item.id.clone()),
@@ -425,7 +425,7 @@ fn of_item(item: &RunItem, kind: FindingKind, note: Option<String>) -> Finding {
 /// What the summary says about one item: failed, finished, and unverified with what its receipt
 /// or its checks leave unverified.
 fn item_findings(
-    item: &RunItem,
+    item: &ShiftItem,
     receipts: &[(String, String)],
     checks: &[Check],
     findings: &mut Vec<Finding>,
@@ -465,11 +465,11 @@ fn item_findings(
     }
 }
 
-/// The summary of a run from its items, its receipts `(id, text)`, its checks, its open
+/// The summary of a shift from its items, its receipts `(id, text)`, its checks, its open
 /// decisions and its morning pages.
 #[must_use]
 pub fn review(
-    items: &[RunItem],
+    items: &[ShiftItem],
     receipts: &[(String, String)],
     checks: &[Check],
     decisions: &[OpenDecision],
@@ -532,7 +532,7 @@ mod tests {
     use super::{checks, not_verified, review, CheckResult, FindingKind, OpenDecision};
     use crate::events::Event;
     use crate::punch::ItemState;
-    use crate::run_records::items;
+    use crate::shift_records::items;
 
     const PUNCH: &str = "# Punch List — Export\n\n## Gates\n\nItem gate: `npm run lint` and `npm test`\n\n## Items\n\n- [x] **1. Write the export.** <!-- id: w1ex -->\n- [x] **2. Keep the heading.** <!-- id: n2co -->\n- [ ] **3. Name the file.** <!-- id: f3na -->\n- [-] **4. Sort the rows.** <!-- id: s4ro -->\n";
 

@@ -1,5 +1,5 @@
-//! The pages built from decisions: a run's parking lot, where a bullet typed below the rule becomes
-//! a decision file first, and the project's index of every decision of every run.
+//! The pages built from decisions: a shift's parking lot, where a bullet typed below the rule becomes
+//! a decision file first, and the project's index of every decision of every shift.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -165,12 +165,12 @@ fn table(columns: &[&str], rows: &Rows) -> String {
     )
 }
 
-/// The selected run's parking lot as a table of its decisions and notices, after importing any
-/// bullet typed below the rule. Nothing when no run is selected or there is nothing to show.
+/// The selected shift's parking lot as a table of its decisions and notices, after importing any
+/// bullet typed below the rule. Nothing when no shift is selected or there is nothing to show.
 ///
 /// # Errors
 /// The import or the page write failed.
-pub fn run_page(site: &Site) -> Result<(), String> {
+pub fn shift_page(site: &Site) -> Result<(), String> {
     let (Some(_run), Some(lot), Some(dir)) = (
         site.selected_shift(),
         site.path("parking-lot"),
@@ -240,7 +240,7 @@ fn lot_page(site: &Site, lot: &Path, imported: &Import) -> String {
     opened(site, lot, &page)
 }
 
-/// The run's parking-lot page and the project's index of every decision, then the links of every
+/// The shift's parking-lot page and the project's index of every decision, then the links of every
 /// record.
 ///
 /// # Errors
@@ -283,7 +283,7 @@ pub fn open_in_order(site: &Site) -> Vec<String> {
     project_rows(site).map_or_default(|rows| rows.open)
 }
 
-/// The run's parking-lot page, then the project's index of every decision, live and filed.
+/// The shift's parking-lot page, then the project's index of every decision, live and filed.
 ///
 /// # Errors
 /// A page could not be built or written, or the archive root is refused.
@@ -291,7 +291,7 @@ pub fn pages(site: &Site) -> Result<(), String> {
     if index_file(site).is_none() {
         return Ok(());
     }
-    run_page(site)?;
+    shift_page(site)?;
     index_page(site)
 }
 

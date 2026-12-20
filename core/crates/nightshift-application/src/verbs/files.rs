@@ -1,4 +1,4 @@
-//! `ns files`: the lifecycle of every file the layout names, resolved for one workspace and run,
+//! `ns files`: the lifecycle of every file the layout names, resolved for one workspace and shift,
 //! for Cleaner and anyone else deciding what may go.
 
 use crate::ports::Lifecycle as _;
