@@ -26,7 +26,7 @@ permissions:
 #
 # tests/ci-paths.sh sorts the changed paths into classes, and each job runs for its own:
 #
-#   suite     linux, macos, windows-native, remote-ssh, devcontainer
+#   suite     linux, macos, windows-core, windows-native, remote-ssh, devcontainer
 #   lint      shellcheck (shell lint, and the core's format and lint)
 #   validate  validate
 #   docs      linux, for the docs contract alone
@@ -225,6 +225,30 @@ jobs:
           export NIGHTSHIFT_SHARD_JOBS
           tests/run-shard.sh 1 1
 
+  # The core runs Windows PowerShell itself whichever shell starts cargo, so one shell tests it.
+  # Starting a program costs far more on Windows, so the tests are shared among machines.
+  windows-core:
+    needs: changes
+    if: needs.changes.outputs.suite == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [units, 1/4, 2/4, 3/4, 4/4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-core
+      # The contract fixtures were recorded at UTC+04:00. The core reads Windows' own zone, never TZ.
+      - name: Keep the zone the fixtures were recorded in
+        run: tzutil /s "Arabian Standard Time"
+      - name: Test the core
+        env:
+          PART: ${{ matrix.part }}
+        run: '& ./tests/windows/core-tests.ps1 $env:PART'
+
   windows-native:
     needs: changes
     if: needs.changes.outputs.suite == 'true'
@@ -242,17 +266,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-core
-      # The contract fixtures were recorded at UTC+04:00. The core reads Windows' own zone, never TZ.
-      - name: Keep the zone the fixtures were recorded in
-        run: tzutil /s "Arabian Standard Time"
-      # The core runs Windows PowerShell itself whichever shell starts cargo, so its tests run in
-      # one leg; the launcher scripts below run under both shells.
-      - name: Test the core
-        if: matrix.shell == 'pwsh'
-        working-directory: core
-        run: cargo test --workspace --locked --no-fail-fast
       - name: Build the core
-        if: matrix.shell != 'pwsh'
         working-directory: core
         run: cargo build --locked
       - name: Install the core into a plugin copy under ${{ matrix.shell }}
@@ -455,7 +469,7 @@ jobs:
           if-no-files-found: ignore
 
   all-checks:
-    needs: [changes, shellcheck, validate, build-core, linux, macos, windows-native, app, app-server, packed-install, remote-ssh, devcontainer]
+    needs: [changes, shellcheck, validate, build-core, linux, macos, windows-core, windows-native, app, app-server, packed-install, remote-ssh, devcontainer]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
