@@ -375,10 +375,12 @@ fn filed(f: &Fixture, root: &str) {
             &format!("{root}/{group}/runs/{name}/helpers/helper-ab12/run/helper"),
             "parent=night\nitem=ab12\n",
         );
-        f.file(
-            &format!("{root}/{group}/runs/{name}/run/last-rules-run.json"),
-            "{}\n",
-        );
+        for runtime in ["run", "helpers/helper-ab12/run"] {
+            f.file(
+                &format!("{root}/{group}/runs/{name}/{runtime}/last-rules-run.json"),
+                "{}\n",
+            );
+        }
     }
     f.file(
         &format!("{root}/2026-12-03/notes.md"),
@@ -471,6 +473,7 @@ fn a_date_layout_flattens_each_filing_in_place() {
     assert!(!there(&f, "archive/2026-12-02/runs"), "{out}");
     for carried in [
         "agents/builder-ab12/runtime/agent",
+        "agents/builder-ab12/runtime/last-rules-shift.json",
         "runtime/last-rules-shift.json",
     ] {
         assert!(

@@ -266,6 +266,11 @@ impl Plan<'_> {
             if let Some(runtime) =
                 self.sub(agent, (LAYOUT_3_RUNTIME_FOLDER, RUNTIME_FOLDER), moves, out)
             {
+                let records = Place {
+                    disk: &runtime,
+                    now: &under(&now, RUNTIME_FOLDER),
+                };
+                self.runtime_files(records, moves, out);
                 self.agent_record(&runtime, &now, moves, out);
             }
         }
