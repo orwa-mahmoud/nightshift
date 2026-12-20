@@ -389,11 +389,15 @@ pub fn last_wrote(site: &Site, agent: &str) -> Option<std::time::SystemTime> {
 /// longer no longer counts as at work, as the watchman judges a session.
 #[must_use]
 pub fn at_work(site: &Site, agent: &str) -> bool {
+    running(site, agent) && last_wrote(site, agent).is_some() && quiet_since(site, agent).is_none()
+}
+
+/// When an agent last wrote something, once that is longer ago than the idle window.
+#[must_use]
+pub fn quiet_since(site: &Site, agent: &str) -> Option<std::time::SystemTime> {
     let window = u64::try_from(crate::idle::window(site)).unwrap_or(0) * 60;
     // A file dated after this moment was written just now.
-    running(site, agent)
-        && last_wrote(site, agent)
-            .is_some_and(|at| at.elapsed().map_or(true, |quiet| quiet.as_secs() < window))
+    last_wrote(site, agent).filter(|at| at.elapsed().is_ok_and(|quiet| quiet.as_secs() >= window))
 }
 
 /// Whether an agent may still write to its shift's records: its process lives, it is a subagent at

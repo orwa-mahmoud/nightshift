@@ -84,10 +84,11 @@ fn of(site: &Site, agent: &str) -> Option<News> {
     if let Some(how) = end(site, agent) {
         return news(ENDED.to_owned(), &how);
     }
-    if !agents::running(site, agent) || agents::at_work(site, agent) {
+    if !agents::running(site, agent) {
         return None;
     }
-    let wrote = agents::last_wrote(site, agent)?
+    // One that ended since it was asked whether it runs is told by the next look.
+    let wrote = agents::quiet_since(site, agent)?
         .duration_since(UNIX_EPOCH)
         .ok()?
         .as_secs();
