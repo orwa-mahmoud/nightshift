@@ -337,6 +337,15 @@ pub fn last_readings(history: &[Observation], source: &Source) -> Vec<Reading> {
     last
 }
 
+/// The allowance `worker` was last seen drawing on, when its account is known.
+#[must_use]
+pub fn settled(history: &[Observation], worker: &str) -> Option<Source> {
+    history
+        .iter()
+        .rfind(|o| o.worker == worker && o.source.account.is_some())
+        .map(|o| o.source.clone())
+}
+
 /// The agent whose host is being read, and where the statements come from.
 #[derive(Debug, Clone)]
 pub struct Seen<'a> {
@@ -383,9 +392,25 @@ pub fn changes(history: &[Observation], seen: &Seen<'_>, readings: &[Reading]) -
         .last()
         .or_else(|| history.iter().rfind(|o| o.worker == seen.worker));
     if seen.working && drew.is_none_or(|o| o.source != seen.source) {
+        out.extend(named(history, seen));
         out.push(observation(seen, seen.now, Origin::ToolCall, None));
     }
     out
+}
+
+/// What this agent's host said before its account was known, as said of the account it turned out
+/// to be.
+fn named(history: &[Observation], seen: &Seen<'_>) -> Vec<Observation> {
+    if seen.source.account.is_none() {
+        return Vec::new();
+    }
+    let unknown = Source::new(&seen.source.host, None, seen.worker);
+    let held = last_readings(history, &seen.source);
+    last_readings(history, &unknown)
+        .into_iter()
+        .filter(|r| !held.iter().any(|h| h.same_window(r) && h.at >= r.at))
+        .map(|r| observation(seen, r.at, seen.origin, Some(r)))
+        .collect()
 }
 
 fn observation(seen: &Seen<'_>, at: i64, origin: Origin, reading: Option<Reading>) -> Observation {
@@ -451,6 +476,8 @@ pub fn standing(observations: &[Observation], now: i64) -> Vec<Standing> {
     }
     sources
         .into_iter()
+        // An agent whose account became known left nothing of its own behind.
+        .filter(|(source, workers)| source.account.is_some() || !workers.is_empty())
         .map(|(source, workers)| Standing {
             source: source.clone(),
             workers,
@@ -535,6 +562,84 @@ pub fn claude<'a>(lines: impl Iterator<Item = &'a str>, limited: &[Reading]) -> 
             }
             !served
         });
+    }
+    out
+}
+
+/// What the lines Claude Code prints as a stream say of its limits: how much of each window is
+/// used and when it resets, or that a window is refused. The statement itself has no time, so it
+/// is as old as the reply before it, else the one after it, else `written`, when the stream was
+/// last written. A window without a figure has none here either.
+#[must_use]
+pub fn claude_stream<'a>(lines: impl Iterator<Item = &'a str>, written: i64) -> Vec<Reading> {
+    let mut out: Vec<Reading> = Vec::new();
+    let (mut at, mut untimed) = (None, 0);
+    for line in lines {
+        let told = line.contains("\"rate_limit_event\"");
+        if !told && !line.contains("\"timestamp\"") {
+            continue;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if let Some(stamp) = stamped(&v) {
+            for r in &mut out[..untimed] {
+                r.at = stamp;
+            }
+            (at, untimed) = (Some(stamp), 0);
+        }
+        if text(&v, "/type") != "rate_limit_event" {
+            continue;
+        }
+        for r in claude_windows(&v["rate_limit_info"], at.unwrap_or(written)) {
+            out.retain(|held| !(held.same_window(&r) && held.at == r.at));
+            out.push(r);
+        }
+        if at.is_none() {
+            untimed = out.len();
+        }
+    }
+    out
+}
+
+/// The windows one statement of Claude Code names: each with its own figure, and the one the
+/// statement is about when it is not among them. Paid usage beyond the plan is no window of it.
+fn claude_windows(info: &Value, at: i64) -> Vec<Reading> {
+    const BEYOND_THE_PLAN: &str = "overage";
+    let reading = |kind: &str, of: &Value| {
+        let (limit, window) = claude_limit(kind);
+        Reading {
+            at,
+            limit,
+            window,
+            remaining: of
+                .get("utilization")
+                .and_then(Value::as_f64)
+                .map(|used| ((FULL - used * FULL).clamp(0.0, FULL) * 10.0).round() / 10.0),
+            resets_at: of
+                .get("resetsAt")
+                .and_then(Value::as_i64)
+                .filter(|reset| *reset > 0),
+            availability: match text(of, "/status") {
+                "rejected" => Availability::Limited,
+                "allowed" | "allowed_warning" => Availability::Available,
+                _ => Availability::Unknown,
+            },
+        }
+    };
+    let mut out: Vec<Reading> = info
+        .get("unifiedWindows")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .map(|(kind, of)| reading(kind, of))
+        .collect();
+    let about = text(info, "/rateLimitType");
+    if !about.is_empty() && about != BEYOND_THE_PLAN {
+        let one = reading(about, info);
+        if !out.iter().any(|r| r.same_window(&one)) {
+            out.push(one);
+        }
     }
     out
 }
@@ -886,6 +991,94 @@ mod tests {
             Some((Availability::Available, None)),
             "served again, with no figure made up"
         );
+    }
+
+    fn limits(windows: &str) -> String {
+        format!(
+            r#"{{"type":"rate_limit_event","rate_limit_info":{{"status":"allowed","resetsAt":{},"rateLimitType":"seven_day","overageStatus":"rejected","isUsingOverage":false{windows}}},"uuid":"u1","session_id":"s1"}}"#,
+            TEN + 90 * HOUR
+        )
+    }
+
+    #[test]
+    fn a_claude_stream_says_what_is_left_of_each_window() {
+        let (five, week) = (TEN + 5 * HOUR, TEN + 90 * HOUR);
+        let used = |of_five: f64, of_week: f64| {
+            limits(&format!(
+                r#","unifiedWindows":{{"five_hour":{{"utilization":{of_five},"resetsAt":{five},"status":"allowed"}},"seven_day":{{"utilization":{of_week},"resetsAt":{week},"status":"allowed_warning"}}}}"#
+            ))
+        };
+        // A tool's output that quotes such a line says nothing.
+        let quoted = serde_json::json!({ "type": "user", "timestamp": "2026-12-12T10:03:00.000Z", "message": { "content": used(0.99, 0.99) } }).to_string();
+        let lines = [
+            used(0.07, 0.08),
+            reply("10:00:00", "claude-opus-5-5"),
+            used(0.07, 0.08),
+            reply("10:02:00", "claude-opus-5-5"),
+            used(0.093, 0.08),
+            quoted,
+        ];
+        let mut history = Vec::new();
+        for (now, upto, new) in [(60, 3, 2), (200, 6, 1), (900, 6, 0)] {
+            // Each reading of the log starts over, however late it was last written.
+            let said = claude_stream(lines[..upto].iter().map(String::as_str), TEN + now);
+            let s = seen("claude", Some("a1"), "s1", TEN + now);
+            assert_eq!(record(&mut history, &s, &said), new, "at {now}");
+        }
+        let now = standing(&history, TEN + 900);
+        assert_eq!(
+            left(&now[0], Window::FiveHour),
+            Some((Availability::Available, Some(90.7)))
+        );
+        assert_eq!(
+            left(&now[0], Window::Weekly),
+            Some((Availability::Available, Some(92.0)))
+        );
+    }
+
+    #[test]
+    fn a_claude_stream_without_a_figure_makes_none_up() {
+        let bare = limits("");
+        let said = claude_stream(std::iter::once(bare.as_str()), TEN);
+        assert_eq!(said.len(), 1);
+        assert_eq!((said[0].window, said[0].remaining), (Window::Weekly, None));
+        assert_eq!(said[0].resets_at, Some(TEN + 90 * HOUR));
+        let spent = limits(&format!(
+            r#","unifiedWindows":{{"five_hour":{{"utilization":1.02,"resetsAt":{},"status":"rejected"}}}}"#,
+            TEN + HOUR
+        ));
+        let said = claude_stream(std::iter::once(spent.as_str()), TEN);
+        assert_eq!(said.len(), 2);
+        assert_eq!(
+            (said[0].availability, said[0].remaining),
+            (Availability::Limited, Some(0.0))
+        );
+    }
+
+    #[test]
+    fn what_was_said_before_the_account_was_known_is_the_accounts() {
+        let text = limits(&format!(
+            r#","unifiedWindows":{{"seven_day":{{"utilization":0.4,"resetsAt":{},"status":"allowed"}}}}"#,
+            TEN + 90 * HOUR
+        ));
+        let mut history = Vec::new();
+        let printed = Seen {
+            working: false,
+            ..seen("claude", None, "s1", TEN)
+        };
+        let said = claude_stream(std::iter::once(text.as_str()), TEN);
+        assert_eq!(record(&mut history, &printed, &said), 1);
+        let hook = seen("claude", Some("a1"), "s1", TEN + 5);
+        record(&mut history, &hook, &[]);
+        assert_eq!(record(&mut history, &hook, &[]), 0);
+        let now = standing(&history, TEN + 5);
+        assert_eq!(now.len(), 1, "{now:?}");
+        assert_eq!(now[0].source.account.as_deref(), Some("a1"));
+        assert_eq!(
+            left(&now[0], Window::Weekly),
+            Some((Availability::Available, Some(60.0)))
+        );
+        assert_eq!(settled(&history, "s1"), Some(hook.source));
     }
 
     #[test]

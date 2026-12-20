@@ -125,6 +125,7 @@ pub mod skills;
 pub mod sqlite;
 pub mod state_dir;
 pub mod status;
+pub mod subagent_work;
 pub mod time_states;
 pub mod trail;
 pub mod updates;

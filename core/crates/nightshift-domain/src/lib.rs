@@ -110,6 +110,7 @@ pub mod skill;
 pub mod spans;
 pub mod state_kind;
 pub mod status;
+pub mod subagent;
 pub mod support_bundle;
 pub mod team;
 pub mod time_states;

@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use nightshift_infra::host_adapter::CLAUDE_STREAM_ARGS;
 use nightshift_infra::limits;
 use nightshift_infra::process::{self, Alive};
 use nightshift_infra::progress;
@@ -239,11 +240,9 @@ impl Claude {
             if argv.last().map(String::as_str) == Some("-p") {
                 argv.pop();
             }
-            argv.extend([
-                "--add-dir".to_owned(),
-                w.project.display().to_string(),
-                "-p".to_owned(),
-            ]);
+            argv.extend(["--add-dir".to_owned(), w.project.display().to_string()]);
+            argv.extend(CLAUDE_STREAM_ARGS.map(str::to_owned));
+            argv.push("-p".to_owned());
         }
         argv.push(order.to_owned());
         let child = revival::run_child(

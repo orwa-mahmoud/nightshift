@@ -39,6 +39,14 @@ fn marks_text(site: &Site) -> String {
 /// # Errors
 /// The marks or the baseline could not be written.
 pub fn mark_arm(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
+    mark_arm_at(site, transcripts, crate::clock::epoch_now())
+}
+
+/// The same for a run whose work began at `at`, before it was recorded.
+///
+/// # Errors
+/// The marks or the baseline could not be written.
+pub fn mark_arm_at(site: &Site, transcripts: &[&Path], at: i64) -> std::io::Result<()> {
     let dir = usage::dir(site).ok_or_else(|| std::io::Error::other("no usage folder"))?;
     fs::create_dir_all(&dir)?;
     if fs::metadata(dir.join(nightshift_domain::layout::MARKS_FILE)).is_ok_and(|m| m.len() > 0) {
@@ -68,7 +76,7 @@ pub fn mark_arm(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
         .open(dir.join(nightshift_domain::layout::MARKS_FILE))?;
     std::io::Write::write_all(
         &mut f,
-        format!("{}\tarm\t\t\t\t{generation}\n", crate::clock::epoch_now()).as_bytes(),
+        format!("{at}\tarm\t\t\t\t{generation}\n").as_bytes(),
     )?;
     crate::events::record(
         site,
@@ -541,13 +549,21 @@ fn set_active(site: &Site, label: Option<&str>) {
 /// # Errors
 /// The mark could not be written.
 pub fn handback(site: &Site) -> std::io::Result<()> {
+    handback_at(site, None)
+}
+
+/// The same for an agent whose work ended at `at`; now when it is `None`.
+///
+/// # Errors
+/// The mark could not be written.
+pub fn handback_at(site: &Site, at: Option<i64>) -> std::io::Result<()> {
     if !accounting(site) {
         return Ok(());
     }
     let Some(owner) = usage::active(site) else {
         return Ok(());
     };
-    usage::mark(site, &owner, "switch", None, None, None)?;
+    usage::mark(site, &owner, "switch", at, None, None)?;
     session_row(site, &owner, "switched-away");
     set_active(site, None);
     receipts_index::write_index(site, false)
