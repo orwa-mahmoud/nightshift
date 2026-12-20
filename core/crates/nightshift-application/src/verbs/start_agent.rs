@@ -769,7 +769,7 @@ fn prompt(h: &Agent) -> String {
     }
     if h.o.judge > 0 {
         let number = h.o.judge;
-        return format!("Nightshift judge: you are run {name}, judge {number} of the candidates for item {item} of the shift {parent}, as the Helpers section of the nightshift skill says under Competitions. Read the item with ns punch-list item {item} and list the candidates with ns competition show --item {item}: each has a branch and its own account. Compare them against the item's criteria, checks and evidence, reading each branch's changes. Change no file of the work and make no commit. Record your verdict with ns competition judge --item {item} --recommend --candidate <n> [--with <n,n>] --by \"judge {number}\" --why \"<your reasons>\", then stop.");
+        return format!("Nightshift judge: you are run {name}, judge {number} of the candidates for item {item} of the shift {parent}, as the Helpers section of the nightshift skill says under Competitions. Read the item with ns punch-list item {item} and list the candidates with ns competition show --item {item}: each has a branch and its own account. Compare them against the item's criteria, checks and evidence, reading each branch's changes. Change no file of the work and make no commit. {} Then stop.", nightshift_infra::judging::orders(&h.parent, &parent, item, number));
     }
     // The shift's own records are outside the agent's worktree, so it is told where they are.
     let receipt = format!(

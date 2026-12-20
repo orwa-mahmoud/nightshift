@@ -1,22 +1,27 @@
 //! `ns competition`: start the Builders of an item's candidates at the pace it names, show how each
-//! stands, name the file a Builder writes its own account to, and record the verdict that takes one
-//! candidate. The verdict's record sits beside the item's receipt and the receipt's `## Competition`
+//! stands, name the file a Builder writes its own account to, start the Judges, take and count their
+//! votes, and record the verdict that takes one candidate. The verdict's record sits beside the item's receipt and the receipt's `## Competition`
 //! section is written from it. Exit 0 done, 1 usage or an agent that did not start, 2 refused.
+
+mod voting;
 
 use std::fmt::Write as _;
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-use nightshift_domain::competition::{self as plan, Plan, Standing, Verdict};
+use nightshift_domain::competition::{self as plan, Plan, Record, Standing, Verdict};
+use nightshift_domain::judging::Strategy;
+use nightshift_domain::plan_edit::{self, Edit, Refused};
 use nightshift_domain::punch::{self, ItemState};
+use nightshift_domain::run_records::AgentRole;
 use nightshift_domain::worker_seats::{self, Seat};
 use nightshift_infra::clock::{local_now, Precision};
 use nightshift_infra::competition::{self, AgentNow, AgentState};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{hosts, worker, write};
+use nightshift_infra::{hosts, judging, worker, write};
 
 const USAGE: &str = include_str!("../../usage/competition.txt");
 const PREFIX: &str = "competition";
@@ -47,6 +52,26 @@ struct Args {
     why: String,
     recommend: bool,
     judges: bool,
+    plan: String,
+    /// The number of the Judge that votes, or the judges a plan's item gets.
+    judge: String,
+    ranking: Vec<usize>,
+    examined: Option<String>,
+    strategy: Option<String>,
+}
+
+fn number(text: &str, flag: &str) -> Result<usize, Stop> {
+    text.parse::<usize>()
+        .ok()
+        .filter(|n| (1..=999).contains(n))
+        .ok_or_else(|| usage(format!("{flag} counts from 1")))
+}
+
+fn numbers(text: &str, flag: &str) -> Result<Vec<usize>, Stop> {
+    text.split([',', ' '])
+        .filter(|p| !p.is_empty())
+        .map(|p| number(p, flag))
+        .collect()
 }
 
 fn parse(args: &[String]) -> Result<Args, Stop> {
@@ -72,30 +97,17 @@ fn parse(args: &[String]) -> Result<Args, Stop> {
                     .get(i + 1)
                     .cloned()
                     .ok_or_else(|| usage(format!("{arg} needs a value")))?;
-                let number = |what: &str| {
-                    value
-                        .parse::<usize>()
-                        .ok()
-                        .filter(|n| (1..=999).contains(n))
-                        .ok_or_else(|| usage(format!("{what} counts from 1")))
-                };
                 match arg {
                     "--project" => a.project = Some(value.into()),
                     "--shift" => a.shift = value,
                     "--item" => a.item = value,
-                    "--candidate" => a.candidate = number("--candidate")?,
-                    "--with" => {
-                        a.with = value
-                            .split([',', ' '])
-                            .filter(|p| !p.is_empty())
-                            .map(|p| {
-                                p.parse::<usize>()
-                                    .ok()
-                                    .filter(|n| (1..=999).contains(n))
-                                    .ok_or_else(|| usage("--with takes candidate numbers, from 1"))
-                            })
-                            .collect::<Result<_, _>>()?;
-                    }
+                    "--candidate" => a.candidate = number(&value, arg)?,
+                    "--with" => a.with = numbers(&value, arg)?,
+                    "--ranking" => a.ranking = numbers(&value, arg)?,
+                    "--plan" => a.plan = value,
+                    "--judge" => a.judge = value,
+                    "--judging" => a.strategy = Some(value),
+                    "--examined" => a.examined = Some(value),
                     "--by" => a.by = value,
                     "--why" => a.why = value,
                     other => return Err(usage(format!("unknown argument: {other}"))),
@@ -121,6 +133,8 @@ struct Item {
     state: ItemState,
     punch: String,
     base: String,
+    /// The role of the agent that calls; `None` for the Coordinator and a person.
+    caller: Option<AgentRole>,
 }
 
 fn item(a: &Args) -> Result<Item, Stop> {
@@ -139,9 +153,9 @@ fn item(a: &Args) -> Result<Item, Stop> {
         )
     })?;
     // A Builder and a Judge speak of their shift's item, not of a list of their own.
-    let site = match competition::role_of(&own) {
-        Some((_, parent, _)) => own.for_shift(&parent),
-        None => own,
+    let (site, caller) = match competition::role_of(&own) {
+        Some((role, parent, _)) => (own.for_shift(&parent), Some(role)),
+        None => (own, None),
     };
     let shift = site.selected_shift().unwrap_or_default();
     let punch = site
@@ -171,6 +185,7 @@ fn item(a: &Args) -> Result<Item, Stop> {
         punch,
         base,
         site,
+        caller,
     })
 }
 
@@ -284,7 +299,7 @@ fn all_ended(p: &Plan, builders: &[AgentNow]) -> bool {
 fn next_step(p: &Plan, id: &str) -> String {
     let judge = format!("ns competition judge --item {id} --candidate <n> --why \"<reason>\"");
     if !p.judge.models.is_empty() {
-        format!("start the judges with `ns competition start --item {id} --judges`, then record the verdict that stands with `{judge}`")
+        format!("start the judges with `ns competition start --item {id} --judges`")
     } else if p.judge.person {
         format!("the person chooses in the app; record your own recommendation with `{judge} --recommend`, park the choice, and carry on with the next item")
     } else {
@@ -304,6 +319,13 @@ fn start(a: &Args, it: &Item) -> Result<u8, Stop> {
     if a.judges {
         return start_judges(a, it, &p, &builders);
     }
+    let mut steps = judging::Steps::of(&it.site, &a.item, &it.label);
+    steps.open(
+        p.strategy().unwrap_or_default(),
+        p.count,
+        p.judge.models.len(),
+    );
+    steps.write();
     let room = p
         .pace
         .at_once(p.count)
@@ -366,35 +388,29 @@ fn start_judges(a: &Args, it: &Item, p: &Plan, builders: &[AgentNow]) -> Result<
             ),
         ));
     }
-    let judges = competition::agents(&it.site, &it.shift, &a.item, true);
-    let mut failed = 0usize;
-    for (n, spec) in p.judge.models.iter().enumerate() {
-        let number = n + 1;
-        if judges.iter().any(|j| j.number as usize == number) {
-            continue;
-        }
-        if !launch(it, &a.item, "judge", number, spec) {
-            failed += 1;
-        }
-    }
-    println!(
-        "ok judges each records its verdict with ns competition judge --recommend; then record the one that stands"
-    );
-    Ok(u8::from(failed > 0))
+    voting::ask(a, it, p)
+}
+
+/// What the item asks for: its candidates, its judges and how the winner is found.
+fn show_plan(p: Option<&Plan>) -> String {
+    p.map_or_else(
+        || "plan no competition: the item is built once\n".to_owned(),
+        |p| {
+            format!(
+                "plan {} candidates, {}, judge {}\njudging {}\n",
+                p.count,
+                p.pace.words(),
+                p.judge.words(),
+                p.strategy()
+                    .map_or_else(|why| why, |s| s.words().to_owned())
+            )
+        },
+    )
 }
 
 fn show(a: &Args, it: &Item) -> String {
-    let mut out = String::new();
-    match plan::of_label(&it.punch, &it.label) {
-        Some(p) => put!(
-            out,
-            "plan {} candidates, {}, judge {}\n",
-            p.count,
-            p.pace.words(),
-            p.judge.words()
-        ),
-        None => out.push_str("plan no competition: the item is built once\n"),
-    }
+    let p = plan::of_label(&it.punch, &it.label);
+    let mut out = show_plan(p.as_ref());
     for (word, judges) in [("candidate", false), ("judge", true)] {
         for l in competition::agents(&it.site, &it.shift, &a.item, judges) {
             put!(out, "{word} {} {} on {}", l.number, l.state.word(), l.seat);
@@ -421,6 +437,9 @@ fn show(a: &Args, it: &Item) -> String {
         }
     }
     let record = competition::load(&competition::file(&it.site, &it.base));
+    if p.is_some() {
+        out.push_str(&voting::show(a, it, &record));
+    }
     for v in &record.verdicts {
         put!(out, "verdict {} {}\n", v.standing.word(), v.sentence());
     }
@@ -444,31 +463,8 @@ fn judge(a: &Args, it: &Item) -> Result<String, Stop> {
             "--with names the other candidates, not the one taken",
         ));
     }
-    let _lock = it
-        .site
-        .path("lock")
-        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
-        .ok_or_else(|| {
-            refuse(
-                "lock the lock is busy",
-                "wait, then run ns competition again",
-            )
-        })?;
-    let file = competition::file(&it.site, &it.base);
-    let mut record = competition::load(&file);
-    let now = competition::snapshot(&it.site, &it.shift, &a.item, &it.base);
-    // A candidate whose agent is gone keeps the line the record already has for it.
-    for candidate in now {
-        match record
-            .candidates
-            .iter_mut()
-            .find(|l| l.number == candidate.number)
-        {
-            Some(kept) => *kept = candidate,
-            None => record.candidates.push(candidate),
-        }
-    }
-    record.candidates.sort_by_key(|l| l.number);
+    let held = lock(it)?;
+    let mut record = load(a, it)?;
     for n in std::iter::once(&a.candidate).chain(&a.with) {
         if !record.candidates.iter().any(|l| l.number == *n) {
             return Err(refuse(
@@ -485,7 +481,7 @@ fn judge(a: &Args, it: &Item) -> Result<String, Stop> {
     } else {
         a.by.split_whitespace().collect::<Vec<_>>().join(" ")
     };
-    record.verdicts.push(Verdict {
+    let verdict = Verdict {
         take: a.candidate,
         with: a.with.clone(),
         by,
@@ -496,27 +492,196 @@ fn judge(a: &Args, it: &Item) -> Result<String, Stop> {
         },
         at: local_now(Precision::Minute),
         why: a.why.trim().to_owned(),
-    });
-    competition::save(&file, &it.label, &record).map_err(|e| {
-        refuse(
-            format!("file {} was not written: {e}", file.display()),
-            "check that .nightshift/ is writable",
-        )
-    })?;
-    let section = plan::section(&record, &it.base);
-    let receipt = nightshift_infra::receipts::dir(&it.site).join(format!("{}.md", it.base));
-    if let Ok(text) = fs::read_to_string(&receipt) {
-        write::replace(&receipt, &plan::with_section(&text, &section)).map_err(|e| {
-            refuse(
-                format!("file {} was not written: {e}", receipt.display()),
-                "check that .nightshift/ is writable",
-            )
-        })?;
+    };
+    let by = voting::decide(a, it, &mut record, &verdict)?;
+    record.verdicts.push(verdict.clone());
+    let section = save(it, &record)?;
+    if let Some(by) = by {
+        let mut steps = judging::Steps::of(&it.site, &a.item, &it.label);
+        steps.verdict(&verdict, voting::decider(by));
+        steps.write();
+        drop(held);
+        voting::tell_owner(a, it, &record, &verdict, by)?;
     }
     Ok(section)
 }
 
+fn lock(it: &Item) -> Result<PidLock, Stop> {
+    it.site
+        .path("lock")
+        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
+        .ok_or_else(|| {
+            refuse(
+                "lock the lock is busy",
+                "wait, then run ns competition again",
+            )
+        })
+}
+
+/// The item's record, with its candidates as they stand now.
+fn load(a: &Args, it: &Item) -> Result<Record, Stop> {
+    let file = competition::file(&it.site, &it.base);
+    let mut record = competition::load(&file);
+    if let Some(why) = &record.damaged {
+        return Err(refuse(
+            format!("record the ballots in {} cannot be read: {why}", file.display()),
+            "restore the file, or remove its line that opens with <!-- judging: and ask the Judges again",
+        ));
+    }
+    // A candidate whose agent is gone keeps the line the record already has for it.
+    for candidate in competition::snapshot(&it.site, &it.shift, &a.item, &it.base) {
+        match record
+            .candidates
+            .iter_mut()
+            .find(|l| l.number == candidate.number)
+        {
+            Some(kept) => *kept = candidate,
+            None => record.candidates.push(candidate),
+        }
+    }
+    record.candidates.sort_by_key(|l| l.number);
+    Ok(record)
+}
+
+/// Writes the record, and the receipt's section from it; the section.
+fn save(it: &Item, record: &Record) -> Result<String, Stop> {
+    let unwritten = |file: &std::path::Path, e: &std::io::Error| {
+        refuse(
+            format!("file {} was not written: {e}", file.display()),
+            "check that .nightshift/ is writable",
+        )
+    };
+    let file = competition::file(&it.site, &it.base);
+    competition::save(&file, &it.label, record).map_err(|e| unwritten(&file, &e))?;
+    let section = plan::section(record, &it.base);
+    let receipt = nightshift_infra::receipts::dir(&it.site).join(format!("{}.md", it.base));
+    if let Ok(text) = fs::read_to_string(&receipt) {
+        write::replace(&receipt, &plan::with_section(&text, &section))
+            .map_err(|e| unwritten(&receipt, &e))?;
+    }
+    Ok(section)
+}
+
+/// The punch list that holds the item: a waiting plan's, or a shift's.
+fn list_file(a: &Args) -> Result<(Site, PathBuf), Stop> {
+    if a.plan.is_empty() {
+        let it = item(a)?;
+        if !competition::load(&competition::file(&it.site, &it.base))
+            .judging
+            .is_none_or(|j| j.ballots.is_empty())
+        {
+            return Err(refuse(
+                format!("judging the Judges of item {} are voting", a.item),
+                "leave it as it is until this competition is decided",
+            ));
+        }
+        let file = it.site.path("punch-list").unwrap_or_default();
+        return Ok((it.site, file));
+    }
+    let project = a.project.clone().unwrap_or_else(super::host_project);
+    let found = workspace_root(&project).ok().and_then(|w| {
+        let site = Site::open(&w, None).ok()?;
+        let file = nightshift_infra::plans::list_of(&site, &a.plan)?;
+        Some((site, file))
+    });
+    found.ok_or_else(|| {
+        refuse(
+            format!("plan no plan named {} in {}", a.plan, project.display()),
+            "name a waiting plan with --plan, or a shift with --shift",
+        )
+    })
+}
+
+/// The seats a `--judge` names, as the item's line writes them; each must be one that can start.
+fn judge_words(words: &str) -> Result<(), Stop> {
+    let line = format!("- Judge: {words}");
+    let read = plan::in_body(&["- Candidates: 2", &line]);
+    for spec in read.map_or_default(|p| p.judge.models) {
+        if seat_args(&spec).is_none() {
+            return Err(refuse(
+                format!("judge names no host or custom worker this project knows: {spec}"),
+                "name each Judge as a Builder line does, separated by ';'",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Sets who judges an item and how the winner is found, or with neither shows them.
+fn set(a: &Args) -> Result<String, Stop> {
+    let strategy = a
+        .strategy
+        .as_deref()
+        .map(Strategy::parse)
+        .transpose()
+        .map_err(|e| usage(e.to_string()))?;
+    let judge = Some(a.judge.clone()).filter(|j| !j.trim().is_empty());
+    if let Some(words) = &judge {
+        judge_words(words)?;
+    }
+    if judge.is_none() && strategy.is_none() {
+        return Err(usage("set needs --judge, --judging or both"));
+    }
+    let (site, file) = list_file(a)?;
+    let _held = site
+        .path("lock")
+        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
+        .ok_or_else(|| {
+            refuse(
+                "lock the lock is busy",
+                "wait, then run ns competition again",
+            )
+        })?;
+    let unread =
+        |e: std::io::Error| refuse(format!("file {}: {e}", file.display()), "check the file");
+    let text = fs::read_to_string(&file).map_err(unread)?;
+    let edit = Edit::Judging {
+        id: a.item.clone(),
+        judge,
+        strategy,
+    };
+    let next = plan_edit::apply(&text, &edit).map_err(|e| match e {
+        Refused::NoItem => refuse(
+            format!("item no item {} there", a.item),
+            "name the item by the id on its line",
+        ),
+        Refused::Invalid(why) => refuse(
+            format!("judging {why}"),
+            "change --judge or --judging, then run this again",
+        ),
+    })?;
+    write::replace(&file, &next).map_err(unread)?;
+    Ok(format!("ok item {}\n{}", a.item, shown_in(&next, &a.item)))
+}
+
+/// What the item `id` of the list `text` asks for.
+fn shown_in(text: &str, id: &str) -> String {
+    let label = punch::items(text)
+        .into_iter()
+        .find(|i| i.id == id)
+        .map(|i| i.label);
+    show_plan(label.and_then(|l| plan::of_label(text, &l)).as_ref())
+}
+
+/// An item of a waiting plan, which nobody works yet.
+fn show_waiting(a: &Args) -> Result<String, Stop> {
+    let (_, file) = list_file(a)?;
+    let text = fs::read_to_string(&file).unwrap_or_default();
+    if !punch::items(&text).iter().any(|i| i.id == a.item) {
+        return Err(refuse(
+            format!("item no item {} in plan {}", a.item, a.plan),
+            "name the item by the id on its line",
+        ));
+    }
+    Ok(shown_in(&text, &a.item))
+}
+
 fn work(a: &Args) -> Result<(String, u8), Stop> {
+    match a.action.as_str() {
+        "set" => return set(a).map(|text| (text, 0)),
+        "show" if !a.plan.is_empty() => return show_waiting(a).map(|text| (text, 0)),
+        _ => {}
+    }
     let it = item(a)?;
     match a.action.as_str() {
         "start" => start(a, &it).map(|code| (String::new(), code)),
@@ -537,15 +702,17 @@ fn work(a: &Args) -> Result<(String, u8), Stop> {
             }
             Ok((format!("{}\n", file.display()), 0))
         }
+        "vote" => voting::vote(a, &it).map(|text| (text, 0)),
+        "count" => voting::count(a, &it).map(|text| (text, 0)),
         "judge" => judge(a, &it).map(|section| (section, 0)),
         "" => Err(usage(
-            "an action is required: start, show, account or judge",
+            "an action is required: set, start, show, account, vote, count or judge",
         )),
         other => Err(usage(format!("unknown action: {other}"))),
     }
 }
 
-/// `ns competition start|show|account|judge --item ID ...`.
+/// `ns competition set|start|show|account|vote|count|judge --item ID ...`.
 pub fn run(args: &[String]) -> u8 {
     let parsed = match parse(args) {
         Ok(a) => a,

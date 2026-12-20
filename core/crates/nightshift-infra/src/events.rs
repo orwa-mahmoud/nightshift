@@ -188,11 +188,21 @@ pub fn read_stream(dir: &Path, writer: &str) -> io::Result<Vec<Event>> {
 /// Every stream in the events folder `dir`, merged; empty when it holds none.
 #[must_use]
 pub fn read_folder(dir: &Path) -> Merged {
+    read_streams(dir, "")
+}
+
+/// The streams in the events folder `dir` whose names open with `role`, merged.
+#[must_use]
+pub fn read_streams(dir: &Path, role: &str) -> Merged {
     let mut streams: Vec<(String, String)> = fs::read_dir(dir)
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
-        .filter(|e| e.file_name().to_string_lossy().ends_with(".jsonl"))
+        .filter(|e| {
+            let name = e.file_name();
+            let name = name.to_string_lossy();
+            name.starts_with(role) && name.ends_with(".jsonl")
+        })
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
             match fs::read_to_string(e.path()) {

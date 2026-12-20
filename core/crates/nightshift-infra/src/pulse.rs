@@ -12,6 +12,7 @@ mod spending;
 use cadence::{previous_get, report_due};
 use owner::{ask_owner_notice, message_notice};
 use spending::budget_check;
+pub(crate) use spending::hard_budget_spent;
 
 use std::fmt::Write as _;
 use std::fs;
@@ -30,7 +31,7 @@ use crate::shift_records::{receipts, receipts_enabled, session_line};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::{active, agents, architecture, gate_usage, receipt_files, receipt_ledger};
-use crate::{receipts as receipt_paths, shift_log, usage};
+use crate::{receipts as receipt_paths, shift_history, shift_log, usage};
 
 /// The heading an owner's message opens with in the messages file.
 pub const MESSAGE_OWNER: &str = "## Owner · ";
@@ -155,11 +156,7 @@ pub fn usage_wanted(site: &Site, session: &str) -> bool {
 /// # Errors
 /// A mark, pause or switch could not be written.
 pub fn marks(site: &Site, session: &str, transcript: Option<&Path>) -> std::io::Result<()> {
-    if !site.state().root().is_dir()
-        || !armed(site)
-        || !owner_ok(site, session)
-        || !receipts_enabled(site)
-    {
+    if !site.state().root().is_dir() || !armed(site) || !owner_ok(site, session) {
         return Ok(());
     }
     let Some(punch_file) = site.path("punch-list").filter(|p| p.is_file()) else {
@@ -178,8 +175,9 @@ pub fn marks(site: &Site, session: &str, transcript: Option<&Path>) -> std::io::
         return Ok(());
     }
     // A pause stays open until the next tool call after work resumes.
-    if usage::dir(site).is_some_and(|d| d.join("pause-open").is_file()) {
-        usage::resume(site, None)?;
+    shift_history::worked(site)?;
+    if !receipts_enabled(site) {
+        return Ok(());
     }
     let transcripts: Vec<&Path> = transcript.into_iter().collect();
     gate_usage::sync(site, &transcripts)?;
@@ -357,10 +355,10 @@ fn receipt_sections(site: &Site, label: &str) -> String {
 
 /// What a Builder or a Judge of an item's competition is told in place of the receipt notice: the
 /// item's receipt is the coordinator's, so a candidate's Builder writes its own account and a Judge
-/// records a verdict. `None` for everyone else.
+/// votes. `None` for everyone else.
 fn competition_line(site: &Site, label: &str) -> Option<String> {
     use nightshift_domain::run_records::AgentRole;
-    let (role, _, item) = crate::competition::role_of(site)?;
+    let (role, parent, item) = crate::competition::role_of(site)?;
     match role {
         AgentRole::Candidate(number) => {
             let base = receipt_paths::base(site, label, None);
@@ -371,7 +369,8 @@ fn competition_line(site: &Site, label: &str) -> Option<String> {
             ))
         }
         AgentRole::Judge(number) => Some(format!(
-            "competition: you are judge {number} of the candidates for item {label}. Change no file of the work and write no receipt. List the candidates with `ns competition show --item {item}`, compare them against the item's criteria, checks and evidence, and record your verdict with `ns competition judge --item {item} --recommend --candidate <n> --by \"judge {number}\" --why \"<reasons>\"`, then stop."
+            "competition: you are judge {number} of the candidates for item {label}. Change no file of the work and write no receipt. Compare them against the item's criteria, checks and evidence. {} Then stop.",
+            crate::judging::orders(site, &parent, &item, number)
         )),
         AgentRole::Builder | AgentRole::Review => None,
     }
@@ -386,10 +385,15 @@ fn competition_notice(text: &str, label: &str) -> Option<String> {
         .map(|i| i.id)
         .filter(|id| !id.is_empty())?;
     Some(format!(
-        "this item is a competition of {} candidates, {}, judged by {}: do not build it yourself; start them with `ns competition start --item {id}`, carry on with other items while they work, and follow Competitions in the Helpers section of the nightshift skill for the verdict, the merge and the tick",
+        "this item is a competition of {} candidates, {}, judged by {}{}: do not build it yourself; start them with `ns competition start --item {id}`, carry on with other items while they work, and follow Competitions in the Helpers section of the nightshift skill for the verdict, the merge and the tick",
         plan.count,
         plan.pace.words(),
-        plan.judge.words()
+        plan.judge.words(),
+        plan.judging
+            .as_ref()
+            .ok()
+            .filter(|s| s.is_vote())
+            .map_or_default(|s| format!(" in {}", s.words()))
     ))
 }
 

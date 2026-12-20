@@ -78,6 +78,16 @@ pub fn mark_arm_at(site: &Site, transcripts: &[&Path], at: i64) -> std::io::Resu
         &mut f,
         format!("{at}\tarm\t\t\t\t{generation}\n").as_bytes(),
     )?;
+    crate::events::record(
+        site,
+        &crate::events::writer("runtime"),
+        crate::events::note(
+            nightshift_domain::events::Kind::Started,
+            "",
+            "",
+            "the shift armed",
+        ),
+    );
     let mut seen = String::new();
     for kind in ["parking-lot", "snag-log"] {
         for key in records::inbox_keys(site, kind)

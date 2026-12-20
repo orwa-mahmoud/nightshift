@@ -16,6 +16,8 @@ pub enum Kind {
     Replied,
     /// The owner's stop-work order.
     OwnerStop,
+    /// The shift left its work for another reason, with items still to do.
+    Paused,
     /// Start armed the shift, or resumed it.
     Started,
     /// A session or worker was found dead: a crash or an outage.
@@ -38,6 +40,8 @@ pub enum Kind {
     Command,
     /// An attributed action: who did what to which revision, signed or not.
     Action,
+    /// A step of an item's competition: candidates presented, a ballot, a count, a verdict.
+    Competition,
 }
 
 impl Kind {
@@ -48,6 +52,7 @@ impl Kind {
             Self::UsageLimit => "usage-limit",
             Self::Replied => "replied",
             Self::OwnerStop => "owner-stop",
+            Self::Paused => "paused",
             Self::Started => "started",
             Self::Interrupted => "interrupted",
             Self::Revived => "revived",
@@ -59,6 +64,7 @@ impl Kind {
             Self::Allowance => "allowance",
             Self::Command => "command",
             Self::Action => "action",
+            Self::Competition => "competition",
         }
     }
 
@@ -69,6 +75,7 @@ impl Kind {
             Self::UsageLimit,
             Self::Replied,
             Self::OwnerStop,
+            Self::Paused,
             Self::Started,
             Self::Interrupted,
             Self::Revived,
@@ -80,6 +87,7 @@ impl Kind {
             Self::Allowance,
             Self::Command,
             Self::Action,
+            Self::Competition,
         ]
         .into_iter()
         .find(|k| k.word() == word)
