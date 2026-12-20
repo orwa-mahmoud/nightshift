@@ -431,13 +431,17 @@ fn free_folder(site: &Site, name: &str) -> Result<(PathBuf, String), u8> {
     Ok((dest, shift))
 }
 
-/// Refuses, before anything moves, a workspace's shift whose branch cannot start in each repository
-/// the plan `list` works in.
-fn branch_ready(site: &Site, o: &Opts, list: &str) -> Result<(), u8> {
-    if o.branch.is_empty() || work_target::work_mode(site) != Some(WorkMode::Workspace) {
-        return Ok(());
-    }
-    let wrong = super::start_preflight::unready(site, &o.branch, list);
+/// Refuses, before anything moves, a shift whose worktree cannot start on the branch asked for, or a
+/// workspace's whose plan `list` names a repository's gate wrongly.
+fn worktree_ready(site: &Site, o: &Opts, list: &str) -> Result<(), u8> {
+    let wrong = match work_target::work_mode(site) {
+        Some(WorkMode::Workspace) => {
+            super::integrate::gates_named(site, list)?;
+            super::start_preflight::unready(site, &o.branch, list)
+        }
+        Some(WorkMode::Repository) => super::start_preflight::unready_alone(site, &o.branch),
+        _ => Vec::new(),
+    };
     if wrong.is_empty() {
         return Ok(());
     }
@@ -477,7 +481,7 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<(String, String), u8> {
             Some("add an item to the plan, then run this again"),
         ));
     }
-    branch_ready(site, o, &snapshot)?;
+    worktree_ready(site, o, &snapshot)?;
     let name = shift_name(&snapshot);
     let name = if name.is_empty() { w.key.clone() } else { name };
     let (_, shift) = free_folder(site, &name)?;
