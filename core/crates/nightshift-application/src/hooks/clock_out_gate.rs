@@ -438,6 +438,9 @@ impl Gate<'_> {
         for what in &stops.untold {
             self.log(&format!("progress could not be read in full: {what}; until it can, no stop attempt counts as stuck"));
         }
+        for what in &stops.notes {
+            self.log(what);
+        }
         let mut attempts = stops.attempts;
         if max > 0 {
             if stops.stuck && attempts >= max {

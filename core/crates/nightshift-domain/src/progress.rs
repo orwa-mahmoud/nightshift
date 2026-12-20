@@ -17,6 +17,10 @@ use crate::punch::{self, ItemState};
 /// How much of a digest tells two entries apart, in hex characters.
 const DIGEST_LEN: usize = 16;
 
+/// How many of the latest entries of a record that only grows at its end one look keeps: more
+/// than agents add between two looks, and few enough that a saved look stays small.
+const LATEST: usize = 256;
+
 /// Where progress shows.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Source {
@@ -104,12 +108,34 @@ pub struct Tip {
     pub commit: String,
     /// The commit its owner started from, when that is recorded.
     pub base: String,
+    /// The commits made in the checkout itself, on whatever branch.
+    pub made: Made,
+}
+
+/// What the history of a checkout's HEAD says of the commits made in it. One made elsewhere and
+/// only checked out, pulled or fast-forwarded to is not among them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Made {
+    /// The last commit made there by its owner; empty when there is none.
+    pub commit: String,
+    /// When it was made, in epoch seconds.
+    pub at: i64,
+    /// When HEAD last moved, in epoch seconds.
+    pub looked: i64,
+}
+
+impl Made {
+    /// Whether a commit was made there after the look `was`.
+    fn since(&self, was: &Self) -> bool {
+        !self.commit.is_empty() && self.commit != was.commit && self.at >= was.looked
+    }
 }
 
 impl Tip {
     /// Whether its owner committed anything since it started.
     fn begun(&self) -> bool {
-        !self.base.is_empty() && !self.commit.is_empty() && self.commit != self.base
+        !self.base.is_empty()
+            && (!self.made.commit.is_empty() || !self.commit.is_empty() && self.commit != self.base)
     }
 }
 
@@ -127,14 +153,17 @@ pub struct Snapshot {
     pub read: BTreeMap<Source, Seen>,
     /// The sources that could not be read in full, each with what failed and what to do.
     pub unread: BTreeMap<Source, String>,
+    /// What is worth telling once of a source whose state is known, such as an agent that is
+    /// gone with its work.
+    pub notes: BTreeMap<Source, String>,
 }
 
 impl Snapshot {
-    /// This look with what `before` saw of the sources it could not read, so what happens while
+    /// This look with what `before` saw of the sources it did not find, so what happens while
     /// a source is out of reach still shows as new once it is back.
     #[must_use]
     pub fn carrying(mut self, before: &Self) -> Self {
-        for source in self.unread.keys() {
+        for source in self.unread.keys().chain(self.notes.keys()) {
             if let (false, Some(seen)) = (self.read.contains_key(source), before.read.get(source)) {
                 self.read.insert(source.clone(), seen.clone());
             }
@@ -152,18 +181,29 @@ impl Snapshot {
                 let value = match seen {
                     Seen::Entries(all) => json!(all),
                     Seen::Tip(t) => {
-                        json!({"branch": t.branch, "commit": t.commit, "base": t.base})
+                        json!({
+                            "branch": t.branch,
+                            "commit": t.commit,
+                            "base": t.base,
+                            "made": t.made.commit,
+                            "at": t.made.at,
+                            "looked": t.made.looked,
+                        })
                     }
                 };
                 (source.key(), value)
             })
             .collect();
-        let unread: Map<String, Value> = self
-            .unread
-            .iter()
-            .map(|(source, why)| (source.key(), json!(why)))
-            .collect();
-        json!({"read": read, "unread": unread}).to_string()
+        let told = |all: &BTreeMap<Source, String>| -> Map<String, Value> {
+            all.iter()
+                .map(|(source, what)| (source.key(), json!(what)))
+                .collect()
+        };
+        let mut line = json!({"read": read, "unread": told(&self.unread)});
+        if !self.notes.is_empty() {
+            line["notes"] = told(&self.notes).into();
+        }
+        line.to_string()
     }
 
     /// The snapshot a line holds; `None` when the line holds none.
@@ -181,17 +221,28 @@ impl Snapshot {
                 )
             } else {
                 let field = |name: &str| seen[name].as_str().unwrap_or_default().to_owned();
+                let time = |name: &str| seen[name].as_i64().unwrap_or_default();
                 Seen::Tip(Tip {
                     branch: field("branch"),
                     commit: field("commit"),
                     base: field("base"),
+                    made: Made {
+                        commit: field("made"),
+                        at: time("at"),
+                        looked: time("looked"),
+                    },
                 })
             };
             out.read.insert(Source::parse(key)?, seen);
         }
-        for (key, why) in value.get("unread")?.as_object()? {
-            out.unread
-                .insert(Source::parse(key)?, why.as_str()?.to_owned());
+        let notes = value.get("notes").and_then(Value::as_object);
+        for (told, all) in [
+            (&mut out.unread, value.get("unread")?.as_object()?),
+            (&mut out.notes, notes.unwrap_or(&Map::new())),
+        ] {
+            for (key, what) in all {
+                told.insert(Source::parse(key)?, what.as_str()?.to_owned());
+            }
         }
         Some(out)
     }
@@ -277,9 +328,13 @@ fn moved(
     }
 }
 
-/// Whether a branch holds a commit it did not: a branch moved back to an older commit, or a
-/// checkout switched to another line of work, holds none.
+/// Whether a commit was made in the checkout, on whatever branch, or its branch holds one it did
+/// not: a branch moved back to an older commit, or a checkout switched to another line of work,
+/// holds none.
 fn tip_moved(source: &Source, was: &Tip, now: &Tip, holds: &Holds<'_>) -> Result<bool, String> {
+    if now.made.since(&was.made) {
+        return Ok(true);
+    }
     if now.commit.is_empty() || now.commit == was.commit {
         return Ok(false);
     }
@@ -315,6 +370,12 @@ pub fn items(list: &str, item: Option<&str>) -> BTreeSet<String> {
             }
         })
         .collect()
+}
+
+/// The latest checkpoints of a findings ledger, as entries.
+#[must_use]
+pub fn latest_checkpoints(ledger: &str) -> BTreeSet<String> {
+    checkpoints(ledger).into_iter().rev().take(LATEST).collect()
 }
 
 /// The ids of a findings ledger's checkpoints, in its order.
@@ -363,7 +424,7 @@ pub fn snags(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The lines of a shift log that agents wrote: the ones whose digest is not among the runtime's
+/// The latest lines of a shift log that agents wrote: the ones whose digest is not among the runtime's
 /// own, `own`.
 #[must_use]
 pub fn log_lines(text: &str, own: &BTreeSet<String>) -> BTreeSet<String> {
@@ -372,6 +433,8 @@ pub fn log_lines(text: &str, own: &BTreeSet<String>) -> BTreeSet<String> {
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
         .map(digest)
         .filter(|d| !own.contains(d))
+        .rev()
+        .take(LATEST)
         .collect()
 }
 
@@ -391,6 +454,7 @@ mod tests {
             branch: branch.to_owned(),
             commit: commit.to_owned(),
             base: base.to_owned(),
+            made: Made::default(),
         })
     }
 
@@ -401,7 +465,7 @@ mod tests {
     fn look(read: Vec<(Source, Seen)>) -> Snapshot {
         Snapshot {
             read: read.into_iter().collect(),
-            unread: BTreeMap::new(),
+            ..Snapshot::default()
         }
     }
 
@@ -445,6 +509,43 @@ mod tests {
     }
 
     #[test]
+    fn a_commit_made_in_the_checkout_counts_on_any_branch_and_an_older_one_does_not() {
+        let at = |branch_name: &str, commit: &str, made: &str, at: i64, looked: i64| {
+            let Seen::Tip(tip) = tip(branch_name, commit, "") else {
+                unreachable!("a tip is made")
+            };
+            let made = Made {
+                commit: made.to_owned(),
+                at,
+                looked,
+            };
+            look(vec![(branch("night", ""), Seen::Tip(Tip { made, ..tip }))])
+        };
+        let before = at("s", "c", "", 0, 50);
+        assert!(since(&before, &at("other", "x", "x", 60, 60), &history).moved());
+        // Switched to a branch that was made earlier, or by somebody else.
+        assert!(since(&before, &at("other", "x", "", 0, 60), &history).proven_still());
+        // Made before the last look, under a name that was not the owner's then.
+        assert!(since(&before, &at("other", "x", "x", 40, 60), &history).proven_still());
+    }
+
+    #[test]
+    fn a_long_log_keeps_a_saved_look_small_and_its_next_line_still_counts() {
+        let lines = |n: usize| {
+            let all: Vec<String> = (0..n).map(|i| format!("10:00 · cycle {i}")).collect();
+            all.join("\n")
+        };
+        let at = |n: usize| {
+            let seen = Seen::Entries(log_lines(&lines(n), &BTreeSet::new()));
+            look(vec![(Source::Log, seen)])
+        };
+        let (before, same, more) = (at(5000), at(5000), at(5001));
+        assert!(before.render().len() < 8 * 1024);
+        assert!(since(&before, &same, &history).proven_still());
+        assert!(since(&before, &more, &history).moved());
+    }
+
+    #[test]
     fn an_agent_that_just_started_is_progress_only_once_it_committed() {
         let before = look(vec![]);
         let started = look(vec![(branch("night-builder-ab12", ""), tip("b", "a", "a"))]);
@@ -483,6 +584,8 @@ mod tests {
         ]);
         s.unread
             .insert(Source::Checkpoints, "a \"quoted\" reason".into());
+        s.notes
+            .insert(branch("night-builder-ab12", ""), "it is gone".into());
         assert_eq!(Snapshot::parse(&s.render()), Some(s));
         assert_eq!(Snapshot::parse("3:abc:none"), None);
     }
