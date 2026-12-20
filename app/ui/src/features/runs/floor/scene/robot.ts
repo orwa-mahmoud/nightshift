@@ -2,7 +2,7 @@ import { Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D, Sp
 import type { Figure } from "../cast";
 import { type DirectedFigure, type Gaze, gazeAlong, type Posture } from "./figure";
 import { MATERIALS } from "./palette";
-import { at, badge, ball, block, capsule, nameTag, picture, post, type Solid } from "./shapes";
+import { at, badge, ball, block, capsule, named, nameTag, picture, post, type Solid } from "./shapes";
 
 const EYES = "#8ff2ff";
 const SIZE = 1.22;
@@ -80,6 +80,8 @@ const PAPER: Partial<Readonly<Record<Pose, (beat: Beat) => Hold>>> = {
 };
 
 const NAME_HEIGHT = 1.66;
+/** Where it hangs on the back of the head: how high, and how far toward the person. */
+const NAME_BEHIND = { height: 1.12, before: 0.34 } as const;
 /** Where its name floats when the pose has no room for it at the usual height. */
 const NAME_AT: Partial<Readonly<Record<Pose, number>>> = { lie: 0.75, queue: 1.95 };
 
@@ -150,6 +152,8 @@ export class Robot {
   readonly #sleeps: Sprite[];
   readonly #tag: Sprite;
   readonly #notes = new Group();
+  /** Whether its name hangs on the back of its head while it sits, rather than over it. */
+  namedBehind = false;
   #task: string | null = null;
   #word: string | null = null;
   #pose: Pose = POSES.stand;
@@ -235,7 +239,7 @@ export class Robot {
 
     this.#sleeps = [0.34, 0.26].map((scale) => badge("z", "#ffffff", null, scale));
     this.group.add(...this.#sleeps);
-    this.#tag = at(nameTag(name, color, 0.26), 0, 1.66, 0);
+    this.#tag = named(`name:${figure.id}`, at(nameTag(name, color, 0.3), 0, NAME_HEIGHT, 0));
     this.group.add(this.#tag, this.#notes);
     this.group.scale.setScalar(SIZE);
     this.pose(POSES.stand);
@@ -268,7 +272,7 @@ export class Robot {
         note.material.dispose();
       }
     }
-    if (this.#task !== null) this.#notes.add(at(nameTag(this.#task, MATERIALS.ink, 0.17), 0, -0.2, 0));
+    if (this.#task !== null) this.#notes.add(named(`name:${this.figure.id}:task`, at(nameTag(this.#task, MATERIALS.ink, 0.23), 0, -0.28, 0)));
     if (this.#word !== null) this.#notes.add(at(nameTag(this.#word, MATERIALS.pot, 0.27), 0, 0.3, 0));
   }
 
@@ -418,8 +422,12 @@ export class Robot {
   #floatName(ease: number): void {
     // Somebody lying down keeps its name over it: up is along its front then.
     const lying = this.#pose === POSES.lie;
-    this.#tag.position.y += ((NAME_AT[this.#pose] ?? NAME_HEIGHT) - this.#tag.position.y) * ease;
-    this.#tag.position.z += ((lying ? 0.85 : 0) - this.#tag.position.z) * ease;
+    const behind = this.namedBehind && this.seated;
+    // Toward the person, whichever way the chair is turned.
+    const { y: turned } = this.group.rotation;
+    const before = behind ? NAME_BEHIND.before : 0;
+    const height = behind ? NAME_BEHIND.height : (NAME_AT[this.#pose] ?? NAME_HEIGHT);
+    this.#tag.position.lerp(new Vector3(-Math.sin(turned) * before, height, lying ? 0.85 : Math.cos(turned) * before), ease);
     this.#notes.position.copy(this.#tag.position);
     this.#notes.rotation.x = lying ? Math.PI / 2 : 0;
     this.#notes.visible = this.#tag.visible;

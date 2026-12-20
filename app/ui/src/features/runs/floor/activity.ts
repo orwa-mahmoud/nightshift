@@ -1,40 +1,15 @@
 import { RUN_ROLES } from "@contracts/runs";
-import { type TimelineEvent, TIMELINE_KINDS, type TimelineResponse } from "@contracts/timeline";
+import { type AllowanceReading, AVAILABILITY, RECORD_KINDS, type RecordStamp, REVIEW_STEPS, type TimelineEvent, TIMELINE_KINDS, type TimelineRecord, type TimelineResponse, type TimelineSeat } from "@contracts/timeline";
 import { COORDINATOR, workerId } from "./replay";
-import type { CompetitionRecord, CompetitionStep, Strategy } from "./scene/competition-state";
-import { AVAILABILITY, type Availability, type EnergyDispenser, type EnergyWindow } from "./scene/energy-state";
-import { REVIEW_STEPS, type ReviewStep } from "./scene/review-state";
+import type { CompetitionRecord, CompetitionStep } from "./scene/competition-state";
+import type { EnergyDispenser, EnergyWindow } from "./scene/energy-state";
+import type { ReviewStep } from "./scene/review-state";
 
-/** When something was recorded, at which item, and by whom: an agent by its role, lane and item; the coordinator with no role. */
-type Stamp = Pick<TimelineEvent, "id" | "at" | "itemId" | "role" | "lane">;
-type Untimed<S> = S extends CompetitionStep ? Omit<S, "at"> : never;
+const NO_RECORDS: readonly TimelineRecord[] = [];
+/** What a timeline recorded besides its moments; one not read yet has nothing. */
+export const recordsOf = (timeline: TimelineResponse | undefined): readonly TimelineRecord[] => timeline?.records ?? NO_RECORDS;
 
-/** What a host said of an allowance, or that an agent draws on it. The account is a digest; null when the host does not name one. */
-export interface AllowanceReading {
-  readonly host: string;
-  readonly account: string | null;
-  /** Which of the account's independent limits it is; empty for the general one. */
-  readonly limit: string;
-  /** `five-hour`, `weekly`, `monthly`, `<n>-minutes` or `unspecified`; null when only the agent's draw was recorded. */
-  readonly window: string | null;
-  readonly remainingPercent: number | null;
-  readonly resetsAt: string | null;
-  readonly availability: Availability;
-}
-
-/** What a shift's records say of its reviews, its competitions and its allowances, besides its timeline's moments. */
-export type ActivityRecord = Stamp &
-  (
-    | { readonly kind: "review"; readonly step: ReviewStep["kind"]; /** For findings: whether any is serious. */ readonly serious?: boolean }
-    /** A competition opened, or gained candidates or Judges. */
-    | { readonly kind: "competition"; readonly strategy: Strategy; readonly candidates: readonly number[]; readonly judges: readonly number[] }
-    | { readonly kind: "competition-step"; readonly step: Untimed<CompetitionStep> }
-    | { readonly kind: "allowance"; readonly reading: AllowanceReading }
-  );
-
-const NO_RECORDS: readonly ActivityRecord[] = [];
-/** The records that came with a timeline; one that brings none has none. */
-export const recordsOf = (timeline: TimelineResponse & { readonly records?: readonly ActivityRecord[] } | undefined): readonly ActivityRecord[] => timeline?.records ?? NO_RECORDS;
+type RecordOf<K extends TimelineRecord["kind"]> = Extract<TimelineRecord, { readonly kind: K }>;
 
 interface TimedReading extends AllowanceReading {
   readonly at: number;
@@ -46,6 +21,10 @@ interface AgentMoment {
   readonly agentId: string;
   readonly at: number;
 }
+/** One of several in a row, since an agent may start and meet its limit within one second. */
+interface OrderedMoment extends AgentMoment {
+  readonly order: number;
+}
 
 /** Everything the scenes at the desks follow, over the whole shift and in time order. Each scene shows what had happened by its own clock. */
 export interface FloorActivity {
@@ -53,13 +32,15 @@ export interface FloorActivity {
   readonly competitions: ReadonlyMap<string, CompetitionRecord>;
   readonly readings: readonly TimedReading[];
   /** When an agent was stopped by a limit, and when one set to work again. */
-  readonly limits: readonly AgentMoment[];
-  readonly wakes: readonly AgentMoment[];
+  readonly limits: readonly OrderedMoment[];
+  readonly wakes: readonly OrderedMoment[];
+  /** Subagents of the coordinator's own session, which draw on whatever it draws on. */
+  readonly subagents: ReadonlySet<string>;
 }
 
-export const NO_ACTIVITY: FloorActivity = { reviews: new Map(), competitions: new Map(), readings: [], limits: [], wakes: [] };
+export const NO_ACTIVITY: FloorActivity = { reviews: new Map(), competitions: new Map(), readings: [], limits: [], wakes: [], subagents: new Set() };
 
-const agentOf = ({ role, lane, itemId }: Stamp): string => (role === null || itemId === null ? COORDINATOR : workerId(role, lane, itemId));
+const agentOf = ({ role, lane, itemId }: RecordStamp): string => (role === null || itemId === null ? COORDINATOR : workerId(role, lane, itemId));
 
 /** One item's review as its moments and records are read in order. */
 class ReviewLog {
@@ -96,7 +77,7 @@ class ReviewLog {
   }
 }
 
-const reviewStepOf = (record: Extract<ActivityRecord, { readonly kind: "review" }>, at: number): ReviewStep => {
+const reviewStepOf = (record: RecordOf<"review">, at: number): ReviewStep => {
   const { step } = record;
   switch (step) {
     case REVIEW_STEPS.finished:
@@ -115,7 +96,7 @@ const reviewStepOf = (record: Extract<ActivityRecord, { readonly kind: "review" 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 type OpenCompetition = Mutable<CompetitionRecord> & { candidates: { number: number; since: number }[]; judges: number[]; steps: CompetitionStep[] };
 
-const opened = (known: OpenCompetition | undefined, { strategy, candidates, judges }: Extract<ActivityRecord, { readonly kind: "competition" }>, since: number): OpenCompetition => {
+const opened = (known: OpenCompetition | undefined, { strategy, candidates, judges }: RecordOf<"competition">, since: number): OpenCompetition => {
   const competition = known ?? { strategy, candidates: [], judges: [], steps: [] };
   competition.strategy = strategy;
   for (const number of candidates) if (!competition.candidates.some((candidate) => candidate.number === number)) competition.candidates.push({ number, since });
@@ -123,7 +104,7 @@ const opened = (known: OpenCompetition | undefined, { strategy, candidates, judg
   return competition;
 };
 
-const readingOf = (record: Extract<ActivityRecord, { readonly kind: "allowance" }>, at: number): TimedReading => {
+const readingOf = (record: RecordOf<"allowance">, at: number): TimedReading => {
   const agentId = agentOf(record);
   const { reading } = record;
   return { ...reading, at, agentId, source: JSON.stringify([reading.host, reading.account ?? { of: agentId }]) };
@@ -140,12 +121,13 @@ const WAKES: ReadonlySet<string> = new Set([TIMELINE_KINDS.start, TIMELINE_KINDS
  * not say what a review found, who voted for what, or what is left of an allowance: without records of
  * those, no finding, approval, vote or level is ever shown.
  */
-export const activityOf = (events: readonly TimelineEvent[], records: readonly ActivityRecord[]): FloorActivity => {
+export const activityOf = (events: readonly TimelineEvent[], records: readonly TimelineRecord[], seats: readonly Pick<TimelineSeat, "subagent" | "role" | "lane" | "itemId">[] = []): FloorActivity => {
   const reviews = new Map<string, ReviewLog>();
   const competitions = new Map<string, OpenCompetition>();
   const readings: TimedReading[] = [];
-  const limits: AgentMoment[] = [];
-  const wakes: AgentMoment[] = [];
+  const limits: OrderedMoment[] = [];
+  const wakes: OrderedMoment[] = [];
+  const mark = (moments: OrderedMoment[], agentId: string, at: number): void => { moments.push({ agentId, at, order: limits.length + wakes.length }); };
   const reviewOf = (itemId: string): ReviewLog => {
     const log = reviews.get(itemId) ?? new ReviewLog();
     reviews.set(itemId, log);
@@ -153,24 +135,24 @@ export const activityOf = (events: readonly TimelineEvent[], records: readonly A
   };
   const see = (event: TimelineEvent, at: number): void => {
     const agentId = agentOf(event);
-    if (event.kind === TIMELINE_KINDS.usageLimit) limits.push({ agentId, at });
-    if (WAKES.has(event.kind)) wakes.push({ agentId, at });
+    if (event.kind === TIMELINE_KINDS.usageLimit) mark(limits, agentId, at);
+    if (WAKES.has(event.kind)) mark(wakes, agentId, at);
     if (event.itemId !== null && event.role !== null) reviewOf(event.itemId).moment(event, at);
   };
-  const note = (record: ActivityRecord, at: number): void => {
-    if (record.kind === "allowance") {
+  const note = (record: TimelineRecord, at: number): void => {
+    if (record.kind === RECORD_KINDS.allowance) {
       const reading = readingOf(record, at);
       const before = readings.findLast(({ agentId }) => agentId === reading.agentId);
       readings.push(reading);
-      if (reading.availability === AVAILABILITY.limited) limits.push({ agentId: reading.agentId, at });
+      if (reading.availability === AVAILABILITY.limited) mark(limits, reading.agentId, at);
       // It fell back to another allowance, so it goes on.
-      else if (before !== undefined && before.source !== reading.source) wakes.push({ agentId: reading.agentId, at });
+      else if (before !== undefined && before.source !== reading.source) mark(wakes, reading.agentId, at);
       return;
     }
     const { itemId } = record;
     if (itemId === null) return;
-    if (record.kind === "review") reviewOf(itemId).add(reviewStepOf(record, at));
-    else if (record.kind === "competition") competitions.set(itemId, opened(competitions.get(itemId), record, at));
+    if (record.kind === RECORD_KINDS.review) reviewOf(itemId).add(reviewStepOf(record, at));
+    else if (record.kind === RECORD_KINDS.competition) competitions.set(itemId, opened(competitions.get(itemId), record, at));
     else competitions.get(itemId)?.steps.push({ ...record.step, at });
   };
 
@@ -187,6 +169,7 @@ export const activityOf = (events: readonly TimelineEvent[], records: readonly A
     readings,
     limits,
     wakes,
+    subagents: new Set(seats.flatMap(({ subagent, role, lane, itemId }) => (subagent && role !== null ? [workerId(role, lane, itemId)] : []))),
   };
 };
 
@@ -238,7 +221,8 @@ const windowOf = (readings: readonly TimedReading[], at: number, names: Allowanc
   const stale = resetsAt !== null && at >= resetsAt;
   return {
     id: windowKeyOf(last),
-    label: names.window(last.limit, last.window ?? UNSPECIFIED),
+    // A host that calls its general limit by its own name says nothing more than the dispenser does.
+    label: names.window(last.limit === last.host ? "" : last.limit, last.window ?? UNSPECIFIED),
     remaining: last.remainingPercent,
     previous: readings.findLast((reading) => reading !== last && reading.remainingPercent !== null)?.remainingPercent ?? null,
     measuredAt: last.at,
@@ -265,8 +249,8 @@ const windowsOf = (readings: readonly TimedReading[], at: number, names: Allowan
 
 /** Since when an agent waits at a limit: the first that stopped it since it last set to work. */
 const waitOf = ({ limits, wakes }: FloorActivity, agentId: string, at: number): number | null => {
-  const woke = wakes.findLast((wake) => wake.agentId === agentId && wake.at <= at)?.at ?? -Infinity;
-  return limits.find((limit) => limit.agentId === agentId && limit.at > woke && limit.at <= at)?.at ?? null;
+  const woke = wakes.findLast((wake) => wake.agentId === agentId && wake.at <= at)?.order ?? -1;
+  return limits.find((limit) => limit.agentId === agentId && limit.order > woke && limit.at <= at)?.at ?? null;
 };
 
 /** The allowances at `at`, from the readings made by then. They stand in the order they were first read. */
@@ -284,6 +268,8 @@ export const energyAt = (activity: FloorActivity, at: number, names: AllowanceNa
   });
   const draws = new Map<string, Draw>();
   for (const { agentId, source } of past) draws.set(agentId, { dispenserId: source, waitsSince: waitOf(activity, agentId, at) });
+  const coordinators = draws.get(COORDINATOR);
+  if (coordinators !== undefined) for (const agentId of activity.subagents) if (!draws.has(agentId)) draws.set(agentId, coordinators);
   const changes = [
     ...[activity.readings, activity.limits, activity.wakes].flatMap((moments: readonly AgentMoment[]) => moments.find((moment) => moment.at > at)?.at ?? []),
     ...dispensers.flatMap(({ windows }) => windows.flatMap(({ resetsAt }) => (resetsAt !== null && resetsAt > at ? [resetsAt] : []))),

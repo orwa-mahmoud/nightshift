@@ -13,6 +13,7 @@ use crate::agent_line::AgentLine;
 use crate::calendar::{civil_from_days, days_from_civil, month_days};
 use crate::leaving::{self, Left, Why};
 use crate::session_spend::{self, Spend};
+use crate::shift_cast::{CharacterName, Named};
 use crate::shift_history::History;
 use crate::shift_records::{agent_dir_parts, agent_name_parts, items, AgentRole, ShiftItem};
 use crate::worker_seats::Seat as WorkerSeat;
@@ -808,6 +809,8 @@ pub struct Seat {
     pub model: String,
     /// A subagent of the coordinator's own session held it, not a worker of its own.
     pub subagent: bool,
+    /// The character the punch list has it act as.
+    pub character: Option<CharacterName>,
 }
 
 /// The agent and model a session names. One that changed model part way names each; the last is
@@ -837,6 +840,7 @@ fn worker_seat(folder: &str, text: &str) -> Option<Seat> {
         host: field("host").filter(|h| !h.is_empty())?.to_owned(),
         model: field("model").unwrap_or_default().to_owned(),
         subagent: field("subagent").is_some_and(|id| !id.is_empty()),
+        character: None,
     })
 }
 
@@ -873,6 +877,7 @@ fn logged_seats(text: Option<&str>, idx: &Index) -> Vec<Seat> {
             host,
             model,
             subagent: said.said.contains(" (subagent "),
+            character: None,
         });
     }
     out
@@ -897,6 +902,7 @@ fn session_seats(name: &str, text: &str, receipt: bool, idx: &Index) -> Vec<Seat
                 host,
                 model,
                 subagent: false,
+                character: None,
             })
         })
         .collect()
@@ -994,6 +1000,10 @@ pub fn seats(records: &Records) -> Vec<Seat> {
         add_logged(&mut seats, logged);
     }
     name_models(&mut seats);
+    let named = Named::of(records.punch_list.as_deref().unwrap_or_default());
+    for s in &mut seats {
+        s.character = named.character(s.role, &s.item_id, &s.host);
+    }
     seats.sort_by(|a, b| a.from.cmp(&b.from).then_with(|| a.item_id.cmp(&b.item_id)));
     seats
 }

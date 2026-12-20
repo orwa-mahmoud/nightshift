@@ -4,8 +4,7 @@ import { Group } from "three";
 import { type AllowanceNames, energyAt, type EnergyMoment, type FloorActivity, NO_ACTIVITY } from "../activity";
 import { COORDINATOR, workerId } from "../replay";
 import { SIDES } from "../seating";
-import { type CompetitionInput, CompetitionTable, type SeatedFigure } from "./competition";
-import type { CompetitionFact } from "./competition-state";
+import { type BoardWords, type CompetitionInput, CompetitionTable, type SeatedFigure } from "./competition";
 import { atTable } from "./cues";
 import type { Desk } from "./desk";
 import { EnergyStation } from "./energy";
@@ -19,9 +18,8 @@ import { REVIEW_PHASES, type ReviewFigure, type ReviewScene } from "./review-sta
 import { lasting, type SceneClock, type Timing, untilNext } from "./timing";
 
 /** The words of the scenes, in the reader's language. */
-export interface SceneWords extends AllowanceNames {
+export interface SceneWords extends AllowanceNames, BoardWords {
   readonly energy: EnergyWords;
-  readonly say: (fact: CompetitionFact) => string;
 }
 
 /** What the scenes need of the floor they play on. */
@@ -117,8 +115,8 @@ class DeskCompetition implements DeskScene {
   readonly #figures = new Map<string, SeatedFigure>();
   #input: CompetitionInput | null = null;
 
-  constructor(private readonly deskId: string, private readonly itemId: string, private readonly host: ShowHost, say: SceneWords["say"], room: Group) {
-    this.#table = new CompetitionTable({ figureOf: (agentId) => this.#figures.get(agentId), say });
+  constructor(private readonly deskId: string, private readonly itemId: string, private readonly host: ShowHost, words: BoardWords, room: Group) {
+    this.#table = new CompetitionTable({ figureOf: (agentId) => this.#figures.get(agentId), words });
     room.add(this.#table.group);
   }
 
@@ -244,7 +242,9 @@ export class Shows {
   }
 
   #begin(kind: SceneKind, deskId: string, itemId: string): DeskScene {
-    return kind === SCENES.review ? new DeskReview(deskId, itemId, this.host, this.group) : new DeskCompetition(deskId, itemId, this.host, (fact) => this.#words?.say(fact) ?? "", this.group);
+    if (kind === SCENES.review) return new DeskReview(deskId, itemId, this.host, this.group);
+    const words: BoardWords = { say: (fact) => this.#words?.say(fact) ?? "", judge: (number) => this.#words?.judge(number) ?? "", ballot: (status) => this.#words?.ballot(status) ?? "" };
+    return new DeskCompetition(deskId, itemId, this.host, words, this.group);
   }
 
   /** The dispensers and the tubes to the seats that draw on them. */
@@ -277,7 +277,9 @@ export class Shows {
     const connections = plan.desks.flatMap((desk) => desk.seats.flatMap((seat): readonly EnergyConnection[] => {
       const draw = draws.get(seat.agentId);
       const figure = this.host.figureOf(seat.agentId);
-      if (draw === undefined || figure === undefined) return [];
+      if (figure === undefined) return [];
+      // Where allowances are read at all, an agent whose own is not known is shown as that.
+      if (draw === undefined) return [{ seatId: seat.id, dispenserId: null, seat: seat.at, working: seat.working, waitsSince: null }];
       if (draw.waitsSince !== null && !this.#scenes.has(desk.id)) {
         waiting.add(seat.agentId);
         this.#waiting.set(seat.agentId, figure);

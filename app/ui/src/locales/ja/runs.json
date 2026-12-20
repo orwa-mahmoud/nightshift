@@ -158,7 +158,8 @@
         "unspecified": "上限"
       },
       "draws": "使用中: {{who}}。",
-      "waits": "上限で待機中: {{who}}。"
+      "waits": "上限で待機中: {{who}}。",
+      "unreadBy": "利用枠が不明: {{who}}。"
     },
     "competition": {
       "presenting": "候補 {{candidate}} を発表しています。",
@@ -198,7 +199,13 @@
       "winner": "候補 {{candidate}} の勝ちです。",
       "combined": "結果は候補 {{candidates}} を組み合わせたものです。",
       "noWinner": "どの候補も選ばれませんでした。",
-      "voteDiffers": "投票では候補 {{candidate}} が優勢でした。"
+      "voteDiffers": "投票では候補 {{candidate}} が優勢でした。",
+      "standing": {
+        "none": "未投票",
+        "sealed": "投票済み",
+        "stale": "再投票",
+        "invalid": "無効"
+      }
     },
     "scene": "シフトのフロアの3D表示です。表示内容は横のリストに書かれています。",
     "atDesks": "デスクの様子",

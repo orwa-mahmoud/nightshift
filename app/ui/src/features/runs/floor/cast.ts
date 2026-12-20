@@ -20,7 +20,7 @@ export interface Figure {
   readonly twin: number | null;
 }
 
-/** The character an agent worked as: its name, and the short mark shown beside it. */
+/** The character an agent worked as: its name, and the short mark shown beside it, empty for none. */
 export interface CharacterTag {
   readonly name: string;
   readonly mark: string;
@@ -28,8 +28,8 @@ export interface CharacterTag {
   readonly expression?: Expression | null;
 }
 
-/** A stretch of work as the records hold it; those that name no character have none. */
-export type CastSeat = TimelineSeat & { readonly character?: CharacterTag | null };
+/** A stretch of work as the records hold it, with its character as it is shown; those that name none have none. */
+export type CastSeat = Omit<TimelineSeat, "character"> & { readonly character?: CharacterTag | null };
 
 /** A stretch a figure worked: as the coordinator, or as one helper on one item. */
 export interface Turn {

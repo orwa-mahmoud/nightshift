@@ -15,7 +15,7 @@ use crate::support::Fixture;
 const BUILDS: &str = "cd \"$2\" && echo \"$2\" > made.txt && git add made.txt && git -c user.name=B -c user.email=b@example.invalid commit -q -m made\n";
 /// Votes with the command its prompt gives, choosing what `choices` says of its number. With no
 /// line of its own there it ends without a vote.
-const VOTES: &str = r#"cmd=$(printf '%s' "$1" | grep -o 'ns competition vote[^`]*' | head -1)
+pub const VOTES: &str = r#"cmd=$(printf '%s' "$1" | grep -o 'ns competition vote[^`]*' | head -1)
 n=$(printf '%s' "$cmd" | sed 's/.*--judge \([0-9]*\).*/\1/')
 said=$(sed -n "s/^$n //p" "$(dirname "$0")/choices")
 [ -n "$said" ] || exit 0

@@ -1,9 +1,6 @@
+import { type Availability, AVAILABILITY } from "@contracts/timeline";
 import { SECOND_MS } from "@core/time";
 import type { Box, Spot } from "./energy-route";
-
-/** What a provider last said about a window: it may be used, it is at its limit, or nothing was said. */
-export const AVAILABILITY = { available: "available", limited: "limited", unknown: "unknown" } as const;
-export type Availability = (typeof AVAILABILITY)[keyof typeof AVAILABILITY];
 
 /** One limit of an allowance, such as five hours or a week, as it stood at its last reading. Times are in milliseconds since the epoch. */
 export interface EnergyWindow {
@@ -37,7 +34,7 @@ export interface EnergyDispenser {
 /** An occupied seat and the allowance its agent draws from. */
 export interface EnergyConnection {
   readonly seatId: string;
-  /** Null, or an id no dispenser has, draws nothing at the seat. */
+  /** Null, or an id no dispenser has, for an agent whose allowance is not known: its cup says so and no tube leads there. */
   readonly dispenserId: string | null;
   /** Where the seat stands on the floor. */
   readonly seat: Spot;
@@ -86,6 +83,12 @@ export interface DispenserState {
   readonly gauges: readonly GaugeState[];
 }
 
+/** A seat whose agent draws on an allowance no record names. */
+export interface UnreadState {
+  readonly seatId: string;
+  readonly seat: Spot;
+}
+
 export interface ConnectionState {
   readonly seatId: string;
   readonly dispenserId: string;
@@ -102,6 +105,7 @@ export interface ConnectionState {
 export interface EnergyState {
   readonly dispensers: readonly DispenserState[];
   readonly connections: readonly ConnectionState[];
+  readonly unread: readonly UnreadState[];
 }
 
 /** A level moves within the time a moment runs on for the viewer. */
@@ -199,7 +203,8 @@ export const settledAt = ({ clock, dispensers, connections }: EnergyInput): numb
 /** What the station shows at the instant of the input's clock, from the input alone. */
 export const energyState = (input: EnergyInput): EnergyState => {
   const dispensers = new Map(input.dispensers.map((dispenser) => [dispenser.id, dispenser]));
-  const seats = new Map(input.connections.map((connection) => [connection.seatId, connection]));
+  const seats = [...new Map(input.connections.map((connection) => [connection.seatId, connection])).values()].sort((left, right) => (left.seatId < right.seatId ? -1 : 1));
+  const sourceOf = ({ dispenserId }: EnergyConnection): EnergyDispenser | undefined => (dispenserId === null ? undefined : dispensers.get(dispenserId));
   const phase = pulseAt(input);
   return {
     dispensers: [...dispensers.values()].map((dispenser) => ({
@@ -209,22 +214,21 @@ export const energyState = (input: EnergyInput): EnergyState => {
       accent: accentOf(dispenser.provider),
       gauges: dispenser.windows.map((window) => gaugeOf(window, input)),
     })),
-    connections: [...seats.values()]
-      .sort((left, right) => (left.seatId < right.seatId ? -1 : 1))
-      .flatMap((connection) => {
-        const dispenser = connection.dispenserId === null ? undefined : dispensers.get(connection.dispenserId);
-        if (dispenser === undefined) return [];
-        const flowing = connection.working && connection.waitsSince === null;
-        return [{
-          seatId: connection.seatId,
-          dispenserId: dispenser.id,
-          seat: connection.seat,
-          accent: accentOf(dispenser.provider),
-          mark: dispenser.mark,
-          flowing,
-          phase: flowing ? phase : 0,
-          cup: cupOf(connection, dispenser, input),
-        }];
-      }),
+    connections: seats.flatMap((connection) => {
+      const dispenser = sourceOf(connection);
+      if (dispenser === undefined) return [];
+      const flowing = connection.working && connection.waitsSince === null;
+      return [{
+        seatId: connection.seatId,
+        dispenserId: dispenser.id,
+        seat: connection.seat,
+        accent: accentOf(dispenser.provider),
+        mark: dispenser.mark,
+        flowing,
+        phase: flowing ? phase : 0,
+        cup: cupOf(connection, dispenser, input),
+      }];
+    }),
+    unread: seats.filter((connection) => sourceOf(connection) === undefined).map(({ seatId, seat }) => ({ seatId, seat })),
   };
 };
