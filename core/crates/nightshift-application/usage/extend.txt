@@ -13,12 +13,15 @@ The shift is the one named with --shift, by NIGHTSHIFT_SHIFT, or the only one; w
 named, nothing changes and they are listed.
 
 Only the owner's own request extends a shift: their latest message in this conversation, a click in
-the app, or the command typed in a terminal no agent runs in. A message that states the same length
-or time plainly ("extend by 2 hours", "until noon") is enough. Any other, and the change waits: the
-refusal gives the one question to ask the owner, and when their next message says yes the same
-command extends the shift. Another message drops it, and half an hour or the shift's end does too.
-One message allows one change, once. An agent runs this as one command on its own, with the host's
-shell tool. A worker no person answers, a revived session and an item's agent are refused.
+the app, or the command typed in a terminal no agent runs in. A message counts when the whole of it
+asks for exactly this length or time ("extend by 2 hours", "two more hours", "extend until 18:00"),
+in any of the app's six languages. With anything more in it, a question, a condition, a reason or a
+second sentence, the change waits instead: the refusal gives the one question to put to the owner,
+word for word and last. Their plain yes to it lets the same command run; a no drops the change; any
+other message leaves it waiting, and the question is put again. It waits half an hour at most, and
+never past the shift. One message allows one change, once. An agent runs this as one command on its
+own, with the host's shell tool. A worker no person answers, a revived session and an item's agent
+are refused.
 
 Refused, with nothing changed: a time that is not after the current deadline, or that has passed;
 a shift with no deadline, not armed, ended, or under a stop-work order. If a write fails halfway
