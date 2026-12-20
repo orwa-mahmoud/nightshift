@@ -113,7 +113,7 @@ pub fn check(wanted: &Wanted) -> Result<Seat, String> {
 }
 
 /// [`check`] for a schedule about to be saved. A schedule that names no agent on a computer with
-/// none to default to is saved as it is: there is nothing yet to check it against, and its run
+/// none to default to is saved as it is: there is nothing yet to check it against, and its start
 /// says so.
 pub(super) fn check_before_saving(wanted: &Wanted) -> Result<(), ScheduleError> {
     let unnamed = wanted.host.as_deref().is_none_or(str::is_empty);

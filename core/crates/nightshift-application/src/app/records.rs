@@ -506,7 +506,7 @@ pub const RECORD_FOLDERS: [&str; 20] = [
     "archive/*/inbox/decisions",
     "archive/*/receipts",
     "schedules",
-    "schedules/runs/*",
+    "schedules/starts/*",
 ];
 
 /// The record folders under `root` that exist now, each `*` expanded to every real subfolder.

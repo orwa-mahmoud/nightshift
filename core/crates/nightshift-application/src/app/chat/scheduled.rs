@@ -1,8 +1,6 @@
-//! Scheduled prompts run as chat sessions, so their transcripts and questions show like any other.
+//! Scheduled prompts work as conversations, so their transcripts and questions show like any other.
 
 use std::sync::Arc;
-
-use nightshift_domain::chat::Purpose;
 
 use super::super::schedules;
 use super::{Chat, ChatError};
@@ -33,21 +31,19 @@ impl schedules::Launcher for ChatPrompts {
     fn start_prompt(
         &self,
         s: &nightshift_domain::scheduled::Schedule,
-    ) -> Result<schedules::PromptRun, String> {
+    ) -> Result<schedules::PromptSession, String> {
         let seat = schedules::check(&schedules::Wanted::of(s))?;
         let project = s
             .project_path
             .as_deref()
             .map(nightshift_domain::project::id);
-        let purpose = if project.is_some() {
-            Purpose::Run
-        } else {
-            Purpose::Assistant
-        };
-        let session = self.0.start(&seat, purpose, project).map_err(|e| match e {
-            ChatError::Invalid(why) => why,
-            other => format!("{other:?}"),
-        })?;
+        let session = self
+            .0
+            .start_scheduled(&seat, project)
+            .map_err(|e| match e {
+                ChatError::Invalid(why) => why,
+                other => format!("{other:?}"),
+            })?;
         // No one is there to answer a scheduled prompt: its agent works at the schedule's access,
         // and what it asks is refused at once.
         self.0
@@ -61,7 +57,7 @@ impl schedules::Launcher for ChatPrompts {
             .send(&session.id, &scheduled_message(s))
             .map_err(|e| format!("{e:?}"))?;
         let (chat, id) = (Arc::clone(&self.0), session.id.clone());
-        Ok(schedules::PromptRun {
+        Ok(schedules::PromptSession {
             session_id: session.id,
             finished,
             stop: Arc::new(move || {
