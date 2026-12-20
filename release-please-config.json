@@ -35,7 +35,6 @@
     "core": {
       "release-type": "simple",
       "component": "core",
-      "release-as": "0.1.0",
       "package-name": "core",
       "include-component-in-tag": true,
       "changelog-path": "CHANGELOG.md"
@@ -43,7 +42,6 @@
     "app": {
       "release-type": "node",
       "component": "app",
-      "release-as": "0.1.0",
       "include-component-in-tag": true,
       "changelog-path": "CHANGELOG.md",
       "exclude-paths": ["app/tools", "app/server-tests", "app/bench"]
