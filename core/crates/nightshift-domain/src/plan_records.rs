@@ -170,6 +170,21 @@ fn contract_roles(contract: &str) -> Roles {
     roles
 }
 
+/// The words of the contract's own `Builder`, `Review` and `Fallback` lines, each empty when it has
+/// none, as [`worker_seats::read`] gives an item's.
+#[must_use]
+pub fn contract_lines(markdown: &str) -> [String; 3] {
+    let mut out: [String; 3] = Default::default();
+    for line in split(markdown).0.lines() {
+        if let Some(c) = PLAN_FIELD.captures(line.trim_end_matches('\r')) {
+            if let Some(role) = worker_seats::Role::named(&c[1]) {
+                c[2].trim().clone_into(&mut out[role as usize]);
+            }
+        }
+    }
+    out
+}
+
 /// Whether the lines that `field` matches ask for a review: `None` when none of them says. One that
 /// names only a character leaves the agent to a wider line, and asks for a review all the same.
 fn asks_for_review<'a>(field: &Regex, lines: impl Iterator<Item = &'a str>) -> Option<bool> {

@@ -265,6 +265,109 @@ fn fields<'a>(field: &regex::Regex, lines: impl Iterator<Item = &'a str>) -> [&'
     out
 }
 
+/// What an item's own lines, or the contract's for every item, say about who builds, who reviews
+/// and what takes over. A line that cannot be read is left out, and [`of`] names it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Said {
+    pub builder: Option<Assignment>,
+    /// `Some(None)` for `none`: nobody reviews.
+    pub review: Option<Option<Assignment>>,
+    pub fallback: Vec<Assignment>,
+}
+
+fn any(_: &str) -> bool {
+    true
+}
+
+/// What the words of one line or entry say; `None` when they say nothing or cannot be read.
+#[must_use]
+pub fn words(spec: &str) -> Option<Assignment> {
+    Assignment::read(spec, &any, &any).ok()
+}
+
+impl Said {
+    fn of([builder, review, fallback]: [&str; 3]) -> Self {
+        Self {
+            builder: words(builder),
+            review: match review.trim() {
+                "none" => Some(None),
+                spec => words(spec).map(Some),
+            },
+            fallback: worker_seats::fallbacks(fallback, &any, &any)
+                .into_iter()
+                .filter_map(Result::ok)
+                .collect(),
+        }
+    }
+
+    /// What the contract says for every item.
+    #[must_use]
+    pub fn by_plan(plan: &Plan) -> Self {
+        Self::of(fields(&PLAN_FIELD, plan.contract.lines()))
+    }
+
+    /// What an item's own lines say.
+    #[must_use]
+    pub fn by_item(item: &PlanItem) -> Self {
+        Self::of(fields(&ITEM_FIELD, item.body.iter().map(String::as_str)))
+    }
+}
+
+/// How many agents are assigned, by their role.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Assigned {
+    pub coordinator: usize,
+    pub builders: usize,
+    pub reviewers: usize,
+    pub judges: usize,
+}
+
+/// How many agents the open work of `plan` is assigned to: for the whole shift, and for each item
+/// by its place. One Builder for each item or candidate that names one, and for the items that name
+/// none as many of the shift's own Builders as may work at once. An item nobody else builds is the
+/// Coordinator's, who counts once in the shift. A fallback counts when it takes over, not before.
+#[must_use]
+pub fn assigned(plan: &Plan) -> (Assigned, Vec<(usize, Assigned)>) {
+    let section = plan_edit::section_text(&plan.contract, HEADING).unwrap_or_default();
+    let at_once = builders_said(&section)
+        .and_then(Builders::parse)
+        .map_or(0, |b| usize::try_from(b.at_once).unwrap_or(usize::MAX));
+    let all = Said::by_plan(plan);
+    let mut shift = Assigned {
+        coordinator: 1,
+        ..Assigned::default()
+    };
+    let mut left = 0;
+    let mut items = Vec::new();
+    for item in plan.items.iter().filter(|i| i.state == ItemState::Open) {
+        let own = Said::by_item(item);
+        let mut here = Assigned::default();
+        if let Some(competition) = &item.competition {
+            here.builders = competition.count;
+            here.judges = competition.judge.models.len();
+        } else if own.builder.is_some() || all.builder.is_some() {
+            here.builders = 1;
+        } else if at_once > 0 {
+            left += 1;
+        } else {
+            here.coordinator = 1;
+        }
+        here.reviewers = usize::from(matches!(
+            own.review.as_ref().or(all.review.as_ref()),
+            Some(Some(_))
+        ));
+        shift.builders += here.builders;
+        shift.reviewers += here.reviewers;
+        shift.judges += here.judges;
+        if here.builders == 0 && here.coordinator == 0 {
+            here.builders = 1;
+        }
+        items.push((item.number, here));
+    }
+    shift.builders += at_once.min(left);
+    (shift, items)
+}
+
 /// Every place the open work of `plan` assigns an agent to, and every line that cannot be read.
 /// `known` says whether a word names an agent, a custom worker included, and `name_ok` whether a
 /// model or effort is a name a host accepts. An item that names nobody is the Coordinator's or any
@@ -467,5 +570,49 @@ Fallback: codex; cursor as no character
             read("# Punch List — Old\n\n## Items\n\n- [ ] **1. Read.**\n- [ ] **2. Draw.**\n");
         assert_eq!(told(&placed), [(Place::Coordinator, None, Vec::new())]);
         assert_eq!(misread, []);
+    }
+
+    #[test]
+    fn every_assigned_agent_is_counted_once_by_its_role() {
+        let plan = |shift: &str, contract: &str| {
+            crate::plan_records::plan("tides", &format!("# Punch List — Tides\n\n{contract}\n\n## Shift\n\n{shift}\n\n## Items\n\n- [ ] **1. Alone.**\n- [ ] **2. Named.**\n  - Builder: codex\n  - Review: claude\n- [ ] **3. Compared.**\n  - Candidates: 2\n  - Judge: claude; codex; claude\n  - Review: none\n- [x] **4. Done.**\n  - Builder: codex\n- [ ] **5. Alone too.**\n"), None)
+        };
+        let of = |p: &Plan| {
+            let (all, items) = assigned(p);
+            let one = |a: Assigned| [a.coordinator, a.builders, a.reviewers, a.judges];
+            (
+                one(all),
+                items
+                    .into_iter()
+                    .map(|(n, a)| (n, one(a)))
+                    .collect::<Vec<_>>(),
+            )
+        };
+        // Nobody else builds items 1 and 5: the Coordinator does, and counts once.
+        assert_eq!(
+            of(&plan("- Checks: never", "")),
+            (
+                [1, 3, 1, 3],
+                vec![
+                    (1, [1, 0, 0, 0]),
+                    (2, [0, 1, 1, 0]),
+                    (3, [0, 2, 0, 3]),
+                    (5, [1, 0, 0, 0])
+                ]
+            )
+        );
+        // The shift's own Builders take them, never more than there are items left.
+        assert_eq!(
+            of(&plan("- Builders: at most 3 at once", "")).0,
+            [1, 5, 1, 3]
+        );
+        assert_eq!(
+            of(&plan("- Builders: at most 1 at once", "")).0,
+            [1, 4, 1, 3]
+        );
+        assert_eq!(
+            of(&plan("", "Builder: claude\nReview: codex")).0,
+            [1, 5, 3, 3]
+        );
     }
 }

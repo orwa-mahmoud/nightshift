@@ -78,6 +78,31 @@ impl Builders {
         })
     }
 
+    /// As [`Self::parse`], for words a person just wrote.
+    ///
+    /// # Errors
+    /// They give no number, or an entry cannot be read, in words that name it.
+    pub fn strict(
+        words: &str,
+        known: &dyn Fn(&str) -> bool,
+        name_ok: &dyn Fn(&str) -> bool,
+    ) -> Result<Self, String> {
+        let form = "write how many may work at once, or none, then the agents: at most 3 at once: 2 × claude";
+        let (at_once, named) = Self::read(words, known, name_ok).ok_or(form)?;
+        let head = words.split(':').next().unwrap_or_default().trim();
+        let says_only_a_number = head.parse::<u64>().is_ok()
+            || head == format!("at most {at_once} at once")
+            || at_once == 0;
+        if !says_only_a_number {
+            return Err(form.to_owned());
+        }
+        let seats = named
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        Ok(Self { at_once, seats })
+    }
+
     /// What `words` say, with each entry that cannot be read and why; `None` for words that give
     /// no number. `known` and `name_ok` are as [`Assignment::read`] takes them.
     pub(crate) fn read(

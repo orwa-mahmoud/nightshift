@@ -6,7 +6,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChangedSince } from "./ChangedSince";
-import { PLAN_ACTIONS } from "./PlanActions";
+import { PLAN_ACTIONS } from "./action-keys";
 
 /** The parts of an item in the form, in the order an item holds them. */
 export const ITEM_PARTS = ["what", "verify", "evidence", "commit"] as const;

@@ -6,6 +6,8 @@ ns agents — who does the work, on a project and on one item.
   ns agents [--project DIR] (--plan NAME | --shift NAME) --item ID
   ns agents [--project DIR] (--plan NAME | --shift NAME) --item ID
             [--builder SPEC] [--review SPEC] [--fallback SPEC]
+  ns agents [--project DIR] --plan NAME [--coordinator SPEC] [--builders WORDS]
+            [--builder SPEC] [--review SPEC] [--fallback SPEC]
 
 With no role and no item, prints the three project defaults, one line each:
   role <name> host <host> model <model> effort <effort>
@@ -21,8 +23,27 @@ With --item, prints that item's Builder, Review and Fallback lines:
   fallback <text>
 A spec is what follows the colon. Review may be `none`. Anything else is
 `<host>`, `<host> model <name>`, or `<host> model <name> effort <level>`.
+After it, or alone, a spec can name the character the agent acts as and switch
+skills on or off for this assignment:
+  claude model opus as "Ada" (k3x9) with personal/charts without personal/pdf
+  as no character
+With no model named, the character's preferred one is used on the agent it is
+for. Naming the character without its `with` and `without` goes back to its own
+skills. A fallback always names its host.
 A fallback spec joins entries with `;` (or the word `then`). An empty spec
 removes the line. The lines are what a shift reads back. A plan that names an
 item's Builder in a `Worker:` line is read the same.
+
+With --plan and no item, prints and sets what the plan says for its shift, then
+for every item that names nobody:
+  coordinator <text>
+  builders <text>
+  builder <text>
+  review <text>
+  fallback <text>
+--builders is how many may work at once, then the agents they are:
+  at most 3 at once: 2 × cursor as "Ada" (k3x9); 1 × codex
+`ns character list --plan NAME` prints who each agent would work as, and what
+stands in its way.
 
 Exit: 0 done · 1 usage or the file could not be written · 2 refused

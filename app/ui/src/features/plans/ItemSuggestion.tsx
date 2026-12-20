@@ -5,7 +5,7 @@ import { useActionClick } from "@shared/catalog/use-action-click";
 import { StateView } from "@shared/ui/StateView";
 import { IconSparkles } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import { PLAN_ACTIONS } from "./PlanActions";
+import { PLAN_ACTIONS } from "./action-keys";
 import { useSeatName } from "@shared/agents/use-seat-name";
 
 /** What an agent suggested for one item, and the two clicks that take it or let it go. */

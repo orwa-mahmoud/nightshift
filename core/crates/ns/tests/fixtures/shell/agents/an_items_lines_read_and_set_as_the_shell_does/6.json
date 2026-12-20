@@ -15,7 +15,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "agents: fallback is one or more hosts, separated by ';'\nagents: for example: cursor model a; claude\n"
+    "text": "agents: fallback: an effort needs a model\nagents: for example: cursor model a; claude\n"
   },
   "code": 2,
   "changes": []
