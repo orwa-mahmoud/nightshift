@@ -1,8 +1,12 @@
 ns competition — several candidates for one item, and the verdict that takes the best.
 
+  ns competition set     --item ID (--plan NAME | --shift NAME) [--judge WHO] [--judging HOW]
   ns competition start   --item ID [--shift NAME] [--judges]
-  ns competition show    --item ID [--shift NAME]
+  ns competition show    --item ID [--shift NAME | --plan NAME]
   ns competition account --item ID --candidate N [--shift NAME]
+  ns competition vote    --item ID [--judge N] (--candidate N | --ranking N,N,...)
+                         --examined N=REVISION,... --why TEXT [--shift NAME]
+  ns competition count   --item ID [--shift NAME]
   ns competition judge   --item ID --candidate N [--with N,N...] [--by WHO] --why TEXT
                          [--recommend] [--shift NAME]
 
@@ -13,6 +17,7 @@ An item asks for a competition in its own lines:
     - codex
     - cursor model some-id effort high
   - Judge: person after claude model opus; codex
+  - Judging: majority vote
 
 The number is how many candidates there are. A line under it names who builds one, as a Builder
 line does, and a candidate left out is built by the item's own Builder. The pace is `all at once`
@@ -21,15 +26,36 @@ default), `person`, one or more agents, or `person after` any of those, when the
 once the others have given their verdict. An item that names fewer than two candidates is built
 once. A plan that says `Attempts:` in place of `Candidates:` is read the same.
 
+Judging says how the winner is found:
+
+  coordinator decides  the default, also with no Judging line: the Judges recommend one candidate and
+                       the Coordinator compares the evidence.
+  majority vote        each Judge votes for one candidate. More than half of the Judges named win.
+  ranked voting        each Judge ranks every candidate. More than half of the ballots win; else the
+                       last candidate leaves and its ballots go to their next choice, round by round.
+
+A vote needs one agent or more on the Judge line, and its winner binds the Coordinator. Where a vote
+names nobody (no majority, a tie for last place, no ballot) the Coordinator decides, with a reason.
+With `person`, the result is put to the person as a decision and theirs is the final word.
+
+set      writes the item's Judge and Judging lines in a waiting plan, or in a shift's list until the
+         first ballot. What is left out stays as it is.
 start    starts a Builder for each candidate whose turn has come, in its own worktree, on a branch
          from the shift's current commit: all of them, the next group, or the next one. Run it
          again when some have ended; it starts no candidate twice. With --judges, once every
          Builder has ended, it starts the Judges the item names, each reading the candidates and
-         changing nothing.
+         changing nothing. Run again, it starts those with no ballot on the candidates as they are
+         now: after a new commit on a candidate, all of them.
 show     lists what the item asks for, each candidate (its state, who builds it, its branch, its
-         commits, its Builder's own account), each Judge, and every verdict in the order given.
+         commits, its Builder's own account), each Judge, the revisions to examine, each ballot, the
+         count round by round, and every verdict in the order given.
 account  prints the file the Builder of candidate N writes its own account to; the item's receipt
          stays the Coordinator's.
+vote     records a Judge's ballot, in place of its earlier one. --examined names the revisions it
+         read, as `show` gives them. A ballot on an earlier revision, for no candidate, or with an
+         incomplete ranking is refused with the command that mends it. The last one runs the count.
+count    counts the ballots once every Judge has voted or ended, and says what to do next. A Judge
+         without a vote is named. Counting again changes nothing.
 judge    records a verdict: the candidate taken, with --with the candidates whose parts are
          combined into it, who gave it and why. --recommend records a Judge's word before the
          one who decides has chosen; without it the verdict stands. The record,
