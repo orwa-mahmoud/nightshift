@@ -701,6 +701,32 @@ pub fn custom_usage(log: &Path, format: &str, input: &str, output: &str) -> Opti
     Some(format!("input={},output={}", at(input)?, at(output)?))
 }
 
+/// What a custom agent's own `ns` commands need: its project and its shift, the host they run for,
+/// and the launcher on `PATH`. It has no hooks of Nightshift that would name them.
+fn own_commands(site: &Site) -> std::io::Result<Vec<(String, String)>> {
+    let mut out = vec![(
+        "NIGHTSHIFT_SHIFT".to_owned(),
+        site.selected_shift().unwrap_or_default(),
+    )];
+    // The binding read first: one inherited from the session that starts it never wins.
+    if let Some(binding) = crate::hosts::project_bindings().into_iter().next() {
+        out.push((binding, site.workspace().display().to_string()));
+    }
+    let host = crate::hosts::env_host();
+    if crate::hosts::known(&host) {
+        out.push((crate::hosts::HOST_ENV.to_owned(), host));
+    }
+    let launchers =
+        crate::plugin::root().map_or_default(|root| crate::plugin::launcher_dirs(&root));
+    if !launchers.is_empty() {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let all = std::env::join_paths(launchers.into_iter().chain(std::env::split_paths(&path)))
+            .map_err(std::io::Error::other)?;
+        out.push(("PATH".to_owned(), all.to_string_lossy().into_owned()));
+    }
+    Ok(out)
+}
+
 /// Start a custom worker on an agent and return its pid; its end is recorded by
 /// `ns custom-done`.
 ///
@@ -749,11 +775,15 @@ pub fn custom_launch(
         custom.output.clone(),
     ];
     done.push(process::EXIT_STATUS.to_owned());
+    let env: Vec<(String, String)> = own_commands(site)?
+        .into_iter()
+        .chain(env.iter().cloned())
+        .collect();
     // The trampoline drops the coordinator's lease from the worker's environment, runs the
     // worker and hands its status to `ns custom-done`.
     let full = process::supervised(
         &argv,
-        env,
+        &env,
         &[
             "NIGHTSHIFT_REVIVAL",
             "NIGHTSHIFT_LEASE_GENERATION",
