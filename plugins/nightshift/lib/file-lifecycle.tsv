@@ -64,6 +64,7 @@ moves	temporary	core	removed once the move it journals is verified	-	kept
 starting	temporary	core	released when its holder exits	-	kept
 mutex-scope	operational	core	removed by Reset	-	kept
 notified	temporary	core	the shift ends	-	shift-ended
+open-calls	temporary	core	a call's file goes as it ends, the rest with the shift	-	shift-ended
 opportunity-map	personal	model	the owner's own file	-	kept
 owner-requests	temporary	core	an hour after the owner last wrote	-	shift-ended
 parked	historical	model	filed with the shift by Archive	-	kept
@@ -123,6 +124,7 @@ stall	temporary	core	the shift works again or ends	-	shift-ended
 state-version	operational	core	the migration that writes it completes	-	kept
 stop	operational	owner	Start of the next shift clears it	-	kept
 support	temporary	core	the owner has sent or deleted the bundle	-	kept
+turn-end	temporary	core	the next turn begins or the shift ends	-	shift-ended
 usage	historical	core	filed with the shift by Archive	-	kept
 usage-shift	historical	core	filed with the shift by Archive	-	kept
 watch-reason	temporary	core	the next watchman wake	-	watchman-gone

@@ -7,7 +7,8 @@ use std::path::Path;
 use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::site::Site;
 use nightshift_infra::{
-    allowance, hook_io, hosts, process, pulse, state_dir, subagent_work, usage, worktree_cleanup,
+    allowance, hook_io, hosts, open_calls, process, pulse, state_dir, subagent_work, usage,
+    worktree_cleanup,
 };
 
 use super::Hook;
@@ -108,12 +109,26 @@ pub fn run(hook: &Hook) -> u8 {
         return 0;
     }
     super::note_copy(hook, &site);
+    let ran = ended_call(hook, &site);
     match subagent(hook, &site) {
-        Caller::Session => tick(hook, &site, session),
-        Caller::Agent(its) => tick(&its.0, &its.1, session),
+        Caller::Session => tick(hook, &site, session, ran),
+        Caller::Agent(its) => tick(&its.0, &its.1, session, ran),
         Caller::Ended => {}
     }
     0
+}
+
+/// Takes the tool call that ended off the record; whether it was on it. An event of no tool call,
+/// such as a thought, ends none.
+fn ended_call(hook: &Hook, site: &Site) -> bool {
+    if hook.input.tool.is_empty() {
+        return false;
+    }
+    let (id, who) = super::call(hook);
+    open_calls::end(site, id, who).unwrap_or_else(|e| {
+        eprintln!("nightshift: the end of this call was not recorded: {e}");
+        false
+    })
 }
 
 /// Whose tool call the hook fired for.
@@ -157,10 +172,10 @@ fn subagent(hook: &Hook, site: &Site) -> Caller {
 }
 
 /// The pulse of the conversation `hook` names, for its run `site`. `draws` is the session whose
-/// allowance the work draws on.
-fn tick(hook: &Hook, site: &Site, draws: &str) {
+/// allowance the work draws on, and `ran` whether the call that ended was on record.
+fn tick(hook: &Hook, site: &Site, draws: &str, ran: bool) {
     let session = hook.input.session_id.as_str();
-    report(pulse::emit(site, session), "liveness pulse");
+    report(pulse::emit(site, session, ran), "liveness pulse");
     record_usage(hook, site, draws);
     // After the marks, so a command is charged to the item its own pulse just started.
     let repeated = observe(hook, site, session);

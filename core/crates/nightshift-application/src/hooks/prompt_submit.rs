@@ -2,10 +2,11 @@
 //! is `nightshift:plan-exit` or `nightshift:start` (after `/` or `$`). While the room binds this
 //! conversation, every other owner message carries one line reminding the model that it is
 //! planning, not building. The owner's latest message is kept for an hour as the proof of a change of
-//! an armed shift they ask for. On a host whose adapter knows conversations the shift moved away from,
+//! an armed shift they ask for. A prompt begins a turn, so no call of the last one is under way. On a host whose adapter knows conversations the shift moved away from,
 //! the first typed message there is turned back with a pointer, unless it asks the shift to stop.
 
-use nightshift_infra::{hook_io, plan_room, punch_file, state_dir};
+use nightshift_infra::open_calls::Over;
+use nightshift_infra::{hook_io, plan_room, pulse, punch_file, state_dir, turn};
 
 use super::{plan_room_exit_word, plan_room_left_context, Hook};
 
@@ -60,6 +61,12 @@ pub fn run(hook: &Hook) -> u8 {
     }
     if punch_file::count(&punch, ' ').unwrap_or(1) == 0 {
         return 0;
+    }
+    if pulse::holds(&site, session) {
+        super::cut_calls(hook, &site, Over::Prompt);
+        if let Err(e) = turn::began(&site) {
+            eprintln!("nightshift: the end of the last turn still stands on record: {e}");
+        }
     }
     if hook.adapter.stale_origin(&site, session)
         && !hook
