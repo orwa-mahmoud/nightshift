@@ -8,7 +8,7 @@
     "2026-12-12"
   ],
   "stdout": {
-    "text": "<root0.c>/.nightshift/archive/night\n"
+    "text": "<root0.c>/.nightshift/archive/night\narchive-receipts: the shift has not ended, so this is no finished filing: its receipts were copied as they are now, and its folder stays live. File it once it has ended, with: ns archive-receipts --shift night\narchive-receipts: night stays live: it has not ended, so only what is closed was copied\n"
   },
   "stderr": {
     "text": ""
@@ -153,6 +153,13 @@
       "path": ".nightshift/shifts/night/runtime/.parking-entries",
       "bytes": {
         "text": "# Decisions\n\n---\n\n- Two · Which?\n\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/filed-copies",
+      "bytes": {
+        "text": "05b1de7b90307c4cb0af9a73992cb7bff81a286dde8782dda2692f75b5d4c746\tarchive/night/receipts/01-one-aa11.md\n73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac\tarchive/night/receipts/01-one-aa11/.hidden\n43ddc2232f3ce99cfd40a796218f256eb7278be63269ccef69d222e526e3187f\tarchive/night/receipts/01-one-aa11/shot.txt\n444e0fffbd825e9610ff5b199485707a0c895339ae80c15cc8a8aee41b106fda\tarchive/night/receipts/notes/n.txt\ne8fd60c0a82505ebfbb5f168de45259f713ae4bd4260668076ae7da8f4729450\tarchive/night/receipts/01-one-aa11.md\n"
       }
     }
   ]

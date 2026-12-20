@@ -5,7 +5,7 @@
     "--help"
   ],
   "stdout": {
-    "text": "ns path — where a state file lives in this workspace's layout.\n\n  ns path [--project DIR] <key>...    one absolute path per key, in the order named\n  ns path [--project DIR] --list      every key with its path, tab separated\n\nThe layout table beside the library is the one answer. A skill command names a key instead of\nspelling a path under .nightshift/, so the same command lands in the right place whichever\nlayout the workspace keeps. Nothing is created or changed.\n\nExit: 0 printed · 1 usage or a key this layout does not have\n"
+    "text": "ns path — where a state file lives in this workspace's layout.\n\n  ns path [--project DIR] <key>...    one absolute path per key, in the order named\n  ns path [--project DIR] --list      every key with its path, tab separated\n\nThe layout table beside the library is the one answer. A skill command names a key instead of\nspelling a path under .nightshift/, so the same command lands in the right place whichever\nlayout the workspace keeps. Nothing is created or changed.\n\nA file each shift has of its own is the one of the shift NIGHTSHIFT_SHIFT names, else of the only\nshift. With several and none named the key is refused and the shifts are listed, and --list writes\n<shift> in its path.\n\nExit: 0 printed · 1 usage, a key this layout does not have, or a shift's own key with none chosen\n"
   },
   "stderr": {
     "text": ""

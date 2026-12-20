@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::agent_line;
 use nightshift_domain::carry::{blocks, Move};
+use nightshift_domain::decision::file_id;
 use nightshift_domain::inbox::{self, Piece};
 use nightshift_domain::layout::{
     shift_dir, shift_tail, AGENTS_FOLDER, LAYOUT_VERSION, RUNTIME_FOLDER,
@@ -21,7 +22,9 @@ use nightshift_domain::plan;
 use nightshift_domain::receipt_sessions::{authored, is_measured};
 
 use crate::carry_forward::Unfiled;
+use crate::filed_copies::Copies;
 use crate::filing_links::{is_link, link_on_the_way, moving, place};
+use crate::receipts_index::TIMELINE_FILE;
 use crate::revise::{recover, revise, Revised};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
@@ -31,6 +34,8 @@ use crate::{
 
 /// The record in a filed shift's folder that says whose it is.
 pub const CLAIM: &str = ".shift-id";
+/// The key of the notes of what was copied into the archive while the shift was live.
+const COPIES: &str = "filed-copies";
 /// The file that keeps a filed shift's private records out of Git.
 const IGNORE: &str = ".gitignore";
 const IGNORE_HEAD: &str =
@@ -262,6 +267,19 @@ pub fn recover_records(site: &Site, live: &Path, filed: &Path) -> io::Result<()>
         .try_for_each(|dir| recover(dir))
 }
 
+/// Whether the file `rel` of a receipts folder is one Nightshift draws there from the records: the
+/// index, the timeline, and the shift's and each item's database diagram. Two of them are one
+/// drawing at two times.
+pub(crate) fn is_drawn(rel: &Path) -> bool {
+    const CHARTS: [&str; 2] = [TIMELINE_FILE, "database.svg"];
+    let name = file_name(rel);
+    match rel.components().count() {
+        1 => name == "README.md" || CHARTS.contains(&&*name),
+        2 => name == CHARTS[1],
+        _ => false,
+    }
+}
+
 /// How two copies of one file stand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pair {
@@ -270,6 +288,8 @@ pub enum Pair {
     Same,
     /// Both have it, and the two make one record.
     Mergeable,
+    /// The archive has what the live one was when the shift was filed before its end.
+    Earlier,
     Differs,
 }
 
@@ -358,6 +378,72 @@ impl Filing<'_> {
         }
     }
 
+    /// The copies an earlier filing made while the shift was live.
+    fn copies(&self) -> io::Result<Copies> {
+        let file = tail(self.site, COPIES).map(|t| self.live.join(t));
+        Copies::read(file, self.site.state().root())
+    }
+
+    /// Whether the archive's `rel` is only what the live one was before: a drawing, or a copy
+    /// nobody changed there.
+    fn is_earlier(&self, rel: &Path, copies: &Copies) -> bool {
+        let drawn = tail(self.site, "receipts")
+            .and_then(|dir| rel.strip_prefix(dir).ok())
+            .is_some_and(is_drawn);
+        drawn || copies.holds(&self.filed.join(rel))
+    }
+
+    /// The live file the archive's `rel` was copied from: the one of that name, or the receipt of
+    /// the same item, or what lies beside it, under the name it has since.
+    fn now_live(&self, rel: &Path) -> Option<PathBuf> {
+        let there = |rel: &Path| {
+            let at = self.live.join(rel);
+            (is_plain_file(&at) && link_on_the_way(self.live, &at).is_none()).then_some(at)
+        };
+        if let Some(at) = there(rel) {
+            return Some(at);
+        }
+        let receipts = Path::new(tail(self.site, "receipts")?);
+        let first = rel.strip_prefix(receipts).ok()?.components().next()?;
+        let stem = Path::new(first.as_os_str()).with_extension("");
+        let id = file_id(&file_name(&stem.with_extension("md")))?;
+        crate::named_files::files(&self.live.join(receipts))
+            .into_iter()
+            .find(|f| file_id(&file_name(f)).as_ref() == Some(&id))
+    }
+
+    /// Take out of the archive every earlier copy of a file that is still live, so the folder
+    /// moves as it is now. What somebody changed in the archive stays.
+    fn drop_copies(&self) -> Result<(), Unfiled> {
+        if fs::symlink_metadata(self.filed).is_err() {
+            return Ok(());
+        }
+        let failed = |what: &Path, e: io::Error| {
+            Unfiled::new(
+                Self::shown(what),
+                format!("an earlier copy could not make way for the record as it is now: {e}"),
+            )
+        };
+        let copies = self.copies().map_err(|e| failed(self.live, e))?;
+        for rel in entries(self.filed).map_err(|e| failed(self.filed, e))? {
+            let copy = self.filed.join(&rel);
+            if is_plain_file(&copy)
+                && link_on_the_way(self.filed, &copy).is_none()
+                && self.is_earlier(&rel, &copies)
+                && self.now_live(&rel).is_some()
+            {
+                fs::remove_file(&copy).map_err(|e| failed(&copy, e))?;
+            }
+        }
+        for dir in folders_in(self.filed) {
+            remove_empty(&dir).map_err(|e| failed(&dir, e))?;
+        }
+        match tail(self.site, COPIES).map(|t| self.live.join(t)) {
+            Some(notes) => write::drop_path(&notes).map_err(|e| failed(&notes, e)),
+            None => Ok(()),
+        }
+    }
+
     /// Move the shift's folder into the archive: whole, or what is left of it when the archive has
     /// part of it. The caller holds the site lock, has seen that nothing works in the folder, and
     /// has carried its open work. An empty answer is a shift filed in full.
@@ -381,6 +467,9 @@ impl Filing<'_> {
         };
         if !unmarked.is_empty() {
             return unmarked;
+        }
+        if let Err(e) = self.drop_copies() {
+            return vec![e];
         }
         let parts = match self.parts_to_bring_back() {
             Ok(parts) => parts,
@@ -533,10 +622,15 @@ impl Filing<'_> {
         if !is_plain_file(&live) || !there.is_file() {
             return Pair::Differs;
         }
-        match (fs::read(&live), fs::read(&filed)) {
+        let stands = match (fs::read(&live), fs::read(&filed)) {
             (Ok(a), Ok(b)) => self.pair_of(rel, &a, &b),
             _ => Pair::Differs,
+        };
+        let earlier = || self.copies().is_ok_and(|c| self.is_earlier(rel, &c));
+        if stands == Pair::Differs && earlier() {
+            return Pair::Earlier;
         }
+        stands
     }
 
     /// How two contents of the file `rel` stand, the live one `a` and the filed one `b`.
@@ -654,7 +748,11 @@ impl Filing<'_> {
             )
         };
         let stands = self.pair(rel);
-        if stands == Pair::Missing {
+        if stands == Pair::Earlier {
+            fs::remove_file(&filed)
+                .map_err(|e| format!("the earlier {} stays: {e}", filed.display()))?;
+        }
+        if matches!(stands, Pair::Missing | Pair::Earlier) {
             return move_file(&live, &filed);
         }
         if is_link(&live) {
@@ -682,7 +780,7 @@ impl Filing<'_> {
                     return Err(format!("{} does not read back as written", filed.display()));
                 }
             }
-            Pair::Missing | Pair::Differs => return Err(differs()),
+            Pair::Missing | Pair::Earlier | Pair::Differs => return Err(differs()),
         }
         match revise(&live, &a, None).map_err(kept)? {
             Revised::Done => Ok(()),

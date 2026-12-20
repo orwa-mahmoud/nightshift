@@ -92,6 +92,9 @@ fn version(args: &[String]) -> u8 {
     0
 }
 
+/// The verb a conversation waits for its agents with.
+pub(crate) const WAIT_AGENTS: &str = "wait-agents";
+
 /// Every verb this binary answers, by the name `ns` takes.
 const VERBS: &[(&str, Verb)] = &[
     ("archive-receipts", archive_receipts::run),
@@ -167,7 +170,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("time-states", time_states::run),
     ("version", version),
     ("stop-shift", stop_shift::run_stop),
-    ("wait-agents", wait_agents::run),
+    (WAIT_AGENTS, wait_agents::run),
     ("watchman", crate::watchman::run),
     ("work-mode", work_mode::run),
     ("work-target", work_target::run),
@@ -218,6 +221,15 @@ pub fn owner_change(
     }
 }
 
+/// The changes a call of `ns ask-owner` with `args` asks for, each as the call of `ns set-rule` that
+/// makes it.
+///
+/// # Errors
+/// They cannot be read.
+pub fn ask_owner_changes(args: &[String]) -> Result<Vec<Vec<String>>, String> {
+    ask_owner::changes(args)
+}
+
 /// The shift the caller names, as `NIGHTSHIFT_SHIFT`.
 pub fn named_shift() -> Option<String> {
     std::env::var("NIGHTSHIFT_SHIFT").ok()
@@ -249,6 +261,13 @@ fn refuse(verdict: &str, repair: Option<&str>) -> u8 {
         println!("repair {r}");
     }
     1
+}
+
+/// How the Coordinator goes on while an agent of `shift` is still at work: it never waits in its turn.
+fn once_it_ended(shift: &str, then: &str) -> String {
+    format!(
+        "it ends by itself: go on with another item, or run `ns wait-agents --shift {shift}` in the background and end the turn; {then} once it has ended"
+    )
 }
 
 /// What a `--host` that names no registered host is told, with the hosts there are.

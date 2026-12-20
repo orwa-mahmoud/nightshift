@@ -75,10 +75,12 @@ export const personEnv = (env: Readonly<Record<string, string>>): Record<string,
 
 const RUNNING_LINE = /^Nightshift is running at (http:\/\/\S+)$/m;
 const OPEN_LINE = /^(http:\/\/\S+\?\S+)$/m;
+const KEY_LINE = new RegExp(`the header ${AUTH.headerName}: (\\S+)$`, "m");
 const START_TIMEOUT_MS = 10_000;
 
 export interface RunningServer {
   readonly url: string;
+  /** The link that signs one browser in, once. */
   readonly openUrl: string;
   readonly port: number;
   /** The server's process id. */
@@ -155,11 +157,11 @@ export const startServer = (env: Readonly<Record<string, string>>, args: readonl
       if (started) return;
       const url = RUNNING_LINE.exec(out)?.[1];
       const openUrl = OPEN_LINE.exec(out)?.[1];
-      if (url === undefined || openUrl === undefined) return;
+      const key = KEY_LINE.exec(out)?.[1];
+      if (url === undefined || openUrl === undefined || key === undefined) return;
       clearTimeout(timer);
       started = true;
       child.removeAllListeners("exit");
-      const key = new URL(openUrl).searchParams.get(AUTH.queryParam) ?? "";
       const server: RunningServer = {
         url,
         openUrl,
@@ -265,7 +267,8 @@ export const claudeMcpOf = async (argsFile: string): Promise<{ url: string; toke
   for (let tries = 0; tries < 250; tries += 1) {
     try {
       const args = JSON.parse(await readFile(argsFile, "utf8")) as string[];
-      const config = JSON.parse(args[args.indexOf("--mcp-config") + 1] ?? "{}") as { mcpServers: Record<string, { url: string; headers: { Authorization: string } }> };
+      // The token stands in a file only its user can read, never in the arguments.
+      const config = JSON.parse(await readFile(args[args.indexOf("--mcp-config") + 1] ?? "", "utf8")) as { mcpServers: Record<string, { url: string; headers: { Authorization: string } }> };
       const server = Object.values(config.mcpServers)[0];
       if (server !== undefined) return { url: server.url, token: server.headers.Authorization.replace(/^Bearer /, "") };
     } catch {

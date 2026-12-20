@@ -10,6 +10,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout;
+use nightshift_domain::owner_request::BUILT_IN;
+use nightshift_domain::resolve;
 use nightshift_domain::rule_schema::{self, Rule};
 use serde_json::{Map, Value};
 
@@ -60,7 +62,17 @@ pub struct Changed {
 /// A value as a message and the log name it.
 #[must_use]
 pub fn shown(value: Option<&Value>) -> String {
-    value.map_or_else(|| "built-in".to_owned(), Value::to_string)
+    value.map_or_else(|| BUILT_IN.to_owned(), Value::to_string)
+}
+
+/// The value of `rule` when no file states it, where the settings name one.
+fn built_in(rule: &Rule) -> Option<Value> {
+    let name = rule.name();
+    // Of a category only the policy has a value there; its pattern is the guard's own.
+    if name.starts_with("elevation.") && !name.ends_with(".policy") {
+        return None;
+    }
+    serde_json::from_str(resolve::builtin(&name)?).ok()
 }
 
 /// The shift an agent of one of its items works for, or the site itself.
@@ -94,7 +106,19 @@ fn document(file: &Path) -> Result<Map<String, Value>, String> {
 
 /// What the rules in force for `site` state for `rule`, from the narrowest file that states it.
 fn stated(site: &Site, rule: &Rule) -> Result<Option<Value>, String> {
+    stated_beside(site, rule, None)
+}
+
+/// As [`stated`], with the rules file `without` left out.
+fn stated_beside(
+    site: &Site,
+    rule: &Rule,
+    without: Option<&Path>,
+) -> Result<Option<Value>, String> {
     for file in rules_loader::layers(site)? {
+        if without == Some(file.as_path()) {
+            continue;
+        }
         if let Some(value) = rule.of(&document(&file)?) {
             return Ok(Some(value.clone()));
         }
@@ -185,9 +209,13 @@ fn wanted<'a>(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Preview {
     pub old: Option<Value>,
-    pub new: Option<Value>,
+    /// The value that would hold where the change reaches: without one of its own a shift follows
+    /// the project, and what no file states is built in. `None` when no name is known for that.
+    pub then: Option<Value>,
     /// The rule already has this value where the change would put it.
     pub same: bool,
+    /// The value in force would stay what it is, in every armed shift the change reaches.
+    pub holds: bool,
 }
 
 /// What [`change`] would do, without doing it.
@@ -214,7 +242,29 @@ pub fn preview(
         Scope::Shift => stated(site, &rule)?,
         Scope::Project => was,
     };
-    Ok(Preview { old, new, same })
+    let then = match (new, scope) {
+        (None, Scope::Shift) => stated_beside(site, &rule, Some(&file))?,
+        (new, _) => new,
+    }
+    .or_else(|| built_in(&rule));
+    let mut holds = then.is_some() && then == old.clone().or_else(|| built_in(&rule));
+    for shift in reached(site, scope) {
+        holds = holds && policy_write::follows(&shift, &rule)?;
+    }
+    Ok(Preview {
+        old,
+        then,
+        same,
+        holds,
+    })
+}
+
+/// The armed shifts, or the one named, that a change of `scope` holds for.
+fn reached(site: &Site, scope: Scope) -> Vec<Site> {
+    match scope {
+        Scope::Shift => vec![site.clone()],
+        Scope::Project => live_shifts(site),
+    }
 }
 
 /// Put `text` at `file`, or with `None` remove it.
@@ -259,10 +309,7 @@ pub fn change(
     rule.put(&mut doc, new.as_ref())?;
     let next = nightshift_domain::json::pretty(&Value::Object(doc)) + "\n";
     nightshift_domain::rules::scan(&next).map_err(|e| format!("the rules would not load: {e}"))?;
-    let reached: Vec<Site> = match scope {
-        Scope::Shift => vec![site.clone()],
-        Scope::Project => live_shifts(site),
-    };
+    let reached = reached(site, scope);
     if was != new {
         if let Some(dir) = file.parent() {
             fs::create_dir_all(dir).map_err(|e| format!("{} was not made: {e}", dir.display()))?;

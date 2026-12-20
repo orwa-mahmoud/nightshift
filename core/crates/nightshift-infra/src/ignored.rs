@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use nightshift_domain::made_again::{
-    filled, is_hashed, is_named_so, keeps_all, may_be_kept, Filled,
+    filled, is_hashed, is_marked, is_named_so, is_secret, keeps_all, may_be_kept,
+    stands_as_a_tools, Filled,
 };
 
 use crate::git::{exchange, GIT_FOLDER};
@@ -31,6 +32,8 @@ const CMAKE_OWN: &str = "CMakeFiles";
 /// The folder of a package manager's links to the commands of its packages.
 const PACKAGES_COMMANDS: &str = ".bin";
 const NODE_MODULES: &str = "node_modules";
+/// Where pnpm keeps the packages themselves.
+const PNPM: &str = ".pnpm";
 
 /// Whether two plain files read the same.
 pub(crate) fn reads_same(a: &Path, b: &Path) -> bool {
@@ -52,6 +55,37 @@ struct Inside {
     tools: bool,
     /// Everything here is kept on purpose.
     kept: bool,
+    /// Nothing says that a tool made the folder, so everything here may be somebody's.
+    unclear: bool,
+}
+
+/// What is known of a worktree beside what Git says of it, by path in the worktree.
+#[derive(Debug, Clone, Default)]
+pub struct Known {
+    /// Files that were copied in from the owner's checkout.
+    pub copies: Vec<String>,
+    /// Files in folders with the name of build output that its agent wrote with a tool for files.
+    pub edits: HashSet<String>,
+}
+
+/// The names in the folder `dir`; none when it cannot be read.
+fn names_in(dir: &Path) -> impl Iterator<Item = String> {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+}
+
+/// Whether the folder `entry` of the worktree `folder`, which has the name of build output, is a
+/// tool's: one of the tool's own name, or by where it stands or what the tool left in it.
+#[must_use]
+pub fn is_a_tools(folder: &Path, entry: &str) -> bool {
+    let entry = entry.trim_end_matches('/');
+    let (above, name) = entry.rsplit_once('/').unwrap_or(("", entry));
+    filled(name) == Some(Filled::Cache)
+        || stands_as_a_tools(above.is_empty(), names_in(&folder.join(above)))
+        || is_marked(names_in(&folder.join(entry)))
 }
 
 /// One worktree whose ignored folders are looked through.
@@ -59,8 +93,7 @@ pub struct Ignored<'a> {
     folder: &'a Path,
     /// The owner's checkout, where the same file may be too.
     checkout: &'a Path,
-    /// Files that were copied into the worktree, beside those its commit holds.
-    copies: &'a [String],
+    known: &'a Known,
     until: Instant,
     committed: OnceCell<HashMap<String, Vec<PathBuf>>>,
 }
@@ -129,18 +162,19 @@ fn environment_filled(dir: &Path) -> Option<SystemTime> {
 
 impl<'a> Ignored<'a> {
     #[must_use]
-    pub fn new(folder: &'a Path, checkout: &'a Path, copies: &'a [String], time: Duration) -> Self {
+    pub fn new(folder: &'a Path, checkout: &'a Path, known: &'a Known, time: Duration) -> Self {
         Self {
             folder,
             checkout,
-            copies,
+            known,
             until: Instant::now() + time,
             committed: OnceCell::new(),
         }
     }
 
     /// The files in the ignored folder `entry` that may be somebody's, and the repositories in it
-    /// that hold work of their own, by their path in the worktree. Links are never followed.
+    /// that hold work of their own, by their path in the worktree; the folder itself when nothing
+    /// says that a tool made it and it holds anything that is nowhere else. Links are never followed.
     ///
     /// # Errors
     /// A folder cannot be read, or the time ran out.
@@ -153,12 +187,18 @@ impl<'a> Ignored<'a> {
             installed: None,
             tools: false,
             kept: false,
+            unclear: !is_a_tools(self.folder, entry),
         };
+        let unclear = top.unclear;
         let mut out = Vec::new();
         let mut open = vec![(entry.to_owned(), top)];
         while let Some((dir, inside)) = open.pop() {
             self.look(&dir, &inside, &mut open, &mut out)
                 .map_err(|why| format!("{dir} could not be looked through: {why}"))?;
+        }
+        // A folder that holds a secret is named file by file, so nobody adds it whole.
+        if unclear && !out.is_empty() && !out.iter().any(|file| is_secret(file)) {
+            return Ok(vec![format!("{entry}/")]);
         }
         out.sort();
         Ok(out)
@@ -202,6 +242,14 @@ impl<'a> Ignored<'a> {
             }
         }
         let cargo = has(&folders, CARGO);
+        // No package has a name with a dot in front, and nobody writes there.
+        let tools_beside = |name: &str| {
+            name == ".cache"
+                || here.filled == Filled::Packages
+                    && here.installed.is_none()
+                    && name.starts_with('.')
+                    && name != PNPM
+        };
         for name in folders {
             let mut next = here.clone();
             next.kept |= keeps_all(&name);
@@ -215,10 +263,14 @@ impl<'a> Ignored<'a> {
                 // A tool's own folder inside another's, such as the cache in `node_modules`.
                 next.filled = match filled(&name) {
                     Some(inner) if inner != Filled::Output => inner,
-                    _ if name == ".cache" => Filled::Cache,
+                    // Beside the packages, such as `.cache` or `.vitest-cache`.
+                    _ if tools_beside(&name) => Filled::Cache,
                     _ => here.filled,
                 };
             }
+            // What other tools keep there under a name of their own is theirs.
+            next.unclear &=
+                matches!(filled(&name), None | Some(Filled::Output)) && !tools_beside(&name);
             next.up.push(name.to_ascii_lowercase());
             open.push((format!("{dir}/{name}"), next));
         }
@@ -250,7 +302,19 @@ impl<'a> Ignored<'a> {
 
     /// Whether the file `path`, called `name`, may be a person's or an agent's and is nowhere else.
     fn is_somebodys(&self, path: &str, name: &str, here: &Inside) -> bool {
-        if here.tools || is_named_so(name) {
+        let at = self.folder.join(path);
+        let nowhere_else =
+            || !reads_same(&at, &self.checkout.join(path)) && !self.is_committed(&at, name);
+        if self.known.edits.contains(path) {
+            return nowhere_else();
+        }
+        if is_named_so(name) {
+            return false;
+        }
+        if here.unclear {
+            return nowhere_else();
+        }
+        if here.tools {
             return false;
         }
         // Packages of their own have readmes, certificates and scripts; loose files among them not.
@@ -262,7 +326,6 @@ impl<'a> Ignored<'a> {
         if !here.kept && !may_be_kept(name, within, &here.up) {
             return false;
         }
-        let at = self.folder.join(path);
         if let Some(installed) = here.installed {
             let later = time_of(&at).is_none_or(|t| {
                 t.duration_since(installed)
@@ -272,7 +335,7 @@ impl<'a> Ignored<'a> {
                 return false;
             }
         }
-        !reads_same(&at, &self.checkout.join(path)) && !self.is_committed(&at, name)
+        nowhere_else()
     }
 
     /// Whether a file of the worktree's commit, or one copied into it, has the same name and reads
@@ -281,7 +344,7 @@ impl<'a> Ignored<'a> {
         let all = self.committed.get_or_init(|| {
             let said = git(self.folder, &["ls-files", "-z"]).unwrap_or_default();
             let mut all: HashMap<String, Vec<PathBuf>> = HashMap::new();
-            let copies = self.copies.iter().map(String::as_str);
+            let copies = self.known.copies.iter().map(String::as_str);
             let paths: HashSet<&str> = said.split_terminator('\0').chain(copies).collect();
             for path in paths {
                 let name = path.rsplit('/').next().unwrap_or(path);
@@ -336,7 +399,7 @@ mod tests {
 
         fn kept(&self, entry: &str) -> Vec<String> {
             let (wt, own) = (self.0.join("wt"), self.0.join("own"));
-            Ignored::new(&wt, &own, &[], TIME)
+            Ignored::new(&wt, &own, &Known::default(), TIME)
                 .kept_in(entry)
                 .expect("looked through")
         }
@@ -444,7 +507,62 @@ mod tests {
         let b = Bench::new("slow");
         b.put("wt/build/app", "x");
         let (wt, own) = (b.0.join("wt"), b.0.join("own"));
-        let said = Ignored::new(&wt, &own, &[], Duration::ZERO).kept_in("build/");
+        let none = Known::default();
+        let said = Ignored::new(&wt, &own, &none, Duration::ZERO).kept_in("build/");
         assert!(said.is_err_and(|why| why.contains("too much")), "not seen");
+    }
+
+    #[test]
+    fn a_folder_among_the_sources_is_somebodys_whatever_it_is_called() {
+        let b = Bench::new("place");
+        for file in [
+            "src/index.js",
+            "src/build/plan.js",
+            "web/package.json",
+            "web/dist/main.js",
+            "lib/target/CACHEDIR.TAG",
+            "lib/target/debug/app",
+            "sub/node_modules/.vite/deps/a.js",
+            "sub/coverage/.DS_Store",
+        ] {
+            b.put(&format!("wt/{file}"), "x");
+        }
+        assert_eq!(b.kept("src/build/"), ["src/build/"]);
+        for made in [
+            "web/dist/",
+            "lib/target/",
+            "sub/node_modules/",
+            "sub/coverage/",
+        ] {
+            assert_eq!(b.kept(made), Vec::<String>::new(), "{made}");
+        }
+        // The owner's checkout has the same file, so this is not the only one.
+        b.put("own/src/build/plan.js", "x");
+        assert_eq!(b.kept("src/build/"), Vec::<String>::new());
+        // A folder with a secret in it is never named whole.
+        b.put("wt/src/build/more.js", "x");
+        b.put("wt/src/build/.env", "A=1");
+        assert_eq!(
+            b.kept("src/build/"),
+            ["src/build/.env", "src/build/more.js"]
+        );
+    }
+
+    #[test]
+    fn what_the_agent_wrote_itself_is_kept_in_a_tools_folder_too() {
+        let b = Bench::new("edited");
+        for file in ["build/app.js", "build/mine.js"] {
+            b.put(&format!("wt/{file}"), "x");
+        }
+        let known = Known {
+            edits: HashSet::from(["build/mine.js".to_owned()]),
+            ..Known::default()
+        };
+        let (wt, own) = (b.0.join("wt"), b.0.join("own"));
+        let within = Ignored::new(&wt, &own, &known, TIME);
+        assert_eq!(
+            within.kept_in("build/").expect("looked through"),
+            ["build/mine.js"]
+        );
     }
 }

@@ -258,7 +258,9 @@ impl<'a> Guard<'a> {
         self.site.layout().relative("runtime", "")
     }
 
-    fn shell_tool(&self, tool: &str) -> bool {
+    /// Whether `tool` is one of the host's that run a shell command.
+    #[must_use]
+    pub fn shell_tool(&self, tool: &str) -> bool {
         crate::hook_io::listed(self.host, "SHELL_TOOLS", tool)
     }
 

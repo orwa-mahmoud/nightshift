@@ -24,6 +24,7 @@ describe("the running app", () => {
     root = await temporaryFolder("nightshift-app-");
     projectPath = join(root, "work", "api");
     await mkdir(join(projectPath, ".nightshift", "shifts"), { recursive: true });
+    await writeFile(join(projectPath, ".nightshift", "state-version"), "4\n");
     const config = join(root, "config");
     await mkdir(join(config, "nightshift"), { recursive: true });
     listPath = join(config, "nightshift", "projects.md");
@@ -61,6 +62,7 @@ describe("the running app", () => {
   it("shows a project added to the list without a restart", async () => {
     const added = join(root, "work", "web");
     await mkdir(join(added, ".nightshift"), { recursive: true });
+    await writeFile(join(added, ".nightshift", "state-version"), "4\n");
     const stream = await nextEvent(app, (event) => event.type === EVENT_TYPES.projectsChanged);
     await new Promise((resolve) => setTimeout(resolve, WATCH_START_MS));
     await writeFile(listPath, `${projectPath}\n${added}\n`);

@@ -5,11 +5,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use nightshift_domain::branch_name::{problem, Problem};
+use nightshift_infra::branches::Branches;
+use nightshift_infra::checkouts::Checkout;
+use nightshift_infra::shift_branch::NamedBy;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 use nightshift_infra::{checkouts, shift_branch, shift_log, work_target};
-
-use super::start_preflight;
 
 const USAGE: &str = include_str!("../../usage/name-branch.txt");
 
@@ -45,7 +46,20 @@ pub(crate) fn start_problem(project: &Path, name: &str) -> Result<Option<Problem
             work_target::work_mode(site) == Some(nightshift_infra::work_mode::WorkMode::Repository)
         })
         .and_then(|site| work_target::owner_work_target(&site).ok());
-    Ok(top.and_then(|top| start_preflight::unusable(&top, name)))
+    Ok(top.and_then(|top| Branches::of(&top).unusable(name)))
+}
+
+/// Why the branch of the worktrees `own` cannot be called `name`: a repository of theirs has that
+/// branch, or one that cannot stand beside it.
+pub(crate) fn taken(own: &[Checkout], name: &str) -> Option<String> {
+    own.iter().find_map(|c| {
+        let top = &c.worktree.checkout;
+        let all = Branches::of(top);
+        match all.find(name) {
+            Some(there) => Some(format!("{there} is already a branch of {}", top.display())),
+            None => all.unusable(name).map(|wrong| wrong.of_name(name)),
+        }
+    })
 }
 
 struct Opts {
@@ -100,7 +114,8 @@ fn name(o: &Opts) -> Result<(), u8> {
         .and_then(|workspace| Site::choose(&workspace, o.shift.clone()))
         .map_err(failed)?;
     let own = checkouts::recorded(&site).map_err(failed)?;
-    if !own.is_empty() && own.iter().all(|c| c.worktree.branch == o.name) {
+    if shift_branch::is_on(&own, &o.name) {
+        shift_branch::record(&site, &own, &o.name).map_err(failed)?;
         println!("ok branch {} already done", o.name);
         return Ok(());
     }
@@ -117,22 +132,10 @@ fn name(o: &Opts) -> Result<(), u8> {
             another,
         ));
     }
-    for c in &own {
-        let top = &c.worktree.checkout;
-        if start_preflight::has_branch(top, &o.name) {
-            return Err(super::refuse(
-                &format!("branch {} is already a branch of {}", o.name, top.display()),
-                another,
-            ));
-        }
-        if let Some(wrong) = start_preflight::unusable(top, &o.name) {
-            return Err(super::refuse(
-                &format!("branch {}", wrong.of_name(&o.name)),
-                another,
-            ));
-        }
+    if let Some(why) = taken(&own, &o.name) {
+        return Err(super::refuse(&format!("branch {why}"), another));
     }
-    shift_branch::rename(&site, &o.name).map_err(|why| {
+    shift_branch::rename(&site, &o.name, NamedBy::Coordinator).map_err(|why| {
         super::refuse(
             &format!("branch {why}"),
             Some("go on with the branch as it is"),

@@ -295,6 +295,28 @@ fn key(s: &Schedule) -> String {
     )
 }
 
+/// The file `turn` held for this app; `None` while another app holds it.
+fn take_turn(turn: &Path) -> Option<std::fs::File> {
+    let held = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(turn)
+        .map_err(std::fs::TryLockError::Error)
+        .and_then(|file| file.try_lock().map(|()| file));
+    match held {
+        Ok(file) => Some(file),
+        Err(std::fs::TryLockError::WouldBlock) => None,
+        Err(std::fs::TryLockError::Error(e)) => {
+            eprintln!(
+                "ns ui: your schedules do not run: {} cannot be used: {e}",
+                turn.display()
+            );
+            None
+        }
+    }
+}
+
 fn zone_of(s: &Schedule) -> Option<Box<dyn scheduled::Zone>> {
     nightshift_infra::zones::zone(s.timezone.as_deref())
         .map_err(|e| {
@@ -334,8 +356,36 @@ impl Scheduler {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Read the schedules, settle what the closed app missed, and run the timer.
-    pub fn start(self: &Arc<Self>) {
+    /// Run the person's schedules, as the one app that does: the first to hold `turn`, a file of
+    /// theirs, which the system lets go however that app ends. Any other lists them, and takes over
+    /// once it is free.
+    pub fn start(self: &Arc<Self>, turn: &Path) {
+        let mut mine = take_turn(turn);
+        if mine.is_some() {
+            self.settle();
+        } else {
+            eprintln!("ns ui: another app runs your schedules; this one takes over when it stops");
+            self.reload();
+        }
+        let (me, turn) = (Arc::clone(self), turn.to_path_buf());
+        std::thread::spawn(move || loop {
+            std::thread::sleep(TICK);
+            if me.lock().stopped {
+                return;
+            }
+            if mine.is_none() {
+                mine = take_turn(&turn);
+                if mine.is_none() {
+                    continue;
+                }
+                me.settle();
+            }
+            me.tick();
+        });
+    }
+
+    /// Read the schedules and settle what nobody ran while no app did.
+    fn settle(self: &Arc<Self>) {
         let (schedules, problems) = listing();
         for (file, reason) in &problems {
             eprintln!("ns ui: a schedule record cannot be read and will not run: {file}: {reason}");
@@ -350,14 +400,6 @@ impl Scheduler {
             inner.schedules = schedules;
         }
         self.rearm_all();
-        let me = Arc::clone(self);
-        std::thread::spawn(move || loop {
-            std::thread::sleep(TICK);
-            if me.lock().stopped {
-                return;
-            }
-            me.tick();
-        });
     }
 
     fn close_left_open(s: &Schedule) {
@@ -711,7 +753,7 @@ impl Scheduler {
                 let env =
                     super::agents::worker_environment(&seat.host, seat.connection.as_deref())?;
                 let request = super::shift_actions::Start {
-                    plan: plan.clone(),
+                    target: super::shift_actions::Target::Plan(plan.clone()),
                     host: seat.host,
                     connection: seat.connection,
                     background: true,

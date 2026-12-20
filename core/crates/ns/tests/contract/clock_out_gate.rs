@@ -273,6 +273,34 @@ fn a_headless_coordinator_nothing_would_bring_back_waits_in_its_turn() {
     );
 }
 
+/// What the gate tells the open conversation of `f`'s shift as its turn ends; `behind` is what the
+/// conversation's host runs in the background meanwhile.
+#[cfg(unix)]
+fn conversation_stop(f: &Fixture, behind: &str) -> String {
+    let host = f.project.join("claude");
+    if !host.exists() {
+        crate::support::symlink(Path::new("/bin/sh"), &host);
+    }
+    let turn = f.project.join("turn.sh");
+    let script = format!(
+        "{behind}\necho '{{\"session_id\":\"s1\"}}' | \"$NS\" hook claude clock-out-gate\n[ -z \"$WAIT\" ] || kill \"$WAIT\"\n"
+    );
+    std::fs::write(&turn, script).expect("the turn");
+    let mut command = std::process::Command::new(&host);
+    command
+        .arg(&turn)
+        .current_dir(&f.project)
+        .env("NS", env!("CARGO_BIN_EXE_ns"))
+        .env("CLAUDE_PROJECT_DIR", &f.project)
+        .env("HOME", f.project.join(".home"))
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .env_remove("WAIT");
+    crate::support::without_worker_marks(&mut command);
+    let ran = command.output().expect("the turn runs");
+    assert!(ran.status.success(), "{ran:?}");
+    String::from_utf8_lossy(&ran.stdout).into_owned()
+}
+
 #[test]
 fn a_competition_waits_only_once_no_candidate_could_start() {
     let f = helped("gate-candidates", "");
@@ -422,6 +450,19 @@ fn an_open_conversation_waits_for_agents_only_while_a_watchman_watches() {
     watchman.wait().expect("it is reaped");
     assert!(watched, "the watchman resumes it");
     assert!(!let_go(), "the watchman is gone");
+
+    #[cfg(unix)]
+    {
+        let said = conversation_stop(&f, "");
+        assert!(
+            said.contains("ns wait-agents") && said.contains("as a background command"),
+            "{said}"
+        );
+        let wait = "\"$NS\" wait-agents --shift night > waited 2>&1 & WAIT=$!
+until ps -axww -o pid= -o command= | grep \"^ *$WAIT .*wait-agents\" > /dev/null; do sleep 0.1; done";
+        let said = conversation_stop(&f, wait);
+        assert!(!said.contains("DO NOT STOP"), "its wait wakes it: {said}");
+    }
 }
 
 #[test]

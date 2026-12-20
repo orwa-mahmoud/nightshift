@@ -13,7 +13,7 @@ npm run build --prefix app
 npm start --prefix app
 ```
 
-`npm start` builds the core and starts `ns ui`, which prints the link that signs the browser in. One app
+`npm start` builds the core and starts `ns ui`, which prints a link that signs one browser in, once. One app
 serves every project of a person; `ns ui --isolated` starts a separate one, for tests.
 
 ## What a release ships

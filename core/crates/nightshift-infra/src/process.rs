@@ -517,17 +517,42 @@ fn exited_within(
 /// # Errors
 /// The command cannot be started.
 pub fn run_bounded(
+    cmd: Command,
+    timeout: std::time::Duration,
+    limit: usize,
+) -> std::io::Result<Finished> {
+    run_bounded_on(cmd, None, timeout, limit)
+}
+
+/// [`run_bounded`], with `input` on the command's standard input when there is any.
+///
+/// # Errors
+/// The command cannot be started.
+pub fn run_bounded_on(
     mut cmd: Command,
+    input: Option<Vec<u8>>,
     timeout: std::time::Duration,
     limit: usize,
 ) -> std::io::Result<Finished> {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
     let mut child = cmd
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
+    if let Some((mut pipe, input)) = child.stdin.take().zip(input) {
+        // Its output says what a command that did not take all of it made of that.
+        std::thread::spawn(move || {
+            if let Err(e) = std::io::Write::write_all(&mut pipe, &input) {
+                eprintln!("ns: a command did not take its whole input: {e}");
+            }
+        });
+    }
     let cut = Arc::new(AtomicBool::new(false));
     let out = child.stdout.take().map(|pipe| {
         let cut = Arc::clone(&cut);

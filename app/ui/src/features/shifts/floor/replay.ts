@@ -199,6 +199,8 @@ const APPLY: Readonly<Record<TimelineKind, Apply>> = {
     if (event.itemId === null) return;
     const role = event.role ?? AGENT_ROLES.builder;
     const id = workerId(role, event.number, event.itemId);
+    // Somebody handed the item out, also where the records tell no moment of the coordinator's own.
+    if (!floor.workers.has(COORDINATOR)) floor.workers.set(COORDINATOR, coordinatorAt(null, WORKER_STATES.working));
     floor.workers.set(id, { id, role, number: event.number, itemId: event.itemId, state: WORKER_STATES.working });
     if (station === undefined || station.state === STATION_STATES.done) return;
     if (role === AGENT_ROLES.reviewer) station.state = STATION_STATES.review;

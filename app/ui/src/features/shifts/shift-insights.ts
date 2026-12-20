@@ -1,5 +1,5 @@
 import type { ShiftDetail, ShiftModel, ShiftSummary, TokenCount } from "@contracts/shifts";
-import { SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
+import { SHIFT_STATES } from "@contracts/shifts";
 import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { parseRecordTime } from "@core/format";
@@ -200,9 +200,9 @@ export const withAgents = (shift: ShiftSummary, all: readonly ShiftSummary[]): S
   return { ...shift, tokens: agents.reduce((sum, agent) => addTokens(sum, agent.tokens), shift.tokens), models: [...models.values()] };
 };
 
-/** Shifts as a person looks for them: live ones first, then the most recently filed. */
-export const newestFirst = (shifts: readonly ShiftSummary[]): ShiftSummary[] =>
-  [...shifts].sort((a, b) => {
-    const live = Number(b.place === SHIFT_PLACES.live) - Number(a.place === SHIFT_PLACES.live);
-    return live !== 0 ? live : (b.filedOn ?? "").localeCompare(a.filedOn ?? "") || b.id.localeCompare(a.id);
-  });
+/** What asks for a person's eye first: the shifts at work, then the paused ones, those that wait to start, and the finished. */
+const PLACES_IN_LIST: Readonly<Record<ShiftSummary["state"], number>> = { [SHIFT_STATES.armed]: 0, [SHIFT_STATES.stopped]: 1, [SHIFT_STATES.notArmed]: 2, [SHIFT_STATES.ended]: 3 };
+
+/** The shifts that are not filed, as a person looks for them: by how they stand, then the newest name first. */
+export const byStanding = (shifts: readonly ShiftSummary[]): ShiftSummary[] =>
+  [...shifts].sort((left, right) => PLACES_IN_LIST[left.state] - PLACES_IN_LIST[right.state] || right.id.localeCompare(left.id));

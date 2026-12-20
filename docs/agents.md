@@ -60,7 +60,8 @@ instead; the subagent has the same worktree, limit, review and records, and ends
    (`--follow-up "<what to fix>"`). The fixed work gets a new review.
 4. `ns integrate --item <id>` merges the work into the shift. It refuses while the Builder works, while a
    review reads, while a finding is open, or when the work changed after its review, and names the command
-   that moves it on.
+   that moves it on. A terminal you left open in the Builder's folder holds nothing up. Files Git ignores
+   that may belong to the work are named before the merge, since a merge leaves them behind.
 5. The Coordinator runs the checks on the merged work and ticks the item.
 
 Nothing can be written in a worktree while a review reads it. A finding can be left as it is, with the
@@ -85,13 +86,40 @@ or reads it. The branch, the commits, the receipt, the reviews and the votes sta
 A worktree stays, and `ns status` and the shift log say why, when it holds something that may exist nowhere
 else or that Git will not let go:
 
-- changes that are not committed, or a private file Git ignores, also inside an ignored folder;
-- a commit that is not in the shift's branch, such as a candidate that was not taken;
+- changes that are not committed, or a file Git ignores that may be somebody's, see below;
+- a commit that is not in the shift's branch;
 - a copied-in file that no longer reads as the one in your checkout;
-- a Git command that was not finished, or a process at work in the folder, such as a server left running;
+- a Git command that was not finished;
 - a lock, submodules, which Git removes only by force, or a folder that cannot be reached.
 
 Put that right, then run `ns release-worktrees` to try again at once; `--check` only says what would happen.
+
+Two kinds need nothing from you. A candidate its competition did not take stays for comparison, and
+`ns status` says so. A worktree with a process in it, such as an open terminal or a server left running,
+goes by itself once nobody is in it.
+
+### What counts as build output
+
+An ignored folder called `node_modules`, `dist`, `build`, `target`, `coverage` or the like is deleted with
+the worktree only when it is a tool's: it stands at the project's top or beside a build file such as
+`package.json`, `Cargo.toml` or `Makefile`, or the tool left its mark in it, such as `CACHEDIR.TAG` or
+`lcov.info`. The same name among the sources, such as `src/build`, keeps the worktree.
+
+A tool's folder is read first. It keeps the worktree when it holds a source file, a document, a script, an
+environment file, a key, a database, something named as a note or a backup, a file the agent wrote there with
+its editing tool, or a repository with work of its own. A file that is committed, is in your checkout too, or
+came with an installed package does not count.
+
+What this cannot tell:
+
+- A file with an ordinary name that a shell command wrote into a tool's folder, such as a data
+  file or a bundled script in `dist`, reads as the tool's and goes with the folder. So does one added to an installed package within a
+  minute of its installation, or an edit to a package's own `.js` or `.css`.
+- A build whose output folder stands among the sources with no mark of the tool keeps the worktree, and so does
+  one that writes documents or sources into its output. Copy what you need, then use the command it gives.
+- Folders that take longer than a minute to read keep the worktree.
+- Windows does not say which process is in a folder; it refuses to move one in use, which keeps the worktree.
+- A worktree kept at Archive is not looked at again: its line gives the Git command that removes it.
 Your own checkouts are never touched, and the shift's own worktree leaves at Archive, once its branch is
 merged into your checkout.
 

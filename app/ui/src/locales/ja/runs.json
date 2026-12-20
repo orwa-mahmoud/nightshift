@@ -7,13 +7,16 @@
     "working": "作業",
     "tokens": "トークン",
     "models": "モデル",
-    "when": "保管日"
+    "when": "保管日",
+    "agents": "作業中のエージェント",
+    "standing": "現在の状況"
   },
   "state": {
     "armed": "実行中",
-    "stopped": "停止",
-    "ended": "終了",
-    "not-armed": "未開始"
+    "stopped": "一時停止中",
+    "ended": "完了",
+    "not-armed": "未開始",
+    "unfinished": "未完了"
   },
   "item": {
     "open": "未了",
@@ -23,11 +26,10 @@
     "since": "{{time}} から"
   },
   "itemCount": "{{ticked}} / {{total}} 完了",
-  "liveNow": "進行中",
   "notFiled": "未保管",
   "timeAndTokens": "作業 {{time}} · {{tokens}} トークン",
   "timeNoTokens": "作業 {{time}} · トークン未記録",
-  "empty": "このプロジェクトにはまだシフトがありません。",
+  "empty": "このプロジェクトにはまだシフトがありません。計画を開始すると、そのシフトがここに出ます。",
   "sections": {
     "items": "項目",
     "receipts": "レシート",
@@ -55,7 +57,12 @@
     "messagePlaceholder": "シフトは何を知るべきですか？",
     "send": "送信",
     "openReceipt": "レシートを開く",
-    "stopBody": "エージェントは実行中の手順を終えてから停止します。未完了の項目は残り、シフトは再開できます。"
+    "stopBody": "各エージェントは今の手順を終えて止まります。未完了の項目はそのまま残り、ここからシフトを再開できます。",
+    "stopAgent": "このエージェントを止める",
+    "stopAgentTitle": "{{who}}を止めますか？",
+    "stopAgentBody": "止まるのはこのエージェントだけです。シフトとほかのエージェントは続き、項目を誰が引き継ぐかはコーディネーターが決めます。",
+    "stopTitle": "シフト {{title}} を止めますか？",
+    "stopsWith": "一緒に止まるエージェント: {{agents}}。"
   },
   "filed": "{{date}} に記録",
   "none": "なし",
@@ -268,7 +275,9 @@
   "meta": {
     "crew": "{{coordinator}} が調整",
     "agents": "ほかのエージェントは {{hosts}}",
-    "decisions_other": "{{count}} 件中 {{answered}} 件の判断に回答済み"
+    "decisions_other": "{{count}} 件中 {{answered}} 件の判断に回答済み",
+    "branch": "ブランチ",
+    "branchDefault": "既定の名前"
   },
   "tabs": {
     "timeline": "タイムライン",
@@ -461,9 +470,9 @@
       "waiting": "レビュー待ち {{count}}"
     }
   },
-  "attempts": {
-    "title": "複数の試行",
-    "asked": "試行 {{count}} 件、{{pace}}、判定は {{judge}}",
+  "competition": {
+    "title": "コンペ",
+    "asked": "候補 {{count}} 件、{{pace}}。{{strategy}}、判定は{{judge}}。",
     "pace": {
       "together": "一度にすべて",
       "groups": "一度に数件",
@@ -474,9 +483,9 @@
       "coordinator": "コーディネーター",
       "personAfter": "あなた、{{others}} の後"
     },
-    "lane": "試行 {{number}}",
-    "judgeLane": "判定 {{number}}",
-    "ownWorker": "項目自身の作業者",
+    "candidate": "候補 {{number}}",
+    "judgeNumber": "判定 {{number}}",
+    "ownBuilder": "項目のビルダー",
     "states": {
       "waiting": "未開始",
       "running": "作業中",
@@ -484,8 +493,8 @@
       "stopped": "停止"
     },
     "columns": {
-      "attempt": "試行",
-      "by": "作業した人",
+      "candidate": "候補",
+      "by": "ビルダー",
       "state": "状態",
       "branch": "ブランチ",
       "commits": "コミット",
@@ -493,23 +502,29 @@
     },
     "account": "その説明を読む",
     "noAccount": "何も書かれていない",
-    "taken": "試行 {{take}} を採用しました",
-    "takenWith": "試行 {{take}} を採用し、{{with}} の一部を加えました",
-    "recommended": "試行 {{take}} が推奨されています",
-    "recommendedWith": "試行 {{take}} が推奨され、{{with}} の一部を加えます",
+    "taken": "候補 {{take}} を採用しました",
+    "takenWith": "候補 {{take}} を採用し、{{with}} の一部を組み合わせました",
+    "recommended": "候補 {{take}} が推奨されています",
+    "recommendedWith": "候補 {{take}} と、{{with}} の一部の組み合わせが推奨されています",
     "by": "{{by}} · {{at}}",
     "noVerdict": "まだ判定がありません。",
     "waitsForYou": "この項目はあなたの選択を待っています。",
     "earlier": "他の判定。出された順",
-    "choose": "試行を選ぶ",
+    "choose": "候補を選ぶ",
     "take": "採用",
     "with": "一部を合わせる",
     "why": "なぜ",
-    "whyHelp": "シフトは、あなたが採用した試行をマージします。他から何を持ってくるか言ってください。",
+    "whyHelp": "シフトは選んだ候補をマージします。ほかの候補から何を取り込むかを書いてください。",
     "confirm": "私の選択を記録",
     "cancel": "キャンセル",
     "chosen": "あなたの選択は記録されました。シフトに伝えられ、マージされます。",
-    "failed": "選択は記録されませんでした。"
+    "failed": "選択は記録されませんでした。",
+    "strategies": {
+      "coordinator": "コーディネーターが決定",
+      "majority": "過半数投票",
+      "ranked": "順位投票"
+    },
+    "votes": "投票とラウンド"
   },
   "waitingChanges": {
     "title": "エージェントが変更を求めています",
@@ -527,6 +542,25 @@
     "decline": "断る",
     "note": "承認するまで何も変わりません。"
   },
+  "agentState": {
+    "armed": "作業中",
+    "stopped": "停止",
+    "ended": "終了",
+    "not-armed": "未開始"
+  },
+  "emptyArchived": "このプロジェクトのシフトはすべてアーカイブにあります。",
+  "openArchive": "アーカイブを開く",
+  "atWork": {
+    "total_other": "{{count}} 件のエージェントが作業中",
+    "roles": {
+      "coordinator_other": "コーディネーター {{count}}",
+      "builder_other": "ビルダー {{count}}",
+      "reviewer_other": "レビュアー {{count}}",
+      "judge_other": "判定役 {{count}}"
+    },
+    "title": "いま作業中",
+    "nobody": "いまは誰も作業していません。"
+  },
   "pause": {
     "why": {
       "owner": "あなたが止めました。",
@@ -535,6 +569,41 @@
       "budget": "残りの項目が予算に達しました。",
       "broke-off": "作業が終わる前にセッションが終了しました。",
       "quiet": "何も進みませんでした。コンピューターがスリープしたか、セッションが動いていませんでした。"
-    }
+    },
+    "since": "{{when}} から一時停止中。",
+    "keeps": "フォルダー、作業ツリー、リストはそのまま残ります。再開するとそこから続きます。",
+    "deadlineDropped": "再開すると、過ぎた期限は効かなくなります。",
+    "raiseBudget": "残りを続けるには、先にシフトのリストで予算を上げてください。",
+    "resume": "再開",
+    "agent": "続けるエージェント",
+    "sameAgent": "作業していたエージェント",
+    "trustAndResume": "フォルダーを信頼して再開"
+  },
+  "pauses": {
+    "title": "一時停止の記録",
+    "elapsed": "全体で {{elapsed}}、うち一時停止 {{paused}}",
+    "ongoing": "{{when}} から"
+  },
+  "carried": {
+    "title": "プロジェクトへ引き継いだ作業",
+    "about": "このシフトは未完了の作業を残して保管されました。それぞれはプロジェクトに移り、そこから続けられます。",
+    "kinds": {
+      "item": "未完了の項目",
+      "decision": "未決の判断",
+      "snag": "未解決の不具合"
+    },
+    "openIn": "{{place}}で開く"
+  },
+  "agentPage": {
+    "of": "項目 {{number}} の{{who}}",
+    "shift": "シフト {{title}} の一部"
+  },
+  "archive": {
+    "table": "保管済みのシフト",
+    "empty": "保管されたシフトはまだありません。完了したシフトは保管されると、記録ごとここに入ります。",
+    "summaryOnly": "要約のみ",
+    "recordsGone": "このシフト自身の記録はもうここにありません。この要約は履歴の索引に残ったものです。",
+    "noDay": "保管日の記録なし",
+    "delivered": "履歴で成果を見る"
   }
 }

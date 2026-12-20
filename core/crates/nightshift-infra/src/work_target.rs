@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::policy::ShiftPolicy;
 
+use crate::branches;
 use crate::git;
 use crate::paths::is_scratch;
 use crate::records;
@@ -68,7 +69,7 @@ pub fn policy_deadline(site: &Site) -> Option<i64> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Worktree {
     pub path: PathBuf,
-    /// The branch checked out in it.
+    /// The branch checked out in it, under the name it has now.
     pub branch: String,
     /// The commit the branch started from.
     pub base: String,
@@ -89,9 +90,11 @@ impl Worktree {
             return Ok(None);
         }
         let field = |name| records::field(record, name).unwrap_or_default();
+        let path = crate::worktree_aside::place(record, Path::new(&field("path")));
+        let branch = field("branch");
         let found = Self {
-            path: crate::worktree_aside::place(record, Path::new(&field("path"))),
-            branch: field("branch"),
+            branch: branches::renamed(&path, &branch).unwrap_or(branch),
+            path,
             base: field("base"),
             checkout: field("checkout").into(),
             shift: field("shift"),

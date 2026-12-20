@@ -10,9 +10,11 @@
   "listFile": "Read from {{path}}",
   "state": {
     "ready": "Ready",
+    "older": "Needs migrating",
     "missing": "Folder missing",
     "not-set-up": "Not set up"
   },
+  "older": "An earlier version of Nightshift set this project up. Stop any shift at work in it, then run this in its folder:",
   "plugin": {
     "installed": "Nightshift {{version}} found",
     "installedNoVersion": "Nightshift found",

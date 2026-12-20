@@ -140,10 +140,13 @@ fn a_custom_agent_finds_its_project_and_its_shift_for_the_commands_it_is_told_to
         let read = |name: &str| fs::read_to_string(f.project.join(name)).unwrap_or_default();
         let site = nightshift_infra::site::Site::open(&f.project, Some("night".to_owned()))
             .expect("the site opens");
+        // How it ended is the last thing written of it, after its own ending and the shift's log.
         let ended = || {
             nightshift_infra::agents::of(&site, "night")
                 .iter()
-                .all(|agent| nightshift_infra::agents::surely_ended(&site, agent))
+                .all(|agent| {
+                    nightshift_infra::agents::worker_result(&site, agent, "exit").is_some()
+                })
         };
         while read("asks.sh.done").is_empty() || !ended() {
             assert!(Instant::now() < deadline, "it never ended");

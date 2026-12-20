@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
-use crate::support::{copy_tree, plugin_root, symlink, system_path, Fixture};
+use crate::support::{copy_tree, end_all_in, plugin_root, symlink, system_path, Fixture};
 
 const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
@@ -107,14 +107,9 @@ impl Drop for Person {
         }
         if let Some(pid) = self.watchman().and_then(|pid| pid.parse().ok()) {
             let _ = nightshift_infra::process::signal(pid, nightshift_infra::process::Signal::Kill);
-            // It writes in the folder that goes next.
-            for _ in 0..20 {
-                if self.watchman().is_none() {
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(50));
-            }
         }
+        // Whatever is left of them writes in the folder that goes next.
+        end_all_in(&self.f.project);
     }
 }
 
@@ -150,15 +145,16 @@ impl App {
             .spawn()
             .expect("the app starts");
         let mut lines = BufReader::new(child.stdout.take().expect("its output")).lines();
-        let link = lines
+        // The line for agents names the app's address, then its key.
+        let said = lines
             .by_ref()
             .map_while(Result::ok)
-            .find(|l| l.starts_with("http://") && l.contains("key="))
-            .expect("the app prints its link");
+            .find(|l| l.contains("x-nightshift-key: "))
+            .expect("the app prints its key");
         std::thread::spawn(move || lines.map_while(Result::ok).for_each(drop));
-        let key = link.rsplit_once("key=").expect("a key").1.to_owned();
-        let port = link
-            .trim_start_matches("http://127.0.0.1:")
+        let after = |mark: &str| said.split_once(mark).expect("a mark").1;
+        let key = after("x-nightshift-key: ").to_owned();
+        let port = after("http://127.0.0.1:")
             .split('/')
             .next()
             .and_then(|p| p.parse().ok())
@@ -324,4 +320,41 @@ fn a_shift_the_owner_runs_without_a_watchman_is_not_reported_as_unwatched() {
     assert_eq!(status, 200, "{answer}");
     assert_eq!(answer["unwatched"], Value::Null, "{answer}");
     assert!(person.watchman().is_none());
+}
+
+#[test]
+fn what_a_person_writes_in_the_app_never_stands_among_a_programs_arguments() {
+    let p = Person::new("app-private", &[CLAUDE_COPY]);
+    // The copy's core, which keeps what it is started with.
+    let core = p.home.join(CLAUDE_COPY).join("bin/ns");
+    let seen = p.home.join("arguments");
+    std::fs::remove_file(&core).expect("the link goes");
+    crate::support::fake_program(core.parent().expect("a folder"), "ns", &[]);
+    std::fs::write(
+        &core,
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >>'{}'\nexec '{}' \"$@\"\n",
+            seen.display(),
+            env!("CARGO_BIN_EXE_ns")
+        ),
+    )
+    .expect("the core");
+    let app = App::opened_from(&p, CLAUDE_COPY);
+    let (status, said) = app.call(
+        "POST",
+        "/api/schedules",
+        &json!({ "target": { "scope": "person" }, "fields": {
+            "name": "Morning check", "cadence": "daily", "time": "07:30",
+            "prompt": "PRIVATE ask about\nthe merger", "context": "PRIVATE context" } }),
+    );
+    assert_eq!(status, 201, "{said}");
+    let file = said["schedules"][0]["file"].as_str().expect("its record");
+    let kept = std::fs::read_to_string(file).expect("the record");
+    assert!(
+        kept.contains("PRIVATE ask about\nthe merger") && kept.contains("PRIVATE context"),
+        "{kept}"
+    );
+    let arguments = std::fs::read_to_string(&seen).expect("it ran");
+    assert!(arguments.contains("dispatch"), "{arguments}");
+    assert!(!arguments.contains("PRIVATE"), "{arguments}");
 }

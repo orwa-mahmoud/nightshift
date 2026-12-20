@@ -7,8 +7,8 @@ use std::path::Path;
 use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::site::Site;
 use nightshift_infra::{
-    allowance, hook_io, hosts, open_calls, process, pulse, state_dir, subagent_work, usage,
-    worktree_cleanup,
+    agent_edits, allowance, hook_io, hosts, open_calls, process, pulse, state_dir, subagent_work,
+    usage, worktree_cleanup,
 };
 
 use super::Hook;
@@ -180,6 +180,7 @@ fn tick(hook: &Hook, site: &Site, draws: &str, ran: bool) {
     // After the marks, so a command is charged to the item its own pulse just started.
     let repeated = observe(hook, site, session);
     if site.is_live() && pulse::owner_ok(site, session) {
+        agent_edits::note(site, hook.host, &hook.input);
         worktree_cleanup::start(site, false);
     }
     // An event whose reply the host drops leaves it to the next one that can tell the outcome.

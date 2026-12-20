@@ -10,13 +10,21 @@
     "worktree"
   ],
   "stdout": {
-    "text": "ok host claude\nok workspace <root0.c>\nwarn worktree copyIn entry ../escape leaves the work target - not copied\nwarn worktree copyIn entry missing.txt is not a regular file in <root0.c> - not copied\nok worktree <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63 branch shift/2026-12-12-night-work-n-code-more from 98e69d1 - work there; the owner's checkout stays untouched\n"
+    "text": "ok host claude\nok workspace <root0.c>\nwarn worktree copyIn entry ../escape leaves the work target - not copied\nwarn worktree copyIn entry missing.txt is not a regular file in <root0.c> - not copied\nok worktree <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63 branch shift/2026-12-12-night-work-n-code-more from 98e69d1 - work there; the owner's checkout stays untouched\nok branch-name Before the first commit and before starting any agent, name this shift's branch, now shift/2026-12-12-night-work-n-code-more: choose a short name from the plan that follows how this repository names its branches, and run ns name-branch --name <name>. If it cannot be named, go on with shift/2026-12-12-night-work-n-code-more.\n"
   },
   "stderr": {
     "text": ""
   },
   "code": 0,
   "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/runtime"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runtime/starting"
+    },
     {
       "root": 0,
       "dir": ".nightshift/shifts/night/runtime/resources"
@@ -31,9 +39,9 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/shifts/night/runtime/last-rules.json",
+      "path": ".nightshift/shifts/night/runtime/branch-choice",
       "bytes": {
-        "text": "{\"shift\": {\"isolation\": \"worktree\", \"copyIn\": [\"env.local\", \"../escape\", \"missing.txt\"], \"prepare\": \"printf prepared > prepared.txt\"}}\n"
+        "text": "by=coordinator\ninstruction=\n"
       }
     },
     {

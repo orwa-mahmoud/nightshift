@@ -1,6 +1,6 @@
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import type { ShiftDetail, ShiftMessage } from "@contracts/shifts";
-import { MESSAGE_SENDERS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
+import { AGENT_ROLES, MESSAGE_SENDERS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Button, Group, Paper, Stack, Text, Textarea, TextInput } from "@mantine/core";
@@ -12,11 +12,26 @@ import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useRoleCounts } from "./AgentsAtWork";
 import { messageShift, stopShift } from "./api";
+import type { AtWork } from "./at-work";
+import { useAgentPlace } from "./agent-place";
+import { plainText, parseInline } from "@shared/markdown/parse";
 import { withKeys } from "@shared/ui/keys";
 
-/** Message or stop a running shift, and its thread of messages. */
-export const ShiftActions = ({ shift, projectId }: Readonly<{ shift: ShiftDetail; projectId: string }>) => {
+/** What the stop button asks before it stops: exactly what stops, and everyone who stops with it. */
+const useStopWords = (projectId: string, shift: ShiftDetail, work: AtWork) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const { who } = useAgentPlace(projectId, shift);
+  const counts = useRoleCounts();
+  if (shift.role !== AGENT_ROLES.coordinator) return { label: t("actions.stopAgent"), title: t("actions.stopAgentTitle", { who }), body: t("actions.stopAgentBody") };
+  const others = work.agents.length === 0 ? [] : [t("actions.stopsWith", { agents: counts(work.agents) })];
+  return { label: t("actions.stop"), title: t("actions.stopTitle", { title: plainText(parseInline(shift.title)) }), body: [t("actions.stopBody"), ...others].join(" ") };
+};
+
+/** Message or stop a running shift, or one of its agents, and its thread of messages. */
+export const ShiftActions = ({ shift, projectId, work }: Readonly<{ shift: ShiftDetail; projectId: string; /** Who works on it at this moment. */ work: AtWork }>) => {
+  const stopWords = useStopWords(projectId, shift, work);
   const { t } = useTranslation(NAMESPACES.runs);
   const queryClient = useQueryClient();
   const [message, setMessage] = useState("");
@@ -33,7 +48,8 @@ export const ShiftActions = ({ shift, projectId }: Readonly<{ shift: ShiftDetail
       descriptor: {
         key: "shift.stop",
         kind: ACTION_KINDS.destructive,
-        description: "Issue a stop-work order to the open shift; unfinished items stay open.",
+        description: "Issue a stop-work order to the open shift; unfinished items stay open. On the page of one agent, only that agent stops.",
+        on: { projectId, shiftId: shift.id },
         arguments: {
           type: "object",
           properties: {
@@ -62,6 +78,7 @@ export const ShiftActions = ({ shift, projectId }: Readonly<{ shift: ShiftDetail
         key: "shift.message",
         kind: ACTION_KINDS.write,
         description: "Send the open shift a message; the shift reads it at its next step.",
+        on: { projectId, shiftId: shift.id },
         arguments: {
           type: "object",
           properties: { text: { type: "string", description: "The message." } },
@@ -87,7 +104,7 @@ export const ShiftActions = ({ shift, projectId }: Readonly<{ shift: ShiftDetail
           <Group justify="space-between">
             <Group gap="xs">
               <TextInput size="xs" value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} placeholder={t("actions.stopReason")} />
-              <ConfirmButton size="xs" variant="light" label={t("actions.stop")} body={t("actions.stopBody")} onConfirm={() => { call("shift.stop", reason === "" ? {} : { reason }, () => { setReason(""); }); }} />
+              <ConfirmButton size="xs" variant="light" {...stopWords} onConfirm={() => { call("shift.stop", reason === "" ? {} : { reason }, () => { setReason(""); }); }} />
             </Group>
             <Button size="xs" disabled={message.trim() === ""} onClick={() => { call("shift.message", { text: message }, () => { setMessage(""); }); }}>
               {t("actions.send")}

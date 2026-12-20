@@ -45,6 +45,7 @@ ended	operational	core	Start replaces it	-	kept
 events	historical	core	filed with the shift by Archive	-	kept
 evidence	historical	core	filed with the shift by Archive	-	kept
 evidence-kinds	personal	owner	the owner's own folder	-	kept
+filed-copies	operational	core	removed once the shift is filed whole	-	kept
 file-map	derived	core	rebuilt with the item's receipt	receipts	kept
 follow-ups	historical	core	filed with the shift by Archive	-	kept
 gates-stacks	personal	owner	the owner's own folder	-	kept

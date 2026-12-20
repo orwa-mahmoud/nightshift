@@ -1,23 +1,18 @@
 {
-  "filed": "已归档的班次",
   "columns": {
     "working": "工作",
     "paused": "暂停",
     "input": "输入",
-    "output": "输出",
-    "title": "班次",
-    "outcome": "结果",
-    "duration": "用时"
+    "output": "输出"
   },
   "unnamed": "没有记录",
-  "empty": "还没有归档的班次。",
   "title": "历史",
   "views": {
     "projects": "项目",
     "models": "模型",
     "teammates": "队友",
-    "shifts": "班次",
-    "time": "按班次"
+    "time": "按班次",
+    "summaries": "摘要"
   },
   "tiles": {
     "working": "工作时长",
@@ -92,11 +87,41 @@
       "recordGaps": "记录缺口"
     }
   },
-  "organize": {
-    "title": "整理历史",
-    "differences": "整理历史读取已归档的记录，写出一份短摘要和明细文件，把每个决定、拒绝和未决问题连回它来自的记录；每份原文都保留。历史清理做同样的事，然后只在你同意时删除它压缩过的原文。归档把一个已结束的班次归档，清理程序移除临时文件的残留且从不碰记录，诊断只做检查。",
-    "organize": "整理历史",
-    "cleanup": "历史清理",
+  "nothingCondensed": "还没有摘要。历史清理读过已归档的班次后，每个班次的成果会显示在这里。",
+  "openArchive": "打开归档",
+  "delivery": {
+    "coverage": "已完成条目覆盖 {{covered}}/{{completed}}",
+    "notCovered": "未覆盖，或缺少结果或验证：",
+    "fields": {
+      "outcome": "结果",
+      "verification": "验证",
+      "limitations": "局限",
+      "decisions": "决定",
+      "references": "提交与拉取请求"
+    },
+    "missingField": "摘要没有说明。",
+    "openRecords": "打开它的记录",
+    "recordsGone": "它自己的记录已移除，只保留这份摘要。"
+  },
+  "subjects": {
+    "title": "仍然有效的决定",
+    "about": "已总结的班次按主题定下的内容，附原因、被取代的做法和仍未决的问题。",
+    "details": "详情",
+    "fields": {
+      "Now": "现行决定",
+      "Why": "原因",
+      "Replaced": "取代了",
+      "Open": "仍未决",
+      "Covers": "来自班次",
+      "Removed": "已移除的记录"
+    }
+  },
+  "cleanup": {
+    "title": "历史清理",
+    "about": "代理会阅读已归档的班次，为历史写下每个班次的成果和仍然有效的决定。它在一个你可以跟进的对话里工作。",
+    "delete": "总结后删除原始记录",
+    "deleteHint": "关闭时，所有原始记录都保留。开启时，代理写好摘要后会列出确切的文件，只删除你当时同意的那些。",
+    "start": "开始",
     "needsAgent": "安装带有 Nightshift 插件的代理，才能整理历史。",
     "message": {
       "organize-history": "用 organize-history 技能整理这个项目已归档的历史。保留每一份原文。",

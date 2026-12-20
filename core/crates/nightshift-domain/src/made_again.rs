@@ -1,6 +1,8 @@
 //! Which ignored files a tool makes again, and which a person or an agent may have written or kept
-//! inside a folder that a tool fills. A folder's name says only what the folder is for: whatever
-//! lies in it is judged by its own name and by where it is.
+//! inside a folder that a tool fills. A folder's name says only what the folder may be for. Where it
+//! stands and what its tool leaves in it say whose it is: a `build` beside a build file or at the
+//! project's top is a tool's, one among the sources is somebody's. Whatever lies in a tool's folder
+//! is then judged by its own name and by where it is.
 
 /// What fills a folder that has the name of build output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +42,105 @@ const FOLDERS: [(&str, Filled); 24] = [
     (".nyc_output", Filled::Cache),
     (".eggs", Filled::Packages),
 ];
+
+/// The files a tool is run by: what it builds goes beside them.
+const BUILD_FILES: [&str; 40] = [
+    "angular.json",
+    "build.bazel",
+    "build.gradle",
+    "build.gradle.kts",
+    "build.sbt",
+    "build.xml",
+    "cargo.toml",
+    "cmakelists.txt",
+    "composer.json",
+    "conf.py",
+    "deno.json",
+    "deno.jsonc",
+    "foundry.toml",
+    "gemfile",
+    "gnumakefile",
+    "go.mod",
+    "gruntfile.js",
+    "gulpfile.js",
+    "justfile",
+    "makefile",
+    "meson.build",
+    "mix.exs",
+    "mkdocs.yml",
+    "package.json",
+    "package.swift",
+    "platformio.ini",
+    "podfile",
+    "pom.xml",
+    "project.json",
+    "pubspec.yaml",
+    "pyproject.toml",
+    "rakefile",
+    "requirements.txt",
+    "settings.gradle",
+    "settings.gradle.kts",
+    "setup.cfg",
+    "setup.py",
+    "tox.ini",
+    "tsconfig.json",
+    "workspace.bazel",
+];
+const BUILD_FILE_ENDINGS: [&str; 12] = [
+    ".cabal",
+    ".config.cjs",
+    ".config.js",
+    ".config.mjs",
+    ".config.ts",
+    ".csproj",
+    ".fsproj",
+    ".gemspec",
+    ".podspec",
+    ".sln",
+    ".vcxproj",
+    ".xcodeproj",
+];
+
+/// What a tool leaves at the top of a folder it fills, and nobody writes.
+const MARKS: [&str; 21] = [
+    "cachedir.tag",
+    ".rustc_info.json",
+    "cmakecache.txt",
+    "cmakefiles",
+    "build.ninja",
+    ".ninja_log",
+    ".last_build_id",
+    ".buildinfo",
+    "intermediates",
+    "lcov.info",
+    "lcov-report",
+    "coverage-final.json",
+    "coverage-summary.json",
+    "clover.xml",
+    "cobertura-coverage.xml",
+    ".package-lock.json",
+    ".modules.yaml",
+    ".yarn-integrity",
+    ".yarn-state.yml",
+    ".bin",
+    "pyvenv.cfg",
+];
+
+/// Whether a folder with the name of build output is a tool's by its place: at the project's `top`,
+/// or with a build file among the names `beside` it.
+#[must_use]
+pub fn stands_as_a_tools(top: bool, mut beside: impl Iterator<Item = String>) -> bool {
+    top || beside.any(|name| {
+        let name = name.to_ascii_lowercase();
+        BUILD_FILES.contains(&&*name) || BUILD_FILE_ENDINGS.iter().any(|end| name.ends_with(end))
+    })
+}
+
+/// Whether one of the names `inside` a folder is a mark of the tool that fills it.
+#[must_use]
+pub fn is_marked(mut inside: impl Iterator<Item = String>) -> bool {
+    inside.any(|name| MARKS.contains(&&*name.to_ascii_lowercase()))
+}
 
 /// Files the same tools and the desktop write beside a person's own.
 const FILES: [&str; 5] = [
@@ -90,8 +191,8 @@ const SECRET_ENDINGS: [&str; 12] = [
 const DATABASE_ENDINGS: [&str; 11] = [
     "sqlite", "sqlite3", "db", "db3", "mdb", "accdb", "duckdb", "sql", "dump", "rdb", "realm",
 ];
-/// What people write: documents, tables, drawings, settings, patches, scripts and sources.
-const DOCUMENT_ENDINGS: [&str; 52] = [
+/// What people write: documents, tables, drawings, settings, patches and scripts.
+const DOCUMENT_ENDINGS: [&str; 44] = [
     "md",
     "markdown",
     "mdx",
@@ -136,15 +237,16 @@ const DOCUMENT_ENDINGS: [&str; 52] = [
     "ini",
     "cfg",
     "conf",
-    "rs",
-    "py",
-    "go",
-    "java",
-    "kt",
-    "swift",
-    "rb",
-    "php",
 ];
+/// Sources, which a build reads and seldom writes.
+const SOURCE_ENDINGS: [&str; 46] = [
+    "asm", "astro", "c", "cc", "clj", "coffee", "cpp", "cs", "cts", "cxx", "dart", "erl", "ex",
+    "exs", "fs", "go", "graphql", "groovy", "h", "hpp", "hs", "java", "jl", "jsx", "kt", "less",
+    "lua", "m", "ml", "mm", "mts", "php", "pl", "proto", "py", "r", "rb", "rs", "sass", "scala",
+    "scss", "swift", "ts", "tsx", "vue", "zig",
+];
+/// The sources compilers do write: declarations beside what they compile.
+const DECLARATIONS: [&str; 3] = [".d.ts", ".d.mts", ".d.cts"];
 /// The ones nobody but a person writes, wherever they lie.
 const NOTES: [&str; 4] = ["md", "markdown", "docx", "pdf"];
 /// Words in a file's name that say a person or an agent keeps it.
@@ -170,13 +272,25 @@ const KEPT_WORDS: [&str; 20] = [
     "recording",
     "findings",
 ];
+/// Those of them that say it is a secret.
+const SECRET_WORDS: [&str; 8] = [
+    "secret",
+    "secrets",
+    "credential",
+    "credentials",
+    "password",
+    "passwords",
+    "token",
+    "tokens",
+];
 /// What a bundler or compiler writes, whose names come from the sources.
-const PRODUCT_ENDINGS: [&str; 16] = [
-    "js", "mjs", "cjs", "css", "map", "html", "ts", "mts", "cts", "d", "o", "rlib", "rmeta",
-    "class", "woff2", "wasm",
+const PRODUCT_ENDINGS: [&str; 13] = [
+    "js", "mjs", "cjs", "css", "map", "html", "d", "o", "rlib", "rmeta", "class", "woff2", "wasm",
 ];
 /// Text files that tools write into what they fill.
-const TOOL_TEXTS: [&str; 18] = [
+const TOOL_TEXTS: [&str; 20] = [
+    "llms.txt",
+    "llms-full.txt",
     "robots.txt",
     "cmakecache.txt",
     "cmakelists.txt",
@@ -229,6 +343,25 @@ fn is_environment(name: &str) -> bool {
         })
 }
 
+/// The words of a file's or a folder's name.
+fn words(name: &str) -> impl Iterator<Item = &str> {
+    name.split(|c: char| !c.is_ascii_alphanumeric())
+}
+
+/// Whether the file or folder `path` may hold a key, a password or another secret, as far as its
+/// name tells, so nobody is told to commit it.
+#[must_use]
+pub fn is_secret(path: &str) -> bool {
+    path.to_ascii_lowercase().split('/').any(|name| {
+        is_environment(name)
+            || SECRETS.contains(&name)
+            || name
+                .rsplit_once('.')
+                .is_some_and(|(_, ending)| SECRET_ENDINGS.contains(&ending))
+            || words(name).any(|word| SECRET_WORDS.contains(&word))
+    })
+}
+
 /// Whether the file `name` may be something a person or an agent wrote or keeps, where `within`
 /// fills the folder and `up` names the folders between that one and the file.
 #[must_use]
@@ -249,6 +382,12 @@ pub fn may_be_kept(name: &str, within: Filled, up: &[String]) -> bool {
         // Several tools keep their cache in a database.
         return !cache;
     }
+    if SOURCE_ENDINGS.contains(&ending) {
+        // Packages and generators bring sources of their own.
+        let made = DECLARATIONS.iter().any(|end| name.ends_with(end))
+            || up.iter().any(|f| is_tools_own(f));
+        return !cache && !made;
+    }
     if DOCUMENT_ENDINGS.contains(&ending) {
         let readme = stem == "readme" && up.is_empty() && within != Filled::Output;
         let tools = TOOL_TEXTS.contains(&name.as_str())
@@ -258,9 +397,7 @@ pub fn may_be_kept(name: &str, within: Filled, up: &[String]) -> bool {
     }
     !cache
         && !PRODUCT_ENDINGS.contains(&ending)
-        && stem
-            .split(|c: char| !c.is_ascii_alphanumeric())
-            .any(|word| KEPT_WORDS.contains(&word))
+        && words(stem).any(|word| KEPT_WORDS.contains(&word))
 }
 
 /// Whether a folder called `name` is one a compiler names after what it holds, such as Cargo's
@@ -317,6 +454,10 @@ mod tests {
             "login-screenshot.png",
             "fix.patch",
             "plan.docx",
+            "plan.ts",
+            "Report.tsx",
+            "theme.scss",
+            "main.c",
         ] {
             assert!(may_be_kept(name, Filled::Output, &[]), "{name}");
         }
@@ -333,6 +474,7 @@ mod tests {
             "index.html",
             "logo.png",
             "CACHEDIR.TAG",
+            "index.d.ts",
         ] {
             assert!(!may_be_kept(name, Filled::Output, &[]), "{name}");
         }
@@ -344,5 +486,41 @@ mod tests {
         assert!(may_be_kept("lint.txt", Filled::Output, &[]));
         assert!(is_hashed("openssl-sys-0123456789abcdef") && is_hashed("0123456789abcdef"));
         assert!(!is_hashed("sdk-1234"));
+    }
+
+    #[test]
+    fn a_folder_is_a_tools_by_its_place_or_by_the_tools_mark() {
+        let names = |all: &[&str]| all.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>();
+        for beside in [
+            &["package.json"][..],
+            &["Makefile", "build"],
+            &["App.csproj"],
+        ] {
+            assert!(stands_as_a_tools(false, names(beside).into_iter()));
+        }
+        // The folder itself is among the names beside it.
+        let sources = names(&["build", "index.ts", "coverage"]);
+        assert!(!stands_as_a_tools(false, sources.clone().into_iter()));
+        assert!(stands_as_a_tools(true, sources.into_iter()));
+        assert!(is_marked(names(&["debug", "CACHEDIR.TAG"]).into_iter()));
+        assert!(!is_marked(names(&["plan.ts", "debug"]).into_iter()));
+    }
+
+    #[test]
+    fn nobody_is_told_to_commit_a_secret() {
+        for file in [
+            ".env",
+            "web/.env.local",
+            "server.key",
+            "certs/dev.pem",
+            "api-token.txt",
+            "secrets/",
+            ".npmrc",
+        ] {
+            assert!(is_secret(file), "{file}");
+        }
+        for file in ["data.json", "src/build/", ".env.example", "notes.md"] {
+            assert!(!is_secret(file), "{file}");
+        }
     }
 }

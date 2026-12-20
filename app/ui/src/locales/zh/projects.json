@@ -10,9 +10,11 @@
   "listFile": "读取自 {{path}}",
   "state": {
     "ready": "就绪",
+    "older": "需要迁移",
     "missing": "文件夹缺失",
     "not-set-up": "尚未设置"
   },
+  "older": "这个项目由较早版本的 Nightshift 设置。先停止其中正在进行的班次，然后在它的文件夹里运行：",
   "plugin": {
     "installed": "找到 Nightshift {{version}}",
     "installedNoVersion": "找到 Nightshift",

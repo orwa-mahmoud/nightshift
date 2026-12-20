@@ -1,5 +1,6 @@
 import type { ShiftSummary, ShiftsResponse } from "@contracts/shifts";
-import { SHIFT_PLACES, AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
+import { AGENT_ROLES, PAUSE_REASONS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
+import { TIMELINE_KINDS } from "@contracts/timeline";
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import { QUERY_KEYS } from "@core/constants";
 import { useQueryClient } from "@tanstack/react-query";
@@ -28,12 +29,12 @@ const SHIFT: ShiftSummary = {
   openItemId: null,
   tokens: { input: 500, cacheWrite: 0, cacheRead: 0, output: 200, reasoning: 0 },
   models: [{ host: "claude", model: "claude-opus-5-5" }],
-  time: { workingSeconds: 1800, pausedSeconds: 0 },
+  time: { workingSeconds: 1800, pausedSeconds: 0 }, itemTitles: [], pause: null,
 };
 
-const HELPER: ShiftSummary = {
+const BUILDER: ShiftSummary = {
   ...SHIFT,
-  id: "tidy-logs-helper-t1dy",
+  id: "tidy-logs-builder-t1dy",
   role: AGENT_ROLES.builder,
   parentId: "tidy-logs",
   itemId: "t1dy",
@@ -41,7 +42,7 @@ const HELPER: ShiftSummary = {
   models: [{ host: "cursor", model: "composer-2" }],
 };
 
-const REVIEW: ShiftSummary = { ...HELPER, id: "tidy-logs-review-t1dy", role: AGENT_ROLES.reviewer, title: "Review the dropped lines." };
+const REVIEW: ShiftSummary = { ...BUILDER, id: "tidy-logs-review-t1dy", role: AGENT_ROLES.reviewer, title: "Review the dropped lines." };
 
 const RefreshShifts = () => {
   const queryClient = useQueryClient();
@@ -50,13 +51,13 @@ const RefreshShifts = () => {
 
 describe("a project's shifts", () => {
   beforeEach(() => {
-    const listed: ShiftsResponse = { projectId: "p1", shifts: [SHIFT, HELPER, REVIEW] };
+    const listed: ShiftsResponse = { projectId: "p1", shifts: [SHIFT, BUILDER, REVIEW] };
     stubFetch(() => new Response(JSON.stringify(listed), { status: 200 }));
   });
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it("lists each shift once, and leaves its helpers and reviewers to the shift's own page", async () => {
+  it("lists each shift once, and leaves its agents to the shift's own page", async () => {
     renderWithProviders(
       <MemoryRouter>
         <ShiftsPanel projectId="p1" />
@@ -92,20 +93,40 @@ describe("a project's shifts", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("puts the live shift first and the filed ones newest first, whatever order the server sends", async () => {
-    const filed = (id: string, filedOn: string): ShiftSummary => ({ ...SHIFT, id, title: id, place: SHIFT_PLACES.filed, archive: id, filedOn });
-    const listed: ShiftsResponse = { projectId: "p1", shifts: [filed("older", "2026-11-28"), filed("newer", "2026-12-13"), { ...SHIFT, id: "tonight", title: "tonight", state: SHIFT_STATES.armed }] };
-    stubFetch(() => new Response(JSON.stringify(listed), { status: 200 }));
+  it("lists running, paused and finished shifts in that order, says why one is paused and who works on another, and leaves filed ones to the Archive", async () => {
+    const pause = { from: "2026-12-19T21:40:00Z", to: null, why: PAUSE_REASONS.deadline, said: null };
+    const listed: ShiftsResponse = {
+      projectId: "p1",
+      shifts: [
+        { ...SHIFT, id: "filed", title: "filed", place: SHIFT_PLACES.filed, archive: "filed", filedOn: "2026-12-13" },
+        { ...SHIFT, id: "done", title: "done" },
+        { ...SHIFT, id: "halted", title: "halted", state: SHIFT_STATES.stopped, open: 1, pause },
+        { ...SHIFT, id: "tonight", title: "tonight", state: SHIFT_STATES.armed, open: 1 },
+      ],
+    };
+    const joined = (role: "builder" | "judge", number: number | null, itemId: string) => ({ id: `${role}${String(number)}${itemId}`, kind: TIMELINE_KINDS.agentJoined, at: "2026-12-20T01:00:00Z", itemId, decisionId: null, title: null, role, number, failed: false, left: null, said: null });
+    const timeline = { projectId: "p1", shiftId: "tonight", events: [joined("builder", null, "aa11"), joined("judge", 1, "bb22"), joined("judge", 2, "bb22")], decisions: { parked: 0, answered: 0 }, after: {}, seats: [], records: [] };
+    stubFetch(({ url }) => Response.json(url.endsWith("/shifts/tonight/timeline") ? timeline : listed));
     renderWithProviders(
       <MemoryRouter>
         <ShiftsPanel projectId="p1" />
       </MemoryRouter>,
     );
     const cards = await screen.findAllByTestId("shift-card");
-    expect(cards.map((card) => within(card).getByText(/^(older|newer|tonight)$/).textContent)).toEqual(["tonight", "newer", "older"]);
-    const [, newer] = cards;
-    expect(newer).toBeDefined();
-    if (newer !== undefined) expect(within(newer).getByText("Dec 13, 2026")).toBeInTheDocument();
+    expect(cards.map((card) => card.getAttribute("data-shift"))).toEqual(["tonight", "halted", "done"]);
+    expect(screen.getByTestId("pause-line")).toHaveTextContent("Its deadline passed.");
+    expect(await screen.findByTestId("agents-at-work")).toHaveTextContent("4 agents working now: 1 Coordinator · 1 Builder · 2 Judges");
+  });
+
+  it("points to the Archive when every shift is filed", async () => {
+    const listed: ShiftsResponse = { projectId: "p1", shifts: [{ ...SHIFT, place: SHIFT_PLACES.filed, archive: "tidy-logs", filedOn: "2026-12-13" }] };
+    stubFetch(() => Response.json(listed));
+    renderWithProviders(
+      <MemoryRouter>
+        <ShiftsPanel projectId="p1" />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole("link", { name: "Open the Archive" })).toHaveAttribute("href", "/projects/p1?tab=archive");
   });
 
   it("says an ended shift is not filed yet, and that a shift with no token record recorded none", async () => {

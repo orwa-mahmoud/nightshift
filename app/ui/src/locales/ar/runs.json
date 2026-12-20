@@ -7,13 +7,16 @@
     "working": "العمل",
     "tokens": "الرموز",
     "models": "النماذج",
-    "when": "تاريخ الأرشفة"
+    "when": "تاريخ الأرشفة",
+    "agents": "الوكلاء العاملون",
+    "standing": "وضعها الحالي"
   },
   "state": {
     "armed": "يعمل",
-    "stopped": "متوقف",
-    "ended": "انتهى",
-    "not-armed": "لم يبدأ"
+    "stopped": "متوقفة مؤقتًا",
+    "ended": "انتهت",
+    "not-armed": "لم يبدأ",
+    "unfinished": "غير مكتملة"
   },
   "item": {
     "open": "مفتوح",
@@ -23,11 +26,10 @@
     "since": "منذ {{time}}"
   },
   "itemCount": "{{ticked}} من {{total}} تم",
-  "liveNow": "مباشر",
   "notFiled": "لم يُؤرشف بعد",
   "timeAndTokens": "{{time}} من العمل · {{tokens}} رمز",
   "timeNoTokens": "{{time}} من العمل · الرموز غير مسجلة",
-  "empty": "لا ورديات في هذا المشروع بعد.",
+  "empty": "لا ورديات في هذا المشروع بعد. ابدأ خطة فتظهر ورديتها هنا.",
   "sections": {
     "items": "البنود",
     "receipts": "الإيصالات",
@@ -55,7 +57,12 @@
     "messagePlaceholder": "ماذا ينبغي أن تعرف الوردية؟",
     "send": "إرسال",
     "openReceipt": "فتح الإيصال",
-    "stopBody": "يُنهي الوكيل خطوته الحالية ثم يتوقف. تبقى البنود المفتوحة مفتوحة، ويمكن بدء الوردية من جديد."
+    "stopBody": "يُنهي كل وكيل الخطوة التي يعمل عليها ثم يتوقف. تبقى البنود المفتوحة مفتوحة، ويمكنك استئناف الوردية من هنا.",
+    "stopAgent": "إيقاف هذا الوكيل",
+    "stopAgentTitle": "إيقاف {{who}}؟",
+    "stopAgentBody": "يتوقف هذا الوكيل وحده. تستمر الوردية ووكلاؤها الآخرون، ويقرر المنسّق من يتولى البند.",
+    "stopTitle": "إيقاف الوردية {{title}}؟",
+    "stopsWith": "يتوقف معها: {{agents}}."
   },
   "filed": "أُرشف {{date}}",
   "none": "لا شيء",
@@ -288,7 +295,9 @@
     "decisions_two": "أُجيب عن {{answered}} من قرارين",
     "decisions_few": "أُجيب عن {{answered}} من {{count}} قرارات",
     "decisions_many": "أُجيب عن {{answered}} من {{count}} قرارًا",
-    "decisions_other": "أُجيب عن {{answered}} من {{count}} قرار"
+    "decisions_other": "أُجيب عن {{answered}} من {{count}} قرار",
+    "branch": "الفرع",
+    "branchDefault": "الاسم الافتراضي"
   },
   "tabs": {
     "timeline": "الخط الزمني",
@@ -501,9 +510,9 @@
       "waiting": "{{count}} بانتظار المراجعة"
     }
   },
-  "attempts": {
-    "title": "عدّة محاولات",
-    "asked": "{{count}} محاولة، {{pace}}، يحكم {{judge}}",
+  "competition": {
+    "title": "المنافسات",
+    "asked": "{{count}} مرشّحين، {{pace}}. {{strategy}}، والحكم: {{judge}}.",
     "pace": {
       "together": "كلها دفعة واحدة",
       "groups": "بضع في كل مرة",
@@ -514,9 +523,9 @@
       "coordinator": "المنسّق",
       "personAfter": "أنت، بعد {{others}}"
     },
-    "lane": "المحاولة {{number}}",
-    "judgeLane": "الحكم {{number}}",
-    "ownWorker": "عامل البند نفسه",
+    "candidate": "المرشّح {{number}}",
+    "judgeNumber": "الحكم {{number}}",
+    "ownBuilder": "بنّاء البند نفسه",
     "states": {
       "waiting": "لم يبدأ",
       "running": "يعمل",
@@ -524,8 +533,8 @@
       "stopped": "توقف"
     },
     "columns": {
-      "attempt": "المحاولة",
-      "by": "عمله",
+      "candidate": "المرشّح",
+      "by": "البنّاء",
       "state": "الحالة",
       "branch": "الفرع",
       "commits": "الإيداعات",
@@ -533,23 +542,29 @@
     },
     "account": "اقرأ روايته",
     "noAccount": "لم يُكتب شيء",
-    "taken": "أُخذت المحاولة {{take}}",
-    "takenWith": "أُخذت المحاولة {{take}}، مع أجزاء من {{with}}",
-    "recommended": "المحاولة {{take}} موصى بها",
-    "recommendedWith": "المحاولة {{take}} موصى بها، مع أجزاء من {{with}}",
+    "taken": "اختير المرشّح {{take}}",
+    "takenWith": "اختير المرشّح {{take}}، مع أجزاء من {{with}}",
+    "recommended": "المرشّح {{take}} موصى به",
+    "recommendedWith": "المرشّح {{take}} موصى به، مع أجزاء من {{with}}",
     "by": "بواسطة {{by}} · {{at}}",
     "noVerdict": "لا حكم بعد.",
     "waitsForYou": "هذا البند ينتظر اختيارك.",
     "earlier": "أحكام أخرى، بالترتيب الذي أُعطيت",
-    "choose": "اختر محاولة",
+    "choose": "اختر مرشّحًا",
     "take": "خذ",
     "with": "اجمع أجزاء من",
     "why": "لماذا",
-    "whyHelp": "الوردية تدمج المحاولة التي تأخذها. قل ما يُجلب من الأخريات.",
+    "whyHelp": "تدمج الوردية المرشّح الذي تختاره. اذكر ما يُنقل من الآخرين.",
     "confirm": "سجّل اختياري",
     "cancel": "إلغاء",
     "chosen": "اختيارك مسجّل. أُبلغت الوردية وتدمجه.",
-    "failed": "لم يُسجَّل الاختيار."
+    "failed": "لم يُسجَّل الاختيار.",
+    "strategies": {
+      "coordinator": "يقرر المنسّق",
+      "majority": "تصويت بالأغلبية",
+      "ranked": "تصويت بالترتيب"
+    },
+    "votes": "الأصوات والجولات"
   },
   "waitingChanges": {
     "title": "وكيل يطلب تغييرًا",
@@ -567,6 +582,50 @@
     "decline": "رفض",
     "note": "لا يتغيّر شيء حتى تقبله."
   },
+  "agentState": {
+    "armed": "يعمل",
+    "stopped": "أُوقف",
+    "ended": "انتهى",
+    "not-armed": "لم يبدأ"
+  },
+  "emptyArchived": "كل ورديات هذا المشروع في الأرشيف.",
+  "openArchive": "فتح الأرشيف",
+  "atWork": {
+    "total_zero": "لا وكيل يعمل الآن",
+    "total_one": "وكيل واحد يعمل الآن",
+    "total_two": "وكيلان يعملان الآن",
+    "total_few": "{{count}} وكلاء يعملون الآن",
+    "total_many": "{{count}} وكيلًا يعملون الآن",
+    "total_other": "{{count}} وكيل يعملون الآن",
+    "roles": {
+      "coordinator_zero": "{{count}} منسّق",
+      "coordinator_one": "{{count}} منسّق",
+      "coordinator_two": "منسّقان",
+      "coordinator_few": "{{count}} منسّقين",
+      "coordinator_many": "{{count}} منسّقًا",
+      "coordinator_other": "{{count}} منسّق",
+      "builder_zero": "{{count}} بنّاء",
+      "builder_one": "{{count}} بنّاء",
+      "builder_two": "بنّاءان",
+      "builder_few": "{{count}} بنّائين",
+      "builder_many": "{{count}} بنّاءً",
+      "builder_other": "{{count}} بنّاء",
+      "reviewer_zero": "{{count}} مراجع",
+      "reviewer_one": "{{count}} مراجع",
+      "reviewer_two": "مراجعان",
+      "reviewer_few": "{{count}} مراجعين",
+      "reviewer_many": "{{count}} مراجعًا",
+      "reviewer_other": "{{count}} مراجع",
+      "judge_zero": "{{count}} حَكم",
+      "judge_one": "{{count}} حَكم",
+      "judge_two": "حَكمان",
+      "judge_few": "{{count}} حُكّام",
+      "judge_many": "{{count}} حَكمًا",
+      "judge_other": "{{count}} حَكم"
+    },
+    "title": "يعملون الآن",
+    "nobody": "لا أحد يعمل في هذه اللحظة."
+  },
   "pause": {
     "why": {
       "owner": "أوقفتَها أنت.",
@@ -575,6 +634,41 @@
       "budget": "بلغ ما تبقّى حدّ ميزانيته.",
       "broke-off": "انتهت جلستها قبل أن ينتهي العمل.",
       "quiet": "لم يعمل عليها شيء: نام الحاسوب أو توقفت الجلسة عن الحركة."
-    }
+    },
+    "since": "متوقفة مؤقتًا منذ {{when}}.",
+    "keeps": "يبقى مجلدها وأشجار عملها وقائمتها كما هي، والاستئناف يكمل من هناك.",
+    "deadlineDropped": "الموعد الذي انقضى لا يُحتسب بعد الاستئناف.",
+    "raiseBudget": "للمتابعة بما تبقّى، ارفع ميزانيته في قائمة الوردية أولًا.",
+    "resume": "استئناف",
+    "agent": "الوكيل الذي يكملها",
+    "sameAgent": "الوكيل الذي عمل عليها",
+    "trustAndResume": "الثقة بالمجلد والاستئناف"
+  },
+  "pauses": {
+    "title": "فترات التوقف",
+    "elapsed": "{{elapsed}} إجمالًا، منها {{paused}} توقف",
+    "ongoing": "منذ {{when}}"
+  },
+  "carried": {
+    "title": "عمل مفتوح نُقل إلى المشروع",
+    "about": "أُرشفت هذه الوردية وفيها عمل مفتوح. كل جزء منه صار لدى المشروع حيث يمكن متابعته.",
+    "kinds": {
+      "item": "بند غير مكتمل",
+      "decision": "قرار مفتوح",
+      "snag": "عثرة مفتوحة"
+    },
+    "openIn": "فتح في {{place}}"
+  },
+  "agentPage": {
+    "of": "{{who}}، البند {{number}}",
+    "shift": "ضمن الوردية {{title}}"
+  },
+  "archive": {
+    "table": "الورديات المؤرشفة",
+    "empty": "لا ورديات مؤرشفة بعد. تأتي الوردية المنتهية إلى هنا عند أرشفتها، مع كل ما سجّلته.",
+    "summaryOnly": "الملخص فقط",
+    "recordsGone": "لم تعد سجلات الوردية نفسها هنا. هذا الملخص هو ما احتفظ به فهرس السجل.",
+    "noDay": "يوم الأرشفة غير مسجّل",
+    "delivered": "اطّلع على ما أنجزته في السجل"
   }
 }

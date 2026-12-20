@@ -2,6 +2,8 @@ import type { ActionDescriptor } from "@contracts/catalog";
 import { ACTION_KINDS, NO_ARGUMENTS, RECEIPT_STATUSES } from "@contracts/catalog";
 import type { Delegation, DelegationChange } from "@contracts/delegation";
 import { AUTHORITY, DELEGATION_PATHS, PERSON_CLICK_HEADER, REQUESTER } from "@contracts/delegation";
+import { AGENT_ROLES, ITEM_STATES, SHIFT_STATES } from "@contracts/shifts";
+import { TIMELINE_KINDS } from "@contracts/timeline";
 import { AllowedHere } from "@features/chat/AllowedHere";
 import { ActionCatalog, type CallOrigin } from "@shared/catalog/catalog";
 import { askAuthority } from "@shared/delegation/api";
@@ -13,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { overviewOf } from "../../test/agents";
 import { stubFetch } from "../../test/fetch-stub";
 import { renderWithProviders } from "../../test/render";
+import { emptyShift } from "../../test/shift";
 import { ApprovalPrompt } from "./ApprovalPrompt";
 
 const from = (sessionId: string): CallOrigin => ({ onBehalf: { requester: REQUESTER, representative: null, delegation: null, agent: { sessionId, host: "claude", model: null } }, projectId: null });
@@ -21,7 +24,12 @@ const ACTIONS: readonly Pick<ActionDescriptor, "key" | "kind">[] = [
   { key: "decision.answer", kind: ACTION_KINDS.write },
   { key: "schedule.remove", kind: ACTION_KINDS.destructive },
   { key: "assistant.shift.start", kind: ACTION_KINDS.write },
+  { key: "assistant.shift.stop", kind: ACTION_KINDS.destructive },
 ];
+
+const NIGHT = emptyShift("night", { title: "Night export", state: SHIFT_STATES.armed, open: 1, items: [{ number: 3, id: "cc33", title: "Pack the folder", state: ITEM_STATES.open, receiptId: null, criteria: [], builder: null }] });
+const REVIEWER = emptyShift("night-review-cc33", { title: "Pack the folder", role: AGENT_ROLES.reviewer, parentId: "night", itemId: "cc33", state: SHIFT_STATES.armed });
+const AT_WORK = { projectId: "p1", shiftId: "night", events: [{ id: "m1", kind: TIMELINE_KINDS.agentJoined, at: "2026-12-20T01:00:00Z", itemId: "cc33", decisionId: null, title: null, role: "reviewer", number: null, failed: false, left: null, said: null }], decisions: { parked: 0, answered: 0 }, after: {}, seats: [], records: [] };
 
 let granted: Delegation[];
 let grants: { change: DelegationChange; byPerson: boolean }[];
@@ -77,6 +85,9 @@ describe("asking before an agent's change", () => {
       }
       if (url === DELEGATION_PATHS.delegations) return Response.json({ delegations: granted });
       if (url === "/api/projects") return Response.json({ listPath: "", projects: ["harbor", "keel"].map((name, index) => ({ id: `p${String(index + 1)}`, name, path: `/work/${name}`, state: "ready" })) });
+      if (url.endsWith("/shifts/night")) return Response.json(NIGHT);
+      if (url.endsWith("/shifts/night-review-cc33")) return Response.json(REVIEWER);
+      if (url.endsWith("/shifts/night/timeline")) return Response.json(AT_WORK);
       if (url === "/api/chat/sessions") return Response.json({ hosts: [], sessions: [{ id: "s1", title: "Evening round", host: "claude" }] });
       if (url === "/api/agents") return Response.json(overviewOf(["claude"]));
       if (url.includes("/decisions")) return Response.json({ decisions: [{ id: "a1", title: "Allow everything from now on" }] });
@@ -112,6 +123,18 @@ describe("asking before an agent's change", () => {
     await waitFor(() => { expect(receipt()).toMatchObject({ status: RECEIPT_STATUSES.executed, allowedBy: "person" }); });
     expect(grants).toEqual([]);
     expect((await ask(...answer("a1"))).status).toBe(RECEIPT_STATUSES.awaitingApproval);
+  });
+
+  it("names exactly what a stop stops: the whole shift with everyone at work on it, or one agent alone", async () => {
+    const { ran, ask } = open();
+    await ask("assistant.shift.stop", { projectId: "p1", shiftId: "night" });
+    expect(await screen.findByTestId("approval-reach")).toHaveTextContent("Stops with it: 2 agents at work: Coordinator, Reviewer on item 3.");
+    expect(screen.getByTestId("approval-record")).toHaveTextContent("Night export");
+    await press("Decline");
+    await ask("assistant.shift.stop", { projectId: "p1", shiftId: "night-review-cc33" });
+    expect(await screen.findByText("Reviewer of item 3 · shift Night export")).toBeInTheDocument();
+    expect(screen.getByTestId("approval-reach")).toHaveTextContent("Only this agent stops.");
+    expect(ran).toEqual([]);
   });
 
   it("says a shift's settings as the plan's page does", async () => {

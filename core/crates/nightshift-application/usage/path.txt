@@ -7,4 +7,8 @@ The layout table beside the library is the one answer. A skill command names a k
 spelling a path under .nightshift/, so the same command lands in the right place whichever
 layout the workspace keeps. Nothing is created or changed.
 
-Exit: 0 printed · 1 usage or a key this layout does not have
+A file each shift has of its own is the one of the shift NIGHTSHIFT_SHIFT names, else of the only
+shift. With several and none named the key is refused and the shifts are listed, and --list writes
+<shift> in its path.
+
+Exit: 0 printed · 1 usage, a key this layout does not have, or a shift's own key with none chosen

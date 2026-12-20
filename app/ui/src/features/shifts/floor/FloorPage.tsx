@@ -25,6 +25,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
 import { IconArrowLeft, IconPlayerPauseFilled, IconPlayerPlayFilled } from "@tabler/icons-react";
 import { useShift, useTimeline } from "../api";
+import { atWork } from "../at-work";
 import { ShiftActions } from "../shift-panels";
 import { ReceiptReader } from "../shift-records";
 import { activityOf, allowanceSizes, recordsOf } from "./activity";
@@ -37,6 +38,7 @@ import { FloorGlance, useWorkerName } from "./FloorGlance";
 import { FloorMoments } from "./FloorMoments";
 import { FloorScenes } from "./FloorScenes";
 import { type FloorPalette, type FloorPick, FloorScene } from "./floor-scene";
+import { useAgentName } from "./agent-name";
 import { glanceOf } from "./glance";
 import { paceOf, playbackTimes, playOn, type Speed, SPEEDS } from "./playback";
 import classes from "./floor.module.css";
@@ -166,7 +168,6 @@ export const FloorPage = () => {
   const timeline = useTimeline(projectId, shiftId);
   const floorDecisions = useProjectQuestions(projectId);
   const workerName = useWorkerName();
-  const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const figureName = useFigureName();
   const palette = usePalette();
   const reducedMotion = useReducedMotion();
@@ -403,15 +404,7 @@ export const FloorPage = () => {
     },
     [floorDecisions],
   );
-  /** The agent and model at a worker's desk at the moment shown. */
-  const agentOf = (worker: FloorWorker): string | null => {
-    const turn = cast.turns.findLast((each) => each.workerId === worker.id && each.from <= at);
-    const figure = cast.figures.find((each) => each.id === turn?.figureId);
-    if (figure === undefined || figure.host === "") return null;
-    const host = tAgents(`hosts.${figure.host}`, { defaultValue: figure.host });
-    const agent = figure.name === null ? host : `${figureName(figure)} · ${host}`;
-    return turn?.character == null ? agent : `${turn.character.name} · ${agent}`;
-  };
+  const agentName = useAgentName(cast);
   const decisionTitle = (decisionId: string) => floorDecisions.find((decision) => decision.id === decisionId)?.title ?? t("floor.decision", { id: decisionId });
   const pickedWorker = picked?.kind === "worker" ? state.workers.find((worker) => worker.id === picked.workerId) : undefined;
   const agentPage = agentPageOf(shift.data?.agents ?? [], pickedWorker);
@@ -439,7 +432,7 @@ export const FloorPage = () => {
                 <ScrollArea.Autosize mah="50%">
                   <Stack gap="xs">
                     <PauseNote pause={state.pause} />
-                    <FloorGlance state={state} seatedAt={seatedAt} agentOf={agentOf} decisionTitle={decisionTitle} onPick={setPicked} />
+                    <FloorGlance state={state} seatedAt={seatedAt} agentOf={(worker) => agentName(worker, at)} decisionTitle={decisionTitle} onPick={setPicked} />
                     <FloorScenes activity={activity} stage={stage} timing={timing} words={words} />
                   </Stack>
                 </ScrollArea.Autosize>
@@ -496,7 +489,7 @@ export const FloorPage = () => {
             size="lg"
             title={pickedWorker === undefined || pickedWorker.role === COORDINATOR ? workerName({ role: COORDINATOR, number: null }) : t("floor.onItem", { who: workerName(pickedWorker), number: numberOf(pickedWorker.itemId) })}
           >
-            {pickedWorker?.id === COORDINATOR ? <ShiftActions shift={shift.data} projectId={projectId} /> : <AgentLink projectId={projectId} agentPageId={agentPage?.id} />}
+            {pickedWorker?.id === COORDINATOR ? <ShiftActions shift={shift.data} projectId={projectId} work={atWork(shift.data, items, timeline.data)} /> : <AgentLink projectId={projectId} agentPageId={agentPage?.id} />}
           </Dialog>
         </Stack>
       )}

@@ -1375,7 +1375,7 @@ fn refuse_shared_work(parent: &Site, shift: &str, name: &str, reads: &[Read]) ->
                 "reading {} is still working in the checkout to read",
                 agent_line::words(writer)
             ),
-            Some("start the review once that agent has ended, which ns status shows"),
+            Some(&super::once_it_ended(shift, "start the review")),
         ));
     }
     let readers = reader::readers_of(parent, shift, name);
@@ -1390,7 +1390,7 @@ fn refuse_shared_work(parent: &Site, shift: &str, name: &str, reads: &[Read]) ->
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
-            Some("start it once that review has ended, which ns status shows"),
+            Some(&super::once_it_ended(shift, "start it")),
         ));
     }
     Ok(())

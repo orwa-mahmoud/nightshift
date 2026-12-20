@@ -6,7 +6,9 @@ at work, filed shifts, waiting plans, receipts, decisions, settings and the link
 
 ## Move it
 
-Stop any running shift first. The preview changes nothing:
+Stop any running shift first, then run this in the project's folder.
+[Terminal controls](commands.md#terminal-controls) has the one line that gives your terminal `ns`.
+The preview changes nothing:
 
 ```bash
 ns migrate-state
