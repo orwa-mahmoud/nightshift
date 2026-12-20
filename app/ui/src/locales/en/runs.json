@@ -16,6 +16,7 @@
     "stopped": "Paused",
     "ended": "Finished",
     "not-armed": "Not started",
+    "gone": "Nobody at work",
     "unfinished": "Unfinished"
   },
   "item": {

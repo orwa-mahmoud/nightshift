@@ -8,23 +8,29 @@ import { COORDINATOR, floorAt, type FloorWorker, WORKER_STATES } from "./floor/r
 export interface AtWork {
   readonly agents: readonly FloorWorker[];
   readonly waits: boolean;
+  /** The items begun and not done that nobody works on: whoever did is gone. */
+  readonly dropped: ReadonlySet<string>;
 }
 
-const NOBODY: AtWork = { agents: [], waits: false };
+const NOBODY: AtWork = { agents: [], waits: false, dropped: new Set() };
 
 /** The Coordinator of a running shift whose records tell no moment of its own yet. */
 const DIRECTING: FloorWorker = { id: COORDINATOR, role: COORDINATOR, number: null, itemId: null, state: WORKER_STATES.working };
 
 /**
  * The agents at work, as the 3D floor has them at the newest moment: each at the item it holds, the
- * Coordinator at one only while nobody else does. Nobody works on a shift that is not running.
+ * Coordinator at one only while nobody else does. Nobody works on a shift that is not running, and a
+ * Coordinator whose session is gone works on none.
  */
-export const atWork = (shift: Pick<ShiftSummary, "state">, items: readonly ShiftItem[], timeline: TimelineResponse | undefined): AtWork => {
+export const atWork = (shift: Pick<ShiftSummary, "state" | "gone">, items: readonly ShiftItem[], timeline: TimelineResponse | undefined): AtWork => {
   if (shift.state !== SHIFT_STATES.armed || timeline === undefined) return NOBODY;
   const floor = floorAt(items, timeline.events, Number.MAX_SAFE_INTEGER, timeline.after);
   const { workers } = glanceOf(floor);
   const told = workers.some((worker) => worker.role === COORDINATOR) ? workers : [DIRECTING, ...workers];
-  return { agents: told.filter((worker) => worker.state === WORKER_STATES.working), waits: floor.paused };
+  const agents = told.filter((worker) => worker.state === WORKER_STATES.working && !(worker.role === COORDINATOR && shift.gone !== undefined));
+  const held = new Set(agents.map((worker) => worker.itemId));
+  const dropped = floor.stations.filter((station) => !held.has(station.itemId) && (station.left !== null || shift.gone !== undefined)).map((station) => station.itemId);
+  return { agents, waits: floor.paused, dropped: new Set(dropped) };
 };
 
 /** How many of `agents` work in each role, the Coordinator first; a role nobody has is left out. */

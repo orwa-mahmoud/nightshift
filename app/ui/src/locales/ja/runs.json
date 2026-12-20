@@ -16,6 +16,7 @@
     "stopped": "一時停止中",
     "ended": "完了",
     "not-armed": "未開始",
+    "gone": "作業者なし",
     "unfinished": "未完了"
   },
   "item": {

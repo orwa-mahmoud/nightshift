@@ -85,7 +85,7 @@ fn shift_state(s: ShiftState) -> &'static str {
 }
 
 fn summary(shift: &Shift) -> Value {
-    json!({
+    let mut told = json!({
         "id": shift.id,
         "place": value("SHIFT_PLACES", if shift.archive.is_some() { "filed" } else { "live" }),
         "archive": shift.archive,
@@ -112,7 +112,11 @@ fn summary(shift: &Shift) -> Value {
         "itemTitles": shift.items.iter().map(|i| &i.title).collect::<Vec<_>>(),
         // A pause that cannot be read leaves the shift readable: it then says no reason.
         "pause": shifts::standing_pause(shift).unwrap_or_default().as_ref().map(pause_json),
-    })
+    });
+    if let Some(why) = shift.gone {
+        told["gone"] = json!(value("LEAVE_REASONS", why.key()));
+    }
+    told
 }
 
 fn check_json(c: &Check) -> Value {
