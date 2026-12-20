@@ -39,9 +39,9 @@ interface Props {
   readonly projectId: string;
   readonly shiftId: string;
   readonly receipt: ReceiptDocument;
-  /** The run the receipt belongs to: its items, its recorded checks and its evidence files. */
-  readonly run: ShiftDetail | null;
-  /** Opens another receipt of the run, where the view can. */
+  /** The shift the receipt belongs to: its items, its recorded checks and its evidence files. */
+  readonly shift: ShiftDetail | null;
+  /** Opens another receipt of the shift, where the view can. */
   readonly onOpenReceipt?: ((receiptId: string) => void) | undefined;
 }
 
@@ -80,11 +80,11 @@ const TokenChart = ({ tokens }: Readonly<{ tokens: TokenCount }>) => {
 };
 
 /** The receipt's header: which item it is, how it stands, when and how long, who worked it and what it spent. */
-const Header = ({ parts, projectId, receipt, run }: Readonly<{ parts: ReceiptParts } & Pick<Props, "projectId" | "receipt" | "run">>) => {
+const Header = ({ parts, projectId, receipt, shift }: Readonly<{ parts: ReceiptParts } & Pick<Props, "projectId" | "receipt" | "shift">>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
-  const item = run?.items.find((candidate) => candidate.id === receipt.itemId);
+  const item = shift?.items.find((candidate) => candidate.id === receipt.itemId);
   const number = item?.number ?? parts.number;
   const working = parts.sessions.reduce((sum, session) => sum + session.workingSeconds, 0);
   const paused = parts.sessions.reduce((sum, session) => sum + session.pausedSeconds, 0);
@@ -204,7 +204,7 @@ interface ReceiptPlace {
   readonly onOpenReceipt: Props["onOpenReceipt"];
 }
 
-/** How a receipt's text draws its pictures and where its links lead: a sibling receipt opens in the view, another Markdown file of the run opens as a file. */
+/** How a receipt's text draws its pictures and where its links lead: a sibling receipt opens in the view, another Markdown file of the shift opens as a file. */
 const receiptContext = ({ projectId, shiftId, folder, receiptIds, onOpenReceipt }: ReceiptPlace): BlockContext => ({
   softBreaks: true,
   image: (src, alt) => <EvidenceImage src={receiptImageUrl(projectId, shiftId, receiptRelative(src))} label={alt} fileName={receiptRelative(src)} />,
@@ -222,29 +222,29 @@ const receiptContext = ({ projectId, shiftId, folder, receiptIds, onOpenReceipt 
  * One item's receipt, laid out by its parts: a header card, then its sections in the order it
  * writes them, each drawn for what it is. A section the app does not know shows as its text.
  */
-export const ReceiptView = ({ projectId, shiftId, receipt, run, onOpenReceipt }: Readonly<Props>) => {
+export const ReceiptView = ({ projectId, shiftId, receipt, shift, onOpenReceipt }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const parts = useMemo(() => receiptParts(receipt.markdown), [receipt.markdown]);
   const folder = folderOf(receipt.path);
-  const evidencePaths = useMemo(() => new Set((run?.evidence ?? []).filter((entry) => entry.kind === EVIDENCE_KINDS.file).map((entry) => entry.path)), [run]);
-  const receiptIds = useMemo(() => new Set((run?.receipts ?? []).map((entry) => entry.id)), [run]);
+  const evidencePaths = useMemo(() => new Set((shift?.evidence ?? []).filter((entry) => entry.kind === EVIDENCE_KINDS.file).map((entry) => entry.path)), [shift]);
+  const receiptIds = useMemo(() => new Set((shift?.receipts ?? []).map((entry) => entry.id)), [shift]);
   const context = useMemo(() => receiptContext({ projectId, shiftId, folder, receiptIds, onOpenReceipt }), [projectId, shiftId, folder, receiptIds, onOpenReceipt]);
   const commands = useReceiptCommands(projectId, shiftId, receipt.id).data;
-  const checks = (run?.checks ?? []).filter((check) => receipt.itemId !== null && check.itemId === receipt.itemId);
-  const unverified = run?.review.findings.some((finding) => finding.kind === FINDING_KINDS.unverified && finding.receiptId === receipt.id) ?? false;
+  const checks = (shift?.checks ?? []).filter((check) => receipt.itemId !== null && check.itemId === receipt.itemId);
+  const unverified = shift?.review.findings.some((finding) => finding.kind === FINDING_KINDS.unverified && finding.receiptId === receipt.id) ?? false;
   const gates = checks.length > 0 && (
     <RecordPart key="gates" title={t("receipt.parts.gates")} part="gates">
       <GateChecks checks={checks} />
     </RecordPart>
   );
   // What the item promised comes first: its criteria from the punch list, each with the receipt's answer.
-  const promised = run?.items.find((item) => receipt.itemId !== null && item.id === receipt.itemId)?.criteria ?? [];
+  const promised = shift?.items.find((item) => receipt.itemId !== null && item.id === receipt.itemId)?.criteria ?? [];
   const answered = answeredCriteria(promised, parts.sections.find((section) => SECTION_KINDS.get(sectionKey(section.heading)) === "criteria")?.blocks ?? []);
-  // What a person said about this receipt, and what they decided. A filed run's records are closed.
-  const item = run?.items.find((candidate) => receipt.itemId !== null && candidate.id === receipt.itemId) ?? null;
-  const review = run?.reviews.find((candidate) => candidate.receiptId === receipt.id) ?? null;
+  // What a person said about this receipt, and what they decided. A filed shift's records are closed.
+  const item = shift?.items.find((candidate) => receipt.itemId !== null && candidate.id === receipt.itemId) ?? null;
+  const review = shift?.reviews.find((candidate) => candidate.receiptId === receipt.id) ?? null;
   const reviewable = receipt.kind === RECEIPT_KINDS.receipt && item !== null;
-  const canWrite = reviewable && run?.archive === null;
+  const canWrite = reviewable && shift?.archive === null;
   const target = { projectId, shiftId, receiptId: receipt.id };
   const hasChecksSection = parts.sections.some((section) => SECTION_KINDS.get(sectionKey(section.heading)) === "checks");
 
@@ -316,7 +316,7 @@ export const ReceiptView = ({ projectId, shiftId, receipt, run, onOpenReceipt }:
 
   return (
     <Stack gap="md" data-testid="receipt-view">
-      <Header parts={parts} projectId={projectId} receipt={receipt} run={run} />
+      <Header parts={parts} projectId={projectId} receipt={receipt} shift={shift} />
       {answered.length > 0 && (
         <RecordPart title={t("receipt.parts.criteria")} part="criteria">
           <Criteria criteria={answered} context={context} />

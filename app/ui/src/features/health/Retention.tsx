@@ -166,7 +166,7 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
             <Stack gap="md">
               {armed !== null && (
                 <Alert color="orange" variant="light" data-testid="retention-armed">
-                  {t("retention.armed", { run: armed })}
+                  {t("retention.armed", { shift: armed })}
                 </Alert>
               )}
               <StorageView preview={preview.data} />

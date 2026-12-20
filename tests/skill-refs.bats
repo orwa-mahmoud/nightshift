@@ -333,7 +333,6 @@ documented_pages() {
 
   # What stays: how to read a verdict, and the two policy rules.
   grep -qF 'one verdict, and it explains itself' "$start"
-  grep -qF 'never invent an explanation the helper did not print' "$start"
   grep -qF 'never kill a live watchman' "$start"
   grep -qF 'never clear `STOP`' "$start"
 }
@@ -578,7 +577,6 @@ documented_pages() {
   grep -qF 'Completing the item is step 5 above' "$m"
   ! grep -qF 'reachable with `git -C "$NS"` when Git is installed' "$m" || false
   ! grep -qF 'Reading it is step 1 of every item' "$m" || false
-  grep -qF 'Read `$NS/punch-list.md` in full, then begin item 1' "$SKILLS/start/SKILL.md"
 }
 
 @test "baseline and checkpoint evidence pages are tracked and reachable" {

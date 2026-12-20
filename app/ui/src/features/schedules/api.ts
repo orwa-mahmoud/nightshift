@@ -15,9 +15,9 @@ export const targetOf = (schedule: Pick<ScheduleSummary, "scope" | "projectId">)
 /** One name for a schedule across the person's and every project's: the same id can appear in two places. */
 export const scheduleKeyOf = (schedule: Pick<ScheduleSummary, "projectId" | "id">): string => `${schedule.projectId ?? SCHEDULE_SCOPES.person}/${schedule.id}`;
 
-export const useScheduleRuns = (schedule: ScheduleSummary | null) =>
+export const useScheduleStarts = (schedule: ScheduleSummary | null) =>
   useQuery({
-    queryKey: QUERY_KEYS.scheduleRuns(schedule?.scope ?? "", schedule?.projectId ?? null, schedule?.id ?? ""),
+    queryKey: QUERY_KEYS.scheduleStarts(schedule?.scope ?? "", schedule?.projectId ?? null, schedule?.id ?? ""),
     queryFn: () =>
       schedule === null
         ? Promise.resolve({ starts: [] })

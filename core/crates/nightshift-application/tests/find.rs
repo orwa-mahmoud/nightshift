@@ -125,7 +125,7 @@ fn yesterdays_failed_inspection_is_the_run_whose_item_failed_yesterday_with_its_
         (Kind::Shift, Some("nightly-inspection")),
         "{all:#?}"
     );
-    assert_eq!(first.path, "/projects/plant-id/runs/nightly-inspection");
+    assert_eq!(first.path, "/projects/plant-id/shifts/nightly-inspection");
     assert_eq!(first.matched, ["inspection", "failed", "yesterday"]);
     let receipt = all
         .iter()
@@ -136,7 +136,7 @@ fn yesterdays_failed_inspection_is_the_run_whose_item_failed_yesterday_with_its_
     assert_eq!(receipt.at, Some(ended));
     assert_eq!(
         receipt.path,
-        "/projects/plant-id/runs/nightly-inspection?highlight=receipt%3A01-nightly-inspection-p1mp"
+        "/projects/plant-id/shifts/nightly-inspection?highlight=receipt%3A01-nightly-inspection-p1mp"
     );
     assert_eq!(receipt.title, "Check the pumps.");
     assert!(

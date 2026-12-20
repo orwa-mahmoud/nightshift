@@ -176,7 +176,7 @@ describe("a plan's view", () => {
     await userEvent.click(await screen.findByRole("option", { name: "one-core" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
     await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "claude", background: true, model: "opus", effort: "high", branch: "shift/retry-the-export", settings: "one-core" } }]); });
-    await waitFor(() => { expect(router.state.location).toMatchObject({ pathname: "/projects/p1", search: "?tab=runs" }); });
+    await waitFor(() => { expect(router.state.location).toMatchObject({ pathname: "/projects/p1", search: "?tab=shifts" }); });
   });
 
   it("starts in one click on today's choices, and asks for the agent only when the project names no coordinator", async () => {

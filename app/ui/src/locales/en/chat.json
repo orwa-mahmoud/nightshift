@@ -12,7 +12,7 @@
     "assistant": "Ask anything about your projects. The assistant can show you what it means in the app.",
     "plan": "Say what you want done in this project. The agent plans it with you and writes the plan; nothing is built until the plan runs.",
     "shift": "The agent runs a plan of this project item by item and leaves a receipt for each.",
-    "review": "The agent reads a finished run of this project and tells you what holds up and what does not.",
+    "review": "The agent reads a finished shift of this project and tells you what holds up and what does not.",
     "setup": "The agent sets Nightshift up in this project and asks for what it needs."
   },
   "noSessions": "No conversations yet.",
@@ -36,7 +36,7 @@
   "purpose": {
     "assistant": "Assistant",
     "plan": "Plan",
-    "shift": "Run",
+    "shift": "Shift",
     "review": "Review",
     "setup": "Setup"
   },
@@ -63,7 +63,7 @@
     "start": "Start a session",
     "plan": "Plan with an agent",
     "shift": "Run a plan with an agent",
-    "review": "Review a run with an agent"
+    "review": "Review a shift with an agent"
   },
   "marks": {
     "moved": "{{title}} changed the screen.",
@@ -208,9 +208,9 @@
     "used_other": "Used {{count}} tools",
     "failedCount": "{{count}} failed"
   },
-  "run": {
-    "bound": "Run {{run}}",
-    "pick": "Which run is this about?"
+  "shift": {
+    "bound": "Shift {{shift}}",
+    "pick": "Which shift is this about?"
   },
   "queue": {
     "title_one": "{{count}} message waiting",
@@ -275,7 +275,7 @@
       "compactFirst": "Compact first",
       "anyway": "Switch anyway",
       "cancel": "Stay where it is",
-      "fresh": "The new session starts from the run's own files. The conversation so far stays on your screen and is not sent to it, so it does not count against its window."
+      "fresh": "The new session starts from the shift's own files. The conversation so far stays on your screen and is not sent to it, so it does not count against its window."
     }
   },
   "compose": {
@@ -312,7 +312,7 @@
       "plan": "Plans",
       "evidence": "Evidence",
       "shift-log": "Shift logs",
-      "inRun": "{{run}}: {{name}}",
+      "inShift": "{{shift}}: {{name}}",
       "loading": "Loading the project's records…",
       "none": "This project has no records to attach yet.",
       "failed": "The project's records could not be read."

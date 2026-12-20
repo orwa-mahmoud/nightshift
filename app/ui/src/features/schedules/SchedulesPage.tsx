@@ -8,7 +8,7 @@ import { Dialog } from "@shared/ui/Dialog";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
-import { projectRunPath } from "@shared/project-tabs";
+import { projectShiftPath } from "@shared/project-tabs";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
@@ -23,7 +23,7 @@ import type { TFunction } from "i18next";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
-import { actOnSchedule, addSchedule, scheduleKeyOf, useScheduleRuns, useSchedules } from "./api";
+import { actOnSchedule, addSchedule, scheduleKeyOf, useScheduleStarts, useSchedules } from "./api";
 import { SCHEDULE_PRESET_PARAMS } from "@shared/schedules/paths";
 import { SECOND_MS } from "@core/time";
 import { AddScheduleDialog, CLEAN_MODES, MISSED, OVERLAPS, PERSON, requestOf } from "./AddScheduleDialog";
@@ -39,56 +39,56 @@ const OUTCOME_COLORS: Readonly<Record<string, string>> = {
   [START_OUTCOMES.failed]: "red",
 };
 
-const tookSeconds = (run: ScheduleStart) => (run.ended === null ? null : Math.max(0, Math.round((Date.parse(run.ended) - Date.parse(run.started)) / SECOND_MS)));
+const tookSeconds = (start: ScheduleStart) => (start.ended === null ? null : Math.max(0, Math.round((Date.parse(start.ended) - Date.parse(start.started)) / SECOND_MS)));
 
-const ShiftOutcome = ({ run }: Readonly<{ run: ScheduleStart }>) => {
+const ShiftOutcome = ({ start }: Readonly<{ start: ScheduleStart }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
-  if (run.outcome === null) return <Badge variant="light">{t("runs.unfinished")}</Badge>;
+  if (start.outcome === null) return <Badge variant="light">{t("starts.unfinished")}</Badge>;
   return (
-    <Badge variant="light" color={OUTCOME_COLORS[run.outcome] ?? "gray"} data-testid="run-outcome">
-      {t(`outcome.${run.outcome}`)}
+    <Badge variant="light" color={OUTCOME_COLORS[start.outcome] ?? "gray"} data-testid="shift-outcome">
+      {t(`outcome.${start.outcome}`)}
     </Badge>
   );
 };
 
-/** Where a run went: its shift in the project, or the conversation it held. */
-const RunLink = ({ run, projectId }: Readonly<{ run: ScheduleStart; projectId: string | null }>) => {
+/** Where a start led: its shift in the project, or the conversation it held. */
+const StartLink = ({ start, projectId }: Readonly<{ start: ScheduleStart; projectId: string | null }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
-  if (run.shift !== null && projectId !== null) {
+  if (start.shift !== null && projectId !== null) {
     return (
-      <Anchor component={Link} to={projectRunPath(projectId, run.shift)} size="sm">
-        {t("runs.shift", { id: run.shift })}
+      <Anchor component={Link} to={projectShiftPath(projectId, start.shift)} size="sm">
+        {t("starts.shift", { id: start.shift })}
       </Anchor>
     );
   }
-  return run.session === null ? "—" : t("runs.session", { id: run.session });
+  return start.session === null ? "—" : t("starts.session", { id: start.session });
 };
 
-const runColumnsOf = (t: SchedulesT, format: Format, projectId: string | null): ColumnInput<ScheduleStart>[] => [
-  { key: "started", header: t("runs.started"), sortable: true, accessor: (run) => format.dateTime(run.started) },
-  { key: "outcome", header: t("runs.outcome"), accessor: (run) => <ShiftOutcome run={run} /> },
-  { key: "took", header: t("runs.took"), accessor: (run) => format.duration(tookSeconds(run)) },
-  { key: "tokens", header: t("runs.tokens"), accessor: (run) => format.number(run.tokens) },
-  { key: "link", header: t("runs.link"), accessor: (run) => <RunLink run={run} projectId={projectId} /> },
+const startColumnsOf = (t: SchedulesT, format: Format, projectId: string | null): ColumnInput<ScheduleStart>[] => [
+  { key: "started", header: t("starts.started"), sortable: true, accessor: (start) => format.dateTime(start.started) },
+  { key: "outcome", header: t("starts.outcome"), accessor: (start) => <ShiftOutcome start={start} /> },
+  { key: "took", header: t("starts.took"), accessor: (start) => format.duration(tookSeconds(start)) },
+  { key: "tokens", header: t("starts.tokens"), accessor: (start) => format.number(start.tokens) },
+  { key: "link", header: t("starts.link"), accessor: (start) => <StartLink start={start} projectId={projectId} /> },
 ];
 
-const RunsTable = ({ schedule }: Readonly<{ schedule: ScheduleSummary }>) => {
+const StartsTable = ({ schedule }: Readonly<{ schedule: ScheduleSummary }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const format = useFormat();
-  const runs = useScheduleRuns(schedule);
-  const columns = useMemo(() => runColumnsOf(t, format, schedule.projectId), [t, format, schedule.projectId]);
+  const starts = useScheduleStarts(schedule);
+  const columns = useMemo(() => startColumnsOf(t, format, schedule.projectId), [t, format, schedule.projectId]);
   return (
-    <QueryState isPending={runs.isPending} error={runs.error} hasData={runs.data !== undefined} onRetry={() => void runs.refetch()}>
-      {(runs.data?.starts.length ?? 0) === 0 ? (
+    <QueryState isPending={starts.isPending} error={starts.error} hasData={starts.data !== undefined} onRetry={() => void starts.refetch()}>
+      {(starts.data?.starts.length ?? 0) === 0 ? (
         <Text size="sm" c="dimmed">
-          {t("runs.none")}
+          {t("starts.none")}
         </Text>
       ) : (
         <CatalogTable<ScheduleStart>
-          tableId={`schedule-runs-${scheduleKeyOf(schedule).replace("/", "-")}`}
-          label={t("runs.title")}
-          rows={[...(runs.data?.starts ?? [])].sort((left, right) => Date.parse(right.started) - Date.parse(left.started))}
-          rowKey={(run) => run.id}
+          tableId={`schedule-starts-${scheduleKeyOf(schedule).replace("/", "-")}`}
+          label={t("starts.title")}
+          rows={[...(starts.data?.starts ?? [])].sort((left, right) => Date.parse(right.started) - Date.parse(left.started))}
+          rowKey={(start) => start.id}
           columns={columns}
           toolsIn="list"
         />
@@ -123,7 +123,7 @@ const ScheduleFacts = ({ schedule, where }: Readonly<{ schedule: ScheduleSummary
   );
 };
 
-/** A schedule's facts, what can be done with it, and its last runs. */
+/** A schedule's facts, what can be done with it, and its last starts. */
 const ScheduleDetails = ({ schedule, where, onClose }: Readonly<{ schedule: ScheduleSummary; where: string; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const { call, error, busy } = useClick();
@@ -156,9 +156,9 @@ const ScheduleDetails = ({ schedule, where, onClose }: Readonly<{ schedule: Sche
       </Group>
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}
       <Title order={3} size="h5">
-        {t("runs.title")}
+        {t("starts.title")}
       </Title>
-      <RunsTable schedule={schedule} />
+      <StartsTable schedule={schedule} />
     </Stack>
   );
 };
@@ -253,7 +253,7 @@ const scheduleColumnsOf = (t: SchedulesT, format: Format, projectName: (schedule
   },
 ];
 
-/** Every schedule, the person's and each project's, with when it runs next and how its runs ended. */
+/** Every schedule, the person's and each project's, with when it runs next and how its starts ended. */
 export const SchedulesPage = () => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const format = useFormat();

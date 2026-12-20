@@ -87,11 +87,11 @@ describe("the browser's speech engine", () => {
     const engine = browserEngine({ speechSynthesis: synthesis as unknown as SpeechSynthesis, SpeechSynthesisUtterance: FakeUtterance as unknown as typeof SpeechSynthesisUtterance });
     expect(engine.synthesizer?.voices()).toEqual([{ id: "urn:majed", name: "Majed", language: "ar-SA", onDevice: false }]);
     const ended = vi.fn();
-    engine.synthesizer?.speak({ text: "Two runs ended. One is still going.", language: "en", voiceId: "urn:majed", onEnd: ended });
-    expect(queued.map((utterance) => utterance.text)).toEqual(["Two runs ended."]);
+    engine.synthesizer?.speak({ text: "Two shifts ended. One is still going.", language: "en", voiceId: "urn:majed", onEnd: ended });
+    expect(queued.map((utterance) => utterance.text)).toEqual(["Two shifts ended."]);
     expect(queued[0]).toMatchObject({ lang: "en", voice });
     queued[0]?.onend?.(new Event("end") as SpeechSynthesisEvent);
-    expect(queued.map((utterance) => utterance.text)).toEqual(["Two runs ended.", "One is still going."]);
+    expect(queued.map((utterance) => utterance.text)).toEqual(["Two shifts ended.", "One is still going."]);
     queued[1]?.onend?.(new Event("end") as SpeechSynthesisEvent);
     expect(ended).toHaveBeenCalledExactlyOnceWith(null);
 

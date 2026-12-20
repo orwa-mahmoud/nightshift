@@ -131,7 +131,7 @@ describe("who may talk to ns ui", () => {
   });
 
   it("serves the screens' page at any address outside the API, and nothing above the screens' folder", async () => {
-    const page = await raw(app, { path: "/projects/p1/runs/r1" });
+    const page = await raw(app, { path: "/projects/p1/shifts/r1" });
     expect(page.status).toBe(200);
     expect(page.headers["content-type"]).toContain("text/html");
     expect(page.body).toContain("<title>Nightshift</title>");

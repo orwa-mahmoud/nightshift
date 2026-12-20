@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use nightshift_infra::hook_io::{self, HookInput};
 use nightshift_infra::host_adapter::{self, HostAdapter};
 use nightshift_infra::site::Site;
-use nightshift_infra::{hosts, plugin, workspace};
+use nightshift_infra::{hosts, open_calls, plugin, turn, workspace};
 
 /// What a hook runs with: its host, the payload it read and the plugin copy answering.
 pub struct Hook {
@@ -201,6 +201,31 @@ pub fn plan_room_left_context(word: &str) -> &'static str {
         "nightshift: the owner left the plan room by starting the shift. Nothing is fenced any more."
     } else {
         "nightshift: the owner left the plan room. Nothing is fenced any more; to build the plan, promote it into the punch list and Start."
+    }
+}
+
+/// The tool call the hook fired for: its id, and who makes it.
+pub fn call(hook: &Hook) -> (&str, open_calls::Caller<'_>) {
+    let who = open_calls::Caller {
+        session: &hook.input.session_id,
+        agent: &hook.input.agent_id,
+    };
+    (&hook.input.call, who)
+}
+
+/// Mark the calls of this conversation that are `over` without an end of their own. A record that
+/// cannot be written is named on stderr and never stops the hook.
+pub fn cut_calls(hook: &Hook, site: &Site, over: open_calls::Over<'_>) {
+    if let Err(e) = open_calls::cut(site, &hook.input.session_id, over) {
+        eprintln!("nightshift: the calls left open were not all marked: {e}");
+    }
+}
+
+/// Record that the turn of `session` ended. A record that cannot be written is named on stderr and
+/// never stops the hook.
+pub fn end_turn(site: &Site, session: &str) {
+    if let Err(e) = turn::ended(site, session) {
+        eprintln!("nightshift: the end of this turn was not recorded: {e}");
     }
 }
 

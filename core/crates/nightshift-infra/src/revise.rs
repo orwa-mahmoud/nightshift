@@ -176,8 +176,16 @@ fn settle(path: &Path, mut asides: Vec<Aside>) -> io::Result<()> {
             .open(path)?
             .write_all(&late)?;
     }
-    gone(&beside(path, NEXT)?)?;
-    asides.iter().try_for_each(|aside| gone(&aside.file))
+    let asides: Vec<PathBuf> = asides.into_iter().map(|aside| aside.file).collect();
+    clear(&asides, &beside(path, NEXT)?)
+}
+
+/// Remove what a finished change leaves: the files it set aside, the record as it was first among
+/// them, and the new text last. While that one is there, a process that stops in between leaves a
+/// change that reads as made.
+fn clear(asides: &[PathBuf], next: &Path) -> io::Result<()> {
+    asides.iter().try_for_each(|file| gone(file))?;
+    gone(next)
 }
 
 /// Change the record at `path`, which read `seen`, to `now`, or remove it when that is `None`.
@@ -235,6 +243,11 @@ fn parts(name: &str) -> Option<(&str, &str, &str)> {
 #[must_use]
 pub fn is_aside(name: &str) -> bool {
     parts(name).is_some()
+}
+
+/// The record and the process that a file [`revise`] sets aside names.
+pub(crate) fn aside_of(name: &str) -> Option<(&str, &str)> {
+    parts(name).map(|(record, pid, _)| (record, pid))
 }
 
 /// Finish what a process that stopped in [`revise`] left in the folder `dir`: a change that was in
@@ -301,10 +314,8 @@ fn recover_one(dir: &Path, record: &str, pid: &str) -> io::Result<()> {
         }
         crate::write::replace_bytes(&path, &text)?;
     }
-    [aside(NEXT), aside(WAS)]
-        .iter()
-        .chain(&turns)
-        .try_for_each(|file| gone(file))
+    let asides: Vec<PathBuf> = std::iter::once(aside(WAS)).chain(turns).collect();
+    clear(&asides, &aside(NEXT))
 }
 
 #[cfg(test)]
@@ -396,6 +407,34 @@ mod tests {
             }
         }
         only_file(&dir);
+    }
+
+    #[test]
+    fn a_change_that_is_made_stays_made_wherever_its_clearing_stops() {
+        let dir = scratch("clearing");
+        let log = dir.join("log.md");
+        let aside = |role: &str| dir.join(format!(".log.md.999999999.{role}"));
+        let set_aside = [aside(WAS), aside("meanwhile1")];
+        // A folder in the place of one of them stops the clearing there.
+        for stop in [aside(WAS), aside("meanwhile1"), aside(NEXT)] {
+            for (path, text) in [
+                (aside(WAS), "a\n"),
+                (aside("meanwhile1"), "late\n"),
+                (aside(NEXT), "b\nlate\n"),
+                (log.clone(), "b\nlate\n"),
+            ] {
+                fs::write(path, text).unwrap();
+            }
+            let held = fs::read(&stop).unwrap();
+            fs::remove_file(&stop).unwrap();
+            fs::create_dir(&stop).unwrap();
+            clear(&set_aside, &aside(NEXT)).unwrap_err();
+            fs::remove_dir(&stop).unwrap();
+            fs::write(&stop, held).unwrap();
+            recover(&dir).unwrap();
+            assert_eq!(fs::read_to_string(&log).unwrap(), "b\nlate\n", "{stop:?}");
+            only_file(&dir);
+        }
     }
 
     #[test]
