@@ -38,7 +38,7 @@ Before anything leaves your machine:
 - Shift kind (your list / hunt entry name):
 - Open items at start / ticked at end (counts only):
 - Deadline, if any:
-- Public punch-list or PR link (only if the run is public):
+- Public punch-list or PR link (only if the shift is public):
 
 ## Facts (observed)
 
@@ -49,7 +49,7 @@ that already exist on a public remote. No guesses.
 - Markers present when you looked (`.shift-armed`, `STOP`, `.ended`, `.stall`, `.shift-session`, …):
 - Watchman or gate lines (redacted; see [troubleshooting](../docs/troubleshooting.md)):
 - Public commits or PR, if any:
-- Whether you issued a stop-work order, which run it targeted, and what happened:
+- Whether you issued a stop-work order, which shift it targeted, and what happened:
 
 ## Interpretation (yours, not the agent's)
 

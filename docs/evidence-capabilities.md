@@ -12,10 +12,10 @@ attention. Then use the receipts to find the actual changes and their verificati
 
 | Record | What to look for |
 | --- | --- |
-| `.nightshift/receipts/` | Each item's result or current progress, the index, the morning receipt, checks run, limitations, and output locations. |
+| `.nightshift/shifts/<shift>/receipts/` | Each item's result or current progress, the index, the morning receipt, checks run, limitations, and output locations. |
 | Local commits or output files | The change itself, including anything a receipt did not mention. |
-| `.nightshift/inbox/parking-lot.md` | The table of decisions to accept or reverse. Each one is a file under `inbox/decisions/`, with the default and rollback. |
-| `.nightshift/inbox/snag-log.md` | Unresolved findings and the reasons others were fixed or rejected. |
+| `.nightshift/shifts/<shift>/inbox/parking-lot.md` | The table of decisions to accept or reverse. Each one is a file under `inbox/decisions/`, with the default and rollback. |
+| `.nightshift/shifts/<shift>/inbox/snag-log.md` | Unresolved findings and the reasons others were fixed or rejected. |
 
 The [example receipts](../examples/receipts.md#receipts) includes a completed item, an unfinished
 item, and a correction to an earlier result. Read the verification and limitations together:
@@ -42,13 +42,13 @@ See [Archive and continue](archive.md#archive-and-continue), the [Archive contra
 
 ## What ships
 
-| Helper | What it does |
+| Command | What it does |
 | --- | --- |
-| `ns evidence` | Append-only findings ledger at `.nightshift/run/evidence/findings.jsonl` |
+| `ns evidence` | Append-only findings ledger at `.nightshift/shifts/<shift>/runtime/evidence/findings.jsonl` |
 | `ns evidence-compare` | Classifies each finding against its baseline — new, cleared, unchanged, regressed, unavailable |
 | `ns evidence-archive` | Files the ledger with the shift; the clock-out gate calls it |
 | `ns morning-receipt` | Renders the morning receipt from the ledger, the resolved policy, and the working files |
-| item receipt | Artifact-mode completion receipts under `.nightshift/receipts/` |
+| item receipt | Artifact-mode completion receipts under `.nightshift/shifts/<shift>/receipts/` |
 | `ns continuity-handoff` | Cross-host handoff packages and the on-disk takeover fence |
 
 Every one runs in the core on every platform and needs neither `jq` nor Python — see
@@ -110,9 +110,9 @@ project already configures wins, and a capability that cannot be satisfied is re
 the write surface first so the change can be undone — the seatbelt described in
 [`provisioning-engine.md`](../plugins/nightshift/skills/nightshift/references/compose/provisioning-engine.md#auto-add-seatbelt-frozen).
 
-## Optional read-only helpers
+## Optional read-only commands
 
-Two helpers exist for hosts that have them and are ignored where they do not. Both read only, write
+Two commands exist for hosts that have them and are ignored where they do not. Both read only, write
 nothing, install nothing, and ask nothing — no skill, gate, or catalog entry requires either one.
 
 `ns normalize-output` (native Windows: `ns.ps1 normalize-output`) turns one
@@ -132,7 +132,7 @@ each named tool as `declared`, `runnable` or `absent`. Those three words are the
 the inventory never says a project is set up wrongly, and it writes nothing. Hunt and Quality name
 it as optional, and Automatic composes a shift without it.
 
-When a helper cannot read what it was handed — an unsupported shape or a missing file — it prints
+When a command cannot read what it was handed — an unsupported shape or a missing file — it prints
 one line, `unavailable <what>: <reason>`, and exits 3. That is a
 first-class answer: a tool that did not report is never recorded as a tool that found nothing.
 
@@ -142,7 +142,7 @@ first-class answer: a tool that did not report is never recorded as a tool that 
 usually one per item, or a coherent batch when requested. A contract can also request uncommitted
 changes. The receipt must state what was actually recorded.
 
-**Artifact mode** records an item's completion in its file under `.nightshift/receipts/`.
+**Artifact mode** records an item's completion in its file under `.nightshift/shifts/<shift>/receipts/`.
 Review the output files themselves in either case. No work-target Git repository is
 required, and no Git terminology appears in artifact-mode receipts.
 
@@ -150,7 +150,7 @@ required, and no Git terminology appears in artifact-mode receipts.
 
 The punch list, parking lot, snag log, and receipts hold authority — not either conversation.
 `ns continuity-handoff` builds a versioned handoff package and reads the same on-disk fence
-Start reads, so two workers are never admitted. Multi-night campaigns are independent bounded
+Start reads, so two sessions are never admitted. Multi-night campaigns are independent bounded
 shifts: the next night begins only after the previous one archives or the owner accepts its
 handoff.
 
@@ -162,4 +162,4 @@ A local SonarQube Community Edition instance can back the site inspection when t
 
 ---
 
-[Read real runs](../examples/README.md#real-runs) · [Documentation index](README.md#documentation)
+[Read real shifts](../examples/README.md#real-shifts) · [Documentation index](README.md#documentation)

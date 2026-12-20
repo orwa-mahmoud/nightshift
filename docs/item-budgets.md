@@ -55,7 +55,9 @@ A stopped item is never ticked. The shift treats it as closed and goes on to the
 - Status and Doctor count it as `stopped=N` while the shift runs.
 - The next time you open the plan room, it asks for each stopped item whether to keep it, rework it,
   or drop it.
-- Archive keeps it live as open work. To try it again as it is, change its box back to `- [ ]`.
+- The shift is paused with it, and Archive leaves the shift in place. To try the item again, change its box
+  back to `- [ ]`, with a larger budget, and Start goes on with it. A shift you file for good turns it into a
+  draft.
 
 ---
 

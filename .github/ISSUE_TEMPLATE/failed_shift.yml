@@ -1,5 +1,5 @@
 name: Failed shift
-description: A Nightshift run stopped, stalled, revived incorrectly, or ended with open work — without publishing secrets.
+description: A shift stopped, stalled, revived incorrectly, or ended with open work — without publishing secrets.
 title: "[shift]: "
 labels: [bug]
 body:
