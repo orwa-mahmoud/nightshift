@@ -450,7 +450,7 @@ fn runtime_owned(
     trusted.then_some(Answer::Allow)
 }
 
-const FORGED_DENY: &str = "BLOCKED: only the host runs the hook that keeps the owner's messages. A message an agent writes there is not the owner's, and changes nothing.";
+const FORGED_DENY: &str = "BLOCKED: only the host runs the hook that keeps the owner's messages. A message an agent writes there is not the owner's, and changes nothing. Any other ns command has its verb written out, not held in a variable.";
 
 /// The answer for one of the owner's two commands, which change the armed shift's rules or
 /// deadline, or for a call that feeds the hook keeping the owner's messages; `None` for any other

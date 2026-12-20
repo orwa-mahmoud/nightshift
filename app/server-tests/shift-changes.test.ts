@@ -1,14 +1,26 @@
+import { spawn } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH, HTTP_STATUS } from "../contracts/api.js";
+import type { ChatSessionSummary, SessionDetail } from "../contracts/chat.js";
+import { CHAT_PATHS } from "../contracts/chat.js";
 import { PERSON_CLICK_HEADER } from "../contracts/delegation.js";
 import type { RunActionReceipt, RunDetail } from "../contracts/runs.js";
 import { RUN_ERROR_CODES, RUN_OUTCOMES, RUN_PATHS } from "../contracts/runs.js";
-import { pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { coreBinary, fakeAgentPath, personEnv, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const HOUR_S = 3600;
 const DAEMONS = { rule: "elevation.daemons.policy", value: "allow", scope: "shift" };
+
+/** The question the guard gives an agent for `DAEMONS`, word for word. */
+const DAEMONS_QUESTION =
+  'Allow daemons until the shift night ends? The agents could then run such commands without being stopped. (elevation.daemons.policy: "deny" → "allow") Answer "yes" or "no".';
+const reply = (text: string) => [
+  { type: "system", subtype: "init", session_id: "host-1" },
+  { type: "assistant", message: { content: [{ type: "text", text }] } },
+  { type: "result", subtype: "success", is_error: false, result: "" },
+];
 
 describe("changing a running shift from the app", () => {
   let root: string;
@@ -34,12 +46,53 @@ describe("changing a running shift from the app", () => {
     await writeFile(file("runtime/.shift-armed"), "");
     await writeFile(file("runtime/deadline"), `${String(ends)}\n`);
     const config = await registerProjects(root, [project]);
-    app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
+    const script = join(root, "script.json");
+    await writeFile(script, JSON.stringify([reply("I will look."), reply("Tests pass. Go on?"), reply(`Nothing yet. ${DAEMONS_QUESTION}`), reply("Done.")]));
+    app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot, NIGHTSHIFT_FAKE_AGENT_SCRIPT: script, ...(await fakeAgentPath(join(root, "bin"), "claude", join(root, "args.json"))) });
   });
 
   afterEach(async () => {
     await app.close();
     await removeFolder(root);
+  });
+
+  /** The guard's answer to the agent of the conversation `id` asking to allow daemons: why not, or nothing. */
+  const guarded = (id: string) =>
+    new Promise<string>((resolve, reject) => {
+      const env = personEnv({ HOME: root, PATH: process.env.PATH ?? "", NIGHTSHIFT_CHAT: id, CLAUDE_PROJECT_DIR: project, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
+      const guard = spawn(coreBinary(), ["hook", "claude", "hardhat"], { cwd: project, env });
+      let said = "";
+      guard.stdout.on("data", (text: Buffer) => { said += text.toString(); });
+      guard.once("error", reject);
+      guard.once("close", () => {
+        const answer = said === "" ? {} : (JSON.parse(said) as { hookSpecificOutput?: { permissionDecisionReason?: string } });
+        resolve(answer.hookSpecificOutput?.permissionDecisionReason ?? "");
+      });
+      const command = `"${join(pluginRoot, "runtime", "ns")}" set-rule ${DAEMONS.rule} allow --scope shift --shift night`;
+      guard.stdin.end(JSON.stringify({ session_id: "host-1", tool_name: "Bash", tool_input: { command }, cwd: project }));
+    });
+
+  it("takes a yes in a conversation for the question the agent put last, and for no other", async () => {
+    const started = await send(`${app.url}${CHAT_PATHS.sessions}`, { host: "claude", purpose: "plan", projectId: projectIdOf(project) });
+    const { id } = (await started.json()) as ChatSessionSummary;
+    const replies = async () => {
+      const detail = (await (await fetch(`${app.url}${CHAT_PATHS.session(id)}`, { headers: { [AUTH.headerName]: app.key } })).json()) as SessionDetail;
+      return detail.events.filter((kept) => kept.event.kind === "turn-end").length;
+    };
+    let sent = 0;
+    const says = async (text: string) => {
+      const heard = await send(`${app.url}${CHAT_PATHS.messages(id)}`, { text });
+      expect(heard.status, app.log()).toBe(HTTP_STATUS.accepted);
+      sent += 1;
+      await expect.poll(replies, { timeout: 8_000 }).toBe(sent);
+    };
+    await says("we need a server for this");
+    expect(await guarded(id)).toContain(DAEMONS_QUESTION);
+    await says("run the tests first");
+    await says("ok");
+    expect(await guarded(id), "the ok was to the tests").toContain(DAEMONS_QUESTION);
+    await says("yes");
+    expect(await guarded(id)).toBe("");
   });
 
   it("changes nothing for a call that has only the app's key, and puts the change to the person", async () => {

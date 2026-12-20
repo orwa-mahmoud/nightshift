@@ -227,7 +227,11 @@ pub fn hear(hook: &Hook, site: &Site, name: &str, said: &str) {
     if site.path("owner-requests").is_none() {
         return;
     }
-    if let Err(e) = owner_request::hear(site, hook.host, name, &hook.input.session_id, said) {
+    let talk = (
+        hook.input.session_id.as_str(),
+        hook.input.transcript.as_str(),
+    );
+    if let Err(e) = owner_request::hear(site, hook.host, name, talk, said) {
         eprintln!("nightshift: the owner's message was not kept, so it proves no change of the shift's rules or deadline: {e}");
     }
 }

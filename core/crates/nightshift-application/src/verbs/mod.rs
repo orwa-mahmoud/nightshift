@@ -204,7 +204,7 @@ pub fn is_link(p: &std::path::Path) -> bool {
 pub fn owner_change(
     call: &[String],
     workspace: &std::path::Path,
-) -> Result<Option<nightshift_infra::owner_request::Asked>, String> {
+) -> Result<Option<nightshift_domain::owner_request::Proposal>, String> {
     use nightshift_domain::owner_request::{EXTEND, SET_RULE};
     match call.split_first() {
         Some((verb, args)) if verb == EXTEND => extend::asked(args, workspace).map(Some),
