@@ -100,6 +100,7 @@ pub mod session_words;
 pub mod sharing;
 pub mod shift_choices;
 pub mod shift_estimate;
+pub mod shift_history;
 pub mod shift_records;
 pub mod shift_review;
 pub mod shift_timeline;

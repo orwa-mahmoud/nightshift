@@ -409,12 +409,12 @@ fn state_lanes(items: &[Item], pieces: &[Piece], claims: &[Claim]) -> Lanes {
 }
 
 /// How a stretch is filled: working in its model's colour, a usage limit hatched, an owner stop
-/// left empty within the outline, an interruption dotted, blocked grey, no activity pale.
+/// or a pause left empty within the outline, an interruption dotted, blocked grey, no activity pale.
 fn fill(state: State, model: &str, colours: &Colours) -> String {
     match state {
         State::Working => colours.of(model).to_owned(),
         State::UsageLimit => "url(#ns-hatch)".to_owned(),
-        State::OwnerStop => "none".to_owned(),
+        State::OwnerStop | State::Paused => "none".to_owned(),
         State::Interrupted => "url(#ns-dots)".to_owned(),
         State::Blocked => "#9ca3af".to_owned(),
         State::NoActivity => "#f3f4f6".to_owned(),

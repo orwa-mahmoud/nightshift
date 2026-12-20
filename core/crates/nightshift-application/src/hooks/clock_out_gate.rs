@@ -100,6 +100,10 @@ impl Gate<'_> {
 
     fn ending_hold(&self) -> String {
         let mut out = String::new();
+        // Nothing of a paused shift is filed, so nothing is due from its session.
+        if nightshift_infra::shift_history::paused(&self.site) {
+            return out;
+        }
         if let Some(message) = self.snags_due() {
             out = message;
         }

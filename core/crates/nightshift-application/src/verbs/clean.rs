@@ -13,7 +13,6 @@ use std::time::SystemTime;
 
 use nightshift_domain::cleanup::{judge, Facts, Guard, Standing, Verdict};
 use nightshift_domain::lifecycle::{FileClass, Lifecycle as Kind, Release};
-use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_infra::lock::{alive, PidLock};
 use nightshift_infra::rules_loader::{ingest, json_text};
@@ -131,11 +130,11 @@ fn standing(run: &Run) -> Standing {
     if run.archive.is_some() {
         return Standing::Filed;
     }
-    let open = run.items.iter().any(|i| i.state == ItemState::Open);
+    let left = nightshift_domain::shift_records::unfinished(run.items.iter().map(|i| i.state));
     match run.state {
         ShiftState::Armed => Standing::Working,
         ShiftState::Stopped => Standing::Resumable,
-        ShiftState::Ended | ShiftState::NotArmed if open => Standing::Resumable,
+        ShiftState::NotArmed if left == Some(true) => Standing::Resumable,
         ShiftState::Ended | ShiftState::NotArmed => Standing::Finished,
     }
 }

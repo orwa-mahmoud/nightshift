@@ -121,6 +121,9 @@ pub fn stop_watchman(site: &Site) -> Result<String, String> {
     Ok("stopped".into())
 }
 
+/// What a stop-work order says when its owner gave no reason.
+pub const STOPPED_BY_OWNER: &str = "stopped by owner";
+
 /// Write the stop-work order with its reason and time.
 ///
 /// # Errors
@@ -131,7 +134,7 @@ pub fn write_stop(site: &Site, reason: &str) -> std::io::Result<()> {
         .ok_or_else(|| std::io::Error::other("no stop path"))?;
     crate::write::drop_path(&stop)?;
     let reason = if reason.is_empty() {
-        "stopped by owner"
+        STOPPED_BY_OWNER
     } else {
         reason
     };

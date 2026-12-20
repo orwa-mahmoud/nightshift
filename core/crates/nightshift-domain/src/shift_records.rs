@@ -547,12 +547,13 @@ pub fn finding_ids(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// A shift's state, as `ns status` reports it: stopped, then ended, then armed. A filed shift that
-/// has lost its markers has ended.
+/// A shift's state, as `ns status` reports it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShiftState {
     Armed,
+    /// It left its work with items still to do: a live one is paused and can be resumed.
     Stopped,
+    /// It is done.
     Ended,
     NotArmed,
 }
@@ -568,12 +569,28 @@ pub struct Markers {
     pub armed: bool,
 }
 
-/// A shift's state from its markers; `filed` for a shift under the archive.
+/// Whether an item among `states` is open or halted by its budget; `None` with no item to say so.
 #[must_use]
-pub fn shift_state(markers: Markers, filed: bool) -> ShiftState {
-    if markers.stop {
+pub fn unfinished(states: impl IntoIterator<Item = ItemState>) -> Option<bool> {
+    states
+        .into_iter()
+        .map(|s| s != ItemState::Ticked)
+        .reduce(|a, b| a || b)
+}
+
+/// A shift's state from its markers and whether its items are `unfinished`; `filed` for a shift under
+/// the archive, which has ended even when it lost its markers. A session that ended says nothing
+/// by itself: the shift it worked is done only when its items are.
+#[must_use]
+pub fn shift_state(markers: Markers, filed: bool, unfinished: Option<bool>) -> ShiftState {
+    let over = markers.ended || (!markers.armed && filed);
+    if (markers.stop || over) && unfinished == Some(true) {
         ShiftState::Stopped
-    } else if markers.ended || (!markers.armed && filed) {
+    } else if over && unfinished == Some(false) {
+        ShiftState::Ended
+    } else if markers.stop {
+        ShiftState::Stopped
+    } else if over {
         ShiftState::Ended
     } else if markers.armed {
         ShiftState::Armed

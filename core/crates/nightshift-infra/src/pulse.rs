@@ -12,6 +12,7 @@ mod spending;
 use cadence::{previous_get, report_due};
 use owner::{ask_owner_notice, message_notice};
 use spending::budget_check;
+pub(crate) use spending::hard_budget_spent;
 
 use std::fmt::Write as _;
 use std::fs;
@@ -30,7 +31,7 @@ use crate::shift_records::{receipts, receipts_enabled, session_line};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::{active, agents, architecture, gate_usage, receipt_files, receipt_ledger};
-use crate::{receipts as receipt_paths, shift_log, usage};
+use crate::{receipts as receipt_paths, shift_history, shift_log, usage};
 
 /// The heading an owner's message opens with in the messages file.
 pub const MESSAGE_OWNER: &str = "## Owner · ";
@@ -157,11 +158,7 @@ pub fn usage_wanted(site: &Site, session: &str) -> bool {
 /// # Errors
 /// A mark, pause or switch could not be written.
 pub fn marks(site: &Site, session: &str, transcript: Option<&Path>) -> std::io::Result<()> {
-    if !site.state().root().is_dir()
-        || !armed(site)
-        || !owner_ok(site, session)
-        || !receipts_enabled(site)
-    {
+    if !site.state().root().is_dir() || !armed(site) || !owner_ok(site, session) {
         return Ok(());
     }
     let Some(punch_file) = site.path("punch-list").filter(|p| p.is_file()) else {
@@ -180,8 +177,9 @@ pub fn marks(site: &Site, session: &str, transcript: Option<&Path>) -> std::io::
         return Ok(());
     }
     // A pause stays open until the next tool call after work resumes.
-    if usage::dir(site).is_some_and(|d| d.join("pause-open").is_file()) {
-        usage::resume(site, None)?;
+    shift_history::worked(site)?;
+    if !receipts_enabled(site) {
+        return Ok(());
     }
     let transcripts: Vec<&Path> = transcript.into_iter().collect();
     gate_usage::sync(site, &transcripts)?;

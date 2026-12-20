@@ -50,18 +50,23 @@ fn release_lease(site: &Site) {
     }
 }
 
-/// Record what a later filing needs: the shift's archive folder, claimed now under its name, and
-/// when the owner asked for filing at clock-out, the pending-filing marker.
-fn record_ending(site: &Site, id: &str) {
+/// Record the ending. A shift that is done gets what its filing needs: its archive folder, claimed
+/// now under its name, and when the owner asked for filing at clock-out, the pending-filing
+/// marker. One that only paused claims nothing in the archive and is never due for filing.
+fn record_ending(site: &Site, id: &str, paused: bool) {
     let text = site
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
         .unwrap_or_default();
     let name = punch::shift_name(&text);
-    let folder = archive::archive_dir(site, &today(), id, &name)
-        .ok()
-        .and_then(|p| p.file_name().map(|f| f.to_string_lossy().into_owned()))
-        .unwrap_or_default();
+    let folder = if paused {
+        String::new()
+    } else {
+        archive::archive_dir(site, &today(), id, &name)
+            .ok()
+            .and_then(|p| p.file_name().map(|f| f.to_string_lossy().into_owned()))
+            .unwrap_or_default()
+    };
     let host = if session_present(site) {
         crate::shift_records::session_host(site)
     } else {
@@ -78,10 +83,20 @@ fn record_ending(site: &Site, id: &str) {
             shift_log::note(site, &format!("the ending record was not written: {e}"));
         }
     }
-    if !site.state().root().is_dir() || pref(site, "archive", "automatic") != "true" {
+    let Some(pending) = site.path("pending-filing") else {
+        return;
+    };
+    if paused {
+        // Left by an ending before the shift was given more work.
+        if let Err(e) = crate::write::drop_path(&pending) {
+            shift_log::note(
+                site,
+                &format!("the pending-filing marker was not removed: {e}"),
+            );
+        }
         return;
     }
-    if let Some(pending) = site.path("pending-filing") {
+    if site.state().root().is_dir() && pref(site, "archive", "automatic") == "true" {
         if let Err(e) = crate::write::marker(&pending, &format!("date={}\nshiftId={id}\n", today()))
         {
             shift_log::note(
@@ -146,6 +161,12 @@ fn morning_receipt(site: &Site, id: &str) {
     };
     let out = dir.join(format!("morning-{}{suffix}.md", today()));
     if fs::symlink_metadata(&out).is_ok() {
+        // The same shift ending again that day: its page is drawn from how it stands now.
+        let history = crate::shift_history::read(site);
+        if out.is_file() && history.pauses.iter().any(|p| p.to.is_some()) {
+            crate::morning::redraw_pages(site, &[out]);
+            return;
+        }
         shift_log::note(
             site,
             &format!(
@@ -336,6 +357,7 @@ pub fn end(site: &Site, summary: &str) -> bool {
     if let Some(parent) = site.parent_shift() {
         return agent_end(site, &parent, summary);
     }
+    let at = epoch_now();
     // Whatever ends the shift ends its agents.
     if let Err(e) = control::stop_agents(site, &run, "stopped with its shift") {
         shift_log::note(site, &format!("its agents were not all stopped: {e}"));
@@ -350,7 +372,11 @@ pub fn end(site: &Site, summary: &str) -> bool {
         );
         return false;
     }
-    close_usage(site);
+    let paused = crate::shift_history::unfinished(site) == Some(true);
+    if paused {
+        crate::shift_history::pause_at_end(site, at);
+    }
+    close_usage(site, at);
     if armed.exists() {
         if let Err(e) = fs::remove_file(&armed) {
             shift_log::note(site, &format!("the armed marker was not removed: {e}"));
@@ -359,8 +385,11 @@ pub fn end(site: &Site, summary: &str) -> bool {
     release_lease(site);
     let id = crate::work_target::policy_shift_id(site).unwrap_or_default();
     // The morning page reads endedAt from this record, so it is written before the page.
-    record_ending(site, if id.is_empty() { "unknown" } else { &id });
-    file_records(site, &id);
+    record_ending(site, if id.is_empty() { "unknown" } else { &id }, paused);
+    draw_records(site, &id);
+    if !paused {
+        file_records(site, &id);
+    }
     receipts_commit(site, summary);
     if site.path("pending-filing").is_some_and(|p| p.is_file()) {
         shift_log::note(
@@ -375,7 +404,7 @@ pub fn end(site: &Site, summary: &str) -> bool {
 
 /// The shift's usage closed: the worker's own record, the items worked without hooks read back
 /// from the transcript, and the open item's session.
-fn close_usage(site: &Site) {
+fn close_usage(site: &Site, at: i64) {
     crate::host_adapter::worker_usage_record(site);
     if gate_usage::rebuild_unhooked(site).is_err() {
         shift_log::note(
@@ -383,7 +412,7 @@ fn close_usage(site: &Site) {
             "usage: items worked without hooks could not be read back from the session transcript",
         );
     }
-    if let Err(e) = gate_usage::flush(site, None) {
+    if let Err(e) = gate_usage::flush(site, Some(at)) {
         shift_log::note(
             site,
             &format!("usage: the open item's session was not closed: {e}"),
@@ -391,9 +420,9 @@ fn close_usage(site: &Site) {
     }
 }
 
-/// The pages and archives the ended shift `id` leaves: the decisions pages, the morning receipt
-/// unless the owner turned it off, the shift policy and the findings.
-fn file_records(site: &Site, id: &str) {
+/// The pages the ended shift `id` leaves: the decisions pages, and the morning receipt unless the
+/// owner turned it off.
+fn draw_records(site: &Site, id: &str) {
     if let Err(e) = decision_pages::build(site) {
         shift_log::note(site, &format!("the decisions pages were not rebuilt: {e}"));
     }
@@ -405,6 +434,11 @@ fn file_records(site: &Site, id: &str) {
     } else {
         morning_receipt(site, id);
     }
+}
+
+/// The policy and the findings of the shift `id`, which is done, join its archive folder. A paused
+/// shift goes on with both where they are.
+fn file_records(site: &Site, id: &str) {
     let project = project_arg(site);
     if site.path("shift-policy").is_some_and(|p| is_plain_file(&p)) {
         if let Err(e) = run_verb(site, &["shift-policy", "--project", &project, "archive"]) {

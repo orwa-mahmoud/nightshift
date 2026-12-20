@@ -57,15 +57,7 @@ pub fn missing(workspace: &Path) -> String {
 /// The one-line summary of a shift: its state, open item and deadline.
 fn shift_summary(site: &Site, run: &str) -> String {
     let r = site.for_shift(run);
-    let state = if r.path("stop").is_some_and(|p| is_plain_file(&p)) {
-        "stopped"
-    } else if r.path("ended").is_some_and(|p| is_plain_file(&p)) {
-        "ended"
-    } else if r.path("armed").is_some_and(|p| p.is_file()) {
-        "armed"
-    } else {
-        "not armed"
-    };
+    let state = crate::shift_page::shift_state(&r);
     let title = open_title(&plain_or_read(r.path("punch-list")));
     let deadline = deadline(&r).unwrap_or_else(|| "none (finite list)".to_owned());
     format!(

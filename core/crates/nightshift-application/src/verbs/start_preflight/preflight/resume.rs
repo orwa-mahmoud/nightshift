@@ -1,8 +1,9 @@
 //! Picking up where a shift ended: its punch list, its handover and its accounting.
 
 use super::{
-    archive, control, count_boxes, exists_or_link, fence, fs, gate_usage, records,
-    restore_continued, shift_records, state_dir, targets, usage, Main, PathBuf, Restored, Verdicts,
+    archive, archive_journal, control, count_boxes, exists_or_link, fence, fs, gate_usage, records,
+    restore_continued, shift_history, shift_records, state_dir, targets, usage, Main, PathBuf,
+    PauseWhy, Restored, Verdicts,
 };
 
 /// The markers a Start clears, in the order it names them.
@@ -41,8 +42,8 @@ impl Main<'_> {
             .unwrap_or_default()
     }
 
-    /// A shift that has ended and whose list has no open and no stopped item: its files stay for
-    /// Archive to file.
+    /// A shift that has ended and whose list has no open item to go on with: its files stay as they
+    /// are, for Archive, or for the owner to open a stopped item again.
     pub(super) fn run_finished(&self) -> bool {
         let site = &self.site;
         if self.o.dry_run || !site.keeps_shifts() || site.selected_shift().is_none() {
@@ -59,24 +60,17 @@ impl Main<'_> {
         if link || (punch.exists() && !punch.is_file()) {
             return false;
         }
-        self.punch_text()
-            .is_none_or(|t| count_boxes(&t, ' ') == 0 && count_boxes(&t, '-') == 0)
+        self.punch_text().is_none_or(|t| count_boxes(&t, ' ') == 0)
     }
 
-    /// Copy (`keep`) or move aside the live readings as the ended shift's. A failure is named.
-    pub(super) fn handover(&self, v: &Verdicts, keep: bool, id: &str) -> Option<PathBuf> {
-        let done = if keep {
-            usage::snapshot(&self.site, id)
-        } else {
-            usage::retire(&self.site, id)
-        };
-        match done {
+    /// Move aside the live readings as the ended shift's. A failure is named.
+    pub(super) fn handover(&self, v: &Verdicts, id: &str) -> Option<PathBuf> {
+        match usage::retire(&self.site, id) {
             Ok(dest) => dest,
             Err(e) => {
                 eprintln!("start-preflight: {e}");
-                let verb = if keep { "kept" } else { "set aside" };
                 v.warn(&format!(
-                    "usage readings of shift {id} could not be {verb} - {e}"
+                    "usage readings of shift {id} could not be set aside - {e}"
                 ));
                 None
             }
@@ -96,15 +90,12 @@ impl Main<'_> {
         let id = self.ended_id();
         let plain = |key: &str| site.path(key).is_some_and(|p| state_dir::is_plain_file(&p));
         let aside = |cleared: &mut Vec<String>| {
-            if let Some(d) = self.handover(v, false, &id) {
+            if let Some(d) = self.handover(v, &id) {
                 cleared.push(format!("usage->{}", file_name(&d)));
             }
         };
         if plain("ended") {
             if open_now > 0 {
-                if let Some(d) = self.handover(v, true, &id) {
-                    cleared.push(format!("usage=>{}", file_name(&d)));
-                }
                 return true;
             }
             aside(cleared);
@@ -128,18 +119,24 @@ impl Main<'_> {
     /// own policy and keeps its worktree.
     pub(super) fn continue_shift(&self, v: &mut Verdicts, last_activity: Option<i64>) {
         let site = &self.site;
-        let mut last_pause = usage::last_pause(site);
         let readings = usage::dir(site).is_some_and(|d| d.is_dir());
-        if let Some(at) = last_activity.filter(|a| readings && *a > last_pause.unwrap_or(0)) {
-            if usage::pause(
-                site,
-                "the shift broke off here and Start resumed it",
-                Some(at),
-            )
-            .is_ok()
-            {
-                last_pause = Some(at);
+        // One that nobody stopped left its work when it was last seen at it.
+        let left = last_activity.max(usage::last_pause(site));
+        if let Some(at) = left.filter(|_| readings) {
+            if let Err(e) = shift_history::pause(site, PauseWhy::BrokeOff, "", at) {
+                v.warn(&format!(
+                    "usage the pause before this Start was not recorded: {e}"
+                ));
             }
+        }
+        let last_pause = usage::last_pause(site);
+        if let Some(pause) = shift_history::read(site).open() {
+            v.ok(&format!(
+                "resume {} goes on in its own folder, paused since {}: {}",
+                site.selected_shift().unwrap_or_default(),
+                nightshift_infra::deadline::spoken(pause.from),
+                pause.why.words()
+            ));
         }
         let open_now = self.punch_text().map_or(0, |t| count_boxes(&t, ' '));
         if open_now > 0 && gate_usage::start(site, last_pause).is_err() {
@@ -162,13 +159,50 @@ impl Main<'_> {
                 Restored::Nothing => {}
             }
         }
+        if let Err(e) = nightshift_infra::deadline::lift_passed(site) {
+            v.warn(&format!(
+                "policy the passed deadline still stands in it: {e}"
+            ));
+        }
+        self.budgets(v);
         if targets::shift_carry(site).is_err() {
             v.warn("worktree the continued shift could not keep its worktree record; the worktree step names what to do");
         }
     }
 
+    /// Refuses a shift whose filing for good was begun: its open work may be in the project already.
+    fn being_filed(&self, v: &mut Verdicts) -> Result<(), u8> {
+        let run = self.site.selected_shift().unwrap_or_default();
+        if !archive_journal::of(&self.site, &run).is_some_and(|j| j.whole) {
+            return Ok(());
+        }
+        v.refuse(&format!(
+            "filing {run} is being filed for good, and that was cut short"
+        ));
+        v.repair(&format!(
+            "finish it with ns repair archive --shift {run}; its open items are then drafts of the project"
+        ));
+        Err(1)
+    }
+
+    /// The limits reached before the shift went on, read again: a budget the owner raised opens its
+    /// item, and one still spent is named.
+    fn budgets(&self, v: &Verdicts) {
+        match shift_history::settle_budgets(&self.site) {
+            Ok(spent) => {
+                for label in spent {
+                    v.warn(&format!("budget {label} is open and has spent its hard budget, so only its wrap-up is allowed; raise its Budget line to have it worked"));
+                }
+            }
+            Err(e) => v.warn(&format!(
+                "budget the limits reached earlier could not be read again: {e}"
+            )),
+        }
+    }
+
     /// Clear what the last shift left, hand its readings over, and reset the lease.
     pub(super) fn reset(&mut self, v: &mut Verdicts) -> Result<(), u8> {
+        self.being_filed(v)?;
         let keep = self.run_finished();
         self.keep_finished = keep;
         if keep {

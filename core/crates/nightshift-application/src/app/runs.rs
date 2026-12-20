@@ -6,11 +6,12 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::{LayoutTable, FINDINGS_FILE, SEGMENTS_FILE, STATE_FOLDER};
 use nightshift_domain::punch::ItemState;
+use nightshift_domain::shift_history::History;
 use nightshift_domain::shift_records::{
     self as records, AgentRole, Sender, ShiftItem, ShiftState, Tokens,
 };
 use nightshift_domain::shift_review as review;
-use nightshift_infra::record_files;
+use nightshift_infra::{record_files, shift_history};
 use serde_json::{json, Value};
 
 pub use super::records::RunError;
@@ -352,7 +353,11 @@ fn load(
         ended: present(&at("ended")?)?,
         armed: present(&at("armed")?)?,
     };
-    let state = records::shift_state(markers, who.archive.is_some());
+    let state = records::shift_state(
+        markers,
+        who.archive.is_some(),
+        records::unfinished(items.iter().map(|i| i.state)),
+    );
     let shift_name = records::agent_name_parts(&who.run_name)
         .map_or_else(|| who.run_name.clone(), |(s, _, _)| s);
     let sessions: Vec<&str> = session_texts.iter().map(String::as_str).collect();
@@ -613,6 +618,24 @@ pub fn insight(
     let decisions = open_decisions(project, run)?;
     let summary = review::review(&run.items, &receipts, &checks, &decisions, &mornings);
     Ok((checks, summary))
+}
+
+/// When a shift started, left its work and went on; `None` for an agent, whose shift has it.
+///
+/// # Errors
+/// The layout names no place for the records.
+pub fn history(run: &Run) -> Result<Option<History>, RunError> {
+    if run.role != Role::Shift {
+        return Ok(None);
+    }
+    let table = layout()?;
+    let at = |key: &str| in_folder(&table, &run.dir, key);
+    Ok(Some(shift_history::read_files(&shift_history::Files {
+        usage: &at("usage")?,
+        policy: &at("shift-policy")?,
+        ended: &at("ended")?,
+        finished: run.state == ShiftState::Ended,
+    })))
 }
 
 /// A receipt's id, project-relative path, item and text.

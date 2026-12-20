@@ -389,7 +389,41 @@ export interface RunChecking {
 export const SHIFT_WATCH = { watched: "watched", unwatched: "unwatched", off: "off" } as const;
 export type ShiftWatch = (typeof SHIFT_WATCH)[keyof typeof SHIFT_WATCH];
 
+/** Why a shift left its work with items still to do: its owner stopped it, its deadline passed, it stood still, what was left reached its budget, or its session ended by itself. */
+export const PAUSE_REASONS = {
+  owner: "owner",
+  deadline: "deadline",
+  stalled: "stalled",
+  budget: "budget",
+  brokeOff: "broke-off",
+} as const;
+export type PauseReason = (typeof PAUSE_REASONS)[keyof typeof PAUSE_REASONS];
+
+/** One pause of a shift. */
+export interface ShiftPause {
+  /** When it began, as an ISO time. */
+  readonly from: string;
+  /** When the first work after it came; null while there is none. */
+  readonly to: string | null;
+  readonly why: PauseReason;
+  /** What the owner said as they stopped it. */
+  readonly said: string | null;
+}
+
+/** A shift from its first start on, across every pause. */
+export interface ShiftHistory {
+  readonly startedAt: string | null;
+  readonly finishedAt: string | null;
+  /** From the start to the end, to the pause that stands, or to now; null for a shift that never started. */
+  readonly elapsedSeconds: number | null;
+  /** How much of that it was paused. */
+  readonly pausedSeconds: number | null;
+  readonly pauses: readonly ShiftPause[];
+}
+
 export interface RunDetail extends RunSummary {
+  /** Only on a shift: its agents share it. */
+  readonly history?: ShiftHistory;
   /** How it is watched, as `ns status` and `ns doctor` say it; only on a shift that is running. */
   readonly watch?: ShiftWatch;
   readonly items: readonly RunItem[];
