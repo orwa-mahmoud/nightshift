@@ -490,3 +490,22 @@ fn a_filing_that_leaves_a_record_behind_says_so_until_it_is_settled() {
     let (out, code) = ns(&f, &["repair", "archive", "--shift", "night", "--check"]);
     assert_eq!(code, 0, "{out}");
 }
+
+#[test]
+fn a_workspace_that_keeps_one_shift_files_hidden_evidence_too() {
+    let f = Fixture::new("safety-one-shift");
+    f.file("state-version", "2\n");
+    f.file("punch-list.md", &done());
+    f.file("receipts/01-one-aa11.md", "# 1. One\n\nDone.\n");
+    f.file("receipts/01-one-aa11/shot.txt", "shot\n");
+    f.file("receipts/01-one-aa11/.raw", "raw\n");
+    f.file("receipts/01-one-aa11/.trace/log.txt", "trace\n");
+    f.file("run/.ended", "shiftId=abcdef0123456789\nshiftName=night\n");
+    let (out, code) = ns(&f, &["archive-receipts"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(!there(&f, "receipts/01-one-aa11"), "{out}");
+    for (name, text) in [(".raw", "raw\n"), (".trace/log.txt", "trace\n")] {
+        let at = format!("archive/night/receipts/01-one-aa11/{name}");
+        assert_eq!(read(&f, &at), text, "{out}");
+    }
+}
