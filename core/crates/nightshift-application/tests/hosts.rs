@@ -516,7 +516,6 @@ fn every_registered_host_does_what_it_offers_and_refuses_the_rest() {
                 host,
                 scope: "host-default",
                 project: &computer.root,
-                prompt: "go",
                 plan: true,
                 model: "",
                 effort: "",
@@ -965,7 +964,6 @@ fn a_scheduled_plan_carries_its_model_and_effort_in_the_hosts_own_spelling() {
                 host: &seat.host,
                 scope: "host-default",
                 project: &computer.root,
-                prompt: "go",
                 plan: true,
                 model: seat.model.as_deref().unwrap_or_default(),
                 effort: seat.effort.as_deref().unwrap_or_default(),
@@ -982,7 +980,6 @@ fn a_scheduled_plan_carries_its_model_and_effort_in_the_hosts_own_spelling() {
         ),
         (Some("opus"), Some("high"))
     );
-    assert_eq!(claude.last().map(String::as_str), Some("go"));
     let codex = planned("host: codex\nmodel: gpt-listed\neffort: high\n");
     assert_eq!(flag_value(&codex, "-m").as_deref(), Some("gpt-listed"));
     assert_eq!(

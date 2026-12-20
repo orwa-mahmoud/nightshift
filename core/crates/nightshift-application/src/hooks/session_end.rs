@@ -8,20 +8,19 @@ use std::path::Path;
 use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::clock::plain_now;
 use nightshift_infra::lease::{self, Allows, Claimant};
+use nightshift_infra::open_calls::Over;
 use nightshift_infra::site::Site;
-use nightshift_infra::{hosts, process, punch_file, state_dir, subagent_work, usage, write};
+use nightshift_infra::{hosts, process, pulse, punch_file, state_dir, subagent_work, usage, write};
 
 use super::Hook;
 
 /// The ends after which the host's process lives on, in another conversation or an emptied one.
 const GOES_ON: [&str; 2] = ["clear", "resume"];
 
-/// The shift's own conversation ended, whoever ended it: so did the subagents it handed items to.
-fn end_subagents(hook: &Hook) {
+/// The shift's own conversation ended, whoever ended it: so did its turn, with every call it had
+/// under way, and the subagents it handed items to.
+fn end_turn(hook: &Hook) {
     let session = hook.input.session_id.as_str();
-    if GOES_ON.contains(&hook.input.end_reason.as_str()) {
-        return;
-    }
     let Some(site) = hook
         .workspace()
         .filter(|ws| super::live_or_planning(ws))
@@ -29,13 +28,18 @@ fn end_subagents(hook: &Hook) {
     else {
         return;
     };
-    if nightshift_infra::pulse::owner_ok(&site, session) {
+    if !pulse::holds(&site, session) {
+        return;
+    }
+    super::cut_calls(hook, &site, Over::Session);
+    super::end_turn(&site, session);
+    if !GOES_ON.contains(&hook.input.end_reason.as_str()) {
         subagent_work::session_over(&site, session);
     }
 }
 
 pub fn run(hook: &Hook) -> u8 {
-    end_subagents(hook);
+    end_turn(hook);
     // A watchman-spawned revival's exit is never the owner's hand on the door.
     if super::revival() {
         return 0;

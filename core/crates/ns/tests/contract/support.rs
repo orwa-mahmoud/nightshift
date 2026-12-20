@@ -10,8 +10,9 @@ static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 /// Remove a test's file or folder; one already gone is fine, anything else fails the test.
 pub fn clean(path: &Path) {
-    // Windows keeps a file busy for a moment after the process that had it open has ended.
-    let tries = if cfg!(windows) { 50 } else { 1 };
+    // Windows keeps a file busy for a moment after the process that had it open has ended, and the
+    // part of a hook that goes on by itself may still write in a folder that is being removed.
+    let tries = 50;
     let mut last = None;
     for _ in 0..tries {
         let link = fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink());
@@ -74,8 +75,8 @@ pub fn fixture_path(path: &Path) -> String {
 }
 
 /// Files only the core writes and the recorded shell never did: each shift's event logs, its
-/// digests of the log lines it wrote, the work as a launch found it, the machine id their writers
-/// carry, the owner's messages kept while a shift is armed, and the person's own note of where a
+/// digests of the log lines it wrote, the work as a launch found it, the calls under way and the
+/// end of the last turn, the machine id their writers carry, the owner's messages kept while a shift is armed, and the person's own note of where a
 /// session's transcript is. Their own tests check them; a shell comparison leaves them out.
 #[must_use]
 pub fn native_only(path: &Path) -> bool {
@@ -87,6 +88,8 @@ pub fn native_only(path: &Path) -> bool {
         || path.contains("/runtime/events/")
         || path.ends_with("/runtime/.shift-log-own")
         || path.ends_with("/runtime/.worker-mark")
+        || path.contains("/runtime/.open-calls/")
+        || path.ends_with("/runtime/.turn-end")
         || path.contains("/runtime/owner-requests/")
         || path.ends_with(".config/nightshift/machine-id")
         || path.contains(".local/share/nightshift/sessions/")

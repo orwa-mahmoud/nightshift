@@ -7,13 +7,14 @@ use std::cell::OnceCell;
 
 use nightshift_domain::assignment::{Assignment, Chosen};
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
-use nightshift_domain::assignment_resolve::{Effective, Found, Origin};
+use nightshift_domain::assignment_resolve::{Effective, Origin, Unusable};
 use nightshift_domain::character::Book;
 use nightshift_domain::plan_records::{HostSeat, RoleSeat};
 use nightshift_domain::shift_records::AgentRole;
 use nightshift_domain::skill::SkillRef;
 use nightshift_infra::cast::{self, Kept};
 use nightshift_infra::site::Site;
+use nightshift_infra::skills;
 
 use crate::app::skills::{Listing, Skills};
 use crate::app::{characters, settings};
@@ -80,13 +81,13 @@ impl<'a> Casting<'a> {
             ..Book::default()
         };
         if !is_shaped {
-            return Ok(cast::effective(lines, project, &book, &|_| false));
+            return Ok(cast::effective(lines, project, &book, &|_| Ok(())));
         }
         let own = match self.own() {
             Ok(own) => Some(own),
             // Everything these lines name is with the shift already.
             Err(why) => {
-                let offered = |s: &SkillRef| self.kept.skill(s).is_some();
+                let offered = |s: &SkillRef| self.kept.offers(s);
                 let who = cast::effective(lines, project, &book, &offered);
                 if who.character_problems().next().is_some() {
                     return Err(why);
@@ -101,7 +102,10 @@ impl<'a> Casting<'a> {
                 .extend(own.book.characters.iter().filter(is_new).cloned());
         }
         let offered = |s: &SkillRef| {
-            self.kept.skill(s).is_some() || own.is_some_and(|o| o.skills.find(s).is_some())
+            self.kept.offers(s).or_else(|missing| {
+                let now = own.and_then(|o| o.skills.find(s)).ok_or(missing)?;
+                skills::readable(&now.folder).map_err(Unusable::Unreadable)
+            })
         };
         Ok(cast::effective(lines, project, &book, &offered))
     }
@@ -168,36 +172,52 @@ impl<'a> Casting<'a> {
     }
 }
 
+/// The agent, the model and the effort `who` came to; `None` when nobody names an agent.
+#[must_use]
+pub fn seat_of(who: &Effective) -> Option<HostSeat> {
+    who.assignment().seat
+}
+
+/// `seat` with what the command asks for over it. Another host starts from its own model and
+/// effort, and another model from its own effort.
+#[must_use]
+pub fn over(asked: &HostSeat, seat: &HostSeat) -> HostSeat {
+    let is_same_host = asked.host == seat.host;
+    let had = seat.model.clone().filter(|_| is_same_host);
+    let model = asked.model.clone().or(had);
+    let had = seat
+        .effort
+        .clone()
+        .filter(|_| is_same_host && model == seat.model);
+    HostSeat {
+        host: asked.host.clone(),
+        effort: asked.effort.clone().or(had),
+        model,
+    }
+}
+
 /// The line the command itself says, over what the plan's lines came to; `None` when it says
 /// nothing else than they do.
 #[must_use]
 pub fn command_line(asked: &HostSeat, plan: &Effective) -> Option<(Origin, Assignment)> {
-    let value = |f: &Option<Found<String>>| f.as_ref().map(|f| f.value.clone());
-    let same_host = value(&plan.host).as_ref() == Some(&asked.host);
-    let model = asked
-        .model
-        .clone()
-        .or_else(|| value(&plan.model).filter(|_| same_host));
-    let same_model = same_host && model == value(&plan.model);
-    let effort = asked
-        .effort
-        .clone()
-        .or_else(|| value(&plan.effort).filter(|_| same_model));
-    if same_model && effort == value(&plan.effort) {
-        return None;
-    }
-    let seat = HostSeat {
-        host: asked.host.clone(),
-        model,
-        effort,
+    let planned = seat_of(plan);
+    let seat = match &planned {
+        Some(planned) => over(asked, planned),
+        None => asked.clone(),
     };
-    Some((
+    (planned.as_ref() != Some(&seat)).then(|| says(seat))
+}
+
+/// The line that names `seat` and nothing else, as the command says it.
+#[must_use]
+pub fn says(seat: HostSeat) -> (Origin, Assignment) {
+    (
         Origin::Command,
         Assignment {
             seat: Some(seat),
             ..Assignment::default()
         },
-    ))
+    )
 }
 
 /// Who works one place, and what stands in its way.

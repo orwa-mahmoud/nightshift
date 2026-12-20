@@ -76,6 +76,12 @@ pub trait HostAdapter {
         false
     }
 
+    /// Whether the turn the host's own record ends with is over, a person's interrupt included;
+    /// `None` when there is no record to read, or the host keeps none that says.
+    fn turn_over(&self, _record: &Path) -> Option<bool> {
+        None
+    }
+
     /// How many of the session's own subagents are still at work, by the host's own record of
     /// them, counting only those that wrote since `since`. A coordinator waiting on them has not
     /// stopped working: the host wakes it when they report.
@@ -161,7 +167,8 @@ pub trait HostAdapter {
     }
 
     /// The command line of a headless worker for `ask`, and the session it names when the host
-    /// lets one be named. With `ask.plan` nothing is started or minted.
+    /// lets one be named. The CLI reads its prompt from its standard input, and takes options after
+    /// what is here. With `ask.plan` nothing is started or minted.
     ///
     /// # Errors
     /// The host has no headless launch at that scope.
@@ -456,7 +463,7 @@ impl HostAdapter for Claude {
         }
         // As a stream it also prints how much of each usage window is used, which no transcript has.
         argv.extend(CLAUDE_STREAM_ARGS.map(str::to_owned));
-        argv.extend(["-p".to_owned(), ask.prompt.to_owned()]);
+        argv.push("-p".to_owned());
         Ok((argv, session))
     }
 
@@ -515,6 +522,13 @@ impl HostAdapter for Claude {
     fn limit_turn_ended(&self, record: &Path, override_too: bool) -> bool {
         crate::limits::claude_limit_turn(record, override_too)
             || crate::limits::claude_api_usage_limited(record)
+    }
+
+    /// A finished reply, an API error or the person's interrupt ends a transcript's turn.
+    fn turn_over(&self, record: &Path) -> Option<bool> {
+        is_plain_file(record).then(|| {
+            crate::limits::claude_turn_over(record) || crate::limits::claude_owner_paused(record)
+        })
     }
 
     /// Claude Code keeps each subagent's transcript beside the session's own.
@@ -635,7 +649,7 @@ impl HostAdapter for Codex {
         argv.extend([
             "--add-dir".to_owned(),
             ask.project.display().to_string(),
-            ask.prompt.to_owned(),
+            CODEX_READS_INPUT.to_owned(),
         ]);
         Ok((argv, String::new()))
     }
@@ -674,6 +688,11 @@ impl HostAdapter for Codex {
         crate::limits::codex_turn_error(record) == "usage_limit_exceeded"
     }
 
+    /// The rollout names the beginning and the end of each turn.
+    fn turn_over(&self, record: &Path) -> Option<bool> {
+        crate::limits::codex_turn_over(record)
+    }
+
     /// The rollout's running total.
     fn read_usage(&self, site: &Site, _session: &str, source: &str) -> io::Result<()> {
         gate_usage::mark_arm(site, &[])?;
@@ -703,11 +722,11 @@ impl HostAdapter for Antigravity {
         if ask.scope != "host-default" {
             return Err(Refused::NoCommand(String::new()));
         }
+        // With a prompt on its standard input and no flag that names one, `agy` answers it and exits.
         let argv = vec![
             cli(self.name()),
             "--add-dir".to_owned(),
             ask.project.display().to_string(),
-            format!("-p={}", ask.prompt),
         ];
         Ok((argv, String::new()))
     }
@@ -731,6 +750,9 @@ impl HostAdapter for Antigravity {
         stop_status == "USER_CANCELED"
     }
 }
+
+/// What stands for the prompt of `codex exec` when it reads it from its standard input.
+pub const CODEX_READS_INPUT: &str = "-";
 
 /// The option Codex needs to start in a folder that is in no Git repository, as the one that holds
 /// a workspace's worktrees is; `None` in a repository.

@@ -13,13 +13,18 @@ successful first shift. Pull requests are reviewed by the code owners in
 | A way to capture evidence that helps you review work | [Evidence entries · #219](https://github.com/orwa-mahmoud/nightshift/issues/219) |
 | Checks that verify completed work for a project stack | [Gate stacks · #417](https://github.com/orwa-mahmoud/nightshift/issues/417) |
 | Scenarios to consider during planning | [Edge-case packs · #220](https://github.com/orwa-mahmoud/nightshift/issues/220) |
-| A shift and what you found in review, including an interrupted or unsuccessful run | [Run receipts · #22](https://github.com/orwa-mahmoud/nightshift/issues/22) |
+| A shift and what you found in review, including an interrupted or unsuccessful one | [Shift receipts · #22](https://github.com/orwa-mahmoud/nightshift/issues/22) |
 | An improvement to Nightshift | [Propose an enhancement](https://github.com/orwa-mahmoud/nightshift/issues/new?template=feature_request.yml) |
 
 Catalog entries are Markdown files. Use a shipped template or write your own headings and layout.
 [Add to a catalog](docs/add-to-a-catalog.md) describes the fields each catalog reads.
 For code contributions, the [contribution map](docs/contribution-map.md) identifies the relevant
 files and checks.
+
+## Words
+
+Code, commands, messages, skills and docs use one word for each thing: a **shift**, never a run, and agents named
+by their role and item. [Words](AGENTS.md#words) defines them.
 
 ## Working on a change
 
@@ -118,11 +123,11 @@ the PR. If a check needs another platform or account, name the outstanding check
 CI job or verification issue. For a failed scanner, link the job and record the rule and file
 when available. The contributor investigates the finding and the reviewer verifies the resolution.
 
-For a new host, state which interface the evidence covers. A CLI claim needs a run through the
+For a new host, state which interface the evidence covers. A CLI claim needs a shift worked through the
 CLI. An editor claim needs a shift started inside the editor, including the gate with work open,
-completion receipts and owner STOP. A recovery claim needs an interrupted worker returning to
+completion receipts and owner STOP. A recovery claim needs an interrupted session returning to
 the same conversation and a check that owner STOP ends recovery. Include the host version and
-installation method so another contributor can repeat the run.
+installation method so another contributor can repeat it.
 
 ### Adding or changing a host
 
@@ -132,7 +137,7 @@ and gets it or learns it is not offered; it holds no host name and no host's wir
 | To add | Put it in | Registered by |
 | --- | --- | --- |
 | What differs as data: the CLI and its probe arguments, payload fields, tool names, reply templates, how a model and an effort are spelled, the API key variable, the plugin's install commands | `plugins/nightshift/hosts/<host>.conf`; `hosts/README.md` lists every field | one line in `shipped()` in `core/crates/nightshift-infra/src/host_adapter.rs` |
-| What differs as behaviour at hook time and on the command line: where the host keeps its Nightshift copies, whether it runs their hooks, how it lists models, a headless worker's command line, usage readings, limit resets | a `HostAdapter` beside the others in `host_adapter.rs`; every method has a default, so implement only what the host does differently | the same line |
+| What differs as behaviour at hook time and on the command line: where the host keeps its Nightshift copies, whether it runs their hooks, how it lists models, a headless agent's command line, usage readings, limit resets | a `HostAdapter` beside the others in `host_adapter.rs`; every method has a default, so implement only what the host does differently | the same line |
 | A conversation with the app | a connector in `core/crates/nightshift-application/src/app/connectors.rs`, on the wire format in `core/crates/nightshift-infra/src/chat_wire/`; reuse a protocol module another host already speaks | `connectors::shipped()` |
 | Supervision of an unattended shift | a watchman adapter in `core/crates/nightshift-application/src/watchman/<host>.rs` | `watchman::shipped()` |
 | The host's own plugin and hook manifests | `plugins/nightshift/` | the host's marketplace |
@@ -140,7 +145,7 @@ and gets it or learns it is not offered; it holds no host name and no host's wir
 A capability a host does not register is not offered: `ns hosts` leaves it out of the `offers`
 line, the app says why beside the agent, and a request for it is refused in words, while
 everything else about the host keeps working. Never offer a host that only holds conversations as
-an unattended worker. A new kind of capability gets a new method on the adapter, or a new entry
+an unattended agent. A new kind of capability gets a new method on the adapter, or a new entry
 in the application registry (`host_registry.rs`), with a default that says it is not offered; a
 new implementation of an existing one needs only the rows above and its tests.
 

@@ -719,6 +719,7 @@ impl Scheduler {
                     effort: seat.effort,
                     settings: None,
                     branch: None,
+                    branch_instruction: None,
                     trust_folder: false,
                 };
                 super::shift_actions::start(Path::new(project), &request, &env)

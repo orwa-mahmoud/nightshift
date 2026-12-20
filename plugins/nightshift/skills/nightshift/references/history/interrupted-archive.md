@@ -1,29 +1,38 @@
-# An archive that was cut short
+# A filing that was cut short, and what earlier ones left
 
-How to finish an archive the owner asked for that stopped part way.
+How to finish a filing the owner asked for, and settle leftovers beside it.
 
-An archive of an ended shift notes its run, its shift and the folder it files into before its
-first record moves, and clears that note when nothing it meant to file is left behind. A note
-still there is an archive the owner asked for that did not finish: a crash, a full disk, a closed
-terminal. Doctor reports it and names the command.
-
-Finishing it is a different act from starting an archive, and has its own command:
+A filing notes its shift and its destination before the first record moves, and clears that note when
+nothing it meant to file is left behind. A note still there means a crash, a full disk, a closed terminal,
+or an agent that was at work. One command finishes it, and shows first what is left:
 
 ```bash
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" repair archive --shift <name> --check   # compare only
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" repair archive --shift <name> --check   # look only
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" repair archive --shift <name>           # finish it
 ```
 
-It compares the archive folder with what is still live, record by record, against the shift the
-note names. A record already filed is left as filed; one still live is filed; one that differs on
-the two sides is kept on both and named, for the owner to choose. Then it completes the same
-archive with what it was first asked, so the result is the one an uninterrupted archive leaves.
-Running it again after it succeeded changes nothing.
+Work already carried to the project is not carried again, and running it after it succeeded changes
+nothing. It starts no filing of its own: a finished shift that was never filed is the owner's Archive to
+ask for. It is refused while the shift is armed or a process holds its lease.
 
-It never starts an archive: with no note it says nothing was interrupted and stops. It applies no
-retention, deletes no original an archive would not, and overwrites neither side of a record that
-differs. It is refused while the run is armed, while a process still holds its lease, and under a
-stop-work order. A diagnosis is never a reason to archive: when Doctor finds an ended run that was
-never filed, that is the owner's Archive to ask for, not a recovery.
+What its exit status asks of you:
 
-After it, read the filed run as the owner would: its page, its receipts index and a receipt.
+- **0** — nothing is left, or what is left belongs where it is.
+- **4** — something is still live. Put right what the output names (a denied write, an agent to end, a file
+  in the way), then run it again.
+- **3** — only the owner can choose, and each choice is listed with its command. Show them and run the one
+  they pick.
+
+**A record that differs on both sides** is kept on both and named. Show the owner the two; never merge or
+delete one yourself.
+
+**Folders a filed shift left under `shifts/`,** `.unnamed` included, are listed by the shift they record,
+never by their name. `--shift <name>` settles one. A folder that records no filed shift is never touched.
+
+**Planning records of an earlier layout** (`staging/records/<plan>.md`, entries of
+`staging/plan-record.md`) join the filed shift they belong to when the revision they name proves it. A
+record that shares only a name, and a discussion nobody closed, is the owner's choice: it is listed with
+`ns repair archive --file <record> --shift <name>`. Records of a waiting plan, and those the project's own
+repository tracks, stay.
+
+After it, read the filed shift as the owner would: its page, its receipts index and a receipt.

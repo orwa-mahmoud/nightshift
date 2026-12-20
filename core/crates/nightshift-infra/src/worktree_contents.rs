@@ -1,0 +1,325 @@
+//! What a worktree holds beside its commits: changes, files Git ignores or was told not to check,
+//! copies of the owner's files, and what is at work in it. It decides whether a folder may go, so
+//! whatever cannot be read counts as a reason to keep it.
+
+use std::fs;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+use nightshift_domain::made_again::is_named_so;
+use nightshift_domain::worktree_keep::Keep;
+
+use crate::ignored::{self, reads_same, Ignored};
+use crate::records::{field, set};
+use crate::work_target::Worktree;
+use crate::workspace::LINK_FILE;
+use crate::{git, process};
+
+/// The field of a worktree's record that lists the files Nightshift copied in, as JSON.
+const COPIED: &str = "copied";
+
+/// Note in the worktree record `record` that Nightshift copied `files` in from the owner's
+/// checkout.
+///
+/// # Errors
+/// The record could not be written.
+pub fn note_copied(record: &Path, files: &[String]) -> std::io::Result<()> {
+    if files.is_empty() {
+        return Ok(());
+    }
+    set(record, COPIED, &serde_json::to_string(files)?)
+}
+
+/// The files Nightshift copied into the worktree `record` names.
+#[must_use]
+pub fn copied(record: &Path) -> Vec<String> {
+    field(record, COPIED)
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+/// Whether the worktree at `folder` has nothing Git calls changed but files Nightshift copied in
+/// that still read as they do in the owner's checkout.
+///
+/// # Errors
+/// Git cannot answer.
+fn only_copies_changed(w: &Worktree) -> Result<bool, String> {
+    let copies = copied(w.record());
+    if copies.is_empty() {
+        return Ok(false);
+    }
+    let (changed, _) = status(&w.path)?;
+    Ok(changed.iter().all(|(new, path)| {
+        *new && copies.contains(path) && reads_same(&w.path.join(path), &w.checkout.join(path))
+    }))
+}
+
+/// Whether the worktree of `w` holds changes that are not committed. A file Nightshift copied in is
+/// one only once it was changed there.
+///
+/// # Errors
+/// Git cannot answer.
+pub fn dirty(w: &Worktree) -> Result<bool, String> {
+    Ok(crate::revision::dirty(&w.path)? && !only_copies_changed(w)?)
+}
+
+/// How far the ignored folders with the name of build output are looked into.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Into {
+    /// Their names are taken at their word: quick, for a line that only informs.
+    Names,
+    /// Everything in them is read.
+    Files,
+}
+
+/// What the worktree of `w` holds that Git does not call a change and that may exist nowhere else:
+/// ignored files no tool is known to make again, changed copies, and files Git was told not to
+/// check.
+///
+/// # Errors
+/// Git cannot answer, or a folder cannot be read.
+pub fn private_files(w: &Worktree, into: Into) -> Result<Vec<String>, String> {
+    let copies = copied(w.record());
+    let (_, ignored) = status(&w.path)?;
+    let (held, mut own) = sorted(&w.path, &copies, ignored);
+    if into == Into::Files {
+        own.extend(kept_in(
+            &w.path,
+            &w.checkout,
+            &copies,
+            &held.build,
+            ignored::TIME,
+        )?);
+    }
+    own.extend(
+        held.copies
+            .into_iter()
+            .filter(|file| !reads_same(&w.path.join(file), &w.checkout.join(file))),
+    );
+    own.extend(unchecked(&w.path)?);
+    Ok(own)
+}
+
+/// What a read-only Git command printed.
+fn ask(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let mut all = vec!["--no-optional-locks"];
+    all.extend(args);
+    git::exchange(dir, &all, b"", |code| code == 0)
+        .map(|(_, out)| String::from_utf8_lossy(&out).into_owned())
+}
+
+fn is_link(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
+}
+
+/// Whether the ignored `entry` of `folder` has the name of build output. A link to a build folder
+/// elsewhere has too: only the link goes.
+fn made_by_a_build(folder: &Path, entry: &str) -> bool {
+    is_named_so(entry) || (is_link(&folder.join(entry)) && is_named_so(&format!("{entry}/")))
+}
+
+/// A changed file: whether it is new to Git, and its path.
+type Changed = (bool, String);
+
+/// What Git says when it leaves out a folder it may not read, and still ends well.
+const UNREAD: &str = "could not open directory";
+
+/// What `git status` says of `folder`: the files that changed, and the ignored entries.
+fn status(folder: &Path) -> Result<(Vec<Changed>, Vec<String>), String> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(folder)
+        .args([
+            "--no-optional-locks",
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--untracked-files=all",
+            "--ignored=matching",
+            "--ignore-submodules=none",
+        ])
+        .env("LC_ALL", "C")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("git could not start in {}: {e}", folder.display()))?;
+    let words = String::from_utf8_lossy(&out.stderr);
+    if !out.status.success() || words.contains(UNREAD) {
+        return Err(format!(
+            "git status in {}: {}",
+            folder.display(),
+            words.trim().replace('\n', "; ")
+        ));
+    }
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    let (mut changed, mut ignored) = (Vec::new(), Vec::new());
+    let mut entries = said.split_terminator('\0');
+    while let Some(entry) = entries.next() {
+        let Some((code, path)) = entry.split_at_checked(3) else {
+            return Err(format!("git status said {entry:?}"));
+        };
+        if code == "!! " {
+            ignored.push(path.to_owned());
+            continue;
+        }
+        changed.push((code == "?? ", path.to_owned()));
+        if code.contains(['R', 'C']) {
+            // The name it had before follows as an entry of its own.
+            entries.next();
+        }
+    }
+    Ok((changed, ignored))
+}
+
+/// What a worktree that may go holds beside its commits.
+#[derive(Debug, Default)]
+pub struct Held {
+    /// Ignored entries a tool makes again.
+    pub build: Vec<String>,
+    /// Files Nightshift copied in that read as they do in the owner's checkout.
+    pub copies: Vec<String>,
+}
+
+/// The files below the ignored folder `entry` of `folder`, when every one is in `copies`.
+fn all_copies(folder: &Path, entry: &str, copies: &[String]) -> Option<Vec<String>> {
+    if !copies.iter().any(|file| file.starts_with(entry)) {
+        return None;
+    }
+    let mut found = Vec::new();
+    for item in fs::read_dir(folder.join(entry)).ok()? {
+        let item = item.ok()?;
+        let path = format!("{entry}{}", item.file_name().to_string_lossy());
+        if item.file_type().ok()?.is_dir() {
+            found.extend(all_copies(folder, &format!("{path}/"), copies)?);
+        } else if copies.contains(&path) {
+            found.push(path);
+        } else {
+            return None;
+        }
+    }
+    Some(found)
+}
+
+/// The `ignored` entries of `folder`: those that may go with it as far as their names tell, and
+/// those nobody makes again.
+/// Nightshift writes its link to the workspace anew, as a build does its output.
+fn sorted(folder: &Path, copies: &[String], ignored: Vec<String>) -> (Held, Vec<String>) {
+    let mut held = Held::default();
+    let mut own = Vec::new();
+    for entry in ignored {
+        if entry == LINK_FILE || made_by_a_build(folder, &entry) {
+            held.build.push(entry);
+        } else if copies.contains(&entry) {
+            held.copies.push(entry);
+        } else if let Some(all) = entry
+            .ends_with('/')
+            .then(|| all_copies(folder, &entry, copies))
+            .flatten()
+        {
+            held.copies.extend(all);
+        } else {
+            own.push(entry);
+        }
+    }
+    (held, own)
+}
+
+/// What somebody may keep in the folders `build` of the worktree `folder`.
+fn kept_in(
+    folder: &Path,
+    checkout: &Path,
+    copies: &[String],
+    build: &[String],
+    time: Duration,
+) -> Result<Vec<String>, String> {
+    let within = Ignored::new(folder, checkout, copies, time);
+    let mut out = Vec::new();
+    for entry in build.iter().filter(|e| e.ends_with('/')) {
+        out.extend(within.kept_in(entry)?);
+    }
+    Ok(out)
+}
+
+/// What `folder`, a worktree of `repository`, holds beside its commits, or why that keeps it.
+/// `copies` are the files Nightshift copied in.
+///
+/// # Errors
+/// Why the worktree has to stay.
+pub fn read(folder: &Path, repository: &Path, copies: &[String]) -> Result<Held, Keep> {
+    let (changed, ignored) = status(folder).map_err(Keep::Unreadable)?;
+    let (mut held, mut own) = sorted(folder, copies, ignored);
+    own.extend(
+        kept_in(folder, repository, copies, &held.build, ignored::TIME)
+            .map_err(Keep::Unreadable)?,
+    );
+    let mut edited = Vec::new();
+    for (new, path) in changed {
+        if new && copies.contains(&path) {
+            held.copies.push(path);
+        } else {
+            edited.push(path);
+        }
+    }
+    if !edited.is_empty() {
+        return Err(Keep::Changed(edited));
+    }
+    let unchecked = unchecked(folder).map_err(Keep::Unreadable)?;
+    if !unchecked.is_empty() {
+        return Err(Keep::Unchecked(unchecked));
+    }
+    if !own.is_empty() {
+        return Err(Keep::Ignored(own));
+    }
+    let differ: Vec<String> = held
+        .copies
+        .iter()
+        .filter(|file| !reads_same(&folder.join(file), &repository.join(file)))
+        .cloned()
+        .collect();
+    if !differ.is_empty() {
+        return Err(Keep::CopyChanged(differ));
+    }
+    let submodules = submodules(folder).map_err(Keep::Unreadable)?;
+    if !submodules.is_empty() {
+        return Err(Keep::Submodules(submodules));
+    }
+    Ok(held)
+}
+
+/// Whether no process works inside `folder`.
+///
+/// # Errors
+/// The ones that do, or that the system cannot say.
+pub fn vacant(folder: &Path) -> Result<(), Keep> {
+    let inside = process::inside(folder).map_err(Keep::Unreadable)?;
+    if inside.is_empty() {
+        return Ok(());
+    }
+    Err(Keep::Occupied(
+        inside.iter().map(ToString::to_string).collect(),
+    ))
+}
+
+/// The submodules `folder` names. Git refuses to remove such a worktree, set up or not.
+fn submodules(folder: &Path) -> Result<Vec<String>, String> {
+    const LINK: &str = "160000 ";
+    Ok(ask(folder, &["ls-files", "--stage", "-z"])?
+        .split_terminator('\0')
+        .filter(|entry| entry.starts_with(LINK))
+        .filter_map(|entry| entry.split_once('\t'))
+        .map(|(_, path)| path.to_owned())
+        .collect())
+}
+
+/// The files in `folder` marked assume-unchanged or skip-worktree, whose changes `git status`
+/// leaves out.
+fn unchecked(folder: &Path) -> Result<Vec<String>, String> {
+    Ok(ask(folder, &["ls-files", "-v", "-z"])?
+        .split_terminator('\0')
+        .filter_map(|entry| entry.split_once(' '))
+        .filter(|(tag, _)| *tag == "S" || tag.starts_with(|c: char| c.is_ascii_lowercase()))
+        .map(|(_, path)| path)
+        .filter(|path| fs::symlink_metadata(folder.join(path)).is_ok())
+        .map(str::to_owned)
+        .collect())
+}

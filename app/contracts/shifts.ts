@@ -8,6 +8,8 @@ export { ITEM_STATES, type ItemState } from "./punch-list.js";
 /** Paths the shifts area serves. A `:shiftId` names a shift, or one of its agents, whose records read the same way. The UI and the server read them from here only. */
 export const SHIFT_PATHS = {
   shifts: "/api/projects/:projectId/shifts",
+  /** GET `?name=`: a `BranchNameResponse`, whether a shift can start on that branch. */
+  branchName: "/api/projects/:projectId/branch-name",
   /** POST: the person leaves the project's plan room, so a shift may start. */
   leavePlanRoom: "/api/projects/:projectId/plan-room/leave",
   shift: "/api/projects/:projectId/shifts/:shiftId",
@@ -148,7 +150,69 @@ export const SHIFT_ERROR_CODES = {
   folderUntrusted: "folder-untrusted",
   /** Only the person's own click does this. */
   notByPerson: "not-by-person",
+  /** The branch a start names cannot be used; nothing started, and the answer says what is wrong with it. */
+  invalidBranch: "invalid-branch",
 } as const;
+
+/** What can be wrong with a branch name a start gives. */
+export const BRANCH_PROBLEMS = {
+  spaces: "spaces",
+  /** A character Git keeps for itself: `~ ^ : ? * [ \` or a control character. */
+  characters: "characters",
+  /** It starts with a dash. */
+  dash: "dash",
+  /** It starts or ends with a slash, or has two in a row. */
+  slashes: "slashes",
+  /** It ends with a dot, has two in a row, or a part of it starts with one. */
+  dots: "dots",
+  /** A part of it ends with `.lock`. */
+  lock: "lock",
+  /** Git uses the word itself: `HEAD`, `@`, or a name with `@{`. */
+  reserved: "reserved",
+  long: "long",
+  /** A branch whose name opens or continues this one is there, and Git cannot keep both. */
+  clash: "clash",
+  /** The branch is checked out in another folder. */
+  held: "held",
+  /** Git refuses it for a reason of its own. */
+  refused: "refused",
+} as const;
+export type BranchProblem = (typeof BRANCH_PROBLEMS)[keyof typeof BRANCH_PROBLEMS];
+
+/** The answer about a branch name: what is wrong with it, or null when a shift can start on it. */
+export interface BranchNameResponse {
+  readonly problem: { readonly kind: BranchProblem; /** The same in an English sentence, as agents and the terminal read it. */ readonly said: string } | null;
+}
+
+/**
+ * A request to start a waiting plan, POSTed to the project's shifts. The branch is a name to use as
+ * written, or the agent's choice: `branch` left out or empty. Only with the agent's choice may
+ * `branchInstruction` say, in plain words, how the Coordinator should name it.
+ */
+export interface StartShiftRequest {
+  readonly plan: string;
+  readonly host: string;
+  readonly connection?: string;
+  readonly background?: boolean;
+  readonly model?: string;
+  readonly effort?: string;
+  readonly settings?: string;
+  readonly branch?: string;
+  readonly branchInstruction?: string;
+  readonly trustFolder?: boolean;
+}
+
+/** Who gave a shift's branch its name: the person, the Coordinator, or nobody yet, so it has the shift's own default name. */
+export const BRANCH_NAMED_BY = { person: "person", coordinator: "coordinator", default: "default" } as const;
+export type BranchNamedBy = (typeof BRANCH_NAMED_BY)[keyof typeof BRANCH_NAMED_BY];
+
+/** The branch a shift works on. */
+export interface ShiftBranch {
+  readonly name: string;
+  readonly namedBy: BranchNamedBy;
+  /** What the person said about naming it; null when they said nothing. */
+  readonly instruction: string | null;
+}
 
 export const WAITING_CHANGES = { extend: "extend", rule: "rule" } as const;
 
@@ -456,6 +520,8 @@ export interface ShiftDetail extends ShiftSummary {
   readonly history?: ShiftHistory;
   /** How it is watched, as `ns status` and `ns doctor` say it; only on a shift that is running. */
   readonly watch?: ShiftWatch;
+  /** Only on a shift that works on a branch of its own. */
+  readonly branch?: ShiftBranch;
   readonly items: readonly ShiftItem[];
   readonly receipts: readonly ReceiptLink[];
   readonly evidence: readonly EvidenceLink[];

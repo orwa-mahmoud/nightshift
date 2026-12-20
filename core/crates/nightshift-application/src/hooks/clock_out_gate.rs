@@ -11,6 +11,7 @@ use std::path::Path;
 use nightshift_domain::punch;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::lock::PidLock;
+use nightshift_infra::open_calls::Over;
 use nightshift_infra::ownership::{self, Caller, Mode, Verdict};
 use nightshift_infra::shift_end::{self, rule};
 use nightshift_infra::shift_page::REVIEW_DISPOSITIONS;
@@ -247,7 +248,7 @@ impl Gate<'_> {
     }
 
     fn blocked_worker_message(&self) -> String {
-        format!("Nothing has moved this shift since this headless session started, or since it was last told so: no tick, no commit, no checkpoint, and nothing new in a receipt or the snag log; a line in the shift log alone does not count. Something blocks you that only the owner can clear (a refused folder, a permission prompt nobody can answer, a missing tool). Write it as one entry in {}: what you tried, what was refused, and what would unblock it. Then end your turn: unless the work moves again, this session will be let go, and the watchman will not start another worker on this shift until the owner takes a turn in its conversation or runs Start again.", self.site.name("parking-lot"))
+        format!("Nothing has moved this shift since this headless session started: no tick, no commit, no checkpoint, and nothing new in a receipt or the snag log; a line in the shift log alone does not count. Something blocks you that only the owner can clear (a refused folder, a permission prompt nobody can answer, a missing tool). Write it as one entry in {}: what you tried, what was refused, and what would unblock it. Then end your turn: unless the work moves again, this session will be let go, and the watchman will not start another worker on this shift until the owner takes a turn in its conversation or runs Start again.", self.site.name("parking-lot"))
     }
 
     fn long_unit_warn_due(&self, minutes: &str, stops: &progress::Stops) -> bool {
@@ -490,8 +491,28 @@ fn answer(hook: &Hook, a: &Answer) {
 
 pub fn run(hook: &Hook) -> u8 {
     let a = decide(hook);
+    // A turn that waits for a call of its own goes on by itself.
+    if !hook.input.waits_on_itself {
+        turn_stopped(hook, matches!(a, Answer::Release));
+    }
     answer(hook, &a);
     0
+}
+
+/// The conversation that has the shift stopped its turn: no call of it is under way, and the turn
+/// is over when it was `released`.
+fn turn_stopped(hook: &Hook, released: bool) {
+    let session = hook.input.session_id.as_str();
+    let Some(site) = hook.workspace().and_then(|w| hook.site(&w)) else {
+        return;
+    };
+    if !site.is_live() || !pulse::holds(&site, session) {
+        return;
+    }
+    super::cut_calls(hook, &site, Over::Turn);
+    if released {
+        super::end_turn(&site, session);
+    }
 }
 
 /// The answer for a conversation that does not own the shift, or for an agent, which is let
@@ -707,7 +728,7 @@ fn clock_out_done(gate: &Gate<'_>) -> Answer {
 }
 
 /// A headless worker told to park what blocks it is let go at its next stop, unless the shift
-/// moved since: then the block is gone and the worker is measured from where the work stands now.
+/// moved since: then the block is gone, and what moved since the launch still counts.
 /// One whose turn ended at a usage limit is no block either, and the watchman retries it after the
 /// reset.
 fn release_blocked_worker(gate: &Gate<'_>, transcript: &Path) -> Option<Answer> {
@@ -720,7 +741,6 @@ fn release_blocked_worker(gate: &Gate<'_>, transcript: &Path) -> Option<Answer> 
     }
     if let Some(what) = worker_block::moved(&gate.site, &nonce) {
         let _ = worker_block::lift(&gate.site, &nonce);
-        progress::mark_launch(&gate.site, &nonce);
         gate.log(&format!(
             "blocked worker went on — new work in {what}; it stays on the shift"
         ));

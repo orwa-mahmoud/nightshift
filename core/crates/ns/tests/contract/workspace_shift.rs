@@ -4,6 +4,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use crate::reading::{ended, git, worktree};
 use crate::support::{execute, without_worker_marks, Fixture};
@@ -592,4 +593,44 @@ fn a_vote_is_for_a_candidates_commits_in_every_repository() {
     );
     let (said, code) = vote(&examined());
     assert_eq!(code, 0, "{said}");
+}
+
+#[test]
+fn the_coordinators_name_is_the_branch_in_every_repository() {
+    let both = "- [ ] **1. One.** <!-- id: aa11 -->\n  - Repositories: web, api\n";
+    let (f, _) = planned("ws-name", both);
+    known(&f);
+    let (said, code) = ns(&f, &["start-shift", "--plan", "later", "--host", "claude"]);
+    assert_eq!(code, 0, "{said}");
+    let branch = |repository: &str| {
+        let out = Command::new("git")
+            .args(["branch", "--show-current"])
+            .current_dir(place(&f, "", repository))
+            .output()
+            .expect("git runs");
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    };
+    let own = branch("web");
+    assert_eq!(branch("api"), own);
+
+    // A name one repository has already is refused in all of them.
+    let api = f.project.join("api");
+    let taken = Command::new("git")
+        .args(["branch", "feat/taken"])
+        .current_dir(&api)
+        .status();
+    assert!(taken.is_ok_and(|s| s.success()));
+    let (said, code) = ns(&f, &["name-branch", "--name", "feat/taken"]);
+    assert_eq!(code, 1, "{said}");
+    assert_eq!((branch("web"), branch("api")), (own.clone(), own));
+
+    let (said, code) = ns(&f, &["name-branch", "--name", "feat/export"]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(
+        (branch("web"), branch("api")),
+        ("feat/export".into(), "feat/export".into())
+    );
+    let (said, code) = ns(&f, &["start-shift", "--plan", "later", "--host", "claude"]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(branch("api"), "feat/export");
 }

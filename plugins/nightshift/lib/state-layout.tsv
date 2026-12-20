@@ -290,6 +290,7 @@ member-settings	3	runs/*/run/member-settings	file
 member-settings	4	shifts/*/runtime/member-settings	file
 shift-branch	3	runs/*/run/branch	file
 shift-branch	4	shifts/*/runtime/branch	file
+branch-choice	4	shifts/*/runtime/branch-choice	file
 agent	3	runs/*/run/helper	file
 agent	4	shifts/*/runtime/agent	file
 worker-output	0	worker-output.log	file
@@ -339,6 +340,9 @@ mint-failed	0	.mint-failed	file
 mint-failed	2	run/.mint-failed	file
 mint-failed	3	runs/*/run/.mint-failed	file
 mint-failed	4	shifts/*/runtime/.mint-failed	file
+# The tool calls under way, a file each, and when the conversation's last turn ended.
+open-calls	4	shifts/*/runtime/.open-calls	dir
+turn-end	4	shifts/*/runtime/.turn-end	file
 idle-watch	0	.idle-watch	file
 idle-watch	2	run/.idle-watch	file
 idle-watch	3	runs/*/run/.idle-watch	file

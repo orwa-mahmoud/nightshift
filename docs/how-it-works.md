@@ -16,24 +16,30 @@ separate where the hosts actually differ.
 
 ## The work contract
 
-Setup creates a local `.nightshift/` workspace, grouped by purpose. The important files are plain
+Setup creates a local `.nightshift/` workspace. Each shift keeps one folder in it,
+`shifts/<shift>/`, [from planning to the archive](shift-lifecycle.md#one-folder). Its important files are plain
 Markdown:
 
 - `punch-list.md` — the work and its completion state;
 - `receipts/` — live item progress, results, verification, and measured token usage and duration;
-- `inbox/decisions/` — one file per decision made without blocking the run; `inbox/parking-lot.md` is the table of them, and `.nightshift/decisions.md` lists every decision of the project;
+- `inbox/decisions/` — one file per decision made without blocking the shift; `inbox/parking-lot.md` is the table of them, and `.nightshift/decisions.md` lists every decision of the project;
 - `inbox/snag-log.md` — problems found and their disposition;
+- `shift-log.md`, in `runtime/` — progress, stalls, recovery, and clock-out.
+
+Beside the shifts, the project keeps what they share:
+
+- `plans/` — one folder per plan that waits for Start;
+- `inbox/` — the decisions and findings that filed shifts left open;
 - `staging/drafts/` — one file per draft or idea: known work for a later shift, with
   `staging/drafting-table.md` as the table of them;
 - `staging/work-orders.md` — catalog work composed by Hunt or Quality, created the first time Hunt
   stages an order;
 - `product/product-research.md` and `product/opportunity-map.md` — evidence and continuation state
-  for product evolution, created the first time a product-evolution item is cut;
-- `run/shift-log.md` — progress, stalls, recovery, and clock-out.
+  for product evolution, created the first time a product-evolution item is cut.
 
-Everything else the runtime keeps — markers, locks, the lease and session, the policy snapshot, the
-work target, usage accounting and the evidence ledger — sits in `run/`, so the top of
-`.nightshift/` holds only what the owner opens. The
+Everything else the runtime keeps — markers, locks, the lease and session, the policy snapshot, usage
+accounting and the evidence ledger — sits in the shift's `runtime/` folder, and what belongs to no shift,
+such as the work target, in `.nightshift/runtime/`. You rarely need to open any of it. The
 [state map](../plugins/nightshift/skills/nightshift/references/shift/state-map.md) names every
 file and who writes it.
 
@@ -74,27 +80,24 @@ Only checkboxes under `## Items` in `punch-list.md` belong to the active contrac
 not activate hooks: Start, or a Hunt or Quality path that starts immediately, creates
 `.shift-armed` after preflight. The clock-out gate and owner rules are active while that marker
 exists and the shift has not ended. A `STOP` order keeps hardhat on until clock-out writes
-`.nightshift/run/.ended`; open boxes stay as the record. Reset is the manual escape.
+`.nightshift/shifts/<shift>/runtime/.ended`; open boxes stay as the record. Reset is the manual escape.
 
-**A shift that ended stays ended.** Adding an unchecked item afterwards does not put you back on
+**A finished shift stays finished.** Adding an unchecked item afterwards does not put you back on
 shift: the gate releases, your rules stop applying, and the watchman will not revive it — the
-punch list is an ordinary to-do file again, whatever leftover `STOP`, deadline, policy or stall
-file is still lying about. Working those items as a shift takes an explicit Start, which arms a
-new marker and a new identity. That is the same boundary as the first time: a list is not a shift
-until someone starts one.
+punch list is an ordinary to-do file again, whatever leftover marker is still lying about. Working
+those items takes an explicit Start, which arms a new marker. A list is not a shift until someone
+starts one.
 
-Archive files ticked items. While an item is open or stopped, the contract and the gates stay
-live. When the shift has ended and nothing is open or stopped, the contract is filed with the
-items and, for a run folder, what is left in that folder moves into the archive. Until that
-filing, an empty `## Items` section still binds the next Hunt or Start cut — review those
-sections before composing a new campaign. Status and Doctor report a contract that is still live.
+**A paused shift stays whole.** One that stopped with items left, whatever stopped it, keeps its folder,
+contract and receipts, and Start [goes on with it in place](shift-lifecycle.md#pause-and-resume). Archive moves
+a finished shift's whole folder, contract included, and a new plan starts from the shipped contract.
 
-Start asks nothing when items are queued; an empty list offers staged work for approval.
+Start asks nothing when a shift has open items; otherwise it offers the plans and drafts that wait.
 Before it arms, it runs one native preflight —
 `ns start-preflight` (native Windows: `ns.ps1 start-preflight`) — which prints
 one verdict per line: `ok` for a fact worth stating, `warn` for something the owner should hear
 while the shift still arms, and `refuse` for a condition that stops it. The sentences are
-byte-identical on POSIX and native Windows, so a scheduled or headless run behaves exactly like an
+byte-identical on POSIX and native Windows, so a scheduled or headless start behaves exactly like an
 interactive one. Host-specific detail behind a verdict lives in
 [`references/hosts/`](../plugins/nightshift/skills/nightshift/references/hosts/).
 
@@ -111,16 +114,13 @@ issue the stop-work order without inheriting the shift gate. The session record'
 its host (`claude` or `codex`); legacy records without that line belong to Claude Code.
 
 Start also refuses to place a second agent beside a live shift. It returns the recorded session
-handoff instead. A helper conversation remains outside the gate, but it is not
+handoff instead. Another conversation remains outside the gate, but it is not
 permission to start another shift on the same contract. It is outside the shift command guards too:
-the helper can chat and ask freely, but it is not a safe channel for commands the shift rules deny.
+it can chat and ask freely, but it is not a safe channel for commands the shift rules deny.
 
-`rules.json` contains the owner-controlled hooks configuration. `run/work-target` records the
-repository that receives code changes when state lives in a parent workspace. `state-version` names
-the layout: `3` keeps each shift's own files in its run folder under `runs/`, with what every
-shift shares at the top; a workspace at `2` keeps the shift's files beside the shared ones, and one
-at `1`, or with no marker, keeps every file at the top of `.nightshift/`, where the hooks go on
-reading and guarding it. `ns migrate-state` moves
+`rules.json` contains the owner-controlled hooks configuration. `runtime/work-target` records what
+receives code changes when state lives in a parent workspace. `state-version` names the layout, now `4`. A
+project on an earlier one is refused by Start until `ns migrate-state` [moves](migrate.md#migrate-an-existing-project)
 it, preview first; newer or malformed state fails closed rather than being read by older hooks.
 
 ## Three policy layers and one resolved view
@@ -203,19 +203,21 @@ pause. Significant decisions, rejected paths, and rollback instructions stay in 
 for morning review; publishing, destructive changes, and owner policy remain out of scope unless
 explicitly authorized.
 
-Review-first Hunt and Quality runs scan or draft only and arm nothing until the owner approves.
+Review-first Hunt and Quality shifts scan or draft only and arm nothing until the owner approves.
 Copyable owner requests for each combination are in [Shift modes](shift-modes.md#shift-modes).
 Run-direct paths perform the same Start preflight before arming.
 
 A no-progress stop attempt is logged as a stall while the finite contract remains open. Owners who
 prefer a hard retry cap can set `NIGHTSHIFT_STALL_MAX=N`. Open-ended shifts require a deadline
-in `.nightshift/run/deadline` as UNIX epoch seconds; Start refuses to arm one without it. Finite
+in `.nightshift/shifts/<shift>/runtime/deadline` as UNIX epoch seconds; Start refuses to arm one without it. Finite
 shifts may also use one as a cap.
 
-The stall guard reads checked items and commits as progress in repository mode, and checked
-items and artifact receipts in artifact mode. A deadline bounds the whole shift, and an
+The stall guard counts ticks, evidence checkpoints, new commits on the shift's branch or on one of its
+agents' branches, and what agents write in receipts and the logs;
+[Owner knobs](knobs.md#tool-rules) lists exactly what counts. A deadline bounds the whole shift, and an
 [item budget](item-budgets.md#item-budgets) bounds a single item. Without either, or a stall cap, a
-finite shift that keeps failing stays held for you.
+finite shift that keeps failing stays held for you. You can ask for
+[more time or another rule](shift-lifecycle.md#give-a-running-shift-more-time) while the shift is armed.
 
 ## The plan room
 
@@ -226,16 +228,15 @@ Planning is a conversation that must not drift into building. The plan room hold
 hooks rather than with a prompt, so it holds however the request is worded and however long the
 conversation runs.
 
-**State.** `/nightshift:plan` runs `ns plan-enter`, which writes `.nightshift/run/plan-room`. The
+**State.** `/nightshift:plan` runs `ns plan-enter`, which writes `.nightshift/runtime/plan-room`. The
 agent's very next tool call is a probe that binds the room to that conversation, by the same rule
 that binds a shift to its session. Only the bound conversation is fenced; every other conversation in
 the project works normally. The conversation working an armed shift cannot bind it: the probe takes
 the room back and says why, because a fenced shift could neither work nor clock out.
 
 **Reminder and limits.** While the room binds a conversation, each message you send carries a
-planning reminder on Claude Code and Codex. The edit tools write only the plan's own files: the
-staging folder (the drafting table and the plan record), and the parking lot and snag log for
-review decisions. The tools and commands on your `planRoom` lists in `rules.json` are blocked, by
+planning reminder on Claude Code and Codex. The edit tools write only the plan's own folder and the
+drafts, and the decisions and snag log for review answers. The tools and commands on your `planRoom` lists in `rules.json` are blocked, by
 default `git commit`, `git push` and `git tag`; reading, search, the web, questions and every other
 tool run. A denial tells the agent to tell you that the plan room is open, that nothing was changed,
 and how to leave. No conversation may touch the marker or run `plan-exit`.
@@ -250,19 +251,19 @@ room is open, and `/nightshift:start` clears the room before Start's preflight r
 [host references](../plugins/nightshift/skills/nightshift/references/hosts/) record what each host's
 prompt payload carries.
 
-**The plan record.** `.nightshift/staging/plan-record.md` is the room's notebook: one entry per plan,
-holding where the discussion stands, the decisions, the options rejected with the reason, and the
+**The discussion.** `.nightshift/plans/<name>/discussion.md` is the plan's notebook, holding where the
+discussion stands, the decisions, the options rejected with the reason, and the
 open questions. The agent writes it as the discussion moves, without asking. `plan-enter` lists every
-open plan, so a new conversation, a compaction or a new day resumes where the last one stopped. An
-entry closes as `captured` (the plan is in its own file, on your yes) or `dropped`, and
-Archive files closed entries with the shift.
+open plan, so a new conversation, a compaction or a new day resumes where the last one stopped. A
+topic closes as `captured` (it is in the punch list, on your yes) or `dropped`. The notebook stays in the
+plan's folder, so it goes with the shift into the archive.
 
 **Morning review.** `plan-enter` also lists what the last shift left for you: the morning receipt,
 the receipts index, every parked decision and snag still open, and every item still open or stopped
 once no shift is running. The agent walks you through them one at a time and writes each answer where
 it belongs. A parked decision gets `answered`, a snag gets its disposition, and new or reworked work
 is drafted for the next shift. The punch list stays yours to edit. After Archive, the review reads
-what Archive left live.
+what the filed shift left to the project.
 
 ## Recovery
 
@@ -293,7 +294,7 @@ itself; ownership changes only through Start, the watchman, or clock-out.
 
 One narrow fail-closed window exists when recovery began before any session identity could be
 recorded. Until the recovered child's first observed call binds its new identity, Nightshift cannot
-distinguish that child from a helper conversation, so only the child carrying the recovery nonce is
+distinguish that child from another conversation, so only the child carrying the recovery nonce is
 admitted. Once bound, unrelated conversations are free again.
 
 Native Windows runs the same core with the same lease and marker contract. It identifies the host
@@ -310,9 +311,10 @@ project. Any positive evidence of live work—or unavailable process evidence—
 than guessing. A live session whose latest conversation event is an API error can instead be
 classified as wedged and resumed. A clean `SessionEnd` also stands the watchman down.
 
-A session that waits on its own subagents is working, not stopping. While one of them is still at
-work, the clock-out gate lets the session's turn end with the shift armed, and Claude Code wakes the
-session when the subagent reports. A subagent silent for the idle window (`idleWindowMinutes`) no
+A session that waits on its agents is working, not stopping. While they work and nothing else can start,
+the clock-out gate lets the session's turn end with the shift armed. Claude Code wakes the session when its
+own subagent reports, and `ns wait-agents` or the watchman does when an agent with a process of its own ends.
+A subagent silent for the idle window (`idleWindowMinutes`) no
 longer counts, so a hung one falls back to the usual hold and revival.
 
 Positive revival evidence is the inverse: a recorded process proved dead, a responsive host roster
@@ -374,12 +376,12 @@ is the first entry; an entry that only repeats your host, naming no connection a
 that selection and is passed over. When nothing follows the entry in use, revival stays where it
 is.
 
-A move starts a fresh session in the run's own worktree. It is given your fresh revival prompt
-and a short handoff made from the run's records: the run, the folder to work in, the punch list,
+A move starts a fresh session in the shift's own worktree. It is given your fresh revival prompt
+and a short handoff made from the shift's records: the shift, the folder to work in, the punch list,
 the item in hand and its receipt, the rules, your messages and the parked decisions. Nothing of
 the earlier conversation goes with it: no session id, no transcript, no summary. The handoff is
 the same few lines however long that conversation was. If the records leave one question open,
-`ns recall --find "<words>"` returns a short excerpt of the run's own earlier session, where the
+`ns recall --find "<words>"` returns a short excerpt of the shift's own earlier session, where the
 computer that ran it still keeps it; a shift never needs it to carry on.
 
 The watchman consults the list before it stands by or resumes, for a usage limit, an idle session
@@ -413,9 +415,9 @@ reset). It then starts that host's watchman and exits. A later limit on the new 
 entry after that one. A start that cannot run the next CLI is logged, and that wake stays on the
 current host. An empty fallback leaves the watchman on the host it has.
 
-The wait and the list are read live: the run's own rules file, then a member settings file
-selected for the run, then the team's `rules.json`. [Owner knobs](knobs.md#workers) lists the
-fields. A helper's fallback is a different list. The coordinator starts that next helper itself;
+The wait and the list are read live: the shift's own rules file, then a member settings file
+selected for the shift, then the team's `rules.json`. [Owner knobs](knobs.md#agents) lists the
+fields. A Builder's fallback is a different list. The Coordinator starts that next Builder itself;
 the [agents reference](../plugins/nightshift/skills/nightshift/references/shift/agents.md#one-shift-three-roles)
 is the order and one filled example.
 
@@ -431,8 +433,8 @@ A headless revival appends to the recorded Claude conversation, but an IDE panel
 open does not reload turns written by that external process. Close and reopen the recorded thread
 from conversation history to see the current transcript. When a recorded session ID exists, the
 watchman writes `claude --resume <session-id>` plus Cursor and VS Code deep links to
-`parking-lot.md` after the headless subprocess exits successfully—which may not be until that run
-finishes. The recovered worker needs no owner monitoring: it continues against the punch list, and
+`parking-lot.md` after the headless subprocess exits successfully—which may not be until that session
+finishes. The recovered session needs no owner monitoring: it continues against the punch list, and
 `shift-log.md` records the `resume attempt` for optional inspection.
 
 Do not type **Continue** in the unchanged panel while a headless revival may be working. If the old
@@ -452,9 +454,9 @@ fences observable tools in the stale process; it does not repair the display. Up
 Escape and Ctrl+C remain available host interrupts; Nightshift cannot override the owner's
 keyboard. They pause or interrupt the current process without clearing the punch list. A clean
 Claude session exit is different: it tells the watchman to stand down until Start re-arms. A
-headless run has no Escape. On Claude Code, Escape in the shift transcript also tells the watchman
+headless session has no Escape. On Claude Code, Escape in the shift transcript also tells the watchman
 to stand by. On Codex, closing the session fires SessionEnd, which pauses recovery until Start
-re-arms. To end the shift itself on any host, use `/nightshift:stop` or the terminal helper in the
+re-arms. To stop the shift itself on any host, use `/nightshift:stop` or the terminal command in the
 folder you opened:
 
 ```bash
@@ -467,20 +469,17 @@ Native Windows PowerShell:
 ns.ps1 stop-shift --project C:\absolute\task\root
 ```
 
-Add `--shift <name>` when several runs are present. The command writes the run's `STOP` marker,
-stands down its verified watchman, and stops its verified helpers. The gate honors the order at
-the next stop attempt and writes the run's `.ended` marker. The deadline and punch list stay.
+Add `--shift <name>` when several shifts are present. The command writes the shift's `STOP` marker,
+stands down its verified watchman, and stops its verified agents. The gate honors the order at
+the next stop attempt and writes the shift's `.ended` marker. The deadline and punch list stay.
 Reset (`ns reset-shift`) drops runtime markers and the deadline. Purge
 deletes that project's `.nightshift/` after an exact `--confirm-path`. None of them uninstall the
 plugin.
 
-For the manual marker, use the path for your layout in [Terminal controls](commands.md#terminal-controls).
+[Terminal controls](commands.md#terminal-controls) covers the manual marker.
 
-Open boxes remain open, preserving the exact stopping point. Start resumes a paused Stop. A
-deadline that passed meanwhile is named and dropped: the shift goes on without one, or with the one
-its owner gives Start (`--hours` or `--until`). A worktree whose folder is gone is made again on the
-shift's own branch. Hours in which nothing worked on the shift, such as a night the computer slept,
-count as a pause.
+Open boxes remain open, preserving the exact stopping point, and Start
+[resumes the shift in place](shift-lifecycle.md#pause-and-resume).
 
 ## Receipts
 
@@ -494,8 +493,8 @@ stall a headless snapshot.
 
 The gate blocks every turn that ends with work still open, and the reason it returns is the owner's `clockOutMessage`. With `clockOutReminderMode` set to `changed-only` it sends that message when something actually moved and one short line when nothing did — and anything it cannot be sure about, including a compacted conversation, counts as moved. The block never becomes optional and its reason is never empty.
 
-Archiving files each shift into its own folder under the archive root — `.nightshift/archive/<YYYY-MM-DD>/` by default, named by `archive.layout` — laid out like the live site, while the
-current working files keep only open work.
+Archiving moves a finished shift's whole folder to `.nightshift/archive/<name>/`, and what it left open goes
+to the project.
 
 For the review workflow, see [Receipts and token usage](receipts.md#receipts-and-token-usage) and
 [Archive and continue](archive.md#archive-and-continue).
@@ -517,11 +516,11 @@ watchman. The bound conversation is the origin IDE tab (`conversation_id` under
 `~/.cursor/projects/.../agent-transcripts`). Cursor's CLI (`agent --resume`) uses a separate
 store (`~/.cursor/chats`). Those ids are not interchangeable: never pass the IDE
 `conversation_id` to `agent --resume` and call it the same chat. Start arms the Cursor
-watchman when `watchMinutes` is not `0`. After an IDE death it mints a CLI worker
-(`.shift-worker`) and resumes that id; later wakes resume the same worker. The origin IDE
-tab is denied with the attach command while that worker holds the shift. Other IDE tabs in
+watchman when `watchMinutes` is not `0`. After an IDE death it mints a CLI session
+(`.shift-worker`) and resumes that id; later wakes resume the same session. The origin IDE
+tab is denied with the attach command while that session holds the shift. Other IDE tabs in
 the same project stay outside the gate. Closing the origin tab is not a clean session end
-once a worker is recorded. Do not arm the Claude or Codex watchman from a Cursor session.
+once a session is recorded. Do not arm the Claude or Codex watchman from a Cursor session.
 Add the public GitHub repo as a Cursor marketplace source
 (`.cursor-plugin/marketplace.json` at the repo root, same role as the Claude
 marketplace file). The Cursor CLI (`agent`), including
@@ -565,9 +564,9 @@ Nightshift resolves two locations and persists both decisions:
 
 - the **state workspace** owns `.nightshift/`;
 - the **work target** is the folder that receives inspection, edits, and verification. In
-  **repository** mode it is a Git repository (stack detection, gates, commits). In **artifact**
-  mode it is a persistent non-Git folder. The path is stored in `.nightshift/run/work-target` and the
-  mode in `.nightshift/run/work-mode` (`repository` when that file is absent). A plugin or
+  **repository** mode it is a Git repository (stack detection, gates, commits). In **workspace** mode it is
+  several of them, worked by one shift. In **artifact** mode it is a persistent non-Git folder. The path is
+  stored in `.nightshift/runtime/work-target` and the mode in `.nightshift/runtime/work-mode` (`repository` when that file is absent). A plugin or
   marketplace manifest may sit at a repository work-target root or under `plugins/<name>/`.
 
 State resolution never searches parent or sibling folders. Work-target resolution accepts the
@@ -581,7 +580,7 @@ Open a repository directly to keep local state at its root:
 ```text
 repo/                  ← state workspace and work target
 ├── .git/
-└── .nightshift/       ← gitignored run state
+└── .nightshift/       ← gitignored records
 ```
 
 Setup may create an optional local receipts repository inside `.nightshift/`; it never adds a
@@ -594,12 +593,12 @@ For separation by construction, open a plain parent workspace with one repositor
 ```text
 my-project/            ← workspace opened in the host
 ├── repo/              ← the repository that may eventually push
-├── .nightshift/       ← local run state and receipts
+├── .nightshift/       ← local records and receipts
 └── .claude/           ← local Claude Code settings, when used
 ```
 
 Setup resolves the sole child repository once and persists its canonical path. Because
-`.nightshift/` is outside that repository, run state cannot enter its history by mistake.
+`.nightshift/` is outside that repository, its records cannot enter its history by mistake.
 
 ### Git worktree (supported)
 
@@ -618,7 +617,9 @@ multi-repository parent: Nightshift requires a selected work target instead of g
 
 ### Parent with several repositories (selection required)
 
-This layout is refused until Setup records an explicit choice:
+Setup shows the repositories of the folder and records the ones you choose. Start refuses to arm while that
+choice is missing, or names a folder that is no longer a repository. Nightshift never selects the first
+directory silently.
 
 ```text
 workspace/
@@ -627,9 +628,8 @@ workspace/
 └── .nightshift/
 ```
 
-Setup shows the repository choices and writes the selected canonical top level to
-`.nightshift/run/work-target`. Start refuses to arm if that record is absent, invalid, or no longer a
-repository. Nightshift never selects the first directory silently.
+One shift can work in all the repositories you choose, with a branch and a worktree in each:
+[One shift across several repositories](repositories.md#one-shift-across-several-repositories).
 
 ### Persistent folder (artifact mode)
 
@@ -639,15 +639,15 @@ confirms. Typical uses are research, documentation, audits, and planning workspa
 ```text
 notes/                 ← state workspace and artifact work target
 ├── research/
-└── .nightshift/       ← run state; work-mode is artifact
+└── .nightshift/       ← the shifts; work-mode is artifact
 ```
 
-`$NS/run/work-mode` contains `artifact`. `$NS/run/work-target` is the folder's canonical path. Setup
+`$NS/runtime/work-mode` contains `artifact`. `$NS/runtime/work-target` is the folder's canonical path. Setup
 refuses `/workspace/scratch/` and any path under it — that ChatGPT workspace is disposable.
 Start, Status, Doctor, Archive, Schedule, and workspace links read the same mode record. Existing
 repository workspaces stay repository mode when `work-mode` is absent.
 
-Artifact mode records item completion in the per-item receipt files under `$NS/receipts/`, and the
+Artifact mode records item completion in the per-item receipt files under `$NS/shifts/<shift>/receipts/`, and the
 stall guard treats a new receipt the way it treats a commit. Doctor reports how many receipts exist
 and names the newest. When the receipts path is not a usable folder, Doctor offers to replace it,
 and Start, Hunt, Quality and Schedule refuse to begin until it is fixed. Archive files a ticked
@@ -681,7 +681,7 @@ fail closed.
 
 The linked workspace becomes authoritative for every state read and write; no state is copied.
 The link does not choose the code repository—that remains the linked workspace's persisted
-`.nightshift/run/work-target`. Project settings stay at the host task root.
+`.nightshift/runtime/work-target`. Project settings stay at the host task root.
 
 Remote SSH and devcontainers use these same layouts only when the host process, plugin, repository,
 state workspace, hooks, and watchman all run inside the remote environment. The reproducible matrix

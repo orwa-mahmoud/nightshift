@@ -92,7 +92,12 @@ pub fn check(r: &Request<'_>, port: u16, key: &str) -> Option<Refusal> {
             "forbiddenOrigin",
         );
     }
-    if !r.url.starts_with(API_PREFIX) || r.url.starts_with(value("CHAT_PATHS", "mcpPrefix")) {
+    // A start asks the server to prove itself before it would show it the key.
+    let proves = r.method == "GET" && crate::path_of(r.url) == value("API_PATHS", "instance");
+    if !r.url.starts_with(API_PREFIX)
+        || proves
+        || r.url.starts_with(value("CHAT_PATHS", "mcpPrefix"))
+    {
         return None;
     }
     let cookie = cookie_value(r.cookie, value("AUTH", "cookieName"));

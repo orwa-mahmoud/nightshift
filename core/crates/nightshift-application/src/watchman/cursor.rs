@@ -11,6 +11,7 @@ use nightshift_infra::host_adapter::{self, CursorStore};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::ownership::{self, Caller, Mode, Verdict};
 use nightshift_infra::process::{self, Alive};
+use nightshift_infra::prompt::Prompt;
 use nightshift_infra::recovery::{self, Hold};
 use nightshift_infra::revival::{self, Child, Revival};
 use nightshift_infra::shift_records::session_line;
@@ -151,7 +152,7 @@ impl Cursor {
 
     /// The `agent` command line that resumes the worker with the launch the shift was started
     /// under.
-    fn default_argv(&mut self, w: &Watch, prompt: &str) -> Vec<String> {
+    fn default_argv(&mut self, w: &Watch) -> Vec<String> {
         let launch = host_adapter::cursor_launch(&w.site);
         if (launch.model.is_none() || launch.force.is_none()) && !self.said.launch {
             self.said.launch = true;
@@ -177,19 +178,14 @@ impl Cursor {
         if launch.trust != Some(false) {
             argv.push("--trust".into());
         }
-        argv.push(prompt.to_owned());
         argv
     }
 
-    fn launch_worker(&mut self, w: &Watch, prompt: &str) -> Child {
+    fn launch_worker(&mut self, w: &Watch, prompt: &Prompt) -> Child {
         let argv = if w.agent_is_default {
-            self.default_argv(w, prompt)
+            self.default_argv(w)
         } else {
-            w.agent
-                .split_whitespace()
-                .map(str::to_owned)
-                .chain(std::iter::once(prompt.to_owned()))
-                .collect()
+            w.agent.split_whitespace().map(str::to_owned).collect()
         };
         revival::run_child(
             &w.site,
@@ -200,6 +196,8 @@ impl Cursor {
                 project_env: "CURSOR_PROJECT_DIR",
                 project: &w.project,
                 argv,
+                is_owners: !w.agent_is_default,
+                prompt,
             },
         )
     }
@@ -276,7 +274,7 @@ impl Cursor {
 }
 
 /// Ends the shift whose own background worker has just ended with every item ticked. Called by the
-/// worker's launcher, so nobody waits for the watchman to find the session quiet. A run that
+/// worker's launcher, so nobody waits for the watchman to find the session quiet. A shift that
 /// another process took over meanwhile is left to it.
 pub fn worker_ended(site: &Site, nonce: &str) {
     let Some(lease) = lease::load(site).filter(|l| l.host == "cursor") else {
