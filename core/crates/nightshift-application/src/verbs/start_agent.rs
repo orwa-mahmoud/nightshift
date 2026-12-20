@@ -3,6 +3,7 @@
 
 mod prompts;
 mod reader;
+mod seat;
 
 use std::fmt::Write as _;
 use std::fs;
@@ -22,7 +23,7 @@ use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::{
-    agents, checkouts, control, gate_usage, hosts, own_work, prefs, receipts, recovery, resources,
+    agents, cast, checkouts, control, gate_usage, hosts, own_work, receipts, recovery, resources,
     review_steps, shift_log, shift_records, subagent_work, usage, work_target, worker, workspace,
 };
 
@@ -250,7 +251,8 @@ fn parse_flags(args: &[String]) -> Result<Opts, u8> {
 /// model, effort or extra arguments.
 fn check_worker(o: &Opts) -> Result<(), u8> {
     if o.custom.is_empty() {
-        if hosts::known(&o.host) {
+        // With neither, the plan says who it is.
+        if o.host.is_empty() || hosts::known(&o.host) {
             return Ok(());
         }
         return Err(usage_error(&super::unknown_host()));
@@ -340,6 +342,8 @@ struct Agent<'a> {
     resume: bool,
     model: String,
     effort: String,
+    /// The character it acts as and its skills, as its record names them; empty for neither.
+    acts: String,
 }
 
 impl Agent<'_> {
@@ -529,6 +533,16 @@ impl Agent<'_> {
         }
     }
 
+    /// Who it is, with the character and the skills it works with, as the shift log says it.
+    fn who_acts(&self) -> String {
+        let who = self.who();
+        if self.acts.is_empty() {
+            who
+        } else {
+            format!("{who} {}", self.acts)
+        }
+    }
+
     /// What it does in the folder it works from, as the shift log says it.
     fn at(&self) -> &'static str {
         if self.role.reads_only() {
@@ -633,49 +647,19 @@ fn parent_site(o: &Opts) -> Result<Site, u8> {
     Ok(site)
 }
 
-/// The model and effort this role runs with: the command's, else the role's in the rules.
-fn role_choice(site: &Site, o: &Opts) -> Result<(String, String), u8> {
-    let key = if o.reads_only() {
-        "reviewer"
-    } else {
-        nightshift_domain::shift_records::BUILDER
-    };
-    let role = |field: &str| {
-        let v = prefs::pref(
-            site,
-            nightshift_domain::rules::AGENTS_BLOCK,
-            &format!("{key}.{field}"),
-        );
-        if v == "null" {
-            String::new()
-        } else {
-            v
-        }
-    };
-    let model = if o.model.is_empty() {
-        role("model")
-    } else {
-        o.model.clone()
-    };
-    let effort = if o.effort.is_empty() {
-        role("effort")
-    } else {
-        o.effort.clone()
-    };
-    if !model.is_empty() || !effort.is_empty() {
-        if let Err(e) = launch_choice(
-            &nightshift_infra::hosts::spelling(&o.host),
-            &model,
-            &effort,
-            &o.extra,
-        ) {
-            return Err(super::refuse(
+/// Refuses a model and an effort the agent's host cannot take together.
+fn check_choice(o: &Opts) -> Result<(), u8> {
+    if !o.custom.is_empty() || o.model.is_empty() && o.effort.is_empty() {
+        return Ok(());
+    }
+    launch_choice(&hosts::spelling(&o.host), &o.model, &o.effort, &o.extra)
+        .map(drop)
+        .map_err(|e| {
+            super::refuse(
                 &format!("worker {e}"),
                 Some("change the model or the effort, then run this again"),
-            ));
-        }
-    }
-    Ok((model, effort))
+            )
+        })
 }
 
 /// An ended agent with work is resumed in place: its ending and stop order lifted, armed again.
@@ -870,6 +854,9 @@ fn record_text(h: &Agent) -> String {
         text.push_str(&h.o.custom);
         text.push('\n');
     }
+    if !h.acts.is_empty() {
+        nightshift_domain::put!(text, "{}={}\n", cast::ACTS_FIELD, h.acts);
+    }
     if let Some(index) = h.index {
         nightshift_domain::put!(text, "{}={index}\n", resources::INDEX_FIELD);
     }
@@ -942,7 +929,18 @@ fn launch(
     let o = h.o;
     let exe = std::env::current_exe().unwrap_or_default();
     let parent = h.parent.selected_shift().unwrap_or_default();
-    let text = h.prompt();
+    let acts = cast::brief(&h.site).map_err(|why| {
+        let left = h.withdraw(work);
+        super::refuse(
+            &format!("character {why}"),
+            Some(&format!("run this again; {left}")),
+        )
+    })?;
+    let mut text = h.prompt();
+    if !acts.is_empty() {
+        text.push_str("\n\n");
+        text.push_str(&acts);
+    }
     let env: Vec<(String, String)> = h
         .serves()
         .map(|index| (resources::INDEX.to_owned(), index.to_string()))
@@ -1107,7 +1105,7 @@ fn declare(h: &Agent, work: &Path) -> Result<(), u8> {
             o.subagent,
             h.at(),
             work.display(),
-            h.seat_words()
+            h.who_acts()
         ),
     ));
     ok(&format!(
@@ -1116,6 +1114,14 @@ fn declare(h: &Agent, work: &Path) -> Result<(), u8> {
         h.words(),
         work.display()
     ));
+    if !h.acts.is_empty() {
+        ok(&format!(
+            "character it works {}: have the subagent run `{} --shift {}` first and work as that says",
+            h.acts,
+            cast::command(),
+            h.name
+        ));
+    }
     if let AgentRole::Judge(number) = h.role {
         // It was started before it was declared, so whoever started it passes its orders on.
         ok(&format!(
@@ -1166,7 +1172,7 @@ fn finish(
             "{verb} (pid {pid}, {} {}) · {}",
             h.at(),
             work.display(),
-            h.who()
+            h.who_acts()
         ),
     ));
     if !custom {
@@ -1260,7 +1266,7 @@ fn hand_out<'a>(
     o: &'a Opts,
     parent: Site,
     label: String,
-    (model, effort): (String, String),
+    acts: String,
     list: &str,
 ) -> Result<Option<Agent<'a>>, u8> {
     let parent_run = parent.selected_shift().unwrap_or_default();
@@ -1345,8 +1351,9 @@ fn hand_out<'a>(
         name,
         label,
         resume: false,
-        model,
-        effort,
+        model: o.model.clone(),
+        effort: o.effort.clone(),
+        acts,
     };
     room_for(&h, list)?;
     let legacy = ns
@@ -1365,8 +1372,8 @@ fn hand_out<'a>(
     Ok(Some(h))
 }
 
-fn start(o: &Opts) -> Result<(), u8> {
-    let parent = parent_site(o)?;
+fn start(mut o: Opts) -> Result<(), u8> {
+    let parent = parent_site(&o)?;
     let list = parent
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
@@ -1385,6 +1392,15 @@ fn start(o: &Opts) -> Result<(), u8> {
             Some("pass the id of an open item, from its <!-- id: --> comment"),
         ));
     };
+    let acts = seat::settle(&parent, &mut o)?;
+    if o.custom.is_empty() && !hosts::known(&o.host) {
+        return Err(usage_error(&format!(
+            "the plan names nobody for this agent. {}",
+            super::unknown_host()
+        )));
+    }
+    check_choice(&o)?;
+    let o = &o;
     let custom = if o.custom.is_empty() {
         None
     } else {
@@ -1392,12 +1408,7 @@ fn start(o: &Opts) -> Result<(), u8> {
             super::refuse(&format!("worker {e}"), Some("define it under agents.custom in rules.json, or work the item in the shift itself"))
         })?)
     };
-    let (model, effort) = if custom.is_some() {
-        (String::new(), String::new())
-    } else {
-        role_choice(&parent, o)?
-    };
-    let Some(h) = hand_out(o, parent, label, (model, effort), &list)? else {
+    let Some(h) = hand_out(o, parent, label, acts, &list)? else {
         return Ok(());
     };
     let launched = if o.subagent.is_empty() {
@@ -1441,14 +1452,14 @@ fn start(o: &Opts) -> Result<(), u8> {
     finish(&h, custom.is_some(), pid, &work, &before)
 }
 
-/// `ns start-agent --project DIR --item ID --host HOST|--custom NAME [--shift PARENT] [--review]
+/// `ns start-agent --project DIR --item ID [--host HOST|--custom NAME] [--shift PARENT] [--review]
 /// [--model NAME] [--effort LEVEL] [-- CLI-arg...]`.
 pub fn run(args: &[String]) -> u8 {
     let o = match parse(args) {
         Ok(o) => o,
         Err(code) => return code,
     };
-    match start(&o) {
+    match start(o) {
         Ok(()) => 0,
         Err(code) => code,
     }

@@ -381,6 +381,7 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
     m.provisioning(v);
     m.policy(v);
     m.work(v);
+    super::characters::check(&m.site, v);
     m.journal(v);
     m.host_notes(v);
     m.gates_named(v);

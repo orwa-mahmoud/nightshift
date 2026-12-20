@@ -44,6 +44,14 @@ shows helpers, and Nightshift records when it stops. It prints the worktree the 
 the one the last helper left when there is one: send the subagent that path if its prompt named
 another.
 
+A line can name a character and skills for its agent: `claude as "Ada" (k3x9) with personal/pdf`.
+`start-agent` gives an agent it launches its character; you add nothing. A subagent you start
+yourself is told by its prompt: have it first run `ns character --shift <shift>-builder-<id>`, and
+again in a moment when the command says there is no such agent yet, since you declare it right after
+you start it. Your own character is what `ns character` prints. When `start-agent` refuses a
+character or a skill that is missing, never give the agent another: take the next fallback or work
+the item yourself, and park the line for the owner.
+
 An item may name who builds it, who reviews it, and what takes over. The lines are `Builder:`,
 `Review:` and `Fallback:`. Each names a host and, when the owner wrote them, `model <name>` and
 `effort <level>`. `Review: none` means no reviewer. Fallback entries are separated by `;` or the

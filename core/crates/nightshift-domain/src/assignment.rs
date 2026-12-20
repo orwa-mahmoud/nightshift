@@ -218,7 +218,7 @@ fn quoted(text: &str) -> String {
 }
 
 /// A skill as a line writes it: bare when it is one plain word, else in quotes.
-fn skill_words(s: &SkillRef) -> String {
+pub(crate) fn skill_words(s: &SkillRef) -> String {
     let words = format!("{}/{}", s.source, s.key);
     let plain = words.ends_with(char::is_alphanumeric)
         && words
@@ -232,7 +232,7 @@ fn skill_words(s: &SkillRef) -> String {
 }
 
 /// The skill `words` name; a source's id holds no slash, so the first one ends it.
-fn skill_of(words: &str) -> Option<SkillRef> {
+pub(crate) fn skill_of(words: &str) -> Option<SkillRef> {
     let (source, key) = words.split_once('/')?;
     (!source.trim().is_empty() && !key.trim().is_empty()).then(|| SkillRef {
         source: source.to_owned(),
@@ -270,6 +270,26 @@ fn chosen<'a>(words: &mut impl Iterator<Item = Token<'a>>) -> Result<Chosen, Unr
 }
 
 impl Assignment {
+    /// The skills switched on.
+    pub fn skills_on(&self) -> impl Iterator<Item = &SkillRef> {
+        self.skills.iter().filter(|s| s.on).map(|s| &s.skill)
+    }
+
+    /// The id of the character it names.
+    #[must_use]
+    pub fn character_id(&self) -> Option<&str> {
+        match &self.character {
+            Some(Chosen::Character { id, .. }) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// Whether it says anything about a character or a skill.
+    #[must_use]
+    pub fn shapes_its_agent(&self) -> bool {
+        self.character.is_some() || !self.skills.is_empty()
+    }
+
     /// What `spec` says, the words after its line's colon. `known` says whether a word names an
     /// agent, `name_ok` whether a model or effort is a name a host accepts.
     ///

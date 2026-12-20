@@ -7,8 +7,8 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::agent_line::{self, AgentLine};
+use crate::assignment::Assignment;
 use crate::trial::{self, Answer};
-use crate::worker_seats::{self, Seat};
 
 /// Why an agent left.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,14 +81,17 @@ static LEFT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^left: ([a-z ]+)(?: · “(.*)”)?$").expect("compiles"));
 static TOOK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\) · (.+)$").expect("compiles"));
 
-/// The agent named at the end of the line of an agent taking an item up.
+/// The agent named at the end of the line of an agent taking an item up, with the character and
+/// the skills it took it up with when the line says them.
 #[must_use]
-pub fn took(line: &AgentLine) -> Option<Seat> {
+pub fn took(line: &AgentLine) -> Option<Assignment> {
     if !line.took_up() {
         return None;
     }
     let words = &TOOK.captures(&line.said)?[1];
-    worker_seats::parse(words, &|_| true, &|_| true)
+    Assignment::read(words, &|_| true, &|_| true)
+        .ok()
+        .filter(|a| a.seat.is_some())
 }
 
 impl Left {
@@ -119,7 +122,6 @@ impl Left {
 mod tests {
     use super::{took, Left, Why};
     use crate::agent_line::AgentLine;
-    use crate::worker_seats::{render, Seat};
 
     fn read(message: &str) -> AgentLine {
         AgentLine::parse(message).expect("an agent's line")
@@ -164,8 +166,6 @@ mod tests {
         let line = "Builder of item aa11 started (pid 1, worktree /w/a b)";
         assert_eq!(took(&read(line)), None);
         let seat = took(&read(&format!("{line} · cursor model grok-4.7")));
-        assert!(
-            matches!(&seat, Some(s @ Seat::Host { .. }) if render(s) == "cursor model grok-4.7")
-        );
+        assert!(seat.is_some_and(|s| s.to_string() == "cursor model grok-4.7"));
     }
 }

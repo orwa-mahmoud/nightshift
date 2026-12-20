@@ -4,6 +4,7 @@ use super::{
     refuse_message, rule, shift_log, watch, watch_loop, ExitCode, Growth, Path, PathBuf, Site,
     StateKind, Watch, WatchHost,
 };
+use nightshift_infra::cast;
 
 fn usage_error(message: &str) -> ExitCode {
     eprintln!("watchman: {message}");
@@ -158,13 +159,24 @@ fn knobs(
     let ordered = |key, env| {
         nightshift_infra::worker::coordinator_prompt(site, &expand(&rule(site, key, env)))
     };
+    let resumed = |prompt: String| {
+        if prompt.is_empty() {
+            prompt
+        } else {
+            prompt + &cast::reminder(site)
+        }
+    };
     let k = Knobs {
         interval_min,
         agent,
         agent_is_default,
         retry_spacing: rule(site, "watchRetrySeconds", "NIGHTSHIFT_WATCH_RETRY"),
-        prompt_resume: ordered("revivalPrompt", "NIGHTSHIFT_REVIVAL_PROMPT"),
-        prompt_fresh: ordered("freshRevivalPrompt", "NIGHTSHIFT_FRESH_PROMPT"),
+        prompt_resume: resumed(ordered("revivalPrompt", "NIGHTSHIFT_REVIVAL_PROMPT")),
+        // A session started fresh is told who it acts as; one that goes on was told already.
+        prompt_fresh: cast::told(
+            site,
+            ordered("freshRevivalPrompt", "NIGHTSHIFT_FRESH_PROMPT"),
+        ),
     };
     for (key, value) in [
         ("watchRetrySeconds", &k.retry_spacing),

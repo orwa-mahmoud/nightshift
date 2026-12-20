@@ -187,7 +187,9 @@ gate records every later change to them:
 ```
 
 Relay a `warn` line once and arm anyway; a composed shift keeps the policy it already has, and a
-stopped shift started again keeps the one it ran with, which the preflight brought back. Then give
+stopped shift started again keeps the one it ran with, which the preflight brought back. An
+`ok character` line means the plan gives you, the Coordinator, a character or skills: run the
+command it names and work as it says until the shift ends. Then give
 a shift with `shift.isolation` set to `worktree` its own worktree:
 
 ```bash

@@ -148,6 +148,53 @@ pub fn copy(from: &Path, personal: &Path, key: &str) -> Result<PathBuf, String> 
     Ok(folder)
 }
 
+/// A copy of the package in `from`, in the folder `to`, for an agent to read. A link to another file
+/// of the package is copied as that file. Any other link, and a folder no package is looked for in,
+/// is left out and returned by its path in the package.
+///
+/// # Errors
+/// A file cannot be read or written.
+pub fn copy_for_reading(from: &Path, to: &Path) -> Result<Vec<String>, String> {
+    let root =
+        fs::canonicalize(from).map_err(|e| format!("opening {} failed: {e}", from.display()))?;
+    let mut left_out = Vec::new();
+    copy_readable(&root, &root, to, &mut left_out)?;
+    Ok(left_out)
+}
+
+fn copy_readable(
+    root: &Path,
+    from: &Path,
+    to: &Path,
+    left_out: &mut Vec<String>,
+) -> Result<(), String> {
+    let listing = |e: std::io::Error| format!("listing {} failed: {e}", from.display());
+    for entry in fs::read_dir(from).map_err(listing)? {
+        let entry = entry.map_err(listing)?;
+        let kind = entry.file_type().map_err(listing)?;
+        let (source, target) = (entry.path(), to.join(entry.file_name()));
+        let is_own_file =
+            || fs::canonicalize(&source).is_ok_and(|real| real.starts_with(root) && real.is_file());
+        if kind.is_dir() && !passed_over(&entry.file_name().to_string_lossy()) {
+            fs::create_dir(&target)
+                .map_err(|e| format!("making {} failed: {e}", target.display()))?;
+            copy_readable(root, &source, &target, left_out)?;
+        } else if kind.is_file() || kind.is_symlink() && is_own_file() {
+            fs::copy(&source, &target).map_err(|e| {
+                format!(
+                    "copying {} to {} failed: {e}",
+                    source.display(),
+                    target.display()
+                )
+            })?;
+        } else {
+            let inside = source.strip_prefix(root).unwrap_or(&source);
+            left_out.push(inside.display().to_string());
+        }
+    }
+    Ok(())
+}
+
 /// `why` a new package's folder could not be filled, after removing that folder, which was made
 /// for it alone; a folder that cannot be removed is named too.
 fn undone(folder: &Path, why: String) -> String {

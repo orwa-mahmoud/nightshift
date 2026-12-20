@@ -375,6 +375,38 @@ pub fn brief(c: &Character, skills: &[Offered]) -> String {
     parts.join("\n\n")
 }
 
+/// What an agent of a shift is told of the character `name` it works as, beside its role: the
+/// character's `instructions`, and each skill of this assignment by its key and what it is for.
+/// A skill's own text is not there: `command` reads one, given the skill's source and key. Empty
+/// when the assignment has neither a character nor a skill.
+#[must_use]
+pub fn shift_brief(
+    name: Option<&str>,
+    instructions: &str,
+    skills: &[(SkillRef, String)],
+    command: &str,
+) -> String {
+    let mut parts = Vec::new();
+    if let Some(name) = name {
+        parts.push(format!("In this shift you act as {name}. That says how you think and work; your role, your item, the contract and what you may change stay as they are."));
+        if !instructions.trim().is_empty() {
+            parts.push(instructions.trim().to_owned());
+        }
+    }
+    if !skills.is_empty() {
+        let mut list = vec![format!("You have these skills for this assignment. When the work calls for one, read its instructions first with `{command} <source/key>`; a file they mention is read with the same command and the file's path after the key. Leave the others unread.")];
+        list.extend(skills.iter().map(|(skill, description)| {
+            format!(
+                "- {}: {}",
+                crate::assignment::skill_words(skill),
+                description.split_whitespace().collect::<Vec<_>>().join(" ")
+            )
+        }));
+        parts.push(list.join("\n"));
+    }
+    parts.join("\n\n")
+}
+
 /// The person's characters and the choices they made beyond a single conversation.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Book {
