@@ -206,10 +206,13 @@ counts for the component whose folder it changes:
 
 The core is built once per target, and the release assets and npm packages are those same files.
 The plugin pins the core it runs in `plugins/nightshift/runtime/core-release.tsv`: version,
-contract and each asset's SHA-256. A core release ends by opening a pull request that moves that
-pin, after every published file reads back with the digest it records. Merge the pin, then the
-plugin's release: a plugin release ships the core its pin names. A change to the screens alone
-releases the app alone, and reaches every core whose contract the screens were built for: a running
+contract and each asset's SHA-256. Merging the core's release releases the plugin with it: once
+every published file reads back with the digest the pin records, the same workflow merges the pull
+request that moves the pin, then the plugin's release (`.github/ship-plugin.sh`). What is waiting in
+the plugin's release pull request goes out with it, so read that one too before you merge the
+core's. A change to the plugin alone releases the plugin alone, with the core it already pins. When
+a step cannot be done, its pull request stays open and the failed job says why; run the job again,
+or merge by hand, the pin first. A change to the screens alone releases the app alone, and reaches every core whose contract the screens were built for: a running
 app offers them. An app release ends by opening a `chore:` pull request that names those screens in
 `plugins/nightshift/runtime/ui-release.tsv`; it releases nothing by itself, and the next plugin
 release carries it to people who never took the offer.
@@ -237,8 +240,10 @@ the author, or a reviewer who approved the latest commit, holds the role the cha
 | Workflows, the merge gate, `CODEOWNERS` and both lists | the repository owner |
 
 Each role holds the rights of the roles above it. The pull requests the release app opens after a
-release, naming the published core or screens in the plugin, merge as a maintainer's do. A push after an approval returns the check to
-pending until the new commit is approved.
+release, naming the published core or screens in the plugin, merge as a maintainer's do. The plugin's
+release that brings a new core to its users needs no second approval: the releaser who merged the
+core's release gave it. A push after an approval returns the check to pending until the new commit is
+approved.
 
 What decides the version is the subject line of your commits, so write them to the
 [Conventional Commits](https://www.conventionalcommits.org/) spec:
