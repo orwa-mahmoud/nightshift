@@ -2,6 +2,7 @@
 //! go to stdout and stderr exactly as the recorded contract fixtures hold them.
 
 mod agents;
+mod archive_final;
 mod archive_receipts;
 mod ask_owner;
 mod attest;
@@ -38,6 +39,7 @@ mod provision;
 mod punch_list;
 mod recall;
 mod repair;
+mod repair_leftovers;
 pub(crate) mod replaced;
 mod retain_history;
 mod review;

@@ -3,18 +3,22 @@
 //! is missing: an interrupted archive is finished as the archive it was, an unreadable record is
 //! put back only from a surviving copy that leaves no doubt, and a host's hooks are installed
 //! with the host's own commands. Exit 0 done or nothing to do, 1 usage, 2 refused, 3 the owner
-//! must choose.
+//! must choose, 4 something meant for the archive is still where it was.
 
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use super::archive_final::{Whole, INCOMPLETE};
+use super::repair_leftovers::{find, Kind, Leftover};
+use nightshift_domain::layout::UNNAMED_SHIFT;
 use nightshift_infra::archive_journal::{self, Journal};
+use nightshift_infra::shift_folder::{self, Filing, Pair};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{is_plain_file, is_plain_folder};
 use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{clock, lease, write};
+use nightshift_infra::{clock, drafts, lease, write};
 
 const USAGE: &str = include_str!("../../usage/repair.txt");
 const PREFIX: &str = "repair";
@@ -24,6 +28,8 @@ enum Stop {
     Refuse(String, String),
     /// The owner has to choose; what to choose between was printed.
     Choose,
+    /// Something meant for the archive is still where it was; what and why was printed.
+    Incomplete,
 }
 
 fn refuse(what: impl Into<String>, repair: impl Into<String>) -> Stop {
@@ -87,25 +93,9 @@ fn workspace(a: &Args) -> Result<PathBuf, Stop> {
     })
 }
 
-/// Every plain file under `dir`, relative to it, in name order. Links are not followed.
+/// Every file and link under `dir`, relative to it, in path order. Links are not followed.
 fn files_under(dir: &Path) -> Vec<PathBuf> {
-    fn walk(dir: &Path, base: &Path, out: &mut Vec<PathBuf>) {
-        let mut entries: Vec<PathBuf> = fs::read_dir(dir)
-            .map_or_default(|e| e.filter_map(Result::ok).map(|e| e.path()).collect());
-        entries.sort();
-        for path in entries {
-            if is_plain_folder(&path) {
-                walk(&path, base, out);
-            } else if is_plain_file(&path) {
-                if let Ok(rel) = path.strip_prefix(base) {
-                    out.push(rel.to_path_buf());
-                }
-            }
-        }
-    }
-    let mut out = Vec::new();
-    walk(dir, dir, &mut out);
-    out
+    shift_folder::entries(dir).unwrap_or_default()
 }
 
 /// How the two sides of an interrupted archive stand.
@@ -121,40 +111,39 @@ struct Reconciled {
     differ: Vec<String>,
 }
 
-fn reconcile(dest: &Path, run_dir: &Path) -> Reconciled {
-    // What only the runtime keeps, a hidden marker, is never filed.
+fn reconcile(filing: &Filing<'_>) -> Reconciled {
+    // What only the runtime keeps, a hidden marker, is not counted as a record.
     let hidden = |rel: &Path| {
         rel.components()
             .any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
     };
     let mut r = Reconciled {
-        filed: files_under(dest).iter().filter(|rel| !hidden(rel)).count(),
+        filed: files_under(filing.filed)
+            .iter()
+            .filter(|rel| !hidden(rel))
+            .count(),
         ..Reconciled::default()
     };
-    for rel in files_under(run_dir) {
-        if hidden(&rel) {
-            continue;
-        }
-        r.live += 1;
-        let filed = dest.join(&rel);
-        if !is_plain_file(&filed) {
-            continue;
-        }
-        if fs::read(&filed).ok() == fs::read(run_dir.join(&rel)).ok() {
-            r.same += 1;
-        } else {
-            r.differ.push(rel.to_string_lossy().replace('\\', "/"));
+    for rel in files_under(filing.live) {
+        let counted = usize::from(!hidden(&rel));
+        r.live += counted;
+        match filing.pair(&rel) {
+            Pair::Same => r.same += counted,
+            Pair::Differs => r.differ.push(rel.to_string_lossy().replace('\\', "/")),
+            Pair::Missing | Pair::Mergeable => {}
         }
     }
     r
 }
 
 /// Why an interrupted archive of the journal's run cannot be touched now: a live writer.
-fn live_writer(site: &Site) -> Option<String> {
+/// A stop-work order ends nothing for a shift that is being filed whole: it stays in the folder
+/// until the next Start, and that shift has none.
+fn live_writer(site: &Site, whole: bool) -> Option<String> {
     if site.path("armed").is_some_and(|p| p.exists()) {
         return Some("its shift is armed".to_owned());
     }
-    if site.path("stop").is_some_and(|p| p.exists()) {
+    if !whole && site.path("stop").is_some_and(|p| p.exists()) {
         return Some("a stop-work order stands on it".to_owned());
     }
     lease::load(site)
@@ -162,9 +151,18 @@ fn live_writer(site: &Site) -> Option<String> {
         .map(|l| format!("process {} still holds its lease", l.pid))
 }
 
+/// How running an archive again ended.
+enum Rerun {
+    Finished,
+    /// Something is left; what the archive said names it.
+    Incomplete(String),
+    /// It stopped; the last thing it said.
+    Failed(String),
+}
+
 /// Run the same archive again, with what it was first asked: it files what is left, and keeps
-/// both sides of a record that differs. The last thing it said, when it did not finish.
-fn rerun(ws: &Path, site: &Site, j: &Journal) -> Result<(), String> {
+/// both sides of a record that differs.
+fn rerun(ws: &Path, site: &Site, j: &Journal) -> Rerun {
     let exe = std::env::current_exe().unwrap_or_default();
     let mut cmd = Command::new(exe);
     cmd.args(["archive-receipts", "--project"]).arg(ws);
@@ -182,25 +180,28 @@ fn rerun(ws: &Path, site: &Site, j: &Journal) -> Result<(), String> {
     } else {
         cmd.env("NIGHTSHIFT_SHIFT", &j.run);
     }
-    let done = cmd
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("it could not start: {e}"))?;
+    let done = match cmd.stdin(Stdio::null()).output() {
+        Ok(done) => done,
+        Err(e) => return Rerun::Failed(format!("it could not start: {e}")),
+    };
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&done.stdout),
         String::from_utf8_lossy(&done.stderr)
     );
     if done.status.success() && archive_journal::of(site, &j.run).is_none() {
-        Ok(())
-    } else {
-        Err(said
-            .trim()
+        return Rerun::Finished;
+    }
+    if done.status.success() || done.status.code() == Some(i32::from(INCOMPLETE)) {
+        return Rerun::Incomplete(said);
+    }
+    Rerun::Failed(
+        said.trim()
             .lines()
             .last()
             .unwrap_or("it stopped with no message")
-            .to_owned())
-    }
+            .to_owned(),
+    )
 }
 
 fn resume_one(ws: &Path, site: &Site, j: &Journal, check: bool) -> Result<String, Stop> {
@@ -214,40 +215,35 @@ fn resume_one(ws: &Path, site: &Site, j: &Journal, check: bool) -> Result<String
     let run_dir = if j.run.is_empty() {
         state.clone()
     } else {
-        nightshift_domain::layout::shift_dir(site.state(), &j.run).map_or_else(
-            || {
-                state
-                    .join(nightshift_domain::layout::SHIFTS_FOLDER)
-                    .join(&j.run)
-            },
-            |rel| state.join(rel),
-        )
+        state
+            .join(nightshift_domain::layout::SHIFTS_FOLDER)
+            .join(&j.run)
     };
-    let own = if j.run.is_empty() {
-        site.for_shift("")
-    } else {
-        site.for_shift(&j.run)
+    let own = site.for_shift(&j.run);
+    let whole = Whole {
+        site: &own,
+        run: &j.run,
+        shift_id: &j.shift_id,
+        live: run_dir.clone(),
+        filed: dest.clone(),
+        date: &j.date,
     };
     if !j.run.is_empty() && !run_dir.is_dir() {
-        return already_filed(site, j, (named, &dest), check);
+        return already_filed(site, j, (named, &dest), (&whole, check));
     }
-    if let Some(why) = live_writer(&own) {
+    if let Some(why) = live_writer(&own, j.whole) {
         return Err(refuse(
             format!("archive of {named} is not resumed: {why}"),
             "let the shift end, or stop it with ns stop-shift, then run ns repair archive again",
         ));
     }
-    // A shift's records are filed directly in its archive folder, at the paths they have inside
-    // the shift's folder.
-    let filed = run_dir.strip_prefix(&state).map_or_else(
-        |_| dest.clone(),
-        |rel| {
-            let probe = format!("{}/.", rel.to_string_lossy().replace('\\', "/"));
-            let inside = nightshift_domain::layout::filed_rel(&probe);
-            dest.join(inside.strip_suffix('.').unwrap_or(inside))
-        },
-    );
-    let before = reconcile(&filed, &run_dir);
+    let filing = Filing {
+        site,
+        live: &run_dir,
+        filed: &dest,
+        id: &j.shift_id,
+    };
+    let before = reconcile(&filing);
     let mut out = format!(
         "ok archive of {named} to {} was cut short: {} records are filed, {} are still live, {} of those are already filed and read the same\n",
         j.dest, before.filed, before.live, before.same
@@ -259,23 +255,93 @@ fn resume_one(ws: &Path, site: &Site, j: &Journal, check: bool) -> Result<String
         );
     }
     if check {
+        if j.whole && j.run != UNNAMED_SHIFT {
+            out.push_str(&ahead(site, &whole));
+        }
         return Ok(out);
     }
-    if let Err(said) = rerun(ws, site, j) {
-        print!("{out}");
-        return Err(refuse(
-            format!("archive of {named} did not finish: {said}"),
-            "fix what it names, then run ns repair archive again; what was filed stays filed and what is live stays live",
-        ));
+    let resumed = if j.run == UNNAMED_SHIFT {
+        merge_unnamed(site, &filing, j)
+    } else {
+        rerun(ws, site, j)
+    };
+    match resumed {
+        Rerun::Finished => {}
+        Rerun::Incomplete(said) => {
+            print!("{out}{said}");
+            return Err(Stop::Incomplete);
+        }
+        Rerun::Failed(said) => {
+            print!("{out}");
+            return Err(refuse(
+                format!("archive of {named} did not finish: {said}"),
+                "fix what it names, then run ns repair archive again; what was filed stays filed and what is live stays live",
+            ));
+        }
     }
     let after = files_under(&dest).len();
     put!(
         out,
-        "ok archive of {named} is complete: {} records were filed now, {after} are in {}\n",
-        after.saturating_sub(before.filed),
+        "ok archive of {named} is complete: {after} records are in {}\n",
         j.dest
     );
     Ok(out)
+}
+
+/// What finishing the filing will do beside moving records: the open work it carries and the
+/// runtime markers that go.
+fn ahead(site: &Site, whole: &Whole<'_>) -> String {
+    let mut out = String::new();
+    match whole.open_work() {
+        Ok(open) => {
+            for what in open {
+                put!(
+                    out,
+                    "ok archive {what} is open and will be carried to the project\n"
+                );
+            }
+        }
+        Err(why) => put!(out, "ok archive {why}\n"),
+    }
+    if let Some(who) = shift_folder::at_work(site, &whole.live) {
+        put!(out, "ok archive nothing can move yet: {who}\n");
+    }
+    for marker in shift_folder::markers(site, &whole.live).unwrap_or_default() {
+        put!(
+            out,
+            "ok archive the runtime marker {} will go\n",
+            marker.display()
+        );
+    }
+    out
+}
+
+/// Put what a runtime with no named shift left into the folder of the filed shift it is of.
+fn merge_unnamed(site: &Site, filing: &Filing<'_>, j: &Journal) -> Rerun {
+    // Its records were written with no shift named, so what they leave open is nobody's to carry.
+    let records: Vec<&str> = ["punch-list.md", "inbox"]
+        .into_iter()
+        .filter(|name| filing.live.join(name).exists())
+        .collect();
+    if !records.is_empty() {
+        return Rerun::Incomplete(format!(
+            "{} holds {}, written for no named shift; move what matters into the project's inbox by hand, then run this again\n",
+            filing.live.display(),
+            records.join(" and ")
+        ));
+    }
+    let left = match drafts::hold(site) {
+        Ok(_held) => filing.file(),
+        Err(why) => return Rerun::Failed(why),
+    };
+    if !left.is_empty() {
+        return Rerun::Incomplete(
+            left.iter()
+                .fold(String::new(), |out, u| format!("{out}{u}\n")),
+        );
+    }
+    archive_journal::close(site, &j.run);
+    Rerun::Finished
 }
 
 /// The archive of a run whose folder is gone: every record left before the note was cleared, so
@@ -285,7 +351,7 @@ fn already_filed(
     site: &Site,
     j: &Journal,
     (named, dest): (&str, &Path),
-    check: bool,
+    (whole, check): (&Whole<'_>, bool),
 ) -> Result<String, Stop> {
     if !is_plain_folder(dest) {
         return Err(refuse(
@@ -303,6 +369,10 @@ fn already_filed(
             j.dest
         ));
     }
+    // The folder moved; its links and the pages that list it may not have followed yet.
+    if j.whole && whole.file() != 0 {
+        return Err(Stop::Incomplete);
+    }
     archive_journal::close(site, &j.run);
     Ok(format!(
         "ok archive of {named} had finished; {} records are in {}; its note is cleared\n",
@@ -319,7 +389,9 @@ fn archive(a: &Args) -> Result<String, Stop> {
         .into_iter()
         .filter(|j| a.run.is_empty() || j.run == a.run)
         .collect();
-    if journals.is_empty() {
+    let leftovers =
+        find(&site, &a.run).map_err(|e| refuse(format!("archive {e}"), "run ns doctor"))?;
+    if journals.is_empty() && leftovers.is_empty() {
         return Ok(if a.run.is_empty() {
             "ok archive nothing was interrupted; nothing changed\n".to_owned()
         } else {
@@ -329,11 +401,118 @@ fn archive(a: &Args) -> Result<String, Stop> {
             )
         });
     }
+    if !a.check && a.run.is_empty() && journals.len() > 1 {
+        let names: Vec<&str> = journals.iter().map(|j| j.run.as_str()).collect();
+        return Err(refuse(
+            format!(
+                "archive several filings were cut short: {}",
+                names.join(", ")
+            ),
+            "finish one at a time: ns repair archive --shift NAME; --check shows each first",
+        ));
+    }
     let mut out = String::new();
     for j in &journals {
         out.push_str(&resume_one(&ws, &site, j, a.check)?);
     }
+    let mut waits = false;
+    for left in &leftovers {
+        // A folder nobody asked to file is only named until its own name is given.
+        if a.check || a.run.is_empty() {
+            out.push_str(&told(&site, left));
+            waits = true;
+        } else {
+            out.push_str(&finish_leftover(&ws, &site, left)?);
+        }
+    }
+    if waits && !a.check {
+        print!("{out}");
+        return Err(Stop::Incomplete);
+    }
     Ok(out)
+}
+
+/// What a leftover folder is and what would settle it.
+fn told(site: &Site, left: &Leftover) -> String {
+    let folder = format!("{}/{}", nightshift_domain::layout::SHIFTS_FOLDER, left.run);
+    let settle = format!("ns repair archive --shift {}", left.run);
+    match &left.kind {
+        Kind::Markers => format!(
+            "ok archive {folder} holds only runtime markers nothing uses; {settle} removes it\n"
+        ),
+        Kind::Unclaimed(files) => unclaimed(&folder, files),
+        Kind::Filed { id, filed } => {
+            let r = reconcile(&Filing {
+                site,
+                live: &left.dir,
+                filed,
+                id,
+            });
+            let mut out = format!(
+                "ok archive {folder} is left of the shift filed as {}: {} of its {} records are there already and read the same; {settle} files the rest\n",
+                filed.display(), r.same, r.live
+            );
+            for rel in &r.differ {
+                put!(
+                    out,
+                    "ok archive {folder}/{rel} differs between the two sides; both are kept\n"
+                );
+            }
+            out
+        }
+    }
+}
+
+fn unclaimed(folder: &str, files: &[String]) -> String {
+    format!(
+        "ok archive {folder} names no filed shift, so nothing in it is moved or removed: {}; move each into the archive folder of its shift, or delete it, by hand\n",
+        files.join(", ")
+    )
+}
+
+/// Settle the one leftover folder the owner named.
+fn finish_leftover(ws: &Path, site: &Site, left: &Leftover) -> Result<String, Stop> {
+    let folder = format!("{}/{}", nightshift_domain::layout::SHIFTS_FOLDER, left.run);
+    let blocked = |why: String| {
+        refuse(
+            format!("archive {folder} was not settled: {why}"),
+            "fix what it names, then run this again; nothing is lost",
+        )
+    };
+    match &left.kind {
+        Kind::Unclaimed(files) => {
+            print!("{}", unclaimed(&folder, files));
+            Err(Stop::Incomplete)
+        }
+        Kind::Markers => {
+            let _held = drafts::hold(site).map_err(blocked)?;
+            let kept = shift_folder::retire_markers_of(site, &left.dir).map_err(blocked)?;
+            if let Some(first) = kept.first() {
+                return Err(blocked(first.to_string()));
+            }
+            Ok(format!(
+                "ok archive {folder} held only runtime markers nothing used; it is removed\n"
+            ))
+        }
+        Kind::Filed { id, filed } => {
+            let j = Journal {
+                run: left.run.clone(),
+                shift_id: id.clone(),
+                dest: filed
+                    .strip_prefix(site.state().root())
+                    .unwrap_or(filed)
+                    .to_string_lossy()
+                    .replace('\\', "/"),
+                date: clock::today(),
+                whole: true,
+                started: clock::local_now(clock::Precision::Minute),
+                ..Journal::default()
+            };
+            archive_journal::open(site, &j)
+                .map_err(|e| blocked(format!("its journal was not written: {e}")))?;
+            resume_one(ws, site, &j, false)
+        }
+    }
 }
 
 /// `path` inside the workspace's state folder, with no link on the way.
@@ -604,5 +783,6 @@ pub fn run(args: &[String]) -> u8 {
             2
         }
         Err(Stop::Choose) => 3,
+        Err(Stop::Incomplete) => INCOMPLETE,
     }
 }
