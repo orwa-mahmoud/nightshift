@@ -86,7 +86,7 @@ const History = ({ projectId, history }: Readonly<{ projectId: string; history: 
  * Who works on what: the main agent and its helpers, what can run at the same time and why, and an
  * agent's suggestion of a model for each item. Nothing suggested reaches the plan until it is taken.
  */
-export const WhoWorks = ({ projectId, plan, work, mainChoices, helperChoices }: Readonly<{ projectId: string; plan: Plan; work: PlanWork; mainChoices: readonly ModelChoice[]; helperChoices: readonly ModelChoice[] }>) => {
+export const WhoWorks = ({ projectId, plan, work, coordinatorChoices, builderChoices }: Readonly<{ projectId: string; plan: Plan; work: PlanWork; coordinatorChoices: readonly ModelChoice[]; builderChoices: readonly ModelChoice[] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { start, failure } = useProjectSession(projectId, SESSION_PURPOSES.plan, t("suggest.needsAgent"), { plugin: false });
   const taking = useActionClick(PLAN_ACTIONS.accept);
@@ -96,7 +96,7 @@ export const WhoWorks = ({ projectId, plan, work, mainChoices, helperChoices }: 
   const problem = failure ?? taking.problem ?? ignoring.problem;
   return (
     <Stack gap="lg" data-testid="who-works">
-      <TeamSettings projectId={projectId} planKey={plan.key} team={plan.team} mainChoices={mainChoices} helperChoices={helperChoices} />
+      <TeamSettings projectId={projectId} planKey={plan.key} team={plan.team} coordinatorChoices={coordinatorChoices} builderChoices={builderChoices} />
       <Order order={work.order} />
       <History projectId={projectId} history={work.history} />
       <Group gap="xs">

@@ -44,7 +44,7 @@ export const toldOf = (walk: Walk, decisions: readonly ProjectDecision[], folder
       folder: folderOf(now.projectId),
       title: decisionTitle(now),
       text: readableMarkdown(now.text),
-      run: now.run,
+      run: now.shift,
       item: now.item,
       parked: now.created,
       state: now.state,

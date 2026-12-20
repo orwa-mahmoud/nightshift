@@ -94,12 +94,12 @@ describe("decisions in every state over HTTP", () => {
 
   it("counts a run's real decisions once, by their state, and keeps its notices apart", async () => {
     const all = await decisions();
-    const audit = all.filter((decision) => decision.run === "audit");
+    const audit = all.filter((decision) => decision.shift === "audit");
     expect(ids(audit.filter((decision) => !decision.notice))).toEqual(["own1"]);
     expect(ids(audit.filter((decision) => decision.notice)).sort()).toEqual(["not1", "not2"]);
     const own = audit.find((decision) => decision.id === "own1");
     expect(own).toMatchObject({ state: DECISION_STATES.answered, answeredAt: "2026-12-02 09:30 (UTC+04:00)", answer: "owner: do all eight in this run", by: "Mina", archived: false });
-    const timeline = await get<TimelineResponse>(`/api/projects/${id}/runs/audit/timeline`);
+    const timeline = await get<TimelineResponse>(`/api/projects/${id}/shifts/audit/timeline`);
     expect(timeline.decisions).toEqual({ parked: 1, answered: 1 });
     // The answer has a moment on the timeline, read from the time at the start of its field.
     expect(timeline.events.filter((event) => event.kind === "decision-answered").map((event) => event.decisionId)).toEqual(["own1"]);
@@ -122,7 +122,7 @@ describe("decisions in every state over HTTP", () => {
   });
 
   it("filters by run, state, person and day, finds words, and sorts as asked", async () => {
-    expect(ids(await decisions({ run: "audit", kind: "decision" }))).toEqual(["own1"]);
+    expect(ids(await decisions({ shift: "audit", kind: "decision" }))).toEqual(["own1"]);
     expect(ids(await decisions({ by: "Sam", sort: "parked" }))).toEqual(["dat1", "apr5", "ign1"]);
     expect(ids(await decisions({ state: `${DECISION_STATES.ignored},${DECISION_STATES.rejected}`, kind: "decision", sort: "answered" }))).toEqual(["ign1", "dat1"]);
     expect(ids(await decisions({ answeredFrom: "2026-11-12", answeredTo: "2026-11-13" }))).toEqual(["apr2", "apr3"]);
@@ -137,14 +137,14 @@ describe("decisions in every state over HTTP", () => {
   it("answers the same from an index deleted and built again, and after a record changes", async () => {
     const queries = [{}, { kind: "decision", sort: "answered", order: "desc" }, { words: "export" }, { by: "Mina" }] as const;
     const before = await Promise.all(queries.map((query) => decisions(query)));
-    const timeline = await get<TimelineResponse>(`/api/projects/${id}/runs/audit/timeline`);
+    const timeline = await get<TimelineResponse>(`/api/projects/${id}/shifts/audit/timeline`);
     const index = join(root, "data", "nightshift", "index");
     const files = await readdir(index);
     expect(files.some((name) => name.endsWith(".db"))).toBe(true);
     await rm(index, { recursive: true });
     expect(await Promise.all(queries.map((query) => decisions(query)))).toEqual(before);
     // Nothing is kept only in the index: the run's timeline and counts read the same without it.
-    expect(await get<TimelineResponse>(`/api/projects/${id}/runs/audit/timeline`)).toEqual(timeline);
+    expect(await get<TimelineResponse>(`/api/projects/${id}/shifts/audit/timeline`)).toEqual(timeline);
     // A record answered on disk, as `ns decide` or a person's editor writes it, is read again.
     const file = join(project, ".nightshift/archive/2026-11-18/inbox/decisions/a-decision-apr5.md");
     await writeFile(file, (await readFile(file, "utf8")).replace("status: approved", "status: rejected"));

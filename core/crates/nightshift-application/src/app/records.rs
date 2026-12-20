@@ -1,4 +1,4 @@
-//! Reading a project's run records for the app: where the layout keeps each file of a run, and
+//! Reading a project's shift records for the app: where the layout keeps each file of a shift, and
 //! reads that treat a missing file as absent and any other failure as an error that names it.
 
 use std::path::{Path, PathBuf};
@@ -10,36 +10,36 @@ use nightshift_domain::layout::{
 use nightshift_domain::shift_records::{self as records, AgentRole, ShiftId};
 use nightshift_infra::record_files;
 
-/// Why an operation on a run did not answer with it.
+/// Why an operation on a shift did not answer with it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RunError {
-    /// No such project, run or file.
+pub enum RecordError {
+    /// No such project, shift or file.
     NotFound,
     /// The records are there but cannot be read; the message names the file.
     Unreadable(String),
 }
 
-impl From<std::io::Error> for RunError {
+impl From<std::io::Error> for RecordError {
     fn from(e: std::io::Error) -> Self {
         Self::Unreadable(e.to_string())
     }
 }
 
 #[must_use]
-pub fn unreadable(path: &Path, e: &std::io::Error) -> RunError {
-    RunError::Unreadable(format!("{}: {e}", path.display()))
+pub fn unreadable(path: &Path, e: &std::io::Error) -> RecordError {
+    RecordError::Unreadable(format!("{}: {e}", path.display()))
 }
 
-/// Where the layout keeps `key` inside a run's folder.
+/// Where the layout keeps `key` inside a shift's folder.
 ///
 /// # Errors
-/// The layout keeps no such per-run file.
-pub fn in_run(table: &LayoutTable, key: &str) -> Result<String, RunError> {
+/// The layout keeps no such per-shift file.
+pub fn in_shift(table: &LayoutTable, key: &str) -> Result<String, RecordError> {
     table
         .path_at(LAYOUT_VERSION, key)
         .and_then(nightshift_domain::layout::shift_tail)
         .map(str::to_owned)
-        .ok_or_else(|| RunError::Unreadable(format!("the layout keeps no {key} in a shift")))
+        .ok_or_else(|| RecordError::Unreadable(format!("the layout keeps no {key} in a shift")))
 }
 
 /// Whether `dir` is a shift that stays in its group's folder of the archive, as layout 3 filed it:
@@ -58,13 +58,13 @@ fn as_filed(dir: &Path) -> bool {
     holds(shift, LAYOUT_3_SHIFTS_FOLDER)
 }
 
-/// Where the record `key` of the run whose folder is `dir` is kept: at the current layout's place,
+/// Where the record `key` of the shift whose folder is `dir` is kept: at the current layout's place,
 /// or for a shift that stays as layout 3 filed it, at layout 3's.
 ///
 /// # Errors
-/// The layout keeps no such per-run file.
-pub fn in_folder(table: &LayoutTable, dir: &Path, key: &str) -> Result<PathBuf, RunError> {
-    let now = in_run(table, key)?;
+/// The layout keeps no such per-shift file.
+pub fn in_folder(table: &LayoutTable, dir: &Path, key: &str) -> Result<PathBuf, RecordError> {
+    let now = in_shift(table, key)?;
     if as_filed(dir) {
         let then = table
             .path_at(nightshift_domain::layout::FIRST_SHIFT_FOLDER_LAYOUT, key)
@@ -87,7 +87,7 @@ fn agents_folder(dir: &Path) -> PathBuf {
 ///
 /// # Errors
 /// The agents' folder is there but cannot be listed.
-pub fn agents_of(dir: &Path) -> Result<Vec<(AgentRole, String, PathBuf)>, RunError> {
+pub fn agents_of(dir: &Path) -> Result<Vec<(AgentRole, String, PathBuf)>, RecordError> {
     let filed = as_filed(dir);
     let agents = agents_folder(dir);
     Ok(folder_names(&agents)?
@@ -107,18 +107,18 @@ pub fn agents_of(dir: &Path) -> Result<Vec<(AgentRole, String, PathBuf)>, RunErr
 ///
 /// # Errors
 /// The layout keeps no such shared folder.
-pub fn shared(table: &LayoutTable, key: &str) -> Result<String, RunError> {
+pub fn shared(table: &LayoutTable, key: &str) -> Result<String, RecordError> {
     table
         .path_at(LAYOUT_VERSION, key)
         .map(str::to_owned)
-        .ok_or_else(|| RunError::Unreadable(format!("the layout keeps no {key}")))
+        .ok_or_else(|| RecordError::Unreadable(format!("the layout keeps no {key}")))
 }
 
 /// # Errors
 /// A row of the shipped layout table cannot be read.
-pub fn layout() -> Result<LayoutTable, RunError> {
+pub fn layout() -> Result<LayoutTable, RecordError> {
     nightshift_infra::layout_table()
-        .map_err(|e| RunError::Unreadable(format!("the layout table: {e:?}")))
+        .map_err(|e| RecordError::Unreadable(format!("the layout table: {e:?}")))
 }
 
 #[must_use]
@@ -131,13 +131,13 @@ pub fn relative(project: &Path, path: &Path) -> String {
 
 /// # Errors
 /// The record is there but cannot be read.
-pub fn text(path: &Path) -> Result<Option<String>, RunError> {
+pub fn text(path: &Path) -> Result<Option<String>, RecordError> {
     record_files::text(path).map_err(|e| unreadable(path, &e))
 }
 
 /// # Errors
 /// The marker is there but cannot be read.
-pub fn present(path: &Path) -> Result<bool, RunError> {
+pub fn present(path: &Path) -> Result<bool, RecordError> {
     Ok(record_files::text(path)
         .map_err(|e| unreadable(path, &e))?
         .is_some())
@@ -174,14 +174,14 @@ impl Filed {
     ///
     /// # Errors
     /// A record is there but cannot be read.
-    pub fn live_name(&self, table: &LayoutTable) -> Result<String, RunError> {
+    pub fn live_name(&self, table: &LayoutTable) -> Result<String, RecordError> {
         let newest = self
             .sessions(table)?
             .into_iter()
-            .filter(|s| s.run.is_some())
+            .filter(|s| s.shift.is_some())
             .max_by_key(|s| s.ended_at)
-            .and_then(|s| s.run)
-            .map(|run| records::agent_name_parts(&run).map_or(run, |(shift, _, _)| shift));
+            .and_then(|s| s.shift)
+            .map(|shift| records::agent_name_parts(&shift).map_or(shift, |(shift, _, _)| shift));
         if let Some(name) = newest {
             return Ok(name);
         }
@@ -202,10 +202,10 @@ impl Filed {
         }
         let parked = in_folder(table, &self.dir, "parked")?;
         for file in file_names(&parked, |n| has_extension(n, RECORD_EXTENSION))? {
-            let run = head(&parked.join(&file))?
+            let shift = head(&parked.join(&file))?
                 .and_then(|t| nightshift_domain::plan_records::decision(&file, &t))
-                .map(|d| d.run);
-            if let Some(name) = run.filter(|n| records::is_shift_name(n)) {
+                .map(|d| d.shift);
+            if let Some(name) = shift.filter(|n| records::is_shift_name(n)) {
                 return Ok(name);
             }
         }
@@ -217,14 +217,14 @@ impl Filed {
     ///
     /// # Errors
     /// A record is there but cannot be read.
-    pub fn day(&self, table: &LayoutTable) -> Result<Option<String>, RunError> {
+    pub fn day(&self, table: &LayoutTable) -> Result<Option<String>, RecordError> {
         if let Some(day) = records::archive_date(&self.archive) {
             return Ok(Some(day.to_owned()));
         }
         self.ended_on(table)
     }
 
-    fn ended_on(&self, table: &LayoutTable) -> Result<Option<String>, RunError> {
+    fn ended_on(&self, table: &LayoutTable) -> Result<Option<String>, RecordError> {
         let pages = file_names(&in_folder(table, &self.dir, "receipts")?, |n| {
             n.starts_with(MORNING)
         })?;
@@ -249,7 +249,7 @@ impl Filed {
     fn sessions(
         &self,
         table: &LayoutTable,
-    ) -> Result<Vec<nightshift_domain::session_spend::Spend>, RunError> {
+    ) -> Result<Vec<nightshift_domain::session_spend::Spend>, RecordError> {
         let receipts = in_folder(table, &self.dir, "receipts")?;
         let mut out = Vec::new();
         for name in file_names(&receipts, |n| has_extension(n, RECORD_EXTENSION))? {
@@ -266,14 +266,14 @@ impl Filed {
     }
 
     /// The identity the shift was filed under.
-    fn identity(&self) -> Result<Option<String>, RunError> {
+    fn identity(&self) -> Result<Option<String>, RecordError> {
         Ok(head(&self.dir.join(SHIFT_ID_FILE))?
             .and_then(|t| t.lines().next().map(|l| l.trim().to_owned()))
             .filter(|id| !id.is_empty()))
     }
 }
 
-fn is_folder(path: &Path) -> Result<bool, RunError> {
+fn is_folder(path: &Path) -> Result<bool, RecordError> {
     record_files::is_folder(path).map_err(|e| unreadable(path, &e))
 }
 
@@ -289,7 +289,7 @@ pub fn filed_shift(
     project: &Path,
     archive: &str,
     name: &str,
-) -> Result<Option<PathBuf>, RunError> {
+) -> Result<Option<PathBuf>, RecordError> {
     if !records::is_archive_folder(archive) || !records::is_shift_name(name) {
         return Ok(None);
     }
@@ -307,13 +307,13 @@ pub fn filed_shift(
     Ok(None)
 }
 
-/// Every filed shift of the project, by archive folder and name: the one discovery the runs
-/// list, a run's page, its timeline and the live refresh all use, whatever layout named the
+/// Every filed shift of the project, by archive folder and name: the one discovery the shifts
+/// list, a shift's page, its timeline and the live refresh all use, whatever layout named the
 /// archive folders.
 ///
 /// # Errors
 /// A folder cannot be listed, or the layout keeps no archive.
-pub fn filed_shifts(table: &LayoutTable, project: &Path) -> Result<Vec<Filed>, RunError> {
+pub fn filed_shifts(table: &LayoutTable, project: &Path) -> Result<Vec<Filed>, RecordError> {
     let archive_root = project.join(STATE_FOLDER).join(shared(table, "archive")?);
     let mut out = Vec::new();
     for archive in folder_names(&archive_root)? {
@@ -344,7 +344,7 @@ fn filed_as(
     project: &Path,
     archive: &str,
     name: &str,
-) -> Result<Option<Filed>, RunError> {
+) -> Result<Option<Filed>, RecordError> {
     let mut called = Vec::new();
     for filed in filed_shifts(table, project)? {
         if filed.name == name || filed.live_name(table)? == name {
@@ -377,14 +377,14 @@ fn filed_as(
     Ok(if from.len() == 1 { from.pop() } else { None })
 }
 
-/// The id a saved link's run id has now. A filed shift's id is its archive folder, and an earlier
+/// The id a saved link's shift id has now. A filed shift's id is its archive folder, and an earlier
 /// id, the folder and the name the shift had in it (`2026-11-18~export-notes`), still names the
 /// shift. An agent's id follows its shift's, and names its role in the current word. Any other id
 /// is given back as it is.
 ///
 /// # Errors
 /// The archive cannot be read.
-pub fn current_id(table: &LayoutTable, project: &Path, id: &str) -> Result<String, RunError> {
+pub fn current_id(table: &LayoutTable, project: &Path, id: &str) -> Result<String, RecordError> {
     let (archive, name) = match records::parse_shift_id(id) {
         None => return Ok(id.to_owned()),
         Some(ShiftId::Live { name }) => return live_id(table, project, name),
@@ -414,7 +414,7 @@ pub fn current_id(table: &LayoutTable, project: &Path, id: &str) -> Result<Strin
 
 /// The id a live shift or agent called `name` has now: an agent's name in the current word for its
 /// role, unless a shift has that name.
-fn live_id(table: &LayoutTable, project: &Path, name: String) -> Result<String, RunError> {
+fn live_id(table: &LayoutTable, project: &Path, name: String) -> Result<String, RecordError> {
     let Some((shift, role, item)) = records::agent_name_parts(&name) else {
         return Ok(name);
     };
@@ -429,7 +429,7 @@ fn live_id(table: &LayoutTable, project: &Path, name: String) -> Result<String, 
     })
 }
 
-/// The folder of the shift a run id names, live or filed, with the archive folder it is filed in
+/// The folder of the shift an id names, live or filed, with the archive folder it is filed in
 /// and its name; an agent's id names its shift.
 ///
 /// # Errors
@@ -438,13 +438,13 @@ pub fn shift_dir(
     table: &LayoutTable,
     project: &Path,
     id: &str,
-) -> Result<Option<(Option<String>, String, PathBuf)>, RunError> {
+) -> Result<Option<(Option<String>, String, PathBuf)>, RecordError> {
     let (archive, name) = match records::parse_shift_id(id) {
         None => return Ok(None),
         Some(ShiftId::Live { name }) => (None, name),
         Some(ShiftId::Filed { archive, name }) => (Some(archive), name),
     };
-    let find = |shift: &str| -> Result<Option<PathBuf>, RunError> {
+    let find = |shift: &str| -> Result<Option<PathBuf>, RecordError> {
         if let Some(folder) = &archive {
             return filed_shift(table, project, folder, shift);
         }
@@ -464,11 +464,11 @@ pub fn shift_dir(
     Ok(find(&shift)?.map(|dir| (archive, shift, dir)))
 }
 
-/// The folder of the run `id`, found from the id alone.
+/// The folder of the shift `id`, found from the id alone.
 ///
 /// # Errors
 /// A folder cannot be looked at, or the layout cannot be read.
-pub fn run_dir(project: &Path, id: &str) -> Result<Option<PathBuf>, RunError> {
+pub fn folder_of(project: &Path, id: &str) -> Result<Option<PathBuf>, RecordError> {
     let table = layout()?;
     let id = current_id(&table, project, id)?;
     let Some(parsed) = records::parse_shift_id(&id) else {
@@ -503,7 +503,7 @@ pub fn run_dir(project: &Path, id: &str) -> Result<Option<PathBuf>, RunError> {
 ///
 /// # Errors
 /// The record is there but cannot be read.
-pub fn head(path: &Path) -> Result<Option<String>, RunError> {
+pub fn head(path: &Path) -> Result<Option<String>, RecordError> {
     record_files::text(path).map_err(|e| unreadable(path, &e))
 }
 
@@ -515,24 +515,24 @@ const RECORD_EXTENSION: &str = "md";
 ///
 /// # Errors
 /// No such record, a path that steps outside the records folder, or a file that cannot be read.
-pub fn record_text(project: &Path, path: &str) -> Result<String, RunError> {
+pub fn record_text(project: &Path, path: &str) -> Result<String, RecordError> {
     let inside = path
         .strip_prefix(STATE_FOLDER)
         .and_then(|rest| rest.strip_prefix('/'))
         .unwrap_or(path);
     let plain = nightshift_domain::path_text::is_plain_relative(inside);
     if !plain || !has_extension(inside, RECORD_EXTENSION) {
-        return Err(RunError::NotFound);
+        return Err(RecordError::NotFound);
     }
     let root = project.join(STATE_FOLDER);
     let file = root.join(inside);
     let Some(text) = head(&file)? else {
-        return Err(RunError::NotFound);
+        return Err(RecordError::NotFound);
     };
     // A folder on the way that is a link could lead outside the records folder.
     let real = |p: &Path| nightshift_infra::paths::resolved(p).map_err(|e| unreadable(p, &e));
     if !real(&file)?.starts_with(real(&root)?) {
-        return Err(RunError::NotFound);
+        return Err(RecordError::NotFound);
     }
     Ok(text)
 }
@@ -541,7 +541,7 @@ pub fn record_text(project: &Path, path: &str) -> Result<String, RunError> {
 ///
 /// # Errors
 /// The folder is there but cannot be listed.
-pub fn file_names(dir: &Path, keep: impl Fn(&str) -> bool) -> Result<Vec<String>, RunError> {
+pub fn file_names(dir: &Path, keep: impl Fn(&str) -> bool) -> Result<Vec<String>, RecordError> {
     let (_, files) = record_files::entries(dir).map_err(|e| unreadable(dir, &e))?;
     Ok(files.into_iter().filter(|n| keep(n)).collect())
 }
@@ -550,7 +550,7 @@ pub fn file_names(dir: &Path, keep: impl Fn(&str) -> bool) -> Result<Vec<String>
 ///
 /// # Errors
 /// The folder is there but cannot be listed.
-pub fn folder_names(dir: &Path) -> Result<Vec<String>, RunError> {
+pub fn folder_names(dir: &Path) -> Result<Vec<String>, RecordError> {
     Ok(record_files::entries(dir)
         .map_err(|e| unreadable(dir, &e))?
         .0)
@@ -775,7 +775,7 @@ mod tests {
             "2026-12-04/runs/a/helpers/attempt2-ab12/run/helper",
             "parent=a\nitem=ab12\nrole=attempt2\n",
         );
-        let ids: Vec<String> = crate::app::runs::all(&p.0)
+        let ids: Vec<String> = crate::app::shifts::all(&p.0)
             .expect("the shifts read")
             .into_iter()
             .map(|r| r.id)
@@ -789,12 +789,12 @@ mod tests {
                 "night~night"
             ]
         );
-        let (a, agents) = crate::app::runs::one(&p.0, "2026-12-04~a").expect("the shift opens");
+        let (a, agents) = crate::app::shifts::one(&p.0, "2026-12-04~a").expect("the shift opens");
         assert_eq!((a.receipts.len(), agents.len()), (1, 1));
         let table = layout().expect("the layout");
         let log = super::in_folder(&table, &a.dir, "shift-log").expect("the log has a place");
         assert!(log.is_file(), "{}", log.display());
-        let agent = super::run_dir(&p.0, "2026-12-04~a-attempt2-ab12").expect("it reads");
+        let agent = super::folder_of(&p.0, "2026-12-04~a-attempt2-ab12").expect("it reads");
         assert_eq!(agent, Some(agents[0].dir.clone()), "an earlier id opens it");
     }
 }

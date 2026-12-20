@@ -1,5 +1,5 @@
-import type { ReceiptLink, RunDetail } from "@contracts/runs";
-import { CHECK_RESULTS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, RUN_PLACES, RUN_STATES } from "@contracts/runs";
+import type { ReceiptLink, ShiftDetail } from "@contracts/shifts";
+import { CHECK_RESULTS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -17,20 +17,20 @@ const receiptsOf = (folder: string, ids: readonly (readonly [string, string | nu
   ids.map(([id, itemId]) => ({ id, itemId, path: `${folder}/receipts/${id}.md`, kind: id.startsWith("morning-") ? RECEIPT_KINDS.morning : RECEIPT_KINDS.receipt }));
 
 /** One run of the six: three items, the second with a failed check and an open decision, the third still without a receipt. */
-const runOf = (projectId: string, id: string, title: string, over: Partial<RunDetail> = {}): RunDetail => {
+const runOf = (projectId: string, id: string, title: string, over: Partial<ShiftDetail> = {}): ShiftDetail => {
   const folder = `.nightshift/${id.includes("~") ? `archive/${id.replace("~", "/runs/")}` : `runs/${id}`}`;
   const filed = id.includes("~");
   return emptyRun(id, {
     title,
-    place: filed ? RUN_PLACES.filed : RUN_PLACES.live,
+    place: filed ? SHIFT_PLACES.filed : SHIFT_PLACES.live,
     archive: filed ? (id.split("~")[0] ?? null) : null,
-    state: RUN_STATES.ended,
+    state: SHIFT_STATES.ended,
     ticked: 2,
     stopped: 1,
     items: [
-      { number: 1, id: "a1aa", title: `Write it for ${title}.`, state: ITEM_STATES.ticked, receiptId: "01-write-it-a1aa", criteria: [], worker: null },
-      { number: 2, id: "b2bb", title: `Check it for ${title}.`, state: ITEM_STATES.ticked, receiptId: "02-check-it-b2bb", criteria: [], worker: null },
-      { number: 3, id: "c3cc", title: `Ship it for ${title}.`, state: ITEM_STATES.stopped, receiptId: null, criteria: [], worker: null },
+      { number: 1, id: "a1aa", title: `Write it for ${title}.`, state: ITEM_STATES.ticked, receiptId: "01-write-it-a1aa", criteria: [], builder: null },
+      { number: 2, id: "b2bb", title: `Check it for ${title}.`, state: ITEM_STATES.ticked, receiptId: "02-check-it-b2bb", criteria: [], builder: null },
+      { number: 3, id: "c3cc", title: `Ship it for ${title}.`, state: ITEM_STATES.stopped, receiptId: null, criteria: [], builder: null },
     ],
     receipts: receiptsOf(folder, [["morning-2026-11-18-a11ce001", null], ["02-check-it-b2bb", "b2bb"], ["01-write-it-a1aa", "a1aa"]]),
     snags: { path: `${folder}/inbox/snag-log.md`, entries: [{ text: "A blank line was counted as an entry · fixed in the tidy pass" }, { text: "The export **skipped** hidden files, see [the receipt](../receipts/01-export.md)" }], filed: null },
@@ -64,10 +64,10 @@ const runOf = (projectId: string, id: string, title: string, over: Partial<RunDe
 };
 
 /** Six runs across two projects: two at once in one project, the same names in the other, and the same name filed twice. */
-const RUNS: Readonly<Record<string, Readonly<Record<string, RunDetail>>>> = {
+const RUNS: Readonly<Record<string, Readonly<Record<string, ShiftDetail>>>> = {
   p1: {
-    "export-notes": runOf("p1", "export-notes", "Harbor export", { state: RUN_STATES.armed, review: { ...runOf("p1", "export-notes", "Harbor export").review, recordedOrder: false } }),
-    "tidy-logs": runOf("p1", "tidy-logs", "Harbor tidy", { state: RUN_STATES.armed }),
+    "export-notes": runOf("p1", "export-notes", "Harbor export", { state: SHIFT_STATES.armed, review: { ...runOf("p1", "export-notes", "Harbor export").review, recordedOrder: false } }),
+    "tidy-logs": runOf("p1", "tidy-logs", "Harbor tidy", { state: SHIFT_STATES.armed }),
     "2026-11-18~export-notes": runOf("p1", "2026-11-18~export-notes", "Harbor export, filed by date"),
     "2026-11-28-export-notes-shift-2~export-notes": runOf("p1", "2026-11-28-export-notes-shift-2~export-notes", "Harbor export, filed again"),
   },
@@ -80,10 +80,10 @@ const RUNS: Readonly<Record<string, Readonly<Record<string, RunDetail>>>> = {
 /** Earlier ids of filed runs, which the server still answers to with the run as it is now. */
 const EARLIER_IDS: Readonly<Record<string, string>> = { "2026-11-28~export-notes": "2026-11-28-export-notes-shift-2~export-notes" };
 
-const receiptText = (projectId: string, runId: string, receiptId: string): string =>
+const receiptText = (projectId: string, shiftId: string, receiptId: string): string =>
   receiptId.startsWith("morning-")
     ? `# Morning receipt\n\n## How it ended\n\n- Shift: a11ce001\n- Ending: done\n\n## Items\n\n- [1. Write it.](./01-write-it-a1aa.md) — ticked\n`
-    : `# ${receiptId.slice(1, 2)}. A receipt\n\nWritten in ${projectId} for ${runId}: ${receiptId}.\n\n## Evidence\n\n![It works](./${receiptId}/works.png)\n![It is gone](./${receiptId}/gone.png)\n![It broke](./${receiptId}/broke.png)\n\nThe three pictures above.\n`;
+    : `# ${receiptId.slice(1, 2)}. A receipt\n\nWritten in ${projectId} for ${shiftId}: ${receiptId}.\n\n## Evidence\n\n![It works](./${receiptId}/works.png)\n![It is gone](./${receiptId}/gone.png)\n![It broke](./${receiptId}/broke.png)\n\nThe three pictures above.\n`;
 
 let asked: string[];
 /** Answers a run's own request later, so a test can leave the run before it arrives. */
@@ -93,13 +93,13 @@ let restored: boolean;
 
 const answer = (url: string): Response | Promise<Response> => {
   asked.push(url);
-  const [, projectId = "", runId = "", rest = ""] = /^\/api\/projects\/([^/]+)\/runs\/([^/]+)(.*)$/.exec(url) ?? [];
-  const named = decodeURIComponent(runId);
+  const [, projectId = "", shiftId = "", rest = ""] = /^\/api\/projects\/([^/]+)\/shifts\/([^/]+)(.*)$/.exec(url) ?? [];
+  const named = decodeURIComponent(shiftId);
   const run = RUNS[projectId]?.[EARLIER_IDS[named] ?? named];
   if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }, { id: "p2", name: "keel", path: "/work/keel", state: "ready" }] });
   if (url.endsWith("/decisions")) {
     const id = /projects\/([^/]+)\//.exec(url)?.[1] ?? "";
-    return json({ decisions: [{ id: `d${id}`, title: `Keep the name in ${id}`, kind: "decision", status: "open", state: "open", run: "export-notes", item: "b2bb", by: "", created: "2026-11-18 07:05 (UTC+04:00)", answered: "", answeredAt: "", answer: "", archived: false, notice: false, text: "Keep it?\n\n**Default:** keep it.", path: "inbox/decisions/keep-dddd.md", receipt: null, ask: null, followUp: false, priority: null, tags: [] }] });
+    return json({ decisions: [{ id: `d${id}`, title: `Keep the name in ${id}`, kind: "decision", status: "open", state: "open", shift: "export-notes", item: "b2bb", by: "", created: "2026-11-18 07:05 (UTC+04:00)", answered: "", answeredAt: "", answer: "", archived: false, notice: false, text: "Keep it?\n\n**Default:** keep it.", path: "inbox/decisions/keep-dddd.md", receipt: null, ask: null, followUp: false, priority: null, tags: [] }] });
   }
   if (run === undefined) return json({ error: "not-found" }, 404);
   if (rest === "") {
@@ -107,9 +107,9 @@ const answer = (url: string): Response | Promise<Response> => {
     return new Promise<Response>((resolve) => { held.set(url, resolve); });
   }
   if (rest === "/timeline") {
-    return json({ projectId, runId: run.id, events: [
-      { id: "e1", kind: TIMELINE_KINDS.start, at: "2026-11-18T06:00:00+04:00", itemId: null, decisionId: null, title: null, role: null, lane: null, failed: false, left: null, said: null },
-      { id: "e2", kind: TIMELINE_KINDS.itemFinished, at: "2026-11-18T07:00:00+04:00", itemId: "a1aa", decisionId: null, title: "Write it.", role: null, lane: null, failed: false, left: null, said: null },
+    return json({ projectId, shiftId: run.id, events: [
+      { id: "e1", kind: TIMELINE_KINDS.start, at: "2026-11-18T06:00:00+04:00", itemId: null, decisionId: null, title: null, role: null, number: null, failed: false, left: null, said: null },
+      { id: "e2", kind: TIMELINE_KINDS.itemFinished, at: "2026-11-18T07:00:00+04:00", itemId: "a1aa", decisionId: null, title: "Write it.", role: null, number: null, failed: false, left: null, said: null },
     ], decisions: { parked: 0, answered: 0 }, after: {}, seats: [] });
   }
   if (rest.endsWith("/commands")) return Response.json({ groups: [], discrepancies: [] });
@@ -130,8 +130,8 @@ const open = (path: string) => {
   return router;
 };
 
-const pageOf = async (runId: string) => {
-  await waitFor(() => { expect(screen.getByTestId("run-page")).toHaveAttribute("data-run", runId); });
+const pageOf = async (shiftId: string) => {
+  await waitFor(() => { expect(screen.getByTestId("run-page")).toHaveAttribute("data-run", shiftId); });
   return screen.getByTestId("run-page");
 };
 
@@ -297,7 +297,7 @@ describe("a run's records, opened organised", () => {
   });
 
   it("keeps each of six runs' summary and links to its own project and run, through a switch during a load and a saved link", async () => {
-    const slow = "/api/projects/p1/runs/tidy-logs";
+    const slow = "/api/projects/p1/shifts/tidy-logs";
     held.set(slow, () => undefined);
     const router = open("/projects/p1/runs/tidy-logs");
     await waitFor(() => { expect(asked).toContain(slow); });
@@ -321,7 +321,7 @@ describe("a run's records, opened organised", () => {
         const before = asked.length;
         await userEvent.click(within(within(page).getByTestId("review-first")).getByRole("button", { name: `2. Check it for ${run.title}.` }));
         expect(await screen.findByText(new RegExp(`Written in ${projectId} for ${run.id.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")}: 02-check-it-b2bb\\.`))).toBeInTheDocument();
-        expect(asked.slice(before).filter((url) => url.includes("/receipts/") && !url.endsWith("/commands"))).toEqual([`/api/projects/${projectId}/runs/${encodeURIComponent(run.id)}/receipts/02-check-it-b2bb`]);
+        expect(asked.slice(before).filter((url) => url.includes("/receipts/") && !url.endsWith("/commands"))).toEqual([`/api/projects/${projectId}/shifts/${encodeURIComponent(run.id)}/receipts/02-check-it-b2bb`]);
       }
     }
   });

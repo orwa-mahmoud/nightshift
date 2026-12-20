@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
 import type { Plan, StartOptions } from "../contracts/plans.js";
-import type { ReceiptDocument, RunDetail, RunsResponse } from "../contracts/runs.js";
-import { CHECK_RESULTS, FINDING_KINDS, RECEIPT_KINDS, RUN_PLACES, RUN_ROLES } from "../contracts/runs.js";
+import type { ReceiptDocument, ShiftDetail, ShiftsResponse } from "../contracts/shifts.js";
+import { CHECK_RESULTS, FINDING_KINDS, RECEIPT_KINDS, SHIFT_PLACES, AGENT_ROLES } from "../contracts/shifts.js";
 import type { TimelineResponse } from "../contracts/timeline.js";
 import { pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
@@ -54,7 +54,7 @@ describe("records over HTTP", () => {
   const get = (path: string) => fetch(`${app.url}${path}`, { headers: { [AUTH.headerName]: app.key } });
   const post = (path: string, body: unknown) =>
     fetch(`${app.url}${path}`, { method: "POST", headers: { [AUTH.headerName]: app.key, "content-type": "application/json" }, body: JSON.stringify(body) });
-  const runPath = (id: string, rest = "") => `/api/projects/${projectId}/runs/${encodeURIComponent(id)}${rest}`;
+  const runPath = (id: string, rest = "") => `/api/projects/${projectId}/shifts/${encodeURIComponent(id)}${rest}`;
   const state = (path: string) => join(project, ".nightshift", path);
 
   beforeEach(async () => {
@@ -93,13 +93,13 @@ describe("records over HTTP", () => {
     const expected = await filedOnDisk(project);
     expect(expected).toEqual(Object.keys(LAYOUTS).map((folder) => `${folder}~${folder}`).sort());
 
-    const list = (await (await get(`/api/projects/${projectId}/runs`)).json()) as RunsResponse;
-    const filed = list.runs.filter((entry) => entry.place === RUN_PLACES.filed && entry.role === RUN_ROLES.shift);
+    const list = (await (await get(`/api/projects/${projectId}/shifts`)).json()) as ShiftsResponse;
+    const filed = list.shifts.filter((entry) => entry.place === SHIFT_PLACES.filed && entry.role === AGENT_ROLES.coordinator);
     expect(filed.map((entry) => entry.id).sort()).toEqual(expected);
     // Seven runs share one name, and each stays a run of its own; the partial snapshot adds none.
     expect(new Set(filed.map((entry) => entry.id)).size).toBe(7);
     expect(Object.fromEntries(filed.map((entry) => [entry.archive, entry.filedOn]))).toEqual(LAYOUTS);
-    expect(list.runs.some((entry) => entry.archive === PARTIAL)).toBe(false);
+    expect(list.shifts.some((entry) => entry.archive === PARTIAL)).toBe(false);
     expect((await get(runPath(`${PARTIAL}~${PARTIAL}`))).status).toBe(404);
     // Seven shifts had this name, and none of them was filed on that day.
     expect((await get(runPath(`${PARTIAL}~export-notes`))).status).toBe(404);
@@ -110,15 +110,15 @@ describe("records over HTTP", () => {
       for (const id of [entry.id, entry.id, `${folder}~export-notes`]) {
         const opened = await get(runPath(id));
         expect(opened.status, id).toBe(200);
-        const detail = (await opened.json()) as RunDetail;
+        const detail = (await opened.json()) as ShiftDetail;
         expect(detail.id).toBe(entry.id);
         expect(detail.archive).toBe(folder);
         expect(detail.items.map((item) => item.id)).toEqual(["w1ex", "n2co"]);
         expect(detail.receipts.find((receipt) => receipt.id === FIRST_RECEIPT)?.path).toBe(`.nightshift/archive/${folder}/receipts/${FIRST_RECEIPT}.md`);
         expect(detail.evidence.map((file) => file.path)).toContain(`.nightshift/archive/${folder}/receipts/${FIRST_RECEIPT}/shot.svg`);
-        expect(detail.helpers.map((helper) => helper.id)).toEqual([`${folder}~${folder}-builder-n2co`]);
+        expect(detail.agents.map((helper) => helper.id)).toEqual([`${folder}~${folder}-builder-n2co`]);
         // Whatever the folder is called, the helper's sessions and the decision carried on from the shift are still its own.
-        expect(detail.helpers[0]?.time).toEqual({ workingSeconds: 2700, pausedSeconds: 1200 });
+        expect(detail.agents[0]?.time).toEqual({ workingSeconds: 2700, pausedSeconds: 1200 });
         expect(detail.review.findings.filter((finding) => finding.kind === FINDING_KINDS.needsDecision).map((finding) => finding.decisionId)).toEqual(["k7qm"]);
       }
       const receipt = (await (await get(runPath(entry.id, `/receipts/${FIRST_RECEIPT}`))).json()) as ReceiptDocument;
@@ -128,20 +128,20 @@ describe("records over HTTP", () => {
       expect(await shot.text()).toBe(shotOf(folder));
       expect(await (await get(runPath(entry.id, "/images/timeline.svg"))).text()).toBe(shotOf(`timeline of ${folder}`));
       const timeline = (await (await get(runPath(entry.id, "/timeline"))).json()) as TimelineResponse;
-      expect(timeline.runId).toBe(entry.id);
+      expect(timeline.shiftId).toBe(entry.id);
       expect(timeline.events.map((event) => event.kind)).toContain("decision-parked");
       // A helper's own page opens from the same folder as its shift.
       expect((await get(runPath(`${folder}~${folder}-builder-n2co`))).status).toBe(200);
-      expect(((await (await get(runPath(`${folder}~${folder}-builder-n2co`, "/timeline"))).json()) as TimelineResponse).runId).toBe(entry.id);
+      expect(((await (await get(runPath(`${folder}~${folder}-builder-n2co`, "/timeline"))).json()) as TimelineResponse).shiftId).toBe(entry.id);
     }
   });
 
   it("opens a filed shift from a link saved before its folder took the shift's own name, and takes no action on it", async () => {
     const saved = "2026-11-18~export-notes";
     const now = "export-notes~export-notes";
-    expect(((await (await get(runPath(saved))).json()) as RunDetail).id).toBe(now);
-    for (const id of [`${saved}-helper-n2co`, `${now}-helper-n2co`]) expect(((await (await get(runPath(id))).json()) as RunDetail).id).toBe(`${now}-builder-n2co`);
-    expect(((await (await get(runPath(saved, "/timeline"))).json()) as TimelineResponse).runId).toBe(now);
+    expect(((await (await get(runPath(saved))).json()) as ShiftDetail).id).toBe(now);
+    for (const id of [`${saved}-helper-n2co`, `${now}-helper-n2co`]) expect(((await (await get(runPath(id))).json()) as ShiftDetail).id).toBe(`${now}-builder-n2co`);
+    expect(((await (await get(runPath(saved, "/timeline"))).json()) as TimelineResponse).shiftId).toBe(now);
     expect((await get(runPath(saved, `/receipts/${FIRST_RECEIPT}`))).status).toBe(200);
     await writeFile(state(`${FILED}/receipts/shot.svg`), shotOf("saved"));
     expect(await (await get(runPath(saved, "/images/shot.svg"))).text()).toBe(shotOf("saved"));
@@ -157,7 +157,7 @@ describe("records over HTTP", () => {
   }, 60_000);
 
   it("keeps a run's morning page and other pages apart from its item receipts, and serves a record as the file it is", async () => {
-    const detail = (await (await get(runPath("export-notes~export-notes"))).json()) as RunDetail;
+    const detail = (await (await get(runPath("export-notes~export-notes"))).json()) as ShiftDetail;
     expect(Object.fromEntries(detail.receipts.map((receipt) => [receipt.id, receipt.kind]))).toEqual({
       "01-write-the-folder-export-w1ex": RECEIPT_KINDS.receipt,
       "02-keep-the-column-heading-n2co": RECEIPT_KINDS.receipt,
@@ -189,7 +189,7 @@ describe("records over HTTP", () => {
       join(dir, "runtime/events/hooks-test.jsonl"),
       [event("e1", 1796150000, "", "npm test", 0), event("e2", 1796150100, "t1dy", "npm test", 1), event("e3", 1796150200, "t1dy", "npm test", 0), event("e4", 1796150300, "t1dy", "npm run lint", 127), "not an event"].join("\n"),
     );
-    const detail = (await (await get(runPath("tidy-logs"))).json()) as RunDetail;
+    const detail = (await (await get(runPath("tidy-logs"))).json()) as ShiftDetail;
     const check = (itemId: string | null, command: string) => detail.checks.find((entry) => entry.itemId === itemId && entry.command === command);
     expect(check(null, "npm test")?.result).toBe(CHECK_RESULTS.passed);
     expect(check("t1dy", "npm test")?.attempts.map((attempt) => [attempt.result, attempt.exit])).toEqual([[CHECK_RESULTS.failed, 1], [CHECK_RESULTS.passed, 0]]);
@@ -206,12 +206,12 @@ describe("records over HTTP", () => {
   it("summarises a filed run from its own records only: its carried decision, and the review order its morning page records", async () => {
     const morning = state(`${FILED}/receipts/morning-2026-11-18-a11ce001e9701101.md`);
     await writeFile(morning, `${await readFile(morning, "utf8")}\n## Review first\n\n- [2. Keep the column heading.](./02-keep-the-column-heading-n2co.md) — 1 parked decision\n- [1. Write the folder export.](./01-write-the-folder-export-w1ex.md) — done\n`);
-    const filed = (await (await get(runPath("export-notes~export-notes"))).json()) as RunDetail;
+    const filed = (await (await get(runPath("export-notes~export-notes"))).json()) as ShiftDetail;
     expect(filed.review.recordedOrder).toBe(true);
     expect(filed.review.first).toEqual(["02-keep-the-column-heading-n2co", "01-write-the-folder-export-w1ex"]);
     expect(filed.review.findings.filter((finding) => finding.kind === FINDING_KINDS.needsDecision).map((finding) => [finding.decisionId, finding.itemId, finding.receiptId])).toEqual([["k7qm", "n2co", "02-keep-the-column-heading-n2co"]]);
     // The other run of the project names none of it.
-    const live = (await (await get(runPath("tidy-logs"))).json()) as RunDetail;
+    const live = (await (await get(runPath("tidy-logs"))).json()) as ShiftDetail;
     expect(live.review.findings.some((finding) => finding.kind === FINDING_KINDS.needsDecision)).toBe(false);
     expect(live.review.recordedOrder).toBe(false);
   });
@@ -237,7 +237,7 @@ describe("records over HTTP", () => {
   ].join("\n");
 
   const planOf = async (key: string): Promise<Plan> => ((await (await get(`/api/projects/${projectId}/plans/${key}`)).json()) as { plan: Plan }).plan;
-  const shape = (plan: Plan) => plan.items.map((item) => [item.number, item.title, item.state, item.worker, item.review, item.fallback]);
+  const shape = (plan: Plan) => plan.items.map((item) => [item.number, item.title, item.state, item.builder, item.review, item.fallback]);
 
   it("shows a staged draft's items before any has an id, and leaves the file as it was", async () => {
     await mkdir(state("plans/draft"), { recursive: true });
@@ -287,10 +287,10 @@ describe("records over HTTP", () => {
     expect(await readFile(state("plans/mixed/punch-list.md"), "utf8")).toBe(written);
 
     // The last of three items with one title is changed by its own id; the other two keep theirs.
-    const assigned = await post(`/api/projects/${projectId}/plans/mixed/items/${ids[3] ?? ""}/assignment`, { worker: { host: "cursor" } });
+    const assigned = await post(`/api/projects/${projectId}/plans/mixed/items/${ids[3] ?? ""}/assignment`, { builder: { host: "cursor" } });
     expect(assigned.status).toBe(200);
     const saved = await planOf("mixed");
-    expect(saved.items.map((item) => item.worker)).toEqual([{ host: "claude", model: "opus" }, null, null, { host: "cursor" }]);
+    expect(saved.items.map((item) => item.builder)).toEqual([{ host: "claude", model: "opus" }, null, null, { host: "cursor" }]);
     expect(saved.items.map((item) => item.id)).toEqual(ids);
     expect((await post(`/api/projects/${projectId}/plans/no-such-plan/item-ids`, {})).status).toBe(404);
   });
@@ -298,14 +298,14 @@ describe("records over HTTP", () => {
   it("hands the branch and the member settings Start was given to ns start-shift, which records them for the run", async () => {
     const request = { plan: "label-the-folders", host: "claude", branch: "shift/label-the-folders", settings: "mina" };
     // The fixture's work target is another computer's folder: Start is refused, and the plan stays where it waits.
-    const early = await post(`/api/projects/${projectId}/runs`, request);
+    const early = await post(`/api/projects/${projectId}/shifts`, request);
     expect(early.status).toBe(409);
     expect(await readdir(state("shifts"))).toEqual(["tidy-logs"]);
     expect(await readdir(state("plans/label-the-folders"))).toContain("punch-list.md");
 
     for (const args of [["init", "-q", "-b", "main"], ["-c", "user.name=Mina", "-c", "user.email=mina@example.com", "commit", "-q", "--allow-empty", "-m", "start"]]) await run("git", args, { cwd: project });
     await writeFile(state("runtime/work-target"), `${await realpath(project)}\n`);
-    const started = await post(`/api/projects/${projectId}/runs`, request);
+    const started = await post(`/api/projects/${projectId}/shifts`, request);
     expect(started.status, app.log()).toBe(200);
     // A site Git shares gives each shift's folder a tag of its own.
     const shifts = (await readdir(state("shifts"))).sort();
@@ -315,7 +315,7 @@ describe("records over HTTP", () => {
     expect(await firstLine("branch")).toBe("shift/label-the-folders");
     expect(await firstLine("member-settings")).toBe("mina");
     // A branch name the request cannot carry starts nothing.
-    const refused = await post(`/api/projects/${projectId}/runs`, { plan: "retry-a-failed-export", host: "claude", branch: "no..such" });
+    const refused = await post(`/api/projects/${projectId}/shifts`, { plan: "retry-a-failed-export", host: "claude", branch: "no..such" });
     expect(refused.status).toBe(400);
     expect((await readdir(state("shifts"))).sort()).toEqual(shifts);
   }, 90_000);

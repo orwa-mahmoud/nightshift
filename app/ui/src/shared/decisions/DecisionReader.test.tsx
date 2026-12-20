@@ -14,7 +14,7 @@ const DECISION: ProjectDecision = {
   kind: "decision",
   status: "open",
   state: DECISION_STATES.open,
-  run: "export-notes",
+  shift: "export-notes",
   item: "n2co",
   by: "",
   created: "2026-11-18 07:05 (UTC+04:00)",

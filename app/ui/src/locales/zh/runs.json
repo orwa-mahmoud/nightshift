@@ -46,7 +46,7 @@
   },
   "from": {
     "owner": "你",
-    "worker": "班次"
+    "agent": "班次"
   },
   "actions": {
     "stop": "停止班次",
@@ -88,8 +88,8 @@
       "start": "班次开始",
       "item-started": "条目开始",
       "item-finished": "条目完成",
-      "helper-joined": "助手加入",
-      "helper-ended": "助手结束",
+      "agent-joined": "助手加入",
+      "agent-ended": "助手结束",
       "item-stopped": "条目已停止",
       "usage-limit": "用量限制",
       "revival": "已恢复",
@@ -99,9 +99,9 @@
     },
     "roles": {
       "coordinator": "协调者",
-      "helper": "助手",
-      "review": "复查者",
-      "attempt": "尝试 {{lane}}",
+      "builder": "助手",
+      "reviewer": "复查者",
+      "candidate": "尝试 {{lane}}",
       "judge": "评判 {{lane}}"
     },
     "glance": {

@@ -156,7 +156,7 @@ export const DecisionCard = ({
       </Group>
       <DecisionLabels decision={decision} labels={labels} />
       <Text size="xs" c="dimmed" lineClamp={2}>
-        {about ?? [showProject ? decision.projectName : null, decision.run === "" ? null : decision.run, decision.item === "" ? null : decision.item].filter((part) => part !== null).join(" · ")}
+        {about ?? [showProject ? decision.projectName : null, decision.shift === "" ? null : decision.shift, decision.item === "" ? null : decision.item].filter((part) => part !== null).join(" · ")}
       </Text>
       {applied !== null && (
         <Text size="sm" lineClamp={3} data-testid="decision-default">

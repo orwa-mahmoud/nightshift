@@ -9,7 +9,7 @@ import { commandOf, countsOf, findingsOf, worstOf } from "./health";
 import { HealthPage } from "./HealthPage";
 import { HealthPanel } from "./HealthPanel";
 
-const finding = (over: Partial<HealthFinding>): HealthFinding => ({ level: HEALTH_LEVELS.works, area: HEALTH_AREAS.runs, text: "shift is armed", action: null, fix: null, ...over });
+const finding = (over: Partial<HealthFinding>): HealthFinding => ({ level: HEALTH_LEVELS.works, area: HEALTH_AREAS.shifts, text: "shift is armed", action: null, fix: null, ...over });
 
 const HOOK = finding({ level: HEALTH_LEVELS.broken, area: HEALTH_AREAS.hooks, text: "Claude Code has no Nightshift plugin installed, so nothing guards or records a shift it runs", action: "install the Nightshift plugin into Claude Code with ns repair hooks --host claude", fix: ["repair", "hooks", "--host", "claude"] });
 const INBOX = finding({ level: HEALTH_LEVELS.attention, area: HEALTH_AREAS.records, text: "inbox/parking-lot.md line 4 is not a `- ` bullet, so Archive never files it", action: "rewrite each inbox entry Doctor names as one `- ` bullet" });
@@ -20,8 +20,8 @@ const HARBOR: ProjectHealth = {
   state: HEALTH_STATES.read,
   // The hooks finding is about the computer, so each run's report repeats it.
   reports: [
-    { run: "night", findings: [finding({}), INBOX, HOOK] },
-    { run: "day", findings: [finding({ text: "deadline=none", area: HEALTH_AREAS.deadline }), HOOK] },
+    { shift: "night", findings: [finding({}), INBOX, HOOK] },
+    { shift: "day", findings: [finding({ text: "deadline=none", area: HEALTH_AREAS.deadline }), HOOK] },
   ],
   detail: null,
 };

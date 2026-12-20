@@ -1,5 +1,5 @@
-import type { FindingKind, ReceiptDocument, RunDiffResponse } from "@contracts/runs";
-import { DIFF_PROBLEMS, RUN_PATHS, RUN_STATES } from "@contracts/runs";
+import type { FindingKind, ReceiptDocument, ShiftDiffResponse } from "@contracts/shifts";
+import { DIFF_PROBLEMS, SHIFT_PATHS, SHIFT_STATES } from "@contracts/shifts";
 import { InlineText } from "@shared/markdown/InlineText";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
@@ -65,9 +65,9 @@ const SECTION_ICONS: Readonly<Record<RunSection, ReactNode>> = {
 };
 
 /** What the run changed on its branch, read from Git when the person or an agent asks for it. */
-const Changes = ({ projectId, runId }: Readonly<{ projectId: string; runId: string }>) => {
+const Changes = ({ projectId, shiftId }: Readonly<{ projectId: string; shiftId: string }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
-  const diff = useRunDiff(projectId, runId);
+  const diff = useRunDiff(projectId, shiftId);
   const data = diff.data;
   return (
     <QueryState isPending={diff.isPending} error={diff.error} hasData={diff.data !== undefined} onRetry={() => void diff.refetch()}>
@@ -112,49 +112,49 @@ const Changes = ({ projectId, runId }: Readonly<{ projectId: string; runId: stri
 export const RunPage = () => {
   const { t } = useTranslation(NAMESPACES.runs);
   const { t: tCommon } = useTranslation();
-  const { projectId = "", runId = "" } = useParams();
+  const { projectId = "", shiftId = "" } = useParams();
   const trail = useProjectTrail(projectId);
   const navigate = useNavigate();
   const { search } = useLocation();
-  const floorPath = fillPath(RUNS_PAGE_PATHS.floor, { projectId, runId });
+  const floorPath = fillPath(RUNS_PAGE_PATHS.floor, { projectId, shiftId });
 
   useAction(
     () => ({
       descriptor: {
-        key: "run.floor",
+        key: "shift.floor",
         kind: ACTION_KINDS.navigate,
-        description: "Show the open run on the 3D floor, where its night replays from its timeline.",
+        description: "Show the open shift on the 3D floor, where its night replays from its timeline.",
         arguments: { type: "object", properties: {}, required: [], additionalProperties: false },
       },
       run: async () => navigate(floorPath),
     }),
     [floorPath, navigate],
   );
-  const run = useRun(projectId, runId);
-  const timeline = useTimeline(projectId, runId);
+  const run = useRun(projectId, shiftId);
+  const timeline = useTimeline(projectId, shiftId);
   const events = useMemo(() => timeline.data?.events ?? [], [timeline.data]);
   const decisionCounts = timeline.data?.decisions;
   const pace = useMemo(() => paceOf(events, decisionCounts ?? { parked: 0, answered: 0 }), [events, decisionCounts]);
   const [section, show] = useViewParam<RunSection>("section", Object.values(SECTIONS));
   // What is open belongs to the run it was opened in: another run starts with nothing open.
-  const [opened, setOpened] = useState<{ readonly runId: string; readonly receiptId: string | null; readonly log: LogRecord | null }>({ runId, receiptId: null, log: null });
-  const here = opened.runId === runId ? opened : { runId, receiptId: null, log: null };
-  const { opened: openedDecision, openCard, openFull, onOpen: onOpenDecision } = useOpenedDecision(`${projectId}/${runId}`);
+  const [opened, setOpened] = useState<{ readonly shiftId: string; readonly receiptId: string | null; readonly log: LogRecord | null }>({ shiftId, receiptId: null, log: null });
+  const here = opened.shiftId === shiftId ? opened : { shiftId, receiptId: null, log: null };
+  const { opened: openedDecision, openCard, openFull, onOpen: onOpenDecision } = useOpenedDecision(`${projectId}/${shiftId}`);
   const setReceiptId = useCallback((receiptId: string | null) => {
-    setOpened({ runId, receiptId, log: null });
+    setOpened({ shiftId, receiptId, log: null });
     onOpenDecision(null);
-  }, [runId, onOpenDecision]);
-  const setLog = useCallback((log: LogRecord | null) => { setOpened({ runId, receiptId: null, log }); }, [runId]);
-  const [listed, setListed] = useState<{ readonly runId: string; readonly kind: FindingKind | null }>({ runId, kind: null });
+  }, [shiftId, onOpenDecision]);
+  const setLog = useCallback((log: LogRecord | null) => { setOpened({ shiftId, receiptId: null, log }); }, [shiftId]);
+  const [listed, setListed] = useState<{ readonly shiftId: string; readonly kind: FindingKind | null }>({ shiftId, kind: null });
   const listHeading = useRef<HTMLDivElement>(null);
   const receiptIds = run.data?.receipts.map((receipt) => receipt.id) ?? [];
 
   useAction(
     () => ({
       descriptor: {
-        key: "run.receipt",
+        key: "shift.receipt",
         kind: ACTION_KINDS.navigate,
-        description: "Open one of the open run's receipts: what was done for an item, how it was checked, and what is still open.",
+        description: "Open one of the open shift's receipts: what was done for an item, how it was checked, and what is still open.",
         arguments: {
           type: "object",
           properties: { receiptId: { type: "string", enum: enumOf(receiptIds), description: "The receipt." } },
@@ -167,19 +167,19 @@ export const RunPage = () => {
         const id = String(args.receiptId);
         setReceiptId(id);
         // The agent reads what the person now sees.
-        const receipt = await getJson<ReceiptDocument>(fillPath(RUN_PATHS.receipt, { projectId, runId, receiptId: id }));
+        const receipt = await getJson<ReceiptDocument>(fillPath(SHIFT_PATHS.receipt, { projectId, shiftId, receiptId: id }));
         return { id, text: readableMarkdown(receipt.markdown) };
       },
     }),
-    [receiptIds.join("|"), projectId, runId],
+    [receiptIds.join("|"), projectId, shiftId],
   );
 
   useAction(
     () => ({
       descriptor: {
-        key: "run.diff",
+        key: "shift.diff",
         kind: ACTION_KINDS.navigate,
-        description: `Show what the open run changed on its branch since it started. The patch comes a part at a time, ${String(AGENT_PATCH_CHARS)} characters unless length says otherwise; read on from the answer's next.`,
+        description: `Show what the open shift changed on its branch since it started. The patch comes a part at a time, ${String(AGENT_PATCH_CHARS)} characters unless length says otherwise; read on from the answer's next.`,
         arguments: {
           type: "object",
           properties: {
@@ -193,7 +193,7 @@ export const RunPage = () => {
       isAvailable: () => run.data !== undefined,
       run: async (args) => {
         show(SECTIONS.changes);
-        const read = await getJson<RunDiffResponse>(fillPath(RUN_PATHS.diff, { projectId, runId }));
+        const read = await getJson<ShiftDiffResponse>(fillPath(SHIFT_PATHS.diff, { projectId, shiftId }));
         if (read.diff === null) return { problem: read.problem };
         const from = optionalWholeNumberArgument(args, "from") ?? 0;
         const length = optionalWholeNumberArgument(args, "length") ?? AGENT_PATCH_CHARS;
@@ -203,10 +203,10 @@ export const RunPage = () => {
         return { branch: read.diff.branch, base: read.diff.base, stat: read.diff.stat, patch: patch.slice(from, end), from, next: end < patch.length ? end : null, total: patch.length };
       },
     }),
-    [run.data !== undefined, projectId, runId],
+    [run.data !== undefined, projectId, shiftId],
   );
   // A refresh that is still answering for the run just left never shows under this run's address.
-  const data = run.data?.id === runId ? run.data : undefined;
+  const data = run.data?.id === shiftId ? run.data : undefined;
   const decisions = useShiftDecisions(projectId, data, events);
   // An earlier id of a filed run answers with the one it has now, and the address follows it.
   const movedTo = run.data !== undefined && !run.isPlaceholderData && data === undefined ? run.data.id : null;
@@ -241,7 +241,7 @@ export const RunPage = () => {
   return (
     <QueryState isPending={run.isPending || (run.data !== undefined && data === undefined)} error={run.error} hasData={data !== undefined} onRetry={() => void run.refetch()}>
       {data !== undefined && (
-        <Stack gap="lg" data-testid="run-page" data-run={data.id} {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.run, data.id) }}>
+        <Stack gap="lg" data-testid="run-page" data-run={data.id} {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.shift, data.id) }}>
           <PageHeading
             name={data.title}
             trail={trail}
@@ -258,7 +258,7 @@ export const RunPage = () => {
             <aside className={layout.aside}>
               <WaitingChanges run={data} projectId={projectId} />
               {/* A run no agent has worked has nothing to review until something is parked on it. */}
-              {!(neverWorked(data) && data.review.findings.length === 0) && <RunReviewCard run={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ runId, kind }); }} />}
+              {!(neverWorked(data) && data.review.findings.length === 0) && <RunReviewCard run={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ shiftId, kind }); }} />}
               <RunActions run={data} projectId={projectId} />
             </aside>
             <Stack gap="lg" className={layout.main}>
@@ -267,7 +267,7 @@ export const RunPage = () => {
               {section === SECTIONS.items && <AttemptLanes projectId={projectId} run={data} />}
               {section === SECTIONS.timeline && (
                 <Stack gap="md">
-                  <EvidenceImage src={receiptImageUrl(projectId, runId, TIMELINE_IMAGE)} label={t("tabs.timeline")} fileName={TIMELINE_IMAGE} optional />
+                  <EvidenceImage src={receiptImageUrl(projectId, shiftId, TIMELINE_IMAGE)} label={t("tabs.timeline")} fileName={TIMELINE_IMAGE} optional />
                   <Moments run={data} events={events} decisions={decisions} empty={t("noMoments")} onOpenDecision={openCard} />
                 </Stack>
               )}
@@ -313,13 +313,13 @@ export const RunPage = () => {
               )}
               {section === SECTIONS.gates && (
                 <Section title={t("sections.gates")}>
-                  {data.checking && <CheckingLine checking={data.checking} live={data.state === RUN_STATES.armed && data.open > 0} />}
+                  {data.checking && <CheckingLine checking={data.checking} live={data.state === SHIFT_STATES.armed && data.open > 0} />}
                   <GateHistory checks={data.checks} items={data.items} onOpenItem={(item) => { if (item.receiptId !== null) setReceiptId(item.receiptId); }} />
                 </Section>
               )}
               {section === SECTIONS.changes && (
                 <Section title={t("sections.changes")}>
-                  <Changes projectId={projectId} runId={runId} />
+                  <Changes projectId={projectId} shiftId={shiftId} />
                 </Section>
               )}
               {section === SECTIONS.log && (
@@ -348,8 +348,8 @@ export const RunPage = () => {
           </div>
           <FindingsDialog
             run={data}
-            kind={listed.runId === runId ? listed.kind : null}
-            onClose={() => { setListed({ runId, kind: null }); }}
+            kind={listed.shiftId === shiftId ? listed.kind : null}
+            onClose={() => { setListed({ shiftId, kind: null }); }}
             projectId={projectId}
             decisions={decisions}
             onOpenReceipt={setReceiptId}

@@ -1,4 +1,4 @@
-import type { RunChoice } from "@contracts/plans";
+import type { ShiftChoice } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Group, NumberInput, Stack, Text } from "@mantine/core";
 import { type ReactNode, useEffect, useState } from "react";
@@ -31,7 +31,7 @@ export const Count = ({ label, value, unit, onSave }: Readonly<{ label: string; 
 };
 
 /** One choice about a run: its control, what it does, and where it comes from. */
-export const SettingRow = ({ label, choice, says, children }: Readonly<{ label: string; choice: RunChoice<unknown>; says: string; children: ReactNode }>) => {
+export const SettingRow = ({ label, choice, says, children }: Readonly<{ label: string; choice: ShiftChoice<unknown>; says: string; children: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   return (
     <Stack gap={4} data-testid="run-setting" data-source={choice.source}>

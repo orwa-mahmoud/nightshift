@@ -88,7 +88,7 @@ fn launch(
 ) -> Result<Ran, VerbError> {
     let mut cmd = Command::new(&installed.core);
     cmd.arg("dispatch").args(args).current_dir(project);
-    // No conversation's project, session or run rides into a verb: every call names its own.
+    // No conversation's project, session or shift rides into a verb: every call names its own.
     for name in nightshift_infra::hosts::conversation_bindings() {
         cmd.env_remove(name);
     }
@@ -193,7 +193,7 @@ pub fn run_accepted_for(
     accepted(project, args, ran, accept)
 }
 
-/// [`run_accepted`] on the shift `shift`, through the copy that serves the host it runs on. A
+/// [`run_accepted`] on `shift`, through the copy that serves the host it runs on. A
 /// shift that names no host, or whose host no longer has a copy, goes through the app's own: an
 /// order to stop must reach a shift whatever was uninstalled since it started.
 ///

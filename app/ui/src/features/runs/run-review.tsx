@@ -1,5 +1,5 @@
-import type { FindingKind, RunDetail, RunFinding } from "@contracts/runs";
-import { FINDING_KINDS, ITEM_STATES, REVIEW_STANDINGS, RUN_PLACES, RUN_STATES } from "@contracts/runs";
+import type { FindingKind, ShiftDetail, ShiftFinding } from "@contracts/shifts";
+import { FINDING_KINDS, ITEM_STATES, REVIEW_STANDINGS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Group, Stack, Text, UnstyledButton } from "@mantine/core";
 import type { ProjectDecision } from "@shared/decisions/answer";
@@ -40,7 +40,7 @@ const FINDING_ORDER: readonly FindingKind[] = [FINDING_KINDS.failed, FINDING_KIN
 /** Why an item is on its list, in words, with what its records name about it. */
 const useReason = () => {
   const { t } = useTranslation(NAMESPACES.runs);
-  return ({ kind, note }: RunFinding): string => {
+  return ({ kind, note }: ShiftFinding): string => {
     if (kind === FINDING_KINDS.finished) return t("review.why.finished");
     if (kind === FINDING_KINDS.failed) return t(note === null ? "review.why.stopped" : "review.why.failed");
     return t(note === null ? "review.why.noReceipt" : "review.why.unverified");
@@ -48,7 +48,7 @@ const useReason = () => {
 };
 
 /** One item of the summary as a card: its number, title and state, why it is listed, and its receipt, which a press opens. */
-const FindingCard = ({ run, finding, onOpenReceipt }: Readonly<{ run: RunDetail; finding: RunFinding; onOpenReceipt: (receiptId: string) => void }>) => {
+const FindingCard = ({ run, finding, onOpenReceipt }: Readonly<{ run: ShiftDetail; finding: ShiftFinding; onOpenReceipt: (receiptId: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const reasonOf = useReason();
   const { receiptId } = finding;
@@ -118,7 +118,7 @@ const FindingTile = ({ kind, count, onOpen }: Readonly<{ kind: FindingKind; coun
 };
 
 /** How the run's finished items stand with the person: comments still open, and how many were reviewed, sent back or wait. */
-const ReviewCounts = ({ run }: Readonly<{ run: RunDetail }>) => {
+const ReviewCounts = ({ run }: Readonly<{ run: ShiftDetail }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   // Only a finished item is reviewed; one still open waits for the shift, not for the person.
   const finished = new Set(run.items.filter((item) => item.state === ITEM_STATES.ticked).map((item) => item.id));
@@ -147,7 +147,7 @@ const ReviewCounts = ({ run }: Readonly<{ run: RunDetail }>) => {
 };
 
 interface FindingsProps {
-  readonly run: RunDetail;
+  readonly run: ShiftDetail;
   /** The tile whose cards are listed; null while the list is closed. */
   readonly kind: FindingKind | null;
   readonly onClose: () => void;
@@ -203,9 +203,9 @@ export const FindingsDialog = ({ kind, onClose, run, projectId, decisions, onOpe
  * tiles that each open the list of theirs, and the receipts to read first. While the shift
  * runs it is its progress; once it has ended it is the morning review.
  */
-export const RunReviewCard = ({ run, onOpenReceipt, onList }: Readonly<{ run: RunDetail; onOpenReceipt: (receiptId: string) => void; onList: (kind: FindingKind) => void }>) => {
+export const RunReviewCard = ({ run, onOpenReceipt, onList }: Readonly<{ run: ShiftDetail; onOpenReceipt: (receiptId: string) => void; onList: (kind: FindingKind) => void }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
-  const running = run.place === RUN_PLACES.live && run.state === RUN_STATES.armed;
+  const running = run.place === SHIFT_PLACES.live && run.state === SHIFT_STATES.armed;
   const first = run.review.first.map((id) => run.receipts.find((receipt) => receipt.id === id)).filter((receipt) => receipt !== undefined);
   return (
     <Section title={t(running ? "review.progress" : "review.morning")}>

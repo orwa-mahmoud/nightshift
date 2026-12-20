@@ -98,7 +98,7 @@ pub fn preview(id: &str) -> Result<Value, HealthError> {
 /// Remove the approved candidates `body.approved` names.
 ///
 /// # Errors
-/// No such project, no approved candidate, or the verb refused: a run is armed, the rules do not
+/// No such project, no approved candidate, or the verb refused: a shift is armed, the rules do not
 /// read.
 pub fn apply(id: &str, body: &Value) -> Result<Value, HealthError> {
     let mut rest = vec!["--apply".to_owned()];

@@ -22,6 +22,23 @@ pub(super) fn answer(what: &str, done: Result<Value, HealthError>) -> Answer {
     }
 }
 
+/// The shift a cleanup's body names; `None` for every shift of the project.
+fn cleaned_shift(body: &[u8]) -> Result<Option<String>, ()> {
+    if body.is_empty() {
+        return Ok(None);
+    }
+    let body: Value = serde_json::from_slice(body).map_err(drop)?;
+    let fields = body.as_object().ok_or(())?;
+    if fields.keys().any(|k| k != "shift") {
+        return Err(());
+    }
+    match fields.get("shift") {
+        None => Ok(None),
+        Some(Value::String(name)) => Ok(Some(name.clone())),
+        Some(_) => Err(()),
+    }
+}
+
 /// The answer when `call` is a health route; `None` when it is not one.
 #[must_use]
 pub fn route(call: &Call) -> Option<Answer> {
@@ -35,15 +52,22 @@ pub fn route(call: &Call) -> Option<Answer> {
             .then(|| answer("reading a project's health", health::one(&h[0])));
     }
     if let Some(h) = path_match(value("HEALTH_PATHS", "clean"), path) {
-        let run = nightshift_domain::url_text::query_value(call.url, "run");
+        let shift = nightshift_domain::url_text::query_value(call.url, "shift");
         return match call.method {
             "GET" => Some(answer(
                 "previewing a cleanup",
-                health::clean_preview(&h[0], run.as_deref()),
+                health::clean_preview(&h[0], shift.as_deref()),
             )),
             "POST" => {
-                let body = serde_json::from_slice::<Value>(call.body).unwrap_or(Value::Null);
-                let named = body.get("run").and_then(Value::as_str).map(str::to_owned);
+                // A cleanup takes every shift when it names none, so a body it cannot read whole is
+                // refused instead of read as naming none.
+                let Ok(named) = cleaned_shift(call.body) else {
+                    return Some(Answer::error(
+                        status("badRequest"),
+                        error("invalidRequest"),
+                        None,
+                    ));
+                };
                 Some(answer(
                     "cleaning up",
                     health::clean_apply(&h[0], named.as_deref()),

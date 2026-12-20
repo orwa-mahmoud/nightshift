@@ -76,7 +76,7 @@
     "search": "Find in decisions",
     "more": "Filters",
     "project": "Project",
-    "run": "Run",
+    "shift": "Run",
     "item": "Item",
     "by": "Answered by",
     "parkedFrom": "Parked from",
@@ -91,7 +91,7 @@
   "sort": {
     "parked": "When parked",
     "answered": "When answered",
-    "run": "Run",
+    "shift": "Run",
     "title": "Title",
     "state": "State",
     "priority": "Priority"
@@ -103,7 +103,7 @@
   "group": {
     "none": "One list",
     "project": "By project",
-    "run": "By run",
+    "shift": "By run",
     "state": "By state",
     "unnamed": "No run"
   },

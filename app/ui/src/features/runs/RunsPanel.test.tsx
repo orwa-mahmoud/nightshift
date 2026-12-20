@@ -1,5 +1,5 @@
-import type { RunSummary, RunsResponse } from "@contracts/runs";
-import { RUN_PLACES, RUN_ROLES, RUN_STATES } from "@contracts/runs";
+import type { ShiftSummary, ShiftsResponse } from "@contracts/shifts";
+import { SHIFT_PLACES, AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import { QUERY_KEYS } from "@core/constants";
 import { useQueryClient } from "@tanstack/react-query";
@@ -11,16 +11,16 @@ import { renderWithProviders } from "../../../test/render";
 import { stubFetch } from "../../../test/fetch-stub";
 import { RunsPanel } from "./RunsPanel";
 
-const SHIFT: RunSummary = {
+const SHIFT: ShiftSummary = {
   id: "tidy-logs",
-  place: RUN_PLACES.live,
+  place: SHIFT_PLACES.live,
   archive: null,
   filedOn: null,
-  role: RUN_ROLES.shift,
-  lane: null,
+  role: AGENT_ROLES.coordinator,
+  number: null,
   parentId: null,
   itemId: null,
-  state: RUN_STATES.ended,
+  state: SHIFT_STATES.ended,
   title: "Tidy the logs",
   open: 0,
   ticked: 2,
@@ -31,17 +31,17 @@ const SHIFT: RunSummary = {
   time: { workingSeconds: 1800, pausedSeconds: 0 },
 };
 
-const HELPER: RunSummary = {
+const HELPER: ShiftSummary = {
   ...SHIFT,
   id: "tidy-logs-helper-t1dy",
-  role: RUN_ROLES.helper,
+  role: AGENT_ROLES.builder,
   parentId: "tidy-logs",
   itemId: "t1dy",
   title: "Drop empty log lines.",
   models: [{ host: "cursor", model: "composer-2" }],
 };
 
-const REVIEW: RunSummary = { ...HELPER, id: "tidy-logs-review-t1dy", role: RUN_ROLES.review, title: "Review the dropped lines." };
+const REVIEW: ShiftSummary = { ...HELPER, id: "tidy-logs-review-t1dy", role: AGENT_ROLES.reviewer, title: "Review the dropped lines." };
 
 const RefreshRuns = () => {
   const queryClient = useQueryClient();
@@ -50,7 +50,7 @@ const RefreshRuns = () => {
 
 describe("a project's runs", () => {
   beforeEach(() => {
-    const listed: RunsResponse = { projectId: "p1", runs: [SHIFT, HELPER, REVIEW] };
+    const listed: ShiftsResponse = { projectId: "p1", shifts: [SHIFT, HELPER, REVIEW] };
     stubFetch(() => new Response(JSON.stringify(listed), { status: 200 }));
   });
 
@@ -68,7 +68,7 @@ describe("a project's runs", () => {
 
   it("keeps the loaded runs visible through a failed refresh and retries from the banner", async () => {
     let refreshFailed = false;
-    let listed: RunsResponse = { projectId: "p1", runs: [SHIFT] };
+    let listed: ShiftsResponse = { projectId: "p1", shifts: [SHIFT] };
     stubFetch(() => refreshFailed
       ? new Response(JSON.stringify({ error: ERROR_CODES.internal }), { status: HTTP_STATUS.internalError })
       : Response.json(listed));
@@ -86,15 +86,15 @@ describe("a project's runs", () => {
     expect(screen.getByTestId("run-card")).toBe(card);
 
     refreshFailed = false;
-    listed = { projectId: "p1", runs: [{ ...SHIFT, title: "Tidy the archived logs" }] };
+    listed = { projectId: "p1", shifts: [{ ...SHIFT, title: "Tidy the archived logs" }] };
     await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Tidy the archived logs")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("puts the live shift first and the filed ones newest first, whatever order the server sends", async () => {
-    const filed = (id: string, filedOn: string): RunSummary => ({ ...SHIFT, id, title: id, place: RUN_PLACES.filed, archive: id, filedOn });
-    const listed: RunsResponse = { projectId: "p1", runs: [filed("older", "2026-11-28"), filed("newer", "2026-12-13"), { ...SHIFT, id: "tonight", title: "tonight", state: RUN_STATES.armed }] };
+    const filed = (id: string, filedOn: string): ShiftSummary => ({ ...SHIFT, id, title: id, place: SHIFT_PLACES.filed, archive: id, filedOn });
+    const listed: ShiftsResponse = { projectId: "p1", shifts: [filed("older", "2026-11-28"), filed("newer", "2026-12-13"), { ...SHIFT, id: "tonight", title: "tonight", state: SHIFT_STATES.armed }] };
     stubFetch(() => new Response(JSON.stringify(listed), { status: 200 }));
     renderWithProviders(
       <MemoryRouter>
@@ -109,7 +109,7 @@ describe("a project's runs", () => {
   });
 
   it("says an ended run is not filed yet, and that a run with no token record recorded none", async () => {
-    const listed: RunsResponse = { projectId: "p1", runs: [{ ...SHIFT, tokens: { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 } }] };
+    const listed: ShiftsResponse = { projectId: "p1", shifts: [{ ...SHIFT, tokens: { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 } }] };
     stubFetch(() => new Response(JSON.stringify(listed), { status: 200 }));
     renderWithProviders(
       <MemoryRouter>

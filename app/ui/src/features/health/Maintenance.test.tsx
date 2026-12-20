@@ -1,7 +1,7 @@
 import type { CleanHistoryEntry, CleanPass } from "@contracts/health";
 import type { ProjectsResponse } from "@contracts/projects";
-import type { RunsResponse } from "@contracts/runs";
-import { RUN_ROLES } from "@contracts/runs";
+import type { ShiftsResponse } from "@contracts/shifts";
+import { AGENT_ROLES } from "@contracts/shifts";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -34,12 +34,12 @@ const APPLIED: CleanPass = {
 };
 
 const HISTORY: CleanHistoryEntry[] = [
-  { run: "night", at: "2026-12-13 04:10", text: "cleaner: removed 1 leftover (2.0 KB)" },
-  { run: "day", at: "2026-12-12 22:00", text: "cleaner: removed 3 leftovers (9.1 KB)" },
+  { shift: "night", at: "2026-12-13 04:10", text: "cleaner: removed 1 leftover (2.0 KB)" },
+  { shift: "day", at: "2026-12-12 22:00", text: "cleaner: removed 3 leftovers (9.1 KB)" },
 ];
 
 const PROJECTS: ProjectsResponse = { listPath: "/home/projects.md", projects: [{ id: "p1", name: "harbor", path: ROOT, state: "ready" }] };
-const RUNS: RunsResponse = { projectId: "p1", runs: [emptyRun("night"), emptyRun("day"), emptyRun("night-helper", { role: RUN_ROLES.helper })] };
+const RUNS: ShiftsResponse = { projectId: "p1", shifts: [emptyRun("night"), emptyRun("day"), emptyRun("night-helper", { role: AGENT_ROLES.builder })] };
 
 let posts: { url: string; body: unknown }[];
 let previews: string[];
@@ -69,7 +69,7 @@ describe("Maintenance", () => {
         return Response.json(PREVIEW);
       }
       if (url === "/api/projects/p1/maintenance/history") return Response.json({ entries: HISTORY });
-      if (url === "/api/projects/p1/runs") return Response.json(RUNS);
+      if (url === "/api/projects/p1/shifts") return Response.json(RUNS);
       if (url === "/api/projects") return Response.json(PROJECTS);
       return new Response(null, { status: 404 });
     });
@@ -117,7 +117,7 @@ describe("Maintenance", () => {
     // A helper works one item of a shift, so only the shifts are offered.
     expect(screen.queryByRole("option", { name: "night-helper" })).toBeNull();
     await userEvent.click(await screen.findByRole("option", { name: "day" }));
-    await waitFor(() => { expect(previews).toContain("/api/projects/p1/maintenance/clean?run=day"); });
+    await waitFor(() => { expect(previews).toContain("/api/projects/p1/maintenance/clean?shift=day"); });
     expect(posts).toEqual([]);
   });
 
@@ -126,12 +126,12 @@ describe("Maintenance", () => {
     await screen.findAllByTestId("clean-candidate");
     await userEvent.click(screen.getByRole("combobox", { name: "Runs" }));
     await userEvent.click(await screen.findByRole("option", { name: "night" }));
-    await waitFor(() => { expect(previews).toContain("/api/projects/p1/maintenance/clean?run=night"); });
+    await waitFor(() => { expect(previews).toContain("/api/projects/p1/maintenance/clean?shift=night"); });
     await userEvent.click(screen.getByRole("button", { name: "Apply" }));
     const confirm = await screen.findByRole("dialog", { name: "Remove 2 leftovers (3 kB)?" });
     expect(posts).toEqual([]);
     await userEvent.click(within(confirm).getByRole("button", { name: "Remove them" }));
-    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/maintenance/clean", body: { run: "night" } }]); });
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/maintenance/clean", body: { shift: "night" } }]); });
     const applied = await screen.findByTestId("clean-applied");
     expect(applied).toHaveTextContent("Removed 1 leftover, 2 kB.");
     expect(within(screen.getByTestId("clean-removed")).getByText(".nightshift/runs/night/run/.shift-pulse")).toBeInTheDocument();
@@ -158,9 +158,9 @@ describe("Maintenance", () => {
   it("holds an agent's cleanup for the person's approval, and previews for it without asking", async () => {
     const catalog = start();
     await screen.findAllByTestId("clean-candidate");
-    const preview = await catalog.execute({ key: "maintenance.preview", args: { projectId: "p1", run: "" }, idempotencyKey: "agent-preview" });
+    const preview = await catalog.execute({ key: "maintenance.preview", args: { projectId: "p1", shift: "" }, idempotencyKey: "agent-preview" });
     expect(preview.status).toBe("executed");
-    const apply = await catalog.execute({ key: "maintenance.clean", args: { projectId: "p1", run: "" }, idempotencyKey: "agent-clean" });
+    const apply = await catalog.execute({ key: "maintenance.clean", args: { projectId: "p1", shift: "" }, idempotencyKey: "agent-clean" });
     expect(apply.status).toBe("awaiting-approval");
     expect(posts).toEqual([]);
   });

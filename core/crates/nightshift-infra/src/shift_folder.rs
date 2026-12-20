@@ -350,6 +350,7 @@ impl Filing<'_> {
                 what,
                 format!("it belongs to the shift {owner}, not to {}", self.id),
             )),
+            None if crate::archive::unclaimed(self.filed) => Ok(()),
             None => Err(Unfiled::new(
                 what,
                 format!("it has no {CLAIM} that says which shift it belongs to"),

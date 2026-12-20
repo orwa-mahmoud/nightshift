@@ -1,7 +1,7 @@
 import type { EffectiveCharacter } from "./characters.js";
 
 /** What a session is for: the assistant is about the app; the rest are about one project. */
-export const SESSION_PURPOSES = { assistant: "assistant", plan: "plan", run: "run", review: "review", setup: "setup" } as const;
+export const SESSION_PURPOSES = { assistant: "assistant", plan: "plan", shift: "shift", review: "review", setup: "setup" } as const;
 export type SessionPurpose = (typeof SESSION_PURPOSES)[keyof typeof SESSION_PURPOSES];
 
 export const SESSION_STATES = { starting: "starting", working: "working", idle: "idle", ended: "ended" } as const;
@@ -18,8 +18,8 @@ export interface ChatSessionSummary {
   readonly purpose: SessionPurpose;
   /** The project a project session belongs to; null for the assistant. */
   readonly projectId: string | null;
-  /** The run a run session is bound to; null for any other session. A project alone does not say which run. */
-  readonly runId: string | null;
+  /** The shift a shift session is bound to; null for any other session. A project alone does not say which shift. */
+  readonly shiftId: string | null;
   readonly title: string;
   readonly state: SessionState;
   readonly createdAt: string;
@@ -34,8 +34,8 @@ export interface StartSessionRequest {
   readonly effort?: string;
   readonly purpose: SessionPurpose;
   readonly projectId?: string;
-  /** For a run session: the run it is for. Left out, the project's only run still going is meant; with several, the start is refused. */
-  readonly runId?: string;
+  /** For a shift session: the shift it is for. Left out, the project's only shift still going is meant; with several, the start is refused. */
+  readonly shiftId?: string;
 }
 
 /** A change to a running conversation: another host, connection, model or effort. A part left out stays. */

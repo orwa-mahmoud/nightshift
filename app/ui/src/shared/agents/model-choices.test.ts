@@ -25,7 +25,7 @@ describe("the person's choices about models", () => {
       roles: { [MODEL_ROLES.reviewer]: { [KEY]: ["haiku", "sonnet"] } },
       projects: { p1: { [KEY]: ["sonnet"] } },
     });
-    expect(ids(ordered(MODELS, set, KEY, { role: MODEL_ROLES.helper }))).toEqual(["fable", "opus", "sonnet", "haiku"]);
+    expect(ids(ordered(MODELS, set, KEY, { role: MODEL_ROLES.builder }))).toEqual(["fable", "opus", "sonnet", "haiku"]);
     expect(ids(ordered(MODELS, set, KEY, { role: MODEL_ROLES.reviewer }))).toEqual(["haiku", "sonnet", "opus", "fable"]);
     expect(ids(ordered(MODELS, set, KEY, { role: MODEL_ROLES.reviewer, projectId: "p1" }))).toEqual(["sonnet", "opus", "haiku", "fable"]);
     expect(ids(ordered(MODELS, set, KEY, { role: MODEL_ROLES.reviewer, projectId: "p2" }))).toEqual(["haiku", "sonnet", "opus", "fable"]);

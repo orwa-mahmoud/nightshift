@@ -129,7 +129,7 @@ pub(super) fn session_marks() -> Vec<String> {
 pub fn system_spawner() -> Spawner {
     Arc::new(|command, args, cwd, env| {
         // Nor does it start as a shift's worker: the marks of a worker's lease stay behind, so a
-        // chat that watches a run never takes that run's lease, whichever agent it moves to.
+        // chat that watches a shift never takes that shift's lease, whichever agent it moves to.
         let unset: Vec<String> = session_marks()
             .into_iter()
             .filter(|name| !env.iter().any(|(k, _)| k == name))

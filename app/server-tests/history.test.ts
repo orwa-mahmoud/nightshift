@@ -36,7 +36,7 @@ describe("history and usage over HTTP", () => {
     expect(history.condensed).toContain("export-notes");
     expect(history.usage.total).toMatchObject({ workingSeconds: 8100, pausedSeconds: 1200, input: 2300, output: 900 });
     expect(history.usage.total.pauses).toEqual([{ reason: "usage limit", seconds: 1200 }]);
-    expect(history.usage.byRun.map((run) => [run.run, run.filed, run.teammate])).toEqual([
+    expect(history.usage.byShift.map((run) => [run.shift, run.filed, run.teammate])).toEqual([
       ["export-notes", true, "mina"],
       ["export-notes-helper-n2co", true, "mina"],
       ["tidy-logs", false, "jules"],

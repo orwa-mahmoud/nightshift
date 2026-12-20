@@ -8,7 +8,7 @@
   },
   "areas": {
     "project": "プロジェクト",
-    "runs": "その実行",
+    "shifts": "その実行",
     "rules": "そのルール",
     "hooks": "フック",
     "watchman": "番兵",

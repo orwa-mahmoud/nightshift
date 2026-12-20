@@ -12,11 +12,11 @@ use regex::Regex;
 use crate::agent_line::AgentLine;
 use crate::calendar::{civil_from_days, days_from_civil, month_days};
 use crate::leaving::{self, Left, Why};
+use crate::plan_records::HostSeat;
 use crate::session_spend::{self, Spend};
 use crate::shift_cast::{CharacterName, Named};
 use crate::shift_history::History;
 use crate::shift_records::{agent_dir_parts, agent_name_parts, items, AgentRole, ShiftItem};
-use crate::worker_seats::Seat as WorkerSeat;
 
 /// What a moment is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -42,12 +42,12 @@ impl Kind {
         match self {
             Self::Start => "start",
             Self::ItemStarted => "itemStarted",
-            Self::AgentJoined => "helperJoined",
+            Self::AgentJoined => "agentJoined",
             Self::UsageLimit => "usageLimit",
             Self::Revival => "revival",
             Self::DecisionParked => "decisionParked",
             Self::DecisionAnswered => "decisionAnswered",
-            Self::AgentEnded => "helperEnded",
+            Self::AgentEnded => "agentEnded",
             Self::ItemStopped => "itemStopped",
             Self::ItemFinished => "itemFinished",
             Self::ClockOut => "clockOut",
@@ -83,7 +83,7 @@ impl Kind {
 /// The files one shift's timeline is read from; a missing file is `None`.
 #[derive(Debug, Clone, Default)]
 pub struct Records {
-    pub run_id: String,
+    pub shift_id: String,
     pub punch_list: Option<String>,
     pub shift_log: Option<String>,
     pub ended: Option<String>,
@@ -466,7 +466,7 @@ fn session_item<'a>(name: &str, idx: &'a Index) -> Option<&'a ShiftItem> {
 /// shift's own worker.
 fn session_role(spend: &Spend, item: &ShiftItem) -> Option<AgentRole> {
     spend
-        .run
+        .shift
         .as_deref()
         .and_then(agent_name_parts)
         .filter(|(_, _, of)| *of == item.id)
@@ -809,7 +809,7 @@ pub struct Seat {
     pub model: String,
     /// A subagent of the coordinator's own session held it, not a worker of its own.
     pub subagent: bool,
-    /// The character the punch list has it act as.
+    /// The character it acted as.
     pub character: Option<CharacterName>,
 }
 
@@ -866,9 +866,14 @@ fn logged_seats(text: Option<&str>, idx: &Index) -> Vec<Seat> {
         {
             open.to = Some(at);
         }
-        let Some(WorkerSeat::Host { host, model, .. }) = leaving::took(&said) else {
+        let Some(took) = leaving::took(&said) else {
             continue;
         };
+        let character = crate::shift_cast::named(&took);
+        let Some(HostSeat { host, model, .. }) = took.seat else {
+            continue;
+        };
+        let model = model.unwrap_or_default();
         out.push(Seat {
             from: at,
             to: None,
@@ -877,7 +882,7 @@ fn logged_seats(text: Option<&str>, idx: &Index) -> Vec<Seat> {
             host,
             model,
             subagent: said.said.contains(" (subagent "),
-            character: None,
+            character,
         });
     }
     out
@@ -955,6 +960,9 @@ fn add_logged(seats: &mut Vec<Seat>, logged: Seat) {
             s.model.clone_from(&logged.model);
         }
         s.subagent |= logged.subagent;
+        if s.character.is_none() {
+            s.character.clone_from(&logged.character);
+        }
     }
     if !covered {
         seats.push(logged);
@@ -1001,7 +1009,8 @@ pub fn seats(records: &Records) -> Vec<Seat> {
     }
     name_models(&mut seats);
     let named = Named::of(records.punch_list.as_deref().unwrap_or_default());
-    for s in &mut seats {
+    // The log says who an agent acted as when it took its item up; the list, who it acts as now.
+    for s in seats.iter_mut().filter(|s| s.character.is_none()) {
         s.character = named.character(s.role, &s.item_id, &s.host);
     }
     seats.sort_by(|a, b| a.from.cmp(&b.from).then_with(|| a.item_id.cmp(&b.item_id)));
@@ -1093,7 +1102,7 @@ mod tests {
                 "builder-w1ex".into(),
                 "host=codex\nstarted=2026-12-16 22:10:47 (UTC+04:00)\n".into(),
             )],
-            run_id: "night".into(),
+            shift_id: "night".into(),
             ..Records::default()
         };
         let told: Vec<(Kind, Option<Why>, bool)> = build(&records, |k| k.key().to_owned())
@@ -1127,7 +1136,7 @@ mod tests {
                 "builder-w1ex".into(),
                 "host=cursor\nmodel=grok-4.7\nstarted=2026-12-16 18:33:10 (UTC+00:00)\n".into(),
             )],
-            run_id: "night".into(),
+            shift_id: "night".into(),
             ..Records::default()
         };
         let told: Vec<(String, String)> = seats(&records)

@@ -1,4 +1,4 @@
-import type { RunItem } from "@contracts/runs";
+import type { ShiftItem } from "@contracts/shifts";
 import type { TimelineEvent, TimelineRecord, TimelineResponse } from "@contracts/timeline";
 import { describe, expect, it } from "vitest";
 import { activityOf, type AllowanceNames, energyAt } from "./activity";
@@ -17,7 +17,7 @@ import answered from "./stand-in-shift.fixture.json";
  * limit on item 2 and was gone.
  */
 const SHIFT = answered as unknown as TimelineResponse;
-const ITEMS = ["aa11", "bb22"].map((id, index): RunItem => ({ number: index + 1, id, title: id, state: "open", receiptId: null, criteria: [], worker: null }));
+const ITEMS = ["aa11", "bb22"].map((id, index): ShiftItem => ({ number: index + 1, id, title: id, state: "open", receiptId: null, criteria: [], builder: null }));
 const NAMES: AllowanceNames = { allowance: (host, number) => `${host}${String(number ?? "")}`, window: (limit, window) => `${limit}${window}` };
 const timeOf = ({ at }: { readonly at: string }): number => Date.parse(at);
 const TIMES = [...new Set([...SHIFT.events, ...SHIFT.records].map(timeOf))].sort((left, right) => left - right);
@@ -60,19 +60,19 @@ describe("a shift that ran", () => {
 
   it("has two Builders of one account draw on one allowance, and a third on its own, at its limit", () => {
     const { draws, dispensers } = shownAt(SHIFT.events, SHIFT.records, LAST);
-    expect(draws.get("attempt1-aa11")?.dispenserId).toBe(draws.get("attempt2-aa11")?.dispenserId);
+    expect(draws.get("builder1-aa11")?.dispenserId).toBe(draws.get("builder2-aa11")?.dispenserId);
     expect(dispensers.map(({ provider, windows }) => [provider, windows[0]?.remaining, windows[0]?.availability])).toEqual([["codex", 68, "available"], ["claude", null, "limited"]]);
-    expect(draws.get("helper-bb22")?.waitsSince).not.toBeNull();
+    expect(draws.get("builder-bb22")?.waitsSince).not.toBeNull();
     expect(draws.has("coordinator")).toBe(false);
   });
 
   it("names the character of the Builder whose assignment chose one, with its mark where it has one", () => {
     const seats = SHIFT.seats.map((seat) => ({ ...seat, character: seat.character === null ? null : tagOf(seat.character, [{ id: "k3x9", avatar: "★", example: "inspector" }]) }));
-    const joined = SHIFT.events.filter(({ role }) => role === "attempt").map(timeOf);
+    const joined = SHIFT.events.filter(({ role }) => role === "builder").map(timeOf);
     const at = Math.max(...joined.slice(0, 2));
     const actors = stageAt(floorAt(ITEMS, SHIFT.events, at), castOf(SHIFT.events, seats), at).actors;
     const of = (workerId: string) => actors.find((actor) => actor.workerId === workerId)?.character;
-    expect(of("attempt1-aa11")).toEqual({ name: "Ada", mark: "★", expression: "inspector" });
-    expect(of("attempt2-aa11")).toBeNull();
+    expect(of("builder1-aa11")).toEqual({ name: "Ada", mark: "★", expression: "inspector" });
+    expect(of("builder2-aa11")).toBeNull();
   });
 });

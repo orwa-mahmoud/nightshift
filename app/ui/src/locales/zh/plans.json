@@ -19,7 +19,7 @@
   "defaults": {
     "label": "项目默认",
     "coordinator": "协调者",
-    "helper": "助手",
+    "builder": "助手",
     "reviewer": "审阅者",
     "notSet": "未设置"
   },

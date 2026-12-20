@@ -1,4 +1,4 @@
-import type { RunDetail } from "@contracts/runs";
+import type { ShiftDetail } from "@contracts/shifts";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -30,12 +30,12 @@ vi.mock("./floor-scene", () => ({
 const { FloorPage } = await import("./FloorPage");
 
 const RUN = {
-  id: SUBAGENT_TIMELINE.runId,
+  id: SUBAGENT_TIMELINE.shiftId,
   place: "filed",
   archive: "2026-12-18",
   filedOn: "2026-12-18",
-  role: "shift",
-  lane: null,
+  role: "coordinator",
+  number: null,
   parentId: null,
   itemId: null,
   state: "ended",
@@ -53,13 +53,13 @@ const RUN = {
   snags: null,
   messages: null,
   shiftLog: null,
-  helpers: [],
+  agents: [],
   checks: [], checking: null,
   review: { findings: [], first: [], recordedOrder: false },
   reviews: [],
-  attempts: [],
+  competitions: [],
   waitingChanges: [],
-} satisfies RunDetail;
+} satisfies ShiftDetail;
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 const SUBAGENT = /\(subagent\)/;
@@ -80,7 +80,7 @@ describe("helpers that move into the coordinator's own session", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   const start = () => {
-    const router = createMemoryRouter([{ path: "/projects/:projectId/runs/:runId/floor", element: <FloorPage /> }], { initialEntries: [`/projects/p1/runs/${RUN.id}/floor`] });
+    const router = createMemoryRouter([{ path: "/projects/:projectId/runs/:shiftId/floor", element: <FloorPage /> }], { initialEntries: [`/projects/p1/runs/${RUN.id}/floor`] });
     renderWithProviders(<RouterProvider router={router} />);
   };
 

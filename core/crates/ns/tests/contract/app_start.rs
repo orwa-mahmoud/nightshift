@@ -195,7 +195,7 @@ impl App {
     pub(crate) fn shifts(&self) -> String {
         let (_, listed) = self.call("GET", "/api/projects", &Value::Null);
         let id = listed["projects"][0]["id"].as_str().expect("the project");
-        format!("/api/projects/{id}/runs")
+        format!("/api/projects/{id}/shifts")
     }
 
     pub(crate) fn start(&self, host: &str) -> (u16, Value) {

@@ -42,7 +42,7 @@ const useInherited = (roles: PlanRoles, nameOf: (seat: Seat) => string) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const fromPlan = (text: string | null) => (text === null ? t("inherit") : t("fromPlan", { seat: text }));
   return {
-    worker: fromPlan(roles.worker === null ? null : nameOf(roles.worker)),
+    worker: fromPlan(roles.builder === null ? null : nameOf(roles.builder)),
     review: fromPlan(reviewText(roles.review, t("reviewNone"), nameOf)),
     fallback: fromPlan(roles.fallback.length === 0 ? null : roles.fallback.map(nameOf).join(t("then"))),
   };
@@ -53,7 +53,7 @@ const useWhoWorks = (item: PlanItem, roles: PlanRoles, nameOf: (seat: Seat) => s
   const { t } = useTranslation(NAMESPACES.plans);
   const review = item.review ?? roles.review;
   const fallback = item.fallback.length > 0 ? item.fallback : roles.fallback;
-  const worker = item.worker ?? roles.worker;
+  const worker = item.builder ?? roles.builder;
   return [
     { label: t("worker"), value: worker === null ? t("inherit") : nameOf(worker) },
     { label: t("review"), value: reviewText(review, t("reviewNone"), nameOf) ?? t("inherit") },
@@ -94,7 +94,7 @@ export const PlanItemCard = ({ projectId, planKey, planPath, item, count, picked
     else setEditing(picked.part);
   }, [picked?.ask]);
   const saved = {
-    worker: choiceOfSeat(item.worker),
+    worker: choiceOfSeat(item.builder),
     review: item.review === "none" ? NO_REVIEW : choiceOfSeat(item.review),
     fallback: item.fallback.map((seat) => choiceOfSeat(seat) ?? "").filter((value) => value !== ""),
   };
@@ -195,7 +195,7 @@ export const PlanItemCard = ({ projectId, planKey, planPath, item, count, picked
                     PLAN_ACTIONS.assign,
                     {
                       ...named,
-                      worker: worker ?? "",
+                      builder: worker ?? "",
                       review: review ?? "",
                       fallback: fallback.join(";"),
                     },

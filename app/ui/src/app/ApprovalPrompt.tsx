@@ -1,5 +1,5 @@
 import type { Delegation } from "@contracts/delegation";
-import type { RunChecks, RunQuestions } from "@contracts/plans";
+import type { ShiftChecks, ShiftQuestions } from "@contracts/plans";
 import { isLasting } from "@contracts/catalog";
 import { DELEGATION_LEVELS } from "@contracts/delegation";
 import { NAMESPACES } from "@core/constants";
@@ -26,7 +26,7 @@ import { NAMES_A_RECORD, recordNames } from "./approval-names";
 import classes from "./approval.module.css";
 
 /** The arguments with a name of their own in the window; another shows under the name it has. */
-const FACTS = ["answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "checks", "questions", "hours", "main", "helpers", "seat", "heading", "place", "worker", "review", "fallback", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "path", "as", "trustFolder"] as const;
+const FACTS = ["answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "checks", "questions", "hours", "coordinator", "builders", "seat", "heading", "place", "builder", "review", "fallback", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "path", "as", "trustFolder"] as const;
 type FactName = (typeof FACTS)[number];
 const isFact = (name: string): name is FactName => (FACTS as readonly string[]).includes(name);
 
@@ -50,17 +50,17 @@ const useArgumentWords = (projectId: string | null) => {
     const seat = typeof value === "string" ? seatOf(value) : null;
     return seat === null ? readable(value) : nameOf(seat);
   };
-  const helperWords = (value: Readonly<Record<string, unknown>>): string => {
+  const builderWords = (value: Readonly<Record<string, unknown>>): string => {
     const seats = Array.isArray(value.seats) ? value.seats.filter(isRecord) : [];
     return lines.helpers(Number(value.atOnce), seats.map((each) => `${String(each.count)} × ${seatWords(each.seat)}.`));
   };
   const words = new Map<string, (value: unknown) => string | null>([
     ["answer", (value) => (isAnswer(value) ? tDecisions(`answer.${value}`) : null)],
-    ["checks", (value) => (isRecord(value) ? lines.checks({ count: null, ...value } as RunChecks) : null)],
-    ["questions", (value) => (isRecord(value) ? lines.questions({ minutes: null, onTimeout: "default", ...value } as RunQuestions) : null)],
-    ["helpers", (value) => (isRecord(value) ? helperWords(value) : null)],
-    ["main", seatWords],
-    ["worker", seatWords],
+    ["checks", (value) => (isRecord(value) ? lines.checks({ count: null, ...value } as ShiftChecks) : null)],
+    ["questions", (value) => (isRecord(value) ? lines.questions({ minutes: null, onTimeout: "default", ...value } as ShiftQuestions) : null)],
+    ["builders", (value) => (isRecord(value) ? builderWords(value) : null)],
+    ["coordinator", seatWords],
+    ["builder", seatWords],
     ["seat", seatWords],
     ["fallback", (value) => (typeof value === "string" ? value.split(";").map((each) => seatWords(each.trim())).join(", ") : null)],
     ["trustFolder", (value) => (value === true ? t("trusts") : "")],

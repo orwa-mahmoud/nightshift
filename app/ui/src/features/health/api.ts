@@ -52,7 +52,7 @@ export const useRepair = (projectId: string) => {
 /** What Cleaner would take in a project, or in one of its runs; null for every run. A preview changes nothing. */
 export const previewClean = (projectId: string, run: string | null) => {
   const path = fillPath(HEALTH_PATHS.clean, { projectId });
-  return getJson<CleanPass>(run === null ? path : `${path}?${new URLSearchParams({ run }).toString()}`);
+  return getJson<CleanPass>(run === null ? path : `${path}?${new URLSearchParams({ shift: run }).toString()}`);
 };
 
 export const useCleanPreview = (projectId: string, run: string | null) =>
@@ -60,7 +60,7 @@ export const useCleanPreview = (projectId: string, run: string | null) =>
 
 /** Removes what Cleaner finds now, in one run or, with null, in every run; answers what it did. */
 export const applyClean = (projectId: string, run: string | null) =>
-  sendJson<CleanPass>(fillPath(HEALTH_PATHS.clean, { projectId }), "POST", (run === null ? {} : { run }) satisfies CleanRequest);
+  sendJson<CleanPass>(fillPath(HEALTH_PATHS.clean, { projectId }), "POST", (run === null ? {} : { shift: run }) satisfies CleanRequest);
 
 /** Every Cleaner pass the project's runs recorded, newest first. */
 export const useCleanHistory = (projectId: string) =>

@@ -17,7 +17,7 @@ const SAID: readonly ChatEvent[] = [
 ];
 
 const detailOf = (over: Partial<SessionDetail["session"]>, events: readonly ChatEvent[]): SessionDetail => ({
-  session: { id: "s1", host: "claude", connection: null, model: "small-200k", effort: null, purpose: "assistant", projectId: null, runId: null, title: "The export", state: "idle", createdAt: "2026-12-13T10:00:00Z", character: { character: null, from: null }, ...over },
+  session: { id: "s1", host: "claude", connection: null, model: "small-200k", effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "The export", state: "idle", createdAt: "2026-12-13T10:00:00Z", character: { character: null, from: null }, ...over },
   entries: [],
   pending: [],
   events: kept(events),
@@ -33,7 +33,7 @@ const report = (used: number | null, window: number | null, parts: Extract<ChatE
 /** Claude Code with a small model whose window the person set, a large one, and one nobody names a window for. */
 const CLAUDE = agentOf("claude", [], {
   title: "Claude Code",
-  capabilities: { chat: true, worker: true, schedule: true, signInProbe: true, apiKey: true, pluginInstall: true, chatEffort: "native", workerEffort: "native", chatCompact: true },
+  capabilities: { chat: true, shift: true, schedule: true, signInProbe: true, apiKey: true, pluginInstall: true, chatEffort: "native", shiftEffort: "native", chatCompact: true },
   connections: [connectionOf("sign-in", { provider: "Anthropic", models: [modelOf("small-200k", { contextWindow: 200_000 }), modelOf("claude-fable-5-2"), modelOf("brand-new")] })],
 });
 const CODEX = agentOf("codex", [], { title: "Codex", connections: [connectionOf("sign-in", { models: [modelOf("gpt-5.4")] })] });
@@ -151,7 +151,7 @@ describe("how much room a conversation has left, by its composer", () => {
 
   it("moves a run's session to another agent without weighing the conversation, and says it starts from the run's files", async () => {
     // However large the conversation, the fresh session is sent none of it.
-    detail = detailOf({ model: "claude-fable-5-2", purpose: "run", projectId: "p1", runId: "night" }, [...SAID, report(900_000, 1_000_000)]);
+    detail = detailOf({ model: "claude-fable-5-2", purpose: "shift", projectId: "p1", shiftId: "night" }, [...SAID, report(900_000, 1_000_000)]);
     await start();
     await pick("Agent", "Codex");
     await waitFor(() => { expect(calls).toEqual([{ method: "PATCH", url: "/api/chat/sessions/s1", body: { host: "codex" } }]); });

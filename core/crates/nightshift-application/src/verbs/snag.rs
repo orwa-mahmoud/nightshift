@@ -57,14 +57,14 @@ fn line(f: &Found) -> String {
     let item = f.item.as_ref().map_or("", |(_, label)| label.as_str());
     format!(
         "{}\t{}\t{item}\t{}\t{}",
-        f.finding.id, f.run, f.finding.day, f.finding.title
+        f.finding.id, f.shift, f.finding.day, f.finding.title
     )
 }
 
 fn json(site: &Site, f: &Found) -> serde_json::Value {
     let path = f.file.strip_prefix(site.workspace()).unwrap_or(&f.file);
     serde_json::json!({
-        "id": f.finding.id, "run": f.run, "title": f.finding.title,
+        "id": f.finding.id, "shift": f.shift, "title": f.finding.title,
         "evidence": f.finding.evidence, "day": f.finding.day,
         "item": f.item.as_ref().map(|(id, title)| serde_json::json!({ "id": id, "title": title })),
         "path": path.to_string_lossy().replace('\\', "/"),

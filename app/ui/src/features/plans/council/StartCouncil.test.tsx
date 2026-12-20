@@ -1,5 +1,5 @@
 import type { CouncilDetail, CouncilSummary } from "@contracts/council";
-import type { Plan, WorkerDefaults } from "@contracts/plans";
+import type { Plan, AgentDefaults } from "@contracts/plans";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { clickCall } from "@shared/catalog/context";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -14,7 +14,7 @@ import { NOTHING_LACKS, NO_ROLES, NO_WORK } from "../../../../test/plans";
 
 const PLAN: Plan = { key: "alpha", name: "Alpha", path: null, contract: "# Alpha\n", gates: [], roles: NO_ROLES, items: [], record: null, ...NOTHING_LACKS };
 const SEAT = { host: "", model: "", effort: "" };
-const WORKERS: WorkerDefaults = { coordinator: SEAT, helper: SEAT, reviewer: SEAT };
+const WORKERS: AgentDefaults = { coordinator: SEAT, builder: SEAT, reviewer: SEAT };
 const summaryOf = (id: string, planKey: string, title: string): CouncilSummary => ({ id, projectId: "p1", planKey, title, createdAt: "2026-12-12T10:00:00Z", busy: false });
 const DETAIL: CouncilDetail = {
   council: summaryOf("c9", "alpha", "Alpha council"),
@@ -72,7 +72,7 @@ describe("starting a planning council from the plan", () => {
       if (url === "/api/agents/codex") return json(agentOf("codex", ["gpt-5"]));
       if (url === "/api/settings") return json({ settings: { models: { connections: {}, roles: {}, projects: {} } }, hasOwnBackground: false });
       if (url.endsWith("/work")) return json({ work: NO_WORK });
-      if (url.endsWith("/workers")) return json({ workers: WORKERS });
+      if (url.endsWith("/agent-defaults")) return json({ agents: WORKERS });
       return json({ plan: PLAN });
     });
   });

@@ -112,7 +112,7 @@ describe("agents, their connections and their models", () => {
     const claude = await agentOf("claude");
     expect(claude).toMatchObject({ installed: true, version: "2.1.3", signedIn: "yes", defaultConnection: "sign-in", models: ["opus", "fable[1m]"] });
     expect(claude.plugin).toMatchObject({ state: "absent", installed: false });
-    expect(claude.capabilities).toMatchObject({ chat: true, worker: true, chatEffort: "native" });
+    expect(claude.capabilities).toMatchObject({ chat: true, shift: true, chatEffort: "native" });
     expect(await agentOf("codex")).toMatchObject({ installed: false, version: null, models: [] });
 
     expect((await converse({ host: "claude", model: "fable[1m]", effort: "high" })).status).toBe(202);

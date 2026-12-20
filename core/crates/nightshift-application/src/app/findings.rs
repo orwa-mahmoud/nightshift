@@ -8,18 +8,18 @@ use nightshift_infra::site::Site;
 use serde_json::Value;
 
 use super::plans::{base, line, object, PlansError};
-use super::{contract, runs, verbs};
+use super::{contract, shifts, verbs};
 
-/// An open finding with the id of its run's page.
+/// An open finding with the id of its shift's page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listed {
     pub found: Found,
-    pub run_id: Option<String>,
+    pub shift_id: Option<String>,
     /// Its log, relative to the project.
     pub path: String,
 }
 
-/// The project's open findings, the newest run's first and the project's own last.
+/// The project's open findings, the newest shift's first and the project's own last.
 ///
 /// # Errors
 /// The project's records cannot be read.
@@ -29,15 +29,15 @@ pub fn open(project: &Path) -> Result<Vec<Listed>, PlansError> {
     if found.is_empty() {
         return Ok(Vec::new());
     }
-    // Run names carry their day or come in the order they were made; the project's own has none.
-    found.sort_by(|a, b| b.run.cmp(&a.run));
-    let runs = runs::all(project)?;
+    // Shift names carry their day or come in the order they were made; the project's own has none.
+    found.sort_by(|a, b| b.shift.cmp(&a.shift));
+    let shifts = shifts::all(project)?;
     Ok(found
         .into_iter()
         .map(|found| Listed {
-            run_id: runs
+            shift_id: shifts
                 .iter()
-                .find(|r| !found.run.is_empty() && r.run_name == found.run)
+                .find(|r| !found.shift.is_empty() && r.live_name == found.shift)
                 .map(|r| r.id.clone()),
             path: super::records::relative(project, &found.file),
             found,

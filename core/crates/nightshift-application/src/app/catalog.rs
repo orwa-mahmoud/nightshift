@@ -427,12 +427,12 @@ mod tests {
 
     #[test]
     fn a_project_session_binds_the_project_argument_and_hides_it() {
-        let d = json!({ "key": "runs.open", "projectArgument": "projectId", "arguments": {
-            "type": "object", "properties": { "projectId": { "type": "string" }, "runId": { "type": "string" } }, "required": ["projectId", "runId"],
+        let d = json!({ "key": "shift.open", "projectArgument": "projectId", "arguments": {
+            "type": "object", "properties": { "projectId": { "type": "string" }, "shiftId": { "type": "string" } }, "required": ["projectId", "shiftId"],
         } });
         let tools = session_tools(std::slice::from_ref(&d), Some("p1"));
         assert_eq!(tools[0].bound.get("projectId"), Some(&json!("p1")));
-        assert_eq!(tools[0].schema["required"], json!(["runId"]));
+        assert_eq!(tools[0].schema["required"], json!(["shiftId"]));
         assert!(tools[0].schema["properties"].get("projectId").is_none());
         assert!(session_tools(&[d], None)[0].bound.is_empty());
     }

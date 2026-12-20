@@ -21,7 +21,7 @@ use crate::{trail, write};
 pub struct Found {
     pub finding: Finding,
     /// The shift whose log holds it; empty for the project's own log.
-    pub run: String,
+    pub shift: String,
     pub file: PathBuf,
     /// The id and the title of the item it names, when the shift's list has it.
     pub item: Option<(String, String)>,
@@ -72,7 +72,7 @@ pub fn open(site: &Site) -> Result<Vec<Found>, String> {
                     .filter(|_| !run.is_empty())
                     .and_then(|number| item_of(site, &run, number)),
                 finding,
-                run: run.clone(),
+                shift: run.clone(),
                 file: file.clone(),
             });
         }
@@ -86,7 +86,7 @@ fn write_end(found: &Found, said: &str) -> Result<(), String> {
     let shown = file.display();
     let text = fs::read_to_string(file).map_err(|e| format!("reading {shown}: {e}"))?;
     let said = format!("{said}{}{}", decision::SEPARATOR, today());
-    let next = finding::closed(&found.run, &text, &found.finding.id, &said)
+    let next = finding::closed(&found.shift, &text, &found.finding.id, &said)
         .ok_or_else(|| format!("no open finding {}", found.finding.id))?;
     write::replace(file, &next).map_err(|e| format!("writing {shown}: {e}"))
 }
@@ -135,10 +135,10 @@ pub fn to_draft(site: &Site, id: &str) -> Result<Kept, String> {
     let found = one(site, id)?;
     let shown = |p: &Path| p.display().to_string();
     let here = found.file.parent().unwrap_or_else(|| Path::new(""));
-    let log = if found.run.is_empty() {
+    let log = if found.shift.is_empty() {
         "Snag log".to_owned()
     } else {
-        format!("Snag log of {}", found.run)
+        format!("Snag log of {}", found.shift)
     };
     let (title, rest) = decision::headline(&found.finding.title, &found.finding.evidence);
     let kept = drafts::add(

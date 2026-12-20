@@ -33,9 +33,18 @@ fn act(action: &str, at: &str, rest: &str) -> String {
 }
 
 const NIGHT: &str = "Record: `staging/plan-record.md` — Night tools\n\n";
-const BOOK: &str = "# Plan Record\n\n> The notebook.\n\n---\n\n\
-- **Night tools** · open since 2026-12-01 09:00 (UTC+04:00)\n  - Decided: wide brushes, see [the record](records/night.md).\n  - Rejected: rollers — they drip.\n\n\
-- **Day tools** · open since 2026-12-02 09:00 (UTC+04:00)\n  - Open: which colour?\n";
+/// The notebook: an entry of the plan `night` started from, whose header still reads open, and an
+/// open one about something else.
+fn book() -> String {
+    let at = revision(&planned("Night", "One", NIGHT));
+    book_at(&at)
+}
+
+fn book_at(at: &str) -> String {
+    format!("# Plan Record\n\n> The notebook.\n\n---\n\n\
+- **Night tools** · open since 2026-12-01 09:00 (UTC+04:00) · captured: staging/plans/night.md · revision {at}\n  - Decided: wide brushes, see [the record](records/night.md).\n  - Rejected: rollers — they drip.\n\n\
+- **Day tools** · open since 2026-12-02 09:00 (UTC+04:00)\n  - Open: which colour?\n")
+}
 
 /// A filed shift `night`, with the record of its start and the notebook's entry left in staging,
 /// beside a discussion of something else.
@@ -50,7 +59,7 @@ fn filed(name: &str) -> Fixture {
         "# Night\n\n- [Plan record](../../staging/records/night.md)\n",
     );
     f.file("staging/records/night.md", &history());
-    f.file("staging/plan-record.md", BOOK);
+    f.file("staging/plan-record.md", &book());
     f
 }
 
@@ -130,8 +139,7 @@ fn a_filing_cut_before_the_original_went_adds_nothing_twice() {
     f.file("archive/night/plan-record.md", &own);
     // Its discussion has the entry, one link of it already updated.
     f.file("archive/night/evidence.md", "brushes\n");
-    let entry =
-        "- **Night tools** · open since 2026-12-01 09:00 (UTC+04:00)\n  - See [it](LINK).\n";
+    let entry = "- **Night tools** · open since 2026-12-01 09:00 (UTC+04:00) · captured: archive/night/punch-list.md\n  - See [it](LINK).\n";
     let book = |text: &str| format!("# Plan Record\n\n---\n\n{text}");
     f.file(
         "staging/plan-record.md",
@@ -298,6 +306,23 @@ fn a_state_repository_of_its_own_is_reconciled_and_a_team_s_records_are_left() {
     let (out, code) = repair(&team, &[]);
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("staging/records/night.md stays"), "{out}");
+    // Not even when somebody names it.
+    let entry = format!(
+        "staging/plan-record.md#{}",
+        &nightshift_domain::punch::digest_bytes(
+            book()
+                .split("---\n\n")
+                .nth(1)
+                .and_then(|t| t.split("\n\n").next())
+                .expect("the first entry")
+                .as_bytes()
+        )[..8]
+    );
+    for name in ["staging/records/night.md", entry.as_str()] {
+        let (out, code) = repair(&team, &["--file", name, "--shift", "night"]);
+        assert_eq!(code, 2, "{out}");
+        assert!(out.contains("it is the team's"), "{out}");
+    }
     let (out, code) = ns(&team, &["migrate-state", "--apply"]);
     assert_eq!(code, 0, "{out}");
     assert_eq!(all(&team), before, "{out}");
@@ -320,10 +345,21 @@ fn a_shift_filed_now_takes_its_older_records_with_it() {
     let text = read(&f, "shifts/night/punch-list.md")
         .replace("## Items", &format!("## Plan\n\n{NIGHT}## Items"));
     f.file("shifts/night/punch-list.md", &text);
-    f.file("staging/plan-record.md", BOOK);
+    let at = revision(&text);
+    f.file("staging/plan-record.md", &book_at(&at));
+    f.file(
+        "shifts/night/plan-record.md",
+        &format!(
+            "# Record — night\n\n{}",
+            act("started", "11:00", &format!("{at} · shift night"))
+        ),
+    );
     let (out, code) = repair(&f, &["--check"]);
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("still has work to do"), "{out}");
+    assert!(
+        !out.contains("Night tools"),
+        "its shift has work left: {out}"
+    );
     let (out, code) = archive(&f);
     assert_eq!(code, 0, "{out}");
     assert!(
@@ -335,7 +371,7 @@ fn a_shift_filed_now_takes_its_older_records_with_it() {
 }
 
 #[test]
-fn filing_closed_entries_leaves_the_one_of_a_plan_that_waits() {
+fn filing_closed_entries_takes_only_the_shifts_own() {
     let f = filed("older-closed");
     f.file(
         "plans/export/punch-list.md",
@@ -346,17 +382,199 @@ fn filing_closed_entries_leaves_the_one_of_a_plan_that_waits() {
     };
     let waits = entry("CSV", "captured: staging/plans/export.md");
     let dropped = entry("Fax", "dropped: nobody asked");
+    let own = entry("Brushes", "captured: archive/night/punch-list.md");
     f.file(
         "staging/plan-record.md",
-        &format!("# Plan Record\n\n---\n\n{waits}{dropped}"),
+        &format!("# Plan Record\n\n---\n\n{waits}{dropped}{own}"),
     );
-    let site = Site::open(&f.project, None).expect("the layout reads");
-    let group = state(&f).join("archive/night");
-    nightshift_infra::archive_files::review_source(&site, "plan-record", &group, "night")
-        .expect("the notebook is filed");
+    let file = || {
+        let site = Site::open(&f.project, None).expect("the layout reads");
+        let group = state(&f).join("archive/night");
+        nightshift_infra::archive_files::review_source(&site, "plan-record", &group, "night")
+            .expect("the notebook is read");
+    };
+    // A notebook the project shares is its team's.
+    git_identity();
+    git(&f.project, &["init", "-q"]);
+    git(&f.project, &["add", "-f", ".nightshift/staging"]);
+    let before = all(&f);
+    file();
+    assert_eq!(all(&f), before);
+    git(
+        &f.project,
+        &["rm", "-q", "-r", "--cached", ".nightshift/staging"],
+    );
+    file();
     let book = read(&f, "staging/plan-record.md");
-    assert!(book.contains(&waits) && !book.contains("**Fax**"), "{book}");
-    assert!(read(&f, "archive/night/staging/plan-record.md").contains(&dropped));
+    assert!(book.contains(&waits) && book.contains(&dropped), "{book}");
+    assert!(!book.contains("**Brushes**"), "{book}");
+    assert!(read(&f, "archive/night/staging/plan-record.md").contains(&own));
+}
+
+#[test]
+fn an_open_discussion_stays_whatever_it_names_and_a_choice_is_about_one_entry() {
+    let f = filed("older-again");
+    let (out, code) = repair(&f, &[]);
+    assert_eq!(code, 0, "{out}");
+    // Then a new discussion is opened under the old name, and one that names the old revision.
+    let at = revision(&planned("Night", "One", NIGHT));
+    let book = |entries: &str| format!("# Plan Record\n\n---\n\n{entries}");
+    for opened in [
+        "- **Night tools** · open since 2026-12-18 10:00 (UTC+04:00)\n  - Open: should the second version have rollers?\n".to_owned(),
+        format!("- **More tools** · open since 2026-12-19 10:00 (UTC+04:00) · revision {at}\n"),
+    ] {
+        f.file("staging/plan-record.md", &book(&opened));
+        let before = all(&f);
+        let (out, code) = repair(&f, &[]);
+        assert_eq!(code, CHOOSE, "{out}");
+        assert_eq!(all(&f), before, "{out}");
+    }
+    // Two closed entries of that name: the owner files the first.
+    let one = "- **Night tools** · 2026-12-03 · dropped: too dear\n";
+    let other = "- **Night tools** · 2026-12-04 · dropped: too slow\n";
+    f.file("staging/plan-record.md", &book(&format!("{one}{other}")));
+    let (out, code) = repair(&f, &[]);
+    assert_eq!(code, CHOOSE, "{out}");
+    let command = offered(&out);
+    let args: Vec<&str> = command.iter().map(String::as_str).collect();
+    let (out, code) = repair(&f, &args);
+    assert_eq!(code, 0, "{out}");
+    let (out, code) = repair(&f, &[]);
+    assert_eq!(code, CHOOSE, "{out}");
+    let left = read(&f, "staging/plan-record.md");
+    assert!(!left.contains(one) && left.contains(other), "{left}");
+}
+
+#[test]
+fn a_start_that_names_no_revision_is_not_proof() {
+    let f = filed("older-nameless");
+    f.file("staging/plan-record.md", "# Plan Record\n\n---\n");
+    let own = format!(
+        "# Record — Night\n\n{}",
+        act("started", "12:00", "9.9.9 · shift night").replace("Mina", "Ali")
+    );
+    f.file("archive/night/plan-record.md", &own);
+    let older = "# Record — Night\n\n- approved · Mina · 2026-11-01 10:00\n- started · Mina · 2026-11-01 11:00 · run night\n";
+    f.file("staging/records/night.md", older);
+    let (out, code) = repair(&f, &[]);
+    assert_eq!(code, CHOOSE, "{out}");
+    assert_eq!(read(&f, "archive/night/plan-record.md"), own);
+    assert_eq!(read(&f, "staging/records/night.md"), older);
+}
+
+#[test]
+fn two_reviews_in_the_same_words_are_both_kept() {
+    let f = filed("older-reviews");
+    let own = history() + "\n## Review by Ali\n\n- Looks right.\n";
+    let older = history() + "\n## Review by Omar\n\n- Looks right.\n\n— Omar, 2026-12-02\n";
+    f.file("archive/night/plan-record.md", &own);
+    f.file("staging/records/night.md", &older);
+    let (out, code) = repair(&f, &[]);
+    assert_eq!(code, 0, "{out}");
+    let both = format!("{own}\n## Review by Omar\n\n- Looks right.\n\n— Omar, 2026-12-02\n");
+    assert_eq!(read(&f, "archive/night/plan-record.md"), both);
+    assert!(!there(&f, "staging/records/night.md"));
+    // As a filing stopped before the original went leaves it.
+    f.file("staging/records/night.md", &older);
+    let (out, code) = repair(&f, &[]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(read(&f, "archive/night/plan-record.md"), both);
+}
+
+#[test]
+fn start_takes_the_staged_record_that_is_its_plans_and_leaves_any_other() {
+    let site =
+        |f: &Fixture| Site::open(&f.project, Some("night".into())).expect("the layout reads");
+    let take = |f: &Fixture| {
+        nightshift_infra::plan_record::take(&site(f), "night").expect("the record is taken");
+    };
+    let f = night("older-start");
+    let at = revision(&read(&f, "shifts/night/punch-list.md"));
+    let own = format!(
+        "# Record — night\n\n{}\n## Review by Ali\n\n- Looks right.\n",
+        act("approved", "10:00", &at)
+    );
+    f.file("staging/records/night.md", &own);
+    take(&f);
+    assert_eq!(read(&f, "shifts/night/plan-record.md"), own);
+    assert!(!there(&f, "staging/records/night.md"));
+
+    let other = format!("# Record — night\n\n{}", act("approved", "09:00", "1.2.3"));
+    f.file("staging/records/night.md", &other);
+    take(&f);
+    assert_eq!(read(&f, "shifts/night/plan-record.md"), own);
+    assert_eq!(read(&f, "staging/records/night.md"), other);
+
+    // The team's copy stays, though it is of this very plan.
+    f.file("staging/records/night.md", &own);
+    git_identity();
+    git(&f.project, &["init", "-q"]);
+    git(&f.project, &["add", "-f", ".nightshift/staging/records"]);
+    take(&f);
+    assert_eq!(read(&f, "staging/records/night.md"), own);
+}
+
+#[test]
+fn what_a_stopped_filing_left_half_written_is_settled_by_the_next_command() {
+    // No process has this id.
+    let gone = "999999999";
+    let older = "staging/records/night.md";
+    let part = format!("archive/night/.plan-record.md.{gone}.part");
+    let earlier = format!("archive/night/.punch-list.md.{gone}");
+    let was = format!("staging/records/.night.md.{gone}.was");
+    let next = format!("staging/records/.night.md.{gone}.next");
+    let stopped = |name: &str| {
+        let f = filed(name);
+        // The record was set aside to be removed, and a copy never took its place.
+        fs::remove_file(state(&f).join(older)).expect("set aside");
+        f.file(&was, &history());
+        f.file(&next, "");
+        f.file(&part, &history()[..20]);
+        f.file(&earlier, &read(&f, "archive/night/punch-list.md"));
+        // Named alike, and nobody's copy.
+        f.file("inbox/.notes.2024", "mine\n");
+        f.file("inbox/.env.2024.part", "mine\n");
+        f
+    };
+    let hidden = [&part, &earlier, &was, &next];
+
+    let f = stopped("older-stopped");
+    let before = all(&f);
+    let (out, code) = repair(&f, &["--check"]);
+    assert_eq!(code, INCOMPLETE, "{out}");
+    assert_eq!(all(&f), before, "{out}");
+    for left in hidden {
+        assert!(out.contains(left.as_str()), "{left}: {out}");
+    }
+    let (out, code) = repair(&f, &[]);
+    assert_eq!(code, 0, "{out}");
+    for left in hidden {
+        assert!(!there(&f, left), "{left}: {out}");
+    }
+    assert!(!there(&f, older), "{out}");
+    assert_eq!(read(&f, "archive/night/plan-record.md"), history());
+    assert!(there(&f, "inbox/.notes.2024"));
+    let (out, code) = repair(&f, &["--check"]);
+    assert_eq!(code, 0, "{out}");
+
+    let f = stopped("older-cleaned");
+    // One whose writer still runs is that writer's.
+    let mut writer = crate::support::sleeper();
+    let busy = format!("inbox/.snag-log.md.{}.part", writer.id());
+    f.file(&busy, "- a");
+    let before = all(&f);
+    let (out, code) = ns(&f, &["clean"]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(all(&f), before, "{out}");
+    let (out, code) = ns(&f, &["clean", "--apply"]);
+    writer.kill().expect("the writer ends");
+    writer.wait().expect("the writer ended");
+    assert_eq!(code, 0, "{out}");
+    for left in hidden {
+        assert!(!there(&f, left), "{left}: {out}");
+    }
+    assert_eq!(read(&f, older), history(), "the record is whole again");
+    assert!(there(&f, &busy) && there(&f, "inbox/.notes.2024"), "{out}");
 }
 
 /// The same leftovers in layout 3: the shift live and ended, or filed inside a dated group.

@@ -20,9 +20,9 @@ mod health;
 mod history;
 mod plans;
 mod retention;
-mod runs;
 mod schedules;
 mod sharing;
+mod shifts;
 mod skills;
 pub mod timeline;
 mod updates;
@@ -283,7 +283,7 @@ fn client_error(body: &[u8]) -> Answer {
 /// The answer to one call.
 #[must_use]
 pub fn route(shared: &Shared, call: &Call) -> Answer {
-    if let Some(answer) = runs::route(call)
+    if let Some(answer) = shifts::route(call)
         .or_else(|| plans::route(call))
         .or_else(|| drafts::route(call))
         .or_else(|| findings::route(call))

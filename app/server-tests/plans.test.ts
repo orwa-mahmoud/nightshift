@@ -5,9 +5,9 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH, ERROR_CODES } from "../contracts/api.js";
-import { ASK_OWNER_RUN, PLAN_LACKS } from "../contracts/plans.js";
-import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, WorkerDefaults, WorktreeSettings } from "../contracts/plans.js";
-import type { RunsResponse } from "../contracts/runs.js";
+import { ASK_OWNER_SHIFT, PLAN_LACKS } from "../contracts/plans.js";
+import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, AgentDefaults, WorktreeSettings } from "../contracts/plans.js";
+import type { ShiftsResponse } from "../contracts/shifts.js";
 import { nsCommand, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const run = promisify(execFile);
@@ -135,12 +135,12 @@ describe("plans and decisions", () => {
 
   it("keeps merged worktrees for a project or one of its runs, and hands a run's own choice back", async () => {
     const path = `/api/projects/${projectId}/worktrees`;
-    const liveRun = ((await (await call("GET", `/api/projects/${projectId}/runs`)).json()) as RunsResponse).runs.find((candidate) => candidate.id.includes("live"));
-    const runPath = `${path}?${ASK_OWNER_RUN}=${encodeURIComponent(liveRun?.id ?? "")}`;
+    const liveRun = ((await (await call("GET", `/api/projects/${projectId}/shifts`)).json()) as ShiftsResponse).shifts.find((candidate) => candidate.id.includes("live"));
+    const runPath = `${path}?${ASK_OWNER_SHIFT}=${encodeURIComponent(liveRun?.id ?? "")}`;
     const read = async (response: Promise<Response>) => ((await (await response).json()) as WorktreeSettings).autoRemoveMerged;
 
     expect((await read(call("GET", path))).value).toBe(true);
-    expect(await read(call("POST", runPath, { autoRemoveMerged: false }))).toEqual({ value: false, source: "run" });
+    expect(await read(call("POST", runPath, { autoRemoveMerged: false }))).toEqual({ value: false, source: "shift" });
     expect((await read(call("GET", path))).value).toBe(true);
     expect(await read(call("POST", path, { autoRemoveMerged: false }))).toEqual({ value: false, source: "rules" });
     expect(await read(call("POST", runPath, { autoRemoveMerged: null }))).toEqual({ value: false, source: "rules" });
@@ -156,15 +156,15 @@ describe("plans and decisions", () => {
     await writeFile(join(decisionsDir, "pick-the-store-l1ve.md"), asked("l1ve", soon, "default"));
     await writeFile(join(decisionsDir, "pick-the-store-l8te.md"), asked("l8te", soon - 900, "default"));
     const settingsPath = `/api/projects/${projectId}/ask-owner`;
-    const liveRun = ((await (await call("GET", `/api/projects/${projectId}/runs`)).json()) as RunsResponse).runs.find((candidate) => candidate.id.includes("live"));
+    const liveRun = ((await (await call("GET", `/api/projects/${projectId}/shifts`)).json()) as ShiftsResponse).shifts.find((candidate) => candidate.id.includes("live"));
     expect(liveRun).toBeDefined();
 
     expect((await (await call("GET", settingsPath)).json()) as AskOwnerSettings).toMatchObject({ mode: { value: "default" }, onTimeout: { value: "default", source: "built-in" } });
     const project1 = (await (await call("POST", settingsPath, { mode: "ask", waitMinutes: 3 })).json()) as AskOwnerSettings;
     expect(project1).toEqual({ mode: { value: "ask", source: "rules" }, waitMinutes: { value: 3, source: "rules" }, onTimeout: { value: "default", source: "built-in" } });
-    const runPath = `${settingsPath}?${ASK_OWNER_RUN}=${encodeURIComponent(liveRun?.id ?? "")}`;
+    const runPath = `${settingsPath}?${ASK_OWNER_SHIFT}=${encodeURIComponent(liveRun?.id ?? "")}`;
     const run1 = (await (await call("POST", runPath, { onTimeout: "wait" })).json()) as AskOwnerSettings;
-    expect(run1).toEqual({ mode: { value: "ask", source: "rules" }, waitMinutes: { value: 3, source: "rules" }, onTimeout: { value: "wait", source: "run" } });
+    expect(run1).toEqual({ mode: { value: "ask", source: "rules" }, waitMinutes: { value: 3, source: "rules" }, onTimeout: { value: "wait", source: "shift" } });
     expect(((await (await call("GET", settingsPath)).json()) as AskOwnerSettings).onTimeout).toEqual({ value: "default", source: "built-in" });
     expect(((await (await call("POST", runPath, { unset: ["onTimeout"] })).json()) as AskOwnerSettings).onTimeout.source).toBe("built-in");
     expect((await call("POST", settingsPath, { mode: "loud" })).status).toBe(400);
@@ -207,8 +207,8 @@ describe("plans and decisions", () => {
     const decisions = (await (await call("GET", `/api/projects/${harborId}/decisions`)).json()) as { decisions: Decision[] };
     expect(decisions.decisions.filter((decision) => decision.state === "open" && !decision.notice).map((decision) => decision.id)).toEqual(["k7qm"]);
     expect(decisions.decisions.find((decision) => decision.id === "k7qm")?.receipt).toBe("archive/export-notes/receipts/02-keep-the-column-heading-n2co.md");
-    const workers = (await (await call("GET", `/api/projects/${harborId}/workers`)).json()) as { workers: WorkerDefaults };
-    expect(workers.workers.helper).toEqual({ host: "", model: "", effort: "" });
+    const workers = (await (await call("GET", `/api/projects/${harborId}/agent-defaults`)).json()) as { agents: AgentDefaults };
+    expect(workers.agents.builder).toEqual({ host: "", model: "", effort: "" });
     const templates = (await (await call("GET", `/api/projects/${harborId}/contract-templates`)).json()) as { templates: { id: string; text: string }[] };
     expect(templates.templates.map((entry) => entry.id)).toEqual(["punch-list"]);
     expect(templates.templates[0]?.text.startsWith("# Punch List")).toBe(true);
@@ -218,8 +218,8 @@ describe("plans and decisions", () => {
   });
 
   it("changes a plan, a decision and who does the work the way ns does", async () => {
-    const role = { role: "helper", host: "cursor", model: "grok-4.7", effort: "xhigh" };
-    const posted = await call("POST", `/api/projects/${projectId}/workers`, role);
+    const role = { role: "builder", host: "cursor", model: "grok-4.7", effort: "xhigh" };
+    const posted = await call("POST", `/api/projects/${projectId}/agent-defaults`, role);
     expect(posted.status).toBe(200);
     await ns("agents", direct, ["--role", "builder", "--host", "cursor", "--model", "grok-4.7", "--effort", "xhigh"]);
     expect(await readFile(join(project, ".nightshift/rules.json"), "utf8")).toBe(await readFile(join(direct, ".nightshift/rules.json"), "utf8"));
@@ -232,7 +232,7 @@ describe("plans and decisions", () => {
     );
 
     const assigned = await call("POST", `/api/projects/${projectId}/plans/alpha/items/aa11/assignment`, {
-      worker: { host: "cursor", model: "grok-4.7", effort: "xhigh" },
+      builder: { host: "cursor", model: "grok-4.7", effort: "xhigh" },
       review: "none",
       fallback: [{ host: "claude" }, { host: "cursor", model: "gpt-5.6-sol", effort: "xhigh" }],
     });
@@ -286,7 +286,7 @@ describe("plans and decisions", () => {
     const work = `/api/projects/${projectId}/plans/alpha/work`;
     const suggested = await call("POST", work, { op: "suggest", items: [{ item: "aa11", seat: { host: "claude" }, why: "It is short.", files: ["src/tide.ts"] }] });
     expect(suggested.status).toBe(200);
-    expect((await call("POST", `/api/projects/${projectId}/plans/alpha/items/aa11/assignment`, { worker: { host: "codex" } })).status).toBe(200);
+    expect((await call("POST", `/api/projects/${projectId}/plans/alpha/items/aa11/assignment`, { builder: { host: "codex" } })).status).toBe(200);
     const { work: now } = (await (await call("GET", work)).json()) as { work: { order: { items: { number: number; files: string[] }[] }; suggestions: unknown[] } };
     expect(now.order.items.find((item) => item.number === 1)?.files).toEqual(["src/tide.ts"]);
     expect(now.suggestions).toEqual([]);
@@ -294,12 +294,12 @@ describe("plans and decisions", () => {
   });
 
   it("refuses a bad request, an unknown project and a default while a shift is armed", async () => {
-    expect((await call("POST", `/api/projects/${projectId}/workers`, {})).status).toBe(400);
+    expect((await call("POST", `/api/projects/${projectId}/agent-defaults`, {})).status).toBe(400);
     expect((await call("GET", `/api/projects/no-such-project/plans`)).status).toBe(404);
     await mkdir(join(project, ".nightshift/shifts/live/runtime"), { recursive: true });
     await writeFile(join(project, ".nightshift/shifts/live/runtime/.shift-armed"), "");
     const before = await readFile(join(project, ".nightshift/rules.json"), "utf8");
-    const refused = await call("POST", `/api/projects/${projectId}/workers`, { role: "helper", host: "cursor" });
+    const refused = await call("POST", `/api/projects/${projectId}/agent-defaults`, { role: "builder", host: "cursor" });
     expect(refused.status).toBe(409);
     expect(await refused.json()).toEqual({ error: ERROR_CODES.nsRefused });
     expect(await readFile(join(project, ".nightshift/rules.json"), "utf8")).toBe(before);

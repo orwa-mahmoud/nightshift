@@ -7,6 +7,7 @@ extern crate nightshift_domain;
 
 pub mod app;
 pub mod attestation;
+pub mod casting;
 
 pub use nightshift_infra::process::keep_own_handles;
 

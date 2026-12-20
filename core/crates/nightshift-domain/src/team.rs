@@ -187,17 +187,17 @@ pub fn seat_json(s: &Seat) -> Value {
 }
 
 impl Change {
-    /// The change the fields `main` and `helpers` of `v` ask for.
+    /// The change the fields `coordinator` and `builders` of `v` ask for.
     ///
     /// # Errors
     /// It is not one, in words a person reads.
     pub fn from_json(v: &Value) -> Result<Self, String> {
-        let main = match v.get("main") {
+        let main = match v.get("coordinator") {
             None => None,
             Some(Value::Null) => Some(None),
             Some(said) => Some(Some(Assignment::from_json(said)?)),
         };
-        let builders = match v.get("helpers") {
+        let builders = match v.get("builders") {
             None => None,
             Some(Value::Null) => Some(None),
             Some(h) => {
@@ -276,8 +276,8 @@ impl Team {
     #[must_use]
     pub fn to_json(&self) -> Value {
         json!({
-            "main": self.coordinator.as_ref().map(Assignment::to_json),
-            "helpers": self.builders.as_ref().map(|h| json!({
+            "coordinator": self.coordinator.as_ref().map(Assignment::to_json),
+            "builders": self.builders.as_ref().map(|h| json!({
                 "atOnce": h.at_once,
                 "seats": h.seats.iter().map(|(count, s)| json!({ "count": count, "seat": s.to_json() })).collect::<Vec<_>>(),
             })),
@@ -296,8 +296,8 @@ mod tests {
     #[test]
     fn what_is_chosen_is_written_and_read_back_the_same() {
         let asked = json!({
-            "main": { "host": "claude", "model": "claude-opus-5-5", "effort": "high" },
-            "helpers": { "atOnce": 3, "seats": [
+            "coordinator": { "host": "claude", "model": "claude-opus-5-5", "effort": "high" },
+            "builders": { "atOnce": 3, "seats": [
                 { "count": 2, "seat": { "host": "cursor", "model": "grok-4.7" } },
                 { "count": 1, "seat": { "host": "codex" } },
             ] },
@@ -306,7 +306,7 @@ mod tests {
         let text = plan_edit::apply(PLAN, &change.edit(PLAN)).expect("written");
         assert!(text.contains("- Checks: never\n- Main: claude model claude-opus-5-5 effort high\n- Builders: at most 3 at once: 2 × cursor model grok-4.7; 1 × codex"));
         assert_eq!(Team::of(&text).to_json(), asked);
-        let off = Change::from_json(&json!({ "main": null })).expect("a change");
+        let off = Change::from_json(&json!({ "coordinator": null })).expect("a change");
         let text = plan_edit::apply(&text, &off.edit(&text)).expect("written");
         assert_eq!(Team::of(&text).main, None);
         assert!(Team::of(&text).builders.is_some());
@@ -316,9 +316,9 @@ mod tests {
     fn characters_and_skills_are_written_and_read_back_for_each_agent() {
         let ada = json!({ "id": "k3x9", "name": "Ada; \"of\" 2" });
         let asked = json!({
-            "main": { "host": "claude", "model": "opus", "character": ada,
+            "coordinator": { "host": "claude", "model": "opus", "character": ada,
                 "skills": [{ "source": "personal", "key": "pdf", "on": false }] },
-            "helpers": { "atOnce": 3, "seats": [
+            "builders": { "atOnce": 3, "seats": [
                 { "count": 2, "seat": { "host": "cursor", "character": ada,
                     "skills": [{ "source": "personal", "key": "pdf", "on": true }] } },
                 { "count": 1, "seat": { "character": "none" } },
@@ -335,10 +335,11 @@ mod tests {
                 .as_deref(),
             Some("claude model opus")
         );
-        let builders = team.builders.expect("helpers");
+        let builders = team.builders.expect("builders");
         assert_eq!(builders.wanted("cursor", "grok"), Some(2));
-        let again = Change::from_json(&json!({ "main": { "host": "claude", "model": "opus" } }))
-            .expect("a change");
+        let again =
+            Change::from_json(&json!({ "coordinator": { "host": "claude", "model": "opus" } }))
+                .expect("a change");
         let text = plan_edit::apply(&text, &again.edit(&text)).expect("written");
         assert!(text.contains("- Main: claude model opus\n"));
     }
@@ -349,7 +350,7 @@ mod tests {
             .replace("- Checks: never", "- Helpers: at most 2 at once")
             .replace("## Shift", "## Run");
         assert_eq!(Team::of(&plan).builders.map(|b| b.at_once), Some(2));
-        let change = Change::from_json(&json!({ "helpers": { "atOnce": 3, "seats": [] } }))
+        let change = Change::from_json(&json!({ "builders": { "atOnce": 3, "seats": [] } }))
             .expect("a change");
         let text = plan_edit::apply(&plan, &change.edit(&plan)).expect("written");
         assert_eq!(Team::of(&text).builders.map(|b| b.at_once), Some(3));
@@ -362,7 +363,7 @@ mod tests {
         assert_eq!(Builders::parse("none"), Some(Builders::default()));
         assert_eq!(Builders::parse("2").map(|h| h.at_once), Some(2));
         assert_eq!(Builders::parse("as needed"), None);
-        let h = Builders::parse("at most 3 at once: 2 cursor model grok; codex").expect("helpers");
+        let h = Builders::parse("at most 3 at once: 2 cursor model grok; codex").expect("builders");
         assert_eq!(h.wanted("cursor", "grok"), Some(2));
         assert_eq!(h.wanted("codex", "any"), Some(1));
         assert_eq!(h.wanted("claude", ""), None);

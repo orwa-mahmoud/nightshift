@@ -204,7 +204,7 @@ describe("the projects screen", () => {
     const fetched = globalThis.fetch;
     vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
       input === "/api/projects/overview"
-        ? Promise.resolve(Response.json({ projects: [{ projectId: "p1", running: [{ run: "Harbor lights", itemsDone: 2, items: 5, workingOn: "Wire it", lastActivityAt: null, link: "/projects/p1/runs/lights" }], openDecisions: { total: 3, link: "/projects/p1?tab=decisions" }, openFindings: { total: 1, link: "/projects/p1?tab=findings" }, draftsWaiting: { drafts: 2, ideas: 1, orders: 1, link: "/projects/p1?tab=drafts" }, plansWaiting: [{ plan: "Tidy", link: "/projects/p1/plans/tidy" }], lastRun: null }], unreadable: [] }))
+        ? Promise.resolve(Response.json({ projects: [{ projectId: "p1", running: [{ shift: "Harbor lights", itemsDone: 2, items: 5, workingOn: "Wire it", lastActivityAt: null, link: "/projects/p1/runs/lights" }], openDecisions: { total: 3, link: "/projects/p1?tab=decisions" }, openFindings: { total: 1, link: "/projects/p1?tab=findings" }, draftsWaiting: { drafts: 2, ideas: 1, orders: 1, link: "/projects/p1?tab=drafts" }, plansWaiting: [{ plan: "Tidy", link: "/projects/p1/plans/tidy" }], lastShift: null }], unreadable: [] }))
         : fetched(input, init),
     );
     start();

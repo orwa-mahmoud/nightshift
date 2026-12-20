@@ -34,6 +34,23 @@ impl ShiftAt {
         self.dir.rsplit('/').next().unwrap_or_default()
     }
 
+    /// The name it was started under, which its filed folder may not keep.
+    #[must_use]
+    pub fn started_as(&self) -> &str {
+        self.acts
+            .iter()
+            .rev()
+            .filter(|a| a.action == "started")
+            .find_map(|a| a.run.as_deref())
+            .unwrap_or_else(|| self.name())
+    }
+
+    /// Where its own plan record is, relative to the state folder.
+    #[must_use]
+    pub fn plan_record(&self, site: &Site) -> Option<String> {
+        record_in(site, &self.dir, "shift-plan-record")
+    }
+
     /// Whether it is called `name`: by its folder, its title or the start it recorded.
     pub(super) fn called(&self, name: &str) -> bool {
         self.name() == name

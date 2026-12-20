@@ -46,7 +46,7 @@
   },
   "from": {
     "owner": "आप",
-    "worker": "शिफ्ट"
+    "agent": "शिफ्ट"
   },
   "actions": {
     "stop": "शिफ्ट रोकें",
@@ -88,8 +88,8 @@
       "start": "शिफ्ट शुरू",
       "item-started": "मद शुरू",
       "item-finished": "मद पूरी",
-      "helper-joined": "सहयोगी जुड़ा",
-      "helper-ended": "सहयोगी समाप्त",
+      "agent-joined": "सहयोगी जुड़ा",
+      "agent-ended": "सहयोगी समाप्त",
       "item-stopped": "मद रुकी",
       "usage-limit": "उपयोग सीमा",
       "revival": "फिर से शुरू",
@@ -99,9 +99,9 @@
     },
     "roles": {
       "coordinator": "समन्वयक",
-      "helper": "सहयोगी",
-      "review": "समीक्षक",
-      "attempt": "प्रयास {{lane}}",
+      "builder": "सहयोगी",
+      "reviewer": "समीक्षक",
+      "candidate": "प्रयास {{lane}}",
       "judge": "निर्णायक {{lane}}"
     },
     "glance": {

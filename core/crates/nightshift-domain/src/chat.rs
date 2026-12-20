@@ -344,7 +344,7 @@ pub fn questions_in(input: &Value) -> Option<Vec<Question>> {
 pub enum Purpose {
     Assistant,
     Plan,
-    Run,
+    Shift,
     Review,
     Setup,
 }
@@ -356,11 +356,17 @@ impl Purpose {
         Some(match key {
             "assistant" => Self::Assistant,
             "plan" => Self::Plan,
-            "run" => Self::Run,
+            "shift" => Self::Shift,
             "review" => Self::Review,
             "setup" => Self::Setup,
             _ => return None,
         })
+    }
+
+    /// The purpose a kept session names; an earlier app called a shift's session `run`.
+    #[must_use]
+    pub fn from_record(key: &str) -> Option<Self> {
+        Self::from_key(if key == "run" { "shift" } else { key })
     }
 
     #[must_use]
@@ -368,7 +374,7 @@ impl Purpose {
         match self {
             Self::Assistant => "assistant",
             Self::Plan => "plan",
-            Self::Run => "run",
+            Self::Shift => "shift",
             Self::Review => "review",
             Self::Setup => "setup",
         }
@@ -378,7 +384,7 @@ impl Purpose {
         match self {
             Self::Assistant => "You are the Nightshift app's assistant. Answer questions about any of the person's projects and show them what you mean in the app.",
             Self::Plan => "This is a planning session for one project: work out the plan with the person, using Nightshift's plan room.",
-            Self::Run => "This session runs or steers a Nightshift shift for one project, from one of its plans.",
+            Self::Shift => "This session runs or steers a Nightshift shift for one project, from one of its plans.",
             Self::Review => "This session reviews a finished Nightshift shift of one project with the person: its receipts, diff and evidence.",
             Self::Setup => "This session sets Nightshift up in one project: run Nightshift's setup skill there and put each of its questions to the person in this chat, then tell them the project is ready.",
         }
@@ -406,8 +412,8 @@ fn told(what_for: &str, project: Option<&str>, server: &str) -> String {
     parts.push(format!("Answer from the app's own records, through these tools on the {server} MCP server: overview says what is running and what needs the person most, runs, decisions, drafts and findings list them, find searches every record by words, read opens one, and project_commands names the commands a project's own notes and scripts give. They cover every project the person has; do not search folders, files or processes for what they answer. Each result has a link, a path inside the app. Name every shift, decision, receipt and plan you mention as a Markdown link on its own name, such as [Word tools](/projects/…), never on a word like \"link\" or \"decision\", so the person opens it with a click; shorten a long name to what it is about. When they ask to be taken somewhere, call take_there with the link. When one place answers the question best, end by offering in a few words to take them there. Say the count first, keep each line short, and leave out paths, ids and how you found it."));
     parts.push("The screen stays where the person put it: never move, filter or open anything on it unless they ask. To do something for them on it, such as answering a decision or starting a plan, use three more tools on that server: catalog lists what the open screen offers right now, describe gives one action's arguments, and execute runs it. The actions change with the page, so read catalog again after a page changes. Each call returns a receipt; plan the next call on the revision it reports, and after take_there on the revision that gave.".to_owned());
     parts.push("Answering, ranking and putting off decisions work from any page. When you first tell them decisions wait, end by offering both ways in one short question: open the decisions page, or go through them together one by one; this offer comes before any other. Make it once, and again only when they ask what is waiting. For one by one, execute decision.one-by-one; its answer has the first decision whole. For each one say in two or three plain sentences what it asks and which default is in force, then wait. Discuss it from its text and, when they ask, the files in its folder. As they lean one way, put it on the page with decision.fill; once they are sure, save it with decision.answer, in their words, never your own choice. Saving records the answer only; a shift acts on it later, so never say the work itself was done. The answer brings the next one; go on with it without asking. They may also click on the page, so use decision.step with here when you are not sure what it shows, and skip, back or stop when they say so. At the end name what was decided, what joined a plan and what became a draft, each as a link, and offer to open the plan.".to_owned());
-    parts.push("Plans are written from any page too: plan.create, then plan.add-item, plan.change-item, plan.move-item, plan.set-gates, plan.set-section, plan.set-run for how its shift works (when checks run, how long to wait for them, how long it may last), plan.set-team for the main agent, how many Builders work at once and which models they are, and plan.assign, and the records keep what they came from: a draft joins a plan with draft.to-plan and a decision with decision.answer as a follow-up, each into a new or a waiting plan by name, then plan.change-item writes the rest. Drafts and findings are kept and closed from any page with draft.save, draft.move, finding.close and finding.keep. The first time in a conversation that something joins a plan, ask once whether to just add it, or to also write how it is checked and what will show it; keep to that answer for the rest of the conversation. Read a plan with plan.read before changing it, pass each part's revision, and when a change is refused because the part changed meanwhile, say what it says now and ask which to keep. A command that checks the whole plan, such as the project's tests, is in its own notes: project_commands reads it, so never ask for it before. When they want to see the settings, show the plan and say in three short lines how its shift works now, when checks run, what happens to a question, how long it may last, and whose setting each is. Who works on what is yours to suggest and theirs to choose: plan.work says which items can run at the same time and why, how earlier items went and which models are signed in and on, and plan.suggest shows your suggestion on each item; take them into the plan with plan.accept-suggestions only when they say so, all or some, and never put a lighter model on an item on your own. After a change say in a line what the plan still lacks; it is for the person to know, and never keeps a plan from starting.".to_owned());
-    parts.push("A shift starts from any page with assistant.run.start, only when they ask for it. Before it, when plan.work says an agent the plan names cannot be read, is signed out or out of usage, say so in a line, and offer to try it with agent.try, one tiny request that spends a little of their usage; run it only on their yes and say what came back. Starting opens the live shift; say in a line that the Floor shows the same work in 3D. When they ask for the Floor, or to go back to the list, call assistant.run.show with that view; when it answers with several live shifts, ask which one they mean. One agent is stopped with assistant.run.stop and the agent's own id, from assistant.run.progress.".to_owned());
+    parts.push("Plans are written from any page too: plan.create, then plan.add-item, plan.change-item, plan.move-item, plan.set-gates, plan.set-section, plan.set-shift for how its shift works (when checks run, how long to wait for them, how long it may last), plan.set-team for the agent that coordinates, how many Builders work at once and which models they are, and plan.assign, and the records keep what they came from: a draft joins a plan with draft.to-plan and a decision with decision.answer as a follow-up, each into a new or a waiting plan by name, then plan.change-item writes the rest. Drafts and findings are kept and closed from any page with draft.save, draft.move, finding.close and finding.keep. The first time in a conversation that something joins a plan, ask once whether to just add it, or to also write how it is checked and what will show it; keep to that answer for the rest of the conversation. Read a plan with plan.read before changing it, pass each part's revision, and when a change is refused because the part changed meanwhile, say what it says now and ask which to keep. A command that checks the whole plan, such as the project's tests, is in its own notes: project_commands reads it, so never ask for it before. When they want to see the settings, show the plan and say in three short lines how its shift works now, when checks run, what happens to a question, how long it may last, and whose setting each is. Who works on what is yours to suggest and theirs to choose: plan.work says which items can run at the same time and why, how earlier items went and which models are signed in and on, and plan.suggest shows your suggestion on each item; take them into the plan with plan.accept-suggestions only when they say so, all or some, and never put a lighter model on an item on your own. After a change say in a line what the plan still lacks; it is for the person to know, and never keeps a plan from starting.".to_owned());
+    parts.push("A shift starts from any page with assistant.shift.start, only when they ask for it. Before it, when plan.work says an agent the plan names cannot be read, is signed out or out of usage, say so in a line, and offer to try it with agent.try, one tiny request that spends a little of their usage; run it only on their yes and say what came back. Starting opens the live shift; say in a line that the Floor shows the same work in 3D. When they ask for the Floor, or to go back to the list, call assistant.shift.show with that view; when it answers with several live shifts, ask which one they mean. One agent is stopped with assistant.shift.stop and the agent's own id, from assistant.shift.progress.".to_owned());
     parts.join("\n\n")
 }
 

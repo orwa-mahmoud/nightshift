@@ -12,7 +12,7 @@ use std::sync::{Arc, Weak};
 use serde_json::{json, Value};
 
 use nightshift_domain::character::{self as domain, Book, Character, Scope, Work, WorkKind};
-use nightshift_infra::app_store::{CharacterChoice, Lazy};
+use nightshift_infra::app_store::{AppStore, CharacterChoice, Lazy};
 
 use super::chat::{CharacterSource, Chat, ChatError};
 use super::contract::values;
@@ -93,6 +93,44 @@ fn record(c: &Character) -> Result<String, CharacterError> {
     serde_json::to_string(&c.to_json()).map_err(|e| CharacterError::Store(e.to_string()))
 }
 
+/// Every character `store` keeps, oldest first, with the person's and the projects' choices.
+///
+/// # Errors
+/// A character or a choice cannot be read.
+pub fn book_in(store: &AppStore) -> Result<Book, String> {
+    let mut characters = store
+        .characters()?
+        .iter()
+        .map(|(id, text)| {
+            serde_json::from_str::<Value>(text)
+                .map_err(|e| format!("the character {id} is not JSON: {e}"))
+                .and_then(|v| Character::from_json(&v))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    characters.sort_by(|a, b| (&a.created_at, &a.id).cmp(&(&b.created_at, &b.id)));
+    let mut book = Book {
+        characters,
+        person: None,
+        projects: BTreeMap::new(),
+    };
+    for c in store.character_choices()? {
+        let character = c.character.clone().unwrap_or_default();
+        match Scope::from_key(&c.scope) {
+            Some(Scope::Person) => book.person = Some(character),
+            Some(Scope::Project) => {
+                book.projects.insert(c.target, character);
+            }
+            _ => {
+                return Err(format!(
+                    "a choice of character in the scope {} is not one the app keeps",
+                    c.scope
+                ))
+            }
+        }
+    }
+    Ok(book)
+}
+
 impl Characters {
     /// The characters kept in `app_folder`, read by `chat`'s conversations and by `councils`,
     /// with the skills `skills` holds.
@@ -126,7 +164,7 @@ impl Characters {
 
     fn with_store<T>(
         &self,
-        work: impl FnOnce(&nightshift_infra::app_store::AppStore) -> Result<T, String>,
+        work: impl FnOnce(&AppStore) -> Result<T, String>,
     ) -> Result<T, CharacterError> {
         self.store.with(work).map_err(CharacterError::Store)
     }
@@ -136,39 +174,7 @@ impl Characters {
     /// # Errors
     /// A character or a choice cannot be read.
     pub fn book(&self) -> Result<Book, CharacterError> {
-        let (kept, choices) =
-            self.with_store(|store| Ok((store.characters()?, store.character_choices()?)))?;
-        let mut characters = kept
-            .iter()
-            .map(|(id, text)| {
-                serde_json::from_str::<Value>(text)
-                    .map_err(|e| format!("the character {id} is not JSON: {e}"))
-                    .and_then(|v| Character::from_json(&v))
-                    .map_err(CharacterError::Store)
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        characters.sort_by(|a, b| (&a.created_at, &a.id).cmp(&(&b.created_at, &b.id)));
-        let mut book = Book {
-            characters,
-            person: None,
-            projects: BTreeMap::new(),
-        };
-        for c in choices {
-            let character = c.character.clone().unwrap_or_default();
-            match Scope::from_key(&c.scope) {
-                Some(Scope::Person) => book.person = Some(character),
-                Some(Scope::Project) => {
-                    book.projects.insert(c.target, character);
-                }
-                _ => {
-                    return Err(CharacterError::Store(format!(
-                        "a choice of character in the scope {} is not one the app keeps",
-                        c.scope
-                    )))
-                }
-            }
-        }
-        Ok(book)
+        self.with_store(book_in)
     }
 
     /// Every character and the person's choices, as the contract's `CharactersResponse` shapes

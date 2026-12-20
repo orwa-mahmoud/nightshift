@@ -1,6 +1,6 @@
 import { scaledText, TYPE_SCALE } from "@core/theme";
-import type { ItemState, RunDetail, RunItem } from "@contracts/runs";
-import { ITEM_STATES } from "@contracts/runs";
+import type { ItemState, ShiftDetail, ShiftItem } from "@contracts/shifts";
+import { ITEM_STATES } from "@contracts/shifts";
 import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
 import { Inlines } from "@shared/markdown/Blocks";
 import { parseInline, plainText } from "@shared/markdown/parse";
@@ -37,7 +37,7 @@ const WORKING_COLOUR = "var(--mantine-color-blue-6)";
 const PERCENT = 100;
 
 /** Who worked the run, its time window and its decisions, in one line under its name. */
-export const RunMeta = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace }>) => {
+export const RunMeta = ({ run, pace }: Readonly<{ run: ShiftDetail; pace: RunPace }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
@@ -76,7 +76,7 @@ export const RunMeta = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace 
 };
 
 /** The run at a glance: its items done, the time it took against one after another, and who worked it. */
-export const RunHero = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace }>) => {
+export const RunHero = ({ run, pace }: Readonly<{ run: ShiftDetail; pace: RunPace }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
@@ -198,15 +198,15 @@ const Chip = ({ model, host }: Readonly<{ /** Null for an agent on its own defau
 };
 
 /** One item as a card: its state, who worked it and its own time; a click opens its receipt. */
-const ItemCard = ({ run, item, seconds, since, handovers, onOpen }: Readonly<{ run: RunDetail; item: RunItem; seconds: number | undefined; since: string | undefined; /** Who left it and who took it over, a line for each. */ handovers: readonly string[]; onOpen: (receiptId: string) => void }>) => {
+const ItemCard = ({ run, item, seconds, since, handovers, onOpen }: Readonly<{ run: ShiftDetail; item: ShiftItem; seconds: number | undefined; since: string | undefined; /** Who left it and who took it over, a line for each. */ handovers: readonly string[]; onOpen: (receiptId: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const format = useFormat();
-  const helpers = run.helpers.filter((helper) => helper.itemId === item.id);
+  const helpers = run.agents.filter((helper) => helper.itemId === item.id);
   const coordinator = crewOf(run)[0];
   const coordinatorModel = run.models.find((model) => coordinator?.hosts.includes(model.host));
   const atWork = helpers.flatMap((helper) => helper.models.map((model) => ({ key: `${helper.id}-${model.model}`, model: model.model, host: model.host })));
   // Until someone is on it, an item shows who it is meant for; one left to the coordinator shows the coordinator.
-  const planned = item.state === ITEM_STATES.open && item.worker !== null ? { model: item.worker.model ?? null, host: item.worker.host } : coordinatorModel;
+  const planned = item.state === ITEM_STATES.open && item.builder !== null ? { model: item.builder.model ?? null, host: item.builder.host } : coordinatorModel;
   const workers = atWork.length > 0 || planned === undefined ? atWork : [{ key: "planned", model: planned.model, host: planned.host }];
   const { receiptId } = item;
   const working = item.state === ITEM_STATES.open && since !== undefined;
@@ -257,7 +257,7 @@ const ItemCard = ({ run, item, seconds, since, handovers, onOpen }: Readonly<{ r
   );
 };
 
-export const ItemCards = ({ run, timeline, pace, onOpen }: Readonly<{ run: RunDetail; timeline: TimelineResponse | undefined; pace: RunPace; onOpen: (receiptId: string) => void }>) => {
+export const ItemCards = ({ run, timeline, pace, onOpen }: Readonly<{ run: ShiftDetail; timeline: TimelineResponse | undefined; pace: RunPace; onOpen: (receiptId: string) => void }>) => {
   const words = useDepartureWords();
   const changes = useMemo(() => (timeline === undefined ? null : departuresOf(run, timeline)), [run, timeline]);
   return (
@@ -278,7 +278,7 @@ export const ItemCards = ({ run, timeline, pace, onOpen }: Readonly<{ run: RunDe
 };
 
 /** The run's moments in order, as the floor replays them: under each day, a time, a marked kind and what it was about. A decision's moment opens the decision. */
-export const Moments = ({ run, events, decisions, empty, onOpenDecision }: Readonly<{ run: RunDetail; events: readonly TimelineEvent[]; decisions: ShiftDecisions; empty: string; onOpenDecision: OpensDecision }>) => {
+export const Moments = ({ run, events, decisions, empty, onOpenDecision }: Readonly<{ run: ShiftDetail; events: readonly TimelineEvent[]; decisions: ShiftDecisions; empty: string; onOpenDecision: OpensDecision }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const format = useFormat();
   if (events.length === 0) return <StateView state={{ kind: "empty", message: empty }} />;

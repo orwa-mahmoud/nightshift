@@ -10,6 +10,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
+use nightshift_domain::assignment::Assignment;
 use nightshift_domain::competition::{self as plan, Plan, Record, Standing, Verdict};
 use nightshift_domain::judging::{listed, Strategy};
 use nightshift_domain::plan_edit::{self, Edit, Refused};
@@ -281,9 +282,13 @@ fn default_seat(it: &Item, id: &str) -> String {
     }
 }
 
-/// The `start-agent` arguments that name who takes a seat.
+/// The `start-agent` arguments that name who takes a seat: none for a line that names only a
+/// character or its skills, whose agent start-agent finds as the plan and the project say.
 fn seat_args(spec: &str) -> Option<Vec<String>> {
     let any = |_: &str| true;
+    if Assignment::read(spec, &|h| hosts::known(h), &any).is_ok_and(|said| said.seat.is_none()) {
+        return Some(Vec::new());
+    }
     match worker_seats::parse(spec, &|h| hosts::known(h), &any) {
         Some(Seat::Host {
             host,

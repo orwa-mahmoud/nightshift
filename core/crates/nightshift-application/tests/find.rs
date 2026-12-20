@@ -121,15 +121,15 @@ fn yesterdays_failed_inspection_is_the_run_whose_item_failed_yesterday_with_its_
     let all = found(&sources, "Show me yesterday's failed inspection");
     let first = &all[0];
     assert_eq!(
-        (first.kind, first.run_id.as_deref()),
-        (Kind::Run, Some("nightly-inspection")),
+        (first.kind, first.shift_id.as_deref()),
+        (Kind::Shift, Some("nightly-inspection")),
         "{all:#?}"
     );
     assert_eq!(first.path, "/projects/plant-id/runs/nightly-inspection");
     assert_eq!(first.matched, ["inspection", "failed", "yesterday"]);
     let receipt = all
         .iter()
-        .find(|d| d.kind == Kind::Receipt && d.run_id.as_deref() == Some("nightly-inspection"))
+        .find(|d| d.kind == Kind::Receipt && d.shift_id.as_deref() == Some("nightly-inspection"))
         .expect("the run's receipt is among the places");
     // The receipt's own table rounds its span to the minute.
     let ended = (noon(1) + 1800) / 60 * 60;
@@ -141,13 +141,13 @@ fn yesterdays_failed_inspection_is_the_run_whose_item_failed_yesterday_with_its_
     assert_eq!(receipt.title, "Check the pumps.");
     assert!(
         all.iter()
-            .any(|d| d.kind == Kind::Item && d.run_id.as_deref() == Some("nightly-inspection")),
+            .any(|d| d.kind == Kind::Item && d.shift_id.as_deref() == Some("nightly-inspection")),
         "{all:#?}"
     );
     // The ones that failed another day, or did not fail, are not what was asked for.
     assert!(
         all.iter()
-            .all(|d| d.run_id.as_deref() == Some("nightly-inspection")),
+            .all(|d| d.shift_id.as_deref() == Some("nightly-inspection")),
         "{all:#?}"
     );
 }
@@ -156,11 +156,11 @@ fn yesterdays_failed_inspection_is_the_run_whose_item_failed_yesterday_with_its_
 fn an_ambiguous_request_answers_every_place_it_may_mean_and_an_unknown_one_none() {
     let folder = Folder::new("ambiguous");
     let sources = plant(&folder);
-    let runs: Vec<Option<String>> = found(&sources, "the inspection run")
+    let shifts: Vec<Option<String>> = found(&sources, "the inspection run")
         .into_iter()
-        .filter(|d| d.kind == Kind::Run)
-        .map(|d| d.run_id)
+        .filter(|d| d.kind == Kind::Shift)
+        .map(|d| d.shift_id)
         .collect();
-    assert_eq!(runs.len(), 3, "{runs:?}");
+    assert_eq!(shifts.len(), 3, "{shifts:?}");
     assert_eq!(found(&sources, "the lighthouse keeper"), Vec::new());
 }

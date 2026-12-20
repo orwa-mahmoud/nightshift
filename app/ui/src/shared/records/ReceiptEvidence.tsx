@@ -46,11 +46,11 @@ const ChangeArrow = ({ change }: Readonly<{ change: number }>) => {
 };
 
 /** The evidence by its kind: pictures before and after side by side, the other pictures, clips and files, and measured figures with their change. */
-export const ReceiptEvidence = ({ blocks, context, projectId, runId, hasFile }: Readonly<{ blocks: readonly Block[]; context: BlockContext; projectId: string; runId: string; hasFile: (path: string) => boolean }>) => {
+export const ReceiptEvidence = ({ blocks, context, projectId, shiftId, hasFile }: Readonly<{ blocks: readonly Block[]; context: BlockContext; projectId: string; shiftId: string; hasFile: (path: string) => boolean }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const format = useFormat();
   const evidence = evidenceParts(blocks);
-  const picture = (file: EvidenceFile, label: string) => <EvidenceImage src={receiptImageUrl(projectId, runId, file.path)} label={label} fileName={file.path} />;
+  const picture = (file: EvidenceFile, label: string) => <EvidenceImage src={receiptImageUrl(projectId, shiftId, file.path)} label={label} fileName={file.path} />;
   return (
     <Stack gap="md">
       {evidence.pairs.map((pair) => (
