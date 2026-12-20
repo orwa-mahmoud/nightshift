@@ -57,30 +57,28 @@ const languages = readdirSync(LOCALES, { withFileTypes: true })
   .map((entry) => entry.name);
 const files = readdirSync(join(LOCALES, SOURCE)).filter((name) => name.endsWith(".json"));
 
-const sourceText = (): string => {
-  const read = (folder: string): string =>
-    readdirSync(folder, { withFileTypes: true })
-      .map((entry) => {
-        const path = join(folder, entry.name);
-        if (entry.isDirectory()) return entry.name === "locales" ? "" : read(path);
-        return /\.(ts|tsx)$/.test(entry.name) && !entry.name.endsWith(".test.ts") ? readFileSync(path, "utf8") : "";
-      })
-      .join("\n");
-  return read(SOURCE_CODE);
+/** Every word the screens' code names a key by: what follows a dot, a colon or an opening quote. */
+const namedInCode = (): ReadonlySet<string> => {
+  const named = new Set<string>();
+  const read = (folder: string): void => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const path = join(folder, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== "locales") read(path);
+      } else if (/\.(ts|tsx)$/.test(entry.name) && !entry.name.endsWith(".test.ts")) {
+        for (const [, word] of readFileSync(path, "utf8").matchAll(/[.:"'`]([\w-]+)/g)) if (word !== undefined) named.add(word);
+      }
+    }
+  };
+  read(SOURCE_CODE);
+  return named;
 };
 
 describe("locale files", () => {
   // Unused English keys are a warning, never a failure: a key may be read through a built name.
   afterAll(() => {
-    const code = sourceText();
-    const unused = files.flatMap((file) =>
-      [...keysOf(SOURCE, file)]
-        .filter((key) => {
-          const last = key.split(".").slice(-1)[0] ?? key;
-          return !code.includes(key) && !code.includes(`.${last}`) && !code.includes(`"${last}`);
-        })
-        .map((key) => `${file}: ${key}`),
-    );
+    const named = namedInCode();
+    const unused = files.flatMap((file) => [...keysOf(SOURCE, file)].filter((key) => !named.has(key.split(".").slice(-1)[0] ?? key)).map((key) => `${file}: ${key}`));
     if (unused.length > 0) console.warn(`English keys no code uses:\n  ${unused.join("\n  ")}`);
   });
 

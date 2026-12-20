@@ -556,8 +556,9 @@ fn a_wait_ends_with_each_change_of_the_agents_once() {
     let mut wait = waiting(&n);
     std::thread::sleep(Duration::from_millis(500));
     assert!(wait.try_wait().expect("asked").is_none(), "all are at work");
-    end(at_work.remove(0));
+    // As an agent does it: its ending is on record before its process goes.
     n.file(&format!("{}/.ended", records[0]), "");
+    end(at_work.remove(0));
     let said = line(wait);
     assert!(said.contains("Builder of item aa11 finished"), "{said}");
 

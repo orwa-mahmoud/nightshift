@@ -182,6 +182,17 @@ pub fn worktrees(top: &Path) -> usize {
 }
 
 #[test]
+fn a_plan_offers_the_repositories_chosen_for_the_workspace_and_refuses_any_other() {
+    use nightshift_application::app::{plan_edits, plans};
+    let (f, _) = planned("workspace-plan-edit", ITEMS);
+    assert_eq!(plans::repositories(&f.project), ["api", "web"]);
+    let edit = serde_json::json!({ "op": "repositories", "item": "bb22", "names": ["unrelated"] });
+    let refused = plan_edits::edit(&f.project, "later", &edit)
+        .expect_err("it was not chosen for the workspace");
+    assert!(format!("{refused:?}").contains("api, web"), "{refused:?}");
+}
+
+#[test]
 fn a_base_that_is_not_known_is_named_before_anything_is_made() {
     let (f, _) = planned("shift-bases", ITEMS);
     let (said, code) = start(&f);

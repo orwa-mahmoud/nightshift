@@ -100,7 +100,7 @@ impl<'a> Project<'a> {
             },
             "openFindings": { "total": self.findings.len(), "link": self.tab(find::FINDINGS_TAB) },
             "plansWaiting": waiting,
-            "lastRun": self.shifts.iter().find(|r| r.state != ShiftState::Armed)
+            "lastShift": self.shifts.iter().find(|r| r.state != ShiftState::Armed)
                 .map(|r| shift_json(self.summary, r)),
         })
     }

@@ -18,6 +18,9 @@ use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
 use crate::write;
 
+/// The shift's drawn timeline, beside its receipts index.
+pub const TIMELINE_FILE: &str = "timeline.svg";
+
 /// The model colours the timeline uses.
 const COLOURS: &str = include_str!("../../../../plugins/nightshift/lib/model-colours.tsv");
 /// The file an item that changes a database fills in its receipt's folder.
@@ -399,7 +402,7 @@ impl Gathered {
         let (chart, summary) = timeline_text(
             &self.intervals,
             time.claims.as_deref(),
-            &dir.join("timeline.svg"),
+            &dir.join(TIMELINE_FILE),
             shift_name,
             date,
         );
@@ -514,7 +517,7 @@ pub fn write_index(site: &Site, remaining: bool) -> io::Result<()> {
     }
     if remaining && g.rows.is_empty() {
         remove_stale(&index_file);
-        remove_stale(&dir.join("timeline.svg"));
+        remove_stale(&dir.join(TIMELINE_FILE));
         shift_page(site);
         return Ok(());
     }
@@ -645,7 +648,7 @@ pub fn write_archive_index(dir: &Path, date: &str, open: &[String]) -> io::Resul
         g.add(dir, &receipt, &label, state, &owner, &usage_cells(&receipt));
     }
     if g.rows.is_empty() {
-        remove_stale(&dir.join("timeline.svg"));
+        remove_stale(&dir.join(TIMELINE_FILE));
         return Ok(());
     }
     if let Err(e) = write::replace(&index_file, &g.page(date, dir, "", &Time::default())) {

@@ -17,13 +17,5 @@
     "text": ""
   },
   "code": 0,
-  "changes": [
-    {
-      "root": 0,
-      "path": ".nightshift/shifts/night/runtime/last-rules.json",
-      "bytes": {
-        "text": "{\"shift\": {\"isolation\": \"worktree\", \"copyIn\": [\"env.local\", \"../escape\", \"missing.txt\"], \"prepare\": \"printf prepared > prepared.txt\"}}\n"
-      }
-    }
-  ]
+  "changes": []
 }

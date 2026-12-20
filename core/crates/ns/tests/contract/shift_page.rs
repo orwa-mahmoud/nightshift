@@ -84,3 +84,55 @@ fn shift_pages_match_the_shell() {
     );
     crate::support::clean(&temp);
 }
+
+/// Every relative link of the page `at` that names no file.
+fn broken_links(at: &Path) -> Vec<String> {
+    let text = std::fs::read_to_string(at).expect("the page reads");
+    nightshift_domain::archive::relative_links(&text)
+        .into_iter()
+        .filter(|link| {
+            let file = link.split('#').next().unwrap_or(link);
+            !at.parent().expect("a folder").join(file).exists()
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn an_open_decisions_links_open_from_the_shifts_page_live_and_filed() {
+    let f = crate::support::Fixture::new("page-decision-links");
+    f.file("state-version", "4\n");
+    f.file(
+        "shifts/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
+    );
+    f.file("shifts/night/receipts/01-one-aa11.md", "# 1. One.\n");
+    f.file("inbox/snag-log.md", "# Snag Log\n\n---\n");
+    f.file(
+        "shifts/night/inbox/decisions/2026-12-19-which-pump-d1p1.md",
+        "---\nkind: decision\nshift: night\nitem: aa11\nstatus: open\ncreated: 2026-12-19 02:00\n---\n# Which pump, as [the list](../../punch-list.md) and [the log](../../../../inbox/snag-log.md) ask?\n\n- Default: the small one, see [its receipt](../../receipts/01-one-aa11.md).\n",
+    );
+    f.file(
+        "shifts/night/runtime/.ended",
+        "shiftId=0123456789abcdef\nendedAt=1766100000\n",
+    );
+    let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
+    write_page(&site).expect("the page is written");
+    let page = f.project.join(".nightshift/shifts/night/README.md");
+    let text = read(&page).expect("the page");
+    assert!(
+        text.contains("Which pump") && text.contains("snag-log.md"),
+        "{text}"
+    );
+    assert_eq!(broken_links(&page), Vec::<String>::new(), "{text}");
+
+    let mut file = Command::new(env!("CARGO_BIN_EXE_ns"));
+    file.args(["archive-receipts", "--shift", "night", "--carry-forward"])
+        .current_dir(&f.project)
+        .env("HOME", f.project.join(".home"));
+    let (out, err, code) = crate::support::execute(file, Some(b""));
+    assert_eq!(code, 0, "{out}{err}");
+    let filed = f.project.join(".nightshift/archive/night/README.md");
+    let text = read(&filed).expect("the filed page");
+    assert_eq!(broken_links(&filed), Vec::<String>::new(), "{text}");
+}

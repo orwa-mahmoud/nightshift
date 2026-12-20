@@ -22,7 +22,7 @@ import { Preferences } from "./Preferences";
 import { ProjectPage } from "./project/ProjectPage";
 import { DEFAULT_VOICE } from "@contracts/settings";
 import { agentOf, overviewOf } from "../../test/agents";
-import { NO_ROLES, NO_WORK } from "../../test/plans";
+import { NO_ROLES, NO_WORK, NOTHING_LACKS } from "../../test/plans";
 
 const EASTERN_ARABIC_DIGITS = /[٠-٩۰-۹]/;
 const LANGUAGES = ["ar", "zh", "ja", "hi", "ru"] as const;
@@ -95,7 +95,8 @@ const payload = (url: string, language: string): unknown => {
   if (path.endsWith("/shifts/tidy-logs")) return SHIFT;
   if (path.endsWith("/shifts/tidy-logs/timeline")) return { projectId: "p1", shiftId: "tidy-logs", events: [], decisions: { parked: 0, answered: 0 }, after: {}, seats: [] };
   if (path.endsWith("/shifts")) return { projectId: "p1", shifts: [] };
-  if (path.endsWith("/plans/tidy")) return { plan: { key: "tidy", path: ".nightshift/staging/plans/tidy.md", name: "Tidy", contract: "Do the work.", gates: [], roles: NO_ROLES, items: [], record: null, sections: [], lacks: [], shift: null, team: { coordinator: null, builders: null } } };
+  if (path.endsWith("/plans/tidy")) return { plan: { key: "tidy", path: ".nightshift/staging/plans/tidy.md", name: "Tidy", contract: "Do the work.", gates: [], roles: NO_ROLES, items: [], record: null, ...NOTHING_LACKS } };
+  if (path.endsWith("/plans/tidy/agents")) return { agents: [], misread: [] };
   if (path.endsWith("/plans/tidy/work")) return { work: NO_WORK };
   if (path.endsWith("/plans")) return { plans: [] };
   if (path.endsWith("/decisions")) return { decisions: [] };

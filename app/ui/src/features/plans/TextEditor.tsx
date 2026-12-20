@@ -5,7 +5,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChangedSince } from "./ChangedSince";
-import { PLAN_ACTIONS } from "./PlanActions";
+import { PLAN_ACTIONS } from "./action-keys";
 
 /** The section of the contract that holds the gates. */
 export const GATES_HEADING = "Gates";

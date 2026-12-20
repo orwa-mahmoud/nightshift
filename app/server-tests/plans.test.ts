@@ -5,9 +5,11 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH, ERROR_CODES } from "../contracts/api.js";
-import { ASK_OWNER_SHIFT, PLAN_LACKS } from "../contracts/plans.js";
-import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, AgentDefaults, WorktreeSettings } from "../contracts/plans.js";
+import { CHARACTER_PATHS, type CharacterResponse } from "../contracts/characters.js";
+import { ASK_OWNER_SHIFT, PLAN_LACKS, PLAN_PLACES } from "../contracts/plans.js";
+import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, PlanAgentsResponse, AgentDefaults, WorktreeSettings } from "../contracts/plans.js";
 import type { ShiftsResponse } from "../contracts/shifts.js";
+import { SKILL_PATHS } from "../contracts/skills.js";
 import { nsCommand, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const run = promisify(execFile);
@@ -195,6 +197,42 @@ describe("plans and decisions", () => {
     expect(messages.split("\n## Owner").length - 1).toBe(2);
     expect(messages).toContain("Answer to the decision 'Pick the store l1ve' (l1ve): approved. The first.");
     expect(messages).toContain("(l8te): answered. Use the second. This answer came after the default was applied: it is a follow-up.");
+  });
+
+  it("keeps one character twice in a plan with other models and opposite skills, over a reopen, a change from the terminal and a retirement", async () => {
+    const at = `/api/projects/${projectId}/plans/alpha`;
+    for (const key of ["pdf", "charts"]) expect((await call("POST", SKILL_PATHS.skills, { key, description: `What ${key} is for.`, instructions: "Read." })).ok).toBe(true);
+    const skill = (key: string) => ({ source: "personal", key });
+    const made = (await (await call("POST", CHARACTER_PATHS.characters, { name: "Ada", skills: [{ ...skill("pdf"), enabled: true }, { ...skill("charts"), enabled: false }], preferredSeats: [{ host: "claude", connection: null, model: "opus", effort: null }] })).json()) as CharacterResponse;
+    const ada = { id: made.character.id, name: "Ada" };
+    const builder = { host: "claude", character: ada, skills: [{ ...skill("pdf"), on: false }] };
+    const review = { host: "codex", model: "gpt-5", character: ada, skills: [{ ...skill("charts"), on: true }] };
+    expect((await call("POST", `${at}/items/aa11/assignment`, { builder, review })).status).toBe(200);
+    expect((await call("POST", `${at}/edits`, { op: "roles", fallback: [{ host: "codex", character: ada }] })).status).toBe(200);
+    expect((await call("POST", `${at}/edits`, { op: "competition", item: "bb22", count: 2, candidates: [null, builder], judge: { person: true, coordinator: false, agents: [review, { host: "claude" }] }, strategy: "majority" })).status).toBe(200);
+    // A change of one line from the terminal leaves the others.
+    await ns("agents", project, ["--plan", "Alpha", "--item", "aa11", "--builder", `claude model haiku as "Ada" (${ada.id})`]);
+
+    const { plan } = (await (await call("GET", at)).json()) as { plan: Plan };
+    const [first, second] = plan.items;
+    expect(first).toMatchObject({ builder: { host: "claude", model: "haiku", character: ada }, review, what: null, verify: "stays", assigned: { builder: 1, reviewer: 1 } });
+    expect(plan.roles.fallback).toEqual([{ host: "codex", character: ada }]);
+    expect(second?.competition).toMatchObject({ candidates: [null, builder], judge: { person: true, agents: [review, { host: "claude" }] }, strategy: "majority" });
+    expect(second?.what).toBeNull();
+    expect(plan.assigned).toEqual({ coordinator: 1, builder: 3, reviewer: 1, judge: 2 });
+
+    const who = async () => ((await (await call("GET", `${at}/agents`)).json()) as PlanAgentsResponse).agents;
+    const reviewer = (await who()).find((agent) => agent.place === PLAN_PLACES.reviewer);
+    expect(reviewer).toMatchObject({ item: 1, model: { value: "gpt-5", from: "assignment" }, skills: [skill("pdf"), skill("charts")], problems: [] });
+    const candidate = (await who()).find((agent) => agent.place === PLAN_PLACES.candidate && agent.number === 2);
+    expect(candidate).toMatchObject({ item: 2, model: { value: "opus", from: "character" }, skills: [] });
+    const { stdout } = await ns("agents", project, ["--plan", "Alpha", "--item", "aa11"]);
+    expect(stdout).toContain(`review codex model gpt-5 as "Ada" (${ada.id}) with personal/charts`);
+
+    expect((await call("PATCH", CHARACTER_PATHS.character(ada.id), { retired: true })).ok).toBe(true);
+    expect((await who()).find((agent) => agent.place === PLAN_PLACES.builder)?.problems).toEqual([{ kind: "retired-character", from: "assignment", character: ada }]);
+    // The plan holds the character by name and id alone.
+    expect(await readFile(join(project, ".nightshift/plans/alpha/punch-list.md"), "utf8")).not.toContain("What pdf is for.");
   });
 
   it("reads the fixture plans, the open decision and the shipped contract", async () => {

@@ -1,7 +1,8 @@
 //! The effective rules a caller reads: the team's `rules.json`, the member settings the shift
 //! selected laid over it, and the shift's own `rules.json` over both. A read whose elevation patterns
-//! are usable is copied into the shift folder; while a shift is armed, a read that fails falls back
-//! to that copy and says so once. A strict read, the one Start makes, never takes the copy.
+//! are usable is copied into the shift folder by Start and while the shift is armed; a read that
+//! fails then falls back to that copy and says so once. A strict read, the one Start makes, never
+//! takes the copy. With no shift at work nothing is written.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -346,8 +347,8 @@ fn keep_or_fail(
     Err(reason)
 }
 
-/// Read the effective rules of `site`, keeping a copy of the layers that read for a later
-/// fallback.
+/// Read the effective rules of `site`; for a shift at work or being started, a copy of the layers
+/// that read is kept for a later fallback.
 ///
 /// # Errors
 /// The reason the rules cannot be read, when no fallback applies.
@@ -412,7 +413,7 @@ fn load_as(
         }
         return Ok(Rules { rows });
     }
-    if keep {
+    if keep && (strictness == Strictness::Strict || site.is_live()) {
         remember(site, &shared, member.as_deref(), run.as_deref());
     }
     Ok(Rules { rows })

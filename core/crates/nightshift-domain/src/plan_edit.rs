@@ -8,10 +8,12 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::competition::{self, Candidates};
 use crate::draft::Draft;
 use crate::judging::Strategy;
 use crate::punch::{self, ItemState};
-use crate::{competition, item_order, plan, plan_records, shift_choices, side_by_side};
+use crate::worker_seats::Role;
+use crate::{item_order, plan, plan_records, repositories, shift_choices, side_by_side};
 
 const INDENT: &str = "  ";
 const ITEMS: &str = "Items";
@@ -153,6 +155,8 @@ pub fn names_a_check(line: &str) -> bool {
 fn bullets(body: &[String]) -> Vec<Bullet> {
     let mut out: Vec<Bullet> = Vec::new();
     let mut fence: Option<&str> = None;
+    let lines: Vec<&str> = body.iter().map(String::as_str).collect();
+    let competes = competition::in_body(&lines).is_some();
     for line in dedented(body) {
         let opens = (line.starts_with("- ") || line.starts_with("* ")) && fence.is_none();
         let marks = FENCES
@@ -173,7 +177,7 @@ fn bullets(body: &[String]) -> Vec<Bullet> {
             }
             continue;
         }
-        let kind = if KEPT.is_match(&line) {
+        let kind = if KEPT.is_match(&line) || (competes && competition::is_line(&line)) {
             Kind::Kept
         } else {
             field_on(&line).map_or(Kind::What, |(field, _)| Kind::Field(field))
@@ -497,11 +501,27 @@ pub enum Edit {
         id: String,
         files: Vec<String>,
     },
-    /// Who judges an item's competition and how the winner is found; a part left out stays.
-    Judging {
+    /// The repositories an item works in, by name; none takes the line off, for all of them.
+    Repositories {
         id: String,
+        names: Vec<String>,
+    },
+    /// An item's competition: its candidates, who judges them and how the winner is found; a part
+    /// left out stays.
+    Competition {
+        id: String,
+        candidates: Option<Candidates>,
         judge: Option<String>,
         strategy: Option<Strategy>,
+    },
+    /// An item built once, with no competition.
+    NoCompetition {
+        id: String,
+    },
+    /// Who builds, reviews and takes over every item that names nobody, as the contract's own
+    /// lines say it; empty words take a line off.
+    Roles {
+        set: Vec<(Role, String)>,
     },
     /// The commands its gates run, in place of the ones listed now.
     Gates {
@@ -552,11 +572,17 @@ pub fn apply(text: &str, edit: &Edit) -> Result<String, Refused> {
         }
         Edit::Remove { id } => remove(text, id),
         Edit::Touches { id, files } => touches(text, id, files),
-        Edit::Judging {
+        Edit::Repositories { id, names } => repositories_of(text, id, names),
+        Edit::Competition {
             id,
+            candidates,
             judge,
             strategy,
-        } => judging(text, id, judge.as_deref(), *strategy),
+        } => compete(text, id, candidates.as_ref(), judge.as_deref(), *strategy),
+        Edit::NoCompetition { id } => {
+            with_body(text, id, |body| Ok(competition::staged(body, None)))
+        }
+        Edit::Roles { set } => roles(text, set),
         Edit::Gates { commands } => gates(text, commands),
         Edit::Section { heading, text: to } => section(text, heading, to),
     }
@@ -608,43 +634,119 @@ fn change(text: &str, id: &str, title: Option<&str>, parts: &Parts) -> Result<St
     Ok(lines.text())
 }
 
-fn touches(text: &str, id: &str, files: &[String]) -> Result<String, Refused> {
+/// The plan with the lines under the item `id` as `next` makes them.
+fn with_body(
+    text: &str,
+    id: &str,
+    next: impl FnOnce(&[String]) -> Result<Vec<String>, Refused>,
+) -> Result<String, Refused> {
     let mut lines = Lines::of(text);
     let range = lines.find(id).ok_or(Refused::NoItem)?;
-    let names = format!("- {}:", side_by_side::TOUCHES);
-    let mut block = lines.all[range.clone()].to_vec();
-    block.retain(|l| !l.trim_start().starts_with(&names));
-    if !files.is_empty() {
+    let body = range.start + 1..range.end;
+    let to = next(&lines.all[body.clone()])?;
+    lines.all.splice(body, to);
+    Ok(lines.text())
+}
+
+/// The lines under an item with the one called `name` as given, first of them; `None` takes it off.
+fn with_line(body: &[String], name: &str, line: Option<String>) -> Vec<String> {
+    let opens = format!("- {name}:");
+    line.map(|l| format!("{INDENT}{l}"))
+        .into_iter()
+        .chain(
+            body.iter()
+                .filter(|l| !l.trim_start().starts_with(&opens))
+                .cloned(),
+        )
+        .collect()
+}
+
+fn touches(text: &str, id: &str, files: &[String]) -> Result<String, Refused> {
+    with_body(text, id, |body| {
         if files.iter().any(|f| !side_by_side::is_path(f)) {
             return Err(Refused::Invalid(
                 "each file an item touches is a path in the project, such as src/app.ts or docs/"
                     .into(),
             ));
         }
-        block.insert(1, format!("{INDENT}{}", side_by_side::line(files)));
-    }
-    lines.all.splice(range, block);
-    Ok(lines.text())
+        let line = (!files.is_empty()).then(|| side_by_side::line(files));
+        Ok(with_line(body, side_by_side::TOUCHES, line))
+    })
 }
 
-fn judging(
+fn repositories_of(text: &str, id: &str, names: &[String]) -> Result<String, Refused> {
+    with_body(text, id, |body| {
+        if let Some(bad) = names.iter().find(|n| !repositories::is_name(n)) {
+            return Err(Refused::Invalid(format!("{bad:?} names no repository")));
+        }
+        let line = (!names.is_empty()).then(|| repositories::line(names));
+        Ok(with_line(body, repositories::LINE_NAME, line))
+    })
+}
+
+fn compete(
     text: &str,
     id: &str,
+    candidates: Option<&Candidates>,
     judge: Option<&str>,
     strategy: Option<Strategy>,
 ) -> Result<String, Refused> {
-    let mut lines = Lines::of(text);
-    let range = lines.find(id).ok_or(Refused::NoItem)?;
-    let body = range.start + 1..range.end;
-    let next = competition::judged(&lines.all[body.clone()], judge, strategy).ok_or_else(|| {
-        Refused::Invalid("the item holds no competition; give it a Candidates line".into())
-    })?;
-    let said: Vec<&str> = next.iter().map(String::as_str).collect();
-    if let Some(plan) = competition::in_body(&said) {
-        plan.strategy().map_err(Refused::Invalid)?;
+    with_body(text, id, |body| {
+        let body =
+            candidates.map_or_else(|| body.to_vec(), |to| competition::staged(body, Some(to)));
+        let next = competition::judged(&body, judge, strategy).ok_or_else(|| {
+            Refused::Invalid("the item holds no competition; give it a Candidates line".into())
+        })?;
+        let said: Vec<&str> = next.iter().map(String::as_str).collect();
+        if let Some(plan) = competition::in_body(&said) {
+            plan.strategy().map_err(Refused::Invalid)?;
+        }
+        Ok(next)
+    })
+}
+
+/// The contract's own line for `role`, when `line` is one.
+fn contract_role(line: &str) -> Option<Role> {
+    let named = plan_records::PLAN_FIELD.captures(line.trim_end_matches('\r'))?;
+    Role::named(&named[1])
+}
+
+fn roles(text: &str, set: &[(Role, String)]) -> Result<String, Refused> {
+    let mut all: Vec<String> = text.lines().map(str::to_owned).collect();
+    for (role, words) in set {
+        let end = section_at(&all, ITEMS).map_or(all.len(), |r| r.start);
+        let there: Vec<usize> = (0..end)
+            .filter(|at| contract_role(&all[*at]) == Some(*role))
+            .collect();
+        for at in there.iter().rev() {
+            all.remove(*at);
+        }
+        if words.trim().is_empty() {
+            continue;
+        }
+        let line = format!("{}: {}", role.label(), words.trim());
+        let beside = (0..end - there.len())
+            .rev()
+            .find(|at| contract_role(&all[*at]).is_some());
+        if let Some(at) = there.first().copied().or(beside.map(|at| at + 1)) {
+            all.insert(at, line);
+            continue;
+        }
+        let text = all.join("\n") + "\n";
+        let now = section_text(&text, shift_choices::HEADING).unwrap_or_default();
+        let next = section(
+            &text,
+            shift_choices::HEADING,
+            format!("{now}\n\n{line}").trim(),
+        )?;
+        all = next.lines().map(str::to_owned).collect();
     }
-    lines.all.splice(body, next);
-    Ok(lines.text())
+    let text = all.join("\n") + "\n";
+    // A section that held these lines alone goes with them.
+    if section_text(&text, shift_choices::HEADING).is_some_and(|now| now.is_empty()) {
+        return section(&text, shift_choices::HEADING, "");
+    }
+    Ok(text)
 }
 
 fn remove(text: &str, id: &str) -> Result<String, Refused> {
@@ -1177,5 +1279,102 @@ mod tests {
             )),
             []
         );
+    }
+
+    const TEAM: &str = "# Punch List — Tides\n\nWorker: claude\n\n## Shift\n\n- Checks: never\n\n## Items\n\n- [ ] **1. Read.** <!-- id: r1ad -->\n  - Read the gauges.\n  - Verify: look\n\n- [ ] **2. Plot.** <!-- id: p2lt -->\n  - Judge the colours by eye.\n";
+
+    fn nth(text: &str, at: usize) -> plan_records::PlanItem {
+        plan_records::plan("", text, None).items.remove(at)
+    }
+
+    #[test]
+    fn a_competition_is_written_changed_and_taken_off_and_the_item_keeps_its_words() {
+        let compete = |count, seats: &[&str], judge: Option<&str>, strategy| Edit::Competition {
+            id: "r1ad".into(),
+            candidates: Some(Candidates {
+                count,
+                pace: competition::Pace::Sequential,
+                seats: seats.iter().map(|s| (*s).to_owned()).collect(),
+            }),
+            judge: judge.map(str::to_owned),
+            strategy,
+        };
+        let ada = "codex as \"Ada; B\" (k3x9) without personal/pdf";
+        let first = compete(
+            3,
+            &["", ada, ""],
+            Some("claude; codex"),
+            Some(Strategy::Ranked),
+        );
+        let text = apply(TEAM, &first).expect("written");
+        let asked = nth(&text, 0).competition.expect("a competition");
+        assert_eq!(asked.seats, ["", ada, ""]);
+        assert_eq!(asked.pace, competition::Pace::Sequential);
+        assert_eq!(asked.strategy(), Ok(Strategy::Ranked));
+        assert_eq!(asked.judge.models, ["claude", "codex"]);
+        let body = nth(&text, 0).body;
+        assert_eq!(parts(&body).what.as_deref(), Some("- Read the gauges."));
+        assert_eq!(parts(&body).verify.as_deref(), Some("look"));
+        // Another number of candidates leaves the Judges and the strategy.
+        let text = apply(&text, &compete(2, &["", ada], None, None)).expect("written");
+        let asked = nth(&text, 0).competition.expect("a competition");
+        assert_eq!((asked.count, asked.strategy()), (2, Ok(Strategy::Ranked)));
+        assert!(matches!(
+            apply(&text, &compete(2, &[], Some("person"), None)),
+            Err(Refused::Invalid(_))
+        ));
+        let text = apply(&text, &Edit::NoCompetition { id: "r1ad".into() }).expect("written");
+        assert_eq!(text, TEAM);
+        // Words that only look like a Judge line stay the item's own.
+        assert_eq!(
+            parts(&nth(TEAM, 1).body).what.as_deref(),
+            Some("- Judge the colours by eye.")
+        );
+    }
+
+    #[test]
+    fn the_plans_own_roles_are_set_and_cleared_beside_everything_else_it_says() {
+        let set = |set: &[(Role, &str)]| Edit::Roles {
+            set: set.iter().map(|(r, w)| (*r, (*w).to_owned())).collect(),
+        };
+        let ada = "cursor as \"Ada\" (k3x9)";
+        let text =
+            apply(TEAM, &set(&[(Role::Builder, ada), (Role::Review, "none")])).expect("written");
+        assert_eq!(
+            plan_records::contract_lines(&text),
+            [ada.to_owned(), "none".to_owned(), String::new()]
+        );
+        assert!(!text.contains("Worker:"));
+        let back = apply(&text, &set(&[(Role::Builder, ""), (Role::Review, "")])).expect("written");
+        let text = apply(&back, &set(&[(Role::Fallback, "codex; claude")])).expect("written");
+        assert_eq!(plan_records::contract_lines(&text)[2], "codex; claude");
+        let shift = crate::team::Change::from_json(
+            &serde_json::json!({ "coordinator": { "host": "claude" } }),
+        )
+        .expect("a change");
+        let text = apply(&text, &shift.edit(&text)).expect("written");
+        assert_eq!(plan_records::contract_lines(&text)[2], "codex; claude");
+        assert!(text.contains("- Checks: never\n"));
+        assert_eq!(plan_records::plan("", &text, None).items.len(), 2);
+    }
+
+    #[test]
+    fn an_item_names_the_repositories_it_works_in_or_none_for_all() {
+        let to = |names: &[&str]| Edit::Repositories {
+            id: "r1ad".into(),
+            names: names.iter().map(|n| (*n).to_owned()).collect(),
+        };
+        let text = apply(TEAM, &to(&["api", "web"])).expect("written");
+        let body = nth(&text, 0).body;
+        assert_eq!(
+            repositories::named(&body),
+            Some(vec!["api".to_owned(), "web".to_owned()])
+        );
+        assert_eq!(parts(&body).what.as_deref(), Some("- Read the gauges."));
+        assert_eq!(apply(&text, &to(&[])).expect("written"), TEAM);
+        assert!(matches!(
+            apply(TEAM, &to(&["a b"])),
+            Err(Refused::Invalid(_))
+        ));
     }
 }

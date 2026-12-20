@@ -24,6 +24,7 @@ use nightshift_domain::receipt_sessions::{authored, is_measured};
 use crate::carry_forward::Unfiled;
 use crate::filed_copies::Copies;
 use crate::filing_links::{is_link, link_on_the_way, moving, place};
+use crate::receipts_index::TIMELINE_FILE;
 use crate::revise::{recover, revise, Revised};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
@@ -270,7 +271,7 @@ pub fn recover_records(site: &Site, live: &Path, filed: &Path) -> io::Result<()>
 /// index, the timeline, and the shift's and each item's database diagram. Two of them are one
 /// drawing at two times.
 pub(crate) fn is_drawn(rel: &Path) -> bool {
-    const CHARTS: [&str; 2] = ["timeline.svg", "database.svg"];
+    const CHARTS: [&str; 2] = [TIMELINE_FILE, "database.svg"];
     let name = file_name(rel);
     match rel.components().count() {
         1 => name == "README.md" || CHARTS.contains(&&*name),
