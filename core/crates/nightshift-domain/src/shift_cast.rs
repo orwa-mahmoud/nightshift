@@ -64,7 +64,7 @@ impl Named {
         let place = match role {
             None => Place::Coordinator,
             Some(AgentRole::Builder) => return self.builder(item_id, on),
-            Some(AgentRole::Review) => Place::Reviewer,
+            Some(AgentRole::Review(_)) => Place::Reviewer,
             Some(AgentRole::Candidate(n)) => Place::Candidate(number(n)?),
             Some(AgentRole::Judge(n)) => Place::Judge(number(n)?),
         };
@@ -139,7 +139,7 @@ mod tests {
         assert_eq!(name(builder, "aa11", "claude"), told("Ada"));
         assert_eq!(name(builder, "aa11", "codex"), told("Ada"), "its Builder's");
         assert_eq!(name(builder, "aa11", "cursor"), told("Bo; then"));
-        assert_eq!(name(Some(AgentRole::Review), "aa11", "codex"), None);
+        assert_eq!(name(Some(AgentRole::Review(2)), "aa11", "codex"), None);
         let candidate = |n| Some(AgentRole::Candidate(n));
         assert_eq!(name(candidate(1), "bb22", "claude"), told("Ada"));
         assert_eq!(name(candidate(2), "bb22", "codex"), None);
