@@ -74,9 +74,9 @@ authorized() {
 
 # merge <number> <commit> <title> — squash the pull request, at that commit and no later one.
 merge() {
-  local tries=0 said token="$APP_TOKEN"
+  local tries=0 said
   # GitHub takes a moment to see a new status when it decides whether a pull request can merge.
-  while ! said=$(GH_TOKEN="$token" gh api --method PUT "repos/$GITHUB_REPOSITORY/pulls/$1/merge" \
+  while ! said=$(GH_TOKEN=$APP_TOKEN gh api --method PUT "repos/$GITHUB_REPOSITORY/pulls/$1/merge" \
     -f sha="$2" -f merge_method=squash -f commit_title="$3 (#$1)" -f commit_message= 2>&1); do
     tries=$((tries + 1))
     [ "$tries" -lt 6 ] || {
