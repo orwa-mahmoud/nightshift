@@ -362,7 +362,7 @@ fn a_look_that_failed_is_told_once_and_never_ends_the_shift() {
         .collect();
     assert_eq!(told.len(), 1, "{log}");
     assert!(
-        told[0].contains("worktree add --force") && told[0].contains("night-builder-bb22"),
+        told[0].contains("worktree add --force") && told[0].contains("the Builder of item bb22"),
         "it names the agent and the way back: {log}"
     );
     // A commit on the branch counts while its worktree is away.
@@ -424,6 +424,16 @@ fn a_headless_worker_is_blocked_only_when_nothing_moved_since_its_launch() {
     let (busy, wt) = launch("not-blocked");
     commit(&wt, "half of it");
     assert!(!blocked(&busy), "its Builder committed, with no tick");
+
+    let (late, wt) = launch("told-then-committed");
+    assert!(blocked(&late), "nothing moved yet");
+    commit(&wt, "half of it");
+    assert!(!blocked(&late), "it committed after it was told");
+    assert!(!blocked(&late), "and that still counts later");
+    assert_eq!(
+        late.told("new work in the commits of the Builder of item bb22"),
+        1
+    );
 
     let (unknown, wt) = launch("cannot-tell");
     fs::remove_dir_all(&wt).expect("the worktree goes");
