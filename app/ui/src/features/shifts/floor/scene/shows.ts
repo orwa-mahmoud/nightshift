@@ -1,4 +1,5 @@
 import { AGENT_ROLES } from "@contracts/shifts";
+import { REVIEW_STEPS } from "@contracts/timeline";
 import { SECOND_MS } from "@core/time";
 import { Group } from "three";
 import { type AllowanceNames, energyAt, type EnergyMoment, type FloorActivity, NO_ACTIVITY } from "../activity";
@@ -14,7 +15,7 @@ import type { EnergyWords } from "./energy-words";
 import type { DirectedFigure, Posture } from "./figure";
 import type { DeskPlan, FloorPlan, SeatPlan } from "./plan";
 import { Review } from "./review";
-import { REVIEW_PHASES, type ReviewFigure, type ReviewScene } from "./review-state";
+import { REVIEW_PHASES, type ReviewFigure, type ReviewScene, type ReviewStep } from "./review-state";
 import { lasting, type SceneClock, type Timing, untilNext } from "./timing";
 
 /** The words of the scenes, in the reader's language. */
@@ -50,11 +51,19 @@ type SceneKind = (typeof SCENES)[keyof typeof SCENES];
 
 const lastBy = (steps: readonly { readonly at: number }[] | undefined, at: number): number => steps?.findLast((step) => step.at <= at)?.at ?? -Infinity;
 
-/** The scene at an item's desk at an instant: whichever of its review and its competition something last happened in, so one alone directs the figures there. */
+/** Whether somebody was asked to read the work by then: what was made and merged without it is no review. */
+const isRead = (steps: readonly ReviewStep[] | undefined, at: number): boolean => steps?.some((step) => step.at <= at && step.kind === REVIEW_STEPS.asked) === true;
+
+/**
+ * The scene at an item's desk at an instant: whichever of its review and its competition something last
+ * happened in, so one alone directs the figures there. A competition keeps its desk through the merge of
+ * what it chose.
+ */
 export const sceneAt = ({ reviews, competitions }: FloorActivity, itemId: string, at: number): SceneKind | null => {
-  const [review, competition] = [lastBy(reviews.get(itemId), at), lastBy(competitions.get(itemId)?.steps, at)];
+  const steps = reviews.get(itemId);
+  const [review, competition] = [lastBy(steps, at), lastBy(competitions.get(itemId)?.steps, at)];
   if (review === -Infinity && competition === -Infinity) return null;
-  return review >= competition ? SCENES.review : SCENES.competition;
+  return review >= competition && (competition === -Infinity || isRead(steps, at)) ? SCENES.review : SCENES.competition;
 };
 
 const REVIEW_ROLES: Partial<Readonly<Record<SeatPlan["role"], ReviewFigure["role"]>>> = { [COORDINATOR]: "coordinator", [AGENT_ROLES.builder]: "builder", [AGENT_ROLES.reviewer]: "reviewer" };

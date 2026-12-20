@@ -27,16 +27,14 @@ Go through this once before you leave a shift running on its own.
   and the receipts, then push or open a pull request yourself. Then
   [archive the shift](archive.md#archive-and-continue).
 
-From the workspace that holds `.nightshift/`, use the dispatcher in your installed plugin. For
-example, on macOS or Linux with Codex:
+From the workspace that holds `.nightshift/`:
 
 ```sh
-NIGHTSHIFT_HOST=codex "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" stop-shift
+ns stop-shift
 ```
 
-Use `claude` or `cursor` for those hosts. If your terminal does not have `NIGHTSHIFT_PLUGIN_ROOT`
-set, use the absolute path to the installed dispatcher. See
-[Terminal controls](commands.md#terminal-controls) for named shifts and native Windows.
+[Terminal controls](commands.md#terminal-controls) has the one line that gives your terminal `ns`, named
+shifts and native Windows.
 
 [Setup](setup.md#setup) · [Command reference](commands.md#command-reference) ·
 [Troubleshooting](troubleshooting.md#troubleshooting) · [Documentation index](README.md#documentation)

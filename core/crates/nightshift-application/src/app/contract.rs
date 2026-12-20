@@ -523,8 +523,7 @@ mod tests {
 
     #[test]
     fn the_server_reads_its_names_from_the_app_contract() {
-        assert_eq!(value("AUTH", "queryParam"), "key");
-        assert_eq!(value("AUTH", "cookieName"), "nightshift_key");
+        assert_eq!(value("AUTH", "codeParam"), "code");
         assert_eq!(value("AUTH", "headerName"), "x-nightshift-key");
         assert_eq!(value("API_PATHS", "projects"), "/api/projects");
         assert_eq!(status("forbidden"), 403);

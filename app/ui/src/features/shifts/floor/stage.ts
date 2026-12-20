@@ -70,6 +70,7 @@ export interface Stage {
   readonly notedBy: ReadonlyMap<string, string>;
   /** Everyone who left an item before it was done, in order. */
   readonly departures: readonly Departure[];
+  /** Nobody works just now: it waits out a usage limit, or it is paused. */
   readonly paused: boolean;
 }
 
@@ -137,7 +138,9 @@ export const stageAt = (state: FloorState, cast: Cast, at: number): Stage => {
     const next = cast.turns.find((turn) => turn.workerId === exit.workerId && turn.from > exit.at && turn.from <= at)?.figureId;
     return [{ ...exit, ...desertion, takenBy: next ?? papers.find((paper) => paper.itemId === exit.itemId)?.holders[0] ?? null }];
   });
-  const preparing = !state.paused && !state.ended && papers.every((paper) => paper.holders.length === 0) && papers.some((paper) => paper.state === STATION_STATES.waiting);
+  const rests = state.pause !== null;
+  const paused = state.paused || rests;
+  const preparing = !paused && !state.ended && papers.every((paper) => paper.holders.length === 0) && papers.some((paper) => paper.state === STATION_STATES.waiting);
   const helpersHold = papers.some((paper) => paper.holders.some((holder) => holder !== coordinating?.figureId));
   const actors = cast.figures.map((figure): Actor => {
     const coordinates = coordinating?.figureId === figure.id;
@@ -146,7 +149,7 @@ export const stageAt = (state: FloorState, cast: Cast, at: number): Stage => {
     const seat = (worker === undefined ? undefined : seating.seats.get(worker.id)) ?? null;
     const current = seat?.deskId ?? null;
     const held = currentLast(papers.filter((paper) => paper.holders.includes(figure.id)).map((paper) => paper.itemId), current);
-    const waits = coordinates && seat !== null && held.length === 0 && helpersHold && !state.paused;
+    const waits = coordinates && seat !== null && held.length === 0 && helpersHold && !paused;
     return {
       figureId: figure.id,
       workerId: worker?.id ?? null,
@@ -156,10 +159,10 @@ export const stageAt = (state: FloorState, cast: Cast, at: number): Stage => {
       character: (coordinates ? coordinating : helping?.turn)?.character ?? null,
       seat,
       papers: held,
-      asleep: seat === null || (held.length === 0 && !(coordinates && preparing) && !waits) || (coordinates && state.paused),
+      asleep: rests || seat === null || (held.length === 0 && !(coordinates && preparing) && !waits) || (coordinates && state.paused),
       reads: coordinates ? preparing : helping !== undefined && READING_ROLES.has(helping.worker.role),
       waits,
     };
   });
-  return { actors, desks: seating.desks, papers, decisionIds: state.parked.map((decision) => decision.decisionId), notedBy: notersOf(state.parked, actors, papers, state.paused), departures, paused: state.paused };
+  return { actors, desks: seating.desks, papers, decisionIds: state.parked.map((decision) => decision.decisionId), notedBy: notersOf(state.parked, actors, papers, paused), departures, paused };
 };

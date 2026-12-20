@@ -5,6 +5,8 @@ export const API_PATHS = {
   events: "/api/events",
   /** GET `?word=`: proof that this server holds the key its record names, for a start that looks for it. It takes no key. */
   instance: "/api/instance",
+  /** POST a `SignInRequest`: a browser gives the code of its link and gets a `SignedIn`. It takes no key. */
+  signIn: "/api/sign-in",
   usage: "/api/usage",
   projectHistory: "/api/projects/:projectId/history",
 } as const;
@@ -27,12 +29,29 @@ export const HTTP_STATUS = {
   internalError: 500,
 } as const;
 
-/** The private key reaches the browser once, in this query parameter, and lives on in a cookie. */
+/**
+ * Who may call `/api/`. A program on the same computer sends the app's private key in `headerName`. A
+ * browser never gets that key: the link that opens the app holds a code in `codeParam`, good for one
+ * browser, once, and the page trades it for a session, which it sends in `sessionHeader`. What a browser
+ * loads by itself, without headers (an image, a record's file, the live stream), takes the session's
+ * pass in `passParam`.
+ */
 export const AUTH = {
-  queryParam: "key",
-  cookieName: "nightshift_key",
+  codeParam: "code",
   headerName: "x-nightshift-key",
+  sessionHeader: "x-nightshift-session",
+  passParam: "pass",
 } as const;
+
+export interface SignInRequest {
+  readonly code: string;
+}
+
+/** What a browser signed in with: both good for this server, until it stops. */
+export interface SignedIn {
+  readonly session: string;
+  readonly pass: string;
+}
 
 /** Codes the server sends instead of words; the UI turns each into a sentence from its locale files. */
 export const ERROR_CODES = {

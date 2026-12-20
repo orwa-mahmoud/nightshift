@@ -70,7 +70,7 @@ fn refused(detail: &str) -> Answer {
     Answer::error(status("badRequest"), error("invalidRequest"), Some(detail))
 }
 
-pub(super) fn internal(what: &str, e: &str) -> Answer {
+pub(crate) fn internal(what: &str, e: &str) -> Answer {
     eprintln!("ns ui: {what} failed: {e}");
     Answer::error(status("internalError"), error("internal"), None)
 }

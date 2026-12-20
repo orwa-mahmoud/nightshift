@@ -1,9 +1,9 @@
 //! Where a shift would run: the workspace's state, the plan room, the shift and its work target.
 
 use super::{
-    count_boxes, exists_or_link, fs, prefs, propose, receipts, refuse_message, setup, shift_page,
-    state_dir, work_mode, work_target, Command, Main, StateKind, Stdio, TargetError, Verdicts,
-    WorkMode, LAYOUT_VERSION,
+    count_boxes, exists_or_link, fs, migrate, prefs, propose, receipts, refuse_message, setup,
+    shift_page, state_dir, work_mode, work_target, Command, Main, StateKind, Stdio, TargetError,
+    Verdicts, WorkMode,
 };
 
 use nightshift_domain::plan_records::plan;
@@ -12,21 +12,22 @@ use nightshift_domain::repositories::{names, scope};
 use nightshift_infra::repositories;
 
 impl Main<'_> {
-    pub(super) fn state(&self, v: &mut Verdicts) {
+    /// The layout of the project's records. One that has to be migrated is refused before anything
+    /// else is read: what this version would say of its earlier files is no help to its owner.
+    pub(super) fn state(&self, v: &mut Verdicts) -> Result<(), u8> {
+        match migrate::due(&self.site) {
+            Ok(None) => {}
+            Ok(Some(why)) | Err(why) => {
+                v.refuse(&format!("layout {why}"));
+                return Err(1);
+            }
+        }
         let kind = state_dir::kind(self.site.workspace());
         match kind {
             StateKind::Current => v.ok(&format!(
                 "state-version {} (current)",
                 state_dir::version_text(&self.site).unwrap_or_default()
             )),
-            StateKind::Legacy => {
-                let ver = state_dir::version_text(&self.site).unwrap_or_default();
-                v.ok(&format!("state-version {ver} (legacy)"));
-                v.warn(&format!(
-                    "state-version {ver} {} - Doctor offers the move to version {LAYOUT_VERSION}, previewed by ns migrate-state and made only with --apply",
-                    nightshift_domain::state_kind::layout_note(&ver)
-                ));
-            }
             other => {
                 v.refuse(&format!("state-version {}", refuse_message(other)));
                 v.repair(
@@ -34,6 +35,7 @@ impl Main<'_> {
                 );
             }
         }
+        Ok(())
     }
 
     pub(super) fn plan_room(&self, v: &mut Verdicts) {

@@ -6,7 +6,8 @@ the `ns` commands.
 
 ## Open it
 
-Ask the agent to open Nightshift, or run this in a terminal, in a project's folder:
+Ask the agent to open Nightshift, or run this in a terminal, in a project's folder.
+[Terminal controls](commands.md#terminal-controls) has the one line that gives your terminal `ns`.
 
 ```bash
 ns ui
@@ -17,12 +18,19 @@ It opens your browser at that project, or at the waiting plan you name, and adds
 list yet. Opening a page starts no work.
 
 One app serves every project and every agent. When it is running already, `ns ui` opens that one and ends.
-When none runs, the command becomes the app and stays until you stop it. The link it prints signs your
-browser in, so keep it to yourself.
+When none runs, the command becomes the app and stays until you stop it.
+
+The link it prints signs one browser in, once, so keep it to yourself; run `ns ui` again for another. The
+browser gets a session of its own, which the page keeps and sends to this app alone, and which ends when the
+app stops. The app's key never goes to the browser, and no cookie is set, so a page another program serves on
+this computer cannot use your sign-in. The command also prints the key itself, for an agent that calls the
+app's catalog over MCP: anyone who has it can use the app until it stops.
 
 When an app of another version is running, the command says so and leaves it alone: close that one, then run
 the command again. `--no-open` prints the link without opening the browser, `--port` picks another port, and
-`--isolated` starts a separate app that later starts do not find, for tests.
+`--isolated` starts a separate app that later starts do not find, for tests. One app runs your
+schedules: a separate one leaves them alone unless you add `--schedules`, and then runs them
+only while no other app does.
 [Install](install.md#the-apps-screens) covers the app's screens and their updates.
 
 ## Where things are
@@ -45,17 +53,21 @@ changes what an agent does, except the controls you open by clicking the Coordin
 | --- | --- |
 | A desk | One item in hand. Its Builder, Reviewer, Judges or Coordinator sit around it, each with a role and the character it acts as |
 | The paper on the desk | The item's work. A red pen marks findings, a stamp an approval, and the Coordinator collects it once it is merged |
-| Numbered papers and a board | A competition. Votes open only after every candidate was presented, and the trophy comes with the final verdict |
+| Numbered papers and a board | A competition. Votes open only after every candidate was presented, and the trophy comes with the final verdict. A ranked vote shows each round, who left, and where the votes went |
 | A dispenser with a level | What is left of one subscription allowance, with its reset time when the host gives it. Tubes lead to the agents that draw on it |
 | An agent by an empty cup | It waits at a usage limit |
+| A grey cup with a question mark | Nobody said which allowance that agent draws on |
+| A dim floor with everyone asleep | The shift is paused. The list says why, with what you said when you stopped it |
 | The boards on the wall | The punch list and the parking lot |
 
 Click a desk for its item's receipt, an agent for its page, or a lit decision to answer it. Drag to turn the
 room.
 
 **Live and replayed.** A running shift is followed as it happens. Move the slider, pick a moment in the list
-or press **Play** to see any earlier one, at three speeds, and **Follow live** to return. A filed shift replays
-the same way. **Follow action** moves the camera to what happens.
+or press **Play** to see any earlier one, at three speeds, and **Follow live** to return. The list names every
+finding, approval, merge, vote, verdict and pause beside the agents that came and went. A filed shift replays
+the same way, with everyone under the character they worked as then. **Follow action** moves the camera to
+what happens.
 
 **Without motion, or without 3D.** The lists beside the room say everything it shows in words: who works on
 what, each review and vote, the allowances and every moment in order. They work in a browser that cannot draw

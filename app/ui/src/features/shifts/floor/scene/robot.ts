@@ -154,6 +154,8 @@ export class Robot {
   readonly #notes = new Group();
   /** Whether its name hangs on the back of its head while it sits, rather than over it. */
   namedBehind = false;
+  /** How far its name stands above its place, where the names of those beside it would meet it. */
+  nameRaised = 0;
   #task: string | null = null;
   #word: string | null = null;
   #pose: Pose = POSES.stand;
@@ -426,7 +428,7 @@ export class Robot {
     // Toward the person, whichever way the chair is turned.
     const { y: turned } = this.group.rotation;
     const before = behind ? NAME_BEHIND.before : 0;
-    const height = behind ? NAME_BEHIND.height : (NAME_AT[this.#pose] ?? NAME_HEIGHT);
+    const height = behind ? NAME_BEHIND.height : (NAME_AT[this.#pose] ?? NAME_HEIGHT) + this.nameRaised;
     this.#tag.position.lerp(new Vector3(-Math.sin(turned) * before, height, lying ? 0.85 : Math.cos(turned) * before), ease);
     this.#notes.position.copy(this.#tag.position);
     this.#notes.rotation.x = lying ? Math.PI / 2 : 0;

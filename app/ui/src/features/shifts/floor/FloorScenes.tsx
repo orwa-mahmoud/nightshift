@@ -8,10 +8,13 @@ import { useWorkerName } from "./FloorGlance";
 import { COORDINATOR } from "./replay";
 import { competitionAt, factsOf } from "./scene/competition-state";
 import type { EnergyWindow } from "./scene/energy-state";
-import { REVIEW_PHASES, reviewAt, type ReviewState } from "./scene/review-state";
+import { REVIEW_PHASES, type ReviewPhase, reviewAt, type ReviewState } from "./scene/review-state";
 import { sceneAt, type SceneWords } from "./scene/shows";
 import { clockAt, lasting, RUN_ON_MS, type Timing } from "./scene/timing";
 import type { Stage } from "./stage";
+
+/** What becomes of the candidate a competition chose. */
+const AFTER_VERDICT: ReadonlySet<ReviewPhase> = new Set([REVIEW_PHASES.integrated, REVIEW_PHASES.checkFailed, REVIEW_PHASES.mergeFailed]);
 
 /** The person's own clock by the second, while the shift is followed as it happens. */
 const useNow = (runs: boolean): number => {
@@ -57,16 +60,24 @@ export const FloorScenes = ({ activity, stage, timing, words }: Readonly<{ activ
   const energy = useMemo(() => energyAt(activity, clock.at, words), [activity, clock.at, words]);
   const numberOf = new Map(stage.papers.map((paper) => [paper.itemId, paper.number]));
 
-  const reviewLines = ({ phase, round, findings }: ReviewState): readonly string[] => {
+  const reviewWord = ({ phase, findings, approvedAt }: ReviewState & { readonly phase: Exclude<ReviewPhase, "working"> }): string => {
+    if (phase === REVIEW_PHASES.found && findings?.serious === true) return t("floor.review.foundSerious");
+    if (phase === REVIEW_PHASES.integrated && approvedAt === null) return t("floor.review.merged");
+    return t(`floor.review.${phase}`);
+  };
+  const reviewLines = (state: ReviewState): readonly string[] => {
+    const { phase, round } = state;
     if (phase === REVIEW_PHASES.working) return [];
-    const said = phase === REVIEW_PHASES.found && findings?.serious === true ? t("floor.review.foundSerious") : t(`floor.review.${phase}`);
+    const said = reviewWord({ ...state, phase });
     return round > 1 ? [said, t("floor.review.round", { round })] : [said];
   };
   const linesAt = (itemId: string): readonly string[] => {
     const kind = sceneAt(activity, itemId, clock.at);
-    if (kind === "review") return reviewLines(reviewAt(activity.reviews.get(itemId) ?? [], clock.at));
+    const review = reviewAt(activity.reviews.get(itemId) ?? [], clock.at);
+    if (kind === "review") return reviewLines(review);
     const record = activity.competitions.get(itemId);
-    return kind === null || record === undefined ? [] : factsOf(competitionAt(record, { at: clock.at, gesture: lasting(clock, 1) })).map(words.say);
+    if (kind === null || record === undefined) return [];
+    return [...factsOf(competitionAt(record, { at: clock.at, gesture: lasting(clock, 1) })).map(words.say), ...(AFTER_VERDICT.has(review.phase) ? reviewLines(review) : [])];
   };
   const desks = stage.desks.flatMap(({ itemId }) => {
     const lines = itemId === null ? [] : linesAt(itemId);

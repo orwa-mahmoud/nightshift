@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::owner_request::{Change, Later, Proposal};
+use crate::owner_request::{Change, Later, Proposal, BUILT_IN};
 
 /// The forms, as data: `language<TAB>row<TAB>pattern`.
 const TABLE: &str = include_str!("owner_words.tsv");
@@ -432,13 +432,20 @@ pub fn question(proposal: &Proposal, language: &str) -> String {
     } else {
         "where.project"
     };
+    let value = |shown: &str| -> String {
+        if shown == BUILT_IN {
+            text("ask.built-in").to_owned()
+        } else {
+            shown.to_owned()
+        }
+    };
     text(&format!("ask.{}", act(change)))
         .replace("{where}", text(reach))
         .replace("{cat}", named.unwrap_or(rule))
         .replace("{shift}", shift)
         .replace("{rule}", rule)
-        .replace("{old}", &proposal.from)
-        .replace("{new}", &proposal.to)
+        .replace("{old}", &value(&proposal.from))
+        .replace("{new}", &value(&proposal.to))
 }
 
 /// [`question`], with the short answers that settle it.

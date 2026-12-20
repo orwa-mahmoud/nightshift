@@ -1,7 +1,7 @@
 # Archive and continue
 
 Archive files a finished shift so you can read it later, and carries what it left open to the project, where
-the next shift can reach it. Run `/nightshift:archive` after you review a shift, or in a terminal:
+the next shift can reach it. Run `/nightshift:archive` after you review a shift, or in a [terminal](commands.md#terminal-controls):
 
 ```bash
 ns archive-receipts --shift <name>
@@ -67,6 +67,13 @@ ns archive-receipts --shift <name> --carry-forward
 
 Unfinished items stay unfinished in the archive and become drafts in the project. Archive asks before it does
 this for you. While an agent, a subagent or the watchman works on the shift, nothing is filed.
+
+## File a shift that still works
+
+`ns archive-receipts --shift <name>` on an armed shift copies the receipts of its finished items, so you can
+read them in the archive, and says that the shift stays live. The shift works on. Run it as often as you
+like: each later filing, the final one included, replaces the earlier copies. A copy you changed in the
+archive yourself is never replaced; the filing names it and keeps both.
 
 ## Worktrees
 

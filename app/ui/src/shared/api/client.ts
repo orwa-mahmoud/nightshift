@@ -1,5 +1,6 @@
 import type { ErrorBody, ErrorCode } from "@contracts/api";
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
+import { sessionHeaders } from "./session";
 
 export const NETWORK_ERROR = "network";
 export type ApiErrorCode = ErrorCode | typeof NETWORK_ERROR;
@@ -36,7 +37,7 @@ const readBody = async (response: Response, path: string): Promise<unknown> => {
 
 const send = async (path: string, init: RequestInit): Promise<Response> => {
   try {
-    const headers = new Headers(init.headers);
+    const headers = new Headers({ ...sessionHeaders(), ...Object.fromEntries(new Headers(init.headers)) });
     if (!headers.has("accept")) headers.set("accept", "application/json");
     return await fetch(path, { credentials: "same-origin", ...init, headers });
   } catch (error) {

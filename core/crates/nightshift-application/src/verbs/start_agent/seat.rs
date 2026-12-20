@@ -109,7 +109,7 @@ fn same_agent(site: &Site, shift: &str, o: &Opts) -> String {
 
 /// What the Coordinator runs on, which an agent nobody names runs on too.
 fn coordinators(site: &Site, casting: &Casting, placed: &[Placed]) -> Result<HostSeat, String> {
-    let main = casting.coordinator(placed, None)?.who;
+    let main = casting.coordinates_now(placed)?;
     Ok(casting::seat_of(&main).unwrap_or_else(|| HostSeat {
         host: shift_records::session_host(site),
         model: None,

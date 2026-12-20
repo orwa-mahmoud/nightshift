@@ -249,8 +249,34 @@ fn add_frozen(site: &Site, doc: &mut Map<String, Value>) {
 /// # Errors
 /// The policy or the rules cannot be read, or the policy cannot be written.
 pub fn follow_rule(site: &Site, rule: &Rule) -> Result<(), String> {
-    let Some(policy) = site.path("shift-policy").filter(|p| is_plain_file(p)) else {
+    let Some((policy, next)) = following(site, rule)? else {
         return Ok(());
+    };
+    let next = nightshift_domain::json::pretty(&Value::Object(next)) + "\n";
+    if let ShiftPolicy::Malformed(why) = ShiftPolicy::read(Some(&next)) {
+        return Err(format!("the shift policy would not read: {why}"));
+    }
+    write::replace(&policy, &next)
+        .map_err(|e| format!("{} could not be written: {e}", policy.display()))
+}
+
+/// Whether the armed shift's policy holds what the rules now say of `rule`, so [`follow_rule`] would
+/// change nothing.
+///
+/// # Errors
+/// The policy or the rules cannot be read.
+pub fn follows(site: &Site, rule: &Rule) -> Result<bool, String> {
+    following(site, rule).map(|next| next.is_none())
+}
+
+/// A shift's policy file, and what it has to hold.
+type Next = (PathBuf, Map<String, Value>);
+
+/// The policy file and what it has to hold to follow `rule`; `None` when it does already or there is
+/// none.
+fn following(site: &Site, rule: &Rule) -> Result<Option<Next>, String> {
+    let Some(policy) = site.path("shift-policy").filter(|p| is_plain_file(p)) else {
+        return Ok(None);
     };
     let unreadable = |e: String| format!("{} cannot be read: {e}", policy.display());
     let text = fs::read_to_string(&policy).map_err(|e| unreadable(e.to_string()))?;
@@ -276,15 +302,7 @@ pub fn follow_rule(site: &Site, rule: &Rule) -> Result<(), String> {
             all.retain(|a| key.is_some_and(|k| a.get("category") != Some(&k.into())));
         }
     }
-    if next == doc {
-        return Ok(());
-    }
-    let next = nightshift_domain::json::pretty(&Value::Object(next)) + "\n";
-    if let ShiftPolicy::Malformed(why) = ShiftPolicy::read(Some(&next)) {
-        return Err(format!("the shift policy would not read: {why}"));
-    }
-    write::replace(&policy, &next)
-        .map_err(|e| format!("{} could not be written: {e}", policy.display()))
+    Ok((next != doc).then_some((policy, next)))
 }
 
 /// The choices the policy keeps at its top that come from the shift block: the verification level

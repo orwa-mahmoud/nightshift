@@ -111,7 +111,7 @@ impl<'a> Casting<'a> {
     }
 
     /// Who coordinates, by the plan's own line among `placed`, the project's default and the agent
-    /// `asked` for over them; a shift somebody works already is coordinated by whoever does.
+    /// `asked` for over them.
     ///
     /// # Errors
     /// As [`Self::effective`].
@@ -119,28 +119,42 @@ impl<'a> Casting<'a> {
         &self,
         placed: &[Placed],
         asked: Option<&HostSeat>,
-    ) -> Result<Settled, String> {
+    ) -> Result<Effective, String> {
+        self.coordinates(placed, |who| {
+            asked.and_then(|asked| command_line(asked, who))
+        })
+    }
+
+    /// Who coordinates the shift now: whoever works it already, else as [`Self::coordinator`] says.
+    ///
+    /// # Errors
+    /// As [`Self::effective`].
+    pub fn coordinates_now(&self, placed: &[Placed]) -> Result<Effective, String> {
+        let is_shift = self.site.selected_shift().is_some_and(|s| !s.is_empty());
+        let running = is_shift
+            .then(|| shift_records::coordinator_seat(self.site))
+            .flatten();
+        self.coordinates(placed, |who| {
+            running
+                .filter(|seat| seat_of(who).as_ref() != Some(seat))
+                .map(says)
+        })
+    }
+
+    fn coordinates(
+        &self,
+        placed: &[Placed],
+        over: impl FnOnce(&Effective) -> Option<(Origin, Assignment)>,
+    ) -> Result<Effective, String> {
         let own = placed.iter().find(|p| p.place == Place::Coordinator);
         let mut lines = own.map_or_default(|p| p.lines.clone());
         let project = cast::project_seat(self.site, cast::rules_role(Place::Coordinator));
-        let mut who = self.effective(&lines, &project)?;
-        let running = || {
-            let is_shift = self.site.selected_shift().is_some_and(|s| !s.is_empty());
-            is_shift
-                .then(|| shift_records::coordinator_seat(self.site))
-                .flatten()
+        let who = self.effective(&lines, &project)?;
+        let Some(line) = over(&who) else {
+            return Ok(who);
         };
-        let line = match asked {
-            Some(asked) => command_line(asked, &who),
-            None => running()
-                .filter(|seat| seat_of(&who).as_ref() != Some(seat))
-                .map(says),
-        };
-        if let Some(line) = line {
-            lines.insert(0, line);
-            who = self.effective(&lines, &project)?;
-        }
-        Ok(Settled { lines, who })
+        lines.insert(0, line);
+        self.effective(&lines, &project)
     }
 
     /// Who works as `lines` say. An agent nobody names runs on what the Coordinator runs on.
@@ -345,8 +359,11 @@ pub fn all(
 ) -> Result<(Vec<Seen>, Vec<Misread>), String> {
     let casting = Casting::of(site)?;
     let (placed, misread) = cast::places_in(site, text);
-    let main = casting.coordinator(&placed, asked)?;
-    let seat = seat_of(&main.who);
+    let main = match asked {
+        Some(_) => casting.coordinator(&placed, asked),
+        None => casting.coordinates_now(&placed),
+    }?;
+    let seat = seat_of(&main);
     let mut seen = Vec::new();
     if placed.iter().all(|p| p.place != Place::Coordinator) && asked.is_some() {
         // Its own line cannot be read, and the start names another agent.
@@ -356,12 +373,12 @@ pub fn all(
                 item: None,
                 lines: Vec::new(),
             },
-            who: main.who.clone(),
+            who: main.clone(),
         });
     }
     for place in placed {
         let who = if place.place == Place::Coordinator {
-            main.who.clone()
+            main.clone()
         } else {
             let project = cast::project_seat(site, cast::rules_role(place.place));
             casting.settled(&place.lines, &project, seat.as_ref())?.who

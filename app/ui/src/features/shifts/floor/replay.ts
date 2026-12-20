@@ -1,7 +1,8 @@
-import type { ShiftItem } from "@contracts/shifts";
+import type { ShiftHistory, ShiftItem, ShiftPause } from "@contracts/shifts";
 import { ITEM_STATES, AGENT_ROLES } from "@contracts/shifts";
 import type { LeaveReason, TimelineEvent, TimelineKind, TimelineResponse } from "@contracts/timeline";
-import { TIMELINE_KINDS } from "@contracts/timeline";
+import { REVIEW_STEPS, TIMELINE_KINDS } from "@contracts/timeline";
+import type { ReviewStep } from "./scene/review-state";
 
 export const STATION_STATES = {
   waiting: "waiting",
@@ -57,8 +58,10 @@ export interface FloorStation {
   readonly left: Exit | null;
   /** How many times work on it began: once, and once more after each failure. */
   readonly tries: number;
-  /** How many times a reviewer handed it back to its worker. */
+  /** How many times a Reviewer handed it back: as its verdicts say, or, where none is recorded, each time it ended with the item still open. */
   readonly returns: number;
+  /** A Reviewer approved it, and nobody has asked for changes since. */
+  readonly approved: boolean;
   /** When the records last said anything about it; null when they never have. */
   readonly since: string | null;
 }
@@ -82,6 +85,17 @@ export interface ParkedDecision {
   readonly by: string | null;
 }
 
+/** A stretch in which nothing worked on the shift, and why. Times are in milliseconds. */
+export interface ShiftBreak extends Pick<ShiftPause, "why" | "said"> {
+  readonly from: number;
+  /** Null while it lasts. */
+  readonly to: number | null;
+}
+
+/** The pauses of a shift, in order; a shift whose records keep none has none. */
+export const breaksOf = (history: Pick<ShiftHistory, "pauses"> | undefined): readonly ShiftBreak[] =>
+  (history?.pauses ?? []).map(({ from, to, why, said }) => ({ from: Date.parse(from), to: to === null ? null : Date.parse(to), why, said })).filter(({ from }) => !Number.isNaN(from));
+
 export interface FloorState {
   readonly stations: readonly FloorStation[];
   readonly workers: readonly FloorWorker[];
@@ -93,6 +107,8 @@ export interface FloorState {
   readonly exits: readonly Exit[];
   /** The shift waits out a usage limit until the watchman brings it back. */
   readonly paused: boolean;
+  /** The pause it stands in, whoever or whatever made it; null while it is worked, or over. */
+  readonly pause: ShiftBreak | null;
   readonly ended: boolean;
   /** The latest moment at or before the time shown. */
   readonly last: TimelineEvent | null;
@@ -104,10 +120,10 @@ export const roleKey = (role: WorkerRole, number: number | null): WorkerRole | "
 /** An agent's figure: its role, number and item, as its folder under the shift's agents is named. */
 export const workerId = (role: HelperRole, number: number | null, itemId: string): string => `${role}${number === null ? "" : String(number)}-${itemId}`;
 
-/** The span the timeline covers, from its first moment to its last; null before anything happened. */
-export const spanOf = (events: readonly Pick<TimelineEvent, "at">[]): { readonly from: number; readonly to: number } | null => {
-  const times = events.map((event) => Date.parse(event.at)).filter((time) => !Number.isNaN(time));
-  return times.length === 0 ? null : { from: Math.min(...times), to: Math.max(...times) };
+/** The span of a shift whose moments came at `times`, which are in order; null before anything happened. */
+export const spanOf = (times: readonly number[]): { readonly from: number; readonly to: number } | null => {
+  const [from, to] = [times[0], times.at(-1)];
+  return from === undefined || to === undefined ? null : { from, to };
 };
 
 type MutableStation = { -readonly [K in keyof FloorStation]: FloorStation[K] };
@@ -249,6 +265,7 @@ const stationOf = (item: Pick<ShiftItem, "id" | "number" | "title">): MutableSta
   left: null,
   tries: 0,
   returns: 0,
+  approved: false,
   since: null,
 });
 
@@ -263,7 +280,19 @@ export const withLive = (events: readonly TimelineEvent[], arrived: readonly Tim
   return fresh.length === 0 ? events : [...events, ...fresh].toSorted((left, right) => Date.parse(left.at) - Date.parse(right.at));
 };
 
-const inOrder = (events: readonly TimelineEvent[]): readonly TimelineEvent[] => [...events].sort((left, right) => Date.parse(left.at) - Date.parse(right.at));
+interface Timed {
+  readonly event: TimelineEvent;
+  readonly at: number;
+}
+const sorted = new WeakMap<readonly TimelineEvent[], readonly Timed[]>();
+/** The moments in time order. A timeline is put in order once, however often the floor is asked for another moment of it. */
+const inOrder = (events: readonly TimelineEvent[]): readonly Timed[] => {
+  const known = sorted.get(events);
+  if (known !== undefined) return known;
+  const ordered = events.map((event) => ({ event, at: Date.parse(event.at) })).filter(({ at }) => !Number.isNaN(at)).sort((left, right) => left.at - right.at);
+  sorted.set(events, ordered);
+  return ordered;
+};
 
 const emptyFloor = (items: readonly Parameters<typeof stationOf>[0][]): Floor => ({ stations: new Map(items.map((item) => [item.id, stationOf(item)])), workers: new Map(), decisionIds: [], parked: [], exits: [], paused: false, ended: false });
 
@@ -276,8 +305,8 @@ const apply = (floor: Floor, event: TimelineEvent): void => {
 /** Applies each moment up to `at` in time order, and gives the last one applied. */
 const replayTo = (floor: Floor, events: readonly TimelineEvent[], at: number): TimelineEvent | null => {
   let last: TimelineEvent | null = null;
-  for (const event of inOrder(events)) {
-    if (Date.parse(event.at) > at) break;
+  for (const { event, at: time } of inOrder(events)) {
+    if (time > at) break;
     last = event;
     apply(floor, event);
   }
@@ -290,12 +319,10 @@ const replayTo = (floor: Floor, events: readonly TimelineEvent[], at: number): T
  */
 export const watchFloor = (events: readonly TimelineEvent[], see: (floor: LiveFloor, at: number) => void): void => {
   const ordered = inOrder(events);
-  const floor = emptyFloor([...new Set(ordered.flatMap((event) => event.itemId ?? []))].map((id) => ({ id, number: 0, title: "" })));
-  ordered.forEach((event, index) => {
+  const floor = emptyFloor([...new Set(ordered.flatMap(({ event }) => event.itemId ?? []))].map((id) => ({ id, number: 0, title: "" })));
+  ordered.forEach(({ event, at }, index) => {
     apply(floor, event);
-    const at = Date.parse(event.at);
-    const next = ordered[index + 1];
-    if (next === undefined || Date.parse(next.at) !== at) see(floor, at);
+    if (ordered[index + 1]?.at !== at) see(floor, at);
   });
 };
 
@@ -318,16 +345,31 @@ const markWaits = (floor: Floor, order: ItemOrder): void => {
   }
 };
 
+/** What the Reviewers said of an item by then: how often they asked for changes, and whether the last word approves; null while there is no verdict at all. */
+const verdictsBy = (steps: readonly Pick<ReviewStep, "kind" | "at">[] | undefined, at: number): Pick<FloorStation, "returns" | "approved"> | null => {
+  const said = (steps ?? []).filter((step) => step.at <= at && (step.kind === REVIEW_STEPS.approved || step.kind === REVIEW_STEPS.changesRequested));
+  return said.length === 0 ? null : { returns: said.filter(({ kind }) => kind === REVIEW_STEPS.changesRequested).length, approved: said.at(-1)?.kind === REVIEW_STEPS.approved };
+};
+
+/** What a shift records besides its moments, as far as the floor's state follows from it. */
+export interface Beside {
+  readonly pauses?: readonly ShiftBreak[];
+  /** The steps of each item's reviews, by item. */
+  readonly reviews?: ReadonlyMap<string, readonly Pick<ReviewStep, "kind" | "at">[]>;
+}
+
 /**
  * The floor as the shift stood at one moment: each moment up to `at` applied in order. Items no moment
  * names stay waiting, or blocked while an item they come after is not done; once the timeline has run
  * out, an item the punch list marks stopped shows stopped.
  */
-export const floorAt = (items: readonly ShiftItem[], events: readonly TimelineEvent[], at: number, order: ItemOrder = {}): FloorState => {
+export const floorAt = (items: readonly ShiftItem[], events: readonly TimelineEvent[], at: number, order: ItemOrder = {}, { pauses = [], reviews }: Beside = {}): FloorState => {
   const floor = emptyFloor(items);
   const last = replayTo(floor, events, at);
-  const span = spanOf(events);
-  if (span !== null && at >= span.to) stopLeftovers(floor, items);
+  const end = inOrder(events).at(-1)?.at;
+  if (end !== undefined && at >= end) stopLeftovers(floor, items);
   markWaits(floor, order);
-  return { stations: [...floor.stations.values()], workers: [...floor.workers.values()], decisionIds: floor.decisionIds, parked: floor.parked, exits: floor.exits, paused: floor.paused, ended: floor.ended, last };
+  for (const station of floor.stations.values()) Object.assign(station, verdictsBy(reviews?.get(station.itemId), at));
+  const pause = pauses.find(({ from, to }) => from <= at && (to === null || at < to)) ?? null;
+  return { stations: [...floor.stations.values()], workers: [...floor.workers.values()], decisionIds: floor.decisionIds, parked: floor.parked, exits: floor.exits, paused: floor.paused, pause, ended: floor.ended, last };
 };

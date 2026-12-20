@@ -11,6 +11,7 @@ use nightshift_domain::naming::slug;
 use nightshift_domain::plan_records::{self as records, Decision, Plan};
 use nightshift_domain::punch::is_item_id;
 use nightshift_domain::worker_seats::Role;
+use nightshift_infra::owner_request;
 use nightshift_infra::record_index::{self, Index, Query, Stamp};
 use nightshift_infra::rule_change::{self, Scope, StatedBy};
 use nightshift_infra::site::Site;
@@ -724,6 +725,25 @@ fn ask_owner_changes(body: &Value) -> Result<Vec<String>, PlansError> {
     Ok(flags)
 }
 
+/// Record the person's click for each change `args` ask `ns ask-owner` for that reaches an armed
+/// shift.
+///
+/// # Errors
+/// They cannot be read, or the click could not be recorded.
+pub fn note_clicks(project: &Path, args: &[String]) -> Result<(), PlansError> {
+    let calls = crate::verbs::ask_owner_changes(args).map_err(|_| PlansError::Invalid)?;
+    for call in calls {
+        let asked = crate::verbs::owner_change(&call, project).map_err(|_| PlansError::Invalid)?;
+        let Some(asked) = asked.filter(|a| !a.settled) else {
+            continue;
+        };
+        let site = Site::open(project, None).map_err(|e| PlansError::Unreadable(e.to_string()))?;
+        owner_request::clicked(&site, &asked.change, IN_THE_APP)
+            .map_err(|e| PlansError::Unreadable(e.to_string()))?;
+    }
+    Ok(())
+}
+
 /// How the owner is asked about a parked decision, for the project or for the shift named, after
 /// the changes `body` asks for, when it asks for any: `mode`, `waitMinutes`, `onTimeout`, and
 /// `unset`, the keys to hand back to the next source.
@@ -741,6 +761,7 @@ pub fn ask_owner(
     }
     if let Some(body) = body {
         args.extend(ask_owner_changes(body)?);
+        note_clicks(project, &args[1..])?;
     }
     let out = verbs::run_accepted(project, &args, &[], |c| c == 0).map_err(|e| match e {
         // The verb's own usage refusal is the request's fault, not the records'.

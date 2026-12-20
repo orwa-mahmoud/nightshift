@@ -337,12 +337,15 @@ pub fn last_readings(history: &[Observation], source: &Source) -> Vec<Reading> {
     last
 }
 
-/// The allowance `worker` was last seen drawing on, when its account is known.
+/// The allowance `worker` was last seen drawing on at `host`, when its account is known. What is read
+/// with no session named is the agent's whose `history` this is, whichever session it had then.
 #[must_use]
-pub fn settled(history: &[Observation], worker: &str) -> Option<Source> {
+pub fn settled(history: &[Observation], host: &str, worker: &str) -> Option<Source> {
+    let its = |o: &&Observation| o.worker == worker || (worker.is_empty() && o.source.host == host);
     history
         .iter()
-        .rfind(|o| o.worker == worker && o.source.account.is_some())
+        .filter(its)
+        .rfind(|o| o.source.account.is_some())
         .map(|o| o.source.clone())
 }
 
@@ -1078,7 +1081,10 @@ mod tests {
             left(&now[0], Window::Weekly),
             Some((Availability::Available, Some(60.0)))
         );
-        assert_eq!(settled(&history, "s1"), Some(hook.source));
+        assert_eq!(settled(&history, "claude", "s1"), Some(hook.source.clone()));
+        // Read once the agent is gone, with no session named, it is still that agent's.
+        assert_eq!(settled(&history, "claude", ""), Some(hook.source));
+        assert_eq!(settled(&history, "codex", ""), None);
     }
 
     #[test]

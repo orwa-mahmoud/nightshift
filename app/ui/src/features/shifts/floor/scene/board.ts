@@ -2,7 +2,7 @@ import { Group, type Object3D, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 }
 import type { Paper } from "../stage";
 import { STATION_STATES } from "../replay";
 import { type FloorPalette, MATERIALS } from "./palette";
-import { at, badge, ball, block, drawing, FONT, post, type Solid, writeLines } from "./shapes";
+import { at, badge, ball, block, drawing, FONT, named, post, type Solid, writeLines } from "./shapes";
 
 /** How high the board's lower edge hangs. */
 const LOWER_EDGE = 0.85;
@@ -156,10 +156,10 @@ export class Board {
 
   constructor(papers: readonly Paper[], { width, height }: { readonly width: number; readonly height: number }, palette: FloorPalette) {
     const middle = LOWER_EDGE + height / 2;
-    this.group.add(at(block(width + 0.16, height + 0.16, 0.1, MATERIALS.woodDark, 0.05), 0, middle, 0), at(block(width, height, 0.04, MATERIALS.cork, 0.02, { roughness: 1 }), 0, middle, 0.05));
+    this.group.add(named("plan", at(block(width + 0.16, height + 0.16, 0.1, MATERIALS.woodDark, 0.05), 0, middle, 0)), at(block(width, height, 0.04, MATERIALS.cork, 0.02, { roughness: 1 }), 0, middle, 0.05));
     const header = 0.43;
     const panel = this.#parking;
-    panel.position.set(width / 2 + 1.25, 2.46, 0.04);
+    panel.position.set(-width / 2 - 1.25, 2.46, 0.04);
     panel.add(block(2.09, 2.03, 0.12, MATERIALS.woodDark),
       at(block(1.94, 1.88, 0.04, "#42616b"), 0, 0, 0.07),
       at(plaque(palette.labels?.parking ?? "?", 1.88, palette.decision), 0, 0.69, 0.1));

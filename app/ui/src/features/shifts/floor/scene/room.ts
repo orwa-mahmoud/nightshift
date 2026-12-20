@@ -62,12 +62,12 @@ const bookshelf = (): Group => {
 const wall = (width: number, height: number, plain: number, light: MeshBasicMaterial): Group => {
   const group = new Group();
   const open = width - plain;
-  const from = -width / 2 + plain;
+  const from = -width / 2;
   const windows = Math.max(1, Math.round(open / 3));
   const bay = open / windows;
-  group.add(at(block(plain, height, 0.22, MATERIALS.paper, 0.05), -width / 2 + plain / 2, height / 2, 0));
+  group.add(at(block(plain, height, 0.22, MATERIALS.paper, 0.05), width / 2 - plain / 2, height / 2, 0));
   group.add(at(block(open, 1.3, 0.22, MATERIALS.paper, 0.05), from + open / 2, 0.65, 0), at(block(open, 0.35, 0.22, MATERIALS.paper, 0.05), from + open / 2, height - 0.175, 0));
-  for (let index = 1; index <= windows; index += 1) group.add(at(block(0.45, height, 0.24, MATERIALS.paper, 0.05), from + index * bay - 0.225, height / 2, 0));
+  for (let index = 0; index < windows; index += 1) group.add(at(block(0.45, height, 0.24, MATERIALS.paper, 0.05), from + index * bay + 0.225, height / 2, 0));
   const tall = height - 1.65;
   const skyline = picture(512, (ctx, size) => {
     for (let i = 0; i < 18; i++) {
@@ -87,7 +87,7 @@ const wall = (width: number, height: number, plain: number, light: MeshBasicMate
   const backdrop = new Mesh(new PlaneGeometry(open, tall), new MeshBasicMaterial({ map: skyline, transparent: true, depthWrite: false }));
   group.add(at(backdrop, from + open / 2, 1.3 + tall / 2, -0.15));
   for (let index = 0; index < windows; index += 1) {
-    const x = from + (index + 0.5) * bay - 0.225;
+    const x = from + (index + 0.5) * bay + 0.225;
     group.add(at(block(bay - 0.4, 0.05, 0.08, MATERIALS.woodDark, 0.02), x, 1.3 + tall / 2, 0), at(block(0.05, tall, 0.08, MATERIALS.woodDark, 0.02), x, 1.3 + tall / 2, 0), at(block(bay - 0.4, 0.07, 0.36, MATERIALS.wood, 0.03), x, 1.32, 0.1));
   }
   // Small lights strung along the windows, which the evening puts on.
@@ -110,7 +110,7 @@ export class Room {
   /** The warm light the evening fills the room with. */
   readonly #glows: PointLight[];
 
-  /** The room, the first `plain` of its back wall without windows and a shelf standing at `shelf`. */
+  /** The room, the last `plain` of its back wall without windows and a shelf standing at `shelf`. */
   constructor({ width, depth, height }: { readonly width: number; readonly depth: number; readonly height: number }, plain: number, shelf: number) {
     const map = boards();
     map.wrapS = RepeatWrapping;
@@ -120,8 +120,8 @@ export class Room {
     this.floor.castShadow = false;
     this.group.add(this.floor, at(block(width - 0.5, 0.5, depth - 0.5, MATERIALS.woodDark, 0.2), 0, -0.5, 0));
     this.group.add(at(wall(width - 0.2, height, plain, this.#bulbs), 0, 0, -depth / 2 + WALL_AT));
-    this.group.add(at(bookshelf(), shelf, 0, -depth / 2 + 0.62), at(bigPlant(), -width / 2 + 0.7, 0, depth / 2 - 0.7), at(bigPlant(), width / 2 - 0.6, 0, -depth / 2 + 0.95));
-    const clock = at(new Group(), width / 2 - 0.72, height - 0.84, -depth / 2 + 0.56);
+    this.group.add(at(bookshelf(), shelf, 0, -depth / 2 + 0.62), at(bigPlant(), -width / 2 + 0.7, 0, depth / 2 - 0.7), at(bigPlant(), -width / 2 + 0.6, 0, -depth / 2 + 0.95));
+    const clock = at(new Group(), -width / 2 + 0.72, height - 0.84, -depth / 2 + 0.56);
     clock.rotation.x = -0.06;
     const rim = post(0.43, 0.43, 0.12, MATERIALS.ink);
     const face = at(post(0.374, 0.374, 0.035, MATERIALS.paper), 0, 0, 0.06);

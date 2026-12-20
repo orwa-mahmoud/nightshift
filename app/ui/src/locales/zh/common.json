@@ -9,7 +9,7 @@
   },
   "runRefused": "Nightshift 没有执行。{{why}}",
   "errors": {
-    "unauthorized": "这个浏览器还没有登录到应用。请用启动时终端打印的链接打开它。",
+    "unauthorized": "这个浏览器还没有登录到应用。请在终端运行 ns ui，然后打开它打印的链接。",
     "forbidden-origin": "这个请求来自另一个网站，应用拒绝了它。",
     "forbidden-host": "应用只在这台电脑自己的地址上响应。",
     "not-found": "没有这个页面。",

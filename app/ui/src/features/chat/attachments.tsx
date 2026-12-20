@@ -2,6 +2,7 @@ import type { AttachmentDelivery, AttachmentKind, AttachmentRefusal, ChatAttachm
 import { ATTACHMENT_DELIVERIES, ATTACHMENT_KINDS, ATTACHMENT_REFUSALS, CHAT_PATHS } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Group, Image, Loader, Paper, Stack, Text } from "@mantine/core";
+import { withPass } from "@shared/api/session";
 import { refusedAttachments, removeAttachment } from "@shared/chat/api";
 import { useFormat } from "@shared/format";
 import { IconFile, IconFileText, IconX } from "@tabler/icons-react";
@@ -28,7 +29,7 @@ const hasImage = (attachment: Shown): boolean => attachment.kind === ATTACHMENT_
 /** The attachment's own image when the server serves one, else an icon for its kind. */
 const Preview = ({ attachment, sessionId }: Readonly<{ attachment: Shown; sessionId: string | null }>) => {
   if (sessionId !== null && hasImage(attachment)) {
-    return <Image src={CHAT_PATHS.attachment(sessionId, attachment.id)} alt={attachment.name} w={THUMBNAIL} h={THUMBNAIL} radius="xs" fit="cover" data-testid="attachment-image" />;
+    return <Image src={withPass(CHAT_PATHS.attachment(sessionId, attachment.id))} alt={attachment.name} w={THUMBNAIL} h={THUMBNAIL} radius="xs" fit="cover" data-testid="attachment-image" />;
   }
   return attachment.kind === ATTACHMENT_KINDS.record ? <IconFileText size={ICON} /> : <IconFile size={ICON} />;
 };

@@ -375,7 +375,7 @@ mod published {
             let key = self
                 .printed
                 .lines()
-                .find_map(|l| l.split_once("/?key="))
+                .find_map(|l| l.split_once(&format!("{KEY}: ")))
                 .unwrap_or_else(|| panic!("no key in:\n{}", self.printed))
                 .1
                 .trim();

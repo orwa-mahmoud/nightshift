@@ -13,6 +13,7 @@ use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::punch::{shift_name, ItemState};
 use nightshift_domain::shift_choices::Choices;
 use nightshift_domain::worker_choice::launch_choice;
+use nightshift_infra::branches::Branches;
 use nightshift_infra::deadline::{self, Ask};
 use nightshift_infra::fence::{self, Occupant};
 use nightshift_infra::plans::Waiting;
@@ -22,9 +23,9 @@ use nightshift_infra::starting::{self, Busy, Held};
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::{
-    archive, cast, clock, folder_move, hosts, migrate, plan_record, plans, records, resources,
-    rules_check, scaffold, shift_branch, shift_history, shift_log, shift_records, shifts, trail,
-    usage, work_target, worker, workspace,
+    archive, cast, checkouts, clock, folder_move, git, hosts, migrate, plan_record, plans, records,
+    resources, rules_check, scaffold, shift_branch, shift_history, shift_log, shift_records,
+    shifts, trail, usage, work_target, worker, workspace,
 };
 
 use crate::casting::{self, Casting};
@@ -501,7 +502,7 @@ fn worktree_ready(site: &Site, o: &Opts, list: &str) -> Result<(), u8> {
             repositories_named(site, list)?;
             super::start_preflight::unready(site, &o.branch, list)
         }
-        Some(WorkMode::Repository) => super::start_preflight::unready_alone(site, &o.branch),
+        Some(WorkMode::Repository) => super::start_preflight::unready_alone(site, &o.branch, list),
         _ => Vec::new(),
     };
     if wrong.is_empty() {
@@ -510,7 +511,7 @@ fn worktree_ready(site: &Site, o: &Opts, list: &str) -> Result<(), u8> {
     for why in wrong {
         println!("refuse branch {why}");
     }
-    println!("repair settle each one, then run this again; the plan stays where it waits");
+    println!("repair settle each one, then run this again; nothing was moved or started");
     Err(1)
 }
 
@@ -837,25 +838,11 @@ fn opening(o: &Opts) -> Result<Site, u8> {
             Some("run Setup in the project first"),
         ));
     };
-    let version = nightshift_domain::layout::layout_version(site.state());
-    if version < nightshift_domain::layout::LAYOUT_VERSION {
-        return Err(super::refuse(
-            &format!(
-                "layout this project is on layout {version}; move it to layout {} with ns migrate-state --apply, then run this again",
-                nightshift_domain::layout::LAYOUT_VERSION
-            ),
-            None,
-        ));
-    }
-    match migrate::left_behind(&site) {
+    match migrate::due(&site) {
         Ok(None) => {}
-        Ok(Some(place)) => {
-            return Err(super::refuse(
-                &format!("layout this clone keeps private files at their earlier places ({place}); join them to the records it pulled with ns migrate-state --apply, then run this again"),
-                None,
-            ));
+        Ok(Some(why)) | Err(why) => {
+            return Err(super::refuse(&format!("layout {why}"), None));
         }
-        Err(why) => return Err(super::refuse(&format!("layout {why}"), None)),
     }
     if !o.settings.is_empty() {
         let problems = rules_check::member_problems(&site, &o.settings);
@@ -910,16 +897,18 @@ fn choices(r: &Run, live: Option<&str>) -> Result<(), u8> {
         length_kept(r)?;
         return Err(0);
     }
-    if !o.branch.is_empty() {
-        if write_line(&branch_file, &o.branch).is_err() {
-            return Err(super::refuse(
-                &format!("branch could not write {}", branch_file.display()),
-                Some("check that .nightshift/ is writable, then run this again"),
-            ));
+    if o.branch.is_empty() || !kept_on(r)? {
+        if !o.branch.is_empty() {
+            if write_line(&branch_file, &o.branch).is_err() {
+                return Err(super::refuse(
+                    &format!("branch could not write {}", branch_file.display()),
+                    Some("check that .nightshift/ is writable, then run this again"),
+                ));
+            }
+            ok(&format!("branch {}", o.branch));
         }
-        ok(&format!("branch {}", o.branch));
+        keep_choice(r)?;
     }
-    keep_choice(r)?;
     let selected = member_settings(r)?;
     if !selected.is_empty() {
         ok(&format!(
@@ -927,6 +916,58 @@ fn choices(r: &Run, live: Option<&str>) -> Result<(), u8> {
         ));
     }
     Ok(())
+}
+
+/// Puts a shift that has a branch to work on onto the one asked for: it is that one, or it takes the
+/// name while nothing is built on it. False for a shift that has none yet, whose worktree is still to
+/// be made on it.
+fn kept_on(r: &Run) -> Result<bool, u8> {
+    let (site, name) = (&r.site, &r.o.branch);
+    let unwritten = |why: String| {
+        super::refuse(
+            &format!("branch {why}"),
+            Some("check that .nightshift/ is writable, then run this again"),
+        )
+    };
+    let goes_on = |now: &str, why: &str| {
+        super::refuse(
+            &format!("branch this shift goes on on {now}, not on {name}: {why}"),
+            Some("run this again without --branch"),
+        )
+    };
+    let own = checkouts::recorded(site).map_err(unwritten)?;
+    let Some(first) = own.first() else {
+        if !r.goes_on() {
+            return worktree_ready(site, r.o, &r.snapshot).map(|()| false);
+        }
+        let now = work_target::work_target(site)
+            .ok()
+            .and_then(|dir| git::branch(&dir))
+            .unwrap_or_default();
+        return if now == *name {
+            Ok(false)
+        } else {
+            Err(goes_on(&now, "it works in the checkout itself"))
+        };
+    };
+    let now = &first.worktree.branch;
+    if own
+        .iter()
+        .all(|c| Branches::of(&c.worktree.checkout).same(&c.worktree.branch, name))
+    {
+        shift_branch::by_owner(site).map_err(|e| unwritten(e.to_string()))?;
+        ok(&format!("branch {now} already done"));
+        return Ok(true);
+    }
+    if let Some(why) = shift_branch::settled(site) {
+        return Err(goes_on(now, &why));
+    }
+    if let Some(why) = super::name_branch::taken(&own, name) {
+        return Err(goes_on(now, &why));
+    }
+    shift_branch::rename(site, name, shift_branch::NamedBy::Person).map_err(unwritten)?;
+    ok(&format!("branch {name}, which was {now}"));
+    Ok(true)
 }
 
 /// Keeps who names the shift's branch: the owner, who did, or the Coordinator.
@@ -955,8 +996,14 @@ fn keep_choice(r: &Run) -> Result<(), u8> {
 /// Checks that the branch asked for is the one the shift's live worker (`pid`) already works on,
 /// as `branch_file` records it.
 fn same_branch(r: &Run, branch_file: &Path, pid: &str) -> Result<(), u8> {
-    let recorded = first_line(branch_file);
-    if recorded == r.o.branch {
+    let own = checkouts::recorded(&r.site).unwrap_or_default();
+    let recorded = own
+        .first()
+        .map_or_else(|| first_line(branch_file), |c| c.worktree.branch.clone());
+    let is_it = own.first().map_or(recorded == r.o.branch, |c| {
+        Branches::of(&c.worktree.checkout).same(&recorded, &r.o.branch)
+    });
+    if is_it {
         return Ok(());
     }
     let shown = if recorded.is_empty() {
@@ -1431,8 +1478,14 @@ fn named_list(site: &Site, o: &Opts) -> Option<(Site, String)> {
 /// the command leaves out. What the command does say wins.
 fn with_main(mut o: Opts) -> Result<Opts, u8> {
     let site = opening(&o)?;
+    let named = named_list(&site, &o);
+    // A shift that goes on goes on where it was worked.
+    let ran = named
+        .as_ref()
+        .and_then(|(own, _)| shift_records::recorded_host(own))
+        .filter(|host| hosts::known(host));
     let is_named = !o.host.is_empty();
-    let main = named_list(&site, &o).map(|(own, text)| {
+    let main = named.map(|(own, text)| {
         let (placed, misread) = cast::places_in(&own, &text);
         let misread = misread.into_iter().find(Misread::is_coordinators);
         (own, placed, misread)
@@ -1451,6 +1504,10 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
         )),
         Some((own, placed, None)) if is_said(&placed) => (own, placed),
         _ if is_named => return Ok(o),
+        _ if ran.is_some() => {
+            o.host = ran.unwrap_or_default();
+            return Ok(o);
+        }
         _ => {
             return Err(usage_error(&format!(
                 "--host is required: the plan has no Main line. {}",
@@ -1462,8 +1519,7 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
     let named = asked(&o);
     let who = casting
         .coordinator(&placed, is_named.then_some(&named))
-        .map_err(|why| unread(&why))?
-        .who;
+        .map_err(|why| unread(&why))?;
     let problems: Vec<String> = who.character_problems().map(ToString::to_string).collect();
     if !problems.is_empty() {
         return Err(super::refuse(

@@ -100,6 +100,9 @@ impl Change {
     }
 }
 
+/// How a value that no rules file states is written; a stated one is JSON, so none reads so.
+pub const BUILT_IN: &str = "built-in";
+
 /// One exact change as a command asks for it, with what it replaces.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Proposal {

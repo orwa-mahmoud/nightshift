@@ -486,7 +486,7 @@ const judgePart = (state: CompetitionState, ballot: BallotState | undefined, exp
   }
   if (phase === PHASES.presenting) return { pose: TABLE_POSES.note, since, gaze: speaker, hold: NOTES };
   if (ballot?.status === BALLOTS.shown) return { pose: TABLE_POSES.vote, since: ballot.since, gaze: null, hold: heldVote(ballot.vote, state.ballots.length === 1) };
-  if (phase === PHASES.gathering || ballot?.status === BALLOTS.sealed) return { pose: TABLE_POSES.listen, since, gaze: speaker, hold: null };
+  if (phase === PHASES.gathering || ballot?.status === BALLOTS.sealed || ballot?.status === BALLOTS.leftOut) return { pose: TABLE_POSES.listen, since, gaze: speaker, hold: null };
   return { pose: TABLE_POSES.examine, since, gaze: papers, hold: expression === EXPRESSIONS.inspector ? MAGNIFIER : null };
 };
 

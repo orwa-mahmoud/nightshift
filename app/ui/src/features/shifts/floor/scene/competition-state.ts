@@ -36,7 +36,7 @@ export interface CandidateState {
   readonly eliminated: number | null;
 }
 
-export const BALLOTS = { none: "none", sealed: "sealed", shown: "shown", stale: "stale", invalid: "invalid" } as const;
+export const BALLOTS = { none: "none", sealed: "sealed", shown: "shown", stale: "stale", invalid: "invalid", leftOut: "leftOut" } as const;
 export type BallotStatus = (typeof BALLOTS)[keyof typeof BALLOTS];
 
 /** Where one Judge's vote stands. Only a shown one says what it is. */
@@ -57,6 +57,8 @@ export interface CompetitionState {
   readonly strategy: Strategy;
   /** The eligible candidates, by number. */
   readonly candidates: readonly CandidateState[];
+  /** The candidates no longer in it, by number. */
+  readonly withdrawn: readonly number[];
   /** The candidate being presented. */
   readonly presenting: number | null;
   /** Whether the votes are open to see: every eligible candidate has been presented. */
@@ -88,7 +90,8 @@ const offerOf = (record: CompetitionRecord, past: readonly Placed<CompetitionSte
       changed = step.place;
     } else if (step.kind === "revised" || step.kind === "presented") {
       const before = offer.get(step.candidate);
-      if (before === undefined || (before !== null && sameRevisions(before, step.revisions))) continue;
+      const known = record.candidates.some(({ number }) => number === step.candidate);
+      if (!known || (before != null && sameRevisions(before, step.revisions))) continue;
       offer.set(step.candidate, step.revisions);
       changed = step.place;
     }
@@ -113,9 +116,10 @@ const presentationOf = (number: number, past: readonly Placed<CompetitionStep>[]
 };
 
 /** What a Judge's ballots came to: the latest that counts, or why none does. */
-const ballotOf = (judge: number, cast: readonly (StepOf<"ballot"> & { readonly refused: "stale" | "invalid" | null })[], revealedAt: number | null): BallotState => {
+const ballotOf = (judge: number, cast: readonly (StepOf<"ballot"> & { readonly refused: "stale" | "invalid" | null })[], revealedAt: number | null, leftOut: boolean): BallotState => {
   const own = cast.filter((step) => step.ballot.judge === judge);
   const standing = own.findLast((step) => step.refused === null);
+  if (standing === undefined && leftOut) return { judge, status: BALLOTS.leftOut };
   if (standing === undefined) return { judge, status: own.at(-1)?.refused ?? BALLOTS.none };
   if (revealedAt === null) return { judge, status: BALLOTS.sealed };
   const { ballot } = standing;
@@ -154,7 +158,8 @@ export const competitionAt = (record: CompetitionRecord, clock: CompetitionClock
   const refused = new Map(counted?.outcome.setAside.filter((aside) => aside.reason !== "replaced").map((aside) => [aside.ballot, aside.reason === "stale" ? BALLOTS.stale : BALLOTS.invalid]));
   const order = record.steps.flatMap((step, place) => (step.kind === "ballot" ? [place] : []));
   const cast = past.filter(isOf("ballot")).map((step) => ({ ...step, refused: isStale(step.ballot, offer) ? BALLOTS.stale : (refused.get(order.indexOf(step.place)) ?? null) }));
-  const ballots = record.judges.map((judge) => ballotOf(judge, cast, revealedAt));
+  const leftOut = new Set(past.filter(isOf("withoutJudge")).filter((step) => step.place > changed).map(({ judge }) => judge));
+  const ballots = record.judges.map((judge) => ballotOf(judge, cast, revealedAt, leftOut.has(judge)));
 
   const current = counted !== undefined && counted.place > Math.max(changed, lastBallot) ? counted.outcome : null;
   const outcome = revealed ? current : null;
@@ -170,6 +175,7 @@ export const competitionAt = (record: CompetitionRecord, clock: CompetitionClock
       const round = outcome?.rounds.findIndex(({ eliminated }) => eliminated === candidate.number) ?? -1;
       return { ...candidate, eliminated: round === -1 ? null : round + 1 };
     }),
+    withdrawn: record.candidates.filter(({ number, since }) => since <= clock.at && !offer.has(number)).map(({ number }) => number),
     presenting,
     revealed,
     ballots,
@@ -189,8 +195,8 @@ export interface CompetitionFact {
   readonly values: Readonly<Record<string, number | string>>;
 }
 export type FactKey =
-  | "presenting" | "unpresented" | "presented"
-  | "ballot.none" | "ballot.sealed" | "ballot.stale" | "ballot.invalid" | "ballot.choice" | "ballot.ranking" | "ballot.recommends"
+  | "presenting" | "unpresented" | "presented" | "withdrawn"
+  | "ballot.none" | "ballot.sealed" | "ballot.stale" | "ballot.invalid" | "ballot.leftOut" | "ballot.choice" | "ballot.ranking" | "ballot.recommends"
   | "total" | "eliminated" | "transfer" | "needed"
   | "noMajority" | "tied" | "noValidBallots"
   | `recommended.${Recommendation["by"]}` | "recommendedCombined" | `pending.${Decider}`
@@ -251,6 +257,7 @@ export const factsOf = (state: CompetitionState): readonly CompetitionFact[] => 
     ...(state.presenting === null ? [] : [{ fact: "presenting", values: { candidate: state.presenting } } as const]),
     ...(done.length === 0 ? [] : [{ fact: "presented", values: { candidates: listed(done) } } as const]),
     ...(left.length === 0 ? [] : [{ fact: "unpresented", values: { candidates: listed(left) } } as const]),
+    ...(state.withdrawn.length === 0 ? [] : [{ fact: "withdrawn", values: { candidates: listed(state.withdrawn) } } as const]),
     ...state.ballots.map((ballot) => ballotFact(ballot, state.strategy)),
     ...(state.outcome === null ? [] : countFacts(state.outcome)),
   ];

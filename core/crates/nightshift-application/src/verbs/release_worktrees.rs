@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::worktree_cleanup::{sweep, Fate, When, VERB};
+use nightshift_infra::worktree_cleanup::{sweep, Fate, Swept, When, BUSY, VERB};
 
 const USAGE: &str = include_str!("../../usage/release-worktrees.txt");
 
@@ -56,7 +56,13 @@ fn release(o: Opts) -> Result<bool, String> {
         .map_err(|_| format!("no workspace at {}", o.project.display()))?;
     let site = Site::choose(&workspace, o.shift)?;
     let site = nightshift_infra::rule_change::of_shift(&site);
-    let looked = sweep(&site, o.when)?;
+    let looked = match sweep(&site, o.when)? {
+        Swept::Looked(looked) => looked,
+        Swept::Busy => {
+            println!("ok {BUSY}");
+            return Ok(true);
+        }
+    };
     let mut good = true;
     for one in &looked {
         match &one.fate {

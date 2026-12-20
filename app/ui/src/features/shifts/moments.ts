@@ -18,11 +18,13 @@ export const MOMENT_MARKS: Readonly<Record<TimelineKind, { readonly colour: stri
 };
 
 /** The moments grouped under the day each falls on, in the order they came. */
-export const byDay = (events: readonly TimelineEvent[]): readonly { readonly day: string; readonly events: readonly TimelineEvent[] }[] => {
-  const days = new Map<string, TimelineEvent[]>();
+export const byDay = <T extends Pick<TimelineEvent, "at">>(events: readonly T[]): readonly { readonly day: string; readonly events: readonly T[] }[] => {
+  const days = new Map<string, T[]>();
   for (const event of events) {
     const key = dayKey(event.at);
-    days.set(key, [...(days.get(key) ?? []), event]);
+    const day = days.get(key);
+    if (day === undefined) days.set(key, [event]);
+    else day.push(event);
   }
   return [...days].map(([day, grouped]) => ({ day, events: grouped }));
 };
