@@ -273,7 +273,9 @@
     "decisions_two": "أُجيب عن {{answered}} من قرارين",
     "decisions_few": "أُجيب عن {{answered}} من {{count}} قرارات",
     "decisions_many": "أُجيب عن {{answered}} من {{count}} قرارًا",
-    "decisions_other": "أُجيب عن {{answered}} من {{count}} قرار"
+    "decisions_other": "أُجيب عن {{answered}} من {{count}} قرار",
+    "branch": "الفرع",
+    "branchDefault": "الاسم الافتراضي"
   },
   "tabs": {
     "timeline": "الخط الزمني",

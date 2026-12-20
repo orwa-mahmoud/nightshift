@@ -253,7 +253,9 @@
   "meta": {
     "crew": "{{coordinator}} が調整",
     "agents": "ほかのエージェントは {{hosts}}",
-    "decisions_other": "{{count}} 件中 {{answered}} 件の判断に回答済み"
+    "decisions_other": "{{count}} 件中 {{answered}} 件の判断に回答済み",
+    "branch": "ブランチ",
+    "branchDefault": "既定の名前"
   },
   "tabs": {
     "timeline": "タイムライン",

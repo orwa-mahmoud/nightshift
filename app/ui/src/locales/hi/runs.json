@@ -257,7 +257,9 @@
     "crew": "{{coordinator}} समन्वय कर रहा है",
     "agents": "बाकी एजेंट {{hosts}} पर",
     "decisions_one": "{{count}} में से {{answered}} निर्णय का जवाब दिया गया",
-    "decisions_other": "{{count}} में से {{answered}} निर्णयों का जवाब दिया गया"
+    "decisions_other": "{{count}} में से {{answered}} निर्णयों का जवाब दिया गया",
+    "branch": "ब्रांच",
+    "branchDefault": "डिफ़ॉल्ट नाम"
   },
   "tabs": {
     "timeline": "टाइमलाइन",

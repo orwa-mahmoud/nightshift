@@ -253,7 +253,9 @@
   "meta": {
     "crew": "{{coordinator}} 负责协调",
     "agents": "其他代理在 {{hosts}}",
-    "decisions_other": "已回答 {{answered}} / {{count}} 个决定"
+    "decisions_other": "已回答 {{answered}} / {{count}} 个决定",
+    "branch": "分支",
+    "branchDefault": "默认名称"
   },
   "tabs": {
     "timeline": "时间线",

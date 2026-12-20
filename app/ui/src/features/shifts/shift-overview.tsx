@@ -1,6 +1,6 @@
 import { scaledText, TYPE_SCALE } from "@core/theme";
 import type { ItemState, ShiftDetail, ShiftItem } from "@contracts/shifts";
-import { AGENT_ROLES, ITEM_STATES, SHIFT_STATES } from "@contracts/shifts";
+import { AGENT_ROLES, BRANCH_NAMED_BY, ITEM_STATES, SHIFT_STATES } from "@contracts/shifts";
 import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
 import { Inlines } from "@shared/markdown/Blocks";
 import { parseInline, plainText } from "@shared/markdown/parse";
@@ -13,7 +13,7 @@ import { modelColourOf, modelNameOf } from "@shared/models/models";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
-import { IconBolt, IconCalendarTime, IconGavel, IconUsers } from "@tabler/icons-react";
+import { IconBolt, IconCalendarTime, IconGavel, IconGitBranch, IconUsers } from "@tabler/icons-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentsAtWork } from "./AgentsAtWork";
@@ -68,6 +68,15 @@ export const ShiftMeta = ({ shift, pace }: Readonly<{ shift: ShiftDetail; pace: 
           <Text size="sm">
             {t("meta.crew", { coordinator: coordinatorHosts })}
             {agentHosts !== "" && ` · ${t("meta.agents", { hosts: agentHosts })}`}
+          </Text>
+        </Group>
+      )}
+      {shift.branch !== undefined && (
+        <Group gap={6} wrap="nowrap" miw={0} data-testid="shift-branch">
+          <IconGitBranch size={14} style={{ flex: "none" }} />
+          <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+            {t("meta.branch")} <bdi dir="ltr">{shift.branch.name}</bdi>
+            {shift.branch.namedBy === BRANCH_NAMED_BY.default && ` · ${t("meta.branchDefault")}`}
           </Text>
         </Group>
       )}

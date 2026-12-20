@@ -265,7 +265,9 @@
     "decisions_one": "ответ дан на {{answered}} из {{count}} решения",
     "decisions_few": "ответ дан на {{answered}} из {{count}} решений",
     "decisions_many": "ответ дан на {{answered}} из {{count}} решений",
-    "decisions_other": "ответ дан на {{answered}} из {{count}} решения"
+    "decisions_other": "ответ дан на {{answered}} из {{count}} решения",
+    "branch": "Ветка",
+    "branchDefault": "имя по умолчанию"
   },
   "tabs": {
     "timeline": "Хронология",

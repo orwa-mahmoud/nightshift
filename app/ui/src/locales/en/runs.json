@@ -257,7 +257,9 @@
     "crew": "{{coordinator}} coordinating",
     "agents": "other agents on {{hosts}}",
     "decisions_one": "{{answered}} of {{count}} decision answered",
-    "decisions_other": "{{answered}} of {{count}} decisions answered"
+    "decisions_other": "{{answered}} of {{count}} decisions answered",
+    "branch": "Branch",
+    "branchDefault": "default name"
   },
   "tabs": {
     "timeline": "Timeline",
