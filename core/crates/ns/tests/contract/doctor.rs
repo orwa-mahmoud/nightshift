@@ -247,6 +247,16 @@ fn doctor_at(f: &Fixture, home: &std::path::Path) -> String {
     format!("{out}{err}")
 }
 
+/// A launchd agent `name` in `agents` that runs `line` in a shell.
+#[cfg(not(windows))]
+fn shell_agent(agents: &std::path::Path, name: &str, line: &str) {
+    std::fs::write(
+        agents.join(format!("{name}.plist")),
+        format!("<plist version=\"1.0\"><dict><key>Label</key><string>{name}</string><key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string><string>{}</string></array></dict></plist>", line.replace('&', "&amp;").replace('>', "&gt;")),
+    )
+    .expect("the agent is written");
+}
+
 /// Schedulers keep what they were given, so an entry made for an earlier version is named with
 /// what to write in it, and one that still works is not.
 #[cfg(not(windows))]
@@ -263,13 +273,7 @@ fn doctor_names_only_the_registered_commands_that_no_longer_start() {
         std::fs::create_dir_all(dir).expect("the folder is made");
     }
     let root = f.project.display().to_string();
-    let agent = |name: &str, line: &str| {
-        std::fs::write(
-            agents.join(format!("{name}.plist")),
-            format!("<plist version=\"1.0\"><dict><key>Label</key><string>{name}</string><key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string><string>{}</string></array></dict></plist>", line.replace('&', "&amp;").replace('>', "&gt;")),
-        )
-        .expect("the agent is written");
-    };
+    let agent = |name: &str, line: &str| shell_agent(&agents, name, line);
     agent(
         "old-verb",
         &format!("cd '{root}' && /opt/nightshift/runtime/ns start-run --plan night --background"),
@@ -299,4 +303,87 @@ fn doctor_names_only_the_registered_commands_that_no_longer_start() {
     assert!(about("old-flag").contains("--shift"), "{said}");
     assert!(!said.contains("current.plist"), "{said}");
     assert!(!said.contains("elsewhere"), "{said}");
+}
+
+/// The same loss in each way an entry can be written, and two programs whose own words look like a
+/// call.
+#[cfg(not(windows))]
+#[test]
+fn doctor_reads_an_entry_however_it_is_written_and_leaves_other_programs_alone() {
+    let f = Fixture::new("dr-registered-forms");
+    f.file("state-version", "4\n");
+    f.file("rules.json", TEMPLATE);
+    f.file("runtime/.keep", "");
+    let home = f.project.join("home");
+    let agents = home.join("Library/LaunchAgents");
+    let units = home.join(".config/systemd/user");
+    for dir in [&agents, &units] {
+        std::fs::create_dir_all(dir).expect("the folder is made");
+    }
+    let root = f.project.display().to_string();
+    let agent = |name: &str, line: &str| shell_agent(&agents, name, line);
+    let gone = f.project.join(".nightshift/run/scheduled.log");
+    let linked = home.join("by-link");
+    std::os::unix::fs::symlink(&f.project, &linked).expect("the link is made");
+    let start = "claude -p '/nightshift:start'";
+    agent(
+        "relative-log",
+        &format!("cd '{root}' && {start} >> .nightshift/run/scheduled.log"),
+    );
+    agent(
+        "linked-log",
+        &format!(
+            "{start} >> '{}/.nightshift/run/scheduled.log'",
+            linked.display()
+        ),
+    );
+    agent(
+        "copies-ns",
+        &format!("cd '{root}' && cp -r /opt/ns workers"),
+    );
+    agent("reads-ns", &format!("cd '{root}' && git -C ns log --run"));
+    std::fs::write(
+        agents.join("own-log.plist"),
+        format!("<plist version=\"1.0\"><dict><key>ProgramArguments</key><array><string>claude</string></array><key>StandardOutPath</key><string>{}</string></dict></plist>", gone.display()),
+    )
+    .expect("the agent is written");
+    for (name, service) in [
+        (
+            "goes-on",
+            format!("WorkingDirectory={root}\nExecStart=/bin/sh -c \\\n  'ns start-run'"),
+        ),
+        (
+            "own-output",
+            format!("ExecStart=claude\nStandardOutput=append:{}", gone.display()),
+        ),
+        (
+            "joined-flag",
+            format!("WorkingDirectory={root}\nExecStart=/opt/ns status --run=night"),
+        ),
+    ] {
+        std::fs::write(
+            units.join(format!("{name}.service")),
+            format!("[Service]\n{service}\n"),
+        )
+        .expect("the unit is written");
+    }
+
+    let said = doctor_at(&f, &home);
+    let about = |name: &str| said.lines().find(|l| l.contains(name)).unwrap_or_default();
+    for (name, says) in [
+        (
+            "relative-log",
+            "writes its output to .nightshift/run/scheduled.log",
+        ),
+        ("linked-log", "/by-link/.nightshift/run/scheduled.log"),
+        ("own-output", ".nightshift/run/scheduled.log"),
+        ("goes-on", "`ns start-shift`"),
+        ("joined-flag", "--shift"),
+    ] {
+        assert!(about(name).contains(says), "{name}: {said}");
+    }
+    // launchd makes the folder of its own output file.
+    assert!(!said.contains("own-log"), "{said}");
+    assert!(!said.contains("copies-ns"), "{said}");
+    assert!(!said.contains("reads-ns"), "{said}");
 }

@@ -20,10 +20,16 @@ use nightshift_infra::site::Site;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::workspace::workspace_root;
 
+use super::schedule_path::{agent_program, entry_path, EntryPath};
+
 const USAGE: &str = include_str!("../../usage/schedule.txt");
 
 /// What every entry asks its agent: the skill that starts the shift.
 const START: &str = "/nightshift:start";
+
+/// How much of a command cron keeps on macOS and on the systems that share its source; the rest of
+/// the line is dropped without a word.
+const CRON_COMMAND_MAX: usize = 999;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -116,8 +122,42 @@ fn xml_escape(s: &str) -> String {
         .replace('>', "&gt;")
 }
 
-fn systemd_escape(s: &str) -> String {
-    s.replace('%', "%%")
+/// `s` as one quoted argument of a systemd command line, where `%` and `$` stand for something else
+/// even inside quotes.
+fn systemd_quote(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '\\' | '"' => out.extend(['\\', c]),
+            '%' | '$' => out.extend([c, c]),
+            '\n' => out.push_str("\\n"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// `s` in single quotes for a command in a crontab. Some crons read a backslash before a `%` or
+/// another backslash as their own, so the quotes end and start again after each one.
+fn cron_quote(s: &str) -> String {
+    let parts: Vec<String> = s
+        .split('\\')
+        .map(|part| part.replace('\'', r"'\''"))
+        .collect();
+    format!("'{}'", parts.join(r"\''"))
+}
+
+/// A command as a crontab holds it: cron ends one at a `%` with no backslash before it.
+fn cron_escape(command: &str) -> String {
+    let mut out = String::new();
+    for c in command.chars() {
+        if c == '%' && !out.ends_with('\\') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// One project's scheduled entry: where its config lives and what it runs.
@@ -134,9 +174,8 @@ struct Entry {
     timer: PathBuf,
     systemd_dir: PathBuf,
     log: String,
-    /// The command the entry runs, and one at the default agent for the checks.
-    line: String,
-    sample: String,
+    /// The `PATH` the entry gives its agent.
+    path: EntryPath,
     /// The Task Scheduler task, the shift it names and the agent it starts.
     task: String,
     shift: String,
@@ -217,27 +256,22 @@ fn entry(a: &Args) -> Result<Entry, u8> {
     let site = Site::open(&project, super::named_shift())
         .map_err(|e| fail(&format!("the layout table cannot be read: {e}")))?;
     let id = schedule_id(&project);
-    let (shift_env, shift) = shift_of(&site, a.mode)?;
+    let shift = shift_of(&site, a.mode)?;
+    let site = if shift.is_empty() {
+        site
+    } else {
+        site.for_shift(&shift)
+    };
     let log = site
         .path("scheduled-log")
         .map_or_default(|p| p.display().to_string());
-    let (qproject, qstart, qlog) = (
-        shell_quote(&project.display().to_string()),
-        shell_quote(START),
-        shell_quote(&log),
-    );
-    let default_agent = hosts::default_schedule_agent();
     let (agent, note) = scheduled_agent(a, &site)?;
     let os = os_for(&a.target)?;
     let label = format!("com.nightshift.{id}");
     let systemd_dir = nightshift_infra::registrations::systemd_folder();
     let unit = format!("nightshift-{id}");
     Ok(Entry {
-        line: format!(
-            "cd {qproject} && {}{shift_env}{agent} {qstart} >> {qlog} 2>&1",
-            path_env()
-        ),
-        sample: format!("cd {qproject} && {default_agent} {qstart} >> {qlog} 2>&1"),
+        path: entry_path(&std::env::var_os("PATH").unwrap_or_default(), &agent),
         plist: home().join(format!("Library/LaunchAgents/{label}.plist")),
         service: systemd_dir.join(format!("{unit}.service")),
         timer: systemd_dir.join(format!("{unit}.timer")),
@@ -255,12 +289,6 @@ fn entry(a: &Args) -> Result<Entry, u8> {
         systemd_dir,
         log,
     })
-}
-
-/// The `PATH` the entry gives its agent: the one it is printed with. launchd, cron and systemd start
-/// with the system's folders alone, where neither the agent's CLI nor what it calls is found.
-fn path_env() -> String {
-    std::env::var("PATH").map_or_default(|path| format!("PATH={} ", shell_quote(&path)))
 }
 
 /// The workspace `host` names, itself or through its link, once it holds readable records.
@@ -308,23 +336,30 @@ fn schedule_id(project: &Path) -> String {
     )
 }
 
-/// The shift the entry starts, as the environment its command sets and by name; none for a
-/// workspace without shifts. Generating an entry with several shifts and none named is refused.
-fn shift_of(site: &Site, mode: Mode) -> Result<(String, String), u8> {
+/// The shift the entry starts; empty for a workspace without shifts. An agent working for a shift is
+/// none of its own. Generating an entry with several shifts and none named is refused.
+fn shift_of(site: &Site, mode: Mode) -> Result<String, u8> {
     if !site.keeps_shifts() {
-        return Ok((String::new(), String::new()));
+        return Ok(String::new());
     }
-    if let Some(shift) = site.selected_shift() {
-        return Ok((format!("NIGHTSHIFT_SHIFT={} ", shell_quote(&shift)), shift));
+    let planned = site.planned_shifts();
+    let list = planned.join(" ");
+    if let Some(named) = super::named_shift().filter(|n| !n.is_empty()) {
+        let known = nightshift_domain::layout::shifts(site.state());
+        if known.contains(&named) && !planned.contains(&named) {
+            return Err(fail(&format!(
+                "{named} is an agent of a shift, not a shift: set NIGHTSHIFT_SHIFT to one of {list}"
+            )));
+        }
+        return Ok(site.selected_shift().unwrap_or_default());
     }
-    let shifts = nightshift_domain::layout::shifts(site.state());
-    if mode == Mode::Generate && !shifts.is_empty() {
-        let list = shifts.join(" ");
-        return Err(fail(&format!(
+    match planned.as_slice() {
+        [only] => Ok(only.clone()),
+        [_, _, ..] if mode == Mode::Generate => Err(fail(&format!(
             "several shifts and none named: set NIGHTSHIFT_SHIFT to one of {list}"
-        )));
+        ))),
+        _ => Ok(String::new()),
     }
-    Ok((String::new(), String::new()))
 }
 
 fn output(program: &str, args: &[&str]) -> Option<String> {
@@ -338,6 +373,48 @@ fn output(program: &str, args: &[&str]) -> Option<String> {
 }
 
 impl Entry {
+    /// The command the entry runs, each text in it quoted by `quote`.
+    fn command(&self, quote: fn(&str) -> String) -> String {
+        let shift = if self.shift.is_empty() {
+            String::new()
+        } else {
+            format!("NIGHTSHIFT_SHIFT={} ", quote(&self.shift))
+        };
+        format!(
+            "cd {} && PATH={} {shift}{} {} >> {} 2>&1",
+            quote(self.workspace_text()),
+            quote(&self.path.text),
+            self.agent,
+            quote(START),
+            quote(&self.log)
+        )
+    }
+
+    /// The command as launchd and systemd hand it to the shell.
+    fn line(&self) -> String {
+        self.command(shell_quote)
+    }
+
+    /// The command as the crontab holds it, its marker included; why when cron would not run it.
+    fn cron_command(&self) -> Result<String, String> {
+        let command = format!(
+            "{}  {}",
+            cron_escape(&self.command(cron_quote)),
+            self.marker
+        );
+        if command.contains(['\n', '\r']) {
+            return Err("a crontab has no way to write a line break, and this project's path or its agent has one".into());
+        }
+        if command.len() > CRON_COMMAND_MAX {
+            return Err(format!(
+                "cron keeps {CRON_COMMAND_MAX} characters of a command and drops the rest, and this one needs {}: use --target {}",
+                command.len(),
+                if cfg!(target_os = "macos") { "launchd" } else { "systemd" }
+            ));
+        }
+        Ok(command)
+    }
+
     /// The lines of `launchctl list` or `crontab -l` that name this entry.
     fn os_lines(&self) -> Vec<String> {
         let (program, args, needle): (&str, &[&str], &str) = match self.os {
@@ -663,7 +740,7 @@ fn preflight(e: &Entry, agent: &str) -> u8 {
     failed |= if e.os == Os::TaskScheduler {
         task_lines(e, &mut out)
     } else {
-        posix_lines(e, &scheduled, &mut out)
+        posix_lines(e, &mut out)
     };
     host_lines(e, &scheduled, agent, &mut out);
     if e.registered() {
@@ -682,46 +759,45 @@ fn preflight(e: &Entry, agent: &str) -> u8 {
 }
 
 /// The entry's own lines of the preflight on launchd, cron and systemd, and whether any failed.
-fn posix_lines(e: &Entry, scheduled: &[&str], out: &mut Vec<String>) -> bool {
+fn posix_lines(e: &Entry, out: &mut Vec<String>) -> bool {
     let mut failed = false;
     out.push(format!("OK   generated label {}", e.label));
     out.push(format!("OK   output log {}", e.log));
-    out.push(if e.os == Os::Launchd {
-        format!("OK   launchd plist path {}", e.plist.display())
+    if shell_parses(&e.line()) {
+        out.push("OK   shell entry parses".into());
     } else {
-        format!("OK   cron marker {}", e.marker)
-    });
-    let (qproject, qstart, qlog) = (
-        shell_quote(&e.project.display().to_string()),
-        shell_quote(START),
-        shell_quote(&e.log),
-    );
-    for h in scheduled {
-        let host_agent = hosts::field(h, "SCHEDULE_AGENT").unwrap_or_default();
-        let title = hosts::field(h, "TITLE").unwrap_or_default();
-        if shell_parses(&format!(
-            "cd {qproject} && {host_agent} {qstart} >> {qlog} 2>&1"
-        )) {
-            out.push(format!("OK   {title} shell entry parses"));
-        } else {
-            out.push(format!("FAIL {title} shell entry is not valid shell"));
-            failed = true;
-        }
-    }
-    failed |= plist_lines(e, out);
-    let cron = format!("5 4 * * * {}  {}", e.sample, e.marker);
-    let parts: Vec<&str> = cron.splitn(6, ' ').collect();
-    let cron_ok = parts.len() == 6
-        && parts[..2]
-            .iter()
-            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
-        && parts[2..5] == ["*", "*", "*"]
-        && cron.contains(" # nightshift:");
-    if cron_ok {
-        out.push("OK   cron line syntax".into());
-    } else {
-        out.push("FAIL cron line syntax".into());
+        out.push("FAIL shell entry is not valid shell".into());
         failed = true;
+    }
+    let (agent, found) = agent_program(&e.agent, e.path.text.as_ref());
+    if !found {
+        out.push(format!(
+            "FAIL the agent {agent} is not on PATH - the entry would start nothing"
+        ));
+        failed = true;
+    }
+    if !e.path.note.is_empty() {
+        out.push(format!("WARN {}", e.path.note));
+    }
+    match e.os {
+        Os::Launchd => {
+            out.push(format!("OK   launchd plist path {}", e.plist.display()));
+            failed |= plist_lines(e, out);
+        }
+        Os::Systemd => out.push(format!("OK   systemd unit path {}", e.service.display())),
+        Os::Cron | Os::TaskScheduler => {
+            out.push(format!("OK   cron marker {}", e.marker));
+            match e.cron_command() {
+                Ok(command) => out.push(format!(
+                    "OK   cron command of {} characters, within the {CRON_COMMAND_MAX} cron keeps",
+                    command.len()
+                )),
+                Err(why) => {
+                    out.push(format!("FAIL {why}"));
+                    failed = true;
+                }
+            }
+        }
     }
     failed
 }
@@ -778,17 +854,13 @@ fn work_lines(e: &Entry, out: &mut Vec<String>) -> bool {
     true
 }
 
-/// A sample plist checked with `plutil` where macOS has it, else by its shape.
+/// The entry's plist checked with `plutil` where macOS has it, else by its shape.
 fn plist_lines(e: &Entry, out: &mut Vec<String>) -> bool {
-    let sample = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n<key>Label</key><string>{}</string>\n<key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string><string>{}</string></array>\n<key>StartCalendarInterval</key><dict><key>Hour</key><integer>4</integer><key>Minute</key><integer>5</integer></dict>\n<key>RunAtLoad</key><false/>\n</dict></plist>",
-        e.label,
-        xml_escape(&e.sample)
-    );
+    let sample = plist(e, "4", "5");
     if on_path("plutil").is_some() {
         let file =
             std::env::temp_dir().join(format!("nightshift-preflight.{}", std::process::id()));
-        let linted = fs::write(&file, format!("{sample}\n")).is_ok()
+        let linted = fs::write(&file, &sample).is_ok()
             && Command::new("plutil")
                 .arg("-lint")
                 .arg(&file)
@@ -869,9 +941,20 @@ fn generate(e: &Entry, at: &str) -> u8 {
         }
         println!();
     }
+    let cron = if e.os == Os::Cron {
+        match e.cron_command() {
+            Ok(command) => command,
+            Err(why) => return fail(&why),
+        }
+    } else {
+        String::new()
+    };
     print!("Scheduled start for {} at {at}\n\n", e.project.display());
     if !e.note.is_empty() {
         print!("Note: {}\n\n", e.note);
+    }
+    if e.os != Os::TaskScheduler && !e.path.note.is_empty() {
+        print!("Note: {}\n\n", e.path.note);
     }
     let (h, m) = (
         hh.strip_prefix('0').unwrap_or(hh),
@@ -887,24 +970,14 @@ fn generate(e: &Entry, at: &str) -> u8 {
         }
         Os::Systemd => print!("{}", systemd_text(e, hh, mm)),
         Os::Cron => {
-            print!("{}", cron_text(e, h, m));
+            print!("{}", cron_text(&cron, h, m));
             println!("A machine that is asleep or off at {at} starts nothing — cron does not make up for a missed start.");
         }
         Os::TaskScheduler => {
-            let (Ok(hour), Ok(minute)) = (hh.parse(), mm.parse()) else {
+            let Some(text) = task_text(e, hh, mm) else {
                 return fail(&format!("{at} is not a time on the clock"));
             };
-            let Some(start) = nightshift_infra::clock::next_local(hour, minute) else {
-                return fail(&format!("{at} is not a time on the clock"));
-            };
-            let task = e.windows_task();
-            let xml = task.xml(&start, &super::schedule_tasks::user());
-            print!(
-                "Task: {}{}\n\nRun this PowerShell command to register it:\n\n  {}\n\nGenerated Task Scheduler XML:\n\n{xml}\n",
-                super::schedule_tasks::TASK_PATH,
-                e.task,
-                task.register_command(&xml)
-            );
+            print!("{text}");
             println!("The task starts only in the current user session. StartWhenAvailable catches a missed time after login, but Nightshift does not wake or power on the machine.");
         }
     }
@@ -918,11 +991,23 @@ fn generate(e: &Entry, at: &str) -> u8 {
     0
 }
 
-fn launchd_text(e: &Entry, h: &str, m: &str) -> String {
-    format!(
-        r#"Write this to {plist}:
+/// The task and the command that registers it; `None` when no such time is on the clock.
+fn task_text(e: &Entry, hh: &str, mm: &str) -> Option<String> {
+    let start = nightshift_infra::clock::next_local(hh.parse().ok()?, mm.parse().ok()?)?;
+    let task = e.windows_task();
+    let xml = task.xml(&start, &super::schedule_tasks::user());
+    Some(format!(
+        "Task: {}{}\n\nRun this PowerShell command to register it:\n\n  {}\n\nGenerated Task Scheduler XML:\n\n{xml}\n",
+        super::schedule_tasks::TASK_PATH,
+        e.task,
+        task.register_command(&xml)
+    ))
+}
 
-<?xml version="1.0" encoding="UTF-8"?>
+/// The launchd agent that starts the entry every day at the hour `h` and the minute `m`.
+fn plist(e: &Entry, h: &str, m: &str) -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -941,23 +1026,25 @@ fn launchd_text(e: &Entry, h: &str, m: &str) -> String {
   <key>RunAtLoad</key><false/>
 </dict>
 </plist>
-
-Then install it:
-
-  launchctl load -w {qplist}
-
 "#,
-        plist = e.plist.display(),
         label = e.label,
-        run = xml_escape(&e.line),
-        qplist = shell_quote(&e.plist.display().to_string())
+        run = xml_escape(&e.line()),
+    )
+}
+
+fn launchd_text(e: &Entry, h: &str, m: &str) -> String {
+    format!(
+        "Write this to {}:\n\n{}\nThen install it:\n\n  launchctl load -w {}\n\n",
+        e.plist.display(),
+        plist(e, h, m),
+        shell_quote(&e.plist.display().to_string())
     )
 }
 
 fn systemd_text(e: &Entry, hh: &str, mm: &str) -> String {
     let q = |p: &Path| shell_quote(&p.display().to_string());
     format!(
-        r#"Proposed unit files (Nightshift writes none of these):
+        r"Proposed unit files (Nightshift writes none of these):
 
   {service}
   {timer}
@@ -968,7 +1055,6 @@ Description=Nightshift scheduled start
 
 [Service]
 Type=oneshot
-WorkingDirectory="{wd}"
 ExecStart=/bin/sh -c {exec}
 
 # {unit}.timer
@@ -993,11 +1079,10 @@ Owner actions — Nightshift runs none of these:
   rm -f {qservice} {qtimer}
   systemctl --user daemon-reload
 
-"#,
+",
         service = e.service.display(),
         timer = e.timer.display(),
-        wd = systemd_escape(&e.project.display().to_string()),
-        exec = shell_quote(&systemd_escape(&e.line)),
+        exec = systemd_quote(&e.line()),
         qdir = q(&e.systemd_dir),
         unit = e.unit,
         qservice = q(&e.service),
@@ -1005,9 +1090,10 @@ Owner actions — Nightshift runs none of these:
     )
 }
 
-fn cron_text(e: &Entry, h: &str, m: &str) -> String {
-    let line = format!("{m} {h} * * * {}  {}", e.line, e.marker);
+fn cron_text(command: &str, h: &str, m: &str) -> String {
+    let line = format!("{m} {h} * * * {command}");
     format!(
-        "Add this line to your crontab (`crontab -e`):\n\n  {line}\n\nOr install it in one command:\n\n  ( crontab -l 2>/dev/null; echo \"{line}\" ) | crontab -\n\n"
+        "Add this line to your crontab (`crontab -e`):\n\n  {line}\n\nOr install it in one command:\n\n  ( crontab -l 2>/dev/null; printf '%s\\n' {} ) | crontab -\n\n",
+        shell_quote(&line)
     )
 }

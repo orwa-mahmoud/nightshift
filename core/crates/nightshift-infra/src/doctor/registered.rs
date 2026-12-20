@@ -1,10 +1,10 @@
 //! What Doctor says about the commands the operating system's schedulers hold for the project:
 //! only those that no longer start what they were registered for.
 
-use nightshift_domain::replaced::{in_commands, Replaced, Simple};
+use nightshift_domain::replaced::{in_commands, Replaced};
 
 use super::{command, Act, Origin, Path, Report, Site};
-use crate::registrations::{from_home, naming};
+use crate::registrations::{inside, naming, Registration};
 
 /// What to write in an entry in place of a name nothing takes any more.
 fn instead(replaced: &Replaced) -> (String, String) {
@@ -24,16 +24,16 @@ fn instead(replaced: &Replaced) -> (String, String) {
     }
 }
 
-/// The folder under the project's records a command writes its output to and that is gone: the
-/// shell then starts nothing.
-fn lost_output(commands: &[Simple], records: &Path) -> Option<String> {
-    commands
-        .iter()
-        .flat_map(|c| &c.outputs)
-        .map(|file| from_home(file))
-        .filter(|file| file.starts_with(records))
-        .find(|file| file.parent().is_some_and(|dir| !dir.is_dir()))
-        .map(|file| file.display().to_string())
+/// The file under the project's records an entry writes its output to, as it writes it, whose folder is
+/// gone: nothing is then started.
+fn lost_output<'a>(entry: &'a Registration, records: &Path) -> Option<&'a str> {
+    entry
+        .outputs()
+        .into_iter()
+        .find(|(_, file)| {
+            inside(file, records) && file.parent().is_some_and(|folder| !folder.is_dir())
+        })
+        .map(|(written, _)| written)
 }
 
 /// Each registration for the project that uses a name `ns` no longer takes, or writes to a folder
@@ -51,12 +51,12 @@ pub(super) fn registered(r: &mut Report, site: &Site, origin: &Origin) {
             wrong.push(says);
             change.push(write);
         }
-        if let Some(file) = lost_output(&entry.commands, records) {
+        if let Some(file) = lost_output(&entry, records) {
             let log = site
                 .path("scheduled-log")
                 .map_or_default(|p| p.display().to_string());
             wrong.push(format!(
-                "writes its output to {file}, in a folder that is no longer there, so the shell starts nothing"
+                "writes its output to {file}, in a folder that is no longer there, so nothing starts"
             ));
             change.push(format!("{log} for {file}"));
         }

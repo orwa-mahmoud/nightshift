@@ -86,6 +86,20 @@ impl Site {
         selected_shift(&self.state, self.named_shift.as_deref())
     }
 
+    /// The shifts a person planned, in byte order: no folder of an agent working for one of them.
+    #[must_use]
+    pub fn planned_shifts(&self) -> Vec<String> {
+        let root = nightshift_domain::layout::shifts_folder(&self.state);
+        shifts(&self.state)
+            .into_iter()
+            .filter(|name| {
+                nightshift_domain::layout::shift_dir(&self.state, name)
+                    .is_some_and(|dir| dir == format!("{root}/{name}"))
+                    && self.for_shift(name).parent_shift().is_none()
+            })
+            .collect()
+    }
+
     /// The shift the selected run helps, when it is an agent; `None` for a shift's own run.
     #[must_use]
     pub fn parent_shift(&self) -> Option<String> {
