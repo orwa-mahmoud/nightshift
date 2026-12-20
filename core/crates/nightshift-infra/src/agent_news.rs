@@ -31,7 +31,8 @@ pub struct News {
 }
 
 /// An agent by its role, its item and, in a competition, its candidate number.
-fn title(agent: &str) -> String {
+#[must_use]
+pub fn title(agent: &str) -> String {
     match agent_name_parts(agent) {
         Some((_, AgentRole::Builder, item)) => format!("the Builder of item {item}"),
         Some((_, AgentRole::Review(_), item)) => format!("the Reviewer of item {item}"),

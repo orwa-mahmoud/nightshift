@@ -127,6 +127,15 @@ fn set_labels(site: &Site, bullet: &mut Bullet) {
     }
 }
 
+/// Whether a bullet asks for a decision: it has a title and no answer, and is no notice.
+#[must_use]
+pub fn asks(bullet: &str) -> bool {
+    let parsed = parse(bullet);
+    !parsed.title.is_empty()
+        && !matches!(parsed.status.as_str(), "approved" | "rejected" | "ignored")
+        && !is_notice_title(&parsed.title)
+}
+
 /// Store one bullet. The caller holds the site lock.
 ///
 /// # Errors

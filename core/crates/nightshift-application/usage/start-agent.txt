@@ -67,8 +67,10 @@ agent on the item: the agent id the Agent tool returned when the Coordinator sta
 launched. The agent is recorded, its worktree made or kept and its start logged as for any other,
 and the worktree printed for the subagent to work in. It began when its transcript beside the
 session's did. It is at work until its transcript ends in its final reply, and Claude
-Code's SubagentStop hook ends it at the moment it stops: out of usage when its last API error says
-the limit is spent. --model and --effort name the model it runs.
+Code's SubagentStop hook ends it at the moment it stops: out of usage when its turn ended on the
+limit. Its tokens, time and commands are read from its transcript and charged to the item, not to
+the Coordinator. Sent a message after its end, it takes the item up again at its next tool call.
+--model and --effort name the model it runs.
 
 --model and --effort are the common spelling. Each host puts them on its own command line.
 Anything after -- is passed to the host CLI as written, just before its prompt, and wins over

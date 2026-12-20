@@ -12,6 +12,7 @@ use crate::decisions::{store, StoreError};
 use crate::decisions_table::{paths, rows, Page, Rows, Table};
 use crate::labels::{Labels, PRIORITIES};
 use crate::lock::PidLock;
+use crate::revise::{revise, Revised, ATTEMPTS};
 use crate::site::Site;
 use crate::write;
 
@@ -182,10 +183,31 @@ pub fn run_page(site: &Site) -> Result<(), String> {
         return Ok(());
     }
     let lock = site.path("lock").ok_or("no lock path")?;
-    let imported = {
-        let _held = PidLock::acquire(&lock, 10).ok_or("the site lock is held")?;
-        import(site)?
-    };
+    let _held = PidLock::acquire(&lock, 10).ok_or("the site lock is held")?;
+    for _ in 0..ATTEMPTS {
+        // Read before the import, so a bullet typed since is still there for the next one.
+        let seen = match fs::read(&lot) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            read => Some(read.map_err(|e| e.to_string())?),
+        };
+        let imported = import(site)?;
+        let page = lot_page(site, &lot, &imported);
+        let Some(seen) = seen else {
+            return put(&lot, &page);
+        };
+        if seen == page.as_bytes()
+            || revise(&lot, &seen, Some(page.as_bytes())).map_err(|e| e.to_string())?
+                == Revised::Done
+        {
+            return Ok(());
+        }
+    }
+    Err(format!("{} is edited again and again", lot.display()))
+}
+
+/// The parking lot `lot` drawn from the shift's decisions and notices, with what stays below its
+/// rule.
+fn lot_page(site: &Site, lot: &Path, imported: &Import) -> String {
     let lot_text = lot.to_string_lossy().into_owned();
     let root = lot_text
         .rsplit_once("/inbox/")
@@ -215,8 +237,7 @@ pub fn run_page(site: &Site) -> Result<(), String> {
         page.push_str(&imported.left);
         page.push('\n');
     }
-    let page = opened(site, &lot, &page);
-    put(&lot, &page)
+    opened(site, lot, &page)
 }
 
 /// The run's parking-lot page and the project's index of every decision, then the links of every

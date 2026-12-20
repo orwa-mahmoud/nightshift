@@ -134,7 +134,7 @@ fn an_archive_cut_short_is_finished_as_the_same_archive_and_nothing_is_lost_or_f
 
     // Looking changes nothing.
     let (out, err, code) = ns(&f, &["repair", "archive", "--check"]);
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 4, "what is left is not filed yet: {out}{err}");
     assert!(
         out.contains(&format!(
             "ok archive of night to {dest} was cut short: 2 records are filed"
@@ -163,7 +163,7 @@ fn an_archive_cut_short_is_finished_as_the_same_archive_and_nothing_is_lost_or_f
     locked(true);
     let (out, _, code) = ns(&f, &["repair", "archive"]);
     locked(false);
-    assert_eq!(code, 2, "a write that fails stops it: {out}");
+    assert_eq!(code, 4, "a write that fails leaves it incomplete: {out}");
     assert!(
         out.contains("refuse archive of night did not finish"),
         "{out}"

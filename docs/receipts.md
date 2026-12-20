@@ -153,7 +153,7 @@ cache read, output, and reasoning. Time lists working and paused time; the total
 
 | Host | Measurement source | How to read the figures |
 | --- | --- | --- |
-| Claude Code | Session transcript | Repeated response records are deduplicated. Cache reads and cache writes are separate from input. |
+| Claude Code | Session transcript, and the transcript of each subagent that works an item, charged to that item | Repeated response records are deduplicated. Cache reads and cache writes are separate from input. |
 | Codex | Rollout token counter | Cached input is already included in input; reasoning is already included in output. |
 | Cursor | IDE stop payload, once per agent turn | Input overlaps cache figures. A turn covering several items is shared, not split. Reasoning and subagent usage are not reported; recovered CLI segments have no per-turn usage source. |
 

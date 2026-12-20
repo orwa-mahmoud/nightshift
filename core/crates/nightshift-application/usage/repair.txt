@@ -18,7 +18,7 @@ archive  finishes a filing that was started and cut short. Filing an ended shift
          that records no filed shift is never moved or removed.
          It starts no archive of its own: with nothing left over it says so and changes nothing.
          Refused while the shift is armed or a process still holds its lease. --check prints what
-         is left and what would happen, and stops.
+         is left and what would happen, and stops, with exit 4 while anything is left.
 record   for a record that cannot be read as text, or is gone. The bytes that are there are
          first copied beside the file as <file>.damaged-<time>, and never changed. Then the
          copies that survive are looked at: the version of the last commit that touched the

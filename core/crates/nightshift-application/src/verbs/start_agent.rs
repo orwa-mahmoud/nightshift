@@ -21,7 +21,7 @@ use nightshift_infra::site::Site;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::{
     agents, checkouts, control, gate_usage, hosts, prefs, receipts, recovery, resources, shift_log,
-    shift_records, usage, work_target, worker, workspace,
+    shift_records, subagent_work, usage, work_target, worker, workspace,
 };
 
 const USAGE: &str = include_str!("../../usage/start-agent.txt");
@@ -424,9 +424,17 @@ impl Agent<'_> {
         kept.join(", ")
     }
 
-    /// Whether the agent already there ended and left no work. A reader leaves what it found.
+    /// Whether the agent's record already names the subagent it is declared with.
+    fn same_subagent(&self) -> bool {
+        !self.o.subagent.is_empty()
+            && agents::subagent(&self.parent, &self.name).as_ref() == Some(&self.o.subagent)
+    }
+
+    /// Whether the agent already there ended and left no work. A reader leaves what it found, and a
+    /// subagent that goes on keeps the count of what it did before.
     fn spent(&self) -> bool {
         !self.role.reads_only()
+            && !self.same_subagent()
             && nightshift_infra::state_dir::is_plain_folder(&self.dir)
             && !self.site.is_live()
             && !self.own().iter().any(holds_work)
@@ -966,36 +974,29 @@ fn host_program(h: &Agent, custom: Option<&worker::Custom>) -> Result<(String, S
     })
 }
 
+/// Count the agent's work from here: the time since an earlier end of it is nobody's work.
+fn arm_usage(h: &Agent) -> std::io::Result<()> {
+    if usage::mark_count(&h.site) == 0 {
+        gate_usage::mark_arm(&h.site, &[])?;
+    } else {
+        usage::mark(&h.site, "", "resume", None, None, None)?;
+    }
+    usage::set_active(&h.site, Some(&h.label))
+}
+
 /// A subagent of the coordinator's own session works the item: it is the agent's worker, recorded
-/// as one, with nothing launched. It began when its transcript did, else now.
+/// as one, with nothing launched.
 fn declare(h: &Agent, work: &Path) -> Result<(), u8> {
     let o = h.o;
-    let began = agents::transcript_of_subagent(&h.parent, &o.subagent)
-        .and_then(|t| agents::transcript_began(&t))
-        .and_then(|at| {
-            nightshift_infra::clock::local_time(at, nightshift_infra::clock::Precision::Second)
-        })
-        .unwrap_or_else(|| {
-            nightshift_infra::clock::local_now(nightshift_infra::clock::Precision::Second)
-        });
-    let line = |key: &str, value: &str| {
-        if value.is_empty() {
-            String::new()
-        } else {
-            format!("{key}={value}\n")
-        }
+    let declared = subagent_work::Declared {
+        id: &o.subagent,
+        host: &o.host,
+        model: &h.model,
+        effort: &h.effort,
     };
-    let record = format!(
-        "host={}\nsubagent={}\n{}{}started={began}\n",
-        o.host,
-        o.subagent,
-        line("model", &h.model),
-        line("effort", &h.effort)
-    );
-    let result = h.site.path("worker-result").unwrap_or_default();
-    if fs::write(&result, record).is_err() {
+    if let Err(why) = subagent_work::declare(&h.site, &h.parent, &h.label, &declared) {
         return Err(super::refuse(
-            &format!("worker-result could not write {}", result.display()),
+            &format!("subagent {} was not recorded: {why}", o.subagent),
             Some("check that .nightshift/ is writable, then run this again"),
         ));
     }
@@ -1131,14 +1132,15 @@ fn room_for(h: &Agent, list: &str) -> Result<(), u8> {
 }
 
 /// The agent with its place taken: which review it makes, what it reads, and its run folder and
-/// record, all decided while the site lock is held.
+/// record, all decided while the site lock is held. `None` when the subagent it is declared with works
+/// it already.
 fn hand_out<'a>(
     o: &'a Opts,
     parent: Site,
     label: String,
     (model, effort): (String, String),
     list: &str,
-) -> Result<Agent<'a>, u8> {
+) -> Result<Option<Agent<'a>>, u8> {
     let parent_run = parent.selected_shift().unwrap_or_default();
     let receipt = receipts::base(&parent, &label, Some(&o.item));
     // Held from what is read and who is at work to the record that says so, so two starts never
@@ -1220,9 +1222,16 @@ fn hand_out<'a>(
     let legacy = ns
         .join(nightshift_domain::layout::SHIFTS_FOLDER)
         .join(&h.name);
+    if h.same_subagent() && h.site.is_live() {
+        ok(&format!(
+            "already done: subagent {} works {}",
+            o.subagent, h.name
+        ));
+        return Ok(None);
+    }
     claim(&mut h, &legacy)?;
     drop(held);
-    Ok(h)
+    Ok(Some(h))
 }
 
 fn start(o: &Opts) -> Result<(), u8> {
@@ -1257,7 +1266,9 @@ fn start(o: &Opts) -> Result<(), u8> {
     } else {
         role_choice(&parent, o)?
     };
-    let h = hand_out(o, parent, label, (model, effort), &list)?;
+    let Some(h) = hand_out(o, parent, label, (model, effort), &list)? else {
+        return Ok(());
+    };
     let launched = if o.subagent.is_empty() {
         Some(host_program(&h, custom.as_ref())?)
     } else {
@@ -1282,10 +1293,8 @@ fn start(o: &Opts) -> Result<(), u8> {
             Some("check that .nightshift/ is writable, then run this again"),
         ));
     }
-    if shift_records::receipts_enabled(&h.site)
-        && (gate_usage::mark_arm(&h.site, &[]).is_err()
-            || usage::set_active(&h.site, Some(&h.label)).is_err())
-    {
+    // A subagent's usage is armed when it is declared, at the moment it began.
+    if launched.is_some() && shift_records::receipts_enabled(&h.site) && arm_usage(&h).is_err() {
         h.log(&format!("helper {}: its usage could not be armed, so item {}'s receipt will not show its time and tokens", h.name, o.item));
     }
     let Some((scope, program)) = launched else {
