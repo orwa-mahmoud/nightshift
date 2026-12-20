@@ -525,16 +525,13 @@ fn show(a: &Args, it: &Item) -> String {
             put!(out, "{word} {} {} on {}", l.number, l.state.word(), l.seat);
             if !judges {
                 let account = competition::account(&it.site, &it.base, l.number);
+                let (commits, dirty) = l.work(&it.site);
                 put!(
                     out,
                     ", branch {}, {} commit(s){}, account {}",
                     l.branch,
-                    if l.commits.is_empty() {
-                        "?"
-                    } else {
-                        &l.commits
-                    },
-                    if l.dirty { ", uncommitted changes" } else { "" },
+                    if commits.is_empty() { "?" } else { &commits },
+                    if dirty { ", uncommitted changes" } else { "" },
                     if account.is_file() {
                         account.display().to_string()
                     } else {

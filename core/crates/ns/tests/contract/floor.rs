@@ -123,7 +123,10 @@ fn a_shifts_ballots_and_allowances_read_the_same_while_it_runs_and_once_it_is_fi
     });
     let early = records(&f, "night");
     ns(&f, &["competition", "start", "--item", "aa11", "--judges"]);
-    wait_for(&f, |shown| shown.contains("verdict chosen Candidate 2"));
+    // The last vote decides, and the Judge that gave it ends a moment later.
+    wait_for(&f, |shown| {
+        shown.contains("verdict chosen Candidate 2") && !shown.contains(" running on ")
+    });
     let live = timeline(&f, "night");
     let all = records(&f, "night");
     assert_eq!(all[..early.len()], early, "what was told stays as it was");

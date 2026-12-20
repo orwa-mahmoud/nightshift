@@ -143,8 +143,8 @@ case-insensitive. Implicitly staging commits (`-a`, `--all`, or a pathspec after
 
 ## Verification
 
-The `windows-core` CI jobs run the core's unit tests and its contract suite, the recorded behaviour of
-every verb and hook. The `windows-native` jobs install the core and the app's screens under Windows
+The `core` CI jobs on Windows run the core's unit tests and its contract suite, the recorded behaviour of
+every verb and hook. The `windows-native` job installs the core and the app's screens under Windows
 PowerShell 5.1 and PowerShell 7. They use local fixtures and no account or model subscription. The
 hook launchers, a live watchman
 revival, and Task Scheduler registration are not exercised there.

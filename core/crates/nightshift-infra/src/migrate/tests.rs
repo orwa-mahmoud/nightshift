@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -307,25 +308,41 @@ fn private(p: &Project, rel: &str) -> bool {
         || rel == journal
 }
 
-#[test]
-fn an_apply_that_ends_at_any_change_is_finished_whole() {
+/// Ends an apply at each change of the stretch `within` gives of them all. The stretches of the
+/// tests below hold every change.
+fn ends_within(within: impl Fn(usize) -> Range<usize>) {
     let (changes, finished) = uninterrupted();
     assert!(
         changes > 60,
         "the project moves what a real one does: {changes}"
     );
-    at_every_change(changes, &|at| ends_at(at, &finished));
+    at_every_change(within(changes), &|at| ends_at(at, &finished));
 }
 
-/// `tried` with every number below `changes`, several at once: each end is a project of its own.
-fn at_every_change(changes: usize, tried: &(dyn Fn(usize) + Sync)) {
-    let next = AtomicUsize::new(0);
+#[test]
+fn an_apply_that_ends_in_its_first_third_is_finished_whole() {
+    ends_within(|changes| 0..changes / 3);
+}
+
+#[test]
+fn an_apply_that_ends_in_its_middle_third_is_finished_whole() {
+    ends_within(|changes| changes / 3..changes * 2 / 3);
+}
+
+#[test]
+fn an_apply_that_ends_in_its_last_third_is_finished_whole() {
+    ends_within(|changes| changes * 2 / 3..changes);
+}
+
+/// `tried` with every number of `changes`, several at once: each end is a project of its own.
+fn at_every_change(changes: Range<usize>, tried: &(dyn Fn(usize) + Sync)) {
+    let next = AtomicUsize::new(changes.start);
     let done = AtomicUsize::new(0);
     std::thread::scope(|scope| {
         for _ in 0..8 {
             scope.spawn(|| loop {
                 let at = next.fetch_add(1, Ordering::Relaxed);
-                if at >= changes {
+                if at >= changes.end {
                     break;
                 }
                 tried(at);
@@ -333,7 +350,11 @@ fn at_every_change(changes: usize, tried: &(dyn Fn(usize) + Sync)) {
             });
         }
     });
-    assert_eq!(done.into_inner(), changes, "every change was an end once");
+    assert_eq!(
+        done.into_inner(),
+        changes.len(),
+        "every change was an end once"
+    );
 }
 
 /// An apply that ends after `at` changes shows Git nothing private, and the next one leaves the
@@ -663,7 +684,7 @@ fn a_clone_that_pulled_a_migration_finishes_its_own_from_any_change() {
         changes > 20,
         "the clone moves files of each kind: {changes}"
     );
-    at_every_change(changes, &|at| {
+    at_every_change(0..changes, &|at| {
         let p = copied(&start);
         assert!(!p.apply(at), "the apply ends at change {at}");
         nothing_shown(&p, &format!("ended at change {at}"));

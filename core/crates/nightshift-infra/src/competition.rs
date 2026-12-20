@@ -105,9 +105,15 @@ pub struct AgentNow {
     pub seat: String,
     pub state: AgentState,
     pub branch: String,
-    /// The commits on its branch; empty when its worktree cannot be read.
-    pub commits: String,
-    pub dirty: bool,
+}
+
+impl AgentNow {
+    /// The commits on its branch, empty when its worktree cannot be read, and whether it holds
+    /// changes that are not committed. Git is asked in each of its repositories.
+    #[must_use]
+    pub fn work(&self, site: &Site) -> (String, bool) {
+        agents::commits(site, &self.agent).unwrap_or_default()
+    }
 }
 
 fn agent_state(site: &Site, agent: &str) -> AgentState {
@@ -140,14 +146,11 @@ pub fn agents(site: &Site, parent: &str, item: &str, judges: bool) -> Vec<AgentN
             else {
                 return None;
             };
-            let (commits, dirty) = agents::commits(site, &h).unwrap_or_default();
             Some(AgentNow {
                 number,
                 seat: layout.agent_field(&h, "seat").unwrap_or_default(),
                 state: agent_state(site, &h),
                 branch: agents::branch(site, &h).unwrap_or_default(),
-                commits,
-                dirty,
                 agent: h,
             })
         })
@@ -164,10 +167,10 @@ pub fn snapshot(site: &Site, parent: &str, item: &str, base: &str) -> Vec<Candid
         .into_iter()
         .map(|l| Candidate {
             number: l.number as usize,
+            commits: l.work(site).0,
             seat: l.seat,
             agent: l.agent,
             branch: l.branch,
-            commits: l.commits,
             state: l.state.word().to_owned(),
             account: if is_plain_file(&account(site, base, l.number)) {
                 account_name(l.number)

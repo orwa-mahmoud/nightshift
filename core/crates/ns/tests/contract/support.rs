@@ -408,6 +408,9 @@ pub fn symlink(target: &Path, link: &Path) {
     made.unwrap_or_else(|e| panic!("{} links to {}: {e}", link.display(), target.display()));
 }
 
+/// Where Windows PowerShell keeps its list of every module's commands.
+const POWERSHELL_LIST: &str = "PSModuleAnalysisCachePath";
+
 /// Give every git the tests run one global config of their own: a test identity and no system
 /// config, so no repository a test makes carries the machine's or the person's name. A
 /// repository's own identity, where a test sets one, still wins.
@@ -421,6 +424,16 @@ pub fn git_identity() {
         std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
         // What a test computes in its own process reads local time as the fixtures do.
         std::env::set_var("TZ", RECORDED_ZONE);
+        // To find a command such as Set-Content, Windows PowerShell lists those of every module on
+        // the machine, many seconds of the processor, and keeps the list in the user's profile.
+        // Every fixture has a profile of its own, so they read the list of the user who runs them,
+        // unless the run names another, as CI does.
+        if let Some(own) = std::env::var_os("LOCALAPPDATA")
+            .filter(|_| cfg!(windows) && std::env::var_os(POWERSHELL_LIST).is_none())
+        {
+            let list = Path::new(&own).join("Microsoft/Windows/PowerShell/ModuleAnalysisCache");
+            std::env::set_var(POWERSHELL_LIST, list);
+        }
     });
 }
 
