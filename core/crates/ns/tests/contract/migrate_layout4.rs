@@ -664,3 +664,306 @@ fn an_apply_cut_short_is_finished_by_the_next() {
         "the finished project is the one a whole apply makes"
     );
 }
+
+/// What a run of the command lists, its verdict line left out.
+fn listed(out: &str) -> Vec<&str> {
+    out.lines().filter(|l| l.starts_with("  ")).collect()
+}
+
+/// `git init` in the project, so its ignore rules are read.
+fn in_git(f: &Fixture) {
+    let init = Command::new("git")
+        .arg("-C")
+        .arg(&f.project)
+        .args(["init", "-q"])
+        .status()
+        .expect("git runs");
+    assert!(init.success());
+}
+
+#[test]
+fn words_of_a_live_shift_stay_words_and_the_preview_is_what_apply_does() {
+    let today = nightshift_infra::clock::today();
+    for name in [today.as_str(), "night"] {
+        let f = Fixture::new("l4-words");
+        f.file("state-version", "3\n");
+        f.file("rules.json", &layout_3_rules("name", "archive"));
+        let list = "# Punch List — Night\n\nNever block the run waiting for usage or evidence.\n\n## Items\n\n- [ ] **1. Make the app run in one command.** <!-- id: ab12 -->\n  - `npm run dev`, then read `run/evidence/a.txt`.\n";
+        let snags = "# Snags\n\n- The second run failed under usage limits.\n";
+        f.file(&format!("runs/{name}/punch-list.md"), list);
+        f.file(&format!("runs/{name}/inbox/snag-log.md"), snags);
+        f.file(&format!("runs/{name}/run/evidence/a.txt"), "proof\n");
+        f.file(&format!("runs/{name}/run/usage/segments.tsv"), "1\n");
+
+        let (preview, err, code) = ns(&f, &["migrate-state"]);
+        assert_eq!(code, 0, "{preview}{err}");
+        let (applied, err, code) = ns(&f, &["migrate-state", "--apply"]);
+        assert_eq!(code, 0, "{applied}{err}");
+        assert_eq!(listed(&preview), listed(&applied), "{name}");
+        assert_eq!(
+            read(&f, &format!("shifts/{name}/punch-list.md")),
+            list.replace("run/evidence/a.txt", "runtime/evidence/a.txt"),
+            "only the real path changes"
+        );
+        assert_eq!(read(&f, &format!("shifts/{name}/inbox/snag-log.md")), snags);
+        let paths = preview.lines().filter(|l| l.starts_with("  path"));
+        assert_eq!(paths.count(), 1, "{preview}");
+    }
+}
+
+#[test]
+fn a_waiting_plans_empty_folder_takes_the_plan() {
+    let f = Fixture::new("l4-empty-plan");
+    waiting(&f);
+    fs::create_dir_all(f.project.join(".nightshift/plans/export")).expect("a folder");
+    let (out, err, code) = ns(&f, &["migrate-state", "--apply"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(read(&f, "plans/export/punch-list.md").starts_with("# Punch List — Export"));
+    assert!(there(&f, "plans/export/plan-record.md"), "{out}");
+}
+
+#[test]
+fn private_files_stay_private_wherever_the_migration_leaves_them() {
+    let f = Fixture::new("l4-private");
+    live_shift(&f);
+    filed(&f, "archive");
+    for shift in ["a", "b"] {
+        f.file(
+            &format!("archive/2026-12-04/runs/{shift}/run/shift-log.md"),
+            "- mine\n",
+        );
+        f.file(
+            &format!("archive/2026-12-04/runs/{shift}/helpers/helper-ab12/run/helper"),
+            "item=ab12\n",
+        );
+    }
+    f.file("runs/night/receipts/secret [1].log", "mine\n");
+    f.file("runs/night/inbox/messages.md", "# Mine\n");
+    f.file(
+        ".gitignore",
+        "/runs/*/run/\n/archive/*/runs/*/run/\n/archive/*/runs/*/helpers/\n/runs/night/receipts/secret*\n",
+    );
+    // A rule of the project's own file names a place inside the records too.
+    fs::write(
+        f.project.join(".gitignore"),
+        ".nightshift/runs/*/helpers/*/run/\n.nightshift/runs/night/inbox/messages.md\n",
+    )
+    .expect("the project's rules are written");
+    in_git(&f);
+    let was_private = [
+        "archive/2026-12-04/runs/a/run/shift-log.md",
+        "runs/night/inbox/messages.md",
+        "runs/night/helpers/helper-ab12/run/helper",
+    ];
+    for rel in was_private {
+        assert!(ignored(&f.project, rel), "{rel} is private to begin with");
+    }
+    let (out, err, code) = ns(&f, &["migrate-state", "--apply"]);
+    assert_eq!(code, 0, "{out}{err}");
+    for private in [
+        "archive/2026-12-04/runs/a/run/shift-log.md",
+        "archive/2026-12-04/runs/b/helpers/helper-ab12/run/helper",
+        "archive/night-aaaa11/runtime/evidence/p.txt",
+        "shifts/night/runtime/shift-log.md",
+        "shifts/night/receipts/secret [1].log",
+        "shifts/night/inbox/messages.md",
+        "shifts/night/agents/builder-ab12/runtime/worker-output.log",
+    ] {
+        assert!(there(&f, private), "{private} is there: {out}");
+        assert!(
+            ignored(&f.project, private),
+            "{private} stays private: {out}\n{}",
+            read(&f, ".gitignore")
+        );
+    }
+    assert!(!ignored(&f.project, "shifts/night/punch-list.md"));
+    assert!(!ignored(
+        &f.project,
+        "archive/2026-12-04/runs/a/punch-list.md"
+    ));
+    let (again, _, _) = ns(&f, &["migrate-state", "--apply"]);
+    assert!(again.contains("nothing to do"), "{again}");
+}
+
+#[test]
+fn the_shifts_of_one_group_are_told_apart_by_their_identities() {
+    let f = Fixture::new("l4-groups");
+    f.file("state-version", "3\n");
+    f.file("rules.json", &layout_3_rules("name", "archive"));
+    let shift = |group: &str, name: &str, id: &str| {
+        let at = format!("archive/{group}/runs/{name}");
+        f.file(
+            &format!("{at}/punch-list.md"),
+            &format!("# Punch List — {name}\n"),
+        );
+        f.file(
+            &format!("{at}/receipts/01-one-ab12.md"),
+            "# 1. One\n\n[log](../run/shift-log.md) [all](../../../../history-index.md)\n",
+        );
+        f.file(&format!("{at}/run/shift-log.md"), "- ran\n");
+        if !id.is_empty() {
+            f.file(&format!("{at}/.shift-id"), &format!("{id}\n"));
+        }
+    };
+    // One shift, and what Finder leaves in every folder it opens.
+    shift("2026-12-01", "day", "");
+    f.file("archive/2026-12-01/.shift-id", "aaaa1111\n");
+    for dir in ["", "runs/", "runs/day/"] {
+        f.file(&format!("archive/2026-12-01/{dir}.DS_Store"), dir);
+    }
+    // Two shifts with identities of their own, and a record of neither.
+    shift("2026-12-02", "dusk", "bbbb2222");
+    shift("2026-12-02", "dawn", "cccc3333");
+    f.file("archive/2026-12-02/notes.md", "# Notes\n");
+    // Two shifts, one named by the group's identity.
+    shift("2026-12-03", "noon", "dddd4444");
+    shift("2026-12-03", "tea", "");
+    f.file("archive/2026-12-03/.shift-id", "eeee5555\n");
+    // Two that nothing tells apart.
+    shift("2026-12-04", "a", "");
+    shift("2026-12-04", "b", "ffff6666");
+    f.file(
+        "archive/history-index.md",
+        "# History\n\n[day](2026-12-01/runs/day/receipts/01-one-ab12.md) [dusk](2026-12-02/runs/dusk/receipts/01-one-ab12.md) [a](2026-12-04/runs/a/receipts/01-one-ab12.md)\n",
+    );
+    let (out, err, code) = ns(&f, &["migrate-state", "--apply"]);
+    assert_eq!(code, 0, "{out}{err}");
+    for (name, id) in [
+        ("day", "aaaa1111\n"),
+        ("dusk", "bbbb2222\n"),
+        ("dawn", "cccc3333\n"),
+        ("noon", "dddd4444\n"),
+        ("tea", "eeee5555\n"),
+    ] {
+        assert_eq!(read(&f, &format!("archive/{name}/.shift-id")), id, "{name}");
+        assert!(there(&f, &format!("archive/{name}/runtime/shift-log.md")));
+        assert_eq!(
+            read(&f, &format!("archive/{name}/receipts/01-one-ab12.md")),
+            "# 1. One\n\n[log](../runtime/shift-log.md) [all](../../history-index.md)\n"
+        );
+    }
+    for gone in ["archive/2026-12-01", "archive/2026-12-03"] {
+        assert!(!there(&f, gone), "{gone} is left empty and goes: {out}");
+    }
+    let finder: Vec<String> = files(&f.project.join(".nightshift/archive/day"))
+        .into_iter()
+        .filter(|(p, _)| p.starts_with(".DS_Store"))
+        .map(|(_, bytes)| String::from_utf8_lossy(&bytes).into_owned())
+        .collect();
+    assert_eq!(finder.len(), 3, "no file is dropped: {finder:?}");
+    assert_eq!(read(&f, "archive/2026-12-02/notes.md"), "# Notes\n");
+    assert!(!there(&f, "archive/2026-12-02/runs"));
+    assert!(out.contains("archive/2026-12-02 keeps notes.md"), "{out}");
+    assert!(out.contains("archive/2026-12-04 stays as filed"), "{out}");
+    assert!(there(&f, "archive/2026-12-04/runs/a/run/shift-log.md"));
+    assert_eq!(
+        read(&f, "archive/history-index.md"),
+        "# History\n\n[day](day/receipts/01-one-ab12.md) [dusk](dusk/receipts/01-one-ab12.md) [a](2026-12-04/runs/a/receipts/01-one-ab12.md)\n"
+    );
+
+    // Retention finds the receipts of the group that stays, as it does every other shift's.
+    let (held, err, code) = ns(&f, &["retain-history", "--json"]);
+    assert_eq!(code, 0, "{held}{err}");
+    assert!(
+        held.contains("\"category\":\"receipts\",\"items\":7,"),
+        "one receipt of each shift, the two of the group included: {held}"
+    );
+    assert!(held.contains("\"skipped\":[]"), "{held}");
+    let (again, _, _) = ns(&f, &["migrate-state", "--apply"]);
+    assert!(again.contains("nothing to do"), "{again}");
+}
+
+#[test]
+fn evidence_and_projects_saved_in_records_are_left_as_found() {
+    let f = Fixture::new("l4-evidence");
+    live_shift(&f);
+    let saved = |at: &str| {
+        f.file(
+            &format!("{at}/rules.json"),
+            &layout_3_rules("name", "archive"),
+        );
+        f.file(&format!("{at}/state-version"), "3\n");
+        f.file(
+            &format!("{at}/runs/old/run/shift-policy.json"),
+            "{\"workers\": {}, \"agents\": {\"x\": 1}}\n",
+        );
+        f.file(
+            &format!("{at}/runs/old/run/worker-result"),
+            "output=runs/night/run/shift-log.md\n",
+        );
+        f.file(
+            &format!("{at}/runs/old/README.md"),
+            "# Old\n\n[log](run/shift-log.md) [the night](../../../../../run/shift-log.md)\n",
+        );
+        f.file(&format!("{at}/runs/old/run/shift-log.md"), "- old\n");
+    };
+    let places = [
+        (
+            "runs/night/receipts/01-one-ab12/sample",
+            "shifts/night/receipts/01-one-ab12/sample",
+        ),
+        (
+            "runs/night/run/evidence/sample",
+            "shifts/night/runtime/evidence/sample",
+        ),
+        ("runs/night/work/sample", "shifts/night/work/sample"),
+        (
+            "runs/night/work/.nightshift",
+            "shifts/night/work/.nightshift",
+        ),
+    ];
+    for (at, _) in places {
+        saved(at);
+    }
+    let state = f.project.join(".nightshift");
+    let before: Vec<_> = places
+        .iter()
+        .map(|(at, _)| files(&state.join(at)))
+        .collect();
+    let (out, err, code) = ns(&f, &["migrate-state", "--apply"]);
+    assert_eq!(code, 0, "{out}{err}");
+    for ((_, now), was) in places.iter().zip(before) {
+        assert_eq!(files(&state.join(now)), was, "{now} is as it was found");
+    }
+    assert!(
+        out.contains("receipts/01-one-ab12/sample/runs/old/README.md is evidence and stays"),
+        "a link of it that no longer opens is named: {out}"
+    );
+    settings_carry_over(&f);
+}
+
+#[test]
+fn every_form_of_link_opens_after_the_move() {
+    let f = Fixture::new("l4-links");
+    live_shift(&f);
+    f.file("runs/night/run/my log.txt", "log\n");
+    f.file(
+        "runs/night/receipts/03-three-ef56.md",
+        "[a](../run/my%20log.txt) [b](<../run/my log.txt>) [c](../run/shift-log.md \"the log\") <a href=\"../run/my%20log.txt\">d</a> <img src='../run/evidence/a.txt'>\n\n[e]: <../run/my log.txt> 'e'\n",
+    );
+    #[cfg(unix)]
+    {
+        let at = f.project.join(".nightshift");
+        std::os::unix::fs::symlink(
+            "../run/shift-log.md",
+            at.join("runs/night/receipts/log-link"),
+        )
+        .expect("the link is made");
+        std::os::unix::fs::symlink(
+            at.join("runs/night/run"),
+            at.join("runs/night/receipts/whole-link"),
+        )
+        .expect("the link is made");
+    }
+    let (out, err, code) = ns(&f, &["migrate-state", "--apply"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(
+        read(&f, "shifts/night/receipts/03-three-ef56.md"),
+        "[a](../runtime/my%20log.txt) [b](<../runtime/my log.txt>) [c](../runtime/shift-log.md \"the log\") <a href=\"../runtime/my%20log.txt\">d</a> <img src='../runtime/evidence/a.txt'>\n\n[e]: <../runtime/my log.txt> 'e'\n"
+    );
+    #[cfg(unix)]
+    {
+        assert_eq!(read(&f, "shifts/night/receipts/log-link"), "- started\n");
+        assert!(there(&f, "shifts/night/receipts/whole-link/shift-log.md"));
+    }
+}

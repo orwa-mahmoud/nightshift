@@ -461,12 +461,13 @@ fn names_folder(name: &str, base: &str) -> bool {
             .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// `name`, or for a file the system left whose name is in `taken`, the first `name-2`, `name-3`
-/// and so on that is free. Every other record was found to have its name to itself.
+/// `name`, or the first `name-2`, `name-3` and so on that is free when `taken` holds it: for a file
+/// the system left, or a second copy of the shift's identity. Every other record was found to have
+/// its name to itself.
 fn free_name(taken: &mut BTreeSet<String>, name: &str) -> String {
     let mut free = name.to_owned();
     let mut n = 1;
-    while is_litter(name) && taken.contains(&free) {
+    while (is_litter(name) || name == SHIFT_ID_FILE) && taken.contains(&free) {
         n += 1;
         free = format!("{name}-{n}");
     }

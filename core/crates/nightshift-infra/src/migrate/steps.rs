@@ -221,7 +221,7 @@ impl<'a> Disk<'a> {
         if entry(&dst) {
             if is_plain_folder(&src) && is_plain_folder(&dst) && ls(&dst).is_empty() {
                 self.change(|| fs::remove_dir(&dst)).map_err(failed)?;
-            } else if !same_file(&src, &dst) {
+            } else {
                 return Err(io::Error::other(format!(
                     "{from} and {to} are both there and differ - keep one by hand"
                 )));
@@ -236,9 +236,7 @@ impl<'a> Disk<'a> {
 pub(super) fn same_file(a: &Path, b: &Path) -> bool {
     is_plain_file(a)
         && is_plain_file(b)
-        && fs::read(a)
-            .ok()
-            .is_some_and(|x| fs::read(b).is_ok_and(|y| x == y))
+        && fs::read(a).is_ok_and(|x| fs::read(b).is_ok_and(|y| x == y))
 }
 
 /// The settings file `doc` with `changes` made; a change already made is passed over.
@@ -373,9 +371,7 @@ impl Step {
             | Self::Ignore { file, .. } => fs::read_to_string(root.join(file))
                 .ok()
                 // A file still at its old place, or that cannot be read, is written when it can be.
-                .map_or(true, |text| {
-                    self.written(&text).map_or(true, |now| now.is_some())
-                }),
+                .is_none_or(|text| self.written(&text).map_or(true, |now| now.is_some())),
         }
     }
 

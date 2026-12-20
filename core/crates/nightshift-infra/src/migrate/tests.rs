@@ -250,6 +250,7 @@ fn whole(name: &str) -> Project {
 
     brief(&p, "archive/2026-12-01/runs/day", "Day");
     p.file("archive/2026-12-01/.shift-id", "aaaa1111\n");
+    p.file("archive/2026-12-01/runs/day/.shift-id", "aaaa1111\n");
     p.file(
         "archive/2026-12-01/notes.md",
         "# Notes\n\n[day](runs/day/README.md)\n",
@@ -422,6 +423,7 @@ fn the_finished_project_is_whole() {
         "plans/export/plan-record.md",
         "plans/export/decisions/skip.md",
         "archive/day-aaaa11/.shift-id",
+        "archive/day-aaaa11/.shift-id-2",
         "archive/day-aaaa11/notes.md",
         "archive/dusk-bbbb22/runtime/shift-log.md",
         "archive/dawn-cccc33/runtime/shift-log.md",

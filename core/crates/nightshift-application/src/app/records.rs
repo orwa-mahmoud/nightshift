@@ -74,17 +74,22 @@ pub fn in_folder(table: &LayoutTable, dir: &Path, key: &str) -> Result<PathBuf, 
     Ok(dir.join(now))
 }
 
+/// The folder that holds the agents of the shift whose folder is `dir`.
+fn agents_folder(dir: &Path) -> PathBuf {
+    dir.join(if as_filed(dir) {
+        LAYOUT_3_AGENTS_FOLDER
+    } else {
+        AGENTS_FOLDER
+    })
+}
+
 /// Every agent of the shift whose folder is `dir`: its role, its item and its folder, by name.
 ///
 /// # Errors
 /// The agents' folder is there but cannot be listed.
 pub fn agents_of(dir: &Path) -> Result<Vec<(AgentRole, String, PathBuf)>, RunError> {
     let filed = as_filed(dir);
-    let agents = dir.join(if filed {
-        LAYOUT_3_AGENTS_FOLDER
-    } else {
-        AGENTS_FOLDER
-    });
+    let agents = agents_folder(dir);
     Ok(folder_names(&agents)?
         .into_iter()
         .filter_map(|name| {
@@ -180,8 +185,9 @@ impl Filed {
         if let Some(name) = newest {
             return Ok(name);
         }
-        for (_, _, agent) in agents_of(&self.dir)? {
-            let record = in_folder(table, &agent, "helper")?;
+        let agents = agents_folder(&self.dir);
+        for agent in folder_names(&agents)? {
+            let record = in_folder(table, &agents.join(agent), "helper")?;
             let parent = head(&record)?.and_then(|t| {
                 t.lines()
                     .find_map(|l| l.strip_prefix("parent=").map(|p| p.trim().to_owned()))
@@ -744,5 +750,44 @@ mod tests {
         ] {
             assert_eq!(p.now(earlier), now, "{earlier}");
         }
+    }
+
+    #[test]
+    fn a_shift_that_stays_in_its_group_is_found_with_its_records_and_agents() {
+        let p = Project::new("grouped");
+        p.shift("night");
+        for shift in ["a", "b"] {
+            p.shift(&format!("2026-12-04/runs/{shift}"));
+            p.file(
+                &format!("2026-12-04/runs/{shift}/run/shift-log.md"),
+                "- ran\n",
+            );
+        }
+        p.file("2026-12-04/runs/a/receipts/01-one-ab12.md", "# 1. One\n");
+        p.file(
+            "2026-12-04/runs/a/helpers/attempt2-ab12/run/helper",
+            "parent=a\nitem=ab12\nrole=attempt2\n",
+        );
+        let ids: Vec<String> = crate::app::runs::all(&p.0)
+            .expect("the shifts read")
+            .into_iter()
+            .map(|r| r.id)
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                "2026-12-04~a",
+                "2026-12-04~a-builder2-ab12",
+                "2026-12-04~b",
+                "night~night"
+            ]
+        );
+        let (a, agents) = crate::app::runs::one(&p.0, "2026-12-04~a").expect("the shift opens");
+        assert_eq!((a.receipts.len(), agents.len()), (1, 1));
+        let table = layout().expect("the layout");
+        let log = super::in_folder(&table, &a.dir, "shift-log").expect("the log has a place");
+        assert!(log.is_file(), "{}", log.display());
+        let agent = super::run_dir(&p.0, "2026-12-04~a-attempt2-ab12").expect("it reads");
+        assert_eq!(agent, Some(agents[0].dir.clone()), "an earlier id opens it");
     }
 }
