@@ -19,7 +19,7 @@ use crate::site::Site;
 use crate::{checkouts, decisions, events, git, named_files};
 
 /// What the stream a competition's steps are written to opens with.
-const STREAM: &str = "competition";
+pub const STREAM: &str = "competition";
 
 /// What the agent `agent` committed, when a branch of its is there and holds a commit of its own:
 /// the last commit in each repository it works in, those it left unchanged included, so a vote

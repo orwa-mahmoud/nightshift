@@ -2,11 +2,14 @@
 
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::allowance::Observation;
 use nightshift_domain::layout::{
-    LayoutTable, LAYOUT_3_SHIFTS_FOLDER, MARKS_FILE, PAUSES_FILE, RESUMES_FILE, STATE_FOLDER,
+    LayoutTable, AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, MARKS_FILE, PAUSES_FILE, RESUMES_FILE,
+    STATE_FOLDER,
 };
-use nightshift_domain::shift_records as records;
+use nightshift_domain::shift_records::{self as records, AgentRole};
 use nightshift_domain::shift_timeline::{self, Moment, Records};
+use nightshift_infra::allowance;
 
 use super::contract::value;
 use super::records::{
@@ -210,6 +213,36 @@ pub struct Timeline {
     pub seats: Vec<shift_timeline::Seat>,
     /// The steps of its items' competitions, in the order they happened.
     pub steps: Vec<nightshift_infra::judging::Told>,
+    /// What each agent's host said is left of its allowance, oldest first.
+    pub allowances: Vec<AllowanceTold>,
+}
+
+/// What the host of one agent said is left of the allowance it draws on.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AllowanceTold {
+    pub id: String,
+    /// The agent by its role and item; `None` for the Coordinator.
+    pub agent: Option<(AgentRole, String)>,
+    pub said: Observation,
+}
+
+/// What was recorded of allowances in the shift's own events and in each of its agents'. Every
+/// agent keeps its events in its own folder, which is what tells whose they are.
+fn allowances(table: &LayoutTable, dir: &Path) -> Result<Vec<AllowanceTold>, RunError> {
+    let agents = agents_of(dir)?
+        .into_iter()
+        .map(|(role, item, folder)| (Some((role, item)), folder));
+    let mut out = Vec::new();
+    for (agent, folder) in std::iter::once((None, dir.to_path_buf())).chain(agents) {
+        let told = allowance::told_in(&in_folder(table, &folder, "events")?);
+        out.extend(told.into_iter().map(|(id, said)| AllowanceTold {
+            id,
+            agent: agent.clone(),
+            said,
+        }));
+    }
+    out.sort_by_key(|t| t.said.at);
+    Ok(out)
 }
 
 /// The shift `run_id` belongs to: its id, its moments, its decisions counted, the order its
@@ -228,6 +261,7 @@ pub fn counted(project: &Path, run_id: &str) -> Result<Timeline, RunError> {
         after: shift_timeline::order(records.punch_list.as_deref()),
         seats: shift_timeline::seats(&records),
         steps: nightshift_infra::judging::steps_in(&in_folder(&table, &dir, "events")?),
+        allowances: allowances(&table, &dir)?,
         run_id: id,
     })
 }
@@ -311,11 +345,53 @@ pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, R
     Ok(ids)
 }
 
+/// Whether nothing an open screen shows follows from a change at `path`, inside the records folder.
+/// An agent's runtime folder and the event streams change with every tool call: of those only the
+/// streams a timeline tells count, and the folder that holds them as it appears.
+///
+/// # Errors
+/// The layout keeps no events folder.
+pub fn is_silent(path: &str) -> Result<bool, RunError> {
+    let events = in_run(&layout()?, "events")?;
+    let runtime = events.split('/').next().unwrap_or(&events);
+    let Some((folder, name)) = path.rsplit_once('/') else {
+        return Ok(false);
+    };
+    if folder.ends_with(&format!("/{events}")) {
+        let told = [allowance::STREAM, nightshift_infra::judging::STREAM];
+        return Ok(!told.iter().any(|stream| name.starts_with(stream)));
+    }
+    let is_agents =
+        folder.ends_with(&format!("/{runtime}")) && folder.contains(&format!("/{AGENTS_FOLDER}/"));
+    Ok(is_agents && !events.ends_with(&format!("/{name}")))
+}
+
 #[cfg(test)]
 mod tests {
     use nightshift_domain::shift_timeline::Kind;
 
-    use super::kind_word;
+    use super::{is_silent, kind_word};
+
+    #[test]
+    fn only_the_streams_a_timeline_tells_are_heard_among_those_written_with_every_call() {
+        let silent = |path: &str| is_silent(path).expect("the layout reads");
+        for heard in [
+            "shifts/night/shift-log.md",
+            "shifts/night/runtime/stall",
+            "shifts/night/runtime/events/competition-m1.jsonl",
+            "shifts/night/agents/builder-aa11/runtime/events",
+            "shifts/night/agents/builder-aa11/runtime/events/allowance-m1.jsonl",
+        ] {
+            assert!(!silent(heard), "{heard}");
+        }
+        for unheard in [
+            "shifts/night/runtime/events/runtime-m1.jsonl",
+            "shifts/night/agents/builder-aa11/runtime/worker-output",
+            "shifts/night/agents/builder-aa11/runtime/events/session-s1-m1.jsonl",
+        ] {
+            assert!(silent(unheard), "{unheard}");
+        }
+    }
 
     #[test]
     fn a_stopped_item_has_its_own_word_on_the_wire() {

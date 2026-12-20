@@ -1,4 +1,5 @@
-import type { Ballot, Choice, CompetitionRecord, CompetitionStep, Outcome, Strategy, Vote } from "./competition-state";
+import type { Ballot, Choice, Outcome, Strategy, Vote } from "@contracts/timeline";
+import type { CompetitionRecord, CompetitionStep } from "./competition-state";
 
 /** One gesture lasts a second, and a minute of the shift passes between steps. */
 export const GESTURE = 1000;

@@ -40,6 +40,8 @@ mod evidence_ledger;
 mod expand_paths;
 mod export_support;
 mod file_map;
+#[cfg(unix)]
+mod floor;
 mod gate_inert;
 mod gate_usage;
 mod hardhat;
