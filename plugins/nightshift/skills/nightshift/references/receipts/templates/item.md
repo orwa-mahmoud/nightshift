@@ -2,7 +2,7 @@
 
 ## When to use
 
-The receipt each punch-list item leaves at `$NS/receipts/<NN>-<slug>-<id>.md`, written as the item
+The receipt each punch-list item leaves at `$SHIFT/receipts/<NN>-<slug>-<id>.md`, written as the item
 goes. Point `receipts.templatePath` at a copy of this entry, or at any other entry of this catalog,
 to change the shape every receipt takes.
 
