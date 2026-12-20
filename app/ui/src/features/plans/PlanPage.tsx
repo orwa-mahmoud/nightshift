@@ -7,6 +7,7 @@ import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Button, Group, Select, Skeleton, Stack, Text } from "@mantine/core";
 import { useModelChoices } from "@shared/agents/use-agents";
+import { useSeatName } from "@shared/agents/use-seat-name";
 import { ModelFlag } from "@shared/agents/ModelFlag";
 import { MODEL_ROLES } from "@contracts/settings";
 import { ApiError } from "@shared/api/client";
@@ -24,7 +25,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
 import { choiceOfSeat, readStartOptions, seatOfChoice, setRoleDefault, startPlan, startSeatOfChoice, usePlan, usePlanAgents, usePlanWork, useWorkers } from "./api";
-import { PlanGates, PlanView, seatLabel } from "@shared/records/PlanView";
+import { PlanGates, PlanView } from "@shared/records/PlanView";
 import { OpenFileLink, READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { enumOf, textArgument } from "@shared/catalog/arguments";
 import { BoardSection } from "./board/BoardSection";
@@ -32,8 +33,8 @@ import { CouncilsSection } from "./council/CouncilsSection";
 
 import { AssignedAgents } from "./assignments/AssignedAgents";
 import { PlanInHandProvider } from "./assignments/context";
-import { type LineRef, reviewerSaid } from "./assignments/lines";
-import { PlanProblems, usePlanProblems } from "./assignments/PlanProblems";
+import { reviewerSaid } from "./assignments/lines";
+import { PlanProblems, type ProblemPlace, usePlanProblems } from "./assignments/PlanProblems";
 import { seatSaid } from "./assignments/said";
 import { seatOfAgent } from "./assignments/use-words";
 import { Saved } from "./Saved";
@@ -78,10 +79,9 @@ const RoleDefault = ({ role, seat, choices }: Readonly<{ role: SeatRole; seat: S
 };
 
 /** What stands in the way of who the plan names, above everything else it says; nothing when nothing does. */
-const ProblemsSection = ({ misread, onPick }: Readonly<{ misread: readonly MisreadLine[]; onPick: (line: LineRef) => void }>) => {
+const ProblemsSection = ({ misread, onPick }: Readonly<{ misread: readonly MisreadLine[]; onPick: (place: ProblemPlace) => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const found = usePlanProblems();
-  if (found.length === 0 && misread.length === 0) return null;
+  if (usePlanProblems(misread).none) return null;
   return (
     <Section title={t("agents.problems.label")}>
       <PlanProblems misread={misread} onPick={onPick} />
@@ -107,6 +107,7 @@ export const PlanPage = () => {
   useTranslation(NAMESPACES.characters);
   const { t: tCommon } = useTranslation();
   const { projectId = "", planKey = "" } = useParams();
+  const nameOf = useSeatName(projectId);
   const plan = usePlan(projectId, planKey);
   const trail = useProjectTrail(projectId, "plans");
   const workers = useWorkers(projectId);
@@ -145,10 +146,11 @@ export const PlanPage = () => {
     else setPicked((before) => ({ place, ask: (before?.ask ?? 0) + 1 }));
   };
   const team = useRef<HTMLDivElement>(null);
-  /** Shows a line's fields: on its item, or with who works the whole plan. */
-  const pickLine = (line: LineRef) => {
+  /** Shows where a problem is settled: on its item, or with who works the whole plan. */
+  const pickLine = (line: ProblemPlace) => {
     setStarting(false);
-    if ("item" in line && line.item !== null) pick({ item: line.item, part: "roles" });
+    if ("repositories" in line) pick({ item: line.repositories, part: "repositories" });
+    else if ("item" in line && line.item !== null) pick({ item: line.item, part: "roles" });
     else team.current?.scrollIntoView({ block: "start" });
   };
   const pickedOf = (item: number) => (picked !== null && "item" in picked.place && picked.place.item === item ? { part: picked.place.part, ask: picked.ask } : null);
@@ -200,7 +202,7 @@ export const PlanPage = () => {
       isAvailable: () => plan.data !== undefined,
       run: async (args) => {
         const named = textArgument(args.seat) || (mainOf(plan.data?.plan, assigned.data?.agents) ?? "");
-        const coordinator = named === "" ? (await readStartOptions(projectId)).coordinator : null;
+        const coordinator = named === "" ? (await readStartOptions(projectId, planKey)).coordinator : null;
         if (coordinator?.host === "") throw new Error("the project has no coordinator default; name the seat the shift starts on");
         const seat = coordinator ?? startSeatOfChoice(named);
         const result = await startPlan(projectId, planKey, { seat, branch: textArgument(args.branch) || null, branchInstruction: textArgument(args.branchInstruction), settings: textArgument(args.settings) || null, trustFolder: args.trustFolder === true });
@@ -241,7 +243,6 @@ export const PlanPage = () => {
             onClose={() => { setStarting(false); }}
             plan={plan.data.plan}
             planSeat={mainOf(plan.data.plan, assigned.data?.agents)}
-            misread={assigned.data?.misread ?? []}
             onPick={pickLine}
             choices={startChoices}
             busy={start.busy !== null}
@@ -322,7 +323,7 @@ export const PlanPage = () => {
                           <Text span size="xs" c="dimmed">
                             {t(`defaults.${role}`)}:
                           </Text>{" "}
-                          {seat.host === "" ? t("defaults.notSet") : seatLabel(seat)}
+                          {seat.host === "" ? t("defaults.notSet") : nameOf({ host: seat.host, ...(seat.model === "" ? {} : { model: seat.model }), ...(seat.effort === "" ? {} : { effort: seat.effort }) })}
                         </Text>
                       );
                     })}

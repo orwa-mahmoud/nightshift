@@ -16,7 +16,7 @@ fn shaped(site: &Site) -> Result<Vec<Seen>, String> {
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
         .unwrap_or_default();
-    let (mut seen, _) = casting::all(site, &text)?;
+    let (mut seen, _) = casting::all(site, &text, None)?;
     seen.retain(|s| cast::shapes_its_agent(&s.place));
     Ok(seen)
 }

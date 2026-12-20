@@ -1,9 +1,9 @@
 import type { CompetitionChange, PlanCompetition, PlanItem } from "@contracts/plans";
 import { PLAN_PLACES } from "@contracts/plans";
 import { COMPETITION_PACES } from "@contracts/shifts";
-import { STRATEGIES } from "@contracts/timeline";
+import { STRATEGIES, type Strategy } from "@contracts/timeline";
 import { NAMESPACES } from "@core/constants";
-import { Group, Select, Stack, Switch, Text } from "@mantine/core";
+import { Button, Group, Select, Stack, Switch, Text } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
@@ -14,6 +14,7 @@ import { AssignmentRow } from "./AssignmentRow";
 import { usePlanInHand } from "./context";
 import { numbered } from "./Fallbacks";
 import { useLine } from "./use-line";
+import { useReturnFocus } from "./use-return-focus";
 
 const ONCE = "once";
 const COMPARED = "compared";
@@ -23,49 +24,80 @@ const FIRST_GROUP = 2;
 const PACES = Object.values(COMPETITION_PACES);
 const STRATEGY_LIST = Object.values(STRATEGIES);
 
+/** How the winner is found with these Judges: what each of them does, who has the last word, and what happens when nobody wins a vote. */
+const useHowItEnds = () => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  return (strategy: Strategy, judges: number, isPersons: boolean): string => {
+    const whose = isPersons ? "person" : "coordinator";
+    if (strategy === STRATEGIES.coordinator) return t(`competition.ends.${judges === 0 ? "compared" : "advised"}.${whose}`);
+    const won = t(`competition.ends.${strategy}.${whose}`);
+    // One Judge alone always settles it.
+    if (judges < 2) return won;
+    const isEven = judges % 2 === 0;
+    return `${won} ${t(`competition.ends.${isEven ? "evenVote" : "noWinner"}.${whose}`, { half: judges / 2 })}`;
+  };
+};
+
 /** Who judges the candidates, and how their word finds the winner: two choices, each its own. */
 const Judges = ({ item, competition, change, pending }: Readonly<{ item: number; competition: PlanCompetition; change: (next: CompetitionChange) => void; pending: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { projectId, plan, choices } = usePlanInHand();
   const { write, pending: writing, problem } = useLine(projectId, plan);
-  const { agents, person } = competition.judge;
-  const strategy = competition.strategy ?? STRATEGIES.coordinator;
+  const howItEnds = useHowItEnds();
+  const { list, askFocus } = useReturnFocus(writing || pending);
+  const { agents, person, coordinator } = competition.judge;
+  const { strategy, unworkable } = competition;
   const at = (entry: number) => ({ place: PLAN_PLACES.judge, item, entry }) as const;
   const busy = pending || writing;
+  const isVote = strategy !== null && strategy !== STRATEGIES.coordinator;
+  // Beside named Judges the Coordinator is one of them, and a vote has no place for it.
+  const isBeside = coordinator && agents.length > 0;
+  const voteNeeds = (): string | null => {
+    if (agents.length === 0) return t("competition.votesNeedJudges");
+    return isBeside ? t("competition.coordinatorVotes") : null;
+  };
   const pickStrategy = (value: string | null) => {
     const next = STRATEGY_LIST.find((each) => each === value);
-    // The Coordinator casts no ballot in a vote.
-    if (next !== undefined) change({ strategy: next, ...(next !== STRATEGIES.coordinator && competition.judge.coordinator ? { judge: { ...competition.judge, coordinator: false } } : {}) });
+    if (next !== undefined) change({ strategy: next });
   };
   return (
     <Stack gap="xs" data-testid="judges">
-      <Text size="sm" fw={500}>{t("competition.judges")}</Text>
-      {agents.length === 0 && <Text size="xs" c="dimmed">{t("competition.noJudges")}</Text>}
-      {numbered(agents).map(({ key, entry }) => (
-        <AssignmentRow key={key} line={at(entry)} onRemove={() => { write(at(entry), null); }} />
-      ))}
+      <Stack gap="xs" ref={list} tabIndex={-1} role="group" aria-label={t("competition.judges")}>
+        <Text size="sm" fw={500}>{t("competition.judges")}</Text>
+        {agents.length === 0 && <Text size="xs" c="dimmed">{t("competition.noJudges")}</Text>}
+        {numbered(agents).map(({ key, entry }) => (
+          <AssignmentRow key={key} line={at(entry)} keptBecause={isVote && agents.length === 1 ? t("competition.lastJudge") : undefined} onRemove={() => { askFocus(); write(at(entry), null); }} />
+        ))}
+        {isBeside && (
+          <Group gap="xs" data-testid="coordinator-judges">
+            <Text size="sm">{t("competition.coordinatorJudges")}</Text>
+            <Button size="compact-xs" variant="subtle" disabled={busy} onClick={() => { askFocus(); change({ judge: { coordinator: false } }); }}>{t("competition.leaveOut")}</Button>
+          </Group>
+        )}
+      </Stack>
       <AddAgent label={t("competition.addJudge")} choices={choices.reviewer} disabled={busy} onAdd={(said) => { write(at(agents.length + 1), said); }} />
       <Select
         size="xs"
         maw={320}
         label={t("competition.strategy.label")}
-        data={STRATEGY_LIST.map((each) => ({ value: each, label: t(`competition.strategy.${each}.name`), disabled: each !== STRATEGIES.coordinator && agents.length === 0 }))}
+        data={STRATEGY_LIST.map((each) => ({ value: each, label: t(`competition.strategy.${each}.name`), disabled: each !== STRATEGIES.coordinator && each !== strategy && voteNeeds() !== null }))}
         value={strategy}
+        placeholder={t("agents.problems.choose")}
+        error={unworkable === null ? undefined : t(`competition.unworkable.${unworkable.kind}`, { words: unworkable.words ?? "" })}
         onChange={pickStrategy}
         allowDeselect={false}
         disabled={busy}
         comboboxProps={{ withinPortal: false }}
         data-testid="judging-strategy"
       />
-      <Text size="xs" c="dimmed">
-        {t(`competition.strategy.${strategy}.says`)} {agents.length === 0 ? t("competition.votesNeedJudges") : ""}
-      </Text>
+      {strategy !== null && unworkable === null && <Text size="xs" c="dimmed" data-testid="how-it-ends">{howItEnds(strategy, agents.length, person)}</Text>}
+      {voteNeeds() !== null && unworkable === null && <Text size="xs" c="dimmed">{voteNeeds()}</Text>}
       <Switch
         size="xs"
         label={t("competition.person")}
         checked={person}
         disabled={busy}
-        onChange={(event) => { const last = event.currentTarget.checked; change({ judge: { ...competition.judge, person: last, coordinator: agents.length === 0 ? !last : competition.judge.coordinator } }); }}
+        onChange={(event) => { const last = event.currentTarget.checked; change({ judge: { person: last, ...(agents.length === 0 ? { coordinator: !last } : {}) } }); }}
       />
       {problem !== null && <StateView state={{ kind: "failed", message: problem }} />}
     </Stack>

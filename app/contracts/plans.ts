@@ -37,6 +37,14 @@ export interface Assignment {
   readonly effort?: string;
   readonly character?: NamedCharacter | typeof NO_CHARACTER;
   readonly skills?: readonly SkillSwitch[];
+  /** The line's or entry's words when nobody can read them, and then nothing else is here. Sent back as it is, it stays as it is written. */
+  readonly unread?: UnreadWords;
+}
+
+/** Words of a plan nobody can read, as written, and why in an English sentence that names the word at fault. */
+export interface UnreadWords {
+  readonly words: string;
+  readonly why: string;
 }
 
 /** What a review line can say instead of an agent: nobody reviews. */
@@ -103,7 +111,13 @@ export interface PlanCompetition {
   readonly judge: CompetitionJudge;
   /** How the Judges' ballots are counted; null when the item's line names none that can be read. */
   readonly strategy: Strategy | null;
+  /** Why no winner can be found as the item says; null when one can. */
+  readonly unworkable: { readonly kind: JudgingProblem; /** The line's own words when they name no way. */ readonly words: string | null } | null;
 }
+
+/** What keeps a competition from finding its winner: words that name no way, a vote without Judges, or one with the Coordinator among them. */
+export const JUDGING_PROBLEMS = { unknown: "unknown", noJudges: "no-judges", coordinatorVotes: "coordinator-votes" } as const;
+export type JudgingProblem = (typeof JUDGING_PROBLEMS)[keyof typeof JUDGING_PROBLEMS];
 
 /** One waiting plan: its contract is the text above `## Items`, and its record is the attribution file. */
 export interface Plan {
@@ -147,14 +161,20 @@ export interface PlanBuilders {
 export interface PlanTeam {
   readonly coordinator: Assignment | null;
   readonly builders: PlanBuilders | null;
+  /** Who makes the commits on a Builder's branch. */
+  readonly commits: ShiftChoice<CommitPolicy>;
 }
+
+/** Who commits what a Builder makes: the Builder as it works, or the Coordinator on that same branch once it was reviewed. */
+export const COMMIT_POLICIES = { builders: "builders", coordinator: "coordinator" } as const;
+export type CommitPolicy = (typeof COMMIT_POLICIES)[keyof typeof COMMIT_POLICIES];
 
 /** Where a plan has an agent work. `anyBuilder` is one entry of the shift's own Builders, for whichever item it takes. */
 export const PLAN_PLACES = { coordinator: "coordinator", anyBuilder: "any-builder", builder: "builder", reviewer: "reviewer", candidate: "candidate", judge: "judge", fallback: "fallback" } as const;
 export type PlanPlace = (typeof PLAN_PLACES)[keyof typeof PLAN_PLACES];
 
-/** Where one part of who works a place comes from: its own line, the item's Builder line, the plan's line for every item, the project's default, or the character. */
-export const ASSIGNMENT_ORIGINS = { command: "command", assignment: "assignment", builder: "builder", plan: "plan", project: "project", character: "character" } as const;
+/** Where one part of who works a place comes from: its own line, the item's Builder line, the plan's line for every item, the project's default, the character, or the agent the start is asked to run on. `coordinator` is what the Coordinator itself runs on, for an agent nobody names. */
+export const ASSIGNMENT_ORIGINS = { command: "command", assignment: "assignment", builder: "builder", plan: "plan", project: "project", character: "character", coordinator: "coordinator" } as const;
 export type AssignmentOrigin = (typeof ASSIGNMENT_ORIGINS)[keyof typeof ASSIGNMENT_ORIGINS];
 
 export interface Chosen<T> {
@@ -162,7 +182,7 @@ export interface Chosen<T> {
   readonly from: AssignmentOrigin;
 }
 
-/** What stands in the way of a place's character and skills. Nothing takes the place of what is missing. */
+/** What stands in the way of a place's agent, character and skills. Nothing takes the place of what is missing. */
 export const ASSIGNMENT_PROBLEMS = {
   unknownCharacter: "unknown-character",
   retiredCharacter: "retired-character",
@@ -171,6 +191,12 @@ export const ASSIGNMENT_PROBLEMS = {
   missingSkill: "missing-skill",
   /** Its source offers the skill, and it cannot be read. */
   unreadableSkill: "unreadable-skill",
+  /** Its agent's program is not on this computer. */
+  notInstalled: "not-installed",
+  /** Its agent has no Nightshift plugin that can run a shift. */
+  noPlugin: "no-plugin",
+  /** Its agent cannot be started for a shift as it is asked for. */
+  noLaunch: "no-launch",
 } as const;
 export type AssignmentProblem = {
   /** The line that asks for what is missing; `character` for a skill the character has by itself. */
@@ -178,6 +204,7 @@ export type AssignmentProblem = {
 } & (
   | { readonly kind: typeof ASSIGNMENT_PROBLEMS.unknownCharacter | typeof ASSIGNMENT_PROBLEMS.retiredCharacter | typeof ASSIGNMENT_PROBLEMS.untoldCharacter; readonly character: NamedCharacter }
   | { readonly kind: typeof ASSIGNMENT_PROBLEMS.missingSkill | typeof ASSIGNMENT_PROBLEMS.unreadableSkill; readonly skill: SkillRef }
+  | { readonly kind: typeof ASSIGNMENT_PROBLEMS.notInstalled | typeof ASSIGNMENT_PROBLEMS.noPlugin | typeof ASSIGNMENT_PROBLEMS.noLaunch; readonly host: string; /** In English, for the log and an agent. */ readonly why: string }
 );
 
 /** Who would work one place in the end, each part with where it comes from; null leaves the part to the host, or the host to the Coordinator's own. */
@@ -204,9 +231,16 @@ export interface MisreadLine {
   readonly item: number | null;
   /** The word the line opens with. */
   readonly line: string;
+  /** Which entry of the line, from 1, numbered as the line's list is; null for a line that says one thing. */
+  readonly entry: number | null;
+  /** What it says, as written. */
+  readonly words: string;
   /** Why, in an English sentence that names the word at fault. */
   readonly why: string;
 }
+
+/** The query parameters of {@link PLAN_PATHS.planAgents}: the agent a start is asked to run on, over the plan's own. */
+export const PLAN_AGENTS_QUERY = { host: "host", model: "model", effort: "effort" } as const;
 
 /** Every agent the open work of a plan names, as each would work. */
 export interface PlanAgentsResponse {
@@ -347,6 +381,11 @@ export type PlanEdit =
   | { readonly op: "section"; readonly heading: string; readonly text: string; readonly revision?: string }
   | { readonly op: "shift"; readonly checks?: ShiftChecks; readonly questions?: ShiftQuestions; readonly hours?: number }
   | { readonly op: "touches"; readonly item: PlanItemRef; readonly files: readonly string[]; readonly revision?: string }
+  | PlanAgentEdit
+  /** Null leaves it to what every shift starts with. */
+  | { readonly op: "commits"; readonly commits: CommitPolicy | null }
+  /** How many Builders may work at once, the named ones as they are; 0 is none of them, and null leaves it to the contract. */
+  | { readonly op: "at-once"; readonly atOnce: number | null }
   | { readonly op: "team"; readonly coordinator?: Assignment | null; readonly builders?: PlanBuilders | null }
   /** Who builds, reviews and takes over every item that names nobody; a role left out stays, null takes it off. */
   | ({ readonly op: "roles" } & Partial<ItemAssignment>)
@@ -354,13 +393,30 @@ export type PlanEdit =
   | { readonly op: "repositories"; readonly item: PlanItemRef; readonly names: readonly string[]; readonly revision?: string }
   | ({ readonly op: "competition"; readonly item: PlanItemRef; readonly revision?: string } & CompetitionChange);
 
+/**
+ * One agent of a plan written where its own line or entry says it, every other one as it is. `at` is
+ * its place; `item` is left out for the plan's line for every item, and `entry`, from 1, for a new
+ * one at the end of a list. `was` is what was read there: an entry that moved since is found, and one
+ * that says something else by now is refused with what it says. `to` null takes it off.
+ */
+export interface PlanAgentEdit {
+  readonly op: "agent";
+  readonly at: PlanPlace;
+  readonly item?: PlanItemRef | null;
+  readonly entry?: number | null;
+  readonly was?: ReviewAssignment | null;
+  readonly to: ReviewAssignment | null;
+  /** For `any-builder`, how many work as it. */
+  readonly count?: number;
+}
+
 /** What changes of an item's competition; a part left out stays, and a count of one ends it. */
 export interface CompetitionChange {
   readonly count?: number;
   readonly pace?: string;
   readonly groupSize?: number;
   readonly candidates?: readonly (Assignment | null)[];
-  readonly judge?: CompetitionJudge;
+  readonly judge?: Partial<CompetitionJudge>;
   readonly strategy?: Strategy;
 }
 
@@ -575,8 +631,9 @@ export interface AgentDefaultsResponse {
 
 /** What Start offers before it runs a plan. */
 export interface StartOptions {
-  /** The branch the project's checkout is on; null outside a Git repository. */
+  /** The branch the project's checkout is on; null outside a Git repository and in a project of several. */
   readonly branch: string | null;
+  /** The branches a start of the plan can work on, in every repository it works in. */
   readonly branches: readonly string[];
   /** The member settings the project keeps, by the name `ns start-shift --settings` takes. */
   readonly settings: readonly string[];
@@ -608,8 +665,9 @@ export const PLAN_PATHS = {
   planEdit: "/api/projects/:projectId/plans/:planKey/edits",
   /** GET who could work on what; POST a `PlanWorkChange`. */
   planWork: "/api/projects/:projectId/plans/:planKey/work",
-  /** GET a `PlanAgentsResponse`: who each agent of the plan would work as, and what stands in its way. */
+  /** GET a `PlanAgentsResponse`, with a `PLAN_AGENTS_QUERY`: who each agent of the plan would work as, and what stands in its way. */
   planAgents: "/api/projects/:projectId/plans/:planKey/agents",
   itemIds: "/api/projects/:projectId/plans/:planKey/item-ids",
-  startOptions: "/api/projects/:projectId/start-options",
+  /** GET a `StartOptions`. */
+  startOptions: "/api/projects/:projectId/plans/:planKey/start-options",
 } as const;

@@ -14,6 +14,7 @@ use nightshift_domain::repositories::Repository;
 use nightshift_infra::checkouts;
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
+use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::{bases, prefs, records, repositories, worktree_release};
 
@@ -668,8 +669,8 @@ fn ready(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str, tell: bool) ->
 /// What keeps a shift of the plan `text` from getting its worktree in the repositories it works in,
 /// on `branch` or, when that is empty, on one of its own: read before anything moves.
 pub fn unready(site: &Site, branch: &str, text: &str) -> Vec<String> {
-    let chosen = match repositories::selected(site) {
-        Ok(chosen) => chosen,
+    let scope = match in_scope(site, text) {
+        Ok(scope) => scope,
         Err(wrong) => return wrong,
     };
     let phase = Phase {
@@ -679,18 +680,8 @@ pub fn unready(site: &Site, branch: &str, text: &str) -> Vec<String> {
     };
     // No shift has this folder yet, so the one the worktree will get is as free.
     let folder = phase.root.join(".next");
-    let items = nightshift_domain::plan_records::plan("", text, None).items;
-    chosen
+    scope
         .iter()
-        .filter(|r| {
-            items
-                .iter()
-                .filter(|i| i.state == ItemState::Open)
-                .any(|i| {
-                    nightshift_domain::repositories::scope(&i.body, &chosen)
-                        .is_ok_and(|of| of.contains(r))
-                })
-        })
         .filter_map(|r| {
             let top = site.workspace().join(&r.path);
             if branch.is_empty() {
@@ -743,4 +734,86 @@ pub fn unready_alone(site: &Site, branch: &str) -> Vec<String> {
         return Vec::new();
     }
     first_commit(&top).err().into_iter().collect()
+}
+
+/// The branch the one repository of the project stands on, and every branch a shift of the plan
+/// `text` can work on: one that each repository it works in has free or has not yet, and no folder
+/// has checked out. What [`unready`] and [`unready_alone`] refuse is not among them.
+pub fn branches(site: &Site, text: &str) -> (Option<String>, Vec<String>) {
+    let tops: Vec<PathBuf> = match nightshift_infra::work_target::work_mode(site) {
+        Some(WorkMode::Workspace) => in_scope(site, text)
+            .unwrap_or_default()
+            .iter()
+            .map(|r| site.workspace().join(&r.path))
+            .collect(),
+        _ => nightshift_infra::work_target::owner_work_target(site)
+            .ok()
+            .into_iter()
+            .collect(),
+    };
+    let is_alone = nightshift_infra::work_target::work_mode(site) != Some(WorkMode::Workspace);
+    let own = tops
+        .first()
+        .filter(|_| is_alone)
+        .map(|top| current_branch(top))
+        .filter(|b| !b.is_empty());
+    let there: Vec<(BTreeSet<String>, BTreeSet<String>)> = tops
+        .iter()
+        .map(|top| (names_of(top), checked_out(top)))
+        .collect();
+    let all: BTreeSet<&String> = there.iter().flat_map(|(names, _)| names).collect();
+    let is_free = |branch: &str| {
+        own.as_deref() == Some(branch)
+            || there.iter().all(|(names, out)| {
+                !out.contains(branch) && (names.contains(branch) || !is_part_of(branch, names))
+            })
+    };
+    let free = all.into_iter().filter(|b| is_free(b)).cloned().collect();
+    (own, free)
+}
+
+/// The branches of the repository at `top`.
+fn names_of(top: &Path) -> BTreeSet<String> {
+    git(
+        top,
+        &["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"],
+    )
+    .unwrap_or_default()
+    .lines()
+    .map(str::to_owned)
+    .collect()
+}
+
+/// The branches some folder of the repository at `top` has checked out.
+fn checked_out(top: &Path) -> BTreeSet<String> {
+    git(top, &["worktree", "list", "--porcelain"])
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.strip_prefix("branch refs/heads/").map(str::to_owned))
+        .collect()
+}
+
+/// Whether Git could not keep `branch` beside `names`: one is a folder of the other.
+fn is_part_of(branch: &str, names: &BTreeSet<String>) -> bool {
+    let holds = |of: &str, part: &str| {
+        of.strip_prefix(part)
+            .is_some_and(|rest| rest.starts_with('/'))
+    };
+    names.iter().any(|n| holds(n, branch) || holds(branch, n))
+}
+
+/// The repositories the open items of the plan `text` work in together.
+fn in_scope(site: &Site, text: &str) -> Result<Vec<Repository>, Vec<String>> {
+    let chosen = repositories::selected(site)?;
+    let items = nightshift_domain::plan_records::plan("", text, None).items;
+    let is_worked = |r: &Repository| {
+        items
+            .iter()
+            .filter(|i| i.state == ItemState::Open)
+            .any(|i| {
+                nightshift_domain::repositories::scope(&i.body, &chosen)
+                    .is_ok_and(|of| of.contains(&r))
+            })
+    };
+    Ok(chosen.iter().filter(|r| is_worked(r)).cloned().collect())
 }

@@ -1,6 +1,5 @@
 import type { PlanItem } from "@contracts/plans";
 import { ITEM_STATES, PLAN_PLACES } from "@contracts/plans";
-import { STRATEGIES } from "@contracts/timeline";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Stack, Text } from "@mantine/core";
 import { useState } from "react";
@@ -67,7 +66,8 @@ export const ItemAgents = ({ item, openAsk }: Readonly<{ item: PlanItem; /** Gro
           {item.competition !== null && (
             <Group gap={6}>
               <Text size="xs" c="dimmed">{t("competition.strategy.label")}:</Text>
-              <Text size="sm">{t(`competition.strategy.${item.competition.strategy ?? STRATEGIES.coordinator}.name`)}</Text>
+              {item.competition.strategy !== null && <Text size="sm">{t(`competition.strategy.${item.competition.strategy}.name`)}</Text>}
+              {item.competition.unworkable !== null && <Text size="sm" c="orange" role="status">{t(`competition.unworkable.${item.competition.unworkable.kind}`, { words: item.competition.unworkable.words ?? "" })}</Text>}
             </Group>
           )}
         </Group>

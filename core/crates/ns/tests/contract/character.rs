@@ -405,6 +405,60 @@ fn another_host_never_gets_the_model_of_the_first() {
 }
 
 #[test]
+fn an_agent_nobody_names_runs_on_what_the_coordinator_runs_on() {
+    let (f, _) = night("character-coordinators-own");
+    f.file(
+        "plans/later/punch-list.md",
+        "# Punch List — Later\n\n## Shift\n\n- Main: claude model opus effort high\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Candidates: 2\n    - codex\n  - Judging: by coin toss\n",
+    );
+    let (said, code) = ns(&f, &["start-shift", "--plan", "later", "--background"]);
+    assert_eq!(code, 0, "{said}");
+    // What cannot work as the plan says it is told with the start.
+    assert!(said.contains("by coin toss"), "{said}");
+    assert!(
+        said.contains("warn plan Builder 1 of item aa11: "),
+        "{said}"
+    );
+    let (said, _) = ns(&f, &["character", "list", "--shift", "later"]);
+    assert!(
+        said.contains("Builder 2 of item aa11: claude model opus effort high\n"),
+        "{said}"
+    );
+    ns(
+        &f,
+        &["competition", "start", "--shift", "later", "--item", "aa11"],
+    );
+    let args = home(&f, "args.later-builder2-aa11");
+    assert!(args.contains("opus") && args.contains("high"), "{args}");
+    ns(&f, &["stop-shift", "--shift", "later", "--reason", "done"]);
+}
+
+#[test]
+fn a_background_start_on_an_agent_that_is_not_there_leaves_the_plan_where_it_waits() {
+    let (f, _) = night("character-no-agent");
+    let plan = LIST.replace("# Punch List — night", "# Punch List — Later");
+    f.file("plans/later/punch-list.md", &plan);
+    let bin = f.project.join(".home/empty-bin");
+    fs::create_dir_all(&bin).expect("a folder");
+    let env = [("PATH", crate::support::system_path(&bin))];
+    let args = [
+        "start-shift",
+        "--plan",
+        "later",
+        "--host",
+        "codex",
+        "--background",
+    ];
+    let (out, err, code) = ns_with(&f, &args, &env);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("not installed"), "{out}{err}");
+    assert!(f
+        .project
+        .join(".nightshift/plans/later/punch-list.md")
+        .is_file());
+}
+
+#[test]
 fn a_coordinator_in_the_background_is_told_who_it_acts_as() {
     let (f, _) = night("character-background");
     f.file(

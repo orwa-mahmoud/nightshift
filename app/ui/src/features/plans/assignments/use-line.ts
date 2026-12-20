@@ -1,25 +1,21 @@
 import type { Plan, ReviewAssignment } from "@contracts/plans";
-import { clickCall, useCatalog } from "@shared/catalog/context";
-import { useReceiptProblem } from "@shared/catalog/receipt-problem";
-import { useFailureText } from "@shared/api/failure";
-import { reportError } from "@shared/api/report-error";
-import { RECEIPT_STATUSES } from "@contracts/catalog";
-import { useMutation } from "@tanstack/react-query";
-import { changeAt, type LineRef } from "./lines";
+import { NAMESPACES } from "@core/constants";
+import { useActionClick } from "@shared/catalog/use-action-click";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { PLAN_ACTIONS } from "../action-keys";
+import { agentEditAt, type LineRef } from "./lines";
+import { useAgentWords } from "./use-words";
 
-/** Writes one line of a plan as it is chosen, through the same action a conversation calls: whether it is on its way, and why it was not written. */
+/** Writes one line of a plan as it is chosen, through the same action a conversation calls: whether it is on its way, and what was not written and why. */
 export const useLine = (projectId: string, plan: Plan) => {
-  const catalog = useCatalog();
-  const problemOf = useReceiptProblem();
-  const failureText = useFailureText();
-  const writing = useMutation({
-    mutationFn: ({ ref, next }: { readonly ref: LineRef; readonly next: ReviewAssignment | null }) => {
-      const { action, args } = changeAt(plan, ref, next);
-      return catalog.execute(clickCall(action, { projectId, planKey: plan.key, ...args }));
-    },
-    onError: (error) => { reportError(error, "plan.line"); },
-  });
-  const { data, error } = writing;
-  const refused = data !== undefined && data.status !== RECEIPT_STATUSES.executed ? problemOf(data) : null;
-  return { write: (ref: LineRef, next: ReviewAssignment | null) => { writing.mutate({ ref, next }); }, pending: writing.isPending, problem: error === null ? refused : failureText(error) };
+  const { t } = useTranslation(NAMESPACES.plans);
+  const words = useAgentWords(projectId);
+  const { send, pending, problem } = useActionClick(PLAN_ACTIONS.agent);
+  const [last, setLast] = useState<LineRef | null>(null);
+  const write = (ref: LineRef, next: ReviewAssignment | null) => {
+    setLast(ref);
+    send({ projectId, planKey: plan.key, ...agentEditAt(plan, ref, next) });
+  };
+  return { write, pending, problem: problem === null || last === null ? problem : `${t("agents.notWritten", { name: words.role(last) })} ${problem}` };
 };

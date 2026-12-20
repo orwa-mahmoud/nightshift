@@ -3,18 +3,23 @@
 //! the plugin and the app. A character and a skill are taken from the person's own once, when the
 //! shift first needs them; from then on the shift works with what it took.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use nightshift_domain::assignment::{Assignment, Chosen};
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
-use nightshift_domain::assignment_resolve::{Effective, Origin, Unusable};
+use nightshift_domain::assignment_resolve::{Effective, Offer, Origin, Problem, Unready, Unusable};
 use nightshift_domain::character::Book;
-use nightshift_domain::plan_records::{HostSeat, RoleSeat};
+use nightshift_domain::plan_records::{self, HostSeat, RoleSeat};
+use nightshift_domain::punch::ItemState;
+use nightshift_domain::shift_choices;
 use nightshift_domain::shift_records::AgentRole;
 use nightshift_domain::skill::SkillRef;
+use nightshift_domain::worker_choice::launch_choice;
 use nightshift_infra::cast::{self, Kept};
 use nightshift_infra::site::Site;
-use nightshift_infra::skills;
+use nightshift_infra::{hosts, plugin, shift_records, skills, worker};
 
 use crate::app::skills::{Listing, Skills};
 use crate::app::{characters, settings};
@@ -43,6 +48,16 @@ pub struct Casting<'a> {
     site: &'a Site,
     kept: Kept,
     own: OnceCell<Result<Own, String>>,
+    /// The plugin copy that would launch an agent.
+    plugin: OnceCell<Option<PathBuf>>,
+    /// Why a host cannot run an agent, for the ones looked at.
+    hosts: RefCell<BTreeMap<String, Option<Unready>>>,
+}
+
+/// The lines about one place and who they come to.
+pub struct Settled {
+    pub lines: Vec<(Origin, Assignment)>,
+    pub who: Effective,
 }
 
 impl<'a> Casting<'a> {
@@ -55,7 +70,97 @@ impl<'a> Casting<'a> {
             site,
             kept: cast::load(site)?,
             own: OnceCell::new(),
+            plugin: OnceCell::new(),
+            hosts: RefCell::default(),
         })
+    }
+
+    /// Why the agent `seat` names cannot be started on this computer; `None` when it can. Which
+    /// models it has is its own to answer.
+    pub fn unready(&self, seat: &HostSeat) -> Option<Unready> {
+        let known = self.hosts.borrow().get(&seat.host).cloned();
+        let why = known.unwrap_or_else(|| {
+            let plugin = self.plugin.get_or_init(|| {
+                plugin::root().or_else(|| crate::app::plugin::locate().map(|copy| copy.root))
+            });
+            let why = worker::unready(self.site, &seat.host, plugin.as_deref());
+            self.hosts
+                .borrow_mut()
+                .insert(seat.host.clone(), why.clone());
+            why
+        });
+        why.or_else(|| {
+            let part = |v: &Option<String>| v.clone().unwrap_or_default();
+            hosts::known(&seat.host)
+                .then(|| {
+                    launch_choice(
+                        &hosts::spelling(&seat.host),
+                        &part(&seat.model),
+                        &part(&seat.effort),
+                        &[],
+                    )
+                    .err()
+                })
+                .flatten()
+                .map(Unready::NoLaunch)
+        })
+    }
+
+    fn offer(&self, seat: &HostSeat) -> Offer {
+        self.unready(seat).map_or(Offer::Unknown, Offer::NoHost)
+    }
+
+    /// Who coordinates, by the plan's own line among `placed`, the project's default and the agent
+    /// `asked` for over them; a shift somebody works already is coordinated by whoever does.
+    ///
+    /// # Errors
+    /// As [`Self::effective`].
+    pub fn coordinator(
+        &self,
+        placed: &[Placed],
+        asked: Option<&HostSeat>,
+    ) -> Result<Settled, String> {
+        let own = placed.iter().find(|p| p.place == Place::Coordinator);
+        let mut lines = own.map_or_default(|p| p.lines.clone());
+        let project = cast::project_seat(self.site, cast::rules_role(Place::Coordinator));
+        let mut who = self.effective(&lines, &project)?;
+        let running = || {
+            let is_shift = self.site.selected_shift().is_some_and(|s| !s.is_empty());
+            is_shift
+                .then(|| shift_records::coordinator_seat(self.site))
+                .flatten()
+        };
+        let line = match asked {
+            Some(asked) => command_line(asked, &who),
+            None => running()
+                .filter(|seat| seat_of(&who).as_ref() != Some(seat))
+                .map(says),
+        };
+        if let Some(line) = line {
+            lines.insert(0, line);
+            who = self.effective(&lines, &project)?;
+        }
+        Ok(Settled { lines, who })
+    }
+
+    /// Who works as `lines` say. An agent nobody names runs on what the Coordinator runs on.
+    ///
+    /// # Errors
+    /// As [`Self::effective`].
+    pub fn settled(
+        &self,
+        lines: &[(Origin, Assignment)],
+        project: &RoleSeat,
+        coordinator: Option<&HostSeat>,
+    ) -> Result<Settled, String> {
+        let mut lines = lines.to_vec();
+        let mut who = self.effective(&lines, project)?;
+        if let (None, Some(seat)) = (&who.host, coordinator) {
+            let (_, said) = says(seat.clone());
+            lines.push((Origin::Coordinator, said));
+            who = self.effective(&lines, project)?;
+        }
+        Ok(Settled { lines, who })
     }
 
     /// The person's own, read at the first line that names a character or a skill.
@@ -76,19 +181,20 @@ impl<'a> Casting<'a> {
         project: &RoleSeat,
     ) -> Result<Effective, String> {
         let is_shaped = lines.iter().any(|(_, said)| said.shapes_its_agent());
+        let offer = |seat: &HostSeat| self.offer(seat);
         let mut book = Book {
             characters: self.kept.characters.clone(),
             ..Book::default()
         };
         if !is_shaped {
-            return Ok(cast::effective(lines, project, &book, &|_| Ok(())));
+            return Ok(cast::effective(lines, project, &book, &|_| Ok(()), &offer));
         }
         let own = match self.own() {
             Ok(own) => Some(own),
             // Everything these lines name is with the shift already.
             Err(why) => {
                 let offered = |s: &SkillRef| self.kept.offers(s);
-                let who = cast::effective(lines, project, &book, &offered);
+                let who = cast::effective(lines, project, &book, &offered, &offer);
                 if who.character_problems().next().is_some() {
                     return Err(why);
                 }
@@ -107,7 +213,7 @@ impl<'a> Casting<'a> {
                 skills::readable(&now.folder).map_err(Unusable::Unreadable)
             })
         };
-        Ok(cast::effective(lines, project, &book, &offered))
+        Ok(cast::effective(lines, project, &book, &offered, &offer))
     }
 
     /// Take what `who` works with into the shift. Returns what the owner should know: what differs
@@ -226,23 +332,82 @@ pub struct Seen {
     pub who: Effective,
 }
 
-/// Every agent the punch list `text` names, as each would work: the one answer the command line
-/// and the app show before a start. `site` is the project, or the shift when it has started.
+/// Every agent the punch list `text` names, as each would work: the one answer the command line,
+/// the app and the start itself go by. `site` is the project, or the shift when it has started, and
+/// `asked` the agent the start is asked to run on.
 ///
 /// # Errors
 /// A line names a character or a skill, and the person's cannot be read.
-pub fn all(site: &Site, text: &str) -> Result<(Vec<Seen>, Vec<Misread>), String> {
+pub fn all(
+    site: &Site,
+    text: &str,
+    asked: Option<&HostSeat>,
+) -> Result<(Vec<Seen>, Vec<Misread>), String> {
     let casting = Casting::of(site)?;
     let (placed, misread) = cast::places_in(site, text);
-    let seen = placed
-        .into_iter()
-        .map(|place| {
+    let main = casting.coordinator(&placed, asked)?;
+    let seat = seat_of(&main.who);
+    let mut seen = Vec::new();
+    if placed.iter().all(|p| p.place != Place::Coordinator) && asked.is_some() {
+        // Its own line cannot be read, and the start names another agent.
+        seen.push(Seen {
+            place: Placed {
+                place: Place::Coordinator,
+                item: None,
+                lines: Vec::new(),
+            },
+            who: main.who.clone(),
+        });
+    }
+    for place in placed {
+        let who = if place.place == Place::Coordinator {
+            main.who.clone()
+        } else {
             let project = cast::project_seat(site, cast::rules_role(place.place));
-            let who = casting.effective(&place.lines, &project)?;
-            Ok(Seen { place, who })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
+            casting.settled(&place.lines, &project, seat.as_ref())?.who
+        };
+        seen.push(Seen { place, who });
+    }
     Ok((seen, misread))
+}
+
+/// What of the waiting plan `text` cannot work as it is written, a sentence each: an agent that
+/// cannot be started or whose character cannot be used, a line nobody can read, and a way of
+/// finding a winner that finds none. Its Coordinator is not among them: the start itself answers
+/// for that one.
+///
+/// # Errors
+/// As [`all`].
+pub fn ahead(site: &Site, text: &str, asked: &HostSeat) -> Result<Vec<String>, String> {
+    let (seen, misread) = all(site, text, Some(asked))?;
+    let mut out: Vec<String> = misread
+        .iter()
+        .filter(|m| !m.is_coordinators())
+        .map(ToString::to_string)
+        .collect();
+    out.extend(
+        shift_choices::unread(text)
+            .into_iter()
+            .map(|(line, words)| {
+                format!("{line}: {words:?} cannot be read, so the project's own choice stands")
+            }),
+    );
+    for s in seen.iter().filter(|s| s.place.place != Place::Coordinator) {
+        let who = words(&s.place);
+        let stopped = s
+            .who
+            .problems
+            .iter()
+            .filter(|p| matches!(p, Problem::HostUnavailable { .. }));
+        out.extend(stopped.map(|p| format!("{who}: {p}")));
+    }
+    for item in &plan_records::plan("", text, None).items {
+        if item.state == ItemState::Open {
+            let judged = item.competition.as_ref().and_then(|c| c.strategy().err());
+            out.extend(judged.map(|why| format!("item {}, Judging: {why}", item.number)));
+        }
+    }
+    Ok(out)
 }
 
 /// The agent of `place` as a sentence names it.

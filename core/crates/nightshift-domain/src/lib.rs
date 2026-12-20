@@ -9,6 +9,7 @@ macro_rules! put {
     };
 }
 
+pub mod agent_edit;
 pub mod agent_facts;
 pub mod agent_identity;
 pub mod agent_line;
@@ -35,6 +36,7 @@ pub mod cksum;
 pub mod cleanup;
 pub mod commit_policy;
 pub mod competition;
+pub mod competition_edit;
 pub mod council;
 pub mod database;
 pub mod decision;
@@ -143,4 +145,5 @@ pub mod work_order;
 pub mod worker_choice;
 pub mod worker_seats;
 pub mod worktree_keep;
+pub(crate) mod written_list;
 pub mod xml_text;

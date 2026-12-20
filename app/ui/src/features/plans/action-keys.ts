@@ -18,5 +18,8 @@ export const PLAN_ACTIONS = {
   roles: "plan.set-roles",
   compete: "plan.set-competition",
   repositories: "plan.set-repositories",
+  agent: "plan.set-agent",
+  atOnce: "plan.set-builders-at-once",
+  commits: "plan.set-commits",
   agents: "plan.agents",
 } as const;

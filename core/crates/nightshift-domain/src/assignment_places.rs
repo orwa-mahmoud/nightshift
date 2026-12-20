@@ -16,14 +16,16 @@
 
 use std::fmt;
 
+use serde_json::{json, Value};
+
 use crate::assignment::{Assignment, Unreadable};
 use crate::assignment_resolve::Origin;
 use crate::plan_edit;
 use crate::plan_records::{Plan, PlanItem, ITEM_FIELD, PLAN_FIELD};
 use crate::punch::ItemState;
 use crate::shift_choices::{said, HEADING};
-use crate::team::{builders_said, Builders, BUILDERS, MAIN};
-use crate::worker_seats::{self, EARLIER_BUILDER};
+use crate::team::{at_once, builder_entries, builders_said, counted, BUILDERS, MAIN};
+use crate::worker_seats::{self, fallback_entries, EARLIER_BUILDER};
 
 const BUILDER: &str = "Builder";
 const REVIEW: &str = "Review";
@@ -73,7 +75,20 @@ pub struct Misread {
     pub item: Option<ItemRef>,
     /// The line, by its word.
     pub line: &'static str,
+    /// Which entry of it, counted from 1 as every list of it counts; `None` for a line that names
+    /// one agent.
+    pub entry: Option<usize>,
+    /// What it says, as written.
+    pub words: String,
     pub why: Unreadable,
+}
+
+impl Misread {
+    /// Whether it is the line that names who coordinates.
+    #[must_use]
+    pub fn is_coordinators(&self) -> bool {
+        self.line == MAIN
+    }
 }
 
 impl fmt::Display for Misread {
@@ -81,7 +96,11 @@ impl fmt::Display for Misread {
         if let Some(item) = &self.item {
             write!(f, "item {}, ", item.number)?;
         }
-        write!(f, "{}: {}", self.line, self.why)
+        write!(f, "{}", self.line)?;
+        if let Some(entry) = self.entry {
+            write!(f, " {entry}")?;
+        }
+        write!(f, ": {}", self.why)
     }
 }
 
@@ -103,16 +122,33 @@ struct Reader<'a> {
 }
 
 impl Reader<'_> {
-    fn misread(&mut self, item: Option<&ItemRef>, line: &'static str, why: Unreadable) -> Line {
+    fn misread(
+        &mut self,
+        item: Option<&ItemRef>,
+        (line, entry): (&'static str, Option<usize>),
+        words: &str,
+        why: Unreadable,
+    ) -> Line {
         self.misread.push(Misread {
             item: item.cloned(),
             line,
+            entry,
+            words: words.to_owned(),
             why,
         });
         Line::Unread
     }
 
     fn read(&mut self, item: Option<&ItemRef>, line: &'static str, spec: &str) -> Line {
+        self.read_entry(item, (line, None), spec)
+    }
+
+    fn read_entry(
+        &mut self,
+        item: Option<&ItemRef>,
+        (line, entry): (&'static str, Option<usize>),
+        spec: &str,
+    ) -> Line {
         let spec = spec.trim();
         if spec.is_empty() {
             return Line::Silent;
@@ -122,7 +158,7 @@ impl Reader<'_> {
         }
         match Assignment::read(spec, self.known, self.name_ok) {
             Ok(said) => Line::Says(said),
-            Err(why) => self.misread(item, line, why),
+            Err(why) => self.misread(item, (line, entry), spec, why),
         }
     }
 
@@ -148,13 +184,10 @@ impl Reader<'_> {
         let section = plan_edit::section_text(contract, HEADING).unwrap_or_default();
         let main = self.read(None, MAIN, said(&section, MAIN).unwrap_or_default());
         self.place(Place::Coordinator, None, &[(Origin::Assignment, &main)]);
-        let named = builders_said(&section)
-            .and_then(|words| Builders::read(words, self.known, self.name_ok));
-        for (entry, said) in (1..).zip(named.into_iter().flat_map(|(_, entries)| entries)) {
-            let (count, line) = match said {
-                Ok((count, said)) => (count, Line::Says(said)),
-                Err(why) => (0, self.misread(None, BUILDERS, why)),
-            };
+        let words = builders_said(&section).unwrap_or_default();
+        for (entry, at) in (1..).zip(builder_entries(words)) {
+            let (count, said) = counted(&words[at]);
+            let line = self.read_entry(None, (BUILDERS, Some(entry)), said);
             self.place(
                 Place::AnyBuilder { entry, count },
                 None,
@@ -184,7 +217,7 @@ impl Reader<'_> {
             ),
             Some(competition) => {
                 for (n, seat) in (1..).zip(&competition.seats) {
-                    let own = self.read(at, CANDIDATES, seat);
+                    let own = self.read_entry(at, (CANDIDATES, Some(n)), seat);
                     self.place(
                         Place::Candidate(n),
                         at,
@@ -196,7 +229,7 @@ impl Reader<'_> {
                     );
                 }
                 for (n, judge) in (1..).zip(&competition.judge.models) {
-                    let own = self.read(at, JUDGE, judge);
+                    let own = self.read_entry(at, (JUDGE, Some(n)), judge);
                     self.place(Place::Judge(n), at, &[(Origin::Assignment, &own)]);
                 }
             }
@@ -229,11 +262,13 @@ impl Reader<'_> {
     }
 
     fn fallbacks(&mut self, item: Option<&ItemRef>, spec: &str) -> Vec<Line> {
-        worker_seats::fallbacks(spec, self.known, self.name_ok)
-            .into_iter()
-            .map(|entry| match entry {
+        let words = fallback_entries(spec);
+        let read = worker_seats::fallbacks(spec, self.known, self.name_ok);
+        (1..)
+            .zip(words.into_iter().zip(read))
+            .map(|(entry, (at, said))| match said {
                 Ok(said) => Line::Says(said),
-                Err(why) => self.misread(item, FALLBACK, why),
+                Err(why) => self.misread(item, (FALLBACK, Some(entry)), &spec[at], why),
             })
             .collect()
     }
@@ -265,37 +300,23 @@ fn fields<'a>(field: &regex::Regex, lines: impl Iterator<Item = &'a str>) -> [&'
     out
 }
 
-/// What an item's own lines, or the contract's for every item, say about who builds, who reviews
-/// and what takes over. A line that cannot be read is left out, and [`of`] names it.
+/// The words of the lines that say who builds, who reviews and what takes over, as written: empty
+/// where there is no line, and each fallback on its own.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Said {
-    pub builder: Option<Assignment>,
-    /// `Some(None)` for `none`: nobody reviews.
-    pub review: Option<Option<Assignment>>,
-    pub fallback: Vec<Assignment>,
+pub struct Written {
+    pub builder: String,
+    pub review: String,
+    pub fallback: Vec<String>,
 }
 
-fn any(_: &str) -> bool {
-    true
-}
-
-/// What the words of one line or entry say; `None` when they say nothing or cannot be read.
-#[must_use]
-pub fn words(spec: &str) -> Option<Assignment> {
-    Assignment::read(spec, &any, &any).ok()
-}
-
-impl Said {
+impl Written {
     fn of([builder, review, fallback]: [&str; 3]) -> Self {
         Self {
-            builder: words(builder),
-            review: match review.trim() {
-                "none" => Some(None),
-                spec => words(spec).map(Some),
-            },
-            fallback: worker_seats::fallbacks(fallback, &any, &any)
+            builder: builder.trim().to_owned(),
+            review: review.trim().to_owned(),
+            fallback: fallback_entries(fallback)
                 .into_iter()
-                .filter_map(Result::ok)
+                .map(|at| fallback[at].to_owned())
                 .collect(),
         }
     }
@@ -310,6 +331,59 @@ impl Said {
     #[must_use]
     pub fn by_item(item: &PlanItem) -> Self {
         Self::of(fields(&ITEM_FIELD, item.body.iter().map(String::as_str)))
+    }
+
+    /// Whether somebody reviews; `None` when no line says.
+    fn reviews(&self) -> Option<bool> {
+        (!self.review.is_empty()).then(|| self.review != "none")
+    }
+}
+
+fn any(_: &str) -> bool {
+    true
+}
+
+/// What the words of one line or entry say; `None` when they say nothing or cannot be read.
+#[must_use]
+pub fn words(spec: &str) -> Option<Assignment> {
+    Assignment::read(spec, &any, &any).ok()
+}
+
+/// One line or entry as the app reads it: what it says of its agent, or the words nobody can read
+/// and why; null where nothing is written. `needs_agent` is for what takes over, which has no wider
+/// line to leave the agent to.
+#[must_use]
+pub fn written_json(
+    spec: &str,
+    known: &dyn Fn(&str) -> bool,
+    name_ok: &dyn Fn(&str) -> bool,
+    needs_agent: bool,
+) -> Value {
+    let spec = spec.trim();
+    if spec.is_empty() {
+        return Value::Null;
+    }
+    let read = if needs_agent {
+        worker_seats::fallback(spec, known, name_ok)
+    } else {
+        Assignment::read(spec, known, name_ok)
+    };
+    match read {
+        Ok(said) => said.to_json(),
+        Err(why) => json!({ "unread": { "words": spec, "why": why.to_string() } }),
+    }
+}
+
+/// The words `v` stands for on its line, in the shape [`written_json`] gives them. What nobody could
+/// read is written back as it was.
+///
+/// # Errors
+/// It names no agent, character or skill, in words a person reads.
+pub fn written_words(v: &Value) -> Result<String, String> {
+    match v["unread"]["words"].as_str() {
+        Some(words) if !words.contains(['\n', '\r']) => Ok(words.to_owned()),
+        Some(_) => Err("a line of a plan is one line".to_owned()),
+        None => Assignment::from_json(v).map(|said| said.to_string()),
     }
 }
 
@@ -330,9 +404,9 @@ pub struct Assigned {
 pub fn assigned(plan: &Plan) -> (Assigned, Vec<(usize, Assigned)>) {
     let section = plan_edit::section_text(&plan.contract, HEADING).unwrap_or_default();
     let at_once = builders_said(&section)
-        .and_then(Builders::parse)
-        .map_or(0, |b| usize::try_from(b.at_once).unwrap_or(usize::MAX));
-    let all = Said::by_plan(plan);
+        .and_then(at_once)
+        .map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX));
+    let all = Written::by_plan(plan);
     let mut shift = Assigned {
         coordinator: 1,
         ..Assigned::default()
@@ -340,22 +414,19 @@ pub fn assigned(plan: &Plan) -> (Assigned, Vec<(usize, Assigned)>) {
     let mut left = 0;
     let mut items = Vec::new();
     for item in plan.items.iter().filter(|i| i.state == ItemState::Open) {
-        let own = Said::by_item(item);
+        let own = Written::by_item(item);
         let mut here = Assigned::default();
         if let Some(competition) = &item.competition {
             here.builders = competition.count;
             here.judges = competition.judge.models.len();
-        } else if own.builder.is_some() || all.builder.is_some() {
+        } else if !own.builder.is_empty() || !all.builder.is_empty() {
             here.builders = 1;
         } else if at_once > 0 {
             left += 1;
         } else {
             here.coordinator = 1;
         }
-        here.reviewers = usize::from(matches!(
-            own.review.as_ref().or(all.review.as_ref()),
-            Some(Some(_))
-        ));
+        here.reviewers = usize::from(own.reviews().or(all.reviews()).unwrap_or(false));
         shift.builders += here.builders;
         shift.reviewers += here.reviewers;
         shift.judges += here.judges;

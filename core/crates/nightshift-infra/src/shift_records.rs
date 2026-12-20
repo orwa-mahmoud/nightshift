@@ -7,6 +7,7 @@ use std::io::{self, Write as _};
 use std::path::Path;
 
 use nightshift_domain::inbox;
+use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::punch;
 
 use crate::prefs::pref;
@@ -179,6 +180,20 @@ pub fn recorded_host(site: &Site) -> Option<String> {
     let held = site.path("session").is_some_and(|f| is_plain_file(&f))
         || crate::lease::load(site).is_some();
     held.then(|| session_host(site))
+}
+
+/// What the Coordinator of the shift runs on: the host that holds it, with the model and the effort
+/// it was launched with there. `None` for a shift nobody has held.
+#[must_use]
+pub fn coordinator_seat(site: &Site) -> Option<HostSeat> {
+    let host = recorded_host(site)?;
+    let is_its = launched_with(site, "host") == host;
+    let part = |v: String| Some(v).filter(|v| is_its && !v.is_empty());
+    Some(HostSeat {
+        host,
+        model: part(launch_model(site)),
+        effort: part(launch_effort(site)),
+    })
 }
 
 /// The effort the session was launched with, as its launch record says.

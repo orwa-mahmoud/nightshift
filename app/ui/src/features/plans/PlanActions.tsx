@@ -1,7 +1,7 @@
 import { ACTION_KINDS, NO_ARGUMENTS, type ActionKind } from "@contracts/catalog";
 import { ERROR_CODES } from "@contracts/api";
-import type { Assignment, CompetitionJudge, ItemAssignment, Plan, PlanEdit, PlanItemParts, PlanItemRef, PlanRoles, PlanWorkChange, ShiftChecks, ShiftQuestions, Seat } from "@contracts/plans";
-import { ASK_TIMEOUTS, CHECK_TIMES, REVIEW_CHOICES } from "@contracts/plans";
+import type { Assignment, CompetitionJudge, ItemAssignment, Plan, PlanEdit, PlanItemParts, PlanItemRef, PlanRoles, PlanWorkChange, ReviewAssignment, ShiftChecks, ShiftQuestions, Seat } from "@contracts/plans";
+import { ASK_TIMEOUTS, CHECK_TIMES, COMMIT_POLICIES, PLAN_PLACES, REVIEW_CHOICES } from "@contracts/plans";
 import { COMPETITION_PACES } from "@contracts/shifts";
 import { STRATEGIES } from "@contracts/timeline";
 import { EFFORT_SUPPORT } from "@contracts/agents";
@@ -77,9 +77,9 @@ const whatIsOffered = (offered: Offered, asked: Seat): string =>
   offered[asked.host] === undefined ? `the agents that can work are ${Object.keys(offered).join(", ")}` : `${asked.host} offers ${JSON.stringify(nearestOffered(offered, asked))}`;
 
 /** Who a competition's Judges are, as a call names them. */
-const judgeGiven = async (value: unknown, now: readonly Assignment[], placed: (seat: Seat) => Seat): Promise<CompetitionJudge | null> => {
+const judgeGiven = async (value: unknown, now: readonly Assignment[], placed: (seat: Seat) => Seat): Promise<Partial<CompetitionJudge> | null> => {
   if (!isRecord(value)) return null;
-  return { person: value.person === true, coordinator: value.coordinator === true, agents: await assignmentsGiven(value.agents ?? [], now, placed) };
+  return { ...(typeof value.person === "boolean" ? { person: value.person } : {}), ...(typeof value.coordinator === "boolean" ? { coordinator: value.coordinator } : {}), ...(value.agents === undefined ? {} : { agents: await assignmentsGiven(value.agents, now, placed) }) };
 };
 
 /** Why an edit did not go through, with what the part says now when someone changed it since. */
@@ -266,6 +266,30 @@ export const PlanActions = () => {
   });
   useEdit(PLAN_ACTIONS.roles, ACTION_KINDS.write, "Set who builds, who reviews and what takes over every item of a waiting plan that names nobody. One left out stays.", ROLE_ARGUMENTS, [], async (args, read) => ({ ...(await rolesGiven(args, (await read()).roles)), op: "roles" }));
   useEdit(PLAN_ACTIONS.repositories, ACTION_KINDS.write, "Choose the repositories an item of a waiting plan works in, of those the project works in; none named is all of them.", { item: ITEM, names: { type: "array", items: { type: "string" }, description: "Their names, as plan.read lists them." } }, ["item", "names"], (args) => ({ op: "repositories", item: refOf(args.item), names: textListArgument(args.names, "names") }));
+  useEdit(PLAN_ACTIONS.agent, ACTION_KINDS.write, "Write one agent of a waiting plan, and leave every other one as it is: a Judge, a candidate's Builder, a fallback, one of the shift's Builders, or who coordinates, builds or reviews.", {
+    at: { type: "string", enum: Object.values(PLAN_PLACES), description: "Which line it is on." },
+    item: { ...ITEM, type: ["string", "number", "null"], description: "The item, by its id or place; left out for the plan's own line for every item." },
+    entry: { type: ["integer", "null"], minimum: 1, description: "Which one of a list, from 1; left out adds one at the end." },
+    was: { type: ["string", "object", "null"], description: "What plan.read says there now, whole. Given, a change somebody made since is not written over." },
+    to: { ...ASSIGNMENT_SCHEMA, description: "As builder in plan.assign says it; null takes it off." },
+    count: { type: "integer", minimum: 1, description: "For any-builder: how many work as it." },
+  }, ["at", "to"], async (args) => {
+    const at = Object.values(PLAN_PLACES).find((place) => place === args.at);
+    if (at === undefined) throw new Error("at must be one of the plan's places");
+    const was = args.was as ReviewAssignment | null | undefined;
+    const kept = args.to === REVIEW_CHOICES.none || JSON.stringify(args.to) === JSON.stringify(was);
+    return {
+      op: "agent",
+      at,
+      ...(args.item === undefined || args.item === null ? {} : { item: refOf(args.item) }),
+      ...(args.entry === undefined || args.entry === null ? {} : { entry: Number(args.entry) }),
+      ...(was === undefined ? {} : { was }),
+      to: kept ? (args.to as ReviewAssignment | null) : await assignmentGiven(args.to, reviewerSaid(was), placed),
+      ...(args.count === undefined ? {} : { count: Number(args.count) }),
+    };
+  });
+  useEdit(PLAN_ACTIONS.atOnce, ACTION_KINDS.write, "Set how many Builders of a waiting plan may work at the same time; the named ones stay. 0 is no Builders, and null leaves it to the contract.", { atOnce: { type: ["integer", "null"], minimum: 0 } }, ["atOnce"], (args) => ({ op: "at-once", atOnce: args.atOnce === null ? null : Number(args.atOnce) }));
+  useEdit(PLAN_ACTIONS.commits, ACTION_KINDS.write, "Choose who commits what the Builders of a waiting plan make: the Builders as they work, or the Coordinator on the same branches once it reviewed them. Null takes the choice off.", { commits: { type: ["string", "null"], enum: [...Object.values(COMMIT_POLICIES), null] } }, ["commits"], (args) => ({ op: "commits", commits: Object.values(COMMIT_POLICIES).find((who) => who === args.commits) ?? null }));
   useEdit(
     PLAN_ACTIONS.compete,
     ACTION_KINDS.write,
@@ -276,7 +300,7 @@ export const PlanActions = () => {
       pace: { type: "string", enum: Object.values(COMPETITION_PACES) },
       groupSize: { type: "integer", minimum: 1, description: "With groups: how many work at a time." },
       candidates: { type: "array", items: ASSIGNMENT_SCHEMA, description: "Who builds each, in order; null for the item's own Builder." },
-      judge: { type: "object", properties: { person: { type: "boolean", description: "The person has the final say." }, coordinator: { type: "boolean" }, agents: { type: "array", items: ASSIGNMENT_SCHEMA, description: "One entry for each Judge." } }, required: ["agents"], additionalProperties: false },
+      judge: { type: "object", description: "One left out stays.", properties: { person: { type: "boolean", description: "The person has the final say." }, coordinator: { type: "boolean" }, agents: { type: "array", items: ASSIGNMENT_SCHEMA, description: "One entry for each Judge." } }, additionalProperties: false },
       strategy: { type: "string", enum: Object.values(STRATEGIES), description: "coordinator: the Judges recommend and the Coordinator decides. majority: more than half of the Judges. ranked: each ranks every candidate. A vote needs a Judge." },
     },
     ["item"],

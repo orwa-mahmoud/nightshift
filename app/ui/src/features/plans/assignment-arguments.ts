@@ -48,6 +48,8 @@ export const assignmentGiven = async (value: unknown, now: Assignment | null, pl
   };
   if (typeof value === "string") return value.trim() === "" ? null : onSeat(now, seatFor(seatGiven(value)));
   if (!isRecord(value)) return null;
+  // Words nobody can read stay as they are written.
+  if (isRecord(value.unread)) return value;
   const { character, skills } = value as { readonly character?: unknown; readonly skills?: Assignment["skills"] };
   const asked = seatSaid(value);
   return onSeat({ ...(character === undefined ? {} : { character: await characterGiven(character) }), ...(skills === undefined ? {} : { skills }) }, asked === null ? null : sameSeat(asked, had) ? asked : placed(asked));

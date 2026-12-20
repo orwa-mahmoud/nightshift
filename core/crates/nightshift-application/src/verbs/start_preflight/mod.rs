@@ -9,7 +9,7 @@ mod worktree;
 mod worktrees;
 
 pub(crate) use worktree::has_branch;
-pub(crate) use worktrees::{unready, unready_alone, unusable};
+pub(crate) use worktrees::{branches, unready, unready_alone, unusable};
 
 use std::path::{Path, PathBuf};
 

@@ -9,6 +9,7 @@ import { AddAgent } from "./AddAgent";
 import { AssignmentRow } from "./AssignmentRow";
 import { usePlanInHand } from "./context";
 import { useLine } from "./use-line";
+import { useReturnFocus } from "./use-return-focus";
 
 /** A list's entries with a key each, and their number from 1. */
 export const numbered = (all: readonly (Assignment | null)[]) => withKeys(all, () => "entry").map(({ key, item }, index) => ({ key, said: item, entry: index + 1 }));
@@ -18,11 +19,12 @@ export const Fallbacks = ({ item, entries, openAsk }: Readonly<{ item: number | 
   const { t } = useTranslation(NAMESPACES.plans);
   const { projectId, plan, choices } = usePlanInHand();
   const { write, pending, problem } = useLine(projectId, plan);
+  const { list, askFocus } = useReturnFocus(pending);
   const at = (entry: number) => ({ place: PLAN_PLACES.fallback, item, entry }) as const;
   return (
-    <Stack gap="xs" data-testid="fallbacks">
+    <Stack gap="xs" ref={list} tabIndex={-1} role="group" aria-label={t("fallback")} data-testid="fallbacks">
       {numbered(entries).map(({ key, entry }) => (
-        <AssignmentRow key={key} line={at(entry)} needsAgent onRemove={() => { write(at(entry), null); }} {...(openAsk === undefined ? {} : { openAsk })} />
+        <AssignmentRow key={key} line={at(entry)} needsAgent onRemove={() => { askFocus(); write(at(entry), null); }} {...(openAsk === undefined ? {} : { openAsk })} />
       ))}
       {entries.length === 0 && item !== null && plan.roles.fallback.length > 0 && (
         <Text size="xs" c="dimmed">{t("agents.fallbackFromPlan")}</Text>

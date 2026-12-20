@@ -52,6 +52,8 @@ export const ERROR_CODES = {
   /** Someone else's answer to the decision took effect first; the body carries the decision as it stands. */
   decisionAnswered: "decision-answered",
   planChanged: "plan-changed",
+  /** A plan's file could not be written, and stands as it did; the log has the cause. */
+  planNotSaved: "plan-not-saved",
   /** A conversation's line of waiting messages changed since the window last read it; the body carries the line as it stands. */
   lineChanged: "line-changed",
   /** A message carries an attachment that is gone or that its agent cannot take; the body lists each, and nothing was sent. */

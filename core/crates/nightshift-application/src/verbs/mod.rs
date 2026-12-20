@@ -64,7 +64,7 @@ mod shift_estimate;
 mod shift_policy;
 mod snag;
 mod start_agent;
-mod start_preflight;
+pub(crate) mod start_preflight;
 pub(crate) mod start_shift;
 pub(crate) mod start_watchman;
 mod status;
@@ -242,6 +242,36 @@ pub fn known_shift(site: &nightshift_infra::site::Site, named: &str) -> Result<(
         all.join(" ")
     };
     Err(format!("there is no shift named {named}; shifts: {list}"))
+}
+
+/// The launch scope and the program of the agent of `host` that coordinates the shift of `site`, once
+/// that host can run one; else a refusal that says what keeps it from it, with `instead` as what to
+/// do then.
+fn host_ready(
+    site: &nightshift_infra::site::Site,
+    host: &str,
+    instead: &str,
+) -> Result<(String, String), u8> {
+    use nightshift_domain::assignment_resolve::Unready;
+    use nightshift_infra::{plugin, recovery, worker};
+    let scope = recovery::effective_scope(site, host);
+    let Some(why) = worker::unready(site, host, plugin::root().as_deref()) else {
+        return match worker::program(site, host, &scope) {
+            Ok(program) => Ok((scope, program)),
+            Err(why) => Err(refuse(&format!("worker {why}"), Some(instead))),
+        };
+    };
+    let repair = match &why {
+        Unready::NotInstalled(_) => format!("install and sign in to the {host} CLI"),
+        Unready::NoPlugin(_) => {
+            format!("install or update Nightshift in {host}, or choose another agent")
+        }
+        Unready::NoLaunch(_) => recovery::repair(site, &scope),
+    };
+    Err(refuse(
+        &format!("worker {why}"),
+        Some(&format!("{}, {instead}", repair.trim_end_matches('.'))),
+    ))
 }
 
 /// Print a refused verdict and, when there is one, the repair that follows it; the exit status a

@@ -3,8 +3,11 @@
 //! fallback is one or more seats joined by `;` or the word `then`. A line can also name the
 //! character and the skills its agent works with, as [`Assignment`] reads them.
 
-use crate::assignment::{self, Assignment, Unreadable};
+use std::ops::Range;
+
+use crate::assignment::{Assignment, Unreadable};
 use crate::plan_records::HostSeat;
+use crate::written_list;
 
 /// One seat, as written after its line's colon.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,17 +98,28 @@ pub fn fallbacks(
     known: &dyn Fn(&str) -> bool,
     name_ok: &dyn Fn(&str) -> bool,
 ) -> Vec<Result<Assignment, Unreadable>> {
-    assignment::split(spec, &[';'], &[" then "])
+    fallback_entries(spec)
         .into_iter()
-        .filter(|entry| !entry.trim().is_empty())
-        .map(|entry| {
-            let said = Assignment::read(entry, known, name_ok)?;
-            if said.seat.is_none() {
-                return Err(Unreadable::WithoutAgent(entry.trim().to_owned()));
-            }
-            Ok(said)
-        })
+        .map(|at| fallback(&spec[at], known, name_ok))
         .collect()
+}
+
+/// Where the entries of a fallback line's words are.
+pub(crate) fn fallback_entries(spec: &str) -> Vec<Range<usize>> {
+    written_list::entries(spec, &[';'], &[" then "])
+}
+
+/// One entry of a fallback line.
+pub(crate) fn fallback(
+    entry: &str,
+    known: &dyn Fn(&str) -> bool,
+    name_ok: &dyn Fn(&str) -> bool,
+) -> Result<Assignment, Unreadable> {
+    let said = Assignment::read(entry, known, name_ok)?;
+    if said.seat.is_none() {
+        return Err(Unreadable::WithoutAgent(entry.to_owned()));
+    }
+    Ok(said)
 }
 
 /// A fallback list in its written form: its entries joined by `; `.
@@ -246,13 +260,25 @@ pub fn rewrite(text: &str, id: &str, set: &[(Role, Option<String>)]) -> Option<S
             .any(|l| Role::of(l.strip_suffix('\r').unwrap_or(l)).is_some_and(|(r, _)| r == role))
     };
     let mut out = String::new();
+    // A new line stands in as the item's others do, and ends as the item's own does.
+    let lead = bare[start + 1..=end]
+        .iter()
+        .find(|l| !l.trim().is_empty())
+        .map(|l| &l[..l.len() - l.trim_start().len()]);
+    let end_of = |raw: &str| if raw.ends_with("\r\n") { "\r\n" } else { "\n" };
     for (i, raw) in lines.iter().enumerate() {
         if i == start {
             push_line(&mut out, raw);
             for role in Role::ALL.into_iter().filter(|role| !has(*role)) {
                 if let Some(Some(line)) = wanted(set, role) {
-                    out.push_str(line);
-                    out.push('\n');
+                    match lead {
+                        Some(lead) => {
+                            out.push_str(lead);
+                            out.push_str(line.trim_start());
+                        }
+                        None => out.push_str(line),
+                    }
+                    out.push_str(end_of(raw));
                 }
             }
             continue;
@@ -264,8 +290,9 @@ pub fn rewrite(text: &str, id: &str, set: &[(Role, Option<String>)]) -> Option<S
             .and_then(|(role, _)| wanted(set, role));
         match next {
             Some(Some(line)) => {
-                out.push_str(line);
-                out.push('\n');
+                out.push_str(&t[..t.len() - t.trim_start().len()]);
+                out.push_str(line.trim_start());
+                out.push_str(end_of(raw));
             }
             Some(None) => {}
             None => push_line(&mut out, raw),
