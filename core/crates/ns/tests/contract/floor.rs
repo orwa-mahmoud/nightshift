@@ -123,8 +123,10 @@ fn a_shifts_ballots_and_allowances_read_the_same_while_it_runs_and_once_it_is_fi
     let all = records(&f, "night");
     assert_eq!(all[..early.len()], early, "what was told stays as it was");
     let ballots = all.iter().filter(|r| r["step"]["kind"] == "ballot");
-    let judges: Vec<&Value> = ballots.map(|r| &r["number"]).collect();
-    assert_eq!(judges, [&json!(1), &json!(2), &json!(3)]);
+    // The Judges vote at the same time, so their ballots come in any order.
+    let mut judges: Vec<_> = ballots.map(|r| r["number"].as_u64()).collect();
+    judges.sort_unstable();
+    assert_eq!(judges, [Some(1), Some(2), Some(3)]);
 
     // Each agent's host spoke in that agent's own folder, and both agents share one account.
     let said: Vec<&Value> = all.iter().filter(|r| r["kind"] == "allowance").collect();
