@@ -174,8 +174,13 @@ impl Judging {
 }
 
 fn set_aside(ballot: &Ballot, reason: &Reason) -> String {
+    // What the Judge had to do then is no news to whoever reads the record.
+    let why = match reason {
+        Reason::Stale(changed) => format!("candidate {} changed after it", listed(changed)),
+        other => other.to_string(),
+    };
     format!(
-        "Judge {} for {}, {}: {reason}.",
+        "Judge {} for {}, {}: {why}.",
         ballot.judge,
         ballot.vote.words(),
         ballot.at

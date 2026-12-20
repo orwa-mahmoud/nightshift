@@ -257,10 +257,7 @@ fn the_winner_is_revised(f: &Fixture) {
         "{text}"
     );
     assert!(text.contains("Judge 1 for candidate 2"), "{text}");
-    assert!(
-        text.contains("changed since it was examined: candidate 2"),
-        "{text}"
-    );
+    assert!(text.contains("candidate 2 changed after it"), "{text}");
     let told = steps(f);
     assert!(told.contains(&"revised".to_owned()), "{told:?}");
 
@@ -581,6 +578,73 @@ fn a_reserved_choice_goes_to_the_person_as_a_decision_with_the_votes_winner_reco
         ["counted", "recommended", "verdict"],
         "{told:?}"
     );
+}
+
+#[test]
+fn a_tie_reserved_to_the_person_takes_the_coordinators_recommendation_and_their_answer() {
+    let f = night(
+        "voting-tie",
+        2,
+        "person after votes; votes",
+        "  - Judging: majority vote\n",
+        "1 1\n2 2\n",
+    );
+    judged(&f);
+    let (out, code) = competition(&f, &["count"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("next the person decides and the vote names nobody"),
+        "{out}"
+    );
+    assert_eq!(
+        decisions(&f),
+        [],
+        "nobody is asked before there is something to recommend"
+    );
+    let why = ["--why", "Less to keep working."];
+    let (out, code) = competition(
+        &f,
+        &[&["judge", "--candidate", "1", "--recommend"], &why[..]].concat(),
+    );
+    assert_eq!(code, 0, "{out}");
+    let asked = decisions(&f);
+    assert!(asked[0].1.contains("Less to keep working."), "{asked:?}");
+    let name = asked[0].0.file_stem().expect("a name").to_string_lossy();
+    let id = name.rsplit('-').next().expect("an id").to_owned();
+    let (out, err, code) = ns_with(
+        &f,
+        &["decide", &id, "approve", "--by", "Sam", "--note", "Go on"],
+        &[],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    // The shift is told of the answer once, and counting says the same.
+    let site = nightshift_infra::site::Site::open(&f.project, Some("night".into()));
+    let site = site.expect("a site");
+    let told = nightshift_infra::competition::notice(&site);
+    assert!(told.contains("the owner answered"), "{told}");
+    assert_eq!(nightshift_infra::competition::notice(&site), "");
+    let (out, code) = competition(&f, &["count"]);
+    assert!(
+        code == 0 && out.contains("next the person answered (approved"),
+        "{out}"
+    );
+    let (out, code) = competition(
+        &f,
+        &[
+            "judge",
+            "--candidate",
+            "1",
+            "--by",
+            "the person",
+            "--why",
+            "Go on",
+        ],
+    );
+    assert!(
+        code == 0 && out.contains("Decided by the person: candidate 1."),
+        "{out}"
+    );
+    assert_eq!(decisions(&f).len(), 1);
 }
 
 #[test]

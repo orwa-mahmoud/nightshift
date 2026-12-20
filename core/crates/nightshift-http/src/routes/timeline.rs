@@ -84,3 +84,34 @@ pub fn answer(project_id: &str, run_id: &str) -> Answer {
         Err(e) => run_error("reading a timeline", e),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{json, step_json, Told};
+
+    #[test]
+    fn a_ballot_names_its_judge_and_every_step_its_item_and_time() {
+        let told = |data: serde_json::Value| Told {
+            id: "competition-aa11-00004-d89c705a".into(),
+            at: 1_797_728_280,
+            item: "aa11".into(),
+            data: data.as_object().cloned().unwrap_or_default(),
+        };
+        let ballot = json!({ "kind": "ballot", "ballot": { "judge": 2, "choice": 1 } });
+        assert_eq!(
+            step_json(&told(json!({ "kind": "competition-step", "step": ballot }))),
+            json!({
+                "kind": "competition-step", "step": ballot, "itemId": "aa11",
+                "id": "competition-aa11-00004-d89c705a", "at": "2026-12-20T00:58:00+00:00",
+                "role": "judge", "lane": 2,
+            })
+        );
+        let opened = step_json(&told(
+            json!({ "kind": "competition", "candidates": [1, 2] }),
+        ));
+        assert_eq!(
+            (&opened["role"], &opened["lane"]),
+            (&json!(null), &json!(null))
+        );
+    }
+}
