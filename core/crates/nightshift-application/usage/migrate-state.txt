@@ -12,11 +12,18 @@ shifts cannot be told apart, or a shift already filed elsewhere, stays as filed 
 with its record, the decision threads written at its revisions and a new identity; a plan a shift
 started from unchanged stays where it is. The settings follow in the rules and in every copy a
 shift keeps, and so do the Git ignore lines: a private record stays private at its new place, and Git sees none
-of the records while an apply runs. Evidence, and a project saved in a record, stay as found. A top-level entry in the owner's catalog folders, in
+of the records while an apply runs. A path written whole, in a link or in the orders of a live punch
+list, follows its record. Evidence, and a project saved in a record, stay as found. A top-level entry in the owner's catalog folders, in
 the project and in the user folder, moves into the catalog folder its name or title matches; one
 that matches no folder is named and stays. Nothing changes until it runs with --apply, which
 performs exactly what the preview lists. When that apply moves or rewrites a record, it tells the
 model to bring the old records up to date.
+
+On a project shared through Git, one clone migrates and commits; each other clone pulls, then runs
+this too. Its private files (runtime files, evidence, messages) are still at the earlier places,
+where the ignore lines keep them out of Git, and they join the pulled folder of the same shift, file
+by file. A file whose place another file holds stays, is named, and stops nothing else. Two clones
+that each migrated before either pulled hold the same records.
 
 It refuses while the shift is armed, while a watchman is alive and while a lock is held. It never
 overwrites, and it removes only the folders its own moves leave empty: a destination that already

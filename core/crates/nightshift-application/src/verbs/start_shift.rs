@@ -20,8 +20,8 @@ use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::{
-    archive, clock, folder_move, hosts, lease, plan_record, plans, records, recovery, rules_check,
-    scaffold, shift_history, shift_log, shifts, trail, work_target, worker, workspace,
+    archive, clock, folder_move, hosts, lease, migrate, plan_record, plans, records, recovery,
+    rules_check, scaffold, shift_history, shift_log, shifts, trail, work_target, worker, workspace,
 };
 
 const USAGE: &str = include_str!("../../usage/start-shift.txt");
@@ -612,6 +612,16 @@ fn opening(o: &Opts) -> Result<Site, u8> {
             ),
             None,
         ));
+    }
+    match migrate::left_behind(&site) {
+        Ok(None) => {}
+        Ok(Some(place)) => {
+            return Err(super::refuse(
+                &format!("layout this clone keeps private files at their earlier places ({place}); join them to the records it pulled with ns migrate-state --apply, then run this again"),
+                None,
+            ));
+        }
+        Err(why) => return Err(super::refuse(&format!("layout {why}"), None)),
     }
     if !o.settings.is_empty() {
         let problems = rules_check::member_problems(&site, &o.settings);
