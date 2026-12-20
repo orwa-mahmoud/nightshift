@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.2.0...core-v0.2.1) (2026-12-20)
+
+
+### Performance Improvements
+
+* ask Git once where a repository is ([713bfca](https://github.com/orwa-mahmoud/nightshift/commit/713bfca309811f8f53bacc8c40def09a42bceeb6))
+
 ## [0.2.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.1.0...core-v0.2.0) (2026-12-20)
 
 
