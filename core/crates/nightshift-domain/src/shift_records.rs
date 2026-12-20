@@ -1,4 +1,4 @@
-//! A run's records as the app shows them: its id, its items, tokens and models, time, snags,
+//! A shift's records as the app shows them: its id, its items, tokens and models, time, snags,
 //! messages, shift log and state, read from the text of its files.
 
 use std::sync::LazyLock;
@@ -8,7 +8,7 @@ use regex::Regex;
 use crate::plan_records::{worker_in, worker_of_all, HostSeat};
 use crate::punch::{item_line, ItemState};
 
-/// The mark between a filed run's archive folder and its name, `2026-11-18~export-notes`. Neither
+/// The mark between a filed shift's archive folder and its name, `2026-11-18~export-notes`. Neither
 /// holds it, so the two come apart again without looking at the disk.
 pub const FILED_SEPARATOR: char = '~';
 
@@ -38,7 +38,7 @@ static SESSION_RUN: LazyLock<Regex> =
 static MESSAGE_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^##\s+(Owner|Agent|Worker)\s+·\s(.+)$").expect("compiles"));
 
-/// Where a run is: in the live `runs/` folder, or filed under `archive/<folder>/runs/`. The
+/// Where a shift is: in the live `runs/` folder, or filed under `archive/<folder>/runs/`. The
 /// archive folder is named as the project's layout names it: a date, the shift's name, the date
 /// and the name, or `shift-<id>`, each with `-shift-N` for a repeat.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,7 +48,7 @@ pub enum ShiftId {
 }
 
 impl ShiftId {
-    /// The run's folder name, which `ns --shift` takes.
+    /// The shift's folder name, which `ns --shift` takes.
     #[must_use]
     pub fn name(&self) -> &str {
         match self {
@@ -57,7 +57,7 @@ impl ShiftId {
     }
 }
 
-/// A run id the app gave out; `None` for anything else.
+/// A shift id the app gave out; `None` for anything else.
 #[must_use]
 pub fn parse_shift_id(id: &str) -> Option<ShiftId> {
     if let Some(c) = FILED_ID.captures(id) {
@@ -71,7 +71,7 @@ pub fn parse_shift_id(id: &str) -> Option<ShiftId> {
     })
 }
 
-/// Whether `name` can be a run folder's name.
+/// Whether `name` can be a shift folder's name.
 #[must_use]
 pub fn is_shift_name(name: &str) -> bool {
     LIVE_NAME.is_match(name)
@@ -93,7 +93,7 @@ pub fn archive_date(folder: &str) -> Option<&str> {
         .map(|m| m.as_str())
 }
 
-/// The id of the shift run `name`, filed in the archive folder `archive` when it was.
+/// The id of the shift `name`, filed in the archive folder `archive` when it was.
 #[must_use]
 pub fn listed_shift_id(archive: Option<&str>, name: &str) -> String {
     archive.map_or_else(
@@ -125,7 +125,7 @@ pub enum AgentRole {
 }
 
 impl AgentRole {
-    /// The role as an agent's folder and run name spell it: `builder` for the Builder of an item,
+    /// The role as an agent's folder and name spell it: `builder` for the Builder of an item,
     /// `builder<n>` for the Builder of candidate `n`, `review` and `judge<n>`.
     #[must_use]
     pub fn word(self) -> String {
@@ -205,7 +205,7 @@ pub fn agent_dir_parts(dir: &str) -> Option<(AgentRole, String)> {
     Some((AgentRole::from_word(&c[1])?, c[2].to_owned()))
 }
 
-/// An agent's run name.
+/// An agent's name.
 #[must_use]
 pub fn agent_name(shift: &str, role: AgentRole, item: &str) -> String {
     format!("{shift}-{}-{item}", role.word())
@@ -487,7 +487,7 @@ pub enum Sender {
     Worker,
 }
 
-/// A run's messages: each `## Owner · <time>` or `## Agent · <time>` section, a heading an
+/// A shift's messages: each `## Owner · <time>` or `## Agent · <time>` section, a heading an
 /// earlier layout wrote as `## Worker`, in order.
 #[must_use]
 pub fn messages(text: &str) -> Vec<(Sender, String, String)> {
@@ -539,7 +539,7 @@ pub fn finding_ids(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// A run's state, as `ns status` reports it: stopped, then ended, then armed. A filed run that
+/// A shift's state, as `ns status` reports it: stopped, then ended, then armed. A filed shift that
 /// has lost its markers has ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShiftState {
@@ -549,7 +549,7 @@ pub enum ShiftState {
     NotArmed,
 }
 
-/// The marker files a run's state is read from.
+/// The marker files a shift's state is read from.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Markers {
     /// The stop-work order.
@@ -560,7 +560,7 @@ pub struct Markers {
     pub armed: bool,
 }
 
-/// A run's state from its markers; `filed` for a run under the archive.
+/// A shift's state from its markers; `filed` for a shift under the archive.
 #[must_use]
 pub fn shift_state(markers: Markers, filed: bool) -> ShiftState {
     if markers.stop {
@@ -574,7 +574,7 @@ pub fn shift_state(markers: Markers, filed: bool) -> ShiftState {
     }
 }
 
-/// Where a run's work lives: its branch, the commit it started from, and the checkout that holds
+/// Where a shift's work lives: its branch, the commit it started from, and the checkout that holds
 /// them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShiftBranch {
@@ -583,7 +583,7 @@ pub struct ShiftBranch {
     pub checkout: Option<String>,
 }
 
-/// A run's branch: from its worktree record's `branch=`, `base=` and `checkout=` lines, else from
+/// A shift's branch: from its worktree record's `branch=`, `base=` and `checkout=` lines, else from
 /// its branch record, the name alone.
 #[must_use]
 pub fn shift_branch(worktree: Option<&str>, branch_file: Option<&str>) -> Option<ShiftBranch> {

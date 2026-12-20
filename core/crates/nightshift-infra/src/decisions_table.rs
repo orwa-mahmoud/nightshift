@@ -1,5 +1,5 @@
 //! The rows of a decisions table, from the records under a folder: decision files, receipts that
-//! name an item, and parking lots that still hold bullets. A run's page lists open decisions first
+//! name an item, and parking lots that still hold bullets. A shift's page lists open decisions first
 //! and links from its inbox; the project's lists the newest first with the shift as a column. The
 //! notice table lists watchman notices instead.
 

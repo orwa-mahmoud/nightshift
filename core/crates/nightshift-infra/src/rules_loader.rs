@@ -1,6 +1,6 @@
-//! The effective rules a caller reads: the team's `rules.json`, the member settings the run
-//! selected laid over it, and the run's own `rules.json` over both. A read whose elevation patterns
-//! are usable is copied into the run folder; while a shift is armed, a read that fails falls back
+//! The effective rules a caller reads: the team's `rules.json`, the member settings the shift
+//! selected laid over it, and the shift's own `rules.json` over both. A read whose elevation patterns
+//! are usable is copied into the shift folder; while a shift is armed, a read that fails falls back
 //! to that copy and says so once. A strict read, the one Start makes, never takes the copy.
 
 use std::collections::BTreeMap;
@@ -145,7 +145,7 @@ fn relative_name(site: &Site, path: &Path) -> String {
         .map_or_else(|_| path.display().to_string(), |p| p.display().to_string())
 }
 
-/// The run this read is for, when the layout keeps runs and one is selected: an item's agent reads
+/// The shift this read is for, when the layout keeps shifts and one is selected: an item's agent reads
 /// the rules of the shift it works for.
 fn the_shift(site: &Site) -> Option<String> {
     if !site.keeps_shifts() {
@@ -154,8 +154,8 @@ fn the_shift(site: &Site) -> Option<String> {
     site.parent_shift().or_else(|| site.selected_shift())
 }
 
-/// Where the selected run keeps its own rules, whether or not it has written any; `None` when the
-/// layout keeps no runs or none is selected.
+/// Where the selected shift keeps its own rules, whether or not it has written any; `None` when the
+/// layout keeps no shifts or none is selected.
 #[must_use]
 pub fn shift_file_path(site: &Site) -> Option<PathBuf> {
     let run = the_shift(site)?;
@@ -200,11 +200,11 @@ fn member_file(site: &Site, shared: &Path) -> Result<Option<PathBuf>, String> {
     Ok(Some(file))
 }
 
-/// The rules files this site reads, the narrowest first: the run's own, the member settings it
+/// The rules files this site reads, the narrowest first: the shift's own, the member settings it
 /// selected, the shared one.
 ///
 /// # Errors
-/// The member settings the run selected are not there.
+/// The member settings the shift selected are not there.
 pub fn layers(site: &Site) -> Result<Vec<PathBuf>, String> {
     let Some(shared) = site.path("rules") else {
         return Ok(Vec::new());
@@ -217,7 +217,7 @@ pub fn layers(site: &Site) -> Result<Vec<PathBuf>, String> {
         .collect())
 }
 
-/// The run folder that keeps the last rules that read: the armed marker's `run/` folder, for the
+/// The shift folder that keeps the last rules that read: the armed marker's `run/` folder, for the
 /// shared rules file.
 fn copy_dir(site: &Site, shared: &Path) -> Option<PathBuf> {
     if site.path("rules").as_deref() != Some(shared) {

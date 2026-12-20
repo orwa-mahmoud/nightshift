@@ -56,11 +56,11 @@ pub type Refusal = (u8, String);
 /// One file's outcome: `wrote <rel>` or `kept <rel>`.
 pub type Line = String;
 
-/// The site a per-run file lands in: the run named or the only one, else the first run, claimed
+/// The site a per-shift file lands in: the shift named or the only one, else the first run, claimed
 /// now and named by date.
 ///
 /// # Errors
-/// The caller named no run folder, several shifts and none named, or no run could be claimed.
+/// The caller named no shift folder, several shifts and none named, or no shift could be claimed.
 fn first_shift(site: &Site) -> Result<Site, Refusal> {
     if let Some(run) = site.selected_shift() {
         return Ok(site.for_shift(&run));
@@ -147,7 +147,7 @@ fn write(site: &Site, key: &str, body: Option<&str>) -> Result<Line, Refusal> {
 /// Write the named keys, or what every shift uses. Returns one line per file.
 ///
 /// # Errors
-/// A file or folder could not be written, or a per-run file has no run to live in.
+/// A file or folder could not be written, or a per-shift file has no shift to live in.
 pub fn scaffold(site: &Site, keys: &[String]) -> Result<Vec<Line>, Refusal> {
     let defaults: Vec<String> = DEFAULT.iter().map(|k| (*k).to_owned()).collect();
     let keys = if keys.is_empty() { &defaults } else { keys };

@@ -113,11 +113,11 @@ fn files_under(dir: &Path) -> Vec<PathBuf> {
 struct Reconciled {
     /// Records in the archive folder.
     filed: usize,
-    /// Records still live in the run's folder.
+    /// Records still live in the shift's folder.
     live: usize,
     /// Records on both sides that read the same.
     same: usize,
-    /// Records on both sides that differ, relative to the run's folder.
+    /// Records on both sides that differ, relative to the shift's folder.
     differ: Vec<String>,
 }
 
@@ -278,8 +278,8 @@ fn resume_one(ws: &Path, site: &Site, j: &Journal, check: bool) -> Result<String
     Ok(out)
 }
 
-/// The archive of a run whose folder is gone: every record left before the note was cleared, so
-/// only the note is left, and it is cleared unless this is a check. A run whose archive folder
+/// The archive of a shift whose folder is gone: every record left before the note was cleared, so
+/// only the note is left, and it is cleared unless this is a check. A shift whose archive folder
 /// is gone as well is refused.
 fn already_filed(
     site: &Site,

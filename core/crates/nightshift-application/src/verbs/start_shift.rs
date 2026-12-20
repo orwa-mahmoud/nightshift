@@ -1,4 +1,4 @@
-//! `ns start-shift`: start a named plan as a run of its own, in this conversation or in the
+//! `ns start-shift`: start a named plan as a shift of its own, in this conversation or in the
 //! background. One verdict per line; a refusal is followed by its repair.
 
 use std::fs;
@@ -155,7 +155,7 @@ impl Run<'_> {
         self.site.state().root()
     }
 
-    /// One Start preflight phase for this run, its verdicts relayed. `None` on a refusal.
+    /// One Start preflight phase for this shift, its verdicts relayed. `None` on a refusal.
     fn phase(&self, name: &str) -> Option<String> {
         let exe = std::env::current_exe().ok()?;
         let mut cmd = Command::new(exe);
@@ -179,7 +179,7 @@ impl Run<'_> {
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
         );
-        // The dry run before the move says nothing the run's own preflight repeats after it, unless
+        // The dry run before the move says nothing the shift's own preflight repeats after it, unless
         // it refuses.
         let kinds: &[&str] = if name != DRY_RUN {
             &["warn ", "refuse ", "explain ", "repair "]
@@ -507,7 +507,7 @@ fn settled(o: &Opts, w: &Waiting, list: &Path, dest: &Path, snapshot: &str) -> R
 /// How many times the site lock is tried before Start is refused.
 const LOCK_TRIES: u32 = 20;
 
-/// The process the run's lease names, when it is alive.
+/// The process the shift's lease names, when it is alive.
 fn live_worker(site: &Site) -> Option<String> {
     lease::load(site)
         .filter(|l| !l.pid.is_empty() && recorded(&l.pid, &l.start) == Alive::Yes)
@@ -586,7 +586,7 @@ fn opening(o: &Opts) -> Result<Site, u8> {
     Ok(site)
 }
 
-/// The branch and the member settings the run works with, kept with its runtime files.
+/// The branch and the member settings the shift works with, kept with its runtime files.
 fn choices(r: &Run, live: Option<&str>) -> Result<(), u8> {
     let o = r.o;
     let branch_file = r.site.path("shift-branch").unwrap_or_default();
@@ -618,7 +618,7 @@ fn choices(r: &Run, live: Option<&str>) -> Result<(), u8> {
     Ok(())
 }
 
-/// Checks that the branch asked for is the one the run's live worker (`pid`) already works on,
+/// Checks that the branch asked for is the one the shift's live worker (`pid`) already works on,
 /// as `branch_file` records it.
 fn same_branch(r: &Run, branch_file: &Path, pid: &str) -> Result<(), u8> {
     let recorded = first_line(branch_file);
@@ -639,8 +639,8 @@ fn same_branch(r: &Run, branch_file: &Path, pid: &str) -> Result<(), u8> {
     ))
 }
 
-/// The member settings the run uses: the ones it recorded, or the ones asked for, recorded now.
-/// Asking for others than the run already uses is refused.
+/// The member settings the shift uses: the ones it recorded, or the ones asked for, recorded now.
+/// Asking for others than the shift already uses is refused.
 fn member_settings(r: &Run) -> Result<String, u8> {
     let o = r.o;
     let selection = r.site.path("member-settings").unwrap_or_default();
@@ -666,7 +666,7 @@ fn member_settings(r: &Run) -> Result<String, u8> {
     Ok(o.settings.clone())
 }
 
-/// The plan's punch list in the run, the scaffold, and the run's own worktree rule.
+/// The plan's punch list in the shift, the scaffold, and the shift's own worktree rule.
 fn place(r: &Run) -> Result<(), u8> {
     place_punch_list(r)?;
     if let Err((_, message)) = scaffold::scaffold(&r.site, &[]) {
@@ -684,7 +684,7 @@ fn place(r: &Run) -> Result<(), u8> {
     own_rules(r, &text)
 }
 
-/// The run's folder inside the records, as the layout names it.
+/// The shift's folder inside the records, as the layout names it.
 fn run_rel(r: &Run) -> String {
     nightshift_domain::layout::shift_dir(r.site.state(), &r.name)
         .unwrap_or_else(|| format!("{}/{}", nightshift_domain::layout::SHIFTS_FOLDER, r.name))
@@ -731,8 +731,8 @@ fn place_punch_list(r: &Run) -> Result<(), u8> {
     Ok(())
 }
 
-/// Gives the run its own rules file, unless it has one: what its plan says of how it works, and in
-/// repository mode a worktree of its own. A length the plan names becomes the run's deadline.
+/// Gives the shift its own rules file, unless it has one: what its plan says of how it works, and in
+/// repository mode a worktree of its own. A length the plan names becomes the shift's deadline.
 fn own_rules(r: &Run, text: &str) -> Result<(), u8> {
     let choices = Choices::of(text);
     if let Some(hours) = choices.hours.filter(|h| *h > 0) {
@@ -771,7 +771,7 @@ fn own_rules(r: &Run, text: &str) -> Result<(), u8> {
     Ok(())
 }
 
-/// Sets the run's quitting time `hours` from now, unless it already has one.
+/// Sets the shift's quitting time `hours` from now, unless it already has one.
 fn give_deadline(r: &Run, hours: u64) -> Result<(), u8> {
     let Some(file) = r.site.path("deadline") else {
         return Ok(());
@@ -853,7 +853,7 @@ fn retry_run(o: &Opts) -> String {
     cmd
 }
 
-/// Arm the run and start its worker; a worker that exits at once is refused with its message.
+/// Arm the shift and start its worker; a worker that exits at once is refused with its message.
 fn launch(
     r: &Run,
     program: &str,
@@ -919,7 +919,7 @@ fn launch(
     Ok(pid)
 }
 
-/// Start the run's headless worker and its watchman.
+/// Start the shift's headless worker and its watchman.
 fn background(r: &Run) -> Result<(), u8> {
     let o = r.o;
     let site = &r.site;

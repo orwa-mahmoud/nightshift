@@ -1,4 +1,4 @@
-//! The usage records of a shift, under the run's `usage/` folder: the segment table, the marks,
+//! The usage records of a shift, under the shift's `usage/` folder: the segment table, the marks,
 //! and the item the running span is charged to.
 
 use std::fs;

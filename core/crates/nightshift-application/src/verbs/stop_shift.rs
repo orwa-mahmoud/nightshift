@@ -201,7 +201,7 @@ fn wait_worker(pid: &str) -> bool {
     settle()
 }
 
-/// When the stopped run is an agent, end its recorded worker and wait until it is gone.
+/// When what is stopped is an agent, end its recorded worker and wait until it is gone.
 fn stop_named_agent(site: &Site, reason: &str) -> bool {
     let Some(run) = site.selected_shift() else {
         return true;

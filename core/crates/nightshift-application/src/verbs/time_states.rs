@@ -1,4 +1,4 @@
-//! `ns time-states`: where a run's time went, per item and worker, with the run's totals.
+//! `ns time-states`: where a shift's time went, per item and worker, with the shift's totals.
 
 use std::collections::BTreeMap;
 
@@ -23,7 +23,7 @@ struct Lane {
     stretches: Vec<Stretch>,
 }
 
-/// Each item's sessions, grouped by the worker that held them, laid over the run's claims.
+/// Each item's sessions, grouped by the worker that held them, laid over the shift's claims.
 fn lanes(site: &Site, claims: &[Claim]) -> Vec<Lane> {
     let mut grouped: BTreeMap<(String, String), Vec<(i64, i64)>> = BTreeMap::new();
     for r in shift_intervals(site) {

@@ -532,7 +532,7 @@ fn started_line(site: &Site, active: &str) -> String {
     {
         eprintln!("nightshift: the receipt label was not tracked: {e}");
     }
-    // The shift log records the start, so the run's timeline shows the item in hand while it is
+    // The shift log records the start, so the shift's timeline shows the item in hand while it is
     // worked, not only once its session is counted.
     if let Some(number) = active
         .split_once('.')
@@ -592,7 +592,7 @@ fn notices(site: &Site) -> String {
     };
     let messages = message_notice(site);
     let ask = ask_owner_notice(site);
-    // A question or a request on a receipt, of this run or an earlier one, reaches the shift.
+    // A question or a request on a receipt, of this shift or an earlier one, reaches the shift.
     let comments = if armed(site) && !exists(site.path("stop")) {
         crate::reviews::notice(site)
     } else {

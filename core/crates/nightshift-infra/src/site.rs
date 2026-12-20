@@ -21,7 +21,7 @@ pub struct Site {
 }
 
 impl Site {
-    /// The site of `workspace`, resolving per-run keys in `named_shift` (as `NIGHTSHIFT_SHIFT`).
+    /// The site of `workspace`, resolving per-shift keys in `named_shift` (as `NIGHTSHIFT_SHIFT`).
     ///
     /// # Errors
     /// A row of the shipped layout table that cannot be read.
@@ -72,7 +72,7 @@ impl Site {
             .map(|rel| self.state.root().join(rel))
     }
 
-    /// Whether this layout keeps each shift in its own run folder.
+    /// Whether this layout keeps each shift in its own shift folder.
     #[must_use]
     pub fn keeps_shifts(&self) -> bool {
         self.table
@@ -80,25 +80,25 @@ impl Site {
             .is_some_and(nightshift_domain::layout::is_per_shift)
     }
 
-    /// The run per-run keys resolve in, when one is named or is the only one.
+    /// The shift per-shift keys resolve in, when one is named or is the only one.
     #[must_use]
     pub fn selected_shift(&self) -> Option<String> {
         selected_shift(&self.state, self.named_shift.as_deref())
     }
 
-    /// The shift the selected run helps, when it is an agent; `None` for a shift's own run.
+    /// The shift the selected shift helps, when it is an agent; `None` for a shift's own run.
     #[must_use]
     pub fn parent_shift(&self) -> Option<String> {
         let run = self.selected_shift().filter(|r| !r.is_empty())?;
         self.layout().agent_field(&run, "parent")
     }
 
-    /// The site a command acts on: in a workspace that keeps runs, the run `named`, else the one
-    /// `NIGHTSHIFT_SHIFT` names, else the only run.
+    /// The site a command acts on: in a workspace that keeps shifts, the shift `named`, else the one
+    /// `NIGHTSHIFT_SHIFT` names, else the only shift.
     ///
     /// # Errors
-    /// The state folder cannot be read, the name is not a run, or there are several runs or none
-    /// and no name; the message says which and lists the runs.
+    /// The state folder cannot be read, the name is not a shift, or there are several shifts or none
+    /// and no name; the message says which and lists the shifts.
     pub fn choose(ws: &Path, named: Option<String>) -> Result<Site, String> {
         let site = Self::open(ws, None).map_err(|e| e.to_string())?;
         if !site.keeps_shifts() {
@@ -135,7 +135,7 @@ impl Site {
         }
     }
 
-    /// The same workspace, resolving per-run keys in `run`.
+    /// The same workspace, resolving per-shift keys in `run`.
     #[must_use]
     pub fn for_shift(&self, run: &str) -> Self {
         Self {
@@ -147,7 +147,7 @@ impl Site {
         }
     }
 
-    /// Whether a shift is armed and has not ended: in the run named or the only run, or, with
+    /// Whether a shift is armed and has not ended: in the shift named or the only shift, or, with
     /// several shifts and none named, in any of them.
     #[must_use]
     pub fn is_live(&self) -> bool {
@@ -163,11 +163,11 @@ impl Site {
         armed && !ended
     }
 
-    /// The site a hook works on for conversation `session`: a run already named stays named;
-    /// otherwise the run whose session record names this conversation, while that run is armed
-    /// and has not ended, else the one armed run no conversation has bound yet (the binding probe
-    /// right after Start). With none of those the resolver's own rule stands: the only run, or no
-    /// run, which leaves a hook on a workspace of several runs off every shift.
+    /// The site a hook works on for conversation `session`: a shift already named stays named;
+    /// otherwise the shift whose session record names this conversation, while that shift is armed
+    /// and has not ended, else the one armed shift no conversation has bound yet (the binding probe
+    /// right after Start). With none of those the resolver's own rule stands: the only shift, or no
+    /// shift, which leaves a hook on a workspace of several shifts off every shift.
     #[must_use]
     pub fn for_session(&self, session: &str) -> Self {
         if self.named_shift.as_deref().is_some_and(|n| !n.is_empty()) || !self.keeps_shifts() {

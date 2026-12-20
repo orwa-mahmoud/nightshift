@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 /// The entry that makes a folder a repository of its own: a folder, or a worktree's link file.
 pub const GIT_FOLDER: &str = ".git";
 
-/// Whether `dir` holds a repository of its own, such as a run's worktree, whose files are that
+/// Whether `dir` holds a repository of its own, such as a shift's worktree, whose files are that
 /// repository's rather than the folder above it.
 #[must_use]
 pub fn holds_repository(dir: &Path) -> bool {

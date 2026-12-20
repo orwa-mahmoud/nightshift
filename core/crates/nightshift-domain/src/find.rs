@@ -279,7 +279,7 @@ pub struct Candidate<T> {
     pub title: Vec<String>,
     /// The words of its own records and of the records it sits in.
     pub words: Vec<String>,
-    /// How it turned out, and when; a run has one for itself and one for each of its items.
+    /// How it turned out, and when; a shift has one for itself and one for each of its items.
     pub facets: Vec<Facet>,
     /// When it happened, UNIX seconds; newer comes first among equal matches.
     pub at: Option<i64>,

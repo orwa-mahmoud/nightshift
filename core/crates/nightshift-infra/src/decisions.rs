@@ -1,4 +1,4 @@
-//! Parked decisions: one file per decision under the run's `inbox/decisions/`, named by its
+//! Parked decisions: one file per decision under the shift's `inbox/decisions/`, named by its
 //! title's slug and a fresh id. A bullet that answers an open decision settles it in place.
 
 use std::fs;
@@ -52,7 +52,7 @@ fn answer(one: &Path, parsed: &Bullet) -> Result<(), StoreError> {
     write::replace(one, &text).map_err(failed)
 }
 
-/// The run a decision file belongs to: an agent's parent, else the run itself.
+/// The shift a decision file belongs to: an agent's parent, else the shift itself.
 #[must_use]
 pub fn shift_name(site: &Site) -> String {
     let Some(run) = site.selected_shift() else {
@@ -184,7 +184,7 @@ pub fn store(site: &Site, bullet: &str) -> Result<(), StoreError> {
     }
     let dest = new_file(site, &dir, &parsed.title)?;
     write::replace(&dest, &decision_file(&parsed, &context())).map_err(failed)?;
-    // A run that asks live puts the new decision on the owner's screen, with its time to answer.
+    // A shift that asks live puts the new decision on the owner's screen, with its time to answer.
     crate::ask_owner::open_card(site, &dest).map_err(failed)
 }
 

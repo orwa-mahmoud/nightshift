@@ -80,7 +80,7 @@ pub fn by_subagent(site: &Site, parent: &str, agent_id: &str) -> Option<String> 
     })
 }
 
-/// Whether an agent is working: its run has not ended and the worker its lease names is alive,
+/// Whether an agent is working: it has not ended and the worker its lease names is alive,
 /// or, for a custom worker with no lease, its recorded process is.
 #[must_use]
 pub fn running(site: &Site, agent: &str) -> bool {
@@ -104,7 +104,7 @@ pub fn running(site: &Site, agent: &str) -> bool {
     !pid.is_empty() && !hosts::known(&host) && pid_alive(&pid) == Alive::Yes
 }
 
-/// Whether an agent's worker ran and is gone without its run having ended: it crashed, was killed
+/// Whether an agent's worker ran and is gone without the agent having ended: it crashed, was killed
 /// or failed. An agent whose worker was not started yet is not such a one.
 #[must_use]
 pub fn abandoned(site: &Site, agent: &str) -> bool {
@@ -196,7 +196,7 @@ fn gone(site: &Site, run: &str, log: &str) -> Vec<Gone> {
 }
 
 /// The shift log's lines for the agents of `run` whose worker is gone and that `log` still has at
-/// work, each with the agent and at the time its worker last wrote: whoever looks at the run sees
+/// work, each with the agent and at the time its worker last wrote: whoever looks at the shift sees
 /// it at once, and it is the same moment once the log has the line.
 #[must_use]
 pub fn gone_unsaid(site: &Site, run: &str, log: &str) -> Vec<(Gone, String)> {
@@ -230,7 +230,7 @@ pub fn gone_unsaid(site: &Site, run: &str, log: &str) -> Vec<(Gone, String)> {
 }
 
 /// Says in the shift log why the agent of `site` left its item before it was done, once for each
-/// time it took it up. A run that is no agent, or one that has clocked out, says nothing.
+/// time it took it up. A shift that is no agent, or one that has clocked out, says nothing.
 pub fn left(site: &Site, why: Why, said: Option<String>) {
     let Some(run) = site.selected_shift() else {
         return;

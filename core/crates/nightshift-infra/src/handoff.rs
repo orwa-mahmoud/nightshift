@@ -1,5 +1,5 @@
-//! What a fresh session is told when it takes over a shift: which run it is, where it works, the
-//! item in hand and the records to read first. It is made only from the run's own files and is
+//! What a fresh session is told when it takes over a shift: which shift it is, where it works, the
+//! item in hand and the records to read first. It is made only from the shift's own files and is
 //! the same few lines however long the earlier conversation was. Nothing of that conversation
 //! is carried: no session id, no transcript, no summary of it.
 

@@ -54,7 +54,7 @@ pub fn missing(workspace: &Path) -> String {
     )
 }
 
-/// The one-line summary of a run: its state, open item and deadline.
+/// The one-line summary of a shift: its state, open item and deadline.
 fn shift_summary(site: &Site, run: &str) -> String {
     let r = site.for_shift(run);
     let state = if r.path("stop").is_some_and(|p| is_plain_file(&p)) {
@@ -93,7 +93,7 @@ fn run_lines(out: &mut String, site: &Site, all: &[String]) {
     }
 }
 
-/// The report of a workspace with several runs and none named: the runs are the report.
+/// The report of a workspace with several shifts and none named: the shifts are the report.
 #[must_use]
 pub fn shifts_only(site: &Site) -> String {
     let all = shifts(site.state());

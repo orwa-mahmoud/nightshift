@@ -1,4 +1,4 @@
-//! How one run works, as its plan says it: when its checks run, what happens to a question only the
+//! How one shift works, as its plan says it: when its checks run, what happens to a question only the
 //! owner can answer, and how long it may last. Each is a line under the contract's `## Shift`, so a
 //! plan starts the same way from the app, a conversation and a terminal.
 
@@ -25,7 +25,7 @@ const LENGTH: &str = "Length";
 static COUNT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(\d+)\s*(item|minute|hour)").expect("compiles"));
 
-/// When a run's checks, the commands its gates name, run. The end of the run is checked too with
+/// When a shift's checks, the commands its gates name, run. The end of the shift is checked too with
 /// every choice but never.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Checks {
@@ -207,7 +207,7 @@ impl Questions {
     }
 }
 
-/// What a plan says about its run; a line it does not have is the project's to say.
+/// What a plan says about its shift; a line it does not have is the project's to say.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Choices {
     pub checks: Option<Checks>,
@@ -300,7 +300,7 @@ impl Choices {
         }
     }
 
-    /// The rules of the run's own these choices make, over `rules`.
+    /// The rules of the shift's own these choices make, over `rules`.
     pub fn into_rules(&self, rules: &mut Map<String, Value>) {
         let mut block = |name: &str, fields: Value| {
             let held = rules
@@ -374,7 +374,7 @@ pub fn gate_runs(events: &[Event], gates: &[String]) -> Vec<Ran> {
     out
 }
 
-/// Where a run's checks stand between two times they run.
+/// Where a shift's checks stand between two times they run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Standing {
     /// When they last ran; `None` when they have not yet.

@@ -2,7 +2,7 @@
 //! storage by category, each candidate the owner's policies expire with its rule, reason, size,
 //! dependencies, Git tracking and recoverability, and each item kept anyway with why. `--apply`
 //! removes only the candidates named with `--approve`, each checked again under the site lock,
-//! and only while no run is armed; `--export` writes them to a verified archive first, and
+//! and only while no shift is armed; `--export` writes them to a verified archive first, and
 //! `--restore` puts one back. Exit 0 previewed, applied, exported or restored; 1 usage; 2 armed or
 //! refused; 3 a removal failed or an export or restore did not verify.
 

@@ -13,7 +13,7 @@ pub enum Lifecycle {
     Temporary,
     /// What a running or interrupted shift needs to go on, restart or recover.
     Operational,
-    /// The record of what happened, kept and filed with its run.
+    /// The record of what happened, kept and filed with its shift.
     Historical,
     /// Rebuilt from other files at any time.
     Derived,

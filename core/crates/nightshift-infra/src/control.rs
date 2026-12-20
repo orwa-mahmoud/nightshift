@@ -188,7 +188,7 @@ pub fn agent_stop(site: &Site, agent: &str, reason: &str) -> Result<String, Stri
     Ok("stopped".into())
 }
 
-/// Close an agent's run: its ending written and its armed marker gone.
+/// Close an agent's records: its ending written and its armed marker gone.
 ///
 /// # Errors
 /// The ending could not be written.

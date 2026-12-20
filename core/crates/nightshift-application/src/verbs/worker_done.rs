@@ -37,7 +37,7 @@ fn after_worker(workspace: &str, run: &str, rc: i32, nonce: &str) {
     let agent = rc == 0 && !run.is_empty() && site.layout().agent_field(run, "parent").is_some();
     let ended = site.path("ended").is_some_and(|e| is_plain_file(&e));
     if agent && !ended {
-        // The agent's ending records the worker's usage before it closes the run.
+        // The agent's ending records the worker's usage before it closes the agent.
         if !shift_end::end(&site, "its process finished") {
             eprintln!(
                 "worker-done: {} was not clocked out",

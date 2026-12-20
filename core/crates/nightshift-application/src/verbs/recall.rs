@@ -1,5 +1,5 @@
-//! `ns recall`: one short excerpt of this run's earlier session, on demand. It looks only in the
-//! sessions the run's own records name, only where this computer still keeps them, and writes
+//! `ns recall`: one short excerpt of this shift's earlier session, on demand. It looks only in the
+//! sessions the shift's own records name, only where this computer still keeps them, and writes
 //! nothing: where a session's transcript lives is the person's own, and what it holds never
 //! becomes part of a record. Exit 0 found or not, 2 usage.
 
@@ -64,7 +64,7 @@ fn excerpt(text: &str, find: &str, around: usize) -> Option<String> {
     Some(out.split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
-/// The sessions the run's own records name: the one that owns the shift, and every one that
+/// The sessions the shift's own records name: the one that owns the shift, and every one that
 /// wrote to its event streams.
 fn sessions(site: &Site) -> BTreeSet<String> {
     let mut found: BTreeSet<String> = nightshift_infra::events::read(site)
@@ -158,7 +158,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
     Ok(asked)
 }
 
-/// Prints the excerpts of the run's earlier sessions that mention what is asked, up to the
+/// Prints the excerpts of the shift's earlier sessions that mention what is asked, up to the
 /// most asked for. Answers how many were shown, or `None` when no earlier session is kept.
 fn search(site: &Site, asked: &Asked) -> Option<usize> {
     let mut shown = 0;

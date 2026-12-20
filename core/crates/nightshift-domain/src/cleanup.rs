@@ -4,7 +4,7 @@
 
 use crate::lifecycle::Release;
 
-/// Where a run stands, for its leftovers.
+/// Where a shift stands, for its leftovers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Standing {
     /// Done: every item closed, nothing works on it.
@@ -18,7 +18,7 @@ pub enum Standing {
 }
 
 impl Standing {
-    /// The standing of something every run shares: the least settled of them.
+    /// The standing of something every shift shares: the least settled of them.
     #[must_use]
     pub fn of_all(runs: &[Self]) -> Self {
         runs.iter().copied().max().unwrap_or(Self::Finished)

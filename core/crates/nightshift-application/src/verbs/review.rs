@@ -106,7 +106,7 @@ fn parse(args: &[String]) -> Result<Args, Stop> {
     Ok(a)
 }
 
-/// The item a review is about: its run's site, its label, and where its record is.
+/// The item a review is about: its shift's site, its label, and where its record is.
 struct Item {
     site: Site,
     label: String,

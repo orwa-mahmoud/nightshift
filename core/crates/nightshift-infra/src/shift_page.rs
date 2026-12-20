@@ -1,4 +1,4 @@
-//! A run's overview page, `runs/<run>/README.md`: its state, times, branch, items with their
+//! A shift's overview page, `runs/<run>/README.md`: its state, times, branch, items with their
 //! receipts, open decisions and links to its records. Also the parking-entries cache the page and
 //! the decision readers share: every decision file as a parking-lot bullet.
 
@@ -90,7 +90,7 @@ fn bullets(dir: &Path) -> String {
     out
 }
 
-/// The file that holds the run's parking-lot entries: the parking lot itself when no decision
+/// The file that holds the shift's parking-lot entries: the parking lot itself when no decision
 /// files exist, else a cache of every decision file as a bullet, rebuilt when a file is newer.
 #[must_use]
 pub fn parking_entries(site: &Site) -> Option<PathBuf> {
@@ -132,7 +132,7 @@ pub fn parking_entries(site: &Site) -> Option<PathBuf> {
     Some(cache)
 }
 
-/// The run's state as its markers say it.
+/// The shift's state as its markers say it.
 #[must_use]
 pub fn shift_state(site: &Site) -> &'static str {
     let plain = |key: &str| site.path(key).is_some_and(|p| is_plain_file(&p));
@@ -177,7 +177,7 @@ fn escape(s: &str) -> String {
     s.replace('|', "\\|")
 }
 
-/// Write the selected run's overview page. Nothing is written for an agent's run or a run with
+/// Write the selected shift's overview page. Nothing is written for an agent or a shift with
 /// no folder of its own.
 ///
 /// # Errors
@@ -362,7 +362,7 @@ fn record_links(
     let wanted = [
         (Some(receipts.join("README.md")), "Receipts"),
         (site.path("parking-lot"), "Parking lot"),
-        // An empty one has nothing to read, and is dropped when the run is filed.
+        // An empty one has nothing to read, and is dropped when the shift is filed.
         (
             site.path("snag-log")
                 .filter(|p| !crate::archive_files::page_stub(p)),

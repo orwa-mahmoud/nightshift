@@ -85,7 +85,7 @@ fn joined(rel: &str, name: String) -> String {
 }
 
 /// Adds everything under `dir`, named from `rel`, to `out`. A folder that holds a repository of
-/// its own, such as a run's worktree, is listed but not walked: its files are that repository's.
+/// its own, such as a shift's worktree, is listed but not walked: its files are that repository's.
 fn walk_tree(dir: &Path, rel: &str, out: &mut Tree) -> Result<(), String> {
     for entry in fs::read_dir(dir).map_err(|e| unreadable(dir, &e))? {
         let entry = entry.map_err(|e| unreadable(dir, &e))?;

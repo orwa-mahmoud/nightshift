@@ -41,7 +41,7 @@ impl Main<'_> {
             .unwrap_or_default()
     }
 
-    /// A run that has ended and whose list has no open and no stopped item: its files stay for
+    /// A shift that has ended and whose list has no open and no stopped item: its files stay for
     /// Archive to file.
     pub(super) fn run_finished(&self) -> bool {
         let site = &self.site;

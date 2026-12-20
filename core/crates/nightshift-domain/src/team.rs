@@ -128,7 +128,7 @@ impl Builders {
     }
 }
 
-/// What a plan says about who works its run; a line it does not have is not said.
+/// What a plan says about who works its shift; a line it does not have is not said.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Team {
     /// The agent its `Main` line names.
@@ -138,7 +138,7 @@ pub struct Team {
     pub builders: Option<Builders>,
 }
 
-/// One change to who works a run; a part left out stays, and `Some(None)` takes its line off.
+/// One change to who works a shift; a part left out stays, and `Some(None)` takes its line off.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Change {
     pub main: Option<Option<Assignment>>,

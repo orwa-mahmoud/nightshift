@@ -7,7 +7,7 @@ use super::{
 };
 use nightshift_domain::repositories::names;
 
-/// The archives that were cut short and the primary records of the run that cannot be read as
+/// The archives that were cut short and the primary records of the shift that cannot be read as
 /// text. Each line appears only when there is one to report.
 pub(super) fn damaged(r: &mut Report, site: &Site, origin: &Origin) {
     for j in crate::archive_journal::all(site) {

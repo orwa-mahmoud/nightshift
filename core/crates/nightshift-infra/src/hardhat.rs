@@ -1,5 +1,5 @@
 //! What the guard resolves on disk: the canonical path a write lands on, the shift's control
-//! files in every run, and whether a tool call's targets reach the rules, the control files, the
+//! files in every shift, and whether a tool call's targets reach the rules, the control files, the
 //! lease or the plan room. A path is a hit only when its canonical absolute form is the file's own,
 //! so `//`, `/./`, `/../`, backslashes and symlinks on the way cannot slip past.
 
@@ -379,8 +379,8 @@ impl<'a> Guard<'a> {
         std::cell::Ref::map(self.control.borrow(), |c| c.as_ref().expect("loaded above"))
     }
 
-    /// Every run whose control files are guarded: each run folder of a workspace that keeps runs,
-    /// and the run this session works on; the one place of an earlier layout.
+    /// Every shift whose control files are guarded: each shift folder of a workspace that keeps shifts,
+    /// and the shift this session works on; the one place of an earlier layout.
     fn guarded_shifts(&self) -> Vec<Option<String>> {
         if !self.site.keeps_shifts() {
             return vec![None];
@@ -415,7 +415,7 @@ impl<'a> Guard<'a> {
         c
     }
 
-    /// The control files, session prefixes and run folders of one guarded run, `None` being the
+    /// The control files, session prefixes and shift folders of one guarded run, `None` being the
     /// site's own, added to `c`.
     fn run_control(&self, run: Option<&str>, ns: &Path, c: &mut Control) {
         let site = run.map_or_else(|| self.site.clone(), |r| self.site.for_shift(r));

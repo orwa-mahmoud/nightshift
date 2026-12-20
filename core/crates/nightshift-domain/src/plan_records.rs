@@ -279,7 +279,7 @@ pub struct Decision {
     /// Relative to the records folder.
     pub path: String,
     pub receipt: Option<String>,
-    /// Its live card, when a run put it to the owner in the app.
+    /// Its live card, when a shift put it to the owner in the app.
     pub card: Option<crate::ask::Card>,
     /// Whether its answer came after the default had shipped.
     pub follow_up: bool,
@@ -395,7 +395,7 @@ pub fn receipt_item_id(file_name: &str) -> Option<String> {
 /// Where filed shifts live, relative to the records folder.
 const FILED_PREFIX: &str = "archive/";
 
-/// The receipt that names the decision's item and belongs to its run, a live one first;
+/// The receipt that names the decision's item and belongs to its shift, a live one first;
 /// `receipts` are `(item id, records-relative path)` pairs, and `filed` each filed shift's name
 /// while it was live with its records-relative folder, whatever that folder is called.
 #[must_use]

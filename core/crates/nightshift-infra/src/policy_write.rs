@@ -177,7 +177,7 @@ pub fn set(site: &Site, candidate: &str) -> Result<PathBuf, Refusal> {
     Ok(policy)
 }
 
-/// Take the run's snapshot of its punch list again, after the list was replaced before any work:
+/// Take the shift's snapshot of its punch list again, after the list was replaced before any work:
 /// its new items get their ids, and the policy records the list the shift now starts with.
 /// Everything else the policy holds stays.
 ///

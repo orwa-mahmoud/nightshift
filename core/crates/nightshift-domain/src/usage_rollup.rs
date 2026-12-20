@@ -88,7 +88,7 @@ pub struct Placed {
     pub totals: Totals,
 }
 
-/// Where a run's sessions belong.
+/// Where a shift's sessions belong.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Place {
     pub project_id: String,
@@ -98,7 +98,7 @@ pub struct Place {
     pub teammate: Option<String>,
 }
 
-/// The session in its place; a line that names its run keeps that run.
+/// The session in its place; a line that names its shift keeps that shift.
 #[must_use]
 pub fn place(s: &Spend, at: &Place) -> Placed {
     Placed {
@@ -114,7 +114,7 @@ pub fn place(s: &Spend, at: &Place) -> Placed {
     }
 }
 
-/// A run's usage.
+/// A shift's usage.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShiftTotals {
     pub project_id: String,
@@ -196,7 +196,7 @@ fn add_project(o: &mut Overview, s: &Placed) {
     }
 }
 
-/// Adds a session to its run's totals.
+/// Adds a session to its shift's totals.
 fn add_run(o: &mut Overview, s: &Placed) {
     match o
         .by_run

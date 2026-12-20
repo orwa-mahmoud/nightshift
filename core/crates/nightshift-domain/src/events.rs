@@ -1,4 +1,4 @@
-//! The runtime's append-only event logs. Each run and each writer appends to a stream of its own,
+//! The runtime's append-only event logs. Each shift and each writer appends to a stream of its own,
 //! one JSON object per line, so a synced folder or a second machine never has two writers on one
 //! file. Every event carries a unique id; a reader merges the streams, keeps one copy of an event
 //! seen twice, and flags two events that share an id but disagree.
@@ -152,7 +152,7 @@ impl Event {
     }
 }
 
-/// Every stream of a run, merged.
+/// Every stream of a shift, merged.
 #[derive(Debug, Default, PartialEq)]
 pub struct Merged {
     /// Each event once, oldest first, ties by id.

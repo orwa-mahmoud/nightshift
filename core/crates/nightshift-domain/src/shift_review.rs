@@ -1,4 +1,4 @@
-//! A run's gate checks and its review summary, as the app shows them: every check the punch list
+//! A shift's gate checks and its review summary, as the app shows them: every check the punch list
 //! names and every check the event log recorded, per item, with each attempt in order; then what
 //! finished, what failed, what waits for a decision, what no check covered, and where review
 //! starts. A check with no recorded attempt is pending or not verified, never passed.
@@ -129,7 +129,7 @@ fn item_of(label: &str, punch_items: &[punch::Item], items: &[ShiftItem]) -> Opt
         })
 }
 
-/// Every check of the run: the shift's own first, then each item's in list order, the gate
+/// Every check of the shift: the shift's own first, then each item's in list order, the gate
 /// commands the punch list names before any other the log recorded for that item.
 #[must_use]
 pub fn checks(punch_list: Option<&str>, items: &[ShiftItem], events: &[Event]) -> Vec<Check> {
@@ -329,7 +329,7 @@ pub struct Finding {
     pub note: Option<String>,
 }
 
-/// An open decision of the run.
+/// An open decision of the shift.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenDecision {
     pub id: String,
@@ -338,13 +338,13 @@ pub struct OpenDecision {
     pub item: String,
 }
 
-/// A run's review summary.
+/// A shift's review summary.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Review {
     pub findings: Vec<Finding>,
     /// The receipts to read, first to last.
     pub first: Vec<String>,
-    /// Whether that order is the run's own, from its morning page.
+    /// Whether that order is the shift's own, from its morning page.
     pub recorded_order: bool,
 }
 
@@ -364,7 +364,7 @@ fn recorded_order(mornings: &[String], receipt_ids: &[String]) -> Vec<String> {
     out
 }
 
-/// Adds the receipts `line` links that the run holds, each once.
+/// Adds the receipts `line` links that the shift holds, each once.
 fn push_linked(line: &str, receipt_ids: &[String], out: &mut Vec<String>) {
     for link in RECEIPT_LINK.captures_iter(line) {
         let id = &link[1];
@@ -465,7 +465,7 @@ fn item_findings(
     }
 }
 
-/// The summary of a run from its items, its receipts `(id, text)`, its checks, its open
+/// The summary of a shift from its items, its receipts `(id, text)`, its checks, its open
 /// decisions and its morning pages.
 #[must_use]
 pub fn review(

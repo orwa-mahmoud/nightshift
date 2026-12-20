@@ -1,8 +1,8 @@
-//! `ns ask-owner`: how the owner is asked about a parked decision, for a project and for one run.
+//! `ns ask-owner`: how the owner is asked about a parked decision, for a project and for one shift.
 //!
 //! With no change it prints the mode, the wait and what happens on a timeout, each with where it
 //! comes from. `--mode`, `--wait`, `--on-timeout` and `--unset` change the shared rules file, or
-//! with `--shift` that run's own. Exit 0 done, 1 usage or not written.
+//! with `--shift` that shift's own. Exit 0 done, 1 usage or not written.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -89,7 +89,7 @@ fn block(file: &Path) -> Map<String, Value> {
         .unwrap_or_default()
 }
 
-/// Write the changes into `file`, keeping everything else it holds; a run's file that is missing
+/// Write the changes into `file`, keeping everything else it holds; a shift's file that is missing
 /// starts with the block alone.
 fn write(file: &Path, a: &Args, whole_file: bool) -> Result<(), String> {
     let mut doc = match fs::read_to_string(file) {
@@ -135,7 +135,7 @@ fn shown(site: &Site, shared: &Path, run: Option<&Path>, for_run: bool) -> Strin
             "built-in"
         }
     };
-    // A run's settings are the ones its shift reads. The project's are the shared file's own,
+    // A shift's settings are the ones its shift reads. The project's are the shared file's own,
     // whatever run happens to be selected.
     let own = |key: &str| shared_block.get(key);
     let values = if for_run {

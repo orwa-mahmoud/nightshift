@@ -139,7 +139,7 @@ pub fn lane(claims: &[Claim], worker: &str, start: i64, end: i64) -> Vec<Stretch
 }
 
 /// One lane per worker, over every item it worked: each `(worker, from, to)` session claims its
-/// worker's time working, and the run's `claims` lay their states over it. Totals read from these
+/// worker's time working, and the shift's `claims` lay their states over it. Totals read from these
 /// lanes count a worker's moment once, however many items its sessions touched.
 #[must_use]
 pub fn worker_lanes(claims: &[Claim], sessions: &[(String, i64, i64)]) -> Vec<Vec<Stretch>> {
@@ -154,7 +154,7 @@ pub fn worker_lanes(claims: &[Claim], sessions: &[(String, i64, i64)]) -> Vec<Ve
 }
 
 /// One worker's lane over its sessions' `spans`, from the first start to the last end: each span
-/// claims the time working, said as `reason`, and the run's `claims` lay their states over it.
+/// claims the time working, said as `reason`, and the shift's `claims` lay their states over it.
 #[must_use]
 pub fn session_lane(
     claims: &[Claim],

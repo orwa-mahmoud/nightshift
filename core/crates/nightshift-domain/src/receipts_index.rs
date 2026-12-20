@@ -53,7 +53,7 @@ pub fn nav_line(previous: &str, next: &str, morning: &str) -> String {
     line
 }
 
-/// One session interval of an index: its item, span, working seconds and whose run it was, then
+/// One session interval of an index: its item, span, working seconds and whose shift it was, then
 /// what the timeline draws: how it ended, its host and its token figures.
 #[derive(Debug, Clone, Default)]
 pub struct Interval {

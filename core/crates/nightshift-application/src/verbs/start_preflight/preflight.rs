@@ -40,7 +40,7 @@ pub struct Main<'a> {
     pub ended_group: Option<PathBuf>,
     /// The folder the host opened.
     pub host_root: PathBuf,
-    /// A finished run whose files stay for Archive.
+    /// A finished shift whose files stay for Archive.
     pub keep_finished: bool,
     /// Whether the rules read.
     pub rules_ok: bool,

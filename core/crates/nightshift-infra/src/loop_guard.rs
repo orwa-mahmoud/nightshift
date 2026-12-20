@@ -152,7 +152,7 @@ fn log(site: &Site, line: &str) {
     }
 }
 
-/// The run and the item a session's calls belong to.
+/// The shift and the item a session's calls belong to.
 fn scope(site: &Site) -> (String, String) {
     (
         site.selected_shift().unwrap_or_default(),

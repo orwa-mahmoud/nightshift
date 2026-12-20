@@ -20,7 +20,7 @@ use nightshift_infra::{
 
 const USAGE: &str = include_str!("../../usage/start-agent.txt");
 
-/// The role of a run that builds one item, as its name carries it.
+/// The role of an agent that builds one item, as its name carries it.
 const AGENT_ROLE: &str = nightshift_domain::shift_records::BUILDER;
 
 #[derive(Default)]
@@ -96,7 +96,7 @@ impl Opts {
         }
     }
 
-    /// The role this agent runs as, as its folder and run name spell it.
+    /// The role this agent runs as, as its folder and its name spell it.
     fn role(&self) -> String {
         use nightshift_domain::shift_records::AgentRole;
         if self.review {
@@ -317,7 +317,7 @@ impl Agent<'_> {
             .unwrap_or_default()
     }
 
-    /// Take back the run folder, its worktree, and its branch when that has no commit of its
+    /// Take back the agent's folder, its worktree, and its branch when that has no commit of its
     /// own. A resumed agent keeps everything. Returns a branch kept because it has a commit.
     fn undo(&self) -> String {
         if self.resume {
@@ -437,7 +437,7 @@ impl Agent<'_> {
     }
 }
 
-/// The parent shift, checked: a run that keeps runs, on shift, not an agent, with no stop order.
+/// The parent shift, checked: a project that keeps shifts, one that is running, not an agent, with no stop order.
 fn parent_site(o: &Opts) -> Result<Site, u8> {
     let Ok(ws) = workspace::workspace_root(&o.project) else {
         return Err(super::refuse(
@@ -593,10 +593,10 @@ fn resume(h: &mut Agent, running: &str) -> Result<(), u8> {
     Ok(())
 }
 
-/// The agent's run folder, made or resumed, and its record written.
+/// The agent's folder, made or resumed, and its record written.
 fn claim(h: &mut Agent, legacy: &Path) -> Result<(), u8> {
     let running = "look at it with ns status; an agent still at work is left as it is";
-    // A worker that crashed ended nothing: its run is closed first, so the item can go on.
+    // A worker that crashed ended nothing: it is closed first, so the item can go on.
     if nightshift_infra::agents::abandoned(&h.parent, &h.name) {
         nightshift_infra::agents::left(&h.site, Why::Crashed, None);
         h.log(&agent_line::line(
@@ -643,7 +643,7 @@ fn claim(h: &mut Agent, legacy: &Path) -> Result<(), u8> {
     Ok(())
 }
 
-/// Makes the agent's new run folder; one another start made first is refused as `running`.
+/// Makes the agent's new folder; one another start made first is refused as `running`.
 fn make_agent_dir(h: &Agent, running: &str) -> Result<(), u8> {
     if let Some(up) = h.dir.parent() {
         if fs::create_dir_all(up).is_err() {

@@ -18,7 +18,7 @@ fn line(site: &Site, punch: &str, gone: &Gone) -> String {
     )
 }
 
-/// A line for each agent of the run whose process is gone, said once: the shift log then has it.
+/// A line for each agent of the shift whose process is gone, said once: the shift log then has it.
 pub(super) fn notice(site: &Site) -> String {
     let Some(run) = site.selected_shift() else {
         return String::new();

@@ -1,5 +1,5 @@
 //! The one terminal sequence every host gate and the watchman end a shift through: the ended
-//! marker, the run disarmed, its agents stopped, its usage closed and its lease released, then
+//! marker, the shift disarmed, its agents stopped, its usage closed and its lease released, then
 //! the records a morning reads drawn. Later steps log a failure and carry on; the release stands
 //! once the ended marker is a real file and the armed marker is gone.
 
@@ -100,7 +100,7 @@ fn run_verb(site: &Site, args: &[&str]) -> Result<(), String> {
     verb.args(args)
         .current_dir(site.workspace())
         .stdin(Stdio::null());
-    // The verb reads which run it is for from here: whoever ends the shift may hold no run itself.
+    // The verb reads which shift it is for from here: whoever ends the shift may hold no shift itself.
     if let Some(run) = site.selected_shift() {
         verb.env("NIGHTSHIFT_SHIFT", run);
     }
@@ -271,7 +271,7 @@ fn whistle(site: &Site, summary: &str) {
     }
 }
 
-/// Stop the run's watchman now that nothing is left to watch, unless the watchman is the one
+/// Stop the shift's watchman now that nothing is left to watch, unless the watchman is the one
 /// ending the shift.
 fn end_watchman(site: &Site) {
     let Some(file) = site.path("watchman") else {
@@ -325,7 +325,7 @@ fn agent_end(site: &Site, parent: &str, summary: &str) -> bool {
     is_plain_file(&ended) && !armed.exists()
 }
 
-/// End the shift with `summary`. `false` when the ended marker could not be written, or the run
+/// End the shift with `summary`. `false` when the ended marker could not be written, or the shift
 /// is still armed afterwards.
 #[must_use]
 pub fn end(site: &Site, summary: &str) -> bool {

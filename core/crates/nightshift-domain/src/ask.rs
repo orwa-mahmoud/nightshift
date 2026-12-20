@@ -1,4 +1,4 @@
-//! A decision put to the owner live: the run's mode, what happens when no answer comes in time,
+//! A decision put to the owner live: the shift's mode, what happens when no answer comes in time,
 //! and the card a parked decision's own file carries, so its deadline and its answer read the same
 //! after a restart and from every window.
 

@@ -1,10 +1,10 @@
 //! `ns clean`: find, and with `--apply` remove, the leftovers of temporary files whose release,
-//! as the lifecycle table declares it, now holds: a finished or filed run's scratch, a lock whose
+//! as the lifecycle table declares it, now holds: a finished or filed shift's scratch, a lock whose
 //! holder is gone, the watchman's or provisioning's scratch once they are done. It reads only the
 //! lifecycle table and what is on disk: no model, no app, no daemon. Records, logs, evidence,
 //! usage, personal files, source files and worktrees are never taken; an abandoned worktree is
 //! named for the owner to review. A preview changes nothing; an apply checks every candidate
-//! again under the site lock just before it goes, and records the pass in each run's shift log.
+//! again under the site lock just before it goes, and records the pass in each shift log.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -35,9 +35,9 @@ const SETTINGS: &str = "cleanup";
 pub enum After {
     #[default]
     Never,
-    /// When a run's shift ends.
+    /// When a shift ends.
     Completion,
-    /// When Archive files a run.
+    /// When Archive files a shift.
     Archive,
 }
 
@@ -110,7 +110,7 @@ pub struct Found {
     runs: Vec<String>,
 }
 
-/// A worktree whose run is done, for the owner to review: Cleaner never removes one.
+/// A worktree whose shift is done, for the owner to review: Cleaner never removes one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Worktree {
     pub path: String,
@@ -166,7 +166,7 @@ fn watchman_runs(site: &Site) -> bool {
         .is_some_and(alive)
 }
 
-/// A key's file for one run: in the run's own folder, which for a filed run is in the archive.
+/// A key's file for one shift: in the shift's own folder, which for a filed shift is in the archive.
 fn run_path(live: &Site, run: &Run, key: &str) -> Option<PathBuf> {
     let path = live.path(key)?;
     let runs = live.path("shifts")?.join(&run.run_name);
@@ -188,7 +188,7 @@ struct Scan {
 }
 
 impl Scan {
-    /// Looks at every record of `run` the lifecycle names, and at its worktree once the run is
+    /// Looks at every record of `run` the lifecycle names, and at its worktree once the shift is
     /// finished or filed.
     fn look_run(&mut self, table: &[FileClass], site: &Site, run: &Run) {
         let s = standing(run);
@@ -204,7 +204,7 @@ impl Scan {
         }
     }
 
-    /// Looks at every record the runs share, outside the runs folder, as settled as `settled`.
+    /// Looks at every record the shifts share, outside the shifts folder, as settled as `settled`.
     fn look_shared(
         &mut self,
         table: &[FileClass],
@@ -278,10 +278,10 @@ impl Scan {
     }
 }
 
-/// Find every leftover of `workspace`, or of the run named; change nothing.
+/// Find every leftover of `workspace`, or of the shift named; change nothing.
 ///
 /// # Errors
-/// The lifecycle or layout table cannot be read, or the runs cannot be.
+/// The lifecycle or layout table cannot be read, or the shifts cannot be.
 pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
     let table = crate::ports::ShippedLifecycle.classes()?;
     let shared_site = Site::open(workspace, None).map_err(|e| e.to_string())?;
@@ -308,7 +308,7 @@ pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
         let site = Site::open(workspace, Some(run.run_name.clone())).map_err(|e| e.to_string())?;
         scan.look_run(&table, &site, run);
     }
-    // What every run shares is as settled as the least settled run.
+    // What every shift shares is as settled as the least settled run.
     let every: Vec<Standing> = all.iter().map(standing).collect();
     let covered: Vec<String> = chosen.iter().map(|r| r.run_name.clone()).collect();
     scan.look_shared(&table, &shared_site, Standing::of_all(&every), &covered);
@@ -360,7 +360,7 @@ pub struct Applied {
 
 /// Remove what `preview` found takeable, each found again under the site lock first and taken
 /// only when it is still the same file and still takeable. Records the pass in the shift log of
-/// each run it covered.
+/// each shift it covered.
 ///
 /// # Errors
 /// The lock cannot be held, or the leftovers cannot be found again.
@@ -514,7 +514,7 @@ fn print(pass: &Pass) {
     );
 }
 
-/// What `ns clean` was asked: the project, the run, whether to apply and whether to print JSON.
+/// What `ns clean` was asked: the project, the shift, whether to apply and whether to print JSON.
 struct Asked {
     project: PathBuf,
     named: Option<String>,
@@ -643,7 +643,7 @@ mod tests {
     use super::{after, After};
     use std::path::{Path, PathBuf};
 
-    /// A workspace with one finished run that left its pulse behind, and `rules` as its rules.
+    /// A workspace with one finished shift that left its pulse behind, and `rules` as its rules.
     fn workspace(name: &str, rules: &str) -> PathBuf {
         let root =
             std::env::temp_dir().join(format!("ns-clean-after-{}-{name}", std::process::id()));

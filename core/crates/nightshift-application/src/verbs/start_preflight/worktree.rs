@@ -123,8 +123,8 @@ struct Phase<'a> {
 }
 
 impl Phase<'_> {
-    /// How the worktree is made: an agent's for its item, the branch the run chose, or the one
-    /// named after the shift. `None` when the run works its chosen branch in the checkout.
+    /// How the worktree is made: an agent's for its item, the branch the shift chose, or the one
+    /// named after the shift. `None` when the shift works its chosen branch in the checkout.
     fn plan(&self, v: &mut Verdicts, wt: &Path) -> Result<Option<Plan>, u8> {
         let site = self.site;
         let run = super::super::named_shift().unwrap_or_default();
@@ -274,7 +274,7 @@ impl Phase<'_> {
         })
     }
 
-    /// A run that names its branch works on it: in the checkout when the checkout is on it, else
+    /// A shift that names its branch works on it: in the checkout when the checkout is on it, else
     /// in a new worktree of it, made from the remote's default branch or HEAD when it is new.
     fn chosen(&self, v: &mut Verdicts, branch: &str, wt: &Path) -> Result<Option<Plan>, u8> {
         if current_branch(&self.checkout) == branch {

@@ -99,7 +99,7 @@ pub fn morning_names(dir: &Path) -> Vec<String> {
     out
 }
 
-/// The run whose receipts a folder holds, or empty for a workspace that keeps one shift.
+/// The shift whose receipts a folder holds, or empty for a workspace that keeps one shift.
 #[must_use]
 pub fn owner_shift(dir: &Path) -> String {
     let parent = dir.parent();
@@ -244,7 +244,7 @@ fn timeline_text(
 }
 
 /// What one receipt contributes to an index.
-/// What a run's records say about where its time went: the claims, when there are any to draw,
+/// What a shift's records say about where its time went: the claims, when there are any to draw,
 /// and the event ids its streams disagree about.
 #[derive(Default)]
 struct Time {
@@ -278,7 +278,7 @@ struct Gathered {
 }
 
 impl Gathered {
-    /// Give each item's receipt the time its workers spent in each state, from the run's claims
+    /// Give each item's receipt the time its workers spent in each state, from the shift's claims
     /// laid over that item's sessions. A receipt the block cannot be written to keeps its text.
     fn write_state_totals(&self, claims: &[nightshift_domain::time_states::Claim]) {
         use nightshift_domain::time_states::{accumulated, worker_lanes, State};
@@ -524,7 +524,7 @@ pub fn write_index(site: &Site, remaining: bool) -> io::Result<()> {
     stamped
 }
 
-/// Every item receipt of the run, gathered: its row, its sessions and its usage. `refreshing`
+/// Every item receipt of the shift, gathered: its row, its sessions and its usage. `refreshing`
 /// brings each receipt's usage up to date first.
 fn gather(
     site: &Site,
@@ -560,7 +560,7 @@ fn gather(
     Ok(g)
 }
 
-/// Every session interval of the run's items, read without writing anything.
+/// Every session interval of the shift's items, read without writing anything.
 #[must_use]
 pub fn shift_intervals(site: &Site) -> Vec<Interval> {
     let dir = crate::receipts::dir(site);
@@ -571,7 +571,7 @@ pub fn shift_intervals(site: &Site) -> Vec<Interval> {
     gather(site, &dir, &punch, &owner_shift(&dir), false, false).map_or_default(|g| g.intervals)
 }
 
-/// The run's overview page follows its index; a page that cannot be written leaves the index.
+/// The shift's overview page follows its index; a page that cannot be written leaves the index.
 fn shift_page(site: &Site) {
     if let Err(e) = crate::shift_page::write_page(site) {
         eprintln!("ns: the shift's page was not written: {e}");

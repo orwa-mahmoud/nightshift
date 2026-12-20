@@ -1,4 +1,4 @@
-//! Starting a headless worker on a run nobody works yet, the way a revival starts one: the host
+//! Starting a headless worker on a shift nobody works yet, the way a revival starts one: the host
 //! adapter's command line at the launch scope, the lease taken first and the process attached, detached so it
 //! outlives the conversation that asked, and its result recorded when it ends.
 
@@ -200,7 +200,7 @@ pub fn plannable(adapter: &dyn crate::host_adapter::HostAdapter) -> bool {
         model: "",
         effort: "",
     };
-    // A plan reads no run, so any site serves.
+    // A plan reads no shift, so any site serves.
     Site::open(nowhere, None).is_ok_and(|site| adapter.worker_command(&site, &ask).is_ok())
 }
 
@@ -241,7 +241,7 @@ fn with_loader(
     Ok(())
 }
 
-/// `prompt` for the run's coordinator, with what to do about the agents its punch list names. A
+/// `prompt` for the shift's coordinator, with what to do about the agents its punch list names. A
 /// coordinator that never opened the skill would otherwise work the items itself. An agent's
 /// list carries the same lines and is not told to start anyone.
 #[must_use]
@@ -396,7 +396,7 @@ pub fn checkpoint_token(site: &Site) -> String {
 }
 
 /// Start a headless worker on the site's run and return its pid. The lease is taken first and
-/// the process attached to it, the run's worker-result names the host, its session and choice,
+/// the process attached to it, the shift's worker-result names the host, its session and choice,
 /// and the wrapper records how the worker ended.
 ///
 /// # Errors
@@ -483,7 +483,7 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
     // The pid goes on the lease at once: reading the process's start time can take longer than a
     // quick worker runs, and its end is judged by the pid the lease names.
     let attached = attach("").and_then(|()| attach(&process::start_time(&pid_text)));
-    // A worker that already recorded its end ran: its run let the lease go as it closed.
+    // A worker that already recorded its end ran: the agent let the lease go as it closed.
     let finished = || {
         fs::read_to_string(&result).is_ok_and(|text| text.lines().any(|l| l.starts_with("ended=")))
     };
@@ -738,7 +738,7 @@ fn parent_log(site: &Site, parent: &str, line: &str) {
 }
 
 /// After a custom worker exits: its usage recorded from its log, and on a clean exit its item's
-/// session closed, its run ended and disarmed, and the parent told.
+/// session closed, the agent ended and disarmed, and the parent told.
 pub fn custom_done(site: &Site, parent: &str, custom: &Custom, log: &Path, rc: i32) {
     let agent = site.selected_shift().unwrap_or_default();
     if let Some(fields) = custom_usage(log, &custom.format, &custom.input, &custom.output) {
@@ -785,7 +785,7 @@ pub fn custom_done(site: &Site, parent: &str, custom: &Custom, log: &Path, rc: i
     );
 }
 
-/// The last non-blank line the run's worker output holds, cut to 200 characters: what a revival
+/// The last non-blank line the shift's worker output holds, cut to 200 characters: what a revival
 /// child said before it returned.
 #[must_use]
 pub fn child_last_line(site: &Site) -> String {

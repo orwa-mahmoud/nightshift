@@ -17,7 +17,7 @@ pub const FILE: &str = "competition.md";
 pub const FOLDER: &str = "candidates";
 /// What the name of a candidate's account opens with, before its number.
 pub const CANDIDATE: &str = "candidate-";
-/// Where a run notes the verdicts its shift was already told about.
+/// Where a shift notes the verdicts it was already told about.
 pub const TOLD: &str = "competition-told";
 
 /// The competition record of the item whose receipt is `base`, in the site's run.
@@ -79,7 +79,7 @@ pub fn role_of(site: &Site) -> Option<(AgentRole, String, String)> {
 pub enum AgentState {
     Running,
     Ended,
-    /// Its worker is gone and its run has not ended: stopped, or failed.
+    /// Its process is gone and it has not ended: stopped, or failed.
     Stopped,
 }
 
@@ -122,7 +122,7 @@ fn agent_state(site: &Site, agent: &str) -> AgentState {
     }
 }
 
-/// The candidates of `item` in the run `parent` that have an agent, in number order: the Builders of its
+/// The candidates of `item` in the shift `parent` that have an agent, in number order: the Builders of its
 /// candidates,
 /// or with `judges` the models that judge them.
 #[must_use]
@@ -177,7 +177,7 @@ pub fn snapshot(site: &Site, parent: &str, item: &str, base: &str) -> Vec<Candid
 }
 
 /// What the shift is told about a verdict a person gave on one of its items, once: which candidate
-/// to take. The note of what was told sits with the run's own runtime files.
+/// to take. The note of what was told sits with the shift's own runtime files.
 #[must_use]
 pub fn notice(site: &Site) -> String {
     let Some(told_file) = site

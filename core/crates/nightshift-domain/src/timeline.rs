@@ -382,7 +382,7 @@ fn stretch_to_next(lane: &[usize], pieces: &mut [Piece]) {
 type Lanes = Vec<Vec<Vec<Stretch>>>;
 
 /// Every lane of every item resolved into stretches: the lane's own sessions claim it working,
-/// and the run's claims lay their states over it.
+/// and the shift's claims lay their states over it.
 fn state_lanes(items: &[Item], pieces: &[Piece], claims: &[Claim]) -> Lanes {
     items
         .iter()
@@ -427,9 +427,9 @@ const PATTERNS: &str = "<defs><pattern id=\"ns-hatch\" width=\"6\" height=\"6\" 
 struct Chart<'a> {
     items: &'a [Item],
     pieces: &'a [Piece],
-    /// The stretches by state, when the run's records say where its time went.
+    /// The stretches by state, when the shift's records say where its time went.
     lanes: Option<&'a [Vec<Vec<Stretch>>]>,
-    /// The run's claims, for the legend's totals.
+    /// The shift's claims, for the legend's totals.
     claims: &'a [Claim],
     legend: &'a [(&'a String, &'a Model)],
     colours: &'a Colours,

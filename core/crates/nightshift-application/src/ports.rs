@@ -9,11 +9,11 @@ use nightshift_infra::attestation::{HeldKey, Vault};
 use nightshift_infra::site::Site;
 use serde_json::{Map, Value};
 
-/// A run's append-only event logs.
+/// A shift's append-only event logs.
 pub trait Events {
     /// Append an event of `kind` to `writer`'s own stream.
     fn record(&self, writer: &str, kind: Kind, worker: &str, item: &str, reason: &str);
-    /// Every stream of the run, merged: each event once, conflicting ids flagged.
+    /// Every stream of the shift, merged: each event once, conflicting ids flagged.
     fn read(&self) -> Merged;
 }
 
@@ -114,7 +114,7 @@ pub fn tools() -> Vec<Box<dyn Tool>> {
     Vec::new()
 }
 
-/// The run's event logs on disk.
+/// The shift's event logs on disk.
 pub struct EventFiles<'a>(pub &'a Site);
 
 impl Events for EventFiles<'_> {

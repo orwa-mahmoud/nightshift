@@ -342,7 +342,7 @@ fn settle(site: &Site, a: &Args) -> Result<String, Stop> {
     Ok(format!("ok {} {}\n", a.action, a.id))
 }
 
-/// Put a draft into the punch list of the run in hand.
+/// Put a draft into the punch list of the shift in hand.
 fn punch_list(site: &Site, kept: &mut Kept) -> Result<(String, PathBuf), Stop> {
     let file = site
         .path("punch-list")

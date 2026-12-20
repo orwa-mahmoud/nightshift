@@ -1,4 +1,4 @@
-//! `ns pages`: rebuild the pages built from the records: the history table, each run's receipts
+//! `ns pages`: rebuild the pages built from the records: the history table, each shift's receipts
 //! index and decisions page, and the project's decisions index.
 
 use nightshift_infra::archive;

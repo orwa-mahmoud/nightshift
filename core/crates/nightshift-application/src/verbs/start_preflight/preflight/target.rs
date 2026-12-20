@@ -1,4 +1,4 @@
-//! Where a shift would run: the workspace's state, the plan room, the run and its work target.
+//! Where a shift would run: the workspace's state, the plan room, the shift and its work target.
 
 use super::{
     count_boxes, exists_or_link, fs, prefs, propose, receipts, refuse_message, setup, shift_page,
@@ -57,7 +57,7 @@ impl Main<'_> {
         ));
     }
 
-    /// One run with open work is the run; several are listed and refused.
+    /// One shift with open work is the one; several are listed and refused.
     pub(super) fn select_shift(&mut self, v: &mut Verdicts) -> Result<(), u8> {
         if v.refused
             || crate::verbs::named_shift().is_some_and(|r| !r.is_empty())
