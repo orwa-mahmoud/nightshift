@@ -1,5 +1,5 @@
 import type { AssignmentProblem, PlanAgent, Seat } from "@contracts/plans";
-import { ASSIGNMENT_ORIGINS, ASSIGNMENT_PROBLEMS, PLAN_PLACES } from "@contracts/plans";
+import { ASSIGNMENT_ORIGINS, PLAN_PLACES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { useSeatName } from "@shared/agents/use-seat-name";
 import { useTranslation } from "react-i18next";
@@ -30,7 +30,7 @@ export const useAgentWords = (projectId: string) => {
       return from === ASSIGNMENT_ORIGINS.project ? t("agents.from.project", { agent: nameOf(seat) }) : t("fromPlan", { seat: nameOf(seat) });
     },
     problem: (problem: AssignmentProblem): string => {
-      if (problem.kind === ASSIGNMENT_PROBLEMS.missingSkill) return t("agents.problems.missing-skill", { skill: problem.skill.key, source: problem.skill.source });
+      if ("skill" in problem) return t(`agents.problems.${problem.kind}`, { skill: problem.skill.key, source: problem.skill.source });
       return t(`agents.problems.${problem.kind}`, { character: problem.character.name });
     },
   };

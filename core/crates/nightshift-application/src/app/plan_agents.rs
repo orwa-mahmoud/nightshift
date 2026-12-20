@@ -44,7 +44,7 @@ fn skill(s: &SkillRef) -> Value {
 
 /// What stands in the way of the place's character and skills. Whether its host runs and has the
 /// model is not in it: each host answers for itself, on its own request.
-fn problem(p: &Problem) -> Option<Value> {
+fn problem(p: &Problem, who: &Effective) -> Option<Value> {
     let (kind, from, named, what) = match p {
         Problem::UnknownCharacter { id, name, from } => (
             "unknownCharacter",
@@ -58,7 +58,22 @@ fn problem(p: &Problem) -> Option<Value> {
             "character",
             json!({ "id": id, "name": name }),
         ),
+        Problem::Untold { name, from, .. } => {
+            let id = match who.character.as_ref().map(|c| &c.value) {
+                Some(Chosen::Character { id, .. }) => id.as_str(),
+                _ => "",
+            };
+            (
+                "untoldCharacter",
+                from,
+                "character",
+                json!({ "id": id, "name": name }),
+            )
+        }
         Problem::MissingSkill { skill: s, from } => ("missingSkill", from, "skill", skill(s)),
+        Problem::UnreadableSkill { skill: s, from, .. } => {
+            ("unreadableSkill", from, "skill", skill(s))
+        }
         Problem::NoHost | Problem::HostUnavailable { .. } | Problem::ModelUnavailable { .. } => {
             return None
         }
@@ -114,7 +129,11 @@ fn agent_json(seen: &Seen) -> Value {
         })
         .collect();
     out.insert("skills".into(), json!(skills));
-    let problems: Vec<Value> = who.problems.iter().filter_map(problem).collect();
+    let problems: Vec<Value> = who
+        .problems
+        .iter()
+        .filter_map(|p| problem(p, who))
+        .collect();
     out.insert("problems".into(), json!(problems));
     Value::Object(out)
 }

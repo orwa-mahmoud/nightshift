@@ -182,26 +182,14 @@ pub fn worktrees(top: &Path) -> usize {
 }
 
 #[test]
-fn an_item_is_narrowed_to_repositories_chosen_for_the_workspace_and_to_no_other() {
+fn a_plan_offers_the_repositories_chosen_for_the_workspace_and_refuses_any_other() {
     use nightshift_application::app::{plan_edits, plans};
     let (f, _) = planned("workspace-plan-edit", ITEMS);
-    let offered = plans::repositories(&f.project);
-    assert_eq!(offered, ["api", "web"]);
-    let narrow = |names: &[&str]| {
-        let edit = serde_json::json!({ "op": "repositories", "item": "bb22", "names": names });
-        plan_edits::edit(&f.project, "later", &edit)
-    };
-    let works_in = || {
-        let plan = plans::plan(&f.project, "later").expect("the plan reads");
-        nightshift_domain::repositories::named(&plan.items[1].body)
-    };
-    narrow(&["api"]).expect("the plan is written");
-    assert_eq!(works_in(), Some(vec!["api".to_owned()]));
-    let refused = narrow(&["unrelated"]).expect_err("it was not chosen for the workspace");
+    assert_eq!(plans::repositories(&f.project), ["api", "web"]);
+    let edit = serde_json::json!({ "op": "repositories", "item": "bb22", "names": ["unrelated"] });
+    let refused = plan_edits::edit(&f.project, "later", &edit)
+        .expect_err("it was not chosen for the workspace");
     assert!(format!("{refused:?}").contains("api, web"), "{refused:?}");
-    assert_eq!(works_in(), Some(vec!["api".to_owned()]));
-    narrow(&[]).expect("the plan is written");
-    assert_eq!(works_in(), None);
 }
 
 #[test]

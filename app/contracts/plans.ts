@@ -163,13 +163,21 @@ export interface Chosen<T> {
 }
 
 /** What stands in the way of a place's character and skills. Nothing takes the place of what is missing. */
-export const ASSIGNMENT_PROBLEMS = { unknownCharacter: "unknown-character", retiredCharacter: "retired-character", missingSkill: "missing-skill" } as const;
+export const ASSIGNMENT_PROBLEMS = {
+  unknownCharacter: "unknown-character",
+  retiredCharacter: "retired-character",
+  /** Its agent cannot be given the character's text as it is. */
+  untoldCharacter: "untold-character",
+  missingSkill: "missing-skill",
+  /** Its source offers the skill, and it cannot be read. */
+  unreadableSkill: "unreadable-skill",
+} as const;
 export type AssignmentProblem = {
   /** The line that asks for what is missing; `character` for a skill the character has by itself. */
   readonly from: AssignmentOrigin;
 } & (
-  | { readonly kind: typeof ASSIGNMENT_PROBLEMS.unknownCharacter | typeof ASSIGNMENT_PROBLEMS.retiredCharacter; readonly character: NamedCharacter }
-  | { readonly kind: typeof ASSIGNMENT_PROBLEMS.missingSkill; readonly skill: SkillRef }
+  | { readonly kind: typeof ASSIGNMENT_PROBLEMS.unknownCharacter | typeof ASSIGNMENT_PROBLEMS.retiredCharacter | typeof ASSIGNMENT_PROBLEMS.untoldCharacter; readonly character: NamedCharacter }
+  | { readonly kind: typeof ASSIGNMENT_PROBLEMS.missingSkill | typeof ASSIGNMENT_PROBLEMS.unreadableSkill; readonly skill: SkillRef }
 );
 
 /** Who would work one place in the end, each part with where it comes from; null leaves the part to the host, or the host to the Coordinator's own. */

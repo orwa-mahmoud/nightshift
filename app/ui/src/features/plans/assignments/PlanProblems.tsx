@@ -1,5 +1,5 @@
 import type { AssignmentProblem, MisreadLine, Plan, PlanAgent, Seat } from "@contracts/plans";
-import { ASSIGNMENT_ORIGINS, ASSIGNMENT_PROBLEMS, NO_CHARACTER, PLAN_PLACES } from "@contracts/plans";
+import { ASSIGNMENT_ORIGINS, NO_CHARACTER, PLAN_PLACES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Stack, Text } from "@mantine/core";
 import { flagOf } from "@shared/agents/model-choices";
@@ -39,7 +39,7 @@ type Found = MissingPart | Unusable;
 const lineOf = (plan: Plan, agent: PlanAgent, problem: AssignmentProblem): LineRef =>
   lineFrom(plan, agent, problem.from === ASSIGNMENT_ORIGINS.character ? (agent.character?.from ?? ASSIGNMENT_ORIGINS.assignment) : problem.from);
 
-const subjectOf = (found: Found): string => (found.kind === "seat" ? JSON.stringify(found.seat) : JSON.stringify(found.problem.kind === ASSIGNMENT_PROBLEMS.missingSkill ? found.problem.skill : found.problem.character.id));
+const subjectOf = (found: Found): string => (found.kind === "seat" ? JSON.stringify(found.seat) : JSON.stringify("skill" in found.problem ? found.problem.skill : found.problem.character.id));
 
 /**
  * Everything that stands in the way of who a plan names, each once for the line that says it: a
@@ -90,7 +90,7 @@ export const PlanProblems = ({ misread, onPick }: Readonly<{ misread: readonly M
   };
   const clear = ({ line, problem, agent }: MissingPart) => {
     const own = reviewerSaid(saidAt(plan, line));
-    if (problem.kind === ASSIGNMENT_PROBLEMS.missingSkill) {
+    if ("skill" in problem) {
       const id = agent.character?.value;
       const character = lookup(id === undefined || id === NO_CHARACTER ? null : id.id);
       write(line, switching([own, ...widerThan(plan, line)], character, problem.skill, false));
@@ -98,7 +98,7 @@ export const PlanProblems = ({ misread, onPick }: Readonly<{ misread: readonly M
     }
     write(line, actingAs(own, undefined) ?? (line.place === PLAN_PLACES.anyBuilder || line.place === PLAN_PLACES.judge ? { character: NO_CHARACTER } : null));
   };
-  const clearWords = (problem: AssignmentProblem) => (problem.kind === ASSIGNMENT_PROBLEMS.missingSkill ? t("agents.problems.switchOff") : t("agents.problems.clear"));
+  const clearWords = (problem: AssignmentProblem) => ("skill" in problem ? t("agents.problems.switchOff") : t("agents.problems.clear"));
   return (
     <Stack gap="sm" data-testid="plan-problems">
       {found.map((each) => (

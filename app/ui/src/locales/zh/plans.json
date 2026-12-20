@@ -661,7 +661,8 @@
       "choose": "另选一个",
       "clear": "移除角色",
       "switchOff": "关闭该技能",
-      "stops": "在协调者有可用的选择之前，班次无法启动。"
+      "untold-character": "{{character}} 的文本按现在的写法无法交给此代理。请在角色页面修改，或另选一个。",
+      "unreadable-skill": "技能 {{skill}} 已启用，但无法从其来源读取。"
     },
     "misread": {
       "plan": "计划的 {{line}} 行",

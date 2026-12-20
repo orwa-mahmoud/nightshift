@@ -668,7 +668,8 @@
       "choose": "Choose another",
       "clear": "Use no character",
       "switchOff": "Switch the skill off",
-      "stops": "The shift cannot start until the Coordinator has one it can use."
+      "untold-character": "The text of {{character}} cannot be given to this agent as it is written. Change it on the Characters page, or choose another.",
+      "unreadable-skill": "The skill {{skill}} is on, and it cannot be read from its source."
     },
     "misread": {
       "plan": "The plan's {{line}} line",
