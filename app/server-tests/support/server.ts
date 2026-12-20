@@ -265,7 +265,7 @@ export const claudeMcpOf = async (argsFile: string): Promise<{ url: string; toke
   for (let tries = 0; tries < 250; tries += 1) {
     try {
       const args = JSON.parse(await readFile(argsFile, "utf8")) as string[];
-      const config = JSON.parse(args[args.indexOf("--mcp-config") + 1] ?? "{}") as { mcpServers: Record<string, { url: string; headers: { Authorization: string } }> };
+      const config = JSON.parse(await readFile(args[args.indexOf("--mcp-config") + 1] ?? "", "utf8")) as { mcpServers: Record<string, { url: string; headers: { Authorization: string } }> };
       const server = Object.values(config.mcpServers)[0];
       if (server !== undefined) return { url: server.url, token: server.headers.Authorization.replace(/^Bearer /, "") };
     } catch {
