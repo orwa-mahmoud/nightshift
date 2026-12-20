@@ -297,14 +297,6 @@ decides; a line left out keeps the project's setting:
 - Builders: at most 3 at once: 2 × cursor model <name>; 1 × codex
 ```
 
-When the owner wants an agent to act as one of their characters, name it on that agent's line after the
-host and model: `as "Ada" (k3x9)`, or `as no character`, then `with <source>/<key>` and
-`without <source>/<key>` for skills switched for that assignment alone. It works on `Main`, an entry of
-`Builders`, `Builder`, `Review`, a fallback, a candidate and a Judge. Offer it only when the owner speaks of
-characters, use the id they or the app give, and write the reference alone, never the character's text.
-Before a start, `ns character list --plan "<name>"` shows who each agent would work as and what is
-missing: tell the owner, and never put another in its place.
-
 With Builders, give each item a `Touches: <file>, <folder>/` line: items that share no file are handed
 out together. `- Commits: coordinator` there makes Builders leave their edits for the Coordinator to commit
 once reviewed; without it they commit on their own branches.

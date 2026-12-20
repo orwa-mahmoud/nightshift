@@ -184,6 +184,53 @@ pub fn cwd(pid: &str) -> Option<String> {
     numeric(pid).then(|| sys::cwd(pid)).flatten()
 }
 
+/// A process with a folder as its working folder, or a file in it open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Inside {
+    pub pid: u32,
+    pub name: String,
+}
+
+impl std::fmt::Display for Inside {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} (process {})", self.name, self.pid)
+    }
+}
+
+/// The processes at work inside `folder`, this one left out. Windows does not tell another
+/// process's folder and answers none, and refuses to move or remove a folder one works in.
+///
+/// # Errors
+/// The system cannot list what processes have open.
+pub fn inside(folder: &std::path::Path) -> Result<Vec<Inside>, String> {
+    let folder = std::fs::canonicalize(folder)
+        .map_err(|e| format!("{} cannot be opened: {e}", folder.display()))?;
+    #[cfg(unix)]
+    let mut found = sys::inside(&folder)?;
+    #[cfg(windows)]
+    let mut found: Vec<Inside> = Vec::new();
+    found.retain(|one| one.pid != std::process::id());
+    found.sort_by_key(|one| one.pid);
+    found.dedup_by_key(|one| one.pid);
+    Ok(found)
+}
+
+/// This process and every one it descends from; only itself when the table cannot be read.
+#[must_use]
+pub fn line() -> Vec<u32> {
+    let rows = table().unwrap_or_default();
+    let mut all = vec![std::process::id()];
+    while let Some(up) = all
+        .last()
+        .and_then(|pid| rows.iter().find(|r| r.pid == *pid))
+        .map(|r| r.parent)
+        .filter(|up| *up > 1 && !all.contains(up))
+    {
+        all.push(up);
+    }
+    all
+}
+
 /// The pids of processes whose program is exactly `name`; `None` when the table cannot be read.
 #[must_use]
 pub fn named(name: &str) -> Option<Vec<String>> {
@@ -534,7 +581,8 @@ pub fn centiseconds(raw: &str) -> Option<i64> {
 
 #[cfg(unix)]
 mod sys {
-    use super::{program, Alive, Row, Signal};
+    use super::{program, Alive, Inside, Row, Signal};
+    use std::path::Path;
     use std::process::{Command, Stdio};
 
     fn quiet(mut cmd: Command) -> Option<std::process::Output> {
@@ -608,6 +656,61 @@ mod sys {
         String::from_utf8_lossy(&out.stdout)
             .lines()
             .find_map(|l| l.strip_prefix('n').map(str::to_owned))
+    }
+
+    /// As `/proc` has it: what may not be read belongs to another user.
+    fn inside_proc(folder: &Path) -> Vec<Inside> {
+        let leads_in = |link: &Path| std::fs::read_link(link).is_ok_and(|p| p.starts_with(folder));
+        let mut out = Vec::new();
+        for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+            let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
+                continue;
+            };
+            let own = entry.path();
+            let open = || {
+                std::fs::read_dir(own.join("fd"))
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .any(|fd| leads_in(&fd.path()))
+            };
+            if leads_in(&own.join("cwd")) || leads_in(&own.join("exe")) || open() {
+                let name = std::fs::read_to_string(own.join("comm")).unwrap_or_default();
+                out.push(Inside {
+                    pid,
+                    name: name.trim().to_owned(),
+                });
+            }
+        }
+        out
+    }
+
+    pub fn inside(folder: &Path) -> Result<Vec<Inside>, String> {
+        if std::fs::symlink_metadata("/proc/self/cwd").is_ok() {
+            return Ok(inside_proc(folder));
+        }
+        // A start by the system's scheduler may have no `/usr/sbin` on its path.
+        let said = ["lsof", "/usr/sbin/lsof"].into_iter().find_map(|program| {
+            let mut cmd = Command::new(program);
+            cmd.args(["-n", "-P", "-w", "-Fpcn"])
+                .env("LC_ALL", "en_US.UTF-8");
+            quiet(cmd).filter(|o| !o.stdout.is_empty())
+        });
+        let said = said.ok_or("lsof did not say what processes have open")?;
+        let (mut pid, mut name) = (0, String::new());
+        let mut out = Vec::new();
+        for line in String::from_utf8_lossy(&said.stdout).lines() {
+            match line.split_at_checked(1) {
+                Some(("p", id)) => pid = id.parse().unwrap_or(0),
+                Some(("c", command)) => command.clone_into(&mut name),
+                Some(("n", path)) if Path::new(path).starts_with(folder) => out.push(Inside {
+                    pid,
+                    name: name.clone(),
+                }),
+                _ => {}
+            }
+        }
+        Ok(out)
     }
 
     pub fn named(name: &str) -> Option<Vec<String>> {

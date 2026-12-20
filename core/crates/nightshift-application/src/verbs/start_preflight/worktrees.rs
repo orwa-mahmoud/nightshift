@@ -153,6 +153,15 @@ fn named(repository: &str) -> String {
     }
 }
 
+/// Refuses a shift whose worktrees on record are another project's: what it did would be done there.
+pub(super) fn ours(site: &Site, v: &mut Verdicts) -> Result<(), u8> {
+    worktree_release::ours(site).map_err(|(why, repair)| {
+        v.refuse(&format!("worktree {why}"));
+        v.repair(&repair);
+        1
+    })
+}
+
 /// Refuses a shift that cannot go on from its own commits: a worktree on record whose folder is
 /// gone, and cannot be made again on the branch the record names. An agent's is left to its Start,
 /// which makes it anew from the shift's worktree.
@@ -160,6 +169,7 @@ pub(super) fn lost(site: &Site, v: &mut Verdicts) -> Result<(), u8> {
     if site.parent_shift().is_some() || prefs::pref(site, "shift", "isolation") != "worktree" {
         return Ok(());
     }
+    ours(site, v)?;
     let wrong: Vec<Wrong> = match checkouts::recorded(site) {
         Err(why) => vec![(why, AGAIN)],
         Ok(own) => own

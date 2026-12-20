@@ -10,10 +10,10 @@ use nightshift_domain::agent_line;
 use nightshift_domain::builder_commits::Graph;
 use nightshift_domain::morning_read::gate_commands;
 use nightshift_domain::observed::Outcome;
-use nightshift_domain::plan_records::{self, Review};
+use nightshift_domain::plan_records::review_wanted;
 use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::reading::{Read, Revision};
-use nightshift_domain::review_page::Finding;
+use nightshift_domain::review_page::{Finding, Verdict};
 use nightshift_domain::shift_choices::gate_runs;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_domain::worktree_keep::Pending;
@@ -21,7 +21,8 @@ use nightshift_domain::worktree_keep::Pending;
 use crate::checkouts::Checkout;
 use crate::own_work::{self, Side};
 use crate::site::Site;
-use crate::worktree_release::{self, Standing};
+use crate::work_target::Worktree;
+use crate::worktree_release::{self, Into, Standing};
 use crate::{
     agents, checkouts, competition, events, git, reading, receipts, records, review_record,
     revision,
@@ -52,12 +53,17 @@ pub struct Part {
     pub built: HashSet<String>,
     /// The commits it made that its branch does not hold.
     pub sides: Vec<Side>,
-    /// Files in its worktree that Git ignores and that may exist nowhere else.
+    /// Files in its worktree that Git ignores and that may exist nowhere else, as far as names
+    /// tell; [`Part::look_through`] reads the folders too.
     pub private: Vec<String>,
     /// Whether the worktree stands on another commit than its branch's last one.
     pub elsewhere: bool,
     /// Whether the worktree holds changes that are not committed.
     pub dirty: bool,
+    /// The Git command begun in the worktree and not finished.
+    pub unfinished: Option<&'static str>,
+    /// Why the worktree, which Git still lists, cannot be reached, so what it holds is not known.
+    pub unreachable: Option<String>,
     /// Whether every commit is in the shift's branch.
     pub merged: bool,
     /// The worktree's record.
@@ -76,10 +82,26 @@ impl Part {
         self.sides.iter().filter(|s| !s.taken_back)
     }
 
-    /// Whether something of it is still to be merged.
+    /// Whether something of it is still to be merged. A worktree that cannot be reached may hold
+    /// edits, and they are all there is of a Builder that committed nothing.
     #[must_use]
     pub fn waits(&self) -> bool {
-        self.dirty || !self.merged || self.stray().next().is_some()
+        self.dirty
+            || !self.merged
+            || self.unfinished.is_some()
+            || self.unreachable.is_some() && self.built.is_empty()
+            || self.stray().next().is_some()
+    }
+
+    /// Read the folders with the name of build output too, for files somebody keeps there.
+    ///
+    /// # Errors
+    /// A folder cannot be read.
+    pub fn look_through(&mut self) -> Result<(), String> {
+        if let Some(w) = Worktree::read(&self.record)?.filter(|w| w.path.is_dir()) {
+            self.private = worktree_release::private_files(&w, Into::Files)?;
+        }
+        Ok(())
     }
 
     /// `name`, or `the work` in a project with one repository.
@@ -121,7 +143,8 @@ pub fn parts(site: &Site, agent: &str) -> Result<Vec<Part>, String> {
                 })?;
             let into = &into.worktree;
             let tip = format!("refs/heads/{}", w.branch);
-            let there = w.path.is_dir();
+            let unreachable = worktree_release::unreachable(&w);
+            let there = w.path.is_dir() && unreachable.is_none();
             let dirty = there && worktree_release::dirty(&w)?;
             // The shift's branch outlives its worktree too.
             let (asked, head) = if into.path.is_dir() {
@@ -154,10 +177,16 @@ pub fn parts(site: &Site, agent: &str) -> Result<Vec<Part>, String> {
                 built: Graph::parse(&history).built(&head, &branch, &made),
                 sides: own_work::sides(&w, Some(&head))?,
                 private: if there {
-                    worktree_release::private_files(&w)?
+                    worktree_release::private_files(&w, Into::Names)?
                 } else {
                     Vec::new()
                 },
+                unfinished: if there {
+                    git::unfinished(&w.path)?
+                } else {
+                    None
+                },
+                unreachable,
                 elsewhere: now.commit != branch,
                 repository: own.repository,
                 into_branch: into.branch.clone(),
@@ -192,7 +221,7 @@ pub enum Reviewed {
 struct Round {
     reader: String,
     read: Read,
-    decided: bool,
+    verdict: Option<Verdict>,
 }
 
 /// The reviews of `item` that read work in `repository` as `about` says, the last first.
@@ -213,7 +242,7 @@ fn rounds(
             Some(Round {
                 reader: agent_name(shift, AgentRole::Review(n), item),
                 read,
-                decided: review_record::page(site, &base, n).verdict.is_some(),
+                verdict: review_record::page(site, &base, n).verdict,
             })
         })
         .collect()
@@ -224,7 +253,7 @@ fn rounds(
 fn standing(rounds: Vec<Round>, same: impl Fn(&Read) -> bool) -> Reviewed {
     let mut open = None;
     for round in rounds {
-        if !round.decided {
+        if round.verdict.is_none() {
             open.get_or_insert(round.reader);
         } else if same(&round.read) {
             return Reviewed::As(round.reader);
@@ -255,35 +284,142 @@ pub fn reviewed(site: &Site, (shift, agent, item): (&str, &str, &str), part: &Pa
     })
 }
 
-/// The commits the shift itself made in its checkout `dir` after a review read it as `read`, merges
-/// of other work left out; `None` when what was read is not in its history any more.
-fn own_since(dir: &Path, read: &Revision) -> Option<Vec<String>> {
-    let said = |args: &[&str]| ask(dir, args).ok();
-    let tree = |commit: &str| said(&["rev-parse", &format!("{commit}^{{tree}}")]);
-    let from = if tree(&read.commit)? == read.tree {
-        read.commit.clone()
-    } else {
-        // It read edits that were not committed yet: the commit that took exactly those counts.
+/// What changed in the shift's checkout since a review read it there, as far as it concerns what was
+/// read: the item's own work is what the shift had changed by then.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Since {
+    /// The commits that changed the files the review read, short and with their subjects.
+    pub changed: Vec<String>,
+    /// Those files whose changes since are not committed.
+    pub edits: Vec<String>,
+    /// The commits of the shift that touched none of those files, which count for other items.
+    pub beside: Vec<String>,
+}
+
+/// The shift's checkout of one repository, asked what happened there since a review.
+struct Watched<'a> {
+    dir: &'a Path,
+    /// The commit the shift began at; empty when no record says it.
+    base: &'a str,
+    /// The commits that Builders of other items made there.
+    others: &'a HashSet<String>,
+}
+
+fn paths(text: &str) -> HashSet<String> {
+    text.split('\0')
+        .filter(|p| !p.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+impl Watched<'_> {
+    /// The files that differ between two trees; with `known` only those the first one has.
+    fn differ(&self, from: &str, to: &str, known: bool) -> Result<HashSet<String>, String> {
+        let mut args = vec!["diff-tree", "-r", "-z", "--name-only", "--no-renames"];
+        if known {
+            args.push("--diff-filter=a");
+        }
+        args.extend([from, to]);
+        ask(self.dir, &args).map(|said| paths(&said))
+    }
+
+    /// Whether the merge `commit` only brought in what Builders of other items made of `files`,
+    /// exactly as Git merges it by itself.
+    fn is_others(&self, commit: &str, files: &HashSet<String>) -> bool {
+        let of = |args: &[&str]| -> Result<String, String> {
+            let mut all = args.to_vec();
+            all.push("--");
+            all.extend(files.iter().map(String::as_str));
+            ask(self.dir, &all)
+        };
+        let brought = of(&[
+            "--literal-pathspecs",
+            "log",
+            "--full-history",
+            "--no-merges",
+            "--format=%H",
+            &format!("{commit}^1..{commit}"),
+        ]);
+        // Anything the merge commit itself says differently is the one's who made it.
+        let by_hand = of(&[
+            "--literal-pathspecs",
+            "show",
+            "--remerge-diff",
+            "--name-only",
+            "--format=",
+            commit,
+        ]);
+        matches!((brought, by_hand), (Ok(brought), Ok(by_hand))
+            if by_hand.is_empty()
+                && !brought.is_empty()
+                && brought.lines().all(|c| self.others.contains(c)))
+    }
+
+    /// What happened since a review read the checkout as `read`; `now` is the tree of every file in
+    /// it, edits that are not committed included.
+    fn since(&self, read: &Revision, now: &Revision) -> Result<Since, String> {
+        let mut changed = self.differ(&read.tree, &now.tree, self.base.is_empty())?;
+        if !self.base.is_empty() {
+            let own = self.differ(self.base, &read.tree, false)?;
+            changed.retain(|file| own.contains(file));
+        }
         let range = format!("{}..HEAD", read.commit);
-        said(&["rev-list", "--first-parent", "--reverse", &range])?
-            .lines()
-            .find(|c| tree(c).as_ref() == Some(&read.tree))?
-            .to_owned()
-    };
-    let range = format!("{from}..HEAD");
-    let args = [
-        "log",
-        "--first-parent",
-        "--no-merges",
-        "--format=%h %s",
-        &range,
-    ];
-    Some(said(&args)?.lines().map(str::to_owned).collect())
+        let steps = ask(
+            self.dir,
+            &[
+                "log",
+                "--first-parent",
+                "--reverse",
+                "--format=%H%x09%P%x09%h %s",
+                &range,
+            ],
+        )?;
+        let mut out = Since::default();
+        for step in steps.lines() {
+            let mut cells = step.splitn(3, '\t');
+            let (Some(commit), Some(parents), Some(said)) =
+                (cells.next(), cells.next(), cells.next())
+            else {
+                continue;
+            };
+            let parent = parents.split(' ').next().unwrap_or_default();
+            let merge = parents.contains(' ');
+            let touched = self.differ(parent, commit, false)?;
+            let touched: HashSet<String> = touched.intersection(&changed).cloned().collect();
+            if touched.is_empty() {
+                if !merge {
+                    out.beside.push(said.to_owned());
+                }
+                continue;
+            }
+            // The commit of the edits that were read is no change of them.
+            if self
+                .differ(&read.tree, commit, false)?
+                .is_disjoint(&changed)
+            {
+                out.changed.clear();
+            } else if !(merge && self.is_others(commit, &touched)) {
+                out.changed.push(said.to_owned());
+            }
+        }
+        let edits = self.differ("HEAD", &now.tree, false)?;
+        let mut edits: Vec<String> = edits.intersection(&changed).cloned().collect();
+        edits.sort();
+        if !edits.is_empty()
+            && !self
+                .differ(&read.tree, &now.tree, false)?
+                .is_disjoint(&changed)
+        {
+            out.edits = edits;
+        }
+        Ok(out)
+    }
 }
 
 /// What the reviews say of what the Coordinator built itself for `item` in the shift's `checkout`,
-/// and the commits it made there since the last one. Work merged into the shift from others is no
-/// change of the item's.
+/// and what happened there since the last verdict. The item is what the shift had changed when the
+/// review read it, so later commits that leave those files alone are another item's, as are other
+/// Builders' merges. After a verdict that asked for changes every commit counts as one.
 ///
 /// # Errors
 /// The checkout cannot be read.
@@ -291,20 +427,53 @@ pub fn own_reviewed(
     site: &Site,
     (shift, item): (&str, &str),
     checkout: &Checkout,
-) -> Result<(Reviewed, Vec<String>), String> {
+) -> Result<(Reviewed, Since), String> {
     let dir = &checkout.worktree.path;
     let now = revision::of(dir)?;
-    let clean = !revision::dirty(dir)?;
     let rounds = rounds(site, (shift, item), &checkout.repository, |read| {
         read.owner == shift
     });
-    let last = rounds.iter().find(|r| r.decided);
-    let since = last.and_then(|r| own_since(dir, &r.read.revision));
-    let reviewed = standing(rounds, |read| {
-        read.revision.same_files(&now)
-            || clean && own_since(dir, &read.revision).is_some_and(|made| made.is_empty())
-    });
-    Ok((reviewed, since.unwrap_or_default()))
+    let Some(last) = rounds.iter().find(|r| r.verdict.is_some()) else {
+        return Ok((standing(rounds, |_| false), Since::default()));
+    };
+    let others = built_by_others(site, shift, item, &checkout.repository);
+    let watched = Watched {
+        dir,
+        base: &checkout.worktree.base,
+        others: &others,
+    };
+    let since = watched.since(&last.read.revision, &now);
+    let returned = last.verdict == Some(Verdict::ChangesRequested);
+    // What was read may be gone from Git by now; then nothing says that it is the same.
+    let comparable = since.is_ok();
+    let mut since = since.unwrap_or_default();
+    if returned {
+        let beside = std::mem::take(&mut since.beside);
+        since.changed.extend(beside);
+    }
+    let same = comparable && since.changed.is_empty() && since.edits.is_empty();
+    let reviewed = standing(rounds, |read| read.revision.same_files(&now) || same);
+    Ok((reviewed, since))
+}
+
+/// The commits that the Builders of every other item of `shift` made in `repository`.
+fn built_by_others(site: &Site, shift: &str, item: &str, repository: &str) -> HashSet<String> {
+    let mut out = HashSet::new();
+    for agent in agents::of(site, shift) {
+        let Some((role, _, of)) = competition::role_of(&site.for_shift(&agent)) else {
+            continue;
+        };
+        if role.reads_only() || of == item {
+            continue;
+        }
+        // One whose branch is gone vouches for nothing.
+        for part in parts(site, &agent).unwrap_or_default() {
+            if part.repository == repository {
+                out.extend(part.built);
+            }
+        }
+    }
+    out
 }
 
 /// The receipt's name of `item` in the shift of `site`.
@@ -328,19 +497,47 @@ pub struct OpenFinding {
 #[must_use]
 pub fn open_findings(site: &Site, (shift, owner, item): (&str, &str, &str)) -> Vec<OpenFinding> {
     let base = receipt_base(site, item);
-    review_record::pages(site, &base)
-        .iter()
-        .filter_map(|page| review_record::number(page))
-        .filter(|n| {
-            let reads = reading::of_review(site, shift, item, *n);
-            reads.is_empty() || reads.iter().any(|r| r.owner == owner || r.owner == shift)
-        })
+    about(site, (shift, owner, item), &base)
+        .into_iter()
         .flat_map(|review| {
             review_record::page(site, &base, review)
                 .findings
                 .into_iter()
                 .filter(|f| !f.settled)
                 .map(move |finding| OpenFinding { review, finding })
+        })
+        .collect()
+}
+
+/// The lines under the findings of those reviews that cannot be read as a finding, each with the
+/// number of its review and the page it is on.
+#[must_use]
+pub fn unread_findings(
+    site: &Site,
+    (shift, owner, item): (&str, &str, &str),
+) -> Vec<(u32, PathBuf, String)> {
+    let base = receipt_base(site, item);
+    about(site, (shift, owner, item), &base)
+        .into_iter()
+        .flat_map(|review| {
+            let page = review_record::file(site, &base, review);
+            review_record::page(site, &base, review)
+                .unread
+                .into_iter()
+                .map(move |line| (review, page.clone(), line))
+        })
+        .collect()
+}
+
+/// The reviews of `item`, whose receipt is `base`, that read the work of `owner`, or the shift's own
+/// checkout, which that work goes into.
+fn about(site: &Site, (shift, owner, item): (&str, &str, &str), base: &str) -> Vec<u32> {
+    review_record::pages(site, base)
+        .iter()
+        .filter_map(|page| review_record::number(page))
+        .filter(|n| {
+            let reads = reading::of_review(site, shift, item, *n);
+            reads.is_empty() || reads.iter().any(|r| r.owner == owner || r.owner == shift)
         })
         .collect()
 }
@@ -373,13 +570,7 @@ fn failed_check(site: &Site, agent: &str, label: &str, list: &str) -> Option<Str
 /// contract's does and the item's says nothing else.
 #[must_use]
 pub fn needs_review(site: &Site, item: &str) -> bool {
-    let plan = plan_records::plan("", &crate::punch_file::text(site), None);
-    let own = plan
-        .items
-        .iter()
-        .find(|i| i.id.as_deref() == Some(item))
-        .and_then(|i| i.roles.review.clone());
-    matches!(own.or(plan.roles.review), Some(Review::Seat(_)))
+    review_wanted(&crate::punch_file::text(site), item)
 }
 
 /// The agents of `shift` at work in `paths` or reading them now.
@@ -424,6 +615,12 @@ pub fn lines(site: &Site, agent: &str) -> Vec<String> {
             );
             if p.dirty {
                 line.push_str(", uncommitted changes");
+            }
+            if let Some(command) = p.unfinished {
+                put!(line, ", git {command} not finished");
+            }
+            if let Some(why) = &p.unreachable {
+                put!(line, ", its folder cannot be reached: {why}");
             }
             for side in &p.sides {
                 let word = if side.taken_back { " (taken back)" } else { "" };
@@ -490,7 +687,9 @@ pub fn releases(site: &Site, agent: &str) -> Result<Vec<Release>, String> {
     let label = line.as_ref().map_or_default(|i| i.label.clone());
     let ticked = line.is_some_and(|i| i.state == ItemState::Ticked);
     let reviewing = needs_review(site, &item);
-    let found = reviewing && !open_findings(site, (&shift, agent, &item)).is_empty();
+    let about = (&*shift, agent, &*item);
+    let found = reviewing
+        && !(open_findings(site, about).is_empty() && unread_findings(site, about).is_empty());
     let failed = failed_check(site, agent, &label, &list);
     all.iter()
         .map(|p| {
@@ -523,7 +722,10 @@ pub fn releases(site: &Site, agent: &str) -> Result<Vec<Release>, String> {
             if !ticked {
                 pending.push(Pending::Tick);
             }
-            let mut in_use_by = using(site, &shift, agent, &[&p.path]);
+            // A reader's record names the place the worktree has when nothing is moving it.
+            let own =
+                records::field(&p.record, "path").map_or_else(|| p.path.clone(), PathBuf::from);
+            let mut in_use_by = using(site, &shift, agent, &[&p.path, &own]);
             // A process the system could not answer for may still be there.
             if in_use_by.is_empty() && !agents::surely_ended(site, agent) {
                 in_use_by.push(agent.to_owned());

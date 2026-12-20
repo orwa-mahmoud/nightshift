@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::agent_line;
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::{self, ItemState};
-use nightshift_domain::worktree_keep::{Keep, Pending};
+use nightshift_domain::shift_records::agent_name_parts;
+use nightshift_domain::worktree_keep::{Keep, Pending, Place};
 
 use crate::decisions::ParkNotice;
 use crate::integration::{self, Release};
@@ -24,9 +25,10 @@ use crate::{agents, checkouts, clock, competition, process, records, resources, 
 pub const SETTING: &str = "autoRemoveMergedWorktrees";
 
 /// The fields of a worktree's record: when it was removed, why it stays, and when it was last
-/// looked at, in seconds.
+/// looked at, in seconds. What moves a kept one on is beside the reason.
 const REMOVED: &str = "removed";
 const KEPT: &str = "kept";
+const NEXT: &str = "next";
 const LOOKED: &str = "looked";
 
 /// How long a worktree that stayed is left before the shift looks at it again.
@@ -114,6 +116,10 @@ pub struct Looked {
     pub repository: String,
     pub path: PathBuf,
     pub branch: String,
+    /// The repository's own checkout, which its worktrees are removed through.
+    pub checkout: String,
+    /// When it was looked at: a shift that is being filed has no command for it afterwards.
+    pub when: When,
     /// The commit that was merged and the branch it is in; empty when they could not be read.
     pub commit: String,
     pub shift_branch: String,
@@ -121,6 +127,26 @@ pub struct Looked {
 }
 
 impl Looked {
+    /// What moves it on when it stays, with the commands to run.
+    #[must_use]
+    pub fn next(&self) -> Option<String> {
+        let path = self.path.display().to_string();
+        let parts = agent_name_parts(&self.agent);
+        let at = Place {
+            path: &path,
+            repository: &self.checkout,
+            branch: &self.branch,
+            shift: parts.as_ref().map_or("", |(shift, _, _)| shift),
+            item: parts.as_ref().map_or("", |(_, _, item)| item),
+            filed: self.when == When::Filing,
+        };
+        match &self.fate {
+            Fate::Removed | Fate::Gone => None,
+            Fate::Kept(why) => Some(why.next(&at)),
+            Fate::Failed(_) => Some(Keep::Unreadable(String::new()).next(&at)),
+        }
+    }
+
     /// Whether it is still there for a reason somebody has to look into.
     #[must_use]
     pub fn needs_attention(&self) -> bool {
@@ -157,7 +183,8 @@ impl std::fmt::Display for Looked {
             ),
             Fate::Kept(why) => why.fmt(f),
             Fate::Failed(why) => write!(f, "it could not be removed: {why}"),
-        }
+        }?;
+        self.next().map_or(Ok(()), |next| write!(f, "; {next}"))
     }
 }
 
@@ -214,6 +241,8 @@ fn look(site: &Site, agent: &str, repository: &str, record: &Path, when: When) -
         repository: repository.to_owned(),
         path: field("path").into(),
         branch: field("branch"),
+        checkout: field("checkout"),
+        when,
         commit: String::new(),
         shift_branch: String::new(),
         fate: Fate::Gone,
@@ -260,12 +289,13 @@ fn look(site: &Site, agent: &str, repository: &str, record: &Path, when: When) -
 fn note(site: &Site, record: &Path, looked: &Looked) {
     let why = match &looked.fate {
         Fate::Removed | Fate::Gone => String::new(),
-        Fate::Kept(why) => why.to_string(),
+        Fate::Kept(why) => why.to_string().replace('\n', " "),
         Fate::Failed(why) => why.replace('\n', " "),
     };
     let news = records::field(record, KEPT).unwrap_or_default() != why;
     let now = clock::local_now(clock::Precision::Second);
     let written = records::set(record, KEPT, &why)
+        .and_then(|()| records::set(record, NEXT, &looked.next().unwrap_or_default()))
         .and_then(|()| records::set(record, LOOKED, &clock::epoch_now().to_string()))
         .and_then(|()| {
             if why.is_empty() {
@@ -384,7 +414,8 @@ pub fn lines(site: &Site, agent: &str) -> Vec<String> {
                 return Some(format!("{place}: removed {at}, branch {branch} stays"));
             }
             let path = field("path").unwrap_or_default();
-            Some(format!("{place}: kept, {}: {path}", field(KEPT)?))
+            let next = field(NEXT).map_or_else(String::new, |next| format!("; {next}"));
+            Some(format!("{place}: kept, {}: {path}{next}", field(KEPT)?))
         })
         .collect()
 }

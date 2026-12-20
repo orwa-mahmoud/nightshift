@@ -57,7 +57,7 @@ describe("drafts over HTTP", () => {
 
     const overview = (await (await fetch(`${server.url}${PROJECT_PATHS.overview}`, { headers })).json()) as ProjectsOverview;
     expect(overview.projects[0]?.draftsWaiting).toMatchObject({ ideas: 1, orders: 1 });
-    expect(overview.projects[0]?.lastShift).toBeNull();
+    expect(overview.projects[0]?.lastShift?.link).toContain("/shifts/");
 
     const planned = (await (await post("/drafts-to-plan", { drafts: [lamp.id], plan: "Lights" })).json()) as DraftsResponse;
     expect(planned.drafts.find((draft) => draft.id === lamp.id)).toMatchObject({ state: "planned" });

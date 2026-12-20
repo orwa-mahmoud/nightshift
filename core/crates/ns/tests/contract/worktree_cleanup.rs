@@ -593,11 +593,120 @@ fn an_interrupted_cleanup_is_finished_and_a_refused_one_leaves_the_merge() {
     assert!(said.contains("it could not be removed: "), "{said}");
     assert_eq!(git(&own, &["rev-parse", "HEAD"]), before);
     fs::remove_dir_all(&modules).expect("put right");
-    fs::remove_dir_all(&wt).expect("a removal that was cut short");
-    assert_eq!(worktrees(&f.project), 3);
+    // A folder somebody deleted may as well be one whose disk is away.
+    fs::remove_dir_all(&wt).expect("deleted by hand");
     let (said, code) = night(&f, &["release-worktrees"]);
     assert_eq!(code, 0, "{said}");
+    assert!(said.contains("its folder cannot be reached: "), "{said}");
+    assert_eq!(worktrees(&f.project), 3, "Git's record stays");
+    let path = wt.display().to_string();
+    assert!(
+        said.contains(&format!("worktree remove \"{path}\"`")),
+        "{said}"
+    );
+    git(&f.project, &["worktree", "remove", &path]);
+    let (said, code) = night(&f, &["release-worktrees"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("ok already gone: "), "{said}");
     assert_eq!(worktrees(&f.project), 2);
+}
+
+/// Each thing that keeps a worktree is settled by the commands its line prints, run as printed.
+#[cfg(unix)]
+#[test]
+fn the_commands_a_kept_worktree_prints_move_it_on() {
+    use crate::review_paths::{printed, type_in};
+    let f = shift("cleanup-next", ONE);
+    fs::write(f.project.join(".env"), "KEY=1\n").expect("the owner's file");
+    fs::write(f.project.join(".git/info/exclude"), ".env\nbuild/\n").expect("ignored");
+    let policy = f
+        .project
+        .join(".nightshift/shifts/night/runtime/shift-policy.json");
+    edit(&policy, "\"copyIn\": []", "\"copyIn\": [\".env\"]");
+    let wt = built(&f);
+    merged(&f);
+    tick(&f, "night", "aa11");
+    let path = wt.display().to_string();
+    let branch = git(&wt, &["branch", "--show-current"]);
+    let follow = |why: &str| {
+        let said = kept(&f, &wt);
+        assert!(said.contains(why), "{why}: {said}");
+        let commands: Vec<String> = printed(&said, "")
+            .into_iter()
+            .filter(|c| !c.contains("worktree remove"))
+            .collect();
+        assert!(!commands.is_empty(), "{said}");
+        for command in commands {
+            // The tests see every date as one day.
+            let command = command.replace(&dated(&branch), &branch);
+            let (told, code) = type_in(&f, &command);
+            assert_eq!(code, 0, "{command}: {told}");
+        }
+    };
+    git(&f.project, &["worktree", "lock", &path]);
+    follow("it is locked in Git");
+    git(&wt, &["checkout", "-q", "-b", "mine"]);
+    follow("it is on branch mine");
+    git(&wt, &["update-index", "--skip-worktree", "b.txt"]);
+    follow("told not to check");
+    fs::write(wt.join(".env"), "KEY=2\n").expect("changed there");
+    follow("differ from those in your checkout");
+    git(&wt, &["checkout", "-q", "--detach"]);
+    commit(&wt, "stray.txt", "on no branch");
+    let stray = git(&wt, &["rev-parse", "--short=7", "HEAD"]);
+    git(&wt, &["checkout", "-q", &branch]);
+    let said = kept(&f, &wt);
+    assert!(
+        said.contains(&format!("commit {stray} is on no branch")),
+        "{said}"
+    );
+    let (said, code) = night(&f, &["integrate", "--item", "aa11"]);
+    assert_eq!(code, 1, "{said}");
+    let (told, code) = type_in(&f, &printed(&said, "git ")[0]);
+    assert_eq!(code, 0, "{told}");
+    let said = kept(&f, &wt);
+    let (told, code) = type_in(&f, &printed(&said, "ns integrate")[0]);
+    assert_eq!(code, 0, "{said}: {told}");
+    assert!(!wt.exists(), "{told}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_kept_in_build_output_is_named_and_the_last_command_removes_the_rest() {
+    use crate::review_paths::{printed, type_in};
+    let f = shift("cleanup-inside", ONE);
+    fs::write(f.project.join(".git/info/exclude"), "build/\n").expect("ignored");
+    let start = ["start-agent", "--item", "aa11", "--custom", "quick"];
+    let (said, code) = night(&f, &start);
+    assert_eq!(code, 0, "{said}");
+    ended(&agent(&f, "builder-aa11"));
+    let wt = worktree(&agent(&f, "builder-aa11").join("shift-worktree"));
+    fs::create_dir_all(wt.join("build/out")).expect("made");
+    fs::write(wt.join("build/out/app.o"), "built").expect("written");
+    fs::write(wt.join("build/notes.md"), "mine").expect("written");
+    // A Builder without a commit is not started anew over it either.
+    let (said, code) = night(&f, &start);
+    assert_eq!(code, 0, "{said}");
+    assert!(!said.contains("ended with no work"), "{said}");
+    ended(&agent(&f, "builder-aa11"));
+    assert!(wt.join("build/notes.md").is_file());
+
+    commit(&wt, "b.txt", "a change");
+    let (said, code) = night(&f, &["integrate", "--item", "aa11"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        said.contains("keeps files Git ignores in") && said.contains("build/notes.md"),
+        "{said}"
+    );
+    tick(&f, "night", "aa11");
+    let said = kept(&f, &wt);
+    assert!(
+        said.contains("exist nowhere else: build/notes.md"),
+        "{said}"
+    );
+    let (told, code) = type_in(&f, &printed(&said, "git ")[0]);
+    assert_eq!(code, 0, "{told}");
+    assert!(!wt.exists());
 }
 
 #[test]

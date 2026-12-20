@@ -69,6 +69,7 @@ pub mod layout;
 pub mod leaving;
 pub mod lifecycle;
 pub mod loop_guard;
+pub mod made_again;
 pub mod migrate;
 pub mod morning_read;
 pub mod naming;

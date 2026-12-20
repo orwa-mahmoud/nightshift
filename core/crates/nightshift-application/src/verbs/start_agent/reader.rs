@@ -7,7 +7,7 @@ use nightshift_domain::agent_line;
 use nightshift_domain::reading::Read;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_infra::site::Site;
-use nightshift_infra::{agents, checkouts, integration, reading, review_record};
+use nightshift_infra::{agents, checkouts, integration, reading, review_record, revision};
 
 use super::{remove, Agent};
 
@@ -73,6 +73,14 @@ impl Agent<'_> {
                 Some("check that .nightshift/ is writable, then run this again"),
             )
         };
+        for r in self.reads.iter().filter(|r| r.owner == self.shift()) {
+            if matches!(revision::dirty(Path::new(&r.path)), Ok(true)) {
+                println!(
+                    "warn reading {} holds edits that are not committed; commit the item before its review, so the next item's edits stay apart from what is read",
+                    r.path
+                );
+            }
+        }
         let folder = reading::borrow(&self.site, &self.reads).map_err(unwritten)?;
         if let Some(number) = self.review() {
             review_record::open(
