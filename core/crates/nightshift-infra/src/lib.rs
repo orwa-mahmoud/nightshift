@@ -5,6 +5,7 @@
 extern crate nightshift_domain;
 
 pub mod active;
+pub mod agent_edits;
 pub mod agent_news;
 pub mod agent_process;
 pub mod agents;
@@ -19,6 +20,7 @@ pub mod archive_journal;
 pub mod ask_owner;
 pub mod attestation;
 pub mod bases;
+pub mod branches;
 pub mod carry_forward;
 pub mod cast;
 pub mod catalog;
@@ -43,6 +45,7 @@ pub mod evidence;
 pub mod evidence_compare;
 pub mod fence;
 pub mod file_map;
+pub mod filed_copies;
 pub mod filing_git;
 pub mod filing_links;
 pub mod findings;

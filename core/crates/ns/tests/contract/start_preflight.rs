@@ -663,3 +663,23 @@ fn the_preflight_resets_as_the_shell_does() {
         &[],
     );
 }
+
+#[test]
+fn an_earlier_layout_is_refused_with_its_migration_and_nothing_else() {
+    let f = Fixture::new("pf-older-rules");
+    f.file("state-version", "3\n");
+    f.file("rules.json", "{ \"runs\": { \"layout\": \"name\" } }\n");
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_ns"))
+        .args(["start-preflight", "--host", "claude", "--project"])
+        .arg(&f.project)
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .output()
+        .expect("ns runs");
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    let refused: Vec<_> = said.lines().filter(|l| l.starts_with("refuse ")).collect();
+    assert_eq!(refused.len(), 1, "{said}");
+    assert!(refused[0].contains("ns migrate-state --apply"), "{said}");
+    assert!(!said.contains("rules.json"), "{said}");
+}

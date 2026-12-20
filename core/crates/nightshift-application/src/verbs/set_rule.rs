@@ -15,6 +15,7 @@ use nightshift_infra::workspace::workspace_root;
 const USAGE: &str = include_str!("../../usage/set-rule.txt");
 /// What the log says of a change made while nothing it reaches was armed.
 const NOT_ARMED: &str = "no shift was armed";
+const ALREADY: &str = "it was set so already; nothing was changed";
 
 fn fail(message: &str) -> u8 {
     eprintln!("{}: {message}", domain::SET_RULE);
@@ -73,6 +74,8 @@ struct Read {
     /// A shift the change reaches is armed, so it needs the owner's request.
     armed: bool,
     asked: Proposal,
+    /// The value in force is this one already, stated elsewhere than the change would put it.
+    holds: bool,
 }
 
 fn read(a: Args, workspace: &Path) -> Result<Read, String> {
@@ -101,13 +104,13 @@ fn read(a: Args, workspace: &Path) -> Result<Read, String> {
     let shift = matches!(scope, Scope::Shift).then(|| site.selected_shift().unwrap_or_default());
     let asked = Proposal {
         from: shown(plan.old.as_ref()),
-        to: shown(plan.new.as_ref()),
+        to: shown(plan.then.as_ref()),
         change: Change::Rule {
             rule: rule.clone(),
             value: a.value.clone(),
             shift,
         },
-        settled: plan.same,
+        settled: plan.same || plan.holds,
     };
     Ok(Read {
         site,
@@ -116,6 +119,7 @@ fn read(a: Args, workspace: &Path) -> Result<Read, String> {
         scope,
         armed,
         asked,
+        holds: plan.holds && !plan.same,
     })
 }
 
@@ -125,7 +129,9 @@ pub(super) fn asked(args: &[String], workspace: &Path) -> Result<Option<Proposal
     read(parse(args)?, workspace).map(|r| r.armed.then_some(r.asked))
 }
 
-fn work(args: &[String]) -> Result<String, String> {
+/// Make the change `args` ask for, with the owner's request when an armed shift is reached; what it
+/// did, in words.
+pub(super) fn work(args: &[String]) -> Result<String, String> {
     let a = parse(args)?;
     let project = a.project.clone().unwrap_or_else(super::host_project);
     let workspace =
@@ -137,7 +143,15 @@ fn work(args: &[String]) -> Result<String, String> {
         scope,
         armed,
         asked,
+        holds,
     } = read(a, &workspace)?;
+    let place = match scope {
+        Scope::Shift => format!("shift {}", site.selected_shift().unwrap_or_default()),
+        Scope::Project => "project".to_owned(),
+    };
+    if armed && holds {
+        return Ok(format!("{rule} {} ({place})\n{ALREADY}\n", asked.to));
+    }
     let request = armed
         .then(|| owner_request::proven(&site, &asked, &domain::call(domain::SET_RULE, args)))
         .transpose()?;
@@ -148,12 +162,8 @@ fn work(args: &[String]) -> Result<String, String> {
                 owner_request::give_back(&site, &asked, request);
             }
         })?;
-    let place = match scope {
-        Scope::Shift => format!("shift {}", site.selected_shift().unwrap_or_default()),
-        Scope::Project => "project".to_owned(),
-    };
     let was = if done.same {
-        "it was set so already; nothing was changed".to_owned()
+        ALREADY.to_owned()
     } else {
         format!("was {}", shown(done.old.as_ref()))
     };

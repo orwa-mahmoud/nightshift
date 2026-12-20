@@ -2,6 +2,7 @@ import { API_PATHS } from "@contracts/api";
 import type { AppEvent } from "@contracts/events";
 import { EVENT_TYPES } from "@contracts/events";
 import { useEffect } from "react";
+import { withPass } from "./session";
 type Listener = (event: AppEvent) => void;
 
 /** The channel the tabs of the app talk over about the stream one of them keeps. */
@@ -109,7 +110,7 @@ const shareStream = (keep: Keep, rollCall: RollCall, heard: { readonly attached:
   };
 };
 
-const openSource = (): EventSource => new EventSource(API_PATHS.events, { withCredentials: true });
+const openSource = (): EventSource => new EventSource(withPass(API_PATHS.events));
 
 /** Whether this browser can share one stream between its tabs. */
 const canShare = (): boolean => typeof BroadcastChannel !== "undefined";

@@ -10,9 +10,11 @@
   "listFile": "يُقرأ من {{path}}",
   "state": {
     "ready": "جاهز",
+    "older": "يحتاج إلى ترحيل",
     "missing": "المجلد مفقود",
     "not-set-up": "غير مُعد"
   },
+  "older": "أعدّ إصدار سابق من Nightshift هذا المشروع. أوقف أي وردية تعمل فيه، ثم شغّل هذا في مجلده:",
   "plugin": {
     "installed": "وُجد Nightshift {{version}}",
     "installedNoVersion": "وُجد Nightshift",

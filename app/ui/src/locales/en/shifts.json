@@ -182,7 +182,8 @@
         "invalid": "The ballot of Judge {{judge}} does not count.",
         "choice": "Judge {{judge}} votes for candidate {{candidate}}.",
         "ranking": "Judge {{judge}} ranks the candidates in this order: {{candidates}}.",
-        "recommends": "Judge {{judge}} recommends candidate {{candidate}}."
+        "recommends": "Judge {{judge}} recommends candidate {{candidate}}.",
+        "leftOut": "The Coordinator goes on without Judge {{judge}}."
       },
       "total": "Round {{round}}, candidate {{candidate}}, votes: {{votes}}.",
       "eliminated": "Candidate {{candidate}} is eliminated after round {{round}}.",
@@ -214,8 +215,10 @@
         "none": "No vote",
         "sealed": "Voted",
         "stale": "Vote again",
-        "invalid": "Not counted"
-      }
+        "invalid": "Not counted",
+        "leftOut": "Left out"
+      },
+      "withdrawn": "No longer in it: {{candidates}}."
     },
     "scene": "The floor of the shift, drawn in 3D. The lists beside it say what it shows.",
     "atDesks": "At the desks",
@@ -232,7 +235,26 @@
       "checkFailed": "A check failed.",
       "mergeFailed": "The work could not be merged.",
       "cancelled": "The review was cut short.",
-      "round": "Review round {{round}}."
+      "round": "Review round {{round}}.",
+      "merged": "The work is merged into the shift."
+    },
+    "steps": {
+      "paused": "Paused",
+      "resumed": "Work went on",
+      "findings": "Finding",
+      "seriousFindings": "Serious finding",
+      "changesRequested": "Changes requested",
+      "approved": "Approved",
+      "integrated": "Merged into the shift",
+      "checkFailed": "Check failed",
+      "mergeFailed": "Merge failed",
+      "presented": "Presented",
+      "revised": "Revised",
+      "withdrawn": "Out of the competition",
+      "withoutJudge": "Goes on without a vote",
+      "ballot": "Voted",
+      "recommended": "Recommendation",
+      "verdict": "Final verdict"
     }
   },
   "hero": {

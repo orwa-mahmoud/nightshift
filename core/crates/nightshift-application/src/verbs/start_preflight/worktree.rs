@@ -6,11 +6,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use nightshift_infra::branches::Branches;
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::{
-    checkouts, clock, prefs, records, resources, shift_log, work_target, worktree_release,
+    checkouts, clock, prefs, records, resources, shift_branch, shift_log, work_target,
+    worktree_release,
 };
 
 use super::Opts;
@@ -32,17 +34,9 @@ pub(super) fn git(dir: &Path, args: &[&str]) -> Option<String> {
     })
 }
 
-pub(crate) fn has_branch(checkout: &Path, branch: &str) -> bool {
-    git(
-        checkout,
-        &[
-            "show-ref",
-            "--verify",
-            "--quiet",
-            &format!("refs/heads/{branch}"),
-        ],
-    )
-    .is_some()
+/// Whether the repository at `checkout` has the branch, however its name is spelled.
+pub(super) fn has_branch(checkout: &Path, branch: &str) -> bool {
+    Branches::of(checkout).find(branch).is_some()
 }
 
 pub(super) fn current_branch(dir: &Path) -> String {
@@ -74,18 +68,21 @@ fn free_path(base: &Path) -> Option<PathBuf> {
     Some(candidate)
 }
 
-/// That branch, or the first `name-N` the checkout does not have.
-fn free_branch(checkout: &Path, base: &str) -> Option<String> {
-    let mut candidate = base.to_owned();
-    let mut n = 2;
-    while has_branch(checkout, &candidate) {
-        candidate = format!("{base}-{n}");
-        n += 1;
-        if n > 1000 {
-            return None;
-        }
-    }
-    Some(candidate)
+/// The branch `base`, or the first like it that every repository of `tops` can take: `base-2` and
+/// on, and where a branch called like the folder in front of `base` stands in the way, the same
+/// with a dash for the slash.
+pub(super) fn free_branch(tops: &[PathBuf], base: &str) -> Option<String> {
+    let all: Vec<Branches> = tops.iter().map(|top| Branches::of(top)).collect();
+    let flat = base.replace('/', "-");
+    let numbered = |name: String| {
+        (1..1000).map(move |n| match n {
+            1 => name.clone(),
+            _ => format!("{name}-{n}"),
+        })
+    };
+    numbered(base.to_owned())
+        .chain(numbered(flat))
+        .find(|b| all.iter().all(|a| a.find(b).is_none() && !a.clash(b)))
 }
 
 /// The branch name a shift's title gives: lowercase, runs of anything else as one dash, forty
@@ -110,12 +107,21 @@ fn name_slug(title: &str) -> String {
 
 /// The branch a shift gets when its start names none: `shift/<date>-<name>`, after the punch
 /// list's title, or the shift's id when that has none.
-pub(super) fn shift_branch(site: &Site, shift_id: &str) -> String {
-    let title = site
+pub(super) fn default_branch(site: &Site, shift_id: &str) -> String {
+    let list = site
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
-        .map_or_default(|t| nightshift_domain::punch::shift_name(&t));
-    let mut name = name_slug(&title);
+        .unwrap_or_default();
+    named_after(&list, shift_id)
+}
+
+/// The same for a shift that has no id yet, from its plan `list`.
+pub(super) fn default_name(list: &str) -> String {
+    named_after(list, "shift")
+}
+
+fn named_after(list: &str, shift_id: &str) -> String {
+    let mut name = name_slug(&nightshift_domain::punch::shift_name(list));
     if name.is_empty() {
         name = shift_id.chars().take(8).collect();
     }
@@ -354,7 +360,10 @@ impl Phase<'_> {
             ));
             return Ok(None);
         }
-        let exists = has_branch(&self.checkout, branch);
+        let all = Branches::of(&self.checkout);
+        let there = all.find(branch);
+        let branch = there.unwrap_or(branch);
+        let exists = there.is_some();
         let base = if exists {
             git(
                 &self.checkout,
@@ -409,7 +418,7 @@ impl Phase<'_> {
     /// The shift's own branch, `shift/<date>-<name>`, on the next free name when another shift
     /// already uses it.
     fn named(&self, v: &mut Verdicts, wt: &Path) -> Result<Plan, u8> {
-        let branch = shift_branch(self.site, &self.shift_id);
+        let branch = default_branch(self.site, &self.shift_id);
         let base = git(&self.checkout, &["rev-parse", "HEAD"]).unwrap_or_default();
         if on_branch(wt, &branch) {
             let merged =
@@ -422,7 +431,8 @@ impl Phase<'_> {
                 reuse: true,
             });
         }
-        let branch_taken = has_branch(&self.checkout, &branch);
+        let clashes = Branches::of(&self.checkout).clash(&branch);
+        let branch_taken = clashes || has_branch(&self.checkout, &branch);
         let path_taken = exists_or_link(wt);
         if !branch_taken && !path_taken {
             return Ok(Plan {
@@ -441,7 +451,7 @@ impl Phase<'_> {
             )
         };
         let new_branch = if branch_taken {
-            free_branch(&self.checkout, &branch).ok_or_else(|| clash(v))?
+            free_branch(std::slice::from_ref(&self.checkout), &branch).ok_or_else(|| clash(v))?
         } else {
             branch.clone()
         };
@@ -457,10 +467,17 @@ impl Phase<'_> {
         };
         self.taken(
             v,
-            &format!(
-                "{what} already exists - using {} on {new_branch} and leaving the old work in place",
-                new_wt.display()
-            ),
+            &if clashes {
+                format!(
+                    "{branch} cannot stand beside a branch that has a part of its name - using {} on {new_branch}",
+                    new_wt.display()
+                )
+            } else {
+                format!(
+                    "{what} already exists - using {} on {new_branch} and leaving the old work in place",
+                    new_wt.display()
+                )
+            },
         );
         Ok(Plan {
             wt: new_wt,
@@ -552,7 +569,7 @@ impl Phase<'_> {
         if !plan.reuse {
             let wt = plan.wt.display().to_string();
             let mut args = vec!["worktree", "add", "-q"];
-            if super::worktrees::held(&self.checkout, &plan.branch, &plan.wt).1 {
+            if Branches::of(&self.checkout).held(&plan.branch, &plan.wt).1 {
                 // Git still lists the folder that is gone.
                 args.push("--force");
             }
@@ -704,6 +721,32 @@ fn checkout(site: &Site, v: &mut Verdicts) -> Result<PathBuf, u8> {
 
 /// Run the phase. Returns the exit status.
 pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
+    let code = prepared(site, o, v);
+    if code == 0 && !o.dry_run {
+        unnamed(site, v);
+    }
+    code
+}
+
+/// Leaves the name of the shift's own branch to its Coordinator, whichever way the shift was
+/// started, and tells it so while the branch can still take one.
+fn unnamed(site: &Site, v: &mut Verdicts) {
+    let has_branch = checkouts::recorded(site).is_ok_and(|own| !own.is_empty());
+    if !has_branch || site.parent_shift().is_some() {
+        return;
+    }
+    if let Err(e) = shift_branch::by_coordinator(site, "") {
+        v.warn(&format!(
+            "worktree how its branch is named could not be kept: {e}"
+        ));
+    }
+    if let Some(ask) = shift_branch::ask(site, "ns") {
+        v.ok(&format!("branch-name {ask}"));
+    }
+}
+
+/// Everything of the phase but the branch's name.
+fn prepared(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
     let checkout = match checkout(site, v) {
         Ok(c) => c,
         Err(code) => return code,
@@ -719,6 +762,13 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
     };
     if let Err(code) = super::worktrees::ours(site, v) {
         return code;
+    }
+    if !o.dry_run {
+        if let Err(why) = shift_branch::keep_up(site) {
+            v.refuse(&format!("worktree {why}"));
+            v.repair("check that .nightshift/ is writable, then run this again");
+            return 1;
+        }
     }
     if work_target::work_mode(site) == Some(WorkMode::Workspace) {
         return super::worktrees::run(site, o, v, &shift_id);

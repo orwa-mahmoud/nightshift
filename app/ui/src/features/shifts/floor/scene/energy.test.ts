@@ -12,7 +12,7 @@ const START = Date.parse("2026-12-01T20:00:00Z");
 const LATER = START + 10 * MINUTE_MS;
 const RESET = START + 60 * MINUTE_MS;
 
-const WORDS: EnergyWords = { remaining: String, unknown: "unknown", stale: "stale", limited: "limited", resetsIn: String, resetDue: "due" };
+const WORDS: EnergyWords = { remaining: String, unknown: "unknown", stale: "stale", limited: "limited", resetsIn: String, resetClock: String, resetDue: "due" };
 
 const limitOf = (more: Partial<EnergyWindow> = {}): EnergyWindow => ({ id: "5h", label: "5 hours", remaining: 60, previous: 80, measuredAt: START, resetsAt: RESET, availability: AVAILABILITY.available, availableSince: START, stale: false, ...more });
 const dispenser = (id: string, provider: string, ...windows: readonly EnergyWindow[]): EnergyDispenser => ({ id, provider, label: id, mark: id.slice(0, 2), windows });

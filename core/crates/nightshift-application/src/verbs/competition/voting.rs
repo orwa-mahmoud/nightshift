@@ -665,6 +665,7 @@ pub(super) fn go_on_unbuilt(
     for n in &a.without {
         round.judging.unbuilt.insert(*n, decided.clone());
     }
+    round.steps.without_candidates(&a.without);
     round.close(held)?;
     println!(
         "ok the Coordinator goes on without candidate {}",
@@ -730,6 +731,7 @@ fn go_on_without(a: &Args, it: &Item, round: &mut Round) -> Result<(), Stop> {
     for n in &a.without {
         round.judging.without.insert(*n, decided.clone());
     }
+    round.steps.without_judges(&a.without);
     Ok(())
 }
 

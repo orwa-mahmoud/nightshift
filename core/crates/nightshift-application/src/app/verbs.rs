@@ -7,6 +7,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use super::plugin::{self, Installed, Runtime};
+use crate::dispatch::ARGS_ON_INPUT;
 
 /// How long one verb may run before it is stopped.
 const VERB_TIMEOUT: Duration = Duration::from_secs(60);
@@ -87,7 +88,10 @@ fn launch(
     env: &[(String, String)],
 ) -> Result<Ran, VerbError> {
     let mut cmd = Command::new(&installed.core);
-    cmd.arg("dispatch").args(args).current_dir(project);
+    // What a person wrote, such as a prompt, an answer or a message, is among the arguments, and the
+    // process list shows a program's to every user of the computer.
+    cmd.args(["dispatch", ARGS_ON_INPUT]).current_dir(project);
+    let input = serde_json::json!(args).to_string().into_bytes();
     // No conversation's project, session or shift rides into a verb: every call names its own.
     for name in nightshift_infra::hosts::conversation_bindings() {
         cmd.env_remove(name);
@@ -102,16 +106,17 @@ fn launch(
     }
     let verb = args.first().map_or("", String::as_str);
     let done =
-        nightshift_infra::process::run_bounded(cmd, VERB_TIMEOUT, OUTPUT_LIMIT).map_err(|e| {
-            eprintln!(
-                "ns ui: ns {verb} could not start in {}: {e}",
-                project.display()
-            );
-            VerbError::Refused {
-                code: None,
-                stderr: e.to_string(),
-            }
-        })?;
+        nightshift_infra::process::run_bounded_on(cmd, Some(input), VERB_TIMEOUT, OUTPUT_LIMIT)
+            .map_err(|e| {
+                eprintln!(
+                    "ns ui: ns {verb} could not start in {}: {e}",
+                    project.display()
+                );
+                VerbError::Refused {
+                    code: None,
+                    stderr: e.to_string(),
+                }
+            })?;
     if done.timed_out {
         eprintln!(
             "ns ui: ns {verb} ran past {}s in {}",

@@ -605,18 +605,11 @@ fn what_a_budget_stopped_waits_whole_until_its_owner_opens_it_again_or_files_it_
     assert_eq!(n.history().open().map(|p| p.why), Some(PauseWhy::Budget));
     n.archive_leaves_it_whole();
 
-    // With nothing open Start changes nothing and says what to do.
+    // With nothing open Start changes nothing and says what to do. It needs no host: the shift
+    // goes on with the agent that worked it.
     let before = n.text("shifts/night/runtime/usage/marks.tsv");
     let project = n.project();
-    let (out, code) = n.ns(&[
-        "start-shift",
-        "--project",
-        &project,
-        "--shift",
-        "night",
-        "--host",
-        "claude",
-    ]);
+    let (out, code) = n.ns(&["start-shift", "--project", &project, "--shift", "night"]);
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("raise the Budget line"), "{out}");
     let id = n.id();

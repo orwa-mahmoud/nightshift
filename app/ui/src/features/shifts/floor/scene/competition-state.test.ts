@@ -1,6 +1,6 @@
 import { i18n } from "@core/i18n";
 import { beforeAll, describe, expect, it } from "vitest";
-import { after, competition, counted, GESTURE, MINUTE, PANEL, presented, revised, RUNOFF, verdict, voted } from "./competition.fixture";
+import { after, competition, counted, GESTURE, MINUTE, PANEL, presented, revised, RUNOFF, verdict, voted, withdrawn, withoutJudge } from "./competition.fixture";
 import { type CompetitionRecord, competitionAt, type CompetitionFact, factsOf } from "./competition-state";
 
 const at = (record: CompetitionRecord, step: number) => competitionAt(record, after(step));
@@ -33,6 +33,21 @@ describe("a competition at a moment", () => {
     expect(state.candidates.map(({ eliminated }) => eliminated)).toEqual([null, null, 1]);
     expect(factsOf(state)).toContainEqual({ fact: "transfer", values: { judge: 5, candidate: 2 } });
     expect(factsOf(state)).toContainEqual({ fact: "ballot.ranking", values: { judge: 2, candidates: "1, 3, 2" } });
+  });
+
+  it("opens the votes without a candidate nobody could build, and takes it in once it is built after all", () => {
+    const built = competition("majority", 3, 1, [withdrawn(3), presented(1), presented(2), voted(1, { choice: 1 }, 2), presented(3), voted(1, { choice: 3 }, 3)]);
+    expect(at(built, 4)).toMatchObject({ revealed: true, withdrawn: [3], ballots: [{ status: "shown", vote: { choice: 1 } }] });
+    expect(factNames(built, 4)).not.toContain("unpresented");
+    expect(at(built, 5)).toMatchObject({ withdrawn: [], ballots: [{ status: "stale" }] });
+    expect(at(built, 6).ballots).toMatchObject([{ status: "shown", vote: { choice: 3 } }]);
+  });
+
+  it("says that the Coordinator goes on without a Judge, until the candidates change or it votes after all", () => {
+    const steps = [presented(1), presented(2), voted(1, { choice: 1 }, 2), withoutJudge(2)];
+    expect(statuses(competition("majority", 2, 2, [...steps, voted(2, { choice: 1 }, 2)]), 4)).toEqual(["shown", "leftOut"]);
+    expect(statuses(competition("majority", 2, 2, [...steps, voted(2, { choice: 1 }, 2)]), 5)).toEqual(["shown", "shown"]);
+    expect(statuses(competition("majority", 2, 2, [...steps, revised(2)]), 5)).toEqual(["stale", "none"]);
   });
 
   it("takes votes, count and verdict off the board when a candidate is revised, until it is presented and voted on again", () => {

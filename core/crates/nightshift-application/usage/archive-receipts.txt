@@ -28,11 +28,14 @@ A filing that leaves anything where it was says what and why, and exits 4, wheth
 shift whole or only what is closed. Nothing is lost: run the command it names, which is
 ns repair archive --shift NAME once the filing has begun, and --check shows first what is left.
 
-While a shift works, what is closed is copied and nothing leaves live storage.
+While a shift works, the receipts of finished items are copied and stay live, and closed snags and
+answered decisions move. The command says that the shift stays live. It can be run as often as
+wanted: a later one, and the final one, put each record as it is then in place of its earlier copy.
 
 Two different records under one name never overwrite each other: the filed one stands and the
-live one is kept. Two that differ only in what the runtime writes into a page (its navigation, usage
-and command blocks) are one record. No link is followed. Missing or empty receipts is success and creates no receipts
+live one is kept. That is so for a copy somebody changed in the archive too. Two that differ only in
+what the runtime writes into a page (its navigation, usage and command blocks), and two drawings of
+the timeline or the database, are one record. No link is followed. Missing or empty receipts is success and creates no receipts
 folder.
 Archive-only. Hooks, start, status, Doctor, and recovery must never invoke this.
 

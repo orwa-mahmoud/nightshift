@@ -45,14 +45,15 @@ const Row = ({ label, detail, onClick }: Readonly<{ label: string; detail: strin
  */
 export const FloorGlance = ({
   state,
+  seatedAt,
   agentOf,
   decisionTitle,
   onPick,
-}: Readonly<{ state: FloorState; /** The agent and model a worker is; null when the records do not say. */ agentOf: (worker: FloorWorker) => string | null; decisionTitle: (decisionId: string) => string; onPick: (pick: FloorPick) => void }>) => {
+}: Readonly<{ state: FloorState; /** The item whose desk the coordinator sits at; null at its own. */ seatedAt: string | null; /** The agent and model a worker is; null when the records do not say. */ agentOf: (worker: FloorWorker) => string | null; decisionTitle: (decisionId: string) => string; onPick: (pick: FloorPick) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const workerName = useWorkerName();
-  const glance = glanceOf(state);
+  const glance = glanceOf(state, seatedAt);
   const helpersWork = glance.workers.some((worker) => worker.role !== COORDINATOR && worker.itemId !== null);
   /** Where a worker is: its item, or, for the coordinator with none, between items or waiting on its agents. */
   const placeOf = (worker: FloorWorker) => {

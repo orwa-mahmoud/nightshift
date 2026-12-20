@@ -17,4 +17,8 @@ own rules file, which then answers for that shift alone. --unset removes a key f
 the file named, so the next source answers again. Then the settings in force
 are printed.
 
-Exit: 0 done · 1 usage or not written
+While a shift the change reaches is armed, only the owner's own request makes
+it, as with ns set-rule: from a terminal of their own or in the app. An agent
+runs the ns set-rule command the refusal names, one rule at a time.
+
+Exit: 0 done · 1 usage, refused or not written

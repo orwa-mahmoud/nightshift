@@ -16,6 +16,15 @@ pub struct CharacterName {
     pub name: String,
 }
 
+/// What opens the shift log's line about who the Coordinator acts as, from then on.
+pub const COORDINATOR_WORKS: &str = "the Coordinator works ";
+
+/// What line `message` of the shift log says the Coordinator works as; `None` for any other line.
+pub(crate) fn coordinator(message: &str) -> Option<Assignment> {
+    let said = message.strip_prefix(COORDINATOR_WORKS)?;
+    Assignment::read(said, &|_| true, &|_| true).ok()
+}
+
 /// What the lines of a punch list say about the agents of every item, those already closed too.
 pub struct Named(Vec<Placed>);
 

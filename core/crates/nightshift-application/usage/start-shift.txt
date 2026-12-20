@@ -9,8 +9,10 @@ or a new one made from the remote's default branch. The name is used as written.
 shift gets a branch of its own, which the Coordinator names from the plan and the repository's own
 naming before the first commit, with ns name-branch. --branch-instruction tells it how, in plain
 words, such as "name it after the main feature". Until it is named, or when it cannot be, the branch
-is called shift/<date>-<name>.
-Git refuses a branch another worktree holds.
+is called shift/<date>-<name>, or the like when a branch already there stands in the way.
+Git refuses a branch another worktree holds. Where the disk takes two spellings for one name, such as
+Main and main, they are one branch. On a paused shift --branch names its branch while nothing is
+built on it, and is refused with the reason after that.
 
 In a workspace of several repositories the shift gets one worktree, on the same branch name, in each
 repository its open items work in. With --branch a new branch starts from each repository's own
@@ -19,7 +21,7 @@ before anything moves or is made. Starting again goes on from the worktrees alre
 
 Without --host the shift starts on the agent the plan's `Main:` line names, under `## Shift`, with the
 model and effort written there: `- Main: claude model opus effort high`. --host, --model and --effort
-win over that line.
+win over that line. A paused shift whose plan names none goes on with the agent that worked it.
 
 A started shift is written to the plan's record with the Git user name of whoever started it.
 

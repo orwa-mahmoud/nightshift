@@ -83,7 +83,7 @@ const scalePlate = (): Mesh<PlaneGeometry, MeshBasicMaterial> => {
 /** The lines of a readout: the window, what is left, how it stands, and its reset. */
 const linesOf = (gauge: GaugeState, words: EnergyWords): readonly [string, string, string, string] => {
   const status = [gauge.availability === AVAILABILITY.limited ? words.limited : "", gauge.stale ? words.stale : ""].filter((part) => part !== "").join(" · ");
-  const reset = gauge.resetsIn === null ? "" : gauge.resetsIn > 0 ? words.resetsIn(gauge.resetsIn) : words.resetDue;
+  const reset = gauge.resetsIn === null ? "" : gauge.resetsIn > 0 ? words.resetClock(gauge.resetsIn) : words.resetDue;
   return [gauge.label, gauge.remaining === null ? words.unknown : words.remaining(gauge.remaining), status, reset];
 };
 
@@ -103,8 +103,11 @@ const drawReadout = ([label, left, status, reset]: ReturnType<typeof linesOf>, g
     write(left, 188, gauge.remaining === null ? 84 : 160, quiet ? COLORS.faded : MATERIALS.shell);
     write(status, 310, 70, gauge.availability === AVAILABILITY.limited ? "#ff9a9d" : COLORS.faded);
     context.fillStyle = COLORS.faded;
-    context.font = `700 80px ${FONT}`;
-    writeLines(context, reset, WIDE / 2, 408, WIDE - 28, 86, 3);
+    // The time of the reset is read from across the room too: it takes whatever the state leaves free.
+    const counts = gauge.resetsIn !== null && gauge.resetsIn > 0;
+    const size = counts ? 112 : 80;
+    context.font = `700 ${String(size)}px ${FONT}`;
+    writeLines(context, reset, WIDE / 2, status === "" ? 350 : 420, WIDE - 28, size * 1.06, status === "" ? 3 : 2);
   });
 
 /** One window of an allowance: its glass, its scale, its lamp and its readout. */

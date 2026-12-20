@@ -10,9 +10,11 @@
   "listFile": "Читается из {{path}}",
   "state": {
     "ready": "Готов",
+    "older": "Нужен перенос",
     "missing": "Папка отсутствует",
     "not-set-up": "Не настроен"
   },
+  "older": "Этот проект настроила более ранняя версия Nightshift. Остановите смены, которые в нём работают, затем выполните в его папке:",
   "plugin": {
     "installed": "Найден Nightshift {{version}}",
     "installedNoVersion": "Найден Nightshift",

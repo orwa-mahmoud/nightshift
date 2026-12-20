@@ -79,7 +79,7 @@ const startApp = () =>
     child.stdout.on("data", (chunk) => {
       printed += chunk;
       const url = /^Nightshift is running at (http:\/\/\S+)$/m.exec(printed);
-      const key = /^http:\/\/\S+\?key=(\S+)$/m.exec(printed);
+      const key = new RegExp(`with the header ${KEY_HEADER}: (\\S+)$`, "m").exec(printed);
       if (url === null || key === null || !/^Core /m.test(printed)) return;
       // The start lines arrive in several writes: the app is ready once they stop coming.
       clearTimeout(settled);

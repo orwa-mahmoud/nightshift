@@ -4,7 +4,10 @@
 
 use std::path::Path;
 
+use crate::branches::Branches;
+use crate::checkouts::Checkout;
 use crate::site::Site;
+use crate::work_target::Worktree;
 use crate::{checkouts, git, records};
 
 /// The fields of the record of how the branch is named.
@@ -98,7 +101,8 @@ pub fn by_coordinator(site: &Site, instruction: &str) -> std::io::Result<bool> {
     keep(site, &[(BY, COORDINATOR), (INSTRUCTION, &said)]).map(|()| true)
 }
 
-/// Why the branch keeps the name it has, when the Coordinator may not name it now.
+/// Why the branch keeps the name it has now, whoever asks: one the owner named may have been there
+/// before the shift.
 #[must_use]
 pub fn settled(site: &Site) -> Option<String> {
     let own = checkouts::recorded(site).unwrap_or_default();
@@ -121,12 +125,75 @@ pub fn settled(site: &Site) -> Option<String> {
     agents.then(|| format!("agents work on branches made from {name} already"))
 }
 
-/// Give the branch the name `name` in each repository the shift works in, and in its records. The
-/// caller has checked that each can take it.
+/// Whether the worktrees `own` are on the branch `name` already, whatever their records say: somebody
+/// renamed the branch with Git, or made another from it and went on there.
+#[must_use]
+pub fn is_on(own: &[Checkout], name: &str) -> bool {
+    let holds = |w: &Worktree, commit: &str| git::contains(&w.checkout, name, commit) == Ok(true);
+    !own.is_empty()
+        && own.iter().all(|c| {
+            let w = &c.worktree;
+            if w.branch == name {
+                return true;
+            }
+            let all = Branches::of(&w.checkout);
+            if all.find(name) != Some(name) {
+                return false;
+            }
+            if all.find(&w.branch) == Some(&w.branch) {
+                git::branch(&w.path).as_deref() == Some(name) && holds(w, &w.branch)
+            } else {
+                // Its folder may be gone too: the branch that has its first commit is the one named.
+                holds(w, &w.base)
+            }
+        })
+}
+
+/// Put the name each worktree's branch has now in the shift's records, where Git renamed it since.
+///
+/// # Errors
+/// A record cannot be read or written.
+pub fn keep_up(site: &Site) -> Result<(), String> {
+    let mut now = None;
+    for (_, record) in checkouts::records(site) {
+        let Some(w) = Worktree::read(&record)? else {
+            continue;
+        };
+        if w.branch.is_empty() || records::field(&record, "branch").as_ref() == Some(&w.branch) {
+            continue;
+        }
+        records::set(&record, "branch", &w.branch)
+            .map_err(|e| format!("{} was not written: {e}", record.display()))?;
+        now = Some(w.branch);
+    }
+    match now {
+        Some(name) if of(site).is_some_and(|(by, _)| by == NamedBy::Person) => {
+            keep_name(site, &name, NamedBy::Person)
+        }
+        Some(name) => keep_name(site, &name, NamedBy::Coordinator),
+        None => Ok(()),
+    }
+}
+
+/// Keep that the shift's worktrees are on `name`, as [`is_on`] found them.
+///
+/// # Errors
+/// A record cannot be written.
+pub fn record(site: &Site, own: &[Checkout], name: &str) -> Result<(), String> {
+    for c in own {
+        let file = c.worktree.record();
+        records::set(file, "branch", name)
+            .map_err(|e| format!("{} was not written: {e}", file.display()))?;
+    }
+    keep_name(site, name, NamedBy::Coordinator)
+}
+
+/// Give the branch the name `name`, which `by` chose, in each repository the shift works in, and in
+/// its records. The caller has checked that each can take it.
 ///
 /// # Errors
 /// Git did not rename it, or a record cannot be written; every repository then has its old name.
-pub fn rename(site: &Site, name: &str) -> Result<(), String> {
+pub fn rename(site: &Site, name: &str, by: NamedBy) -> Result<(), String> {
     let own = checkouts::recorded(site)?;
     let move_to = |top: &Path, from: &str, to: &str| {
         git::exchange(top, &["branch", "-m", "--", from, to], &[], |c| c == 0).map(drop)
@@ -153,12 +220,24 @@ pub fn rename(site: &Site, name: &str) -> Result<(), String> {
             return Err(why);
         }
     }
+    keep_name(site, name, by)
+}
+
+/// Keep with the shift that its branch is `name`, and who gave it.
+fn keep_name(site: &Site, name: &str, by: NamedBy) -> Result<(), String> {
     let kept = |e: std::io::Error| format!("the name could not be kept with the shift: {e}");
+    if site.path("branch-choice").is_none() || site.parent_shift().is_some() {
+        // An agent's branch is named after its item, and nobody chooses it.
+        return Ok(());
+    }
     let said = of(site).and_then(|(_, said)| said).unwrap_or_default();
     let branch = site
         .path("shift-branch")
         .ok_or("this layout keeps no branch record")?;
     crate::write::replace(&branch, &format!("{name}\n")).map_err(kept)?;
+    if by == NamedBy::Person {
+        return by_owner(site).map_err(kept);
+    }
     keep(
         site,
         &[(BY, COORDINATOR), (INSTRUCTION, &said), (NAMED, "yes")],

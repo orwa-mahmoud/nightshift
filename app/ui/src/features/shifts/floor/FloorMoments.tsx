@@ -1,67 +1,161 @@
-import type { TimelineEvent } from "@contracts/timeline";
 import { NAMESPACES } from "@core/constants";
-import { Box, Stack, Text, UnstyledButton } from "@mantine/core";
+import { Box, ScrollArea, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useFormat } from "@shared/format";
-import { useEffect, useRef } from "react";
+import { type Icon, IconAlertTriangle, IconArrowBackUp, IconCheck, IconEye, IconGitMerge, IconPencil, IconPlayerPause, IconPlayerPlay, IconRubberStamp, IconThumbUp, IconTrophy, IconUserMinus, IconX } from "@tabler/icons-react";
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { byDay, MOMENT_MARKS } from "../moments";
 import classes from "./floor.module.css";
 import { useWorkerName } from "./FloorGlance";
+import { countBy } from "./scene/timing";
+import type { StepWord, StoryLine } from "./story";
+
+interface Mark {
+  readonly colour: string;
+  readonly icon: Icon;
+}
+const STEP_MARKS: Readonly<Record<StepWord, Mark>> = {
+  findings: { colour: "red", icon: IconPencil },
+  seriousFindings: { colour: "red", icon: IconAlertTriangle },
+  changesRequested: { colour: "orange", icon: IconArrowBackUp },
+  approved: { colour: "teal", icon: IconRubberStamp },
+  integrated: { colour: "teal", icon: IconGitMerge },
+  checkFailed: { colour: "red", icon: IconX },
+  mergeFailed: { colour: "red", icon: IconX },
+  presented: { colour: "violet", icon: IconEye },
+  revised: { colour: "violet", icon: IconPencil },
+  withdrawn: { colour: "gray", icon: IconUserMinus },
+  withoutJudge: { colour: "gray", icon: IconUserMinus },
+  ballot: { colour: "violet", icon: IconCheck },
+  recommended: { colour: "violet", icon: IconThumbUp },
+  verdict: { colour: "yellow", icon: IconTrophy },
+};
+const PAUSE_MARKS: Readonly<Record<"paused" | "resumed", Mark>> = { paused: { colour: "gray", icon: IconPlayerPause }, resumed: { colour: "blue", icon: IconPlayerPlay } };
+
+const markOf = (line: StoryLine): Mark => {
+  if (line.kind === "moment") return MOMENT_MARKS[line.event.kind];
+  return line.kind === "step" ? STEP_MARKS[line.word] : PAUSE_MARKS[line.kind];
+};
+
+/** The item a line is about; null for one about the whole shift. */
+const itemOf = (line: StoryLine): string | null => {
+  if (line.kind === "moment") return line.event.itemId;
+  return line.kind === "step" ? line.itemId : null;
+};
+
+/** A line in words: what happened, who did it, and at which item. */
+const useLineWords = () => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const workerName = useWorkerName();
+  return (line: StoryLine, itemNumber: number | null): string => {
+    const item = itemNumber === null ? [] : [t("floor.item", { number: itemNumber })];
+    if (line.kind === "paused") return [t("floor.steps.paused"), t(`pause.why.${line.pause.why}`)].join(" · ");
+    if (line.kind === "resumed") return t("floor.steps.resumed");
+    if (line.kind === "step") return [t(`floor.steps.${line.word}`), ...(line.who?.role == null ? [] : [workerName({ role: line.who.role, number: line.who.number })]), ...item].join(" · ");
+    const { kind, role, number, failed, left } = line.event;
+    return [left === null ? t(`floor.kinds.${kind}`) : t(`floor.left.${left}`), ...(role === null ? [] : [workerName({ role, number })]), ...item, ...(failed && left === null ? [t("floor.failedExit")] : [])].join(" · ");
+  };
+};
+
+interface RowProps {
+  readonly line: StoryLine;
+  readonly itemNumber: number | null;
+  readonly now: boolean;
+  readonly ahead: boolean;
+  readonly onSeek: (time: number) => void;
+}
+
+/** One line. Only those that change are drawn again as the shift plays: a long one has thousands. */
+const Row = memo(function Row({ line, itemNumber, now, ahead, onSeek }: RowProps) {
+  const format = useFormat();
+  const words = useLineWords();
+  const row = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (now) row.current?.scrollIntoView({ block: "nearest" }); }, [now]);
+  const { colour, icon: MarkIcon } = markOf(line);
+  return (
+    <UnstyledButton ref={row} className={classes.moment} data-testid="floor-moment" data-now={now} data-ahead={ahead} aria-current={now ? "step" : undefined} onClick={() => { onSeek(Date.parse(line.at)); }}>
+      <Box component="span" className={classes.mark} c={`var(--mantine-color-${colour}-6)`} bg={`var(--mantine-color-${colour}-light)`} aria-hidden>
+        <MarkIcon size={13} stroke={2} />
+      </Box>
+      <Text span size="xs" fw={600} truncate>
+        {words(line, itemNumber)}
+      </Text>
+      <Text span size="xs" c="dimmed" className={classes.time}>
+        {format.time(line.at)}
+      </Text>
+    </UnstyledButton>
+  );
+});
+
+/** How many lines are drawn together, and how tall one is, as its style has it. */
+const CHUNK = 60;
+const LINE = 30;
+/** A list of up to this many lines is drawn whole. */
+const WHOLE = 300;
+/** How far outside the view a chunk is drawn already, so the keyboard and a quick scroll find its lines there. */
+const AHEAD = "900px 0px";
+
+/** Some lines that follow each other. Away from the view only their room is kept: a shift of days has thousands of them. */
+const Chunk = ({ view, lines, kept, children }: Readonly<{ view: HTMLElement | null; lines: number; kept: boolean; children: () => ReactNode }>) => {
+  const box = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    const element = box.current;
+    if (element === null || view === null || typeof IntersectionObserver === "undefined") return undefined;
+    const observer = new IntersectionObserver((entries) => { setNear(entries.at(-1)?.isIntersecting === true); }, { root: view, rootMargin: AHEAD });
+    observer.observe(element);
+    return () => { observer.disconnect(); };
+  }, [view]);
+  return (
+    <div ref={box} style={{ minBlockSize: lines * LINE }}>
+      {(near || kept) && children()}
+    </div>
+  );
+};
+
+const chunked = <T,>(lines: readonly T[]): readonly (readonly T[])[] => Array.from({ length: Math.ceil(lines.length / CHUNK) }, (_, index) => lines.slice(index * CHUNK, (index + 1) * CHUNK));
 
 interface Props {
-  readonly events: readonly TimelineEvent[];
-  /** The moment the floor shows, as a time, and the latest of the list that has happened by then. */
+  readonly story: readonly StoryLine[];
+  /** The moment the floor shows, as a time. */
   readonly at: number;
-  readonly lastId: string | null;
   readonly numberOf: (itemId: string) => number;
   readonly onSeek: (time: number) => void;
 }
 
-/** The shift's moments under their days: a press shows the floor as it stood then, and the one reached is kept in view. */
-export const FloorMoments = ({ events, at, lastId, numberOf, onSeek }: Readonly<Props>) => {
-  const { t } = useTranslation(NAMESPACES.shifts);
+/** What happened in the shift under its days: a press shows the floor as it stood then, and the line reached is kept in view. */
+export const FloorMoments = ({ story, at, numberOf, onSeek }: Readonly<Props>) => {
   const format = useFormat();
-  const workerName = useWorkerName();
-  const reached = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => { reached.current?.scrollIntoView({ block: "nearest" }); }, [lastId]);
+  const [view, setView] = useState<HTMLDivElement | null>(null);
+  const days = useMemo(() => byDay(story).map(({ day, events }) => ({ day, first: events[0]?.at ?? day, chunks: chunked(events) })), [story]);
+  const times = useMemo(() => story.map((line) => Date.parse(line.at)), [story]);
+  const reached = story[countBy(times, at) - 1]?.id ?? null;
+  // The lists above this one grow and shrink with what they say, and the line reached stays in view meanwhile.
+  useEffect(() => {
+    if (view === null) return undefined;
+    const observer = new ResizeObserver(() => { view.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" }); });
+    observer.observe(view);
+    return () => { observer.disconnect(); };
+  }, [view]);
   return (
-    <Stack gap="sm">
-      {byDay(events).map(({ day, events: ofDay }) => (
-        <Stack key={day} gap={0}>
-          <Text size="xs" c="dimmed" fw={600} pb={4}>
-            {ofDay[0] === undefined ? day : format.day(ofDay[0].at)}
-          </Text>
-          {ofDay.map((event) => {
-            const { colour, icon: MarkIcon } = MOMENT_MARKS[event.kind];
-            const about = [
-              event.role === null ? null : workerName({ role: event.role, number: event.number }),
-              event.itemId === null ? null : t("floor.item", { number: numberOf(event.itemId) }),
-              event.failed && event.left === null ? t("floor.failedExit") : null,
-            ].filter((part) => part !== null);
-            return (
-              <UnstyledButton
-                key={event.id}
-                ref={event.id === lastId ? reached : null}
-                className={classes.moment}
-                data-testid="floor-moment"
-                data-now={event.id === lastId}
-                data-ahead={Date.parse(event.at) > at}
-                onClick={() => { onSeek(Date.parse(event.at)); }}
-              >
-                <Box component="span" className={classes.mark} c={`var(--mantine-color-${colour}-6)`} bg={`var(--mantine-color-${colour}-light)`} aria-hidden>
-                  <MarkIcon size={13} stroke={2} />
-                </Box>
-                <Text span size="xs" fw={600} truncate>
-                  {[event.left === null ? t(`floor.kinds.${event.kind}`) : t(`floor.left.${event.left}`), ...about].join(" · ")}
-                </Text>
-                <Text span size="xs" c="dimmed" className={classes.time}>
-                  {format.time(event.at)}
-                </Text>
-              </UnstyledButton>
-            );
-          })}
-        </Stack>
-      ))}
-    </Stack>
+    <ScrollArea viewportRef={setView} style={{ flex: 1 }}>
+      <Stack gap="sm">
+        {days.map(({ day, first, chunks }) => (
+          <Stack key={day} gap={0}>
+            <Text size="xs" c="dimmed" fw={600} pb={4}>
+              {format.day(first)}
+            </Text>
+            {chunks.map((lines) => (
+              <Chunk key={lines[0]?.id} view={view} lines={lines.length} kept={story.length <= WHOLE || lines.some(({ id }) => id === reached)}>
+                {() => lines.map((line) => {
+                  const itemId = itemOf(line);
+                  return <Row key={line.id} line={line} itemNumber={itemId === null ? null : numberOf(itemId)} now={line.id === reached} ahead={Date.parse(line.at) > at} onSeek={onSeek} />;
+                })}
+              </Chunk>
+            ))}
+          </Stack>
+        ))}
+      </Stack>
+    </ScrollArea>
   );
 };

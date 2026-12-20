@@ -25,9 +25,9 @@ use nightshift_infra::prompt::Prompt;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::{
-    agents, cast, checkouts, control, gate_usage, hosts, own_work, receipts, recovery, resources,
-    review_steps, shift_log, shift_records, subagent_work, usage, work_target, worker, workspace,
-    worktree_release,
+    agents, allowance, cast, checkouts, control, gate_usage, hosts, own_work, receipts, recovery,
+    resources, review_steps, shift_log, shift_records, subagent_work, usage, work_target, worker,
+    workspace, worktree_release,
 };
 
 const USAGE: &str = include_str!("../../usage/start-agent.txt");
@@ -811,9 +811,11 @@ fn claim(h: &mut Agent, legacy: &Path) -> Result<(), u8> {
             )),
         ));
     }
+    let mut before = None;
     if h.spent() {
         match h.clear_spent() {
             Ok(()) => {
+                before = Some(allowance::keep(&h.site));
                 h.undo();
                 ok(&format!(
                     "agent {} already done - it had ended with no work; its folder was cleared to start again",
@@ -841,6 +843,12 @@ fn claim(h: &mut Agent, legacy: &Path) -> Result<(), u8> {
             ));
         }
         make_agent_dir(h, running)?;
+        if let Some(Err(e)) = before.map(|kept| allowance::put_back(&h.site, &kept)) {
+            eprintln!(
+                "start-agent: what {} had read of its allowance was not kept: {e}",
+                h.words()
+            );
+        }
     }
     if h.keep_follow_up().is_err() {
         h.undo();
@@ -1367,7 +1375,7 @@ fn refuse_shared_work(parent: &Site, shift: &str, name: &str, reads: &[Read]) ->
                 "reading {} is still working in the checkout to read",
                 agent_line::words(writer)
             ),
-            Some("start the review once that agent has ended, which ns status shows"),
+            Some(&super::once_it_ended(shift, "start the review")),
         ));
     }
     let readers = reader::readers_of(parent, shift, name);
@@ -1382,7 +1390,7 @@ fn refuse_shared_work(parent: &Site, shift: &str, name: &str, reads: &[Read]) ->
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
-            Some("start it once that review has ended, which ns status shows"),
+            Some(&super::once_it_ended(shift, "start it")),
         ));
     }
     Ok(())

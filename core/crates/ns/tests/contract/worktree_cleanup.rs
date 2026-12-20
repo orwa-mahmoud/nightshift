@@ -507,6 +507,13 @@ fn the_candidate_taken_goes_and_the_one_not_merged_stays() {
     let (said, _) = night(&f, &["release-worktrees"]);
     assert!(said.contains("a decision is still pending"), "{said}");
     assert!(both.iter().all(|wt| wt.is_dir()), "{said}");
+    let line = |n: &str| {
+        let (status, _) = night(&f, &["status"]);
+        let of = format!("integration Builder {n} of item aa11:");
+        let line = status.lines().find(|l| l.starts_with(&of));
+        line.unwrap_or_else(|| panic!("{status}")).to_owned()
+    };
+    assert!(line("1").contains(", waits for the verdict of its competition"));
     let judge = [
         "competition",
         "judge",
@@ -525,8 +532,24 @@ fn the_candidate_taken_goes_and_the_one_not_merged_stays() {
         both[0].join("b.txt").is_file() && !both[1].exists(),
         "{said}"
     );
+    // It is nobody's to merge any more, and nothing has to be done about it.
+    let lost = "the competition took the work of Builder 2 of item aa11 and not this one";
     assert!(
-        said.contains("warn kept the worktree of Builder 1 of item aa11"),
+        said.contains("ok kept the worktree of Builder 1 of item aa11")
+            && said.contains(lost)
+            && !said.contains("ns integrate"),
+        "{said}"
+    );
+    assert!(
+        line("1").contains(", not taken: ") && !line("1").contains("merge"),
+        "{}",
+        line("1")
+    );
+    assert!(line("2").contains(", merged into "), "{}", line("2"));
+    let (said, code) = night(&f, &["integrate", "--item", "aa11"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        said.contains(lost) && !said.contains("ns integrate"),
         "{said}"
     );
     // The competition still shows what the one that went had made.
@@ -709,6 +732,140 @@ fn a_file_kept_in_build_output_is_named_and_the_last_command_removes_the_rest() 
     assert!(!wt.exists());
 }
 
+/// Keep `patterns` out of what Git sees in the project's repository.
+fn ignore(f: &Fixture, patterns: &str) {
+    fs::write(f.project.join(".git/info/exclude"), patterns).expect("ignored");
+}
+
+#[test]
+fn sources_in_an_ignored_folder_are_named_before_the_merge_and_never_go_with_the_worktree() {
+    let f = shift("cleanup-sources", ONE);
+    ignore(&f, "build/\ncoverage/\n");
+    let wt = built(&f);
+    for file in [
+        "src/build/plan.ts",
+        "src/build/theme.scss",
+        "src/build/main.c",
+        "src/coverage/Report.tsx",
+        "build/app.o",
+    ] {
+        let file = wt.join(file);
+        fs::create_dir_all(file.parent().expect("a folder")).expect("made");
+        fs::write(file, "x\n").expect("written");
+    }
+    commit(&wt, "src/index.ts", "it uses them");
+    let (status, _) = night(&f, &["status"]);
+    assert!(
+        status.contains("files Git ignores: src/build/, src/coverage/"),
+        "{status}"
+    );
+    let (said, code) = night(&f, &["integrate", "--item", "aa11"]);
+    assert_eq!(code, 0, "{said}");
+    let add = format!("`git -C \"{}\" add -f \"src/build/\"`", wt.display());
+    let named = said.find(": src/build/, src/coverage/; ");
+    assert!(
+        named < said.find("ok the work merged") && named.is_some() && said.contains(&add),
+        "{said}"
+    );
+    tick(&f, "night", "aa11");
+    let said = kept(&f, &wt);
+    assert!(
+        said.contains("exist nowhere else: src/build/, src/coverage/"),
+        "{said}"
+    );
+
+    git(&wt, &["add", "-f", "src"]);
+    git(
+        &wt,
+        &[
+            "-c",
+            "user.name=B",
+            "-c",
+            "user.email=b@example.com",
+            "commit",
+            "-qm",
+            "the rest",
+        ],
+    );
+    let (said, code) = night(&f, &["integrate", "--item", "aa11"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(!wt.exists(), "{said}");
+    let own = f
+        .project
+        .join(".nightshift/shifts/night/runtime/shift-worktree");
+    assert!(worktree(&own).join("src/build/plan.ts").is_file());
+}
+
+#[test]
+fn a_file_the_agent_wrote_into_build_output_is_its_own_and_no_secret_is_offered_to_git() {
+    let f = shift("cleanup-wrote", ONE);
+    ignore(&f, "build/\n.env\ndata.json\n");
+    let wt = built(&f);
+    f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
+    fs::create_dir_all(wt.join("build")).expect("made");
+    for file in ["build/plan.js", "build/app.js"] {
+        fs::write(wt.join(file), "x\n").expect("written");
+    }
+    let payload = serde_json::json!({
+        "session_id": "s1", "hook_event_name": "PostToolUse", "tool_name": "Write",
+        "cwd": wt, "tool_input": { "file_path": wt.join("build/plan.js"), "content": "x\n" },
+    })
+    .to_string();
+    let call = HookCall {
+        host: "claude",
+        hook: "pulse",
+        payload: &payload,
+        env: &|project| vec![("CLAUDE_PROJECT_DIR".into(), project.display().to_string())],
+    };
+    let (_, err, code) = native_hook(&f, &call);
+    assert_eq!(code, 0, "{err}");
+    fs::write(wt.join(".env"), "KEY=1\n").expect("a key");
+    let (said, code) = night(&f, &["integrate", "--item", "aa11"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        said.contains(": build/plan.js, .env; ") && said.contains("add -f \"build/plan.js\"`"),
+        "{said}"
+    );
+    tick(&f, "night", "aa11");
+    let said = kept(&f, &wt);
+    assert!(
+        said.contains("build/plan.js") && !said.contains("app.js"),
+        "{said}"
+    );
+    // With nothing but a key there, no command adds it.
+    fs::remove_file(wt.join("build/plan.js")).expect("removed");
+    let (said, code) = night(&f, &["integrate", "--item", "aa11"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        said.contains(": .env\n") && !said.contains("add -f"),
+        "{said}"
+    );
+}
+
+#[test]
+fn another_cleanup_at_work_is_no_error() {
+    let f = shift("cleanup-twice", ONE);
+    let wt = built(&f);
+    tick(&f, "night", "aa11");
+    let lock = site(&f, "night").path("worktree-cleanup").expect("a lock");
+    let held = nightshift_infra::lock::PidLock::acquire(&lock, 1).expect("held");
+    let (said, code) = night(&f, &["release-worktrees"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        said.contains("ok another cleanup of this shift's worktrees is at work"),
+        "{said}"
+    );
+    let (said, code) = night(&f, &["integrate", "--item", "aa11"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        said.contains("ok another cleanup") && !said.contains("warn"),
+        "{said}"
+    );
+    drop(held);
+    let (said, _) = night(&f, &["release-worktrees"]);
+    assert!(!wt.exists(), "{said}");
+}
+
 #[test]
 fn the_pulse_after_a_tick_starts_it_and_it_is_no_progress() {
     let f = shift(
@@ -861,8 +1018,11 @@ fn a_copied_in_file_is_the_builders_work_only_once_it_changed_there() {
         said
     };
     again();
+    let read = agent(&f, "builder-aa11").join("events/allowance-m1.jsonl");
+    fs::write(&read, "{}\n").expect("what its host said is left");
     let said = again();
     assert!(said.contains("it had ended with no work"), "{said}");
+    assert!(read.is_file(), "what its host said outlives its folder");
     let wt = worktree(&agent(&f, "builder-aa11").join("shift-worktree"));
     for (file, was) in [(".env", "KEY=1\n"), ("local.txt", "mine\n")] {
         fs::write(wt.join(file), "changed\n").expect("changed there");

@@ -27,6 +27,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { addProject, removeProject, setUpProject, useFoundProjects, usePlugin } from "./api";
+import { OlderProject } from "@shared/projects/OlderProject";
 import { SetupDialog } from "./SetupDialog";
 import classes from "./projects.module.css";
 import { ProjectDecisions, ProjectDrafts, ProjectFindings, ProjectNow, ProjectPlans, ProjectShifts, useProjectsNow, waitingDrafts } from "./ProjectNow";
@@ -36,6 +37,7 @@ import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
 
 const STATE_COLORS: Readonly<Record<ProjectState, string>> = {
   [PROJECT_STATES.ready]: "teal",
+  [PROJECT_STATES.older]: "orange",
   [PROJECT_STATES.missing]: "red",
   [PROJECT_STATES.notSetUp]: "gray",
 };
@@ -71,7 +73,7 @@ const PluginVersion = () => {
 
 type Click = (key: string, args: Record<string, unknown>) => Promise<unknown>;
 
-/** The one thing a project that is not ready needs: setting up, or taking off the list. */
+/** The one thing a project that is not ready needs: setting up, migrating, or taking off the list. */
 const NextStep = ({ project, click, onSetUp }: Readonly<{ project: ProjectSummary; click: Click; onSetUp: (project: ProjectSummary) => void }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   if (project.state === PROJECT_STATES.notSetUp) {
@@ -84,6 +86,7 @@ const NextStep = ({ project, click, onSetUp }: Readonly<{ project: ProjectSummar
       </Button>
     );
   }
+  if (project.state === PROJECT_STATES.older) return <OlderProject />;
   if (project.state !== PROJECT_STATES.missing) return null;
   return (
     <Button size="compact-xs" variant="subtle" color="red" title={t("removeHint")} onClick={(event) => {

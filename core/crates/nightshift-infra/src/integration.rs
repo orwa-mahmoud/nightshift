@@ -2,7 +2,7 @@
 //! be merged, whether a review read exactly what is there now, and what still keeps a worktree.
 //! All of it is read from Git and the records each time, so a merge made by hand counts the same.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -294,6 +294,8 @@ pub struct Since {
     pub edits: Vec<String>,
     /// The commits of the shift that touched none of those files, which count for other items.
     pub beside: Vec<String>,
+    /// The one other item that Builders made every commit of `changed` for, where that is on record.
+    pub item: Option<String>,
 }
 
 /// The shift's checkout of one repository, asked what happened there since a review.
@@ -301,8 +303,8 @@ struct Watched<'a> {
     dir: &'a Path,
     /// The commit the shift began at; empty when no record says it.
     base: &'a str,
-    /// The commits that Builders of other items made there.
-    others: &'a HashSet<String>,
+    /// The commits that Builders of other items made there, each with its item.
+    others: &'a HashMap<String, String>,
 }
 
 fn paths(text: &str) -> HashSet<String> {
@@ -352,7 +354,16 @@ impl Watched<'_> {
         matches!((brought, by_hand), (Ok(brought), Ok(by_hand))
             if by_hand.is_empty()
                 && !brought.is_empty()
-                && brought.lines().all(|c| self.others.contains(c)))
+                && brought.lines().all(|c| self.others.contains_key(c)))
+    }
+
+    /// The one other item that everything `commit` brought in was built for.
+    fn item_of(&self, commit: &str) -> Option<&String> {
+        let range = format!("{commit}^1..{commit}");
+        let brought = ask(self.dir, &["rev-list", "--no-merges", &range]).ok()?;
+        let mut items = brought.lines().map(|c| self.others.get(c));
+        let first = items.next()??;
+        items.all(|one| one == Some(first)).then_some(first)
     }
 
     /// What happened since a review read the checkout as `read`; `now` is the tree of every file in
@@ -375,6 +386,7 @@ impl Watched<'_> {
             ],
         )?;
         let mut out = Since::default();
+        let mut items: Vec<Option<&String>> = Vec::new();
         for step in steps.lines() {
             let mut cells = step.splitn(3, '\t');
             let (Some(commit), Some(parents), Some(said)) =
@@ -398,9 +410,15 @@ impl Watched<'_> {
                 .is_disjoint(&changed)
             {
                 out.changed.clear();
+                items.clear();
             } else if !(merge && self.is_others(commit, &touched)) {
                 out.changed.push(said.to_owned());
+                items.push(self.item_of(commit));
             }
+        }
+        items.dedup();
+        if let [Some(one)] = items.as_slice() {
+            out.item = Some((*one).clone());
         }
         let edits = self.differ("HEAD", &now.tree, false)?;
         let mut edits: Vec<String> = edits.intersection(&changed).cloned().collect();
@@ -456,9 +474,15 @@ pub fn own_reviewed(
     Ok((reviewed, since))
 }
 
-/// The commits that the Builders of every other item of `shift` made in `repository`.
-fn built_by_others(site: &Site, shift: &str, item: &str, repository: &str) -> HashSet<String> {
-    let mut out = HashSet::new();
+/// The commits that the Builders of every other item of `shift` made in `repository`, each with its
+/// item.
+fn built_by_others(
+    site: &Site,
+    shift: &str,
+    item: &str,
+    repository: &str,
+) -> HashMap<String, String> {
+    let mut out = HashMap::new();
     for agent in agents::of(site, shift) {
         let Some((role, _, of)) = competition::role_of(&site.for_shift(&agent)) else {
             continue;
@@ -469,7 +493,7 @@ fn built_by_others(site: &Site, shift: &str, item: &str, repository: &str) -> Ha
         // One whose branch is gone vouches for nothing.
         for part in parts(site, &agent).unwrap_or_default() {
             if part.repository == repository {
-                out.extend(part.built);
+                out.extend(part.built.into_iter().map(|commit| (commit, of.clone())));
             }
         }
     }
@@ -588,6 +612,7 @@ pub fn using(site: &Site, shift: &str, agent: &str, paths: &[&Path]) -> Vec<Stri
 pub fn lines(site: &Site, agent: &str) -> Vec<String> {
     let shift = site.selected_shift().unwrap_or_default();
     let item = site.layout().agent_field(agent, "item").unwrap_or_default();
+    let outcome = outcome(site, agent, &item);
     let found = match parts(site, agent) {
         Ok(found) => found,
         Err(why) => {
@@ -629,8 +654,18 @@ pub fn lines(site: &Site, agent: &str) -> Vec<String> {
             if !p.private.is_empty() {
                 put!(line, ", files Git ignores: {}", p.private.join(", "));
             }
-            let state = if p.waits() { "to merge" } else { "merged" };
-            put!(line, ", {state} into {}", p.into_branch);
+            match &outcome {
+                Candidacy::Open if !p.merged => {
+                    line.push_str(", waits for the verdict of its competition");
+                }
+                Candidacy::Lost(taken) if !p.merged => put!(
+                    line,
+                    ", not taken: the competition took the work of {}, and this stays for comparison",
+                    agent_line::words(taken)
+                ),
+                _ if p.waits() => put!(line, ", to merge into {}", p.into_branch),
+                _ => put!(line, ", merged into {}", p.into_branch),
+            }
             match reviewed(site, (&shift, agent, &item), p) {
                 Reviewed::No => {}
                 Reviewed::As(reader) => put!(line, ", reviewed by {}", agent_line::words(&reader)),
@@ -672,16 +707,15 @@ pub struct Release {
 pub fn releases(site: &Site, agent: &str) -> Result<Vec<Release>, String> {
     let shift = site.selected_shift().unwrap_or_default();
     let role = competition::role_of(&site.for_shift(agent));
-    let (builder, candidate, item) = match role {
-        Some((role, _, item)) => (
-            !role.reads_only(),
-            matches!(role, AgentRole::Candidate(_)),
-            item,
-        ),
-        None => (false, false, String::new()),
-    };
+    let (builder, item) = role.map_or_default(|(role, _, item)| (!role.reads_only(), item));
     let all = parts(site, agent)?;
-    let chosen = chosen(site, &item);
+    // One that was not taken has nothing more to wait for, unless its work is in the shift all the
+    // same.
+    let outcome = outcome(site, agent, &item);
+    let left = match &outcome {
+        Candidacy::Lost(taken) if all.iter().any(|p| !p.merged) => Some(agent_line::words(taken)),
+        _ => None,
+    };
     let list = crate::punch_file::text(site);
     let line = punch::items(&list).into_iter().find(|i| i.id == item);
     let label = line.as_ref().map_or_default(|i| i.label.clone());
@@ -701,13 +735,13 @@ pub fn releases(site: &Site, agent: &str) -> Result<Vec<Release>, String> {
             if !ticked && agents::abandoned(site, agent) {
                 pending.push(Pending::Retry);
             }
-            if candidate && chosen.is_none() {
+            if outcome == Candidacy::Open {
                 pending.push(Pending::Decision);
             }
             // Of a competition only what was taken, or merged all the same, has to be reviewed.
             let wants = reviewing
                 && p.holds_work()
-                && (!candidate || p.merged || chosen.as_deref() == Some(agent));
+                && (p.merged || matches!(outcome, Candidacy::None | Candidacy::Taken));
             let waived = records::field(&p.record, UNREVIEWED).as_ref() == Some(&p.now.commit);
             let read = matches!(reviewed(site, (&shift, agent, &item), p), Reviewed::As(_));
             if wants && (found || !read && !waived) {
@@ -721,6 +755,9 @@ pub fn releases(site: &Site, agent: &str) -> Result<Vec<Release>, String> {
             pending.extend(failed.clone().map(Pending::Check));
             if !ticked {
                 pending.push(Pending::Tick);
+            }
+            if let Some(taken) = &left {
+                pending = vec![Pending::NotTaken(taken.clone())];
             }
             // A reader's record names the place the worktree has when nothing is moving it.
             let own =
@@ -743,6 +780,30 @@ pub fn releases(site: &Site, agent: &str) -> Result<Vec<Release>, String> {
             })
         })
         .collect()
+}
+
+/// How the work of a Builder stands in a competition of its item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Candidacy {
+    /// It is in none.
+    None,
+    /// No verdict is given yet.
+    Open,
+    Taken,
+    /// The work of this other Builder was taken.
+    Lost(String),
+}
+
+fn outcome(site: &Site, agent: &str, item: &str) -> Candidacy {
+    let role = competition::role_of(&site.for_shift(agent));
+    if !matches!(role, Some((AgentRole::Candidate(_), _, _))) {
+        return Candidacy::None;
+    }
+    match chosen(site, item) {
+        None => Candidacy::Open,
+        Some(taken) if taken == agent => Candidacy::Taken,
+        Some(taken) => Candidacy::Lost(taken),
+    }
 }
 
 /// The Builder of the candidate that the competition of `item` took; `None` while nothing was.

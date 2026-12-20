@@ -796,3 +796,153 @@ fn a_filing_stopped_while_it_took_its_archive_name_goes_on_under_that_name() {
         assert!(!there(&f, "archive/night-shift-2"), "{case}: {out}");
     }
 }
+
+/// A finished item whose receipt, evidence and drawings Nightshift keeps redrawing.
+const FACTS: &str = "| Table | Column | Change |\n| --- | --- | --- |\n";
+
+/// The state a working shift has reached: `n` sessions on its first item, and what they left.
+fn worked(f: &Fixture, n: usize) {
+    let sessions: Vec<String> = (0..n)
+        .map(|i| {
+            let (from, to) = (1_794_967_200 + i * 4000, 1_794_970_800 + i * 4000);
+            format!("a11ce001e9701101 {from} {to} 3600 1000 400 ticked cw=200 cr=3000 rea=50 paused=0 host=claude/claude-sonnet run=night checkpoint=a11ce001e9701101:{i}\n")
+        })
+        .collect();
+    f.file(
+        "shifts/night/receipts/01-one-aa11.md",
+        &format!("# 1. One.\n\n<!-- usage -->\n<!-- session-data\n{}-->\n<!-- /usage -->\n\nBuilt in {n} steps.\n", sessions.concat()),
+    );
+    for (file, text) in [
+        ("timeline.svg", "<svg>time"),
+        ("database.svg", "<svg>all"),
+        ("shift-map.md", "# Shift file map"),
+        ("morning-2026-12-12.md", "# Morning"),
+        ("architecture.md", "# Architecture"),
+        ("01-one-aa11/database.svg", "<svg>one"),
+        ("01-one-aa11/reviews/review-1.md", "# Review 1"),
+        ("01-one-aa11/shot.png", "pixels"),
+    ] {
+        f.file(
+            &format!("shifts/night/receipts/{file}"),
+            &format!("{text} {n}\n"),
+        );
+    }
+    f.file("shifts/night/receipts/01-one-aa11/database.md", FACTS);
+}
+
+fn at_work(name: &str) -> Fixture {
+    let f = night(name);
+    fs::remove_file(state(&f).join("shifts/night/runtime/.ended")).expect("not ended");
+    f.file("shifts/night/runtime/.shift-armed", "");
+    f.file(
+        "shifts/night/runtime/shift-policy.json",
+        r#"{"schemaVersion":1,"shiftId":"abcdef0123456789","createdAt":"2026-12-12T08:00:00Z","source":"start-defaults","verificationLevel":"none","toolingPolicy":"auto-add"}"#,
+    );
+    f
+}
+
+/// The shift clocks out.
+fn over(f: &Fixture) {
+    fs::remove_file(state(f).join("shifts/night/runtime/.shift-armed")).expect("disarmed");
+    f.file(
+        "shifts/night/runtime/.ended",
+        "shiftId=abcdef0123456789\nshiftName=night\n",
+    );
+}
+
+#[test]
+fn a_shift_copied_while_it_works_is_filed_as_it_is_at_its_end() {
+    let f = at_work("whole-early");
+    for n in 1..=3 {
+        worked(&f, n);
+        let (out, code) = ns(&f, &["archive-receipts", "--shift", "night"]);
+        assert_eq!(code, 0, "filed early, time {n}: {out}");
+        assert!(
+            out.contains("night stays live: it has not ended, so only what is closed was copied"),
+            "{out}"
+        );
+        assert_eq!(
+            read(&f, "archive/night/receipts/01-one-aa11/shot.png"),
+            format!("pixels {n}\n")
+        );
+    }
+    worked(&f, 4);
+    // The item has another title since, so its receipt has another name.
+    let receipts = state(&f).join("shifts/night/receipts");
+    for (from, to) in [
+        ("01-one-aa11.md", "01-first-aa11.md"),
+        ("01-one-aa11", "01-first-aa11"),
+    ] {
+        fs::rename(receipts.join(from), receipts.join(to)).expect("renamed");
+    }
+    let list = read(&f, "shifts/night/punch-list.md").replace("1. One.", "1. First.");
+    f.file("shifts/night/punch-list.md", &list);
+    over(&f);
+    let (out, code) = archive(&f);
+    assert_eq!(code, 0, "{out}");
+    assert!(!there(&f, "shifts/night"), "{out}");
+    let filed = "archive/night/receipts";
+    assert!(read(&f, &format!("{filed}/01-first-aa11.md")).contains("Built in 4 steps."));
+    for (file, text) in [
+        ("01-first-aa11/shot.png", "pixels 4\n"),
+        ("01-first-aa11/reviews/review-1.md", "# Review 1 4\n"),
+        ("shift-map.md", "# Shift file map 4\n"),
+        ("morning-2026-12-12.md", "# Morning 4\n"),
+    ] {
+        assert_eq!(read(&f, &format!("{filed}/{file}")), text);
+    }
+    assert!(!there(&f, &format!("{filed}/01-one-aa11.md")), "{out}");
+    assert!(!there(&f, &format!("{filed}/01-one-aa11")), "{out}");
+    assert!(!there(&f, "archive/night/runtime/filed-copies"), "{out}");
+    let index = read(&f, &format!("{filed}/README.md"));
+    assert_eq!(index.matches("](./01-first-aa11.md)").count(), 1, "{index}");
+    assert!(!index.contains("01-one-aa11"), "{index}");
+}
+
+#[test]
+fn a_copy_changed_in_the_archive_is_still_kept_on_both_sides() {
+    let f = at_work("whole-early-edited");
+    worked(&f, 1);
+    let early = ["archive-receipts", "--shift", "night"];
+    assert_eq!(ns(&f, &early).1, 0);
+    let shot = "receipts/01-one-aa11/shot.png";
+    f.file(&format!("archive/night/{shot}"), "mine\n");
+    worked(&f, 2);
+    let (out, code) = ns(&f, &early);
+    assert_eq!(code, INCOMPLETE, "{out}");
+    assert!(out.contains("shot.png"), "{out}");
+    over(&f);
+    let (out, code) = archive(&f);
+    assert_eq!(code, INCOMPLETE, "{out}");
+    assert!(
+        out.contains(&format!("{shot}: a different file is already filed at"))
+            && !out.contains(".svg: ")
+            && !out.contains("review-1.md: "),
+        "{out}"
+    );
+    assert_eq!(read(&f, &format!("archive/night/{shot}")), "mine\n");
+    assert_eq!(read(&f, &format!("shifts/night/{shot}")), "pixels 2\n");
+}
+
+/// What an earlier version copied has no note; a drawing is still only a drawing.
+#[test]
+fn an_unnoted_drawing_gives_way_to_the_later_one() {
+    let f = night("whole-early-drawn");
+    worked(&f, 2);
+    f.file("archive/night/.shift-id", "abcdef0123456789\n");
+    for file in [
+        "timeline.svg",
+        "database.svg",
+        "01-one-aa11/database.svg",
+        "README.md",
+    ] {
+        f.file(
+            &format!("archive/night/receipts/{file}"),
+            "<svg>old</svg>\n",
+        );
+    }
+    let (out, code) = archive(&f);
+    assert_eq!(code, 0, "{out}");
+    assert!(!there(&f, "shifts/night"), "{out}");
+    assert!(!read(&f, "archive/night/receipts/README.md").contains("old"));
+}

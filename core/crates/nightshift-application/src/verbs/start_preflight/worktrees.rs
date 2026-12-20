@@ -11,15 +11,17 @@ use std::process::{Command, Stdio};
 use nightshift_domain::branch_name::Problem;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::repositories::Repository;
+use nightshift_infra::branches::Branches;
 use nightshift_infra::checkouts;
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_target::Worktree;
+use nightshift_infra::worktree_release::same;
 use nightshift_infra::{bases, prefs, records, repositories, worktree_release};
 
 use super::worktree::{
-    current_branch, exists_or_link, git, has_branch, on_branch, prepare, shift_branch,
-    worktree_root,
+    current_branch, default_branch, default_name, exists_or_link, free_branch, git, has_branch,
+    on_branch, prepare, worktree_root,
 };
 use super::Opts;
 
@@ -73,63 +75,6 @@ fn shift_scope(site: &Site, chosen: &[Repository]) -> Result<Vec<Repository>, St
         .collect())
 }
 
-/// Whether two paths name one folder, also when it is gone and only its parent can be asked.
-fn same(a: &Path, b: &Path) -> bool {
-    let real = |p: &Path| {
-        let up = p
-            .parent()
-            .and_then(|up| nightshift_infra::paths::resolved(up).ok());
-        up.zip(p.file_name()).map(|(up, name)| up.join(name))
-    };
-    a == b || real(a).is_some_and(|r| real(b) == Some(r))
-}
-
-/// The folder the branch `branch` of the repository at `top` is checked out in, and whether Git
-/// still lists `wt` although its folder is gone.
-pub(super) fn held(top: &Path, branch: &str, wt: &Path) -> (Option<PathBuf>, bool) {
-    let listed = git(top, &["worktree", "list", "--porcelain"]).unwrap_or_default();
-    let (mut holder, mut lost, mut at) = (None, false, PathBuf::new());
-    for line in listed.lines() {
-        if let Some(path) = line.strip_prefix("worktree ") {
-            at = PathBuf::from(path);
-            lost |= same(&at, wt) && !at.is_dir();
-        } else if line.strip_prefix("branch refs/heads/") == Some(branch) && at.is_dir() {
-            holder = Some(at.clone());
-        }
-    }
-    (holder, lost)
-}
-
-/// Whether the repository at `top` has a branch whose name opens or continues `branch`: Git keeps
-/// `a` as a file and `a/b` in a folder called `a`, so it cannot hold both.
-fn clashes(top: &Path, branch: &str) -> bool {
-    let opens = branch
-        .match_indices('/')
-        .any(|(at, _)| has_branch(top, &branch[..at]));
-    opens
-        || git(
-            top,
-            &[
-                "for-each-ref",
-                "--count=1",
-                &format!("refs/heads/{branch}/"),
-            ],
-        )
-        .is_some_and(|found| !found.is_empty())
-}
-
-/// What in the repository at `top` keeps a shift from starting on `branch`; `None` when nothing
-/// does. The branch the checkout itself is on is one a shift works on there.
-pub(crate) fn unusable(top: &Path, branch: &str) -> Option<Problem> {
-    if current_branch(top) == branch {
-        return None;
-    }
-    if clashes(top, branch) {
-        return Some(Problem::Clash);
-    }
-    held(top, branch, Path::new("")).0.map(|_| Problem::Held)
-}
-
 /// Why a worktree whose folder is gone cannot come back: its branch, which held its commits, is
 /// gone too.
 fn gone(repository: &str, w: &Worktree) -> Wrong {
@@ -140,7 +85,7 @@ fn gone(repository: &str, w: &Worktree) -> Wrong {
             w.path.display(),
             w.branch
         ),
-        "bring the branch back with git branch <name> <commit>, then run this again",
+        "if the branch has another name now, record it with ns name-branch --name <name>; else bring it back with git branch <name> <commit>. Then run this again",
     )
 }
 
@@ -181,7 +126,7 @@ pub(super) fn lost(site: &Site, v: &mut Verdicts) -> Result<(), u8> {
                 if made && !has_branch(&w.checkout, &w.branch) {
                     return Some(gone(&c.repository, w));
                 }
-                let at = held(&w.checkout, &w.branch, &w.path).0?;
+                let at = Branches::of(&w.checkout).held(&w.branch, &w.path).0?;
                 Some((
                     format!(
                         "{}the folder {} is gone, and its branch {} is checked out in {}",
@@ -234,7 +179,7 @@ impl Phase<'_> {
                 "put that worktree back on its branch, then run this again",
             ));
         } else {
-            if let (Some(at), _) = held(&w.checkout, &w.branch, &w.path) {
+            if let (Some(at), _) = Branches::of(&w.checkout).held(&w.branch, &w.path) {
                 return Err((
                     format!(
                         "{}: {} is checked out in {}",
@@ -273,14 +218,18 @@ impl Phase<'_> {
         let name = &repository.name;
         let top = self.site.workspace().join(&repository.path);
         let wt = folder.join(name);
-        let exists = has_branch(&top, branch);
-        if !exists && clashes(&top, branch) {
+        let all = Branches::of(&top);
+        let there = all.find(branch);
+        let exists = there.is_some();
+        // The branch that is there keeps the name it has.
+        let branch = there.unwrap_or(branch);
+        if !exists && all.clash(branch) {
             return Err((
                 format!("{name}: {}", Problem::Clash.of_name(branch)),
                 "pass another branch name, then run this again",
             ));
         }
-        let (holder, _) = held(&top, branch, &wt);
+        let (holder, _) = all.held(branch, &wt);
         if let Some(at) = holder.filter(|at| !same(at, &wt)) {
             return Err((
                 format!("{name}: {branch} is checked out in {}", at.display()),
@@ -338,18 +287,8 @@ impl Phase<'_> {
         if let Some(one) = own.first() {
             return Some((one.worktree.branch.clone(), false));
         }
-        let name = shift_branch(self.site, self.shift_id);
-        (1..1000)
-            .map(|n| match n {
-                1 => name.clone(),
-                _ => format!("{name}-{n}"),
-            })
-            .find(|b| {
-                !scope
-                    .iter()
-                    .any(|r| has_branch(&self.site.workspace().join(&r.path), b))
-            })
-            .map(|b| (b, false))
+        let name = default_branch(self.site, self.shift_id);
+        free_branch(&tops(self.site, scope), &name).map(|b| (b, false))
     }
 
     /// The shift's worktrees: those on record, and one for each other repository of `scope`.
@@ -453,7 +392,7 @@ impl Phase<'_> {
         }
         let wt = p.wt.display().to_string();
         let mut args = vec!["worktree", "add", "-q"];
-        if held(&p.top, &p.branch, &p.wt).1 {
+        if Branches::of(&p.top).held(&p.branch, &p.wt).1 {
             // Git still lists the folder that is gone.
             args.push("--force");
         }
@@ -665,6 +604,16 @@ fn ready(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str, tell: bool) ->
     0
 }
 
+/// The owner's checkouts of the repositories `scope`.
+fn tops(site: &Site, scope: &[Repository]) -> Vec<PathBuf> {
+    let at = site.workspace();
+    scope.iter().map(|r| at.join(&r.path)).collect()
+}
+
+/// Why no branch of the shift's own can be made.
+const NO_NAME: &str =
+    "no branch name after this shift is free; pass --branch with a name of your own";
+
 /// What keeps a shift of the plan `text` from getting its worktree in the repositories it works in,
 /// on `branch` or, when that is empty, on one of its own: read before anything moves.
 pub fn unready(site: &Site, branch: &str, text: &str) -> Vec<String> {
@@ -680,7 +629,7 @@ pub fn unready(site: &Site, branch: &str, text: &str) -> Vec<String> {
     // No shift has this folder yet, so the one the worktree will get is as free.
     let folder = phase.root.join(".next");
     let items = nightshift_domain::plan_records::plan("", text, None).items;
-    chosen
+    let scope: Vec<Repository> = chosen
         .iter()
         .filter(|r| {
             items
@@ -691,6 +640,10 @@ pub fn unready(site: &Site, branch: &str, text: &str) -> Vec<String> {
                         .is_ok_and(|of| of.contains(r))
                 })
         })
+        .cloned()
+        .collect();
+    let mut wrong: Vec<String> = scope
+        .iter()
         .filter_map(|r| {
             let top = site.workspace().join(&r.path);
             if branch.is_empty() {
@@ -710,7 +663,26 @@ pub fn unready(site: &Site, branch: &str, text: &str) -> Vec<String> {
                 .err()
                 .map(|(why, _)| why)
         })
-        .collect()
+        .collect();
+    if branch.is_empty() && free_branch(&tops(site, &scope), &default_name(text)).is_none() {
+        wrong.push(NO_NAME.to_owned());
+    }
+    wrong.extend(no_room(&phase.root));
+    wrong
+}
+
+/// Why the folder `root` can hold no worktree; `None` when it can.
+fn no_room(root: &Path) -> Option<String> {
+    let made = fs::create_dir_all(root).and_then(|()| fs::metadata(root));
+    let why = match made {
+        Ok(there) if !there.permissions().readonly() => return None,
+        Ok(_) => "it is read-only".to_owned(),
+        Err(e) => e.to_string(),
+    };
+    Some(format!(
+        "its worktree cannot go in {}: {why}; make that folder writable, or set shift.worktreeRoot to another",
+        root.display()
+    ))
 }
 
 /// The commit the checkout `top` stands on.
@@ -720,27 +692,34 @@ fn first_commit(top: &Path) -> Result<String, String> {
         .ok_or_else(|| format!("{} has no commit yet", top.display()))
 }
 
-/// What keeps a shift in a project with one repository from getting its worktree on `branch`: the
-/// branch is open in another one, or there is no commit to start from.
-pub fn unready_alone(site: &Site, branch: &str) -> Vec<String> {
+/// What keeps a shift of the plan `text` in a project with one repository from getting its worktree
+/// on `branch` or, when that is empty, on one of its own.
+pub fn unready_alone(site: &Site, branch: &str, text: &str) -> Vec<String> {
     let Ok(top) = nightshift_infra::work_target::owner_work_target(site) else {
         // The preflight names a work target that cannot be found.
         return Vec::new();
     };
-    if branch.is_empty() || current_branch(&top) == branch {
+    if !branch.is_empty() && current_branch(&top) == branch {
         return Vec::new();
     }
-    if clashes(&top, branch) {
-        return vec![Problem::Clash.of_name(branch)];
-    }
-    if let (Some(at), _) = held(&top, branch, Path::new("")) {
-        return vec![format!(
-            "{branch} is checked out in {}; put that checkout on another branch, or pass another name",
+    let all = Branches::of(&top);
+    let mut wrong = Vec::new();
+    if branch.is_empty() {
+        wrong.extend(first_commit(&top).err());
+        if free_branch(std::slice::from_ref(&top), &default_name(text)).is_none() {
+            wrong.push(NO_NAME.to_owned());
+        }
+    } else if all.clash(branch) {
+        wrong.push(Problem::Clash.of_name(branch));
+    } else if let (Some(at), _) = all.held(branch, Path::new("")) {
+        wrong.push(format!(
+            "{} is checked out in {}; put that checkout on another branch, or pass another name",
+            all.find(branch).unwrap_or(branch),
             at.display()
-        )];
+        ));
+    } else if all.find(branch).is_none() {
+        wrong.extend(first_commit(&top).err());
     }
-    if has_branch(&top, branch) {
-        return Vec::new();
-    }
-    first_commit(&top).err().into_iter().collect()
+    wrong.extend(no_room(&worktree_root(site)));
+    wrong
 }

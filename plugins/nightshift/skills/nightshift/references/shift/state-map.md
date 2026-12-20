@@ -96,6 +96,7 @@ order, the deadline, the policy and the other markers below.
 | `shifts/<shift>/runtime/shift-worktree`, `runtime/repository-worktrees/` | Start's worktree phase | Each worktree's path, branch and base. It goes when the worktree is released; the branch stays |
 | `shifts/<shift>/agents/<role>-<item>/runtime/` | `ns start-agent` | `agent` (whose agent it is), `worker-output.log` and `worker-result` (its output, exit and times), `reading` (what a Reviewer or a Judge reads), and what it was asked later. Its receipt, snags, decisions and log lines go into the shift's own records |
 | `shifts/<shift>/runtime/resources/` | The worktree phase | What `shift.prepare` made for each worktree, for `shift.teardown` |
+| `shifts/<shift>/runtime/filed-copies` | Archive, on a shift that still works | What it copied, each with its digest, so the final filing puts the later record in its place |
 | `shifts/<shift>/runtime/characters/` | Start, or an agent's first need | The shift's private copy of each character and skill it uses |
 | `shifts/<shift>/runtime/evidence/findings.jsonl` | The agent, through `ns evidence` | The ledger, appended only |
 | `shifts/<shift>/runtime/usage/`, `events/`, `budget.tsv` | The runtime | Measured time and tokens, and what happened when. Never written or estimated by an agent |

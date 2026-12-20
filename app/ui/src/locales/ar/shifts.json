@@ -194,7 +194,8 @@
         "invalid": "صوت الحكم {{judge}} غير محتسب.",
         "choice": "يصوّت الحكم {{judge}} للمرشّح {{candidate}}.",
         "ranking": "يرتّب الحكم {{judge}} المرشّحين هكذا: {{candidates}}.",
-        "recommends": "يوصي الحكم {{judge}} بالمرشّح {{candidate}}."
+        "recommends": "يوصي الحكم {{judge}} بالمرشّح {{candidate}}.",
+        "leftOut": "يستمر المنسّق دون الحكم {{judge}}."
       },
       "total": "الجولة {{round}}، المرشّح {{candidate}}، الأصوات: {{votes}}.",
       "eliminated": "خرج المرشّح {{candidate}} بعد الجولة {{round}}.",
@@ -226,8 +227,10 @@
         "none": "لم يصوّت",
         "sealed": "صوّت",
         "stale": "يعيد التصويت",
-        "invalid": "غير محتسب"
-      }
+        "invalid": "غير محتسب",
+        "leftOut": "مستبعد"
+      },
+      "withdrawn": "لم يعد فيها: {{candidates}}."
     },
     "scene": "أرضية الوردية مرسومة بثلاثة أبعاد. القوائم بجانبها تذكر ما تعرضه.",
     "atDesks": "عند المكاتب",
@@ -244,7 +247,26 @@
       "checkFailed": "فشل أحد الفحوص.",
       "mergeFailed": "تعذّر دمج العمل.",
       "cancelled": "انقطعت المراجعة قبل اكتمالها.",
-      "round": "جولة المراجعة {{round}}."
+      "round": "جولة المراجعة {{round}}.",
+      "merged": "دُمج العمل في الوردية."
+    },
+    "steps": {
+      "paused": "متوقفة مؤقتًا",
+      "resumed": "استؤنف العمل",
+      "findings": "ملاحظة",
+      "seriousFindings": "ملاحظة خطيرة",
+      "changesRequested": "طُلبت تعديلات",
+      "approved": "تمت الموافقة",
+      "integrated": "دُمج في الوردية",
+      "checkFailed": "فشل فحص",
+      "mergeFailed": "تعذّر الدمج",
+      "presented": "عُرض",
+      "revised": "عُدّل",
+      "withdrawn": "خرج من المنافسة",
+      "withoutJudge": "يستمر بلا صوت",
+      "ballot": "صوّت",
+      "recommended": "توصية",
+      "verdict": "الحكم النهائي"
     }
   },
   "hero": {

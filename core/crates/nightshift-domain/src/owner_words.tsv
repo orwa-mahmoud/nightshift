@@ -47,6 +47,7 @@ en	ask.allow	Allow {cat} {where}? The agents could then run such commands withou
 en	ask.deny	Forbid {cat} {where}? The agents would then be stopped when they run such commands. ({rule}: {old} → {new})
 en	ask.set	Change {rule} from {old} to {new} {where}? The agents would follow it from their next command.
 en	ask.extend	Move the end of the shift {shift} from {old} to {new}? The agents would then keep working until the new time.
+en	ask.built-in	the built-in value
 en	answer	Answer "yes" or "no".
 ar	open	(من فضلك|لو سمحت|رجاء)~
 ar	close	~(من فضلك|لو سمحت|رجاء|شكرا|الآن)
@@ -86,6 +87,7 @@ ar	ask.allow	هل أسمح بـ {cat} {where}؟ سيتمكن الوكلاء عن
 ar	ask.deny	هل أمنع {cat} {where}؟ سيوقَف الوكلاء عندها إذا شغّلوا هذه الأوامر. ({rule}: {old} → {new})
 ar	ask.set	هل أغيّر {rule} من {old} إلى {new} {where}؟ سيتبعه الوكلاء من أمرهم التالي.
 ar	ask.extend	هل أنقل نهاية الوردية {shift} من {old} إلى {new}؟ سيواصل الوكلاء العمل عندها حتى الوقت الجديد.
+ar	ask.built-in	القيمة المدمجة
 ar	answer	أجب بـ "نعم" أو "لا".
 zh	open	请
 zh	close	~(谢谢|吧)
@@ -122,6 +124,7 @@ zh	ask.allow	是否允许 {cat}{where}？之后代理运行这类命令时不会
 zh	ask.deny	是否禁止 {cat}{where}？之后代理运行这类命令时会被阻止。（{rule}：{old} → {new}）
 zh	ask.set	是否把 {rule} 从 {old} 改为 {new}{where}？代理从下一条命令起遵守它。
 zh	ask.extend	是否把班次 {shift} 的结束时间从 {old} 推迟到 {new}？之后代理会一直工作到新的时间。
+zh	ask.built-in	内置值
 zh	answer	请回答“是”或“不”。
 ja	close	~(お願いします|ありがとう)
 ja	cat.sudo	sudo|root権限
@@ -157,6 +160,7 @@ ja	ask.allow	{cat} を許可しますか{where}？エージェントはこの種
 ja	ask.deny	{cat} を禁止しますか{where}？エージェントがこの種のコマンドを実行すると止められるようになります。（{rule}：{old} → {new}）
 ja	ask.set	{rule} を {old} から {new} に変更しますか{where}？エージェントは次のコマンドから従います。
 ja	ask.extend	シフト {shift} の終了を {old} から {new} に延ばしますか？エージェントは新しい時刻まで作業を続けます。
+ja	ask.built-in	組み込みの値
 ja	answer	「はい」か「いいえ」で答えてください。
 hi	open	कृपया_
 hi	close	~(कृपया|धन्यवाद|प्लीज)
@@ -194,6 +198,7 @@ hi	ask.allow	क्या {where} {cat} की अनुमति दूं? त
 hi	ask.deny	क्या {where} {cat} को रोक दूं? तब एजेंट ऐसे कमांड चलाने पर रोके जाएंगे। ({rule}: {old} → {new})
 hi	ask.set	क्या {where} {rule} को {old} से बदलकर {new} कर दूं? एजेंट इसे अगले कमांड से मानेंगे।
 hi	ask.extend	क्या शिफ्ट {shift} का अंत {old} से बढ़ाकर {new} कर दूं? तब एजेंट नए समय तक काम करते रहेंगे।
+hi	ask.built-in	पहले से तय मान
 hi	answer	"हां" या "नहीं" में जवाब दें।
 ru	open	пожалуйста~
 ru	close	~(пожалуйста|спасибо|сейчас)
@@ -231,4 +236,5 @@ ru	ask.allow	Разрешить {cat} {where}? Тогда агенты смог�
 ru	ask.deny	Запретить {cat} {where}? Тогда агентов остановят при запуске таких команд. ({rule}: {old} → {new})
 ru	ask.set	Изменить {rule} с {old} на {new} {where}? Агенты будут следовать этому со следующей команды.
 ru	ask.extend	Перенести конец смены {shift} с {old} на {new}? Тогда агенты продолжат работу до нового времени.
+ru	ask.built-in	«встроенное значение»
 ru	answer	Ответьте «да» или «нет».

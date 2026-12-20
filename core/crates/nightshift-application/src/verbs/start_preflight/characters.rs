@@ -4,6 +4,7 @@
 use std::fs;
 
 use nightshift_domain::assignment_places::Place;
+use nightshift_domain::shift_cast::COORDINATOR_WORKS;
 use nightshift_infra::cast;
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
@@ -51,6 +52,26 @@ pub fn check(site: &Site, v: &mut Verdicts) {
     }
 }
 
+/// How the log says that the Coordinator has no character any more.
+const AS_NOBODY: &str = "as no character";
+
+/// Who the log last said the Coordinator works as.
+fn coordinator_said(site: &Site) -> Option<String> {
+    let log = fs::read_to_string(site.path("shift-log")?).ok()?;
+    log.lines().rev().find_map(|l| {
+        let (_, message) = l.split_once(" · ")?;
+        message.strip_prefix(COORDINATOR_WORKS).map(str::to_owned)
+    })
+}
+
+/// Log who the Coordinator works as, unless that is what the log last said: the timeline tells by
+/// it who worked when.
+fn say_coordinator(site: &Site, acts: &str) {
+    if coordinator_said(site).as_deref() != Some(acts) {
+        nightshift_infra::shift_log::note(site, &format!("{COORDINATOR_WORKS}{acts}"));
+    }
+}
+
 /// Take every character and skill the shift's agents work with into the shift, and tell the
 /// Coordinator of its own.
 pub fn keep(site: &Site, v: &mut Verdicts) {
@@ -59,6 +80,10 @@ pub fn keep(site: &Site, v: &mut Verdicts) {
         Ok(taken) => taken,
         Err(why) => return v.refuse(&format!("character {why}")),
     };
+    if !seen.iter().any(|s| s.place.place == Place::Coordinator) && coordinator_said(site).is_some()
+    {
+        say_coordinator(site, AS_NOBODY);
+    }
     for s in seen.iter().filter(|s| problems(s).is_empty()) {
         let who = casting::words(&s.place);
         let is_coordinator = s.place.place == Place::Coordinator;
@@ -80,7 +105,7 @@ pub fn keep(site: &Site, v: &mut Verdicts) {
         }
         if is_coordinator {
             let acts = cast::acting(&s.who.assignment());
-            nightshift_infra::shift_log::note_once(site, &format!("the Coordinator works {acts}"));
+            say_coordinator(site, &acts.to_string());
             v.ok(&format!(
                 "character the Coordinator works {acts}: run `{}` and work as it says",
                 cast::command()

@@ -183,7 +183,7 @@ takes shape: evidence and edge-case lines on each item as it is drafted, researc
 question needs it, the ordering and risk check once there are several items, and the pre-mortem when
 the item list is nearly complete. The owner keeps, edits or drops every line they propose. Evidence
 shows the work. check off leaves the tick alone, report names a missing file, and block keeps the
-stop open. A review the owner picks becomes the `Review:` line, with one contract sentence when they
+stop open. A review is the owner's to ask for: write no `Review:` line they did not ask for, and take neither the choice of one agent or model for everyone nor a default under `agents.reviewer` as that request. A review the owner picks becomes the `Review:` line, with one contract sentence when they
 want evidence before it, for example "Review each finished item with Codex, after its
 evidence, before ticking it".
 

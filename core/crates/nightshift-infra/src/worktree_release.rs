@@ -20,7 +20,7 @@ use crate::state_dir::is_plain_file;
 use crate::work_target::Worktree;
 use crate::workspace::{workspace_root, LINK_FILE};
 use crate::worktree_aside::{place, Refused, Spot};
-use crate::worktree_contents::{self, copied, Held};
+use crate::worktree_contents::{self, known, Held};
 use crate::{agents, checkouts};
 
 /// What became of one recorded worktree: a line for the report, or one naming why it stays.
@@ -203,7 +203,7 @@ pub fn release(workspace: &Path, record: &Path, kind: &str) -> Released {
             return Err(Keep::Unfinished(command.to_owned()));
         }
         on_a_branch(record, co)?;
-        worktree_contents::read(folder, co, &copied(record))
+        worktree_contents::read(folder, co, &known(record))
     };
     let taken = look(&now)
         .and_then(|_| worktree_contents::vacant(&now))
@@ -242,7 +242,7 @@ pub fn clear_spent(w: &Worktree) -> Result<(), String> {
         if own_work::any(&now) {
             return Err(Keep::Unreadable("it holds work after all".to_owned()));
         }
-        worktree_contents::read(folder, &w.checkout, &copied(w.record()))
+        worktree_contents::read(folder, &w.checkout, &known(w.record()))
     };
     look(&w.path).map_err(|why| why.to_string())?;
     spot.take_away(&look, &mut Vec::new())
@@ -376,7 +376,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
 }
 
 /// The folder `path` really is, also when it is gone and only its parent can be asked.
-fn resolved(path: &Path) -> PathBuf {
+pub(crate) fn resolved(path: &Path) -> PathBuf {
     fs::canonicalize(path).unwrap_or_else(|_| {
         match (path.parent().map(fs::canonicalize), path.file_name()) {
             (Some(Ok(parent)), Some(name)) => parent.join(name),
@@ -385,7 +385,9 @@ fn resolved(path: &Path) -> PathBuf {
     })
 }
 
-pub(crate) fn same(a: &Path, b: &Path) -> bool {
+/// Whether two paths name one folder, also when it is gone and only its parent can be asked.
+#[must_use]
+pub fn same(a: &Path, b: &Path) -> bool {
     resolved(a) == resolved(b)
 }
 
@@ -493,7 +495,7 @@ fn look(
     if settled(w, r, now, at)?.is_none() {
         return Ok(None);
     }
-    worktree_contents::read(at, Path::new(&r.repository), &copied(w.record)).map(Some)
+    worktree_contents::read(at, Path::new(&r.repository), &known(w.record)).map(Some)
 }
 
 /// Whether the worktree may go now. Changes nothing.
@@ -835,7 +837,9 @@ mod tests {
         fs::create_dir_all(bench.wt().join("target/debug")).expect("made");
         fs::write(bench.wt().join("target/debug/app"), "built").expect("written");
         fs::create_dir_all(bench.wt().join("web/node_modules/x")).expect("made");
-        fs::write(bench.wt().join("web/node_modules/x/i.js"), "x").expect("written");
+        for file in ["x/i.js", ".package-lock.json"] {
+            fs::write(bench.wt().join("web/node_modules").join(file), "x").expect("written");
+        }
         let done = bench.remove();
         assert_eq!(done.outcome, Outcome::Removed);
         assert_eq!(done.cleared, ["target/", "web/node_modules/"]);

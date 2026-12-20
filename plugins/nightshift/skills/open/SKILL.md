@@ -26,7 +26,7 @@ Run one of them **as a background command**: when no app is running it becomes t
 until it is stopped. It opens the browser by itself; read what it printed once it has. It adds a project the
 app does not list yet.
 
-**The link it prints signs a browser in.** Never put that link, or the key in it, in your reply, a file, a
+**The link it prints signs one browser in, once.** Never put that link, or the key it prints, in your reply, a file, a
 log or a message. Say that the app is open and at which address, without what follows the `?`. When no browser
 opened, tell the owner to run the same command in their own terminal, where the link is theirs to use.
 
