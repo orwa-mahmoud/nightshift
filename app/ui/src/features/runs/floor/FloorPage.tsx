@@ -39,6 +39,7 @@ import { FloorScenes } from "./FloorScenes";
 import { type FloorPalette, type FloorPick, FloorScene } from "./floor-scene";
 import { glanceOf } from "./glance";
 import { paceOf, playbackTimes, playOn, type Speed, SPEEDS } from "./playback";
+import classes from "./floor.module.css";
 import { COORDINATOR, type FloorWorker, floorAt, spanOf, withLive } from "./replay";
 import { TICK_MS, type Timing, untilNext } from "./scene/timing";
 import { stageAt } from "./stage";
@@ -398,7 +399,7 @@ export const FloorPage = () => {
   return (
     <QueryState isPending={run.isPending || timeline.isPending} error={run.error ?? timeline.error} hasData={run.data !== undefined && timeline.data !== undefined} onRetry={() => void Promise.all([run.refetch(), timeline.refetch()])}>
       {run.data !== undefined && (
-        <Stack gap="sm" h="calc(100vh - 140px)">
+        <Stack gap="sm" className={classes.page}>
           <PageHeading
             name={run.data.title}
             trail={trail}
@@ -408,12 +409,12 @@ export const FloorPage = () => {
           {span === null ? (
             <StateView state={{ kind: "empty", message: t("floor.empty") }} />
           ) : (
-            <Group align="stretch" gap="sm" wrap="nowrap" style={{ flex: 1, minHeight: 0 }}>
-              <Paper withBorder radius="lg" style={{ flex: 1, minWidth: 0, overflow: "hidden", position: "relative" }}>
+            <Group align="stretch" gap="sm" className={classes.panes}>
+              <Paper withBorder radius="lg" className={classes.stage}>
                 {noWebgl ? <StateView state={{ kind: "failed", message: t("floor.noWebgl") }} /> : <Box ref={setHolder} h="100%" role="img" aria-label={t("floor.scene")} data-testid="floor-canvas" />}
                 <FloorDepartures stage={stage} cast={cast} />
               </Paper>
-              <Paper withBorder radius="lg" p="sm" w={320} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <Paper withBorder radius="lg" p="sm" className={classes.lists}>
                 <ScrollArea.Autosize mah="50%">
                   <Stack gap="xs">
                     <FloorGlance state={state} agentOf={agentOf} decisionTitle={decisionTitle} onPick={setPicked} />
@@ -432,7 +433,7 @@ export const FloorPage = () => {
           )}
           {span !== null && (
             <Paper withBorder radius="lg" p="sm">
-              <Group gap="sm" wrap="nowrap">
+              <Group gap="sm" className={classes.controls}>
                 <PlayButton playing={playing} onClick={togglePlay} />
                 {!reducedMotion && !noWebgl && (
                   <Button size="xs" variant={cinematic ? "filled" : "light"} aria-pressed={cinematic} onClick={() => { setCinematic(!cinematic); }}>
@@ -445,7 +446,7 @@ export const FloorPage = () => {
                   </Button>
                 )}
                 <Slider
-                  style={{ flex: 1 }}
+                  className={classes.slider}
                   min={span.from}
                   max={span.to}
                   step={SECOND_MS}

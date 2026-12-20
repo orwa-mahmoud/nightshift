@@ -35,7 +35,7 @@ const room = () => {
       if (cue !== null && cue.prop !== null) hand.add(cue.prop);
     },
   });
-  const table = new CompetitionTable({ figureOf, say: ({ fact }) => fact });
+  const table = new CompetitionTable({ figureOf, words: { say: ({ fact }) => fact, judge: String, ballot: String } });
   tables.push(table);
   scene.add(table.group);
   /** Every named part of the room, those in hands included. */

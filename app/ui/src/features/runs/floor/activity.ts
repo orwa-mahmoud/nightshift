@@ -21,6 +21,10 @@ interface AgentMoment {
   readonly agentId: string;
   readonly at: number;
 }
+/** One of several in a row, since an agent may start and meet its limit within one second. */
+interface OrderedMoment extends AgentMoment {
+  readonly order: number;
+}
 
 /** Everything the scenes at the desks follow, over the whole shift and in time order. Each scene shows what had happened by its own clock. */
 export interface FloorActivity {
@@ -28,8 +32,8 @@ export interface FloorActivity {
   readonly competitions: ReadonlyMap<string, CompetitionRecord>;
   readonly readings: readonly TimedReading[];
   /** When an agent was stopped by a limit, and when one set to work again. */
-  readonly limits: readonly AgentMoment[];
-  readonly wakes: readonly AgentMoment[];
+  readonly limits: readonly OrderedMoment[];
+  readonly wakes: readonly OrderedMoment[];
   /** Subagents of the coordinator's own session, which draw on whatever it draws on. */
   readonly subagents: ReadonlySet<string>;
 }
@@ -121,8 +125,9 @@ export const activityOf = (events: readonly TimelineEvent[], records: readonly T
   const reviews = new Map<string, ReviewLog>();
   const competitions = new Map<string, OpenCompetition>();
   const readings: TimedReading[] = [];
-  const limits: AgentMoment[] = [];
-  const wakes: AgentMoment[] = [];
+  const limits: OrderedMoment[] = [];
+  const wakes: OrderedMoment[] = [];
+  const mark = (moments: OrderedMoment[], agentId: string, at: number): void => { moments.push({ agentId, at, order: limits.length + wakes.length }); };
   const reviewOf = (itemId: string): ReviewLog => {
     const log = reviews.get(itemId) ?? new ReviewLog();
     reviews.set(itemId, log);
@@ -130,8 +135,8 @@ export const activityOf = (events: readonly TimelineEvent[], records: readonly T
   };
   const see = (event: TimelineEvent, at: number): void => {
     const agentId = agentOf(event);
-    if (event.kind === TIMELINE_KINDS.usageLimit) limits.push({ agentId, at });
-    if (WAKES.has(event.kind)) wakes.push({ agentId, at });
+    if (event.kind === TIMELINE_KINDS.usageLimit) mark(limits, agentId, at);
+    if (WAKES.has(event.kind)) mark(wakes, agentId, at);
     if (event.itemId !== null && event.role !== null) reviewOf(event.itemId).moment(event, at);
   };
   const note = (record: TimelineRecord, at: number): void => {
@@ -139,9 +144,9 @@ export const activityOf = (events: readonly TimelineEvent[], records: readonly T
       const reading = readingOf(record, at);
       const before = readings.findLast(({ agentId }) => agentId === reading.agentId);
       readings.push(reading);
-      if (reading.availability === AVAILABILITY.limited) limits.push({ agentId: reading.agentId, at });
+      if (reading.availability === AVAILABILITY.limited) mark(limits, reading.agentId, at);
       // It fell back to another allowance, so it goes on.
-      else if (before !== undefined && before.source !== reading.source) wakes.push({ agentId: reading.agentId, at });
+      else if (before !== undefined && before.source !== reading.source) mark(wakes, reading.agentId, at);
       return;
     }
     const { itemId } = record;
@@ -216,7 +221,8 @@ const windowOf = (readings: readonly TimedReading[], at: number, names: Allowanc
   const stale = resetsAt !== null && at >= resetsAt;
   return {
     id: windowKeyOf(last),
-    label: names.window(last.limit, last.window ?? UNSPECIFIED),
+    // A host that calls its general limit by its own name says nothing more than the dispenser does.
+    label: names.window(last.limit === last.host ? "" : last.limit, last.window ?? UNSPECIFIED),
     remaining: last.remainingPercent,
     previous: readings.findLast((reading) => reading !== last && reading.remainingPercent !== null)?.remainingPercent ?? null,
     measuredAt: last.at,
@@ -243,8 +249,8 @@ const windowsOf = (readings: readonly TimedReading[], at: number, names: Allowan
 
 /** Since when an agent waits at a limit: the first that stopped it since it last set to work. */
 const waitOf = ({ limits, wakes }: FloorActivity, agentId: string, at: number): number | null => {
-  const woke = wakes.findLast((wake) => wake.agentId === agentId && wake.at <= at)?.at ?? -Infinity;
-  return limits.find((limit) => limit.agentId === agentId && limit.at > woke && limit.at <= at)?.at ?? null;
+  const woke = wakes.findLast((wake) => wake.agentId === agentId && wake.at <= at)?.order ?? -1;
+  return limits.find((limit) => limit.agentId === agentId && limit.order > woke && limit.at <= at)?.at ?? null;
 };
 
 /** The allowances at `at`, from the readings made by then. They stand in the order they were first read. */

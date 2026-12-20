@@ -1,18 +1,19 @@
-import { Color, CurvePath, DoubleSide, Group, LineCurve3, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, QuadraticBezierCurve3, RepeatWrapping, type Sprite, type Texture, TubeGeometry, Vector3 } from "three";
+import { Color, CurvePath, DoubleSide, Group, LineCurve3, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, QuadraticBezierCurve3, RepeatWrapping, type Sprite, type Texture, TubeGeometry, Vector3 } from "three";
 import { AVAILABILITY } from "@contracts/timeline";
 import { SECOND_MS } from "@core/time";
 import { type Box, cupPlace, routeBetween, type Spot } from "./energy-route";
-import { type ConnectionState, type DispenserState, type EnergyInput, type EnergyState, energyState, type GaugeState, pulseAt, settledAt } from "./energy-state";
+import { type ConnectionState, type DispenserState, type EnergyInput, type EnergyState, energyState, type GaugeState, pulseAt, settledAt, type UnreadState } from "./energy-state";
 import type { EnergyWords } from "./energy-words";
 import { MATERIALS } from "./palette";
-import { at, badge, ball, block, discard, drawing, FONT, named, nameTag, post, type Solid } from "./shapes";
+import { at, badge, ball, block, discard, drawing, FONT, named, nameTag, post, type Solid, writeLines } from "./shapes";
 
-/** A dispenser: a cabinet with a readout for each window, and a glass over each. */
-const CABINET = { height: 0.82, depth: 0.6, margin: 0.14 } as const;
-const GAUGE_WIDTH = 0.98;
+/** A dispenser: a cabinet with a readout for each window, large enough to read across the room, and a glass over each. */
+const CABINET = { height: 1.95, depth: 0.6, margin: 0.16 } as const;
+const GAUGE_WIDTH = 1.36;
+const READOUT = { width: 1.28, height: 1.82 } as const;
 const GLASS = { radius: 0.24, height: 1.25 } as const;
 const BETWEEN = 0.5;
-const [WIDE, TALL] = [448, 320];
+const [WIDE, TALL] = [448, 637];
 const SCALE = [0, 25, 50, 75, 100] as const;
 /** How far before its cabinet a tube starts, and how far apart tubes leave it. */
 const OUTLET = { before: 0.08, apart: 0.1 } as const;
@@ -98,10 +99,12 @@ const drawReadout = ([label, left, status, reset]: ReturnType<typeof linesOf>, g
       context.fillStyle = color;
       context.fillText(text, WIDE / 2, y, WIDE - 28);
     };
-    write(label, 44, 42, COLORS.faded);
-    write(left, 124, gauge.remaining === null ? 60 : 92, quiet ? COLORS.faded : MATERIALS.shell);
-    write(status, 208, 42, gauge.availability === AVAILABILITY.limited ? "#ff9a9d" : COLORS.faded);
-    write(reset, 272, 38, COLORS.faded);
+    write(label, 58, 82, COLORS.faded);
+    write(left, 188, gauge.remaining === null ? 84 : 160, quiet ? COLORS.faded : MATERIALS.shell);
+    write(status, 310, 70, gauge.availability === AVAILABILITY.limited ? "#ff9a9d" : COLORS.faded);
+    context.fillStyle = COLORS.faded;
+    context.font = `700 80px ${FONT}`;
+    writeLines(context, reset, WIDE / 2, 408, WIDE - 28, 86, 3);
   });
 
 /** One window of an allowance: its glass, its scale, its lamp and its readout. */
@@ -119,7 +122,7 @@ class Gauge {
     this.#drink = new Drink("liquid", GLASS.radius - 0.03, GLASS.height, height, accent);
     this.#unmeasured = named("unmeasured", at(badge("?", MATERIALS.shell, COLORS.silent, 0.36), 0, height + GLASS.height / 2, 0));
     this.#lamp = at(ball(0.055, accent, { emissive: new Color(accent), emissiveIntensity: 0.8 }), 0, height + GLASS.height + 0.12, 0);
-    this.#readout = named("readout", at(new Mesh(new PlaneGeometry(0.92, 0.657), new MeshBasicMaterial()), 0, height / 2 + 0.02, CABINET.depth / 2 + 0.012));
+    this.#readout = named("readout", at(new Mesh(new PlaneGeometry(READOUT.width, READOUT.height), new MeshBasicMaterial()), 0, height / 2 + 0.03, CABINET.depth / 2 + 0.012));
     this.group.add(
       at(this.#drink.mesh, -0.1, height, 0),
       at(glass(GLASS.radius, GLASS.radius, GLASS.height), -0.1, height + GLASS.height / 2, 0),
@@ -162,7 +165,7 @@ class Dispenser {
       this.group.add(at(shown.group, (index - (gauges.length - 1) / 2) * GAUGE_WIDTH, 0, 0));
       return shown;
     });
-    this.group.add(at(badge(mark, "#ffffff", accent, 0.42), 0, top + 0.78, 0), at(nameTag(label, accent, 0.28), 0, top + 0.4, 0));
+    this.group.add(at(badge(mark, "#ffffff", accent, 0.5), 0, top + 0.94, 0), at(nameTag(label, accent, 0.4), 0, top + 0.46, 0));
   }
 
   show({ gauges }: DispenserState, words: EnergyWords): void {
@@ -204,6 +207,14 @@ const drawPulse = (): Texture => {
   return map;
 };
 
+/** A cup on its stand, up from where it stands on it, with the mark of what it is filled from. */
+const cupParts = (accent: string, mark: string): readonly Object3D[] => [
+  at(glass(CUP.radius, CUP.radius - 0.012, CUP.height), 0, CUP.height / 2, 0),
+  at(post(CUP.radius + 0.02, CUP.radius + 0.02, 0.03, accent), 0, -0.015, 0),
+  at(post(0.13, 0.15, 0.04, MATERIALS.metal), 0, 0.02 - CUP.stands, 0),
+  at(badge(mark, "#ffffff", accent, 0.32), 0, CUP.height + 0.2, 0),
+];
+
 /** Where a tube lies: out of its dispenser, over the floor, and up to the cup. */
 interface Laid {
   readonly from: Spot;
@@ -237,13 +248,7 @@ class Connection {
 
     const stand = at(named("cup", new Group()), cup.x, CUP.stands, cup.z);
     this.#drink = new Drink("drink", CUP.radius - 0.018, CUP.height, 0, accent);
-    stand.add(
-      this.#drink.mesh,
-      at(glass(CUP.radius, CUP.radius - 0.012, CUP.height), 0, CUP.height / 2, 0),
-      at(post(CUP.radius + 0.02, CUP.radius + 0.02, 0.03, accent), 0, -0.015, 0),
-      at(post(0.13, 0.15, 0.04, MATERIALS.metal), 0, 0.02 - CUP.stands, 0),
-      at(badge(mark, "#ffffff", accent, 0.24), 0, CUP.height + 0.2, 0),
-    );
+    stand.add(this.#drink.mesh, ...cupParts(accent, mark));
     this.group.add(this.#tube, this.#halo, this.#flow, stand);
   }
 
@@ -262,12 +267,24 @@ class Connection {
   }
 }
 
+/** A cup nobody can say anything of: grey and empty, with the question mark a glass without a level has. */
+class UnreadCup {
+  readonly group: Group;
+
+  constructor({ seatId }: UnreadState, { x, z }: Spot) {
+    this.group = named(`unread:${seatId}`, at(new Group(), x, CUP.stands, z));
+    this.group.add(...cupParts(COLORS.silent, "?"));
+  }
+}
+
 /** How wide a row of dispensers stands, given how many windows each has. */
 export const stationWidth = (windows: readonly number[]): number => windows.reduce((sum, count) => sum + cabinetWidth(count), Math.max(0, windows.length - 1) * BETWEEN);
 
 interface Layout {
   readonly places: ReadonlyMap<string, Spot>;
   readonly laid: ReadonlyMap<string, Laid>;
+  /** Where the cups stand that no tube leads to, by seat. */
+  readonly unread: ReadonlyMap<string, Spot>;
 }
 
 /** The floor a seat and a cup take up around their middle, which the tubes of others keep off. */
@@ -275,7 +292,7 @@ const TAKES = { seat: 0.3, cup: 0.14 } as const;
 const boxAround = ({ x, z }: Spot, reach: number): Box => ({ minX: x - reach, maxX: x + reach, minZ: z - reach, maxZ: z + reach });
 
 /** Where each dispenser stands in the row, and the way of each tube. */
-const layOut = ({ dispensers, connections }: EnergyState, { station, bounds, obstacles }: EnergyInput["layout"]): Layout => {
+const layOut = ({ dispensers, connections, unread }: EnergyState, { station, bounds, obstacles }: EnergyInput["layout"]): Layout => {
   const places = new Map<string, Spot>();
   const cabinets: Box[] = [];
   let left = station.x;
@@ -286,11 +303,11 @@ const layOut = ({ dispensers, connections }: EnergyState, { station, bounds, obs
     left += width + BETWEEN;
   }
   const around = [...obstacles, ...cabinets];
-  const seated = connections.map((connection) => ({
-    connection,
-    cup: cupPlace(connection.seat, around, connections.filter((other) => other !== connection).map((other) => other.seat)),
-  }));
-  const seats = connections.map(({ seat }) => boxAround(seat, TAKES.seat));
+  const everyone = [...connections, ...unread].map(({ seat }) => seat);
+  const cupAt = (seat: Spot): Spot => cupPlace(seat, around, everyone.filter((other) => other !== seat));
+  const seated = connections.map((connection) => ({ connection, cup: cupAt(connection.seat) }));
+  const lone = new Map(unread.map(({ seatId, seat }) => [seatId, cupAt(seat)]));
+  const seats = [...everyone.map((seat) => boxAround(seat, TAKES.seat)), ...[...lone.values()].map((cup) => boxAround(cup, TAKES.cup))];
   const laid = new Map<string, Laid>();
   seated.forEach(({ connection, cup }, lane) => {
     const place = places.get(connection.dispenserId);
@@ -301,7 +318,7 @@ const layOut = ({ dispensers, connections }: EnergyState, { station, bounds, obs
     const cups = seated.filter((other) => other.connection !== connection).map((other) => boxAround(other.cup, TAKES.cup));
     laid.set(connection.seatId, { from: { x, z: front }, way: routeBetween({ x, z: front + OUTLET.before }, cup, [...around, ...seats, ...cups], bounds, lane), cup, lane });
   });
-  return { places, laid };
+  return { places, laid, unread: lone };
 };
 
 /** A part of the scene and what it was built from; another description builds it anew. */
@@ -331,7 +348,8 @@ export class EnergyStation {
   readonly group = named("energy", new Group());
   readonly #dispensers = new Map<string, Built<Dispenser>>();
   readonly #connections = new Map<string, Built<Connection>>();
-  #layout: Layout = { places: new Map(), laid: new Map() };
+  readonly #unread = new Map<string, Built<UnreadCup>>();
+  #layout: Layout = { places: new Map(), laid: new Map(), unread: new Map() };
   #laidFrom: string | null = null;
   #drawn: Drawn | null = null;
 
@@ -354,12 +372,12 @@ export class EnergyStation {
 
   #draw(input: EnergyInput, words: EnergyWords): void {
     const state = energyState(input);
-    const laidFrom = JSON.stringify([input.layout, state.dispensers.map(({ id, gauges }) => [id, gauges.length]), state.connections.map(({ seatId, dispenserId, seat }) => [seatId, dispenserId, seat.x, seat.z])]);
+    const laidFrom = JSON.stringify([input.layout, state.dispensers.map(({ id, gauges }) => [id, gauges.length]), state.connections.map(({ seatId, dispenserId, seat }) => [seatId, dispenserId, seat.x, seat.z]), state.unread]);
     if (laidFrom !== this.#laidFrom) {
       this.#layout = layOut(state, input.layout);
       this.#laidFrom = laidFrom;
     }
-    const { places, laid } = this.#layout;
+    const { places, laid, unread } = this.#layout;
     this.#clear(this.#dispensers, state.dispensers.map(({ id }) => id));
     for (const dispenser of state.dispensers) {
       const { id, label, mark, accent, gauges } = dispenser;
@@ -375,12 +393,18 @@ export class EnergyStation {
       if (line === undefined) continue;
       this.#build(this.#connections, seatId, JSON.stringify([dispenserId, accent, mark, line]), () => new Connection(connection, line)).show(connection);
     }
+    this.#clear(this.#unread, state.unread.map(({ seatId }) => seatId));
+    for (const seat of state.unread) {
+      const cup = unread.get(seat.seatId);
+      if (cup !== undefined) this.#build(this.#unread, seat.seatId, JSON.stringify(cup), () => new UnreadCup(seat, cup));
+    }
   }
 
   /** Takes everything away and frees it. */
   clear(): void {
     this.#clear(this.#dispensers, []);
     this.#clear(this.#connections, []);
+    this.#clear(this.#unread, []);
     this.#drawn = null;
     this.#laidFrom = null;
   }

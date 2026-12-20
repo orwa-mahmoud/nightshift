@@ -5,7 +5,7 @@ import { RUN_STATES } from "@contracts/runs";
 import { DEFAULT_APPEARANCE } from "@contracts/settings";
 import { i18n } from "@core/i18n";
 import { themeWith } from "@core/theme";
-import { TOLD_ITEMS, TOLD_TIMELINE, toldAt } from "@features/runs/floor/activity.fixture";
+import { crowdOf, TOLD_CHARACTERS, TOLD_ITEMS, TOLD_TIMELINE, toldAt } from "@features/runs/floor/activity.fixture";
 import { FloorPage } from "@features/runs/floor/FloorPage";
 import { DirectionProvider, MantineProvider } from "@mantine/core";
 import { ActionCatalog } from "@shared/catalog/catalog";
@@ -21,14 +21,16 @@ import { createMemoryRouter, RouterProvider } from "react-router";
  * The Floor page on the fixture whose records say everything its scenes can show, with no server. From
  * `app/`, run `npx vite --port <port>` and open `/test/floor-preview.html`. In the address: `scheme=dark`,
  * `lang=ar`, `moments=only` for the timeline without those records, and `live=20:36` to follow the shift
- * as if that minute of it were now.
+ * as if that minute of it were now. `agents=8&allowances=4` shows that many of each instead.
  */
 const asked = new URLSearchParams(window.location.search);
 const live = asked.get("live");
 const later = live === null ? 0 : Date.now() - toldAt(live);
+const [agents, allowances] = [asked.get("agents"), asked.get("allowances")];
+const timeline = agents === null ? TOLD_TIMELINE : crowdOf(Number(agents), Number(allowances ?? 1));
 const isPast = ({ at }: { readonly at: string }): boolean => live === null || Date.parse(at) <= toldAt(live);
 const moved = <T extends { readonly at: string }>(moments: readonly T[]): readonly T[] => moments.filter(isPast).map((moment) => ({ ...moment, at: new Date(Date.parse(moment.at) + later).toISOString() }));
-const records = moved(TOLD_TIMELINE.records).map((record) =>
+const records = moved(timeline.records).map((record) =>
   record.kind === "allowance" && record.reading.resetsAt !== null ? { ...record, reading: { ...record.reading, resetsAt: new Date(Date.parse(record.reading.resetsAt) + later).toISOString() } } : record);
 
 const run = {
@@ -37,7 +39,8 @@ const run = {
   items: TOLD_ITEMS, receipts: [], evidence: [], snags: null, messages: null, shiftLog: null, helpers: [], checks: [], checking: null, review: { findings: [], first: [], recordedOrder: false }, reviews: [], attempts: [],
 };
 const answers: readonly (readonly [string, unknown])[] = [
-  ["/timeline", { ...TOLD_TIMELINE, events: moved(TOLD_TIMELINE.events), seats: TOLD_TIMELINE.seats.map((seat) => ({ ...seat, from: seat.from + later / 1000 })), records: asked.get("moments") === "only" ? [] : records }],
+  ["/timeline", { ...timeline, events: moved(timeline.events), seats: timeline.seats.map((seat) => ({ ...seat, from: seat.from + later / 1000 })), records: asked.get("moments") === "only" ? [] : records }],
+  ["/characters", { characters: TOLD_CHARACTERS, person: null, projects: {} }],
   ["/decisions", { decisions: [] }],
   ["/labels", { priorities: [], tags: [] }],
   ["/commands", { groups: [], discrepancies: [] }],

@@ -20,7 +20,7 @@ export interface Figure {
   readonly twin: number | null;
 }
 
-/** The character an agent worked as: its name, and the short mark shown beside it. */
+/** The character an agent worked as: its name, and the short mark shown beside it, empty for none. */
 export interface CharacterTag {
   readonly name: string;
   readonly mark: string;

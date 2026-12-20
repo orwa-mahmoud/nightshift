@@ -9,11 +9,10 @@ import { type Expression, EXPRESSIONS } from "./scene/figure";
 /** The examples whose characters move in a way of their own; everyone else moves alike. */
 const EXPRESSIVE: Partial<Readonly<Record<string, Expression>>> = { [CHARACTER_EXAMPLES.inspector]: EXPRESSIONS.inspector };
 
-/** A character as the floor shows it: the name it had in the shift, and its own mark, or else the first letter of that name. */
+/** A character as the floor shows it: the name it had in the shift, and its own mark, if it has one. */
 export const tagOf = ({ id, name }: NonNullable<TimelineSeat["character"]>, characters: readonly Pick<Character, "id" | "avatar" | "example">[]): CharacterTag => {
   const known = characters.find((character) => character.id === id);
-  const mark = known === undefined || known.avatar === "" ? (Array.from(name)[0] ?? "").toUpperCase() : known.avatar;
-  return { name, mark, expression: EXPRESSIVE[known?.example ?? ""] ?? null };
+  return { name, mark: known?.avatar ?? "", expression: EXPRESSIVE[known?.example ?? ""] ?? null };
 };
 
 const NONE: readonly Character[] = [];

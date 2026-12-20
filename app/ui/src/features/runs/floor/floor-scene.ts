@@ -7,6 +7,7 @@ import { STATION_STATES, type WorkerRole } from "./replay";
 import { Bench, benchWidth } from "./scene/bench";
 import { Board } from "./scene/board";
 import { Burst } from "./scene/burst";
+import { BOARD } from "./scene/competition";
 import { Director } from "./scene/director";
 import { Desk } from "./scene/desk";
 import { stationWidth } from "./scene/energy";
@@ -35,6 +36,8 @@ export type FloorPick = { readonly kind: "station"; readonly itemId: string } | 
 const FIELD_OF_VIEW = 32;
 /** Where the camera looks from, as a direction from the middle of the room. */
 const VIEW = new Vector3(0.1, 0.52, 1).normalize();
+/** How much of the picture the room may fill. */
+const SPARE_ROOM = 0.97;
 const SHADOW_SIZE = 2048;
 /** The longest step one frame takes, so a window that slept does not jump. */
 const LONGEST_FRAME = 0.1;
@@ -46,12 +49,14 @@ const AISLE = 2.35;
 const FIRST_ROW = 4.15;
 const FRONT = 2;
 const EDGE = 0.6;
+/** How far from the front edge the energy station stands: nothing is ever before it. */
+const STATION_AT = 1.05;
 const SHELF = 2.5;
 const BENCH_AT = 0.95;
 /** How far from the wall the furniture along it reaches. */
 const ALONG_WALL = BENCH_AT + 0.4;
-/** The room an energy station takes beside its dispensers. */
-const STATION_GAP = 0.6;
+/** The room between the desks and the energy station beside them. */
+const STATION_GAP = 0.5;
 /** How far before the wall somebody stands to reach a paper. */
 const AT_BOARD = 0.85;
 /** A longer plan hangs on a larger board, in a higher room. */
@@ -341,10 +346,8 @@ export class FloorScene {
     if (this.#stage === null) return null;
     const { width, depth } = this.#size;
     const room: Box = { minX: -width / 2, maxX: width / 2, minZ: -depth / 2, maxZ: depth / 2 };
-    // The plan, the shelf and the bench line the wall, as far as the aisle; the energy station stands between them.
-    const wall: Box = { ...room, maxZ: room.minZ + ALONG_WALL };
-    const { x, width: station } = this.#station;
-    this.#plan ??= planOf(this.#stage, this.#places, room, station === 0 ? [wall] : [{ ...wall, maxX: x }, { ...wall, minX: x + station }]);
+    // The plan, the shelf and the bench line the wall, as far as the aisle.
+    this.#plan ??= planOf(this.#stage, this.#places, room, [{ ...room, maxZ: room.minZ + ALONG_WALL }]);
     return this.#plan;
   }
 
@@ -378,20 +381,24 @@ export class FloorScene {
     const board = boardSize(papers.length);
     const plan = board.width;
     const seats = benchWidth(cast.figures.length);
-    const { width: across, rows } = new DeskPlaces(cast.seating.places, 0, 0);
     const station = stationWidth(allowanceSizes(this.#activity));
-    const width = Math.max(EDGE + plan + SHELF + (station === 0 ? 0 : station + STATION_GAP) + seats + EDGE + 0.9, across + 1);
+    // The station has the right of the floor to itself, so no desk, figure or board comes between it and the person.
+    const beside = station === 0 ? 0 : station + STATION_GAP;
+    const along = EDGE + plan + SHELF + seats + EDGE + 0.9;
+    const room = along - beside - 1;
+    const { width: across, rows } = new DeskPlaces(cast.seating.places, 0, 0, 0, room);
+    const width = Math.max(along, across + beside + 1);
     const depth = FIRST_ROW + (rows - 1) * BETWEEN.rows + FRONT;
-    this.#places = new DeskPlaces(cast.seating.places, -depth / 2 + FIRST_ROW, -depth / 2 + AISLE);
+    this.#places = new DeskPlaces(cast.seating.places, -depth / 2 + FIRST_ROW, -depth / 2 + AISLE, -beside / 2, room);
     this.#size = { width, depth, height: board.height + OVER_BOARD };
-    this.#station = { x: -width / 2 + EDGE + plan + SHELF, z: -depth / 2 + BENCH_AT, width: station };
+    this.#station = { x: width / 2 - EDGE - station, z: depth / 2 - STATION_AT, width: station };
     const wall = -depth / 2 + WALL_AT;
     this.#room = new Room(this.#size, EDGE + plan + 0.2, -width / 2 + EDGE + plan + SHELF / 2);
     this.#board = new Board(papers, board, this.palette);
     at(this.#board.group, -width / 2 + EDGE + plan / 2, 0, wall + 0.16);
     this.#board.group.updateMatrixWorld(true);
     this.#bench = new Bench(cast.figures.length);
-    this.#benchX = width / 2 - EDGE - 0.9 - seats / 2;
+    this.#benchX = -width / 2 + EDGE + plan + SHELF + seats / 2;
     at(this.#bench.group, this.#benchX, 0, -depth / 2 + BENCH_AT);
     this.#built = [this.#room.group, this.#board.group, this.#bench.group];
     cast.figures.forEach((figure, place) => {
@@ -490,12 +497,26 @@ export class FloorScene {
     mark(actor.workerId === null ? null : { kind: "worker", workerId: actor.workerId }, player.robot.group, player.robot.body);
     player.robot.wearCap(actor.coordinates);
     player.robot.task(actor.role === null ? null : this.#titleOf(actor.role, actor));
+    player.robot.namedBehind = this.#isFaced(actor);
+  }
+
+  /**
+   * Whether somebody sits across the desk, whose face a name over this one's head would cover. With
+   * readers at the desk before it too, theirs are the names that stand there, so it keeps its own up.
+   */
+  #isFaced({ seat }: Actor): boolean {
+    const desks = this.#stage?.desks ?? [];
+    const place = desks.find((desk) => desk.id === seat?.deskId)?.place;
+    if (seat?.side !== SIDES.near || place === undefined) return false;
+    const before = desks.find((desk) => desk.place === this.#places.before(place));
+    const reads = (deskId: string | undefined): boolean => this.#stage?.actors.some((actor) => actor.seat?.deskId === deskId && actor.seat?.side === SIDES.far) === true;
+    return reads(seat.deskId) && !reads(before?.id);
   }
 
   /** Its role, with the number of its candidate, and its character when it has one. */
   #titleOf(role: WorkerRole, { lane, character }: Actor): string {
     const title = this.palette.labels?.role(role, lane) ?? `${role} ${lane === null ? "" : String(lane)}`.trim();
-    return character === null ? title : `${title} · ${character.mark} ${character.name}`;
+    return character === null ? title : `${title} · ${`${character.mark} ${character.name}`.trim()}`;
   }
 
   /** Draws an item's paper on the board as it stands now. */
@@ -898,11 +919,17 @@ export class FloorScene {
   /** Points the camera at the middle of the room, from as near as still shows all of it. */
   #frameRoom(): void {
     const { width, depth, height } = this.#size;
-    const half = Math.tan((FIELD_OF_VIEW * Math.PI) / 360);
-    const across = (width + 0.4) / 2 / (half * this.#camera.aspect) + depth * 0.12;
-    const along = (depth * 0.5 + height + 1.2) / 2 / half + depth * 0.2;
-    const distance = Math.max(across, along);
+    const half = Math.tan((FIELD_OF_VIEW * Math.PI) / 360) * SPARE_ROOM;
     this.#controls.target.set(0, height * 0.3, 0);
+    // How far back each corner asks for, seen along the line the camera looks down.
+    const [right, up] = [new Vector3(0, 1, 0).cross(VIEW).normalize(), new Vector3()];
+    up.crossVectors(VIEW, right);
+    const tall = this.#activity.competitions.size > 0 ? Math.max(height, BOARD.middle + BOARD.height / 2) : height;
+    const corners = [-1, 1].flatMap((side) => [new Vector3((side * width) / 2, -0.4, depth / 2), new Vector3((side * width) / 2, tall, -depth / 2)]);
+    const distance = Math.max(...corners.map((corner) => {
+      const from = corner.sub(this.#controls.target);
+      return from.dot(VIEW) + Math.max(Math.abs(from.dot(right)) / (half * this.#camera.aspect), Math.abs(from.dot(up)) / half);
+    }));
     this.#camera.position.copy(this.#controls.target).addScaledVector(VIEW, distance);
     this.#controls.maxDistance = distance * 1.8;
     this.#controls.update();

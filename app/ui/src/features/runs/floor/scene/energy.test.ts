@@ -197,14 +197,18 @@ describe("the energy station", () => {
     expect(part(station.group, "connection:a")).toBe(tube);
   });
 
-  it("draws nothing at a seat whose source is not known", () => {
-    const { group } = drawn(input({ connections: [connection("a", null, 0), connection("b", "gone", 2)] }));
-    expect(group.getObjectByName("connection:a")).toBeUndefined();
-    expect(group.getObjectByName("connection:b")).toBeUndefined();
+  it("stands a cup of its own at a seat whose source is not known, with no tube to it, until the source is", () => {
+    const station = drawn(input({ connections: [connection("a", null, 0), connection("b", "gone", 2)] }));
+    const [a, b] = ["unread:a", "unread:b"].map((name) => part(station.group, name).position);
+    expect(a?.distanceTo(b ?? a)).toBeGreaterThan(1);
+    expect([station.group.getObjectByName("connection:a"), station.group.getObjectByName("connection:b")]).toEqual([undefined, undefined]);
+    station.update(input({ connections: [connection("a", "c1", 0)] }), WORDS);
+    expect(station.group.getObjectByName("unread:a")).toBeUndefined();
+    expect(flowOf(station, "a").visible).toBe(true);
   });
 
   it("frees everything it made", () => {
-    const station = drawn(input());
+    const station = drawn(input({ connections: [connection("a", "c1", 0), connection("b", null, 2)] }));
     const held = new Set<{ addEventListener: (type: "dispose", listener: () => void) => void }>();
     station.group.traverse((node) => {
       if (isMesh(node)) held.add(node.geometry);
