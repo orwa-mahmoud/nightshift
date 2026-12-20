@@ -19,6 +19,14 @@
   "changes": [
     {
       "root": 0,
+      "dir": ".nightshift/runtime"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runtime/starting"
+    },
+    {
+      "root": 0,
       "dir": ".nightshift/shifts/night/runtime/resources"
     },
     {
@@ -28,13 +36,6 @@
     {
       "root": 0,
       "dir": ".nightshift/worktrees/9f2c40ab77e51d63"
-    },
-    {
-      "root": 0,
-      "path": ".nightshift/shifts/night/runtime/last-rules.json",
-      "bytes": {
-        "text": "{\"shift\": {\"isolation\": \"worktree\", \"prepare\": \"echo one; echo two >&2; echo three; exit 4\"}}\n"
-      }
     },
     {
       "root": 0,

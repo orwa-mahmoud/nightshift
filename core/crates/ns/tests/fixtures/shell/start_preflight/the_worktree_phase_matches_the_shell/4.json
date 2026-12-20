@@ -19,6 +19,14 @@
   "changes": [
     {
       "root": 0,
+      "dir": ".nightshift/runtime"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runtime/starting"
+    },
+    {
+      "root": 0,
       "dir": ".nightshift/shifts/night/runtime/resources"
     },
     {
@@ -29,14 +37,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.shift-log-own",
       "bytes": {
-        "text": "761f93ca688ec3e2\n"
-      }
-    },
-    {
-      "root": 0,
-      "path": ".nightshift/shifts/night/runtime/last-rules.json",
-      "bytes": {
-        "text": "{\"shift\": {\"isolation\": \"worktree\", \"copyIn\": [\"env.local\", \"../escape\", \"missing.txt\"], \"prepare\": \"printf prepared > prepared.txt\"}}\n"
+        "text": "ba40a5f71a6390e3\n"
       }
     },
     {
@@ -50,7 +51,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 06:00:09 (UTC+04:00) · worktree: shift/2026-12-12-night-work-n-code-more or <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63 already exists - using <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63-2 on shift/2026-12-12-night-work-n-code-more-2 and leaving the old work in place\n"
+        "text": "2026-12-12 07:50:46 (UTC+04:00) · worktree: shift/2026-12-12-night-work-n-code-more or <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63 already exists - using <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63-2 on shift/2026-12-12-night-work-n-code-more-2 and leaving the old work in place\n"
       }
     },
     {
