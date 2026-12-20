@@ -211,7 +211,9 @@ fn held(site: &Site, o: &Opts, v: &mut Verdicts) -> Result<Option<Held>, u8> {
         v.refuse(&format!(
             "start another Start of this shift is under way (process {pid})"
         ));
-        v.repair("see who works the shift with ns status once it is through");
+        v.repair(&format!(
+            "run this again once it is through; if it hangs, end process {pid} first"
+        ));
         1
     })
 }

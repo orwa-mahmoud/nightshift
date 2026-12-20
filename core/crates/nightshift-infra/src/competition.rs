@@ -178,6 +178,114 @@ pub fn snapshot(site: &Site, parent: &str, item: &str, base: &str) -> Vec<Candid
         .collect()
 }
 
+/// Where a shift notes the candidates whose Builder did not start.
+const UNSTARTED: &str = "competition-unstarted";
+
+/// The note of a start that failed: a line for each, the item, the candidate and the seat its line
+/// names. Another seat there is another try.
+fn unstarted_file(site: &Site) -> Option<PathBuf> {
+    site.path("armed")
+        .and_then(|armed| armed.parent().map(|dir| dir.join(UNSTARTED)))
+}
+
+fn unstarted_line(item: &str, candidate: usize, seat: &str) -> String {
+    format!("{item}\t{candidate}\t{}", seat.trim())
+}
+
+/// Note whether the Builder of `candidate` `started` on the seat its line names.
+///
+/// # Errors
+/// The note could not be written.
+pub fn note_start(
+    site: &Site,
+    item: &str,
+    candidate: usize,
+    seat: &str,
+    started: bool,
+) -> std::io::Result<()> {
+    let Some(file) = unstarted_file(site) else {
+        return Ok(());
+    };
+    let before = fs::read_to_string(&file).unwrap_or_default();
+    let of_it = format!("{item}\t{candidate}\t");
+    let mut lines: Vec<String> = before
+        .lines()
+        .filter(|l| !l.starts_with(&of_it))
+        .map(str::to_owned)
+        .collect();
+    if !started {
+        lines.push(unstarted_line(item, candidate, seat));
+    }
+    let next = lines.iter().fold(String::new(), |all, l| all + l + "\n");
+    if next == before {
+        return Ok(());
+    }
+    if let Some(dir) = file.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    crate::write::replace(&file, &next)
+}
+
+/// The candidates of a competition that are not done, as they stand now.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Left {
+    /// Their Builders are at work.
+    pub running: Vec<usize>,
+    /// No Builder of theirs ever started, and the Coordinator did not go on without them.
+    pub unstarted: Vec<usize>,
+    /// Those of `unstarted` that could start now: their turn has come, the last try on their seat
+    /// did not fail, and nobody has chosen yet.
+    pub startable: Vec<usize>,
+}
+
+/// What is left to build in the competition of `item`, an item of the list `punch`.
+#[must_use]
+pub fn left(site: &Site, shift: &str, item: &str, punch: &str) -> Left {
+    let Some((label, plan)) = nightshift_domain::punch::items(punch)
+        .into_iter()
+        .find(|i| i.id == item)
+        .and_then(|i| Some((i.label.clone(), competition::of_label(punch, &i.label)?)))
+    else {
+        return Left::default();
+    };
+    let base = crate::receipts::base(site, &label, Some(item));
+    let record = load(&file(site, &base));
+    let gone_on = |n: &usize| {
+        record
+            .judging
+            .as_ref()
+            .is_some_and(|j| j.unbuilt.contains_key(n))
+    };
+    let builders = agents(site, shift, item, false);
+    let running: Vec<usize> = builders
+        .iter()
+        .filter(|b| b.state == AgentState::Running)
+        .map(|b| b.number as usize)
+        .collect();
+    let unstarted: Vec<usize> = (1..=plan.count)
+        .filter(|n| !builders.iter().any(|b| b.number as usize == *n) && !gone_on(n))
+        .collect();
+    let failed = unstarted_file(site)
+        .and_then(|f| fs::read_to_string(f).ok())
+        .unwrap_or_default();
+    let can = |n: &&usize| {
+        let seat = plan.seats.get(**n - 1).map_or("", String::as_str);
+        let tried = unstarted_line(item, **n, seat);
+        !failed.lines().any(|l| l == tried)
+    };
+    let turn = record.chosen().is_none() && running.len() < plan.pace.at_once(plan.count);
+    Left {
+        startable: unstarted
+            .iter()
+            .filter(|_| turn)
+            .filter(can)
+            .copied()
+            .collect(),
+        running,
+        unstarted,
+    }
+}
+
 /// What the shift is told about the judging of its items, each thing once: which candidate a vote
 /// or a person took, that the Judges are done, and what the owner answered. The note of what was told sits
 /// with the shift's own runtime
@@ -256,7 +364,7 @@ pub fn notice(site: &Site) -> String {
             }
         };
         if !moved.is_empty() {
-            let words = crate::judging::unexamined_words(&moved, &item.id, "");
+            let words = crate::judging::Asking::of(site, &shift, &item.id).unexamined(&moved);
             news((
                 format!("{key} unexamined"),
                 format!("competition: item {}: {words}.", item.id),

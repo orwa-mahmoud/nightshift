@@ -14,7 +14,9 @@ use nightshift_infra::owner_request as proof;
 use nightshift_infra::ownership::{self, Mode, Verdict};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::{hook_io, hosts, lease, plan_room, shift_log, shift_records};
+use nightshift_infra::{
+    hook_io, hosts, lease, open_calls, plan_room, pulse, shift_log, shift_records, subagent_work,
+};
 
 use super::Hook;
 
@@ -279,7 +281,7 @@ fn repeated(hook: &Hook) -> Option<String> {
     }
     let site = hook.site(&workspace)?;
     let session = hook.input.session_id.as_str();
-    if !nightshift_infra::pulse::owner_ok(&site, session) {
+    if !pulse::owner_ok(&site, session) {
         return None;
     }
     nightshift_infra::loop_guard::refuse(&site, hook.host, session, &hook.input.raw)
@@ -316,18 +318,26 @@ pub fn run(hook: &Hook) -> u8 {
     0
 }
 
-/// The pulse of a call that begins, so the time it runs is told from a session that sits still. A
-/// subagent's call is its own conversation's.
+/// The record and the pulse of a call that begins, so the time it runs is told from a session that
+/// sits still. A subagent's call is its own conversation's, and beats the pulse of the item it works.
 fn begun(hook: &Hook) {
-    if !hook.input.agent_id.is_empty() {
-        return;
-    }
     let site = hook.workspace().and_then(|w| hook.site(&w));
     let Some(site) = site.filter(active) else {
         return;
     };
-    if let Err(e) = nightshift_infra::pulse::begin(&site, &hook.input.session_id) {
-        eprintln!("nightshift: the pulse of this call was not recorded: {e}");
+    let (id, who) = super::call(hook);
+    if !pulse::holds(&site, who.session) {
+        return;
+    }
+    let beaten = match subagent_work::agent_of(&site, who.agent).filter(|_| !who.agent.is_empty()) {
+        Some(agent) => pulse::begin(
+            &site.for_shift(&agent),
+            &nightshift_domain::subagent::session(who.agent),
+        ),
+        None => pulse::begin(&site, who.session),
+    };
+    if let Err(e) = beaten.and(open_calls::begin(&site, id, who)) {
+        eprintln!("nightshift: this call was not recorded: {e}");
     }
 }
 

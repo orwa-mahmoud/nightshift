@@ -32,6 +32,8 @@ static API_ERROR: LazyLock<Regex> =
 static USAGE_LIMIT: LazyLock<Regex> = LazyLock::new(|| re("usage[ _-]?limit"));
 static TASK: LazyLock<Regex> =
     LazyLock::new(|| re(r#""payload":\{"type":"task_(started|complete)""#));
+static TURN_EDGE: LazyLock<Regex> =
+    LazyLock::new(|| re(r#""payload":\{"type":"(task_started|task_complete|turn_aborted)""#));
 static ERROR: LazyLock<Regex> = LazyLock::new(|| re(r#"[^\\]"error":\{"#));
 static ERROR_INFO: LazyLock<Regex> = LazyLock::new(|| re(r#""codex_error_info":"([a-z_]+)""#));
 
@@ -155,6 +157,15 @@ pub fn codex_turn_error(rollout: &Path) -> String {
         .captures_iter(last)
         .last()
         .map_or_else(|| "error".to_owned(), |c| c[1].to_owned())
+}
+
+/// Whether the last turn of a Codex rollout is over, finished or cut off; `None` when the rollout
+/// cannot be read or names no turn.
+#[must_use]
+pub fn codex_turn_over(rollout: &Path) -> Option<bool> {
+    let text = tail_bytes(rollout, CODEX_TAIL_BYTES)?;
+    let last = TURN_EDGE.captures_iter(&text).last()?;
+    Some(&last[1] != "task_started")
 }
 
 static TURN: LazyLock<Regex> =

@@ -1,7 +1,7 @@
 ns competition — several candidates for one item, and the verdict that takes the best.
 
   ns competition set     --item ID (--plan NAME | --shift NAME) [--judge WHO] [--judging HOW]
-  ns competition start   --item ID [--shift NAME] [--judges]
+  ns competition start   --item ID [--shift NAME] [--judges] [--without N,N... --why TEXT]
   ns competition show    --item ID [--shift NAME | --plan NAME]
   ns competition account --item ID --candidate N [--shift NAME]
   ns competition vote    --item ID [--judge N] (--candidate N | --ranking N,N,...)
@@ -50,7 +50,9 @@ start    starts a Builder for each candidate whose turn has come, in its own wor
          Builder has ended, it starts the Judges the item names, each reading the candidates and
          changing nothing. Run again, it starts those with no ballot on the candidates as they are
          now: after a new commit on a candidate, all of them. A Judge that did not start still
-         owes its vote.
+         owes its vote. A candidate whose Builder cannot start is tried again each time; --without
+         goes on without it, and keeps the Coordinator's reason in the record. The others are then
+         judged as they are.
 show     lists what the item asks for, each candidate (its state, who builds it, its branch, its
          commits, its Builder's own account), each Judge, the revisions to examine, each ballot, the
          count round by round, and every verdict in the order given.

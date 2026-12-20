@@ -18,7 +18,7 @@ is complete as it is.
   - Commit: `<type: message>`
 ```
 
-In artifact mode record the receipt in the run's `receipts/` folder instead of a conventional git
+In artifact mode record the receipt in the shift's `receipts/` folder instead of a conventional git
 subject.
 
 Order is dependency order: top to bottom, nothing is built twice.

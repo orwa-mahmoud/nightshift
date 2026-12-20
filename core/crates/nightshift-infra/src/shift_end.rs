@@ -40,8 +40,15 @@ pub fn rule(site: &Site, key: &str, env: &str) -> String {
     .unwrap_or_default()
 }
 
-/// Release the lease, retrying once when its lock is busy.
+/// Release the lease, retrying once when its lock is busy, with the calls and the turn of the
+/// conversation that held it.
 fn release_lease(site: &Site) {
+    if let Err(e) = crate::open_calls::forget(site).and(crate::turn::began(site)) {
+        shift_log::note(
+            site,
+            &format!("the calls of the conversation stay on record: {e}"),
+        );
+    }
     if lease::release(site).is_err() {
         std::thread::sleep(std::time::Duration::from_millis(200));
         if lease::release(site).is_err() {

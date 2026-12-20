@@ -6,6 +6,7 @@ use std::process::Command;
 
 use nightshift_infra::clock::epoch_now;
 use nightshift_infra::deadline;
+use nightshift_infra::lease::{claim_initial, Claimant};
 use nightshift_infra::process::{end_group, pid_alive, Alive, Signal};
 use nightshift_infra::site::Site;
 
@@ -108,10 +109,59 @@ impl Project {
         self.hook("pulse");
     }
 
-    fn hook(&self, name: &str) -> String {
-        let say = format!(
-            r#"{{"session_id":"{SESSION}","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{{"command":"true"}}}}"#
+    /// The same for the open conversation `open`, whose process is on record and whose transcript
+    /// ends in `last`.
+    fn converse_in(&self, open: &Open, last: &str) {
+        let pid = open.0.id().to_string();
+        let start = nightshift_infra::process::start_time(&pid);
+        let transcript = self.transcript();
+        std::fs::write(&transcript, format!("{last}\n")).expect("a transcript");
+        self.0.file("shifts/night-work/runtime/.shift-armed", "");
+        self.0.file(
+            "shifts/night-work/runtime/.shift-session",
+            &format!(
+                "{SESSION}\n{}\n{pid}\n{start}\nclaude\n",
+                transcript.display()
+            ),
         );
+        let who = Claimant {
+            session: SESSION,
+            host: "claude",
+            pid: &pid,
+            start: &start,
+            ..Claimant::default()
+        };
+        claim_initial(&self.site(), &who).expect("the shift is its own");
+        self.hook("pulse");
+    }
+
+    fn transcript(&self) -> PathBuf {
+        self.0.project.join(".home/t.jsonl")
+    }
+
+    /// The command `said` gives that opens with `starts`, run word for word.
+    fn as_printed(&self, said: &str, starts: &str) -> (String, i32) {
+        let from = said
+            .find(starts)
+            .unwrap_or_else(|| panic!("no {starts} in {said}"));
+        let words = said[from..].lines().next().unwrap_or_default().split(' ');
+        // The verb, then each option with its value.
+        let mut words = words.skip(1).peekable();
+        let mut args = vec![words.next().expect("a verb")];
+        while let Some(option) = words.next_if(|w| w.starts_with("--")) {
+            args.push(option);
+            args.push(words.next().expect("its value").trim_matches('"'));
+        }
+        self.ns(&args, None)
+    }
+
+    fn hook(&self, name: &str) -> String {
+        let say = serde_json::json!({
+            "session_id": SESSION, "transcript_path": self.transcript(),
+            "hook_event_name": "PostToolUse", "tool_name": "Bash",
+            "tool_input": { "command": "true" },
+        })
+        .to_string();
         let (out, code) = self.ns(&["hook", "claude", name], Some(say.as_bytes()));
         assert_eq!(code, 0, "{out}");
         out
@@ -189,6 +239,22 @@ impl Project {
                 .map(|h| h.join().expect("a Start ends"))
                 .collect()
         })
+    }
+}
+
+/// The process of a conversation that stays open, ended when dropped.
+struct Open(std::process::Child);
+
+impl Open {
+    fn new() -> Self {
+        Self(Command::new("sleep").arg("600").spawn().expect("it runs"))
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        self.0.kill().expect("it stops");
+        self.0.wait().expect("it is reaped");
     }
 }
 
@@ -282,6 +348,136 @@ fn a_shift_worked_in_a_conversation_is_neither_joined_nor_taken() {
     p.end_workers();
 }
 
+const INTERRUPTED: &str = r#"{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#;
+const CALLS: &str = r#"{"type":"assistant","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","name":"Bash"}]}}"#;
+
+#[cfg(unix)]
+#[test]
+fn an_open_conversation_keeps_its_shift_while_its_turn_goes_on() {
+    let p = Project::new("again-in-turn");
+    p.placed();
+    let open = Open::new();
+    p.converse_in(&open, CALLS);
+    // It works: nobody joins it, and the answer names it and no worker.
+    let (said, code) = p.start(&["--background"]);
+    assert_eq!(code, 1, "{said}");
+    assert!(
+        said.contains("a conversation on claude works night-work")
+            && said.contains(&format!("process {}", open.0.id())),
+        "{said}"
+    );
+
+    // Told to stop from elsewhere with a call under way, it is still there, and the way out that
+    // the refusal names works.
+    p.hook("hardhat");
+    p.stop();
+    for more in [&[][..], &["--background"]] {
+        let (said, code) = p.start(more);
+        assert!(code == 1 && said.contains("its turn goes on"), "{said}");
+    }
+    let (said, _) = p.start(&["--background"]);
+    let (out, code) = p.as_printed(&said, "ns reset-shift");
+    assert_eq!(code, 0, "{out}");
+    let (said, code) = p.start(&["--background"]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(p.workers().1.len(), 1);
+    p.end_workers();
+}
+
+#[cfg(unix)]
+#[test]
+fn an_open_conversation_with_no_turn_gives_up_a_stopped_shift() {
+    for (name, last, more) in [
+        ("here", INTERRUPTED, &[][..]),
+        ("background", INTERRUPTED, &["--background"]),
+        ("told", "", &["--background"]),
+    ] {
+        let p = Project::new(&format!("again-open-{name}"));
+        p.placed();
+        let open = Open::new();
+        p.converse_in(&open, last);
+        if last.is_empty() {
+            // With no transcript to read, the stop hook said that the turn ended.
+            nightshift_infra::turn::ended(&p.site(), SESSION).expect("it is recorded");
+        } else {
+            // It was cut off in the middle of a call, whose end no hook tells.
+            p.hook("hardhat");
+        }
+        p.stop();
+        let (said, code) = p.start(more);
+        assert_eq!(code, 0, "{name}: {said}");
+        assert_eq!(p.workers().1.len(), more.len(), "{name}");
+        p.end_workers();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_conversation_that_was_closed_does_not_keep_its_shift() {
+    let p = Project::new("again-closed");
+    p.placed();
+    p.converse();
+    let say = format!(
+        r#"{{"session_id":"{SESSION}","hook_event_name":"SessionEnd","reason":"prompt_input_exit"}}"#
+    );
+    let (out, code) = p.ns(&["hook", "claude", "session-end"], Some(say.as_bytes()));
+    assert_eq!(code, 0, "{out}");
+    let (said, code) = p.start(&["--background"]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(p.workers().1.len(), 1);
+    p.end_workers();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_start_lock_whose_process_id_another_program_has_does_not_block_the_shift() {
+    let p = Project::new("again-lock");
+    p.placed();
+    let other = Open::new();
+    p.0.file("runtime/starting/night-work/pid", &other.0.id().to_string());
+    let from = std::time::Instant::now();
+    let (said, code) = p.start(&["--background"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(from.elapsed().as_secs() < 35, "it waited for nobody");
+    p.end_workers();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_start_beside_a_running_worker_says_what_it_did_not_apply() {
+    let p = Project::new("again-options");
+    p.placed();
+    let (said, code) = p.start(&["--background", "--hours", "3"]);
+    assert_eq!(code, 0, "{said}");
+    let until = deadline::in_force(&p.site()).expect("a deadline");
+
+    let (said, code) = p.start(&["--background"]);
+    assert!(code == 0 && !said.contains("warn "), "{said}");
+    let (said, code) = p.start(&["--background", "--hours", "9", "--effort", "high"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("ok worker already running"), "{said}");
+    assert!(
+        said.contains("warn length ") && said.contains("effort high was not applied"),
+        "{said}"
+    );
+    assert_eq!(deadline::in_force(&p.site()), Some(until));
+    // The command it gives is the one that moves the end, once its owner runs it.
+    let (out, _) = p.as_printed(&said, "ns extend");
+    assert!(
+        out.contains("runs this in a terminal of their own"),
+        "{out}"
+    );
+    let to = said.split("--until ").nth(1).expect("the new end");
+    let to: i64 = to
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .parse()
+        .expect("a moment");
+    assert!((to - until - 6 * HOUR).abs() < 60, "{to} after {until}");
+    p.end_workers();
+}
+
 #[cfg(unix)]
 #[test]
 fn a_conversation_that_starts_as_a_worker_is_launched_leaves_the_shift_to_it() {
@@ -299,7 +495,7 @@ fn a_conversation_that_starts_as_a_worker_is_launched_leaves_the_shift_to_it() {
         None,
     );
     assert!(
-        code == 1 && said.contains("a headless worker already works this shift"),
+        code == 1 && said.contains("a headless worker works this shift"),
         "{said}"
     );
     assert!(p.site().is_live(), "the worker keeps the shift");
