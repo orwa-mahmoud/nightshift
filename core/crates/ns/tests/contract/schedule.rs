@@ -633,37 +633,315 @@ fn starts_the_person_kept_before_are_read_and_kept_in_the_current_folder() {
     assert!(!schedules.join("runs").exists());
 }
 
-/// A scheduler starts with the system's own folders on `PATH`; the agent is installed elsewhere.
-#[cfg(unix)]
+/// An app of an earlier version that is still open makes its own folder again.
 #[test]
-fn a_printed_entry_starts_its_agent_from_the_schedulers_own_environment() {
-    use std::os::unix::fs::PermissionsExt as _;
-    let f = Fixture::new("schedule-path");
+fn starts_an_earlier_app_still_records_are_listed_with_the_others() {
+    let f = Fixture::new("schedule-earlier-app");
     site(&f);
-    f.file("runtime/.keep", "");
-    let bin = f.project.join("tools/bin");
-    std::fs::create_dir_all(&bin).expect("the folder is made");
-    let agent = bin.join("my-agent");
-    std::fs::write(&agent, "#!/bin/sh\necho \"started with $*\"\n").expect("the agent");
-    std::fs::set_permissions(&agent, std::fs::Permissions::from_mode(0o755)).expect("it runs");
+    let schedules = if cfg!(windows) {
+        f.project.join("AppData/nightshift/schedules")
+    } else {
+        f.project.join("xdg/nightshift/schedules")
+    };
+    let write = |rel: &str, text: &str| {
+        let file = schedules.join(rel);
+        std::fs::create_dir_all(file.parent().expect("a folder")).expect("the folder is made");
+        std::fs::write(file, text).expect("the record is written");
+    };
+    let start = |id: &str| START.replace("abcd", "wxyz").replace("r123", id);
+    write(
+        "everywhere-wxyz.md",
+        &DAILY
+            .replace("abcd", "wxyz")
+            .replace("scope: project", "scope: person"),
+    );
+    write("starts/wxyz/first.md", &start("first"));
+    write("runs/wxyz/later.md", &start("later"));
+    let working = start("working").replace("outcome: done", "session: s1");
+    write("runs/wxyz/working.md", &working);
     let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
     command
         .arg("schedule")
-        .args(args(
-            &f.project,
-            &["--at", "04:05", "--target", "cron", "--agent", "my-agent"],
-        ))
+        .args(args(&f.project, &["list", "--schedule", "wxyz"]))
         .envs(env(&f.project))
-        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()));
+        .env("APPDATA", f.project.join("AppData"));
     let (out, err, code) = crate::support::execute(command, None);
     assert_eq!(code, 0, "{out}{err}");
-    let started = Command::new("/bin/sh")
-        .args(["-c", cron_line(&out).trim_start_matches("5 4 * * * ")])
+    assert!(
+        out.contains("first\tdone") && out.contains("later\tdone"),
+        "{out}"
+    );
+    // The earlier app still has to write how this one ends.
+    assert!(schedules.join("runs/wxyz/working.md").is_file());
+}
+
+/// Makes `project` a Git repository, which is all a shift needs to know how it works there.
+fn repository(project: &Path) {
+    let made = Command::new("git")
+        .args(["init", "--quiet"])
+        .arg(project)
+        .status()
+        .expect("git starts");
+    assert!(made.success());
+}
+
+#[test]
+fn a_shift_with_agents_is_scheduled_without_being_named_and_no_agent_is_offered() {
+    let f = Fixture::new("schedule-agents");
+    site(&f);
+    repository(&f.project);
+    f.file("state-version", "4\n");
+    for shift in [
+        "night",
+        "night/agents/builder-ab12",
+        "night/agents/review-ab12",
+    ] {
+        f.file(
+            &format!("shifts/{shift}/punch-list.md"),
+            "## Items\n- [ ] **1. One.** <!-- id: aa11 -->\n",
+        );
+    }
+    let cron = ["--at", "04:05", "--target", "cron"];
+    let (out, err, code) = schedule(&f, "claude", &cron);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(
+        cron_line(&out).contains("NIGHTSHIFT_SHIFT='night' "),
+        "{out}"
+    );
+    f.file("shifts/day/punch-list.md", "## Items\n");
+    let (out, err, code) = schedule(&f, "claude", &cron);
+    assert_eq!(code, 1, "{out}");
+    assert!(err.trim_end().ends_with("one of day night"), "{err}");
+}
+
+/// A program in `bin` that prints where it is started and with what.
+#[cfg(unix)]
+fn stand_in(bin: &Path, name: &str) {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::create_dir_all(bin).expect("the folder is made");
+    let program = bin.join(name);
+    std::fs::write(
+        &program,
+        "#!/bin/sh\nprintf 'started in %s with %s\\n' \"$(pwd -P)\" \"$*\"\n",
+    )
+    .expect("the program");
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("it runs");
+}
+
+/// `ns schedule` on the project in `project`, with `path` as its `PATH`.
+#[cfg(unix)]
+fn printed(home: &Path, project: &Path, path: &str, rest: &[&str]) -> (String, String, i32) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .arg("schedule")
+        .args(args(project, rest))
+        .envs(env(home))
+        .env("PATH", path);
+    crate::support::execute(command, None)
+}
+
+/// What cron hands its shell of a crontab line: as much as it keeps, up to a bare `%`.
+#[cfg(unix)]
+fn as_cron_runs(line: &str) -> String {
+    let command = line.splitn(6, ' ').nth(5).expect("a command");
+    let mut given = String::new();
+    for c in command.chars().take(999) {
+        if c == '%' {
+            if !given.ends_with('\\') {
+                break;
+            }
+            given.pop();
+        }
+        given.push(c);
+    }
+    given
+}
+
+/// Whether `command` ends well in a shell with the system's own folders alone on its `PATH`.
+#[cfg(unix)]
+fn runs_bare(command: &str) -> bool {
+    Command::new("/bin/sh")
+        .args(["-c", command])
+        .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .status()
-        .expect("the shell starts");
-    assert!(started.success(), "{out}");
-    let log = f.project.join(".nightshift/scheduled.log");
-    let log = std::fs::read_to_string(log).expect("the entry writes its log");
-    assert_eq!(log, "started with /nightshift:start\n");
+        .expect("the shell starts")
+        .success()
+}
+
+/// A scheduler starts with the system's own folders on `PATH`; the agent is installed elsewhere. The
+/// `PATH` is longer than all cron keeps of a command.
+#[cfg(unix)]
+#[test]
+fn a_printed_cron_entry_starts_its_agent_whatever_the_path_and_the_folders_name() {
+    let f = Fixture::new("schedule-path");
+    site(&f);
+    let bin = f.project.join("tools/bin");
+    stand_in(&bin, "my-agent");
+    let mut path = vec![bin.display().to_string()];
+    for n in 0..40 {
+        let folder = f
+            .project
+            .join(format!("other/a-tool-with-a-long-name-{n}/bin"));
+        std::fs::create_dir_all(&folder).expect("the folder is made");
+        path.push(folder.display().to_string());
+    }
+    path.extend(["/usr/bin".to_owned(), "/bin".to_owned()]);
+    let path = path.join(":");
+    for name in [
+        "plain",
+        "pct%d and 5%",
+        "it's a \"q\" & <b>",
+        "do$HOME `id` llar",
+        "back\\%slash\\\\two",
+    ] {
+        let project = f.project.join("projects").join(name);
+        let state = project.join(".nightshift");
+        std::fs::create_dir_all(&state).expect("the folder is made");
+        repository(&project);
+        let (out, err, code) = printed(
+            &f.project,
+            &project,
+            &path,
+            &["--at", "04:05", "--target", "cron", "--agent", "my-agent"],
+        );
+        assert_eq!(code, 0, "{name}: {out}{err}");
+        let line = cron_line(&out);
+        assert!(runs_bare(&as_cron_runs(line)), "{name}: {line}");
+        let project = project.canonicalize().expect("the project");
+        assert_eq!(
+            std::fs::read_to_string(state.join("scheduled.log")).expect("the entry writes its log"),
+            format!("started in {} with /nightshift:start\n", project.display())
+        );
+        // The one command that installs it puts the same line in the crontab.
+        let install = out
+            .lines()
+            .find_map(|l| l.trim().strip_prefix("( crontab -l 2>/dev/null; "))
+            .and_then(|l| l.strip_suffix(" ) | crontab -"))
+            .expect("the install command");
+        for shell in ["/bin/sh", "bash"] {
+            let installed = Command::new(shell)
+                .args(["-c", install])
+                .output()
+                .expect("the shell starts");
+            assert_eq!(
+                String::from_utf8_lossy(&installed.stdout).trim_end(),
+                line,
+                "{name}"
+            );
+        }
+    }
+}
+
+/// What systemd hands the shell of a printed service: the quotes off its argument, and `%%` and `$$`
+/// read as one sign.
+#[cfg(unix)]
+fn as_systemd_runs(printed: &str) -> String {
+    let argument = printed
+        .lines()
+        .find_map(|l| l.strip_prefix("ExecStart=/bin/sh -c \""))
+        .and_then(|l| l.strip_suffix('"'))
+        .expect("a command");
+    let mut given = String::new();
+    let mut chars = argument.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => given.extend(chars.next()),
+            '%' | '$' => {
+                assert_eq!(chars.next(), Some(c), "{argument}");
+                given.push(c);
+            }
+            c => given.push(c),
+        }
+    }
+    given
+}
+
+#[cfg(unix)]
+#[test]
+fn a_printed_systemd_service_starts_its_agent_whatever_the_folders_name() {
+    let f = Fixture::new("schedule-systemd");
+    site(&f);
+    let bin = f.project.join("tools/bin");
+    stand_in(&bin, "my-agent");
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    for name in ["plain", "it's 5% of $HOME \"q\" `id` back\\two"] {
+        let project = f.project.join("projects").join(name);
+        std::fs::create_dir_all(project.join(".nightshift")).expect("the folder is made");
+        repository(&project);
+        let rest = [
+            "--at", "04:05", "--target", "systemd", "--agent", "my-agent",
+        ];
+        let (out, err, code) = printed(&f.project, &project, &path, &rest);
+        assert_eq!(code, 0, "{name}: {out}{err}");
+        // systemd takes a quote around a folder as part of its name, and starts nothing.
+        assert!(!out.contains("WorkingDirectory=\""), "{out}");
+        assert!(runs_bare(&as_systemd_runs(&out)), "{name}: {out}");
+        let log = project.join(".nightshift/scheduled.log");
+        assert!(
+            std::fs::read_to_string(log)
+                .expect("the entry writes its log")
+                .ends_with("with /nightshift:start\n"),
+            "{name}"
+        );
+    }
+}
+
+/// An entry outlives the session it is printed in, so a folder of that session is left out, and the
+/// link a version manager keeps stands before the folder of one version.
+#[cfg(unix)]
+#[test]
+fn a_printed_path_holds_the_folders_that_last() {
+    let f = Fixture::new("schedule-lasting");
+    site(&f);
+    // Beside the program, as a temporary folder would not last.
+    let home =
+        Path::new(env!("CARGO_BIN_EXE_ns")).with_file_name(format!("tools-{}", std::process::id()));
+    stand_in(&home.join("node/v22.1.0/bin"), "my-agent");
+    std::os::unix::fs::symlink(home.join("node/v22.1.0"), home.join("node/current"))
+        .expect("the link is made");
+    let session = home.join("0e045084b27d0c42e487964d5d29ffa5");
+    stand_in(&session, "rm");
+    let path = format!(
+        "{}:{}:/usr/bin:/bin",
+        session.display(),
+        home.join("node/v22.1.0/bin").display()
+    );
+    let rest = [
+        "--at", "04:05", "--target", "launchd", "--agent", "my-agent",
+    ];
+    let (out, err, code) = printed(&f.project, &f.project, &path, &rest);
+    std::fs::remove_dir_all(&home).expect("the tools are removed");
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(!out.contains("0e045084b27d0c42"), "{out}");
+    let current = out.find("/node/current/bin:").expect("the link is there");
+    let version = out.find("/node/v22.1.0/bin:").expect("the version is too");
+    assert!(current < version, "{out}");
+    // The agent is found whatever becomes of that version, so there is nothing to say of it.
+    assert!(!out.contains("Note: my-agent"), "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_preflight_refuses_an_entry_that_would_not_run() {
+    let f = Fixture::new("schedule-refused");
+    site(&f);
+    let bin = f.project.join("tools/bin");
+    stand_in(&bin, "my-agent");
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let long = format!("my-agent {}", "x".repeat(999));
+    for (agent, at_fault) in [
+        ("my-agent", None),
+        ("no-such-agent", Some("no-such-agent is not on PATH")),
+        (long.as_str(), Some("cron keeps 999 characters")),
+    ] {
+        let rest = ["--preflight", "--target", "cron", "--agent", agent];
+        let (out, err, code) = printed(&f.project, &f.project, &path, &rest);
+        assert_eq!(code, i32::from(at_fault.is_some()), "{out}{err}");
+        assert!(at_fault.is_none_or(|why| out.contains(why)), "{out}");
+    }
+    let rest = ["--at", "04:05", "--target", "cron", "--agent", &long];
+    let (out, err, code) = printed(&f.project, &f.project, &path, &rest);
+    assert_eq!(code, 1, "{out}");
+    assert!(err.contains("cron keeps 999 characters"), "{err}");
 }
