@@ -64,9 +64,10 @@ archive	0	archive	dir
 shifts	3	runs	dir
 shifts	4	shifts	dir
 support	0	support	dir
-# One Markdown file per schedule. Run records live under schedules/runs/<id>/, which this
-# directory owns, so a later layout does not treat them as unknown files.
+# One Markdown file per schedule. The record of each of its starts is in schedules/starts/<id>/.
 schedules	0	schedules	dir
+schedule-starts	0	schedules/runs	dir
+schedule-starts	4	schedules/starts	dir
 inbox	2	inbox	group
 inbox	3	runs/*/inbox	group
 inbox	4	shifts/*/inbox	group

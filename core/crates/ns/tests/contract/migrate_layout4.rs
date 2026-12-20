@@ -664,3 +664,26 @@ fn an_apply_cut_short_is_finished_by_the_next() {
         "the finished project is the one a whole apply makes"
     );
 }
+
+#[test]
+fn the_starts_of_a_schedule_move_with_their_records_unchanged() {
+    let f = Fixture::new("migrate-starts");
+    f.file("state-version", "3\n");
+    f.file("rules.json", &layout_3_rules("name", "archive"));
+    let start =
+        "---\nid: r123\nschedule: abcd\nstarted: 2026-12-12T00:05:00Z\noutcome: done\n---\n";
+    f.file("schedules/nightly-abcd.md", "---\nid: abcd\nscope: project\nname: Nightly\ncadence: daily\ntime: 04:05\nkind: plan\nplan: night\ncreated: 2026-12-12 09:00 (UTC+04:00)\n---\n# Nightly\n");
+    f.file("schedules/runs/abcd/r123.md", start);
+
+    // Until it is migrated the project's starts are read where they are.
+    let (out, err, _) = ns(&f, &["schedule", "list", "--schedule", "abcd"]);
+    assert!(out.starts_with("r123\tdone\t"), "{out}{err}");
+    assert!(there(&f, "schedules/runs/abcd/r123.md"));
+
+    let (out, err, code) = ns(&f, &["migrate-state", "--apply"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(read(&f, "schedules/starts/abcd/r123.md"), start);
+    assert!(!there(&f, "schedules/runs"));
+    let (out, err, _) = ns(&f, &["schedule", "show", "--start", "r123"]);
+    assert!(out.starts_with("start r123\n"), "{out}{err}");
+}

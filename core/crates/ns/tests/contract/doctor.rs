@@ -228,3 +228,70 @@ fn doctor_refuses_as_the_shell_refuses() {
         &normal,
     );
 }
+
+/// What `ns doctor` says of the project `f`, with `home` as the person's own.
+fn doctor_at(f: &Fixture, home: &std::path::Path) -> String {
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .args(["doctor", "--project"])
+        .arg(&f.project)
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env_remove("NIGHTSHIFT_SHIFT");
+    let (out, err, _) = crate::support::execute(command, None);
+    format!("{out}{err}")
+}
+
+/// Schedulers keep what they were given, so an entry made for an earlier version is named with
+/// what to write in it, and one that still works is not.
+#[cfg(not(windows))]
+#[test]
+fn doctor_names_only_the_registered_commands_that_no_longer_start() {
+    let f = Fixture::new("dr-registered");
+    f.file("state-version", "4\n");
+    f.file("rules.json", TEMPLATE);
+    f.file("runtime/.keep", "");
+    let home = f.project.join("home");
+    let agents = home.join("Library/LaunchAgents");
+    let units = home.join(".config/systemd/user");
+    for dir in [&agents, &units] {
+        std::fs::create_dir_all(dir).expect("the folder is made");
+    }
+    let root = f.project.display().to_string();
+    let agent = |name: &str, line: &str| {
+        std::fs::write(
+            agents.join(format!("{name}.plist")),
+            format!("<plist version=\"1.0\"><dict><key>Label</key><string>{name}</string><key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string><string>{}</string></array></dict></plist>", line.replace('&', "&amp;").replace('>', "&gt;")),
+        )
+        .expect("the agent is written");
+    };
+    agent(
+        "old-verb",
+        &format!("cd '{root}' && /opt/nightshift/runtime/ns start-run --plan night --background"),
+    );
+    agent("old-printed", &format!("cd '{root}' && NIGHTSHIFT_RUN='night' claude -p '/nightshift:start' >> '{root}/.nightshift/run/scheduled.log' 2>&1"));
+    agent("current", &format!("cd '{root}' && NIGHTSHIFT_SHIFT='night' claude -p '/nightshift:start' >> '{root}/.nightshift/runtime/scheduled.log' 2>&1"));
+    agent(
+        "elsewhere",
+        "cd '/somewhere/else' && ns start-run --plan night",
+    );
+    std::fs::write(
+        units.join("old-flag.service"),
+        format!(
+            "[Service]\nWorkingDirectory={root}\nExecStart=/bin/sh -c 'ns status --run night'\n"
+        ),
+    )
+    .expect("the unit is written");
+
+    let said = doctor_at(&f, &home);
+    let about = |name: &str| said.lines().find(|l| l.contains(name)).unwrap_or_default();
+    assert!(about("old-verb").contains("`ns start-shift`"), "{said}");
+    assert!(
+        about("old-printed").contains("NIGHTSHIFT_SHIFT")
+            && about("old-printed").contains(".nightshift/run/scheduled.log"),
+        "{said}"
+    );
+    assert!(about("old-flag").contains("--shift"), "{said}");
+    assert!(!said.contains("current.plist"), "{said}");
+    assert!(!said.contains("elsewhere"), "{said}");
+}

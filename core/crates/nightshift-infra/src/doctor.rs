@@ -23,6 +23,7 @@ use crate::{
 };
 
 mod records;
+mod registered;
 mod rules;
 mod session;
 mod shift;
@@ -345,6 +346,7 @@ pub fn examine(site: &Site, origin: &Origin) -> (String, Vec<Finding>) {
     let policy_lines = policy(&mut r, site);
     r.area = "project";
     provisioning(&mut r, site);
+    registered::registered(&mut r, site, origin);
     r.area = "runs";
     let staged = punch(&mut r, site, origin.link, &mut seen, unusable_receipts);
     r.area = "records";

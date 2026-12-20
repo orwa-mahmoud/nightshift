@@ -23,11 +23,12 @@ installs it. It registers nothing itself.
   --preflight  check the site and both hosts; print a report; write nothing
                (no --at required). Exit 0 when the shared site is schedulable.
 
-Record verbs write and read Markdown schedule records, and the record of each run.
+Record verbs write and read Markdown schedule records, and the record of each start. --plan
+schedules a plan's shift, --prompt a conversation with an agent, --clean a cleanup with none.
 They start nothing and register nothing. --at, --list, --remove and --preflight
 are unchanged.
 
-  ns schedule add --name NAME --cadence CADENCE (--prompt TEXT | --plan NAME)
+  ns schedule add --name NAME --cadence CADENCE (--prompt TEXT | --plan NAME | --clean preview|apply)
               [--scope project|person] [--every N] [--time HH:MM]
               [--weekdays LIST] [--monthday D] [--date YYYY-MM-DD]
               [--timezone ZONE] [--skill NAME] [--context TEXT]
@@ -37,18 +38,18 @@ are unchanged.
   ns schedule add --schedule ID [--scope project|person]
               [--outcome done|stopped|skipped|missed|failed]
               [--started UTC] [--ended UTC] [--minutes N] [--tokens N]
-              [--session REF] [--shift REF] [--note TEXT] [--id ID]
+              [--shift NAME] [--session REF] [--note TEXT] [--id ID]
   ns schedule list [--scope project|person|all] [--schedule ID]
   ns schedule show ID [--scope project|person]
-  ns schedule show --shift ID [--schedule ID] [--scope project|person]
+  ns schedule show --start ID [--schedule ID] [--scope project|person]
   ns schedule change ID [the same fields as add]
-  ns schedule change --shift ID [--schedule ID] [the same run fields as add]
+  ns schedule change --start ID [--schedule ID] [the same fields as add --schedule]
   ns schedule pause ID [--until YYYY-MM-DD] [--scope project|person]
   ns schedule resume ID [--scope project|person]
   ns schedule remove ID [--scope project|person]
-  ns schedule remove --shift ID [--schedule ID] [--scope project|person]
+  ns schedule remove --start ID [--schedule ID] [--scope project|person]
 
 It runs offline and spends no model tokens — a session that has exhausted its credit can still
-register the run that starts when the credit returns.
+register the shift that starts when the credit returns.
 
 Exit: 0 printed · 1 usage or a missing project · 3 already registered (nothing printed to install)

@@ -951,7 +951,7 @@ pub fn plan(site: &Site) -> Result<Vec<Record>, String> {
     p.unknowns(&mut out);
     if let Some(log) = p.cur("scheduled-log") {
         if moves.iter().any(|(_, to)| *to == log) {
-            out.push(Record::Note("a schedule registered before this move still appends to scheduled.log; print it again with Schedule".into()));
+            out.push(Record::Note("a schedule registered before this move writes its output to the log's earlier place; ns doctor names each one and what to write in it".into()));
         }
     }
     if p.cur("receipts-repo").is_some_and(|f| p.abs(&f).is_dir()) && !moves.is_empty() {

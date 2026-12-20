@@ -22,12 +22,12 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/schedules/runs/abcd/r123.md",
+      "path": ".nightshift/schedules/starts/abcd/r123.md",
       "removed": true
     },
     {
       "root": 0,
-      "dir": ".nightshift/schedules/runs/abcd",
+      "dir": ".nightshift/schedules/starts/abcd",
       "removed": true
     }
   ]

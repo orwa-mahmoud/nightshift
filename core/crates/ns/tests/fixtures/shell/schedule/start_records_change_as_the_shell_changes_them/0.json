@@ -17,7 +17,7 @@
     "<root0.c>"
   ],
   "stdout": {
-    "text": "added run s456\nrun s456\nfile: <root0.c>/.nightshift/schedules/runs/abcd/s456.md\nschedule: abcd\nstarted: 2026-12-13T00:05:00Z\noutcome: failed\nnote: two failures\n"
+    "text": "added start s456\nstart s456\nfile: <root0.c>/.nightshift/schedules/starts/abcd/s456.md\nschedule: abcd\nstarted: 2026-12-13T00:05:00Z\noutcome: failed\nnote: two failures\n"
   },
   "stderr": {
     "text": ""
@@ -26,11 +26,10 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/schedules/runs/abcd/s456.md",
+      "path": ".nightshift/schedules/starts/abcd/s456.md",
       "bytes": {
         "text": "---\nid: s456\nschedule: abcd\nstarted: 2026-12-13T00:05:00Z\noutcome: failed\n---\ntwo failures\n"
-      },
-      "keptTime": false
+      }
     }
   ]
 }
