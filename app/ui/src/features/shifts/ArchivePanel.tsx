@@ -15,6 +15,7 @@ import { CardTitle } from "@shared/table/CardTitle";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
+import type { TFunction } from "i18next";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
@@ -79,6 +80,22 @@ const ArchiveWorking = ({ shift }: Readonly<{ shift: ShiftSummary | null }>) => 
 /** The models a filed shift used; a dash when only its summary remains. */
 const ArchiveModels = ({ shift }: Readonly<{ shift: ShiftSummary | null }>) => (shift === null ? "—" : <ShiftModels shift={shift} />);
 
+/** The table's columns for filed shifts. */
+const archiveColumns = (t: TFunction<typeof NAMESPACES.shifts>): ColumnInput<ArchiveRow>[] => [
+  { key: "title", header: t("columns.title"), sortable: true, sortValue: (row) => row.title, accessor: (row) => <ArchiveTitle title={row.title} /> },
+  { key: "day", header: t("columns.when"), sortable: true, sortValue: (row) => row.day ?? "", accessor: (row) => <ArchiveWhen day={row.day} /> },
+  { key: "details", header: t("columns.state"), accessor: (row) => <Details row={row} /> },
+  {
+    key: "done",
+    header: t("columns.items"),
+    sortable: true,
+    sortValue: (row) => (row.shift === null ? -1 : doneShare(row.shift)),
+    accessor: ({ shift, entry }) => <ArchiveDone shift={shift} entry={entry} />,
+  },
+  { key: "working", header: t("columns.working"), sortable: true, sortValue: (row) => row.shift?.time.workingSeconds ?? -1, accessor: ({ shift }) => <ArchiveWorking shift={shift} /> },
+  { key: "models", header: t("columns.models"), accessor: ({ shift }) => <ArchiveModels shift={shift} /> },
+];
+
 const ArchiveCard = ({ row }: Readonly<{ row: ArchiveRow }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   if (row.shift !== null) return <ShiftCard shift={row.shift}><FiledDay day={row.day} /></ShiftCard>;
@@ -121,23 +138,7 @@ export const ArchivePanel = ({ projectId }: Readonly<{ projectId: string }>) => 
     },
     [navigate, projectId],
   );
-  const columns = useMemo<ColumnInput<ArchiveRow>[]>(
-    () => [
-      { key: "title", header: t("columns.title"), sortable: true, sortValue: (row) => row.title, accessor: (row) => <ArchiveTitle title={row.title} /> },
-      { key: "day", header: t("columns.when"), sortable: true, sortValue: (row) => row.day ?? "", accessor: (row) => <ArchiveWhen day={row.day} /> },
-      { key: "details", header: t("columns.state"), accessor: (row) => <Details row={row} /> },
-      {
-        key: "done",
-        header: t("columns.items"),
-        sortable: true,
-        sortValue: (row) => (row.shift === null ? -1 : doneShare(row.shift)),
-        accessor: ({ shift, entry }) => <ArchiveDone shift={shift} entry={entry} />,
-      },
-      { key: "working", header: t("columns.working"), sortable: true, sortValue: (row) => row.shift?.time.workingSeconds ?? -1, accessor: ({ shift }) => <ArchiveWorking shift={shift} /> },
-      { key: "models", header: t("columns.models"), accessor: ({ shift }) => <ArchiveModels shift={shift} /> },
-    ],
-    [t],
-  );
+  const columns = useMemo(() => archiveColumns(t), [t]);
   const card = useCallback((row: ArchiveRow) => <ArchiveCard row={row} />, []);
   const indexPath = history.data?.indexPath ?? null;
   const delivered = useMemo(() => new Set((history.data?.summaries ?? []).map((summary) => summary.folder)), [history.data]);

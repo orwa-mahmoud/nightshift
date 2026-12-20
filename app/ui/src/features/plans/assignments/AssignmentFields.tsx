@@ -27,6 +27,15 @@ const modelPicked = (value: string | null, own: Assignment | null, onChange: (ne
   else onChange(onSeat(own, value === null ? null : seatOfChoice(value)));
 };
 
+/** Writes the effort chosen for the model this line names. */
+const effortPicked = (effort: string | null, seat: ReturnType<typeof seatSaid>, own: Assignment | null, onChange: (next: ReviewAssignment | null) => void): void => {
+  if (seat !== null) onChange(onSeat(own, { host: seat.host, ...(seat.model === undefined ? {} : { model: seat.model }), ...(effort === null ? {} : { effort }) }));
+};
+
+/** The choice of the agent and model that will really work here. */
+const choiceOfAgent = (agent: PlanAgent) =>
+  choiceOfSeat({ ...(agent.host === null ? {} : { host: agent.host.value }), ...(agent.model === null ? {} : { model: agent.model.value }) });
+
 /** Puts the character's preferred seat on this line, when the plan can name it. */
 const preferredUsed = (preferred: CharacterSeat | undefined, own: Assignment | null, onChange: (next: ReviewAssignment | null) => void): void => {
   if (preferred === undefined) return;
@@ -120,7 +129,7 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, choices,
   const skills = skillsShown(lines, character);
   // The first seat the character prefers that this plan can name and the agent offers.
   const preferred = character?.preferredSeats.find((each) => each.connection === null && choices.some((offered) => offered.value === seatChoiceOf(each)));
-  const worksOn = seat === null && agent !== undefined ? choiceOfSeat({ ...(agent.host === null ? {} : { host: agent.host.value }), ...(agent.model === null ? {} : { model: agent.model.value }) }) : choice;
+  const worksOn = seat === null && agent !== undefined ? choiceOfAgent(agent) : choice;
   const suggests = preferred !== undefined && worksOn !== seatChoiceOf(preferred);
   const changedHere = changedOnThisLine(inForce, own, seat, needsAgent, named);
   const modelData = [
@@ -148,7 +157,7 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, choices,
             placeholder={agent?.effort?.value ?? (applies ? t("council.seat.defaultEffort") : t("council.seat.effortInModel"))}
             data={[...new Set([...efforts, ...(seat?.effort === undefined ? [] : [seat.effort])])]}
             value={seat?.effort ?? null}
-            onChange={(effort) => { if (seat !== null) onChange(onSeat(own, { host: seat.host, ...(seat.model === undefined ? {} : { model: seat.model }), ...(effort === null ? {} : { effort }) })); }}
+            onChange={(effort) => { effortPicked(effort, seat, own, onChange); }}
             disabled={disabled || !applies || seat?.model === undefined}
             clearable
             comboboxProps={LIST}

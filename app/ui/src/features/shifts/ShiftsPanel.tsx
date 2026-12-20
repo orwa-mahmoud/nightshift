@@ -5,6 +5,7 @@ import type { ColumnInput } from "@adapttable/mantine";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Badge, Group, Stack, Text } from "@mantine/core";
 import { CatalogTable } from "@shared/table/CatalogTable";
+import type { TFunction } from "i18next";
 import { useCallback, useMemo } from "react";
 import { fillPath } from "@shared/api/paths";
 import { useAction } from "@shared/catalog/context";
@@ -46,6 +47,15 @@ const StandingCell = ({ shift, work }: Readonly<{ shift: ShiftSummary; work: AtW
   );
 };
 
+/** The column of a shift's standing, which the agents at work in `works` fill in. */
+const standingColumn = (t: TFunction<typeof NAMESPACES.shifts>, works: ReadonlyMap<string, AtWork>): ColumnInput<ShiftSummary> => ({
+  key: "state",
+  header: t("columns.standing"),
+  sortable: true,
+  filter: { type: "select", external: true, options: Object.values(SHIFT_STATES).map((state) => ({ value: state, label: t(`state.${state}`) })) },
+  accessor: (shift) => <StandingCell shift={shift} work={works.get(shift.id)} />,
+});
+
 /** A project's shifts that are not filed: the ones at work, paused or finished, each with its progress, time and tokens. */
 export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -60,16 +70,7 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const timelines = useTimelines(projectId, running.map((shift) => shift.id));
   // The agents are counted from what happened, which needs no item's own words.
   const works = useMemo(() => (timelines.length === 0 ? NO_ITEMS : new Map(timelines.map((timeline) => [timeline.shiftId, atWork(read.data?.shifts.find((shift) => shift.id === timeline.shiftId) ?? { state: SHIFT_STATES.notArmed }, [], timeline)]))), [timelines, read.data]);
-  const columns = useMemo(() => {
-    const standing: ColumnInput<ShiftSummary> = {
-      key: "state",
-      header: t("columns.standing"),
-      sortable: true,
-      filter: { type: "select", external: true, options: Object.values(SHIFT_STATES).map((state) => ({ value: state, label: t(`state.${state}`) })) },
-      accessor: (shift) => <StandingCell shift={shift} work={works.get(shift.id)} />,
-    };
-    return shiftColumns(t, format, standing);
-  }, [t, format, works]);
+  const columns = useMemo(() => shiftColumns(t, format, standingColumn(t, works)), [t, format, works]);
   const openShift = useCallback((shift: ShiftSummary) => void navigate(fillPath(SHIFTS_PAGE_PATHS.shift, { projectId, shiftId: shift.id })), [navigate, projectId]);
   const shiftCard = useCallback((shift: ShiftSummary) => <ShiftCard shift={shift}><NowLine shift={shift} work={works.get(shift.id)} /></ShiftCard>, [works]);
   const ids = all.map((shift) => shift.id);

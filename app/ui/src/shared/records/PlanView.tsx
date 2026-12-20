@@ -110,7 +110,9 @@ export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) =
   const judgedBy = ({ judge, strategy }: PlanCompetition): string => {
     const names = [...(judge.coordinator ? [t("agents.places.coordinator")] : []), ...judge.agents.map(nameOf), ...(judge.person ? [t("competition.you")] : [])].join(", ");
     const judged = t("competition.judgedBy", { names });
-    return strategy === null ? judged : `${judged} · ${t(`competition.strategy.${strategy}.name`)}`;
+    if (strategy === null) return judged;
+    const strategyName = t(`competition.strategy.${strategy}.name`);
+    return `${judged} · ${strategyName}`;
   };
   return (
     <Stack gap="xs" component="ol" m={0} p={0} style={{ listStyle: "none" }} data-testid="plan-items">
