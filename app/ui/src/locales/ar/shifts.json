@@ -110,7 +110,7 @@
       "builder": "المنفّذ",
       "reviewer": "المراجع",
       "candidate": "المنفّذ {{lane}}",
-      "judge": "المحكّم {{lane}}"
+      "judge": "القاضي {{lane}}"
     },
     "glance": {
       "workers": "من يعمل على ماذا",
@@ -189,18 +189,18 @@
       "unpresented": "لم يُعرض بعد: {{candidates}}.",
       "presented": "عُرض: {{candidates}}.",
       "ballot": {
-        "none": "لم يصوّت المحكّم {{judge}}.",
-        "sealed": "صوّت المحكّم {{judge}}. تُكشف الأصوات بعد عرض كل المرشّحين.",
-        "stale": "صوّت المحكّم {{judge}} قبل أن يتغيّر المرشّحون، وعليه أن يصوّت من جديد.",
-        "invalid": "صوت المحكّم {{judge}} غير محتسب.",
-        "choice": "يصوّت المحكّم {{judge}} للمرشّح {{candidate}}.",
-        "ranking": "يرتّب المحكّم {{judge}} المرشّحين هكذا: {{candidates}}.",
-        "recommends": "يوصي المحكّم {{judge}} بالمرشّح {{candidate}}.",
-        "leftOut": "يتابع المنسّق من دون المحكّم {{judge}}."
+        "none": "لم يصوّت القاضي {{judge}}.",
+        "sealed": "صوّت القاضي {{judge}}. تُكشف الأصوات بعد عرض كل المرشّحين.",
+        "stale": "صوّت القاضي {{judge}} قبل أن يتغيّر المرشّحون، وعليه أن يصوّت من جديد.",
+        "invalid": "صوت القاضي {{judge}} غير محتسب.",
+        "choice": "يصوّت القاضي {{judge}} للمرشّح {{candidate}}.",
+        "ranking": "يرتّب القاضي {{judge}} المرشّحين هكذا: {{candidates}}.",
+        "recommends": "يوصي القاضي {{judge}} بالمرشّح {{candidate}}.",
+        "leftOut": "يتابع المنسّق من دون القاضي {{judge}}."
       },
       "total": "الجولة {{round}}، المرشّح {{candidate}}، الأصوات: {{votes}}.",
       "eliminated": "خرج المرشّح {{candidate}} بعد الجولة {{round}}.",
-      "transfer": "ينتقل صوت المحكّم {{judge}} إلى المرشّح {{candidate}}.",
+      "transfer": "ينتقل صوت القاضي {{judge}} إلى المرشّح {{candidate}}.",
       "needed": "الأصوات اللازمة للفوز: {{votes}}.",
       "noMajority": "لا أغلبية لأي مرشّح.",
       "tied": "تعادل في المركز الأخير: {{candidates}}. لا يمكن إخراج أيٍّ منهم.",
@@ -525,7 +525,7 @@
       "personAfter": "أنت، بعد {{others}}"
     },
     "candidate": "المرشّح {{number}}",
-    "judgeNumber": "المحكّم {{number}}",
+    "judgeNumber": "القاضي {{number}}",
     "ownBuilder": "منفّذ البند نفسه",
     "states": {
       "waiting": "لم يبدأ",
@@ -617,12 +617,12 @@
       "reviewer_few": "{{count}} مراجعين",
       "reviewer_many": "{{count}} مراجعًا",
       "reviewer_other": "{{count}} مراجع",
-      "judge_zero": "لا محكّمين",
-      "judge_one": "محكّم واحد",
-      "judge_two": "محكّمان",
-      "judge_few": "{{count}} محكّمين",
-      "judge_many": "{{count}} محكّمًا",
-      "judge_other": "{{count}} محكّم"
+      "judge_zero": "لا قضاة",
+      "judge_one": "قاضٍ واحد",
+      "judge_two": "قاضيان",
+      "judge_few": "{{count}} قضاة",
+      "judge_many": "{{count}} قاضيًا",
+      "judge_other": "{{count}} قاضٍ"
     },
     "title": "يعملون الآن",
     "nobody": "لا أحد يعمل في هذه اللحظة."
