@@ -3,6 +3,13 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.61.1](https://github.com/orwa-mahmoud/nightshift/compare/v0.61.0...v0.61.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* run core 0.2.1 ([#428](https://github.com/orwa-mahmoud/nightshift/issues/428)) ([ac72b34](https://github.com/orwa-mahmoud/nightshift/commit/ac72b34c9ab0c98d40cc2145f2597ce9bdb98703))
+
 ## [0.61.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.60.0...v0.61.0) (2026-12-20)
 
 
