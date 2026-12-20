@@ -15,7 +15,7 @@ export interface FloorGlance {
   readonly active: readonly FloorStation[];
   readonly blocked: readonly FloorStation[];
   readonly review: readonly FloorStation[];
-  /** Stations a reviewer handed back that are not done yet. */
+  /** Stations a Reviewer handed back, until one approves them or they are done. */
   readonly returned: readonly FloorStation[];
   readonly decisions: readonly WaitingDecision[];
   readonly failed: readonly FloorStation[];
@@ -26,8 +26,8 @@ export interface FloorGlance {
 
 const ACTIVE: ReadonlySet<string> = new Set([STATION_STATES.working, STATION_STATES.review]);
 
-/** The floor's state as lists; it adds nothing the state does not hold. */
-export const glanceOf = (state: FloorState): FloorGlance => {
+/** The floor's state as lists; it adds nothing the state does not hold. The coordinator is at the item whose desk it sits at, which `seatedAt` gives once the floor is laid out. */
+export const glanceOf = (state: FloorState, seatedAt?: string | null): FloorGlance => {
   const where = (match: (station: FloorStation) => boolean) => state.stations.filter(match);
   const helped = new Set(state.workers.filter((worker) => worker.role !== COORDINATOR).map((worker) => worker.itemId));
   const inHand = new Set(state.stations.filter((station) => ACTIVE.has(station.state)).map((station) => station.itemId));
@@ -35,11 +35,11 @@ export const glanceOf = (state: FloorState): FloorGlance => {
   const ownItem = (itemId: string | null) => (itemId !== null && inHand.has(itemId) && !helped.has(itemId) ? itemId : null);
   return {
     // While the shift is paused nobody works on anything.
-    workers: state.pause !== null ? [] : state.workers.filter((worker) => worker.state !== WORKER_STATES.away).map((worker) => (worker.role === COORDINATOR ? { ...worker, itemId: ownItem(worker.itemId) } : worker)),
+    workers: state.pause !== null ? [] : state.workers.filter((worker) => worker.state !== WORKER_STATES.away).map((worker) => (worker.role === COORDINATOR ? { ...worker, itemId: seatedAt === undefined ? ownItem(worker.itemId) : seatedAt } : worker)),
     active: where((station) => ACTIVE.has(station.state)),
     blocked: where((station) => station.state === STATION_STATES.blocked),
     review: where((station) => station.state === STATION_STATES.review),
-    returned: where((station) => station.returns > 0 && station.state !== STATION_STATES.done),
+    returned: where((station) => station.returns > 0 && !station.approved && station.state !== STATION_STATES.done),
     decisions: [
       ...state.stations.flatMap((station) => station.decisionIds.map((decisionId) => ({ decisionId, itemId: station.itemId }))),
       ...state.decisionIds.map((decisionId) => ({ decisionId, itemId: null })),

@@ -41,7 +41,7 @@ import { glanceOf } from "./glance";
 import { paceOf, playbackTimes, playOn, type Speed, SPEEDS } from "./playback";
 import classes from "./floor.module.css";
 import { breaksOf, COORDINATOR, type FloorState, type FloorWorker, floorAt, spanOf, withLive, roleKey } from "./replay";
-import { TICK_MS, type Timing, untilNext } from "./scene/timing";
+import { countBy, TICK_MS, type Timing, untilNext } from "./scene/timing";
 import { stageAt } from "./stage";
 import { storyOf } from "./story";
 import { SECOND_MS } from "@core/time";
@@ -155,9 +155,6 @@ const within = (span: ReturnType<typeof spanOf>, time: number): number => (span 
 /** Every time something is recorded, once each and in order. */
 const timesOf = (events: readonly Pick<TimelineEvent, "at">[]): readonly number[] => [...new Set(events.map((event) => Date.parse(event.at)).filter((time) => !Number.isNaN(time)))].sort((left, right) => left - right);
 
-/** How many moments have happened by `at`; what is recorded at one time is one moment. */
-const momentsBy = (times: readonly number[], at: number): number => times.filter((time) => time <= at).length;
-
 /** A shift on the 3D floor: replayed from its timeline at any moment, or followed live while it runs. */
 export const FloorPage = () => {
   const { t } = useTranslation(NAMESPACES.runs);
@@ -192,8 +189,8 @@ export const FloorPage = () => {
   const history = shift.data?.history;
   const pauses = useMemo(() => breaksOf(history), [history]);
   const story = useMemo(() => storyOf(events, records, pauses), [events, records, pauses]);
-  const recorded = useMemo(() => [...records, ...story], [records, story]);
-  const span = spanOf(recorded);
+  const times = useMemo(() => timesOf([...records, ...story]), [records, story]);
+  const span = useMemo(() => spanOf(times), [times]);
   const items = shift.data?.items ?? [];
   const live = shift.data?.state === SHIFT_STATES.armed;
   const following = followed ?? live;
@@ -207,7 +204,8 @@ export const FloorPage = () => {
   const ownModel = shift.data?.models[0];
   const cast = useMemo(() => castOf(events, seats, ownModel), [events, seats, ownModel?.host, ownModel?.model]);
   const stage = useMemo(() => stageAt(state, cast, at), [state, cast, at]);
-  const times = useMemo(() => timesOf(recorded), [recorded]);
+  const leads = stage.actors.find(({ coordinates }) => coordinates)?.seat?.deskId;
+  const seatedAt = stage.desks.find(({ id }) => id === leads)?.itemId ?? null;
   const stops = useMemo(() => [...new Set([...playbackTimes(events), ...timesOf(records), ...timesOf(story.filter(({ kind }) => kind !== "moment"))])].sort((left, right) => left - right), [events, records, story]);
   const words = useSceneWords();
   const liveNow = following && live;
@@ -264,7 +262,7 @@ export const FloorPage = () => {
       created.follow(activity, words);
       created.build(stageRef.current.papers, cast, figureName);
       created.show(stageRef.current, false);
-      shownMoments.current = momentsBy(times, atRef.current);
+      shownMoments.current = countBy(times, atRef.current);
       created.setTime(atRef.current);
       scene.current = created;
     } catch (error) {
@@ -285,7 +283,7 @@ export const FloorPage = () => {
   useEffect(() => scene.current?.repaint(palette), [palette]);
   useEffect(() => scene.current?.follow(activity, words), [activity, words]);
   useEffect(() => {
-    const moments = momentsBy(times, at);
+    const moments = countBy(times, at);
     const forward = moments - shownMoments.current;
     shownMoments.current = moments;
     // The same moment is shown again once more is known of who they are.
@@ -441,7 +439,7 @@ export const FloorPage = () => {
                 <ScrollArea.Autosize mah="50%">
                   <Stack gap="xs">
                     <PauseNote pause={state.pause} />
-                    <FloorGlance state={state} agentOf={agentOf} decisionTitle={decisionTitle} onPick={setPicked} />
+                    <FloorGlance state={state} seatedAt={seatedAt} agentOf={agentOf} decisionTitle={decisionTitle} onPick={setPicked} />
                     <FloorScenes activity={activity} stage={stage} timing={timing} words={words} />
                   </Stack>
                 </ScrollArea.Autosize>
@@ -449,9 +447,7 @@ export const FloorPage = () => {
                 <Text size="sm" fw={600}>
                   {t("floor.moments")}
                 </Text>
-                <ScrollArea style={{ flex: 1 }}>
-                  <FloorMoments story={story} at={at} numberOf={numberOf} onSeek={seek} />
-                </ScrollArea>
+                <FloorMoments story={story} at={at} numberOf={numberOf} onSeek={seek} />
               </Paper>
             </Group>
           )}

@@ -50,7 +50,7 @@ describe("replaying a shift on the floor", () => {
   });
 
   it("covers the shift from its first moment to its last", () => {
-    expect(spanOf(EVENTS)).toEqual({ from: moment("06:00"), to: moment("08:30") });
+    expect(spanOf(EVENTS.map((event) => Date.parse(event.at)))).toEqual({ from: moment("06:00"), to: moment("08:30") });
     expect(spanOf([])).toBeNull();
   });
 
