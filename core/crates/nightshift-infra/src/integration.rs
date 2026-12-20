@@ -21,7 +21,8 @@ use nightshift_domain::worktree_keep::Pending;
 use crate::checkouts::Checkout;
 use crate::own_work::{self, Side};
 use crate::site::Site;
-use crate::worktree_release::{self, Standing};
+use crate::work_target::Worktree;
+use crate::worktree_release::{self, Into, Standing};
 use crate::{
     agents, checkouts, competition, events, git, reading, receipts, records, review_record,
     revision,
@@ -52,12 +53,17 @@ pub struct Part {
     pub built: HashSet<String>,
     /// The commits it made that its branch does not hold.
     pub sides: Vec<Side>,
-    /// Files in its worktree that Git ignores and that may exist nowhere else.
+    /// Files in its worktree that Git ignores and that may exist nowhere else, as far as names
+    /// tell; [`Part::look_through`] reads the folders too.
     pub private: Vec<String>,
     /// Whether the worktree stands on another commit than its branch's last one.
     pub elsewhere: bool,
     /// Whether the worktree holds changes that are not committed.
     pub dirty: bool,
+    /// The Git command begun in the worktree and not finished.
+    pub unfinished: Option<&'static str>,
+    /// Why the worktree, which Git still lists, cannot be reached, so what it holds is not known.
+    pub unreachable: Option<String>,
     /// Whether every commit is in the shift's branch.
     pub merged: bool,
     /// The worktree's record.
@@ -79,7 +85,18 @@ impl Part {
     /// Whether something of it is still to be merged.
     #[must_use]
     pub fn waits(&self) -> bool {
-        self.dirty || !self.merged || self.stray().next().is_some()
+        self.dirty || !self.merged || self.unfinished.is_some() || self.stray().next().is_some()
+    }
+
+    /// Read the folders with the name of build output too, for files somebody keeps there.
+    ///
+    /// # Errors
+    /// A folder cannot be read.
+    pub fn look_through(&mut self) -> Result<(), String> {
+        if let Some(w) = Worktree::read(&self.record)?.filter(|w| w.path.is_dir()) {
+            self.private = worktree_release::private_files(&w, Into::Files)?;
+        }
+        Ok(())
     }
 
     /// `name`, or `the work` in a project with one repository.
@@ -121,7 +138,8 @@ pub fn parts(site: &Site, agent: &str) -> Result<Vec<Part>, String> {
                 })?;
             let into = &into.worktree;
             let tip = format!("refs/heads/{}", w.branch);
-            let there = w.path.is_dir();
+            let unreachable = worktree_release::unreachable(&w);
+            let there = w.path.is_dir() && unreachable.is_none();
             let dirty = there && worktree_release::dirty(&w)?;
             // The shift's branch outlives its worktree too.
             let (asked, head) = if into.path.is_dir() {
@@ -154,10 +172,16 @@ pub fn parts(site: &Site, agent: &str) -> Result<Vec<Part>, String> {
                 built: Graph::parse(&history).built(&head, &branch, &made),
                 sides: own_work::sides(&w, Some(&head))?,
                 private: if there {
-                    worktree_release::private_files(&w)?
+                    worktree_release::private_files(&w, Into::Names)?
                 } else {
                     Vec::new()
                 },
+                unfinished: if there {
+                    git::unfinished(&w.path)?
+                } else {
+                    None
+                },
+                unreachable,
                 elsewhere: now.commit != branch,
                 repository: own.repository,
                 into_branch: into.branch.clone(),
@@ -425,6 +449,12 @@ pub fn lines(site: &Site, agent: &str) -> Vec<String> {
             if p.dirty {
                 line.push_str(", uncommitted changes");
             }
+            if let Some(command) = p.unfinished {
+                put!(line, ", git {command} not finished");
+            }
+            if let Some(why) = &p.unreachable {
+                put!(line, ", its folder cannot be reached: {why}");
+            }
             for side in &p.sides {
                 let word = if side.taken_back { " (taken back)" } else { "" };
                 put!(line, ", commit {} {}{word}", side.short(), side.place());
@@ -523,7 +553,10 @@ pub fn releases(site: &Site, agent: &str) -> Result<Vec<Release>, String> {
             if !ticked {
                 pending.push(Pending::Tick);
             }
-            let mut in_use_by = using(site, &shift, agent, &[&p.path]);
+            // A reader's record names the place the worktree has when nothing is moving it.
+            let own =
+                records::field(&p.record, "path").map_or_else(|| p.path.clone(), PathBuf::from);
+            let mut in_use_by = using(site, &shift, agent, &[&p.path, &own]);
             // A process the system could not answer for may still be there.
             if in_use_by.is_empty() && !agents::surely_ended(site, agent) {
                 in_use_by.push(agent.to_owned());

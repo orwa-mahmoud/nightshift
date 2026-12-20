@@ -263,6 +263,14 @@ fn left(records: &[PathBuf]) -> Result<(), String> {
 /// Tear down what `site` prepared, and answer the records of what is still held.
 fn take_all(site: &Site) -> Vec<PathBuf> {
     let mut held = all(site);
+    if held.is_empty() {
+        return held;
+    }
+    if let Err((why, _)) = crate::worktree_release::ours(site) {
+        // The command would run in the original's worktree and take what serves it.
+        eprintln!("ns: nothing was torn down: {why}");
+        return held;
+    }
     held.retain(|record| !take_down(site, record));
     held
 }

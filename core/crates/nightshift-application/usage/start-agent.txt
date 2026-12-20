@@ -88,7 +88,8 @@ takes its place.
 A first launch whose process exits at once is cleared with everything prepared for it: its worktree
 goes, and its branch too, unless it made something there. The refusal prints the CLI's own message
 and the command to retry with. A worktree that holds a commit on any branch or none, a change, or a
-file Git ignores is never cleared. Starting an agent that has ended resumes it: the same worktree and
+file Git ignores is never cleared, one inside build output included when it may be somebody's, as
+`ns release-worktrees --help` says. One whose folder cannot be reached is refused. Starting an agent that has ended resumes it: the same worktree and
 branch, commits and uncommitted files kept, and a fresh session told to continue from what is
 there. An agent that is still running is refused. No refusal tells anyone to delete a worktree
 or an agent's folder. A resume whose process exits at once leaves that worktree and branch as they are.
