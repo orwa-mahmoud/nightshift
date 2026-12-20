@@ -861,6 +861,23 @@ fn stop(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
     }
 }
 
+/// File a paused shift for good.
+fn file(project_id: &str, shift_id: &str) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let (shift, _) = match shifts::one(&project, shift_id) {
+        Ok(found) => found,
+        Err(e) => return record_error("finding a shift to file", e),
+    };
+    match shift_actions::file(&project, &shift) {
+        Ok(shift_actions::Filed::As(id)) => acted("filed", &id),
+        Ok(shift_actions::Filed::Incomplete(why)) => refused(Some(&why)),
+        Err(e) => verb_error(&e),
+    }
+}
+
 fn message(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
     let project = match ready_project(project_id) {
         Ok(p) => p,
@@ -944,6 +961,9 @@ fn change_route(call: &Call, path: &str) -> Option<Answer> {
     }
     if let Some(h) = at("stop") {
         return Some(stop(&h[0], &h[1], call.body));
+    }
+    if let Some(h) = at("file") {
+        return Some(file(&h[0], &h[1]));
     }
     if let Some(h) = at("resume") {
         return Some(resume(&h[0], &h[1], call.body));

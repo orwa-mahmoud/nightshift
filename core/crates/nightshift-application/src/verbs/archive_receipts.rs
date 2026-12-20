@@ -24,7 +24,7 @@ use nightshift_infra::{
 };
 
 const USAGE: &str = include_str!("../../usage/archive-receipts.txt");
-pub(super) const VERB: &str = "archive-receipts";
+pub(crate) const VERB: &str = "archive-receipts";
 
 /// What the caller asked for.
 struct Opts {

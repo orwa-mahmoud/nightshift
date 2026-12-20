@@ -45,6 +45,7 @@ import { PlanLacks, type PlanPart } from "./PlanLacks";
 import { GATES_HEADING, TextEditor } from "./TextEditor";
 import { ShiftSettings } from "./ShiftSettings";
 import { StartDialog } from "./StartDialog";
+import { StartedUnwatched, type UnwatchedStart } from "./StartedUnwatched";
 import { WhoWorks } from "./WhoWorks";
 
 /**
@@ -116,6 +117,9 @@ export const PlanPage = () => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const start = useClick();
+  const [unwatched, setUnwatched] = useState<UnwatchedStart | null>(null);
+  /** Whether the last start's shift has no watchman, which the window then says before it closes. */
+  const startedUnwatched = useRef(false);
   /** The start dialog is open, to confirm the branch and the settings the plan starts with. */
   const [starting, setStarting] = useState(false);
   const [fullView, setFullView] = useState(false);
@@ -206,6 +210,8 @@ export const PlanPage = () => {
         if (coordinator?.host === "") throw new Error("the project has no coordinator default; name the seat the shift starts on");
         const seat = coordinator ?? startSeatOfChoice(named);
         const result = await startPlan(projectId, planKey, { seat, branch: textArgument(args.branch) || null, branchInstruction: textArgument(args.branchInstruction), settings: textArgument(args.settings) || null, trustFolder: args.trustFolder === true });
+        startedUnwatched.current = result.unwatched !== undefined;
+        if (result.unwatched !== undefined) setUnwatched({ shiftId: result.shiftId, reason: result.unwatched.reason });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shifts(projectId) });
         return result;
       },
@@ -217,6 +223,8 @@ export const PlanPage = () => {
 
   // A start moves the plan into its shift before the agent is up, so the plan can be gone while the window still waits, or has why the agent did not start.
   const movedOn = plan.error instanceof ApiError && plan.error.status === HTTP_STATUS.notFound && (start.busy !== null || start.error !== null);
+  const openShifts = () => void navigate(projectTabPath(projectId, "shifts"));
+  if (unwatched !== null) return <StartedUnwatched projectId={projectId} started={unwatched} onDone={openShifts} />;
   if (movedOn) {
     return start.error === null ? (
       <StateView state={{ kind: "loading" }} />
@@ -225,7 +233,7 @@ export const PlanPage = () => {
         <PageHeading name={planKey} trail={trail} />
         <Text size="sm">{t("start.movedOn")}</Text>
         <StateView state={{ kind: "failed", message: start.error }} />
-        <Button onClick={() => void navigate(projectTabPath(projectId, "shifts"))}>{t("start.openShifts")}</Button>
+        <Button onClick={openShifts}>{t("start.openShifts")}</Button>
       </Stack>
     );
   }
@@ -248,7 +256,7 @@ export const PlanPage = () => {
             busy={start.busy !== null}
             error={start.error}
             untrusted={start.code === SHIFT_ERROR_CODES.folderUntrusted}
-            onStart={(args) => { void start.click("plan.start", args).then((ran) => { void (ran ? navigate(projectTabPath(projectId, "shifts")) : plan.refetch()); }); }}
+            onStart={(args) => { void start.click("plan.start", args).then((ran) => { if (!ran) void plan.refetch(); else if (!startedUnwatched.current) openShifts(); }); }}
           />
           <Group justify="space-between" align="center">
             {plan.data.plan.path === null ? <span /> : <OpenFileLink projectId={projectId} path={plan.data.plan.path} />}

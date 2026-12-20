@@ -20,7 +20,7 @@ use super::archive_receipts::{release_agents, release_shift_worktree, VERB};
 
 /// The exit status of a filing that left something where it was: nothing is lost, and the same
 /// filing can be finished.
-pub(super) const INCOMPLETE: u8 = 4;
+pub(crate) const INCOMPLETE: u8 = 4;
 
 /// How often work written while the shift is filed is carried before what is still left is named.
 const PASSES: u8 = 3;

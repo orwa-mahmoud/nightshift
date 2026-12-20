@@ -3,29 +3,20 @@
 use std::fs;
 
 use nightshift_domain::delivery;
-use nightshift_domain::layout::{HISTORY_DELIVERY_FOLDER, HISTORY_SUBJECTS_FOLDER};
-
-use crate::state_dir::is_plain_file;
 
 use super::{
-    expiries, filed_paths, index_names, inside, live_folders, matching, records, rel_of, rules,
-    shift_open_work, target_records, Action, BTreeSet, Category, Judged, Records, Settings, Site,
-    Standing, Unit, Why, ACTION_TARGET, DISPUTE,
+    condensed_expiry, condensed_folder, expiries, filed_paths, index_names, inside, live_folders,
+    matching, records, rel_of, rules, shift_open_work, summary_of, target_records, Action,
+    BTreeSet, Basis, Category, Judged, Records, Settings, Site, Standing, Unit, Why, ACTION_TARGET,
+    DISPUTE,
 };
 
 /// The completed items the delivery summary of the filed shift `u` leaves out, by number and title.
 /// None for a shift that was never condensed, so has no summary.
 fn left_out(site: &Site, u: &Unit) -> Vec<String> {
-    let (Some(root), Some(folder)) = (crate::archive::root(site), u.path.file_name()) else {
+    let Some(file) = summary_of(u) else {
         return Vec::new();
     };
-    let file = root
-        .join(HISTORY_SUBJECTS_FOLDER)
-        .join(HISTORY_DELIVERY_FOLDER)
-        .join(format!("{}.md", folder.to_string_lossy()));
-    if !is_plain_file(&file) {
-        return Vec::new();
-    }
     // A summary that cannot be read covers nothing.
     let summary = fs::read_to_string(&file).unwrap_or_else(|e| {
         eprintln!("retain-history: {} cannot be read: {e}", file.display());
@@ -40,8 +31,8 @@ fn left_out(site: &Site, u: &Unit) -> Vec<String> {
 }
 
 /// What keeps each item whatever the policies say: open work, a live shift, an interrupted
-/// archive, the key roster, a delivery summary that leaves out completed items, a pin. A part of a filed shift that is active, needed
-/// for recovery or not covered is so with it.
+/// archive, the key roster, a delivery summary that leaves out completed items, a pin. A part of a
+/// filed shift that is active, needed for recovery or not covered is so with it.
 fn fixed_protections(
     site: &Site,
     settings: &Settings,
@@ -212,14 +203,25 @@ pub(super) fn judge(
     site: &Site,
     settings: &Settings,
     units: Vec<Unit>,
-    considered: &dyn Fn(&Unit) -> bool,
+    (basis, considered): (Basis, &dyn Fn(&Unit) -> bool),
 ) -> Vec<Judged> {
-    let recs = records(site, &index_names(site));
+    let mut recs = records(site, &index_names(site));
+    if basis == Basis::Condensed {
+        // The condensed history stands for the originals it links to, so it keeps none of them.
+        let condensed = crate::archive::root(site)
+            .and_then(|root| rel_of(site.state().root(), &condensed_folder(&root)));
+        for (from, _, index) in &mut recs.links {
+            *index |= condensed.as_deref().is_some_and(|dir| inside(dir, from));
+        }
+    }
     let excluded: Vec<Option<String>> = units
         .iter()
         .map(|u| matching(&settings.exclude, u))
         .collect();
-    let expiry = expiries(settings, &units, &excluded);
+    let expiry = match basis {
+        Basis::Policies => expiries(settings, &units, &excluded),
+        Basis::Condensed => units.iter().map(|u| condensed_expiry(site, u)).collect(),
+    };
     let mut protected = fixed_protections(site, settings, &units);
     let eligible: Vec<bool> = (0..units.len())
         .map(|i| expiry[i].is_some() && considered(&units[i]))

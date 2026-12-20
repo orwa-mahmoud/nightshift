@@ -12,6 +12,7 @@ import { IconArrowUpRight, IconClock, IconListCheck, IconNotes, IconPlayerPause,
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { CondensedSubjects } from "./CondensedSubjects";
+import { DeleteOriginals } from "./DeleteOriginals";
 import { DeliverySummaries } from "./DeliverySummaries";
 import { UsageBoard } from "./UsageBoard";
 import { byWorkingTime, modelEntries } from "./usage-views";
@@ -52,6 +53,7 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
                   </Anchor>
                 </Stack>
               )}
+              <DeleteOriginals projectId={projectId} summaries={data.summaries} />
               <DeliverySummaries projectId={projectId} summaries={data.summaries} />
               <CondensedSubjects projectId={projectId} history={data} />
             </>

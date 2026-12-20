@@ -108,11 +108,15 @@ pub fn repair(id: &str, body: &Value) -> Result<Value, HealthError> {
         .flatten()
         .flat_map(|r| r["findings"].as_array().into_iter().flatten())
         .any(|f| {
-            f["fix"].as_array().is_some_and(|fix| {
-                fix.iter()
-                    .map(|w| w.as_str().unwrap_or(""))
-                    .eq(asked.iter().map(String::as_str))
-            })
+            let choices = f["choices"].as_array().into_iter().flatten();
+            std::iter::once(&f["fix"])
+                .chain(choices.map(|c| &c["fix"]))
+                .filter_map(Value::as_array)
+                .any(|fix| {
+                    fix.iter()
+                        .map(|w| w.as_str().unwrap_or(""))
+                        .eq(asked.iter().map(String::as_str))
+                })
         });
     if !offered {
         return Err(HealthError::Invalid(

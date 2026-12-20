@@ -1,12 +1,14 @@
 import { HTTP_STATUS } from "@contracts/api";
 import { PAUSE_REASONS, SHIFT_ERROR_CODES, SHIFT_PLACES, SHIFT_STATES, type ShiftDetail } from "@contracts/shifts";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { overviewOf } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { emptyShift } from "../../../test/shift";
+import { FileShift } from "./FileShift";
 import { PausedShift } from "./PausedShift";
 import { PauseHistory } from "./PauseHistory";
 
@@ -63,6 +65,23 @@ describe("a paused shift", () => {
     open(() => new Response(null, { status: HTTP_STATUS.notFound }));
     renderWithProviders(<PausedShift projectId="p1" shift={{ ...paused, ...over }} />);
     expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+  });
+
+  it("files the shift only after saying where its open work goes, and shows what stayed where it was", async () => {
+    const sent: string[] = [];
+    stubFetch(({ url, method }) => {
+      if (method !== "POST") return new Response(null, { status: HTTP_STATUS.notFound });
+      sent.push(url);
+      return Response.json({ error: SHIFT_ERROR_CODES.actionFailed, detail: "the Reviewer still works" }, { status: HTTP_STATUS.conflict });
+    });
+    renderWithProviders(<MemoryRouter><FileShift projectId="p1" shift={{ ...paused, stopped: 2 }} /></MemoryRouter>);
+    await userEvent.click(await screen.findByRole("button", { name: "File this shift" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Unfinished items (3) become drafts");
+    expect(sent).toEqual([]);
+    await userEvent.click(within(dialog).getByRole("button", { name: "File this shift" }));
+    await vi.waitFor(() => { expect(sent).toEqual(["/api/projects/p1/shifts/night/file"]); });
+    expect(await screen.findByRole("alert")).toHaveTextContent("the Reviewer still works");
   });
 
   it("lists every pause with its reason and length, the one that stands last", () => {

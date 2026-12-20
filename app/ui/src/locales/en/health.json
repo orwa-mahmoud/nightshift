@@ -261,5 +261,12 @@
     "evidenceMissing": "Missing: retention never expired it.",
     "expiredOn": "Expired by retention on {{date}}.",
     "armed": "Shift {{shift}} is running, so nothing is removed until it ends."
+  },
+  "choice": {
+    "choose": "Which shift does it belong to?",
+    "fileWith": "File it with {{shift}}",
+    "leave": "Leave it",
+    "left": "You left it where it is.",
+    "decide": "Decide again"
   }
 }

@@ -1,6 +1,6 @@
 import type { FindingKind, ReceiptDocument, ShiftDiffResponse } from "@contracts/shifts";
 import type { TimelineResponse } from "@contracts/timeline";
-import { DIFF_PROBLEMS, SHIFT_PATHS, SHIFT_STATES } from "@contracts/shifts";
+import { DIFF_PROBLEMS, SHIFT_PATHS, SHIFT_STATES, SHIFT_WATCH } from "@contracts/shifts";
 import { InlineText } from "@shared/markdown/InlineText";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
@@ -33,6 +33,7 @@ import { Competitions } from "./Competitions";
 import { castOf } from "./floor/cast";
 import { useCastSeats } from "./floor/characters";
 import { DesertedShift } from "./DesertedShift";
+import { FileShift } from "./FileShift";
 import { PausedShift } from "./PausedShift";
 import { PauseHistory } from "./PauseHistory";
 import { AgentLine } from "./AgentLine";
@@ -52,6 +53,7 @@ import { GateHistory } from "@shared/records/GateChecks";
 import { receiptImageUrl } from "@shared/records/paths";
 import { OpenFileLink } from "@shared/records/RecordReader";
 import { ShiftLogView } from "@shared/records/ShiftLogView";
+import { Unwatched } from "@shared/shifts/Unwatched";
 import { Section } from "@shared/ui/Section";
 import layout from "./shift-layout.module.css";
 
@@ -283,7 +285,9 @@ export const ShiftPage = () => {
           <div className={layout.split}>
             <aside className={layout.aside}>
               <DesertedShift shift={data} />
+              {data.watch === SHIFT_WATCH.unwatched && <Unwatched projectId={projectId} shiftId={data.id} />}
               <PausedShift projectId={projectId} shift={data} />
+              <FileShift projectId={projectId} shift={data} />
               <WaitingChanges shift={data} projectId={projectId} />
               <CarriedWork projectId={projectId} carried={data.carried} />
               {/* A shift no agent has worked has nothing to review until something is parked on it. */}

@@ -215,7 +215,7 @@ pub(super) fn watchman(r: &mut Report, site: &Site, seen: &Seen) {
         r.act(Act::Confirm, format!("arm it again with {}: it changes nothing else about the shift, and says why if it cannot arm (its output is in {}); or work the list in the live session", watchman_start::command(site, None), site.name("watchman-log")));
         r.say(
             "The shift runs without a watchman, so nothing brings its agent back after a crash or a usage limit.",
-            &format!("Start its watchman with {}. Nothing else about the shift changes.", super::in_short(&watchman_start::command(site, None))),
+            &format!("Start its watchman on the shift's page, or with {}. Nothing else about the shift changes.", super::in_short(&watchman_start::command(site, None))),
         );
     }
 }

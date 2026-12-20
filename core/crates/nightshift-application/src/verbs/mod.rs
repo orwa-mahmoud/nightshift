@@ -2,8 +2,8 @@
 //! go to stdout and stderr exactly as the recorded contract fixtures hold them.
 
 mod agents;
-mod archive_final;
-mod archive_receipts;
+pub(crate) mod archive_final;
+pub(crate) mod archive_receipts;
 mod ask_owner;
 mod attest;
 mod catalog;

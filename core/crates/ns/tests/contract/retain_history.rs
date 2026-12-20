@@ -386,6 +386,43 @@ fn a_condensed_shift_whose_summary_leaves_out_a_completed_item_is_refused_by_nam
 }
 
 #[test]
+fn condensed_shifts_are_candidates_without_a_policy_and_only_the_approved_ones_go() {
+    let f = Fixture::new("rh-condensed");
+    let covered = "# Night\nItems: 1\n\n## 1. Done. <!-- id: aa11 -->\nOutcome: It is in.\nVerification: `make test` passed\n";
+    for name in ["2024-01-01", "2024-02-01", "2024-03-01", "2024-04-01"] {
+        shift(&f, name, false);
+    }
+    rules(&f, "{}");
+    for name in ["2024-01-01", "2024-02-01"] {
+        f.file(&format!("archive/history/shifts/{name}.md"), covered);
+    }
+    f.file(
+        "archive/history/shifts/2024-03-01.md",
+        "# Night\nItems: 1\n",
+    );
+    f.file(
+        "archive/history/export.md",
+        "# Export\n\nFrom [its receipt](../2024-01-01/receipts/01-done-aa11.md).\n",
+    );
+    let (out, err, _) = ns(&f, &["--condensed", "--json"], &[]);
+    let p: Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {out}{err}"));
+    assert_eq!(
+        named(&f, &p["candidates"]),
+        ["archive/2024-01-01", "archive/2024-02-01"]
+    );
+    assert_eq!(named(&f, &p["protected"]), ["archive/2024-03-01"]);
+    let first = find(&f, &p["candidates"], "archive/2024-01-01");
+    assert_eq!(first["contents"].as_array().map(Vec::len), Some(3));
+    assert_eq!(preview(&f)["candidates"], serde_json::json!([]));
+    let approved = approve(&f, &p, "archive/2024-01-01");
+    let (_, err, code) = ns(&f, &["--condensed", "--apply", "--approve", &approved], &[]);
+    assert_eq!(code, 0, "{err}");
+    assert!(!at(&f, "archive/2024-01-01").exists());
+    assert!(at(&f, "archive/2024-02-01").is_dir());
+    assert!(log(&f).contains("2024-01-01"), "{}", log(&f));
+}
+
+#[test]
 fn a_kept_record_that_links_into_a_candidate_keeps_it_until_it_goes_too() {
     let f = Fixture::new("rh-shared");
     shift(&f, "2024-01-01", false);

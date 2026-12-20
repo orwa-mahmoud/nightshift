@@ -86,6 +86,9 @@ pub struct Finding {
     pub action: Option<String>,
     /// The arguments of the `ns` command that makes the fix, without the project.
     pub fix: Option<Vec<String>>,
+    /// What the owner can choose between, when only they can say: the shift each choice is about,
+    /// and the arguments of the command that makes it.
+    pub choices: Vec<(String, Vec<String>)>,
 }
 
 #[derive(Default)]
@@ -106,6 +109,7 @@ impl Report {
             text: text.to_owned(),
             action: None,
             fix: None,
+            choices: Vec::new(),
         });
     }
     fn fact(&mut self, text: impl Into<String>) {
@@ -161,6 +165,13 @@ impl Report {
     fn fix(&mut self, command: &[&str]) {
         if let Some(last) = self.findings.last_mut().filter(|f| f.level != Level::Works) {
             last.fix = Some(command.iter().map(|w| (*w).to_owned()).collect());
+        }
+    }
+    /// The choice about `shift` that `command` makes, for what the last warning leaves to the owner.
+    fn choice(&mut self, shift: &str, command: &[&str]) {
+        if let Some(last) = self.findings.last_mut().filter(|f| f.level != Level::Works) {
+            let command = command.iter().map(|w| (*w).to_owned()).collect();
+            last.choices.push((shift.to_owned(), command));
         }
     }
     /// The lines the link check gave, as findings.
@@ -508,6 +519,7 @@ fn hooks_finding(host: &str) -> Finding {
         text,
         action,
         fix,
+        choices: Vec::new(),
     }
 }
 

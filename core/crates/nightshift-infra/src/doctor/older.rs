@@ -45,9 +45,13 @@ pub(super) fn older_records(r: &mut Report, site: &Site) {
                 );
                 r.fix(&["repair", "archive", "--shift", dir]);
             }
-            Owner::Unsure { .. } => {
+            Owner::Unsure { shifts, .. } => {
                 r.warn(said);
                 r.act(Act::Confirm, "file it with the shift it is of, or leave it; Nightshift files no record it is not sure of");
+                let name = one.name();
+                for dir in shifts {
+                    r.choice(dir, &["repair", "archive", "--file", &name, "--shift", dir]);
+                }
             }
             _ => r.fact(said),
         }

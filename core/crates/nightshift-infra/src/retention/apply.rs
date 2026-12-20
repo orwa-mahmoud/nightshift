@@ -2,8 +2,8 @@
 //! and every removal kept in the retention log.
 
 use super::{
-    export, fs, is_plain_file, preview_of, rules, state_rel, BTreeMap, Category, Exported, Judged,
-    LogLine, Logged, Path, PidLock, Preview, Site, Standing, Unit, LOG_FILE, LOG_HEADING,
+    export, fs, is_plain_file, preview_of, rules, state_rel, BTreeMap, Basis, Category, Exported,
+    Judged, LogLine, Logged, Path, PidLock, Preview, Site, Standing, Unit, LOG_FILE, LOG_HEADING,
 };
 
 /// Why nothing at all was done.
@@ -106,7 +106,7 @@ pub(super) fn recheck<'a>(
             Standing::Candidate { .. } | Standing::GoesWith(_) => None,
             Standing::Protected { detail, .. } => Some(format!("it is protected now: {detail}")),
             Standing::Excluded(p) => Some(format!("the exclusion {p} keeps it now")),
-            Standing::Kept => Some("no policy expires it now".to_owned()),
+            Standing::Kept => Some("nothing expires it now".to_owned()),
         };
         if let Some(why) = skip {
             log.push(line(Logged::Skipped, rel, why.clone()));
@@ -130,13 +130,14 @@ pub fn apply(
     site: &Site,
     held: &PidLock,
     approved: &[(String, String)],
+    basis: Basis,
     export_to: Option<&Path>,
 ) -> Result<Applied, Refused> {
     let asked: BTreeMap<String, String> = approved
         .iter()
         .filter_map(|(path, fp)| Some((state_rel(site, path)?, fp.clone())))
         .collect();
-    let now = preview_of(site, &|u| asked.contains_key(&u.rel));
+    let now = preview_of(site, basis, &|u| asked.contains_key(&u.rel));
     if let Some(r) = removal_refusal(&now) {
         return Err(r);
     }
