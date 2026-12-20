@@ -35,7 +35,7 @@ pub fn worker_result(site: &Site, agent: &str, field: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The agent id of the coordinator's subagent that works `helper`, as its record names it; `None`
+/// The agent id of the coordinator's subagent that works `agent`, as its record names it; `None`
 /// for an agent with a worker of its own.
 #[must_use]
 pub fn subagent(site: &Site, agent: &str) -> Option<String> {
@@ -53,7 +53,7 @@ pub fn transcript_of_subagent(site: &Site, agent_id: &str) -> Option<std::path::
         .find(|p| p.file_name().is_some_and(|n| n.to_string_lossy() == name))
 }
 
-/// The transcript of the subagent that works `helper`.
+/// The transcript of the subagent that works `agent`.
 #[must_use]
 pub fn subagent_transcript(site: &Site, agent: &str) -> Option<std::path::PathBuf> {
     transcript_of_subagent(site, &subagent(site, agent)?)
@@ -115,7 +115,7 @@ pub fn abandoned(site: &Site, agent: &str) -> bool {
 }
 
 /// The last thing a shift log says of an agent.
-fn last_said<'a>(log: &'a str, agent: &str) -> Option<&'a str> {
+pub(crate) fn last_said<'a>(log: &'a str, agent: &str) -> Option<&'a str> {
     let mine = format!("helper {agent} ");
     log.lines()
         .rev()
@@ -321,35 +321,30 @@ pub fn held_items(site: &Site, run: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether an agent is running and wrote something within the idle window: a tool call, its
-/// output, its transcript or the records of its launch. One that went quiet for longer no longer
-/// counts as at work, as the watchman judges a session.
-fn at_work(site: &Site, agent: &str) -> bool {
-    if !running(site, agent) {
-        return false;
-    }
+/// When an agent last wrote something: a tool call, its output, its transcript or the records of
+/// its launch.
+#[must_use]
+pub fn last_wrote(site: &Site, agent: &str) -> Option<std::time::SystemTime> {
     let run = site.for_shift(agent);
     let session = crate::shift_records::session_line(&run, 2);
-    let written = ["pulse", "worker-output", "worker-result", "lease"]
+    ["pulse", "worker-output", "worker-result", "lease"]
         .into_iter()
         .filter_map(|key| run.path(key))
         .chain(subagent_transcript(site, agent))
         .chain((!session.is_empty()).then(|| session.into()))
         .filter_map(|file| std::fs::metadata(file).ok()?.modified().ok())
-        .max();
-    let window = u64::try_from(crate::idle::window(site)).unwrap_or(0) * 60;
-    // A file dated after this moment was written just now.
-    written.is_some_and(|at| at.elapsed().map_or(true, |quiet| quiet.as_secs() < window))
+        .max()
 }
 
-/// The items agents of `run` are at work on now, without those whose agent went idle.
+/// Whether an agent is running and wrote something within the idle window. One that went quiet for
+/// longer no longer counts as at work, as the watchman judges a session.
 #[must_use]
-pub fn worked_items(site: &Site, run: &str) -> Vec<String> {
-    of(site, run)
-        .iter()
-        .filter(|h| at_work(site, h))
-        .filter_map(|h| site.layout().agent_field(h, "item"))
-        .collect()
+pub fn at_work(site: &Site, agent: &str) -> bool {
+    let window = u64::try_from(crate::idle::window(site)).unwrap_or(0) * 60;
+    // A file dated after this moment was written just now.
+    running(site, agent)
+        && last_wrote(site, agent)
+            .is_some_and(|at| at.elapsed().map_or(true, |quiet| quiet.as_secs() < window))
 }
 
 /// A field of an agent's worktree record.
