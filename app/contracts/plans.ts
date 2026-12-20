@@ -384,6 +384,16 @@ export interface AskOwnerChange {
   readonly unset?: readonly AskKey[];
 }
 
+/** Whether merged Builder worktrees are removed by themselves, for a project or for one of its runs. */
+export interface WorktreeSettings {
+  readonly autoRemoveMerged: AskSetting<boolean>;
+}
+
+/** A change to {@link WorktreeSettings}; null hands the setting back to the next source. */
+export interface WorktreeChange {
+  readonly autoRemoveMerged: boolean | null;
+}
+
 /** The query parameter that names the run whose settings are asked for; without it, the project's. */
 export const ASK_OWNER_RUN = "run";
 
@@ -462,6 +472,8 @@ export const PLAN_PATHS = {
   decisionLabels: "/api/projects/:projectId/decisions/:decisionId/labels",
   /** How the owner is asked about a parked decision; `?run=` names one run. */
   askOwner: "/api/projects/:projectId/ask-owner",
+  /** Whether merged Builder worktrees are removed by themselves; `?run=` names one run. */
+  worktrees: "/api/projects/:projectId/worktrees",
   workers: "/api/projects/:projectId/workers",
   assignment: "/api/projects/:projectId/plans/:planKey/items/:itemId/assignment",
   /** POST a `PlanEdit`. */

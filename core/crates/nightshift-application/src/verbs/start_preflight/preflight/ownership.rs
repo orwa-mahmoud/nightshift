@@ -2,7 +2,7 @@
 
 use super::{
     control, count_boxes, exists_or_link, fence, fs, lease, recorded, shift_records, state_dir,
-    Alive, Fence, Main, Verdicts,
+    Alive, Fence, Main, Occupant, Verdicts,
 };
 
 impl Main<'_> {
@@ -33,6 +33,13 @@ impl Main<'_> {
             v.repair(
                 "if that shift is already stopped, clear the leftover session with ns reset-shift",
             );
+        }
+        if let Some(Occupant::Seen { host, at }) = fence::occupant(site) {
+            v.refuse(&format!(
+                "session a conversation on {host} works this shift, last seen at {}",
+                nightshift_infra::deadline::spoken(at)
+            ));
+            v.repair("go on in that conversation, or pause the shift with ns stop-shift and let its turn end, then start again");
         }
         if fence::reason_code(site) == "clock-out-failed"
             && lease.as_ref().is_some_and(|l| l.nonce.is_empty())
@@ -111,6 +118,13 @@ impl Main<'_> {
                 ),
                 Fence::Refuse => {
                     v.refuse("fence the on-disk fence does not permit takeover");
+                    if let Some(Occupant::Worker(pid) | Occupant::Conversation(pid)) =
+                        fence::occupant(&self.site)
+                    {
+                        v.repair(&format!(
+                            "let process {pid} end its turn: it still works this shift"
+                        ));
+                    }
                     v.repair("pause the shift with ns stop-shift, then start again");
                 }
                 Fence::Unavailable => {
@@ -122,13 +136,6 @@ impl Main<'_> {
             v.ok("fence no prior worker to fence");
         }
         if v.refused {
-            return Err(1);
-        }
-        if fence::start_refuse_reason(&self.site).is_some() {
-            v.refuse(
-                "control a paused shift with an expired deadline does not get a silent new budget",
-            );
-            v.repair("run Reset then Start, or write the new UNIX epoch yourself; never clear STOP and never invent a time budget");
             return Err(1);
         }
         Ok(())

@@ -39,12 +39,14 @@ mod projects;
 mod provision;
 mod punch_list;
 mod recall;
+mod release_worktrees;
 mod repair;
 mod repair_leftovers;
 mod repair_older;
 pub(crate) mod replaced;
 mod retain_history;
 mod review;
+mod review_findings;
 mod room;
 mod sample_projects;
 mod scaffold;
@@ -142,6 +144,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("scaffold", scaffold::run),
     ("schedule", schedule::run),
     ("recall", recall::run),
+    ("release-worktrees", release_worktrees::run),
     ("repair", repair::run),
     ("set-rule", set_rule::run),
     ("setup-project", setup_project::run),
@@ -202,7 +205,7 @@ pub fn is_link(p: &std::path::Path) -> bool {
 pub fn owner_change(
     call: &[String],
     workspace: &std::path::Path,
-) -> Result<Option<nightshift_infra::owner_request::Asked>, String> {
+) -> Result<Option<nightshift_domain::owner_request::Proposal>, String> {
     use nightshift_domain::owner_request::{EXTEND, SET_RULE};
     match call.split_first() {
         Some((verb, args)) if verb == EXTEND => extend::asked(args, workspace).map(Some),

@@ -477,7 +477,7 @@ pub fn parse_rule(body: &Value) -> Result<Vec<String>, Invalid> {
 pub enum Changed {
     Made,
     /// It waits in the app for the person's click.
-    Waiting(InApp),
+    Waiting(Box<InApp>),
 }
 
 /// Why a change was neither made nor asked about.
@@ -534,7 +534,7 @@ pub fn change(
             owner_request::wait_in_app(&site, run, &call, &asked)
                 .map_err(|e| refused(format!("the change could not be put to the owner: {e}")))
         })
-        .map(Changed::Waiting)
+        .map(|waiting| Changed::Waiting(Box::new(waiting)))
 }
 
 /// The changes that wait for the person's click with the shift `run`.

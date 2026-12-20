@@ -456,6 +456,9 @@ fn work(a: &Args) -> Result<String, Stop> {
 
 /// `ns review`.
 pub fn run(args: &[String]) -> u8 {
+    if super::review_findings::is_one(args) {
+        return super::review_findings::run(args);
+    }
     match parse(args).and_then(|a| work(&a)) {
         Ok(out) => {
             print!("{out}");

@@ -76,8 +76,14 @@ fn record_ending(site: &Site, id: &str, paused: bool) {
         String::new()
     };
     if let Some(ended) = site.path("ended") {
+        // Read at Archive, when the policy that froze it may be filed already.
+        let keeps = if crate::worktree_cleanup::enabled(site) == Ok(false) {
+            format!("{}=false\n", crate::worktree_cleanup::SETTING)
+        } else {
+            String::new()
+        };
         let record = format!(
-            "shiftId={id}\narchiveRoot={}\narchiveLayout={}\nshiftName={name}\narchiveFolder={folder}\nhost={host}\nendedAt={}\n",
+            "shiftId={id}\narchiveRoot={}\narchiveLayout={}\nshiftName={name}\narchiveFolder={folder}\nhost={host}\n{keeps}endedAt={}\n",
             pref(site, "archive", "root"),
             archive::layout(site),
             epoch_now()
@@ -329,6 +335,10 @@ fn agent_end(site: &Site, parent: &str, summary: &str) -> bool {
         );
         return false;
     }
+    crate::review_steps::over(
+        site,
+        !crate::reading::finished(&site.for_shift(parent), &agent),
+    );
     crate::host_adapter::worker_usage_record(site);
     if subagent_work::close(site)
         .and_then(|()| gate_usage::handback(site))
@@ -408,6 +418,7 @@ pub fn end(site: &Site, summary: &str) -> bool {
         );
     }
     end_watchman(site);
+    crate::worktree_cleanup::start(site, true);
     whistle(site, summary);
     is_plain_file(&ended) && !armed.exists()
 }

@@ -1,7 +1,7 @@
 //! When a shift was worked and when it was paused, read from its usage records: the first mark is
 //! its start, a pause with one of the reasons below is the shift leaving its work, and the first
-//! tool call after it is the shift going on. A gap inside a session, such as a usage limit, is no
-//! pause of the shift.
+//! tool call after it is the shift going on. A usage limit inside a session is no pause of the
+//! shift.
 
 use crate::pauses::{Reading, Records};
 
@@ -18,15 +18,18 @@ pub enum PauseWhy {
     Budget,
     /// Its session ended without anyone stopping it, and a later Start found it so.
     BrokeOff,
+    /// Nothing worked on it: the computer slept, or the session sat still.
+    Quiet,
 }
 
 impl PauseWhy {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Owner,
         Self::Deadline,
         Self::Stalled,
         Self::Budget,
         Self::BrokeOff,
+        Self::Quiet,
     ];
 
     /// The reason as the pauses file records it, and as receipts repeat it.
@@ -38,6 +41,7 @@ impl PauseWhy {
             Self::Stalled => "no progress was made",
             Self::Budget => "what is left reached its budget",
             Self::BrokeOff => "the shift broke off here and Start resumed it",
+            Self::Quiet => "nothing worked on it: the computer slept, or the session sat still",
         }
     }
 
@@ -46,7 +50,7 @@ impl PauseWhy {
     pub fn words(self) -> &'static str {
         match self {
             Self::Owner => "stopped by the owner",
-            Self::Deadline | Self::Stalled | Self::Budget => self.reason(),
+            Self::Deadline | Self::Stalled | Self::Budget | Self::Quiet => self.reason(),
             Self::BrokeOff => "the session ended before the work did",
         }
     }
@@ -60,6 +64,7 @@ impl PauseWhy {
             Self::Stalled => "stalled",
             Self::Budget => "budget",
             Self::BrokeOff => "brokeOff",
+            Self::Quiet => "quiet",
         }
     }
 

@@ -180,3 +180,19 @@ fn clean_never_applies_history_retention() {
         "filed history is never a candidate: {out}"
     );
 }
+
+#[test]
+fn a_finished_shifts_worktree_is_named_and_left() {
+    let f = Fixture::new("clean-worktree");
+    site(&f);
+    crate::workspace::repository(&f.project.join("app"));
+    let path = f.project.join("app").display().to_string();
+    f.file(
+        "shifts/night/runtime/shift-worktree",
+        &format!("path={path}\nbranch=main\ncheckout={path}\nshift=x\n"),
+    );
+    let (out, code) = clean(&f, &["--preview"]);
+    assert_eq!(code, 0, "{out}");
+    let named = out.lines().any(|l| l.contains(&path) && l.contains("main"));
+    assert!(named, "{out}");
+}

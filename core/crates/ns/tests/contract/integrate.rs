@@ -30,6 +30,9 @@ fn review(f: &Fixture, number: &str) {
     let (said, code) = hand_out(f, "aa11", &["--custom", "quick", "--review"]);
     assert_eq!(code, 0, "{said}");
     ended(&runtime(f, &format!("review{number}-aa11")));
+    let (said, code) = ns(f, &["review", "finish", "--item", "aa11"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains(": approved"), "{said}");
 }
 
 fn integrate(f: &Fixture, rest: &[&str]) -> (String, i32) {
@@ -234,7 +237,7 @@ fn edits_left_for_the_coordinator_are_merged_as_they_were_reviewed() {
 }
 
 #[test]
-fn a_worktree_is_free_to_go_once_its_item_is_merged_everywhere() {
+fn a_worktree_is_free_to_go_once_its_item_is_merged_everywhere_and_ticked() {
     let f = started("integrate-release", REVIEWED);
     let (api, web) = built(&f);
     commit(&api, "b.txt", "a change");
@@ -247,6 +250,7 @@ fn a_worktree_is_free_to_go_once_its_item_is_merged_everywhere() {
             .map(|r| {
                 decide(
                     &BuilderWorktree {
+                        workspace: &f.project,
                         record: &r.record,
                         commit: &r.commit,
                         shift_branch: &r.shift_branch,
@@ -265,6 +269,10 @@ fn a_worktree_is_free_to_go_once_its_item_is_merged_everywhere() {
     assert_eq!(stands()[0], waits(Pending::Merge("web".into())));
     let (said, code) = integrate(&f, &[]);
     assert_eq!(code, 0, "{said}");
+    assert_eq!(stands(), [waits(Pending::Tick), waits(Pending::Tick)]);
+    let list = f.project.join(".nightshift/shifts/later/punch-list.md");
+    let text = fs::read_to_string(&list).expect("the list");
+    fs::write(&list, text.replace("- [ ]", "- [x]")).expect("ticked");
     let free = Decision::Remove {
         build_output: Vec::new(),
     };
@@ -280,7 +288,7 @@ fn work_still_being_built_or_read_is_not_merged_and_a_missing_review_is_named() 
     let (said, code) = integrate(&f, &["--without-review", "no reviewer is signed in"]);
     assert_eq!(code, 1, "{said}");
     assert!(
-        said.contains("refuse work later-review-aa11 is still at work on it"),
+        said.contains("refuse work the Reviewer of item aa11 is still at work on it"),
         "{said}"
     );
     ns(&f, &["stop-shift", "--shift", "later-review-aa11"]);

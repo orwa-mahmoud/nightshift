@@ -7,7 +7,7 @@ use nightshift_domain::agent_line;
 use nightshift_domain::reading::Read;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_infra::site::Site;
-use nightshift_infra::{agents, checkouts, reading, review_record};
+use nightshift_infra::{agents, checkouts, integration, reading, review_record};
 
 use super::{remove, Agent};
 
@@ -29,8 +29,9 @@ pub(super) fn plan(
         Some(&last) => {
             let name = agent_name(shift, AgentRole::Review(last), item);
             let before = reading::of(&parent.for_shift(&name));
+            let decided = review_record::page(parent, receipt, last).verdict.is_some();
             let goes_on = agents::busy(parent, &name)
-                || !reading::finished(parent, &name) && unchanged(&before, &reads);
+                || !decided && !reading::finished(parent, &name) && unchanged(&before, &reads);
             last + u32::from(!goes_on)
         }
     };
@@ -163,8 +164,24 @@ impl Agent<'_> {
             ""
         };
         let page = self.review_page().unwrap_or_default();
+        let open: Vec<String> = integration::open_findings(
+            &self.parent,
+            (
+                &self.shift(),
+                self.reads.first().map_or("", |r| &r.owner),
+                item,
+            ),
+        )
+        .iter()
+        .map(|o| format!("{}.{} {}", o.review, o.finding.number, o.finding.what))
+        .collect();
+        let earlier = if open.is_empty() {
+            String::new()
+        } else {
+            format!(" Check each finding still open from an earlier review, and record again one that still stands: {}.", open.join("; "))
+        };
         format!(
-            "{you}.{begin} As the Agents section of the nightshift skill says, read the item with ns punch-list item {item}, its receipt and any evidence, and the changes that made it, where they are: {}. Include staged, unstaged and new files. Those checkouts belong to others: change no file in them, and do not commit, switch branch, stash or clean there. Write what you find, or that you found nothing, in {}, and append each finding to the shift's snag log, {snags}. Then stop.",
+            "{you}.{begin} As the Agents section of the nightshift skill says, read the item with ns punch-list item {item}, its receipt and any evidence, and the changes that made it, where they are: {}. Include staged, unstaged and new files. Those checkouts belong to others: change no file in them, and do not commit, switch branch, stash or clean there. Record each finding with `ns review finding --item {item} --what \"<the problem and where>\"`, adding --serious when the work must not go in with it, and append it to the shift's snag log, {snags}. Anything else worth saying goes on the review's page, {}.{earlier} When you have read it all, also when you found nothing, give the verdict with `ns review finish --item {item}`: without it the review counts for nothing. Then stop.",
             self.places().join("; "),
             page.display()
         )

@@ -9,8 +9,18 @@ pub enum Pending {
     Review,
     Decision,
     Retry,
+    /// The item's box is still open, so its checks are not behind it.
+    Tick,
+    /// This check failed the last time it ran for the item.
+    Check(String),
     /// The same assignment is not merged yet in this other repository.
     Merge(String),
+    /// This commit, where it is in words, was made there and is not on the branch that was merged.
+    Astray(String),
+    /// What the owner's preparation made for it could not be torn down yet.
+    Teardown,
+    /// The owner keeps merged worktrees: the setting is off.
+    SetOff,
 }
 
 impl fmt::Display for Pending {
@@ -18,10 +28,24 @@ impl fmt::Display for Pending {
         match self {
             Self::Review => f.write_str("a review is still pending"),
             Self::Decision => f.write_str("a decision is still pending"),
-            Self::Retry => f.write_str("a retry is still pending"),
+            Self::Retry => f.write_str("its Builder stopped before the item was done"),
+            Self::Tick => f.write_str("its item is not ticked yet"),
+            Self::Check(command) => {
+                write!(
+                    f,
+                    "the check `{command}` failed the last time it ran for this item"
+                )
+            }
             Self::Merge(repository) => {
                 write!(f, "its work in {repository} is not merged yet")
             }
+            Self::Astray(commit) => {
+                write!(f, "commit {commit}, and not on the branch that is merged")
+            }
+            Self::Teardown => f.write_str(
+                "what its preparation made is not torn down yet; the shift log says why",
+            ),
+            Self::SetOff => f.write_str("shift.autoRemoveMergedWorktrees is off"),
         }
     }
 }
@@ -33,6 +57,8 @@ pub enum Keep {
     NotRecorded,
     /// The record belongs to the Coordinator, a Reviewer or a Judge.
     NotABuilders,
+    /// It belongs to a project other than this one.
+    Elsewhere,
     /// It is the checkout the repository itself lives in.
     OwnCheckout,
     /// It has the shift's own branch, which is the Coordinator's.
@@ -60,8 +86,32 @@ pub enum Keep {
     Unchecked(Vec<String>),
     /// Ignored files that no build makes again, as far as their names tell.
     Ignored(Vec<String>),
+    /// Files copied in from the owner's checkout that no longer read as they do there.
+    CopyChanged(Vec<String>),
+    /// Git removes a worktree with submodules only by force, and what was committed only in one of
+    /// them goes with it.
+    Submodules(Vec<String>),
     /// Git or the file system could not answer.
     Unreadable(String),
+}
+
+impl Keep {
+    /// Whether this passes by itself as the shift goes on, so nobody has to act on it.
+    #[must_use]
+    pub fn passes(&self) -> bool {
+        matches!(
+            self,
+            Self::InUse(_)
+                | Self::Waiting(
+                    Pending::Review
+                        | Pending::Decision
+                        | Pending::Retry
+                        | Pending::Tick
+                        | Pending::Merge(_)
+                        | Pending::SetOff
+                )
+        )
+    }
 }
 
 /// How many files a sentence names before it counts the rest.
@@ -85,6 +135,7 @@ impl fmt::Display for Keep {
         match self {
             Self::NotRecorded => f.write_str("no record names it as a Builder's worktree"),
             Self::NotABuilders => f.write_str("it is not a Builder's worktree"),
+            Self::Elsewhere => f.write_str("it belongs to another project"),
             Self::OwnCheckout => f.write_str("it is the repository's own checkout"),
             Self::ShiftBranch(branch) => write!(f, "it holds the shift's own branch {branch}"),
             Self::NotAWorktree => {
@@ -119,6 +170,16 @@ impl fmt::Display for Keep {
                 f,
                 "it holds ignored files that may exist nowhere else: {}",
                 named(files)
+            ),
+            Self::CopyChanged(files) => write!(
+                f,
+                "it holds copied files that differ from those in your checkout: {}",
+                named(files)
+            ),
+            Self::Submodules(paths) => write!(
+                f,
+                "it has submodules, which Git removes only by force ({}); make sure their commits are pushed, then remove it with git worktree remove --force",
+                named(paths)
             ),
             Self::Unreadable(why) => write!(f, "its state could not be read: {why}"),
         }

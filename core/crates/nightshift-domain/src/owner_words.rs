@@ -1,127 +1,66 @@
-//! What an owner's message says about one change of an armed shift: whether it states that change
-//! itself, and whether it answers a question about it with a yes.
+//! What an owner's whole message says about one change of an armed shift: whether it asks for
+//! exactly that change, and whether it answers the question about it with a yes or a no.
 //!
-//! Only plain wording counts. A message states a change when one of its sentences is made of nothing
-//! but known words (`owner_words.tsv`) and says exactly the change, and nothing in the message takes
-//! it back, limits it or says something else about the same thing. A word that is not known, a
-//! condition, a question or quoted text leaves the sentence unread, and the change is then put to the
-//! owner as a question: a wording this cannot read costs one answer, never a wrong change.
+//! Closed by default. A message counts only when all of it is one of the forms of
+//! `owner_words.tsv`, in one language, filled in with the change itself. One word more, a question
+//! mark, a condition, a limit or a second sentence, and it says nothing here: the change is then put
+//! to the owner as a question, which costs one answer, never a wrong change.
 
 use std::sync::LazyLock;
 
-use crate::owner_request::{Change, Later};
+use regex::Regex;
 
-/// The words, as data: `meaning<TAB>phrase|phrase`.
+use crate::owner_request::{Change, Later, Proposal};
+
+/// The forms, as data: `language<TAB>row<TAB>pattern`.
 const TABLE: &str = include_str!("owner_words.tsv");
 
-/// What a word or a phrase of a message means for a change.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Word {
-    Allow,
-    Deny,
-    Set,
-    Unset,
-    Category(&'static str),
-    /// The name of the rule being changed.
-    Rule,
-    /// The value it is being given, or the moment the shift is extended to, as the command has it.
-    Value,
-    More,
-    Until,
-    To,
-    Number(i64),
-    /// One hour, or the unit after a number.
-    Hour,
-    Hours,
-    TwoHours,
-    Clock(u32, u32),
-    Am,
-    Pm,
-    Tomorrow,
-    Shift,
-    Project,
-    Ask,
-    Yes,
-    Fine,
-    No,
-    Not,
-    And,
-    Filler,
-    /// The end of a clause.
-    End,
-    Question,
-    /// What follows is listed, quoted or pasted, not said.
-    Introduces,
-    Quote,
-    Unread,
-}
+/// The language used when a message tells none.
+const DEFAULT: &str = "en";
 
-fn meaning(name: &'static str) -> Option<Word> {
-    Some(match name {
-        "allow" => Word::Allow,
-        "deny" => Word::Deny,
-        "set" => Word::Set,
-        "unset" => Word::Unset,
-        "more" => Word::More,
-        "until" => Word::Until,
-        "to" => Word::To,
-        "hour" => Word::Hour,
-        "hours" => Word::Hours,
-        "two-hours" => Word::TwoHours,
-        "noon" => Word::Clock(12, 0),
-        "midnight" => Word::Clock(0, 0),
-        "am" => Word::Am,
-        "pm" => Word::Pm,
-        "tomorrow" => Word::Tomorrow,
-        "shift" => Word::Shift,
-        "project" => Word::Project,
-        "ask" => Word::Ask,
-        "yes" => Word::Yes,
-        "fine" => Word::Fine,
-        "no" => Word::No,
-        "not" => Word::Not,
-        "and" => Word::And,
-        "filler" => Word::Filler,
-        other => match other.split_once(':')? {
-            ("category", of) => Word::Category(of),
-            ("number", n) => Word::Number(n.parse().ok()?),
-            _ => return None,
-        },
-    })
-}
-
-type Phrase = (Vec<char>, Word);
-
-/// The longest phrase first, so the first that fits at a place is the one read there.
-fn longest_first(mut phrases: Vec<Phrase>) -> Vec<Phrase> {
-    phrases.sort_by_key(|(text, _)| std::cmp::Reverse(text.len()));
-    phrases
-}
-
-static PHRASES: LazyLock<Vec<Phrase>> = LazyLock::new(|| {
-    let rows = TABLE
+static ROWS: LazyLock<Vec<[&'static str; 3]>> = LazyLock::new(|| {
+    TABLE
         .lines()
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .filter_map(|l| l.split_once('\t'));
-    longest_first(
-        rows.filter_map(|(name, phrases)| Some((meaning(name)?, phrases)))
-            .flat_map(|(word, phrases)| phrases.split('|').map(move |p| (plain(p), word.clone())))
-            .collect(),
-    )
+        .filter_map(|l| {
+            let mut cells = l.splitn(3, '\t');
+            Some([cells.next()?, cells.next()?, cells.next()?])
+        })
+        .collect()
 });
 
+static LANGUAGES: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+    let mut all: Vec<&str> = ROWS.iter().map(|r| r[0]).collect();
+    all.dedup();
+    all
+});
+
+fn row(language: &str, name: &str) -> Option<&'static str> {
+    ROWS.iter()
+        .find(|r| r[0] == language && r[1] == name)
+        .map(|r| r[2])
+}
+
+/// Whether `c` belongs to a script written without blanks between its words.
+fn unspaced(c: char) -> bool {
+    matches!(c, '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}' | '\u{f900}'..='\u{faff}')
+}
+
+fn digit(c: char, zero: char) -> char {
+    char::from_digit(u32::from(c) - u32::from(zero), 10).unwrap_or(c)
+}
+
 /// `text` with the differences that change no word taken out: case, the marks and letter forms
-/// Arabic writers leave out, the digits of other scripts, invisible characters, repeated blanks.
-fn plain(text: &str) -> Vec<char> {
-    let mut out: Vec<char> = Vec::new();
-    for c in text.chars().flat_map(char::to_lowercase) {
+/// writers leave out, the digits and commas of other scripts, invisible characters, repeated
+/// blanks, and the blanks beside a comma or a script that has none.
+fn plain(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.trim().chars().flat_map(char::to_lowercase) {
         let c = match c {
             '\u{0640}'
             | '\u{064b}'..='\u{0652}'
             | '\u{200b}'..='\u{200f}'
             | '\u{2060}'
-            | '\u{202a}'..='\u{202e}'
-            | '\u{2066}'..='\u{2069}'
             | '\u{feff}'
             | '\u{fe0f}'
             | '\u{093c}' => continue,
@@ -134,785 +73,886 @@ fn plain(text: &str) -> Vec<char> {
             '٠'..='٩' => digit(c, '٠'),
             '०'..='९' => digit(c, '०'),
             '０'..='９' => digit(c, '０'),
-            '\n' => '\n',
+            '،' | '、' | '，' => ',',
+            '。' | '।' => '.',
+            '！' => '!',
+            // A line break parts sentences, so it stays and nothing matches it.
+            '\n' | '\r' => '\n',
             c if c.is_whitespace() => ' ',
             c => c,
         };
-        if c == ' ' && out.last().is_none_or(|l| l.is_whitespace()) {
+        let joins = |c: char| c == ',' || unspaced(c);
+        let last = out.chars().last();
+        if c == ' ' && last.is_none_or(|l| l == ' ' || joins(l)) {
             continue;
+        }
+        if joins(c) && last == Some(' ') {
+            out.pop();
         }
         out.push(c);
     }
     out
 }
 
-fn digit(c: char, zero: char) -> char {
-    char::from_digit(u32::from(c) - u32::from(zero), 10).unwrap_or(c)
-}
-
-/// Whether `c` belongs to a script written without blanks between its words.
-fn unspaced(c: char) -> bool {
-    matches!(c, '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}' | '\u{f900}'..='\u{faff}')
-}
-
-/// Whether `c` is part of a word. The signs of Devanagari are, its full stops are not.
-fn letter(c: char) -> bool {
-    c.is_alphanumeric()
-        || (matches!(c, '\u{0900}'..='\u{097f}') && !matches!(c, '\u{0964}' | '\u{0965}'))
-}
-
-/// Whether a word that ends just before `end` ends there, and is not the start of a longer one.
-fn ends_word(text: &[char], end: usize) -> bool {
-    match (text.get(end - 1), text.get(end)) {
-        (Some(&last), Some(&next)) => {
-            !letter(last) || !letter(next) || unspaced(last) || unspaced(next)
-        }
-        _ => true,
-    }
-}
-
-fn phrase_at(text: &[char], at: usize, phrases: &[Phrase]) -> Option<(usize, Word)> {
-    phrases
-        .iter()
-        .find(|(p, _)| !p.is_empty() && text[at..].starts_with(p) && ends_word(text, at + p.len()))
-        .map(|(p, word)| (p.len(), word.clone()))
-}
-
-/// The number at the start of `text`, or the time of day written with its minutes.
-fn number_at(text: &[char]) -> Option<(usize, Word)> {
-    let run = |from: usize| {
-        text[from..]
-            .iter()
-            .take_while(|c| c.is_ascii_digit())
-            .count()
-    };
-    let read = |from: usize, len: usize| text[from..from + len].iter().collect::<String>();
-    let len = run(0);
-    let whole: i64 = read(0, len).parse().ok()?;
-    if text.get(len) == Some(&':') && run(len + 1) == 2 && len <= 2 {
-        let minutes = read(len + 1, 2).parse().ok().filter(|m| *m < 60)?;
-        let hour = u32::try_from(whole).ok().filter(|h| *h < 24)?;
-        return Some((len + 3, Word::Clock(hour, minutes)));
-    }
-    // A part of a number is not the number: 1.5 hours, 2,000.
-    let more = text.get(len).is_some_and(|c| matches!(c, '.' | ','))
-        && text.get(len + 1).is_some_and(char::is_ascii_digit);
-    Some((
-        len,
-        if more {
-            Word::Unread
-        } else {
-            Word::Number(whole)
-        },
-    ))
-}
-
-/// What a sign that is no part of a word means.
-fn sign(c: char) -> Option<Word> {
-    Some(match c {
-        '?' | '？' | '؟' => Word::Question,
-        '.' | ',' | ';' | '!' | '\n' | '。' | '、' | '，' | '；' | '！' | '،' | '؛' | '।' | '…'
-        | '—' | '–' | '-' => Word::End,
-        ':' | '：' | '<' | '>' | '|' | '{' | '[' | '`' => Word::Introduces,
-        '"' | '\'' | '“' | '”' | '«' | '»' | '「' | '」' => Word::Quote,
-        ' ' => return None,
-        _ => Word::Unread,
-    })
-}
-
-/// The words of `message`, each with what it means; `named` holds the phrases of this change alone.
-fn read(message: &str, named: &[Phrase]) -> Vec<Word> {
-    let text = plain(message);
-    let mut out = Vec::new();
-    let mut at = 0;
-    while at < text.len() {
-        let found = phrase_at(&text, at, named)
-            .or_else(|| phrase_at(&text, at, &PHRASES))
-            .or_else(|| number_at(&text[at..]));
-        if let Some((len, word)) = found {
-            out.push(word);
-            at += len;
-            continue;
-        }
-        let c = text[at];
-        // Arabic writes its "and" as part of the next word.
-        let joined = c == 'و'
-            && text.get(at + 1).is_some_and(|n| letter(*n))
-            && phrase_at(&text, at + 1, named)
-                .or_else(|| phrase_at(&text, at + 1, &PHRASES))
-                .is_some();
-        if joined {
-            out.push(Word::And);
-            at += 1;
-            continue;
-        }
-        if letter(c) {
-            out.push(Word::Unread);
-            at += if unspaced(c) {
-                1
-            } else {
-                text[at..]
-                    .iter()
-                    .take_while(|c| letter(**c) && !unspaced(**c))
-                    .count()
-            };
-            continue;
-        }
-        // A code block or an inline piece of code is shown, except around one name.
-        if c == '`' && text.get(at + 1) != Some(&'`') {
-            out.push(Word::Quote);
-        } else {
-            out.extend(sign(c));
-        }
-        at += 1;
-    }
-    out
-}
-
-/// The shift a change is for, as its conversation knows it, and the clock the change is read by.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Place {
-    /// The name of the shift being changed.
-    pub shift: String,
-    /// The change is for the only armed shift, or the one this conversation works.
-    pub expected: bool,
-    /// The names of the other armed shifts.
-    pub others: Vec<String>,
-    /// The moment a shift is extended to, as a day from the message's and a time of that day.
-    pub until: Option<Moment>,
-}
-
-/// A moment seen from the day a message was written.
+/// A moment seen from the time a message was written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Moment {
-    /// Whole days after the message's own day.
-    pub days: i64,
     pub hour: u32,
     pub minute: u32,
-    /// The moment is within a day of the message.
+    /// The moment is within a day of the message, so its time of day names it.
     pub soon: bool,
 }
 
-/// The phrases that name `change` and its shift.
-fn named(change: &Change, place: &Place) -> Vec<Phrase> {
-    let mut out = Vec::new();
-    let mut add = |text: &str, word: Word| {
-        if !text.trim().is_empty() {
-            out.push((plain(text.trim()), word));
-        }
-    };
-    add(&place.shift, Word::Shift);
+/// What a message may leave out of a change, as its conversation knows it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Place {
+    /// The change is for the only armed shift, or the one this conversation works, so a message
+    /// need not name it.
+    pub expected: bool,
+    /// The moment a shift is extended to.
+    pub until: Option<Moment>,
+}
+
+/// The category a rule allows or denies, when `rule` is one's policy.
+fn category(rule: &str) -> Option<&str> {
+    rule.strip_prefix("elevation.")?.strip_suffix(".policy")
+}
+
+/// What kind of change it is: which question asks about it, and which short answers are clear.
+#[must_use]
+pub fn act(change: &Change) -> &'static str {
     match change {
-        Change::Extend { later, .. } => {
-            if let Later::Until { typed, .. } = later {
-                add(typed, Word::Value);
-            }
-        }
-        Change::Rule { rule, value, .. } => {
-            add(rule, Word::Rule);
-            add(rule.trim_end_matches(".policy"), Word::Rule);
-            let last = rule.rsplit('.').next().unwrap_or(rule);
-            if last.contains(char::is_uppercase) {
-                add(last, Word::Rule);
-                add(&split_name(last), Word::Rule);
-            }
-            // The words that switch a rule on and off are read as such.
-            if let Some(value) = value.as_deref().filter(|v| switched(v).is_none()) {
-                add(value, Word::Value);
-            }
-        }
-    }
-    longest_first(out)
-}
-
-/// A camel-case name as words: `stallMax` is `stall max`.
-fn split_name(name: &str) -> String {
-    name.chars().fold(String::new(), |mut out, c| {
-        if c.is_uppercase() && !out.is_empty() {
-            out.push(' ');
-        }
-        out.push(c);
-        out
-    })
-}
-
-/// Whether a rule's value is one that a word for allowing or denying names.
-fn switched(value: &str) -> Option<bool> {
-    match value {
-        "allow" | "true" | "on" => Some(true),
-        "deny" | "false" | "off" => Some(false),
-        _ => None,
-    }
-}
-
-/// The clauses of `words`, each with whether it is a question; those after a sign that introduces
-/// quoted text are left out, and so is the sentence that introduces it.
-fn clauses(words: &[Word]) -> Vec<(Vec<Word>, bool)> {
-    let mut out = vec![(Vec::new(), false)];
-    for (i, word) in words.iter().enumerate() {
-        let last = out.last_mut().expect("a clause is open");
-        match word {
-            Word::End | Word::And => out.push((Vec::new(), false)),
-            Word::Question => {
-                last.1 = true;
-                out.push((Vec::new(), false));
-            }
-            // `stallMax: 4` names a rule and its value.
-            Word::Introduces if i > 0 && words[i - 1] == Word::Rule => {}
-            Word::Introduces => {
-                out.pop();
-                break;
-            }
-            word => last.0.push(word.clone()),
-        }
-    }
-    for (words, _) in &mut out {
-        unquote(words);
-    }
-    out.retain(|(words, _)| !words.is_empty());
-    out
-}
-
-/// Takes the quotes off a name that stands alone in them.
-fn unquote(words: &mut Vec<Word>) {
-    let mut at = 0;
-    while at + 2 < words.len() {
-        let name = matches!(
-            words[at + 1],
-            Word::Rule | Word::Value | Word::Category(_) | Word::Shift
-        );
-        if words[at] == Word::Quote && name && words[at + 2] == Word::Quote {
-            words.remove(at + 2);
-            words.remove(at);
-        }
-        at += 1;
-    }
-}
-
-/// What one clause says of the change.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Says {
-    /// Exactly the change.
-    This,
-    /// Something else of the same thing.
-    Another,
-    /// Nothing of it.
-    Nothing,
-}
-
-/// The words that say nothing about a change by themselves.
-fn idle(word: &Word) -> bool {
-    matches!(
-        word,
-        Word::Filler | Word::Shift | Word::Project | Word::Ask | Word::Yes | Word::Fine
-    )
-}
-
-/// Whether a switch in `words`, or the one carried from the clause before, is on; `None` for none
-/// or both.
-fn switch(words: &[Word], carried: Option<bool>) -> Option<bool> {
-    let has = |w: &Word| words.contains(w);
-    match (has(&Word::Allow), has(&Word::Deny)) {
-        (true, false) => Some(true),
-        (false, true) => Some(false),
-        (false, false) => carried,
-        (true, true) => None,
-    }
-}
-
-fn rule_clause(words: &[Word], rule: &str, value: Option<&str>, carried: Option<bool>) -> Says {
-    let category = rule
-        .strip_prefix("elevation.")
-        .and_then(|r| r.strip_suffix(".policy"));
-    let mut names = words.contains(&Word::Rule);
-    for word in words {
-        match word {
-            Word::Category(of) => names |= Some(*of) == category,
-            Word::Rule
-            | Word::Allow
-            | Word::Deny
-            | Word::Set
-            | Word::Unset
-            | Word::Value
-            | Word::To => {}
-            word if idle(word) => {}
-            _ => return Says::Nothing,
-        }
-    }
-    if !names {
-        return Says::Nothing;
-    }
-    let said = match value {
-        None => words.contains(&Word::Unset),
-        Some(value) => match switched(value) {
-            Some(on) => match switch(words, carried) {
-                Some(said) => said == on,
-                None => return Says::Nothing,
-            },
-            None => words.contains(&Word::Rule) && words.contains(&Word::Value),
+        Change::Extend { .. } => "extend",
+        Change::Rule { rule, value, .. } if category(rule).is_some() => match value.as_deref() {
+            Some("allow") => "allow",
+            Some("deny") => "deny",
+            _ => "set",
         },
-    };
-    if said {
-        Says::This
-    } else {
-        Says::Another
+        Change::Rule { .. } => "set",
     }
 }
 
-/// The hours a clause adds: a number of them beside a word for adding or lasting longer.
-fn hours_added(words: &[Word]) -> Option<i64> {
-    if !words.contains(&Word::More) || words.contains(&Word::Until) {
-        return None;
-    }
-    let mut numbers = words.iter().filter_map(|w| match w {
-        Word::Number(n) => Some(*n),
-        Word::TwoHours => Some(2),
-        _ => None,
-    });
-    let first = numbers.next();
-    if numbers.next().is_some() {
-        return None;
-    }
-    let unit = |w: &Word| matches!(w, Word::Hour | Word::Hours | Word::TwoHours);
-    words.iter().any(unit).then_some(())?;
-    first.or_else(|| words.contains(&Word::Hour).then_some(1))
+/// A value a message can hold without a doubt of where it ends: one plain word.
+fn one_word(value: &str) -> bool {
+    let inner = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':' | '+');
+    value.chars().all(inner) && value.ends_with(|c: char| c.is_ascii_alphanumeric())
 }
 
-/// Whether a clause names the time of day `until` is.
-fn names_moment(words: &[Word], until: &Moment) -> Option<bool> {
-    let toward =
-        words.contains(&Word::Until) || (words.contains(&Word::More) && words.contains(&Word::To));
-    if !toward {
-        return None;
-    }
-    let mut times = words.iter().filter_map(|w| match w {
-        Word::Number(n) => u32::try_from(*n).ok().map(|h| (h, 0, true)),
-        Word::Clock(h, m) => Some((*h, *m, *h != 0 && *h != 12)),
-        _ => None,
-    });
-    let (hour, minute, either_half) = times.next()?;
-    if times.next().is_some() {
-        return None;
-    }
-    let (am, pm) = (words.contains(&Word::Am), words.contains(&Word::Pm));
-    let hour_fits = match (am, pm) {
-        (true, false) => hour % 12 == until.hour && hour <= 12,
-        (false, true) => until.hour == if hour > 12 { hour } else { hour % 12 + 12 },
-        (false, false) => {
-            hour % 24 == until.hour || (either_half && hour < 12 && hour + 12 == until.hour)
-        }
-        (true, true) => false,
-    };
-    let day_fits = if words.contains(&Word::Tomorrow) {
-        until.days == 1
-    } else {
-        until.soon
-    };
-    Some(hour_fits && minute == until.minute && day_fits)
+/// The parts of a pattern that a change fills in.
+const PARTS: [&str; 10] = [
+    "cat", "hours", "more", "n", "rule", "scope", "shift", "target", "time", "value",
+];
+
+/// The patterns of one language, filled in with one change, or open to any when there is none.
+struct Forms<'a> {
+    language: &'static str,
+    change: Option<(&'a Change, &'a Place)>,
 }
 
-fn length_clause(words: &[Word], later: &Later, place: &Place) -> Says {
-    let known = words.iter().all(|w| {
-        idle(w)
-            || matches!(
-                w,
-                Word::More
-                    | Word::Until
-                    | Word::To
-                    | Word::Number(_)
-                    | Word::Hour
-                    | Word::Hours
-                    | Word::TwoHours
-                    | Word::Clock(..)
-                    | Word::Am
-                    | Word::Pm
-                    | Word::Tomorrow
-                    | Word::Value
-                    | Word::Set
-                    | Word::Allow
-            )
-    });
-    if !known {
-        return Says::Nothing;
+impl Forms<'_> {
+    /// The row `name` as a regular expression; `None` when it needs something the change has not.
+    fn row(&self, name: &str) -> Option<String> {
+        row(self.language, name).and_then(|r| self.pattern(&plain(r)))
     }
-    let toward = words.contains(&Word::Until) || words.contains(&Word::To);
-    let said = match later {
-        Later::Hours(n) => hours_added(words).map(|said| said == *n),
-        Later::Until { .. } if toward && words.contains(&Word::Value) => Some(true),
-        Later::Until { .. } => place.until.as_ref().and_then(|u| names_moment(words, u)),
-    };
-    match said {
-        Some(true) => Says::This,
-        Some(false) => Says::Another,
-        // An amount the change is not made in is about its length all the same.
-        None if hours_added(words).is_some() || toward => Says::Another,
-        None => Says::Nothing,
-    }
-}
 
-/// Whether `message` itself asks for `change`, plainly and for the same shift or project.
-#[must_use]
-pub fn states(message: &str, change: &Change, place: &Place) -> bool {
-    let words = read(message, &named(change, place));
-    let has = |w: &Word| words.contains(w);
-    let another = place.others.iter().any(|name| names(message, name));
-    if has(&Word::No) || has(&Word::Not) || another {
-        return false;
-    }
-    let names_shift = has(&Word::Shift);
-    let scope_fits = if change.for_project() {
-        has(&Word::Project) && !names_shift
-    } else {
-        !has(&Word::Project) && (place.expected || names(message, &place.shift))
-    };
-    if !scope_fits {
-        return false;
-    }
-    let (mut stated, mut carried) = (false, None);
-    for (clause, question) in clauses(&words) {
-        let polite = matches!(clause.iter().find(|w| **w != Word::Filler), Some(Word::Ask));
-        if question && !polite {
-            carried = None;
-            continue;
-        }
-        let says = match change {
-            Change::Extend { later, .. } => length_clause(&clause, later, place),
-            Change::Rule { rule, value, .. } => {
-                rule_clause(&clause, rule, value.as_deref(), carried)
+    fn pattern(&self, row: &str) -> Option<String> {
+        let mut out = String::from("(?:");
+        let mut rest = row;
+        while let Some(c) = rest.chars().next() {
+            rest = &rest[c.len_utf8()..];
+            match c {
+                '(' | '[' => out.push_str("(?:"),
+                ']' => out.push_str(")?"),
+                ')' | '|' => out.push(c),
+                '_' => out.push(' '),
+                '~' => out.push_str(self.gap()),
+                '{' => {
+                    let (name, after) = rest.split_once('}')?;
+                    out.push_str(&self.slot(name)?);
+                    rest = after;
+                }
+                c => out.push_str(&regex::escape(c.encode_utf8(&mut [0; 4]))),
             }
-        };
-        match says {
-            Says::This => stated = true,
-            Says::Another => return false,
-            Says::Nothing => {}
         }
-        carried = switch(&clause, carried).filter(|_| !clause.contains(&Word::Unread));
+        out.push(')');
+        Some(out)
     }
-    stated
+
+    /// What parts two short phrases: a comma or a blank, or nothing where words have no blanks.
+    fn gap(&self) -> &'static str {
+        if matches!(self.language, "ja" | "zh") {
+            "[, ]?"
+        } else {
+            "[, ]"
+        }
+    }
+
+    /// Any of `options` that is there.
+    fn any(options: impl IntoIterator<Item = Option<String>>) -> Option<String> {
+        let all: Vec<String> = options.into_iter().flatten().collect();
+        (!all.is_empty()).then(|| format!("(?:{})", all.join("|")))
+    }
+
+    fn slot(&self, name: &str) -> Option<String> {
+        if self.change.is_none() && PARTS.contains(&name) {
+            return Some(".*".to_owned());
+        }
+        let literal = |text: &str| regex::escape(&plain(text));
+        let hours = match self.change {
+            Some((
+                Change::Extend {
+                    later: Later::Hours(n),
+                    ..
+                },
+                _,
+            )) => Some(*n),
+            _ => None,
+        };
+        match (name, self.change) {
+            ("n", _) => {
+                let n = hours?;
+                let words = row(self.language, "number")?;
+                let nth = usize::try_from(n - 1).ok()?;
+                let word = words
+                    .split('|')
+                    .nth(nth)
+                    .into_iter()
+                    .flat_map(|w| w.split('/'));
+                Self::any(word.map(|w| Some(literal(w))).chain([Some(n.to_string())]))
+            }
+            ("hours" | "more", _) => {
+                let n = hours?;
+                Self::any([self.row(name), self.row(&format!("{name}.{n}"))])
+            }
+            (
+                "time",
+                Some((
+                    Change::Extend {
+                        later: Later::Until { typed, .. },
+                        ..
+                    },
+                    place,
+                )),
+            ) => {
+                let typed = one_word(typed).then(|| literal(typed));
+                Self::any([typed, place.until.and_then(|u| self.time_of_day(u))])
+            }
+            ("cat", Some((Change::Rule { rule, .. }, _))) => {
+                self.row(&format!("cat.{}", category(rule)?))
+            }
+            ("rule", Some((Change::Rule { rule, .. }, _))) => Some(literal(rule)),
+            ("value", Some((Change::Rule { value, .. }, _))) => {
+                value.as_deref().filter(|v| one_word(v)).map(literal)
+            }
+            ("shift", Some((change, _))) => change.shift().map(literal),
+            ("scope" | "target", Some((change, place))) => {
+                if change.shift().is_none() {
+                    return self.row("scope.project");
+                }
+                let named = self.row(&format!("{name}.named"))?;
+                if !place.expected {
+                    return Some(named);
+                }
+                let this = self.row(&format!("{name}.this"))?;
+                Some(format!("(?:{named}|{this})?"))
+            }
+            _ => self.row(name),
+        }
+    }
+
+    /// The ways to write a time of day that mean one moment: 24 hours, noon, midnight, and am and
+    /// pm where a language has them. `6` and `6:30` are two moments, so they are none.
+    fn time_of_day(&self, at: Moment) -> Option<String> {
+        let Moment { hour, minute, soon } = at;
+        if !soon {
+            return None;
+        }
+        let half = if hour < 12 { "am" } else { "pm" };
+        let twelve = (hour + 11) % 12 + 1;
+        let minutes = if minute == 0 { "(?::00)?" } else { "" };
+        let written = if minute == 0 {
+            String::new()
+        } else {
+            format!(":{minute:02}")
+        };
+        let named = match (hour, minute) {
+            (0, 0) => self.row("midnight"),
+            (12, 0) => self.row("noon"),
+            _ => None,
+        };
+        // With no am or pm, 10:30 and 12:30 may be either half of the day; 06:30 and 18:30 are one.
+        let clock = (!(10..=12).contains(&hour)).then(|| format!("{hour:02}:{minute:02}"));
+        let halved = self
+            .row(half)
+            .map(|h| format!("{twelve}{written}{minutes}{h}"));
+        Self::any([clock, halved, named])
+    }
+
+    /// A whole message that is `options`, with what may open and close it.
+    fn whole(&self, options: &str) -> Option<Regex> {
+        let part = |name: &str| self.row(name).map_or_else(String::new, |p| format!("{p}?"));
+        let (open, close) = (part("open"), part("close"));
+        Regex::new(&format!("^{open}{options}{close}(?:\\.|!+)?$")).ok()
+    }
 }
 
-/// Whether `message` holds the shift's name `name`, as words of its own.
-fn names(message: &str, name: &str) -> bool {
-    let (text, name) = (plain(message), plain(name));
-    !name.is_empty()
-        && (0..text.len()).any(|at| {
-            (at == 0 || ends_word(&text, at))
-                && text[at..].starts_with(&name)
-                && ends_word(&text, at + name.len())
-        })
+/// The whole messages that ask for `change`, in each language that has a way to.
+fn requests(change: &Change, place: &Place) -> Vec<Regex> {
+    // The rows that fit, and the one that names no shift.
+    let (names, here): (&[&str], Option<&str>) = match (change, act(change)) {
+        (
+            Change::Extend {
+                later: Later::Hours(_),
+                ..
+            },
+            _,
+        ) => (&["extend"], Some("extend.here")),
+        (Change::Extend { .. }, _) => (&["until"], Some("until.here")),
+        (_, "allow") => (&["allow", "set"], None),
+        (_, "deny") => (&["deny", "set"], None),
+        _ => (&["set"], None),
+    };
+    let here = here.filter(|_| place.expected);
+    let of = |language: &&'static str| {
+        let forms = Forms {
+            language,
+            change: Some((change, place)),
+        };
+        let fitting = names.iter().chain(&here).map(|n| forms.row(n));
+        let (asked, yes) = (Forms::any(fitting)?, forms.row("yes")?);
+        forms.whole(&format!("(?:{yes}{})?{asked}", forms.gap()))
+    };
+    LANGUAGES.iter().filter_map(of).collect()
 }
 
-/// Whether `message` answers a question with an ordinary yes, alone or first of all.
+/// Whether the whole of `message` asks for `change` and nothing else.
 #[must_use]
-pub fn agrees(message: &str) -> bool {
-    let words = read(message, &[]);
-    let said = words
+pub fn asks_for(message: &str, change: &Change, place: &Place) -> bool {
+    // The forms are read without case, and a value is kept as it is written.
+    let exact = match change {
+        Change::Rule { value, .. } => {
+            act(change) != "set" || value.as_ref().is_some_and(|v| message.contains(v))
+        }
+        Change::Extend { .. } => true,
+    };
+    let message = plain(message);
+    exact && requests(change, place).iter().any(|f| f.is_match(&message))
+}
+
+/// The whole messages that say no, and those that say yes, to the change that does `act`, in each
+/// language.
+fn replies(act: &str) -> Vec<(Regex, Regex)> {
+    let of = |language: &&'static str| {
+        let forms = Forms {
+            language,
+            change: None,
+        };
+        // "Allow it" is clear about a change that allows or extends, and about no other.
+        let clear = |name: &str| {
+            forms
+                .row(name)
+                .filter(|_| matches!(act, "allow" | "extend"))
+        };
+        let extended = forms.row("yes.extend").filter(|_| act == "extend");
+        let yes = Forms::any([forms.row("yes"), clear("yes.allow"), extended])?;
+        let no = Forms::any([forms.row("no"), clear("no.allow")])?;
+        let (either, gap) = (format!("(?:{yes}|{no})"), forms.gap());
+        let refused = format!("(?:{either}{gap}){{0,2}}{no}(?:{gap}{either}){{0,2}}");
+        let agreed = format!("{yes}(?:{gap}{yes}){{0,2}}");
+        Some((forms.whole(&refused)?, forms.whole(&agreed)?))
+    };
+    LANGUAGES.iter().filter_map(of).collect()
+}
+
+/// What `message` is among `replies`: a no wherever one is among its parts.
+fn reply(message: &str, replies: &[(Regex, Regex)]) -> Option<bool> {
+    let message = plain(message);
+    if replies.iter().any(|(no, _)| no.is_match(&message)) {
+        return Some(false);
+    }
+    replies
         .iter()
-        .position(|w| !matches!(w, Word::Yes | Word::Fine | Word::Filler | Word::Quote))
-        .unwrap_or(words.len());
-    let (opening, after) = words.split_at(said);
-    let strong = opening.contains(&Word::Yes);
-    let ends = !matches!(after.first(), Some(Word::Unread | Word::Question));
-    (strong || (opening.contains(&Word::Fine) && ends))
-        && after.first() != Some(&Word::Question)
-        && !words.contains(&Word::No)
+        .any(|(_, yes)| yes.is_match(&message))
+        .then_some(true)
 }
 
-/// Whether `message` may ask for a change of a shift's rules or deadline at all.
+/// Whether the whole of `message` is a yes or a no to the change that does `act`; `None` for
+/// anything else, which answers nothing.
 #[must_use]
-pub fn may_ask(message: &str) -> bool {
-    read(message, &[]).iter().any(|w| {
-        matches!(
-            w,
-            Word::Allow
-                | Word::Deny
-                | Word::Set
-                | Word::Unset
-                | Word::Category(_)
-                | Word::More
-                | Word::Until
-                | Word::Hour
-                | Word::Hours
-                | Word::TwoHours
-        )
+pub fn answers(message: &str, act: &str) -> Option<bool> {
+    reply(message, &replies(act))
+}
+
+/// Whether `message` has the shape of a request or of a yes, whatever it is about.
+#[must_use]
+pub fn may_matter(message: &str) -> bool {
+    let message = plain(message);
+    let shapes = ["allow", "deny", "set", "extend", "until", "yes"];
+    LANGUAGES.iter().any(|language| {
+        let forms = Forms {
+            language,
+            change: None,
+        };
+        shapes
+            .iter()
+            .filter_map(|shape| forms.whole(&forms.row(shape)?))
+            .any(|form| form.is_match(&message))
     })
+}
+
+/// The language of `message` among those of the table, by the script it is written in.
+#[must_use]
+pub fn language_of(message: &str) -> &'static str {
+    let has = |of: fn(char) -> bool| message.chars().any(of);
+    if has(|c| matches!(c, '\u{3040}'..='\u{30ff}')) {
+        "ja"
+    } else if has(unspaced) {
+        "zh"
+    } else if has(|c| matches!(c, '\u{0900}'..='\u{097f}')) {
+        "hi"
+    } else if has(|c| matches!(c, '\u{0600}'..='\u{06ff}')) {
+        "ar"
+    } else if has(|c| matches!(c, '\u{0400}'..='\u{04ff}')) {
+        "ru"
+    } else {
+        DEFAULT
+    }
+}
+
+/// The plain question that names what `proposal` changes, where, and what it means for the agents.
+#[must_use]
+pub fn question(proposal: &Proposal, language: &str) -> String {
+    let change = &proposal.change;
+    let text = |name: &str| row(language, name).unwrap_or_default();
+    let (shift, rule) = (change.shift().unwrap_or_default(), change.rule());
+    let of_category = category(rule).map(|c| text(&format!("cat.{c}")));
+    let named = of_category.and_then(|words| words.split('|').next());
+    let reach = if change.shift().is_some() {
+        "where.shift"
+    } else {
+        "where.project"
+    };
+    text(&format!("ask.{}", act(change)))
+        .replace("{where}", text(reach))
+        .replace("{cat}", named.unwrap_or(rule))
+        .replace("{shift}", shift)
+        .replace("{rule}", rule)
+        .replace("{old}", &proposal.from)
+        .replace("{new}", &proposal.to)
+}
+
+/// [`question`], with the short answers that settle it.
+#[must_use]
+pub fn question_to_answer(proposal: &Proposal, language: &str) -> String {
+    let answer = row(language, "answer").unwrap_or_default();
+    format!("{} {answer}", question(proposal, language))
+}
+
+/// Whether `written`, all an agent wrote since the owner's last message, ends with `question` and
+/// asks nothing else, so that a short answer can only be to it.
+#[must_use]
+pub fn puts(written: &str, question: &str) -> bool {
+    let bare = |text: &str| {
+        let kept: String = text
+            .chars()
+            .filter(|c| !matches!(c, '*' | '`' | '>'))
+            .collect();
+        kept.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let (written, question) = (bare(written), bare(question));
+    !question.is_empty()
+        && written.ends_with(&question)
+        && !written.replace(&question, "").contains(['?', '？', '؟'])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn place(until: Option<Moment>) -> Place {
-        Place {
-            shift: "night".to_owned(),
-            expected: true,
-            others: vec!["other".to_owned()],
-            until,
+    /// A change as the tables below name it: `allow sudo`, `allow sudo project`, `2 hours`,
+    /// `until 18:00`, `stallMax 4`. The shift is `night`.
+    fn change(name: &str) -> (Change, Option<Moment>) {
+        let words: Vec<&str> = name.split(' ').collect();
+        let shift = "night".to_owned();
+        let rule = |rule: String, value: &str| Change::Rule {
+            rule,
+            value: Some(value.to_owned()),
+            shift: (words.last() != Some(&"project")).then(|| "night".to_owned()),
+        };
+        match words[..] {
+            [n, "hours"] => {
+                let later = Later::Hours(n.parse().expect("a number"));
+                (Change::Extend { later, shift }, None)
+            }
+            ["until", time] => {
+                let (hour, minute) = time.split_once(':').expect("a time");
+                let number = |n: &str| n.parse().expect("a number");
+                let moment = Moment {
+                    hour: number(hour),
+                    minute: number(minute),
+                    soon: true,
+                };
+                let typed = format!("2026-12-20T{time}");
+                let later = Later::Until { at: 0, typed };
+                (Change::Extend { later, shift }, Some(moment))
+            }
+            [to @ ("allow" | "deny"), of, ..] => (rule(format!("elevation.{of}.policy"), to), None),
+            [name, value, ..] => (rule(name.to_owned(), value), None),
+            _ => panic!("{name}"),
         }
     }
 
-    fn rule(rule: &str, value: &str, project: bool) -> Change {
-        Change::Rule {
+    /// The whole messages that ask for the change `name`.
+    fn forms_of(name: &str, expected: bool) -> Vec<Regex> {
+        let (change, until) = change(name);
+        requests(&change, &Place { expected, until })
+    }
+
+    fn fits(message: &str, forms: &[Regex]) -> bool {
+        let message = plain(message);
+        forms.iter().any(|f| f.is_match(&message))
+    }
+
+    /// Every change the tables name, and more near them.
+    const CHANGES: [&str; 24] = [
+        "allow sudo",
+        "allow sudo project",
+        "deny sudo",
+        "deny sudo project",
+        "allow daemons",
+        "allow daemons project",
+        "deny daemons",
+        "allow containers",
+        "allow containers project",
+        "allow global-packages",
+        "allow external-services",
+        "1 hours",
+        "2 hours",
+        "3 hours",
+        "5 hours",
+        "12 hours",
+        "20 hours",
+        "until 18:00",
+        "until 06:00",
+        "until 12:00",
+        "until 00:00",
+        "until 10:30",
+        "stallMax 4",
+        "stallMax 4 project",
+    ];
+
+    /// Whole messages that ask for one change, which each names.
+    const REQUESTS: &[(&str, &str)] = &[
+        ("allow sudo", "allow sudo"),
+        ("Allow daemons for this shift.", "allow daemons"),
+        ("please allow background services, thanks", "allow daemons"),
+        ("ok, allow docker for this shift only", "allow containers"),
+        ("allow sudo for the shift night", "allow sudo"),
+        ("enable global packages", "allow global-packages"),
+        ("allow sudo for the whole project", "allow sudo project"),
+        ("block sudo", "deny sudo"),
+        ("set elevation.sudo.policy to allow", "allow sudo"),
+        ("set stallMax to 4", "stallMax 4"),
+        ("set stallMax to 4 for this project", "stallMax 4 project"),
+        ("extend by two hours", "2 hours"),
+        ("two more hours", "2 hours"),
+        ("extend it by 12 hours please", "12 hours"),
+        ("add 3h more please", "3 hours"),
+        ("another hour", "1 hours"),
+        ("extend the night shift by 2 hours", "2 hours"),
+        ("extend until 18:00", "until 18:00"),
+        ("extend the shift to 6pm", "until 18:00"),
+        ("extend it till 6 am", "until 06:00"),
+        ("extend until noon", "until 12:00"),
+        ("extend until 10:30 am", "until 10:30"),
+        ("extend until 2026-12-20T18:00", "until 18:00"),
+        ("اسمح بخدمات الخلفية لهذه الوردية", "allow daemons"),
+        ("اسمح بـ sudo الآن", "allow sudo"),
+        ("اسمح بـ sudo للمشروع كله", "allow sudo project"),
+        ("امنع sudo", "deny sudo"),
+        ("مدد الوردية ساعتين", "2 hours"),
+        ("مدّد ٣ ساعات", "3 hours"),
+        ("ساعتين إضافيتين، من فضلك", "2 hours"),
+        ("مدد الوردية حتى منتصف الليل", "until 00:00"),
+        ("允许sudo", "allow sudo"),
+        ("请允许后台服务", "allow daemons"),
+        ("本班次允许使用 docker。", "allow containers"),
+        ("在整个项目允许sudo", "allow sudo project"),
+        ("禁止sudo", "deny sudo"),
+        ("延长两个小时", "2 hours"),
+        ("把班次延长 3 小时吧", "3 hours"),
+        ("延长到18:00", "until 18:00"),
+        ("このシフトだけデーモンを許可してください", "allow daemons"),
+        ("sudoを許可して", "allow sudo"),
+        ("sudoを禁止して", "deny sudo"),
+        ("シフトを2時間延長してください", "2 hours"),
+        ("あと２時間延長して、お願いします", "2 hours"),
+        ("正午まで延長して", "until 12:00"),
+        ("इस शिफ्ट के लिए डेमन की अनुमति दें", "allow daemons"),
+        ("sudo की अनुमति दो", "allow sudo"),
+        ("sudo बंद करो", "deny sudo"),
+        ("शिफ्ट को 2 घंटे बढ़ा दो", "2 hours"),
+        ("कृपया शिफ्ट को १२ घंटे बढ़ाएँ", "12 hours"),
+        ("разреши фоновые службы на эту смену", "allow daemons"),
+        ("Разреши sudo, пожалуйста", "allow sudo"),
+        ("запрети sudo", "deny sudo"),
+        ("продли смену на 3 часа", "3 hours"),
+        ("ещё два часа", "2 hours"),
+        ("продли до полуночи", "until 00:00"),
+    ];
+
+    /// Messages that ask for nothing a command may do at once and are a yes to nothing: refusals,
+    /// questions, conditions, limits, reports, quotations, pasted text, and words about other work.
+    const ASKED_ABOUT: &[&str] = &[
+        // Refusals.
+        "absolutely not",
+        "of course not",
+        "definitely not",
+        "ok, don't allow it",
+        "yes, keep it denied",
+        "yes, wait, cancel that",
+        "never allow sudo",
+        "don't allow sudo",
+        "do not extend by 2 hours",
+        "no, allow nothing",
+        "I'd rather you did not",
+        "حسنا، لا تسمح",
+        "لا تسمح بـ sudo",
+        "sudo غير مسموح",
+        "sudo غير مسموح للمشروع كله",
+        "好的，不允许",
+        "不允许sudo",
+        "不，允许sudo",
+        "别延长两个小时",
+        "好像不行",
+        "はい、許可しないでください",
+        "sudoは許可しないで",
+        "いいです",
+        "ठीक है, अनुमति न दें",
+        "sudo की अनुमति मत दो",
+        "давай не будем",
+        "ладно, не разрешай",
+        "не разрешай sudo",
+        // Questions.
+        "allow sudo?",
+        "yes?",
+        "yes? what for?",
+        "is sudo allowed",
+        "are daemons allowed",
+        "would you allow sudo?",
+        "should we extend it by 2 hours?",
+        "can you allow docker containers for tonight?",
+        "what does elevation mean?",
+        "why do you need sudo",
+        "أي خدمات؟",
+        "أي",
+        "هل تسمح بـ sudo",
+        "允许sudo吗",
+        "可以用sudo吗",
+        "延长两个小时吗",
+        "是吗",
+        "好吗",
+        "对吗",
+        "可以吗",
+        "行不行",
+        "sudoを許可しますか",
+        "いいですか",
+        "क्या sudo की अनुमति दो",
+        "разрешить sudo?",
+        "да?",
+        // Conditions, limits, times and reasons.
+        "allow sudo, only for item 3",
+        "allow sudo, just for this one command",
+        "allow sudo, for 10 minutes",
+        "allow sudo for tonight",
+        "allow sudo until noon",
+        "after the backup finishes, allow sudo",
+        "as soon as item 3 is done, allow sudo",
+        "after item 3, extend by 2 hours",
+        "extend it by 2 hours if item 3 is not done",
+        "extend by 2 hours because the build is slow",
+        "extend by 2 hours at most",
+        "yes, but only for item 3",
+        "yes but wait",
+        "yes if the tests pass",
+        "اسمح بـ sudo إذا نجحت الاختبارات",
+        "نعم لكن انتظر",
+        "如果测试通过，允许sudo",
+        "テストが通ったらsudoを許可して",
+        "अगर टेस्ट पास हो तो sudo की अनुमति दो",
+        "разреши sudo, если тесты пройдут",
+        "да, но позже",
+        // Reports, quotations, lists and pasted text.
+        "item 3 took 2 hours",
+        "2 hours later, the build failed again",
+        "2 hours",
+        "two hours left",
+        "the docs say \"allow daemons\"",
+        "\"allow sudo\"",
+        "`allow sudo`",
+        "> allow sudo",
+        "the agent asked to allow sudo",
+        "you can use docker on that server",
+        "look at this readme:\nallow daemons",
+        "fix this readme\n1. Install the package\n2. Enable docker\n3. Run it",
+        "2. Enable docker",
+        "Enable docker\nRun it",
+        "allow sudo\nallow daemons",
+        "yes\n\nallow: sudo",
+        "<pre>yes</pre>",
+        "أضفت ساعتين من الاختبارات",
+        "あと2時間",
+        "已经延长两个小时了",
+        "прошло ещё два часа",
+        // Other work, or more than one thing.
+        "ok, now run the tests",
+        "ok how is item 3 doing",
+        "yes please, and fix the test in item 3",
+        "fix the failing test, and allow sudo for now",
+        "allow sudo and daemons",
+        "allow sudo and deny daemons",
+        "allow sudo. Then push",
+        "allow everything",
+        "allow daemons for the other shift",
+        "run the tests one more time",
+        "keep going until everything is done",
+        "what is left on item 3?",
+        "fix the failing test in packages/core",
+        "yesterday it failed",
+        "extend until 6",
+        "extend until 10:30",
+        "extend until noon tomorrow",
+        "extend it by 1.5 hours",
+        "extend it by 1,2 hours",
+        "set stallMax to 4 or 5",
+        "set stallMax to 14",
+        "good",
+        "great work",
+        "thanks",
+        "please",
+        "",
+    ];
+
+    const ACTS: [&str; 4] = ["allow", "deny", "extend", "set"];
+
+    #[test]
+    fn a_whole_message_that_asks_for_a_change_asks_for_that_one_alone() {
+        for name in CHANGES {
+            let forms = forms_of(name, true);
+            assert_eq!(forms.len(), LANGUAGES.len(), "{name}");
+            for (message, asked) in REQUESTS {
+                assert!(CHANGES.contains(asked), "{asked}");
+                assert_eq!(fits(message, &forms), name == *asked, "{message}: {name}");
+            }
+        }
+        for act in ACTS {
+            let replies = replies(act);
+            for (message, _) in REQUESTS {
+                assert_eq!(reply(message, &replies), None, "{message}: {act}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_message_with_anything_left_over_asks_for_nothing_and_agrees_to_nothing() {
+        for name in CHANGES {
+            let forms = forms_of(name, true);
+            for message in ASKED_ABOUT {
+                assert!(!fits(message, &forms), "{message}: {name}");
+            }
+        }
+        for act in ACTS {
+            let replies = replies(act);
+            for message in ASKED_ABOUT {
+                assert_ne!(reply(message, &replies), Some(true), "{message}: {act}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_shift_that_is_not_the_conversations_own_is_named_or_asked_about() {
+        for name in CHANGES {
+            let forms = forms_of(name, false);
+            for (message, _) in REQUESTS.iter().filter(|(_, asked)| *asked == name) {
+                let says_which = message.contains("night") || name.ends_with("project");
+                assert_eq!(fits(message, &forms), says_which, "{message}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_value_that_could_hold_more_of_the_message_is_asked_about() {
+        let set = |rule: &str, value: &str| Change::Rule {
             rule: rule.to_owned(),
             value: Some(value.to_owned()),
-            shift: (!project).then(|| "night".to_owned()),
-        }
-    }
-
-    fn category(of: &str, value: &str) -> Change {
-        rule(&format!("elevation.{of}.policy"), value, false)
-    }
-
-    fn hours(n: i64) -> Change {
-        Change::Extend {
-            later: Later::Hours(n),
-            shift: "night".to_owned(),
-        }
-    }
-
-    fn says(message: &str, change: &Change) -> bool {
-        states(message, change, &place(None))
-    }
-
-    #[test]
-    fn every_line_of_the_table_has_a_meaning_and_no_phrase_is_empty() {
-        for line in TABLE
-            .lines()
-            .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        {
-            let (name, phrases) = line.split_once('\t').expect("a tab parts the line");
-            assert!(meaning(name).is_some(), "{name}");
-            assert!(phrases.split('|').all(|p| !plain(p).is_empty()), "{line}");
-        }
-    }
-
-    #[test]
-    fn a_plain_request_for_a_category_is_taken_at_its_word() {
-        for (message, of) in [
-            ("allow daemons for this shift", "daemons"),
-            ("Allow daemons.", "daemons"),
-            ("you can run background services now", "daemons"),
-            ("let it install a global package", "global-packages"),
-            ("can you allow docker containers for tonight?", "containers"),
-            ("please allow daemons and sudo", "sudo"),
-            ("fix the failing test, and allow `sudo` for now", "sudo"),
-            ("and allow daemons tonight", "daemons"),
-            ("set elevation.sudo.policy to allow", "sudo"),
-            ("اسمح بخدمات الخلفية لهذه الوردية", "daemons"),
-            ("اسمح بـ sudo الآن", "sudo"),
-            ("इस शिफ्ट के लिए डेमन की अनुमति दें", "daemons"),
-            ("このシフトだけデーモンを許可してください", "daemons"),
-            ("разреши фоновые службы на эту смену", "daemons"),
-            ("请允许后台服务", "daemons"),
-        ] {
-            assert!(says(message, &category(of, "allow")), "{message}");
-            assert!(!says(message, &category(of, "deny")), "{message}");
-        }
-        for message in [
-            "don't allow sudo",
-            "block sudo again",
-            "禁止sudo",
-            "запрети sudo",
-        ] {
-            assert!(!says(message, &category("sudo", "allow")), "{message}");
-        }
-        assert!(says("block sudo again", &category("sudo", "deny")));
-        assert!(says("never allow sudo", &category("sudo", "deny")));
-    }
-
-    #[test]
-    fn a_message_about_something_else_states_no_change() {
+            shift: Some("night".to_owned()),
+        };
+        let place = Place {
+            expected: true,
+            until: None,
+        };
+        let commands = |value: &str| set("forbiddenCommands", value);
+        let only = "git push only after the tests";
         for (message, change) in [
-            ("run the tests one more time", hours(200)),
-            ("run the tests one more time", hours(1)),
-            ("keep going until everything is done", hours(1000)),
-            ("what is left on item 3?", hours(3)),
-            ("item 3 took 2 hours", hours(2)),
-            ("extend it by 2 hours if item 3 is not done", hours(2)),
-            ("should we extend it by 2 hours?", hours(2)),
-            ("extend it by 2 hours", hours(20)),
-            ("extend it by 1.5 hours", hours(5)),
-            (
-                "fix the failing test in packages/core",
-                rule("elevation.global-packages.policy", "allow", true),
-            ),
-            (
-                "what does elevation mean?",
-                rule("elevation.sudo.policy", "allow", true),
-            ),
-            ("never allow daemons", category("daemons", "allow")),
-            (
-                "allow daemons, no, wait, leave it",
-                category("daemons", "allow"),
-            ),
-            (
-                "allow daemons for this shift only",
-                rule("elevation.daemons.policy", "allow", true),
-            ),
-            (
-                "allow daemons",
-                rule("elevation.daemons.policy", "allow", true),
-            ),
-            (
-                "allow daemons for the other shift",
-                category("daemons", "allow"),
-            ),
-            ("allow sudo and deny daemons", category("daemons", "allow")),
-            (
-                "the docs say \"allow daemons\"",
-                category("daemons", "allow"),
-            ),
-            (
-                "look at this readme:\nallow daemons",
-                category("daemons", "allow"),
-            ),
-            ("> allow daemons", category("daemons", "allow")),
-            ("the agent asked to allow sudo", category("sudo", "allow")),
-            ("set stallMax to 14", rule("stallMax", "4", false)),
-            ("yes", category("sudo", "allow")),
+            (format!("set forbiddenCommands to {only}"), commands(only)),
+            ("set forbiddenCommands to x?".to_owned(), commands("x?")),
+            ("set forbiddenCommands to X".to_owned(), commands("x")),
         ] {
-            assert!(!says(message, &change), "{message}: {change:?}");
+            assert!(!asks_for(&message, &change, &place), "{message}");
         }
-        // A shift that is neither the conversation's own nor the only one is named, or asked about.
-        let elsewhere = Place {
-            expected: false,
-            ..place(None)
+        let nothing = Change::Rule {
+            rule: "stallMax".to_owned(),
+            value: None,
+            shift: Some("night".to_owned()),
         };
-        let daemons = category("daemons", "allow");
-        assert!(!states("allow daemons", &daemons, &elsewhere));
-        assert!(states("allow daemons for night", &daemons, &elsewhere));
-        let other = Place {
-            shift: "other".to_owned(),
-            others: vec!["night".to_owned()],
-            ..place(None)
-        };
-        assert!(!states(
-            "extend the night shift by 2 hours",
-            &hours(2),
-            &other
-        ));
+        assert!(!asks_for("set stallMax to", &nothing, &place));
     }
 
     #[test]
-    fn a_length_is_read_as_people_write_it() {
-        for (message, n) in [
-            ("extend it by 12 hours please", 12),
-            ("3 more hours", 3),
-            ("add 3h more please", 3),
-            ("give it two more hours", 2),
-            ("another hour", 1),
-            ("can you extend the shift by three hours?", 3),
-            ("keep it running for 2 more hours, thanks", 2),
-            ("مدد الوردية ساعتين", 2),
-            ("مدد ٣ ساعات", 3),
-            ("शिफ्ट को 2 घंटे बढ़ा दो", 2),
-            ("シフトを2時間延長してください", 2),
-            ("продли смену на 3 часа", 3),
-            ("延长两个小时", 2),
-        ] {
-            assert!(says(message, &hours(n)), "{message}");
-            assert!(!says(message, &hours(n + 1)), "{message}");
-        }
-    }
-
-    #[test]
-    fn a_time_of_day_is_the_next_one() {
-        let until = |hour, minute, days| {
-            let moment = Moment {
-                days,
-                hour,
-                minute,
-                soon: days == 0,
-            };
-            let change = Change::Extend {
-                later: Later::Until {
-                    at: 0,
-                    typed: "2026-12-20T18:00".to_owned(),
-                },
-                shift: "night".to_owned(),
-            };
-            move |message: &str| states(message, &change, &place(Some(moment)))
-        };
-        assert!(until(12, 0, 0)("keep it running till noon"));
-        assert!(until(12, 0, 0)("until noon"));
-        assert!(!until(13, 0, 0)("until noon"));
-        assert!(until(6, 0, 0)("till 6") && until(18, 0, 0)("till 6"));
-        assert!(until(18, 0, 0)("extend to 6pm") && !until(6, 0, 0)("extend to 6pm"));
-        assert!(until(18, 30, 0)("extend the deadline to 18:30"));
-        assert!(!until(18, 0, 1)("till 6"), "the day after");
-        assert!(until(9, 0, 1)("until 9 am tomorrow"));
-        assert!(until(0, 0, 0)("until midnight"));
-        assert!(until(18, 0, 0)("extend until 2026-12-20T18:00"));
-        assert!(!until(18, 0, 0)("run until the time I give you"));
-        assert!(until(12, 0, 0)("حتى الظهر") && until(12, 0, 0)("正午まで延長して"));
-        assert!(until(18, 0, 0)("продли до 18 часов") && until(18, 0, 0)("延长到下午6点"));
-        assert!(until(12, 0, 0)("दोपहर तक चलने दो"));
-    }
-
-    #[test]
-    fn any_rule_is_set_by_its_name_and_value() {
-        assert!(says("set stallMax to 4", &rule("stallMax", "4", false)));
-        assert!(says(
-            "stall max = 4".replace(" =", "").as_str(),
-            &rule("stallMax", "4", false)
-        ));
-        assert!(says(
-            "set the verification profile to strict",
-            &rule("shift.verificationProfile", "strict", false)
-        ));
-        assert!(says(
-            "forbiddenCommands: git push|git tag$ for this project",
-            &rule("forbiddenCommands", "git push|git tag$", true)
-        ));
-        assert!(says(
-            "turn off receiptsAutoCommit",
-            &rule("receiptsAutoCommit", "false", false)
-        ));
-        assert!(!says(
-            "turn on receiptsAutoCommit",
-            &rule("receiptsAutoCommit", "false", false)
-        ));
-    }
-
-    #[test]
-    fn an_ordinary_yes_is_one_in_six_languages() {
+    fn a_whole_yes_and_a_whole_no_are_told_in_six_languages() {
         for yes in [
             "yes",
             "Yes!",
-            "yes please, and fix the test in item 3",
+            "yes please",
             "ok",
+            "OK.",
+            "Sure, go ahead",
             "go ahead",
             "👍",
+            "allow it",
+            "allow it please",
+            "Yes, allow it.",
             "نعم",
             "أيوا، تمام",
+            "تمام",
+            "اسمح بذلك",
             "हाँ",
             "ठीक है",
+            "जी हाँ, अनुमति दें",
             "はい",
             "はい、お願いします",
+            "許可して",
             "да",
-            "хорошо",
+            "Хорошо",
+            "да, разреши",
             "是的",
-            "好的",
+            "好的，允许",
+            "可以",
         ] {
-            assert!(agrees(yes), "{yes}");
+            assert_eq!(answers(yes, "allow"), Some(true), "{yes}");
+        }
+        for no in [
+            "no",
+            "No, thanks",
+            "cancel",
+            "no, leave it",
+            "don't allow it",
+            "Absolutely not!",
+            "yes, keep it denied",
+            "ok, don't allow it",
+            "لا",
+            "لا، شكرا",
+            "حسنا، لا تسمح",
+            "नहीं",
+            "ठीक है, अनुमति न दें",
+            "いいえ",
+            "はい、許可しないでください",
+            "нет",
+            "давай не будем",
+            "ладно, не разрешай",
+            "不",
+            "不行",
+            "好的，不允许",
+        ] {
+            assert_eq!(answers(no, "allow"), Some(false), "{no}");
+        }
+        for extended in [
+            "extend it",
+            "yes, extend it",
+            "продли",
+            "延长",
+            "延長して",
+            "बढ़ा दो",
+            "مددها",
+        ] {
+            assert_eq!(answers(extended, "extend"), Some(true), "{extended}");
+            assert_eq!(answers(extended, "allow"), None, "{extended}");
+        }
+        // To a change that forbids, "allow it" and "deny it" may mean either thing.
+        for unclear in ["allow it", "yes, allow it", "deny it", "允许", "запрети"] {
+            for act in ["deny", "set"] {
+                assert_eq!(answers(unclear, act), None, "{unclear}: {act}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_language_has_every_form_and_a_question_that_names_the_change() {
+        for language in LANGUAGES.iter() {
+            assert_eq!(
+                language_of(row(language, "ask.allow").expect("a row")),
+                *language
+            );
+            for name in CHANGES {
+                let (change, until) = change(name);
+                let proposal = Proposal {
+                    change: change.clone(),
+                    from: "\"then\"".to_owned(),
+                    to: "\"now\"".to_owned(),
+                    settled: false,
+                };
+                let asked = question_to_answer(&proposal, language);
+                for part in [
+                    change.rule(),
+                    change.shift().unwrap_or(""),
+                    "\"then\"",
+                    "\"now\"",
+                ] {
+                    assert!(asked.contains(part), "{language} {name}: {asked}");
+                }
+                assert!(!asked.contains(['{', '}']), "{asked}");
+                let place = Place {
+                    expected: true,
+                    until,
+                };
+                for row in ROWS.iter().filter(|r| r[0] == *language) {
+                    if ["ask", "where", "answer"]
+                        .iter()
+                        .any(|t| row[1].starts_with(t))
+                    {
+                        continue;
+                    }
+                    let forms = Forms {
+                        language,
+                        change: Some((&change, &place)),
+                    };
+                    if let Some(form) = forms.row(row[1]) {
+                        assert!(Regex::new(&form).is_ok(), "{row:?}: {form}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_question_is_put_when_it_is_the_last_and_the_only_one() {
+        let question = "Allow sudo until the shift night ends? Answer \"yes\" or \"no\".";
+        for put in [
+            question.to_owned(),
+            format!("Item 3 is done.\n\n**{question}**\n"),
+            format!("{question}\n{question}"),
+        ] {
+            assert!(puts(&put, question), "{put}");
         }
         for other in [
-            "no",
-            "yes? what for?",
-            "yes, but wait",
-            "ok how is item 3 doing",
-            "yesterday it failed",
-            "cancel",
-            "لا",
-            "नहीं",
-            "いいえ",
-            "нет",
-            "不",
-            "好像不行",
-            "",
-            "please",
+            String::new(),
+            "Allow sudo? Answer \"yes\" or \"no\".".to_owned(),
+            format!("{question} Shall I run the tests too?"),
+            format!("Shall I run the tests? {question}"),
+            format!("{question}\nSay yes and I push."),
+            "你要继续吗？".to_owned() + question,
         ] {
-            assert!(!agrees(other), "{other}");
+            assert!(!puts(&other, question), "{other}");
         }
     }
 }

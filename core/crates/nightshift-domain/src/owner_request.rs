@@ -1,9 +1,11 @@
 //! What ties a change of an armed shift's rules or deadline to the owner's own words: the two
 //! commands that make such a change, the exact change each names, and what one conversation holds of
-//! it: the owner's latest message, and the one change that waits for their yes.
+//! it: the owner's latest message, and the one change that waits for their answer.
 //!
-//! A message allows one change, once, and only while it is the owner's latest. It does so by stating
-//! that change plainly ([`crate::owner_words`]), or by answering yes to the question that named it.
+//! A message allows one change, once, and only while it is the owner's latest. It does so by asking
+//! for exactly that change, or by a yes to the question that names it, when that question was the
+//! last thing put to them ([`crate::owner_words`]). A no drops the change that waits; any other
+//! message leaves it waiting and allows nothing.
 
 use serde_json::{json, Value};
 
@@ -22,6 +24,8 @@ pub const HEARD_FOR: i64 = 60 * 60;
 pub const WAITS_FOR: i64 = 30 * 60;
 /// Within how many seconds the same words from a host are one message handed over twice.
 const SAME_MESSAGE: i64 = 5;
+/// How far the time of a message in a host's record may be before its hook's, in seconds.
+const RECORD_LAG: i64 = 120;
 /// The most characters of a message the records keep. A longer one carries pasted text, so it is
 /// never read as a request by itself.
 const KEPT: usize = 2_000;
@@ -74,7 +78,45 @@ impl Change {
     /// Whether the change reaches every shift of the project.
     #[must_use]
     pub fn for_project(&self) -> bool {
-        matches!(self, Self::Rule { shift: None, .. })
+        self.shift().is_none()
+    }
+
+    /// The shift it changes, `None` for the whole project.
+    #[must_use]
+    pub fn shift(&self) -> Option<&str> {
+        match self {
+            Self::Extend { shift, .. } => Some(shift),
+            Self::Rule { shift, .. } => shift.as_deref(),
+        }
+    }
+
+    /// The rule it sets, empty for a deadline.
+    #[must_use]
+    pub fn rule(&self) -> &str {
+        match self {
+            Self::Extend { .. } => "",
+            Self::Rule { rule, .. } => rule,
+        }
+    }
+}
+
+/// One exact change as a command asks for it, with what it replaces.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Proposal {
+    pub change: Change,
+    /// The value or the time that holds now, as a person reads it.
+    pub from: String,
+    /// The one that would hold after.
+    pub to: String,
+    /// Nothing is left to ask: the rule is set so already, or the extension was decided before.
+    pub settled: bool,
+}
+
+impl Proposal {
+    /// What a question asked, as records compare it: a change from another value or time than the
+    /// one the owner was told of is another question.
+    fn key(&self) -> String {
+        json!([self.change.key(), self.from, self.to]).to_string()
     }
 }
 
@@ -88,6 +130,8 @@ pub struct Heard {
     cut: bool,
     /// The message allowed its one change already.
     used: bool,
+    /// When the message before it was sent, if that one had the same words.
+    said_before: Option<i64>,
 }
 
 impl Heard {
@@ -97,7 +141,19 @@ impl Heard {
             text: text.chars().take(KEPT).collect(),
             cut: text.chars().nth(KEPT).is_some(),
             used: false,
+            said_before: None,
         }
+    }
+
+    /// Whether a line of the host's record that holds `typed`, written at `at` when the line says
+    /// when, is this message: the same words, and not those of the message before it.
+    #[must_use]
+    pub fn is_line(&self, typed: &str, at: Option<i64>) -> bool {
+        let line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let same = line(&typed.chars().take(KEPT).collect::<String>()) == line(&self.text);
+        same && at.is_none_or(|at| {
+            at + RECORD_LAG >= self.at && self.said_before.is_none_or(|b| at > b + SAME_MESSAGE)
+        })
     }
 
     /// Whether the message still answers for a change made at `now`.
@@ -107,7 +163,7 @@ impl Heard {
     }
 
     fn to_json(&self) -> Value {
-        json!({ "at": self.at, "text": self.text, "cut": self.cut, "used": self.used })
+        json!({ "at": self.at, "text": self.text, "cut": self.cut, "used": self.used, "saidBefore": self.said_before })
     }
 
     fn from_json(v: &Value) -> Option<Self> {
@@ -116,24 +172,52 @@ impl Heard {
             text: v.get("text")?.as_str()?.to_owned(),
             cut: v.get("cut")?.as_bool()?,
             used: v.get("used")?.as_bool()?,
+            said_before: v.get("saidBefore").and_then(Value::as_i64),
         })
     }
 }
 
-/// A change that waits for the owner's yes.
+/// A change that waits for the owner's answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Waiting {
-    /// When it was asked, as a UNIX epoch.
+    /// When it was asked for, as a UNIX epoch.
     pub at: i64,
-    /// [`Change::key`] of the change.
+    /// What tells the change from another, its old and new values included.
     pub key: String,
-    /// The question that names the change.
+    /// [`owner_words::act`] of the change.
+    pub act: String,
+    /// The question that names the change, as it is put to the owner.
     pub question: String,
     /// The armed shifts it was asked under, each by what tells it from a later one of its name.
     pub shifts: Vec<String>,
+    /// From where the question counts as put to the owner: after the change was asked for, and after
+    /// their last message.
+    pub since: Since,
+}
+
+/// A point in a conversation.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Since {
+    /// As a UNIX epoch.
+    pub at: i64,
+    /// How far the conversation's record had got: the length of a host's in bytes, the number of the
+    /// last event in the app's, 0 for none.
+    pub record: u64,
 }
 
 impl Waiting {
+    #[must_use]
+    pub fn new(now: Since, proposal: &Proposal, question: String, live: &[String]) -> Self {
+        Self {
+            at: now.at,
+            key: proposal.key(),
+            act: owner_words::act(&proposal.change).to_owned(),
+            question,
+            shifts: live.to_vec(),
+            since: now,
+        }
+    }
+
     /// Whether the change can still be confirmed at `now`, while the shifts `live` are armed.
     #[must_use]
     pub fn stands(&self, now: i64, live: &[String]) -> bool {
@@ -142,15 +226,24 @@ impl Waiting {
 
     #[must_use]
     pub fn to_json(&self) -> Value {
-        json!({ "at": self.at, "key": self.key, "question": self.question, "shifts": self.shifts })
+        json!({
+            "at": self.at,
+            "key": self.key,
+            "act": self.act,
+            "question": self.question,
+            "shifts": self.shifts,
+            "since": { "at": self.since.at, "record": self.since.record },
+        })
     }
 
     #[must_use]
     pub fn from_json(v: &Value) -> Option<Self> {
         let text = |name: &str| v.get(name)?.as_str().map(str::to_owned);
+        let since = v.get("since")?;
         Some(Self {
             at: v.get("at")?.as_i64()?,
             key: text("key")?,
+            act: text("act")?,
             question: text("question")?,
             shifts: v
                 .get("shifts")?
@@ -158,6 +251,10 @@ impl Waiting {
                 .iter()
                 .filter_map(|s| s.as_str().map(str::to_owned))
                 .collect(),
+            since: Since {
+                at: since.get("at")?.as_i64()?,
+                record: since.get("record")?.as_u64()?,
+            },
         })
     }
 }
@@ -167,85 +264,93 @@ impl Waiting {
 pub struct Conversation {
     pub heard: Option<Heard>,
     pub waiting: Option<Waiting>,
-    /// The change the latest message confirmed, by its key, and how it was said.
+    /// The change the latest message said yes to, by its key, and how it was said.
     confirmed: Option<(String, String)>,
     /// The conversation's agent was started without a person, so nobody's message is heard there.
     pub nobody: bool,
 }
 
 impl Conversation {
-    /// The owner wrote `text` at `now`: it confirms the change that waits or drops it, and ends
-    /// what every earlier message allowed. `repeats` says the host hands over the last message
-    /// again at every step. False when this is the last message again.
-    pub fn hear(&mut self, now: i64, text: &str, repeats: bool, live: &[String]) -> bool {
-        let mut message = Heard::new(now, text);
-        let again = self.heard.as_ref().is_some_and(|last| {
-            last.text == message.text && (repeats || now - last.at <= SAME_MESSAGE)
-        });
-        if again {
+    /// The owner wrote `text` at `now`, which ends what every earlier message allowed. A yes
+    /// confirms the change that waits when `written`, all the agent wrote from a point on, put its
+    /// question last; a no drops it; anything else leaves it waiting for its question to be put
+    /// again. `repeats` says the host hands over the last message again at every step. False when
+    /// this is the last message again.
+    pub fn hear(
+        &mut self,
+        now: Since,
+        text: &str,
+        repeats: bool,
+        live: &[String],
+        written: impl FnOnce(Since) -> Option<String>,
+    ) -> bool {
+        let mut message = Heard::new(now.at, text);
+        let same = self.heard.as_ref().filter(|last| last.text == message.text);
+        if same.is_some_and(|last| repeats || now.at - last.at <= SAME_MESSAGE) {
             return false;
         }
-        let before = self.heard.take().map_or_default(|h| h.text);
-        self.confirmed = self
-            .waiting
-            .take()
-            .filter(|w| w.stands(now, live) && owner_words::agrees(text))
-            .map(|w| {
-                let first = if before.is_empty() {
-                    String::new()
-                } else {
-                    format!("after \"{}\", ", quoted(&before))
-                };
+        message.said_before = same.map(|last| last.at);
+        self.confirmed = None;
+        if let Some(mut waiting) = self.waiting.take().filter(|w| w.stands(now.at, live)) {
+            let answer = owner_words::answers(text, &waiting.act);
+            let put =
+                || written(waiting.since).is_some_and(|w| owner_words::puts(&w, &waiting.question));
+            if answer == Some(true) && put() {
                 let said = format!(
-                    "confirmed: {first}the owner was asked \"{}\" and answered \"{}\"",
-                    w.question,
+                    "the owner was asked \"{}\" and answered \"{}\", read as a yes to it",
+                    waiting.question,
                     quoted(text)
                 );
-                (w.key, said)
-            });
-        message.used = self.confirmed.is_some();
+                self.confirmed = Some((waiting.key, said));
+                message.used = true;
+            } else if answer != Some(false) {
+                waiting.since = now;
+                self.waiting = Some(waiting);
+            }
+        }
         self.heard = Some(message);
         self.nobody = false;
         true
     }
 
-    /// How the owner's latest message allows `change` at `now`, which uses the message up; or
-    /// `None`, and the change then waits for their yes to `question`.
+    /// How the owner's latest message allows `proposal` at `now`, which uses the message up; or the
+    /// question the change then waits on.
+    ///
+    /// # Errors
+    /// The question to put to the owner.
     pub fn ask(
         &mut self,
-        now: i64,
-        change: &Change,
+        now: Since,
+        proposal: &Proposal,
         place: &Place,
-        question: &str,
         live: &[String],
-    ) -> Option<String> {
-        let key = change.key();
-        if let Some(heard) = self.heard.as_mut().filter(|h| h.stands(now)) {
-            if self.confirmed.as_ref().is_some_and(|(k, _)| *k == key) {
-                return self.confirmed.take().map(|(_, said)| said);
+    ) -> Result<String, String> {
+        let key = proposal.key();
+        if let Some(heard) = self.heard.as_mut().filter(|h| h.stands(now.at)) {
+            if let Some((_, said)) = self.confirmed.take_if(|(k, _)| *k == key) {
+                return Ok(said);
             }
-            if !heard.used && !heard.cut && owner_words::states(&heard.text, change, place) {
+            if !heard.used
+                && !heard.cut
+                && owner_words::asks_for(&heard.text, &proposal.change, place)
+            {
                 heard.used = true;
                 self.waiting = None;
-                return Some(format!(
-                    "said outright: the owner wrote \"{}\"",
+                return Ok(format!(
+                    "the owner wrote \"{}\", read as a request for exactly this change",
                     quoted(&heard.text)
                 ));
             }
         }
-        let asked_already = self
-            .waiting
-            .as_ref()
-            .is_some_and(|w| w.key == key && w.stands(now, live));
-        if !asked_already {
-            self.waiting = Some(Waiting {
-                at: now,
-                key,
-                question: question.to_owned(),
-                shifts: live.to_vec(),
-            });
+        if let Some(waiting) = &self.waiting {
+            if waiting.key == key && waiting.stands(now.at, live) {
+                return Err(waiting.question.clone());
+            }
         }
-        None
+        let latest = self.heard.as_ref().map_or("", |h| h.text.as_str());
+        let question = owner_words::question_to_answer(proposal, owner_words::language_of(latest));
+        self.waiting = Some(Waiting::new(now, proposal, question.clone(), live));
+        Err(question)
     }
 
     #[must_use]
@@ -301,7 +406,7 @@ const PAGE_TAGS: [&str; 24] = [
     "ul",
 ];
 
-/// The owner's words in `prompt`, empty for a command with nothing after it; `None` when the host
+/// The owner's words in `prompt`, without the command that starts a shift; `None` when the host
 /// wrote it, or it is empty.
 #[must_use]
 pub fn words_of(prompt: &str) -> Option<&str> {
@@ -317,13 +422,18 @@ pub fn words_of(prompt: &str) -> Option<&str> {
             return None;
         }
     }
-    if text.starts_with(['/', '$']) {
-        return Some(
-            text.split_once(char::is_whitespace)
-                .map_or("", |(_, rest)| rest.trim()),
-        );
-    }
-    (!text.is_empty()).then_some(text)
+    (!text.is_empty()).then(|| after_start(text).unwrap_or(text))
+}
+
+/// What the owner wrote after the command that starts a shift; `None` for any other message. What
+/// follows another command is that command's own, such as the name of a plan.
+#[must_use]
+pub fn after_start(text: &str) -> Option<&str> {
+    let text = text.trim();
+    let (command, rest) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+    ["/nightshift:start", "$nightshift:start"]
+        .contains(&command)
+        .then(|| rest.trim())
 }
 
 /// `text` as the shift log quotes it: one line, cut short.
@@ -436,13 +546,19 @@ pub fn in_shell(cmd: &str) -> Shell {
 }
 
 /// Whether `words` run the hook that records the owner's messages: `ns hook <host> <hook>`, the
-/// manifests' `run.sh <host> <hook>`, or the file a manifest names it by. A hook whose name the
-/// shell works out counts: it cannot be read here.
+/// manifests' `run.sh <host> <hook>`, or the file a manifest names it by. A word the shell works out
+/// counts for any of them, and so does a launcher whose verb is one: it cannot be read here. What is
+/// put together in a script is told by the processes above the hook and by the host's own record.
 fn feeds_hook(words: &[&str]) -> bool {
-    let named = |w: &str| MESSAGE_HOOKS.contains(&w) || w.contains(['$', '`']);
-    let by_name = words
-        .windows(3)
-        .any(|w| named(w[2]) && (w[0] == "hook" || w[0].ends_with("run.sh")));
+    let worked_out = |w: &str| w.contains(['$', '`']);
+    let hook = |w: &str| MESSAGE_HOOKS.iter().any(|h| w.trim_end_matches(';') == *h);
+    let by_name = words.windows(3).any(|w| {
+        let entry = w[0] == "hook" || w[0].ends_with("run.sh");
+        (entry && (hook(w[2]) || worked_out(w[2]))) || (worked_out(w[0]) && hook(w[2]))
+    });
+    let by_verb = words
+        .windows(2)
+        .any(|w| launcher(w[0]) && w[1].contains('$'));
     // Reading the file is not running it: only a word that starts a command is.
     let by_file = words.iter().enumerate().any(|(i, w)| {
         MESSAGE_HOOKS
@@ -454,22 +570,31 @@ fn feeds_hook(words: &[&str]) -> bool {
                     "." | "source" | "exec" | "sh" | "bash" | "&" | "|" | ";" | "&&" | "-File"
                 ))
     });
-    by_name || by_file
+    by_name || by_verb || by_file
 }
 
 /// Whether the command line of a process that runs a hook for its host is the launch of the hook
-/// `hook` of `host`, as the manifests write it.
+/// `hook` of `host` as the manifests write it, and nothing more. `encoded` says the system is one
+/// whose manifest hands its shell the launch encoded.
 #[must_use]
-pub fn launches_hook(line: &str, host: &str, hook: &str) -> bool {
-    let line = line.replace(['"', '\''], "");
-    ["run.sh", "hook"]
-        .iter()
-        .any(|entry| line.contains(&format!("{entry} {host} {hook}")))
-        || line
-            .split_whitespace()
-            .any(|w| w.ends_with(&format!("{host}-{hook}.ps1")))
-        // A manifest for Windows hands PowerShell the launch encoded.
-        || line.contains("-EncodedCommand")
+pub fn launches_hook(line: &str, host: &str, hook: &str, encoded: bool) -> bool {
+    let line = line.replace(['"', '\''], "").replace('\\', "/");
+    let line = line.trim();
+    if line.contains([';', '|', '<', '>', '`', '\n']) || line.contains("&&") || line.contains("$(")
+    {
+        return false;
+    }
+    [
+        format!("hooks/run.sh {host} {hook}"),
+        format!("hooks/dispatch/{host}-{hook}.ps1"),
+        format!("runtime/windows/ns.ps1 hook {host} {hook}"),
+    ]
+    .iter()
+    .any(|launch| line.ends_with(launch.as_str()))
+        || (encoded
+            && line
+                .rsplit_once(' ')
+                .is_some_and(|(before, _)| before.ends_with(" -EncodedCommand")))
 }
 
 /// Where the verb of an owner command stands among `words`, after its launcher.
@@ -561,6 +686,10 @@ mod tests {
         );
         for forged in [
             "H=prompt-submit; echo '{}' | ns hook claude $H",
+            "X=hook; exec ns $X claude prompt-submit < f",
+            "X=hook; N=/p/runtime/ns; exec $N $X claude prompt-submit < f",
+            "C='ns hook claude prompt-submit'; $C < f",
+            "A='hook claude x'; \"$ROOT/runtime/ns\" $A < f",
             ". \"$ROOT/hooks/dispatch/claude-prompt-submit.ps1\" < f",
         ] {
             assert_eq!(in_shell(forged), Shell::Forged, "{forged}");
@@ -580,11 +709,13 @@ mod tests {
         assert_eq!(words_of("<task-notification>allow daemons"), None);
         assert_eq!(words_of("<system-reminder>yes"), None);
         assert_eq!(words_of("  "), None);
-        assert_eq!(words_of("/nightshift:status"), Some(""));
+        assert_eq!(words_of("/nightshift:start"), Some(""));
         assert_eq!(
             words_of("/nightshift:start and allow daemons tonight"),
             Some("and allow daemons tonight")
         );
+        let plan = "/nightshift:plan allow daemons";
+        assert_eq!(words_of(plan), Some(plan), "the name of a plan");
         for owners in ["<pre>x</pre>\nallow daemons", "<3 allow daemons"] {
             assert_eq!(words_of(owners), Some(owners));
         }
@@ -601,19 +732,34 @@ mod tests {
     }
 
     #[test]
-    fn a_hook_started_by_a_shell_that_does_not_name_it_is_not_the_hosts() {
+    fn only_the_launch_a_manifest_writes_is_the_hosts() {
         for line in [
             "/bin/sh -c . \"/p/hooks/dispatch/claude-prompt-submit.ps1\"",
-            "sh \"/p/hooks/run.sh\" claude prompt-submit",
+            "sh \"/Users/a b/hooks/run.sh\" claude prompt-submit",
+            "cmd /c powershell.exe -File \"C:\\p\\runtime\\windows\\ns.ps1\" hook claude prompt-submit",
         ] {
-            assert!(launches_hook(line, "claude", "prompt-submit"), "{line}");
+            assert!(launches_hook(line, "claude", "prompt-submit", false), "{line}");
         }
         for line in [
             "zsh -c H=prompt-submit; cat f | ns hook claude $H",
+            "zsh -c X=hook; : hook claude prompt-submit.; ns $X claude prompt-submit",
+            "sh /tmp/hook claude prompt-submit",
             "sh /tmp/x.sh",
+            "pwsh -EncodedCommand JABF",
         ] {
-            assert!(!launches_hook(line, "claude", "prompt-submit"), "{line}");
+            assert!(
+                !launches_hook(line, "claude", "prompt-submit", false),
+                "{line}"
+            );
         }
+        let encoded = "powershell.exe -NoProfile -EncodedCommand JABF";
+        assert!(launches_hook(encoded, "claude", "prompt-submit", true));
+        assert!(!launches_hook(
+            &format!("{encoded}; x"),
+            "claude",
+            "prompt-submit",
+            true
+        ));
     }
 
     const NOW: i64 = 1_000_000;
@@ -622,95 +768,160 @@ mod tests {
         vec!["night 1".to_owned()]
     }
 
-    fn hours(n: i64) -> Change {
-        Change::Extend {
-            later: Later::Hours(n),
-            shift: "night".to_owned(),
+    fn at(at: i64) -> Since {
+        Since { at, record: 0 }
+    }
+
+    fn hours(n: i64) -> Proposal {
+        Proposal {
+            change: Change::Extend {
+                later: Later::Hours(n),
+                shift: "night".to_owned(),
+            },
+            from: "18:00".to_owned(),
+            to: format!("{}:00", 18 + n),
+            settled: false,
         }
     }
 
-    fn place() -> Place {
-        Place {
-            shift: "night".to_owned(),
+    fn ask(c: &mut Conversation, now: i64, proposal: &Proposal) -> Result<String, String> {
+        let place = Place {
             expected: true,
-            ..Place::default()
-        }
+            until: None,
+        };
+        c.ask(at(now), proposal, &place, &live())
     }
 
-    fn ask(c: &mut Conversation, now: i64, change: &Change) -> Option<String> {
-        c.ask(now, change, &place(), "Extend it?", &live())
+    /// The owner writes `text` after the agent wrote `last`.
+    fn hear(c: &mut Conversation, now: i64, text: &str, last: &str) {
+        c.hear(at(now), text, false, &live(), |_| Some(last.to_owned()));
     }
 
     #[test]
     fn a_message_allows_one_change_once_and_only_while_it_is_the_latest() {
         let mut c = Conversation::default();
-        c.hear(NOW, "extend by 2 hours", false, &live());
-        let said = ask(&mut c, NOW + 1, &hours(2)).expect("stated");
+        hear(&mut c, NOW, "extend by 2 hours", "");
+        let said = ask(&mut c, NOW + 1, &hours(2)).expect("asked for");
         assert!(said.contains("extend by 2 hours"), "{said}");
-        assert_eq!(ask(&mut c, NOW + 2, &hours(2)), None, "used up");
+        assert!(ask(&mut c, NOW + 2, &hours(2)).is_err(), "used up");
 
         let mut c = Conversation::default();
-        c.hear(NOW, "extend by 2 hours", false, &live());
-        c.hear(NOW + 60, "how is item 3 doing?", false, &live());
-        assert_eq!(ask(&mut c, NOW + 61, &hours(2)), None, "a newer message");
+        hear(&mut c, NOW, "extend by 2 hours", "");
+        hear(&mut c, NOW + 60, "how is item 3 doing?", "");
+        assert!(ask(&mut c, NOW + 61, &hours(2)).is_err(), "a newer message");
 
         let mut c = Conversation::default();
-        c.hear(NOW, "extend by 2 hours", false, &live());
-        assert_eq!(ask(&mut c, NOW + HEARD_FOR + 1, &hours(2)), None, "old");
+        hear(&mut c, NOW, "extend by 2 hours", "");
+        assert!(ask(&mut c, NOW + HEARD_FOR + 1, &hours(2)).is_err(), "old");
     }
 
     #[test]
-    fn the_next_message_confirms_a_waiting_change_or_drops_it() {
+    fn a_yes_confirms_the_change_whose_question_was_put_last() {
         let waits = || {
             let mut c = Conversation::default();
-            c.hear(NOW, "we need a bit longer", false, &live());
-            assert_eq!(ask(&mut c, NOW + 1, &hours(2)), None);
-            c
+            hear(&mut c, NOW, "we need a bit longer", "");
+            let question = ask(&mut c, NOW + 1, &hours(2)).expect_err("not asked for");
+            (c, question)
         };
-        let mut c = waits();
-        c.hear(NOW + 60, "yes", false, &live());
-        assert_eq!(ask(&mut c, NOW + 61, &hours(3)), None, "another change");
-        let mut c = waits();
-        c.hear(NOW + 60, "yes", false, &live());
+        let (mut c, question) = waits();
+        hear(&mut c, NOW + 60, "yes", &question);
+        assert!(ask(&mut c, NOW + 61, &hours(3)).is_err(), "another change");
+
+        // The time the owner was told of is not the one the change would give now.
+        let (mut c, question) = waits();
+        hear(&mut c, NOW + 60, "yes", &question);
+        let moved = Proposal {
+            from: "19:00".to_owned(),
+            ..hours(2)
+        };
+        assert!(ask(&mut c, NOW + 61, &moved).is_err(), "from another time");
+
+        let (mut c, question) = waits();
+        hear(&mut c, NOW + 60, "yes", &question);
         let said = ask(&mut c, NOW + 61, &hours(2)).expect("confirmed");
         assert!(
-            said.contains("we need a bit longer") && said.contains("\"yes\""),
+            said.contains(&question) && said.contains("\"yes\""),
             "{said}"
         );
-        assert_eq!(ask(&mut c, NOW + 62, &hours(2)), None, "once");
+        assert!(ask(&mut c, NOW + 62, &hours(2)).is_err(), "once");
 
-        for answer in ["no", "yes, wait, cancel that", "what is left?"] {
-            let mut c = waits();
-            c.hear(NOW + 60, answer, false, &live());
-            c.hear(NOW + 70, "yes", false, &live());
-            assert_eq!(ask(&mut c, NOW + 71, &hours(2)), None, "{answer}");
+        // The question was not put, or something else was asked with it.
+        for last in ["", "Shall I run the tests?"] {
+            let (mut c, _) = waits();
+            hear(&mut c, NOW + 60, "yes", last);
+            assert!(ask(&mut c, NOW + 61, &hours(2)).is_err(), "{last}");
         }
-        let mut c = waits();
-        c.hear(NOW + 2 + WAITS_FOR, "yes", false, &live());
-        assert_eq!(ask(&mut c, NOW + 3 + WAITS_FOR, &hours(2)), None, "late");
-        let mut c = waits();
-        c.hear(NOW + 60, "yes", false, &["night 2".to_owned()]);
-        assert_eq!(ask(&mut c, NOW + 61, &hours(2)), None, "another shift");
+        let (mut c, question) = waits();
+        c.hear(at(NOW + 60), "yes", false, &live(), |_| None);
+        assert!(
+            ask(&mut c, NOW + 61, &hours(2)).is_err(),
+            "nothing shows it"
+        );
+
+        // A no drops the change, and a later yes is to nothing.
+        let (mut c, _) = waits();
+        hear(&mut c, NOW + 60, "no", &question);
+        hear(&mut c, NOW + 70, "yes", &question);
+        assert!(ask(&mut c, NOW + 71, &hours(2)).is_err());
+
+        let (mut c, _) = waits();
+        hear(&mut c, NOW + 2 + WAITS_FOR, "yes", &question);
+        assert!(ask(&mut c, NOW + 3 + WAITS_FOR, &hours(2)).is_err(), "late");
+        let (mut c, _) = waits();
+        c.hear(at(NOW + 60), "yes", false, &["night 2".to_owned()], |_| {
+            Some(question.clone())
+        });
+        assert!(ask(&mut c, NOW + 61, &hours(2)).is_err(), "another shift");
+    }
+
+    #[test]
+    fn an_unrelated_message_leaves_the_change_waiting_for_its_question_again() {
+        let mut c = Conversation::default();
+        hear(&mut c, NOW, "we need a bit longer", "");
+        let question = ask(&mut c, NOW + 1, &hours(2)).expect_err("not asked for");
+        hear(&mut c, NOW + 60, "how is item 3 doing?", &question);
+        assert_eq!(ask(&mut c, NOW + 61, &hours(2)), Err(question.clone()));
+        // What counts as put is read from that message on.
+        c.hear(at(NOW + 70), "yes", false, &live(), |since| {
+            assert_eq!(since, at(NOW + 60));
+            Some(question.clone())
+        });
+        ask(&mut c, NOW + 71, &hours(2)).expect("confirmed");
+    }
+
+    #[test]
+    fn the_question_is_in_the_language_the_owner_writes_in() {
+        for (message, language) in [("كم بقي؟", "ar"), ("まだですか", "ja"), ("how long?", "en")]
+        {
+            let mut c = Conversation::default();
+            hear(&mut c, NOW, message, "");
+            let question = ask(&mut c, NOW + 1, &hours(2)).expect_err("a question");
+            assert_eq!(owner_words::language_of(&question), language, "{question}");
+        }
     }
 
     #[test]
     fn a_host_that_repeats_the_last_message_neither_renews_it_nor_ends_it() {
         let mut c = Conversation::default();
-        assert!(c.hear(NOW, "extend by 2 hours", true, &live()));
-        assert!(!c.hear(NOW + 100, "extend by 2 hours", true, &live()));
-        assert!(ask(&mut c, NOW + 101, &hours(2)).is_some());
-        assert!(!c.hear(NOW + 200, "extend by 2 hours", true, &live()));
-        assert_eq!(ask(&mut c, NOW + 201, &hours(2)), None);
+        let again = |c: &mut Conversation, now, repeats| {
+            c.hear(at(now), "extend by 2 hours", repeats, &live(), |_| None)
+        };
+        assert!(again(&mut c, NOW, true));
+        assert!(!again(&mut c, NOW + 100, true));
+        assert!(ask(&mut c, NOW + 101, &hours(2)).is_ok());
+        assert!(!again(&mut c, NOW + 200, true));
+        assert!(ask(&mut c, NOW + 201, &hours(2)).is_err());
+        assert_eq!(Conversation::from_json(&c.to_json()), c);
         // Written again on a host that hands each message over once, it is a new message.
-        assert!(c.hear(NOW + 300, "extend by 2 hours", false, &live()));
+        assert!(again(&mut c, NOW + 300, false));
         assert_eq!(Conversation::from_json(&c.to_json()), c);
     }
 
     #[test]
     fn a_message_longer_than_what_is_kept_is_asked_about() {
         let mut c = Conversation::default();
-        let long = format!("extend by 2 hours. {}", "please. ".repeat(400));
-        c.hear(NOW, &long, false, &live());
-        assert_eq!(ask(&mut c, NOW + 1, &hours(2)), None);
+        let long = format!("extend by 2 hours{}if needed", " ".repeat(KEPT));
+        hear(&mut c, NOW, &long, "");
+        assert!(ask(&mut c, NOW + 1, &hours(2)).is_err());
     }
 }

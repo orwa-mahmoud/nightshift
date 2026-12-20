@@ -17,7 +17,7 @@ use nightshift_domain::punch::count_boxes;
 use nightshift_domain::repositories::Repository;
 use nightshift_domain::shift_history::PauseWhy;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
-use nightshift_infra::fence::{self, Fence};
+use nightshift_infra::fence::{self, Fence, Occupant};
 use nightshift_infra::policy_write::{restore_continued, Restored};
 use nightshift_infra::process::{recorded, Alive};
 use nightshift_infra::rules_check::{self, Check};
@@ -155,6 +155,12 @@ impl Main<'_> {
         } else if open_ended {
             v.refuse("deadline an open-ended item has no clock, and a walkthrough with no clock never ends");
             v.repair("compose the shift through Hunt, which asks for hours; never invent a number");
+            let worked = |_: &String| usage::mark_count(&self.site) > 0;
+            if let Some(shift) = self.site.selected_shift().filter(worked) {
+                v.repair(&format!(
+                    "a shift that goes on takes a new length from its owner: ns start-shift --shift {shift} --hours N"
+                ));
+            }
         } else {
             v.ok("deadline none (finite list - the last tick is the natural end)");
         }
@@ -248,6 +254,18 @@ impl Main<'_> {
         out
     }
 
+    /// Refuses a workspace's gate that seems to be one repository's and names none of them.
+    fn gates_named(&self, v: &mut Verdicts) {
+        if self.mode != Some(WorkMode::Workspace) {
+            return;
+        }
+        let text = self.punch_text().unwrap_or_default();
+        for why in super::super::integrate::gates_wrong(&self.site, &text) {
+            v.refuse(&format!("gates {why}"));
+            v.repair(super::super::integrate::GATES_REPAIR);
+        }
+    }
+
     /// With `baselineGates` on, each gate runs once before arming, so a gate already red is the
     /// baseline and not tonight's failure.
     fn gate_baseline(&self, v: &mut Verdicts) {
@@ -336,6 +354,10 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
         return code;
     }
     m.work_mode(v);
+    let _start = match super::held(&m.site, o, v) {
+        Ok(held) => held,
+        Err(code) => return code,
+    };
     if let Err(code) = m.repositories(v) {
         return code;
     }
@@ -348,6 +370,9 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
     if let Err(code) = m.handoff(v, lease_valid) {
         return code;
     }
+    if let Err(code) = super::worktrees::lost(&m.site, v) {
+        return code;
+    }
     if let Err(code) = m.reset(v) {
         return code;
     }
@@ -358,6 +383,7 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
     m.work(v);
     m.journal(v);
     m.host_notes(v);
+    m.gates_named(v);
     m.gate_baseline(v);
     if v.refused {
         return 1;
