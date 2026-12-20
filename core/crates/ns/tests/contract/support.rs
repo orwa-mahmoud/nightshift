@@ -59,12 +59,23 @@ pub fn spelled(text: &str) -> String {
     }
     DRIVE_PATH
         .replace_all(text, |c: &regex::Captures<'_>| {
-            let path = &c[0];
+            let found = c.get(0).expect("a match");
+            // The backslash of an escaped quote right after the path is not the path's.
+            let quoted = text[found.end()..].starts_with('"')
+                && found
+                    .as_str()
+                    .bytes()
+                    .rev()
+                    .take_while(|b| *b == b'\\')
+                    .count()
+                    % 2
+                    == 1;
+            let (path, escape) = found.as_str().split_at(found.len() - usize::from(quoted));
             let path = path
                 .strip_prefix(r"\\\\?\\")
                 .or_else(|| path.strip_prefix(r"\\?\"))
                 .unwrap_or(path);
-            path.replace(r"\\", "/").replace('\\', "/")
+            path.replace(r"\\", "/").replace('\\', "/") + escape
         })
         .into_owned()
 }

@@ -586,20 +586,7 @@ fn nobody_but_the_owner_changes_an_armed_shift() {
     assert!(ask(none.clone(), forged, &[]).contains("only the host"));
     let planted = "echo x > .nightshift/runtime/owner-requests/heard.json";
     let answer = ask(none.clone(), planted, &[]);
-    let mut payload = json!({ "session_id": COORDINATOR, "tool_name": "Bash", "tool_input": { "command": planted }, "cwd": f.project });
-    let raw = execute(
-        command(&f, &["hook", "claude", "hardhat"], &[]),
-        Some(payload.to_string().as_bytes()),
-    );
-    payload["tool_input"]["command"] = json!("systemctl start x");
-    let other = execute(
-        command(&f, &["hook", "claude", "hardhat"], &[]),
-        Some(payload.to_string().as_bytes()),
-    );
-    assert!(
-        answer.contains("control files"),
-        "{answer} raw {raw:?} other {other:?}"
-    );
+    assert!(answer.contains("control files"), "{answer}");
     // The folder need not be there yet: the same command can make it.
     fs::remove_dir_all(f.project.join(".nightshift/runtime/owner-requests")).expect("removed");
     let made = format!("mkdir -p .nightshift/runtime/owner-requests && {planted}");
