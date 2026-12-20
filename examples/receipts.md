@@ -1,6 +1,6 @@
 # Receipts
 
-Illustrative. A real shift writes `.nightshift/receipts/README.md` and one `<NN>-<slug>-<id>.md`
+Illustrative. A real shift writes `.nightshift/shifts/<shift>/receipts/README.md` and one `<NN>-<slug>-<id>.md`
 per item.
 
 ## Index

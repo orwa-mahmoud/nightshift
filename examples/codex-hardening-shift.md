@@ -1,6 +1,6 @@
 # A verified Nightshift shift in Codex
 
-Nightshift 0.9.2 was hardened in Codex using Nightshift's own workflow. The run started from an
+Nightshift 0.9.2 was hardened in Codex using Nightshift's own workflow. The shift started from an
 11-item punch list, kept all work on one branch, and committed each finished item separately. This
 receipt links to the permanent merged history; it does not depend on the deleted working branch or
 local `.nightshift/` files.
@@ -40,6 +40,6 @@ The item commits were merged without squashing, so the reviewable history surviv
 and the released tree is pinned by the
 [v0.9.2 tag](https://github.com/orwa-mahmoud/nightshift/tree/v0.9.2).
 
-This proves the bounded claim: Nightshift can keep a documented Codex maintenance run anchored to an
+This proves the bounded claim: Nightshift can keep a documented Codex maintenance shift anchored to an
 explicit punch list and leave a reviewable commit trail. It does not claim that Codex has Claude
 Code's identical session lifecycle or revival behavior.

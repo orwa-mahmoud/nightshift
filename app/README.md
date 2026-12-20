@@ -1,6 +1,6 @@
 # The Nightshift app
 
-A local app for Nightshift's records: projects, runs, plans and decisions from every agent, in one
+A local app for Nightshift's records: projects, shifts, plans and decisions from every agent, in one
 place. Its server is the Nightshift core (`ns ui`); this folder holds the screens (`ui/`), the
 contracts the screens and the core share (`contracts/`) and the packaging and release tools
 (`tools/`). The npm launcher is `launcher/` at the repository root.
@@ -13,7 +13,8 @@ npm run build --prefix app
 npm start --prefix app
 ```
 
-`npm start` builds the core and starts `ns ui`, which prints the link that signs the browser in.
+`npm start` builds the core and starts `ns ui`, which prints the link that signs the browser in. One app
+serves every project of a person; `ns ui --isolated` starts a separate one, for tests.
 
 ## What a release ships
 
@@ -72,12 +73,12 @@ names the missing package and the command that installs it.
 
 ## The app and the plugin
 
-The app reads and steers the same `.nightshift/` records the plugin writes, by the same run ids,
+The app reads and steers the same `.nightshift/` records the plugin writes, by the same shift ids,
 through the same `ns` verbs. A workspace a newer release wrote stays readable; writing verbs refuse
 it and say to upgrade.
 
 A shift that works unattended, and recovers from a crash or a usage limit, runs on the plugin's
-hooks in the agent that works it. A background worker started from the app loads the app's plugin
+hooks in the agent that works it. A background session started from the app loads the app's plugin
 copy for that session on a host that can load one (`NS_HOST_SESSION_LOADER` in
 `plugins/nightshift/hosts/`) and has no copy installed; a host with its own copy runs that copy,
 and one with neither is asked to install the plugin. The app's start says when no agent has the
@@ -99,7 +100,7 @@ reports fills in the rest and never removes what was written. This is kept in `a
 person's Nightshift folder (`$XDG_CONFIG_HOME/nightshift`, `~/.config/nightshift`, or
 `%APPDATA%\nightshift`), which `ns hosts` reads too. A connection's key is kept in the system
 keychain, by agent and connection, and reaches only that connection's own launches; it is never
-written to a record. `NIGHTSHIFT_KEYCHAIN=memory` keeps keys for the run only, on a computer with
+written to a record. `NIGHTSHIFT_KEYCHAIN=memory` keeps keys only until the app closes, on a computer with
 no keychain service.
 
 ## Quote, reply and rewind in a conversation
@@ -115,8 +116,8 @@ new words, as a new conversation that opens in place. The conversation you edite
 list as it was. Only the conversation goes back: files, commits and everything an agent already
 did stay as they are, and no tool call runs again. Codex forks its own conversation through the
 turn before the message; the other agents start fresh and are told what was said up to that
-point, and the new thread says which happened. A conversation with a run's agent offers no edit,
-because a run has one agent.
+point, and the new thread says which happened. A conversation with a shift's agent offers no edit,
+because it works the shift.
 
 ## What the app keeps, and where
 

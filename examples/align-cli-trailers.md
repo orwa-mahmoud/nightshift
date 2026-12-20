@@ -85,4 +85,4 @@ Imported 11 decisions from nightshift
 
 This shows a bounded claim: on a real repository, a short attended shift turned a loosely worded
 request into two reviewed commits, and left decisions another tool could read back. It does not show
-an unattended or overnight run.
+an unattended or overnight shift.

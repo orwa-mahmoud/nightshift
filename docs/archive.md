@@ -1,129 +1,115 @@
 # Archive and continue
 
-Archive files a finished shift so you can read it later. The run's folder is removed, and its
-worktrees go once their branches are merged; anything left is named. What still needs you is
-carried forward, where the next shift can reach it. Run
-`/nightshift:archive` after you review a shift. It files the records; it does not complete
-tasks.
+Archive files a finished shift so you can read it later, and carries what it left open to the project, where
+the next shift can reach it. Run `/nightshift:archive` after you review a shift, or in a terminal:
 
-## What happens to the records
+```bash
+ns archive-receipts --shift <name>
+```
 
-Each shift gets one folder under `.nightshift/archive/`, laid out exactly like the live site, so a
-filed shift reads the way it did while it ran:
+Filing ticks nothing and completes no task.
+
+## A finished shift is filed whole
+
+A shift is finished when every item is done and the session clocked out. Its whole folder moves from
+`shifts/` into the archive, hidden files and your own notes included, so it reads the way it did while it ran:
 
 ```text
-archive/2026-09-25/
+archive/night-work/
 ├── punch-list.md            the whole list as the shift ended
+├── README.md                the shift's page, with its pauses
+├── plan-record.md           who proposed, approved and started it
 ├── receipts/                every receipt, the morning page, the timeline, and an index
 ├── inbox/
 │   ├── decisions/
 │   ├── parking-lot.md
 │   └── snag-log.md
-└── run/
+├── agents/                  the record of each Builder, Reviewer and Judge
+└── runtime/
     ├── shift-policy.json
     ├── shift-log.md
     └── usage/
 ```
 
-The folder is named by `archive.layout`: by date (the default, `2026-09-25/`, then
-`2026-09-25-shift-2/` for a later shift that day), by shift id (`shift-<id>/`), by name
-(`archive-follow-ups/`), or by date and name (`2026-09-25-archive-follow-ups/`). The name is the one
-on the punch list's title line — `# Punch List — Archive follow-ups` — and a shift with no name
-files by date. Clock-out claims the folder, and filing the same shift again returns to it, on
-whatever day you run Archive. You can also choose another archive directory within `.nightshift/`.
+The folder has the name on the punch list's title line: `# Punch List — Night work` files under `night-work/`,
+and a second shift of that name under `night-work-shift-2/`. A shift with no name files by date.
+`archive.layout` files by date, by date and name, or by shift id instead, and `archive.root` chooses another
+folder inside `.nightshift/`. Filing the same shift again returns to its folder, on whatever day.
 
-Only what is closed is filed, and each record lives in one place: filed once it is closed, live
-while it is open. What still needs you is the exception: it is carried forward, not filed where
-`ns decide` cannot reach it.
+Links keep working as written, and the filed page is the only copy. Only the runtime's own markers are
+removed. Archive also writes an entry in the history index, with the objective, the outcome, the
+verification and where the evidence is.
 
-| Record | Filed | Stays in reach |
+## What is carried to the project
+
+What a filed shift leaves open goes to the project first, each record once:
+
+| Left open | Goes to | Answer it with |
 | --- | --- | --- |
-| Punch list | The contract, the gates, and the ticked items. When the run has ended and nothing is open or stopped, the live list goes with the run folder | Open items that you carry forward become a plan under `staging/plans/`, with that run's contract and gates. Stopped items stay on the list and keep the folder. A decline leaves the open items on the run |
-| Receipts | The receipts of ticked items, the morning page, the timeline, and an index of the folder | The receipts of open items |
-| Snag log and decisions | Findings with a disposition, and decision files whose status is not open. When nothing is open or stopped, the rest are filed with the run. A notice is filed with the run either way | On a carry-forward: unanswered decisions move unchanged to `.nightshift/inbox/decisions/`, and open snags move to `.nightshift/inbox/snag-log.md`. A notice stays with the run. On a decline they stay with the run while an item is open or stopped |
-| Shift log, usage readings, policy | Moved into `run/` | A fresh shift log |
-| Work orders | Orders ticked in place | Pending orders |
-| Product research and opportunity map | Research and terminal outcomes with their evidence | Candidate, building, and parked opportunities |
+| A decision you have not answered | `.nightshift/inbox/decisions/` | `ns decide`, the plan room or the app |
+| A finding with no disposition | `.nightshift/inbox/snag-log.md` | `ns snag` |
+| An unfinished item, when you file a paused shift for good | a draft of its own in `.nightshift/staging/drafts/` | `ns draft plan <id> --plan "<name>"` |
 
-A finished run leaves nothing in `runs/` or in its worktrees. Once the shift has ended and the
-list has no open item and no stopped item, what is left in `runs/<run>/` is filed at the same
-paths under that shift's archive folder. Lease and lock files are dropped, not filed, and the
-empty folder is removed. A page that holds only the shipped template, headings and a `Filed:`
-pointer does not keep the folder. A paragraph you wrote does: Archive leaves that page and names
-it. A file that could not be filed keeps the folder and is named. Filing one run does not move
-another. A stopped item keeps the folder.
+Each copy names the shift and the item it came from, and a reference with how it stood stays in the filed
+shift. A draft keeps every line of its item, what it waited for, and links to its receipt and evidence.
+Answered decisions, handled findings and notices are filed with the shift.
 
-Once the shift has ended, Archive removes the shift's worktree if its branch is merged into your
-checkout. A finished run also removes each helper's and reviewer's worktree the same way, then
-removes the run folder. The branch is kept. A worktree whose branch is not merged, or that holds
-changes that are not committed, stays and is named. A folder or branch that is already gone is
-not an error.
+## A paused shift stays
 
-When you are there and the ended run still has open items, unanswered decisions or open snags,
-Archive asks once: "This run has N open items, N unanswered decisions and N open snags. Carry
-them forward?" Saying yes sends the open items to a plan under `staging/plans/`, named from the
-punch list's title, holding that run's contract, gates and open items. Those items leave the
-run's list. Stopped items are not copied into the plan. A plan that already has that name is
-kept, and the list is left as it is. Unanswered decision files move unchanged to
-`.nightshift/inbox/decisions/`, where `ns decide` answers them, and `.nightshift/decisions.md` lists
-them as live. A notice is not one of those: it is filed with the run. A decision file already there with different contents stays in the run and is named. Open
-snag entries move to `.nightshift/inbox/snag-log.md`. Saying no leaves that as it was: open
-items keep the run, and decisions and snags are filed only when nothing is open or stopped. An armed
-run is never asked. Clock-out with automatic filing carries them forward on its own.
+A shift with an item still open, or stopped at its budget, is paused, and Archive leaves it exactly as it is:
+its whole folder stays, finished items included, and Start [resumes it](shift-lifecycle.md#pause-and-resume).
 
-An item ticked, a finding handled, or a decision answered after the shift was filed joins that
-shift's folder the next time Archive runs, and leaves the live files then. Each receipt keeps every
-stretch of work across shifts, so a receipt filed later carries its full total; the shift's own
-spend, open items included, is in its morning receipt.
-
-Links between filed records keep working as written. A link to a record that stayed live is
-adjusted in the filed page so it still reaches it; the filed page is the only copy. Archive also writes a history index with objectives, outcomes,
-verification, evidence locations, and continuation context, so later shifts can revisit earlier
-work without reconstructing every conversation. Missing information stays marked as missing.
-
-## Finish an archive that was cut short
-
-An archive notes its run and the folder it files into before its first record moves, and clears
-the note when nothing it meant to file is left behind. If a crash, a full disk or a closed
-terminal stops it part way, the note stays, Doctor reports it, and the app's Health page shows it
-with its fix.
+When you are done with it although its work is not, file it for good:
 
 ```bash
-"<plugin folder>/runtime/ns" repair archive --shift <name> --check   # compare only
-"<plugin folder>/runtime/ns" repair archive --shift <name>           # finish it
+ns archive-receipts --shift <name> --carry-forward
 ```
 
-The repair compares the archive folder with what is still live, record by record. A record already
-filed stays as filed, one still live is filed, and one that differs on the two sides is kept on
-both and named for you to choose. The result is the archive an uninterrupted run leaves, and
-running the repair again changes nothing.
+Unfinished items stay unfinished in the archive and become drafts in the project. Archive asks before it does
+this for you. While an agent, a subagent or the watchman works on the shift, nothing is filed.
 
-It only finishes an archive you asked for. With nothing interrupted it says so and stops; it never
-starts an archive, applies retention or deletes an original. It is refused while the run is armed,
-while a process still holds its lease, and under a stop-work order.
+## Worktrees
+
+Builders' worktrees [leave during the shift](agents.md#worktrees-leave-by-themselves). Archive tries the rest
+again and removes the shift's own worktree once its branch is merged into your checkout. Branches always stay.
+A worktree that stays is named with the reason. Archive does not come back to it: remove it with Git once you
+have what it holds.
+
+## Finish a filing that was cut short
+
+A filing that leaves anything where it was says what and why, and exits with status 4. Nothing is lost: each
+record is in the archive, still live, or both. A crash, a full disk or a closed terminal can do the same, and
+then Doctor and the app's Health page report it.
+
+```bash
+ns repair archive --shift <name> --check   # look only
+ns repair archive --shift <name>           # finish it
+```
+
+| Exit | Meaning | What to do |
+| --- | --- | --- |
+| 0 | Nothing is left to file | |
+| 4 | Something is still live, and is named | Put right what it names, such as a denied write or an agent at work, then run it again |
+| 3 | What is left is your choice | Each choice is listed with the command that makes it |
+| 2 | Refused, nothing changed | The shift is armed, or a process still works on it |
+
+Running it again is safe: what was already carried or filed is not carried or filed twice. A record that differs
+on the two sides is kept on both and named. It finishes only a filing you asked for, never starts one, and
+deletes no original. It also lists the folders a filed shift left behind, and
+[older planning records](migrate.md#older-planning-records).
 
 ## File automatically at clock-out
 
-Set `archive.automatic=true` if you want filing included in the end-of-shift flow. It is off by
-default. The gate ends the shift first, then asks the agent to run Archive before the session
-finishes. That filing is unattended: open items, unanswered decisions and open snags are carried
-forward without asking you. Automatic filing does not authorize deleting old history.
+Set `archive.automatic` to `true` to file a finished shift when it ends. It is off by default. The gate ends the
+shift first, then asks the agent to run Archive before the session finishes. A paused shift is never filed this
+way. Automatic filing does not delete old history.
 
-Prefer archiving between shifts. During an active shift with open items, Archive asks before
-moving records so the current review remains intact.
+## Start the next shift
 
-## Start the next shift with the right contract
-
-Review anything still open, and any opportunity still being built. Open items that were carried
-forward are a plan under `staging/plans/`, with the contract and gates of the run they came from.
-Unanswered decisions are in `.nightshift/inbox/decisions/`, and open snags are in
-`.nightshift/inbox/snag-log.md`. While an item is still open or stopped on the run, that run's
-contract and gates still bind it, and the run folder stays. When the run finished with nothing
-open, its contract was filed with the items and the folder is gone; the next cut starts from a
-list you compose, or from the plan Archive wrote. Use
-[Start](commands.md#command-reference) to continue queued work or
-[Hunt and Quality](shift-modes.md#shift-modes) to compose the next shift. Prior evidence can inform that work;
-an archived action is not permission to repeat it.
+A new plan starts from the shipped contract, so nothing of the last shift's contract binds it. Open decisions
+wait in the project's inbox, unfinished work in the drafts, and the plan room walks you through both. Use
+[Start](commands.md#command-reference) for a waiting plan, or [Hunt and Quality](shift-modes.md#shift-modes)
+to compose the next shift. Earlier evidence can inform that work; a filed action is not permission to repeat it.
 
 ## Keep or prune history
 
