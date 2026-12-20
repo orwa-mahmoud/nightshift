@@ -322,7 +322,7 @@ pub fn run_stop(argv: &[String]) -> u8 {
 }
 
 /// Stop, then drop the runtime markers, the deadline, a leftover stop order and tonight's policy.
-fn reset(project: &Path) -> (u8, Option<Site>) {
+fn reset(project: &Path, run: Option<String>) -> (u8, Option<Site>) {
     let r = match control::resolve(project) {
         Ok(r) => r,
         Err(code) => return (code, None),
@@ -335,7 +335,7 @@ fn reset(project: &Path) -> (u8, Option<Site>) {
             return (fail("reset-shift", "refuse while provision-transaction.json is open; run provision recover or rollback first", 1), None);
         }
     }
-    let (rc, done) = stop(project, "reset by owner", None);
+    let (rc, done) = stop(project, "reset by owner", run);
     let Some((_, site)) = done.filter(|_| rc == 0 || rc == 2) else {
         return (rc, None);
     };
@@ -360,14 +360,14 @@ fn reset(project: &Path) -> (u8, Option<Site>) {
 }
 
 pub fn run_reset(argv: &[String]) -> u8 {
-    let pairs = match args("reset-shift", argv, &["--project"], RESET_USAGE) {
+    let pairs = match args("reset-shift", argv, &["--project", "--shift"], RESET_USAGE) {
         Ok(p) => p,
         Err(code) => return code,
     };
     let Some(project) = value(&pairs, "--project").filter(|p| !p.is_empty()) else {
         return fail("reset-shift", "--project is required", 1);
     };
-    reset(Path::new(&project)).0
+    reset(Path::new(&project), value(&pairs, "--shift")).0
 }
 
 /// A canonical absolute path; the folder need not exist.
@@ -534,7 +534,7 @@ impl Purge {
     fn run(&self) -> u8 {
         let mut rc = 0;
         if self.ns.is_dir() && !is_link(&self.ns) {
-            let (code, _) = reset(&self.host);
+            let (code, _) = reset(&self.host, None);
             if code != 0 && code != 2 {
                 return code;
             }

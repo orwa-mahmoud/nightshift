@@ -14,10 +14,10 @@ import { renderWithProviders } from "../../../../test/render";
 import { ChatView } from "../ChatView";
 
 const HISTORY: readonly TranscriptEntry[] = [
-  { kind: "message", role: "person", host: null, at: "2026-12-06T05:00:00Z", text: "Which runs ended?" },
-  { kind: "message", role: "agent", host: "claude", at: "2026-12-06T05:00:05Z", text: "Two runs ended." },
+  { kind: "message", role: "person", host: null, at: "2026-12-06T05:00:00Z", text: "Which shifts ended?" },
+  { kind: "message", role: "agent", host: "claude", at: "2026-12-06T05:00:05Z", text: "Two shifts ended." },
 ];
-const ANSWER: TranscriptEntry = { kind: "message", role: "agent", host: "claude", at: "2026-12-06T05:02:00Z", text: "The **tidy** run is still going." };
+const ANSWER: TranscriptEntry = { kind: "message", role: "agent", host: "claude", at: "2026-12-06T05:02:00Z", text: "The **tidy** shift is still going." };
 const GRANTED: VoiceSettings = { ...DEFAULT_VOICE, consent: { browser: "granted" } };
 
 let voice: VoiceSettings;
@@ -28,7 +28,7 @@ let refuseSave: boolean;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 const detail = (): SessionDetail => ({
-  session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Which runs ended?", state: "idle", createdAt: "2026-12-06T05:00:00Z", character: { character: null, from: null } },
+  session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Which shifts ended?", state: "idle", createdAt: "2026-12-06T05:00:00Z", character: { character: null, from: null } },
   entries,
   pending: [],
   events: [],
@@ -222,7 +222,7 @@ describe("speaking a message and hearing the answer", () => {
   it("shows the microphone and read aloud as unavailable, with the reason, in a browser without speech", async () => {
     const fake = fakeVoiceEngine({ hears: false, speaks: false });
     start(fake);
-    await screen.findByText("Two runs ended.");
+    await screen.findByText("Two shifts ended.");
     expect(microphone()).toHaveAttribute("aria-disabled", "true");
     expect(microphone()).toHaveAccessibleDescription(i18n.t("voice.dictate.unavailable", { ns: "chat" }));
     await userEvent.click(microphone());
@@ -237,9 +237,9 @@ describe("speaking a message and hearing the answer", () => {
   it("reads an answer aloud in the active language, and stops", async () => {
     const fake = fakeVoiceEngine();
     start(fake);
-    await screen.findByText("Two runs ended.");
+    await screen.findByText("Two shifts ended.");
     await userEvent.click(screen.getByTestId("read-aloud"));
-    expect(fake.speaking()).toMatchObject([{ text: "Two runs ended.", language: expect.stringMatching(/^en\b/) as string }]);
+    expect(fake.speaking()).toMatchObject([{ text: "Two shifts ended.", language: expect.stringMatching(/^en\b/) as string }]);
     expect(screen.getByTestId("read-aloud")).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(screen.getByTestId("read-aloud"));
     expect(fake.speaking()).toEqual([]);
@@ -254,7 +254,7 @@ describe("speaking a message and hearing the answer", () => {
     ];
     const fake = fakeVoiceEngine({ voices });
     start(fake);
-    await screen.findByText("Two runs ended.");
+    await screen.findByText("Two shifts ended.");
     await waitFor(() => { expect(microphone()).toHaveAttribute("aria-pressed", "false"); });
     await userEvent.click(screen.getByTestId("read-aloud"));
     expect(fake.speaking()).toMatchObject([{ language: "ar-SA", voiceId: "urn:majed" }]);
@@ -265,17 +265,17 @@ describe("speaking a message and hearing the answer", () => {
     const fake = fakeVoiceEngine();
     start(fake);
     const box = await composer();
-    await screen.findByText("Two runs ended.");
+    await screen.findByText("Two shifts ended.");
     await waitFor(() => { expect(microphone()).toHaveAttribute("aria-pressed", "false"); });
     expect(fake.spoken()).toEqual([]);
     await userEvent.click(screen.getByTestId("read-aloud"));
     await userEvent.type(box, "And the rest?{Enter}");
     await screen.findByText(ANSWER.text);
     await waitFor(() => { expect(screen.getByTestId("reading-bar")).toHaveTextContent(i18n.t("voice.read.waiting", { ns: "chat", count: 1 })); });
-    expect(fake.speaking()).toMatchObject([{ text: "Two runs ended." }]);
+    expect(fake.speaking()).toMatchObject([{ text: "Two shifts ended." }]);
     await userEvent.click(screen.getByRole("button", { name: i18n.t("voice.read.skip", { ns: "chat" }) }));
-    expect(fake.speaking()).toMatchObject([{ text: "The tidy run is still going." }]);
-    expect(fake.spoken()).toEqual(["Two runs ended.", "The tidy run is still going."]);
+    expect(fake.speaking()).toMatchObject([{ text: "The tidy shift is still going." }]);
+    expect(fake.spoken()).toEqual(["Two shifts ended.", "The tidy shift is still going."]);
     const [, stop] = screen.getAllByRole("button", { name: i18n.t("voice.read.stop", { ns: "chat" }) });
     if (stop === undefined) throw new Error("the reading bar's stop is missing");
     await userEvent.click(stop);
@@ -286,7 +286,7 @@ describe("speaking a message and hearing the answer", () => {
     const fake = fakeVoiceEngine();
     start(fake);
     const box = await composer();
-    await screen.findByText("Two runs ended.");
+    await screen.findByText("Two shifts ended.");
     await userEvent.type(box, "And the rest?{Enter}");
     await screen.findByText(ANSWER.text);
     expect(fake.spoken()).toEqual([]);

@@ -3,7 +3,7 @@
   "columns": {
     "title": "决定",
     "project": "项目",
-    "run": "运行",
+    "shift": "班次",
     "item": "条目",
     "created": "搁置时间",
     "status": "状态",
@@ -76,7 +76,7 @@
     "search": "在决定中查找",
     "more": "筛选",
     "project": "项目",
-    "shift": "运行",
+    "shift": "班次",
     "item": "条目",
     "by": "回答者",
     "parkedFrom": "搁置自",
@@ -91,7 +91,7 @@
   "sort": {
     "parked": "搁置时间",
     "answered": "回答时间",
-    "shift": "运行",
+    "shift": "班次",
     "title": "标题",
     "state": "状态",
     "priority": "优先级"
@@ -103,9 +103,9 @@
   "group": {
     "none": "一个列表",
     "project": "按项目",
-    "shift": "按运行",
+    "shift": "按班次",
     "state": "按状态",
-    "unnamed": "没有运行"
+    "unnamed": "没有班次"
   },
   "view": {
     "cards": "卡片",

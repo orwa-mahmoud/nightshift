@@ -76,6 +76,12 @@ pub trait HostAdapter {
         false
     }
 
+    /// Whether the turn the host's own record ends with is over, a person's interrupt included;
+    /// `None` when there is no record to read, or the host keeps none that says.
+    fn turn_over(&self, _record: &Path) -> Option<bool> {
+        None
+    }
+
     /// How many of the session's own subagents are still at work, by the host's own record of
     /// them, counting only those that wrote since `since`. A coordinator waiting on them has not
     /// stopped working: the host wakes it when they report.
@@ -517,6 +523,13 @@ impl HostAdapter for Claude {
             || crate::limits::claude_api_usage_limited(record)
     }
 
+    /// A finished reply, an API error or the person's interrupt ends a transcript's turn.
+    fn turn_over(&self, record: &Path) -> Option<bool> {
+        is_plain_file(record).then(|| {
+            crate::limits::claude_turn_over(record) || crate::limits::claude_owner_paused(record)
+        })
+    }
+
     /// Claude Code keeps each subagent's transcript beside the session's own.
     fn live_subagents(&self, transcript: &Path, since: std::time::SystemTime) -> usize {
         crate::limits::claude_live_subagents(transcript, since)
@@ -672,6 +685,11 @@ impl HostAdapter for Codex {
     /// The rollout's last completed turn failed with the usage-limit error.
     fn limit_turn_ended(&self, record: &Path, _override_too: bool) -> bool {
         crate::limits::codex_turn_error(record) == "usage_limit_exceeded"
+    }
+
+    /// The rollout names the beginning and the end of each turn.
+    fn turn_over(&self, record: &Path) -> Option<bool> {
+        crate::limits::codex_turn_over(record)
     }
 
     /// The rollout's running total.

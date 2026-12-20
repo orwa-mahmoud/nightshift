@@ -32,7 +32,7 @@ describe("an image a record names", () => {
     const frame = await screen.findByTestId("evidence-image");
     fireEvent.error(within(frame).getByRole("img"));
     await waitFor(() => { expect(stateOf(frame)).toBe("missing"); });
-    expect(within(frame).getByRole("alert")).toHaveTextContent("This file is not in the run's records.");
+    expect(within(frame).getByRole("alert")).toHaveTextContent("This file is not in the shift's records.");
     expect(frame).toHaveTextContent("Before the change");
     expect(frame).toHaveTextContent("01-a/before.png");
     expect(asked).toHaveBeenCalledTimes(1);

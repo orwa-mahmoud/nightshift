@@ -41,7 +41,7 @@ const PROJECTS: ProjectsResponse = {
   projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }],
 };
 
-const RUNS: ScheduleStart[] = [
+const STARTS: ScheduleStart[] = [
   { id: "r1", started: "2026-12-04T03:00:00Z", ended: "2026-12-04T03:00:00Z", outcome: "missed", tokens: null, session: null, shift: null },
   { id: "r2", started: "2026-12-05T03:00:00Z", ended: "2026-12-05T03:20:00Z", outcome: "done", tokens: 1200, session: null, shift: "tidy-logs" },
 ];
@@ -66,7 +66,7 @@ describe("the schedules screen", () => {
     posts = [];
     stubFetch(({ url, method, body }) => {
       if (method === "POST") {
-        if (url === "/api/schedules/starts") return json({ starts: RUNS });
+        if (url === "/api/schedules/starts") return json({ starts: STARTS });
         posts.push({ url, body });
         return json({ schedules: SCHEDULES.schedules });
       }
@@ -90,12 +90,12 @@ describe("the schedules screen", () => {
     expect(within(morning).getByTestId("schedule-state")).toHaveTextContent("Paused");
   });
 
-  it("lists a schedule's runs newest first, a missed time as missed, and links a shift to its run", async () => {
+  it("lists a schedule's starts newest first, a missed time as missed, and links a start to its shift", async () => {
     start();
     await userEvent.click(await screen.findByText("Tidy twice a week"));
-    const outcomes = await screen.findAllByTestId("run-outcome");
+    const outcomes = await screen.findAllByTestId("shift-outcome");
     expect(outcomes.map((badge) => badge.textContent)).toEqual(["Done", "Missed"]);
-    expect(screen.getByRole("link", { name: "Shift tidy-logs" })).toHaveAttribute("href", "/projects/p1/runs/tidy-logs");
+    expect(screen.getByRole("link", { name: "Shift tidy-logs" })).toHaveAttribute("href", "/projects/p1/shifts/tidy-logs");
   });
 
   it("adds a schedule from the short form", async () => {

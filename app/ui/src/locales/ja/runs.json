@@ -1,7 +1,7 @@
 {
-  "table": "実行",
+  "table": "シフト",
   "columns": {
-    "title": "実行",
+    "title": "シフト",
     "state": "状態",
     "items": "項目",
     "working": "作業",
@@ -27,7 +27,7 @@
   "notFiled": "未保管",
   "timeAndTokens": "作業 {{time}} · {{tokens}} トークン",
   "timeNoTokens": "作業 {{time}} · トークン未記録",
-  "empty": "このプロジェクトにはまだ実行がありません。",
+  "empty": "このプロジェクトにはまだシフトがありません。",
   "sections": {
     "items": "項目",
     "receipts": "レシート",
@@ -41,7 +41,7 @@
   "changes": {
     "range": "{{branch}}、{{base}} から",
     "none": "ブランチに変更はありません。",
-    "noBranch": "この実行はブランチを記録していないので、比べるものがありません。",
+    "noBranch": "このシフトはブランチを記録していないので、比べるものがありません。",
     "unreadable": "Git は {{folder}} のブランチ {{branch}} を読めませんでした。フォルダーが Git リポジトリで、ブランチがまだあることを確かめてください。"
   },
   "from": {
@@ -79,17 +79,17 @@
     "item": "項目 {{number}}",
     "noReceipt": "この項目にはまだレシートがありません。",
     "onItem": "{{who}} が項目 {{number}}",
-    "openHelper": "ヘルパーの実行を開く",
+    "openAgent": "このエージェントのページを開く",
     "camera": "動きを追う",
     "planBoard": "作業リスト",
     "parkingBoard": "保留中の質問",
-    "noHelperRun": "記録には、この作業者自身の実行がまだありません。",
+    "noAgentPage": "記録には、このエージェントのページがまだありません。",
     "kinds": {
       "start": "シフト開始",
       "item-started": "項目開始",
       "item-finished": "項目完了",
-      "agent-joined": "ヘルパー参加",
-      "agent-ended": "ヘルパー終了",
+      "agent-joined": "エージェントが参加",
+      "agent-ended": "エージェントが終了",
       "item-stopped": "項目が停止",
       "usage-limit": "使用上限",
       "revival": "再開",
@@ -99,9 +99,9 @@
     },
     "roles": {
       "coordinator": "コーディネーター",
-      "builder": "ヘルパー",
+      "builder": "ビルダー",
       "reviewer": "レビュー担当",
-      "candidate": "試行 {{lane}}",
+      "candidate": "ビルダー {{lane}}",
       "judge": "判定 {{lane}}"
     },
     "glance": {
@@ -118,7 +118,7 @@
     },
     "atOnce_other": "同時に手にある項目は {{count}} 件",
     "betweenItems": "項目の間",
-    "waitingOnHelpers": "ヘルパーを待っています",
+    "waitingOnAgents": "ほかのエージェントを待っています",
     "noItem": "項目なし",
     "waitsOn": "{{items}} を待っている",
     "returns_other": "{{count}} 回差し戻した",
@@ -245,7 +245,7 @@
   },
   "meta": {
     "crew": "{{coordinator}} が調整",
-    "helpers": "ヘルパーは {{hosts}}",
+    "agents": "ほかのエージェントは {{hosts}}",
     "decisions_other": "{{count}} 件中 {{answered}} 件の判断に回答済み"
   },
   "tabs": {
@@ -346,7 +346,7 @@
     "attempt": "試行 {{number}}",
     "exit": "終了 {{code}}",
     "noAttempt": "このチェックに記録された試行はありません。",
-    "none": "この実行はゲートのチェックを記録していません。",
+    "none": "このシフトにはチェックの記録がありません。",
     "wholeShift": "シフト全体",
     "stated": "レシートが述べていること。それを裏付ける記録された試行はありません。",
     "showOutput": "出力を表示",
@@ -360,7 +360,7 @@
     "progress": "ここまでの進捗",
     "morning": "朝の見直し",
     "first": "先に見直す",
-    "recordedOrder": "実行自身の順序",
+    "recordedOrder": "シフト自身の順序",
     "suggestedOrder": "提案された順序",
     "nothingYet": "まだ読むレシートがありません。",
     "kinds": {

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { projectById, useProjects } from "./use-projects";
 
 /** The way back up from a page inside a project: the projects list, then the project, once its name is known. */
-export const useProjectTrail = (projectId: string, tab: ProjectTab = "runs"): readonly PageCrumb[] => {
+export const useProjectTrail = (projectId: string, tab: ProjectTab = "shifts"): readonly PageCrumb[] => {
   const { t } = useTranslation();
   const projects = useProjects();
   const project = projectById(projects.data, projectId);

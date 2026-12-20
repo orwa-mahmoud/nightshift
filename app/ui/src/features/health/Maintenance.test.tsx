@@ -9,7 +9,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
-import { emptyRun } from "../../../test/run";
+import { emptyShift } from "../../../test/shift";
 import { pathInProject } from "./clean";
 import { Maintenance } from "./Maintenance";
 
@@ -18,17 +18,17 @@ const KB = 1000;
 
 const PREVIEW: CleanPass = {
   candidates: [
-    { path: `${ROOT}/.nightshift/runs/night/run/.shift-pulse`, key: "shiftPulse", bytes: 2 * KB, reason: "its run finished", depends: ["runDir"] },
+    { path: `${ROOT}/.nightshift/shifts/night/run/.shift-pulse`, key: "shiftPulse", bytes: 2 * KB, reason: "its run finished", depends: ["runDir"] },
     { path: "/tmp/ns-provision-7/scratch", key: "provisionScratch", bytes: KB, reason: "no provisioning transaction is open", depends: [] },
   ],
-  skipped: [{ path: `${ROOT}/.nightshift/runs/day/run/.lease`, key: "lease", reason: "its run is working" }],
+  skipped: [{ path: `${ROOT}/.nightshift/shifts/day/run/.lease`, key: "lease", reason: "its run is working" }],
   worktrees: [{ path: `${ROOT}/.nightshift/worktrees/ab12`, branch: "night/item-3", changes: 4 }],
   protected: { files: 12, kinds: 5 },
 };
 
 const APPLIED: CleanPass = {
   ...PREVIEW,
-  removed: [{ path: `${ROOT}/.nightshift/runs/night/run/.shift-pulse`, bytes: 2 * KB }],
+  removed: [{ path: `${ROOT}/.nightshift/shifts/night/run/.shift-pulse`, bytes: 2 * KB }],
   failed: [{ path: "/tmp/ns-provision-7/scratch", error: "Permission denied (os error 13)" }],
   changedSinceFound: 1,
 };
@@ -39,7 +39,7 @@ const HISTORY: CleanHistoryEntry[] = [
 ];
 
 const PROJECTS: ProjectsResponse = { listPath: "/home/projects.md", projects: [{ id: "p1", name: "harbor", path: ROOT, state: "ready" }] };
-const RUNS: ShiftsResponse = { projectId: "p1", shifts: [emptyRun("night"), emptyRun("day"), emptyRun("night-helper", { role: AGENT_ROLES.builder })] };
+const SHIFTS: ShiftsResponse = { projectId: "p1", shifts: [emptyShift("night"), emptyShift("day"), emptyShift("night-helper", { role: AGENT_ROLES.builder })] };
 
 let posts: { url: string; body: unknown }[];
 let previews: string[];
@@ -69,7 +69,7 @@ describe("Maintenance", () => {
         return Response.json(PREVIEW);
       }
       if (url === "/api/projects/p1/maintenance/history") return Response.json({ entries: HISTORY });
-      if (url === "/api/projects/p1/shifts") return Response.json(RUNS);
+      if (url === "/api/projects/p1/shifts") return Response.json(SHIFTS);
       if (url === "/api/projects") return Response.json(PROJECTS);
       return new Response(null, { status: 404 });
     });
@@ -87,13 +87,13 @@ describe("Maintenance", () => {
     expect(pathInProject("C:\\work\\harbor", "C:\\work\\harbor\\.nightshift\\x")).toBe(".nightshift\\x");
   });
 
-  it("previews every run: each candidate, what it skips and why, worktrees to review, and the protected count", async () => {
+  it("previews every shift: each candidate, what it skips and why, worktrees to review, and the protected count", async () => {
     start();
     const candidates = await screen.findAllByTestId("clean-candidate");
     expect(previews).toEqual(["/api/projects/p1/maintenance/clean"]);
     expect(screen.getByTestId("clean-summary")).toHaveTextContent("2 leftovers can be removed, 3 kB.");
     const pulse = within(candidates[0] ?? document.body);
-    expect(pulse.getByText(".nightshift/runs/night/run/.shift-pulse")).toBeInTheDocument();
+    expect(pulse.getByText(".nightshift/shifts/night/run/.shift-pulse")).toBeInTheDocument();
     expect(pulse.getByText("shiftPulse")).toBeInTheDocument();
     expect(pulse.getByText("2 kB")).toBeInTheDocument();
     expect(pulse.getByText("its run finished")).toBeInTheDocument();
@@ -101,7 +101,7 @@ describe("Maintenance", () => {
     // Outside the project, the path is shown whole.
     expect(within(candidates[1] ?? document.body).getByText("/tmp/ns-provision-7/scratch")).toBeInTheDocument();
     const skip = within(screen.getByTestId("clean-skip"));
-    expect(skip.getByText(".nightshift/runs/day/run/.lease")).toBeInTheDocument();
+    expect(skip.getByText(".nightshift/shifts/day/run/.lease")).toBeInTheDocument();
     expect(skip.getByText("its run is working")).toBeInTheDocument();
     const worktree = within(screen.getByTestId("clean-worktree"));
     expect(worktree.getByText("night/item-3")).toBeInTheDocument();
@@ -110,10 +110,10 @@ describe("Maintenance", () => {
     expect(screen.getByTestId("clean-protected")).toHaveTextContent("12 files of 5 kinds are protected");
   });
 
-  it("previews one run picked from the project's shifts", async () => {
+  it("previews one shift picked from the project's shifts", async () => {
     start();
     await screen.findAllByTestId("clean-candidate");
-    await userEvent.click(screen.getByRole("combobox", { name: "Runs" }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Shifts" }));
     // A helper works one item of a shift, so only the shifts are offered.
     expect(screen.queryByRole("option", { name: "night-helper" })).toBeNull();
     await userEvent.click(await screen.findByRole("option", { name: "day" }));
@@ -124,7 +124,7 @@ describe("Maintenance", () => {
   it("asks first, naming the count and size, then applies the chosen run and shows what was removed, what failed and what changed", async () => {
     start();
     await screen.findAllByTestId("clean-candidate");
-    await userEvent.click(screen.getByRole("combobox", { name: "Runs" }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Shifts" }));
     await userEvent.click(await screen.findByRole("option", { name: "night" }));
     await waitFor(() => { expect(previews).toContain("/api/projects/p1/maintenance/clean?shift=night"); });
     await userEvent.click(screen.getByRole("button", { name: "Apply" }));
@@ -134,7 +134,7 @@ describe("Maintenance", () => {
     await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/maintenance/clean", body: { shift: "night" } }]); });
     const applied = await screen.findByTestId("clean-applied");
     expect(applied).toHaveTextContent("Removed 1 leftover, 2 kB.");
-    expect(within(screen.getByTestId("clean-removed")).getByText(".nightshift/runs/night/run/.shift-pulse")).toBeInTheDocument();
+    expect(within(screen.getByTestId("clean-removed")).getByText(".nightshift/shifts/night/run/.shift-pulse")).toBeInTheDocument();
     const failed = within(screen.getByTestId("clean-failed"));
     expect(failed.getByText("/tmp/ns-provision-7/scratch")).toBeInTheDocument();
     expect(failed.getByText("Permission denied (os error 13)")).toBeInTheDocument();
@@ -152,7 +152,7 @@ describe("Maintenance", () => {
   it("lists past passes newest first, as the shift logs wrote them", async () => {
     start();
     const rows = await screen.findAllByTestId("clean-history");
-    expect(rows.map((row) => row.textContent)).toEqual(["2026-12-13 04:10 · Run night · cleaner: removed 1 leftover (2.0 KB)", "2026-12-12 22:00 · Run day · cleaner: removed 3 leftovers (9.1 KB)"]);
+    expect(rows.map((row) => row.textContent)).toEqual(["2026-12-13 04:10 · Shift night · cleaner: removed 1 leftover (2.0 KB)", "2026-12-12 22:00 · Shift day · cleaner: removed 3 leftovers (9.1 KB)"]);
   });
 
   it("holds an agent's cleanup for the person's approval, and previews for it without asking", async () => {

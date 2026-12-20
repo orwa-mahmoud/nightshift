@@ -9,7 +9,7 @@
     "where": "属于",
     "kind": "做什么",
     "repeats": "重复",
-    "next": "下次运行",
+    "next": "下次开始",
     "state": "状态",
     "agent": "运行在"
   },
@@ -40,9 +40,9 @@
     "preview": "预览",
     "apply": "应用"
   },
-  "runs": {
-    "title": "最近的运行",
-    "none": "还没有运行过。",
+  "starts": {
+    "title": "最近的开始",
+    "none": "还没有开始过。",
     "started": "开始",
     "outcome": "结束",
     "took": "用时",
@@ -65,7 +65,7 @@
     "resume": "恢复",
     "remove": "移除",
     "removeTitle": "移除 {{name}}？",
-    "removeBody": "日程和它的运行记录会被删除。此操作无法撤销。",
+    "removeBody": "日程和它的开始记录会被删除。此操作无法撤销。",
     "started": "已开始。"
   },
   "form": {
@@ -92,7 +92,7 @@
     "cleanMode": "每次",
     "cleanHint": {
       "preview": "清理程序记下会移除的内容，不改动任何东西。没有代理运行。",
-      "apply": "清理程序移除结果已经安全的残留，并把这一遍记入每次运行的班次日志。没有代理运行。"
+      "apply": "清理程序移除结果已经安全的残留，并把这一遍记入每个班次的日志。没有代理运行。"
     },
     "more": "更多选项",
     "less": "更少选项",
@@ -108,7 +108,7 @@
     "effortNone": "{{agent}} 在这里不接受力度：每个模型都按它自己的力度运行，所以请把这里留空。",
     "effortInModel": "{{agent}} 把力度写在模型标识里，所以力度需要一个模型。",
     "overlap": "如果它还在运行",
-    "overlapSkip": "跳过新的一次",
+    "overlapSkip": "跳过新的开始",
     "overlapQueue": "等它结束后再运行",
     "missed": "如果错过一次",
     "missedRun": "应用打开时补跑一次",

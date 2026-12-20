@@ -29,7 +29,7 @@ import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { addProject, removeProject, setUpProject, useFoundProjects, usePlugin } from "./api";
 import { SetupDialog } from "./SetupDialog";
 import classes from "./projects.module.css";
-import { ProjectDecisions, ProjectDrafts, ProjectFindings, ProjectNow, ProjectPlans, ProjectRuns, useProjectsNow, waitingDrafts } from "./ProjectNow";
+import { ProjectDecisions, ProjectDrafts, ProjectFindings, ProjectNow, ProjectPlans, ProjectShifts, useProjectsNow, waitingDrafts } from "./ProjectNow";
 import { PROJECTS_PATHS } from "./paths";
 import { enumOf } from "@shared/catalog/arguments";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
@@ -182,11 +182,11 @@ const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, click: Clic
   { key: "name", header: t("columns.name"), sortable: true, sortValue: (project) => project.name, accessor: (project) => <Text size="sm" fw={500} style={{ whiteSpace: "nowrap" }}>{project.name}</Text> },
   { key: "path", header: t("columns.path"), accessor: (project) => <PathText path={project.path} size="xs" c="dimmed" maw={220} /> },
   {
-    key: "runs",
-    header: t("columns.runs"),
+    key: "shifts",
+    header: t("columns.shifts"),
     sortable: true,
     sortValue: (project) => nowOf(project.id)?.running[0]?.lastActivityAt ?? nowOf(project.id)?.lastShift?.lastActivityAt ?? "",
-    accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ProjectRuns now={now} />}</NowCell>,
+    accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ProjectShifts now={now} />}</NowCell>,
   },
   { key: "waiting", header: t("columns.waiting"), sortable: true, sortValue: (project) => nowOf(project.id)?.openDecisions.total ?? 0, accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <><ProjectDecisions now={now} /><ProjectFindings now={now} /></>}</NowCell> },
   { key: "plans", header: t("columns.plans"), sortable: true, sortValue: (project) => nowOf(project.id)?.plansWaiting.length ?? 0, accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ProjectPlans now={now} />}</NowCell> },

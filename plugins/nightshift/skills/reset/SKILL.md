@@ -18,11 +18,11 @@ another host installed is the wrong runtime. Run every command below through
 host and the workspace; `ns bind` prints them, and `ns reset-shift --help` explains the command.
 
 ```bash
-NIGHTSHIFT_SHIFT=<name> "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" reset-shift
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" reset-shift --shift <name>
 ```
 
-Name the shift this way when the project has several (native Windows: set `$env:NIGHTSHIFT_SHIFT` first);
-`ns status` lists them. Do not delete runtime files by hand.
+`ns status` lists the shifts; with one alone, `--shift` can be left out. Do not delete runtime files by
+hand.
 
 It first performs Stop, then removes the deadline, the leftover stop-work order, and the temporary session,
 recovery, watchman, lease and lock markers. The punch list with its unfinished items, the rules, receipts,

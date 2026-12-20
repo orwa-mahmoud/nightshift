@@ -38,7 +38,7 @@ export const useBoardChange = (projectId: string, planKey: string) => {
         if (answered === null) void queryClient.invalidateQueries({ queryKey: key });
         else queryClient.setQueryData(key, answered);
         if (edit.op === "accept") void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.plan(projectId, planKey) });
-        if (edit.op === "dispatch") void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.runs(projectId) });
+        if (edit.op === "dispatch") void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shifts(projectId) });
       }
     },
     [queryClient, projectId, planKey],

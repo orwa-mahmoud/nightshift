@@ -14,17 +14,17 @@ describe("what happens to merged Builder worktrees, in Settings", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("is turned off for a project or for one shift, and a shift's own choice is handed back", async () => {
-    const held = { project: { value: true, source: "built-in" }, run: { value: true, source: "built-in" } } as Record<"project" | "run", WorktreeSettings["autoRemoveMerged"]>;
+    const held = { project: { value: true, source: "built-in" }, shift: { value: true, source: "built-in" } } as Record<"project" | "shift", WorktreeSettings["autoRemoveMerged"]>;
     const changes: StubRequest[] = [];
     stubFetch((request) => {
       if (request.url === "/api/projects") return Response.json(PROJECTS);
       if (request.url.endsWith("/shifts")) return Response.json(RUNS);
-      const whose = request.url.includes("shift=export-notes") ? "run" : "project";
+      const whose = request.url.includes("shift=export-notes") ? "shift" : "project";
       if (request.method === "POST") {
         changes.push(request);
         const { autoRemoveMerged: value } = request.body as WorktreeChange;
         if (value === null) held[whose] = held.project;
-        else held[whose] = { value, source: whose === "run" ? "shift" : "rules" };
+        else held[whose] = { value, source: whose === "shift" ? "shift" : "rules" };
       }
       return Response.json({ autoRemoveMerged: held[whose] });
     });

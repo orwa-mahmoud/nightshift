@@ -3,7 +3,7 @@
   "columns": {
     "title": "判断",
     "project": "プロジェクト",
-    "run": "実行",
+    "shift": "シフト",
     "item": "項目",
     "created": "保留",
     "status": "状態",
@@ -76,7 +76,7 @@
     "search": "判断を探す",
     "more": "絞り込み",
     "project": "プロジェクト",
-    "shift": "実行",
+    "shift": "シフト",
     "item": "項目",
     "by": "回答した人",
     "parkedFrom": "保留の開始",
@@ -91,7 +91,7 @@
   "sort": {
     "parked": "保留したとき",
     "answered": "回答したとき",
-    "shift": "実行",
+    "shift": "シフト",
     "title": "題名",
     "state": "状態",
     "priority": "優先度"
@@ -103,9 +103,9 @@
   "group": {
     "none": "一つの一覧",
     "project": "プロジェクト別",
-    "shift": "実行別",
+    "shift": "シフト別",
     "state": "状態別",
-    "unnamed": "実行なし"
+    "unnamed": "シフトなし"
   },
   "view": {
     "cards": "カード",

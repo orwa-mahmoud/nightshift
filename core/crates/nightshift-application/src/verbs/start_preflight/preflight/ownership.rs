@@ -18,28 +18,25 @@ impl Main<'_> {
             v.repair("if the lease is still unowned after that, run Reset (\"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns\" reset-shift), which clears a lease no live process holds - a refusal there is not permission to delete the lease directly");
         }
         let paused = fence::site_paused(site);
+        let holder = fence::holder(site);
         if !paused && shift_records::session_present(site) {
-            self.live_session(v);
+            self.live_session(v, holder.as_ref());
         }
-        if let Some(l) = lease
+        if let Some((l, by)) = lease
             .as_ref()
             .filter(|l| !paused && fence::lease_pid_live(l))
+            .zip(holder.as_ref())
         {
             v.refuse(&format!(
-                "lease a live process holds generation {} of this shift",
+                "lease {}, at generation {} of its lease",
+                by.works("this shift"),
                 l.generation
             ));
-            v.repair("wait for that worker to exit, or pause the shift with ns stop-shift");
-            v.repair(
-                "if that shift is already stopped, clear the leftover session with ns reset-shift",
-            );
+            v.repair(&by.gives_way(site));
         }
-        if let Some(Occupant::Seen { host, at }) = fence::occupant(site) {
-            v.refuse(&format!(
-                "session a conversation on {host} works this shift, last seen at {}",
-                nightshift_infra::deadline::spoken(at)
-            ));
-            v.repair("go on in that conversation, or pause the shift with ns stop-shift and let its turn end, then start again");
+        if let Some(by @ Occupant::Seen { .. }) = holder.filter(|_| site.is_live()) {
+            v.refuse(&format!("session {}", by.works("this shift")));
+            v.repair(&by.gives_way(site));
         }
         if fence::reason_code(site) == "clock-out-failed"
             && lease.as_ref().is_some_and(|l| l.nonce.is_empty())
@@ -53,33 +50,31 @@ impl Main<'_> {
         Ok(lease_valid)
     }
 
-    /// Refuses while the recorded session's process is alive, or cannot be classified.
-    pub(super) fn live_session(&self, v: &mut Verdicts) {
+    /// Refuses while the recorded session's process is alive and `holder` is at work in it, or while
+    /// it cannot be classified.
+    pub(super) fn live_session(&self, v: &mut Verdicts, holder: Option<&Occupant>) {
         let site = &self.site;
         let pid: String = shift_records::session_line(site, 3)
             .chars()
             .filter(|c| !c.is_whitespace())
             .collect();
         let start = shift_records::session_line(site, 4);
-        let host = shift_records::session_host(site);
         let alive = (!pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()))
             .then(|| recorded(&pid, &start));
-        match alive {
-            Some(Alive::Yes) => {
-                v.refuse(&format!(
-                    "session an agent is already working this punch list on {host}"
+        match (alive, holder) {
+            (Some(Alive::Yes), Some(by)) => {
+                v.refuse(&format!("session {}", by.works("this punch list")));
+                v.repair(&by.gives_way(site));
+            }
+            (Some(Alive::Unknown | Alive::Invalid), _) => {
+                v.refuse(&format!("session process-evidence-unavailable - process {pid}, which kill -0 cannot classify, is not a dead session"));
+                v.repair(&format!(
+                    "run Start from a shell that can see that process, or clear the session it left with {}",
+                    fence::shift_command(site, "reset-shift")
                 ));
-                v.repair("ask Nightshift for status, or pause it with ns stop-shift before starting a second shift");
             }
-            Some(Alive::Unknown | Alive::Invalid) => {
-                v.refuse("session process-evidence-unavailable - a pid that kill -0 cannot classify is not a dead session");
-                v.repair("run Start from a shell that can see the recorded process, or pause the shift with ns stop-shift");
-            }
-            _ => return,
+            _ => {}
         }
-        v.repair(
-            "if that shift is already stopped, clear the leftover session with ns reset-shift",
-        );
     }
 
     /// Refuses while a live watchman recovers this armed shift with items still open.
@@ -99,9 +94,17 @@ impl Main<'_> {
                     && recorded(&pid, &start) == Alive::Yes
             });
         let armed = site.path("armed").is_some_and(|a| a.is_file());
-        if watchman_live && armed && open > 0 {
+        // One that finds its conversation closed stands down by itself, and is stopped here.
+        let closed = site
+            .path("session-end")
+            .is_some_and(|f| state_dir::is_plain_file(&f))
+            && fence::holder(site).is_none();
+        if watchman_live && armed && open > 0 && !closed {
             v.refuse("watchman a live watchman is recovering this shift, including between recovery attempts");
-            v.repair("ask Nightshift for status, or pause it with ns stop-shift; never kill that watchman as stale");
+            v.repair(&format!(
+                "leave the shift to it, or pause the shift with {} and start again; never kill that watchman as stale",
+                fence::shift_command(site, "stop-shift")
+            ));
             v.repair(&format!(
                 "if you cannot run that, write the marker yourself with: touch \"{}\" - the watchman then stands down at its next Stop event",
                 site.path("stop").unwrap_or_default().display()
@@ -116,20 +119,24 @@ impl Main<'_> {
                 Fence::Proceed => v.ok(
                     "fence takeover allowed - the prior worker is fenced and no duplicate is live",
                 ),
-                Fence::Refuse => {
-                    v.refuse("fence the on-disk fence does not permit takeover");
-                    if let Some(Occupant::Worker(pid) | Occupant::Conversation(pid)) =
-                        fence::occupant(&self.site)
-                    {
-                        v.repair(&format!(
-                            "let process {pid} end its turn: it still works this shift"
+                Fence::Refuse => match fence::holder(&self.site) {
+                    Some(by) => {
+                        v.refuse(&format!(
+                            "fence the on-disk fence does not permit takeover: {}",
+                            by.works("this shift")
                         ));
+                        v.repair(&by.gives_way(&self.site));
                     }
-                    v.repair("pause the shift with ns stop-shift, then start again");
-                }
+                    None => v.ok(
+                        "fence takeover allowed - the conversation that had the shift is open, and no turn of it goes on",
+                    ),
+                },
                 Fence::Unavailable => {
                     v.refuse("fence the on-disk fence is missing or unreadable");
-                    v.repair("pause the shift with ns stop-shift, then start again");
+                    v.repair(&format!(
+                        "clear it with {}, then start again",
+                        fence::shift_command(&self.site, "reset-shift")
+                    ));
                 }
             }
         } else {

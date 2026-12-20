@@ -305,6 +305,70 @@ fn a_competition_waits_only_once_no_candidate_could_start() {
 }
 
 #[test]
+fn a_candidate_nobody_can_start_or_needs_does_not_hold_the_coordinator() {
+    use nightshift_domain::competition::{Record, Standing, Verdict};
+    use nightshift_domain::judging::{Judging, Without};
+    use nightshift_infra::competition;
+
+    let f = helped("gate-candidates-left", "");
+    f.file("shifts/night-builder-bb22/runtime/.ended", "");
+    let list = |third: &str| {
+        f.file(
+            "shifts/night/punch-list.md",
+            &format!("# Punch List — night\n\n## Items\n\n- [ ] **1. Best of three.** <!-- id: bb22 -->\n  - Candidates: 3\n    - quick\n    - quick\n    - {third}\n"),
+        );
+    };
+    list("missing");
+    let me = std::process::id();
+    for n in 1..=2 {
+        let at = format!("shifts/night/agents/builder{n}-bb22/runtime");
+        f.file(
+            &format!("{at}/agent"),
+            &format!("parent=night\nitem=bb22\nrole=builder{n}\n"),
+        );
+        f.file(
+            &format!("{at}/worker-result"),
+            &format!("host=quick\nworker=quick\npid={me}\n"),
+        );
+    }
+    let site = nightshift_infra::site::Site::open(&f.project, Some("night".into()))
+        .expect("the site opens");
+    assert!(!headless_let_go(&f), "nobody tried to start the third");
+    competition::note_start(&site, "bb22", 3, "missing", false).expect("noted");
+    assert!(headless_let_go(&f), "its Builder cannot start");
+    list("quick");
+    assert!(!headless_let_go(&f), "on another seat it can be tried");
+
+    let label = "1. Best of three.";
+    let base = nightshift_infra::receipts::base(&site, label, Some("bb22"));
+    let file = competition::file(&site, &base);
+    let mut judging = Judging::default();
+    let decided = Without {
+        at: "2026-12-20 06:00".into(),
+        why: "two are enough".into(),
+    };
+    judging.unbuilt.insert(3, decided);
+    let mut record = Record {
+        judging: Some(judging),
+        ..Record::default()
+    };
+    competition::save(&file, label, &record).expect("the record");
+    assert!(headless_let_go(&f), "the Coordinator goes on without it");
+
+    record.judging = None;
+    record.verdicts.push(Verdict {
+        take: 1,
+        with: Vec::new(),
+        by: "the coordinator".into(),
+        standing: Standing::Chosen,
+        at: "2026-12-20 06:00".into(),
+        why: "it passes".into(),
+    });
+    competition::save(&file, label, &record).expect("the record");
+    assert!(headless_let_go(&f), "candidate 1 was taken");
+}
+
+#[test]
 fn a_coordinator_waits_for_items_behind_its_agents_but_never_past_one_it_can_start() {
     let behind = helped("gate-behind-helper", BEHIND);
     assert!(headless_let_go(&behind));
