@@ -223,7 +223,7 @@ fn helped(name: &str, more: &str) -> Fixture {
         &format!("s1\nclaude\n1\nn1\n{me}\n\n"),
     );
     f.file(
-        "shifts/night-builder-bb22/runtime/helper",
+        "shifts/night-builder-bb22/runtime/agent",
         "parent=night\nitem=bb22\n",
     );
     f.file(AGENT_LEASE, &format!("h\ncodex\n1\nn2\n{me}\n\n"));
@@ -285,7 +285,7 @@ fn a_competition_waits_only_once_no_candidate_could_start() {
     let candidate = |n: u32| {
         let at = format!("shifts/night/agents/builder{n}-bb22/runtime");
         f.file(
-            &format!("{at}/helper"),
+            &format!("{at}/agent"),
             &format!("parent=night\nitem=bb22\nrole=builder{n}\n"),
         );
         f.file(
@@ -372,7 +372,7 @@ fn a_headless_coordinator_waits_for_its_agent_and_goes_on_once_it_ended() {
     )
     .unwrap_or_default();
     assert!(
-        log.contains("waiting on 1 helper") && !log.contains("blocked worker"),
+        log.contains("waiting on 1 agent") && !log.contains("blocked worker"),
         "{log}"
     );
     f.file("shifts/night-builder-bb22/runtime/.ended", "shiftId=x\n");
@@ -427,7 +427,7 @@ fn an_agent_that_waits_for_its_own_command_goes_on_and_ends_when_it_has_stopped(
     let f = Fixture::new("gate-helper-waits");
     armed(&f);
     let run = "shifts/night-builder-bb22/runtime";
-    f.file(&format!("{run}/helper"), "parent=night\nitem=bb22\n");
+    f.file(&format!("{run}/agent"), "parent=night\nitem=bb22\n");
     f.file(&format!("{run}/.shift-armed"), "");
     f.file(&format!("{run}/.shift-session"), "a1\n\n\n\nantigravity\n");
     let env = |project: &Path| {

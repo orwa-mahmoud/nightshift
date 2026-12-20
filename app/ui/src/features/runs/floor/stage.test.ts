@@ -1,13 +1,13 @@
-import type { LeaveReason, TimelineKind, TimelineSeat } from "@contracts/timeline";
+import type { LeaveReason, TimelineKind } from "@contracts/timeline";
 import { describe, expect, it } from "vitest";
-import { castOf } from "./cast";
+import { castOf, type CastSeat } from "./cast";
 import { playOn } from "./playback";
 import { floorAt } from "./replay";
 import { SIX_ITEMS, sixAt } from "./six-runs.fixture";
 import { seatingAt } from "./seating";
 import { stageAt } from "./stage";
 
-const seat = (from: string, to: string | null, itemId: string, host: string, model: string, role: TimelineSeat["role"] = null): TimelineSeat => ({
+const seat = (from: string, to: string | null, itemId: string, host: string, model: string, role: CastSeat["role"] = null): CastSeat => ({
   from: Date.parse(sixAt(from)) / 1000,
   to: to === null ? null : Date.parse(sixAt(to)) / 1000,
   itemId,
@@ -18,7 +18,7 @@ const seat = (from: string, to: string | null, itemId: string, host: string, mod
   subagent: false,
 });
 
-const moment = (kind: TimelineKind, time: string, itemId: string | null, role: TimelineSeat["role"] = null) => ({
+const moment = (kind: TimelineKind, time: string, itemId: string | null, role: CastSeat["role"] = null) => ({
   id: `${kind}:${time}:${itemId ?? ""}`,
   kind,
   at: sixAt(time),
@@ -131,7 +131,7 @@ describe("an item that changes hands", () => {
 });
 
 describe("who reads and who brings a decision to the board", () => {
-  const decided = (kind: TimelineKind, time: string, itemId: string | null, decisionId: string, role: TimelineSeat["role"] = null) => ({ ...moment(kind, time, itemId, role), id: `${kind}:${decisionId}`, decisionId });
+  const decided = (kind: TimelineKind, time: string, itemId: string | null, decisionId: string, role: CastSeat["role"] = null) => ({ ...moment(kind, time, itemId, role), id: `${kind}:${decisionId}`, decisionId });
   // Grok helps on item 1 and parks a question there; the shift parks one of its own; GPT reviews item 1 and parks another; the owner answers the first; the shift waits out a usage limit.
   const events = [
     moment("start", "06:00", null),

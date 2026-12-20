@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use nightshift_domain::morning_read::gate_commands;
 use nightshift_domain::punch::{gates_block, item_text};
-use nightshift_domain::run_choices::Checks;
+use nightshift_domain::shift_choices::Checks;
 use nightshift_infra::pulse::checks::checks_of;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
@@ -108,7 +108,7 @@ pub fn run(args: &[String]) -> u8 {
     0
 }
 
-/// When the run's checks run, beside the item they are read with; empty when nobody chose, or
+/// When the shift's checks run, beside the item they are read with; empty when nobody chose, or
 /// there is nothing to run.
 fn when_checked(site: &Site, text: &str) -> String {
     if gate_commands(text).is_empty() {

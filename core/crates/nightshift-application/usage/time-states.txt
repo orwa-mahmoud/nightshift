@@ -1,15 +1,15 @@
-ns time-states — where a run's time went: every stretch of every item's workers in one state.
+ns time-states — where a shift's time went: every stretch of every item's agents in one state.
 
   ns time-states [--project DIR] [--shift NAME]
 
 A stretch is working, usage limit, owner stop, interrupted, blocked, or no activity recorded
 (time no record explains). Where states overlap the stronger wins: owner stop, usage limit,
-interrupted, blocked, working. The run's event logs are read, and the records an earlier runtime
-wrote, so a run that began before the event logs keeps its history.
+interrupted, blocked, working. The shift's event logs are read, and the records an earlier runtime
+wrote, so a shift that began before the event logs keeps its history.
 
 Prints, tab separated:
   elapsed <state> <seconds>     the wall clock: each moment once, in its strongest state
-  worker <state> <seconds>      the sum over workers
-  stretch <item> <worker> <from> <to> <state> <reason>    local times, to the second
+  agent <state> <seconds>       the sum over agents
+  stretch <item> <agent> <from> <to> <state> <reason>    local times, to the second
   conflict <id>                 an event two streams recorded differently
 Exit: 0 printed · 1 usage

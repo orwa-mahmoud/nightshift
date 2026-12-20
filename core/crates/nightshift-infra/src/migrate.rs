@@ -9,6 +9,7 @@
 //! or overwritten, and the state-version marker is written last.
 
 mod filed;
+mod halves;
 mod ignore;
 mod layout4;
 mod links;
@@ -25,11 +26,15 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::{shift_dir, shifts, Row, RowKind, LAYOUT_VERSION};
-use nightshift_domain::migrate::{Change, Links, Record};
+use nightshift_domain::layout::{
+    shifts, Row, RowKind, AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER,
+    LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, SHIFTS_FOLDER,
+};
+use nightshift_domain::migrate::{Change, Links, Record, Whole};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use serde_json::Value;
 
+use layout4::Place;
 use steps::{Disk, Setting, Step, Steps};
 
 use crate::process::{recorded, Alive};
@@ -100,6 +105,9 @@ struct Plan<'a> {
     version: String,
     /// Whether Git shares the archive, so a folder in it is tagged with its shift's identity.
     shared: bool,
+    /// Whether the marker names an earlier layout. A clone that pulled a migration is not behind,
+    /// though private files of its own are still at the earlier places.
+    behind: bool,
 }
 
 impl<'a> Plan<'a> {
@@ -127,6 +135,7 @@ impl<'a> Plan<'a> {
             several,
             version: version_text(site).unwrap_or_default(),
             shared: false,
+            behind: kind(site.workspace()) == StateKind::Legacy,
         }
     }
 }
@@ -167,23 +176,37 @@ impl Plan<'_> {
         Some(filled(rel, self.run.as_deref().unwrap_or("*")))
     }
 
-    /// A table path as this move sees it: a per-shift file names the shift it goes into, or each
-    /// shift.
+    /// A table path as this move sees it: a per-shift file names the shift it goes into and every
+    /// shift and agent there is, under the folders of either layout.
     fn concrete(&self, path: &str) -> Vec<String> {
         let Some(rest) = nightshift_domain::layout::shift_tail(path) else {
             return vec![path.to_owned()];
         };
-        if let Some(run) = &self.run {
-            return vec![filled(path, run)];
+        let mut out: Vec<String> = self.run.iter().map(|run| filled(path, run)).collect();
+        for folder in self.shift_folders() {
+            let at = under(&folder, rest);
+            if !out.contains(&at) {
+                out.push(at);
+            }
         }
-        if !self.several {
-            return Vec::new();
+        out
+    }
+
+    /// The folder of every live shift, and of every agent in it, in either layout.
+    fn shift_folders(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for name in self.shift_names() {
+            for root in [LAYOUT_3_SHIFTS_FOLDER, SHIFTS_FOLDER] {
+                let shift = under(root, &name);
+                for agents in [LAYOUT_3_AGENTS_FOLDER, AGENTS_FOLDER] {
+                    let agents = under(&shift, agents);
+                    out.extend(ls(&self.abs(&agents)).iter().map(|a| under(&agents, a)));
+                }
+                out.push(shift);
+            }
         }
-        shifts(self.site.state())
-            .iter()
-            .filter_map(|r| shift_dir(self.site.state(), r))
-            .map(|d| format!("{d}/{rest}"))
-            .collect()
+        out.retain(|f| is_plain_folder(&self.abs(f)));
+        out
     }
 
     fn concrete_rows(&self, key: &str) -> Vec<String> {
@@ -243,6 +266,11 @@ impl Plan<'_> {
             olds: vec![String::new()],
             canon: true,
             textpaths: false,
+            whole: Whole {
+                homes: &[],
+                home: "",
+                moves: &[],
+            },
         }
         .run(&text)
         .0
@@ -385,12 +413,40 @@ impl Plan<'_> {
             v @ ("same" | "empty") => {
                 out.push(Record::Leave(from.to_owned(), to.to_owned(), v.to_owned()));
             }
-            _ => out.push(Record::Conflict(
-                from.to_owned(),
-                to.to_owned(),
-                String::new(),
-            )),
+            _ if !self.behind
+                && is_plain_folder(&self.abs(from))
+                && is_plain_folder(&self.abs(to)) =>
+            {
+                let (src, dst) = (Place::still(from), Place::still(to));
+                let names = ls(&self.abs(from));
+                let mut joined = layout4::Moves::default();
+                if self.settle((src, dst), layout4::AS_NAMED, &names, &mut joined, out) {
+                    joined.empty(src, to);
+                }
+                joined.prunes(out);
+                moves.extend(joined.list);
+            }
+            _ => out.push(self.clash(from, to)),
         }
+    }
+
+    /// The record for a file whose place another holds. A first migration is refused whole until
+    /// one is kept; in a clone that pulled one, only that file waits.
+    fn clash(&self, from: &str, to: &str) -> Record {
+        if self.behind {
+            Record::Conflict(from.to_owned(), to.to_owned(), String::new())
+        } else {
+            Record::Stays(from.to_owned(), to.to_owned())
+        }
+    }
+
+    /// Whether the folders `p` is in, or is, were already joined entry by entry.
+    fn joined(&self, p: &str, moves: &Moves, out: &[Record]) -> bool {
+        !self.behind
+            && (moves.iter().any(|(src, _)| inside_of(src, p).is_some())
+                || out.iter().any(
+                    |r| matches!(r, Record::Stays(a, _) | Record::Leave(a, ..) if inside_of(a, p).is_some()),
+                ))
     }
 
     /// Every file found at an earlier path of its key, bound for its current one.
@@ -401,7 +457,7 @@ impl Plan<'_> {
             if self.several && nightshift_domain::layout::is_per_shift(&cur) {
                 if let Some(p) = self.leftover(&key, &cur) {
                     out.push(Record::Note(format!(
-                        "{p} stays: runs/ holds several runs, so it has no single run to move into"
+                        "{p} stays: runs/ holds several shifts, so it has no single shift to move into"
                     )));
                 }
                 continue;
@@ -431,7 +487,11 @@ impl Plan<'_> {
                 self.wildcard_moves(key, cur, &p, moves, carry, out);
                 continue;
             }
-            if !entry(&self.abs(&p)) || self.claimed(&p, key) || carried_by(moves, &p, cur) {
+            if !entry(&self.abs(&p))
+                || self.claimed(&p, key)
+                || carried_by(moves, &p, cur)
+                || self.joined(&p, moves, out)
+            {
                 continue;
             }
             self.judged(&p, cur, moves, carry, out);
@@ -464,7 +524,10 @@ impl Plan<'_> {
             };
             let rel = under(parent, &name);
             let to = format!("{cpre}{inst}{cpost}");
-            if self.claimed(&rel, key) || carried_by(moves, &rel, &to) {
+            if self.claimed(&rel, key)
+                || carried_by(moves, &rel, &to)
+                || self.joined(&rel, moves, out)
+            {
                 continue;
             }
             self.judged(&rel, &to, moves, carry, out);
@@ -699,7 +762,7 @@ fn record_started(file: &Path) -> Option<(String, String)> {
         let (mut run, mut revision) = (None, None);
         for part in line.split(" · ").skip(1) {
             let part = part.trim_end_matches('\r');
-            if let Some(r) = part.strip_prefix("run ") {
+            if let Some(r) = crate::plan_record::shift_named(part) {
                 run = Some(r.to_owned());
             } else if let Some(r) = part.strip_prefix("revision ") {
                 revision = Some(r.to_owned());
@@ -763,23 +826,6 @@ fn planned_moves(plan: &[Record]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The run a plan record's last `started` line names.
-fn record_run(file: &Path) -> Option<String> {
-    let text = fs::read_to_string(file).ok()?;
-    let mut run = None;
-    for line in text.lines() {
-        if !line.starts_with("- started · ") {
-            continue;
-        }
-        for part in line.split(" · ").skip(1) {
-            if let Some(r) = part.strip_prefix("run ") {
-                run = Some(r.trim_end_matches('\r').to_owned());
-            }
-        }
-    }
-    run.filter(|r| !r.is_empty())
-}
-
 /// Whether a path names a Markdown file, by its extension as written.
 fn is_md(path: &str) -> bool {
     Path::new(path).extension().is_some_and(|e| e == "md")
@@ -836,7 +882,7 @@ fn resolving_keys(rows: &[Row]) -> Vec<String> {
 /// The text the project's own rules file holds at `block.key`, as the owner wrote it, read as
 /// plain JSON: the file may still hold the settings of an earlier layout, which the rules reader
 /// no longer takes.
-fn rules_value(site: &Site, block: &str, key: &str) -> Option<String> {
+pub(crate) fn rules_value(site: &Site, block: &str, key: &str) -> Option<String> {
     let path = site.path("rules").filter(|p| is_plain_file(p))?;
     let doc: Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
     doc.get(block)?
@@ -928,6 +974,26 @@ pub fn plan(site: &Site) -> Result<Migration, String> {
     p.migration(out)
 }
 
+/// The first file or folder of the project's live records still to move in a clone that pulled a
+/// migration made in another: its own private files, which Git left at the earlier places. `None`
+/// when there is none, or when only files whose place another holds are left.
+///
+/// # Errors
+/// As [`plan`].
+pub fn left_behind(site: &Site) -> Result<Option<String>, String> {
+    let live = [LAYOUT_3_SHIFTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER];
+    let root = site.state().root();
+    if kind(site.workspace()) != StateKind::Current
+        || !live.iter().any(|d| is_plain_folder(&root.join(d)))
+    {
+        return Ok(None);
+    }
+    Ok(plan(site)?.records.into_iter().find_map(|r| match r {
+        Record::Move(from, _) if live.iter().any(|d| inside_of(&from, d).is_some()) => Some(from),
+        _ => None,
+    }))
+}
+
 /// Where the journal is kept, relative to the state folder.
 fn journal_path(site: &Site) -> String {
     site.table()
@@ -943,11 +1009,7 @@ impl Plan<'_> {
         let carry = self.carry();
         let mut whole = self.layout4(&mut out);
         let placed = self.waiting_plans(&mut whole, &mut out);
-        out.extend(
-            std::mem::take(&mut whole.emptied)
-                .into_iter()
-                .map(Record::Prune),
-        );
+        whole.prunes(&mut out);
         let mut moves = whole.list;
         let first = out.len();
         let mut each = self.moves(&carry, &mut out);
@@ -962,7 +1024,12 @@ impl Plan<'_> {
         self.settings(&mut out);
         self.saved_settings(&map, &whole.kept, &mut out);
         self.worker_records(&map, &mut out);
-        let edits = self.rewrites(&map, &mut out);
+        let home = if map.is_empty() {
+            String::new()
+        } else {
+            self.written_home()?
+        };
+        let edits = self.rewrites(&map, &home, &mut out);
         let ignore = self.ignores(&map, &mut out)?;
         self.schema(&mut out);
         self.unknowns(&mut out);
@@ -976,12 +1043,12 @@ impl Plan<'_> {
             .is_some_and(|f| self.abs(&f).is_dir())
             && !moves.is_empty()
         {
-            out.push(Record::Note("the receipts repository shows each move once you commit; run/ is left out of it from now on".into()));
+            out.push(Record::Note("the receipts repository shows each move once you commit; runtime/ is left out of it from now on".into()));
         }
         let mut list = steps_of(&out);
         list.extend(edits);
         list.extend(ignore);
-        let behind = kind(self.site.workspace()) == StateKind::Legacy;
+        let behind = self.behind;
         let marker = behind.then_some(LAYOUT_VERSION);
         let mut hold = self.held();
         if hold.is_some() && list.is_empty() && !behind {

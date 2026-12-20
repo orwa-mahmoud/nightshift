@@ -1,7 +1,7 @@
 //! Rewriting the relative links and plain-text paths of one Markdown file whose own place, or whose
 //! targets' places, a migration moves.
 
-use super::{carried, relative, resolve};
+use super::{carried, relative, resolve, Whole};
 use crate::path_text::is_absolute;
 use crate::url_text::{percent_decoded, percent_encoded};
 
@@ -48,6 +48,8 @@ pub struct Links<'a> {
     /// Whether paths written as plain text are carried too: the punch list, the parking lot and
     /// the snag log.
     pub textpaths: bool,
+    /// The project's own folders, for a link written whole, from the top of the disk.
+    pub whole: Whole<'a>,
 }
 
 /// Where a path leads once the moves are made.
@@ -305,7 +307,7 @@ impl Links<'_> {
     fn repoint(&self, target: &str, changes: &mut Vec<Change>) -> String {
         let (path, frag) = split_frag(target);
         if !relative_path(path) {
-            return target.to_owned();
+            return self.repoint_whole(target, (path, frag), changes);
         }
         let (path, slash) = path.strip_suffix('/').map_or((path, ""), |p| (p, "/"));
         if self.canon {
@@ -336,6 +338,32 @@ impl Links<'_> {
             changes.push(Change::Lost(target.to_owned()));
         }
         target.to_owned()
+    }
+
+    /// A link target written whole into a place of this project that moves, written as every link
+    /// between records is: from its own file's folder.
+    fn repoint_whole(
+        &self,
+        target: &str,
+        (path, frag): (&str, &str),
+        changes: &mut Vec<Change>,
+    ) -> String {
+        let spelled = spelled(path);
+        let read = spelled.as_deref().unwrap_or(path);
+        let moved = self.whole.inside(read).and_then(|i| self.whole.carried(&i));
+        let Some(now) = moved.filter(|_| !self.canon) else {
+            return target.to_owned();
+        };
+        let slash = if read.ends_with('/') { "/" } else { "" };
+        let new = written(&self.dir, now.trim_end_matches('/'), slash);
+        let new = if spelled.is_some() {
+            encoded(&new)
+        } else {
+            new
+        };
+        let new = format!("{new}{frag}");
+        changes.push(Change::Link(target.to_owned(), new.clone()));
+        new
     }
 
     /// The target of a link as it is written between its brackets, its path repointed and its
@@ -559,9 +587,17 @@ mod tests {
             olds: vec![dir.to_owned(), from.to_owned()],
             canon: false,
             textpaths: true,
+            whole: NOWHERE,
         }
         .run(text)
     }
+
+    /// A project whose folder no link names.
+    const NOWHERE: Whole<'static> = Whole {
+        homes: &[],
+        home: "",
+        moves: &[],
+    };
 
     const NIGHT: [(&str, &str); 2] = [
         ("runs/night/run", "shifts/night/runtime"),
@@ -704,6 +740,7 @@ mod tests {
             olds: vec!["shifts/n".into(), String::new()],
             canon: false,
             textpaths: true,
+            whole: NOWHERE,
         };
         let (out, changes) = links.run("[a](receipts/a.md) `x](y)`\nreceipts/a.md.\n");
         assert_eq!(out, "[a](receipts/a.md) `x](y)`\nreceipts/a.md.\n");

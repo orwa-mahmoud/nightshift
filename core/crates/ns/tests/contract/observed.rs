@@ -315,7 +315,7 @@ fn output_is_read_from_the_session_in_portions_or_is_unavailable() {
 fn an_agents_commands_stand_under_the_item_it_was_given() {
     let f = worked("observed-helper");
     f.file(
-        "shifts/night/agents/builder-bb22/runtime/helper",
+        "shifts/night/agents/builder-bb22/runtime/agent",
         "parent=night\nitem=bb22\n",
     );
     // The agent names the item in its own words; its whole run is that item all the same.

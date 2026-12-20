@@ -1,6 +1,6 @@
-import type { TimelineEvent } from "@contracts/timeline";
+import type { TimelineEvent, TimelineRecord } from "@contracts/timeline";
 import { describe, expect, it } from "vitest";
-import { activityOf, type ActivityRecord, type AllowanceNames, energyAt } from "./activity";
+import { activityOf, type AllowanceNames, energyAt } from "./activity";
 import { TOLD_EVENTS, TOLD_RECORDS, toldAt } from "./activity.fixture";
 import { competitionAt } from "./scene/competition-state";
 import { REVIEW_PHASES, reviewAt } from "./scene/review-state";
@@ -67,7 +67,7 @@ describe("the allowances at an instant", () => {
   });
 
   it("never merges agents whose account is unknown", () => {
-    const unknown = (agent: "helper" | "review"): ActivityRecord => ({ id: agent, at: sixAt("06:05"), itemId: "a1", role: agent, lane: null, kind: "allowance", reading: { host: "cursor", account: null, limit: "", window: null, remainingPercent: null, resetsAt: null, availability: "unknown" } });
+    const unknown = (agent: "helper" | "review"): TimelineRecord => ({ id: agent, at: sixAt("06:05"), itemId: "a1", role: agent, lane: null, kind: "allowance", reading: { host: "cursor", account: null, limit: "", window: null, remainingPercent: null, resetsAt: null, availability: "unknown" } });
     const { dispensers } = energyAt(activityOf([], [unknown("helper"), unknown("review")]), Date.parse(sixAt("06:10")), NAMES);
     expect(dispensers).toHaveLength(2);
     expect(new Set(dispensers.map(({ mark }) => mark)).size).toBe(2);
@@ -85,7 +85,7 @@ describe("the allowances at an instant", () => {
   });
 
   it("lets an agent that fell back to another allowance go on", () => {
-    const fell = TOLD_RECORDS.filter((record) => record.kind === "allowance").slice(0, 1).map((record): ActivityRecord => ({ ...record, id: "fell", at: new Date(toldAt("20:42")).toISOString(), itemId: "c3cc" }));
+    const fell = TOLD_RECORDS.filter((record) => record.kind === "allowance").slice(0, 1).map((record): TimelineRecord => ({ ...record, id: "fell", at: new Date(toldAt("20:42")).toISOString(), itemId: "c3cc" }));
     const { draws, dispensers } = energyAt(activityOf(TOLD_EVENTS, [...TOLD_RECORDS, ...fell]), toldAt("20:43"), NAMES);
     expect(draws.get("helper-c3cc")).toEqual({ dispenserId: dispensers[0]?.id, waitsSince: null });
   });

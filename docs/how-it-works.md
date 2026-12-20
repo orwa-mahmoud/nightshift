@@ -416,7 +416,7 @@ current host. An empty fallback leaves the watchman on the host it has.
 The wait and the list are read live: the run's own rules file, then a member settings file
 selected for the run, then the team's `rules.json`. [Owner knobs](knobs.md#workers) lists the
 fields. A helper's fallback is a different list. The coordinator starts that next helper itself;
-the [helpers reference](../plugins/nightshift/skills/nightshift/references/shift/helpers.md#one-shift-three-roles)
+the [agents reference](../plugins/nightshift/skills/nightshift/references/shift/agents.md#one-shift-three-roles)
 is the order and one filled example.
 
 Codex same-conversation revival uses `codex exec resume` only for a resumable identity in

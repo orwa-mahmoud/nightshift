@@ -1,7 +1,7 @@
 import type { AppEvent } from "@contracts/events";
 import { EVENT_TYPES } from "@contracts/events";
 import { RUN_STATES, type RunDetail } from "@contracts/runs";
-import type { LeaveReason, TimelineEvent, TimelineKind } from "@contracts/timeline";
+import type { LeaveReason, TimelineEvent, TimelineKind, TimelineSeat } from "@contracts/timeline";
 import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
@@ -28,7 +28,8 @@ import { useRun, useTimeline } from "../api";
 import { RunActions } from "../run-panels";
 import { ReceiptReader } from "../run-records";
 import { activityOf, allowanceSizes, recordsOf } from "./activity";
-import { castOf } from "./cast";
+import { type Cast, castOf } from "./cast";
+import { useCastSeats } from "./characters";
 import { useFigureName } from "./departures";
 import { FloorDepartures } from "./FloorDepartures";
 import { useSceneWords } from "./floor-words";
@@ -38,6 +39,7 @@ import { FloorScenes } from "./FloorScenes";
 import { type FloorPalette, type FloorPick, FloorScene } from "./floor-scene";
 import { glanceOf } from "./glance";
 import { paceOf, playbackTimes, playOn, type Speed, SPEEDS } from "./playback";
+import classes from "./floor.module.css";
 import { COORDINATOR, type FloorWorker, floorAt, spanOf, withLive } from "./replay";
 import { TICK_MS, type Timing, untilNext } from "./scene/timing";
 import { stageAt } from "./stage";
@@ -125,6 +127,8 @@ const PlayButton = ({ playing, onClick }: Readonly<{ playing: boolean; onClick: 
   );
 };
 
+const NO_SEATS: readonly TimelineSeat[] = [];
+
 /** Moments that give work to somebody. */
 const TAKES_WORK: ReadonlySet<TimelineKind> = new Set([TIMELINE_KINDS.itemStarted, TIMELINE_KINDS.helperJoined]);
 
@@ -155,6 +159,7 @@ export const FloorPage = () => {
   const [holder, setHolder] = useState<HTMLDivElement | null>(null);
   const scene = useRef<FloorScene | null>(null);
   const shownMoments = useRef(0);
+  const shownCast = useRef<Cast | null>(null);
   const [noWebgl, setNoWebgl] = useState(false);
   const [extra, setExtra] = useState<readonly TimelineEvent[]>([]);
   const [cursor, setCursor] = useState<number | null>(null);
@@ -176,13 +181,13 @@ export const FloorPage = () => {
   const at = (following ? span?.to : cursor) ?? span?.to ?? 0;
   const order = timeline.data?.after;
   const state = useMemo(() => floorAt(items, events, at, order), [items, events, at, order]);
-  const seats = timeline.data?.seats;
+  const seats = useCastSeats(timeline.data?.seats ?? NO_SEATS);
   const ownModel = run.data?.models[0];
-  const cast = useMemo(() => castOf(events, seats ?? [], ownModel), [events, seats, ownModel?.host, ownModel?.model]);
+  const cast = useMemo(() => castOf(events, seats, ownModel), [events, seats, ownModel?.host, ownModel?.model]);
   const stage = useMemo(() => stageAt(state, cast, at), [state, cast, at]);
   const times = useMemo(() => timesOf(recorded), [recorded]);
   const stops = useMemo(() => [...new Set([...playbackTimes(events), ...timesOf(records)])].sort((left, right) => left - right), [events, records]);
-  const activity = useMemo(() => activityOf(events, records), [events, records]);
+  const activity = useMemo(() => activityOf(events, records, seats), [events, records, seats]);
   const words = useSceneWords();
   const liveNow = following && live;
   const timing = useMemo((): Timing => {
@@ -260,7 +265,9 @@ export const FloorPage = () => {
     const moments = momentsBy(times, at);
     const forward = moments - shownMoments.current;
     shownMoments.current = moments;
-    if (forward === 0 && !following) return;
+    // The same moment is shown again once more is known of who they are.
+    if (forward === 0 && !following && shownCast.current === cast) return;
+    shownCast.current = cast;
     scene.current?.show(stage, forward >= 0 && (playing || following || forward <= FEW_MOMENTS));
   }, [stage]);
   useEffect(() => { if (scene.current !== null) scene.current.pace = SPEEDS[speed]; }, [speed, holder, cast]);
@@ -392,7 +399,7 @@ export const FloorPage = () => {
   return (
     <QueryState isPending={run.isPending || timeline.isPending} error={run.error ?? timeline.error} hasData={run.data !== undefined && timeline.data !== undefined} onRetry={() => void Promise.all([run.refetch(), timeline.refetch()])}>
       {run.data !== undefined && (
-        <Stack gap="sm" h="calc(100vh - 140px)">
+        <Stack gap="sm" className={classes.page}>
           <PageHeading
             name={run.data.title}
             trail={trail}
@@ -402,12 +409,12 @@ export const FloorPage = () => {
           {span === null ? (
             <StateView state={{ kind: "empty", message: t("floor.empty") }} />
           ) : (
-            <Group align="stretch" gap="sm" wrap="nowrap" style={{ flex: 1, minHeight: 0 }}>
-              <Paper withBorder radius="lg" style={{ flex: 1, minWidth: 0, overflow: "hidden", position: "relative" }}>
+            <Group align="stretch" gap="sm" className={classes.panes}>
+              <Paper withBorder radius="lg" className={classes.stage}>
                 {noWebgl ? <StateView state={{ kind: "failed", message: t("floor.noWebgl") }} /> : <Box ref={setHolder} h="100%" role="img" aria-label={t("floor.scene")} data-testid="floor-canvas" />}
                 <FloorDepartures stage={stage} cast={cast} />
               </Paper>
-              <Paper withBorder radius="lg" p="sm" w={320} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <Paper withBorder radius="lg" p="sm" className={classes.lists}>
                 <ScrollArea.Autosize mah="50%">
                   <Stack gap="xs">
                     <FloorGlance state={state} agentOf={agentOf} decisionTitle={decisionTitle} onPick={setPicked} />
@@ -426,7 +433,7 @@ export const FloorPage = () => {
           )}
           {span !== null && (
             <Paper withBorder radius="lg" p="sm">
-              <Group gap="sm" wrap="nowrap">
+              <Group gap="sm" className={classes.controls}>
                 <PlayButton playing={playing} onClick={togglePlay} />
                 {!reducedMotion && !noWebgl && (
                   <Button size="xs" variant={cinematic ? "filled" : "light"} aria-pressed={cinematic} onClick={() => { setCinematic(!cinematic); }}>
@@ -439,7 +446,7 @@ export const FloorPage = () => {
                   </Button>
                 )}
                 <Slider
-                  style={{ flex: 1 }}
+                  className={classes.slider}
                   min={span.from}
                   max={span.to}
                   step={SECOND_MS}

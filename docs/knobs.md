@@ -448,11 +448,11 @@ the default in the table.
 A new workspace verifies nothing, because the gates a new owner has not written yet should not fail
 a shift. Set a profile once you have commands worth running.
 
-A plan can say how its own run works, under a `## Run` heading above its items. Start writes what it
+A plan can say how its own shift works, under a `## Shift` heading above its items. Start writes what it
 says into that run's own rules file, so the project's rules and other runs stay as they are:
 
 ```text
-## Run
+## Shift
 
 - Checks: after every 3 items
 - Questions: ask, wait 10 minutes, then use the default
@@ -560,7 +560,7 @@ The run's own `rules.json` is read first, then a member file selected with `--se
 team's `rules.json`. `start-agent` uses an explicit `--model` or `--effort` in place of the model
 and effort this block records.
 [Commands](commands.md#models-effort-and-which-hosts-are-installed) is the flag spelling, and
-[one shift, three roles](../plugins/nightshift/skills/nightshift/references/shift/helpers.md#one-shift-three-roles)
+[one shift, three roles](../plugins/nightshift/skills/nightshift/references/shift/agents.md#one-shift-three-roles)
 is a filled example.
 
 | Key | Default | What it records |

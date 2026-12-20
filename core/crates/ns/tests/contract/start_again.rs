@@ -367,7 +367,7 @@ fn a_passed_deadline_is_said_and_never_keeps_a_shift_or_comes_back() {
         p.stop();
         p.hook("clock-out-gate");
         let (said, code) = p.start(&[]);
-        assert!(code == 0 && !said.contains("ends this run after"), "{said}");
+        assert!(code == 0 && !said.contains("the plan ends this"), "{said}");
         assert_eq!(deadline::in_force(&p.site()), None, "{said}");
     }
 

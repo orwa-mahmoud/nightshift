@@ -210,7 +210,7 @@ fn a_background_claude_worker_leaves_what_it_printed_of_its_allowance() {
     assert_eq!(left, [(1_797_570_000, Window::Weekly, Some(75.0))]);
     let log = std::fs::read_to_string(site.path("shift-log").expect("its path")).expect("the log");
     assert!(
-        log.contains("helper night-builder-aa11 clocked out: the worker finished"),
+        log.contains("Builder of item aa11 clocked out: its process finished"),
         "{log}"
     );
 }
@@ -224,7 +224,7 @@ fn a_background_claude_worker_that_streams_still_says_why_it_failed() {
     );
     let log = std::fs::read_to_string(site.path("shift-log").expect("its path")).expect("the log");
     assert!(
-        log.contains("helper night-builder-aa11 left item aa11: out of usage · “You've hit your weekly limit · resets 9am (Asia/Dubai)”"),
+        log.contains("Builder of item aa11 left: out of usage · “You've hit your weekly limit · resets 9am (Asia/Dubai)”"),
         "{log}"
     );
 }

@@ -78,15 +78,17 @@ export const FloorScenes = ({ activity, stage, timing, words }: Readonly<{ activ
     const left = remaining === null ? words.energy.unknown : words.energy.remaining(remaining);
     return `${[`${label}: ${left}`, availability === "limited" ? words.energy.limited : "", stale ? words.energy.stale : "", reset].filter((part) => part !== "").join(" · ")}.`;
   };
-  /** Everyone at a desk who draws on an allowance, or only those who wait at its limit. */
-  const drawing = (dispenserId: string, waiting: boolean): string =>
+  /** Everyone at a desk who draws on an allowance, or on one not known for null, or only those who wait at its limit. */
+  const drawing = (dispenserId: string | null, waiting: boolean): string =>
     stage.actors.flatMap(({ workerId, role, lane, seat }) => {
       const draw = workerId === null ? undefined : energy.draws.get(workerId);
-      if (role === null || seat === null || draw?.dispenserId !== dispenserId || (waiting && draw.waitsSince === null)) return [];
+      if (role === null || seat === null || (draw?.dispenserId ?? null) !== dispenserId || (waiting && (draw?.waitsSince ?? null) === null)) return [];
       const number = numberOf.get(seat.deskId);
       const who = workerName({ role, lane });
       return [role === COORDINATOR || number === undefined ? who : t("floor.onItem", { who, number })];
     }).join(", ");
+
+  const unread = energy.dispensers.length === 0 ? "" : drawing(null, false);
 
   if (desks.length === 0 && energy.dispensers.length === 0) return null;
   return (
@@ -102,6 +104,11 @@ export const FloorScenes = ({ activity, stage, timing, words }: Readonly<{ activ
             const [users, waiting] = [drawing(id, false), drawing(id, true)];
             return <Entry key={id} label={label} lines={[...windows.map(windowLine), ...(users === "" ? [] : [t("floor.energy.draws", { who: users })]), ...(waiting === "" ? [] : [t("floor.energy.waits", { who: waiting })])]} />;
           })}
+          {unread !== "" && (
+            <Text size="xs" data-testid="floor-scene">
+              {t("floor.energy.unreadBy", { who: unread })}
+            </Text>
+          )}
         </Section>
       )}
     </Stack>

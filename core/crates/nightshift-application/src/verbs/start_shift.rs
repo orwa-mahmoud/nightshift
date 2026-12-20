@@ -1,4 +1,4 @@
-//! `ns start-shift`: start a named plan as a run of its own, in this conversation or in the
+//! `ns start-shift`: start a named plan as a shift of its own, in this conversation or in the
 //! background. One verdict per line; a refusal is followed by its repair.
 
 use std::fmt::Write as _;
@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 use nightshift_domain::naming::slug;
 use nightshift_domain::plan::owner_template;
 use nightshift_domain::punch::{shift_name, ItemState};
-use nightshift_domain::run_choices::Choices;
+use nightshift_domain::shift_choices::Choices;
 use nightshift_domain::team::Team;
 use nightshift_domain::worker_choice::launch_choice;
 use nightshift_domain::worker_seats::{render, Seat};
@@ -21,7 +21,7 @@ use nightshift_infra::starting::{self, Busy, Held};
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::{
-    archive, clock, folder_move, hosts, plan_record, plans, records, recovery, resources,
+    archive, clock, folder_move, hosts, migrate, plan_record, plans, records, recovery, resources,
     rules_check, scaffold, shift_history, shift_log, shifts, trail, usage, work_target, worker,
     workspace,
 };
@@ -175,7 +175,7 @@ impl Run<'_> {
         self.site.state().root()
     }
 
-    /// One Start preflight phase for this run, its verdicts relayed. `None` on a refusal.
+    /// One Start preflight phase for this shift, its verdicts relayed. `None` on a refusal.
     fn phase(&self, name: &str) -> Option<String> {
         let exe = std::env::current_exe().ok()?;
         let mut cmd = Command::new(exe);
@@ -200,7 +200,7 @@ impl Run<'_> {
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
         );
-        // The dry run before the move says nothing the run's own preflight repeats after it, unless
+        // The dry run before the move says nothing the shift's own preflight repeats after it, unless
         // it refuses.
         let kinds: &[&str] = if name != DRY_RUN {
             &["warn ", "refuse ", "explain ", "repair "]
@@ -222,11 +222,10 @@ impl Run<'_> {
 
     /// Whether the plan's record says this shift was started.
     fn start_recorded(&self) -> bool {
-        let named = format!("run {}", self.name);
         self.site.path("shift-plan-record").is_some_and(|f| {
             fs::read_to_string(f).is_ok_and(|t| {
                 t.lines()
-                    .any(|l| l.starts_with("- started · ") && l.contains(&named))
+                    .any(|l| plan_record::started_shift(l) == Some(self.name.as_str()))
             })
         })
     }
@@ -268,7 +267,7 @@ impl Run<'_> {
                 record
             }
         };
-        let extras = [format!("run {}", self.name)];
+        let extras = [plan_record::shift_field(&self.name)];
         if plan_record::append(&record, &self.snapshot, "started", &who, &extras).is_ok() {
             ok(&format!("record started by {who}"));
         } else {
@@ -708,11 +707,21 @@ fn opening(o: &Opts) -> Result<Site, u8> {
             None,
         ));
     }
+    match migrate::left_behind(&site) {
+        Ok(None) => {}
+        Ok(Some(place)) => {
+            return Err(super::refuse(
+                &format!("layout this clone keeps private files at their earlier places ({place}); join them to the records it pulled with ns migrate-state --apply, then run this again"),
+                None,
+            ));
+        }
+        Err(why) => return Err(super::refuse(&format!("layout {why}"), None)),
+    }
     if !o.settings.is_empty() {
         let problems = rules_check::member_problems(&site, &o.settings);
         if !problems.is_empty() {
             println!(
-                "refuse settings {} cannot be selected for this run",
+                "refuse settings {} cannot be selected for this shift",
                 o.settings
             );
             for p in problems {
@@ -739,7 +748,7 @@ fn opening(o: &Opts) -> Result<Site, u8> {
     Ok(site)
 }
 
-/// The branch and the member settings the run works with, kept with its runtime files.
+/// The branch and the member settings the shift works with, kept with its runtime files.
 fn choices(r: &Run, live: Option<&str>) -> Result<(), u8> {
     let o = r.o;
     let branch_file = r.site.path("shift-branch").unwrap_or_default();
@@ -765,13 +774,13 @@ fn choices(r: &Run, live: Option<&str>) -> Result<(), u8> {
     let selected = member_settings(r)?;
     if !selected.is_empty() {
         ok(&format!(
-            "settings settings/{selected}.json over the team's rules.json, for this run"
+            "settings settings/{selected}.json over the team's rules.json, for this shift"
         ));
     }
     Ok(())
 }
 
-/// Checks that the branch asked for is the one the run's live worker (`pid`) already works on,
+/// Checks that the branch asked for is the one the shift's live worker (`pid`) already works on,
 /// as `branch_file` records it.
 fn same_branch(r: &Run, branch_file: &Path, pid: &str) -> Result<(), u8> {
     let recorded = first_line(branch_file);
@@ -785,15 +794,15 @@ fn same_branch(r: &Run, branch_file: &Path, pid: &str) -> Result<(), u8> {
     };
     Err(super::refuse(
         &format!(
-            "branch run {} already works on {shown} (worker pid {pid})",
+            "branch shift {} already works on {shown} (worker pid {pid})",
             r.name
         ),
         Some("start it again without --branch, or stop that worker first"),
     ))
 }
 
-/// The member settings the run uses: the ones it recorded, or the ones asked for, recorded now.
-/// Asking for others than the run already uses is refused.
+/// The member settings the shift uses: the ones it recorded, or the ones asked for, recorded now.
+/// Asking for others than the shift already uses is refused.
 fn member_settings(r: &Run) -> Result<String, u8> {
     let o = r.o;
     let selection = r.site.path("member-settings").unwrap_or_default();
@@ -804,10 +813,10 @@ fn member_settings(r: &Run) -> Result<String, u8> {
     if !selected.is_empty() && selected != o.settings {
         return Err(super::refuse(
             &format!(
-                "settings run {} already uses settings/{selected}.json",
+                "settings shift {} already uses settings/{selected}.json",
                 r.name
             ),
-            Some("start it again without --settings, or file that run with Archive first"),
+            Some("start it again without --settings, or file that shift with Archive first"),
         ));
     }
     if selected.is_empty() && write_line(&selection, &o.settings).is_err() {
@@ -819,7 +828,7 @@ fn member_settings(r: &Run) -> Result<String, u8> {
     Ok(o.settings.clone())
 }
 
-/// The plan's punch list in the run, the scaffold, and the run's own worktree rule.
+/// The plan's punch list in the shift, the scaffold, and the shift's own worktree rule.
 fn place(r: &Run) -> Result<(), u8> {
     place_punch_list(r)?;
     if let Err((_, message)) = scaffold::scaffold(&r.site, &[]) {
@@ -837,7 +846,7 @@ fn place(r: &Run) -> Result<(), u8> {
     own_rules(r, &text)
 }
 
-/// The run's folder inside the records, as the layout names it.
+/// The shift's folder inside the records, as the layout names it.
 fn run_rel(r: &Run) -> String {
     nightshift_domain::layout::shift_dir(r.site.state(), &r.name)
         .unwrap_or_else(|| format!("{}/{}", nightshift_domain::layout::SHIFTS_FOLDER, r.name))
@@ -876,16 +885,16 @@ fn place_punch_list(r: &Run) -> Result<(), u8> {
     let held = fs::read_to_string(&punch).unwrap_or_default();
     if !is_plain_file(&punch) || slug(&shift_name(&held)) != r.key {
         return Err(super::refuse(
-            &format!("run {} already holds another punch list", r.name),
-            Some("pick another plan name, or file that run with Archive first"),
+            &format!("shift {} already holds another punch list", r.name),
+            Some("pick another plan name, or file that shift with Archive first"),
         ));
     }
     ok(&format!("punch-list {name} holds the plan"));
     Ok(())
 }
 
-/// Gives the run its own rules file, unless it has one: what its plan says of how it works, and in
-/// repository mode a worktree of its own. A length the plan names becomes the run's deadline.
+/// Gives the shift its own rules file, unless it has one: what its plan says of how it works, and in
+/// repository mode a worktree of its own. A length the plan names becomes the shift's deadline.
 fn own_rules(r: &Run, text: &str) -> Result<(), u8> {
     let choices = Choices::of(text);
     // The plan's length is the shift's first one: a shift that goes on keeps what is left of it, or
@@ -927,7 +936,7 @@ fn own_rules(r: &Run, text: &str) -> Result<(), u8> {
     Ok(())
 }
 
-/// Sets the run's quitting time `hours` from now, unless it already has one.
+/// Sets the shift's quitting time `hours` from now, unless it already has one.
 fn give_deadline(r: &Run, hours: u64) -> Result<(), u8> {
     let Some(file) = r.site.path("deadline") else {
         return Ok(());
@@ -945,7 +954,7 @@ fn give_deadline(r: &Run, hours: u64) -> Result<(), u8> {
                 Some("check that .nightshift/ is writable, then run this again"),
             )
         })?;
-    ok(&format!("length the plan ends this run after {hours}h"));
+    ok(&format!("length the plan ends this shift after {hours}h"));
     Ok(())
 }
 
@@ -982,7 +991,7 @@ fn lasts(r: &Run, until: Option<i64>) -> Result<(), u8> {
 fn phases(r: &Run, until: Option<i64>) -> Result<(), u8> {
     let Some(preflight) = r.phase("preflight") else {
         return Err(super::refuse(
-            "preflight the run was not started",
+            "preflight the shift was not started",
             Some("fix what the preflight named, then run this again"),
         ));
     };
@@ -1003,13 +1012,13 @@ fn phases(r: &Run, until: Option<i64>) -> Result<(), u8> {
     }
     if r.phase("snapshot").is_none() {
         return Err(super::refuse(
-            "snapshot the run's shift policy could not be recorded",
+            "snapshot the shift's policy could not be recorded",
             Some("run ns doctor, then run this again"),
         ));
     }
     if r.phase("worktree").is_none() {
         return Err(super::refuse(
-            "worktree the run has no worktree",
+            "worktree the shift has no worktree",
             Some("fix what the worktree step named, then run this again"),
         ));
     }
@@ -1061,7 +1070,7 @@ fn retry_run(o: &Opts) -> String {
     cmd
 }
 
-/// Arm the run and start its worker; a worker that exits at once is refused with its message.
+/// Arm the shift and start its worker; a worker that exits at once is refused with its message.
 fn launch(
     r: &Run,
     program: &str,
@@ -1131,7 +1140,7 @@ fn launch(
     Ok(pid)
 }
 
-/// Start the run's headless worker and its watchman.
+/// Start the shift's headless worker and its watchman.
 fn background(r: &Run) -> Result<(), u8> {
     let o = r.o;
     let site = &r.site;
@@ -1182,7 +1191,7 @@ fn background(r: &Run) -> Result<(), u8> {
     }
     let Ok(work) = work_target::work_target(site) else {
         return Err(super::refuse(
-            "worktree the run's work target cannot be resolved",
+            "worktree the folder the shift would work in cannot be found",
             Some("run ns doctor, then run this again"),
         ));
     };
@@ -1191,10 +1200,7 @@ fn background(r: &Run) -> Result<(), u8> {
     let pid = launch(r, &program, &project_env, &scope, &prompt, &work)?;
     if let Err(e) = shift_log::append(
         site,
-        &format!(
-            "shift started in the background (run {}, pid {pid})",
-            r.name
-        ),
+        &format!("shift {} started in the background (pid {pid})", r.name),
     ) {
         eprintln!("start-shift: the shift log was not written: {e}");
     }
@@ -1357,7 +1363,7 @@ fn start(o: &Opts) -> Result<(), u8> {
         }
     };
     let site = site.for_shift(&run);
-    ok(&format!("run {run}"));
+    ok(&format!("shift {run}"));
     let r = Run {
         o,
         site,

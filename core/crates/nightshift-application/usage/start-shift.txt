@@ -13,7 +13,7 @@ repository its open items work in. With --branch a new branch starts from each r
 remote default branch, as last fetched; a repository where that is missing or ambiguous is named
 before anything moves or is made. Starting again goes on from the worktrees already there.
 
-Without --host the shift starts on the agent the plan's `Main:` line names, under `## Run`, with the
+Without --host the shift starts on the agent the plan's `Main:` line names, under `## Shift`, with the
 model and effort written there: `- Main: claude model opus effort high`. --host, --model and --effort
 win over that line.
 
@@ -60,6 +60,6 @@ its prompt, and wins over that spelling. With nothing after -- and neither flag,
 unchanged. A worker that exits at once is reported with the
 CLI's own message and the command to retry with.
 
-Prints one verdict per line, as the Start preflight does: `ok run <name>` names the shift, then
+Prints one verdict per line, as the Start preflight does: `ok shift <name>` names the shift, then
 `ok`, `warn` or `refuse` lines for each step, each refusal followed by its `repair`.
 Exit: 0 placed (and started, with --background) · 1 refused · 2 usage

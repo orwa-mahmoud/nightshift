@@ -13,7 +13,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "agents: no shift named day; shifts: night\n"
+    "text": "agents: there is no shift named day; shifts: night\n"
   },
   "code": 2,
   "changes": []

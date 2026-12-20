@@ -10,7 +10,7 @@
     "claude"
   ],
   "stdout": {
-    "text": "refuse run night is not on shift\nrepair start the shift first; a helper works an item of a running shift\n"
+    "text": "refuse shift night is not running\nrepair start the shift first; an agent works an item of a running shift\n"
   },
   "stderr": {
     "text": ""

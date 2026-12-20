@@ -17,9 +17,9 @@ use nightshift_domain::calendar::utc_text;
 use nightshift_domain::observed::Observation;
 use nightshift_domain::owner_request::{EXTEND, SET_RULE};
 use nightshift_domain::punch::ItemState;
-use nightshift_domain::run_records::{RunState, Sender};
-use nightshift_domain::run_review::{Check, Review};
 use nightshift_domain::shift_history::History;
+use nightshift_domain::shift_records::{Sender, ShiftState};
+use nightshift_domain::shift_review::{Check, Review};
 use nightshift_infra::owner_request::InApp;
 
 use super::{internal, item_state, Call};
@@ -75,12 +75,12 @@ pub(super) fn ready_project(id: &str) -> Result<PathBuf, Answer> {
     }
 }
 
-fn run_state(s: RunState) -> &'static str {
+fn run_state(s: ShiftState) -> &'static str {
     match s {
-        RunState::Armed => value("RUN_STATES", "armed"),
-        RunState::Stopped => value("RUN_STATES", "stopped"),
-        RunState::Ended => value("RUN_STATES", "ended"),
-        RunState::NotArmed => value("RUN_STATES", "notArmed"),
+        ShiftState::Armed => value("RUN_STATES", "armed"),
+        ShiftState::Stopped => value("RUN_STATES", "stopped"),
+        ShiftState::Ended => value("RUN_STATES", "ended"),
+        ShiftState::NotArmed => value("RUN_STATES", "notArmed"),
     }
 }
 

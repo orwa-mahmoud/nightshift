@@ -7,8 +7,8 @@ use std::process::Command;
 
 use nightshift_application::app::runs;
 use nightshift_domain::events::Kind;
-use nightshift_domain::run_records::RunState;
 use nightshift_domain::shift_history::{History, PauseWhy};
+use nightshift_domain::shift_records::ShiftState;
 use nightshift_infra::clock::epoch_now;
 use nightshift_infra::site::Site;
 use nightshift_infra::{events, shift_history};
@@ -302,7 +302,7 @@ fn a_shift_paused_twice_goes_on_in_place_and_is_filed_once_it_is_done() {
     assert_eq!(n.text("shifts/night/runtime/usage/pauses.tsv"), log);
     assert_eq!(n.count(Kind::OwnerStop), 1);
     n.archive_leaves_it_whole();
-    assert_eq!(n.in_app().0.state, RunState::Stopped);
+    assert_eq!(n.in_app().0.state, ShiftState::Stopped);
 
     // The next day Start prepares it twice. It goes on with its first tool call, not before.
     n.later(DAY);
@@ -352,7 +352,7 @@ fn a_shift_paused_twice_goes_on_in_place_and_is_filed_once_it_is_done() {
     assert_eq!(code, 0, "{out}");
     assert!(!n.there("shifts/night") && n.there("archive/night/notes.txt"));
     let (run, filed) = n.in_app();
-    assert_eq!(run.state, RunState::Ended);
+    assert_eq!(run.state, ShiftState::Ended);
     assert_eq!(filed, {
         let mut whole = filed.clone();
         whole.pauses.retain(|p| p.to.is_some());
@@ -501,7 +501,7 @@ fn what_a_budget_stopped_waits_whole_until_its_owner_opens_it_again_or_files_it_
     assert!(filed.contains("- [ ] **3. Three.**"), "{filed}");
     assert!(n.text("staging/drafting-table.md").contains("Three"));
     let (run, history) = n.in_app();
-    assert_eq!(run.state, RunState::Stopped, "filed, and not done");
+    assert_eq!(run.state, ShiftState::Stopped, "filed, and not done");
     assert_eq!(
         history.pauses.last().and_then(|p| p.said.as_deref()),
         Some("not worth it"),
@@ -529,16 +529,19 @@ fn a_title_alone_never_chooses_the_shift_that_goes_on() {
     let first = n.records("shifts/night");
     let (out, code) = start("--plan", "night");
     assert_eq!(code, 0, "{out}");
-    assert!(out.contains("ok run night-shift-2\n"), "{out}");
+    assert!(out.contains("ok shift night-shift-2\n"), "{out}");
     assert_eq!(n.records("shifts/night"), first, "{out}");
 
     let (out, code) = start("--plan", "night");
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("night, night-shift-2"), "{out}");
     let (out, code) = start("--plan", "0011223344556677");
-    assert!(code == 0 && out.contains("ok run night\n"), "{out}");
+    assert!(code == 0 && out.contains("ok shift night\n"), "{out}");
     let (out, code) = start("--shift", "night-shift-2");
-    assert!(code == 0 && out.contains("ok run night-shift-2\n"), "{out}");
+    assert!(
+        code == 0 && out.contains("ok shift night-shift-2\n"),
+        "{out}"
+    );
 
     // Once it is finished it is not started again, under any name.
     n.0.file(
@@ -550,7 +553,10 @@ fn a_title_alone_never_chooses_the_shift_that_goes_on() {
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("night is finished"), "{out}");
     let (out, code) = start("--plan", "night");
-    assert!(code == 0 && out.contains("ok run night-shift-2\n"), "{out}");
+    assert!(
+        code == 0 && out.contains("ok shift night-shift-2\n"),
+        "{out}"
+    );
 }
 
 #[cfg(unix)]

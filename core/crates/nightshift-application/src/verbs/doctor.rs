@@ -1,13 +1,12 @@
 //! `ns doctor`: the read-only diagnosis of a site; it prints what Nightshift sees and never
-//! repairs. In a workspace that keeps runs it checks the run named with `--shift`, by
-//! `NIGHTSHIFT_SHIFT`, or the only one; with several runs and none named, one report per run.
+//! repairs. In a workspace that keeps runs it checks the shift named with `--shift`, by
+//! `NIGHTSHIFT_SHIFT`, or the only one; with several shifts and none named, one report per shift.
 //! Exit 0 report printed, 1 usage.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use nightshift_domain::layout::shifts;
 use nightshift_infra::doctor::{self, Finding, Origin};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
@@ -19,7 +18,7 @@ fn fail(message: &str) -> u8 {
     1
 }
 
-/// The findings of one report as the Health page reads them, under the run they are about.
+/// The findings of one report as the Health page reads them, under the shift they are about.
 fn findings_json(run: Option<&str>, findings: &[Finding]) -> serde_json::Value {
     serde_json::json!({
         "run": run,
@@ -91,10 +90,10 @@ pub fn run(args: &[String]) -> u8 {
     } else {
         named
     };
-    examine_runs(out, &site, &origin, &named)
+    examine_shifts(out, &site, &origin, &named)
 }
 
-/// The project, the run named and whether JSON is asked for, from the arguments; the exit
+/// The project, the shift named and whether JSON is asked for, from the arguments; the exit
 /// status when they ask for the usage or are not ones the verb takes.
 fn parse(args: &[String]) -> Result<(PathBuf, String, bool), u8> {
     let (mut project, mut named, mut json) = (super::default_project(), String::new(), false);
@@ -147,7 +146,7 @@ fn origin(project: &Path) -> Result<Origin, u8> {
     })
 }
 
-/// What `examine` says of each run, in their order. Each run is read on its own and most of the
+/// What `examine` says of each shift, in their order. Each shift is read on its own and most of the
 /// time goes to waiting on files and Git, so several are read at once.
 fn side_by_side<T: Send>(runs: &[String], examine: impl Fn(&str) -> T + Sync) -> Vec<T> {
     const AT_ONCE: usize = 8;
@@ -168,16 +167,16 @@ fn side_by_side<T: Send>(runs: &[String], examine: impl Fn(&str) -> T + Sync) ->
             .collect();
         workers
             .into_iter()
-            .flat_map(|w| w.join().expect("a run's check does not panic"))
+            .flat_map(|w| w.join().expect("a shift's check does not panic"))
             .collect()
     });
     read.sort_by_key(|(at, _)| *at);
     read.into_iter().map(|(_, report)| report).collect()
 }
 
-/// Examines a workspace that keeps runs: the run `named`, the selected one, every run one report
-/// each, or the workspace as a whole when it has at most one run.
-fn examine_runs(mut out: Output, site: &Site, origin: &Origin, named: &str) -> u8 {
+/// Examines a workspace that keeps shifts: the shift `named`, the selected one, every shift one report
+/// each, or the workspace as a whole when it has at most one shift.
+fn examine_shifts(mut out: Output, site: &Site, origin: &Origin, named: &str) -> u8 {
     if !named.is_empty() {
         if let Err(e) = super::known_shift(site, named) {
             return fail(&e);
@@ -185,20 +184,20 @@ fn examine_runs(mut out: Output, site: &Site, origin: &Origin, named: &str) -> u
         out.one(Some(named), doctor::examine(&site.for_shift(named), origin));
         return out.done();
     }
-    if let Some(only) = site.selected_shift() {
-        out.one(Some(&only), doctor::examine(&site.for_shift(&only), origin));
+    let all = site.planned_shifts();
+    if let [only] = all.as_slice() {
+        out.one(Some(only), doctor::examine(&site.for_shift(only), origin));
         return out.done();
     }
-    let all = shifts(site.state());
     if all.len() > 1 {
         if !out.json {
-            println!("Nightshift Doctor: {} runs, one report each", all.len());
+            println!("Nightshift Doctor: {} shifts, one report each", all.len());
         }
         for (r, report) in all.iter().zip(side_by_side(&all, |r| {
             doctor::examine(&site.for_shift(r), origin)
         })) {
             if !out.json {
-                println!("\n== run {r}");
+                println!("\n== shift {r}");
             }
             out.one(Some(r), report);
         }

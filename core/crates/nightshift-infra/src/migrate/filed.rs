@@ -7,19 +7,23 @@ use nightshift_domain::layout::{
     AGENTS_FOLDER, HISTORY_SUBJECTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER,
     LAYOUT_3_SHIFTS_FOLDER, RUNTIME_FOLDER,
 };
-use nightshift_domain::run_records::archive_date;
+use nightshift_domain::shift_records::archive_date;
 
+use super::halves::Home;
 use super::layout4::{is_litter, outside, Moves, Place, SHIFT_ID_FILE};
 use super::steps::same_file;
 use super::{entry, fs, is_plain_file, is_plain_folder, ls, under, Plan, Record};
 
 /// The identity a shift filed before its id was known records.
-const UNKNOWN_ID: &str = "unknown";
+pub(super) const UNKNOWN_ID: &str = "unknown";
+
+/// How many characters of a shift's identity end its folder's name where the archive is shared.
+pub(super) const TAG_LENGTH: usize = 6;
 
 /// What one group folder holds, by name.
-struct Group {
+pub(super) struct Group {
     /// The group's folder.
-    at: String,
+    pub(super) at: String,
     /// Its `runs/` folder.
     runs: String,
     /// The shifts in `runs/`.
@@ -77,7 +81,7 @@ impl Plan<'_> {
                 continue;
             }
             if is_plain_folder(&self.abs(&under(&at, LAYOUT_3_SHIFTS_FOLDER))) {
-                let held = self.group(at);
+                let held = self.send_home(&group, self.group(at), moves, out);
                 if held.shifts.is_empty() {
                     continue;
                 }
@@ -96,13 +100,91 @@ impl Plan<'_> {
                     disk: &at,
                     now: &at,
                 };
-                self.inside(place, moves, out);
+                self.renames(place, moves, out);
             }
         }
     }
 
+    /// The private halves in `group`, each joined to the filed shift whose other half a pull
+    /// brought, and what is left of the group: the shifts that are whole.
+    fn send_home(
+        &self,
+        name: &str,
+        mut group: Group,
+        moves: &mut Moves,
+        out: &mut Vec<Record>,
+    ) -> Group {
+        let mut homes: Vec<String> = Vec::new();
+        let mut whole = true;
+        for shift in std::mem::take(&mut group.shifts) {
+            let at = under(&group.runs, &shift);
+            match self.other_half(name, &group, &at) {
+                Home::None => group.shifts.push(shift),
+                Home::At(home) => {
+                    let places = (Place::still(at.as_str()), Place::still(home.as_str()));
+                    if self.settle(places, "", &ls(&self.abs(&at)), moves, out) {
+                        moves.empty(Place::still(&at), &home);
+                        self.earlier_names(&at, &home, moves);
+                    } else {
+                        whole = false;
+                    }
+                    homes.push(home);
+                }
+                Home::Several(filed) => {
+                    whole = false;
+                    out.push(Record::Note(format!(
+                        "{at} stays: it holds the private files of a shift filed elsewhere, and {} could each be it - move them by hand",
+                        filed.join(", ")
+                    )));
+                }
+            }
+        }
+        if !group.shifts.is_empty() || homes.is_empty() {
+            return group;
+        }
+        for empty in &group.empty {
+            moves.emptied.push(under(&group.runs, empty));
+        }
+        // The group's own records went with its one shift; so do the private ones among them.
+        let home = homes[0].clone();
+        let own: Vec<String> = group
+            .own
+            .iter()
+            .filter(|e| !is_litter(e))
+            .cloned()
+            .collect();
+        if homes.len() > 1 && !own.is_empty() && home != group.at {
+            out.push(Record::Note(format!(
+                "{} keeps {}: they belong to no single one of its shifts",
+                group.at,
+                own.join(", ")
+            )));
+            return group;
+        }
+        let to = Place::still(home.as_str());
+        if self.settle(
+            (Place::still(&group.runs), to),
+            "",
+            &group.strays,
+            moves,
+            out,
+        ) && whole
+        {
+            moves.empty(Place::still(&group.runs), &home);
+        } else {
+            whole = false;
+        }
+        if home != group.at {
+            let own = self.settle((Place::still(&group.at), to), "", &group.own, moves, out);
+            if own && whole {
+                moves.empty(Place::still(&group.at), &home);
+            }
+        }
+        group
+    }
+
     /// Whether the folder at `rel` is one shift's: it names the shift's identity or holds its list.
-    fn holds_a_shift(&self, rel: &str) -> bool {
+    pub(super) fn holds_a_shift(&self, rel: &str) -> bool {
         is_plain_file(&self.abs(&under(rel, SHIFT_ID_FILE)))
             || is_plain_file(&self.abs(&under(rel, "punch-list.md")))
     }
@@ -189,16 +271,11 @@ impl Plan<'_> {
     /// # Errors
     /// Several shifts of which one has no identity, or two have the same.
     fn identities(&self, group: &Group) -> Result<(Vec<String>, Option<usize>), String> {
-        let known = |dir: &str| {
-            crate::archive::shift_id_of(&self.abs(dir))
-                .map(|id| id.trim().to_owned())
-                .filter(|id| !id.is_empty() && id != UNKNOWN_ID)
-        };
-        let of_group = known(&group.at);
+        let of_group = self.recorded_id(&group.at);
         let mut ids: Vec<Option<String>> = group
             .shifts
             .iter()
-            .map(|s| known(&under(&group.runs, s)))
+            .map(|s| self.recorded_id(&under(&group.runs, s)))
             .collect();
         if let [only] = ids.as_mut_slice() {
             let id = of_group.or_else(|| only.take());
@@ -285,20 +362,8 @@ impl Plan<'_> {
 
     /// The first name the archive layout gives the filed shift in `shift`, tagged on a site that
     /// shares its records: named by the date the group's name opens with, its id and its title.
-    fn filed_base(&self, group: &str, id: &str, shift: &str) -> String {
-        let layout = nightshift_domain::archive::folder_layout(
-            &self.rules_value("archive", "layout").unwrap_or_default(),
-        )
-        .to_owned();
-        let title = fs::read_to_string(self.abs(&under(shift, "punch-list.md")))
-            .map_or_default(|t| nightshift_domain::punch::shift_name(&t));
-        let title = if title.is_empty() {
-            shift.rsplit('/').next().unwrap_or_default().to_owned()
-        } else {
-            title
-        };
-        let date = archive_date(group).unwrap_or(group);
-        let base = nightshift_domain::archive::named_base(&layout, date, id, &title);
+    pub(super) fn filed_base(&self, group: &str, id: &str, shift: &str) -> String {
+        let base = self.untagged_base(group, id, shift);
         if self.shared {
             let tag: String = if id == UNKNOWN_ID {
                 nightshift_domain::punch::digest_bytes(group.as_bytes())
@@ -306,11 +371,32 @@ impl Plan<'_> {
                 id.to_owned()
             }
             .chars()
-            .take(6)
+            .take(TAG_LENGTH)
             .collect();
             format!("{base}-{tag}")
         } else {
             base
+        }
+    }
+
+    /// That name without its tag.
+    pub(super) fn untagged_base(&self, group: &str, id: &str, shift: &str) -> String {
+        let layout = nightshift_domain::archive::folder_layout(
+            &self.rules_value("archive", "layout").unwrap_or_default(),
+        )
+        .to_owned();
+        let date = archive_date(group).unwrap_or(group);
+        nightshift_domain::archive::named_base(&layout, date, id, &self.title_of(shift))
+    }
+
+    /// The title of the shift in the folder `shift`: its punch list's, else the folder's name.
+    pub(super) fn title_of(&self, shift: &str) -> String {
+        let title = fs::read_to_string(self.abs(&under(shift, "punch-list.md")))
+            .map_or_default(|t| nightshift_domain::punch::shift_name(&t));
+        if title.is_empty() {
+            shift.rsplit('/').next().unwrap_or_default().to_owned()
+        } else {
+            title
         }
     }
 
@@ -368,12 +454,12 @@ impl Plan<'_> {
                 self.move_up(filing, group, moves, out);
                 continue;
             }
-            moves.add(filing.shift.clone(), now.clone(), out);
+            moves.land(Place::still(&filing.shift), &now, out);
             let place = Place {
                 disk: &filing.shift,
                 now: &now,
             };
-            self.inside(place, moves, out);
+            self.renames(place, moves, out);
         }
         moves
             .emptied
@@ -395,19 +481,24 @@ impl Plan<'_> {
             return;
         }
         let first = under(root, &filings[0].folder);
-        let mut taken: BTreeSet<String> = ls(&self.abs(&filings[0].shift)).into_iter().collect();
-        if first == group.at {
-            taken.extend(group.own.iter().cloned());
+        let to = if first == group.at {
+            Place::still(&group.at)
         } else {
-            for e in &group.own {
-                let name = free_name(&mut taken, e);
-                moves.add(under(&group.at, e), under(&first, &name), out);
+            Place {
+                disk: &filings[0].shift,
+                now: &first,
             }
+        };
+        if first != group.at {
+            self.settle((Place::still(&group.at), to), "", &group.own, moves, out);
         }
-        for e in &group.strays {
-            let name = free_name(&mut taken, e);
-            moves.add(under(&group.runs, e), under(&first, &name), out);
-        }
+        self.settle(
+            (Place::still(&group.runs), to),
+            "",
+            &group.strays,
+            moves,
+            out,
+        );
         moves.emptied.push(group.runs.clone());
         if filings.len() == 1 {
             moves.renamed.push((group.runs.clone(), first.clone()));
@@ -421,58 +512,19 @@ impl Plan<'_> {
     /// The shift of `filing` moved up into its group's folder, entry by entry, its runtime and
     /// agents folders renamed on the way.
     fn move_up(&self, filing: &Filing, group: &Group, moves: &mut Moves, out: &mut Vec<Record>) {
-        let mut taken: BTreeSet<String> = group.own.iter().cloned().collect();
-        let mut agents = None;
-        for e in ls(&self.abs(&filing.shift)) {
-            let from = under(&filing.shift, &e);
-            if inner_name(&e) == AGENTS_FOLDER {
-                agents = Some(from.clone());
-            }
-            let name = free_name(&mut taken, inner_name(&e));
-            moves.add(from.clone(), under(&group.at, &name), out);
-            if name == RUNTIME_FOLDER {
-                self.told(&from, &group.at, moves, out);
-            }
-        }
-        moves.emptied.push(filing.shift.clone());
-        moves.renamed.push((filing.shift.clone(), group.at.clone()));
-        if let Some(disk) = agents {
-            let now = under(&group.at, AGENTS_FOLDER);
-            let place = Place {
-                disk: &disk,
-                now: &now,
-            };
-            self.agents(place, moves, out);
-        }
-        let place = Place {
-            disk: &filing.shift,
-            now: &group.at,
-        };
-        self.competitions(place, moves, out);
+        let places = (Place::still(&filing.shift), Place::still(&group.at));
+        self.settle(places, "", &ls(&self.abs(&filing.shift)), moves, out);
+        moves.empty(Place::still(&filing.shift), &group.at);
     }
 }
 
 /// Whether the folder `name` is one the archive layout gives a shift whose first name is `base`:
 /// that name, or the one a repeat of it gets.
-fn names_folder(name: &str, base: &str) -> bool {
+pub(super) fn names_folder(name: &str, base: &str) -> bool {
     name == base
         || name
             .strip_prefix(&format!("{base}-shift-"))
             .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-}
-
-/// `name`, or the first `name-2`, `name-3` and so on that is free when `taken` holds it: for a file
-/// the system left, or a second copy of the shift's identity. Every other record was found to have
-/// its name to itself.
-fn free_name(taken: &mut BTreeSet<String>, name: &str) -> String {
-    let mut free = name.to_owned();
-    let mut n = 1;
-    while (is_litter(name) || name == SHIFT_ID_FILE) && taken.contains(&free) {
-        n += 1;
-        free = format!("{name}-{n}");
-    }
-    taken.insert(free.clone());
-    free
 }
 
 /// The current name of an entry of a shift's folder.

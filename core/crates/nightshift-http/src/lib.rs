@@ -9,6 +9,8 @@ pub mod guard;
 mod routes;
 mod ui;
 
+pub use routes::timeline::timeline_json;
+
 use std::sync::{Arc, RwLock};
 
 use nightshift_application::app::board::{Boards, NsStarts, Parts};

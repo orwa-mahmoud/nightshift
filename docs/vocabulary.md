@@ -36,7 +36,7 @@ The working files and the terms you will see during a shift. Who writes each fil
 | **drafting table** | `.nightshift/staging/drafting-table.md` | the table of the open drafts and ideas; a line typed below its rule becomes one |
 | **plan room** | `/nightshift:plan` + `.nightshift/run/plan-room` | a planning conversation reminded on each owner message that it builds nothing; its edit tools write only the plan, and the owner's `planRoom` lists block what they name; only the owner leaves it, by typing `/nightshift:plan-exit` or `/nightshift:start` or running `ns plan-exit` |
 | **plan record** | `.nightshift/staging/plan-record.md` | the plan room's notebook — decisions, rejected options, open questions and where the discussion stands, so a new conversation resumes; an entry closes as captured or dropped |
-| **run lines** | `## Run` in a plan | how that plan's own run works: when checks run, what happens to a question, how long it lasts, the main agent and the helpers |
+| **shift lines** | `## Shift` in a plan | how that plan's own shift works: when checks run, what happens to a question, how long it lasts, the main agent and the helpers |
 | **touches** | `Touches:` line of an item | the files an item changes, so items that share none can be worked side by side |
 | **fallback** | `Fallback:` line of an item | who takes the item over when its helper drops out |
 | **item budget** | `Budget:` sub-bullet, `shift.itemBudget` | a soft and/or hard limit in working time and/or tokens; soft tells the agent once to finish up, hard allows only wrap-up |

@@ -1,5 +1,5 @@
-//! A run's event logs on disk: `events/<writer>.jsonl` in the run's own folder, one stream per
-//! writer, appended to and never rewritten. Reading merges every stream of the run.
+//! A shift's event logs on disk: `events/<writer>.jsonl` in the shift's own folder, one stream per
+//! writer, appended to and never rewritten. Reading merges every stream of the shift.
 
 use std::fs;
 use std::io::{self, Write as _};
@@ -186,7 +186,7 @@ pub fn writer(role: &str) -> String {
     format!("{role}-{}", machine())
 }
 
-/// Every stream of `site`'s run, merged; empty when the run has none.
+/// Every stream of `site`'s run, merged; empty when the shift has none.
 #[must_use]
 pub fn read(site: &Site) -> Merged {
     site.path("events")

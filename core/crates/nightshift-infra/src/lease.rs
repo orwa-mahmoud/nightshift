@@ -18,7 +18,7 @@ pub struct Lease {
     pub start: String,
 }
 
-/// The lease of the site's run, when it holds exactly six lines of the expected shape.
+/// The lease of the site's shift, when it holds exactly six lines of the expected shape.
 #[must_use]
 pub fn load(site: &Site) -> Option<Lease> {
     let file = site.path("lease")?;

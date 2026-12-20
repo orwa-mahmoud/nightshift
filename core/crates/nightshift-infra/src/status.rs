@@ -7,7 +7,6 @@ use std::fs;
 use std::path::Path;
 
 use nightshift_domain::inbox;
-use nightshift_domain::layout::shifts;
 use nightshift_domain::punch::{count_boxes, open_boxes_anywhere};
 use nightshift_domain::status::{
     building, deadline_remaining, entry_titles, open_title, opportunity_counts, parked_line,
@@ -18,7 +17,7 @@ use nightshift_domain::watch_reason;
 use crate::clock::epoch_now;
 use crate::policy_view::{settings, table_line};
 use crate::records::first_line;
-use crate::run_page::{parking_entries, REVIEW_DISPOSITIONS};
+use crate::shift_page::{parking_entries, REVIEW_DISPOSITIONS};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder, version_text};
 use crate::watchman_start::{self, Watching};
@@ -55,10 +54,10 @@ pub fn missing(workspace: &Path) -> String {
     )
 }
 
-/// The one-line summary of a run: its state, open item and deadline.
-fn run_summary(site: &Site, run: &str) -> String {
+/// The one-line summary of a shift: its state, open item and deadline.
+fn shift_summary(site: &Site, run: &str) -> String {
     let r = site.for_shift(run);
-    let state = crate::run_page::run_state(&r);
+    let state = crate::shift_page::shift_state(&r);
     let title = open_title(&plain_or_read(r.path("punch-list")));
     let deadline = deadline(&r).unwrap_or_else(|| "none (finite list)".to_owned());
     format!(
@@ -77,29 +76,29 @@ fn deadline(site: &Site) -> Option<String> {
     deadline_remaining(&at.to_string(), epoch_now())
 }
 
-/// One fact per run, when the workspace has more than one.
-fn run_lines(out: &mut String, site: &Site, all: &[String]) {
+/// One fact per shift, when the workspace has more than one.
+fn shift_lines(out: &mut String, site: &Site, all: &[String]) {
     if all.len() > 1 {
         for run in all {
-            fact(out, &format!("run {run}"), &run_summary(site, run));
+            fact(out, &format!("shift {run}"), &shift_summary(site, run));
         }
     }
 }
 
-/// The report of a workspace with several runs and none named: the runs are the report.
+/// The report of a workspace with several shifts and none named: the shifts are the report.
 #[must_use]
-pub fn runs_only(site: &Site) -> String {
-    let all = shifts(site.state());
+pub fn shifts_only(site: &Site) -> String {
+    let all = site.planned_shifts();
     let mut out = format!(
-        "Nightshift Status\nWorkspace:   {}\nRuns:        {}\n\nfacts\n",
+        "Nightshift Status\nWorkspace:   {}\nShifts:      {}\n\nfacts\n",
         site.workspace().display(),
         all.len()
     );
     fact(&mut out, "schema", &version_text(site).unwrap_or_default());
-    run_lines(&mut out, site, &all);
+    shift_lines(&mut out, site, &all);
     fact(
         &mut out,
-        "run",
+        "shift",
         "none named (name one with --shift for its facts)",
     );
     out
@@ -368,10 +367,10 @@ pub fn stall_attempts(site: &Site) -> String {
     }
 }
 
-/// The full report of the site's run.
+/// The full report of the site's shift.
 #[must_use]
 pub fn report(site: &Site) -> String {
-    let all = shifts(site.state());
+    let all = site.planned_shifts();
     let punch = site.path("punch-list");
     let punch_text = plain_or_read(punch.clone());
     let punch_there = punch.as_ref().is_some_and(|p| p.is_file());
@@ -439,9 +438,9 @@ fn facts(
     punch_text: &str,
 ) {
     fact(out, "schema", &version_text(site).unwrap_or_default());
-    run_lines(out, site, all);
+    shift_lines(out, site, all);
     if all.len() > 1 {
-        fact(out, "run", &site.selected_shift().unwrap_or_default());
+        fact(out, "shift", &site.selected_shift().unwrap_or_default());
     }
     if !armed && open > 0 {
         fact(
@@ -609,7 +608,7 @@ fn work(out: &mut String, site: &Site) {
         fact(out, "resources", &line);
     }
     for agent in agents::of(site, &shift) {
-        fact(out, "helper", &agents::status_line(site, &agent));
+        fact(out, "agent", &agents::status_line(site, &agent));
         for line in crate::integration::lines(site, &agent) {
             fact(out, "integration", &line);
         }

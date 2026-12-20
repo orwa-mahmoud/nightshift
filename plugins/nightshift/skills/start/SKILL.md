@@ -30,7 +30,7 @@ and no other. Not before a verdict names it.
 **With work in the selected punch list, this command asks nothing.** It reads the list, arms
 the site and works. A scheduled start or revival already selects its run. When no run is
 selected and one run has open work, preflight resumes that run, the only one it could mean: it
-prints one `ok run` line naming it, and every later verdict in that preflight is for that run. Set
+prints one `ok shift` line naming it, and every later verdict in that preflight is for that run. Set
 `NIGHTSHIFT_SHIFT` to that name for every command after it (native Windows: `$env:NIGHTSHIFT_SHIFT`).
 When several runs have open work, preflight lists only those. Finished runs are never listed.
 When there is no open work, Start looks at waiting plans, staged drafts and pending Hunt orders
@@ -53,7 +53,7 @@ Exit status 0 means the shift may arm; non-zero is a refusal; 2 is a usage error
 just made. An `explain` line says what the verdict means and a `repair` line is the exact action —
 relay them, do not restate them, and never invent an explanation the helper did not print.
 
-On `refuse run-selection`, show each `ok run` line and ask once which of those runs to resume.
+On `refuse shift-selection`, show each `ok shift` line and ask once which of those shifts to resume.
 If every listed run is armed, report that and stop. Once the owner names a run, rerun preflight
 and all subsequent commands with `NIGHTSHIFT_SHIFT=<name>` set. On native Windows, set
 `$env:NIGHTSHIFT_SHIFT` to the name. The usual preflight checks decide whether that run can arm.
@@ -70,7 +70,7 @@ Two rules are policy rather than mechanics, so they are yours to hold whatever a
 never kill a live watchman and never start a second shift beside one; and never clear `STOP` yourself
 or invent a time budget for a paused shift whose deadline has passed. Such a shift goes on without a
 deadline, with its id and history; only when the owner names a new length, run
-`ns start-shift --shift <run> --hours <N>` (or `--until <time>`) before continuing this Start.
+`ns start-shift --shift <name> --hours <N>` (or `--until <time>`) before continuing this Start.
 
 ## 2. The punch list is the shift
 
@@ -109,7 +109,7 @@ that name.
 A plan becomes a shift of its own. Run
 `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" start-shift --plan "<name>" --host <host>`: after a preflight
 that writes nothing, it moves the plan's whole folder once into `$NS/shifts/`, where the plan is
-the shift's punch list in place, gives the shift its own git worktree, and prints `ok run <run>`; relay its `warn` and `refuse` lines as the preflight's. Then
+the shift's punch list in place, gives the shift its own git worktree, and prints `ok shift <name>`; relay its `warn` and `refuse` lines as the preflight's. Then
 continue this Start for that run, prefixing every `ns` command with `NIGHTSHIFT_SHIFT=<run>` (native
 Windows: set `$env:NIGHTSHIFT_SHIFT` first) and working in the worktree its `ok worktree` line names.
 

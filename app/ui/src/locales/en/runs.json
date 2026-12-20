@@ -161,7 +161,8 @@
         "unspecified": "Limit"
       },
       "draws": "Used by: {{who}}.",
-      "waits": "Waiting at the limit: {{who}}."
+      "waits": "Waiting at the limit: {{who}}.",
+      "unreadBy": "Allowance not known for: {{who}}."
     },
     "competition": {
       "presenting": "Candidate {{candidate}} is being presented.",
@@ -201,7 +202,13 @@
       "winner": "Candidate {{candidate}} wins.",
       "combined": "The result combines candidates {{candidates}}.",
       "noWinner": "No candidate was chosen.",
-      "voteDiffers": "The vote had favored candidate {{candidate}}."
+      "voteDiffers": "The vote had favored candidate {{candidate}}.",
+      "standing": {
+        "none": "No vote",
+        "sealed": "Voted",
+        "stale": "Vote again",
+        "invalid": "Not counted"
+      }
     },
     "scene": "The floor of the shift, drawn in 3D. The lists beside it say what it shows.",
     "atDesks": "At the desks",

@@ -15,7 +15,7 @@ use crate::support::Fixture;
 const BUILDS: &str = "cd \"$2\" && echo \"$2\" > made.txt && git add made.txt && git -c user.name=B -c user.email=b@example.invalid commit -q -m made\n";
 /// Votes with the command its prompt gives, choosing what `choices` says of its number. With no
 /// line of its own there it ends without a vote.
-const VOTES: &str = r#"cmd=$(printf '%s' "$1" | grep -o 'ns competition vote[^`]*' | head -1)
+pub const VOTES: &str = r#"cmd=$(printf '%s' "$1" | grep -o 'ns competition vote[^`]*' | head -1)
 n=$(printf '%s' "$cmd" | sed 's/.*--judge \([0-9]*\).*/\1/')
 said=$(sed -n "s/^$n //p" "$(dirname "$0")/choices")
 [ -n "$said" ] || exit 0
@@ -87,6 +87,61 @@ fn judged(f: &Fixture) -> String {
     wait_for(f, |shown| {
         !shown.contains(" running on ") && !shown.contains("count waits for")
     })
+}
+
+/// What `printed` gives to run, as the shift's own session runs it: the command between the
+/// backticks that opens with `starts`, word for word, with `fill` in place of what it leaves open.
+fn as_printed(f: &Fixture, printed: &str, starts: &str, fill: &str) -> (String, i32) {
+    let from = printed
+        .find(&format!("`{starts}"))
+        .unwrap_or_else(|| panic!("no {starts} in {printed}"));
+    let line = printed[from + 1..].split('`').next().expect("a command");
+    let line = line
+        .replace("<what failed>", fill)
+        .replace("<reason>", fill);
+    assert!(!line.contains('<'), "{line}");
+    let mut command = Command::new("sh");
+    command
+        .args([
+            "-c",
+            &format!("ns() {{ \"$NS_BIN\" dispatch \"$@\"; }}; {line}"),
+        ])
+        .current_dir(&f.project)
+        .env("NS_BIN", env!("CARGO_BIN_EXE_ns"))
+        .env("HOME", f.project.join(".home"))
+        .env("NIGHTSHIFT_PLUGIN_ROOT", crate::support::plugin_root())
+        .env("NIGHTSHIFT_SHIFT", "night");
+    for name in nightshift_infra::hosts::conversation_bindings() {
+        if name != "NIGHTSHIFT_SHIFT" && name != "NIGHTSHIFT_PLUGIN_ROOT" {
+            command.env_remove(name);
+        }
+    }
+    crate::support::without_worker_marks(&mut command);
+    let ran = command.output().expect("a shell");
+    let text = [ran.stdout, ran.stderr].concat();
+    let text = String::from_utf8_lossy(&text).into_owned();
+    (text, ran.status.code().unwrap_or(-1))
+}
+
+/// What the shift is told of its competitions now.
+fn told(f: &Fixture) -> String {
+    nightshift_infra::competition::notice(
+        &nightshift_infra::site::Site::open(&f.project, Some("night".into())).expect("a site"),
+    )
+}
+
+/// Judge `judge` ends without having voted.
+fn end_judge(f: &Fixture, judge: usize) {
+    let agent = format!("night-judge{judge}-aa11");
+    let (out, err, code) = ns_with(f, &["stop-shift", "--shift", &agent], &[]);
+    assert_eq!(code, 0, "{out}{err}");
+    let site = nightshift_infra::site::Site::open(&f.project, Some("night".into()));
+    let site = site.expect("a site");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !nightshift_infra::agents::surely_ended(&site, &agent) {
+        assert!(Instant::now() < deadline, "{agent} goes on");
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }
 
 fn git(f: &Fixture, dir: &str, args: &[&str]) -> String {
@@ -245,6 +300,18 @@ fn the_winner_is_revised(f: &Fixture) {
         shown.contains("candidate 2 has new commits since it was taken"),
         "{shown}"
     );
+    // Nobody is told to merge what no ballot is about, whichever way they ask.
+    let (count, code) = competition(f, &["count"]);
+    assert_eq!(code, 0, "{count}");
+    let (judge, code) = competition(f, &["judge", "--candidate", "2", "--why", "x"]);
+    assert_eq!(code, 2, "{judge}");
+    for said in [&shown, &count, &judge] {
+        assert!(
+            said.contains("merge nothing yet; `ns competition start --item aa11 --judges`"),
+            "{said}"
+        );
+        assert!(!said.contains("keep the merge"), "{said}");
+    }
     fs::write(f.project.join("choices"), "1 3\n2 3\n3 2\n").expect("the choices");
     let shown = judged(f);
     assert!(
@@ -313,6 +380,7 @@ fn a_split_vote_is_the_coordinators_with_a_reason_and_each_missing_judge_is_name
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("count No candidate has more than half of the Judges.\ncount No vote from Judge 4.\nnext the Coordinator decides"), "{out}");
     assert!(steps(&f).ends_with(&["counted".into()]));
+    assert!(told(&f).contains("every Judge of item aa11 has voted or ended"));
     let (_, code) = competition(&f, &["judge", "--candidate", "3"]);
     assert_eq!(code, 1, "the choice needs its reason");
     let (section, code) = competition(
@@ -410,7 +478,10 @@ fn a_ballot_that_cannot_count_is_refused_with_what_mends_it() {
 
     let (out, code) = vote("1", &["--candidate", "1", "--examined", &first]);
     assert!(
-        code == 0 && out.starts_with("ok ballot of Judge 1 for candidate 1 recorded\n"),
+        code == 0
+            && out.starts_with(
+                "ok ballot of Judge 1 for candidate 1 recorded by the Coordinator, for a Judge that has ended\n"
+            ),
         "{out}"
     );
     let (out, code) = vote("1", &["--candidate", "1", "--examined", &first]);
@@ -609,6 +680,17 @@ fn a_tie_reserved_to_the_person_takes_the_coordinators_recommendation_and_their_
     assert_eq!(code, 0, "{out}");
     let asked = decisions(&f);
     assert!(asked[0].1.contains("Less to keep working."), "{asked:?}");
+    // The default is the Coordinator's recommendation here, and gone once the person answered.
+    let default = |candidate: &str| {
+        let by = "the default, no choice from the person";
+        let args = ["judge", "--candidate", candidate, "--by", by, "--why", "x"];
+        competition(&f, &args)
+    };
+    let (out, code) = default("2");
+    assert!(
+        code == 2 && out.contains("the default is candidate 1"),
+        "{out}"
+    );
     let name = asked[0].0.file_stem().expect("a name").to_string_lossy();
     let id = name.rsplit('-').next().expect("an id").to_owned();
     let (out, err, code) = ns_with(
@@ -617,6 +699,8 @@ fn a_tie_reserved_to_the_person_takes_the_coordinators_recommendation_and_their_
         &[],
     );
     assert_eq!(code, 0, "{out}{err}");
+    let (out, code) = default("1");
+    assert!(code == 2 && out.contains("the person answered"), "{out}");
     // The shift is told of the answer once, and counting says the same.
     let site = nightshift_infra::site::Site::open(&f.project, Some("night".into()));
     let site = site.expect("a site");
@@ -661,8 +745,8 @@ fn judges_of_an_older_plan_recommend_and_the_coordinator_decides() {
         shown.contains("count The Judges only recommend."),
         "{shown}"
     );
-    // The earlier way for a Judge to give its word is taken as before.
-    let (out, code) = competition(
+    // The earlier way for a Judge to give its word is taken from that Judge, under its own number.
+    let (out, code) = competition_as(
         &f,
         &[
             "judge",
@@ -672,12 +756,37 @@ fn judges_of_an_older_plan_recommend_and_the_coordinator_decides() {
             "--with",
             "2",
             "--by",
-            "judge 2",
+            "judge 1",
+            "--why",
+            "x",
+        ],
+        "night-judge2-aa11",
+    );
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("is recommended, by judge 2, "), "{out}");
+    let (out, code) = competition_as(
+        &f,
+        &["judge", "--candidate", "1", "--why", "x"],
+        "night-judge2-aa11",
+    );
+    assert!(code == 2 && out.contains("does not decide"), "{out}");
+    let (out, code) = competition(
+        &f,
+        &[
+            "judge",
+            "--recommend",
+            "--candidate",
+            "1",
+            "--by",
+            "judge 1",
             "--why",
             "x",
         ],
     );
-    assert_eq!(code, 0, "{out}");
+    assert!(
+        code == 2 && out.contains("Judge 1 has voted itself"),
+        "{out}"
+    );
     let (out, code) = competition(
         &f,
         &["judge", "--candidate", "1", "--why", "Against both Judges."],
@@ -733,4 +842,299 @@ fn a_plans_item_keeps_the_strategy_it_is_given_beside_its_judges() {
     assert!(text.contains("    - claude\n  - Judge: claude; codex; claude\n  - Judging: ranked voting\n  - Verify: `true`\n- [ ] **2."), "{text}");
     let (out, code) = run("cc33", &["set", "--judging", "majority"]);
     assert!(code == 2 && out.contains("no competition"), "{out}");
+}
+
+#[test]
+fn a_judge_that_never_started_is_owed_its_vote_until_the_coordinator_goes_on_without_it() {
+    let f = night(
+        "voting-owed",
+        3,
+        "votes; late; late",
+        "  - Judging: ranked voting\n",
+        "1 3,1,2\n2 3,2,1\n",
+    );
+    let (out, code) = competition(&f, &["start", "--judges"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("never started on these candidates: Judge 2, 3"),
+        "{out}"
+    );
+    let shown = wait_for(&f, |shown| {
+        !shown.contains(" running on ") && shown.contains("ballot Judge 1 on votes: candidates 3")
+    });
+    assert!(
+        shown.contains("count waits for Judge 2, 3: ") && shown.contains("verdict none yet"),
+        "{shown}"
+    );
+    let (out, code) = competition(&f, &["count"]);
+    assert_eq!(code, 2, "one ballot of three does not bind: {out}");
+    let (again, code) = as_printed(&f, &out, "ns competition start", "");
+    assert!(
+        code == 1 && again.contains("Judge 2, 3"),
+        "they can be asked again: {again}"
+    );
+    let news = told(&f);
+    assert!(
+        news.contains("the count of item aa11 waits") && news.contains("--without 2,3"),
+        "{news}"
+    );
+    assert_eq!(told(&f), "", "said once");
+    // It has no word the Coordinator could record.
+    let now = examined(&f);
+    let for_two = ["vote", "--judge", "2", "--ranking", "1,2,3", "--examined"];
+    let (out, code) = competition(&f, &[&for_two[..], &[&now, "--why", "x"]].concat());
+    assert!(code == 2 && out.contains("Judge 2 never started"), "{out}");
+
+    let without = |who: &str, why: &str, shift: &str| {
+        competition_as(&f, &["count", "--without", who, "--why", why], shift)
+    };
+    assert_eq!(without("3", "", "night").1, 1, "it needs a reason");
+    let (out, code) = without("1", "x", "night");
+    assert!(code == 2 && out.contains("Judge 1 has voted"), "{out}");
+    let (out, code) = without("3", "x", "night-judge1-aa11");
+    assert!(code == 2 && out.contains("only the Coordinator"), "{out}");
+    let (out, code) = without("3", "Its agent is signed out.", "night");
+    assert!(
+        code == 0 && out.contains("never started on these candidates: Judge 2;"),
+        "{out}"
+    );
+
+    // Judge 2's agent is there now; the one the Coordinator went on without stays out.
+    let rules = [
+        ".nightshift/rules.json",
+        ".nightshift/shifts/night/rules.json",
+    ];
+    for file in rules.map(|r| f.project.join(r)) {
+        let Ok(text) = fs::read_to_string(&file) else {
+            continue;
+        };
+        let votes = text.find("\"votes\": ").expect("the stand-in");
+        let end = votes + text[votes..].find("\"}").expect("its end") + 2;
+        let late = text[votes..end].replacen("votes", "late", 1);
+        fs::write(
+            &file,
+            format!("{}{late}, {}", &text[..votes], &text[votes..]),
+        )
+        .expect("rules");
+    }
+    let shown = judged(&f);
+    assert!(
+        shown.contains("verdict chosen Candidate 3 was taken, by a ranked vote"),
+        "{shown}{}",
+        said(&f)
+    );
+    assert!(
+        shown.contains(
+            "ballot Judge 3 on late: no vote, the Coordinator went on without it: Its agent is signed out."
+        ),
+        "{shown}"
+    );
+    let text = record(&f);
+    assert!(
+        text.contains(
+            "| 3 | late | no vote, the Coordinator went on without it | Its agent is signed out. |"
+        ),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_ballot_is_its_own_judges_and_the_coordinator_records_one_only_for_a_judge_that_ended() {
+    let f = night(
+        "voting-own",
+        2,
+        "votes; slow; slow",
+        "  - Judging: majority vote\n",
+        "1 2\n",
+    );
+    let (out, code) = competition(&f, &["start", "--judges"]);
+    assert_eq!(code, 0, "{out}");
+    wait_for(&f, |shown| {
+        shown.contains("ballot Judge 1 on votes: candidate 2\n")
+            && shown.contains("judge 1 ended") | shown.contains("judge 1 stopped")
+    });
+    let now = examined(&f);
+    let vote = |item: &str, judge: &str, shift: &str, more: &[&str]| {
+        let mut args = vec![
+            "competition",
+            "vote",
+            "--item",
+            item,
+            "--judge",
+            judge,
+            "--candidate",
+            "1",
+            "--examined",
+            &now,
+            "--why",
+            "x",
+        ];
+        args.extend(more);
+        let (out, err, code) = ns_with(&f, &args, &[("NIGHTSHIFT_SHIFT", shift.to_owned())]);
+        (format!("{out}{err}"), code)
+    };
+    let before = record(&f);
+    let (out, code) = vote("aa11", "2", "night", &[]);
+    assert!(code == 2 && out.contains("Judge 2 is at work"), "{out}");
+    let (out, code) = vote("aa11", "2", "night", &["--shift", "night-judge2-aa11"]);
+    assert!(
+        code == 2 && out.contains("Judge 2 is at work"),
+        "naming a Judge's shift does not make the caller that Judge: {out}"
+    );
+    let (out, code) = vote("aa11", "1", "night", &[]);
+    assert!(
+        code == 2 && out.contains("Judge 1 has voted itself"),
+        "{out}"
+    );
+
+    // Another item with a Judge 1 of its own.
+    let list = f.project.join(".nightshift/shifts/night/punch-list.md");
+    let text = fs::read_to_string(&list).expect("the list");
+    let second = "- [ ] **2. Import.** <!-- id: bb22 -->\n  - Candidates: 2\n  - Judge: votes; votes\n  - Judging: majority vote\n";
+    fs::write(&list, format!("{text}{second}")).expect("the list");
+    for more in [&[][..], &["--shift", "night"]] {
+        let (out, code) = vote("bb22", "1", "night-judge1-aa11", more);
+        assert!(
+            code == 2 && out.contains("you are Judge 1 of item aa11"),
+            "{out}"
+        );
+    }
+    assert_eq!(record(&f), before);
+
+    end_judge(&f, 2);
+    let (out, code) = vote("aa11", "2", "night", &[]);
+    assert_eq!(code, 0, "{out}");
+    let (shown, _) = competition(&f, &["show"]);
+    assert!(
+        shown.contains("ballot Judge 1 on votes: candidate 2\n")
+            && shown.contains("ballot Judge 2 on slow: candidate 1, recorded by the Coordinator after the Judge ended\n"),
+        "{shown}"
+    );
+    end_judge(&f, 3);
+}
+
+#[test]
+fn without_an_answer_the_person_gets_the_recommended_candidate_and_no_other() {
+    let f = night(
+        "voting-default",
+        2,
+        "person after votes",
+        "  - Judging: majority vote\n",
+        "1 2\n",
+    );
+    judged(&f);
+    let by = "the default, no choice from the person";
+    let (out, code) = competition(&f, &["judge", "--candidate", "1", "--by", by, "--why", "x"]);
+    assert!(
+        code == 2 && out.contains("the default is candidate 2, the recommended one"),
+        "{out}"
+    );
+    let (out, code) = competition(
+        &f,
+        &[
+            "judge",
+            "--candidate",
+            "2",
+            "--with",
+            "1",
+            "--by",
+            by,
+            "--why",
+            "x",
+        ],
+    );
+    assert_eq!(code, 2, "{out}");
+    let (count, code) = competition(&f, &["count"]);
+    assert_eq!(code, 0, "{count}");
+    let (out, code) = as_printed(
+        &f,
+        &count,
+        "ns competition judge --item aa11 --candidate 2",
+        "x",
+    );
+    assert!(
+        code == 0 && out.contains("Candidate 2 was taken, by the default"),
+        "{out}"
+    );
+}
+
+#[test]
+fn the_command_that_has_a_custom_builder_fix_the_winner_runs_as_printed() {
+    let f = night(
+        "voting-fix",
+        2,
+        "votes",
+        "  - Judging: majority vote\n",
+        "1 2\n",
+    );
+    judged(&f);
+    let (count, code) = competition(&f, &["count"]);
+    assert_eq!(code, 0, "{count}");
+    let (out, code) = as_printed(&f, &count, "ns start-agent", "The import test fails.");
+    assert!(
+        code == 0 && out.contains("resumed Builder 2 of item aa11 in its worktree"),
+        "{out}"
+    );
+}
+
+#[test]
+fn the_person_choosing_a_candidate_that_moved_on_is_not_told_to_merge_it() {
+    let f = night(
+        "voting-person-moved",
+        2,
+        "person after votes",
+        "  - Judging: majority vote\n",
+        "1 2\n",
+    );
+    judged(&f);
+    revise(&f, 2);
+    let by = ["--by", "the person", "--why", "Mine."];
+    let (out, code) = competition(&f, &[&["judge", "--candidate", "2"], &by[..]].concat());
+    assert_eq!(code, 0, "their word is recorded: {out}");
+    let (count, code) = competition(&f, &["count"]);
+    assert!(code == 0 && count.contains("merge nothing yet"), "{count}");
+    let news = told(&f);
+    assert!(news.contains("merge nothing yet"), "{news}");
+    assert!(!news.contains("merge that candidate's branch"), "{news}");
+    let (out, code) = as_printed(&f, &count, "ns competition start", "");
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("judge 1 started"), "{out}");
+}
+
+#[test]
+fn a_subagent_that_judges_votes_with_the_command_its_declaration_gives() {
+    let f = night(
+        "voting-subagent",
+        2,
+        "claude; votes",
+        "  - Judging: majority vote\n",
+        "",
+    );
+    let (out, err, code) = ns_with(
+        &f,
+        &[
+            "start-agent",
+            "--item",
+            "aa11",
+            "--host",
+            "claude",
+            "--subagent",
+            "abc1",
+            "--judge",
+            "1",
+        ],
+        &[],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let told = out.lines().find(|l| l.starts_with("ok tell subagent abc1"));
+    let told = told.unwrap_or_else(|| panic!("no orders: {out}"));
+    // It works in the session of the shift, so only its command says who votes.
+    let told = told
+        .replace("<n>", "2")
+        .replace("<your reasons>", "<reason>");
+    let (out, code) = as_printed(&f, &told, "ns competition vote", "It passes.");
+    assert!(
+        code == 0 && out.contains("ok ballot of Judge 1 for candidate 2 recorded\n"),
+        "{out}"
+    );
 }

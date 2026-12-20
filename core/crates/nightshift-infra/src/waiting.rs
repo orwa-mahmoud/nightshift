@@ -71,7 +71,7 @@ pub fn only_for(site: &Site, which: Agents) -> Option<Waiting> {
     }
     let list = fs::read_to_string(site.path("punch-list")?).ok()?;
     let shift = site.selected_shift().unwrap_or_default();
-    let open: Vec<Open> = nightshift_domain::run_records::items(Some(&list))
+    let open: Vec<Open> = nightshift_domain::shift_records::items(Some(&list))
         .into_iter()
         .filter(|item| item.state == ItemState::Open)
         .map(|item| Open {

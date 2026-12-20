@@ -8,9 +8,9 @@ use nightshift_domain::competition::{self as plan, Verdict};
 use nightshift_domain::decision::{self, State};
 use nightshift_domain::events::{Event, Kind};
 use nightshift_domain::judging::{
-    Ballot, Candidates, Change, Judging, Outcome, Revisions, Strategy,
+    listed, Ballot, Candidates, Change, Judging, Outcome, Revisions, Strategy,
 };
-use nightshift_domain::run_records::AgentRole;
+use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_domain::{judging_words, punch, record};
 use serde_json::{json, Map, Value};
 
@@ -19,7 +19,7 @@ use crate::site::Site;
 use crate::{checkouts, decisions, events, git, named_files};
 
 /// What the stream a competition's steps are written to opens with.
-const STREAM: &str = "competition";
+pub const STREAM: &str = "competition";
 
 /// What the agent `agent` committed, when a branch of its is there and holds a commit of its own:
 /// the last commit in each repository it works in, those it left unchanged included, so a vote
@@ -79,6 +79,36 @@ pub fn at_work(site: &Site, shift: &str, item: &str) -> std::collections::BTreeS
         .collect()
 }
 
+/// Who the count waits for, and how to go on: a Judge at work votes itself, and one that never
+/// started is started again or gone on without. `reach` is as in [`vote_command`].
+#[must_use]
+pub fn still_to_come(
+    judging: &Judging,
+    running: &std::collections::BTreeSet<usize>,
+    item: &str,
+    reach: &str,
+) -> String {
+    let (working, owed): (Vec<usize>, Vec<usize>) = judging
+        .waiting(running)
+        .into_iter()
+        .partition(|n| running.contains(n));
+    let mut out = Vec::new();
+    if !working.is_empty() {
+        out.push(format!("still at work: Judge {}; carry on with other items, the last vote runs the count, and once they have ended so does `ns competition count --item {item}{reach}`", listed(&working)));
+    }
+    if !owed.is_empty() {
+        let numbers: Vec<String> = owed.iter().map(usize::to_string).collect();
+        out.push(format!("never started on these candidates: Judge {}; start them with `ns competition start --item {item}{reach} --judges`, or go on without them with `ns competition count --item {item}{reach} --without {} --why \"<reason>\"`", listed(&owed), numbers.join(",")));
+    }
+    out.join(". ")
+}
+
+/// What is said of a candidate that was taken and has commits nobody judged, in place of merging it.
+#[must_use]
+pub fn unexamined_words(candidates: &[usize], item: &str, reach: &str) -> String {
+    format!("candidate {} has new commits since it was taken, which no ballot examined: merge nothing yet; `ns competition start --item {item}{reach} --judges` asks the Judges again", listed(candidates))
+}
+
 /// The options that name a project and a shift to a command whose surroundings do not.
 #[must_use]
 pub fn reach(project: &std::path::Path, shift: &str) -> String {
@@ -127,12 +157,10 @@ pub fn orders(site: &Site, shift: &str, item: &str, judge: u32) -> String {
         eprintln!("nightshift: the candidates of item {item} were not read: {e}");
         Candidates::new()
     });
-    // A custom agent is started with nothing that names its project or its run.
-    let agent = format!("{shift}-{}-{item}", AgentRole::Judge(judge).word());
-    let reach = site
-        .layout()
-        .agent_field(&agent, "worker")
-        .map_or_default(|_| reach(site.workspace(), &agent));
+    // A subagent shares the surroundings of the session that started it, which name the shift.
+    let agent = agent_name(shift, AgentRole::Judge(judge), item);
+    let reach =
+        crate::agents::subagent(site, &agent).map_or_default(|_| reach(site.workspace(), &agent));
     format!(
         "Judge what each candidate's branch holds at the commit `ns competition show --item {item}{reach}` lists. {what} with `{}`. When the vote is refused, do what the repair line says and vote again; it is recorded when the command says ok.",
         vote_command(item, judge as usize, strategy, &on_offer, &reach)
@@ -382,7 +410,7 @@ pub fn ask(site: &Site, item: &str, label: &str, recommended: &Verdict) -> Resul
         format!(
             "candidate {} with parts of {}",
             recommended.take,
-            nightshift_domain::judging::listed(&recommended.with)
+            listed(&recommended.with)
         )
     };
     let bullet = format!(
@@ -434,7 +462,8 @@ fn close(site: &Site, item: &str, words: &str) -> Result<(), String> {
     decisions::park(site, &format!("- {} · {words}", question(item))).map_err(failed)
 }
 
-/// What the shift is told of an item's judging: that it can be counted, or that the owner answered.
+/// What the shift is told of an item's judging: that it can be counted, that it waits for a Judge
+/// that never started, or that the owner answered.
 /// With a key that names the news, so it is told once.
 pub(crate) fn news(
     site: &Site,
@@ -443,8 +472,26 @@ pub(crate) fn news(
     judging: &Judging,
     last: Option<&Verdict>,
 ) -> Option<(String, String)> {
-    if judging.settled.is_some() || !judging.waiting(&at_work(site, shift, item)).is_empty() {
+    if judging.settled.is_some() {
         return None;
+    }
+    let running = at_work(site, shift, item);
+    let waiting = judging.waiting(&running);
+    if waiting.iter().any(|n| running.contains(n)) {
+        return None;
+    }
+    if !waiting.is_empty() {
+        return Some((
+            format!(
+                "{item} waits {} {}",
+                judging.ballots.len(),
+                listed(&waiting)
+            ),
+            format!(
+                "competition: the count of item {item} waits, {}.",
+                still_to_come(judging, &running, item, "")
+            ),
+        ));
     }
     if judging.owner_decides && last.is_some_and(|v| !v.by.starts_with("judge ")) {
         let (id, said) = answered(site, item)?;

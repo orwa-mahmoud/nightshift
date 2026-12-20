@@ -41,7 +41,7 @@ none named it stops nothing and lists them, and an unknown name is refused the s
 run the owner means only when the request did not name one, then run Stop for that run. Stopping one
 run leaves every other run working. Stopping a shift also stops each of its helpers: the helper gets
 its own stop-work order, its worker is ended, and what it left in its worktree stays on disk; the
-stop helper prints one `helper <name> <item> <state>` line for each. Stopping the helper's own
+stop command prints one `agent <name> <item> <state>` line for each. Stopping the helper's own
 run, with `--shift`, ends the worker that run records and waits until the process is gone, then
 closes the run, because that worker will not clock out. The shift stays armed.
 
@@ -50,7 +50,7 @@ Report the helper's `open-items` count and that the deadline was preserved. A se
 Resume later with Start (`/nightshift:start` on Claude Code, or ask Nightshift to start on Codex).
 Start clears the pause markers and begins a new ownership lease. A future preserved deadline
 remains the deadline. One that has passed is not silently renewed: Start names it and goes on
-without a deadline, or with the new length the owner gives (`ns start-shift --shift <run> --hours <N>`).
+without a deadline, or with the new length the owner gives (`ns start-shift --shift <name> --hours <N>`).
 
 This works from the bound conversation, from a helper conversation, and when a failed clock-out left a recovery nonce that still fences the recorded conversation.
 

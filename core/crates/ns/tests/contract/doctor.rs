@@ -56,7 +56,7 @@ fn plain(name: &str, build: &dyn Fn(&Fixture), rest: &'static [&'static str]) {
 }
 
 #[test]
-fn doctor_diagnoses_a_run_as_the_shell_does() {
+fn doctor_diagnoses_a_shift_as_the_shell_does() {
     night("dr-full", &full);
     night("dr-helpers", &agents);
     let live = |f: &Fixture| {

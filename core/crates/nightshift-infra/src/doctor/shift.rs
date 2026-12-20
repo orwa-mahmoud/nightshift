@@ -129,6 +129,13 @@ pub(super) fn marker_facts(r: &mut Report, seen: &Seen, m: &Markers) {
 
 /// The move a plan would make, as one offer, or why it waits.
 pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
+    for record in plan {
+        if let Record::Stays(a, b) = record {
+            r.warn(format!(
+                "{a} is still at its earlier place: {b} is another file - keep one by hand"
+            ));
+        }
+    }
     let Some(text) = offer(plan, &command("migrate-state"), LAYOUT_VERSION) else {
         return;
     };

@@ -12,8 +12,8 @@ use nightshift_domain::punch;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::ownership::{self, Caller, Mode, Verdict};
-use nightshift_infra::run_page::REVIEW_DISPOSITIONS;
 use nightshift_infra::shift_end::{self, rule};
+use nightshift_infra::shift_page::REVIEW_DISPOSITIONS;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::waiting::{self, Agents};
@@ -524,7 +524,7 @@ fn not_owned(gate: &Gate<'_>, caller: &Caller) -> Option<Answer> {
     // An agent is let go at its first stop; its coordinator ticks the item.
     let run = gate.site.selected_shift()?;
     if gate.site.layout().agent_field(&run, "parent").is_some() {
-        let _ = shift_end::end(&gate.site, "helper stopped");
+        let _ = shift_end::end(&gate.site, "agent stopped");
         return Some(Answer::Release);
     }
     None
@@ -802,7 +802,7 @@ fn release_for_agents(gate: &Gate<'_>) -> Option<Answer> {
     }
     let wait = waiting::only_for(&gate.site, Agents::All)?;
     gate.log(&format!(
-        "waiting on {} helper(s) still at work, {} item(s) after theirs — stop released with {} open; the shift stays armed",
+        "waiting on {} agent(s) still at work, {} item(s) after theirs — stop released with {} open; the shift stays armed",
         wait.agents, wait.behind, gate.open
     ));
     Some(Answer::Release)
@@ -816,7 +816,7 @@ fn wait_in_turn(gate: &Gate<'_>) -> Option<Answer> {
     }
     let wait = waiting::only_for(&gate.site, Agents::Processes)?;
     gate.log(&format!(
-        "waiting on {} helper(s) still at work with no watchman to bring this session back — held with {} open",
+        "waiting on {} agent(s) still at work with no watchman to bring this session back — held with {} open",
         wait.agents, gate.open
     ));
     Some(Answer::Hold(gate.expand(&format!(

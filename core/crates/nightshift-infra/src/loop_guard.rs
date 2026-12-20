@@ -19,7 +19,7 @@ use crate::site::Site;
 
 const BLOCK: &str = "loopGuard";
 
-/// One threshold of the rules in force for the site's run; `default` when no rule states a whole
+/// One threshold of the rules in force for the site's shift; `default` when no rule states a whole
 /// number.
 fn threshold(site: &Site, key: &str, default: u32) -> u32 {
     site.path("rules")
@@ -152,7 +152,7 @@ fn log(site: &Site, line: &str) {
     }
 }
 
-/// The run and the item a session's calls belong to.
+/// The shift and the item a session's calls belong to.
 fn scope(site: &Site) -> (String, String) {
     (
         site.selected_shift().unwrap_or_default(),

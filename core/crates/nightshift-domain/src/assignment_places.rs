@@ -21,7 +21,7 @@ use crate::assignment_resolve::Origin;
 use crate::plan_edit;
 use crate::plan_records::{Plan, PlanItem, ITEM_FIELD, PLAN_FIELD};
 use crate::punch::ItemState;
-use crate::run_choices::{said, HEADING};
+use crate::shift_choices::{said, HEADING};
 use crate::team::{builders_said, Builders, BUILDERS, MAIN};
 use crate::worker_seats::{self, EARLIER_BUILDER};
 

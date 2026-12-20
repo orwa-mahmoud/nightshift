@@ -12,7 +12,7 @@ pub const DEFAULT_WARN_AT: u32 = 6;
 /// The shipped stopping threshold: zero, which never refuses a request.
 pub const DEFAULT_STOP_AT: u32 = 0;
 
-/// The parts of a failure's text that differ between two runs of the same failure: how long it
+/// The parts of a failure's text that differ between two occurrences of the same failure: how long it
 /// took and when it ran.
 static VOLATILE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b|\b[0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?(?:\.[0-9]+)?\b|\b[0-9]+(?:\.[0-9]+)?\s?(?:ns|µs|us|ms|s|sec|secs|seconds|m|min|mins|minutes)\b")
@@ -130,7 +130,7 @@ impl Streak {
         })
     }
 
-    /// Whether a request with this input fingerprint, in this run and item, is the one that keeps
+    /// Whether a request with this input fingerprint, in this shift and item, is the one that keeps
     /// failing, at or past the stopping threshold. A threshold of zero never refuses.
     #[must_use]
     pub fn refuses(&self, run: &str, item: &str, input: &str, stop_at: u32) -> bool {

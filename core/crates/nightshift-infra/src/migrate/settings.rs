@@ -10,11 +10,12 @@ use super::{
 
 /// The file names of the copies of the rules a shift keeps: its own rules, and the last copy the
 /// rules reader kept of each layer.
-const RULES_COPIES: [&str; 4] = [
+const RULES_COPIES: [&str; 5] = [
     "rules.json",
     "last-rules.json",
     "last-rules-member.json",
-    "last-rules-run.json",
+    super::layout4::OLD_SHIFT_RULES,
+    crate::rules_loader::LAST_SHIFT,
 ];
 /// The file name of a shift's saved policy.
 const POLICY_COPY: &str = "shift-policy.json";

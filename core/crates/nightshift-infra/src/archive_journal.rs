@@ -52,7 +52,7 @@ pub fn file(site: &Site, run: &str) -> Option<PathBuf> {
 
 fn render(j: &Journal) -> String {
     let mut out = format!(
-        "run={}\nshift={}\ndest={}\ndate={}\ncarry={}\nwhole={}\nleftover={}\nstarted={}\n",
+        "name={}\nshift={}\ndest={}\ndate={}\ncarry={}\nwhole={}\nleftover={}\nstarted={}\n",
         j.run, j.shift_id, j.dest, j.date, j.carry, j.whole, j.leftover, j.started
     );
     for name in &j.retire {
@@ -70,7 +70,8 @@ fn parse(text: &str) -> Journal {
             continue;
         };
         match key {
-            "run" => value.clone_into(&mut j.run),
+            // `run` is what an earlier layout called the shift's name.
+            "name" | "run" => value.clone_into(&mut j.run),
             "shift" => value.clone_into(&mut j.shift_id),
             "dest" => value.clone_into(&mut j.dest),
             "date" => value.clone_into(&mut j.date),

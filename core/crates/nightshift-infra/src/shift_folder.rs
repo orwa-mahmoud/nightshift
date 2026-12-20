@@ -10,6 +10,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::agent_line;
 use nightshift_domain::carry::{blocks, Move};
 use nightshift_domain::inbox::{self, Piece};
 use nightshift_domain::layout::{
@@ -25,8 +26,7 @@ use crate::revise::{recover, revise, Revised};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
 use crate::{
-    agent_news, agents, filing_git, folder_move, lock, process, receipt_ledger, watchman_start,
-    write,
+    agents, filing_git, folder_move, lock, process, receipt_ledger, watchman_start, write,
 };
 
 /// The record in a filed shift's folder that says whose it is.
@@ -96,7 +96,7 @@ pub fn at_work(site: &Site, live: &Path) -> Option<String> {
         agents
             .iter()
             .find(|agent| agents::may_write(site, agent))
-            .map(|agent| format!("{} is still at work", agent_news::title(agent)))
+            .map(|agent| format!("{} is still at work", agent_line::words(agent)))
     })
 }
 

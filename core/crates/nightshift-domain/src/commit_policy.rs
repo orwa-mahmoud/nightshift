@@ -1,8 +1,8 @@
-//! Who commits a Builder's work, as the plan's `Commits:` line under `## Run` says: each Builder
+//! Who commits a Builder's work, as the plan's `Commits:` line under `## Shift` says: each Builder
 //! on its own branch, or the Coordinator there once it was reviewed.
 
 use crate::plan_edit;
-use crate::run_choices::{said, HEADING};
+use crate::shift_choices::{said, HEADING};
 
 const LINE: &str = "Commits";
 

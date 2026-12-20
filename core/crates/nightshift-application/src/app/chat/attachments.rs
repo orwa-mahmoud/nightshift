@@ -501,7 +501,7 @@ mod tests {
         match std::fs::remove_dir_all(&dir) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => panic!("an earlier run's folder {} stayed: {e}", dir.display()),
+            Err(e) => panic!("an earlier turn's folder {} stayed: {e}", dir.display()),
         }
         let project = Folder(dir);
         let records = project.path().join(STATE_FOLDER).join("shifts/r1/receipts");

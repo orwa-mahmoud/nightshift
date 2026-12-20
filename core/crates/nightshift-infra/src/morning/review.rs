@@ -226,7 +226,7 @@ impl Page<'_> {
             );
         }
         let lot =
-            crate::run_page::parking_entries(self.site).or_else(|| self.site.path("parking-lot"));
+            crate::shift_page::parking_entries(self.site).or_else(|| self.site.path("parking-lot"));
         for Parked {
             title,
             default,

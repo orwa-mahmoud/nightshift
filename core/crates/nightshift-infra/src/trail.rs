@@ -31,7 +31,7 @@ enum Kind {
     Decision,
     Draft,
     Receipt,
-    /// A plan, or a run's punch list, by how far its items have come: staged, filed, running.
+    /// A plan, or a shift's punch list, by how far its items have come: staged, filed, running.
     List(u8),
     /// A page that lists decisions or drafts.
     Index,
@@ -362,6 +362,9 @@ impl Records {
         let filed = moves
             .iter()
             .filter_map(|(from, filed)| {
+                if path == from {
+                    return Some(filed.clone());
+                }
                 let rest = path.strip_prefix(&format!("{from}/"))?;
                 Some(format!("{filed}/{rest}"))
             })
@@ -494,7 +497,7 @@ impl Listed {
     }
 }
 
-/// Whether the list at `rel` belongs to a run that has started: its contract and items are on
+/// Whether the list at `rel` belongs to a shift that has started: its contract and items are on
 /// record then, and only its boxes change.
 fn started(root: &Path, rel: &str) -> bool {
     let run = root
@@ -578,7 +581,7 @@ fn write_now(
 }
 
 /// Bring every record's links up to date: point the ones that no longer open at where the record
-/// is now, with `moves` naming folders that just moved, and write the navigation of each decision
+/// is now, with `moves` naming folders and records that just moved, and write the navigation of each decision
 /// and draft. The caller holds the site lock.
 ///
 /// # Errors

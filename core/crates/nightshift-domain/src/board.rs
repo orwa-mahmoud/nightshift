@@ -256,7 +256,7 @@ pub struct Approval {
     pub text: String,
 }
 
-/// The one start of an approved revision: its run, or why it failed.
+/// The one start of an approved revision: its shift, or why it failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dispatch {
     pub revision: String,
@@ -739,10 +739,10 @@ impl Board {
         self.revision += 1;
     }
 
-    /// The run the approved revision already started as, when it did: a second dispatch of the
+    /// The shift the approved revision already started as, when it did: a second dispatch of the
     /// same approval answers it, never a second start.
     #[must_use]
-    pub fn started_run(&self) -> Option<&str> {
+    pub fn started_shift(&self) -> Option<&str> {
         let approved = self.approved.as_ref()?;
         self.dispatched
             .as_ref()

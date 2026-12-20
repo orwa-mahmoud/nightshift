@@ -41,7 +41,7 @@ describe("Cleaner from the app", () => {
     const preview = await fetch(`${app.url}${path(HEALTH_PATHS.clean)}?run=swept`, { headers: headers() });
     expect(preview.status, app.log()).toBe(200);
     const found = (await preview.json()) as CleanPass;
-    expect(found.candidates.map((c) => [c.key, c.reason])).toEqual([["pulse", "its run finished"]]);
+    expect(found.candidates.map((c) => [c.key, c.reason])).toEqual([["pulse", "its shift finished"]]);
     expect(found.protected.files).toBeGreaterThan(0);
     expect(await exists(pulse)).toBe(true);
 

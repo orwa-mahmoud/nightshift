@@ -185,8 +185,8 @@ impl Phase<'_> {
         })
     }
 
-    /// How the worktree is made: an agent's for its item, the branch the run chose, or the one
-    /// named after the shift. `None` when the run works its chosen branch in the checkout.
+    /// How the worktree is made: an agent's for its item, the branch the shift chose, or the one
+    /// named after the shift. `None` when the shift works its chosen branch in the checkout.
     fn plan(&self, v: &mut Verdicts, wt: &Path) -> Result<Option<Plan>, u8> {
         let site = self.site;
         let run = super::super::named_shift().unwrap_or_default();
@@ -236,10 +236,8 @@ impl Phase<'_> {
         if parent_wt.is_none() || parent_branch.is_empty() || base.is_empty() {
             return Err(Self::refuse(
                 v,
-                &format!(
-                    "the parent run {parent} has no worktree on a branch to start a helper from"
-                ),
-                "start the helper from a run that works in its own worktree",
+                &format!("the shift {parent} has no worktree on a branch to start an agent from"),
+                "start the agent from a shift that works in its own worktree",
             ));
         }
         if let Some(plan) = self.recorded(v, run, &base) {
@@ -248,7 +246,7 @@ impl Phase<'_> {
         // A Builder keeps the short worktree name; every other role names itself in it, so the
         // Reviewer, each candidate's Builder and each Judge of one item have a worktree and a
         // branch apart.
-        let builder = nightshift_domain::run_records::BUILDER;
+        let builder = nightshift_domain::shift_records::BUILDER;
         let role = layout
             .agent_field(run, "role")
             .filter(|r| nightshift_domain::layout::agent_role_ok(r))
@@ -268,7 +266,7 @@ impl Phase<'_> {
             Self::refuse(
                 v,
                 &format!("{branch} or {} already exists", wt.display()),
-                &format!("a helper on item {item} already has a checkout at that path that is not its branch; leave that checkout as it is"),
+                &format!("an agent on item {item} already has a checkout at that path that is not its branch; leave that checkout as it is"),
             )
         };
         if on_branch(&wt, &branch) {
@@ -338,12 +336,12 @@ impl Phase<'_> {
         })
     }
 
-    /// A run that names its branch works on it: in the checkout when the checkout is on it, else
+    /// A shift that names its branch works on it: in the checkout when the checkout is on it, else
     /// in a new worktree of it, made from the remote's default branch or HEAD when it is new.
     fn chosen(&self, v: &mut Verdicts, branch: &str, wt: &Path) -> Result<Option<Plan>, u8> {
         if current_branch(&self.checkout) == branch {
             v.ok(&format!(
-                "worktree none - the run works on {branch} in the checkout itself"
+                "worktree none - the shift works on {branch} in the checkout itself"
             ));
             return Ok(None);
         }
@@ -634,7 +632,7 @@ fn kept(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str) -> Option<u8> {
     let run = super::super::named_shift().unwrap_or_default();
     if !run.is_empty() && site.layout().agent_field(&run, "item").is_some() {
         v.ok(&format!(
-            "worktree already done - {} was already this helper's worktree",
+            "worktree already done - {} was already this agent's worktree",
             path.display()
         ));
     }

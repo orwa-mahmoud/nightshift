@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use nightshift_domain::leaving::Why;
-use nightshift_domain::run_timeline::Kind;
+use nightshift_domain::shift_timeline::Kind;
 use nightshift_infra::agents;
 use nightshift_infra::site::Site;
 
@@ -99,7 +99,7 @@ fn a_declared_subagent_is_the_items_agent_until_it_stops_and_one_out_of_usage_le
         assert_eq!(code, 0, "{out}{err}");
         assert!(
             out.contains(&format!(
-                "ok subagent {agent} works night-builder-{item} in "
+                "ok subagent {agent} is the Builder of item {item} in "
             )),
             "{out}"
         );
@@ -114,8 +114,7 @@ fn a_declared_subagent_is_the_items_agent_until_it_stops_and_one_out_of_usage_le
     assert!(agents::running(&site, "night-builder-aa11"), "at work");
     let log =
         || std::fs::read_to_string(site.path("shift-log").expect("its path")).expect("the log");
-    assert!(log()
-        .contains("helper night-builder-aa11 started on item aa11 (subagent a1b2c3, worktree "));
+    assert!(log().contains("Builder of item aa11 started (subagent a1b2c3, worktree "));
 
     stop(&f, "a1b2c3", &transcript);
     stop(&f, "d4e5f6", &transcript);
@@ -124,12 +123,16 @@ fn a_declared_subagent_is_the_items_agent_until_it_stops_and_one_out_of_usage_le
         agents::worker_result(&site, "night-builder-aa11", "exit").as_deref(),
         Some("0")
     );
-    assert!(log().contains("helper night-builder-aa11 clocked out: its subagent finished"));
+    assert!(log().contains("Builder of item aa11 clocked out: its subagent finished"));
     assert!(log().contains(&format!(
-        "helper night-builder-bb22 left item bb22: out of usage · “{WEEKLY_LIMIT}”"
+        "Builder of item bb22 left: out of usage · “{WEEKLY_LIMIT}”"
     )));
     stop(&f, "d4e5f6", &transcript);
-    assert_eq!(log().matches("left item bb22").count(), 1, "told once");
+    assert_eq!(
+        log().matches("Builder of item bb22 left").count(),
+        1,
+        "told once"
+    );
 
     let timeline = nightshift_application::app::timeline::counted(&f.project, "night")
         .expect("the timeline reads");

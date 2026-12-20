@@ -54,8 +54,8 @@ fn plan_probe(host: &str, tool: &str, cmd: &str) -> bool {
         && (cmd == ": nightshift-plan-probe" || cmd == "$null = 'nightshift-plan-probe'")
 }
 
-/// The run the site resolves is armed, not ended, and has open boxes or a standing stop-work
-/// order; with several runs and none selected, any of them.
+/// The shift the site resolves is armed, not ended, and has open boxes or a standing stop-work
+/// order; with several shifts and none selected, any of them.
 fn run_active(site: &Site) -> bool {
     let (Some(ended), Some(punch), Some(armed), Some(stop)) = (
         site.path("ended"),

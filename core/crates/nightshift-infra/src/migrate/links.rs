@@ -1,7 +1,7 @@
 //! Keeping links whole across a migration: where each moved record lands, and every Markdown link,
 //! plain-text path and symbolic link that names a place the moves empty.
 
-use nightshift_domain::migrate::{carried, relative, resolve};
+use nightshift_domain::migrate::{carried, ordered_homes, relative, resolve, Whole};
 use nightshift_domain::punch::digest_bytes;
 
 use super::place::{is_evidence, samples};
@@ -13,6 +13,9 @@ use super::{
 
 /// The keys of the records whose plain-text paths are carried too.
 const PROSE_KEYS: [&str; 3] = ["punch-list", "parking-lot", "snag-log"];
+
+/// The keys of the lists whose orders name the project's folder: they run as they are written.
+const ORDER_KEYS: [&str; 2] = ["punch-list", "plan-list"];
 
 /// The state folder as the moves leave it, read before any is made.
 pub(super) struct Landing<'a> {
@@ -121,7 +124,8 @@ impl Plan<'_> {
     /// `line` records of `out`, and each link, plain-text path of a live shift's own lists and
     /// symbolic link that names a place the moves of `map` empty. Evidence, and a project saved in
     /// a record, stay as they were found, and are named when a link of theirs no longer opens.
-    pub(super) fn rewrites(&self, map: &Moves, out: &mut Vec<Record>) -> Vec<Step> {
+    /// `home` is the project's folder as a punch list writes it.
+    pub(super) fn rewrites(&self, map: &Moves, home: &str, out: &mut Vec<Record>) -> Vec<Step> {
         let landing = self.landing(map, out);
         let archive = self.archive_root();
         // A link to a copy that stays follows the record at the current place, the one in use.
@@ -140,6 +144,12 @@ impl Plan<'_> {
                 named.push((old.clone(), new.clone()));
             }
         }
+        let homes = self.homes(&landing, &archive);
+        let whole = Whole {
+            homes: &homes,
+            home,
+            moves: &carry,
+        };
         let mut steps = Vec::new();
         for rel in &landing.files {
             let now = carried(map, rel);
@@ -147,7 +157,7 @@ impl Plan<'_> {
             let named = lines.remove(&now).unwrap_or_default();
             let text = fs::read_to_string(self.abs(rel)).unwrap_or_default();
             let written = with_lines(&text, &named);
-            let (written, changes) = self.linked(&written, (rel, &now), (&landing, &made, &carry));
+            let (written, changes) = self.linked(&written, (rel, &now), (&landing, &made, &whole));
             if untouched {
                 let stale = changes.len();
                 if stale > 0 {
@@ -181,28 +191,76 @@ impl Plan<'_> {
         &self,
         text: &str,
         (rel, now): (&str, &str),
-        (landing, made, carry): (&Landing<'_>, &Moves, &Moves),
+        (landing, made, whole): (&Landing<'_>, &Moves, &Whole<'_>),
     ) -> (String, Vec<Change>) {
         let folder = |p: &str| p.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
         let dir = folder(now);
         let behind = kind(self.site.workspace()) != StateKind::Current;
-        let prose = (behind || rel != now)
-            && PROSE_KEYS.iter().any(|key| {
-                let path = self.site.table().path_at(super::LAYOUT_VERSION, key);
-                path.is_some_and(|p| super::glob_match(p, now))
-            });
-        Links {
+        let prose = (behind || rel != now) && self.is_kept_at(now, &PROSE_KEYS);
+        let links = Links {
             was: &|p| landing.was(p),
             exists: &|p| landing.exists(p),
             made,
-            moves: carry,
+            moves: whole.moves,
             from: folder(rel),
             olds: self.old_dirs(rel, now, &dir),
             dir,
             canon: false,
             textpaths: prose,
+            whole: *whole,
+        };
+        let (text, mut changes) = links.run(text);
+        if self.is_kept_at(now, &ORDER_KEYS) {
+            let text = whole.rewrite(&text, &mut changes);
+            return (text, changes);
         }
-        .run(text)
+        (text, changes)
+    }
+
+    /// Whether `now` is the current place of one of the records `keys`, in any shift or plan.
+    fn is_kept_at(&self, now: &str, keys: &[&str]) -> bool {
+        keys.iter().any(|key| {
+            let path = self.site.table().path_at(super::LAYOUT_VERSION, key);
+            path.is_some_and(|p| super::glob_match(p, now))
+        })
+    }
+
+    /// Every folder the project is or was in: its own, as given and resolved, and each one the
+    /// stop-work order of a punch list names.
+    fn homes(&self, landing: &Landing<'_>, archive: &str) -> Vec<String> {
+        let workspace = self.site.workspace();
+        let resolved = crate::paths::resolved(workspace).ok();
+        let mut homes: Vec<String> = std::iter::once(workspace)
+            .chain(resolved.as_deref())
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .collect();
+        for rel in &landing.files {
+            if !rel.ends_with("punch-list.md") || landing.untouched(rel, archive) {
+                continue;
+            }
+            homes.extend(ordered_homes(
+                &fs::read_to_string(self.abs(rel)).unwrap_or_default(),
+            ));
+        }
+        homes
+    }
+
+    /// The project's folder as Start writes it in a punch list: `.` in one Git shares, where each
+    /// clone is somewhere else, else its place on the disk.
+    ///
+    /// # Errors
+    /// Git cannot say what it shares.
+    pub(super) fn written_home(&self) -> Result<String, String> {
+        let receipts: Vec<String> = self
+            .shift_folders()
+            .iter()
+            .map(|f| format!("{f}/receipts/receipt.md"))
+            .collect();
+        Ok(if self.shares(&receipts)? {
+            ".".to_owned()
+        } else {
+            self.site.workspace().display().to_string()
+        })
     }
 
     /// Each symbolic link whose target, or whose own folder, moves, pointed at its target's new

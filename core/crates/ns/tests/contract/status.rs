@@ -95,7 +95,7 @@ pub fn agents(f: &Fixture) {
     full(f);
     for (name, extra) in [("night-builder-aa11", ""), ("night-builder-zz99", "")] {
         f.file(
-            &format!("shifts/{name}/runtime/helper"),
+            &format!("shifts/{name}/runtime/agent"),
             &format!("parent=night\nitem={}\n{extra}", &name[name.len() - 4..]),
         );
         f.file(&format!("shifts/{name}/punch-list.md"), LIST);
@@ -129,7 +129,7 @@ pub fn agents(f: &Fixture) {
     git(&["init", "-q", "-b", "main"]);
     git(&["commit", "-q", "--allow-empty", "-m", "start"]);
     f.file(
-        "shifts/night-builder-bb22/runtime/helper",
+        "shifts/night-builder-bb22/runtime/agent",
         "parent=night\nitem=bb22\n",
     );
     f.file(
@@ -161,7 +161,7 @@ fn night(name: &str, build: &dyn Fn(&Fixture), rest: &'static [&'static str]) {
 }
 
 #[test]
-fn status_reports_a_run_as_the_shell_does() {
+fn status_reports_a_shift_as_the_shell_does() {
     night("st-full", &full, &[]);
     night("st-helpers", &agents, &[]);
     let live = |f: &Fixture| {

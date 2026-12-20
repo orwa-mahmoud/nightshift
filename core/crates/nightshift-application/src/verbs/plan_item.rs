@@ -5,7 +5,7 @@
 //! `## Items` section; a target that does not exist is started as plan-new starts one. A copy
 //! leaves the source untouched and gives the new item a fresh id. A move writes the target first
 //! and the source second, both under the site lock, so a failure leaves the item in the source.
-//! A ticked item stays in its plan, and a name that is a live run's punch list is left alone.
+//! A ticked item stays in its plan, and a name that is a live shift's punch list is left alone.
 //! Prints `moved <id> <path>` or `copied <id> <new-id> <path>`. Exit 0 done, 1 usage, resolve or
 //! write, 2 refused.
 
@@ -118,7 +118,7 @@ pub fn run(args: &[String]) -> u8 {
     }
 }
 
-/// The run whose live punch list carries the plan name `key`, or `workspace` when the one punch
+/// The shift whose live punch list carries the plan name `key`, or `workspace` when the one punch
 /// list does; `None` when the name is no live punch list.
 fn live_run(site: &Site, key: &str) -> Option<String> {
     let names = |s: &Site| {
@@ -148,8 +148,8 @@ fn refuse_live(name: &str, live: &str) -> Die {
     }
     hint(
         2,
-        format!("{name} is the punch list of live run {live}"),
-        format!("stop that run with ns stop-shift --shift {live}, then move the item"),
+        format!("{name} is the punch list of the live shift {live}"),
+        format!("stop it with ns stop-shift --shift {live}, then move the item"),
     )
 }
 
@@ -186,7 +186,7 @@ fn resolve(a: &Args) -> Result<Plans, Die> {
             ),
         ));
     }
-    // A live run is found among every run, whichever one the caller names.
+    // A live shift is found among every shift, whichever one the caller names.
     let site = Site::open(&workspace, None)
         .map_err(|e| die(1, format!("the layout table cannot be read: {e}")))?;
     let dir = nightshift_infra::plans::root(&site).ok_or_else(|| {

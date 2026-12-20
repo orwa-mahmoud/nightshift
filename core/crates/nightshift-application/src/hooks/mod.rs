@@ -39,7 +39,7 @@ impl Hook {
         workspace::workspace_root(Path::new(&self.host_dir())).ok()
     }
 
-    /// The workspace's site, resolved for this conversation's run.
+    /// The workspace's site, resolved for this conversation's shift.
     pub fn site(&self, workspace: &Path) -> Option<Site> {
         Site::open(workspace, crate::verbs::named_shift())
             .ok()

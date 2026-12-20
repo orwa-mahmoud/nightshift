@@ -114,7 +114,7 @@ fn cut_short(f: &Fixture, w: &Whole) {
     // The run's own page is the first thing an archive writes, from every record of the run.
     let site = nightshift_infra::site::Site::open(&f.project, Some("night".to_owned()))
         .expect("the site opens");
-    nightshift_infra::run_page::write_page(&site).expect("the run page is written");
+    nightshift_infra::shift_page::write_page(&site).expect("the run page is written");
     let live = state(f).join("shifts/night/receipts");
     f.file(
         &format!("{dest}/receipts/01-one-aa11.md"),
