@@ -20,10 +20,12 @@ export const RUN_PATHS = {
   /** A portion of what one of the run's commands printed; `offset` and `limit` count characters. */
   commandOutput: "/api/projects/:projectId/runs/:runId/commands/:callId/output",
   stop: "/api/projects/:projectId/runs/:runId/stop",
-  /** POST an `ExtendRequest`: move a running shift's deadline later. */
+  /** POST an `ExtendRequest`: move a running shift's deadline later. The person's own click (`PERSON_CLICK_HEADER`) does it at once; any other call is answered `waiting`, and the person accepts it at `waitingChange`. */
   extend: "/api/projects/:projectId/runs/:runId/extend",
-  /** POST a `RuleChangeRequest`: set one rule for the shift or for its project. */
+  /** POST a `RuleChangeRequest`: set one rule for the shift or for its project; a click and any other call are told apart as for `extend`. */
   rule: "/api/projects/:projectId/runs/:runId/rule",
+  /** POST a `WaitingChangeAnswer`: the person's own click accepts or declines a change an agent asked for. */
+  waitingChange: "/api/projects/:projectId/runs/:runId/changes/:changeId",
   /** POST a `WatchmanRequest`: arm the watchman of a running shift that has none. */
   watchman: "/api/projects/:projectId/runs/:runId/watchman",
   message: "/api/projects/:projectId/runs/:runId/messages",
@@ -123,6 +125,9 @@ export const RUN_OUTCOMES = {
   /** A watchman watches the shift. */
   watched: "watched",
   changed: "changed",
+  /** The change waits for the person's click; the answer carries it as `change`. */
+  waiting: "waiting",
+  declined: "declined",
 } as const;
 
 export type RunOutcome = (typeof RUN_OUTCOMES)[keyof typeof RUN_OUTCOMES];
@@ -136,7 +141,27 @@ export const RUN_ERROR_CODES = {
   planRoomOpen: "plan-room-open",
   /** The agent works only in folders the person trusts, and nobody trusted this one yet; a start with `trustFolder` says they do. */
   folderUntrusted: "folder-untrusted",
+  /** Only the person's own click does this. */
+  notByPerson: "not-by-person",
 } as const;
+
+export const WAITING_CHANGES = { extend: "extend", rule: "rule" } as const;
+
+/** A change of a running shift an agent asked for, until the person accepts or declines it. */
+export type WaitingChange = {
+  readonly id: string;
+  /** The change in one English sentence, as agents and the shift's log name it. */
+  readonly question: string;
+  /** Epoch seconds. */
+  readonly at: number;
+} & (
+  | { readonly kind: typeof WAITING_CHANGES.extend; readonly hours: number | null; readonly until: string | null }
+  | { readonly kind: typeof WAITING_CHANGES.rule; readonly rule: string; readonly value: string | null; readonly scope: "shift" | "project" }
+);
+
+export interface WaitingChangeAnswer {
+  readonly accept: boolean;
+}
 
 
 /** Token counts as the plugin's usage segments record them. */
@@ -416,6 +441,8 @@ export interface RunDetail extends RunSummary {
   readonly reviews: readonly ItemReview[];
   /** The attempts of each item that asks for several: its lanes and every verdict. */
   readonly attempts: readonly ItemAttempts[];
+  /** The changes of the shift that wait for the person's click. */
+  readonly waitingChanges: readonly WaitingChange[];
 }
 
 export interface RunsResponse {
@@ -519,6 +546,8 @@ export interface RunActionReceipt {
   readonly runId: string;
   /** On a shift that started and whose watchman did not arm, so nothing revives its worker if it dies: why. */
   readonly unwatched?: { readonly reason: string };
+  /** With `waiting`: the change the person is asked about. */
+  readonly change?: WaitingChange;
 }
 
 /** How much later a shift ends: whole hours added to its deadline, or the moment itself. */

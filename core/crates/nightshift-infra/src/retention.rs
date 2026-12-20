@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::attestation::{ACTION_TARGET, DISPUTE};
 use nightshift_domain::events::Kind as EventKind;
 use nightshift_domain::layout::{
-    shifts, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER, LAYOUT_VERSION, LEGACY_HISTORY_INDEX_FILE,
-    STATE_FOLDER,
+    shifts, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION,
+    LEGACY_HISTORY_INDEX_FILE, STATE_FOLDER,
 };
 use nightshift_domain::lifecycle::{Lifecycle, Writer};
 use nightshift_domain::punch::count_boxes;
@@ -214,7 +214,8 @@ fn shift_open_work(site: &Site, dir: &Path) -> bool {
 }
 
 /// Whether a name under the archive root is one a shift is filed as: a date, a date with a shift
-/// number, a name a layout gives it, or any folder a shift claimed.
+/// number, a name a layout gives it, or any folder a shift claimed or that still holds a group of
+/// them.
 fn filed_name(dir: &Path, name: &str) -> bool {
     let date = |s: &str| {
         let b = s.as_bytes();
@@ -236,7 +237,11 @@ fn filed_name(dir: &Path, name: &str) -> bool {
                 && n.bytes().all(|b| b.is_ascii_digit());
         }
     }
-    is_plain_file(&dir.join(".shift-id"))
+    let claimed = |shift: &Path| is_plain_file(&shift.join(".shift-id"));
+    claimed(dir)
+        || grouped_shifts(dir)
+            .iter()
+            .any(|shift| claimed(shift) || is_plain_file(&shift.join("punch-list.md")))
 }
 
 /// Where an item's age was read from.
@@ -404,9 +409,17 @@ fn measure(
     })
 }
 
-/// Where a key resolves inside a filed shift folder: the newest row of the layout that names a
-/// present path there, a shift's own record directly in the folder, as it was inside the shift's
-/// folder live.
+/// The shifts that stay in the archive folder `dir` as layout 3 filed them, `<dir>/runs/<shift>/`.
+fn grouped_shifts(dir: &Path) -> Vec<PathBuf> {
+    sorted_entries(&dir.join(LAYOUT_3_SHIFTS_FOLDER))
+        .into_iter()
+        .filter(|p| is_plain_folder(p))
+        .collect()
+}
+
+/// Where a key resolves inside a filed shift folder, and inside each shift a group folder still
+/// holds: the newest row of the layout that names a present path there, a shift's own record
+/// directly in its folder, as it was live.
 fn filed_paths(site: &Site, dir: &Path, key: &str) -> Vec<PathBuf> {
     let mut rows: Vec<&nightshift_domain::layout::Row> = site
         .table()
@@ -415,17 +428,20 @@ fn filed_paths(site: &Site, dir: &Path, key: &str) -> Vec<PathBuf> {
         .filter(|r| r.key == key && r.kind.resolves())
         .collect();
     rows.sort_by_key(|r| std::cmp::Reverse(r.since));
-    for row in rows {
-        let inside = nightshift_domain::layout::shift_tail(&row.path).unwrap_or(&row.path);
-        if inside.contains('*') {
-            continue;
-        }
-        let path = dir.join(inside);
-        if fs::symlink_metadata(&path).is_ok() {
-            return vec![path];
-        }
-    }
-    Vec::new()
+    let inside: Vec<&str> = rows
+        .iter()
+        .map(|r| nightshift_domain::layout::shift_tail(&r.path).unwrap_or(&r.path))
+        .filter(|p| !p.contains('*'))
+        .collect();
+    std::iter::once(dir.to_path_buf())
+        .chain(grouped_shifts(dir))
+        .filter_map(|shift| {
+            inside
+                .iter()
+                .map(|p| shift.join(p))
+                .find(|p| fs::symlink_metadata(p).is_ok())
+        })
+        .collect()
 }
 
 /// The age of a filed shift: its shift's recorded end, else the date its folder is named for, else

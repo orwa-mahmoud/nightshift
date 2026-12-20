@@ -77,6 +77,7 @@ const RUN: RunDetail = {
   review: { findings: [], first: [], recordedOrder: false },
   reviews: [],
   attempts: [],
+  waitingChanges: [],
 };
 
 const payload = (url: string, language: string): unknown => {

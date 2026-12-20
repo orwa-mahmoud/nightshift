@@ -9,6 +9,8 @@ use serde_json::{Map, Value};
 
 use nightshift_domain::run_records::RunState;
 use nightshift_infra::hosts;
+use nightshift_infra::owner_request::{self, InApp};
+use nightshift_infra::site::Site;
 
 use crate::verbs::start_watchman;
 
@@ -295,7 +297,7 @@ impl std::fmt::Display for StartError {
 /// # Errors
 /// The project's records cannot be read, or the room's marker cannot be removed.
 pub fn leave_plan_room(project: &Path) -> Result<bool, String> {
-    let site = nightshift_infra::site::Site::open(project, None).map_err(|e| e.to_string())?;
+    let site = Site::open(project, None).map_err(|e| e.to_string())?;
     if !nightshift_infra::plan_room::is_open(&site) {
         return Ok(false);
     }
@@ -315,9 +317,7 @@ pub fn leave_plan_room(project: &Path) -> Result<bool, String> {
 /// # Errors
 /// The agent or its connection cannot start a worker, or the verb did not start it.
 pub fn checked_start(project: &Path, request: &Start) -> Result<Started, StartError> {
-    if nightshift_infra::site::Site::open(project, None)
-        .is_ok_and(|site| nightshift_infra::plan_room::is_open(&site))
-    {
+    if Site::open(project, None).is_ok_and(|site| nightshift_infra::plan_room::is_open(&site)) {
         return Err(StartError::PlanRoomOpen);
     }
     if let Some(why) = crate::host_registry::worker_unavailable(&request.host) {
@@ -382,7 +382,7 @@ pub fn arm_watchman(project: &Path, run: &Run, connection: Option<&str>) -> Resu
             "only a running shift has a watchman, and this one is not running",
         ));
     }
-    let site = nightshift_infra::site::Site::open(project, None)
+    let site = Site::open(project, None)
         .map_err(|e| refused(&format!("the project's records cannot be read: {e}")))?
         .for_shift(&run.run_name);
     if nightshift_infra::watchman_start::turned_off(&site) {
@@ -472,32 +472,122 @@ pub fn parse_rule(body: &Value) -> Result<Vec<String>, Invalid> {
     Ok(vec![rule, value, "--scope".to_owned(), scope])
 }
 
-/// Run one of the owner's two commands on the shift `run` for the person's click, which is its
-/// proof.
+/// What became of a change of a shift's deadline or rules.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Changed {
+    Made,
+    /// It waits in the app for the person's click.
+    Waiting(InApp),
+}
+
+/// Why a change was neither made nor asked about.
+#[derive(Debug)]
+pub enum ChangeError {
+    /// Only the person's own click makes it: no shift it reaches is armed, so nothing waits.
+    NotByPerson,
+    Verb(VerbError),
+}
+
+fn change_refused(verb: &str, why: &str) -> VerbError {
+    VerbError::Refused {
+        code: None,
+        stderr: format!("refuse {verb} {why}"),
+    }
+}
+
+/// The command `verb` with `change` on the shift `run`, as its records name it.
+fn change_call(run: &str, verb: &str, change: &[String]) -> Vec<String> {
+    let mut call = vec![verb.to_owned()];
+    call.extend(change.iter().cloned());
+    call.extend(args(&["--shift", run]));
+    call
+}
+
+/// Run one of the owner's two commands on the shift `run`. The person's click, `by_person`, is its
+/// proof; asked for by anyone else, the change waits for that click, shown with the shift.
 ///
 /// # Errors
-/// No plugin, or the verb refused, with its reason.
-pub fn change_by_click(
+/// Nothing waits without an armed shift; no plugin; or the change cannot be made, with its reason.
+pub fn change(
     project: &Path,
     run: &str,
     verb: &str,
     change: &[String],
-) -> Result<(), VerbError> {
-    let refused = |why: &str| VerbError::Refused {
-        code: None,
-        stderr: format!("refuse {verb} {why}"),
-    };
-    let path = project.to_string_lossy();
-    let mut a = args(&[verb, "--project", &path]);
-    a.extend(change.iter().cloned());
-    a.extend(args(&["--shift", run]));
-    let call = nightshift_domain::owner_request::call(verb, &a[1..]);
-    nightshift_infra::site::Site::open(project, None)
-        .map_err(|e| e.to_string())
+    by_person: bool,
+) -> Result<Changed, ChangeError> {
+    let call = change_call(run, verb, change);
+    if by_person {
+        return make(project, run, &call, "the owner changed it in the app")
+            .map(|()| Changed::Made)
+            .map_err(ChangeError::Verb);
+    }
+    let refused = |why: String| ChangeError::Verb(change_refused(verb, &why));
+    let asked = crate::verbs::owner_change(&call, project)
+        .map_err(refused)?
+        .ok_or(ChangeError::NotByPerson)?;
+    if asked.settled {
+        return Ok(Changed::Made);
+    }
+    Site::open(project, None)
+        .map_err(|e| refused(e.to_string()))
         .and_then(|site| {
-            nightshift_infra::owner_request::clicked(&site, &call).map_err(|e| e.to_string())
+            owner_request::wait_in_app(&site, run, &call, &asked)
+                .map_err(|e| refused(format!("the change could not be put to the owner: {e}")))
         })
-        .map_err(|e| refused(&format!("the request could not be recorded: {e}")))?;
+        .map(Changed::Waiting)
+}
+
+/// The changes that wait for the person's click with the shift `run`.
+#[must_use]
+pub fn waiting_changes(project: &Path, run: &str) -> Vec<InApp> {
+    let Ok(site) = Site::open(project, None) else {
+        return Vec::new();
+    };
+    let mut all = owner_request::waiting_in_app(&site);
+    all.retain(|w| w.shift == run);
+    all
+}
+
+/// The person accepts the waiting change `id` of the shift `run`, or turns it down; false when it
+/// no longer waits.
+///
+/// # Errors
+/// The records could not be written, or the change could not be made.
+pub fn answer_change(project: &Path, run: &str, id: &str, accept: bool) -> Result<bool, VerbError> {
+    let failed = |why: String| change_refused("change", &why);
+    let site = Site::open(project, None).map_err(|e| failed(e.to_string()))?;
+    let found = owner_request::answered_in_app(&site, run, id)
+        .map_err(|e| failed(format!("the waiting change could not be read: {e}")))?;
+    let Some(waiting) = found else {
+        return Ok(false);
+    };
+    if accept {
+        let mut call = vec![waiting.verb.clone()];
+        call.extend(waiting.args.iter().cloned());
+        let said = format!(
+            "confirmed: the owner was asked in the app \"{}\" and accepted",
+            waiting.waiting.question
+        );
+        make(project, run, &call, &said)?;
+    }
+    Ok(true)
+}
+
+/// Run `call` on the shift `run`, the person's click being its proof, as `said` puts it.
+fn make(project: &Path, run: &str, call: &[String], said: &str) -> Result<(), VerbError> {
+    let verb = call.first().map_or("", String::as_str);
+    let refused = |why: &str| change_refused(verb, why);
+    let asked = crate::verbs::owner_change(call, project).map_err(|why| refused(&why))?;
+    if let Some(asked) = asked {
+        Site::open(project, None)
+            .map_err(|e| e.to_string())
+            .and_then(|site| {
+                owner_request::clicked(&site, &asked.change, said).map_err(|e| e.to_string())
+            })
+            .map_err(|e| refused(&format!("the request could not be recorded: {e}")))?;
+    }
+    let mut a = call.to_vec();
+    a.extend(args(&["--project", &project.to_string_lossy()]));
     verbs::run_accepted_on(run, project, &a, |c| c == 0)
         .map(drop)
         .map_err(|e| match e {

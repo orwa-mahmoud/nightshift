@@ -65,6 +65,7 @@ const RUN = {
   review: { findings: [], first: [], recordedOrder: false },
   reviews: [],
   attempts: [],
+  waitingChanges: [],
 } satisfies RunDetail;
 
 const moment = (time: string, kind: TimelineKind, itemId: string | null = null, decisionId: string | null = null) => ({

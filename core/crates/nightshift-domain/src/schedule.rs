@@ -1,4 +1,4 @@
-//! Schedule and run records: the checks their fields pass, how a cadence reads, and the Markdown
+//! The records of schedules and of their starts: the checks their fields pass, how a cadence reads, and the Markdown
 //! each record is written as.
 
 /// A real calendar date, `YYYY-MM-DD`.

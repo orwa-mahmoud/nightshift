@@ -2,8 +2,10 @@
 
 use nightshift_domain::migrate::carried;
 
+use super::place::{is_shift_record, samples};
 use super::{
-    at, cached_doc, fs, is_plain_file, renamed_setting, walk, Moves, Plan, Record, RowKind, Value,
+    at, cached_doc, fs, inside_of, is_plain_file, renamed_setting, walk, Moves, Plan, Record,
+    RowKind, Value,
 };
 
 /// The file names of the copies of the rules a shift keeps: its own rules, and the last copy the
@@ -121,19 +123,23 @@ impl Plan<'_> {
     /// Every copy of the settings a shift keeps, live or filed, in the folder the moves of `map`
     /// give it: its own rules and the last copies the rules reader kept, and its saved policy,
     /// each with the earlier names of its settings renamed and the retired ones removed as the
-    /// project's own files are.
-    pub(super) fn saved_settings(&self, map: &Moves, out: &mut Vec<Record>) {
+    /// project's own files are. A group in `kept` stays as filed, its settings included, and a
+    /// file of one of these names anywhere else is no shift's settings.
+    pub(super) fn saved_settings(&self, map: &Moves, kept: &[String], out: &mut Vec<Record>) {
         let project = self.cur("rules").unwrap_or_default();
+        let archive = self.archive_root();
+        let mut still = samples(&self.ns);
+        still.extend(kept.iter().cloned());
         let mut copies: Vec<(String, String, &str)> = Vec::new();
         walk(&self.ns, &self.ns, &mut |rel, is_file| {
-            if !is_file {
+            if !is_file || still.iter().any(|s| inside_of(rel, s).is_some()) {
                 return;
             }
             let now = carried(map, rel);
-            let name = now.rsplit('/').next().unwrap_or_default();
-            if RULES_COPIES.contains(&name) && now != project {
+            let is = |name: &str| is_shift_record(rel, &archive, name);
+            if RULES_COPIES.iter().any(|name| is(name)) && now != project {
                 copies.push((rel.to_owned(), now, "rules"));
-            } else if name == POLICY_COPY {
+            } else if is(POLICY_COPY) {
                 copies.push((rel.to_owned(), now, "shift-policy"));
             }
         });
@@ -183,9 +189,14 @@ impl Plan<'_> {
             return;
         };
         let root = self.ns.to_string_lossy().replace('\\', "/");
+        let archive = self.archive_root();
+        let still = samples(&self.ns);
         let mut found: Vec<(String, String)> = Vec::new();
         walk(&self.ns, &self.ns, &mut |rel, is_file| {
-            if is_file && rel.rsplit('/').next() == Some(name.as_str()) {
+            if is_file
+                && is_shift_record(rel, &archive, &name)
+                && !still.iter().any(|s| inside_of(rel, s).is_some())
+            {
                 found.push((rel.to_owned(), carried(map, rel)));
             }
         });

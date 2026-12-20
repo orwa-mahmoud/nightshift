@@ -201,6 +201,26 @@ pub fn payload_targets(raw: &str, input_path: &str) -> Option<Vec<Target>> {
     Some(out)
 }
 
+/// Every text a tool call's payload hands its tool.
+#[must_use]
+pub fn payload_texts(raw: &str, host: &str) -> Vec<String> {
+    let input = crate::hosts::field(host, "IN_TOOL_INPUT")
+        .filter(|f| !f.is_empty())
+        .unwrap_or_else(|| ".tool_input".into());
+    let mut out = Vec::new();
+    if let Ok(doc) = serde_json::from_str::<Value>(raw) {
+        let at = input
+            .trim_start_matches('.')
+            .split('.')
+            .filter(|k| !k.is_empty())
+            .try_fold(&doc, |at, key| at.get(key));
+        if let Some(at) = at {
+            all_strings(at, &mut out);
+        }
+    }
+    out
+}
+
 /// Every string under the keys of `o` that `re` matches, in document order.
 fn keyed_strings(o: &serde_json::Map<String, Value>, re: &Regex) -> Vec<String> {
     let mut v = Vec::new();

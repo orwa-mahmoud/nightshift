@@ -1,7 +1,7 @@
 //! A Windows scheduled start: one Task Scheduler task per workspace, generated for the owner to
 //! register. Its action runs PowerShell with an encoded command, so paths with spaces and quotes
-//! survive; it runs once a day as the user who registers it, starts a missed run once that user
-//! is logged in again, and never starts a second run beside one still going.
+//! survive; it starts once a day as the user who registers it, makes up for a missed start once that
+//! user is logged in again, and never starts a second agent beside one still working.
 
 use std::process::Stdio;
 
@@ -31,8 +31,8 @@ fn encoded(text: &str) -> String {
 pub struct Task<'a> {
     pub workspace: &'a str,
     pub name: &'a str,
-    /// The run it starts, named now so a run added later does not change it; empty for none.
-    pub run: &'a str,
+    /// The shift it starts, named now so one added later does not change it; empty for none.
+    pub shift: &'a str,
     pub agent: &'a str,
     pub prompt: &'a str,
     pub log: &'a str,
@@ -42,13 +42,13 @@ impl Task<'_> {
     /// The PowerShell the task's action runs.
     #[must_use]
     pub fn script(&self) -> String {
-        let run = if self.run.is_empty() {
+        let shift = if self.shift.is_empty() {
             String::new()
         } else {
-            format!("$env:NIGHTSHIFT_SHIFT = {}; ", literal(self.run))
+            format!("$env:NIGHTSHIFT_SHIFT = {}; ", literal(self.shift))
         };
         format!(
-            "& {{ Set-Location -LiteralPath {}; {run}{} {} *>> {} }}",
+            "& {{ Set-Location -LiteralPath {}; {shift}{} {} *>> {} }}",
             literal(self.workspace),
             self.agent,
             literal(self.prompt),
@@ -63,7 +63,7 @@ impl Task<'_> {
             r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>Start the Nightshift punch list for {workspace}</Description>
+    <Description>Start the Nightshift shift of {workspace}</Description>
     <URI>{uri}</URI>
   </RegistrationInfo>
   <Triggers>
@@ -172,10 +172,10 @@ mod tests {
         Task {
             workspace: "C:\\Work\\it's mine",
             name: "Nightshift-it-s-mine-0a1b2c3d4e5f",
-            run: "",
+            shift: "",
             agent: "claude -p",
             prompt: "/nightshift:start",
-            log: "C:\\Work\\it's mine\\.nightshift\\run\\scheduled.log",
+            log: "C:\\Work\\it's mine\\.nightshift\\runtime\\scheduled.log",
         }
     }
 
@@ -183,10 +183,10 @@ mod tests {
     fn the_action_quotes_every_path() {
         assert_eq!(
             task().script(),
-            "& { Set-Location -LiteralPath 'C:\\Work\\it''s mine'; claude -p '/nightshift:start' *>> 'C:\\Work\\it''s mine\\.nightshift\\run\\scheduled.log' }"
+            "& { Set-Location -LiteralPath 'C:\\Work\\it''s mine'; claude -p '/nightshift:start' *>> 'C:\\Work\\it''s mine\\.nightshift\\runtime\\scheduled.log' }"
         );
         let named = Task {
-            run: "night-1",
+            shift: "night-1",
             ..task()
         };
         assert!(named
@@ -197,7 +197,9 @@ mod tests {
     #[test]
     fn the_definition_escapes_and_encodes() {
         let xml = task().xml("2026-12-13T04:05:00", "PC\\me");
-        assert!(xml.contains("<Description>Start the Nightshift punch list for C:\\Work\\it&apos;s mine</Description>"));
+        assert!(xml.contains(
+            "<Description>Start the Nightshift shift of C:\\Work\\it&apos;s mine</Description>"
+        ));
         assert!(xml.contains("<URI>\\Nightshift-it-s-mine-0a1b2c3d4e5f</URI>"));
         assert!(xml.contains("<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>"));
         assert!(xml.contains(&format!(

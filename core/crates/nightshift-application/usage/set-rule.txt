@@ -14,12 +14,16 @@ for every shift without a value of its own, and after this one ends. The guards 
 each call, so a change holds from the next one, in the conversation and in every agent of the
 shift. A rule the watchman reads as it starts, such as watchMinutes, holds from its next start.
 
-While a shift the change reaches is armed, only the owner's own request makes it. It is proved by a
-message the owner wrote in this conversation within the last hour that names the rule, by a click
-in the app, or by running the command in a terminal no agent runs in. An agent runs it as one
-command on its own. A worker no person answers, a revived session and an item's agent are refused.
-The shift log gets the rule, the old and new values and the owner's words. With no shift armed the
-rule is written directly.
+While a shift the change reaches is armed, only the owner's own request makes it: their latest
+message in this conversation, a click in the app, or the command typed in a terminal no agent runs
+in. A message that states the change plainly ("allow daemons for this shift", "set stallMax to 4")
+is enough; a change for the project needs the message to say so. Any other, and the change waits: the
+refusal gives the one question to ask the owner, and when their next message says yes the same
+command makes it. Another message drops it, and half an hour or the shift's end does too. One message
+allows one change, once. An agent runs this as one command on its own, with the host's shell tool. A
+worker no person answers, a revived session and an item's agent are refused. The shift log gets the
+rule, the old and new values, the owner's words, and whether they said it outright or confirmed it.
+With no shift armed the rule is written directly.
 
 Prints the rule with its new value and the old one, and a note for anything that still answers
 before it: a shift's own value, or a variable the session sets.

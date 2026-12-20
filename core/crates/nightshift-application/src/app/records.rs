@@ -3,8 +3,11 @@
 
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::{LayoutTable, AGENTS_FOLDER, LAYOUT_VERSION, STATE_FOLDER};
-use nightshift_domain::run_records::{self as records, RunId};
+use nightshift_domain::layout::{
+    LayoutTable, AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION,
+    STATE_FOLDER,
+};
+use nightshift_domain::run_records::{self as records, AgentRole, RunId};
 use nightshift_infra::record_files;
 
 /// Why an operation on a run did not answer with it.
@@ -37,6 +40,67 @@ pub fn in_run(table: &LayoutTable, key: &str) -> Result<String, RunError> {
         .and_then(nightshift_domain::layout::shift_tail)
         .map(str::to_owned)
         .ok_or_else(|| RunError::Unreadable(format!("the layout keeps no per-run {key}")))
+}
+
+/// Whether `dir` is a shift that stays in its group's folder of the archive, as layout 3 filed it:
+/// `archive/<group>/runs/<shift>/`, or the folder of one of its agents.
+fn as_filed(dir: &Path) -> bool {
+    let holds = |dir: &Path, name: &str| {
+        dir.parent()
+            .and_then(Path::file_name)
+            .is_some_and(|n| n == name)
+    };
+    let shift = if holds(dir, LAYOUT_3_AGENTS_FOLDER) {
+        dir.ancestors().nth(2).unwrap_or(dir)
+    } else {
+        dir
+    };
+    holds(shift, LAYOUT_3_SHIFTS_FOLDER)
+}
+
+/// Where the record `key` of the run whose folder is `dir` is kept: at the current layout's place,
+/// or for a shift that stays as layout 3 filed it, at layout 3's.
+///
+/// # Errors
+/// The layout keeps no such per-run file.
+pub fn in_folder(table: &LayoutTable, dir: &Path, key: &str) -> Result<PathBuf, RunError> {
+    let now = in_run(table, key)?;
+    if as_filed(dir) {
+        let then = table
+            .path_at(nightshift_domain::layout::FIRST_SHIFT_FOLDER_LAYOUT, key)
+            .and_then(nightshift_domain::layout::shift_tail);
+        return Ok(dir.join(then.unwrap_or(&now)));
+    }
+    Ok(dir.join(now))
+}
+
+/// The folder that holds the agents of the shift whose folder is `dir`.
+fn agents_folder(dir: &Path) -> PathBuf {
+    dir.join(if as_filed(dir) {
+        LAYOUT_3_AGENTS_FOLDER
+    } else {
+        AGENTS_FOLDER
+    })
+}
+
+/// Every agent of the shift whose folder is `dir`: its role, its item and its folder, by name.
+///
+/// # Errors
+/// The agents' folder is there but cannot be listed.
+pub fn agents_of(dir: &Path) -> Result<Vec<(AgentRole, String, PathBuf)>, RunError> {
+    let filed = as_filed(dir);
+    let agents = agents_folder(dir);
+    Ok(folder_names(&agents)?
+        .into_iter()
+        .filter_map(|name| {
+            let parts = if filed {
+                records::layout_3_dir_parts(&name)
+            } else {
+                records::agent_dir_parts(&name)
+            };
+            parts.map(|(role, item)| (role, item, agents.join(name)))
+        })
+        .collect())
 }
 
 /// Where the layout keeps the shared folder `key`, relative to the records folder.
@@ -86,19 +150,21 @@ const BY_IDENTITY: &str = "shift-";
 /// What a morning page's file name opens with, before its day.
 pub(super) const MORNING: &str = "morning-";
 
-/// One filed shift: the archive folder that holds it, which its id is made from, and that folder's
-/// place.
+/// One filed shift: the archive folder that holds it and the name of its own folder, which its id
+/// is made from, and that folder's place. The two names are one unless the shift stays in a group's
+/// folder, as layout 3 filed it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Filed {
     pub archive: String,
+    pub name: String,
     pub dir: PathBuf,
 }
 
 impl Filed {
-    /// The shift's id in the app: its archive folder.
+    /// The shift's id in the app: its archive folder and its name.
     #[must_use]
     pub fn id(&self) -> String {
-        records::shift_run_id(Some(&self.archive), &self.archive)
+        records::shift_run_id(Some(&self.archive), &self.name)
     }
 
     /// The name the shift had while it was live, which its sessions, its agents and the decisions
@@ -119,9 +185,9 @@ impl Filed {
         if let Some(name) = newest {
             return Ok(name);
         }
-        let agents = self.dir.join(AGENTS_FOLDER);
+        let agents = agents_folder(&self.dir);
         for agent in folder_names(&agents)? {
-            let record = agents.join(&agent).join(in_run(table, "helper")?);
+            let record = in_folder(table, &agents.join(agent), "helper")?;
             let parent = head(&record)?.and_then(|t| {
                 t.lines()
                     .find_map(|l| l.strip_prefix("parent=").map(|p| p.trim().to_owned()))
@@ -130,7 +196,7 @@ impl Filed {
                 return Ok(name);
             }
         }
-        let parked = self.dir.join(in_run(table, "parked")?);
+        let parked = in_folder(table, &self.dir, "parked")?;
         for file in file_names(&parked, |n| has_extension(n, RECORD_EXTENSION))? {
             let run = head(&parked.join(&file))?
                 .and_then(|t| nightshift_domain::plan_records::decision(&file, &t))
@@ -139,7 +205,7 @@ impl Filed {
                 return Ok(name);
             }
         }
-        Ok(self.archive.clone())
+        Ok(self.name.clone())
     }
 
     /// The day the shift was filed, as its archive folder's name opens with it; for a folder that
@@ -155,7 +221,7 @@ impl Filed {
     }
 
     fn ended_on(&self, table: &LayoutTable) -> Result<Option<String>, RunError> {
-        let pages = file_names(&self.dir.join(in_run(table, "receipts")?), |n| {
+        let pages = file_names(&in_folder(table, &self.dir, "receipts")?, |n| {
             n.starts_with(MORNING)
         })?;
         let last = pages
@@ -180,7 +246,7 @@ impl Filed {
         &self,
         table: &LayoutTable,
     ) -> Result<Vec<nightshift_domain::session_spend::Spend>, RunError> {
-        let receipts = self.dir.join(in_run(table, "receipts")?);
+        let receipts = in_folder(table, &self.dir, "receipts")?;
         let mut out = Vec::new();
         for name in file_names(&receipts, |n| has_extension(n, RECORD_EXTENSION))? {
             let Some(text) = head(&receipts.join(name))? else {
@@ -207,10 +273,10 @@ fn is_folder(path: &Path) -> Result<bool, RunError> {
     record_files::is_folder(path).map_err(|e| unreadable(path, &e))
 }
 
-/// The folder of the shift filed as `archive/<archive>/`, when it holds the shift's punch list. A
-/// filed shift's folder is the shift's own, so its name is the folder's: `name` names the same
-/// folder. A folder that holds only some of a shift's files, the rest filed elsewhere, is not a
-/// shift of its own.
+/// The folder of the shift `name` filed under `archive/<archive>/`, when it holds the shift's punch
+/// list: that folder itself, whose name is the shift's, or `runs/<name>/` inside it for a shift
+/// that stays in its group's folder. A folder that holds only some of a shift's files, the rest
+/// filed elsewhere, is not a shift of its own.
 ///
 /// # Errors
 /// A folder cannot be looked at, or the layout keeps no archive.
@@ -220,17 +286,21 @@ pub fn filed_shift(
     archive: &str,
     name: &str,
 ) -> Result<Option<PathBuf>, RunError> {
-    if !records::is_archive_folder(archive) || !records::is_run_name(name) || name != archive {
+    if !records::is_archive_folder(archive) || !records::is_run_name(name) {
         return Ok(None);
     }
-    let dir = project
+    let folder = project
         .join(STATE_FOLDER)
         .join(shared(table, "archive")?)
         .join(archive);
-    if !is_folder(&dir)? {
-        return Ok(None);
+    let grouped = folder.join(LAYOUT_3_SHIFTS_FOLDER).join(name);
+    let own = (name == archive).then_some(folder);
+    for dir in own.into_iter().chain([grouped]) {
+        if is_folder(&dir)? && present(&in_folder(table, &dir, "punch-list")?)? {
+            return Ok(Some(dir));
+        }
     }
-    Ok(present(&dir.join(in_run(table, "punch-list")?))?.then_some(dir))
+    Ok(None)
 }
 
 /// Every filed shift of the project, by archive folder and name: the one discovery the runs
@@ -243,11 +313,20 @@ pub fn filed_shifts(table: &LayoutTable, project: &Path) -> Result<Vec<Filed>, R
     let archive_root = project.join(STATE_FOLDER).join(shared(table, "archive")?);
     let mut out = Vec::new();
     for archive in folder_names(&archive_root)? {
-        if let Some(dir) = filed_shift(table, project, &archive, &archive)? {
-            out.push(Filed { archive, dir });
+        let mut names = folder_names(&archive_root.join(&archive).join(LAYOUT_3_SHIFTS_FOLDER))?;
+        names.retain(|n| *n != archive);
+        names.push(archive.clone());
+        for name in names {
+            if let Some(dir) = filed_shift(table, project, &archive, &name)? {
+                out.push(Filed {
+                    archive: archive.clone(),
+                    name,
+                    dir,
+                });
+            }
         }
     }
-    out.sort_by(|a, b| a.archive.cmp(&b.archive));
+    out.sort_by(|a, b| (&a.archive, &a.name).cmp(&(&b.archive, &b.name)));
     Ok(out)
 }
 
@@ -264,7 +343,7 @@ fn filed_as(
 ) -> Result<Option<Filed>, RunError> {
     let mut called = Vec::new();
     for filed in filed_shifts(table, project)? {
-        if filed.archive == name || filed.live_name(table)? == name {
+        if filed.name == name || filed.live_name(table)? == name {
             called.push(filed);
         }
     }
@@ -308,15 +387,12 @@ pub fn current_id(table: &LayoutTable, project: &Path, id: &str) -> Result<Strin
         Some(RunId::Filed { archive, name }) => (archive, name),
     };
     let agent = records::agent_name_parts(&name);
-    let own = match &agent {
-        _ if name == archive => Some(name.clone()),
-        Some((shift, role, item)) if *shift == archive => {
-            Some(records::agent_run_name(shift, *role, item))
-        }
-        _ => None,
-    };
-    if let Some(own) = own {
-        if filed_shift(table, project, &archive, &archive)?.is_some() {
+    if filed_shift(table, project, &archive, &name)?.is_some() {
+        return Ok(records::shift_run_id(Some(&archive), &name));
+    }
+    if let Some((shift, role, item)) = &agent {
+        if filed_shift(table, project, &archive, shift)?.is_some() {
+            let own = records::agent_run_name(shift, *role, item);
             return Ok(records::shift_run_id(Some(&archive), &own));
         }
     }
@@ -325,7 +401,7 @@ pub fn current_id(table: &LayoutTable, project: &Path, id: &str) -> Result<Strin
     }
     if let Some((shift, role, item)) = agent {
         if let Some(filed) = filed_as(table, project, &archive, &shift)? {
-            let agent = records::agent_run_name(&filed.archive, role, &item);
+            let agent = records::agent_run_name(&filed.name, role, &item);
             return Ok(records::shift_run_id(Some(&filed.archive), &agent));
         }
     }
@@ -408,11 +484,11 @@ pub fn run_dir(project: &Path, id: &str) -> Result<Option<PathBuf>, RunError> {
             shift_dir(&table, project, &owner_id)?.map(|(_, _, d)| d)
         };
         if let Some(owner_dir) = of_owner {
-            let agent = owner_dir
-                .join(AGENTS_FOLDER)
-                .join(format!("{}-{item}", role.word()));
-            if is_folder(&agent)? {
-                return Ok(Some(agent));
+            let agent = agents_of(&owner_dir)?
+                .into_iter()
+                .find(|(r, i, _)| *r == role && *i == item);
+            if let Some((_, _, folder)) = agent {
+                return Ok(Some(folder));
             }
         }
     }
@@ -486,7 +562,7 @@ pub fn has_extension(name: &str, ext: &str) -> bool {
 
 /// The folders under a records folder where records live, relative to it, `*` each subfolder.
 /// Only these are watched: worktrees and saved evidence can hold whole code trees.
-pub const RECORD_FOLDERS: [&str; 20] = [
+pub const RECORD_FOLDERS: [&str; 25] = [
     "",
     "shifts",
     "shifts/*",
@@ -505,8 +581,13 @@ pub const RECORD_FOLDERS: [&str; 20] = [
     "archive/*/inbox",
     "archive/*/inbox/decisions",
     "archive/*/receipts",
+    "archive/*/runs",
+    "archive/*/runs/*",
+    "archive/*/runs/*/inbox",
+    "archive/*/runs/*/inbox/decisions",
+    "archive/*/runs/*/receipts",
     "schedules",
-    "schedules/runs/*",
+    "schedules/starts/*",
 ];
 
 /// The record folders under `root` that exist now, each `*` expanded to every real subfolder.
@@ -669,5 +750,44 @@ mod tests {
         ] {
             assert_eq!(p.now(earlier), now, "{earlier}");
         }
+    }
+
+    #[test]
+    fn a_shift_that_stays_in_its_group_is_found_with_its_records_and_agents() {
+        let p = Project::new("grouped");
+        p.shift("night");
+        for shift in ["a", "b"] {
+            p.shift(&format!("2026-12-04/runs/{shift}"));
+            p.file(
+                &format!("2026-12-04/runs/{shift}/run/shift-log.md"),
+                "- ran\n",
+            );
+        }
+        p.file("2026-12-04/runs/a/receipts/01-one-ab12.md", "# 1. One\n");
+        p.file(
+            "2026-12-04/runs/a/helpers/attempt2-ab12/run/helper",
+            "parent=a\nitem=ab12\nrole=attempt2\n",
+        );
+        let ids: Vec<String> = crate::app::runs::all(&p.0)
+            .expect("the shifts read")
+            .into_iter()
+            .map(|r| r.id)
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                "2026-12-04~a",
+                "2026-12-04~a-builder2-ab12",
+                "2026-12-04~b",
+                "night~night"
+            ]
+        );
+        let (a, agents) = crate::app::runs::one(&p.0, "2026-12-04~a").expect("the shift opens");
+        assert_eq!((a.receipts.len(), agents.len()), (1, 1));
+        let table = layout().expect("the layout");
+        let log = super::in_folder(&table, &a.dir, "shift-log").expect("the log has a place");
+        assert!(log.is_file(), "{}", log.display());
+        let agent = super::run_dir(&p.0, "2026-12-04~a-attempt2-ab12").expect("it reads");
+        assert_eq!(agent, Some(agents[0].dir.clone()), "an earlier id opens it");
     }
 }

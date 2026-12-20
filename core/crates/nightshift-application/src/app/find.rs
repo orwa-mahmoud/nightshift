@@ -16,7 +16,7 @@ use nightshift_domain::url_text::percent_encoded;
 use super::chat::{Chat, Summary};
 use super::contract::text;
 use super::council::Councils;
-use super::records::{in_run, layout, RunError};
+use super::records::{in_folder, layout, RunError};
 use super::runs::{self, ReceiptKind, Run};
 
 /// The screens' own paths, as the app's routes write them.
@@ -135,11 +135,7 @@ fn run_outcome(state: RunState) -> Vec<Outcome> {
 /// The receipt `id`'s text, from the run's receipts folder.
 fn receipt_text(run: &Run, id: &str) -> Result<Option<String>, RunError> {
     let table = layout()?;
-    super::records::text(
-        &run.dir
-            .join(in_run(&table, "receipts")?)
-            .join(format!("{id}.md")),
-    )
+    super::records::text(&in_folder(&table, &run.dir, "receipts")?.join(format!("{id}.md")))
 }
 
 /// One run as its candidates name it: its project, its page and the words it is searched by.
