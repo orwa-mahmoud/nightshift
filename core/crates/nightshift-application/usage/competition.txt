@@ -6,7 +6,7 @@ ns competition — several candidates for one item, and the verdict that takes t
   ns competition account --item ID --candidate N [--shift NAME]
   ns competition vote    --item ID [--judge N] (--candidate N | --ranking N,N,...)
                          --examined N=REVISION,... --why TEXT [--shift NAME]
-  ns competition count   --item ID [--shift NAME]
+  ns competition count   --item ID [--without N,N... --why TEXT] [--shift NAME]
   ns competition judge   --item ID --candidate N [--with N,N...] [--by WHO] --why TEXT
                          [--recommend] [--shift NAME]
 
@@ -36,7 +36,11 @@ Judging says how the winner is found:
 
 A vote needs one agent or more on the Judge line, and its winner binds the Coordinator. Where a vote
 names nobody (no majority, a tie for last place, no ballot) the Coordinator decides, with a reason.
-With `person`, the result is put to the person as a decision and theirs is the final word.
+With `person`, the result is put to the person as a decision and theirs is the final word. With no
+answer by the end of the shift, `--by "the default, no choice from the person"` takes the candidate
+that was recommended, and no other.
+
+A candidate that gets a commit after it was taken is not merged until the Judges were asked again.
 
 set      writes the item's Judge and Judging lines in a waiting plan, or in a shift's list until the
          first ballot. What is left out stays as it is.
@@ -45,7 +49,8 @@ start    starts a Builder for each candidate whose turn has come, in its own wor
          again when some have ended; it starts no candidate twice. With --judges, once every
          Builder has ended, it starts the Judges the item names, each reading the candidates and
          changing nothing. Run again, it starts those with no ballot on the candidates as they are
-         now: after a new commit on a candidate, all of them.
+         now: after a new commit on a candidate, all of them. A Judge that did not start still
+         owes its vote.
 show     lists what the item asks for, each candidate (its state, who builds it, its branch, its
          commits, its Builder's own account), each Judge, the revisions to examine, each ballot, the
          count round by round, and every verdict in the order given.
@@ -54,8 +59,12 @@ account  prints the file the Builder of candidate N writes its own account to; t
 vote     records a Judge's ballot, in place of its earlier one. --examined names the revisions it
          read, as `show` gives them. A ballot on an earlier revision, for no candidate, or with an
          incomplete ranking is refused with the command that mends it. The last one runs the count.
+         A Judge votes on its own item, under its own number. --judge is for the Coordinator, to
+         record the word of a Judge that has ended without a vote; the ballot says so.
 count    counts the ballots once every Judge has voted or ended, and says what to do next. A Judge
-         without a vote is named. Counting again changes nothing.
+         without a vote is named. While a Judge that never started owes its vote, the count waits:
+         start it again, or go on without it with --without, which keeps the Coordinator's reason
+         in the record. Counting again changes nothing.
 judge    records a verdict: the candidate taken, with --with the candidates whose parts are
          combined into it, who gave it and why. --recommend records a Judge's word before the
          one who decides has chosen; without it the verdict stands. The record,
@@ -65,6 +74,7 @@ judge    records a verdict: the candidate taken, with --with the candidates whos
          taken, combines what the verdict names, runs the item's gates and ticks.
 
 The shift is NIGHTSHIFT_SHIFT or --shift. Called by a candidate's Builder or by a Judge, it means
-the shift that agent works for.
+the shift that agent works for. An agent is known by its own record, whatever --shift says; a
+subagent names its own with --shift.
 
 Exit: 0 done · 1 usage, or an agent that did not start · 2 refused, with the reason

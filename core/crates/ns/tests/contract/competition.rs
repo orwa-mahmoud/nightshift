@@ -117,6 +117,50 @@ fn competition(f: &Fixture, rest: &[&str]) -> (String, String, i32) {
     ns(f, &args)
 }
 
+#[test]
+fn a_custom_agent_finds_its_project_and_its_shift_for_the_commands_it_is_told_to_run() {
+    let asks = format!(
+        "{{ \"{0}\" dispatch punch-list item aa11; \"{0}\" dispatch competition account --item aa11 --candidate 1; command -v ns; }} > \"$0.out\" 2>&1; echo \"$NIGHTSHIFT_SHIFT\" > \"$0.done\"\n",
+        env!("CARGO_BIN_EXE_ns").replace('\\', "/")
+    );
+    for (n, role) in [&[][..], &["--candidate", "1"], &["--review"]]
+        .into_iter()
+        .enumerate()
+    {
+        let f = shift_with(
+            &format!("custom-finds-{n}"),
+            "- [ ] **1. Speed up the export.** <!-- id: aa11 -->\n  - Candidates: 2\n",
+            &[("asks", &asks)],
+        );
+        let mut args = vec!["start-agent", "--item", "aa11", "--custom", "asks"];
+        args.extend(role);
+        let (out, err, code) = ns(&f, &args);
+        assert_eq!(code, 0, "{out}{err}");
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let read = |name: &str| fs::read_to_string(f.project.join(name)).unwrap_or_default();
+        let site = nightshift_infra::site::Site::open(&f.project, Some("night".to_owned()))
+            .expect("the site opens");
+        let ended = || {
+            nightshift_infra::agents::of(&site, "night")
+                .iter()
+                .all(|agent| nightshift_infra::agents::surely_ended(&site, agent))
+        };
+        while read("asks.sh.done").is_empty() || !ended() {
+            assert!(Instant::now() < deadline, "it never ended");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let heard = read("asks.sh.out");
+        assert!(heard.contains("1. Speed up the export."), "{heard}");
+        assert!(heard.contains("candidates/candidate-1.md"), "{heard}");
+        assert!(heard.contains("plugins/nightshift/runtime/ns"), "{heard}");
+        let agent = read("asks.sh.done");
+        assert!(
+            agent.starts_with("night-") && agent.ends_with("-aa11\n"),
+            "{agent}"
+        );
+    }
+}
+
 fn agents(f: &Fixture) -> Vec<String> {
     let dir = f.project.join(".nightshift/shifts/night/agents");
     let mut names: Vec<String> = fs::read_dir(dir).map_or_else(
