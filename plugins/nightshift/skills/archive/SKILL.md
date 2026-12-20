@@ -29,6 +29,7 @@ where it goes; read it when a file puzzles you.
 
 1. **Know where it stands.** `ns status --shift <name>` says whether the shift is finished, paused or
    still at work. `ns status` lists the shifts when the owner named none. Each command files one shift.
+   When this very conversation worked it in this turn, read "Exit 4" below before you start.
 2. **Check its approvals once:** `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" verify`. Put its lines that are not
    `verified` in the summary: they are what this clone could check, never proof that nothing is missing. On
    exit 3, list the `enforced` lines and ask the owner once whether to file anyway.
@@ -54,7 +55,8 @@ tick an item to make a shift finished, and never file one for good unasked.
 
 **Exit 4 means something is still where it was.** The output names each record, why, and the command that
 goes on; nothing is lost. While an agent, a subagent or a watchman works on the shift, nothing is filed:
-let it end or stop the shift, then run the command it gave. Otherwise go on with "A filing that was cut
+let it end or stop the shift, then run the command it gave. A conversation that worked the shift holds it
+until its turn ends: say so, end the turn, and file it at the owner's next message or from another one. Otherwise go on with "A filing that was cut
 short". Never move, copy or delete a record by hand to finish.
 
 When the owner is present, offer each other finished shift once, by name, and file it only on a yes.

@@ -65,6 +65,6 @@ tool call; read and relay the reply on the owner's next turn.
 The project inventory (Doctor describes it) is a separate report the owner asks for by name.
 Status never prints it unasked — a table of packages is not a glance.
 
-End the report with this line, once:
+End the report with this line, once (`$nightshift:open` on Codex):
 
-The same records open in the app with `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" ui`.
+The same records open in the app: `/nightshift:open`.

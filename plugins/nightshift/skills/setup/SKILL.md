@@ -318,9 +318,8 @@ and record the answer with `ns experience app`, `ns experience plugin` or `ns ex
 
 - **The app** — the full interactive experience beside the plugin: the same records on screens,
   with chat, plans, review and health. Nothing is installed or started without the person's yes.
-  The core this plugin runs already carries the app and fetches its screens the first time: start it
-  with `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" ui` and relay the address it prints. Mention Node.js only
-  when the person asks to install through npm.
+  The core this plugin runs already carries the app and fetches its screens the first time. On a yes, open
+  it as the Open skill says. Mention Node.js only when the person asks to install through npm.
 - **The plugin only** — everything still works through the agent, in this conversation.
 - **Decide later** — record `later` and do not raise it again.
 
@@ -332,7 +331,7 @@ Whatever is chosen, receipts stay plain Markdown in the project and read the sam
 person changes the choice at any time with `ns experience <choice>`; a Setup run again, or Doctor,
 does it when they ask, and never asks on its own once a choice is on record.
 
-When the choice on record is `app`, end the reply with this one line, and mention the app nowhere
-else:
+When the choice on record is `app`, end the reply with this one line (`$nightshift:open` on Codex), and
+mention the app nowhere else:
 
-The same records open in the app with `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" ui`.
+The same records open in the app: `/nightshift:open`.

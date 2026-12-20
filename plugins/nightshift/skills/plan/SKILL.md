@@ -350,7 +350,7 @@ owner's call.
 
 Then name the way to build it: leave the plan room by typing `/nightshift:start <the plan's name>`
 (`$nightshift:start` on Codex). Start turns that plan into a shift of its own, beside any other shift of the
-project.
+project. When the owner wants to read or edit the plan on a screen, the Open skill opens the app at it.
 
 **The plan's record.** When the owner says the plan is complete, record `proposed` under their name, and
 `approved` too for a solo owner, as
