@@ -8,12 +8,15 @@ if (-not $list) { throw 'PSModuleAnalysisCachePath names no file' }
 Remove-Item Env:PSModulePath -ErrorAction SilentlyContinue
 $clock = [Diagnostics.Stopwatch]::StartNew()
 # A list from an earlier build serves while the machine's modules are the ones it names: a command
-# that is in none of them is then looked up at once.
+# that is in none of them is then looked up at once, the second time if not the first, when the
+# disk has yet to read the modules' folders.
 if ([IO.File]::Exists($list)) {
-    powershell.exe -NoProfile -NonInteractive -Command 'Get-Command no-such-command -ErrorAction SilentlyContinue'
-    if ($clock.Elapsed.TotalSeconds -lt 5) {
-        'the list of an earlier build serves, after {0:n1}s' -f $clock.Elapsed.TotalSeconds
-        exit 0
+    foreach ($look in 1..2) {
+        $took = (Measure-Command {
+                powershell.exe -NoProfile -NonInteractive -Command 'Get-Command no-such-command -ErrorAction SilentlyContinue'
+            }).TotalSeconds
+        'look {0} at the list of an earlier build took {1:n1}s' -f $look, $took
+        if ($took -lt 5) { exit 0 }
     }
     Remove-Item $list
 }
