@@ -2,6 +2,7 @@ import { REVIEW_STEPS } from "@contracts/timeline";
 import type { Vector3Like } from "three";
 import { SECOND_MS } from "@core/time";
 import { type Expression, EXPRESSIONS } from "./figure";
+import { countBy } from "./timing";
 
 type Kind = typeof REVIEW_STEPS;
 
@@ -118,9 +119,29 @@ const after = (state: ReviewState, step: ReviewStep): ReviewState => {
   }
 };
 
+/** A review after each of its steps. */
+interface Course {
+  readonly times: readonly number[];
+  readonly states: readonly ReviewState[];
+}
+const courses = new WeakMap<readonly ReviewStep[], Course>();
+/** A review is read once, however many frames ask where it stands: an item may have gone back and forth for days. */
+const courseOf = (steps: readonly ReviewStep[]): Course => {
+  const known = courses.get(steps);
+  if (known !== undefined) return known;
+  const ordered = [...steps].sort((left, right) => left.at - right.at);
+  const states: ReviewState[] = [];
+  for (const step of ordered) states.push(after(states.at(-1) ?? START, step));
+  const course = { times: ordered.map(({ at }) => at), states };
+  courses.set(steps, course);
+  return course;
+};
+
 /** Where the review stands at `clock`, whatever order its steps were handed over in. */
-export const reviewAt = (steps: readonly ReviewStep[], clock: number): ReviewState =>
-  steps.filter((step) => step.at <= clock).sort((left, right) => left.at - right.at).reduce(after, START);
+export const reviewAt = (steps: readonly ReviewStep[], clock: number): ReviewState => {
+  const { times, states } = courseOf(steps);
+  return states[countBy(times, clock) - 1] ?? START;
+};
 
 /** What a figure does at the desk. */
 export type ReviewAction = "present" | "watch" | "don" | "read" | "inspect" | "point" | "exasperated" | "scratch" | "hand" | "hold" | "fix" | "stamp" | "thumbsUp" | "cheer" | "collect" | "shrug";

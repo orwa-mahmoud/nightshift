@@ -6,15 +6,21 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
+use nightshift_domain::agent_edit::{self, Line};
 use nightshift_domain::ask::OnTimeout;
-use nightshift_domain::competition::{Candidates, Judge, Pace, Plan as Competition};
+use nightshift_domain::assignment_places::written_json;
+use nightshift_domain::commit_policy::Commits;
+use nightshift_domain::competition::{Candidates, Pace, Plan as Competition};
+use nightshift_domain::competition_edit::Change as CompetitionChange;
 use nightshift_domain::judging::Strategy;
 use nightshift_domain::plan_edit::{self, Edit, Lack, Parts, Refused};
 use nightshift_domain::plan_records::Plan;
 use nightshift_domain::punch;
 use nightshift_domain::shift_choices::{Checks, Choices, Questions};
 use nightshift_domain::team;
-use nightshift_infra::rules_loader;
+use nightshift_domain::worker_choice::name_ok;
+use nightshift_domain::worker_seats::Role;
+use nightshift_infra::{cast, rules_loader};
 
 use super::council::{NsPlans, PlanFiles, PlanText, Written};
 use super::plans::{self, PlansError};
@@ -94,7 +100,7 @@ fn item(f: &Map<String, Value>, plan: &Plan) -> Result<String, PlansError> {
 }
 
 /// The edit that writes how the shift works.
-fn shift_edit(f: &Map<String, Value>, now: &str) -> Result<Edit, PlansError> {
+fn shift_edit(f: &Map<String, Value>) -> Result<Edit, PlansError> {
     let read = |v: &Value| (!v.is_null()).then(|| v.clone());
     let refused = |why: String| PlansError::Refused(Some(why));
     let choices = Choices {
@@ -115,7 +121,7 @@ fn shift_edit(f: &Map<String, Value>, now: &str) -> Result<Edit, PlansError> {
             Some(v) => Some(v.as_u64().ok_or(PlansError::Invalid)?),
         },
     };
-    Ok(choices.edit(now))
+    Ok(choices.edit())
 }
 
 /// Which competition the request asks of an item: the candidates it names, over those there now, its
@@ -180,36 +186,176 @@ fn competition_edit(
         all.pace = pace.unwrap_or(all.pace);
         all
     });
-    let judge = match f.get("judge") {
-        None => None,
-        Some(v) => {
-            let j = plans::object(v, &["person", "coordinator", "agents"])?;
-            let is = |key: &str| j.get(key).and_then(Value::as_bool).unwrap_or(false);
-            let models = j
-                .get("agents")
-                .and_then(Value::as_array)
-                .ok_or(PlansError::Invalid)?
-                .iter()
-                .map(plans::assignment)
-                .collect::<Result<Vec<_>, _>>()?;
-            let judge = Judge {
-                person: is("person"),
-                coordinator: is("coordinator"),
-                models,
-            };
-            Some(judge.words())
-        }
-    };
-    let strategy = match text(f, "strategy")? {
+    let mut to = CompetitionChange::default();
+    if let Some(v) = f.get("judge") {
+        let j = plans::object(v, &["person", "coordinator", "agents"])?;
+        let is = |key: &str| match j.get(key) {
+            None => Ok(None),
+            Some(v) => v.as_bool().map(Some).ok_or(PlansError::Invalid),
+        };
+        to.person = is("person")?;
+        to.coordinator = is("coordinator")?;
+        to.judges = match j.get("agents") {
+            None => None,
+            Some(v) => Some(
+                v.as_array()
+                    .ok_or(PlansError::Invalid)?
+                    .iter()
+                    .map(plans::assignment)
+                    .collect::<Result<Vec<_>, _>>()?,
+            ),
+        };
+    }
+    to.strategy = match text(f, "strategy")? {
         None => None,
         Some(word) => Some(Strategy::parse(&word).map_err(|_| PlansError::Invalid)?),
     };
-    Ok(Edit::Competition {
-        id,
-        candidates,
-        judge,
-        strategy,
+    if let Some(candidates) = candidates {
+        to = to.candidates(candidates);
+    }
+    Ok(Edit::Competition { id, to })
+}
+
+/// Where a plan says who the agent the request names is: its place, its item and its entry, which
+/// is left out for a new one.
+fn agent_line(f: &Map<String, Value>, plan: &Plan) -> Result<Line, PlansError> {
+    let entry = match f.get("entry") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(
+            v.as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .filter(|n| *n > 0)
+                .ok_or(PlansError::Invalid)?,
+        ),
+    };
+    let on_item = || item(f, plan);
+    let of_plan = || match f.get("item") {
+        None | Some(Value::Null) => Ok(None),
+        Some(_) => on_item().map(Some),
+    };
+    let is = |key: &str, word: &str| super::contract::value("PLAN_PLACES", key) == word;
+    Ok(match needed(f, "at")?.as_str() {
+        at if is("coordinator", at) => Line::Coordinator,
+        at if is("anyBuilder", at) => Line::AnyBuilder {
+            entry,
+            count: match f.get("count") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(v.as_u64().filter(|n| *n > 0).ok_or(PlansError::Invalid)?),
+            },
+        },
+        at if is("builder", at) => Line::Role {
+            role: Role::Builder,
+            item: of_plan()?,
+        },
+        at if is("reviewer", at) => Line::Role {
+            role: Role::Review,
+            item: of_plan()?,
+        },
+        at if is("fallback", at) => Line::Fallback {
+            item: of_plan()?,
+            entry,
+        },
+        at if is("candidate", at) => Line::Candidate {
+            item: on_item()?,
+            entry: entry.ok_or(PlansError::Invalid)?,
+        },
+        at if is("judge", at) => Line::Judge {
+            item: on_item()?,
+            entry,
+        },
+        _ => return Err(PlansError::Invalid),
     })
+}
+
+/// `line` at the entry that still says what the request read there. An entry that moved, because
+/// another one was added or taken out meanwhile, is found where it is now; one that says something
+/// else by now is refused with what it says.
+fn still_there(
+    project: &Path,
+    f: &Map<String, Value>,
+    line: Line,
+    now: &str,
+) -> Result<Line, PlansError> {
+    let Some(was) = f.get("was") else {
+        return Ok(line);
+    };
+    let site = site(project)?;
+    let known = |name: &str| cast::known(&site, name);
+    let takes_over = matches!(line, Line::Fallback { .. });
+    let none = super::contract::value("REVIEW_CHOICES", "none");
+    let said = agent_edit::said(now, &line).map_err(refusal)?;
+    let reads = |words: &str| {
+        if words == none {
+            json!(none)
+        } else {
+            written_json(words, &known, &name_ok, takes_over)
+        }
+    };
+    let changed = || PlansError::Changed(said.join("; "));
+    let holds = |n: usize| said.get(n).is_some_and(|words| reads(words) == *was);
+    let (entry, is_list) = match &line {
+        Line::Coordinator | Line::Role { .. } => (Some(1), false),
+        Line::AnyBuilder { entry, .. }
+        | Line::Fallback { entry, .. }
+        | Line::Judge { entry, .. } => (*entry, true),
+        // Their number is who they are, so one is never looked for elsewhere.
+        Line::Candidate { entry, .. } => (Some(*entry), false),
+    };
+    let Some(entry) = entry else {
+        return Ok(line);
+    };
+    let is_silent = was.is_null() && said.get(entry - 1).is_none_or(String::is_empty);
+    if is_silent || holds(entry - 1) {
+        return Ok(line);
+    }
+    let mut elsewhere = (0..said.len()).filter(|n| holds(*n));
+    let (Some(at), None) = (elsewhere.next().filter(|_| is_list), elsewhere.next()) else {
+        return Err(changed());
+    };
+    let entry = Some(at + 1);
+    Ok(match line {
+        Line::AnyBuilder { count, .. } => Line::AnyBuilder { entry, count },
+        Line::Fallback { item, .. } => Line::Fallback { item, entry },
+        Line::Judge { item, .. } => Line::Judge { item, entry },
+        other => other,
+    })
+}
+
+/// The edit that writes one agent of the plan, as the request says it.
+fn agent_edit_of(
+    project: &Path,
+    f: &Map<String, Value>,
+    plan: &Plan,
+    now: &str,
+) -> Result<Edit, PlansError> {
+    let line = still_there(project, f, agent_line(f, plan)?, now)?;
+    let none = super::contract::value("REVIEW_CHOICES", "none");
+    let is_review = matches!(
+        line,
+        Line::Role {
+            role: Role::Review,
+            ..
+        }
+    );
+    let words = match f.get("to").ok_or(PlansError::Invalid)? {
+        Value::Null => String::new(),
+        Value::String(s) if is_review && s == none => s.clone(),
+        v if v.get("unread").is_some() => return Err(PlansError::Invalid),
+        v => plans::assignment(v)?,
+    };
+    Ok(Edit::Agent { line, words })
+}
+
+fn site(project: &Path) -> Result<nightshift_infra::site::Site, PlansError> {
+    nightshift_infra::site::Site::open(project, None)
+        .map_err(|e| PlansError::Unreadable(format!("the layout table: {e:?}")))
+}
+
+fn refusal(why: Refused) -> PlansError {
+    match why {
+        Refused::NoItem => PlansError::NotFound,
+        Refused::Invalid(why) => PlansError::Refused(Some(why)),
+    }
 }
 
 /// The texts of the list `name`.
@@ -218,6 +364,70 @@ fn texts(f: &Map<String, Value>, name: &str) -> Result<Vec<String>, PlansError> 
         .and_then(Value::as_array)
         .and_then(|all| all.iter().map(|v| v.as_str().map(str::to_owned)).collect())
         .ok_or(PlansError::Invalid)
+}
+
+/// The edit that says which repositories an item works in, and the item as it reads now.
+fn repositories_edit(
+    project: &Path,
+    f: &Map<String, Value>,
+    plan: &Plan,
+    now: &str,
+) -> Result<(Edit, Option<String>), PlansError> {
+    let names = texts(f, "names")?;
+    let known = plans::repositories(project);
+    let id = item(f, plan)?;
+    // A name the line has already may stay while another is changed.
+    let had = plan
+        .items
+        .iter()
+        .find(|i| i.id.as_ref() == Some(&id))
+        .and_then(|i| nightshift_domain::repositories::named(&i.body))
+        .unwrap_or_default();
+    let is_new = |n: &&String| !known.contains(n) && !had.contains(n);
+    if let Some(unknown) = names.iter().find(is_new) {
+        return Err(PlansError::Refused(Some(format!(
+            "{unknown} is not one of the repositories chosen for this project: {}",
+            known.join(", ")
+        ))));
+    }
+    let part = plan_edit::item_written(now, &id);
+    Ok((Edit::Repositories { id, names }, part))
+}
+
+/// The edit `op` about who works the plan and who commits.
+fn who_edit(
+    project: &Path,
+    f: &Map<String, Value>,
+    plan: &Plan,
+    now: &str,
+    op: &str,
+) -> Result<Edit, PlansError> {
+    Ok(match op {
+        "agent" => agent_edit_of(project, f, plan, now)?,
+        "commits" => {
+            let to = match text(f, "commits")? {
+                None => None,
+                Some(key) => Some(Commits::from_key(&key).ok_or(PlansError::Invalid)?),
+            };
+            Commits::edit(to)
+        }
+        "at-once" => {
+            let words = match f.get("atOnce") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(v.as_u64().ok_or(PlansError::Invalid)?),
+            };
+            team::at_once_edit(now, words)
+        }
+        "team" => {
+            let change = team::Change::from_json(&Value::Object(f.clone()))
+                .map_err(|why| PlansError::Refused(Some(why)))?;
+            change.edit()
+        }
+        "roles" => Edit::Roles {
+            set: plans::role_lines(f)?,
+        },
+        _ => return Err(PlansError::Invalid),
+    })
 }
 
 /// What the request asks for on the plan as it is now, and the part it changes as that reads now.
@@ -230,8 +440,7 @@ fn asked(
     let written = |id: &str| plan_edit::item_written(now, id);
     Ok(match needed(f, "op")?.as_str() {
         "add" => {
-            let site = nightshift_infra::site::Site::open(project, None)
-                .map_err(|e| PlansError::Unreadable(format!("the layout table: {e:?}")))?;
+            let site = site(project)?;
             let id = nightshift_infra::ids::fresh(&site, &punch::item_ids(now))
                 .ok_or(PlansError::Refused(None))?;
             (
@@ -286,37 +495,14 @@ fn asked(
                 part,
             )
         }
-        "shift" => (shift_edit(f, now)?, None),
-        "team" => {
-            let change = team::Change::from_json(&Value::Object(f.clone()))
-                .map_err(|why| PlansError::Refused(Some(why)))?;
-            (change.edit(now), None)
-        }
+        "shift" => (shift_edit(f)?, None),
         "touches" => {
             let files = texts(f, "files")?;
             let id = item(f, plan)?;
             let part = written(&id);
             (Edit::Touches { id, files }, part)
         }
-        "roles" => (
-            Edit::Roles {
-                set: plans::role_lines(f)?,
-            },
-            None,
-        ),
-        "repositories" => {
-            let names = texts(f, "names")?;
-            let known = plans::repositories(project);
-            if let Some(unknown) = names.iter().find(|n| !known.contains(n)) {
-                return Err(PlansError::Refused(Some(format!(
-                    "{unknown} is not one of the repositories chosen for this project: {}",
-                    known.join(", ")
-                ))));
-            }
-            let id = item(f, plan)?;
-            let part = written(&id);
-            (Edit::Repositories { id, names }, part)
-        }
+        "repositories" => repositories_edit(project, f, plan, now)?,
         "competition" => {
             let id = item(f, plan)?;
             let part = written(&id);
@@ -324,7 +510,7 @@ fn asked(
             let now = found.and_then(|i| i.competition.as_ref());
             (competition_edit(f, id, now)?, part)
         }
-        _ => return Err(PlansError::Invalid),
+        op => (who_edit(project, f, plan, now, op)?, None),
     })
 }
 
@@ -400,8 +586,32 @@ fn item_of(edit: Edit) -> Option<String> {
         | Edit::Touches { id, .. }
         | Edit::Repositories { id, .. }
         | Edit::Competition { id, .. }
-        | Edit::NoCompetition { id } => Some(id),
+        | Edit::NoCompetition { id }
+        | Edit::Agent {
+            line: Line::Candidate { item: id, .. } | Line::Judge { item: id, .. },
+            ..
+        }
+        | Edit::Agent {
+            line: Line::Role { item: Some(id), .. } | Line::Fallback { item: Some(id), .. },
+            ..
+        } => Some(id),
         _ => None,
+    }
+}
+
+/// Refuses words nobody can read that are not in the plan already: they are only ever kept.
+fn only_words_there(v: &Value, now: &str) -> Result<(), PlansError> {
+    match v {
+        Value::Object(f) => {
+            if let Some(words) = f.get("unread").and_then(|u| u["words"].as_str()) {
+                if !now.contains(words) {
+                    return Err(PlansError::Invalid);
+                }
+            }
+            f.values().try_for_each(|v| only_words_there(v, now))
+        }
+        Value::Array(all) => all.iter().try_for_each(|v| only_words_there(v, now)),
+        _ => Ok(()),
     }
 }
 
@@ -442,6 +652,12 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
             "judge",
             "strategy",
             "revision",
+            "at",
+            "entry",
+            "was",
+            "to",
+            "commits",
+            "atOnce",
         ],
     )?;
     for _ in 0..TRIES {
@@ -450,15 +666,13 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
         let now = read(project, key)?;
         let (edit, part) = asked(project, f, &plan, &now.text)?;
         unchanged(text(f, "revision")?, part.unwrap_or_default())?;
-        let next = plan_edit::apply(&now.text, &edit).map_err(|e| match e {
-            Refused::NoItem => PlansError::NotFound,
-            Refused::Invalid(why) => PlansError::Refused(Some(why)),
-        })?;
+        only_words_there(body, &now.text)?;
+        let next = plan_edit::apply(&now.text, &edit).map_err(refusal)?;
         let item = item_of(edit);
         if next != now.text {
             match NsPlans
                 .write(project, key, &now.revision, &next)
-                .map_err(|e| PlansError::Refused(Some(e)))?
+                .map_err(PlansError::NotSaved)?
             {
                 Written::Saved(_) => {}
                 Written::Stale(_) => continue,
@@ -493,6 +707,21 @@ pub fn lacks_json(text: &str) -> Value {
         .collect()
 }
 
+/// Who works the plan's shift and who commits what Builders make, each line as written.
+fn team_json(project: &Path, text: &str) -> Result<Value, PlansError> {
+    let site = site(project)?;
+    let known = |name: &str| cast::known(&site, name);
+    let commits = Commits::said(text);
+    let source = if commits.is_some() {
+        "plan"
+    } else {
+        "built-in"
+    };
+    let mut out = team::as_written(text, &known, &name_ok);
+    out["commits"] = json!({ "value": commits.unwrap_or_default().key(), "source": source });
+    Ok(out)
+}
+
 /// What a plan's page shows beyond the plan's own fields.
 pub struct Extras {
     /// The contract's sections, with what each is at.
@@ -522,7 +751,7 @@ pub fn extras(project: &Path, key: &str) -> Result<Extras, PlansError> {
         sections,
         lacks: lacks_json(&now.text),
         shift: shift_json(project, &now.text),
-        team: team::Team::of(&now.text).to_json(),
+        team: team_json(project, &now.text)?,
         text: now.text,
     })
 }

@@ -21,7 +21,7 @@ import { ItemEditor, type ItemPart } from "./ItemEditor";
 import { ItemSuggestion } from "./ItemSuggestion";
 import { usePlanInHand } from "./assignments/context";
 import { ItemAgents } from "./assignments/ItemAgents";
-import { ItemRepositories } from "./assignments/ItemRepositories";
+import { ItemRepositories, unknownRepositories } from "./assignments/ItemRepositories";
 import classes from "./plan-item.module.css";
 import { PLAN_ACTIONS } from "./action-keys";
 import { useFresh } from "./use-fresh";
@@ -33,7 +33,7 @@ const BODY_FOLD = 150;
  * One item: what it says, who builds it, reviews it and takes over, and the repositories it works in
  * when the project has several. Who works it reads at a glance and is changed on demand.
  */
-export const PlanItemCard = ({ item, picked, suggestion }: Readonly<{ item: PlanItem; /** The part a click elsewhere asked to open, with a number that grows with each ask. */ picked: { readonly part: ItemPart | "roles"; readonly ask: number } | null; /** What an agent suggested for it; null for nothing. */ suggestion: WorkSuggestion | null }>) => {
+export const PlanItemCard = ({ item, picked, suggestion }: Readonly<{ item: PlanItem; /** The part a click elsewhere asked to open, with a number that grows with each ask. */ picked: { readonly part: ItemPart | "roles" | "repositories"; readonly ask: number } | null; /** What an agent suggested for it; null for nothing. */ suggestion: WorkSuggestion | null }>) => {
   const { projectId, plan } = usePlanInHand();
   const planKey = plan.key;
   const count = plan.items.length;
@@ -52,7 +52,7 @@ export const PlanItemCard = ({ item, picked, suggestion }: Readonly<{ item: Plan
   useEffect(() => {
     if (picked === null) return;
     card.current?.scrollIntoView({ block: "center" });
-    if (picked.part !== "roles") setEditing(picked.part);
+    if (picked.part !== "roles" && picked.part !== "repositories") setEditing(picked.part);
   }, [picked?.ask]);
   const named = { projectId, planKey, item: item.id ?? item.number };
   const move = (place: number) => { moving.send({ ...named, place }); };
@@ -100,7 +100,7 @@ export const PlanItemCard = ({ item, picked, suggestion }: Readonly<{ item: Plan
         )}
         {suggestion !== null && <ItemSuggestion projectId={projectId} planKey={planKey} suggestion={suggestion} />}
         <ItemAgents item={item} openAsk={picked?.part === "roles" ? picked.ask : undefined} />
-        {plan.repositories.length > 1 && <ItemRepositories item={item} />}
+        {(plan.repositories.length > 1 || unknownRepositories(plan, item).length > 0) && <ItemRepositories item={item} openAsk={picked?.part === "repositories" ? picked.ask : undefined} />}
       </Stack>
     </Paper>
   );

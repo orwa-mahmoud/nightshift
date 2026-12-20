@@ -181,7 +181,8 @@ export interface CompetitionOpened {
  *
  * - `presented`: the candidate was put before the Judges, at these revisions.
  * - `revised`: its work changed, so it has to be presented and voted on again.
- * - `withdrawn`: it is no longer eligible.
+ * - `withdrawn`: it is no longer eligible, or nobody could build it and the Coordinator goes on without it.
+ * - `withoutJudge`: the Coordinator goes on without that Judge's vote on the candidates as they are.
  * - `ballot`: a Judge's vote was recorded.
  * - `counted`: the ballots recorded so far were counted.
  * - `recommended`: the Coordinator put a result before the owner.
@@ -191,6 +192,7 @@ export type CompetitionHappening =
   | { readonly kind: "presented"; readonly candidate: number; readonly revisions: Revisions }
   | { readonly kind: "revised"; readonly candidate: number; readonly revisions: Revisions }
   | { readonly kind: "withdrawn"; readonly candidate: number }
+  | { readonly kind: "withoutJudge"; readonly judge: number }
   | { readonly kind: "ballot"; readonly ballot: Ballot }
   | { readonly kind: "counted"; readonly outcome: Outcome }
   | { readonly kind: "recommended"; readonly choice: Recommendation }

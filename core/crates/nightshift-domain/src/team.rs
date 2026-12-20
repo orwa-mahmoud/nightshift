@@ -3,21 +3,24 @@
 //! same people from the app, a conversation and a terminal.
 
 use std::fmt;
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::{json, Value};
 
-use crate::assignment::{self, Assignment, Unreadable};
-use crate::plan_edit::{self, Edit};
+use crate::assignment::{Assignment, Unreadable};
+use crate::assignment_places::written_json;
+use crate::plan_edit::{self, Edit, ShiftLine};
 use crate::plan_records::HostSeat;
-use crate::shift_choices::{renamed, said, with_lines, HEADING};
+use crate::shift_choices::{said, HEADING};
 use crate::worker_seats::{self, Seat};
+use crate::written_list;
 
 pub(crate) const MAIN: &str = "Main";
 pub(crate) const BUILDERS: &str = "Builders";
 /// The word an earlier plan gives the line; read, and replaced when the line is written again.
-const EARLIER_BUILDERS: &str = "Helpers";
+pub(crate) const EARLIER_BUILDERS: &str = "Helpers";
 
 /// What the section's line about its Builders says.
 pub(crate) fn builders_said(section: &str) -> Option<&str> {
@@ -62,6 +65,56 @@ fn seat(words: &str) -> Option<Seat> {
 /// The seat of `said` when it is on `host`.
 fn on<'a>(said: &'a Assignment, host: &str) -> Option<&'a HostSeat> {
     said.seat.as_ref().filter(|s| s.host == host)
+}
+
+/// How many Builders the words of a `Builders` line let work at once; `None` for words that give no
+/// number.
+pub(crate) fn at_once(words: &str) -> Option<u64> {
+    let words = words.trim().trim_end_matches('.');
+    if matches!(words.to_lowercase().as_str(), "none" | "no" | "never") {
+        return Some(0);
+    }
+    let head = words.split(':').next().unwrap_or_default();
+    NUMBER.find(head)?.as_str().parse().ok()
+}
+
+/// Where the entries of a `Builders` line's words are, after its colon.
+pub(crate) fn builder_entries(words: &str) -> Vec<Range<usize>> {
+    let kept = words.trim_end().trim_end_matches('.');
+    let Some(colon) = kept.find(':') else {
+        return Vec::new();
+    };
+    written_list::entries(&kept[colon + 1..], &[';'], &[])
+        .into_iter()
+        .map(|at| colon + 1 + at.start..colon + 1 + at.end)
+        .collect()
+}
+
+/// How many Builders one entry asks for, and the words that say who they are. A number too large
+/// to count is read as part of the words, which then cannot be read.
+pub(crate) fn counted(entry: &str) -> (u64, &str) {
+    COUNTED
+        .captures(entry)
+        .and_then(|found| {
+            let count = found.get(1).map_or(Some(1), |n| n.as_str().parse().ok())?;
+            Some((count, found.get(2)?.as_str()))
+        })
+        .unwrap_or((1, entry))
+}
+
+/// The words of a `Builders` line with `to` as how many may work at once; `none` for nobody.
+pub(crate) fn with_at_once(words: &str, to: u64) -> String {
+    if to == 0 {
+        return "none".to_owned();
+    }
+    let head = words.split(':').next().unwrap_or_default();
+    match (at_once(words), NUMBER.find(head)) {
+        (Some(now), _) if now == to => words.to_owned(),
+        (Some(_), Some(found)) => {
+            format!("{}{to}{}", &words[..found.start()], &words[found.end()..])
+        }
+        _ => format!("at most {to} at once"),
+    }
 }
 
 /// How many agents may work at once, and each entry after the colon, read on its own.
@@ -110,18 +163,12 @@ impl Builders {
         known: &dyn Fn(&str) -> bool,
         name_ok: &dyn Fn(&str) -> bool,
     ) -> Option<Named> {
-        let words = words.trim().trim_end_matches('.');
-        if matches!(words.to_lowercase().as_str(), "none" | "no" | "never") {
-            return Some((0, Vec::new()));
-        }
-        let (head, named) = words.split_once(':').unwrap_or((words, ""));
-        let at_once = NUMBER.find(head)?.as_str().parse().ok()?;
-        let entries = assignment::split(named, &[';'], &[])
+        let at_once = at_once(words)?;
+        let entries = builder_entries(words)
             .into_iter()
-            .filter_map(|part| {
-                let found = COUNTED.captures(part.trim())?;
-                let count = found.get(1).map_or(Some(1), |n| n.as_str().parse().ok())?;
-                Some(Assignment::read(&found[2], known, name_ok).map(|said| (count, said)))
+            .map(|at| {
+                let (count, said) = counted(&words[at]);
+                Assignment::read(said, known, name_ok).map(|said| (count, said))
             })
             .collect();
         Some((at_once, entries))
@@ -151,6 +198,44 @@ impl Builders {
                 .is_some_and(|s| s.model.as_deref().is_none_or(|m| m == asked && m == model))
         })
     }
+}
+
+/// The edit that has at most `to` Builders work at once on the plan `text`: 0 for none, which names
+/// nobody either, and `None` leaves it to the contract's words.
+#[must_use]
+pub fn at_once_edit(text: &str, to: Option<u64>) -> Edit {
+    let section = plan_edit::section_text(text, HEADING).unwrap_or_default();
+    let now = builders_said(&section).unwrap_or_default();
+    Edit::Shift {
+        set: vec![ShiftLine {
+            name: BUILDERS,
+            earlier: Some(EARLIER_BUILDERS),
+            words: to.map_or_default(|n| with_at_once(now, n)),
+        }],
+    }
+}
+
+/// Who works the shift of the plan `text`, each line and entry as it is written, in the shape of the
+/// app's contract. `known` and `name_ok` are as [`Assignment::read`] takes them.
+#[must_use]
+pub fn as_written(
+    text: &str,
+    known: &dyn Fn(&str) -> bool,
+    name_ok: &dyn Fn(&str) -> bool,
+) -> Value {
+    let section = plan_edit::section_text(text, HEADING).unwrap_or_default();
+    let written = |words: &str| written_json(words, known, name_ok, false);
+    let words = builders_said(&section).unwrap_or_default();
+    json!({
+        "coordinator": written(said(&section, MAIN).unwrap_or_default()),
+        "builders": at_once(words).map(|at_once| json!({
+            "atOnce": at_once,
+            "seats": builder_entries(words).into_iter().map(|at| {
+                let (count, who) = counted(&words[at]);
+                json!({ "count": count, "seat": written(who) })
+            }).collect::<Vec<_>>(),
+        })),
+    })
 }
 
 /// What a plan says about who works its shift; a line it does not have is not said.
@@ -250,33 +335,26 @@ impl Change {
         Ok(Self { main, builders })
     }
 
-    /// The edit that writes this change into the plan `text`.
+    /// The edit that writes this change into a plan.
     #[must_use]
-    pub fn edit(&self, text: &str) -> Edit {
-        let mut now = plan_edit::section_text(text, HEADING).unwrap_or_default();
-        if self.builders.is_some() {
-            now = renamed(&now, EARLIER_BUILDERS, BUILDERS);
+    pub fn edit(&self) -> Edit {
+        let words = |said: Option<String>| said.unwrap_or_default();
+        let mut set = Vec::new();
+        if let Some(main) = &self.main {
+            set.push(ShiftLine {
+                name: MAIN,
+                earlier: None,
+                words: words(main.as_ref().map(ToString::to_string)),
+            });
         }
-        Edit::Section {
-            heading: HEADING.to_owned(),
-            text: with_lines(
-                &now,
-                &[
-                    (
-                        MAIN,
-                        self.main
-                            .as_ref()
-                            .map(|m| m.as_ref().map_or_default(ToString::to_string)),
-                    ),
-                    (
-                        BUILDERS,
-                        self.builders
-                            .as_ref()
-                            .map(|h| h.as_ref().map_or_default(ToString::to_string)),
-                    ),
-                ],
-            ),
+        if let Some(builders) = &self.builders {
+            set.push(ShiftLine {
+                name: BUILDERS,
+                earlier: Some(EARLIER_BUILDERS),
+                words: words(builders.as_ref().map(ToString::to_string)),
+            });
         }
+        Edit::Shift { set }
     }
 }
 
@@ -328,11 +406,11 @@ mod tests {
             ] },
         });
         let change = Change::from_json(&asked).expect("a change");
-        let text = plan_edit::apply(PLAN, &change.edit(PLAN)).expect("written");
+        let text = plan_edit::apply(PLAN, &change.edit()).expect("written");
         assert!(text.contains("- Checks: never\n- Main: claude model claude-opus-5-5 effort high\n- Builders: at most 3 at once: 2 × cursor model grok-4.7; 1 × codex"));
         assert_eq!(Team::of(&text).to_json(), asked);
         let off = Change::from_json(&json!({ "coordinator": null })).expect("a change");
-        let text = plan_edit::apply(&text, &off.edit(&text)).expect("written");
+        let text = plan_edit::apply(&text, &off.edit()).expect("written");
         assert_eq!(Team::of(&text).main, None);
         assert!(Team::of(&text).builders.is_some());
     }
@@ -350,7 +428,7 @@ mod tests {
             ] },
         });
         let change = Change::from_json(&asked).expect("a change");
-        let text = plan_edit::apply(PLAN, &change.edit(PLAN)).expect("written");
+        let text = plan_edit::apply(PLAN, &change.edit()).expect("written");
         let team = Team::of(&text);
         assert_eq!(team.to_json(), asked);
         assert_eq!(
@@ -365,7 +443,7 @@ mod tests {
         let again =
             Change::from_json(&json!({ "coordinator": { "host": "claude", "model": "opus" } }))
                 .expect("a change");
-        let text = plan_edit::apply(&text, &again.edit(&text)).expect("written");
+        let text = plan_edit::apply(&text, &again.edit()).expect("written");
         assert!(text.contains("- Main: claude model opus\n"));
     }
 
@@ -377,7 +455,7 @@ mod tests {
         assert_eq!(Team::of(&plan).builders.map(|b| b.at_once), Some(2));
         let change = Change::from_json(&json!({ "builders": { "atOnce": 3, "seats": [] } }))
             .expect("a change");
-        let text = plan_edit::apply(&plan, &change.edit(&plan)).expect("written");
+        let text = plan_edit::apply(&plan, &change.edit()).expect("written");
         assert_eq!(Team::of(&text).builders.map(|b| b.at_once), Some(3));
         assert_eq!(text.matches("at once").count(), 1, "{text}");
         assert_eq!(text.matches("## ").count(), 2, "{text}");

@@ -39,6 +39,8 @@ pub enum Origin {
     Project,
     /// What the character prefers or has.
     Character,
+    /// What the Coordinator itself runs on, for an agent nobody names.
+    Coordinator,
 }
 
 /// A value and where it comes from.
@@ -48,12 +50,46 @@ pub struct Found<T> {
     pub from: Origin,
 }
 
+/// Why a host cannot run an agent of a shift.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unready {
+    /// Its program, by name, is not on this computer.
+    NotInstalled(String),
+    /// It has no Nightshift plugin that can run a shift: what it has, in words.
+    NoPlugin(String),
+    /// Nothing can be launched on it as asked: why.
+    NoLaunch(String),
+}
+
+impl Unready {
+    /// The contract's key for it.
+    #[must_use]
+    pub fn key(&self) -> &'static str {
+        match self {
+            Self::NotInstalled(_) => "notInstalled",
+            Self::NoPlugin(_) => "noPlugin",
+            Self::NoLaunch(_) => "noLaunch",
+        }
+    }
+}
+
+impl fmt::Display for Unready {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotInstalled(program) => {
+                write!(f, "{program} is not installed or not on PATH")
+            }
+            Self::NoPlugin(why) | Self::NoLaunch(why) => f.write_str(why),
+        }
+    }
+}
+
 /// Whether a seat can run now.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Offer {
     Yes,
-    /// The host is not there to run.
-    NoHost,
+    /// The host cannot run it.
+    NoHost(Unready),
     /// The host does not offer the model.
     NoModel,
     /// The host does not say which models it offers.
@@ -86,6 +122,7 @@ pub enum Problem {
     NoHost,
     HostUnavailable {
         host: String,
+        why: Unready,
         from: Origin,
     },
     ModelUnavailable {
@@ -111,10 +148,7 @@ pub enum Problem {
         from: Origin,
     },
     /// An enabled skill its source does not offer.
-    MissingSkill {
-        skill: SkillRef,
-        from: Origin,
-    },
+    MissingSkill { skill: SkillRef, from: Origin },
     /// An enabled skill its source offers and nobody can read: why.
     UnreadableSkill {
         skill: SkillRef,
@@ -127,8 +161,8 @@ impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NoHost => f.write_str("no agent is named: choose one"),
-            Self::HostUnavailable { host, .. } => {
-                write!(f, "{host} cannot run now: set it up or choose another agent")
+            Self::HostUnavailable { why, .. } => {
+                write!(f, "{why}: set it up, or choose another agent")
             }
             Self::ModelUnavailable { host, model, .. } => {
                 write!(f, "{host} does not offer the model {model}: choose another")
@@ -349,8 +383,9 @@ impl Effective {
             effort: self.effort.as_ref().map(|e| e.value.clone()),
         };
         match ((available.offer)(&seat), &self.model) {
-            (Offer::NoHost, _) => self.problems.push(Problem::HostUnavailable {
+            (Offer::NoHost(why), _) => self.problems.push(Problem::HostUnavailable {
                 host: host.value,
+                why,
                 from: host.from,
             }),
             (Offer::NoModel, Some(model)) => self.problems.push(Problem::ModelUnavailable {
@@ -462,7 +497,7 @@ mod tests {
 
     fn offer(seat: &HostSeat) -> Offer {
         match (seat.host.as_str(), seat.model.as_deref()) {
-            ("codex", _) => Offer::NoHost,
+            ("codex", _) => Offer::NoHost(Unready::NoPlugin("it has no plugin".into())),
             (_, Some("gone")) => Offer::NoModel,
             ("local", _) => Offer::Unknown,
             _ => Offer::Yes,

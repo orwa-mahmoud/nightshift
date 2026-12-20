@@ -44,7 +44,7 @@ const LONGEST_FRAME = 0.1;
 /** A press that moves less than this many pixels is a click; more is a drag of the camera. */
 const CLICK_SLOP_PX = 5;
 
-/** The room's plan: the board and the bench along the back wall, an aisle, then the desks in rows. */
+/** The room's plan: the bench, the shelf and the board along the back wall, an aisle, then the desks in rows. */
 const AISLE = 2.35;
 const FIRST_ROW = 4.15;
 const FRONT = 2;
@@ -57,6 +57,10 @@ const BENCH_AT = 0.95;
 const ALONG_WALL = BENCH_AT + 0.4;
 /** The room between the desks and the energy station beside them. */
 const STATION_GAP = 0.5;
+/** How far the plan stays from the desks where candidates are judged, as the board behind their Judges is seen before the wall. */
+const PLAN_GAP = 1.6;
+/** How far every other name over the bench stands above the ones beside it. */
+const BENCH_NAMES = 0.34;
 /** How far before the wall somebody stands to reach a paper. */
 const AT_BOARD = 0.85;
 /** A longer plan hangs on a larger board, in a higher room. */
@@ -383,7 +387,9 @@ export class FloorScene {
     const seats = benchWidth(cast.figures.length);
     const station = stationWidth(allowanceSizes(this.#activity));
     // The station has the right of the floor to itself, so no desk, figure or board comes between it and the person.
-    const beside = station === 0 ? 0 : station + STATION_GAP;
+    // The plan hangs behind it, and where candidates are judged the desks keep clear of that too.
+    const judged = this.#activity.competitions.size > 0 ? EDGE + plan + PLAN_GAP - 1 : 0;
+    const beside = Math.max(station === 0 ? 0 : station + STATION_GAP, judged);
     const along = EDGE + plan + SHELF + seats + EDGE + 0.9;
     const room = along - beside - 1;
     const { width: across, rows } = new DeskPlaces(cast.seating.places, 0, 0, 0, room);
@@ -393,12 +399,12 @@ export class FloorScene {
     this.#size = { width, depth, height: board.height + OVER_BOARD };
     this.#station = { x: width / 2 - EDGE - station, z: depth / 2 - STATION_AT, width: station };
     const wall = -depth / 2 + WALL_AT;
-    this.#room = new Room(this.#size, EDGE + plan + 0.2, -width / 2 + EDGE + plan + SHELF / 2);
+    this.#room = new Room(this.#size, EDGE + plan + 0.2, width / 2 - EDGE - plan - SHELF / 2);
     this.#board = new Board(papers, board, this.palette);
-    at(this.#board.group, -width / 2 + EDGE + plan / 2, 0, wall + 0.16);
+    at(this.#board.group, width / 2 - EDGE - plan / 2, 0, wall + 0.16);
     this.#board.group.updateMatrixWorld(true);
     this.#bench = new Bench(cast.figures.length);
-    this.#benchX = -width / 2 + EDGE + plan + SHELF + seats / 2;
+    this.#benchX = width / 2 - EDGE - plan - SHELF - seats / 2;
     at(this.#bench.group, this.#benchX, 0, -depth / 2 + BENCH_AT);
     this.#built = [this.#room.group, this.#board.group, this.#bench.group];
     cast.figures.forEach((figure, place) => {
@@ -498,6 +504,8 @@ export class FloorScene {
     player.robot.wearCap(actor.coordinates);
     player.robot.task(actor.role === null ? null : this.#titleOf(actor.role, actor));
     player.robot.namedBehind = this.#isFaced(actor);
+    // The places on the bench are narrower than the names over them, so every other name stands above its neighbours.
+    player.robot.nameRaised = actor.seat === null && player.place % 2 === 1 ? BENCH_NAMES : 0;
   }
 
   /**

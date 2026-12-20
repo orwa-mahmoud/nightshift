@@ -53,17 +53,21 @@ changes what an agent does, except the controls you open by clicking the Coordin
 | --- | --- |
 | A desk | One item in hand. Its Builder, Reviewer, Judges or Coordinator sit around it, each with a role and the character it acts as |
 | The paper on the desk | The item's work. A red pen marks findings, a stamp an approval, and the Coordinator collects it once it is merged |
-| Numbered papers and a board | A competition. Votes open only after every candidate was presented, and the trophy comes with the final verdict |
+| Numbered papers and a board | A competition. Votes open only after every candidate was presented, and the trophy comes with the final verdict. A ranked vote shows each round, who left, and where the votes went |
 | A dispenser with a level | What is left of one subscription allowance, with its reset time when the host gives it. Tubes lead to the agents that draw on it |
 | An agent by an empty cup | It waits at a usage limit |
+| A grey cup with a question mark | Nobody said which allowance that agent draws on |
+| A dim floor with everyone asleep | The shift is paused. The list says why, with what you said when you stopped it |
 | The boards on the wall | The punch list and the parking lot |
 
 Click a desk for its item's receipt, an agent for its page, or a lit decision to answer it. Drag to turn the
 room.
 
 **Live and replayed.** A running shift is followed as it happens. Move the slider, pick a moment in the list
-or press **Play** to see any earlier one, at three speeds, and **Follow live** to return. A filed shift replays
-the same way. **Follow action** moves the camera to what happens.
+or press **Play** to see any earlier one, at three speeds, and **Follow live** to return. The list names every
+finding, approval, merge, vote, verdict and pause beside the agents that came and went. A filed shift replays
+the same way, with everyone under the character they worked as then. **Follow action** moves the camera to
+what happens.
 
 **Without motion, or without 3D.** The lists beside the room say everything it shows in words: who works on
 what, each review and vote, the allowances and every moment in order. They work in a browser that cannot draw

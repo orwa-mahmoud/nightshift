@@ -180,7 +180,8 @@
         "invalid": "评判 {{judge}} 的选票不计入。",
         "choice": "评判 {{judge}} 投给候选 {{candidate}}。",
         "ranking": "评判 {{judge}} 的排序：{{candidates}}。",
-        "recommends": "评判 {{judge}} 推荐候选 {{candidate}}。"
+        "recommends": "评判 {{judge}} 推荐候选 {{candidate}}。",
+        "leftOut": "协调者不等评判 {{judge}}，继续进行。"
       },
       "total": "第 {{round}} 轮，候选 {{candidate}}，票数：{{votes}}。",
       "eliminated": "候选 {{candidate}} 在第 {{round}} 轮后被淘汰。",
@@ -212,8 +213,10 @@
         "none": "未投票",
         "sealed": "已投票",
         "stale": "需重投",
-        "invalid": "不计入"
-      }
+        "invalid": "不计入",
+        "leftOut": "未参与"
+      },
+      "withdrawn": "已退出：{{candidates}}。"
     },
     "scene": "班次现场的 3D 画面。旁边的列表写明了画面中的内容。",
     "atDesks": "工位上",
@@ -230,7 +233,26 @@
       "checkFailed": "有一项检查失败。",
       "mergeFailed": "这项工作未能合并。",
       "cancelled": "复查中途停止。",
-      "round": "第 {{round}} 轮复查。"
+      "round": "第 {{round}} 轮复查。",
+      "merged": "工作已合入班次。"
+    },
+    "steps": {
+      "paused": "已暂停",
+      "resumed": "继续工作",
+      "findings": "发现问题",
+      "seriousFindings": "发现严重问题",
+      "changesRequested": "要求修改",
+      "approved": "已批准",
+      "integrated": "已合入班次",
+      "checkFailed": "检查失败",
+      "mergeFailed": "合并失败",
+      "presented": "已展示",
+      "revised": "已修订",
+      "withdrawn": "退出竞争",
+      "withoutJudge": "不等投票继续",
+      "ballot": "已投票",
+      "recommended": "推荐",
+      "verdict": "最终裁定"
     }
   },
   "hero": {

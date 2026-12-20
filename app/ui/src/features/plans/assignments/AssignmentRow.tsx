@@ -1,8 +1,11 @@
-import type { ReviewAssignment } from "@contracts/plans";
+import type { PlanAgent, ReviewAssignment, UnreadWords } from "@contracts/plans";
 import { ASSIGNMENT_ORIGINS, NO_CHARACTER, PLAN_PLACES, REVIEW_CHOICES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Button, Group, Stack, Text } from "@mantine/core";
+import { ActionIcon, Button, Code, Group, Stack, Text, Tooltip } from "@mantine/core";
+import { flagOf } from "@shared/agents/model-choices";
+import { useAgents } from "@shared/agents/use-agents";
 import { CharacterAvatar, useCharacterLookup, usePlainView } from "@shared/characters/characters";
+import { useModelPreferences } from "@shared/settings/use-settings";
 import { StateView } from "@shared/ui/StateView";
 import { IconAlertCircle, IconX } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
@@ -15,22 +18,58 @@ import { characterSaid, namedIn, seatSaid } from "./said";
 import { useLine } from "./use-line";
 import { seatOfAgent, useAgentWords } from "./use-words";
 
+/** The candidate an item's own Builder makes, which says who that Builder is in a competition. */
+const useUnnamedCandidate = (line: LineRef) => {
+  const { plan, agents = [] } = usePlanInHand();
+  if (line.place !== PLAN_PLACES.builder || line.item === null) return undefined;
+  const candidates = plan.items.find((item) => item.number === line.item)?.competition?.candidates ?? [];
+  const open = candidates.indexOf(null) + 1;
+  return open === 0 ? undefined : agents.find((agent) => agent.place === PLAN_PLACES.candidate && agent.item === line.item && agent.number === open);
+};
+
+/** Whether something stands in the way of who works at a line: its agent, its model, its character or a skill. */
+const useTroubled = (agent: PlanAgent | undefined, said: ReviewAssignment | null): boolean => {
+  const { agents: hosts } = useAgents();
+  const preferences = useModelPreferences();
+  const seat = agent === undefined ? seatSaid(reviewerSaid(said)) : seatOfAgent(agent);
+  return (agent?.problems.length ?? 0) > 0 || flagOf(hosts, preferences, seat) !== null;
+};
+
+/** A line nobody can read, as it is written, with what is wrong with it. */
+export const UnreadLine = ({ unread }: Readonly<{ unread: UnreadWords }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  return (
+    <Stack gap={0} data-testid="unread-line">
+      <Group gap={6} wrap="nowrap" align="flex-start">
+        <IconAlertCircle size={16} color="var(--mantine-color-orange-text)" style={{ flex: "none", marginTop: 2 }} aria-hidden />
+        <Code style={{ overflowWrap: "anywhere" }}><bdi>{unread.words}</bdi></Code>
+      </Group>
+      <Text size="xs" c="dimmed">{t("agents.misread.why")} <bdi dir="ltr">{unread.why}</bdi></Text>
+    </Stack>
+  );
+};
+
 /** Who works at a line in the end, in one line: the agent and model, the character, and how many skills it has. */
 export const AssignmentSummary = ({ line, said }: Readonly<{ line: LineRef; said: ReviewAssignment | null }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { projectId, plan } = usePlanInHand();
-  const agent = useAgentAt(line);
+  const placed = useAgentAt(line);
+  const unnamedCandidate = useUnnamedCandidate(line);
+  const agent = placed ?? unnamedCandidate;
   const words = useAgentWords(projectId);
   const lookup = useCharacterLookup();
   const plain = usePlainView();
+  const troubled = useTroubled(agent, said);
   if (said === REVIEW_CHOICES.none) return <Text size="sm" c="dimmed">{t("reviewNone")}</Text>;
   const own = reviewerSaid(said);
+  if (own?.unread !== undefined) return <UnreadLine unread={own.unread} />;
   const seat = agent === undefined ? seatSaid(own) : seatOfAgent(agent);
   const chosen = agent?.character?.value ?? characterSaid([own, ...widerThan(plan, line)]);
   const character = namedIn(chosen);
   const item = line.place === PLAN_PLACES.builder && line.item !== null ? plan.items.find((each) => each.number === line.item) : undefined;
   /** Who it is when neither the line nor a wider one names an agent. */
   const unnamed = (): string => {
+    if (item?.competition?.candidates.every((each) => each !== null) === true) return t("competition.everyNamed");
     if (agent !== undefined || own !== null) return t("agents.coordinatorsChoice");
     if (item === undefined) return t(line.place === PLAN_PLACES.coordinator ? "agents.startersChoice" : "inherit");
     return t(item.assigned.coordinator > 0 ? "agents.coordinatorBuilds" : "agents.oneOfTheBuilders");
@@ -47,6 +86,8 @@ export const AssignmentSummary = ({ line, said }: Readonly<{ line: LineRef; said
       <Text size="sm" {...(inherits || seat === null ? { c: "dimmed" } : {})}>
         {seat === null ? unnamed() : words.nameOf(seat)}
       </Text>
+      {seat !== null && agent?.host?.from === ASSIGNMENT_ORIGINS.coordinator && <Text size="xs" c="dimmed">{t("agents.asCoordinator")}</Text>}
+      {troubled && <IconAlertCircle size={16} color="var(--mantine-color-orange-text)" style={{ flex: "none" }} role="img" aria-label={t("agents.troubled")} data-testid="assignment-troubled"><title>{t("agents.troubled")}</title></IconAlertCircle>}
       {!plain && chosen === NO_CHARACTER && <Text size="xs" c="dimmed">{t("agents.noCharacter")}</Text>}
       {!plain && agent !== undefined && agent.skills.length > 0 && <Text size="xs" c="dimmed">{t("agents.skills.count", { count: agent.skills.length })}</Text>}
     </Group>
@@ -54,12 +95,14 @@ export const AssignmentSummary = ({ line, said }: Readonly<{ line: LineRef; said
 };
 
 /** One agent of a plan: who it is in one line, what stands in its way, and on demand the fields that change it. */
-export const AssignmentRow = ({ line, label, onRemove, needsAgent = false, offersNobody = false, openAsk, children }: Readonly<{
+export const AssignmentRow = ({ line, label, onRemove, keptBecause, needsAgent = false, offersNobody = false, openAsk, children }: Readonly<{
   line: LineRef;
   /** The role, when the place alone does not name it. */
   label?: string;
   /** Takes the entry off its list. */
   onRemove?: () => void;
+  /** Why it cannot be taken off now; said on the button that would. */
+  keptBecause?: string | undefined;
   needsAgent?: boolean;
   offersNobody?: boolean;
   /** Grows each time something elsewhere asks for these fields. */
@@ -95,9 +138,11 @@ export const AssignmentRow = ({ line, label, onRemove, needsAgent = false, offer
             {opened ? tCommon("actions.close") : t("changeRoles")}
           </Button>
           {onRemove !== undefined && (
-            <ActionIcon variant="subtle" size="sm" color="gray" disabled={pending} aria-label={t("agents.remove", { name })} onClick={onRemove}>
-              <IconX size={14} />
-            </ActionIcon>
+            <Tooltip label={keptBecause} disabled={keptBecause === undefined} multiline maw={260} withinPortal>
+              <ActionIcon variant="subtle" size="sm" color="gray" disabled={pending} {...(keptBecause === undefined ? {} : { "data-disabled": true, "aria-disabled": true })} aria-label={keptBecause === undefined ? t("agents.remove", { name }) : `${t("agents.remove", { name })}. ${keptBecause}`} onClick={() => { if (keptBecause === undefined) onRemove(); }}>
+                <IconX size={14} />
+              </ActionIcon>
+            </Tooltip>
           )}
         </Group>
       </Group>

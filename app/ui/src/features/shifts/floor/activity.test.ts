@@ -4,6 +4,7 @@ import { activityOf, type AllowanceNames, energyAt } from "./activity";
 import { TOLD_EVENTS, TOLD_RECORDS, toldAt } from "./activity.fixture";
 import { competitionAt } from "./scene/competition-state";
 import { REVIEW_PHASES, reviewAt } from "./scene/review-state";
+import { sceneAt } from "./scene/shows";
 import { SIX_EVENTS, sixAt } from "./six-shifts.fixture";
 
 const NAMES: AllowanceNames = { allowance: (host, number) => `${host}${String(number ?? "")}`, window: (limit, window) => `${limit}${window}` };
@@ -51,6 +52,13 @@ describe("what a shift's records give the scenes", () => {
     expect(at("20:39").resolution.kind).toBe("pending");
     expect(at("20:41").resolution).toMatchObject({ kind: "final", choice: { winner: 2 } });
   });
+
+  it("keeps a competition at its desk while what it chose is merged, and gives way to a review of that", () => {
+    const step = (time: string, what: "integrated" | "asked"): TimelineRecord => ({ id: `${what}:b2bb`, at: new Date(toldAt(time)).toISOString(), itemId: "b2bb", role: what === "asked" ? "reviewer" : null, number: null, kind: "review", step: what });
+    const merged = activityOf(TOLD_EVENTS, [...TOLD_RECORDS, step("20:43", "integrated")]);
+    expect([sceneAt(merged, "b2bb", toldAt("20:44")), sceneAt(merged, "a1aa", toldAt("20:44"))]).toEqual(["competition", "review"]);
+    expect(sceneAt(activityOf(TOLD_EVENTS, [...TOLD_RECORDS, step("20:43", "asked")]), "b2bb", toldAt("20:44"))).toBe("review");
+  });
 });
 
 describe("the allowances at an instant", () => {
@@ -72,6 +80,14 @@ describe("the allowances at an instant", () => {
     expect(dispensers).toHaveLength(2);
     expect(new Set(dispensers.map(({ mark }) => mark)).size).toBe(2);
     expect(dispensers[0]?.windows).toMatchObject([{ remaining: null, availability: "unknown" }]);
+  });
+
+  it("takes a reading that names no account for the account its agent is known to draw on, and stops nobody over it", () => {
+    const nameless = TOLD_RECORDS.filter((record) => record.kind === "allowance").slice(0, 1).map((record): TimelineRecord => ({ ...record, id: "printed", at: new Date(toldAt("20:06")).toISOString(), reading: { ...record.reading, account: null, remainingPercent: 70 } }));
+    const { dispensers, draws } = energyAt(activityOf(TOLD_EVENTS, [...TOLD_RECORDS, ...nameless]), toldAt("20:07"), NAMES);
+    expect(dispensers.map(({ provider }) => provider)).toEqual(["claude", "codex"]);
+    expect(dispensers[0]?.windows[0]?.remaining).toBe(70);
+    expect(draws.get("builder-a1aa")?.dispenserId).toBe(dispensers[0]?.id);
   });
 
   it("has an agent wait from its limit until it is revived, not until the reset or the refresh", () => {

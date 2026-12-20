@@ -22,6 +22,9 @@ export const counted = (outcome: Partial<Outcome>): Happened => ({
   kind: "counted",
   outcome: { finding: "not-put-to-vote", winner: null, tied: [], authority: "coordinator", needed: null, rounds: [], missing: [], setAside: [], ...outcome },
 });
+/** The Coordinator goes on without a candidate nobody could build, or without a Judge's vote. */
+export const withdrawn = (candidate: number): Happened => ({ kind: "withdrawn", candidate });
+export const withoutJudge = (judge: number): Happened => ({ kind: "withoutJudge", judge });
 export const verdict = (choice: Choice): Happened => ({ kind: "verdict", choice });
 
 export const competition = (strategy: Strategy, candidates: number, judges: number, happened: readonly Happened[]): CompetitionRecord => ({

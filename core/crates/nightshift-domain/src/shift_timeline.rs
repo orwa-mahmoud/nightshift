@@ -888,6 +888,17 @@ fn logged_seats(text: Option<&str>, idx: &Index) -> Vec<Seat> {
     out
 }
 
+/// Who the Coordinator acted as, and since when, as the shift log says it.
+fn coordinators(text: Option<&str>) -> Vec<(i64, Option<CharacterName>)> {
+    lines(text)
+        .filter_map(|line| {
+            let (when, message) = line.trim().split_once(" · ")?;
+            let said = crate::shift_cast::coordinator(message)?;
+            Some((stamp(when)?.0, crate::shift_cast::named(&said)))
+        })
+        .collect()
+}
+
 /// The stretches the sessions of one receipt or ledger record.
 fn session_seats(name: &str, text: &str, receipt: bool, idx: &Index) -> Vec<Seat> {
     let Some(item) = session_item(name, idx) else {
@@ -1004,14 +1015,25 @@ pub fn seats(records: &Records) -> Vec<Seat> {
     {
         add_worker(&mut seats, launched);
     }
-    for logged in logged_seats(records.shift_log.as_deref(), &idx) {
-        add_logged(&mut seats, logged);
+    let logged = logged_seats(records.shift_log.as_deref(), &idx);
+    for seat in &logged {
+        add_logged(&mut seats, seat.clone());
     }
     name_models(&mut seats);
+    let led = coordinators(records.shift_log.as_deref());
     let named = Named::of(records.punch_list.as_deref().unwrap_or_default());
-    // The log says who an agent acted as when it took its item up; the list, who it acts as now.
+    // The log says who an agent acted as when it set to work, nobody included; the list, who it
+    // would act as now, which is all there is where the log says nothing.
     for s in seats.iter_mut().filter(|s| s.character.is_none()) {
-        s.character = named.character(s.role, &s.item_id, &s.host);
+        let covers = |l: &&Seat| l.same_part(s) && l.host == s.host && l.overlaps(s);
+        s.character = if s.role.is_none() && !led.is_empty() {
+            let then = led.iter().rfind(|(at, _)| *at <= s.from);
+            then.or(led.first()).and_then(|(_, c)| c.clone())
+        } else if logged.iter().any(|l| covers(&l)) {
+            None
+        } else {
+            named.character(s.role, &s.item_id, &s.host)
+        };
     }
     seats.sort_by(|a, b| a.from.cmp(&b.from).then_with(|| a.item_id.cmp(&b.item_id)));
     seats
@@ -1122,6 +1144,46 @@ mod tests {
         );
         let held: Vec<String> = seats(&records).into_iter().map(|s| s.host).collect();
         assert_eq!(held, ["claude", "cursor", "codex"]);
+    }
+
+    #[test]
+    fn everyone_keeps_the_character_it_set_to_work_as_whatever_the_list_says_now() {
+        let list = "## Shift\n\n- Main: claude as \"Mo\" (m0m0)\n\n## Items\n- [ ] 1. One <!-- id: w1ex -->\n  - Builder: claude as \"Bo\" (b2b2)\n- [ ] 2. Two <!-- id: w2ex -->\n  - Builder: claude as \"Bo\" (b2b2)\n";
+        let log = "2026-12-16 22:00:00 (UTC+04:00) · the Coordinator works as \"Grace\" (g1g1)\n\
+            2026-12-16 22:01:00 (UTC+04:00) · Builder of item w1ex started (pid 1, worktree /w) · claude as \"Ada\" (k3x9)\n\
+            2026-12-16 22:02:00 (UTC+04:00) · Builder of item w2ex started (pid 2, worktree /w) · claude\n\
+            2026-12-16 23:00:00 (UTC+04:00) · the Coordinator works as no character\n";
+        let at = |text: &str| stamp(&format!("2026-12-16 {text} (UTC+04:00)")).unwrap().0;
+        let session = |from: &str| {
+            let from = at(from);
+            format!(
+                "s {from} {} 10 - - switched-away host=claude/opus run=night\n",
+                from + 10
+            )
+        };
+        let records = Records {
+            punch_list: Some(list.into()),
+            shift_log: Some(log.into()),
+            ledgers: vec![(
+                "01-one-w1ex.md.tsv".into(),
+                session("22:00:30") + &session("23:00:30"),
+            )],
+            shift_id: "night".into(),
+            ..Records::default()
+        };
+        let told: Vec<(bool, Option<String>)> = seats(&records)
+            .into_iter()
+            .map(|s| (s.role.is_some(), s.character.map(|c| c.name)))
+            .collect();
+        assert_eq!(
+            told,
+            [
+                (false, Some("Grace".to_owned())),
+                (true, Some("Ada".to_owned())),
+                (true, None),
+                (false, None),
+            ]
+        );
     }
 
     #[test]
