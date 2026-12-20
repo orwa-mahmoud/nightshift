@@ -12,6 +12,7 @@ use std::process::{Command, Stdio};
 
 use super::archive_final::{Whole, INCOMPLETE};
 use super::repair_leftovers::{find, Kind, Leftover};
+use super::repair_older::{self, Older};
 use nightshift_domain::layout::UNNAMED_SHIFT;
 use nightshift_infra::archive_journal::{self, Journal};
 use nightshift_infra::shift_folder::{self, Filing, Pair};
@@ -23,7 +24,7 @@ use nightshift_infra::{clock, drafts, lease, write};
 const USAGE: &str = include_str!("../../usage/repair.txt");
 const PREFIX: &str = "repair";
 
-enum Stop {
+pub(super) enum Stop {
     Usage(String),
     Refuse(String, String),
     /// The owner has to choose; what to choose between was printed.
@@ -32,7 +33,7 @@ enum Stop {
     Incomplete,
 }
 
-fn refuse(what: impl Into<String>, repair: impl Into<String>) -> Stop {
+pub(super) fn refuse(what: impl Into<String>, repair: impl Into<String>) -> Stop {
     Stop::Refuse(what.into(), repair.into())
 }
 
@@ -396,6 +397,9 @@ fn archive(a: &Args) -> Result<String, Stop> {
     let ws = workspace(a)?;
     let site =
         Site::open(&ws, None).map_err(|e| refuse(format!("workspace {e}"), "run ns doctor"))?;
+    if !a.file.is_empty() {
+        return repair_older::choose(&site, (&a.file, &a.run), a.check);
+    }
     let journals: Vec<Journal> = archive_journal::all(&site)
         .into_iter()
         .filter(|j| a.run.is_empty() || j.run == a.run)
@@ -403,6 +407,10 @@ fn archive(a: &Args) -> Result<String, Stop> {
     let leftovers =
         find(&site, &a.run).map_err(|e| refuse(format!("archive {e}"), "run ns doctor"))?;
     if journals.is_empty() && leftovers.is_empty() {
+        let older = repair_older::file(&site, &a.run, a.check)?;
+        if !older.said.is_empty() {
+            return older.ended(true);
+        }
         return Ok(if a.run.is_empty() {
             "ok archive nothing was interrupted; nothing changed\n".to_owned()
         } else {
@@ -438,11 +446,14 @@ fn archive(a: &Args) -> Result<String, Stop> {
             out.push_str(&finish_leftover(&ws, &site, left)?);
         }
     }
-    if waits {
-        print!("{out}");
-        return Err(Stop::Incomplete);
+    let older = repair_older::file(&site, &a.run, a.check)?;
+    out.push_str(&older.said);
+    Older {
+        said: out,
+        left: waits | older.left,
+        ..older
     }
-    Ok(out)
+    .ended(false)
 }
 
 /// What a leftover folder is and what would settle it.

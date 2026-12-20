@@ -8,12 +8,13 @@ use std::path::{Path, PathBuf};
 use nightshift_infra::archive_files as files;
 use nightshift_infra::archive_journal;
 use nightshift_infra::carry_forward::{asked_in, Shift, Unfiled};
+use nightshift_infra::filing_links::place;
 use nightshift_infra::folder_move::{self, Recovered};
 use nightshift_infra::revise::{revise, Revised};
 use nightshift_infra::shift_folder::{self, Filing};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{is_plain_file, is_plain_folder};
-use nightshift_infra::{decision_pages, drafts, plans, receipts_index, trail};
+use nightshift_infra::{decision_pages, drafts, older_records, plans, receipts_index, trail};
 
 use super::archive_receipts::{release_agents, release_shift_worktree, VERB};
 
@@ -112,6 +113,7 @@ impl Whole<'_> {
             // Something wrote to the shift where it was live, and a folder is there again.
             if !is_plain_folder(&self.live) {
                 archive_journal::close(self.site, self.run);
+                self.file_older_records();
                 println!("{}", self.filed.display());
                 return 0;
             }
@@ -120,6 +122,23 @@ impl Whole<'_> {
             self.live.display().to_string(),
             "something writes to it again each time it is filed",
         )])
+    }
+
+    /// File the planning records an earlier layout kept outside the shift's folder with it. One that
+    /// stays is named, and `ns repair archive` lists it again; the shift itself is filed.
+    fn file_older_records(&self) {
+        let dir = self
+            .filed
+            .strip_prefix(self.site.state().root())
+            .map_or_default(place);
+        match older_records::settle::settle(self.site, Some(&dir)) {
+            Ok(done) => {
+                for line in done.lines.iter().chain(&done.left) {
+                    println!("{VERB}: {line}");
+                }
+            }
+            Err(why) => eprintln!("{VERB}: its older planning records were not looked at: {why}"),
+        }
     }
 
     fn incomplete(&self, left: &[Unfiled]) -> u8 {

@@ -59,6 +59,7 @@ mod morning_receipt;
 mod naming;
 mod normalize_output;
 mod observed;
+mod older_records;
 mod owner_changes;
 mod pages;
 mod path;

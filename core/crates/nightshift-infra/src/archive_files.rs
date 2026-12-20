@@ -10,6 +10,7 @@ use nightshift_domain::plan::{split_items, Split};
 use nightshift_domain::punch;
 use nightshift_domain::record;
 
+use crate::older_records;
 use crate::paths::{relative, resolved};
 use crate::revise::{attempted, revise, Attempt, Revised};
 use crate::run_page::REVIEW_DISPOSITIONS;
@@ -322,7 +323,11 @@ fn review_source_once(
     if !dest.starts_with(ns) || !dest_ok(&dest) {
         return Err(2);
     }
-    let (left, filed) = inbox::read(&text).split(review_dispositions(key), false);
+    let (left, filed) = if key == "plan-record" {
+        notebook(site, &text, group)?
+    } else {
+        inbox::read(&text).split(REVIEW_DISPOSITIONS, false)
+    };
     if filed.is_empty() {
         return Ok(Attempt::Done(()));
     }
@@ -330,12 +335,24 @@ fn review_source_once(
     leave_pointer((&live, &text), &dest, label, left)
 }
 
+/// The planning notebook split into what stays and what is filed at `group`: its closed entries,
+/// but for those of a plan that waits or of another shift.
+fn notebook(site: &Site, text: &str, group: &Path) -> Result<(String, String), Failure> {
+    let dir = group.strip_prefix(site.state().root()).map_err(|_| 2_u8)?;
+    let others = older_records::of_others(site, &crate::filing_links::place(dir)).map_err(|e| {
+        eprintln!("archive-receipts: {e}");
+        2_u8
+    })?;
+    Ok(inbox::read(text)
+        .part(|entry| inbox::handled(entry, PLAN_RECORD_CLOSED) && !others.contains(entry)))
+}
+
 /// The live review file at `live`, which read `text`, rewritten as what stays in it, `left`, with a
 /// pointer named `label` to where its entries were filed, `dest`; again when it was edited since.
 ///
 /// # Errors
 /// `dest` has no relative path from `live`, or the write failed.
-fn leave_pointer(
+pub(crate) fn leave_pointer(
     (live, text): (&Path, &str),
     dest: &Path,
     label: &str,
@@ -368,16 +385,26 @@ fn file_entries(
     group: &Path,
     ns: &Path,
 ) -> Result<(), Failure> {
+    file_under(dest, (&arc::review_head(text), filed), live, group, ns)
+}
+
+/// As [`file_entries`], with `head` as what a new copy opens with.
+///
+/// # Errors
+/// As for [`file_entries`].
+pub(crate) fn file_under(
+    dest: &Path,
+    (head, filed): (&str, &str),
+    live: &str,
+    group: &Path,
+    ns: &Path,
+) -> Result<(), Failure> {
     fs::create_dir_all(dest.parent().ok_or(2_u8)?).map_err(|_| 2_u8)?;
     let chunk = tmp_relocated(filed, live, dest, group, ns).ok_or(2_u8)?;
     if dest.exists() {
         append_missing(dest, &chunk)?;
     } else {
-        let view = format!(
-            "{}\n{}",
-            arc::review_head(text),
-            arc::missing_blocks("", filed)
-        );
+        let view = format!("{head}\n{}", arc::missing_blocks("", filed));
         let first = tmp_relocated(&view, live, dest, group, ns).ok_or(2_u8)?;
         if write::replace(dest, &first).is_err() {
             discard(dest);
@@ -388,15 +415,6 @@ fn file_entries(
         Ok(())
     } else {
         Err(2)
-    }
-}
-
-/// The dispositions a review file files: a plan record's closed ones, else the reviewed ones.
-fn review_dispositions(key: &str) -> &'static str {
-    if key == "plan-record" {
-        PLAN_RECORD_CLOSED
-    } else {
-        REVIEW_DISPOSITIONS
     }
 }
 
