@@ -128,7 +128,7 @@ fn shown(site: &Site, shared: &Path, run: Option<&Path>, for_run: bool) -> Strin
     let (run_block, shared_block) = (run.map_or_default(block), block(shared));
     let source = |key: &str| {
         if run_block.contains_key(key) {
-            "run"
+            "shift"
         } else if shared_block.contains_key(key) {
             "rules"
         } else {
@@ -186,7 +186,9 @@ fn work(a: &Args) -> Result<String, String> {
         .path("rules")
         .ok_or("this layout names no rules file")?;
     let run = (!a.run.is_empty())
-        .then(|| rules_loader::shift_file_path(&site).ok_or("this layout keeps no rules for a run"))
+        .then(|| {
+            rules_loader::shift_file_path(&site).ok_or("this layout keeps no rules for a shift")
+        })
         .transpose()?;
     if !a.set.is_empty() || !a.unset.is_empty() {
         let _held = site

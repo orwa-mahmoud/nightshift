@@ -766,7 +766,7 @@ fn prompt(h: &Agent) -> String {
         h.words(),
         h.name
     );
-    let skill = "As the Helpers section of the nightshift skill says";
+    let skill = "As the Agents section of the nightshift skill says";
     if h.o.candidate > 0 {
         let number = h.o.candidate;
         let begin = if h.resume {

@@ -256,7 +256,7 @@ pub fn coordinator_prompt(site: &Site, prompt: &str) -> String {
         return prompt.to_owned();
     };
     let root = root.display();
-    format!("{prompt} This punch list names the agents that build, review or take over its items, in its Builder, Review and Fallback lines. Writing them there is the owner's approval to start those agents, so start them without asking: read {root}/skills/nightshift/references/shift/helpers.md first, then use \"{root}/runtime/ns\" start-agent. Work an item yourself only when every agent named for it was refused or failed, and tick it only after its named reviewer reviewed it or could not.")
+    format!("{prompt} This punch list names the agents that build, review or take over its items, in its Builder, Review and Fallback lines. Writing them there is the owner's approval to start those agents, so start them without asking: read {root}/skills/nightshift/references/shift/agents.md first, then use \"{root}/runtime/ns\" start-agent. Work an item yourself only when every agent named for it was refused or failed, and tick it only after its named Reviewer reviewed it or could not.")
 }
 
 /// The program a background worker of `host` runs: the first word of the owner's watch agent,
@@ -559,7 +559,9 @@ pub fn custom_name_ok(name: &str) -> bool {
 /// program not on `PATH`.
 pub fn custom_load(site: &Site, name: &str) -> Result<Custom, String> {
     if !custom_name_ok(name) {
-        return Err(format!("custom agent {name} is not a worker name"));
+        return Err(format!(
+            "custom agent {name}: that cannot be an agent's name"
+        ));
     }
     site.path("rules")
         .filter(|r| crate::state_dir::is_plain_file(r))

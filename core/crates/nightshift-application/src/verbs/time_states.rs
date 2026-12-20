@@ -99,7 +99,7 @@ pub fn run(args: &[String]) -> u8 {
     let workers = time_states::worker_lanes(&claims, &sessions);
     for (word, totals) in [
         ("elapsed", time_states::elapsed(&workers)),
-        ("worker", time_states::accumulated(&workers)),
+        ("agent", time_states::accumulated(&workers)),
     ] {
         for state in State::ALL {
             println!(

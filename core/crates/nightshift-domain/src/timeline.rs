@@ -693,11 +693,7 @@ impl Chart<'_> {
             } else {
                 fill(state, "", self.colours)
             };
-            let totals = format!(
-                "{} elapsed · {} worker time",
-                legtime(wall),
-                legtime(worker)
-            );
+            let totals = format!("{} elapsed · {} agent time", legtime(wall), legtime(worker));
             put!(out, "<rect x=\"{}\" y=\"{}\" width=\"12.00\" height=\"12.00\" rx=\"2\" fill=\"{}\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/><text x=\"{}\" y=\"{}\">{}</text><text x=\"{}\" y=\"{}\" text-anchor=\"end\" fill=\"#444\">{}</text>\n",
                 px(g.legend_x + 1200), px(sy), swatch, px(g.legend_x + 3000), px(sy + 1000), crate::xml_text::escape(state.label()), px(g.legend_x + LEGEND_W - 1000), px(sy + 1000), crate::xml_text::escape(&totals));
         }

@@ -383,7 +383,7 @@ impl Plan<'_> {
             if self.several && nightshift_domain::layout::is_per_shift(&cur) {
                 if let Some(p) = self.leftover(&key, &cur) {
                     out.push(Record::Note(format!(
-                        "{p} stays: runs/ holds several runs, so it has no single run to move into"
+                        "{p} stays: runs/ holds several shifts, so it has no single shift to move into"
                     )));
                 }
                 continue;
@@ -955,7 +955,7 @@ pub fn plan(site: &Site) -> Result<Vec<Record>, String> {
         }
     }
     if p.cur("receipts-repo").is_some_and(|f| p.abs(&f).is_dir()) && !moves.is_empty() {
-        out.push(Record::Note("the receipts repository shows each move once you commit; run/ is left out of it from now on".into()));
+        out.push(Record::Note("the receipts repository shows each move once you commit; runtime/ is left out of it from now on".into()));
     }
     if kind(ws) == StateKind::Legacy {
         out.push(Record::Marker(version, LAYOUT_VERSION.to_string()));

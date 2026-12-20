@@ -1,4 +1,4 @@
-# Helpers and reviewers
+# Builders, Reviewers and Judges
 
 Read this when the contract above `## Items` allows helpers or asks for a review of each finished item, and when the prompt names you as a helper or reviewer.
 

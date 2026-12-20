@@ -248,7 +248,7 @@ impl Gate<'_> {
     }
 
     fn blocked_worker_message(&self) -> String {
-        format!("Nothing has moved this shift since this headless session started: no tick, no commit, no checkpoint, and nothing new in a receipt, the snag log or the shift log. Something blocks you that only the owner can clear (a refused folder, a permission prompt nobody can answer, a missing tool). Write it as one entry in {}: what you tried, what was refused, and what would unblock it. Then end your turn: this session will be let go, and the watchman will not start another worker on this run until Start is run again.", self.site.name("parking-lot"))
+        format!("Nothing has moved this shift since this headless session started: no tick, no commit, no checkpoint, and nothing new in a receipt, the snag log or the shift log. Something blocks you that only the owner can clear (a refused folder, a permission prompt nobody can answer, a missing tool). Write it as one entry in {}: what you tried, what was refused, and what would unblock it. Then end your turn: this session will be let go, and the watchman will not start another worker on this shift until Start is run again.", self.site.name("parking-lot"))
     }
 
     fn long_unit_warn_due(&self, minutes: &str, stops: &progress::Stops) -> bool {

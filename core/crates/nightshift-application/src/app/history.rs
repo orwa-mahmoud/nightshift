@@ -117,7 +117,7 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
         }
         Ok(out)
     };
-    kept(&format!("the runs of {}", project.path), read())
+    kept(&format!("the shifts of {}", project.path), read())
 }
 
 /// The history index's text and the file it came from.

@@ -33,7 +33,7 @@ work mode and target, artifact receipts, the completion record, and recent trans
 cannot make safely on its own — process liveness, the lease lines, and every Warning about a path
 that is not a usable file.
 
-With several runs, `ns status` prints a `run <name>` line per run (state, open item, deadline) and,
+With several runs, `ns status` prints a `shift <name>` line per shift (state, open item, deadline) and,
 with none named, stops there. For one run's facts, run `ns status --shift <name>`.
 
 ## 2. Render, never re-derive
@@ -59,7 +59,7 @@ Do not print a project tool's raw output, credentials, raw evidence, a session i
 path. The inspectors do not emit them; do not go looking.
 
 **Messages.** To ask or answer a running shift, pipe the text to `ns send-message --shift <name>`; it
-prints the run's messages file. The worker replies there under `## Worker · <time>` after its next
+prints the shift's messages file. The Coordinator replies there under `## Agent · <time>` after its next
 tool call; read and relay the reply on the owner's next turn.
 
 The project inventory (Doctor describes it) is a separate report the owner asks for by name.

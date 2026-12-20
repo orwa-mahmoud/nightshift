@@ -622,14 +622,14 @@ impl Chat {
     /// alone does not say which run is meant.
     fn run_for(folder: &str, named: Option<String>) -> Result<String, ChatError> {
         let runs = super::runs::all(std::path::Path::new(folder)).map_err(|e| {
-            ChatError::Invalid(format!("the project's runs could not be read: {e:?}"))
+            ChatError::Invalid(format!("the project's shifts could not be read: {e:?}"))
         })?;
         if let Some(id) = named {
             return runs
                 .iter()
                 .any(|r| r.id == id)
                 .then_some(id.clone())
-                .ok_or_else(|| ChatError::Invalid(format!("the project has no run {id}")));
+                .ok_or_else(|| ChatError::Invalid(format!("the project has no shift {id}")));
         }
         let going: Vec<&str> = runs
             .iter()
@@ -643,11 +643,11 @@ impl Chat {
         match going.as_slice() {
             [only] => Ok((*only).to_owned()),
             [] => Err(ChatError::Invalid(
-                "a run session needs a run, and the project has none going: name it with runId"
+                "a session about a shift needs one, and the project has none going: name it with runId"
                     .into(),
             )),
             several => Err(ChatError::Invalid(format!(
-                "a run session needs its run named with runId: the project has {} going ({})",
+                "a session about a shift needs it named with runId: the project has {} going ({})",
                 several.len(),
                 several.join(", ")
             ))),

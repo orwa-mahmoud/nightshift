@@ -41,6 +41,6 @@ its prompt, and wins over that spelling. With nothing after -- and neither flag,
 unchanged. A worker that exits at once is reported with the
 CLI's own message and the command to retry with.
 
-Prints one verdict per line, as the Start preflight does: `ok run <name>` names the shift, then
+Prints one verdict per line, as the Start preflight does: `ok shift <name>` names the shift, then
 `ok`, `warn` or `refuse` lines for each step, each refusal followed by its `repair`.
 Exit: 0 placed (and started, with --background) · 1 refused · 2 usage

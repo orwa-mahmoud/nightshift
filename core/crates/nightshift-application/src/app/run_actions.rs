@@ -26,8 +26,8 @@ const NAME_MAX: usize = 200;
 /// `stop-shift` exits 2 when it wrote the stop-work order but could not confirm the watchman; the
 /// order is on disk, which is what was asked.
 const STOP_UNCONFIRMED: i32 = 2;
-/// The line `start-shift` prints once the run's folder exists.
-const STARTED_PREFIX: &str = "ok run ";
+/// The line `start-shift` prints once the shift's folder exists.
+const STARTED_PREFIX: &str = "ok shift ";
 
 /// A field of a request that cannot take its value.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -232,7 +232,7 @@ pub fn start(
         .map(str::to_owned)
         .ok_or_else(|| {
             eprintln!(
-                "ns ui: start-shift in {} printed no run name",
+                "ns ui: start-shift in {} printed no shift name",
                 project.display()
             );
             VerbError::Refused {

@@ -5,14 +5,14 @@ ns repair — the scoped repairs Doctor points at. Doctor itself changes nothing
   ns repair hooks   [--project DIR] --host HOST
 
 archive  finishes an archive that was started and cut short. An archive of an ended shift
-         notes its run, its shift and where it files before its first record moves; a note
+         notes its name, its id and where it files before its first record moves; a note
          still there is an archive the owner asked for and that did not finish. This compares
          what is in the archive folder with what is still live, record by record, and then
          completes the same archive with what it was first asked: records already filed are
          left as filed, the rest are filed, and a record that differs on the two sides is kept
          on both and named. It starts no archive: with no such note it prints that nothing was
          interrupted and changes nothing. It applies no retention and deletes nothing an
-         archive would not. Refused while the run is armed, while a process still holds its
+         archive would not. Refused while the shift is armed, while a process still holds its
          lease, and while a stop-work order stands. --check prints the comparison and stops.
 record   for a record that cannot be read as text, or is gone. The bytes that are there are
          first copied beside the file as <file>.damaged-<time>, and never changed. Then the

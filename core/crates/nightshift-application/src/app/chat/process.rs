@@ -300,7 +300,7 @@ impl Chat {
         };
         self.record(id, &event);
         rx.recv()
-            .unwrap_or_else(|_| Answer::Deny("The run was stopped.".into()))
+            .unwrap_or_else(|_| Answer::Deny("The turn was stopped.".into()))
     }
 
     /// The person's answer to a permission or a question.

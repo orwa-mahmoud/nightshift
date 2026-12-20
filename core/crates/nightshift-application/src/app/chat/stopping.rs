@@ -14,7 +14,7 @@ impl Chat {
                 .get_mut(id)
                 .ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
             for (_, p) in std::mem::take(&mut l.pending) {
-                drop(p.reply.send(Answer::Deny("The run was stopped.".into())));
+                drop(p.reply.send(Answer::Deny("The turn was stopped.".into())));
             }
             l.agent.take()
         };

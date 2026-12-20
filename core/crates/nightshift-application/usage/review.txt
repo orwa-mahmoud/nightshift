@@ -19,8 +19,8 @@ a new open item that links to this one and carries its done criteria with the
 reason added as one more. --to says where the revision goes: `next` (the
 default) puts it first on the drafting table for the next shift, `plan` puts
 it in the plan named with --plan, at --place counted from 1 or at the end, and
-`now` puts it before the first open item of the run's own punch list while
-that run's shift is on. The name is --by, or the Git user name.
+`now` puts it before the first open item of the shift's own punch list while
+it is running. The name is --by, or the Git user name.
 
 Prints one verdict per line: `ok`, or `refuse` followed by its `repair`.
 Exit: 0 done · 1 refused · 2 usage

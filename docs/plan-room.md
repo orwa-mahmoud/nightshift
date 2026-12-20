@@ -85,7 +85,7 @@ others have given their verdict. The plan marks the item:
 Each candidate is built in its own worktree, as any item a Builder takes is. The shift's page shows
 the candidates and the verdict, and when you are the judge you choose there; the shift merges your
 choice. The item's receipt says which candidate was taken and why, with every candidate linked. An
-item you do not mark is built once. [Helpers](../plugins/nightshift/skills/nightshift/references/shift/helpers.md#competitions)
+item you do not mark is built once. [Agents](../plugins/nightshift/skills/nightshift/references/shift/agents.md#competitions)
 has the steps the shift follows.
 
 Your answer is recorded in the plan record, so the question is never repeated for the same plan.

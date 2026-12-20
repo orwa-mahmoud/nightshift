@@ -348,7 +348,7 @@ impl HostAdapter for Claude {
         vec![if granted {
             "OK   headless permissions look granted".to_owned()
         } else {
-            "WARN no bypassPermissions/allow in .claude/settings*.json — a headless Claude run may stall".to_owned()
+            "WARN no bypassPermissions/allow in .claude/settings*.json — a headless Claude session may stall".to_owned()
         }]
     }
 
@@ -542,7 +542,7 @@ impl HostAdapter for Codex {
             lines.push(if full || project {
                 "OK   --agent carries a headless sandbox grant".to_owned()
             } else {
-                "WARN --agent names Codex without a headless grant; the run may stall on the first tool".to_owned()
+                "WARN --agent names Codex without a headless grant; the shift may stall on the first tool".to_owned()
             });
         }
         lines

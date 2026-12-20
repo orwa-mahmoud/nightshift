@@ -548,7 +548,7 @@ The run's own `rules.json` is read first, then a member file selected with `--se
 team's `rules.json`. `start-agent` uses an explicit `--model` or `--effort` in place of the model
 and effort this block records.
 [Commands](commands.md#models-effort-and-which-hosts-are-installed) is the flag spelling, and
-[one shift, three roles](../plugins/nightshift/skills/nightshift/references/shift/helpers.md#one-shift-three-roles)
+[one shift, three roles](../plugins/nightshift/skills/nightshift/references/shift/agents.md#one-shift-three-roles)
 is a filled example.
 
 | Key | Default | What it records |

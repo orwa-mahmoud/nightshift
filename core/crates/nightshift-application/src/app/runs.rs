@@ -602,7 +602,7 @@ pub fn insight(
     let merged = nightshift_domain::events::merge(&streams);
     for line in &merged.unreadable {
         eprintln!(
-            "ns ui: a line of the event log of run {} is not an event: {line}",
+            "ns ui: a line of the event log of shift {} is not an event: {line}",
             run.id
         );
     }

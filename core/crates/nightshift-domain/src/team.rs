@@ -209,15 +209,15 @@ impl Change {
                         let count = s["count"]
                             .as_u64()
                             .filter(|n| *n > 0)
-                            .ok_or("each helper's model says how many, from 1")?;
+                            .ok_or("each Builder's model says how many, from 1")?;
                         Ok((count, Assignment::from_json(&s["seat"])?))
                     })
                     .collect::<Result<Vec<_>, String>>()?;
                 let at_once = h["atOnce"]
                     .as_u64()
-                    .ok_or("a whole number says how many helpers may work at once")?;
+                    .ok_or("a whole number says how many Builders may work at once")?;
                 if at_once == 0 && !seats.is_empty() {
-                    return Err("with no helpers there are no helper models to name".to_owned());
+                    return Err("with no Builders there are no Builder models to name".to_owned());
                 }
                 Some(Some(Builders { at_once, seats }))
             }

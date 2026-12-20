@@ -388,7 +388,7 @@ fn competition_notice(text: &str, label: &str) -> Option<String> {
         .map(|i| i.id)
         .filter(|id| !id.is_empty())?;
     Some(format!(
-        "this item is a competition of {} candidates, {}, judged by {}: do not build it yourself; start them with `ns competition start --item {id}`, carry on with other items while they work, and follow Competitions in the Helpers section of the nightshift skill for the verdict, the merge and the tick",
+        "this item is a competition of {} candidates, {}, judged by {}: do not build it yourself; start them with `ns competition start --item {id}`, carry on with other items while they work, and follow Competitions in the Agents section of the nightshift skill for the verdict, the merge and the tick",
         plan.count,
         plan.pace.words(),
         plan.judge.words()
@@ -420,7 +420,7 @@ fn start_line(site: &Site, label: &str) -> String {
         .is_some_and(|run| site.layout().agent_field(&run, "parent").is_some());
     if contract_allows_agents(&text) && !agent_run {
         strip_dot(&mut sections);
-        sections.push_str("; the contract allows Builders: before you start it, hand any open item that touches other files and needs nothing from this one to a Builder with `ns start-agent --item <id> --host <host>`, then merge, gate and tick it as the Helpers section of the nightshift skill says.");
+        sections.push_str("; the contract allows Builders: before you start it, hand any open item that touches other files and needs nothing from this one to a Builder with `ns start-agent --item <id> --host <host>`, then merge, gate and tick it as the Agents section of the nightshift skill says.");
     }
     let criteria = nightshift_domain::done_criteria::of_label(&text, label).len();
     if criteria > 0 {
