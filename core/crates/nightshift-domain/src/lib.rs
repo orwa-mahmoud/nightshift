@@ -75,6 +75,7 @@ pub mod line_ends;
 pub mod loop_guard;
 pub mod made_again;
 pub mod migrate;
+pub mod model_names;
 pub mod morning_read;
 pub mod naming;
 pub mod nav;

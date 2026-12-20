@@ -26,31 +26,6 @@ fn px(h: i64) -> String {
     format!("{}.{:02}", h / 100, h % 100)
 }
 
-fn pretty(m: &str) -> String {
-    let Some(rest) = m.strip_prefix("claude-") else {
-        return m.to_owned();
-    };
-    let rest = match rest.rsplit_once('-') {
-        Some((head, tail)) if tail.len() == 8 && tail.bytes().all(|b| b.is_ascii_digit()) => head,
-        _ => rest,
-    };
-    let p: Vec<&str> = rest.split('-').collect();
-    let mut out: String = p[0].chars().take(1).flat_map(char::to_uppercase).collect();
-    out.push_str(
-        p[0].get(p[0].chars().next().map_or(0, char::len_utf8)..)
-            .unwrap_or(""),
-    );
-    if p.len() > 1 {
-        out.push(' ');
-        out.push_str(p[1]);
-        for x in &p[2..] {
-            out.push('.');
-            out.push_str(x);
-        }
-    }
-    out
-}
-
 fn model_name(host: &str, agent: bool) -> String {
     if host.is_empty() {
         return String::new();
@@ -58,7 +33,7 @@ fn model_name(host: &str, agent: bool) -> String {
     for part in host.split('+') {
         let m = part.split('/').nth(1).unwrap_or("");
         if !m.is_empty() && m != "-" && m != "unknown" {
-            return pretty(m);
+            return crate::model_names::shown(m);
         }
     }
     let h = host
