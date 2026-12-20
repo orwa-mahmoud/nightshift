@@ -56,14 +56,19 @@ class ReviewLog {
     const by = agentOf(event);
     const [reviews, joined, ended] = [event.role === AGENT_ROLES.reviewer, event.kind === TIMELINE_KINDS.agentJoined, event.kind === TIMELINE_KINDS.agentEnded];
     const broke = event.failed || event.left !== null;
-    if (reviews && joined) this.add({ kind: this.#read ? REVIEW_STEPS.askedAgain : REVIEW_STEPS.asked, at, by });
-    if (reviews && ended && !this.#judged) this.add({ kind: broke ? REVIEW_STEPS.cancelled : REVIEW_STEPS.ended, at });
+    this.#fromReviewer(reviews, joined, ended, broke, at, by);
     if (event.role !== AGENT_ROLES.builder || event.number !== null) return;
     if (joined) {
       this.#made = null;
       if (this.#read) this.add({ kind: REVIEW_STEPS.fixStarted, at, by });
     }
     if (ended && !broke && this.#made !== by) this.add({ kind: this.#read ? REVIEW_STEPS.fixed : REVIEW_STEPS.finished, at, by });
+  }
+
+  /** Records a Reviewer's join or end of a session. */
+  #fromReviewer(reviews: boolean, joined: boolean, ended: boolean, broke: boolean, at: number, by: string): void {
+    if (reviews && joined) this.add({ kind: this.#read ? REVIEW_STEPS.askedAgain : REVIEW_STEPS.asked, at, by });
+    if (reviews && ended && !this.#judged) this.add({ kind: broke ? REVIEW_STEPS.cancelled : REVIEW_STEPS.ended, at });
   }
 
   add(step: ReviewStep): void {
@@ -158,7 +163,8 @@ export const activityOf = (events: readonly TimelineEvent[], records: readonly T
 
   const seen = new Set<string>();
   const entries = [...events.map((event) => ({ at: Date.parse(event.at), id: event.id, tell: (at: number) => { see(event, at); } })), ...records.map((record) => ({ at: Date.parse(record.at), id: record.id, tell: (at: number) => { note(record, at); } }))];
-  for (const { at, id, tell } of entries.sort((left, right) => left.at - right.at)) {
+  const ordered = entries.toSorted((left, right) => left.at - right.at);
+  for (const { at, id, tell } of ordered) {
     if (Number.isNaN(at) || seen.has(id)) continue;
     seen.add(id);
     tell(at);

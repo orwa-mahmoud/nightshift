@@ -7,7 +7,10 @@ import { sameSkill } from "./api";
 /** A source's name as the person reads it: their own skills by that name, a library by the one they gave it. */
 export const useSourceName = (): ((source: SkillSource | undefined, id: string) => string) => {
   const { t } = useTranslation(NAMESPACES.characters);
-  return (source, id) => (source === undefined ? id : source.kind === SKILL_SOURCE_KINDS.personal ? t("skills.yourOwn") : source.name);
+  return (source, id) => {
+    if (source === undefined) return id;
+    return source.kind === SKILL_SOURCE_KINDS.personal ? t("skills.yourOwn") : source.name;
+  };
 };
 
 /** A skill as a picker's value, and back. */

@@ -1,4 +1,5 @@
 import { seatOf, seatText } from "@contracts/agents";
+import type { Character, CharacterSeat } from "@contracts/characters";
 import type { Assignment, PlanAgent, ReviewAssignment } from "@contracts/plans";
 import { NO_CHARACTER, REVIEW_CHOICES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
@@ -19,6 +20,31 @@ import { actingAs, characterSaid, namedIn, onSeat, type SaidLines, seatSaid, typ
 import { useAgentWords } from "./use-words";
 
 const LIST = { withinPortal: false } as const;
+
+/** Writes the model chosen for this line, or that nobody reviews. */
+const modelPicked = (value: string | null, own: Assignment | null, onChange: (next: ReviewAssignment | null) => void): void => {
+  if (value === REVIEW_CHOICES.none) onChange(REVIEW_CHOICES.none);
+  else onChange(onSeat(own, value === null ? null : seatOfChoice(value)));
+};
+
+/** Puts the character's preferred seat on this line, when the plan can name it. */
+const preferredUsed = (preferred: CharacterSeat | undefined, own: Assignment | null, onChange: (next: ReviewAssignment | null) => void): void => {
+  if (preferred === undefined) return;
+  const at = seatOf(seatChoiceOf(preferred));
+  if (at !== null) onChange(onSeat(own, { ...seatOfChoice(seatText(at)), ...(preferred.effort === null || preferred.model === null ? {} : { effort: preferred.effort }) }));
+};
+
+/** Writes the character chosen for this line, or that it acts as none. */
+const characterPicked = (value: string | null, characters: readonly Character[], own: Assignment | null, onChange: (next: ReviewAssignment | null) => void): void => {
+  const picked = characters.find((each) => each.id === value);
+  if (value === null) onChange(actingAs(own, undefined));
+  else if (value === NO_CHARACTER) onChange(actingAs(own, NO_CHARACTER));
+  else if (picked !== undefined) onChange(actingAs(own, { id: picked.id, name: picked.name }));
+};
+
+/** Whether this line itself changed the character, the skills or the seat. */
+const changedOnThisLine = (inForce: { readonly name: string } | null, own: Assignment | null, seat: ReturnType<typeof seatSaid>, needsAgent: boolean, named: { readonly id: string } | null): boolean =>
+  inForce !== null && ((own?.skills ?? []).length > 0 || (seat !== null && !needsAgent && named !== null));
 
 /** The skills of one assignment: each on or off here alone, and any other one a source offers. */
 const SkillSwitches = ({ shown, name, disabled, onSwitch }: Readonly<{ shown: readonly ShownSkill[]; name: string; disabled: boolean; onSwitch: (skill: ShownSkill, on: boolean) => void }>) => {
@@ -96,38 +122,24 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, choices,
   const preferred = character?.preferredSeats.find((each) => each.connection === null && choices.some((offered) => offered.value === seatChoiceOf(each)));
   const worksOn = seat === null && agent !== undefined ? choiceOfSeat({ ...(agent.host === null ? {} : { host: agent.host.value }), ...(agent.model === null ? {} : { model: agent.model.value }) }) : choice;
   const suggests = preferred !== undefined && worksOn !== seatChoiceOf(preferred);
-  const changedHere = inForce !== null && ((own?.skills ?? []).length > 0 || (seat !== null && !needsAgent && named !== null));
+  const changedHere = changedOnThisLine(inForce, own, seat, needsAgent, named);
   const modelData = [
     ...(offersNobody ? [{ value: REVIEW_CHOICES.none, label: t("reviewNone") }] : []),
     // A model no list holds any more, or an agent of the project's own, stays where it is chosen.
     ...(choice === null || seat === null || choices.some((each) => each.value === choice) ? [] : [{ value: choice, label: words.nameOf(seat) }]),
     ...choices,
   ];
-  const pickModel = (value: string | null) => {
-    if (value === REVIEW_CHOICES.none) onChange(REVIEW_CHOICES.none);
-    else onChange(onSeat(own, value === null ? null : seatOfChoice(value)));
-  };
-  const usePreferred = () => {
-    if (preferred === undefined) return;
-    const at = seatOf(seatChoiceOf(preferred));
-    if (at !== null) onChange(onSeat(own, { ...seatOfChoice(seatText(at)), ...(preferred.effort === null || preferred.model === null ? {} : { effort: preferred.effort }) }));
-  };
+  const usePreferred = () => { preferredUsed(preferred, own, onChange); };
   const characterData = [
     { value: NO_CHARACTER, label: t("agents.noCharacter") },
     ...characters.filter((each) => !each.retired || each.id === named?.id).map((each) => ({ value: each.id, label: each.retired ? tCharacters("pick.retiredName", { name: each.name }) : each.name })),
     ...(named === null || lookup(named.id) !== undefined ? [] : [{ value: named.id, label: t("agents.notHere", { character: named.name }) }]),
   ];
-  const pickCharacter = (value: string | null) => {
-    const picked = characters.find((each) => each.id === value);
-    if (value === null) onChange(actingAs(own, undefined));
-    else if (value === NO_CHARACTER) onChange(actingAs(own, NO_CHARACTER));
-    else if (picked !== undefined) onChange(actingAs(own, { id: picked.id, name: picked.name }));
-  };
   const inheritsCharacter = namedIn(inheritedCharacter);
   return (
     <Stack gap="xs" data-testid="assignment-fields">
       <SimpleGrid cols={{ base: 1, sm: plain ? 2 : 3 }} spacing="sm" verticalSpacing="xs">
-        <Select size="xs" label={t("agents.fields.model")} aria-label={t("agents.fields.modelOf", { name })} placeholder={words.inherited(agent)} data={modelData} value={nobody ? REVIEW_CHOICES.none : choice} onChange={pickModel} clearable={!needsAgent} allowDeselect={false} searchable disabled={disabled} comboboxProps={LIST} />
+        <Select size="xs" label={t("agents.fields.model")} aria-label={t("agents.fields.modelOf", { name })} placeholder={words.inherited(agent)} data={modelData} value={nobody ? REVIEW_CHOICES.none : choice} onChange={(value) => { modelPicked(value, own, onChange); }} clearable={!needsAgent} allowDeselect={false} searchable disabled={disabled} comboboxProps={LIST} />
         {!nobody && (
           <Select
             size="xs"
@@ -150,7 +162,7 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, choices,
             placeholder={inheritsCharacter === null ? t("agents.noCharacter") : t("fromPlan", { seat: inheritsCharacter.name })}
             data={characterData}
             value={named?.id ?? (ownCharacter === NO_CHARACTER ? NO_CHARACTER : null)}
-            onChange={pickCharacter}
+            onChange={(value) => { characterPicked(value, characters, own, onChange); }}
             clearable
             allowDeselect={false}
             searchable
@@ -170,8 +182,11 @@ export const AssignmentFields = ({ projectId, name, said, wider, agent, choices,
               {t("agents.usePreferred", { character: character.name, agent: words.nameOf({ host: preferred.host, ...(preferred.model === null ? {} : { model: preferred.model }) }) })}
             </Button>
           )}
-          {changedHere && (
-            <Button size="compact-xs" variant="subtle" disabled={disabled} onClick={() => { onChange(needsAgent || named === null ? onSeat(named === null ? null : actingAs(null, named), seat) : actingAs(null, named)); }}>
+          {changedHere && inForce !== null && (
+            <Button size="compact-xs" variant="subtle" disabled={disabled} onClick={() => {
+              const kept = named === null ? null : actingAs(null, named);
+              onChange(needsAgent || named === null ? onSeat(kept, seat) : actingAs(null, named));
+            }}>
               {t("agents.reset", { character: character?.name ?? inForce.name })}
             </Button>
           )}

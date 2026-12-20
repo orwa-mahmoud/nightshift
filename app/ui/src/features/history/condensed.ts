@@ -13,8 +13,15 @@ export interface Subject {
   readonly details: string | null;
 }
 
-const HEADING = /^### +(.+)$/;
-const FIELD = /^([A-Z][a-z]+): *(.*)$/;
+const FIELD = /^([A-Z][a-z]+): *([^ ].*)?$/;
+/** The name on a subject heading; undefined when the line is not one. */
+const headingOf = (line: string): string | undefined => {
+  if (!line.startsWith("### ")) return undefined;
+  const rest = line.slice(4);
+  const name = rest.replace(/^ +/, "");
+  if (name !== "") return name;
+  return rest.length > 0 ? " " : undefined;
+};
 /** The line that only points at the details, which show under the subject. */
 const DETAIL = "Detail";
 const isField = (name: string): name is SubjectField => (SUBJECT_FIELDS as readonly string[]).includes(name);
@@ -43,7 +50,7 @@ export const subjectsOf = (condensed: string | null, files: readonly HistorySubj
   const lead: string[] = [];
   const blocks: { readonly name: string; readonly lines: string[] }[] = [];
   for (const line of (condensed ?? "").split(/\r?\n/)) {
-    const name = HEADING.exec(line)?.[1];
+    const name = headingOf(line);
     if (name !== undefined) blocks.push({ name, lines: [] });
     else (blocks.at(-1)?.lines ?? lead).push(line);
   }

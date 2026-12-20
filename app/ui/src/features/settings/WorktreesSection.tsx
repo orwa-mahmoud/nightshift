@@ -14,7 +14,8 @@ const RemoveMerged = ({ projectId, shiftId }: Readonly<{ projectId: string; shif
   const settings = useWorktreeSettings(projectId, shiftId);
   const change = useSetWorktreeSettings(projectId, shiftId);
   const current = settings.data?.autoRemoveMerged;
-  const from = shiftId === null || current === undefined ? "" : ` ${t(`askOwner.source.${current.source}`)}`;
+  const sourceSaid = current === undefined ? "" : t(`askOwner.source.${current.source}`);
+  const from = shiftId === null || current === undefined ? "" : ` ${sourceSaid}`;
 
   return (
     <QueryState isPending={settings.isPending} error={settings.error} hasData={current !== undefined} onRetry={() => void settings.refetch()}>

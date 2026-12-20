@@ -13,13 +13,13 @@ import { Link } from "react-router";
 
 /** What an item's summary says, in the order a person reads it; the first two are always shown, also when they are missing. */
 const FIELDS = ["outcome", "verification", "limitations", "decisions", "references"] as const satisfies readonly (keyof DeliveredItem)[];
-const ALWAYS: readonly string[] = ["outcome", "verification"];
+const ALWAYS = new Set<string>(["outcome", "verification"]);
 
 const ItemFields = ({ projectId, path, item }: Readonly<{ projectId: string; path: string; item: DeliveredItem }>) => {
   const { t } = useTranslation(NAMESPACES.history);
   return (
     <Stack gap="sm">
-      {FIELDS.filter((field) => item[field] !== null || ALWAYS.includes(field)).map((field) => {
+      {FIELDS.filter((field) => item[field] !== null || ALWAYS.has(field)).map((field) => {
         const text = item[field];
         return (
           <Fact key={field} label={t(`delivery.fields.${field}`)}>

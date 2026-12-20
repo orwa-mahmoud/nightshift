@@ -83,7 +83,8 @@ const scalePlate = (): Mesh<PlaneGeometry, MeshBasicMaterial> => {
 /** The lines of a readout: the window, what is left, how it stands, and its reset. */
 const linesOf = (gauge: GaugeState, words: EnergyWords): readonly [string, string, string, string] => {
   const status = [gauge.availability === AVAILABILITY.limited ? words.limited : "", gauge.stale ? words.stale : ""].filter((part) => part !== "").join(" · ");
-  const reset = gauge.resetsIn === null ? "" : gauge.resetsIn > 0 ? words.resetClock(gauge.resetsIn) : words.resetDue;
+  const resetWords = gauge.resetsIn !== null && gauge.resetsIn > 0 ? words.resetClock(gauge.resetsIn) : words.resetDue;
+  const reset = gauge.resetsIn === null ? "" : resetWords;
   return [gauge.label, gauge.remaining === null ? words.unknown : words.remaining(gauge.remaining), status, reset];
 };
 

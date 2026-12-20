@@ -62,7 +62,10 @@ export const TeamSettings = () => {
           data={[{ value: HELP.none, label: t("team.builders.none") }, { value: HELP.some, label: t("team.builders.some") }]}
           value={helpChosen(builders)}
           placeholder={t("team.builders.contract")}
-          onChange={(value) => { setAtOnce(value === null ? null : value === HELP.none ? 0 : Math.max(builders?.atOnce ?? 0, FIRST_BUILDERS)); }}
+          onChange={(value) => {
+            const next = value === HELP.none ? 0 : Math.max(builders?.atOnce ?? 0, FIRST_BUILDERS);
+            setAtOnce(value === null ? null : next);
+          }}
           clearable
           disabled={busy}
         />

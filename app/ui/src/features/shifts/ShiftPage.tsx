@@ -223,9 +223,9 @@ export const ShiftPage = () => {
   // A refresh that is still answering for the shift just left never shows under this shift's address.
   const data = shift.data?.id === shiftId ? shift.data : undefined;
   // The page of one agent tells that agent's moments and time; the timeline it reads is its whole shift's.
-  const own = useMemo(() => (data === undefined || data.parentId === null ? events : momentsOfAgent(events, data)), [events, data]);
+  const own = useMemo(() => (data?.parentId === null || data === undefined ? events : momentsOfAgent(events, data)), [events, data]);
   const pace = useMemo(
-    () => (data === undefined || data.parentId === null ? paceOf(events, decisionCounts ?? { parked: 0, answered: 0 }) : paceOfAgent(own, data, Date.now())),
+    () => (data?.parentId === null || data === undefined ? paceOf(events, decisionCounts ?? { parked: 0, answered: 0 }) : paceOfAgent(own, data, Date.now())),
     [events, own, decisionCounts, data],
   );
   const seats = useCastSeats(timeline.data?.seats ?? NO_SEATS);

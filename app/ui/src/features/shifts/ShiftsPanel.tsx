@@ -35,6 +35,17 @@ const NowLine = ({ shift, work }: Readonly<{ shift: ShiftSummary; work: AtWork |
   return <Text size="xs" c="dimmed">{t("notFiled")}</Text>;
 };
 
+/** A shift's standing, with what it is doing now under it. */
+const StandingCell = ({ shift, work }: Readonly<{ shift: ShiftSummary; work: AtWork | undefined }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  return (
+    <Stack gap={4}>
+      <Group><Badge variant="light" color={STANDING_COLOURS[standingOf(shift)]}>{t(standingKey(shift))}</Badge></Group>
+      <NowLine shift={shift} work={work} />
+    </Stack>
+  );
+};
+
 /** A project's shifts that are not filed: the ones at work, paused or finished, each with its progress, time and tokens. */
 export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
@@ -55,12 +66,7 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       header: t("columns.standing"),
       sortable: true,
       filter: { type: "select", external: true, options: Object.values(SHIFT_STATES).map((state) => ({ value: state, label: t(`state.${state}`) })) },
-      accessor: (shift) => (
-        <Stack gap={4}>
-          <Group><Badge variant="light" color={STANDING_COLOURS[standingOf(shift)]}>{t(standingKey(shift))}</Badge></Group>
-          <NowLine shift={shift} work={works.get(shift.id)} />
-        </Stack>
-      ),
+      accessor: (shift) => <StandingCell shift={shift} work={works.get(shift.id)} />,
     };
     return shiftColumns(t, format, standing);
   }, [t, format, works]);

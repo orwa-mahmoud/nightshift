@@ -22,6 +22,8 @@ const SkillRow = ({ skill, listing, onChange, onRemove }: Readonly<{
   const found: SkillSummary | undefined = listing.skills.find((candidate) => sameSkill(candidate, skill));
   // Two sources may hold skills of one name, so each control names the source too.
   const place = { key: `${skill.key} (${sourceName(source, skill.source)})` };
+  const missing = source === undefined ? "skills.sourceGone" : "skills.notOffered";
+  const said = found === undefined ? t(missing, { source: sourceName(source, skill.source) }) : found.description;
   return (
     <Stack gap={2} data-testid="character-skill" data-source={skill.source} data-key={skill.key}>
       <Group justify="space-between" wrap="nowrap" align="flex-start">
@@ -40,7 +42,7 @@ const SkillRow = ({ skill, listing, onChange, onRemove }: Readonly<{
             )}
           </Group>
           <Text size="xs" c="dimmed" lineClamp={2}>
-            {found === undefined ? t(source === undefined ? "skills.sourceGone" : "skills.notOffered", { source: sourceName(source, skill.source) }) : found.description}
+            {said}
           </Text>
         </Stack>
         <Group gap="xs" wrap="nowrap">

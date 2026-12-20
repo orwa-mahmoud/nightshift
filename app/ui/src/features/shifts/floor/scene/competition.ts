@@ -288,7 +288,8 @@ const drawBoard = (view: BoardView) =>
     });
     // The middle is left to the paper being presented.
     if (view.presenting === null) {
-      const half = view.rounds.length === 0 ? WIDE : WIDE * (view.ballots.some(({ order }) => order.length > 1) ? 0.6 : 0.5);
+      const share = view.ballots.some(({ order }) => order.length > 1) ? 0.6 : 0.5;
+      const half = view.rounds.length === 0 ? WIDE : WIDE * share;
       drawBallots(context, view.ballots, half);
       drawRounds(context, view.rounds, half);
     }
