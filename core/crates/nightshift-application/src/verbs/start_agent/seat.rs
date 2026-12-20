@@ -2,14 +2,14 @@
 //! skills, from the item's lines, what the command names and the project's defaults.
 
 use nightshift_domain::assignment::Assignment;
-use nightshift_domain::assignment_pick::{character_id, Asked};
+use nightshift_domain::assignment_pick::{character_id, words, Asked, Before};
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
-use nightshift_domain::assignment_resolve::Found;
+use nightshift_domain::assignment_resolve::Effective;
 use nightshift_domain::plan_records::{HostSeat, RoleSeat};
 use nightshift_domain::shift_records::{agent_name, AgentRole, BUILDER};
-use nightshift_infra::cast;
+use nightshift_infra::cast::{self, EFFORT_FIELD, HOST_FIELD, MODEL_FIELD, PLACE_FIELD};
 use nightshift_infra::site::Site;
-use nightshift_infra::{agents, hosts, shift_records};
+use nightshift_infra::{agents, hosts, reading, shift_records};
 
 use super::Opts;
 use crate::casting::{self, Casting};
@@ -59,11 +59,58 @@ fn concerns(misread: &Misread, o: &Opts) -> bool {
     line.contains(&misread.line) && item.is_none_or(|id| id == o.item)
 }
 
-/// Settle who the agent is: `o` gets the host, model and effort it runs on, and the character and
-/// skills it works with are taken into the shift. Returns those as the agent's record and the shift
-/// log name them, empty when it has neither. A character or a skill that cannot be used is
-/// refused, and nothing takes its place.
-pub(super) fn settle(site: &Site, o: &mut Opts) -> Result<String, u8> {
+/// Who the agent being started is, settled before anything is written.
+pub(super) struct Settled {
+    who: Effective,
+    /// The character it acts as and its skills, as its record and the shift log name them; empty
+    /// for neither.
+    pub acts: String,
+    /// The plan's words its place came from; empty when the plan names nobody for it.
+    pub words: String,
+}
+
+impl Settled {
+    /// Take the character and the skills it works with into the shift.
+    pub(super) fn keep(&self, site: &Site) -> Result<(), String> {
+        for note in Casting::of(site)?.keep(&self.who)? {
+            println!("warn character-kept {note}");
+            nightshift_infra::shift_log::note_once(site, &note);
+        }
+        Ok(())
+    }
+}
+
+/// What the agent `name` was given when it was started before, as its record keeps it.
+fn given(site: &Site, name: &str) -> Option<Before> {
+    let field = |key: &str| site.layout().agent_field(name, key);
+    Some(Before {
+        seat: HostSeat {
+            host: field(HOST_FIELD)?,
+            model: field(MODEL_FIELD),
+            effort: field(EFFORT_FIELD),
+        },
+        words: field(PLACE_FIELD).unwrap_or_default(),
+    })
+}
+
+/// The agent whose record says what it was given; for a review, the last one the item had.
+fn same_agent(site: &Site, shift: &str, o: &Opts) -> String {
+    let role = match o.role() {
+        AgentRole::Review(_) => AgentRole::Review(
+            reading::reviews(site, shift, &o.item)
+                .last()
+                .copied()
+                .unwrap_or(1),
+        ),
+        role => role,
+    };
+    agent_name(shift, role, &o.item)
+}
+
+/// Settle who the agent is: `o` gets the host, model and effort it runs on. An agent started again
+/// stays what it was given, until the plan's words for its place change or the command names
+/// another. A character or a skill that cannot be used is refused, and nothing takes its place.
+pub(super) fn settle(site: &Site, o: &mut Opts) -> Result<Settled, u8> {
     let refuse = |why: &str, repair: &str| super::super::refuse(why, Some(repair));
     let shift = site.selected_shift().unwrap_or_default();
     let (placed, misread) = cast::places(site);
@@ -76,7 +123,7 @@ pub(super) fn settle(site: &Site, o: &mut Opts) -> Result<String, u8> {
             "fix what it names, then run this again",
         )
     };
-    let mut cast_now = Casting::of(site).map_err(unread)?;
+    let cast_now = Casting::of(site).map_err(unread)?;
     let role = o.role();
     let project = cast::project_seat(
         site,
@@ -87,22 +134,23 @@ pub(super) fn settle(site: &Site, o: &mut Opts) -> Result<String, u8> {
         },
     );
     let seat = asked(o);
-    let before = acts_of(site, &agent_name(&shift, role, &o.item));
+    let before = given(site, &same_agent(site, &shift, o));
     let seat_of = |p: &Placed| {
         cast_now
             .effective(&p.lines, &project)
             .ok()
             .and_then(|who| who.assignment().seat)
     };
-    let place = Asked {
+    let asks = Asked {
         role,
         item: &o.item,
         seat: seat.as_ref(),
         before: before.as_ref(),
         at_work: &|entry| at_work(site, &shift, entry),
         seat_of: &seat_of,
-    }
-    .pick(&placed);
+    };
+    let place = asks.pick(&placed);
+    let words = place.map_or_default(words);
     let mut lines = place.map_or_default(|p| p.lines.clone());
     let mut who = cast_now.effective(&lines, &project).map_err(unread)?;
     if who.host.is_none() && seat.is_none() {
@@ -114,8 +162,28 @@ pub(super) fn settle(site: &Site, o: &mut Opts) -> Result<String, u8> {
         ];
         who = cast_now.effective(&lines, &own).map_err(unread)?;
     }
-    if let Some(line) = seat.and_then(|s| casting::command_line(&s, &who)) {
-        lines.insert(0, line);
+    // The place may be the same and the command name another agent for it.
+    let stays = before
+        .as_ref()
+        .filter(|b| b.words == words && asks.goes_on(b));
+    let base = match &stays {
+        Some(before) => Some(before.seat.clone()),
+        None => casting::seat_of(&who),
+    };
+    let wanted = match (seat, &base) {
+        (None, Some(base)) if !o.model.is_empty() || !o.effort.is_empty() => Some(HostSeat {
+            host: base.host.clone(),
+            model: worded(&o.model),
+            effort: worded(&o.effort),
+        }),
+        (seat, _) => seat,
+    };
+    let runs_on = match (wanted, base) {
+        (Some(asked), Some(base)) => Some(casting::over(&asked, &base)),
+        (asked, base) => asked.or(base),
+    };
+    if let Some(seat) = &runs_on {
+        lines.insert(0, casting::says(seat.clone()));
         who = cast_now.effective(&lines, &project).map_err(unread)?;
     }
     let problems: Vec<String> = who.character_problems().map(ToString::to_string).collect();
@@ -125,25 +193,35 @@ pub(super) fn settle(site: &Site, o: &mut Opts) -> Result<String, u8> {
             "hand the item to its fallback or work it yourself, and park the line for the owner to change",
         ));
     }
-    for note in cast_now.keep(&who).map_err(unread)? {
-        println!("warn character-kept {note}");
-        nightshift_infra::shift_log::note_once(site, &note);
-    }
-    let value = |f: &Option<Found<String>>| f.as_ref().map_or_default(|f| f.value.clone());
-    let host = value(&who.host);
-    if o.custom.is_empty() && o.host.is_empty() && !hosts::known(&host) {
-        o.custom = host;
-    } else if o.custom.is_empty() {
-        o.host = host;
-    }
-    if o.custom.is_empty() {
-        o.model = value(&who.model);
-        o.effort = value(&who.effort);
+    // What it was given stays to the letter; a new agent also gets what its character prefers.
+    let runs_on = if stays.is_some() {
+        runs_on
+    } else {
+        casting::seat_of(&who)
+    };
+    if let Some(seat) = runs_on {
+        take(o, seat)?;
     }
     let acts = cast::acting(&who.assignment());
-    Ok(if acts.shapes_its_agent() {
-        acts.to_string()
-    } else {
-        String::new()
+    Ok(Settled {
+        acts: if acts.shapes_its_agent() {
+            acts.to_string()
+        } else {
+            String::new()
+        },
+        who,
+        words,
     })
+}
+
+/// Put the agent `seat` names in `o`: a host, or a custom agent, which takes no model or effort.
+fn take(o: &mut Opts, seat: HostSeat) -> Result<(), u8> {
+    if o.custom.is_empty() && (!o.host.is_empty() || hosts::known(&seat.host)) {
+        o.host = seat.host;
+        o.model = seat.model.unwrap_or_default();
+        o.effort = seat.effort.unwrap_or_default();
+        return Ok(());
+    }
+    o.custom = seat.host;
+    super::check_worker(o)
 }

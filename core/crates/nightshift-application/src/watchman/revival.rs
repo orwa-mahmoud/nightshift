@@ -1,6 +1,8 @@
 //! Bringing a shift back after its session stops: pausing for a limit, the ladder of fresh and
 //! resumed sessions, moving to the next coordinator, and telling the owner when nothing revives it.
 
+use nightshift_infra::prompt::Prompt;
+
 use super::{
     coordinator, disarmed_or_blocked, hold_reason, idle, lease, process, shift_records, usage,
     watch, Pace, Spawned, Wake, Watch, WatchHost,
@@ -13,13 +15,17 @@ pub(super) fn pause(w: &Watch, why: &str) {
 }
 
 /// What a fresh session is started with: the owner's revival prompt, then the short handoff made
-/// from the run's records as they stand now.
-pub(super) fn fresh_prompt(w: &Watch) -> String {
-    format!(
-        "{}\n\n{}",
-        w.prompt_fresh_base,
-        nightshift_infra::handoff::brief(&w.site)
-    )
+/// from the shift's records as they stand now.
+pub(super) fn fresh_prompt(w: &Watch) -> Prompt {
+    let base = &w.prompt_fresh_base;
+    Prompt {
+        text: format!(
+            "{}\n\n{}",
+            base.text,
+            nightshift_infra::handoff::brief(&w.site)
+        ),
+        ..base.clone()
+    }
 }
 
 /// Start the coordinator on its next destination as a background worker, then hand the watch to
@@ -38,13 +44,13 @@ pub(super) fn switch_coordinator(
     let out = w
         .path("worker-output")
         .unwrap_or_else(|| w.site.state().root().join("worker-output.log"));
-    // The new session starts from the run's records alone: nothing of the old conversation,
+    // The new session starts from the shift's records alone: nothing of the old conversation,
     // on whatever host or connection it was held, goes with it.
     let prompt = fresh_prompt(w);
-    let failed = |w: &Watch| {
+    let failed = |w: &Watch, why: &str| {
         lease::report("restored", lease::restore_interactive(&w.site));
         w.log(&format!(
-            "watchman: could not start the coordinator on {}",
+            "watchman: could not start the Coordinator on {}: {why}",
             dest.host
         ));
     };
@@ -55,11 +61,10 @@ pub(super) fn switch_coordinator(
         match crate::app::agents::environment_for(&dest.host, Some(&dest.connection)) {
             Ok(env) => env,
             Err(why) => {
-                w.log(&format!(
-                    "watchman: the connection {} on {} cannot be used: {why}",
-                    dest.connection, dest.host
-                ));
-                failed(w);
+                failed(
+                    w,
+                    &format!("its connection {} cannot be used: {why}", dest.connection),
+                );
                 return None;
             }
         }
@@ -78,9 +83,12 @@ pub(super) fn switch_coordinator(
         env: &connection_env,
         connection: &dest.connection,
     };
-    let Ok(pid) = nightshift_infra::worker::start_background(&w.site, &spec) else {
-        failed(w);
-        return None;
+    let pid = match nightshift_infra::worker::start_background(&w.site, &spec) {
+        Ok(pid) => pid,
+        Err(why) => {
+            failed(w, &why.words(&dest.host, &dest.host).0);
+            return None;
+        }
     };
     let session = w
         .path("worker-result")
@@ -105,7 +113,7 @@ pub(super) fn switch_coordinator(
         if !process::signal(pid, process::Signal::Term) {
             eprintln!("nightshift: the coordinator worker {pid} was not stopped");
         }
-        failed(w);
+        failed(w, "its conversation could not be recorded");
         return None;
     }
     coordinator::announce(&w.site, &left, dest, why, reset);
@@ -278,7 +286,7 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
         return Wake::Next;
     }
     pace.standby_prev.clear();
-    // A session started fresh reads the run as it stands at this moment.
+    // A session started fresh reads the shift as it stands at this moment.
     w.prompt_fresh = fresh_prompt(w);
     let sid = w.session();
     let writer = nightshift_infra::events::writer(&format!("watchman-{}", w.host));

@@ -20,13 +20,31 @@ pub fn is_rate_limit(line: &str) -> bool {
     serde_json::from_str::<Value>(line).is_ok_and(|v| v["type"] == "rate_limit_event")
 }
 
+/// The app's own tools, as a session's MCP configuration names them.
+pub struct Tools<'a> {
+    pub server: &'a str,
+    pub url: &'a str,
+    pub token: &'a str,
+    pub wait_ms: u64,
+}
+
+impl Tools<'_> {
+    /// The configuration file that gives a session these tools. It holds the token.
+    #[must_use]
+    pub fn config(&self) -> String {
+        json!({ "mcpServers": { self.server: {
+            "type": "http", "url": self.url, "headers": { "Authorization": format!("Bearer {}", self.token) }, "timeout": self.wait_ms,
+        } } })
+        .to_string()
+    }
+}
+
 /// What a session's command line needs.
 pub struct Launch<'a> {
     pub server: &'a str,
-    pub mcp_url: &'a str,
-    pub token: &'a str,
     pub permission_tool: &'a str,
-    pub wait_ms: u64,
+    /// The file [`Tools::config`] is written in: the process list shows every argument.
+    pub mcp_config_file: &'a str,
     /// The file the session's instructions are written in. Windows starts an npm-installed
     /// `claude.cmd` through its command shell, which takes no line break in an argument.
     pub instructions_file: &'a str,
@@ -42,9 +60,6 @@ pub struct Launch<'a> {
 /// app's own tools allowed, since the catalog holds every write for the person itself.
 #[must_use]
 pub fn arguments(l: &Launch) -> Vec<String> {
-    let config = json!({ "mcpServers": { l.server: {
-        "type": "http", "url": l.mcp_url, "headers": { "Authorization": format!("Bearer {}", l.token) }, "timeout": l.wait_ms,
-    } } });
     let mut args: Vec<String> = [
         "-p",
         "--input-format",
@@ -57,7 +72,7 @@ pub fn arguments(l: &Launch) -> Vec<String> {
     ]
     .map(str::to_owned)
     .to_vec();
-    args.push(config.to_string());
+    args.push(l.mcp_config_file.to_owned());
     args.extend([
         "--permission-prompt-tool".to_owned(),
         format!("mcp__{}__{}", l.server, l.permission_tool),
@@ -464,10 +479,8 @@ mod tests {
     fn the_command_line_asks_through_the_apps_tool_and_names_the_resume_and_model() {
         let args = super::arguments(&super::Launch {
             server: "nightshift",
-            mcp_url: "http://127.0.0.1:1/api/mcp/sessions/s",
-            token: "secret",
             permission_tool: "permission",
-            wait_ms: 86_400_000,
+            mcp_config_file: "/app/chat/s/tools.json",
             instructions_file: "/app/chat/s/instructions.md",
             model: Some("sonnet"),
             effort: Some("high"),
@@ -493,7 +506,14 @@ mod tests {
             (after("--resume"), after("--model")),
             ("host-123".to_owned(), "sonnet".to_owned())
         );
-        let config: serde_json::Value = serde_json::from_str(&after("--mcp-config")).unwrap();
+        assert_eq!(after("--mcp-config"), "/app/chat/s/tools.json");
+        let tools = super::Tools {
+            server: "nightshift",
+            url: "http://127.0.0.1:1/api/mcp/sessions/s",
+            token: "secret",
+            wait_ms: 86_400_000,
+        };
+        let config: serde_json::Value = serde_json::from_str(&tools.config()).unwrap();
         assert_eq!(
             config["mcpServers"]["nightshift"]["headers"]["Authorization"],
             "Bearer secret"

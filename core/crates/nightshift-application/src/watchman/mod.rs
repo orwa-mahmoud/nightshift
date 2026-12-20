@@ -24,6 +24,7 @@ use std::process::ExitCode;
 
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::process::{self, Alive};
+use nightshift_infra::prompt::Prompt;
 use nightshift_infra::shift_end::rule;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
@@ -108,10 +109,10 @@ pub struct Watch {
     pub agent_is_default: bool,
     pub max_wakes: u64,
     pub retry_spacing: String,
-    pub prompt_resume: String,
-    pub prompt_fresh: String,
+    pub prompt_resume: Prompt,
+    pub prompt_fresh: Prompt,
     /// The owner's fresh revival prompt as the rules give it, before the handoff is added.
-    pub prompt_fresh_base: String,
+    pub prompt_fresh_base: Prompt,
     pub notify: String,
     pub tick: PathBuf,
     pub pidfile: PathBuf,
