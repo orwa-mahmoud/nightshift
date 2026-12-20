@@ -27,7 +27,9 @@ app's catalog over MCP: anyone who has it can use the app until it stops.
 
 When an app of another version is running, the command says so and leaves it alone: close that one, then run
 the command again. `--no-open` prints the link without opening the browser, `--port` picks another port, and
-`--isolated` starts a separate app that later starts do not find, for tests.
+`--isolated` starts a separate app that later starts do not find, for tests. One app runs your
+schedules: a separate one leaves them alone unless you add `--schedules`, and then runs them
+only while no other app does.
 [Install](install.md#the-apps-screens) covers the app's screens and their updates.
 
 ## Where things are

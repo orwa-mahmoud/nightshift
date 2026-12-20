@@ -56,6 +56,9 @@ pub struct Shared {
     pub scheduler: Arc<Scheduler>,
 }
 
+/// The file in the person's app folder that the one app holds which runs their schedules.
+const SCHEDULES_TURN: &str = "schedules.lock";
+
 /// The size of the app's private key.
 const KEY_BYTES: usize = 32;
 
@@ -69,7 +72,7 @@ const USAGE_EXIT: u8 = 2;
 
 fn help() -> String {
     format!(
-        "Usage: ns ui [--project <folder>] [--plan <name>] [--port <number>] [--no-open]\n             [--screens <version>] [--list-screens] [--isolated]\n\nOpens the Nightshift app in your browser, at the project of this folder when it holds one.\nOne app serves all your projects: when it is running already, this opens that one.\nOpening a page starts no work.\nAn agent on the same computer uses the catalog over MCP at {}, with the\nheader {} and the key the command prints.\n\n  --project <folder>\n                   open this project; a project not in the app yet is added to its list\n  --plan <name>    open this waiting plan of the project\n  --port <number>  the first port to try (the next free one is used when it is taken)\n  --no-open        print the link without opening the browser\n  --screens <version>\n                   serve that installed version of the screens for this start, over the\n                   pinned one and the newest that fits this core\n  --list-screens   print the installed screens and the ones this core serves, then exit\n  --isolated       start an app of its own beside the one that is running, which later starts\n                   do not find; for tests\n  --help           show this help\n",
+        "Usage: ns ui [--project <folder>] [--plan <name>] [--port <number>] [--no-open]\n             [--screens <version>] [--list-screens] [--isolated | --schedules]\n\nOpens the Nightshift app in your browser, at the project of this folder when it holds one.\nOne app serves all your projects: when it is running already, this opens that one.\nOpening a page starts no work.\nAn agent on the same computer uses the catalog over MCP at {}, with the\nheader {} and the key the command prints.\n\n  --project <folder>\n                   open this project; a project not in the app yet is added to its list\n  --plan <name>    open this waiting plan of the project\n  --port <number>  the first port to try (the next free one is used when it is taken)\n  --no-open        print the link without opening the browser\n  --screens <version>\n                   serve that installed version of the screens for this start, over the\n                   pinned one and the newest that fits this core\n  --list-screens   print the installed screens and the ones this core serves, then exit\n  --isolated       start an app of its own beside the one that is running, which later starts\n                   do not find and which leaves your schedules alone; for tests\n  --schedules      an isolated app that runs your schedules while no other app does\n  --help           show this help\n",
         contract::text("CATALOG_MCP_PATH"),
         contract::value("AUTH", "headerName")
     )
@@ -107,8 +110,19 @@ struct Options<'a> {
     project: Option<&'a str>,
     /// The waiting plan to open.
     plan: Option<&'a str>,
-    /// A server of its own, whatever runs already and unknown to later starts.
-    isolated: bool,
+    server: Own,
+}
+
+/// Which server a start is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Own {
+    /// The person's one app.
+    Shared,
+    /// One of its own, whatever runs already and unknown to later starts. It leaves the person's
+    /// schedules alone.
+    Isolated,
+    /// The same, and it runs the schedules while no other app does.
+    IsolatedWithSchedules,
 }
 
 /// The options `args` name, or the exit status when they ask for the help or cannot be used.
@@ -120,7 +134,7 @@ fn options(args: &[String]) -> Result<Options<'_>, u8> {
         list_screens: false,
         project: None,
         plan: None,
-        isolated: false,
+        server: Own::Shared,
     };
     let mut i = 0;
     while i < args.len() {
@@ -158,7 +172,13 @@ fn options(args: &[String]) -> Result<Options<'_>, u8> {
                 i += 2;
             }
             "--isolated" => {
-                options.isolated = true;
+                if options.server == Own::Shared {
+                    options.server = Own::Isolated;
+                }
+                i += 1;
+            }
+            "--schedules" => {
+                options.server = Own::IsolatedWithSchedules;
                 i += 1;
             }
             "--list-screens" => {
@@ -202,7 +222,7 @@ fn page_to_open(options: &Options) -> Result<String, String> {
     let folder = match options.project {
         Some(named) => PathBuf::from(named),
         // A start of its own, such as a test's, opens what it is told and nothing around it.
-        None if options.isolated => return home(),
+        None if options.server != Own::Shared => return home(),
         None => std::env::current_dir().map_err(|e| format!("this folder cannot be read: {e}"))?,
     };
     let held = workspace::workspace_root(&folder)
@@ -286,7 +306,7 @@ fn join(folder: &Path, options: &Options, page: &str) -> Result<Launch, u8> {
 }
 
 /// `ns ui [--project DIR] [--plan NAME] [--port N] [--no-open] [--screens V] [--list-screens]
-/// [--isolated]`: open the person's app, starting its server when none runs, or only say which
+/// [--isolated | --schedules]`: open the person's app, starting its server when none runs, or only say which
 /// screens it would serve.
 #[must_use]
 pub fn run(args: &[String]) -> u8 {
@@ -314,14 +334,14 @@ fn start(options: &Options) -> Result<(), u8> {
     };
     let page = page_to_open(options).map_err(stopped)?;
     let app_folder = settings::folder().map_err(not_started)?;
-    let launch = if options.isolated {
-        None
-    } else {
+    let launch = if options.server == Own::Shared {
         match join(&app_folder, options, &page) {
             Ok(launch) => Some(launch),
             Err(0) => return Ok(()),
             Err(code) => return Err(code),
         }
+    } else {
+        None
     };
     let screens = ui::prepare(options.screens).map_err(stopped)?;
     let server = listen(options.port).map_err(not_started)?;
@@ -331,10 +351,16 @@ fn start(options: &Options) -> Result<(), u8> {
         .map_or(options.port, |a| a.port());
     let key = new_key().map_err(not_started)?;
     let hub = Arc::new(events::Hub::default());
+    let turn = app_folder.join(SCHEDULES_TURN);
     let kept = conversations(&hub, app_folder, port).map_err(not_started)?;
     let start_lines = ui::start_lines(&screens.lines);
     let scheduler = Scheduler::new(Box::new(ChatPrompts(Arc::clone(&kept.chat))));
-    scheduler.start();
+    if options.server == Own::Isolated {
+        // Its screens list them; the person's own app runs them.
+        scheduler.reload();
+    } else {
+        scheduler.start(&turn);
+    }
     let shared = Arc::new(Shared {
         port,
         key,
