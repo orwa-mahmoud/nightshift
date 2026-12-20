@@ -7,6 +7,7 @@ use super::archive_final::Whole;
 use super::is_link;
 use nightshift_domain::archive::review_label;
 use nightshift_domain::punch::count_boxes;
+use nightshift_domain::shift_records::{agent_dir_parts, AgentRole};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::archive_files as files;
 use nightshift_infra::archive_filing::{Fatal, Filing, Leaves};
@@ -455,10 +456,15 @@ pub(super) fn release_agents(workspace: &Path, run_dir: &Path) {
         .collect();
     dirs.sort();
     for dir in dirs {
-        let reviewer = dir
+        let role = dir
             .file_name()
-            .is_some_and(|n| n.to_string_lossy().starts_with("review-"));
-        let kind = if reviewer { "Reviewer" } else { "Builder" };
+            .and_then(|n| agent_dir_parts(&n.to_string_lossy()))
+            .map(|(role, _)| role);
+        let kind = match role {
+            Some(AgentRole::Review) => "Reviewer",
+            Some(AgentRole::Judge(_)) => "Judge",
+            _ => "Builder",
+        };
         report_release(release(
             workspace,
             &dir.join(nightshift_domain::layout::RUNTIME_FOLDER)

@@ -36,7 +36,8 @@ const listing = async (root: string): Promise<[string, string][]> => {
   const out: [string, string][] = [];
   const walk = async (dir: string): Promise<void> => {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
-      if (entry.name === ".DS_Store") continue;
+      // `.shift-log-own` is a digest of log lines with their times, which differ between two calls.
+      if (entry.name === ".DS_Store" || entry.name === ".shift-log-own") continue;
       const abs = join(dir, entry.name);
       const path = normalizePath(relative(root, abs).split(sep).join("/"));
       if (entry.isSymbolicLink()) out.push([path, `symlink:${await readlink(abs)}`]);
