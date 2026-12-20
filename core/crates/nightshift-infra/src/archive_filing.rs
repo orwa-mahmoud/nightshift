@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::archive::evidence_folders;
 
 use crate::archive::same;
-use crate::archive_files::{dest_ok, page_stub};
+use crate::archive_files::dest_ok;
 use crate::receipt_ledger::{forget_sessions, refresh};
 use crate::state_dir::is_plain_file;
 
@@ -59,11 +59,6 @@ pub struct Filing {
     pub copied: usize,
     /// Records removed from live storage.
     pub removed: usize,
-    /// Whether a record of a finished run could not be filed, so its folder stays.
-    pub blocked: bool,
-    /// The names of hidden files that are records all the same, such as a plan's identity, which
-    /// a finished shift's folder files with the rest.
-    pub hidden_records: Vec<String>,
 }
 
 impl Filing {
@@ -102,7 +97,7 @@ impl Filing {
                 format!("archive-receipts: receipt redraw failed: {base}"),
             ));
         }
-        if base.is_empty() || (base.starts_with('.') && !self.hidden_records.contains(&base)) {
+        if base.is_empty() || base.starts_with('.') {
             return Ok(false);
         }
         Self::ensure_dir(dir)?;
@@ -286,178 +281,6 @@ impl Filing {
             self.file_evidence(&live, &dest.join(&folder), f)?;
         }
         Ok(())
-    }
-
-    /// Copy what is left in a finished run into the archive at the path it has live. The snag log
-    /// and a parking lot with entries stay for the pass that files every remaining entry; a
-    /// receipts index is a view and goes; a stub already filed goes.
-    ///
-    /// # Errors
-    /// A copy failed.
-    pub fn file_finished_shift(
-        &mut self,
-        run_dir: &Path,
-        snag: Option<&Path>,
-        park: Option<&Path>,
-    ) -> Result<(), Fatal> {
-        for f in ordinary_files(run_dir, &self.hidden_records) {
-            if !is_plain_file(&f) {
-                continue;
-            }
-            let has_entries = || {
-                fs::read_to_string(&f)
-                    .unwrap_or_default()
-                    .lines()
-                    .any(|l| l.starts_with("- "))
-            };
-            if snag == Some(f.as_path()) || (park == Some(f.as_path()) && has_entries()) {
-                continue;
-            }
-            let Ok(rel) = f.strip_prefix(&self.ns).map(|r| {
-                PathBuf::from(nightshift_domain::layout::filed_rel(
-                    &r.to_string_lossy().replace('\\', "/"),
-                ))
-            }) else {
-                continue;
-            };
-            if rel.ends_with("receipts/README.md") && rel.components().count() > 2 {
-                drop_file(&f);
-                continue;
-            }
-            if self.group.join(&rel).exists() && page_stub(&f) {
-                drop_file(&f);
-                continue;
-            }
-            let dir = rel
-                .parent()
-                .filter(|p| !p.as_os_str().is_empty())
-                .map_or_else(|| self.group.clone(), |p| self.group.join(p));
-            self.file_one(&f, &dir, Leaves::Own)?;
-            if f.exists() {
-                self.blocked = true;
-            }
-        }
-        Ok(())
-    }
-
-    /// Drop a finished run's stubs, hidden and staging files and links, and remove the folder.
-    /// A real file that could not be filed keeps it. Returns the line that reports the folder
-    /// filed, when it is gone.
-    pub fn clear_finished_shift(&mut self, run_dir: &Path) -> Option<String> {
-        if self.blocked {
-            return None;
-        }
-        let shown = |p: &Path| {
-            p.strip_prefix(&self.ns)
-                .map_or_default(|r| r.display().to_string())
-        };
-        for f in ordinary_files(run_dir, &self.hidden_records) {
-            if page_stub(&f) {
-                drop_file(&f);
-                continue;
-            }
-            let what = shown(&f);
-            self.keep(&what, "left in the shift's folder");
-            return None;
-        }
-        sweep(run_dir);
-        if run_dir.exists() {
-            let what = shown(run_dir);
-            self.keep(&what, "could not be removed from live storage");
-            None
-        } else {
-            Some(format!(
-                "archive-receipts: filed the shift's folder {}",
-                shown(run_dir)
-            ))
-        }
-    }
-}
-
-fn drop_file(f: &Path) {
-    if let Err(e) = fs::remove_file(f) {
-        eprintln!("archive-receipts: could not remove {}: {e}", f.display());
-    }
-}
-
-fn hidden_or_staging(name: &str) -> bool {
-    name.starts_with('.') || name.contains(".tmp.")
-}
-
-/// A run's ordinary files, in path order: hidden files and folders, and `*.tmp.*` staging, are
-/// not records, except a hidden file `records` names.
-fn ordinary_files(run_dir: &Path, records: &[String]) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    let mut stack = vec![run_dir.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        for e in fs::read_dir(&d)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-        {
-            let p = e.path();
-            let name = name_of(&p);
-            if hidden_or_staging(&name) && !records.contains(&name) {
-                continue;
-            }
-            match e.file_type() {
-                Ok(t) if t.is_dir() => stack.push(p),
-                Ok(t) if t.is_file() => out.push(p),
-                _ => {}
-            }
-        }
-    }
-    out.sort();
-    out
-}
-
-/// Remove hidden and staging entries and links under `dir`, then every folder left empty,
-/// deepest first.
-fn sweep(dir: &Path) {
-    let mut folders = Vec::new();
-    let mut stack = vec![dir.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        folders.push(d.clone());
-        for e in fs::read_dir(&d)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-        {
-            let p = e.path();
-            let link = e.file_type().is_ok_and(|t| t.is_symlink());
-            if link || hidden_or_staging(&name_of(&p)) {
-                remove_entry(&p, link);
-            } else if e.file_type().is_ok_and(|t| t.is_dir()) {
-                stack.push(p);
-            }
-        }
-    }
-    remove_empty(folders);
-}
-
-/// Every folder of `folders` that is empty removed, deepest first.
-fn remove_empty(mut folders: Vec<PathBuf>) {
-    folders.sort_by_key(|f| std::cmp::Reverse(f.components().count()));
-    for f in folders {
-        // A folder that still holds a record stays; the caller names it.
-        if fs::read_dir(&f).is_ok_and(|mut e| e.next().is_none()) {
-            if let Err(e) = fs::remove_dir(&f) {
-                eprintln!("archive-receipts: could not remove {}: {e}", f.display());
-            }
-        }
-    }
-}
-
-/// One swept entry removed, a folder with all it holds; a failure is reported and the sweep goes
-/// on.
-fn remove_entry(p: &Path, link: bool) {
-    let gone = if !link && p.is_dir() {
-        fs::remove_dir_all(p)
-    } else {
-        fs::remove_file(p)
-    };
-    if let Err(e) = gone {
-        eprintln!("archive-receipts: could not remove {}: {e}", p.display());
     }
 }
 

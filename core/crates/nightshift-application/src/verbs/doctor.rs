@@ -7,7 +7,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use nightshift_domain::layout::shifts;
 use nightshift_infra::doctor::{self, Finding, Origin};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
@@ -168,7 +167,7 @@ fn side_by_side<T: Send>(runs: &[String], examine: impl Fn(&str) -> T + Sync) ->
             .collect();
         workers
             .into_iter()
-            .flat_map(|w| w.join().expect("a run's check does not panic"))
+            .flat_map(|w| w.join().expect("a shift's check does not panic"))
             .collect()
     });
     read.sort_by_key(|(at, _)| *at);
@@ -185,11 +184,11 @@ fn examine_shifts(mut out: Output, site: &Site, origin: &Origin, named: &str) ->
         out.one(Some(named), doctor::examine(&site.for_shift(named), origin));
         return out.done();
     }
-    if let Some(only) = site.selected_shift() {
-        out.one(Some(&only), doctor::examine(&site.for_shift(&only), origin));
+    let all = site.own_shifts();
+    if let [only] = all.as_slice() {
+        out.one(Some(only), doctor::examine(&site.for_shift(only), origin));
         return out.done();
     }
-    let all = shifts(site.state());
     if all.len() > 1 {
         if !out.json {
             println!("Nightshift Doctor: {} shifts, one report each", all.len());

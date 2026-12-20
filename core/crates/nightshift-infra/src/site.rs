@@ -93,6 +93,15 @@ impl Site {
         self.layout().agent_field(&run, "parent")
     }
 
+    /// The shifts this workspace keeps, without the agents that work their items.
+    #[must_use]
+    pub fn own_shifts(&self) -> Vec<String> {
+        shifts(&self.state)
+            .into_iter()
+            .filter(|name| self.layout().agent_field(name, "parent").is_none())
+            .collect()
+    }
+
     /// The site a command acts on: in a workspace that keeps shifts, the shift `named`, else the one
     /// `NIGHTSHIFT_SHIFT` names, else the only shift.
     ///
@@ -109,8 +118,8 @@ impl Site {
                 .ok()
                 .filter(|n| !n.is_empty())
         });
-        let runs = shifts(site.state());
-        let list = runs.join(" ");
+        let own = site.own_shifts();
+        let list = own.join(" ");
         match name {
             Some(n) => {
                 let ok = nightshift_domain::layout::shift_name_ok(&n)
@@ -125,10 +134,8 @@ impl Site {
                     ))
                 }
             }
-            None if runs.len() == 1 => Ok(site.for_shift(&runs[0])),
-            None if runs.is_empty() => {
-                Err("no shifts yet; start a plan with ns start-shift".into())
-            }
+            None if own.len() == 1 => Ok(site.for_shift(&own[0])),
+            None if own.is_empty() => Err("no shifts yet; start a plan with ns start-shift".into()),
             None => Err(format!(
                 "several shifts and none named; name one with --shift: {list}"
             )),

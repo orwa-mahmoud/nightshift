@@ -24,6 +24,7 @@ pub mod base64;
 pub mod board;
 pub mod budget;
 pub mod calendar;
+pub mod carry;
 pub mod catalog;
 pub mod character;
 pub mod chat;

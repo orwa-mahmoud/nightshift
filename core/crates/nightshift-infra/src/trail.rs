@@ -11,7 +11,7 @@ use nightshift_domain::archive::{has_scheme, links, resolve, Relocation};
 use nightshift_domain::migrate::relative;
 use nightshift_domain::naming::slug;
 use nightshift_domain::nav;
-use nightshift_domain::{decision, path_text, punch, record};
+use nightshift_domain::{carry, decision, path_text, punch, record};
 
 use crate::receipt_files::rewrite_keeping_time;
 use crate::site::Site;
@@ -572,7 +572,11 @@ pub fn refresh_held(site: &Site, moves: &[(String, String)]) -> Result<(), Strin
             continue;
         }
         let listed = match page.kind {
-            Kind::Decision if !decision::is_notice(&page.text) => Some(&decisions),
+            Kind::Decision
+                if !decision::is_notice(&page.text) && !carry::is_reference(&page.text) =>
+            {
+                Some(&decisions)
+            }
             Kind::Draft => Some(&drafts),
             _ => None,
         };

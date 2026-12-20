@@ -49,13 +49,15 @@ pub fn title(name: &str) -> String {
     agent_name_parts(name).map_or_else(|| name.to_owned(), |(_, role, item)| role.of_item(&item))
 }
 
-/// The agent whose records are called `name`, inside a sentence: `the Builder of item ab12`.
+/// The agent whose records are called `name`, inside a sentence: `the Builder of item ab12`,
+/// `Judge 2 of item ab12`.
 #[must_use]
 pub fn words(name: &str) -> String {
-    agent_name_parts(name).map_or_else(
-        || name.to_owned(),
-        |(_, role, item)| format!("the {}", role.of_item(&item)),
-    )
+    match agent_name_parts(name) {
+        Some((_, role, item)) if role.number().is_some() => role.of_item(&item),
+        Some((_, role, item)) => format!("the {}", role.of_item(&item)),
+        None => format!("the agent {name}"),
+    }
 }
 
 /// The shift log's line that `said` happened to the agent whose records are called `name`.

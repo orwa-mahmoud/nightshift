@@ -24,11 +24,14 @@ pub struct Journal {
     /// The records named as closed when the archive was asked for.
     pub retire: Vec<String>,
     pub carry: bool,
+    /// The shift's whole folder is being filed, its open work carried forward, rather than only
+    /// what is closed.
+    pub whole: bool,
     pub started: String,
 }
 
-/// The folder the journals are kept in: beside the workspace's own lock, outside any run's
-/// folder, so a journal outlives the run folder its archive removes.
+/// The folder the journals are kept in: beside the workspace's own lock, outside any
+/// shift's folder, so a journal outlives the folder its archive moves.
 fn folder(site: &Site) -> Option<PathBuf> {
     site.path("lock")?.parent().map(Path::to_path_buf)
 }
@@ -46,8 +49,8 @@ pub fn file(site: &Site, run: &str) -> Option<PathBuf> {
 
 fn render(j: &Journal) -> String {
     let mut out = format!(
-        "name={}\nshift={}\ndest={}\ndate={}\ncarry={}\nstarted={}\n",
-        j.run, j.shift_id, j.dest, j.date, j.carry, j.started
+        "name={}\nshift={}\ndest={}\ndate={}\ncarry={}\nwhole={}\nstarted={}\n",
+        j.run, j.shift_id, j.dest, j.date, j.carry, j.whole, j.started
     );
     for name in &j.retire {
         out.push_str("retire=");
@@ -70,6 +73,7 @@ fn parse(text: &str) -> Journal {
             "dest" => value.clone_into(&mut j.dest),
             "date" => value.clone_into(&mut j.date),
             "carry" => j.carry = value == "true",
+            "whole" => j.whole = value == "true",
             "started" => value.clone_into(&mut j.started),
             "retire" => j.retire.push(value.to_owned()),
             _ => {}
@@ -79,7 +83,8 @@ fn parse(text: &str) -> Journal {
 }
 
 /// Note that the archive `j` describes has started. One already noted for the run is kept as it
-/// was first written: a resumed archive is the same archive.
+/// was first written: a resumed archive is the same archive. Only one of what was closed gives way
+/// to one of the whole shift.
 ///
 /// # Errors
 /// The journal cannot be written.
@@ -87,7 +92,7 @@ pub fn open(site: &Site, j: &Journal) -> std::io::Result<()> {
     let Some(file) = file(site, &j.run) else {
         return Ok(());
     };
-    if is_plain_file(&file) {
+    if of(site, &j.run).is_some_and(|known| known.whole || !j.whole) {
         return Ok(());
     }
     if let Some(dir) = file.parent() {
@@ -154,6 +159,7 @@ mod tests {
             date: "2026-12-13".into(),
             retire: vec!["old-report.md".into(), "note.md".into()],
             carry: true,
+            whole: true,
             started: "2026-12-13 10:00 (UTC+04:00)".into(),
         };
         assert_eq!(parse(&render(&j)), j);

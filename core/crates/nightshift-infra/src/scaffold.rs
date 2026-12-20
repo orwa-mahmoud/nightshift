@@ -74,7 +74,7 @@ fn first_shift(site: &Site) -> Result<Site, Refusal> {
             format!("scaffold: NIGHTSHIFT_SHIFT cannot name a shift: {named}"),
         ));
     }
-    let runs = nightshift_domain::layout::shifts(site.state());
+    let runs = site.own_shifts();
     if !runs.is_empty() {
         return Err((
             2,

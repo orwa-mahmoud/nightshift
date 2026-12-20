@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use nightshift_domain::repositories::{record_line, Repository};
+use nightshift_infra::lease;
 use nightshift_infra::progress;
 use nightshift_infra::shift_log;
 use nightshift_infra::site::Site;
@@ -75,11 +76,16 @@ impl Shift {
     }
 
     fn stop_as(&self, nonce: &str) -> String {
+        self.stop_holding(1, nonce)
+    }
+
+    /// Try to stop as the holder of the lease's `generation` and `nonce`.
+    fn stop_holding(&self, generation: u64, nonce: &str) -> String {
         let env = |project: &Path| {
             let mut env = vec![("CLAUDE_PROJECT_DIR".into(), project.display().to_string())];
             if !nonce.is_empty() {
                 env.push(("NIGHTSHIFT_LEASE_NONCE".into(), nonce.to_owned()));
-                env.push(("NIGHTSHIFT_LEASE_GENERATION".into(), "1".to_owned()));
+                env.push(("NIGHTSHIFT_LEASE_GENERATION".into(), generation.to_string()));
             }
             env
         };
@@ -124,6 +130,27 @@ impl Shift {
             n if n == idle + 1 => false,
             n => panic!("{n} attempts after {idle}"),
         }
+    }
+
+    /// Launch a headless worker with the work as it stands: what names it.
+    fn launch(&self) -> (u64, String) {
+        let site = self.site();
+        let held = lease::takeover(&site, "", "claude").expect("the worker takes the shift over");
+        progress::mark_launch(&site, &held.1);
+        held
+    }
+
+    /// Whether the gate tells `worker`, within two stops, that nothing moved since its launch.
+    fn blocked(&self, worker: &(u64, String)) -> bool {
+        (0..2).any(|_| {
+            self.stop_holding(worker.0, &worker.1)
+                .contains("Nothing has moved")
+        })
+    }
+
+    /// How many lines of the shift log hold `what`.
+    fn told(&self, what: &str) -> usize {
+        self.read(LOG).lines().filter(|l| l.contains(what)).count()
     }
 
     /// Give the Builder of the item a worktree of its own.
@@ -431,4 +458,138 @@ fn an_agent_moves_on_its_own_work_alone() {
     commit(&wt, "half of it");
     let moved = progress::read(&agent).since(&before);
     assert!(moved.moved_by("night-builder-bb22"), "{moved:?}");
+}
+
+/// A shift in the shared checkout whose worker was launched on a later commit than the one the
+/// branch `cut` starts from.
+fn launched_past_a_cut(name: &str) -> (Shift, (u64, String)) {
+    let s = Shift::with(
+        name,
+        r#"{"clockOutMessage":"DO NOT STOP.","stallMax":0,"stallWarnEvery":2}"#,
+    );
+    git(&s.repo, &["branch", "cut"]);
+    commit(&s.repo, "main goes on");
+    let worker = s.launch();
+    (s, worker)
+}
+
+#[test]
+fn a_worker_on_a_branch_cut_before_its_launch_is_not_blocked() {
+    let (busy, worker) = launched_past_a_cut("cut-busy");
+    git(&busy.repo, &["switch", "-q", "cut"]);
+    for what in ["one", "two", "three"] {
+        commit(&busy.repo, what);
+    }
+    assert!(!busy.blocked(&worker), "it committed on the branch it cut");
+}
+
+#[test]
+fn a_commit_in_the_shared_checkout_counts_once_whatever_is_checked_out() {
+    let s = Shift::new("cut-once");
+    git(&s.repo, &["branch", "cut"]);
+    commit(&s.repo, "main goes on");
+    assert!(s.counts(|s| {
+        git(&s.repo, &["switch", "-q", "--detach", "cut"]);
+        commit(&s.repo, "on no branch");
+    }));
+    assert!(!s.counts(|s| {
+        git(&s.repo, &["switch", "-q", "main"]);
+    }));
+}
+
+#[test]
+fn commits_of_others_in_the_shared_checkout_do_not_hide_an_idle_worker() {
+    let (s, worker) = launched_past_a_cut("cut-theirs");
+    git(&s.repo, &["switch", "-q", "cut"]);
+    git(
+        &s.repo,
+        &[
+            "-c",
+            "user.email=other@example.com",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "theirs",
+        ],
+    );
+    assert!(s.blocked(&worker), "somebody else committed there");
+
+    let (s, worker) = launched_past_a_cut("cut-elsewhere");
+    let other = s.f.project.join("other");
+    let path = other.display().to_string();
+    git(&s.repo, &["worktree", "add", "-q", &path, "cut"]);
+    commit(&other, "made in another checkout");
+    // The switch comes in a later second than the commit, as a person's does.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    git(&s.repo, &["switch", "-q", "--detach", "cut"]);
+    assert!(s.blocked(&worker), "a commit that was only checked out");
+}
+
+#[test]
+fn an_agents_commits_count_on_whatever_its_worktree_has_checked_out() {
+    let s = Shift::new("other-branch");
+    let wt = s.builder();
+    assert!(!s.counts(|_| {
+        git(&wt, &["switch", "-q", "-c", "feat/own"]);
+    }));
+    assert!(s.counts(|_| commit(&wt, "on its own branch")));
+    assert!(s.counts(|_| commit(&wt, "and another")));
+    assert_eq!(s.told("is on the branch feat/own"), 1, "{}", s.read(LOG));
+    assert!(s.counts(|_| {
+        git(&wt, &["switch", "-q", "--detach"]);
+        commit(&wt, "on no branch");
+    }));
+    assert!(!s.counts(|_| {}));
+    assert_eq!(s.told("is on no branch"), 1, "{}", s.read(LOG));
+    assert!(
+        s.counts(|s| {
+            git(&wt, &["switch", "-q", "shift/bb22"]);
+            git(&s.repo, &["branch", "-m", "shift/bb22", "shift/renamed"]);
+            commit(&wt, "after the rename");
+        }),
+        "its recorded branch renamed under it"
+    );
+    assert_eq!(s.told("could not be read"), 0, "{}", s.read(LOG));
+}
+
+#[test]
+fn an_agent_that_is_gone_with_its_work_is_told_once_and_the_owners_limit_holds() {
+    let s = Shift::with(
+        "gone",
+        r#"{"clockOutMessage":"DO NOT STOP.","stallMax":4,"stallWarnEvery":3}"#,
+    );
+    let wt = s.builder();
+    commit(&wt, "half of it");
+    assert_eq!(s.stop(), 1);
+    let path = wt.display().to_string();
+    git(&s.repo, &["worktree", "remove", "--force", &path]);
+    git(&s.repo, &["branch", "-D", "shift/bb22"]);
+    assert_eq!((s.stop(), s.stop()), (2, 3), "idle stops count");
+    assert_eq!(
+        s.told("gone with no ending on record"),
+        1,
+        "{}",
+        s.read(LOG)
+    );
+    assert!(!s.stop_as("").contains("DO NOT STOP."));
+    assert!(s.read("shifts/night/STOP").contains("stalled"));
+}
+
+#[test]
+fn an_agent_whose_worker_crashed_and_lost_its_worktree_does_not_hold_back_the_count() {
+    let s = Shift::new("crashed");
+    let wt = s.builder();
+    s.f.file(&format!("{BUILDER}/.shift-armed"), "");
+    s.f.file(&format!("{BUILDER}/worker-result"), "host=claude\nexit=1\n");
+    s.stop();
+    let path = wt.display().to_string();
+    git(&s.repo, &["worktree", "remove", "--force", &path]);
+    assert_eq!((s.stop(), s.stop()), (2, 3), "idle stops count");
+    assert_eq!(
+        s.told("gone with no ending on record"),
+        1,
+        "{}",
+        s.read(LOG)
+    );
 }

@@ -62,9 +62,10 @@ fn doctor_diagnoses_a_shift_as_the_shell_does() {
     let live = |f: &Fixture| {
         full(f);
         let me = std::process::id();
+        let start = nightshift_infra::process::start_time(&me.to_string());
         f.file(
             "shifts/night/runtime/.watchman",
-            &format!("{me}\nstart:x\nscript:/nowhere/runtime/claude/watchman.sh\n"),
+            &format!("{me}\nstart:{start}\nscript:/nowhere/runtime/claude/watchman.sh\n"),
         );
         f.file("shifts/night/runtime/.watch-reason", "clock-out-failed\n");
         f.file(
@@ -85,7 +86,11 @@ fn doctor_diagnoses_a_shift_as_the_shell_does() {
         );
         f.file(
             "shifts/night/runtime/.watchman",
-            &format!("{}\n", std::process::id()),
+            &format!(
+                "{0}\nstart:{1}\n",
+                std::process::id(),
+                nightshift_infra::process::start_time(&std::process::id().to_string())
+            ),
         );
     };
     night("dr-recovery", &recovery);

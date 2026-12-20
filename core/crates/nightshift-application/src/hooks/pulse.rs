@@ -110,8 +110,15 @@ pub fn run(hook: &Hook) -> u8 {
     record_usage(hook, &site, session);
     // After the marks, so a command is charged to the item its own pulse just started.
     let repeated = observe(hook, &site, session);
+    // An event whose reply the host drops leaves it to the next one that can tell the outcome.
+    let rearmed = if detached() {
+        String::new()
+    } else {
+        super::rearm::after_block(hook, &site, session)
+    };
     let notices = [
         pulse::notices_for(&site, session, hook.host),
+        rearmed,
         repeated.clone(),
     ]
     .into_iter()

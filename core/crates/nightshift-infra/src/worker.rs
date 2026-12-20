@@ -308,6 +308,9 @@ pub struct Spec<'a> {
     pub extra: &'a [String],
     /// What the worker's own environment gains: a provider connection's settings, say.
     pub env: &'a [(String, String)],
+    /// The provider connection the worker runs on, kept on its record so a revival runs on it
+    /// too; empty when the launch named none.
+    pub connection: &'a str,
 }
 
 /// The model and effort to record: the passthrough's when it set them.
@@ -384,6 +387,28 @@ fn argv(site: &Site, spec: &Spec) -> Result<(Vec<String>, String, Choice), Refus
     Ok((argv, session, choice))
 }
 
+/// The variable a launch is told its provider connection by.
+pub const CONNECTION_ENV: &str = "NIGHTSHIFT_CONNECTION";
+
+/// The provider connection the site's shift was last started on as a worker of `host`; `None` when
+/// its record names none.
+#[must_use]
+pub fn connection(site: &Site, host: &str) -> Option<String> {
+    let record = site
+        .path("worker-result")
+        .filter(|f| crate::state_dir::is_plain_file(f))?;
+    let text = fs::read_to_string(record).ok()?;
+    let field = |name: &str| {
+        text.lines()
+            .filter_map(|l| l.strip_prefix(name)?.strip_prefix('='))
+            .next_back()
+            .filter(|v| !v.is_empty())
+    };
+    (field("host") == Some(host))
+        .then(|| field("connection"))?
+        .map(str::to_owned)
+}
+
 /// The id of the ledger's last checkpoint record, or `none`.
 #[must_use]
 pub fn checkpoint_token(site: &Site) -> String {
@@ -424,6 +449,9 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
     }
     if !choice.effort.is_empty() {
         put!(record, "effort={}\n", choice.effort);
+    }
+    if !spec.connection.is_empty() {
+        put!(record, "connection={}\n", spec.connection);
     }
     put!(
         record,

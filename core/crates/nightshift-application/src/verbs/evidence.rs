@@ -166,7 +166,8 @@ fn open(project_arg: &str, cmd: &Cmd) -> Result<Ledger, Die> {
         nightshift_domain::layout::SHIFTS_FOLDER,
         nightshift_domain::layout::UNNAMED_SHIFT
     )) {
-        let runs: String = nightshift_domain::layout::shifts(site.state())
+        let runs: String = site
+            .own_shifts()
             .iter()
             .fold(String::new(), |s, r| s + r + " ");
         return Err(die(1, format!("the ledger belongs to one shift and none is named - set NIGHTSHIFT_SHIFT to one of: {runs}")));
