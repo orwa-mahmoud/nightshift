@@ -1,6 +1,6 @@
-//! What a run's records establish about where its time went, as claims for the time-state engine.
-//! A run that keeps event logs is read from them; the records an earlier runtime wrote (pauses,
-//! resumes, marks and the shift log's watchman lines) are read too, so a run that began before
+//! What a shift's records establish about where its time went, as claims for the time-state engine.
+//! A shift that keeps event logs is read from them; the records an earlier runtime wrote (pauses,
+//! resumes, marks and the shift log's watchman lines) are read too, so a shift that began before
 //! the event logs keeps its history. A stretch no record establishes is left unclaimed, and the
 //! engine shows it as no activity recorded.
 
@@ -106,7 +106,7 @@ fn legacy(site: &Site) -> Vec<Claim> {
     out
 }
 
-/// The claims a run's event logs establish: each state from the event that opens it to the event
+/// The claims a shift's event logs establish: each state from the event that opens it to the event
 /// that ends it. A state nothing ended yet holds until the last event read.
 fn from_events(events: &[Event]) -> Vec<Claim> {
     let last = events.last().map_or(0, |e| e.at);
@@ -164,7 +164,7 @@ pub fn claims_from(
     site: &Site,
     merged: nightshift_domain::events::Merged,
 ) -> (Vec<Claim>, Vec<String>) {
-    // The earlier records speak for the time before the run's first event; after it the events do.
+    // The earlier records speak for the time before the shift's first event; after it the events do.
     let first = merged.events.first().map_or(i64::MAX, |e| e.at);
     let mut out: Vec<Claim> = legacy(site)
         .into_iter()

@@ -126,9 +126,12 @@ fn an_agent_that_gets_no_worktree_is_taken_back() {
         .output()
         .expect("ns runs");
     let text = String::from_utf8_lossy(&out.stdout);
-    assert!(text.contains("ok helper night-builder-aa11\n"), "{text}");
     assert!(
-        text.contains("refuse worktree night works without a worktree of its own"),
+        text.contains("ok agent night-builder-aa11: the Builder of item aa11\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("refuse worktree shift night works without a worktree of its own"),
         "{text}"
     );
     assert!(
@@ -143,7 +146,7 @@ fn an_item_whose_worker_crashed_is_handed_out_again_and_a_living_one_is_left_alo
         let f = Fixture::new(name);
         site(&f);
         let run = "shifts/night-builder-aa11/runtime";
-        f.file(&format!("{run}/helper"), "parent=night\nitem=aa11\n");
+        f.file(&format!("{run}/agent"), "parent=night\nitem=aa11\n");
         f.file(&format!("{run}/.shift-armed"), "");
         f.file(
             &format!("{run}/.shift-lease"),
@@ -166,12 +169,13 @@ fn an_item_whose_worker_crashed_is_handed_out_again_and_a_living_one_is_left_alo
     gone.wait().expect("it ends");
     let crashed = start("sh-crashed", pid, "host=codex\nexit=137\nsignal=KILL\n");
     assert!(
-        !crashed.contains("already exists") && crashed.contains("ok helper night-builder-aa11\n"),
+        !crashed.contains("already started")
+            && crashed.contains("ok agent night-builder-aa11: the Builder of item aa11\n"),
         "{crashed}"
     );
     let alive = start("sh-alive", std::process::id(), "host=codex\n");
     assert!(
-        alive.contains("refuse helper night-builder-aa11 already exists"),
+        alive.contains("refuse agent the Builder of item aa11 has already started"),
         "{alive}"
     );
 }
@@ -195,7 +199,7 @@ fn no_more_agents_work_at_once_than_the_plan_allows_nor_more_of_one_agent() {
             let item = format!("cc1{at}");
             let run = format!("shifts/night/agents/builder-{item}/runtime");
             f.file(
-                &format!("{run}/helper"),
+                &format!("{run}/agent"),
                 &format!("parent=night\nitem={item}\n"),
             );
             f.file(&format!("{run}/.shift-armed"), "");
@@ -228,16 +232,15 @@ fn no_more_agents_work_at_once_than_the_plan_allows_nor_more_of_one_agent() {
     let start = |name: &str, line: &str, working: &[(&str, &str)], host: &str, model: &str| {
         start_after("# Shift Log\n", name, line, working, host, model)
     };
-    let refused = |text: &str| text.contains("refuse helpers ");
+    let refused = |text: &str| text.contains("refuse builders ");
     let team = "at most 3 at once: 2 × cursor model grok; 1 × codex";
     let (grok, codex) = (("cursor", "grok"), ("codex", "gpt"));
     let text = start("sh-all-busy", team, &[grok, grok, codex], "claude", "opus");
-    assert!(text.contains("3 of at most 3 are working"), "{text}");
+    assert!(text.contains("3 of 3 are at work"), "{text}");
     let text = start("sh-two-grok", team, &[grok, grok], "cursor", "grok");
     assert!(text.contains("2 of 2 on cursor model grok"), "{text}");
     // Whoever takes an item over from one that dropped out counts in the total alone.
-    let left =
-        "2026-12-17 02:00:31 (UTC+04:00) · helper night-builder-aa11 left item aa11: crashed\n";
+    let left = "2026-12-17 02:00:31 (UTC+04:00) · Builder of item aa11 left: crashed\n";
     let text = start_after(left, "sh-takes-over", team, &[grok, grok], "cursor", "grok");
     assert!(!refused(&text), "{text}");
     let text = start_after(
@@ -248,7 +251,7 @@ fn no_more_agents_work_at_once_than_the_plan_allows_nor_more_of_one_agent() {
         "cursor",
         "grok",
     );
-    assert!(text.contains("3 of at most 3 are working"), "{text}");
+    assert!(text.contains("3 of 3 are at work"), "{text}");
     for (name, host, model) in [
         ("sh-room-codex", "codex", "gpt"),
         ("sh-room-fallback", "claude", "opus"),

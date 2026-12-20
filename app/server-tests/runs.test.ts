@@ -36,7 +36,8 @@ const listing = async (root: string): Promise<[string, string][]> => {
   const out: [string, string][] = [];
   const walk = async (dir: string): Promise<void> => {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
-      if (entry.name === ".DS_Store") continue;
+      // `.shift-log-own` is a digest of log lines with their times, which differ between two calls.
+      if (entry.name === ".DS_Store" || entry.name === ".shift-log-own") continue;
       const abs = join(dir, entry.name);
       const path = normalizePath(relative(root, abs).split(sep).join("/"));
       if (entry.isSymbolicLink()) out.push([path, `symlink:${await readlink(abs)}`]);
@@ -92,7 +93,7 @@ describe("runs over HTTP", () => {
     const [revision] = (await readdir(drafts)).filter((name) => name.startsWith("revision-of-1-drop-empty-log-lines-"));
     const draft = await readFile(join(drafts, revision ?? ""), "utf8");
     expect(draft).toContain("# Revision of 1. Drop empty log lines\n");
-    expect(draft).toContain("- Revises [item t1dy of run tidy-logs](../../shifts/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md).");
+    expect(draft).toContain("- Revises [item t1dy of shift tidy-logs](../../shifts/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md).");
     expect(draft).toContain("1. Blank lines at the end are still kept.");
     // An item still open has nothing to accept, and an action the route does not know is refused.
     expect((await fetch(`${base}/receipts/01-drop-empty-log-lines-t1dy/review`, { method: "POST", headers: headers(server), body: JSON.stringify({ action: "applaud" }) })).status).toBe(400);

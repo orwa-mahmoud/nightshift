@@ -2,7 +2,7 @@
 //! storage by category, each candidate the owner's policies expire with its rule, reason, size,
 //! dependencies, Git tracking and recoverability, and each item kept anyway with why. `--apply`
 //! removes only the candidates named with `--approve`, each checked again under the site lock,
-//! and only while no run is armed; `--export` writes them to a verified archive first, and
+//! and only while no shift is armed; `--export` writes them to a verified archive first, and
 //! `--restore` puts one back. Exit 0 previewed, applied, exported or restored; 1 usage; 2 armed or
 //! refused; 3 a removal failed or an export or restore did not verify.
 
@@ -275,9 +275,7 @@ fn print_preview(site: &Site, p: &Preview) {
     }
     match &p.armed {
         Some(run) => {
-            println!(
-                "Armed:          yes ({run}) — deletion is refused until every run is unarmed"
-            );
+            println!("Armed:          yes ({run}) — deletion is refused until no shift is armed");
         }
         None => println!("Armed:          no"),
     }
@@ -317,7 +315,7 @@ fn print_preview(site: &Site, p: &Preview) {
     print_kept(p);
     if !candidates.is_empty() {
         println!(
-            "\nDry run. After explicit confirmation, remove exactly the approved candidates with:"
+            "\nPreview only. After explicit confirmation, remove exactly the approved candidates with:"
         );
         let approvals: Vec<String> = candidates
             .iter()
@@ -484,7 +482,7 @@ fn apply(site: &Site, held: &PidLock, asked: &Asked) -> u8 {
             fail("refuse to delete while the shift is armed", 2)
         }
         Err(Refused::Armed(run)) => fail(
-            &format!("refuse to delete while the shift is armed (run {run})"),
+            &format!("refuse to delete while the shift {run} is armed"),
             2,
         ),
         Err(Refused::Unsafe(why)) => fail(&format!("{why}; nothing was removed"), 2),

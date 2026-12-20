@@ -1072,7 +1072,7 @@ fn the_command_that_has_a_custom_builder_fix_the_winner_runs_as_printed() {
     assert_eq!(code, 0, "{count}");
     let (out, code) = as_printed(&f, &count, "ns start-agent", "The import test fails.");
     assert!(
-        code == 0 && out.contains("resumed night-builder2-aa11 in its worktree"),
+        code == 0 && out.contains("resumed Builder 2 of item aa11 in its worktree"),
         "{out}"
     );
 }

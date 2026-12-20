@@ -252,7 +252,7 @@ fn open_plan(pairs: &[(String, String)], plan: &str) -> Result<Opened, u8> {
     let Some(record_file) = plan_record::file(&site, &key) else {
         return Err(refuse(
             "layout this workspace keeps no plan records",
-            Some("preview the move to run folders with ns migrate-state, make it with --apply"),
+            Some("preview the move to the current layout with ns migrate-state, make it with --apply"),
         ));
     };
     let plan_file = nightshift_infra::plans::list_of(&site, plan).unwrap_or_default();
@@ -369,7 +369,7 @@ fn add(site: &Site, pairs: &[(String, String)], p: &Plan<'_>) -> u8 {
     }
     let mut extras = Vec::new();
     if let Some(run) = value(pairs, "--shift").filter(|r| !r.is_empty()) {
-        extras.push(format!("run {run}"));
+        extras.push(plan_record::shift_field(&run));
     }
     if let Some(note) = value(pairs, "--note").filter(|n| !n.is_empty()) {
         let note: String = note.chars().filter(|c| *c != '\r' && *c != '\n').collect();

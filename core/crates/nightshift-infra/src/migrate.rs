@@ -457,7 +457,7 @@ impl Plan<'_> {
             if self.several && nightshift_domain::layout::is_per_shift(&cur) {
                 if let Some(p) = self.leftover(&key, &cur) {
                     out.push(Record::Note(format!(
-                        "{p} stays: runs/ holds several runs, so it has no single run to move into"
+                        "{p} stays: runs/ holds several shifts, so it has no single shift to move into"
                     )));
                 }
                 continue;
@@ -762,7 +762,7 @@ fn record_started(file: &Path) -> Option<(String, String)> {
         let (mut run, mut revision) = (None, None);
         for part in line.split(" · ").skip(1) {
             let part = part.trim_end_matches('\r');
-            if let Some(r) = part.strip_prefix("run ") {
+            if let Some(r) = crate::plan_record::shift_named(part) {
                 run = Some(r.to_owned());
             } else if let Some(r) = part.strip_prefix("revision ") {
                 revision = Some(r.to_owned());
@@ -1043,7 +1043,7 @@ impl Plan<'_> {
             .is_some_and(|f| self.abs(&f).is_dir())
             && !moves.is_empty()
         {
-            out.push(Record::Note("the receipts repository shows each move once you commit; run/ is left out of it from now on".into()));
+            out.push(Record::Note("the receipts repository shows each move once you commit; runtime/ is left out of it from now on".into()));
         }
         let mut list = steps_of(&out);
         list.extend(edits);

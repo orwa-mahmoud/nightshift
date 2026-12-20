@@ -2,11 +2,11 @@
 //! Time totals, one Sessions row per session with a total row, shared Cursor turns, the handoffs
 //! between hosts, a budget's events, and the session data the next redraw reads.
 
-use crate::run_records::AgentRole;
 use crate::session_words::{
     decode, duration, extra, fields, host_words, is_count, items_words, ran_words, scale,
-    session_dim, session_shared, session_total, turn_words, turns,
+    session_dim, session_shared, session_total, shift_of, turn_words, turns,
 };
+use crate::shift_records::AgentRole;
 use std::fmt::Write as _;
 
 use crate::usage::{add, field};
@@ -50,7 +50,7 @@ impl Totals {
 fn owner_guess(data: &str) -> (bool, String) {
     let mut out = (false, String::new());
     for line in data.split('\n').filter(|l| !l.is_empty()) {
-        let agent = crate::run_records::agent_name_parts(extra(line, "run"));
+        let agent = crate::shift_records::agent_name_parts(shift_of(line));
         if let Some((shift, AgentRole::Builder | AgentRole::Review(_), _)) = agent {
             out = (true, shift);
         }
@@ -286,7 +286,7 @@ impl Gathered {
         let mut line = Line::read(raw);
         self.n += 1;
         self.budget(&line, lt);
-        let run = extra(raw, "run");
+        let run = shift_of(raw);
         let blank = owner.0 && line.ended == "ticked" && (run.is_empty() || run == owner.1);
         if blank && blank_zero(&line.tokens.iter().map(String::as_str).collect::<Vec<_>>()) {
             for v in &mut line.tokens {

@@ -10,7 +10,7 @@ use nightshift_domain::events::{Event, Kind};
 use nightshift_domain::judging::{
     listed, Ballot, Candidates, Change, Judging, Outcome, Revisions, Strategy,
 };
-use nightshift_domain::run_records::{agent_run_name, AgentRole};
+use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_domain::{judging_words, punch, record};
 use serde_json::{json, Map, Value};
 
@@ -158,7 +158,7 @@ pub fn orders(site: &Site, shift: &str, item: &str, judge: u32) -> String {
         Candidates::new()
     });
     // A subagent shares the surroundings of the session that started it, which name the shift.
-    let agent = agent_run_name(shift, AgentRole::Judge(judge), item);
+    let agent = agent_name(shift, AgentRole::Judge(judge), item);
     let reach =
         crate::agents::subagent(site, &agent).map_or_default(|_| reach(site.workspace(), &agent));
     format!(

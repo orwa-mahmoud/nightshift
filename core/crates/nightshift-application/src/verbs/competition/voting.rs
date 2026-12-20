@@ -10,7 +10,7 @@ use nightshift_domain::judging::{
     Settled, Strategy, Vote, Without,
 };
 use nightshift_domain::judging_words::{examined, read_examined};
-use nightshift_domain::run_records::{agent_run_name, AgentRole};
+use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_infra::clock::{local_now, Precision};
 use nightshift_infra::judging::{self, Steps};
 
@@ -635,7 +635,7 @@ fn go_on_without(a: &Args, it: &Item, round: &mut Round) -> Result<(), Stop> {
             ));
         }
         if running.contains(n) {
-            let agent = agent_run_name(
+            let agent = agent_name(
                 &it.shift,
                 AgentRole::Judge(u32::try_from(*n).unwrap_or_default()),
                 &a.item,

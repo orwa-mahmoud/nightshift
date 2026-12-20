@@ -8,7 +8,7 @@ use std::io;
 use nightshift_domain::inbox;
 use nightshift_domain::punch::{item_lines, shift_name};
 
-use crate::run_page::{parking_entries, REVIEW_DISPOSITIONS};
+use crate::shift_page::{parking_entries, REVIEW_DISPOSITIONS};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
 

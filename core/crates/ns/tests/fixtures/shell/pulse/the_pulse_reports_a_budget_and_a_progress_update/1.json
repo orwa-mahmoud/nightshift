@@ -41,7 +41,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/receipts/01-done-one-aa11.md",
       "bytes": {
-        "text": "# 1. Done one.\n\n<!-- nightshift:nav -->\n[Index](./README.md) · [next item →](./02-open-two-bb22.md)\n<!-- /nightshift:nav -->\n\n<!-- usage -->\n**Tokens:** unavailable\n\n<!-- tokens - - - - - -->\nclaude · 1 session. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 26968h 28m |\n| wall | 26968h 28m |\n| span | 2023-11-15 02:13 (UTC+04:00) → 2026-12-12 18:41 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Ended |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 1 | — | claude · unavailable · unavailable | 2023-11-15 02:13 (UTC+04:00) | 2026-12-12 18:41 (UTC+04:00) | 26968h 28m | — | ticked |\n| **Total** | 1 session | claude · unavailable · unavailable |  |  | **26968h 28m** | **—** |  |\n\n<!-- session-data\n- 1700000000 1797086512 97086512 - - ticked cw=- cr=- rea=- paused=0 host=claude/- checkpoint=1700000000:2 run=night\n-->\n<!-- /usage -->\n\n<!-- item: 1. Done one. -->\n\n<!-- nightshift:time-states -->\n| Where the time went | |\n| --- | --- |\n| working | <duration> |\n<!-- /nightshift:time-states -->\n"
+        "text": "# 1. Done one.\n\n<!-- nightshift:nav -->\n[Index](./README.md) · [next item →](./02-open-two-bb22.md)\n<!-- /nightshift:nav -->\n\n<!-- usage -->\n**Tokens:** unavailable\n\n<!-- tokens - - - - - -->\nclaude · 1 session. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 26968h 28m |\n| wall | 26968h 28m |\n| span | 2023-11-15 02:13 (UTC+04:00) → 2026-12-12 18:41 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Ended |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 1 | — | claude · unavailable · unavailable | 2023-11-15 02:13 (UTC+04:00) | 2026-12-12 18:41 (UTC+04:00) | 26968h 28m | — | ticked |\n| **Total** | 1 session | claude · unavailable · unavailable |  |  | **26968h 28m** | **—** |  |\n\n<!-- session-data\n- 1700000000 1797086512 97086512 - - ticked cw=- cr=- rea=- paused=0 host=claude/- checkpoint=1700000000:2 shift=night\n-->\n<!-- /usage -->\n\n<!-- item: 1. Done one. -->\n\n<!-- nightshift:time-states -->\n| Where the time went | |\n| --- | --- |\n| working | <duration> |\n<!-- /nightshift:time-states -->\n"
       },
       "keptTime": false
     },
@@ -57,7 +57,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/receipts/README.md",
       "bytes": {
-        "text": "# Receipts — 2023-11-15\n\n![Timeline](./timeline.svg)\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. Done one. | ticked | main worker | **unavailable** | **26968h 28m working** | [./01-done-one-aa11.md](./01-done-one-aa11.md) |\n| 2. Open two. | open | — | **—** | **—** | [./02-open-two-bb22.md](./02-open-two-bb22.md) |\n| 3. Open three. | open | — | **—** | **—** | `03-open-three-cc33.md` |\n| **Totals** |  |  | **unavailable** | **26968h 28m working** |  |\n\nTook 26968h 28m. One after another it would have taken 26968h 28m.\nIn includes cached context re-read on every turn.\n"
+        "text": "# Receipts — 2023-11-15\n\n![Timeline](./timeline.svg)\n\n| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. Done one. | ticked | Coordinator | **unavailable** | **26968h 28m working** | [./01-done-one-aa11.md](./01-done-one-aa11.md) |\n| 2. Open two. | open | — | **—** | **—** | [./02-open-two-bb22.md](./02-open-two-bb22.md) |\n| 3. Open three. | open | — | **—** | **—** | `03-open-three-cc33.md` |\n| **Totals** |  |  | **unavailable** | **26968h 28m working** |  |\n\nTook 26968h 28m. One after another it would have taken 26968h 28m.\nIn includes cached context re-read on every turn.\n"
       },
       "keptTime": false
     },
@@ -81,7 +81,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/item-sessions/01-done-one-aa11.md.tsv",
       "bytes": {
-        "text": "- 1700000000 1797086512 97086512 - - ticked cw=- cr=- rea=- paused=0 host=claude/- checkpoint=1700000000:2 run=night\n"
+        "text": "- 1700000000 1797086512 97086512 - - ticked cw=- cr=- rea=- paused=0 host=claude/- checkpoint=1700000000:2 shift=night\n"
       },
       "keptTime": false
     },

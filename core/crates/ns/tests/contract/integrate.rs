@@ -85,7 +85,7 @@ fn reviewed_work_is_merged_once_and_only_as_it_was_read() {
     let (said, code) = integrate(&f, &[]);
     assert_eq!(code, 1, "{said}");
     assert!(
-        said.contains("refuse web changed since later-review-aa11 read it"),
+        said.contains("refuse web changed since the Reviewer of item aa11 read it"),
         "{said}"
     );
     let own = place(&f, "", "web");
@@ -151,7 +151,7 @@ fn a_conflict_stays_in_its_repository_and_the_others_are_merged() {
     for (repository, state) in [("api", "to merge into"), ("web", "merged into")] {
         let line = status
             .lines()
-            .find(|l| l.starts_with(&format!("integration later-builder-aa11 {repository}:")))
+            .find(|l| l.starts_with(&format!("integration Builder of item aa11 {repository}:")))
             .unwrap_or_default();
         assert!(line.contains(&format!(", {state} feat/later")), "{status}");
     }
@@ -288,7 +288,7 @@ fn work_still_being_built_or_read_is_not_merged_and_a_missing_review_is_named() 
     assert_eq!(code, 0, "{said}");
     let log = fs::read_to_string(runtime(&f, "").join("shift-log.md")).expect("the shift log");
     assert!(
-        log.contains("merging later-builder-aa11 without its review: no reviewer is signed in"),
+        log.contains("merging the work of the Builder of item aa11 without its review: no reviewer is signed in"),
         "{log}"
     );
 }

@@ -11,8 +11,8 @@ use nightshift_domain::decision::State as Standing;
 use nightshift_domain::find::Kind;
 use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
-use nightshift_domain::run_records::RunState;
 use nightshift_domain::scheduled::parse_stamp;
+use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::told_commands;
 
 use nightshift_infra::labels::Labels;
@@ -106,21 +106,21 @@ pub(super) fn plain(title: &str) -> String {
         .join(" ")
 }
 
-fn state_word(state: RunState) -> &'static str {
+fn state_word(state: ShiftState) -> &'static str {
     match state {
-        RunState::Armed => "running",
-        RunState::Ended => "ended",
-        RunState::Stopped => "stopped",
-        RunState::NotArmed => "not started",
+        ShiftState::Armed => "running",
+        ShiftState::Ended => "ended",
+        ShiftState::Stopped => "stopped",
+        ShiftState::NotArmed => "not started",
     }
 }
 
 /// The states a list of runs can be asked for, as its argument names them.
-const RUN_STATES: [RunState; 4] = [
-    RunState::Armed,
-    RunState::Ended,
-    RunState::Stopped,
-    RunState::NotArmed,
+const RUN_STATES: [ShiftState; 4] = [
+    ShiftState::Armed,
+    ShiftState::Ended,
+    ShiftState::Stopped,
+    ShiftState::NotArmed,
 ];
 
 /// When a run's log says something last happened, as it was written.
@@ -139,7 +139,7 @@ pub(super) fn run_json(project: &Summary, run: &Run) -> Value {
         .items
         .iter()
         .find(|i| i.state == ItemState::Open)
-        .filter(|_| run.state == RunState::Armed)
+        .filter(|_| run.state == ShiftState::Armed)
         .map(|i| plain(&i.title));
     json!({
         "run": plain(&run.title), "project": project.name, "state": state_word(run.state),
@@ -243,7 +243,7 @@ fn runs_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value, S
             RUN_STATES
                 .into_iter()
                 .find(|s| state_word(*s) == word)
-                .ok_or_else(|| format!("{word} is no state of a run"))?,
+                .ok_or_else(|| format!("{word} is no state of a shift"))?,
         ),
     };
     let (mut out, missing) = across(projects, |p| {
@@ -649,7 +649,7 @@ impl SessionTools for LookUp {
                 "project": project, "words": words,
                 "state": { "type": "string", "enum": RUN_STATES.map(state_word), "description": "Left out, every state." },
             }), &[]),
-            tool("decisions", "Decisions the shifts left for the person, the most urgent first, then the newest, with the run and item each came from.", &json!({
+            tool("decisions", "Decisions the shifts left for the person, the most urgent first, then the newest, with the shift and item each came from.", &json!({
                 "project": project, "words": words,
                 "state": { "type": "string", "enum": ["open", "answered", "all"], "description": "Left out, the open ones." },
                 "priority": priority, "tag": tag,
@@ -659,13 +659,13 @@ impl SessionTools for LookUp {
                 "state": { "type": "string", "enum": ["open", "planned", "dropped", "all"], "description": "Left out, the ones still waiting." },
                 "priority": priority, "tag": tag,
             }), &[]),
-            tool("findings", "What shifts found and left open, with the run, the item and what was seen.", &json!({
+            tool("findings", "What shifts found and left open, with the shift, the item and what was seen.", &json!({
                 "project": project, "words": words,
             }), &[]),
-            tool("find", "The runs, items, receipts, evidence, decisions, findings, drafts, plans and conversations a request names, best first. Words such as failed, running, yesterday or receipt narrow it.", &json!({
+            tool("find", "The shifts, items, receipts, evidence, decisions, findings, drafts, plans and conversations a request names, best first. Words such as failed, running, yesterday or receipt narrow it.", &json!({
                 "project": project, "request": { "type": "string", "description": "What to look for, in a few words." },
             }), &["request"]),
-            tool("read", "One record whole, by its link: a run with its items, checks and what to look at, a receipt, a decision, a finding, a draft or a plan.", &json!({
+            tool("read", "One record whole, by its link: a shift with its items, checks and what to look at, a receipt, a decision, a finding, a draft or a plan.", &json!({
                 "link": { "type": "string", "description": "The link of a result." },
             }), &["link"]),
             tool("projectCommands", "The commands a project's own notes and scripts name, such as how it is tested or built. Read it before asking the person for such a command.", &json!({

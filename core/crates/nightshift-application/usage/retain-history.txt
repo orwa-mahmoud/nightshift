@@ -12,7 +12,7 @@ exclusions, then the strictest policy; 0 or no limit keeps everything.
   ns retain-history --restore ARCHIVE [--json]
 
 --apply removes only the candidates named with --approve, as the preview prints them, while no
-run is armed. Under the site lock each is judged again; one that changed, is protected now or is
+shift is armed. Under the site lock each is judged again; one that changed, is protected now or is
 no longer eligible is skipped with its reason. Every removal, skip and already-missing candidate
 is recorded in the archive's retention log. Removal is local: it never runs git rm and never
 rewrites Git history, so tracked copies stay in history and in other clones.

@@ -10,7 +10,7 @@ use nightshift_domain::ask::OnTimeout;
 use nightshift_domain::plan_edit::{self, Edit, Lack, Parts, Refused};
 use nightshift_domain::plan_records::Plan;
 use nightshift_domain::punch;
-use nightshift_domain::run_choices::{Checks, Choices, Questions};
+use nightshift_domain::shift_choices::{Checks, Choices, Questions};
 use nightshift_domain::team;
 use nightshift_infra::rules_loader;
 

@@ -1,4 +1,4 @@
-ns continuity-handoff — cross-host handoff and campaign sequencing helpers.
+ns continuity-handoff — cross-host handoff and campaign sequencing.
 
   ns continuity-handoff fence-check --project DIR
   ns continuity-handoff handoff-package|campaign-sequence|transition-history --input PATH

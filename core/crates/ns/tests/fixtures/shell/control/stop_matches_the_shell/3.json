@@ -11,7 +11,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "stop-shift: no run named nope; runs: night\n"
+    "text": "stop-shift: there is no shift named nope; shifts: night\n"
   },
   "code": 1,
   "changes": []

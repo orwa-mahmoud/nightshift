@@ -319,8 +319,8 @@ fn refused(code: u8, message: &str) -> Refusal {
 
 /// The shift's punch list, the plan's name, and the identity of the work the plan comes from:
 /// the shift's plan identity, else its shift id.
-fn from_run(site: &Site, run: &str) -> Result<(PathBuf, String, Option<String>), Refusal> {
-    let runs = nightshift_domain::layout::shifts(site.state());
+fn from_shift(site: &Site, run: &str) -> Result<(PathBuf, String, Option<String>), Refusal> {
+    let runs = site.planned_shifts();
     let exists = nightshift_domain::layout::shift_dir(site.state(), run)
         .is_some_and(|rel| site.state().root().join(rel).is_dir());
     if !exists {
@@ -329,7 +329,10 @@ fn from_run(site: &Site, run: &str) -> Result<(PathBuf, String, Option<String>),
         } else {
             runs.join(" ")
         };
-        return Err(refused(2, &format!("no run named {run}; runs: {list}")));
+        return Err(refused(
+            2,
+            &format!("there is no shift named {run}; shifts: {list}"),
+        ));
     }
     let one = site.for_shift(run);
     if one.is_live() {
@@ -411,7 +414,7 @@ pub fn start(site: &Site, source: &Source<'_>) -> Result<Started, Refusal> {
 fn origin_of(site: &Site, source: &Source<'_>) -> Result<(Origin, String), Refusal> {
     match source {
         Source::Run(run) => {
-            let (list, name, from) = from_run(site, run)?;
+            let (list, name, from) = from_shift(site, run)?;
             Ok((Origin::List(list, from), name))
         }
         Source::Name(name) => {

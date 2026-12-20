@@ -455,7 +455,7 @@ fn the_plans_limit_on_builders_holds_across_repositories_and_for_one_that_is_sta
     let [one] = refused.as_slice() else {
         panic!("one of them waits: {codes:?}");
     };
-    assert!(one.contains("1 of at most 1 are working"), "{one}");
+    assert!(one.contains("1 of 1 are at work"), "{one}");
     ns(&f, &["stop-shift"]);
 }
 

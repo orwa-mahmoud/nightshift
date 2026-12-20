@@ -225,7 +225,7 @@ pub fn project_bindings() -> Vec<String> {
 }
 
 /// What ties a command to the conversation it runs in, under any registered host: the variables
-/// that name its project and its session, and Nightshift's own for its workspace and run. An
+/// that name its project and its session, and Nightshift's own for its workspace and shift. An
 /// agent the app starts for another conversation is started without them.
 #[must_use]
 pub fn conversation_bindings() -> Vec<String> {

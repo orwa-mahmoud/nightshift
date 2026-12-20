@@ -35,7 +35,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/receipts/01-first-aa11.md",
       "bytes": {
-        "text": "# 1. First\n\n<!-- usage -->\n| Tokens | Amount |\n| --- | ---: |\n| input | 1.2k |\n| cache write | 10 |\n| cache read | 900 |\n| output | 40 |\n| reasoning | unavailable |\n\n<!-- tokens 1200 10 900 40 - -->\nclaude opus · 1 session. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 8m 20s |\n| wall | 10m 0s |\n| span | 2026-12-11 18:40 (UTC+04:00) → 2026-12-11 18:50 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |\n| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n| 1 | s-1 | claude · opus · high | 2026-12-11 18:40 (UTC+04:00) | 2026-12-11 18:50 (UTC+04:00) | 8m 20s | — | 1.2k | 40 | 10 | 900 | unavailable | switched away |\n| **Total** | 1 session | claude · opus · high |  |  | **8m 20s** | **—** | **1.2k** | **40** | **10** | **900** | **unavailable** |  |\n\n<!-- session-data\ns-1 1797000000 1797000600 500 1200 40 switched-away cw=10 cr=900 rea=- paused=0 host=claude/opus effort=high checkpoint=g:1 run=night\n-->\n<!-- /usage -->\n"
+        "text": "# 1. First\n\n<!-- usage -->\n| Tokens | Amount |\n| --- | ---: |\n| input | 1.2k |\n| cache write | 10 |\n| cache read | 900 |\n| output | 40 |\n| reasoning | unavailable |\n\n<!-- tokens 1200 10 900 40 - -->\nclaude opus · 1 session. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 8m 20s |\n| wall | 10m 0s |\n| span | 2026-12-11 18:40 (UTC+04:00) → 2026-12-11 18:50 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |\n| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n| 1 | s-1 | claude · opus · high | 2026-12-11 18:40 (UTC+04:00) | 2026-12-11 18:50 (UTC+04:00) | 8m 20s | — | 1.2k | 40 | 10 | 900 | unavailable | switched away |\n| **Total** | 1 session | claude · opus · high |  |  | **8m 20s** | **—** | **1.2k** | **40** | **10** | **900** | **unavailable** |  |\n\n<!-- session-data\ns-1 1797000000 1797000600 500 1200 40 switched-away cw=10 cr=900 rea=- paused=0 host=claude/opus effort=high checkpoint=g:1 shift=night\n-->\n<!-- /usage -->\n"
       },
       "keptTime": false
     },
@@ -43,7 +43,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/item-sessions/01-first-aa11.md.tsv",
       "bytes": {
-        "text": "s-1 1797000000 1797000600 500 1200 40 switched-away cw=10 cr=900 rea=- paused=0 host=claude/opus effort=high checkpoint=g:1 run=night\n"
+        "text": "s-1 1797000000 1797000600 500 1200 40 switched-away cw=10 cr=900 rea=- paused=0 host=claude/opus effort=high checkpoint=g:1 shift=night\n"
       },
       "keptTime": false
     }

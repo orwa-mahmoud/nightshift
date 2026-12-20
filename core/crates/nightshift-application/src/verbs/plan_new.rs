@@ -1,4 +1,4 @@
-//! `ns plan-new`: start a named plan from the shipped template, or from a run's open items.
+//! `ns plan-new`: start a named plan from the shipped template, or from a shift's open items.
 
 use nightshift_infra::plans::{start, Source};
 use nightshift_infra::site::Site;
@@ -43,7 +43,7 @@ pub fn run(args: &[String]) -> u8 {
     }
 }
 
-/// What `ns plan-new` is asked: the project, the plan's name, and the run whose open items it
+/// What `ns plan-new` is asked: the project, the plan's name, and the shift whose open items it
 /// starts from, with whether `--from-shift` was given at all.
 struct Asked {
     project: String,
@@ -89,7 +89,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
     Ok(asked)
 }
 
-/// Where the plan starts: from the run named, or from the template under the name given; exactly
+/// Where the plan starts: from the shift named, or from the template under the name given; exactly
 /// one of the two.
 fn source<'a>(name: &'a str, from_run: &'a str, from_set: bool) -> Result<Source<'a>, u8> {
     let blank = |s: &str| s.trim().is_empty();

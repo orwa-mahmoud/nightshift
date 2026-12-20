@@ -1,5 +1,5 @@
 //! How the owner is asked about a decision: by phone, live in the app, how long the shift waits,
-//! and what happens when no answer comes. A run's own rules file answers before the shared one.
+//! and what happens when no answer comes. A shift's own rules file answers before the shared one.
 
 use std::fs;
 use std::path::Path;
@@ -15,7 +15,7 @@ use crate::state_dir::is_plain_file;
 /// The minutes a shift waits for an answer when no rule says.
 pub const DEFAULT_WAIT_MINUTES: u64 = 10;
 
-/// One `askOwner` value of the rules in force for the site's run.
+/// One `askOwner` value of the rules in force for the site's shift.
 fn rule(site: &Site, key: &str) -> Option<String> {
     site.path("rules")
         .filter(|r| r.is_file())
@@ -46,8 +46,8 @@ pub fn on_timeout(site: &Site) -> OnTimeout {
         .unwrap_or_default()
 }
 
-/// Give a decision file just parked its card, when the run asks live: the time to answer runs
-/// from now for the run's wait. A run in `default` mode leaves the file as it is.
+/// Give a decision file just parked its card, when the shift asks live: the time to answer runs
+/// from now for the shift's wait. A shift in `default` mode leaves the file as it is.
 ///
 /// # Errors
 /// The file could not be read or written.

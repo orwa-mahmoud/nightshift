@@ -3,7 +3,7 @@
 //! to is known by its identity, read from the half itself, else from Git's history of the place.
 
 use nightshift_domain::layout::{HISTORY_SUBJECTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER};
-use nightshift_domain::run_records::archive_date;
+use nightshift_domain::shift_records::archive_date;
 
 use super::filed::{names_folder, Group, TAG_LENGTH, UNKNOWN_ID};
 use super::layout4::{outside, SHIFT_ID_FILE};

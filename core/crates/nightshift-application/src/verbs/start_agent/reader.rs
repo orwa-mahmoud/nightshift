@@ -3,8 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::agent_line;
 use nightshift_domain::reading::Read;
-use nightshift_domain::run_records::{agent_run_name, AgentRole};
+use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_infra::site::Site;
 use nightshift_infra::{agents, checkouts, reading, review_record};
 
@@ -26,7 +27,7 @@ pub(super) fn plan(
     let number = match reading::reviews(parent, shift, item).last() {
         None => 1,
         Some(&last) => {
-            let name = agent_run_name(shift, AgentRole::Review(last), item);
+            let name = agent_name(shift, AgentRole::Review(last), item);
             let before = reading::of(&parent.for_shift(&name));
             let goes_on = agents::busy(parent, &name)
                 || !reading::finished(parent, &name) && unchanged(&before, &reads);
@@ -115,6 +116,15 @@ impl Agent<'_> {
         }
     }
 
+    /// Whose work a checkout holds: the shift's own, or the agent's that made it.
+    fn owner_words(&self, owner: &str) -> String {
+        if owner == self.shift() {
+            format!("the shift {owner}")
+        } else {
+            agent_line::words(owner)
+        }
+    }
+
     /// Each checkout it reads: where, whose, and at which commit.
     fn places(&self) -> Vec<String> {
         self.reads
@@ -138,7 +148,7 @@ impl Agent<'_> {
                     "{name}{} at commit {}, the work of {}{since}",
                     r.path,
                     r.revision.short(),
-                    r.owner
+                    self.owner_words(&r.owner)
                 )
             })
             .collect()
@@ -146,15 +156,15 @@ impl Agent<'_> {
 
     /// What a Reviewer is told.
     pub(super) fn review_prompt(&self, snags: &str) -> String {
-        let (name, item, shift) = (&self.name, &self.o.item, self.shift());
+        let (you, item) = (self.you(), &self.o.item);
         let begin = if self.resume {
-            ", resuming that review"
+            " You are resuming that review."
         } else {
             ""
         };
         let page = self.review_page().unwrap_or_default();
         format!(
-            "Nightshift reviewer: you are run {name}, the reviewer of item {item} of the shift {shift}{begin}, as the Helpers section of the nightshift skill says. Read the item with ns punch-list item {item}, its receipt and any evidence, and the changes that made it, where they are: {}. Include staged, unstaged and new files. Those checkouts belong to others: change no file in them, and do not commit, switch branch, stash or clean there. Write what you find, or that you found nothing, in {}, and append each finding to the shift's snag log, {snags}. Then stop.",
+            "{you}.{begin} As the Agents section of the nightshift skill says, read the item with ns punch-list item {item}, its receipt and any evidence, and the changes that made it, where they are: {}. Include staged, unstaged and new files. Those checkouts belong to others: change no file in them, and do not commit, switch branch, stash or clean there. Write what you find, or that you found nothing, in {}, and append each finding to the shift's snag log, {snags}. Then stop.",
             self.places().join("; "),
             page.display()
         )

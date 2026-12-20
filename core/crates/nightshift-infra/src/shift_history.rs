@@ -11,8 +11,8 @@ use nightshift_domain::events::Kind;
 use nightshift_domain::layout::{MARKS_FILE, PAUSES_FILE, RESUMES_FILE};
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::{self, ItemState};
-use nightshift_domain::run_records::{self, Markers, RunState};
 use nightshift_domain::shift_history::{History, PauseWhy};
+use nightshift_domain::shift_records::{self, Markers, ShiftState};
 
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
@@ -30,26 +30,26 @@ pub fn unfinished(site: &Site) -> Option<bool> {
     let Ok(text) = fs::read_to_string(list) else {
         return Some(true);
     };
-    run_records::unfinished(punch::items(&text).iter().map(|i| i.state))
+    shift_records::unfinished(punch::items(&text).iter().map(|i| i.state))
 }
 
 /// The shift's state from its markers and its list.
 #[must_use]
-pub fn state(site: &Site) -> RunState {
+pub fn state(site: &Site) -> ShiftState {
     let plain = |key: &str| site.path(key).is_some_and(|p| is_plain_file(&p));
     let markers = Markers {
         stop: plain("stop"),
         ended: plain("ended"),
         armed: site.path("armed").is_some_and(|p| p.is_file()),
     };
-    run_records::run_state(markers, false, unfinished(site))
+    shift_records::shift_state(markers, false, unfinished(site))
 }
 
 /// Whether the shift left its work with items still to do: it can be resumed, and nothing of it
 /// is filed until its owner files it for good.
 #[must_use]
 pub fn paused(site: &Site) -> bool {
-    state(site) == RunState::Stopped && unfinished(site) == Some(true)
+    state(site) == ShiftState::Stopped && unfinished(site) == Some(true)
 }
 
 /// Why a shift that ends now leaves its work, and what the owner said: its stop-work order says
@@ -217,7 +217,7 @@ pub fn read(site: &Site) -> History {
         usage: &at("usage"),
         policy: &at("shift-policy"),
         ended: &at("ended"),
-        finished: state(site) == RunState::Ended,
+        finished: state(site) == ShiftState::Ended,
     })
 }
 

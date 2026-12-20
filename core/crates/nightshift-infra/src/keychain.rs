@@ -4,7 +4,7 @@
 //! connection the person added.
 //!
 //! `NIGHTSHIFT_KEYCHAIN=memory` keeps keys in the process's memory instead, gone when it exits:
-//! for a computer with no keychain service, and for a run that must not touch a person's keychain.
+//! for a computer with no keychain service, and for a start that must not touch a person's keychain.
 
 use std::sync::LazyLock;
 

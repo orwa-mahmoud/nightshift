@@ -7,7 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::receipt_sessions as rs;
-use nightshift_domain::session_words::extra;
+use nightshift_domain::session_words::{extra, shift_of, SHIFT_FIELD};
 use nightshift_domain::usage_section::{section, Context};
 
 use crate::clock::{local_time, Precision};
@@ -34,7 +34,7 @@ fn run_name_ok(name: &str) -> bool {
     !(name.is_empty() || name.starts_with('.') || name.contains(['/', '\\', '\n']))
 }
 
-/// The ledger file of a live item's receipt, kept under the run's `item-sessions` folder; `None`
+/// The ledger file of a live item's receipt, kept under the shift's `item-sessions` folder; `None`
 /// for a receipt anywhere else, such as one already filed.
 #[must_use]
 pub fn session_file(receipt: &Path) -> Option<PathBuf> {
@@ -302,7 +302,7 @@ fn commit(receipt: &Path, label: &str, data: &str) -> io::Result<()> {
 }
 
 /// Add one session to an item's receipt and redraw its section. `row` is the seven positional
-/// fields and any named ones; `run`, the run that worked the session, is added when the row does
+/// fields and any named ones; `run`, the shift that worked the session, is added when the row does
 /// not name one. A session already recorded, by its row or its checkpoint, only finishes a
 /// pending write.
 ///
@@ -318,8 +318,10 @@ pub fn add_session(receipt: &Path, label: &str, row: &str, run: Option<&str>) ->
     }
     let mut row = row.to_owned();
     if let Some(run) = run.filter(|r| !r.is_empty()) {
-        if extra(&row, "run").is_empty() {
-            row.push_str(" run=");
+        if shift_of(&row).is_empty() {
+            row.push(' ');
+            row.push_str(SHIFT_FIELD);
+            row.push('=');
             row.push_str(run);
         }
     }

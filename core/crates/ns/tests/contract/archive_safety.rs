@@ -25,7 +25,7 @@ fn done() -> String {
 fn agent(f: &Fixture, name: &str, item: &str, result: &str) {
     let at = format!("shifts/night/agents/{name}/runtime");
     f.file(
-        &format!("{at}/helper"),
+        &format!("{at}/agent"),
         &format!("parent=night\nitem={item}\n"),
     );
     f.file(
@@ -93,7 +93,7 @@ fn nothing_is_filed_and_no_worktree_is_touched_while_any_agent_works() {
             }
             _ => {
                 f.file(
-                    "shifts/night-review-bb22/runtime/helper",
+                    "shifts/night-review-bb22/runtime/agent",
                     "parent=night\nrole=review\nitem=bb22\n",
                 );
                 f.file(

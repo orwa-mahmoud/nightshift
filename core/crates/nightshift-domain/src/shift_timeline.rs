@@ -9,11 +9,12 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::agent_line::AgentLine;
 use crate::calendar::{civil_from_days, days_from_civil, month_days};
 use crate::leaving::{self, Left, Why};
-use crate::run_records::{agent_dir_parts, agent_name_parts, items, AgentRole, RunItem};
 use crate::session_spend::{self, Spend};
 use crate::shift_history::History;
+use crate::shift_records::{agent_dir_parts, agent_name_parts, items, AgentRole, ShiftItem};
 use crate::worker_seats::Seat as WorkerSeat;
 
 /// What a moment is.
@@ -169,7 +170,7 @@ impl Draft {
         self
     }
 
-    fn item(mut self, item: Option<&RunItem>) -> Self {
+    fn item(mut self, item: Option<&ShiftItem>) -> Self {
         self.item_id = item.map(|i| i.id.clone());
         self.title = item.map(|i| i.title.clone());
         self
@@ -202,21 +203,6 @@ static STAMP_IN: LazyLock<Regex> =
 static LEAD_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9]+").expect("compiles"));
 static LEAD_NUMBER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(?:Item\s+)?([0-9]+)\b").expect("compiles"));
-/// The role and item an agent's run name ends with: in the current words, or in layout 3's, as a
-/// shift log written before the migration still names them.
-static AGENT_SUFFIX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"-((?:builder[0-9]*|review|judge[0-9]+|helper|attempt[0-9]+))-([a-z0-9]+)$")
-        .expect("compiles")
-});
-static AGENT_START: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^helper (\S+) (?:started|resumed) on item (\S+)").expect("compiles")
-});
-static AGENT_FINISHED: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^helper (\S+) (?:finished|committed) item (\S+)").expect("compiles")
-});
-static AGENT_ENDED: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^helper (\S+) (?:clocked out|ended|stopped|exited)\b").expect("compiles")
-});
 static ITEM_STARTED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^item ([0-9]+) started\b").expect("compiles"));
 static ITEM_TICKED: LazyLock<Regex> =
@@ -309,20 +295,20 @@ pub fn format_at(epoch: i64, offset: i64) -> String {
 }
 
 struct Index {
-    items: Vec<RunItem>,
+    items: Vec<ShiftItem>,
 }
 
 impl Index {
-    fn by_id(&self, id: &str) -> Option<&RunItem> {
+    fn by_id(&self, id: &str) -> Option<&ShiftItem> {
         self.items.iter().find(|i| i.id == id)
     }
 
-    fn by_number(&self, n: u64) -> Option<&RunItem> {
+    fn by_number(&self, n: u64) -> Option<&ShiftItem> {
         self.items.iter().find(|i| i.number == n)
     }
 
     /// The item a token names: by its id, else by its number.
-    fn named_by(&self, token: &str) -> Option<&RunItem> {
+    fn named_by(&self, token: &str) -> Option<&ShiftItem> {
         if let Some(found) = LEAD_ID.find(token).and_then(|m| self.by_id(m.as_str())) {
             return Some(found);
         }
@@ -330,25 +316,11 @@ impl Index {
         self.by_number(n)
     }
 
-    fn agent_item(&self, name: &str, explicit: Option<&str>) -> Option<String> {
-        if let Some(found) = explicit.and_then(|e| self.named_by(e)) {
-            return Some(found.id.clone());
-        }
-        let suffix = AGENT_SUFFIX.captures(name).map(|c| c[2].to_owned())?;
-        Some(self.by_id(&suffix).map_or(suffix, |i| i.id.clone()))
+    /// The item an agent's line names; one the punch list no longer holds stands as it is written.
+    fn agent_item(&self, line: &AgentLine) -> String {
+        self.named_by(&line.item)
+            .map_or_else(|| line.item.clone(), |i| i.id.clone())
     }
-}
-
-/// What an agent named `name` is there for, by its run name; a name that does not say is an agent.
-fn agent_role(name: &str) -> AgentRole {
-    agent_name_parts(name)
-        .map(|(_, role, _)| role)
-        .or_else(|| {
-            AGENT_SUFFIX.captures(name).and_then(|c| {
-                AgentRole::from_word(&c[1]).or_else(|| AgentRole::from_layout_3(&c[1]))
-            })
-        })
-        .unwrap_or(AgentRole::Builder)
 }
 
 fn lines(text: Option<&str>) -> impl Iterator<Item = &str> {
@@ -357,40 +329,44 @@ fn lines(text: Option<&str>) -> impl Iterator<Item = &str> {
         .map(|l| l.strip_suffix('\r').unwrap_or(l))
 }
 
-fn from_log_message(message: &str, (epoch, offset): (i64, i64), idx: &Index) -> Option<Draft> {
-    let at = |kind| Draft::at(kind, epoch, Some(offset));
-    if let Some(c) = AGENT_START.captures(message) {
-        let mut d =
-            at(Kind::AgentJoined).agent(idx.agent_item(&c[1], Some(&c[2])), agent_role(&c[1]));
-        d.own = leaving::took(message).is_some();
+/// What a line of the shift log about an agent tells; `None` when it tells nothing of its work.
+fn from_agent_line(line: &AgentLine, at: &dyn Fn(Kind) -> Draft, idx: &Index) -> Option<Draft> {
+    let item = Some(idx.agent_item(line));
+    if line.took_up() {
+        let mut d = at(Kind::AgentJoined).agent(item, line.role);
+        d.own = leaving::took(line).is_some();
         return Some(d);
     }
-    if let Some(left) = Left::parse(message) {
-        let mut d = at(Kind::AgentEnded).agent(
-            idx.agent_item(&left.agent, Some(&left.item)),
-            agent_role(&left.agent),
-        );
+    if let Some(left) = Left::of_line(line) {
+        let mut d = at(Kind::AgentEnded).agent(item, line.role);
         d.failed = left.why != Why::TakenOff;
         d.left = Some(left.why);
         d.said = left.said;
         d.own = true;
         return Some(d);
     }
-    if let Some(c) = AGENT_FINISHED.captures(message) {
-        let item = idx.agent_item(&c[1], Some(&c[2]));
-        // Only an agent's work finishes the item; a Reviewer, a candidate's Builder or a Judge finishing is
-        // that agent ending.
-        return Some(match agent_role(&c[1]) {
-            AgentRole::Builder => {
-                let mut d = at(Kind::ItemFinished);
-                d.item_id = item;
-                d
-            }
-            role => at(Kind::AgentEnded).agent(item, role),
-        });
+    if line.begins(&["finished", "committed"]) && line.role == AgentRole::Builder {
+        let mut d = at(Kind::ItemFinished);
+        d.item_id = item;
+        return Some(d);
     }
-    if let Some(c) = AGENT_ENDED.captures(message) {
-        return Some(at(Kind::AgentEnded).agent(idx.agent_item(&c[1], None), agent_role(&c[1])));
+    // Only its Builder's work finishes the item; any other agent finishing is that agent ending.
+    line.begins(&[
+        "finished",
+        "committed",
+        "clocked out",
+        "ended",
+        "stopped",
+        "exited",
+    ])
+    .then(|| at(Kind::AgentEnded).agent(item, line.role))
+}
+
+fn from_log_message(message: &str, (epoch, offset): (i64, i64), idx: &Index) -> Option<Draft> {
+    let at = |kind| Draft::at(kind, epoch, Some(offset));
+    if let Some(draft) = AgentLine::parse(message).and_then(|line| from_agent_line(&line, &at, idx))
+    {
+        return Some(draft);
     }
     if let Some(c) = ITEM_STARTED.captures(message) {
         return Some(at(Kind::ItemStarted).item(idx.named_by(&c[1])));
@@ -479,15 +455,15 @@ fn from_resumes(records: &Records, into: &mut Vec<Draft>) {
 }
 
 /// The item a receipt's or a ledger's file name ends with.
-fn session_item<'a>(name: &str, idx: &'a Index) -> Option<&'a RunItem> {
+fn session_item<'a>(name: &str, idx: &'a Index) -> Option<&'a ShiftItem> {
     let base = name.strip_suffix(".tsv").unwrap_or(name);
     let base = base.strip_suffix(".md").unwrap_or(base);
     RECEIPT_SUFFIX.captures(base).and_then(|c| idx.by_id(&c[1]))
 }
 
-/// What the agent whose own run worked this session of `item` was there for; `None` for the
+/// What the agent whose own session worked this session of `item` was there for; `None` for the
 /// shift's own worker.
-fn session_role(spend: &Spend, item: &RunItem) -> Option<AgentRole> {
+fn session_role(spend: &Spend, item: &ShiftItem) -> Option<AgentRole> {
     spend
         .run
         .as_deref()
@@ -512,7 +488,7 @@ fn from_sessions(name: &str, text: &str, receipt: bool, idx: &Index, into: &mut 
         let Some(spend) = session_spend::parse(line) else {
             continue;
         };
-        // A session an agent's own run worked is that agent at the item, not the coordinator. A
+        // A session an agent's own session worked is that agent at the item, not the coordinator. A
         // agent's session starts and ends the item it works, as its end already does; the agent
         // joining is the launch the shift log and its worker record name, so it is not counted
         // twice. A reviewer's session is the reviewer joining.
@@ -867,7 +843,7 @@ fn worker_seat(folder: &str, text: &str) -> Option<Seat> {
 /// Each time the shift log says an agent took an item up, as a seat that lasts until that agent's
 /// next line about it.
 fn logged_seats(text: Option<&str>, idx: &Index) -> Vec<Seat> {
-    let mut out: Vec<(String, Seat)> = Vec::new();
+    let mut out: Vec<Seat> = Vec::new();
     for line in lines(text) {
         let trimmed = line.trim();
         let trimmed = trimmed.strip_prefix("- ").unwrap_or(trimmed);
@@ -875,40 +851,31 @@ fn logged_seats(text: Option<&str>, idx: &Index) -> Vec<Seat> {
             continue;
         };
         let Some((at, _)) = stamp(when) else { continue };
-        let Some(name) = message
-            .strip_prefix("helper ")
-            .and_then(|m| m.split_whitespace().next())
-        else {
+        let Some(said) = AgentLine::parse(message) else {
             continue;
         };
-        if let Some((_, open)) = out
+        let item_id = idx.agent_item(&said);
+        if let Some(open) = out
             .iter_mut()
             .rev()
-            .find(|(n, s)| n == name && s.to.is_none())
+            .find(|s| s.role == Some(said.role) && s.item_id == item_id && s.to.is_none())
         {
             open.to = Some(at);
         }
-        let (Some(c), Some(WorkerSeat::Host { host, model, .. })) =
-            (AGENT_START.captures(message), leaving::took(message))
-        else {
+        let Some(WorkerSeat::Host { host, model, .. }) = leaving::took(&said) else {
             continue;
         };
-        if let Some(item_id) = idx.agent_item(name, Some(&c[2])) {
-            out.push((
-                name.to_owned(),
-                Seat {
-                    from: at,
-                    to: None,
-                    item_id,
-                    role: Some(agent_role(name)),
-                    host,
-                    model,
-                    subagent: message.contains(") · ") && message.contains(" (subagent "),
-                },
-            ));
-        }
+        out.push(Seat {
+            from: at,
+            to: None,
+            item_id,
+            role: Some(said.role),
+            host,
+            model,
+            subagent: said.said.contains(" (subagent "),
+        });
     }
-    out.into_iter().map(|(_, seat)| seat).collect()
+    out
 }
 
 /// The stretches the sessions of one receipt or ledger record.
@@ -1054,8 +1021,9 @@ pub fn order(punch_list: Option<&str>) -> Vec<(String, Vec<String>)> {
 #[cfg(test)]
 mod tests {
     use super::{build, format_at, order, seats, stamp, Kind, Records};
+    use crate::agent_line;
     use crate::leaving::Why;
-    use crate::run_records::AgentRole;
+    use crate::shift_records::AgentRole;
 
     #[test]
     fn a_recorded_time_reads_in_either_offset_spelling() {
@@ -1076,18 +1044,45 @@ mod tests {
             punch_list: Some("## Items\n- [ ] 1. One <!-- id: w1ex -->\n".into()),
             shift_log: Some(
                 [
-                    log("01", &format!("helper {name} started on item w1ex (pid 1, worktree /w) · claude model opus")),
-                    log("05", &format!("helper {name} left item w1ex: signed out · “OAuth session expired”")),
-                    log("06", &format!("helper {name} exited at once: OAuth session expired")),
-                    log("20", &format!("helper {name} started on item w1ex (pid 2, worktree /w) · cursor model grok")),
-                    log("40", &format!("helper {name} left item w1ex: taken off by the owner")),
-                    log("50", &format!("helper {name} clocked out: its worker ended early")),
-                    log("50", &format!("helper {name} resumed on item w1ex (pid 3, worktree /w) · codex")),
-                    log("58", &format!("helper {name} clocked out: the worker finished")),
+                    log(
+                        "01",
+                        &agent_line::line(name, "started (pid 1, worktree /w) · claude model opus"),
+                    ),
+                    log(
+                        "05",
+                        &agent_line::line(name, "left: signed out · “OAuth session expired”"),
+                    ),
+                    log(
+                        "06",
+                        &agent_line::line(name, "exited at once: OAuth session expired"),
+                    ),
+                    log(
+                        "20",
+                        &agent_line::line(name, "started (pid 2, worktree /w) · cursor model grok"),
+                    ),
+                    log(
+                        "40",
+                        &agent_line::line(name, "left: taken off by the owner"),
+                    ),
+                    log(
+                        "50",
+                        &agent_line::line(name, "clocked out: its worker ended early"),
+                    ),
+                    log(
+                        "50",
+                        &agent_line::line(name, "resumed (pid 3, worktree /w) · codex"),
+                    ),
+                    log(
+                        "58",
+                        &agent_line::line(name, "clocked out: the worker finished"),
+                    ),
                 ]
                 .concat(),
             ),
-            workers: vec![("builder-w1ex".into(), "host=codex\nstarted=2026-12-16 22:10:47 (UTC+04:00)\n".into())],
+            workers: vec![(
+                "builder-w1ex".into(),
+                "host=codex\nstarted=2026-12-16 22:10:47 (UTC+04:00)\n".into(),
+            )],
             run_id: "night".into(),
             ..Records::default()
         };

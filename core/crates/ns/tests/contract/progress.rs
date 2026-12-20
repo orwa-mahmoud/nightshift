@@ -162,7 +162,7 @@ impl Shift {
             &["worktree", "add", "-q", "-b", "shift/bb22", &path],
         );
         self.f
-            .file(&format!("{BUILDER}/helper"), "parent=night\nitem=bb22\n");
+            .file(&format!("{BUILDER}/agent"), "parent=night\nitem=bb22\n");
         self.f.file(
             &format!("{BUILDER}/shift-worktree"),
             &format!(

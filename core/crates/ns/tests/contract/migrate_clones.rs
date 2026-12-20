@@ -159,7 +159,7 @@ impl Clone {
             assert_eq!(self.read(now), format!("{who}'s\n"), "{now}");
         }
         assert_eq!(
-            self.read("shifts/night/agents/builder-ab12/runtime/helper"),
+            self.read("shifts/night/agents/builder-ab12/runtime/agent"),
             "parent=night\nitem=ab12\nrole=builder\n"
         );
         assert_eq!(

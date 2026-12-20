@@ -1,5 +1,5 @@
 //! What the guard resolves on disk: the canonical path a write lands on, the shift's control
-//! files in every run, and whether a tool call's targets reach the rules, the control files, the
+//! files in every shift, and whether a tool call's targets reach the rules, the control files, the
 //! lease or the plan room. A path is a hit only when its canonical absolute form is the file's own,
 //! so `//`, `/./`, `/../`, backslashes and symlinks on the way cannot slip past.
 
@@ -97,7 +97,7 @@ pub struct Guard<'a> {
     control: RefCell<Option<Control>>,
 }
 
-/// Every guarded run's control files, item-sessions folders and the folders that hold them.
+/// Every guarded shift's control files, item-sessions folders and the folders that hold them.
 #[derive(Default)]
 struct Control {
     files: Vec<(String, PathBuf)>,
@@ -399,9 +399,9 @@ impl<'a> Guard<'a> {
         std::cell::Ref::map(self.control.borrow(), |c| c.as_ref().expect("loaded above"))
     }
 
-    /// Every run whose control files are guarded: each run folder of a workspace that keeps runs,
-    /// and the run this session works on; the one place of an earlier layout.
-    fn guarded_runs(&self) -> Vec<Option<String>> {
+    /// Every shift whose control files are guarded: each shift folder of a workspace that keeps shifts,
+    /// and the shift this session works on; the one place of an earlier layout.
+    fn guarded_shifts(&self) -> Vec<Option<String>> {
         if !self.site.keeps_shifts() {
             return vec![None];
         }
@@ -417,7 +417,7 @@ impl<'a> Guard<'a> {
     fn load_control(&self) -> Control {
         let mut c = Control::default();
         let ns = self.ns();
-        for run in self.guarded_runs() {
+        for run in self.guarded_shifts() {
             self.run_control(run.as_deref(), &ns, &mut c);
         }
         let shared = [
@@ -435,7 +435,7 @@ impl<'a> Guard<'a> {
         c
     }
 
-    /// The control files, session prefixes and run folders of one guarded run, `None` being the
+    /// The control files, session prefixes and shift folders of one guarded shift, `None` being the
     /// site's own, added to `c`.
     fn run_control(&self, run: Option<&str>, ns: &Path, c: &mut Control) {
         let site = run.map_or_else(|| self.site.clone(), |r| self.site.for_shift(r));
@@ -551,7 +551,7 @@ impl<'a> Guard<'a> {
         self.candidate_hits(target, full)
     }
 
-    /// Whether a command forges or deletes a control file of any guarded run, deletes or moves
+    /// Whether a command forges or deletes a control file of any guarded shift, deletes or moves
     /// the punch list, or deletes a folder that holds control files.
     #[must_use]
     pub fn control_targeted(&self, cmd: &str) -> bool {

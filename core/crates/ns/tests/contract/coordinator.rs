@@ -293,7 +293,10 @@ fn a_fresh_session_starts_from_the_runs_records_and_nothing_of_the_conversation(
     // The paths in it as the fixtures spell them: Windows writes them with backslashes.
     let short = crate::support::spelled(&nightshift_infra::handoff::brief(&s));
     assert!(short.starts_with(nightshift_infra::handoff::OPENS));
-    assert!(short.contains("- Run: night of the project at"), "{short}");
+    assert!(
+        short.contains("- Shift: night of the project at"),
+        "{short}"
+    );
     assert!(
         short.contains(
             "- Item in hand: 2. Open two. Its receipt, with the progress so far and what is left:"

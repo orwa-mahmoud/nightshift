@@ -69,7 +69,7 @@ pub struct Override {
 }
 
 /// The keys the room's layout file names, each checked: a key moves only when the layout table
-/// knows it, its lifecycle is the person's own, it belongs to no single run, it is not part of
+/// knows it, its lifecycle is the person's own, it belongs to no single shift, it is not part of
 /// what sharing is made of, its path stays inside the room, and Git does not share it now.
 ///
 /// # Errors
@@ -108,7 +108,7 @@ pub fn overrides(workspace: &Path, table: &LayoutTable) -> Result<Vec<Override>,
                 c.lifecycle.word()
             )),
             (Some(d), _) if nightshift_domain::layout::is_per_shift(d) => {
-                Some("it belongs to each run".to_owned())
+                Some("it belongs to each shift".to_owned())
             }
             _ if sharing::SHARING_INFRASTRUCTURE.contains(&key.as_str()) => {
                 Some("sharing is made of it".to_owned())

@@ -2,6 +2,8 @@
 //! A receipt carries its lines in its `<!-- session-data` block; an item's session ledger is the
 //! lines alone.
 
+use crate::session_words::{EARLIER_SHIFT_FIELD, SHIFT_FIELD};
+
 /// The positional fields a session line opens with.
 const POSITIONAL: usize = 7;
 
@@ -85,7 +87,9 @@ pub fn parse(line: &str) -> Option<Spend> {
     };
     let (host, model) = host_and_model(extra("host"));
     Some(Spend {
-        run: extra("run").map(str::to_owned),
+        run: extra(SHIFT_FIELD)
+            .or_else(|| extra(EARLIER_SHIFT_FIELD))
+            .map(str::to_owned),
         host,
         model,
         checkpoint: extra("checkpoint").map(str::to_owned),

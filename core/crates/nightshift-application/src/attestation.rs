@@ -520,7 +520,7 @@ pub struct ActionRequest {
     pub action_id: Option<String>,
     /// The revision the caller read; refused when the record has moved since.
     pub revision: Option<String>,
-    /// The run whose stream it goes to; the workspace's when absent.
+    /// The shift whose stream it goes to; the workspace's when absent.
     pub run: Option<String>,
     /// Who acted, for an unsigned action only; a signed one is its key's person.
     pub actor: Option<String>,

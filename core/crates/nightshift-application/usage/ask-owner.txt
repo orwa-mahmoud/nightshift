@@ -3,8 +3,8 @@ ns ask-owner — how the owner is asked about a parked decision.
   ns ask-owner [--project DIR] [--shift NAME] [--mode default|ask] [--wait MINUTES] [--on-timeout default|defer|wait] [--unset KEY]...
 
 With no change named, prints the three settings in force, one per line, as
-`<key> <value> <source>`: mode, waitMinutes and onTimeout, each from `run` (the
-run's own rules file), `rules` (the shared rules file) or `built-in`.
+`<key> <value> <source>`: mode, waitMinutes and onTimeout, each from `shift`
+(the shift's own rules file), `rules` (the shared rules file) or `built-in`.
 
 mode `default` parks a decision with its default, and the default ships. `ask`
 also puts it on the owner's screen in the app with the time left to answer.
@@ -12,8 +12,8 @@ onTimeout says what happens to a decision nobody answered in waitMinutes:
 `default` ships its default and takes a later answer as a follow-up, `defer`
 leaves it undecided while other work goes on, `wait` has the shift wait.
 
-A change is written to the shared rules file, or with --shift to that run's own
-rules file, which then answers for that run alone. --unset removes a key from
+A change is written to the shared rules file, or with --shift to that shift's
+own rules file, which then answers for that shift alone. --unset removes a key from
 the file named, so the next source answers again. Then the settings in force
 are printed.
 

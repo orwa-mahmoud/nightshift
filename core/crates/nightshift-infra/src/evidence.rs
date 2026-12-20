@@ -280,7 +280,7 @@ pub fn hold(site: &Site) -> Option<String> {
 }
 
 fn park(site: &Site, title: &str, default: &str, reason: &str) -> bool {
-    if let Some(lot) = crate::run_page::parking_entries(site).filter(|l| is_plain_file(l)) {
+    if let Some(lot) = crate::shift_page::parking_entries(site).filter(|l| is_plain_file(l)) {
         if fs::read_to_string(lot).is_ok_and(|t| t.contains(title)) {
             return true;
         }

@@ -1,6 +1,6 @@
 //! A project's record index: `index.db`, built from the decision records, safe to delete and
 //! rebuilt whenever it is missing or behind the files. It answers what reading every file each
-//! time would: which decisions match a state, a run, an item, a person, a date or some words, in
+//! time would: which decisions match a state, a shift, an item, a person, a date or some words, in
 //! what order. Nothing is kept only here.
 
 use std::path::{Path, PathBuf};
