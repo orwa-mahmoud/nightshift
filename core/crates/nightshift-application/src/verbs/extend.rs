@@ -4,13 +4,14 @@
 //! both times. What counts as the owner's request, and what it cannot prove, is
 //! [`nightshift_infra::owner_request`]'s. Exit 0 extended, 1 usage or refused.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use nightshift_domain::owner_request as domain;
+use nightshift_domain::owner_request::{self as domain, Change, Later};
 use nightshift_infra::deadline::{self, Ask};
+use nightshift_infra::owner_request::{self, Asked};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{clock, owner_request, rule_change};
+use nightshift_infra::{clock, rule_change};
 
 const USAGE: &str = include_str!("../../usage/extend.txt");
 
@@ -22,8 +23,9 @@ fn fail(message: &str) -> u8 {
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Args {
     project: Option<PathBuf>,
-    run: String,
-    ask: Option<Ask>,
+    shift: String,
+    /// How much later, and the words it was given in.
+    ask: Option<(Ask, String)>,
 }
 
 fn parse(args: &[String]) -> Result<Args, String> {
@@ -40,7 +42,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
                 continue;
             }
             "--shift" => {
-                value.clone_into(&mut a.run);
+                value.clone_into(&mut a.shift);
                 continue;
             }
             "--hours" => value
@@ -51,25 +53,50 @@ fn parse(args: &[String]) -> Result<Args, String> {
                 .ok_or("--hours takes a whole number of hours, at least 1")?,
             _ => Ask::Until(clock::parse_moment(value)?),
         };
-        if a.ask.replace(ask).is_some() {
+        if a.ask.replace((ask, value.clone())).is_some() {
             return Err("give --hours or --until, once".to_owned());
         }
     }
     Ok(a)
 }
 
-fn work(args: &[String]) -> Result<String, String> {
-    let a = parse(args)?;
-    let ask = a
+/// The armed shift `a` names in `workspace`, and the extension it asks for.
+fn read(a: Args, workspace: &Path) -> Result<(Site, Ask, Asked), String> {
+    let (ask, typed) = a
         .ask
         .ok_or("say how much later: --hours N, or --until TIME")?;
-    let project = a.project.unwrap_or_else(super::host_project);
+    let named = Some(a.shift).filter(|n| !n.is_empty());
+    let site = rule_change::of_shift(&Site::choose(workspace, named)?);
+    let plan = deadline::preview(&site, &ask)?;
+    let shift = site.selected_shift().unwrap_or_default();
+    let (from, to) = (deadline::spoken(plan.from), deadline::spoken(plan.to));
+    let (later, longer) = match ask {
+        Ask::Hours(1) => (Later::Hours(1), " by 1 hour".to_owned()),
+        Ask::Hours(n) => (Later::Hours(n), format!(" by {n} hours")),
+        Ask::Until(at) => (Later::Until { at, typed }, String::new()),
+    };
+    let asked = Asked {
+        question: format!("Extend the shift {shift}{longer}, from {from} to {to}?"),
+        change: Change::Extend { later, shift },
+        settled: plan.finished,
+    };
+    Ok((site, ask, asked))
+}
+
+/// The extension `args` ask for in `workspace`, for the owner's request to be checked against.
+pub(super) fn asked(args: &[String], workspace: &Path) -> Result<Asked, String> {
+    read(parse(args)?, workspace).map(|(_, _, asked)| asked)
+}
+
+fn work(args: &[String]) -> Result<String, String> {
+    let a = parse(args)?;
+    let project = a.project.clone().unwrap_or_else(super::host_project);
     let workspace =
         workspace_root(&project).map_err(|_| format!("no workspace at {}", project.display()))?;
-    let named = Some(a.run).filter(|n| !n.is_empty());
-    let site = rule_change::of_shift(&Site::choose(&workspace, named)?);
-    let request = owner_request::proven(&site, &domain::call(domain::EXTEND, args))?;
-    let done = deadline::extend(&site, &ask, &request.said)?;
+    let (site, ask, asked) = read(a, &workspace)?;
+    let request = owner_request::proven(&site, &asked, &domain::call(domain::EXTEND, args))?;
+    let done = deadline::extend(&site, &ask, &request.said)
+        .inspect_err(|_| owner_request::give_back(&site, &asked, &request))?;
     let shift = site
         .selected_shift()
         .map_or_default(|s| format!("shift {s}\n"));
@@ -115,8 +142,8 @@ mod tests {
         assert_eq!(
             of("--shift night --hours 12"),
             Ok(Args {
-                run: "night".to_owned(),
-                ask: Some(Ask::Hours(12)),
+                shift: "night".to_owned(),
+                ask: Some((Ask::Hours(12), "12".to_owned())),
                 project: None
             })
         );

@@ -27,6 +27,7 @@ import { RUNS_PAGE_PATHS } from "./paths";
 import { useRun, useRunDiff, useTimeline } from "./api";
 import { neverWorked, paceOf } from "./run-insights";
 import { AttemptLanes } from "./AttemptLanes";
+import { WaitingChanges } from "./WaitingChanges";
 import { ItemCards, Moments, RunHero, RunMeta } from "./run-overview";
 import { RUN_STATE_COLORS } from "./RunsPanel";
 import { RunActions } from "./run-panels";
@@ -255,6 +256,7 @@ export const RunPage = () => {
           <RunHero run={data} pace={pace} />
           <div className={layout.split}>
             <aside className={layout.aside}>
+              <WaitingChanges run={data} projectId={projectId} />
               {/* A run no agent has worked has nothing to review until something is parked on it. */}
               {!(neverWorked(data) && data.review.findings.length === 0) && <RunReviewCard run={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ runId, kind }); }} />}
               <RunActions run={data} projectId={projectId} />
