@@ -67,6 +67,8 @@
       "toolingPolicy": "auto-add",
       "isolation": "none",
       "prepare": "",
+      "prepareBuilder": "",
+      "teardown": "",
       "copyIn": [],
       "worktreeRoot": ".nightshift/worktrees"
     },

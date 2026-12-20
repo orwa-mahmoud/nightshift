@@ -717,6 +717,11 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
         return Err(refuse_retire(armed));
     }
     let t = target(site, &date, rotate, begun.as_ref())?;
+    if rotate {
+        if let Err(why) = nightshift_infra::resources::release_all(site, &run) {
+            eprintln!("{VERB}: {why}");
+        }
+    }
     let whole = whole_shift(site, &run, &t, begun.as_ref(), &date);
     if rotate {
         if let Some(whole) = whole.filter(|w| begun.is_some() || files_whole(w, o.carry)) {

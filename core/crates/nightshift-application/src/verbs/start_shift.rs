@@ -18,8 +18,8 @@ use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::{
-    archive, clock, folder_move, hosts, lease, plan_record, plans, records, recovery, rules_check,
-    scaffold, shift_log, shifts, trail, work_target, worker, workspace,
+    archive, clock, folder_move, hosts, lease, plan_record, plans, records, recovery, resources,
+    rules_check, scaffold, shift_log, shifts, trail, work_target, worker, workspace,
 };
 
 const USAGE: &str = include_str!("../../usage/start-shift.txt");
@@ -910,7 +910,7 @@ fn launch(
         model: &o.model,
         effort: &o.effort,
         extra: &o.extra,
-        env: &[],
+        env: &[(resources::INDEX.to_owned(), "0".to_owned())],
         connection: &connection,
     };
     let pid = match worker::start_background(site, &spec) {

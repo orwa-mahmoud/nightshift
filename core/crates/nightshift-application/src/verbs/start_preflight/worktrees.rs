@@ -391,7 +391,7 @@ impl Phase<'_> {
                 .and_then(|()| fs::copy(p.top.join(file), &to))
                 .map_err(|e| refuse(v, &format!("{file} could not be copied in: {e}")))?;
         }
-        prepare(self.site, v, &p.wt)?;
+        prepare(self.site, v, &p.name, &p.wt, false)?;
         let file = checkouts::record(self.site, &p.name).unwrap_or_default();
         records::set(&file, READY, "yes")
             .map_err(|e| refuse(v, &format!("its record was not written: {e}")))
@@ -533,10 +533,13 @@ fn ready(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str, tell: bool) ->
     }
     let copies = copies(site, v, &parts);
     for p in &parts {
-        if p.step != Step::Keep {
-            if let Err(code) = phase.make(v, p, &copies) {
-                return code;
-            }
+        let made = if p.step == Step::Keep {
+            prepare(site, v, &p.name, &p.wt, true)
+        } else {
+            phase.make(v, p, &copies)
+        };
+        if let Err(code) = made {
+            return code;
         }
         if tell || p.step != Step::Keep {
             v.ok(&said(p));

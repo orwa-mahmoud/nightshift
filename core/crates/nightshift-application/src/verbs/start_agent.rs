@@ -3,6 +3,7 @@
 
 mod reader;
 
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -17,7 +18,7 @@ use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::{
-    agents, checkouts, control, gate_usage, hosts, prefs, receipts, recovery, shift_log,
+    agents, checkouts, control, gate_usage, hosts, prefs, receipts, recovery, resources, shift_log,
     shift_records, usage, work_target, worker, workspace,
 };
 
@@ -328,6 +329,8 @@ struct Agent<'a> {
     reads: Vec<Read>,
     /// The name of its item's receipt.
     receipt: String,
+    /// A Builder's own number, which its worktrees' resources go by; `None` for a reader.
+    index: Option<u32>,
     parent: Site,
     site: Site,
     name: String,
@@ -345,6 +348,19 @@ impl Agent<'_> {
         self.parent.selected_shift().unwrap_or_default()
     }
 
+    /// The index its worker runs with: a Builder's own, and for a reader that of the one whose
+    /// work it reads, whose prepared resources are there; `None` when it reads several.
+    fn serves(&self) -> Option<u32> {
+        let first = self.reads.first().map(|r| r.owner.as_str());
+        let Some(owner) = first else {
+            return self.index;
+        };
+        self.reads
+            .iter()
+            .all(|r| r.owner == owner)
+            .then(|| resources::index(&self.parent.for_shift(owner)))?
+    }
+
     /// The worktrees its records name, one for each repository.
     fn own(&self) -> Vec<Worktree> {
         checkouts::recorded(&self.site)
@@ -359,6 +375,14 @@ impl Agent<'_> {
     /// the branches kept because they have a commit.
     fn undo(&self) -> String {
         if self.resume {
+            if let Some(armed) = self.site.path("armed") {
+                remove(&armed);
+            }
+            return String::new();
+        }
+        if let Err(why) = resources::release(&self.site) {
+            eprintln!("start-agent: {why}");
+            // What is still held stays on record with the worktrees it belongs to.
             if let Some(armed) = self.site.path("armed") {
                 remove(&armed);
             }
@@ -727,6 +751,9 @@ fn record_text(h: &Agent) -> String {
         text.push_str(&h.o.custom);
         text.push('\n');
     }
+    if let Some(index) = h.index {
+        nightshift_domain::put!(text, "{}={index}\n", resources::INDEX_FIELD);
+    }
     text.push_str(&agents::starter_lines());
     text
 }
@@ -832,8 +859,13 @@ fn launch(
     let exe = std::env::current_exe().unwrap_or_default();
     let parent = h.parent.selected_shift().unwrap_or_default();
     let text = prompt(h);
+    let env: Vec<(String, String)> = h
+        .serves()
+        .map(|index| (resources::INDEX.to_owned(), index.to_string()))
+        .into_iter()
+        .collect();
     if let Some(c) = custom {
-        return worker::custom_launch(&h.site, &exe, c, work, &text, &parent).map_err(|_| {
+        return worker::custom_launch(&h.site, &exe, c, work, &text, &parent, &env).map_err(|_| {
             disarm();
             super::refuse(
                 "worker the custom worker could not be started",
@@ -859,7 +891,7 @@ fn launch(
         model: &h.model,
         effort: &h.effort,
         extra: &o.extra,
-        env: &[],
+        env: &env,
         connection: "",
     };
     worker::start_background(&h.site, &spec).map_err(|e| {
@@ -1059,7 +1091,7 @@ fn room_for(h: &Agent, list: &str) -> Result<(), u8> {
     let working: Vec<String> = agents::of(&h.parent, &parent)
         .into_iter()
         .filter(|name| name.starts_with(&prefix) && *name != h.name)
-        .filter(|name| agents::running(&h.parent, name))
+        .filter(|name| agents::busy(&h.parent, name))
         .collect();
     let full = |words: &str| {
         Err(super::refuse(
@@ -1169,6 +1201,11 @@ fn hand_out<'a>(
         ));
     }
     let ns = parent.state().root().to_path_buf();
+    let index = (!role.reads_only()).then(|| {
+        resources::index(&parent.for_shift(&name))
+            .filter(|n| *n > 0)
+            .unwrap_or_else(|| resources::free_index(&parent, &parent_run))
+    });
     let mut h = Agent {
         o,
         site: parent.for_shift(&name),
@@ -1179,6 +1216,7 @@ fn hand_out<'a>(
         role,
         reads,
         receipt,
+        index,
         parent,
         name,
         label,
@@ -1234,6 +1272,12 @@ fn start(o: &Opts) -> Result<(), u8> {
         None
     };
     ok(&format!("helper {}", h.name));
+    if let Some(index) = h.index {
+        ok(&format!(
+            "index {index} - {} for its own ports, databases and caches",
+            resources::INDEX
+        ));
+    }
     let work = if h.role.reads_only() {
         h.borrow()?
     } else {

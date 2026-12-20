@@ -355,6 +355,14 @@
           "type": "string",
           "description": "One command run in a new shift worktree before the first item, for example \"pnpm install --frozen-lockfile\". Setup proposes one from the stack's lockfile. A failure stops Start and arms nothing. Empty runs nothing."
         },
+        "prepareBuilder": {
+          "type": "string",
+          "description": "One command run in each worktree of a Builder in place of prepare, for what only a Builder needs, for example its own database. It runs with NIGHTSHIFT_BUILDER_INDEX, a number no other Builder of the shift has, NIGHTSHIFT_ASSIGNMENT, NIGHTSHIFT_ITEM and NIGHTSHIFT_REPOSITORY, and may name what it made, a line for each, in the file NIGHTSHIFT_RESOURCES names. Empty runs prepare there too."
+        },
+        "teardown": {
+          "type": "string",
+          "description": "One command that takes away what prepare or prepareBuilder made, for example a database or a container. It runs in the same worktree with the same variables, once for each worktree that was prepared, when the work is integrated, when the shift ends, stops or is archived, and when a start fails part way. It must be safe to run again. Empty leaves everything as it is."
+        },
         "copyIn": {
           "type": "array",
           "items": {

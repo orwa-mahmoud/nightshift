@@ -612,8 +612,15 @@ fn work(out: &mut String, site: &Site) {
     } else {
         fact(out, "isolation", &prefs::pref(site, "shift", "isolation"));
     }
-    for agent in agents::of(site, &site.selected_shift().unwrap_or_default()) {
+    let shift = site.selected_shift().unwrap_or_default();
+    for line in crate::resources::lines(site, &shift) {
+        fact(out, "resources", &line);
+    }
+    for agent in agents::of(site, &shift) {
         fact(out, "helper", &agents::status_line(site, &agent));
+        for line in crate::resources::lines(site, &agent) {
+            fact(out, "resources", &line);
+        }
     }
 }
 

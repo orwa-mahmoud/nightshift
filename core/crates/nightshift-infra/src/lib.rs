@@ -100,6 +100,7 @@ pub mod records;
 pub mod recovery;
 pub mod registrations;
 pub mod repositories;
+pub mod resources;
 pub mod retention;
 pub mod review_record;
 pub mod reviews;

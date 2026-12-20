@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::WorkMode;
-use nightshift_infra::{clock, prefs, records, shift_log, work_target};
+use nightshift_infra::{clock, prefs, records, resources, shift_log, work_target};
 
 use super::Opts;
 
@@ -120,38 +120,30 @@ pub(super) fn shift_branch(site: &Site, shift_id: &str) -> String {
     format!("shift/{}-{name}", clock::today())
 }
 
-/// Run the owner's `shift.prepare` in the worktree `wt`; a failure leaves it for the next try.
-pub(super) fn prepare(site: &Site, v: &mut Verdicts, wt: &Path) -> Result<(), u8> {
-    let prepare = prefs::pref(site, "shift", "prepare");
-    if prepare.is_empty() {
-        return Ok(());
-    }
-    let out = nightshift_infra::process::owner_command_merged(&prepare)
-        .current_dir(wt)
-        .stdin(Stdio::null())
-        .output();
-    let (code, text) = match out {
-        Ok(o) => (
-            o.status.code().unwrap_or(1),
-            String::from_utf8_lossy(&o.stdout).into_owned(),
-        ),
-        Err(e) => (127, e.to_string()),
+/// Run the owner's preparation in the worktree `wt` of `repository`; with `again` only when what it
+/// made was torn down since. A failure leaves the worktree for the next try.
+pub(super) fn prepare(
+    site: &Site,
+    v: &mut Verdicts,
+    repository: &str,
+    wt: &Path,
+    again: bool,
+) -> Result<(), u8> {
+    let done = if again {
+        resources::restore(site, repository, wt)
+    } else {
+        resources::prepare(site, repository, wt)
     };
-    if code == 0 {
-        return Ok(());
-    }
-    // As a shell's command substitution reads it: trailing newlines gone, the last three
-    // lines on one line, a Windows line ending read as one.
-    let lines: Vec<&str> = text.trim_end_matches(['\n', '\r']).lines().collect();
-    let tail = lines[lines.len().saturating_sub(3)..].join(" ");
-    Err(Phase::refuse(
-        v,
-        &format!("prepare exited {code} in {}: {tail}", wt.display()),
-        &format!(
-            "read the output above, fix the failure in {}, then run the worktree phase again; nothing was armed",
-            wt.display()
-        ),
-    ))
+    done.map_err(|failed| {
+        Phase::refuse(
+            v,
+            &format!("prepare exited {} in {}: {}", failed.code, wt.display(), failed.said),
+            &format!(
+                "read the output above, fix the failure in {}, then run the worktree phase again; nothing was armed",
+                wt.display()
+            ),
+        )
+    })
 }
 
 /// Where and on which branch the worktree goes, and whether it is made, reused or found.
@@ -578,7 +570,7 @@ impl Phase<'_> {
             }
         }
         self.copy_in(v, plan)?;
-        prepare(self.site, v, &plan.wt)?;
+        prepare(self.site, v, "", &plan.wt, false)?;
         if self.record(plan).is_err() {
             self.undo(plan);
             return Err(Self::refuse(
@@ -607,6 +599,11 @@ fn kept(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str) -> Option<u8> {
             site.name("shift-worktree")
         ));
         return Some(1);
+    }
+    if !o.dry_run {
+        if let Err(code) = prepare(site, v, "", &path, true) {
+            return Some(code);
+        }
     }
     let run = super::super::named_shift().unwrap_or_default();
     if !run.is_empty() && site.layout().agent_field(&run, "item").is_some() {

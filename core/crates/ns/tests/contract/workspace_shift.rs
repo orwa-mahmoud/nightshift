@@ -12,11 +12,17 @@ use crate::workspace::{chosen, workspace};
 const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
 
-/// A preparation that fails with 3 while `.refuse` is in the workspace.
+/// A preparation that makes a database of its own in the workspace, names it, and fails with 3
+/// while `.refuse` is there; and the teardown that takes the database away and counts itself.
 const PREPARE: &str = if cfg!(windows) {
-    "if (Test-Path ../../../../.refuse) { exit 3 }"
+    "$w = '../../../..'; $d = \\\"db-$env:NIGHTSHIFT_BUILDER_INDEX-$env:NIGHTSHIFT_REPOSITORY\\\"; Set-Content -Path $w/$d -Value $env:NIGHTSHIFT_ASSIGNMENT; Set-Content -Path $env:NIGHTSHIFT_RESOURCES -Value $d; if (Test-Path $w/.refuse) { exit 3 }"
 } else {
-    "if test -e ../../../../.refuse; then exit 3; fi"
+    "w=../../../..; d=db-$NIGHTSHIFT_BUILDER_INDEX-$NIGHTSHIFT_REPOSITORY; echo $NIGHTSHIFT_ASSIGNMENT > $w/$d; echo $d > $NIGHTSHIFT_RESOURCES; if test -e $w/.refuse; then exit 3; fi"
+};
+const TEARDOWN: &str = if cfg!(windows) {
+    "$w = '../../../..'; $d = \\\"db-$env:NIGHTSHIFT_BUILDER_INDEX-$env:NIGHTSHIFT_REPOSITORY\\\"; if (Test-Path $w/.stuck) { exit 4 }; Remove-Item $w/$d; Add-Content -Path $w/.torn -Value $d"
+} else {
+    "w=../../../..; d=db-$NIGHTSHIFT_BUILDER_INDEX-$NIGHTSHIFT_REPOSITORY; if test -e $w/.stuck; then echo busy; exit 4; fi; rm $w/$d && echo $d >> $w/.torn"
 };
 
 /// The items of the plan: the first works in web alone, the second in both repositories.
@@ -39,7 +45,8 @@ fn planned(name: &str, items: &str) -> (Fixture, String) {
             ),
             1,
         )
-        .replace("\"prepare\": \"\"", &format!("\"prepare\": \"{PREPARE}\"")),
+        .replace("\"prepare\": \"\"", &format!("\"prepare\": \"{PREPARE}\""))
+        .replace("\"teardown\": \"\"", &format!("\"teardown\": \"{TEARDOWN}\"")),
     );
     f.file(
         "plans/later/punch-list.md",
@@ -343,4 +350,110 @@ fn a_builder_that_never_started_leaves_nothing_in_any_repository() {
         assert_eq!(git(&top, &["branch", "--list", "*builder*"]), "");
     }
     assert!(!runtime(&f, "builder-bb22").exists());
+    assert_eq!(databases(&f), ["db-0-api", "db-0-web"], "nor a resource");
+}
+
+/// What the preparations made and no teardown took away.
+fn databases(f: &Fixture) -> Vec<String> {
+    let mut all: Vec<String> = fs::read_dir(&f.project)
+        .expect("the workspace")
+        .map(|e| {
+            e.expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter(|n| n.starts_with("db-"))
+        .collect();
+    all.sort();
+    all
+}
+
+#[test]
+fn each_builder_has_an_index_and_resources_that_are_torn_down_once() {
+    let f = started(
+        "shift-resources",
+        &format!("{ITEMS}- [ ] **3. Three.** <!-- id: cc33 -->\n  - Repositories: api\n"),
+    );
+    assert_eq!(databases(&f), ["db-0-api", "db-0-web"]);
+    for (item, index) in [("aa11", "1"), ("bb22", "2")] {
+        let (said, code) = hand_out(&f, item, &["--custom", "quick"]);
+        assert_eq!(code, 0, "{said}");
+        assert!(said.contains(&format!("ok index {index} - ")), "{said}");
+        ended(&runtime(&f, &format!("builder-{item}")));
+    }
+    let made = ["db-0-api", "db-0-web", "db-1-web", "db-2-api", "db-2-web"];
+    assert_eq!(databases(&f), made);
+    let (status, _) = ns(&f, &["status"]);
+    for line in [
+        "resources later api: index 0, ready, db-0-api\n",
+        "resources later-builder-bb22 web: index 2, ready, db-2-web\n",
+    ] {
+        assert!(status.contains(line), "{status}");
+    }
+    // One that goes on keeps its index and what was prepared for it, and the next gets another.
+    commit(&place(&f, "builder-aa11", "web"), "b.txt", "some work");
+    let (said, _) = hand_out(&f, "aa11", &["--custom", "quick"]);
+    assert!(said.contains("ok index 1 - "), "{said}");
+    ended(&runtime(&f, "builder-aa11"));
+    assert_eq!(databases(&f), made);
+    let (said, _) = hand_out(&f, "cc33", &["--custom", "slow"]);
+    assert!(said.contains("ok index 3 - "), "{said}");
+
+    // Stopped, the shift lets everything go that its own assignments made. A teardown that fails
+    // stays on record for the next time.
+    fs::write(f.project.join("db-9-other"), "someone else's\n").expect("not the shift's");
+    fs::write(f.project.join(".stuck"), "").expect("the teardown fails");
+    let (said, code) = ns(&f, &["stop-shift"]);
+    assert_eq!(code, 2, "{said}");
+    assert_eq!(databases(&f).len(), 7);
+    let (status, _) = ns(&f, &["status"]);
+    assert!(
+        status.contains("later api: index 0, teardown failed, db-0-api"),
+        "{status}"
+    );
+    fs::remove_file(f.project.join(".stuck")).expect("settled");
+    for _ in 0..2 {
+        let (said, code) = ns(&f, &["stop-shift"]);
+        assert_eq!(code, 0, "{said}");
+        assert_eq!(databases(&f), ["db-9-other"]);
+    }
+    let torn = fs::read_to_string(f.project.join(".torn")).expect("what was torn down");
+    assert_eq!(torn.lines().count(), 6, "each once: {torn}");
+
+    // Started again, the shift has its resources back.
+    fs::remove_file(f.project.join(".nightshift/shifts/later/STOP")).expect("the order is lifted");
+    let (said, code) = start(&f);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(databases(&f), ["db-0-api", "db-0-web", "db-9-other"]);
+}
+
+#[test]
+fn the_plans_limit_on_builders_holds_across_repositories_and_for_one_that_is_starting() {
+    let (f, _) = planned("shift-limit", ITEMS);
+    known(&f);
+    let plan = f.project.join(".nightshift/plans/later/punch-list.md");
+    let text = fs::read_to_string(&plan).expect("the plan");
+    let limited = text.replace(
+        "## Items",
+        "## Run\n\n- Builders: at most 1 at once\n\n## Items",
+    );
+    fs::write(&plan, limited).expect("the limit");
+    let (said, code) = start(&f);
+    assert_eq!(code, 0, "{said}");
+    f.file("shifts/later/runtime/.shift-armed", "");
+    // Both at the same moment: one gets the place.
+    let codes = std::thread::scope(|s| {
+        let both = ["aa11", "bb22"].map(|item| {
+            let f = &f;
+            s.spawn(move || hand_out(f, item, &["--custom", "slow"]))
+        });
+        both.map(|one| one.join().expect("it answers"))
+    });
+    let refused: Vec<&String> = codes.iter().filter(|c| c.1 == 1).map(|c| &c.0).collect();
+    let [one] = refused.as_slice() else {
+        panic!("one of them waits: {codes:?}");
+    };
+    assert!(one.contains("1 of at most 1 are working"), "{one}");
+    ns(&f, &["stop-shift"]);
 }
