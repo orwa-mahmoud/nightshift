@@ -1,6 +1,9 @@
 //! Names `ns` no longer takes, each with the current one, and where a shell command uses them: in
 //! a call typed by hand, and in a command a scheduler keeps.
 
+use std::iter::Peekable;
+use std::str::Chars;
+
 use crate::base64;
 
 /// Each verb `ns` no longer takes, and the current one.
@@ -315,6 +318,38 @@ pub fn decoded(text: &str) -> Option<String> {
     String::from_utf16(&units).ok()
 }
 
+/// Reads what stands in double quotes, up to the closing one.
+fn read_quoted(reader: &mut Reader, chars: &mut Peekable<Chars<'_>>) {
+    reader.open = true;
+    while let Some(q) = chars.next().filter(|q| *q != '"') {
+        let escaped = q == '\\' && matches!(chars.peek(), Some('"' | '\\' | '$' | '`'));
+        reader
+            .word
+            .extend(if escaped { chars.next() } else { Some(q) });
+    }
+}
+
+/// Reads a `>` and where it sends the stream.
+fn read_output(reader: &mut Reader, chars: &mut Peekable<Chars<'_>>) {
+    // The number or the star in front says which stream is sent.
+    if reader.word.chars().all(|w| w.is_ascii_digit() || w == '*') {
+        reader.word.clear();
+    }
+    reader.end_word();
+    if chars.peek() == Some(&'>') {
+        chars.next();
+    }
+    // `>&1` sends one stream to another, not to a file.
+    if chars.peek() == Some(&'&') {
+        chars.next();
+        while chars.peek().is_some_and(char::is_ascii_digit) {
+            chars.next();
+        }
+    } else {
+        reader.to_file = true;
+    }
+}
+
 /// Reads a command line into its simple commands.
 fn read_line(line: &str, depth: usize, out: &mut Vec<Simple>) {
     let mut reader = Reader::default();
@@ -328,13 +363,7 @@ fn read_line(line: &str, depth: usize, out: &mut Vec<Simple>) {
                     .extend(chars.by_ref().take_while(|q| *q != '\''));
             }
             '"' => {
-                reader.open = true;
-                while let Some(q) = chars.next().filter(|q| *q != '"') {
-                    let escaped = q == '\\' && matches!(chars.peek(), Some('"' | '\\' | '$' | '`'));
-                    reader
-                        .word
-                        .extend(if escaped { chars.next() } else { Some(q) });
-                }
+                read_quoted(&mut reader, &mut chars);
             }
             // A backslash before anything else is part of a Windows path.
             '\\' if chars
@@ -344,23 +373,7 @@ fn read_line(line: &str, depth: usize, out: &mut Vec<Simple>) {
                 reader.word.extend(chars.next());
             }
             '>' => {
-                // The number or the star in front says which stream is sent.
-                if reader.word.chars().all(|w| w.is_ascii_digit() || w == '*') {
-                    reader.word.clear();
-                }
-                reader.end_word();
-                if chars.peek() == Some(&'>') {
-                    chars.next();
-                }
-                // `>&1` sends one stream to another, not to a file.
-                if chars.peek() == Some(&'&') {
-                    chars.next();
-                    while chars.peek().is_some_and(char::is_ascii_digit) {
-                        chars.next();
-                    }
-                } else {
-                    reader.to_file = true;
-                }
+                read_output(&mut reader, &mut chars);
             }
             ';' | '&' | '|' | '(' | ')' | '{' | '}' | '\n' => {
                 keep(reader.end_command(), depth, out);

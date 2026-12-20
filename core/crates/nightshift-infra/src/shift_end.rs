@@ -99,6 +99,12 @@ fn record_ending(site: &Site, id: &str, paused: bool) {
             shift_log::note(site, &format!("the ending record was not written: {e}"));
         }
     }
+    mark_pending(site, id, paused);
+}
+
+/// Leave the pending-filing marker of a shift that is done when the owner asked for filing at
+/// clock-out, and take away the one of a shift that only paused.
+fn mark_pending(site: &Site, id: &str, paused: bool) {
     let Some(pending) = site.path("pending-filing") else {
         return;
     };
@@ -177,19 +183,7 @@ fn morning_receipt(site: &Site, id: &str) {
     };
     let out = dir.join(format!("morning-{}{suffix}.md", today()));
     if fs::symlink_metadata(&out).is_ok() {
-        // The same shift ending again that day: its page is drawn from how it stands now.
-        let history = crate::shift_history::read(site);
-        if out.is_file() && history.pauses.iter().any(|p| p.to.is_some()) {
-            crate::morning::redraw_pages(site, &[out]);
-            return;
-        }
-        shift_log::note(
-            site,
-            &format!(
-                "morning receipt kept: {} already exists for this shift",
-                out.display()
-            ),
-        );
+        page_exists(site, out);
         return;
     }
     let project = project_arg(site);
@@ -207,6 +201,23 @@ fn morning_receipt(site: &Site, id: &str) {
         }
         Err(e) => shift_log::note(site, &format!("morning receipt render failed: {e}")),
     }
+}
+
+/// The page at `out` was drawn before: draw it again for a shift that went on since, else keep it.
+fn page_exists(site: &Site, out: std::path::PathBuf) {
+    // The same shift ending again that day: its page is drawn from how it stands now.
+    let history = crate::shift_history::read(site);
+    if out.is_file() && history.pauses.iter().any(|p| p.to.is_some()) {
+        crate::morning::redraw_pages(site, &[out]);
+        return;
+    }
+    shift_log::note(
+        site,
+        &format!(
+            "morning receipt kept: {} already exists for this shift",
+            out.display()
+        ),
+    );
 }
 
 /// Commit the state folder to its receipts repository, when Setup made one and the owner turned

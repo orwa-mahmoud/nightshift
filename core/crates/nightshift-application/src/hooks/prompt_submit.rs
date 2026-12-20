@@ -28,27 +28,7 @@ pub fn run(hook: &Hook) -> u8 {
     };
     super::note_copy(hook, &site);
     super::hear(hook, &site, "prompt-submit", &hook.input.prompt);
-    if let Some(word) = plan_room_exit_word(&hook.input.prompt) {
-        // A host that fires the expansion event closes the room there, from the command it ran.
-        if !hook_io::listed(hook.host, "CONTEXT_EVENTS", "UserPromptExpansion")
-            && plan_room::leave(&site, &format!("typed the {word} command")).is_ok()
-        {
-            Hook::say(&hook_io::context(
-                hook.host,
-                "UserPromptSubmit",
-                plan_room_left_context(word),
-            ));
-        }
-    } else if !session.is_empty()
-        && plan_room::is_open(&site)
-        && plan_room::bound(&site) == *session
-    {
-        Hook::say(&hook_io::context(
-            hook.host,
-            "UserPromptSubmit",
-            &reminder(&site),
-        ));
-    }
+    keep_plan_room(hook, &site);
     let (Some(punch), Some(armed), Some(ended)) = (
         site.path("punch-list"),
         site.path("armed"),
@@ -78,4 +58,29 @@ pub fn run(hook: &Hook) -> u8 {
         }
     }
     0
+}
+
+/// Close the plan room when the prompt leaves it, or remind its own session that it is open.
+fn keep_plan_room(hook: &Hook, site: &nightshift_infra::site::Site) {
+    if let Some(word) = plan_room_exit_word(&hook.input.prompt) {
+        // A host that fires the expansion event closes the room there, from the command it ran.
+        if !hook_io::listed(hook.host, "CONTEXT_EVENTS", "UserPromptExpansion")
+            && plan_room::leave(site, &format!("typed the {word} command")).is_ok()
+        {
+            Hook::say(&hook_io::context(
+                hook.host,
+                "UserPromptSubmit",
+                plan_room_left_context(word),
+            ));
+        }
+    } else if !hook.input.session_id.is_empty()
+        && plan_room::is_open(site)
+        && plan_room::bound(site) == hook.input.session_id
+    {
+        Hook::say(&hook_io::context(
+            hook.host,
+            "UserPromptSubmit",
+            &reminder(site),
+        ));
+    }
 }

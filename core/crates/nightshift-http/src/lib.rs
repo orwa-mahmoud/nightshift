@@ -408,7 +408,7 @@ fn header<'a>(request: &'a Request, name: &str) -> Option<&'a str> {
 }
 
 /// One request, start to finish.
-fn handle(shared: &Shared, mut request: Request) {
+fn handle(shared: &Shared, request: Request) {
     let method = request.method().as_str().to_owned();
     let url = request.url().to_owned();
     let refused = guard::check(
@@ -433,65 +433,70 @@ fn handle(shared: &Shared, mut request: Request) {
         return answer::send(request, &Answer::error(r.status, r.code, None));
     }
     if url.starts_with("/api/") {
-        if method == "GET" && path_of(&url) == contract::value("API_PATHS", "instance") {
-            let word = nightshift_domain::url_text::query_value(&url, "word").unwrap_or_default();
-            let proved = instance::answer(&shared.key, &word, shared.port);
-            return answer::send(
-                request,
-                &proved.map_or_else(Answer::not_found, |body| {
-                    Answer::json(contract::status("ok"), &body)
-                }),
-            );
-        }
-        if method == "GET" && path_of(&url) == contract::value("API_PATHS", "events") {
-            return events::stream(shared, request);
-        }
-        let content_type = header(&request, "content-type")
-            .and_then(|t| t.split(';').next())
-            .unwrap_or("")
-            .trim()
-            .to_ascii_lowercase();
-        // A file attached to a message is written as it arrives, whatever its size.
-        if routes::is_upload(&method, &url, &content_type) {
-            let length = header(&request, "content-length").and_then(|v| v.trim().parse().ok());
-            let answer = routes::upload(shared, &url, &content_type, length, request.as_reader());
-            return answer::send(request, &answer);
-        }
-        let image = nightshift_application::app::settings::is_image_type(&content_type);
-        let body = match read_body(&mut request, image) {
-            Ok(b) => b,
-            Err(answer) => {
-                eprintln!("ns ui: {method} {url}: the request body was refused");
-                return answer::send(request, &answer);
-            }
-        };
-        if method == "POST" && path_of(&url) == contract::value("API_PATHS", "signIn") {
-            return answer::send(request, &signed_in(shared, &body));
-        }
-        let authorization = header(&request, "authorization").map(str::to_owned);
-        let by_person = guard::by_person(
-            header(&request, contract::text("PERSON_CLICK_HEADER")),
-            header(&request, "sec-fetch-site"),
-        );
-        let call = routes::Call {
-            method: &method,
-            url: &url,
-            content_type: &content_type,
-            authorization: authorization.as_deref(),
-            by_person,
-            body: &body,
-        };
-        let mut answer = routes::route(shared, &call);
-        if method == "GET" && sign_in::is_loaded(path_of(&url)) {
-            answer = answer.with_header("content-security-policy", INERT);
-        }
-        return answer::send(request, &answer);
+        return answer_api(shared, request, &method, &url);
     }
     let page = ui::page(shared, &method, path_of(&url));
     answer::send(
         request,
         &page.with_header("content-security-policy", UNFRAMED),
     );
+}
+
+/// One request to the API, whose key and sender were checked.
+fn answer_api(shared: &Shared, mut request: Request, method: &str, url: &str) {
+    if method == "GET" && path_of(url) == contract::value("API_PATHS", "instance") {
+        let word = nightshift_domain::url_text::query_value(url, "word").unwrap_or_default();
+        let proved = instance::answer(&shared.key, &word, shared.port);
+        return answer::send(
+            request,
+            &proved.map_or_else(Answer::not_found, |body| {
+                Answer::json(contract::status("ok"), &body)
+            }),
+        );
+    }
+    if method == "GET" && path_of(url) == contract::value("API_PATHS", "events") {
+        return events::stream(shared, request);
+    }
+    let content_type = header(&request, "content-type")
+        .and_then(|t| t.split(';').next())
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    // A file attached to a message is written as it arrives, whatever its size.
+    if routes::is_upload(method, url, &content_type) {
+        let length = header(&request, "content-length").and_then(|v| v.trim().parse().ok());
+        let answer = routes::upload(shared, url, &content_type, length, request.as_reader());
+        return answer::send(request, &answer);
+    }
+    let image = nightshift_application::app::settings::is_image_type(&content_type);
+    let body = match read_body(&mut request, image) {
+        Ok(b) => b,
+        Err(answer) => {
+            eprintln!("ns ui: {method} {url}: the request body was refused");
+            return answer::send(request, &answer);
+        }
+    };
+    if method == "POST" && path_of(url) == contract::value("API_PATHS", "signIn") {
+        return answer::send(request, &signed_in(shared, &body));
+    }
+    let authorization = header(&request, "authorization").map(str::to_owned);
+    let by_person = guard::by_person(
+        header(&request, contract::text("PERSON_CLICK_HEADER")),
+        header(&request, "sec-fetch-site"),
+    );
+    let call = routes::Call {
+        method,
+        url,
+        content_type: &content_type,
+        authorization: authorization.as_deref(),
+        by_person,
+        body: &body,
+    };
+    let mut answer = routes::route(shared, &call);
+    if method == "GET" && sign_in::is_loaded(path_of(url)) {
+        answer = answer.with_header("content-security-policy", INERT);
+    }
+    answer::send(request, &answer);
 }
 
 /// A file of a record or a picture, opened in a tab of its own: no script in it runs, so nothing in

@@ -106,29 +106,7 @@ impl Plan<'_> {
         let mut named: Vec<String> = filed
             .into_iter()
             .filter(halves)
-            .filter(|f| {
-                let its = self.recorded_id(f);
-                if its.is_some() && id.is_some() {
-                    return false;
-                }
-                let titled = if listed { shift } else { f.as_str() };
-                if !self.named_for(shift, name, titled) {
-                    return false;
-                }
-                let folder = f.rsplit('/').next().unwrap_or_default();
-                match its.or_else(|| id.clone()) {
-                    Some(id) => names_folder(folder, &self.filed_base(name, &id, titled)),
-                    // The other clone knew the identity the folder's name ends with.
-                    None => folder
-                        .strip_prefix(&self.untagged_base(name, UNKNOWN_ID, titled))
-                        .and_then(|tag| tag.strip_prefix('-'))
-                        .and_then(|tag| tag.split_at_checked(TAG_LENGTH))
-                        .is_some_and(|(tag, repeat)| {
-                            tag.bytes().all(|b| b.is_ascii_alphanumeric())
-                                && names_folder(repeat, "")
-                        }),
-                }
-            })
+            .filter(|f| self.filed_as(f, name, (shift, listed), id.as_deref()))
             .collect();
         match (named.pop(), named.is_empty()) {
             (None, _) => Home::None,
@@ -170,6 +148,37 @@ impl Plan<'_> {
     /// Whether the shift's folder `folder` holds its punch list.
     fn has_list(&self, folder: &str) -> bool {
         is_plain_file(&self.abs(&under(folder, "punch-list.md")))
+    }
+
+    /// Whether the folder `f` has the name the archive layout would give the shift in `shift`, filed
+    /// in the group `name`. `listed` when that half holds the punch list, `id` its identity.
+    fn filed_as(
+        &self,
+        f: &str,
+        name: &str,
+        (shift, listed): (&str, bool),
+        id: Option<&str>,
+    ) -> bool {
+        let its = self.recorded_id(f);
+        if its.is_some() && id.is_some() {
+            return false;
+        }
+        let titled = if listed { shift } else { f };
+        if !self.named_for(shift, name, titled) {
+            return false;
+        }
+        let folder = f.rsplit('/').next().unwrap_or_default();
+        match its.as_deref().or(id) {
+            Some(id) => names_folder(folder, &self.filed_base(name, id, titled)),
+            // The other clone knew the identity the folder's name ends with.
+            None => folder
+                .strip_prefix(&self.untagged_base(name, UNKNOWN_ID, titled))
+                .and_then(|tag| tag.strip_prefix('-'))
+                .and_then(|tag| tag.split_at_checked(TAG_LENGTH))
+                .is_some_and(|(tag, repeat)| {
+                    tag.bytes().all(|b| b.is_ascii_alphanumeric()) && names_folder(repeat, "")
+                }),
+        }
     }
 }
 

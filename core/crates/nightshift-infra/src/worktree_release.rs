@@ -472,8 +472,14 @@ fn settled(
     if let Some(pending) = now.pending.first() {
         return Err(Keep::Waiting(pending.clone()));
     }
+    in_shift(w, checkout, &found.head)?;
+    Ok(Some(()))
+}
+
+/// Both the recorded commit and the branch's `head` have to be in the shift's branch.
+fn in_shift(w: &BuilderWorktree, checkout: &Path, head: &str) -> Result<(), Keep> {
     // The branch may have moved on since the recorded commit was merged.
-    for commit in [w.commit, &found.head] {
+    for commit in [w.commit, head] {
         if !merged(checkout, commit, w.shift_branch).map_err(Keep::Unreadable)? {
             return Err(Keep::NotMerged {
                 commit: commit.to_owned(),
@@ -481,7 +487,7 @@ fn settled(
             });
         }
     }
-    Ok(Some(()))
+    Ok(())
 }
 
 /// What the worktree, whose folder is `at` now, holds when Git may take it away; `None` when it is

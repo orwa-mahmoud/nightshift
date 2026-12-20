@@ -254,7 +254,8 @@ fn preview_json(site: &Site, p: &Preview) -> Value {
     })
 }
 
-fn print_preview(site: &Site, p: &Preview, basis: Basis) {
+/// The limits the preview was judged by, and what is wrong with them.
+fn print_settings(site: &Site, p: &Preview) {
     let s = &p.settings;
     println!("Nightshift retention preview");
     println!("Workspace:      {}", site.workspace().display());
@@ -286,6 +287,11 @@ fn print_preview(site: &Site, p: &Preview, basis: Basis) {
     for problem in &s.problems {
         println!("Problem:        {problem}");
     }
+}
+
+fn print_preview(site: &Site, p: &Preview, basis: Basis) {
+    let s = &p.settings;
+    print_settings(site, p);
     println!("\nStorage");
     for c in Category::ALL {
         let of: Vec<&Judged> = p.judged.iter().filter(|j| j.unit.category == c).collect();

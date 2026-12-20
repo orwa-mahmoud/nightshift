@@ -790,12 +790,8 @@ fn note_started(site: &Site, run: &str, t: &Target, date: &str, (o, whole): (&Op
     }
 }
 
-fn file(site: &Site, o: &Opts) -> Result<(), u8> {
-    let run = site.selected_shift().unwrap_or_default();
-    if let Some(parent) = site.parent_shift() {
-        println!("{VERB}: nothing to file for {run}: it is {} in the shift {parent}, whose records hold its work and are filed with it", nightshift_domain::agent_line::words(&run));
-        return Ok(());
-    }
+/// The date the shift is filed under: the one asked for, else today.
+fn filing_date(o: &Opts) -> Result<String, u8> {
     let date = if o.date.is_empty() {
         nightshift_infra::clock::today()
     } else {
@@ -804,6 +800,30 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     if !date_ok(&date) {
         return Err(fail("--date must be YYYY-MM-DD", 1));
     }
+    Ok(date)
+}
+
+/// Nobody may still be at work in a shift that is filed whole, and its records are recovered first.
+fn ready_to_rotate(
+    site: &Site,
+    run: &str,
+    o: &Opts,
+    begun: Option<&archive_journal::Journal>,
+) -> Result<(), u8> {
+    if let Some(who) = still_at_work(site, run) {
+        return Err(not_begun(run, &who, o, begun.is_some()));
+    }
+    recover_records(site, run, begun)?;
+    Ok(())
+}
+
+fn file(site: &Site, o: &Opts) -> Result<(), u8> {
+    let run = site.selected_shift().unwrap_or_default();
+    if let Some(parent) = site.parent_shift() {
+        println!("{VERB}: nothing to file for {run}: it is {} in the shift {parent}, whose records hold its work and are filed with it", nightshift_domain::agent_line::words(&run));
+        return Ok(());
+    }
+    let date = filing_date(o)?;
     if let Some(why) = stays_whole(site, o) {
         println!("{VERB}: {why}");
         return Ok(());
@@ -820,10 +840,7 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
         return Err(refuse_retire(armed));
     }
     if rotate {
-        if let Some(who) = still_at_work(site, &run) {
-            return Err(not_begun(&run, &who, o, begun.is_some()));
-        }
-        recover_records(site, &run, begun.as_ref())?;
+        ready_to_rotate(site, &run, o, begun.as_ref())?;
     }
     rebuild(site);
     let t = target(site, &date, rotate, begun.as_ref())?;

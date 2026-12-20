@@ -155,6 +155,28 @@ enum Line {
     Unread,
 }
 
+/// Give each finding without a number, or with one that is taken, the next free one.
+fn number_findings(out: &mut [(&str, Line)]) {
+    let mut taken: Vec<u32> = out
+        .iter()
+        .filter(|(line, _)| finding(line).is_some())
+        .filter_map(|(_, kind)| match kind {
+            Line::Finding(f) => Some(f.number),
+            _ => None,
+        })
+        .collect();
+    for (line, kind) in out {
+        let Line::Finding(found) = kind else { continue };
+        if finding(line).is_some() {
+            continue;
+        }
+        if found.number == 0 || taken.contains(&found.number) {
+            found.number = taken.iter().max().map_or(1, |last| last + 1);
+        }
+        taken.push(found.number);
+    }
+}
+
 /// Each line of `text` with what it is. Findings without a number, or with one that is taken, get
 /// the next free one.
 fn lines(text: &str) -> Vec<(&str, Line)> {
@@ -184,24 +206,7 @@ fn lines(text: &str) -> Vec<(&str, Line)> {
         after = matches!(kind, Line::Finding(_)) || after && matches!(kind, Line::Other);
         out.push((line, kind));
     }
-    let mut taken: Vec<u32> = out
-        .iter()
-        .filter(|(line, _)| finding(line).is_some())
-        .filter_map(|(_, kind)| match kind {
-            Line::Finding(f) => Some(f.number),
-            _ => None,
-        })
-        .collect();
-    for (line, kind) in &mut out {
-        let Line::Finding(found) = kind else { continue };
-        if finding(line).is_some() {
-            continue;
-        }
-        if found.number == 0 || taken.contains(&found.number) {
-            found.number = taken.iter().max().map_or(1, |last| last + 1);
-        }
-        taken.push(found.number);
-    }
+    number_findings(&mut out);
     out
 }
 

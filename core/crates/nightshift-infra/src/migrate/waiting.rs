@@ -152,14 +152,7 @@ impl Plan<'_> {
             moves.add(record.clone(), to, out);
             placed.push(record.clone());
         }
-        if let Some(to_dir) = self.plan_path("plan-threads", &plan.key) {
-            for (thread, owner) in threads {
-                if *owner == plan.key {
-                    let name = thread.rsplit('/').next().unwrap_or(thread);
-                    moves.add(thread.clone(), under(&to_dir, name), out);
-                }
-            }
-        }
+        self.move_threads(&plan.key, threads, moves, out);
         true
     }
 
@@ -267,5 +260,17 @@ impl Plan<'_> {
             ));
         }
         revs
+    }
+
+    /// The threads of the plan `key`, into its folder.
+    fn move_threads(&self, key: &str, threads: &Pairs, moves: &mut Moves, out: &mut Vec<Record>) {
+        if let Some(to_dir) = self.plan_path("plan-threads", key) {
+            for (thread, owner) in threads {
+                if *owner == key {
+                    let name = thread.rsplit('/').next().unwrap_or(thread);
+                    moves.add(thread.clone(), under(&to_dir, name), out);
+                }
+            }
+        }
     }
 }

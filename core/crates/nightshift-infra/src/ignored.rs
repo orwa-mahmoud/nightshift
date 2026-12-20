@@ -59,6 +59,44 @@ struct Inside {
     unclear: bool,
 }
 
+impl Inside {
+    /// Whether the folder `name` in this one is a tool's own, such as `.cache` beside the packages.
+    fn is_tools_beside(&self, name: &str) -> bool {
+        // No package has a name with a dot in front, and nobody writes there.
+        name == ".cache"
+            || self.filled == Filled::Packages
+                && self.installed.is_none()
+                && name.starts_with('.')
+                && name != PNPM
+    }
+
+    /// What is known of the folder `name` in this one, `cargo` when Cargo keeps this one.
+    fn beneath(&self, name: &str, cargo: bool) -> Self {
+        let mut next = self.clone();
+        next.kept |= keeps_all(name);
+        next.tools |= name == CMAKE_OWN
+            || is_hashed(name)
+            || cargo && CARGO_OWN.contains(&name)
+            || self.filled == Filled::Packages && name == PACKAGES_COMMANDS;
+        if name == NODE_MODULES {
+            (next.filled, next.installed) = (Filled::Packages, None);
+        } else if self.installed.is_none() {
+            // A tool's own folder inside another's, such as the cache in `node_modules`.
+            next.filled = match filled(name) {
+                Some(inner) if inner != Filled::Output => inner,
+                // Beside the packages, such as `.cache` or `.vitest-cache`.
+                _ if self.is_tools_beside(name) => Filled::Cache,
+                _ => self.filled,
+            };
+        }
+        // What other tools keep there under a name of their own is theirs.
+        next.unclear &=
+            matches!(filled(name), None | Some(Filled::Output)) && !self.is_tools_beside(name);
+        next.up.push(name.to_ascii_lowercase());
+        next
+    }
+}
+
 /// What is known of a worktree beside what Git says of it, by path in the worktree.
 #[derive(Debug, Clone, Default)]
 pub struct Known {
@@ -204,16 +242,10 @@ impl<'a> Ignored<'a> {
         Ok(out)
     }
 
-    fn look(
-        &self,
-        dir: &str,
-        inside: &Inside,
-        open: &mut Vec<(String, Inside)>,
-        out: &mut Vec<String>,
-    ) -> Result<(), String> {
-        let at = self.folder.join(dir);
+    /// The names of the folders and of the files in `at`, without the links.
+    fn names_in(&self, at: &Path) -> Result<(Vec<String>, Vec<String>), String> {
         let (mut folders, mut files) = (Vec::new(), Vec::new());
-        for item in fs::read_dir(&at).map_err(|e| e.to_string())? {
+        for item in fs::read_dir(at).map_err(|e| e.to_string())? {
             if Instant::now() > self.until {
                 return Err("it holds too much to look through in time".to_owned());
             }
@@ -226,6 +258,18 @@ impl<'a> Ignored<'a> {
                 files.push(name);
             }
         }
+        Ok((folders, files))
+    }
+
+    fn look(
+        &self,
+        dir: &str,
+        inside: &Inside,
+        open: &mut Vec<(String, Inside)>,
+        out: &mut Vec<String>,
+    ) -> Result<(), String> {
+        let at = self.folder.join(dir);
+        let (folders, files) = self.names_in(&at)?;
         let has = |all: &[String], name: &str| all.iter().any(|n| n == name);
         let bare = has(&files, "HEAD") && has(&folders, "objects") && has(&folders, "refs");
         if bare || has(&files, GIT_FOLDER) || has(&folders, GIT_FOLDER) {
@@ -242,36 +286,8 @@ impl<'a> Ignored<'a> {
             }
         }
         let cargo = has(&folders, CARGO);
-        // No package has a name with a dot in front, and nobody writes there.
-        let tools_beside = |name: &str| {
-            name == ".cache"
-                || here.filled == Filled::Packages
-                    && here.installed.is_none()
-                    && name.starts_with('.')
-                    && name != PNPM
-        };
         for name in folders {
-            let mut next = here.clone();
-            next.kept |= keeps_all(&name);
-            next.tools |= name == CMAKE_OWN
-                || is_hashed(&name)
-                || cargo && CARGO_OWN.contains(&&*name)
-                || here.filled == Filled::Packages && name == PACKAGES_COMMANDS;
-            if name == NODE_MODULES {
-                (next.filled, next.installed) = (Filled::Packages, None);
-            } else if here.installed.is_none() {
-                // A tool's own folder inside another's, such as the cache in `node_modules`.
-                next.filled = match filled(&name) {
-                    Some(inner) if inner != Filled::Output => inner,
-                    // Beside the packages, such as `.cache` or `.vitest-cache`.
-                    _ if tools_beside(&name) => Filled::Cache,
-                    _ => here.filled,
-                };
-            }
-            // What other tools keep there under a name of their own is theirs.
-            next.unclear &=
-                matches!(filled(&name), None | Some(Filled::Output)) && !tools_beside(&name);
-            next.up.push(name.to_ascii_lowercase());
+            let next = here.beneath(&name, cargo);
             open.push((format!("{dir}/{name}"), next));
         }
         Ok(())

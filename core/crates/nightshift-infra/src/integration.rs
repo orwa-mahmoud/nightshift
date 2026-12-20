@@ -129,79 +129,82 @@ pub fn parts(site: &Site, agent: &str) -> Result<Vec<Part>, String> {
     let ours = checkouts::worked(site)?;
     checkouts::recorded(&site.for_shift(agent))?
         .into_iter()
-        .map(|own| {
-            let record = own.worktree.record().to_path_buf();
-            let w = own.worktree;
-            let into = ours
-                .iter()
-                .find(|c| c.repository == own.repository)
-                .ok_or_else(|| {
-                    format!(
-                        "the shift has no checkout of {} to merge into",
-                        own.repository
-                    )
-                })?;
-            let into = &into.worktree;
-            let tip = format!("refs/heads/{}", w.branch);
-            let unreachable = worktree_release::unreachable(&w);
-            let there = w.path.is_dir() && unreachable.is_none();
-            let dirty = there && worktree_release::dirty(&w)?;
-            // The shift's branch outlives its worktree too.
-            let (asked, head) = if into.path.is_dir() {
-                (&into.path, "HEAD".to_owned())
-            } else {
-                (&into.checkout, format!("refs/heads/{}", into.branch))
-            };
-            if !git::succeeds(asked, &["rev-parse", "--verify", "--quiet", &tip]) {
-                return Err(format!("the branch {} is gone", w.branch));
-            }
-            let now = if there {
-                revision::of(&w.path)?
-            } else {
-                Revision {
-                    commit: ask(asked, &["rev-parse", &tip])?,
-                    tree: ask(asked, &["rev-parse", &format!("{tip}^{{tree}}")])?,
-                }
-            };
-            let branch = ask(asked, &["rev-parse", &tip])?;
-            let head = ask(asked, &["rev-parse", &head])?;
-            let until = format!("^{}", w.base);
-            let mut range = vec!["rev-list", "--parents", &head, &branch];
-            if !w.base.is_empty() {
-                // An older record does not say where the branch began.
-                range.push(&until);
-            }
-            let history = ask(asked, &range)?;
-            let made = own_work::log(&w.path).made();
-            Ok(Part {
-                built: Graph::parse(&history).built(&head, &branch, &made),
-                sides: own_work::sides(&w, Some(&head))?,
-                private: if there {
-                    worktree_release::private_files(&w, Into::Names)?
-                } else {
-                    Vec::new()
-                },
-                unfinished: if there {
-                    git::unfinished(&w.path)?
-                } else {
-                    None
-                },
-                unreachable,
-                elsewhere: now.commit != branch,
-                repository: own.repository,
-                into_branch: into.branch.clone(),
-                into: into.path.clone(),
-                now,
-                dirty,
-                merged: git::contains(asked, &head, &branch)?,
-                history: asked.clone(),
-                path: w.path,
-                branch: w.branch,
-                base: w.base,
-                record,
-            })
-        })
+        .map(|own| part(&ours, own))
         .collect()
+}
+
+/// The work in one worktree of a Builder, beside the checkout of its repository in `ours`.
+fn part(ours: &[Checkout], own: Checkout) -> Result<Part, String> {
+    let record = own.worktree.record().to_path_buf();
+    let w = own.worktree;
+    let into = ours
+        .iter()
+        .find(|c| c.repository == own.repository)
+        .ok_or_else(|| {
+            format!(
+                "the shift has no checkout of {} to merge into",
+                own.repository
+            )
+        })?;
+    let into = &into.worktree;
+    let tip = format!("refs/heads/{}", w.branch);
+    let unreachable = worktree_release::unreachable(&w);
+    let there = w.path.is_dir() && unreachable.is_none();
+    let dirty = there && worktree_release::dirty(&w)?;
+    // The shift's branch outlives its worktree too.
+    let (asked, head) = if into.path.is_dir() {
+        (&into.path, "HEAD".to_owned())
+    } else {
+        (&into.checkout, format!("refs/heads/{}", into.branch))
+    };
+    if !git::succeeds(asked, &["rev-parse", "--verify", "--quiet", &tip]) {
+        return Err(format!("the branch {} is gone", w.branch));
+    }
+    let now = if there {
+        revision::of(&w.path)?
+    } else {
+        Revision {
+            commit: ask(asked, &["rev-parse", &tip])?,
+            tree: ask(asked, &["rev-parse", &format!("{tip}^{{tree}}")])?,
+        }
+    };
+    let branch = ask(asked, &["rev-parse", &tip])?;
+    let head = ask(asked, &["rev-parse", &head])?;
+    let until = format!("^{}", w.base);
+    let mut range = vec!["rev-list", "--parents", &head, &branch];
+    if !w.base.is_empty() {
+        // An older record does not say where the branch began.
+        range.push(&until);
+    }
+    let history = ask(asked, &range)?;
+    let made = own_work::log(&w.path).made();
+    Ok(Part {
+        built: Graph::parse(&history).built(&head, &branch, &made),
+        sides: own_work::sides(&w, Some(&head))?,
+        private: if there {
+            worktree_release::private_files(&w, Into::Names)?
+        } else {
+            Vec::new()
+        },
+        unfinished: if there {
+            git::unfinished(&w.path)?
+        } else {
+            None
+        },
+        unreachable,
+        elsewhere: now.commit != branch,
+        repository: own.repository,
+        into_branch: into.branch.clone(),
+        into: into.path.clone(),
+        now,
+        dirty,
+        merged: git::contains(asked, &head, &branch)?,
+        history: asked.clone(),
+        path: w.path,
+        branch: w.branch,
+        base: w.base,
+        record,
+    })
 }
 
 /// What the reviews of a Builder's or the Coordinator's work say of it as it stands now.
@@ -625,67 +628,75 @@ pub fn lines(site: &Site, agent: &str) -> Vec<String> {
     found
         .iter()
         .filter(|p| p.holds_work() || !p.private.is_empty() || !p.sides.is_empty())
-        .map(|p| {
-            let mut line = agent_line::title(agent);
-            if !p.repository.is_empty() {
-                line.push(' ');
-                line.push_str(&p.repository);
-            }
+        .map(|p| standing_line(site, (&shift, agent, &item), &outcome, p))
+        .collect()
+}
+
+/// How the work in one repository of the Builder `agent` stands.
+fn standing_line(
+    site: &Site,
+    (shift, agent, item): (&str, &str, &str),
+    outcome: &Candidacy,
+    p: &Part,
+) -> String {
+    let mut line = agent_line::title(agent);
+    if !p.repository.is_empty() {
+        line.push(' ');
+        line.push_str(&p.repository);
+    }
+    put!(
+        line,
+        ": branch {} at {}, {} commit(s)",
+        p.branch,
+        p.now.short(),
+        p.built.len()
+    );
+    if p.dirty {
+        line.push_str(", uncommitted changes");
+    }
+    if let Some(command) = p.unfinished {
+        put!(line, ", git {command} not finished");
+    }
+    if let Some(why) = &p.unreachable {
+        put!(line, ", its folder cannot be reached: {why}");
+    }
+    for side in &p.sides {
+        let word = if side.taken_back { " (taken back)" } else { "" };
+        put!(line, ", commit {} {}{word}", side.short(), side.place());
+    }
+    if !p.private.is_empty() {
+        put!(line, ", files Git ignores: {}", p.private.join(", "));
+    }
+    match outcome {
+        Candidacy::Open if !p.merged => {
+            line.push_str(", waits for the verdict of its competition");
+        }
+        Candidacy::Lost(taken) if !p.merged => put!(
+            line,
+            ", not taken: the competition took the work of {}, and this stays for comparison",
+            agent_line::words(taken)
+        ),
+        _ if p.waits() => put!(line, ", to merge into {}", p.into_branch),
+        _ => put!(line, ", merged into {}", p.into_branch),
+    }
+    match reviewed(site, (shift, agent, item), p) {
+        Reviewed::No => {}
+        Reviewed::As(reader) => put!(line, ", reviewed by {}", agent_line::words(&reader)),
+        Reviewed::NoVerdict(reader) => put!(
+            line,
+            ", read by {} with no verdict",
+            agent_line::words(&reader)
+        ),
+        Reviewed::Changed(reader, at) => {
             put!(
                 line,
-                ": branch {} at {}, {} commit(s)",
-                p.branch,
-                p.now.short(),
-                p.built.len()
+                ", changed since {} read it at {}",
+                agent_line::words(&reader),
+                at.short()
             );
-            if p.dirty {
-                line.push_str(", uncommitted changes");
-            }
-            if let Some(command) = p.unfinished {
-                put!(line, ", git {command} not finished");
-            }
-            if let Some(why) = &p.unreachable {
-                put!(line, ", its folder cannot be reached: {why}");
-            }
-            for side in &p.sides {
-                let word = if side.taken_back { " (taken back)" } else { "" };
-                put!(line, ", commit {} {}{word}", side.short(), side.place());
-            }
-            if !p.private.is_empty() {
-                put!(line, ", files Git ignores: {}", p.private.join(", "));
-            }
-            match &outcome {
-                Candidacy::Open if !p.merged => {
-                    line.push_str(", waits for the verdict of its competition");
-                }
-                Candidacy::Lost(taken) if !p.merged => put!(
-                    line,
-                    ", not taken: the competition took the work of {}, and this stays for comparison",
-                    agent_line::words(taken)
-                ),
-                _ if p.waits() => put!(line, ", to merge into {}", p.into_branch),
-                _ => put!(line, ", merged into {}", p.into_branch),
-            }
-            match reviewed(site, (&shift, agent, &item), p) {
-                Reviewed::No => {}
-                Reviewed::As(reader) => put!(line, ", reviewed by {}", agent_line::words(&reader)),
-                Reviewed::NoVerdict(reader) => put!(
-                    line,
-                    ", read by {} with no verdict",
-                    agent_line::words(&reader)
-                ),
-                Reviewed::Changed(reader, at) => {
-                    put!(
-                        line,
-                        ", changed since {} read it at {}",
-                        agent_line::words(&reader),
-                        at.short()
-                    );
-                }
-            }
-            line
-        })
-        .collect()
+        }
+    }
+    line
 }
 
 /// One worktree of a Builder as cleanup asks about it.
@@ -696,6 +707,64 @@ pub struct Release {
     pub commit: String,
     pub shift_branch: String,
     pub standing: Standing,
+}
+
+/// What the worktrees of one agent still wait for, as far as it is the same for each.
+struct Needs {
+    outcome: Candidacy,
+    /// Whose work the competition took instead.
+    left: Option<String>,
+    ticked: bool,
+    /// The item's work has to be reviewed.
+    reviewing: bool,
+    /// A review left findings that stand.
+    found: bool,
+    failed: Option<String>,
+}
+
+impl Needs {
+    /// What still needs the worktree of `p`, one of `all` the agent has.
+    fn pending(
+        &self,
+        site: &Site,
+        (shift, agent, item): (&str, &str, &str),
+        p: &Part,
+        all: &[Part],
+    ) -> Vec<Pending> {
+        let mut pending: Vec<Pending> = p
+            .sides
+            .iter()
+            .map(|s| Pending::Astray(format!("{} is {}", s.short(), s.place())))
+            .collect();
+        if !self.ticked && agents::abandoned(site, agent) {
+            pending.push(Pending::Retry);
+        }
+        if self.outcome == Candidacy::Open {
+            pending.push(Pending::Decision);
+        }
+        // Of a competition only what was taken, or merged all the same, has to be reviewed.
+        let wants = self.reviewing
+            && p.holds_work()
+            && (p.merged || matches!(self.outcome, Candidacy::None | Candidacy::Taken));
+        let waived = records::field(&p.record, UNREVIEWED).as_ref() == Some(&p.now.commit);
+        let read = matches!(reviewed(site, (shift, agent, item), p), Reviewed::As(_));
+        if wants && (self.found || !read && !waived) {
+            pending.push(Pending::Review);
+        }
+        pending.extend(
+            all.iter()
+                .filter(|other| other.repository != p.repository && other.waits())
+                .map(|other| Pending::Merge(other.repository.clone())),
+        );
+        pending.extend(self.failed.clone().map(Pending::Check));
+        if !self.ticked {
+            pending.push(Pending::Tick);
+        }
+        if let Some(taken) = &self.left {
+            pending = vec![Pending::NotTaken(taken.clone())];
+        }
+        pending
+    }
 }
 
 /// Each worktree of the agent `agent`, with who uses it and what still needs it: a review or a
@@ -724,41 +793,17 @@ pub fn releases(site: &Site, agent: &str) -> Result<Vec<Release>, String> {
     let about = (&*shift, agent, &*item);
     let found = reviewing
         && !(open_findings(site, about).is_empty() && unread_findings(site, about).is_empty());
-    let failed = failed_check(site, agent, &label, &list);
+    let needs = Needs {
+        outcome,
+        left,
+        ticked,
+        reviewing,
+        found,
+        failed: failed_check(site, agent, &label, &list),
+    };
     all.iter()
         .map(|p| {
-            let mut pending: Vec<Pending> = p
-                .sides
-                .iter()
-                .map(|s| Pending::Astray(format!("{} is {}", s.short(), s.place())))
-                .collect();
-            if !ticked && agents::abandoned(site, agent) {
-                pending.push(Pending::Retry);
-            }
-            if outcome == Candidacy::Open {
-                pending.push(Pending::Decision);
-            }
-            // Of a competition only what was taken, or merged all the same, has to be reviewed.
-            let wants = reviewing
-                && p.holds_work()
-                && (p.merged || matches!(outcome, Candidacy::None | Candidacy::Taken));
-            let waived = records::field(&p.record, UNREVIEWED).as_ref() == Some(&p.now.commit);
-            let read = matches!(reviewed(site, (&shift, agent, &item), p), Reviewed::As(_));
-            if wants && (found || !read && !waived) {
-                pending.push(Pending::Review);
-            }
-            pending.extend(
-                all.iter()
-                    .filter(|other| other.repository != p.repository && other.waits())
-                    .map(|other| Pending::Merge(other.repository.clone())),
-            );
-            pending.extend(failed.clone().map(Pending::Check));
-            if !ticked {
-                pending.push(Pending::Tick);
-            }
-            if let Some(taken) = &left {
-                pending = vec![Pending::NotTaken(taken.clone())];
-            }
+            let pending = needs.pending(site, (&shift, agent, &item), p, &all);
             // A reader's record names the place the worktree has when nothing is moving it.
             let own =
                 records::field(&p.record, "path").map_or_else(|| p.path.clone(), PathBuf::from);

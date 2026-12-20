@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::io::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -160,6 +160,93 @@ fn places(f: &Fixture, words: &str) -> Vec<String> {
         .collect()
 }
 
+/// The records of the shift, and of the project, that are written to while the shift is filed.
+struct Records {
+    snags: PathBuf,
+    log: PathBuf,
+    own: PathBuf,
+    decisions: PathBuf,
+}
+
+impl Records {
+    fn of(f: &Fixture) -> Self {
+        Self {
+            snags: state(f).join("shifts/night/inbox/snag-log.md"),
+            log: state(f).join("shifts/night/runtime/shift-log.md"),
+            own: state(f).join("inbox/snag-log.md"),
+            decisions: state(f).join("shifts/night/inbox/decisions"),
+        }
+    }
+
+    /// Write to each record every `pause` milliseconds until `done`. Answers what was written.
+    fn write_until(&self, done: &AtomicBool, pause: u64) -> Vec<String> {
+        let mut written = Vec::new();
+        // Enough to go on past the move, and no more: a failed check must not leave it writing.
+        for n in 0..200 {
+            if done.load(Ordering::Relaxed) {
+                break;
+            }
+            for (path, line) in [
+                (&self.snags, format!("- late {n}. · seen\n")),
+                (&self.log, format!("- 02:00 line {n}.\n")),
+                (&self.own, format!("- mine {n}. · seen\n")),
+            ] {
+                if add(path, &line) {
+                    written.push(line);
+                }
+            }
+            let asked = format!("# Question {n}?\n");
+            let decision = format!("---\nkind: decision\nstatus: open\n---\n{asked}");
+            if n % 20 == 0
+                && fs::write(self.decisions.join(format!("asked-{n}q.md")), decision).is_ok()
+            {
+                written.push(asked);
+            }
+            std::thread::sleep(Duration::from_millis(pause));
+        }
+        written
+    }
+}
+
+/// File the shift, and go on with the filing while what is written meanwhile cuts it short.
+/// Answers how many tries it took.
+fn file_until_whole(f: &Fixture) -> usize {
+    let mut tries = 0;
+    while tries < 20 {
+        tries += 1;
+        let (out, code) = if tries == 1 { archive(f) } else { repair(f) };
+        if code == 0 {
+            break;
+        }
+        assert_eq!(code, INCOMPLETE, "{out}");
+    }
+    tries
+}
+
+/// `line` is in one record, the one it belongs to, with the project's snag log being `project`.
+fn kept_once(f: &Fixture, line: &str, project: &str) {
+    assert_eq!(places(f, line).len(), 1, "{line}: {:?}", places(f, line));
+    if line.contains("· seen") {
+        assert!(project.contains(line), "{line}");
+    }
+    if line.starts_with("# Question") {
+        assert!(places(f, line)[0].contains("inbox/decisions/"));
+        assert!(!places(f, line)[0].contains("archive/"), "{line}");
+    }
+}
+
+/// The files a filing writes beside a record and takes away again.
+fn half_moved(f: &Fixture) -> Vec<String> {
+    all(f)
+        .into_iter()
+        .map(|(path, _)| path)
+        .filter(|p| {
+            let role = p.rsplit('.').next().unwrap_or_default();
+            ["was", "next"].contains(&role) || role.starts_with("meanwhile")
+        })
+        .collect()
+}
+
 #[test]
 fn what_is_written_while_a_shift_is_filed_is_kept_exactly_once() {
     for (round, pause) in [(0, 3), (1, 10), (2, 30)] {
@@ -171,50 +258,12 @@ fn what_is_written_while_a_shift_is_filed_is_kept_exactly_once() {
             "shifts/night/inbox/snag-log.md",
             &format!("# Snag Log\n\n---\n\n{many}"),
         );
-        let (snags, log, own) = (
-            state(&f).join("shifts/night/inbox/snag-log.md"),
-            state(&f).join("shifts/night/runtime/shift-log.md"),
-            state(&f).join("inbox/snag-log.md"),
-        );
-        let decisions = state(&f).join("shifts/night/inbox/decisions");
+        let records = Records::of(&f);
         let done = AtomicBool::new(false);
         let (mut written, mut tries) = (Vec::new(), 0);
         std::thread::scope(|scope| {
-            let writer = scope.spawn(|| {
-                let mut written = Vec::new();
-                // Enough to go on past the move, and no more: a failed check must not leave it writing.
-                for n in 0..200 {
-                    if done.load(Ordering::Relaxed) {
-                        break;
-                    }
-                    for (path, line) in [
-                        (&snags, format!("- late {n}. · seen\n")),
-                        (&log, format!("- 02:00 line {n}.\n")),
-                        (&own, format!("- mine {n}. · seen\n")),
-                    ] {
-                        if add(path, &line) {
-                            written.push(line);
-                        }
-                    }
-                    let asked = format!("# Question {n}?\n");
-                    let decision = format!("---\nkind: decision\nstatus: open\n---\n{asked}");
-                    if n % 20 == 0
-                        && fs::write(decisions.join(format!("asked-{n}q.md")), decision).is_ok()
-                    {
-                        written.push(asked);
-                    }
-                    std::thread::sleep(Duration::from_millis(pause));
-                }
-                written
-            });
-            while tries < 20 {
-                tries += 1;
-                let (out, code) = if tries == 1 { archive(&f) } else { repair(&f) };
-                if code == 0 {
-                    break;
-                }
-                assert_eq!(code, INCOMPLETE, "{out}");
-            }
+            let writer = scope.spawn(|| records.write_until(&done, pause));
+            tries = file_until_whole(&f);
             done.store(true, Ordering::Relaxed);
             written = writer.join().expect("the writer ends");
         });
@@ -228,29 +277,9 @@ fn what_is_written_while_a_shift_is_filed_is_kept_exactly_once() {
             .into_iter()
             .chain((0..60).map(|n| format!("- first {n}. · seen\n")))
         {
-            assert_eq!(
-                places(&f, &line).len(),
-                1,
-                "{line}: {:?}",
-                places(&f, &line)
-            );
-            if line.contains("· seen") {
-                assert!(project.contains(&line), "{line}");
-            }
-            if line.starts_with("# Question") {
-                assert!(places(&f, &line)[0].contains("inbox/decisions/"));
-                assert!(!places(&f, &line)[0].contains("archive/"), "{line}");
-            }
+            kept_once(&f, &line, &project);
         }
-        let left: Vec<String> = all(&f)
-            .into_iter()
-            .map(|(path, _)| path)
-            .filter(|p| {
-                let role = p.rsplit('.').next().unwrap_or_default();
-                ["was", "next"].contains(&role) || role.starts_with("meanwhile")
-            })
-            .collect();
-        assert_eq!(left, [] as [&str; 0]);
+        assert_eq!(half_moved(&f), [] as [&str; 0]);
     }
 }
 

@@ -408,6 +408,23 @@ impl Agent<'_> {
             .collect()
     }
 
+    /// Remove the worktrees this start made, and each branch that has no commit of its own.
+    fn take_back_worktrees(&self) {
+        for w in self.own() {
+            let co = w.checkout.as_path();
+            if w.path != self.site.workspace() && w.path != co && w.path.exists() {
+                if !made_since(&w.path, self.began) {
+                    // It was found, not made, and nobody looked at what it holds.
+                    continue;
+                }
+                remove_worktree(co, &w.path);
+            }
+            if co.is_dir() && !w.base.is_empty() {
+                drop_branch(co, &w.branch, &w.base);
+            }
+        }
+    }
+
     /// Take back the agent's folder, its worktrees, and each branch that has no commit of its own. A
     /// resumed agent keeps everything, its records as they stood, but its resources, which it gets
     /// again when it goes on. A reader has nothing of its own but its records.
@@ -426,19 +443,7 @@ impl Agent<'_> {
             return;
         }
         let folder = checkouts::folder(&self.site);
-        for w in self.own() {
-            let co = w.checkout.as_path();
-            if w.path != self.site.workspace() && w.path != co && w.path.exists() {
-                if !made_since(&w.path, self.began) {
-                    // It was found, not made, and nobody looked at what it holds.
-                    continue;
-                }
-                remove_worktree(co, &w.path);
-            }
-            if co.is_dir() && !w.base.is_empty() {
-                drop_branch(co, &w.branch, &w.base);
-            }
-        }
+        self.take_back_worktrees();
         if let Some(folder) = folder.filter(|dir| dir.is_dir()) {
             checkouts::clear_folder(&folder);
         }
@@ -792,6 +797,27 @@ fn close_abandoned(h: &Agent, name: &str) -> Result<(), u8> {
     ))
 }
 
+/// Write the agent's record, or take back everything when it cannot be.
+fn write_record(h: &Agent) -> Result<(), u8> {
+    let record = h.site.path(AGENT_RECORD).unwrap_or_default();
+    let text = record_text(h);
+    let written = record
+        .parent()
+        .is_some_and(|d| fs::create_dir_all(d).is_ok())
+        && nightshift_infra::write::replace(&record, &text).is_ok();
+    if !written {
+        h.undo();
+        return Err(super::refuse(
+            &format!(
+                "agent its record {} could not be written",
+                h.site.name(AGENT_RECORD)
+            ),
+            Some("check that .nightshift/ is writable, then run this again"),
+        ));
+    }
+    Ok(())
+}
+
 /// The agent's folder, made or resumed, and its record written.
 fn claim(h: &mut Agent, legacy: &Path) -> Result<(), u8> {
     let running = "look at it with ns status; an agent still at work is left as it is";
@@ -857,23 +883,7 @@ fn claim(h: &mut Agent, legacy: &Path) -> Result<(), u8> {
             Some("check that .nightshift/ is writable, then run this again"),
         ));
     }
-    let record = h.site.path(AGENT_RECORD).unwrap_or_default();
-    let text = record_text(h);
-    let written = record
-        .parent()
-        .is_some_and(|d| fs::create_dir_all(d).is_ok())
-        && nightshift_infra::write::replace(&record, &text).is_ok();
-    if !written {
-        h.undo();
-        return Err(super::refuse(
-            &format!(
-                "agent its record {} could not be written",
-                h.site.name(AGENT_RECORD)
-            ),
-            Some("check that .nightshift/ is writable, then run this again"),
-        ));
-    }
-    Ok(())
+    write_record(h)
 }
 
 /// Makes the agent's new folder; one another start made first is refused as `running`.

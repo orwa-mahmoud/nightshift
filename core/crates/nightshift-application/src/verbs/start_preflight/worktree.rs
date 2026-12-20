@@ -745,6 +745,16 @@ fn unnamed(site: &Site, v: &mut Verdicts) {
     }
 }
 
+/// Say what a dry run would do.
+fn foretell(v: &mut Verdicts, plan: &Plan) {
+    let verb = if plan.reuse { "reuse" } else { "add" };
+    v.ok(&format!(
+        "worktree dry-run - would {verb} {} on {}",
+        plan.wt.display(),
+        plan.branch
+    ));
+}
+
 /// Everything of the phase but the branch's name.
 fn prepared(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
     let checkout = match checkout(site, v) {
@@ -796,12 +806,7 @@ fn prepared(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
         },
     };
     if o.dry_run {
-        let verb = if plan.reuse { "reuse" } else { "add" };
-        v.ok(&format!(
-            "worktree dry-run - would {verb} {} on {}",
-            plan.wt.display(),
-            plan.branch
-        ));
+        foretell(v, &plan);
         return 0;
     }
     if let Err(code) = phase.make(v, &plan, &root) {

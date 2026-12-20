@@ -221,6 +221,31 @@ impl<'a> Round<'a> {
         }
     }
 
+    /// Record `ballot`, and the Coordinator's way of deciding its verdict with it.
+    fn take_ballot(&mut self, ballot: Ballot, for_it: bool) {
+        let judge = ballot.judge;
+        let offer = self.judging.candidates.clone();
+        self.steps.present(&offer);
+        self.steps.ballot(&ballot);
+        if let (Strategy::Coordinator, Vote::Single(take)) = (self.strategy, &ballot.vote) {
+            self.record.verdicts.push(Verdict {
+                take: *take,
+                with: self.a.with.clone(),
+                by: if for_it {
+                    format!("judge {judge}{FOR_A_JUDGE}")
+                } else {
+                    format!("judge {judge}")
+                },
+                standing: Standing::Recommended,
+                at: ballot.at.clone(),
+                why: ballot.why.clone(),
+            });
+        }
+        self.judging.ballots.push(ballot);
+        // Whatever was recommended before did not know this ballot.
+        self.judging.recommended = None;
+    }
+
     /// Writes the record and the receipt's section, then puts a recommendation to the owner.
     fn close(mut self, held: nightshift_infra::lock::PidLock) -> Result<(), Stop> {
         self.record.judging = Some(self.judging);
@@ -287,10 +312,37 @@ fn put_to_owner(a: &Args, it: &Item, verdict: &Verdict) -> Result<(), Stop> {
     })
 }
 
+/// Start the Judge `number` unless it has voted or is at work, and keep whether it was asked.
+fn called(
+    a: &Args,
+    it: &Item,
+    p: &Plan,
+    (number, spec): (usize, &str),
+    voted: bool,
+) -> Result<bool, Stop> {
+    let mut started = true;
+    if voted {
+        println!("ok judge {number} has voted on these candidates");
+    } else if judging::at_work(&it.site, &it.shift, &a.item).contains(&number) {
+        println!("ok judge {number} is at work");
+    } else if !launch(it, &a.item, "judge", number, spec) {
+        started = false;
+    }
+    let held = lock(it)?;
+    let mut round = Round::open(a, it, p)?;
+    if started {
+        round.judging.asked.insert(number);
+    } else {
+        round.judging.asked.remove(&number);
+    }
+    round.close(held)?;
+    Ok(started)
+}
+
 /// Starts the Judges that have no ballot on the candidates as they are now, a Judge asked before
 /// included. One at work goes on.
 pub(super) fn ask(a: &Args, it: &Item, p: &Plan) -> Result<u8, Stop> {
-    let mut held = lock(it)?;
+    let held = lock(it)?;
     let mut round = Round::open(a, it, p)?;
     if let Some(settled) = round.judging.settled.clone() {
         let now = on_offer(a, it)?;
@@ -324,25 +376,11 @@ pub(super) fn ask(a: &Args, it: &Item, p: &Plan) -> Result<u8, Stop> {
             println!("ok judge {number} is not started: the Coordinator went on without it");
             continue;
         }
-        let mut started = true;
-        if voted.contains(&number) {
-            println!("ok judge {number} has voted on these candidates");
-        } else if judging::at_work(&it.site, &it.shift, &a.item).contains(&number) {
-            println!("ok judge {number} is at work");
-        } else if !launch(it, &a.item, "judge", number, spec) {
-            started = false;
+        if !called(a, it, p, (number, spec), voted.contains(&number))? {
             failed += 1;
         }
-        held = lock(it)?;
-        let mut round = Round::open(a, it, p)?;
-        if started {
-            round.judging.asked.insert(number);
-        } else {
-            round.judging.asked.remove(&number);
-        }
-        round.close(held)?;
     }
-    held = lock(it)?;
+    let held = lock(it)?;
     let mut round = Round::open(a, it, p)?;
     let running = round.running();
     let waiting = round.judging.waiting(&running);
@@ -485,6 +523,26 @@ fn ballot(
     })
 }
 
+/// What a Judge is told to do about a ballot that does not count for `reason`.
+fn ballot_repair(a: &Args, it: &Item, round: &Round, judge: usize, reason: &Reason) -> String {
+    // The Judge names its own shift again, so it is told by it again.
+    let reach = if a.shift.is_empty() {
+        String::new()
+    } else {
+        judging::reach(&it.project, &a.shift)
+    };
+    let offer = &round.judging.candidates;
+    let command = judging::vote_command(&a.item, judge, round.strategy, offer, &reach);
+    match reason {
+        Reason::UnknownJudge => format!(
+            "item {} has Judge {}",
+            a.item,
+            listed(&round.judging.judges.keys().copied().collect::<Vec<_>>())
+        ),
+        _ => format!("vote again with {command}"),
+    }
+}
+
 /// Records one Judge's ballot, in place of its earlier one, and counts with the last.
 pub(super) fn vote(a: &Args, it: &Item) -> Result<String, Stop> {
     let p = planned(a, it)?;
@@ -505,22 +563,7 @@ pub(super) fn vote(a: &Args, it: &Item) -> Result<String, Stop> {
     }
     let ballot = ballot(a, it, (judge, for_it), &round.judging.candidates)?;
     if let Err(reason) = round.judging.check(&ballot) {
-        // The Judge names its own shift again, so it is told by it again.
-        let reach = if a.shift.is_empty() {
-            String::new()
-        } else {
-            judging::reach(&it.project, &a.shift)
-        };
-        let offer = &round.judging.candidates;
-        let command = judging::vote_command(&a.item, judge, round.strategy, offer, &reach);
-        let repair = match reason {
-            Reason::UnknownJudge => format!(
-                "item {} has Judge {}",
-                a.item,
-                listed(&round.judging.judges.keys().copied().collect::<Vec<_>>())
-            ),
-            _ => format!("vote again with {command}"),
-        };
+        let repair = ballot_repair(a, it, &round, judge, &reason);
         round.close(held)?;
         return Err(refuse(format!("ballot {reason}"), repair));
     }
@@ -538,26 +581,7 @@ pub(super) fn vote(a: &Args, it: &Item) -> Result<String, Stop> {
     if same {
         out.push_str(" was already recorded");
     } else {
-        let offer = round.judging.candidates.clone();
-        round.steps.present(&offer);
-        round.steps.ballot(&ballot);
-        if let (Strategy::Coordinator, Vote::Single(take)) = (round.strategy, &ballot.vote) {
-            round.record.verdicts.push(Verdict {
-                take: *take,
-                with: a.with.clone(),
-                by: if for_it {
-                    format!("judge {judge}{FOR_A_JUDGE}")
-                } else {
-                    format!("judge {judge}")
-                },
-                standing: Standing::Recommended,
-                at: ballot.at.clone(),
-                why: ballot.why.clone(),
-            });
-        }
-        round.judging.ballots.push(ballot);
-        // Whatever was recommended before did not know this ballot.
-        round.judging.recommended = None;
+        round.take_ballot(ballot, for_it);
         out.push_str(if replaces {
             " recorded in place of its earlier one"
         } else {

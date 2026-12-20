@@ -209,6 +209,15 @@ fn plural(n: usize, one: &str) -> String {
     format!("{n} {one}{}", if n == 1 { "" } else { "s" })
 }
 
+/// So many entries of the catalog, in words.
+fn catalog_entries(count: usize) -> String {
+    if count == 1 {
+        "1 catalog entry".to_owned()
+    } else {
+        format!("{count} catalog entries")
+    }
+}
+
 /// The move a plan makes, in one line for Doctor and Setup, ending with the command that previews
 /// it; `None` when the plan changes nothing.
 #[must_use]
@@ -270,12 +279,11 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<String> {
         );
     }
     if sorted > 0 {
-        let entries = if sorted == 1 {
-            "1 catalog entry".to_owned()
-        } else {
-            format!("{sorted} catalog entries")
-        };
-        put!(out, "; {entries} moved into the catalog's folders");
+        put!(
+            out,
+            "; {} moved into the catalog's folders",
+            catalog_entries(sorted)
+        );
     }
     put!(
         out,

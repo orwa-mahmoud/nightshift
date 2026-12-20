@@ -208,6 +208,16 @@ fn rerun(ws: &Path, site: &Site, j: &Journal) -> Rerun {
     )
 }
 
+/// Add to `out` what finishing the filing would do, or what it waits for.
+fn foretell(j: &Journal, whole: &Whole<'_>, writer: Option<&str>, out: &mut String) {
+    if let Some(why) = writer {
+        put!(out, "ok archive it cannot be finished yet: {why}\n");
+    }
+    if j.whole && j.run != UNNAMED_SHIFT {
+        out.push_str(&ahead(whole.site, whole));
+    }
+}
+
 fn resume_one(ws: &Path, site: &Site, j: &Journal, check: bool) -> Result<Told, Stop> {
     let named = if j.run.is_empty() {
         "the shift"
@@ -261,12 +271,7 @@ fn resume_one(ws: &Path, site: &Site, j: &Journal, check: bool) -> Result<Told, 
         );
     }
     if check {
-        if let Some(why) = &writer {
-            put!(out, "ok archive it cannot be finished yet: {why}\n");
-        }
-        if j.whole && j.run != UNNAMED_SHIFT {
-            out.push_str(&ahead(&own, &whole));
-        }
+        foretell(j, &whole, writer.as_deref(), &mut out);
         return Ok((out, true));
     }
     let resumed = if j.run == UNNAMED_SHIFT {
@@ -455,6 +460,22 @@ fn after_cut_writes(cut: String, check: bool, rest: Result<String, Stop>) -> Res
     }
 }
 
+/// What is said when no filing was cut short: the older records, when there are any.
+fn nothing_cut_short(a: &Args, site: &Site) -> Result<String, Stop> {
+    let older = repair_older::file(site, &a.run, a.check)?;
+    if !older.said.is_empty() {
+        return older.ended(true);
+    }
+    Ok(if a.run.is_empty() {
+        "ok archive nothing was interrupted; nothing changed\n".to_owned()
+    } else {
+        format!(
+            "ok archive nothing was interrupted for {}; nothing changed\n",
+            a.run
+        )
+    })
+}
+
 /// The filings cut short, the folders left over and the older records, settled or said.
 fn settled(a: &Args, ws: &Path, site: &Site) -> Result<String, Stop> {
     let journals: Vec<Journal> = archive_journal::all(site)
@@ -464,18 +485,7 @@ fn settled(a: &Args, ws: &Path, site: &Site) -> Result<String, Stop> {
     let leftovers =
         find(site, &a.run).map_err(|e| refuse(format!("archive {e}"), "run ns doctor"))?;
     if journals.is_empty() && leftovers.is_empty() {
-        let older = repair_older::file(site, &a.run, a.check)?;
-        if !older.said.is_empty() {
-            return older.ended(true);
-        }
-        return Ok(if a.run.is_empty() {
-            "ok archive nothing was interrupted; nothing changed\n".to_owned()
-        } else {
-            format!(
-                "ok archive nothing was interrupted for {}; nothing changed\n",
-                a.run
-            )
-        });
+        return nothing_cut_short(a, site);
     }
     if !a.check && a.run.is_empty() && journals.len() > 1 {
         let names: Vec<&str> = journals.iter().map(|j| j.run.as_str()).collect();

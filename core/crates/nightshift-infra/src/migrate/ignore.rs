@@ -64,6 +64,19 @@ pub(super) fn released(text: &str) -> String {
         .collect()
 }
 
+/// Add `line` to `out` with its own line end, or a plain one when it has none.
+fn push_line(out: &mut String, line: &str, ending: &str) {
+    out.push_str(line);
+    out.push_str(if ending.is_empty() { "\n" } else { ending });
+}
+
+/// Add each of `lines` to `out`, all with the same line end.
+fn push_lines<'a>(out: &mut String, lines: impl IntoIterator<Item = &'a str>, ending: &str) {
+    for line in lines {
+        push_line(out, line, ending);
+    }
+}
+
 /// `text` with each swap's old line written as its new one, or followed by it when the old one
 /// stays, and each line of `add` it does not hold at its end. Nightshift's sharing block is written
 /// anew with each choice, so an old line that stays leaves it and stands after it. Made twice, it
@@ -71,40 +84,31 @@ pub(super) fn released(text: &str) -> String {
 pub(super) fn swapped(text: &str, swaps: &[Swap], add: &[String]) -> String {
     let have: BTreeSet<&str> = text.lines().collect();
     let mut out = String::new();
-    let mut push = |line: &str, ending: &str| {
-        out.push_str(line);
-        out.push_str(if ending.is_empty() { "\n" } else { ending });
-    };
     let (mut block, mut left) = (false, Vec::new());
     for whole in text.split_inclusive('\n') {
         let line = whole.trim_end_matches('\n').trim_end_matches('\r');
         let ending = &whole[line.len()..];
         block |= line == BEGIN;
         match swaps.iter().find(|s| s.old == line) {
-            Some(s) if !s.keep => push(&s.new, ending),
+            Some(s) if !s.keep => push_line(&mut out, &s.new, ending),
             Some(s) if !have.contains(s.new.as_str()) => {
                 if block {
                     left.push(line);
                 } else {
-                    push(line, ending);
+                    push_line(&mut out, line, ending);
                 }
-                push(&s.new, ending);
+                push_line(&mut out, &s.new, ending);
             }
-            _ => push(line, ending),
+            _ => push_line(&mut out, line, ending),
         }
         if line == END {
             block = false;
-            for old in std::mem::take(&mut left) {
-                push(old, ending);
-            }
+            push_lines(&mut out, std::mem::take(&mut left), ending);
         }
     }
-    for line in left {
-        push(line, "");
-    }
-    for line in add.iter().filter(|l| !have.contains(l.as_str())) {
-        push(line, "");
-    }
+    push_lines(&mut out, left, "");
+    let missing = add.iter().map(String::as_str);
+    push_lines(&mut out, missing.filter(|l| !have.contains(l)), "");
     if add.is_empty() && !text.ends_with('\n') && swaps.iter().all(|s| !s.keep) {
         out.truncate(out.len().saturating_sub(1));
     }

@@ -245,13 +245,7 @@ impl Work<'_> {
         let Some(agent) = &self.agent else {
             return Ok(Vec::new());
         };
-        let unread = |why: String| {
-            super::refuse(
-                &format!("work {why}"),
-                Some("settle what it names, then run this again"),
-            )
-        };
-        let all = integration::parts(&self.site, agent).map_err(unread)?;
+        let all = integration::parts(&self.site, agent).map_err(|why| unread(&why))?;
         let unknown = self
             .o
             .repositories
@@ -713,6 +707,34 @@ impl Work<'_> {
         );
     }
 
+    /// Say what of the part is merged already, and what of its Builder's work stays out.
+    fn say_standing(p: &Part) {
+        if !p.waits() && p.holds_work() {
+            ok(&format!(
+                "{} already merged into {}",
+                p.name(),
+                p.into_branch
+            ));
+        } else if !p.waits() {
+            ok(&format!("{} nothing to merge", p.name()));
+        }
+        if let (Some(why), false) = (&p.unreachable, p.waits()) {
+            println!(
+                "warn {} the worktree of its Builder cannot be reached: {why}",
+                p.name()
+            );
+        }
+        Self::say_private(p);
+        for side in p.sides.iter().filter(|s| s.taken_back) {
+            println!(
+                "warn {} its Builder took commit {} back; only {} still names it",
+                p.name(),
+                side.short(),
+                p.path.display()
+            );
+        }
+    }
+
     /// Merge what waits. Answers whether everything asked for is in, and `None` when nothing was
     /// touched because something stands in the way.
     fn merge_all(&self, agent: &str, parts: &[Part]) -> Option<bool> {
@@ -734,30 +756,7 @@ impl Work<'_> {
             Self::say_occupied(p);
         }
         for p in &chosen {
-            if !p.waits() && p.holds_work() {
-                ok(&format!(
-                    "{} already merged into {}",
-                    p.name(),
-                    p.into_branch
-                ));
-            } else if !p.waits() {
-                ok(&format!("{} nothing to merge", p.name()));
-            }
-            if let (Some(why), false) = (&p.unreachable, p.waits()) {
-                println!(
-                    "warn {} the worktree of its Builder cannot be reached: {why}",
-                    p.name()
-                );
-            }
-            Self::say_private(p);
-            for side in p.sides.iter().filter(|s| s.taken_back) {
-                println!(
-                    "warn {} its Builder took commit {} back; only {} still names it",
-                    p.name(),
-                    side.short(),
-                    p.path.display()
-                );
-            }
+            Self::say_standing(p);
         }
         if !Self::refused(&self.unready(agent, &chosen)) {
             return None;
@@ -807,18 +806,50 @@ impl Work<'_> {
         self.steps().tell_once(Step::Integrated, said);
     }
 
+    /// What is still to be read of what the Coordinator built in the checkout `c`, with how to
+    /// settle it.
+    fn own_reading(&self, c: &Checkout) -> Result<Option<(String, String)>, u8> {
+        let (mut reviewed, since) =
+            integration::own_reviewed(&self.site, (&self.shift, &self.o.item), c)
+                .map_err(|why| unread(&why))?;
+        let name = if c.repository.is_empty() {
+            "the work"
+        } else {
+            &c.repository
+        };
+        let now = git::head(&c.worktree.path).unwrap_or_default();
+        let now: String = now.chars().take(7).collect();
+        if !self.o.commits_of.is_empty() && !since.changed.is_empty() && since.edits.is_empty() {
+            if let Reviewed::Changed(reader, _) = reviewed {
+                shift_log::note(
+                    &self.site,
+                    &format!(
+                        "item {} stands as {} read it; what changed its files since belongs to item {}: {}",
+                        self.o.item,
+                        agent_line::words(&reader),
+                        self.o.commits_of,
+                        since.changed.join("; ")
+                    ),
+                );
+                reviewed = Reviewed::As(reader);
+            }
+        }
+        if matches!(reviewed, Reviewed::As(_)) && !since.beside.is_empty() {
+            println!(
+                "warn {name} has commits since its review, in files it did not read: {}; have them reviewed too if they belong to item {}",
+                since.beside.join("; "),
+                self.o.item
+            );
+        }
+        Ok(self.unreviewed(name, reviewed, &now, &since))
+    }
+
     /// Whether what the Coordinator built itself may count as integrated: in the shift already, it
     /// passes the same review as a Builder's work does.
     fn own_work(&self) -> Result<(), u8> {
-        let unread = |why: String| {
-            super::refuse(
-                &format!("work {why}"),
-                Some("settle what it names, then run this again"),
-            )
-        };
-        let scope = repositories::scope_of(&self.site, &self.o.item).map_err(unread)?;
+        let scope = repositories::scope_of(&self.site, &self.o.item).map_err(|why| unread(&why))?;
         let places: Vec<Checkout> = checkouts::worked(&self.site)
-            .map_err(unread)?
+            .map_err(|why| unread(&why))?
             .into_iter()
             .filter(|c| c.repository.is_empty() || scope.iter().any(|r| r.name == c.repository))
             .filter(|c| {
@@ -832,42 +863,7 @@ impl Work<'_> {
         }
         if self.wants_review() && wrong.is_empty() {
             for c in &places {
-                let (mut reviewed, since) =
-                    integration::own_reviewed(&self.site, (&self.shift, &self.o.item), c)
-                        .map_err(unread)?;
-                let name = if c.repository.is_empty() {
-                    "the work"
-                } else {
-                    &c.repository
-                };
-                let now = git::head(&c.worktree.path).unwrap_or_default();
-                let now: String = now.chars().take(7).collect();
-                if !self.o.commits_of.is_empty()
-                    && !since.changed.is_empty()
-                    && since.edits.is_empty()
-                {
-                    if let Reviewed::Changed(reader, _) = reviewed {
-                        shift_log::note(
-                            &self.site,
-                            &format!(
-                                "item {} stands as {} read it; what changed its files since belongs to item {}: {}",
-                                self.o.item,
-                                agent_line::words(&reader),
-                                self.o.commits_of,
-                                since.changed.join("; ")
-                            ),
-                        );
-                        reviewed = Reviewed::As(reader);
-                    }
-                }
-                if matches!(reviewed, Reviewed::As(_)) && !since.beside.is_empty() {
-                    println!(
-                        "warn {name} has commits since its review, in files it did not read: {}; have them reviewed too if they belong to item {}",
-                        since.beside.join("; "),
-                        self.o.item
-                    );
-                }
-                wrong.extend(self.unreviewed(name, reviewed, &now, &since));
+                wrong.extend(self.own_reading(c)?);
             }
         }
         let open = self.findings(&self.shift);
@@ -956,6 +952,24 @@ impl Work<'_> {
     }
 }
 
+/// Refuse because what stands between the work and its merge could not be read.
+fn unread(why: &str) -> u8 {
+    super::refuse(
+        &format!("work {why}"),
+        Some("settle what it names, then run this again"),
+    )
+}
+
+/// Say which review lines of the plan cannot be read, so ask for no review of `item`.
+fn warn_unread_reviews(site: &Site, item: &str) {
+    for line in &cast::places(site).1 {
+        let names = line.item.as_ref().and_then(|i| i.id.as_deref());
+        if line.line == "Review" && names.is_none_or(|id| id == item) {
+            println!("warn plan {line}; no review is asked for by that line");
+        }
+    }
+}
+
 fn integrate(o: &Opts) -> Result<(), u8> {
     let work = open(o)?;
     if !o.check_failed.is_empty() {
@@ -970,12 +984,7 @@ fn integrate(o: &Opts) -> Result<(), u8> {
         ));
         return Ok(());
     }
-    for line in &cast::places(&work.site).1 {
-        let item = line.item.as_ref().and_then(|i| i.id.as_deref());
-        if line.line == "Review" && item.is_none_or(|id| id == o.item) {
-            println!("warn plan {line}; no review is asked for by that line");
-        }
-    }
+    warn_unread_reviews(&work.site, &o.item);
     let mut before = work.parts()?;
     for part in &mut before {
         if let Err(why) = part.look_through() {
