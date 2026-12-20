@@ -1,7 +1,8 @@
 import { Color, CurvePath, DoubleSide, Group, LineCurve3, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, QuadraticBezierCurve3, RepeatWrapping, type Sprite, type Texture, TubeGeometry, Vector3 } from "three";
+import { AVAILABILITY } from "@contracts/timeline";
 import { SECOND_MS } from "@core/time";
 import { type Box, cupPlace, routeBetween, type Spot } from "./energy-route";
-import { AVAILABILITY, type ConnectionState, type DispenserState, type EnergyInput, type EnergyState, energyState, type GaugeState, pulseAt, settledAt } from "./energy-state";
+import { type ConnectionState, type DispenserState, type EnergyInput, type EnergyState, energyState, type GaugeState, pulseAt, settledAt } from "./energy-state";
 import type { EnergyWords } from "./energy-words";
 import { MATERIALS } from "./palette";
 import { at, badge, ball, block, discard, drawing, FONT, named, nameTag, post, type Solid } from "./shapes";

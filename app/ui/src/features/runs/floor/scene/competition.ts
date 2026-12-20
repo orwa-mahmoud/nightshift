@@ -1,5 +1,6 @@
 import { Group, MathUtils, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, type Sprite, Vector3 } from "three";
-import { BALLOTS, type BallotState, type CandidateState, type CompetitionClock, type CompetitionFact, type CompetitionRecord, type CompetitionState, competitionAt, PHASES, resolutionFacts, sharersOf, type Vote } from "./competition-state";
+import type { Vote } from "@contracts/timeline";
+import { BALLOTS, type BallotState, type CandidateState, type CompetitionClock, type CompetitionFact, type CompetitionRecord, type CompetitionState, competitionAt, PHASES, resolutionFacts, sharersOf } from "./competition-state";
 import type { Spot } from "./energy-route";
 import { type Expression, EXPRESSIONS } from "./figure";
 import { MATERIALS } from "./palette";

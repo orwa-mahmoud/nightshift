@@ -1,9 +1,6 @@
+import { type Availability, AVAILABILITY } from "@contracts/timeline";
 import { SECOND_MS } from "@core/time";
 import type { Box, Spot } from "./energy-route";
-
-/** What a provider last said about a window: it may be used, it is at its limit, or nothing was said. */
-export const AVAILABILITY = { available: "available", limited: "limited", unknown: "unknown" } as const;
-export type Availability = (typeof AVAILABILITY)[keyof typeof AVAILABILITY];
 
 /** One limit of an allowance, such as five hours or a week, as it stood at its last reading. Times are in milliseconds since the epoch. */
 export interface EnergyWindow {

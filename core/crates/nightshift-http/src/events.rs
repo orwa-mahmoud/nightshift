@@ -289,6 +289,14 @@ fn batch(rx: &Receiver<PathBuf>) -> Option<BTreeSet<PathBuf>> {
     Some(paths)
 }
 
+/// Whether a change at `rel`, inside the records folder, changes nothing a screen shows.
+fn is_silent(rel: &str) -> bool {
+    timeline::is_silent(rel).unwrap_or_else(|e| {
+        eprintln!("ns ui: whether {rel} is shown could not be told: {e:?}");
+        false
+    })
+}
+
 /// The changes a batch brings to one project: its `records-changed` event, its timeline's new
 /// moments, and its schedules when they changed.
 fn project_changes(
@@ -306,13 +314,9 @@ fn project_changes(
             watching.contains(*path) || path.parent().is_some_and(|d| watching.contains(d))
         })
         .filter_map(|path| path.strip_prefix(state).ok())
-        .map(|rel| {
-            format!(
-                "{}/{}",
-                nightshift_domain::layout::STATE_FOLDER,
-                rel.to_string_lossy().replace('\\', "/")
-            )
-        })
+        .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+        .filter(|rel| !is_silent(rel))
+        .map(|rel| format!("{}/{rel}", nightshift_domain::layout::STATE_FOLDER))
         .collect();
     changed.sort();
     changed.dedup();

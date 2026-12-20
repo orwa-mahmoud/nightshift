@@ -20,7 +20,7 @@ use crate::work_target::Worktree;
 use crate::{decisions, events, git, named_files};
 
 /// What the stream a competition's steps are written to opens with.
-const STREAM: &str = "competition";
+pub const STREAM: &str = "competition";
 
 /// What the agent `agent` committed, when its branch is there and holds a commit of its own.
 fn revisions(site: &Site, agent: &str) -> Result<Option<Revisions>, String> {

@@ -1,6 +1,5 @@
 import type { RunItem } from "@contracts/runs";
-import type { TimelineEvent, TimelineKind, TimelineResponse } from "@contracts/timeline";
-import type { ActivityRecord, AllowanceReading } from "./activity";
+import type { AllowanceReading, TimelineEvent, TimelineKind, TimelineRecord, TimelineResponse } from "@contracts/timeline";
 import type { CastSeat } from "./cast";
 
 /**
@@ -41,9 +40,9 @@ export const TOLD_EVENTS: TimelineEvent[] = [
   moment("20:56", "helper-joined", "c3cc", helper),
 ];
 
-type Who = Pick<ActivityRecord, "role" | "lane">;
-type Told<R = ActivityRecord> = R extends ActivityRecord ? Omit<R, "id" | "at" | "itemId" | "role" | "lane"> : never;
-const told = (time: string, itemId: string, { role, lane }: Who, what: Told): ActivityRecord => ({ id: `${what.kind}:${itemId}:${time}:${role ?? ""}${String(lane ?? "")}:${JSON.stringify(what).slice(0, 80)}`, at: iso(time), itemId, role, lane, ...what });
+type Who = Pick<TimelineRecord, "role" | "lane">;
+type Told<R = TimelineRecord> = R extends TimelineRecord ? Omit<R, "id" | "at" | "itemId" | "role" | "lane"> : never;
+const told = (time: string, itemId: string, { role, lane }: Who, what: Told): TimelineRecord => ({ id: `${what.kind}:${itemId}:${time}:${role ?? ""}${String(lane ?? "")}:${JSON.stringify(what).slice(0, 80)}`, at: iso(time), itemId, role, lane, ...what });
 const LEADS: Who = { role: null, lane: null };
 const BUILDS: Who = { role: "helper", lane: null };
 const READS: Who = { role: "review", lane: null };
@@ -57,7 +56,7 @@ const CLAUDE = { host: "claude", account: "6f1c2a9b0d3e4f58", limit: "", window:
 const CODEX = { host: "codex", account: "0a1b2c3d4e5f6071", limit: "", window: "five-hour", remainingPercent: 35, resetsAt: iso("20:50"), availability: "available" } as const satisfies AllowanceReading;
 const reads = (time: string, itemId: string, who: Who, reading: AllowanceReading) => told(time, itemId, who, { kind: "allowance", reading });
 
-export const TOLD_RECORDS: ActivityRecord[] = [
+export const TOLD_RECORDS: TimelineRecord[] = [
   reads("20:01", "a1aa", BUILDS, { ...CLAUDE, remainingPercent: 80, resetsAt: iso("23:00") }),
   reads("20:02", "b2bb", attempt(1), { ...CLAUDE, window: "weekly", remainingPercent: 64 }),
   reads("20:02", "b2bb", attempt(2), { ...CLAUDE, window: null, availability: "unknown" }),
@@ -97,4 +96,10 @@ export const TOLD_SEATS: CastSeat[] = [
   seat("c3cc", "helper", null, "codex", GPT),
 ];
 
-export const TOLD_TIMELINE: TimelineResponse & { readonly records: readonly ActivityRecord[] } = { projectId: "p1", runId: "2026-12-01~choose-a-layout", events: TOLD_EVENTS, decisions: { parked: 0, answered: 0 }, after: {}, seats: TOLD_SEATS, records: TOLD_RECORDS };
+/** The person's own characters, as their marks are read when the shift is shown. */
+export const TOLD_CHARACTERS = [
+  { id: "Sunny", name: "Sunny", avatar: "☀", example: null },
+  { id: "Inspector", name: "Inspector", avatar: "IN", example: "inspector" },
+];
+
+export const TOLD_TIMELINE: TimelineResponse = { projectId: "p1", runId: "2026-12-01~choose-a-layout", events: TOLD_EVENTS, decisions: { parked: 0, answered: 0 }, after: {}, seats: TOLD_SEATS.map((each) => ({ ...each, character: each.character == null ? null : { id: each.character.name, name: each.character.name } })), records: TOLD_RECORDS };

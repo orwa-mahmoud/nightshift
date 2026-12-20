@@ -34,7 +34,8 @@ export const useDepartureWords = (): ((departure: Departure, cast: Cast, number:
 
 /** Everyone who left an item of a run before it was done, as its records stand now. */
 export const departuresOf = (run: Pick<RunDetail, "items" | "models">, timeline: TimelineResponse): { readonly cast: Cast; readonly departures: readonly Departure[] } => {
-  const cast = castOf(timeline.events, timeline.seats, run.models[0]);
+  // Who left is told by agent, so no character is needed.
+  const cast = castOf(timeline.events, timeline.seats.map((seat) => ({ ...seat, character: null })), run.models[0]);
   const at = Number.MAX_SAFE_INTEGER;
   return { cast, departures: stageAt(floorAt(run.items, timeline.events, at, timeline.after), cast, at).departures };
 };

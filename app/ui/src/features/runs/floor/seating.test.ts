@@ -1,6 +1,6 @@
-import type { TimelineEvent, TimelineKind, TimelineSeat } from "@contracts/timeline";
+import type { TimelineEvent, TimelineKind } from "@contracts/timeline";
 import { describe, expect, it } from "vitest";
-import { castOf } from "./cast";
+import { castOf, type CastSeat } from "./cast";
 import { floorAt, withLive } from "./replay";
 import { cupPlace, routeBetween } from "./scene/energy-route";
 import { DeskPlaces, planOf } from "./scene/plan";
@@ -135,7 +135,7 @@ describe("the same seating however the moment is reached", () => {
 });
 
 describe("what the records of a seat say about it", () => {
-  const stretch = (from: string, role: TimelineSeat["role"], lane: number | null): TimelineSeat => ({ from: on(from) / 1000, to: null, itemId: ITEM, role, lane, host: "claude", model: "claude-opus-5-5", subagent: false });
+  const stretch = (from: string, role: CastSeat["role"], lane: number | null): CastSeat => ({ from: on(from) / 1000, to: null, itemId: ITEM, role, lane, host: "claude", model: "claude-opus-5-5", subagent: false });
 
   it("names the role, the candidate and the character of each agent, and no character where the archive has none", () => {
     const seats = [{ ...stretch("06:05", "attempt", 1), character: { name: "Inspector", mark: "I" } }, stretch("06:05", "attempt", 2)];

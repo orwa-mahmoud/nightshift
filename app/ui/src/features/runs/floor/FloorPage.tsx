@@ -1,7 +1,7 @@
 import type { AppEvent } from "@contracts/events";
 import { EVENT_TYPES } from "@contracts/events";
 import { RUN_STATES, type RunDetail } from "@contracts/runs";
-import type { LeaveReason, TimelineEvent, TimelineKind } from "@contracts/timeline";
+import type { LeaveReason, TimelineEvent, TimelineKind, TimelineSeat } from "@contracts/timeline";
 import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
@@ -28,7 +28,8 @@ import { useRun, useTimeline } from "../api";
 import { RunActions } from "../run-panels";
 import { ReceiptReader } from "../run-records";
 import { activityOf, allowanceSizes, recordsOf } from "./activity";
-import { castOf } from "./cast";
+import { type Cast, castOf } from "./cast";
+import { useCastSeats } from "./characters";
 import { useFigureName } from "./departures";
 import { FloorDepartures } from "./FloorDepartures";
 import { useSceneWords } from "./floor-words";
@@ -125,6 +126,8 @@ const PlayButton = ({ playing, onClick }: Readonly<{ playing: boolean; onClick: 
   );
 };
 
+const NO_SEATS: readonly TimelineSeat[] = [];
+
 /** Moments that give work to somebody. */
 const TAKES_WORK: ReadonlySet<TimelineKind> = new Set([TIMELINE_KINDS.itemStarted, TIMELINE_KINDS.helperJoined]);
 
@@ -155,6 +158,7 @@ export const FloorPage = () => {
   const [holder, setHolder] = useState<HTMLDivElement | null>(null);
   const scene = useRef<FloorScene | null>(null);
   const shownMoments = useRef(0);
+  const shownCast = useRef<Cast | null>(null);
   const [noWebgl, setNoWebgl] = useState(false);
   const [extra, setExtra] = useState<readonly TimelineEvent[]>([]);
   const [cursor, setCursor] = useState<number | null>(null);
@@ -176,13 +180,13 @@ export const FloorPage = () => {
   const at = (following ? span?.to : cursor) ?? span?.to ?? 0;
   const order = timeline.data?.after;
   const state = useMemo(() => floorAt(items, events, at, order), [items, events, at, order]);
-  const seats = timeline.data?.seats;
+  const seats = useCastSeats(timeline.data?.seats ?? NO_SEATS);
   const ownModel = run.data?.models[0];
-  const cast = useMemo(() => castOf(events, seats ?? [], ownModel), [events, seats, ownModel?.host, ownModel?.model]);
+  const cast = useMemo(() => castOf(events, seats, ownModel), [events, seats, ownModel?.host, ownModel?.model]);
   const stage = useMemo(() => stageAt(state, cast, at), [state, cast, at]);
   const times = useMemo(() => timesOf(recorded), [recorded]);
   const stops = useMemo(() => [...new Set([...playbackTimes(events), ...timesOf(records)])].sort((left, right) => left - right), [events, records]);
-  const activity = useMemo(() => activityOf(events, records), [events, records]);
+  const activity = useMemo(() => activityOf(events, records, seats), [events, records, seats]);
   const words = useSceneWords();
   const liveNow = following && live;
   const timing = useMemo((): Timing => {
@@ -260,7 +264,9 @@ export const FloorPage = () => {
     const moments = momentsBy(times, at);
     const forward = moments - shownMoments.current;
     shownMoments.current = moments;
-    if (forward === 0 && !following) return;
+    // The same moment is shown again once more is known of who they are.
+    if (forward === 0 && !following && shownCast.current === cast) return;
+    shownCast.current = cast;
     scene.current?.show(stage, forward >= 0 && (playing || following || forward <= FEW_MOMENTS));
   }, [stage]);
   useEffect(() => { if (scene.current !== null) scene.current.pace = SPEEDS[speed]; }, [speed, holder, cast]);
