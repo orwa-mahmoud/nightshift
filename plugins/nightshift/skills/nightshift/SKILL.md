@@ -161,8 +161,8 @@ is reached; a spent hard budget closes the item as stopped, `- [-]`, never as ti
 
 You work alone unless the contract above `## Items` allows helpers in so many words, for example
 "use at most one helper" or a `- Builders:` line under `## Shift`, or asks for a review of each
-finished item. When it does, and whenever
-the prompt says you are a Builder, a Reviewer or a Judge, read
+finished item. When it does, and when
+the prompt says you are a Builder, Reviewer or Judge, read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/agents.md` before the first item: it covers handing items out, the
 hosts a helper may use, watching and merging helpers, reviewers, and what a helper may and may not
 touch. When you are the coordinator and an item can go to a helper, run `ns hosts` before you choose
