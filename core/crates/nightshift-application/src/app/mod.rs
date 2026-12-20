@@ -23,6 +23,7 @@ pub mod look_up;
 pub mod mcp;
 pub mod no_screen;
 pub mod overview;
+pub mod plan_agents;
 pub mod plan_edits;
 pub mod plans;
 pub mod plugin;

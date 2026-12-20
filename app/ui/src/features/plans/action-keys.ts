@@ -1,0 +1,22 @@
+/** The catalog actions on waiting plans, as a click and a conversation name them. */
+export const PLAN_ACTIONS = {
+  create: "plan.create",
+  read: "plan.read",
+  add: "plan.add-item",
+  change: "plan.change-item",
+  move: "plan.move-item",
+  remove: "plan.remove-item",
+  gates: "plan.set-gates",
+  section: "plan.set-section",
+  shift: "plan.set-shift",
+  assign: "plan.assign",
+  work: "plan.work",
+  suggest: "plan.suggest",
+  accept: "plan.accept-suggestions",
+  ignore: "plan.ignore-suggestions",
+  team: "plan.set-team",
+  roles: "plan.set-roles",
+  compete: "plan.set-competition",
+  repositories: "plan.set-repositories",
+  agents: "plan.agents",
+} as const;

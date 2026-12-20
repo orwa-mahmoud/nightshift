@@ -1,13 +1,15 @@
 import { seatText } from "@contracts/agents";
 import { SHIFT_ERROR_CODES } from "@contracts/shifts";
-import type { Plan, Seat, SeatRole } from "@contracts/plans";
-import { SEAT_ROLES } from "@contracts/plans";
+import type { Assignment, MisreadLine, Plan, PlanAgent, PlanRoles, Seat, SeatRole } from "@contracts/plans";
+import { ASSIGNMENT_ORIGINS, PLAN_PLACES, SEAT_ROLES } from "@contracts/plans";
+import { HTTP_STATUS } from "@contracts/api";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Button, Group, Select, Skeleton, Stack, Text } from "@mantine/core";
 import { useModelChoices } from "@shared/agents/use-agents";
 import { ModelFlag } from "@shared/agents/ModelFlag";
 import { MODEL_ROLES } from "@contracts/settings";
+import { ApiError } from "@shared/api/client";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { projectTabPath } from "@shared/project-tabs";
@@ -18,29 +20,40 @@ import { IconArrowsMaximize, IconPlayerPlay, IconPlus } from "@tabler/icons-reac
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
-import { choiceOfSeat, readStartOptions, seatOfChoice, setRoleDefault, startPlan, startSeatOfChoice, usePlan, usePlanWork, useWorkers } from "./api";
+import { choiceOfSeat, readStartOptions, seatOfChoice, setRoleDefault, startPlan, startSeatOfChoice, usePlan, usePlanAgents, usePlanWork, useWorkers } from "./api";
 import { PlanGates, PlanView, seatLabel } from "@shared/records/PlanView";
 import { OpenFileLink, READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { enumOf, textArgument } from "@shared/catalog/arguments";
 import { BoardSection } from "./board/BoardSection";
 import { CouncilsSection } from "./council/CouncilsSection";
 
+import { AssignedAgents } from "./assignments/AssignedAgents";
+import { PlanInHandProvider } from "./assignments/context";
+import { type LineRef, reviewerSaid } from "./assignments/lines";
+import { PlanProblems, usePlanProblems } from "./assignments/PlanProblems";
+import { seatSaid } from "./assignments/said";
+import { seatOfAgent } from "./assignments/use-words";
 import { Saved } from "./Saved";
 import { ContractEditor, sectionOf } from "./ContractEditor";
 import { ItemEditor } from "./ItemEditor";
 import { PlanItemCard } from "./PlanItemCard";
-import { PlanLacks, type PlanPlace } from "./PlanLacks";
+import { PlanLacks, type PlanPart } from "./PlanLacks";
 import { GATES_HEADING, TextEditor } from "./TextEditor";
-import { RunSettings } from "./RunSettings";
+import { ShiftSettings } from "./ShiftSettings";
 import { StartDialog } from "./StartDialog";
 import { WhoWorks } from "./WhoWorks";
 
-/** The agent a plan's run starts on, as a picker value: its main one, else the one its contract names for every item. */
-const mainOf = (plan: Plan | undefined): string | null => {
-  const seat = plan?.team.coordinator ?? plan?.roles.builder ?? null;
+/**
+ * The agent a plan's shift starts on, as a picker value: its Coordinator as it would work, so a
+ * model its character prefers is the one shown, else the one its contract names for every item.
+ */
+const mainOf = (plan: Plan | undefined, agents: readonly PlanAgent[] | undefined): string | null => {
+  const coordinator = agents?.find((agent) => agent.place === PLAN_PLACES.coordinator);
+  const named = coordinator === undefined || coordinator.host?.from === ASSIGNMENT_ORIGINS.project ? null : seatOfAgent(coordinator);
+  const seat = named ?? seatSaid(plan?.team.coordinator) ?? seatSaid(plan?.roles.builder);
   return seat === null ? null : seatText(seat);
 };
 
@@ -64,15 +77,41 @@ const RoleDefault = ({ role, seat, choices }: Readonly<{ role: SeatRole; seat: S
   );
 };
 
+/** What stands in the way of who the plan names, above everything else it says; nothing when nothing does. */
+const ProblemsSection = ({ misread, onPick }: Readonly<{ misread: readonly MisreadLine[]; onPick: (line: LineRef) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const found = usePlanProblems();
+  if (found.length === 0 && misread.length === 0) return null;
+  return (
+    <Section title={t("agents.problems.label")}>
+      <PlanProblems misread={misread} onPick={onPick} />
+    </Section>
+  );
+};
+
+/** Every line of a plan that names an agent. */
+const namedIn = (plan: Plan): readonly (Assignment | null)[] => {
+  const ofRoles = ({ builder, review, fallback }: PlanRoles) => [builder, reviewerSaid(review), ...fallback];
+  return [
+    plan.team.coordinator,
+    ...(plan.team.builders?.seats ?? []).map(({ seat }) => seat),
+    ...ofRoles(plan.roles),
+    ...plan.items.flatMap((item) => [...ofRoles(item), ...(item.competition?.candidates ?? []), ...(item.competition?.judge.agents ?? [])]),
+  ];
+};
+
 /** One plan: its gates, each item with who builds, reviews and takes over, its contract, the project's defaults, and starting it. */
 export const PlanPage = () => {
   const { t } = useTranslation(NAMESPACES.plans);
+  // The words an agent's fields need, read with the page: asked for later, they would blank it while they load.
+  useTranslation(NAMESPACES.characters);
   const { t: tCommon } = useTranslation();
   const { projectId = "", planKey = "" } = useParams();
   const plan = usePlan(projectId, planKey);
   const trail = useProjectTrail(projectId, "plans");
   const workers = useWorkers(projectId);
   const work = usePlanWork(projectId, planKey);
+  const assigned = usePlanAgents(projectId, planKey);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const start = useClick();
@@ -82,11 +121,11 @@ export const PlanPage = () => {
   const [changingDefaults, setChangingDefaults] = useState(false);
   const items = plan.data?.plan.items ?? [];
   // Every seat the plan and the project's defaults already name: a model one of them uses stays in its picker.
+  const shown = plan.data?.plan;
   const keep = [
-    ...items.flatMap((item) => [choiceOfSeat(item.builder), item.review === "none" ? null : choiceOfSeat(item.review), ...item.fallback.map((seat) => choiceOfSeat(seat))]),
+    ...(shown === undefined ? [] : namedIn(shown).map((said) => choiceOfSeat(said))),
+    ...(assigned.data?.agents ?? []).map((agent) => choiceOfSeat(seatOfAgent(agent))),
     ...Object.values(SEAT_ROLES).map((role) => choiceOfSeat(workers.data?.agents[role])),
-    choiceOfSeat(plan.data?.plan.team.coordinator),
-    ...(plan.data?.plan.team.builders?.seats ?? []).map(({ seat }) => choiceOfSeat(seat)),
   ];
   // Each role lists the models in its own order, and the project's where it has one.
   const choices = useModelChoices({ role: MODEL_ROLES.builder, projectId, keep });
@@ -98,12 +137,19 @@ export const PlanPage = () => {
   const choiceValues = [...new Set([...choices, ...reviewChoices, ...coordinatorChoices].map((choice) => choice.value))];
   const startValues = startChoices.map((choice) => choice.value);
   /** What a click on the list of what is missing opens: an item's part, or the gates. */
-  const [picked, setPicked] = useState<{ readonly place: PlanPlace; readonly ask: number } | null>(null);
+  const [picked, setPicked] = useState<{ readonly place: PlanPart; readonly ask: number } | null>(null);
   const [adding, setAdding] = useState(false);
   const [editingGates, setEditingGates] = useState(false);
-  const pick = (place: PlanPlace) => {
+  const pick = (place: PlanPart) => {
     if ("gates" in place) setEditingGates(true);
     else setPicked((before) => ({ place, ask: (before?.ask ?? 0) + 1 }));
+  };
+  const team = useRef<HTMLDivElement>(null);
+  /** Shows a line's fields: on its item, or with who works the whole plan. */
+  const pickLine = (line: LineRef) => {
+    setStarting(false);
+    if ("item" in line && line.item !== null) pick({ item: line.item, part: "roles" });
+    else team.current?.scrollIntoView({ block: "start" });
   };
   const pickedOf = (item: number) => (picked !== null && "item" in picked.place && picked.place.item === item ? { part: picked.place.part, ask: picked.ask } : null);
 
@@ -153,7 +199,7 @@ export const PlanPage = () => {
       },
       isAvailable: () => plan.data !== undefined,
       run: async (args) => {
-        const named = textArgument(args.seat) || (mainOf(plan.data?.plan) ?? "");
+        const named = textArgument(args.seat) || (mainOf(plan.data?.plan, assigned.data?.agents) ?? "");
         const coordinator = named === "" ? (await readStartOptions(projectId)).coordinator : null;
         if (coordinator?.host === "") throw new Error("the project has no coordinator default; name the seat the shift starts on");
         const seat = coordinator ?? startSeatOfChoice(named);
@@ -162,15 +208,30 @@ export const PlanPage = () => {
         return result;
       },
     }),
-    [projectId, planKey, plan.data?.plan.name, mainOf(plan.data?.plan), startValues.join("|")],
+    [projectId, planKey, plan.data?.plan.name, mainOf(plan.data?.plan, assigned.data?.agents), startValues.join("|")],
   );
 
-  const shown = plan.data?.plan;
   const fullEntries = shown === undefined ? [] : [{ key: shown.key, title: shown.name, filePath: shown.path, render: () => <PlanView plan={shown} /> }];
+
+  // A start moves the plan into its shift before the agent is up, so the plan can be gone while the window still waits, or has why the agent did not start.
+  const movedOn = plan.error instanceof ApiError && plan.error.status === HTTP_STATUS.notFound && (start.busy !== null || start.error !== null);
+  if (movedOn) {
+    return start.error === null ? (
+      <StateView state={{ kind: "loading" }} />
+    ) : (
+      <Stack gap="sm" align="flex-start" data-testid="plan-moved-on">
+        <PageHeading name={planKey} trail={trail} />
+        <Text size="sm">{t("start.movedOn")}</Text>
+        <StateView state={{ kind: "failed", message: start.error }} />
+        <Button onClick={() => void navigate(projectTabPath(projectId, "shifts"))}>{t("start.openShifts")}</Button>
+      </Stack>
+    );
+  }
 
   return (
     <QueryState isPending={plan.isPending} error={plan.error} hasData={plan.data !== undefined} onRetry={() => void plan.refetch()}>
       {plan.data !== undefined && (
+        <PlanInHandProvider value={{ projectId, plan: plan.data.plan, agents: assigned.data?.agents, choices: roleChoices }}>
         <Stack gap="lg">
           <PageHeading name={plan.data.plan.name} trail={trail} />
           <PageAction label={tCommon("record.full")} icon={<IconArrowsMaximize size={16} />} onClick={() => { setFullView(true); }} />
@@ -179,12 +240,14 @@ export const PlanPage = () => {
             opened={starting}
             onClose={() => { setStarting(false); }}
             plan={plan.data.plan}
-            planSeat={mainOf(plan.data.plan)}
+            planSeat={mainOf(plan.data.plan, assigned.data?.agents)}
+            misread={assigned.data?.misread ?? []}
+            onPick={pickLine}
             choices={startChoices}
             busy={start.busy !== null}
             error={start.error}
             untrusted={start.code === SHIFT_ERROR_CODES.folderUntrusted}
-            onStart={(args) => { start.call("plan.start", args, () => void navigate(projectTabPath(projectId, "shifts"))); }}
+            onStart={(args) => { void start.click("plan.start", args).then((ran) => { void (ran ? navigate(projectTabPath(projectId, "shifts")) : plan.refetch()); }); }}
           />
           <Group justify="space-between" align="center">
             {plan.data.plan.path === null ? <span /> : <OpenFileLink projectId={projectId} path={plan.data.plan.path} />}
@@ -192,11 +255,14 @@ export const PlanPage = () => {
               {t("start.label")}
             </Button>
           </Group>
+          <AssignedAgents assigned={plan.data.plan.assigned} />
+          {assigned.error !== null && <StateView state={{ kind: "failed", message: t("agents.unreadable"), onRetry: () => void assigned.refetch() }} />}
+          <ProblemsSection misread={assigned.data?.misread ?? []} onPick={pickLine} />
           <PlanLacks projectId={projectId} plan={plan.data.plan} onPick={pick} />
           {/* The items are what the plan is: first, before how it is checked, who works it and where it is planned. */}
           <Section title={t("items")}>
             {items.map((item) => (
-              <PlanItemCard key={item.id ?? String(item.number)} projectId={projectId} planKey={planKey} planPath={plan.data.plan.path} item={item} count={items.length} picked={pickedOf(item.number)} roles={plan.data.plan.roles} choices={choices} reviewChoices={reviewChoices} suggestion={work.data?.work.suggestions.find((each) => each.item === item.id) ?? null} />
+              <PlanItemCard key={item.id ?? String(item.number)} item={item} picked={pickedOf(item.number)} suggestion={work.data?.work.suggestions.find((each) => each.item === item.id) ?? null} />
             ))}
             {adding ? (
               <ItemEditor projectId={projectId} planKey={planKey} item={null} onClose={() => { setAdding(false); }} />
@@ -208,11 +274,13 @@ export const PlanPage = () => {
               </Group>
             )}
           </Section>
+          <div ref={team}>
           <Section title={t("team.label")}>
             <QueryState isPending={work.isPending} error={work.error} hasData={work.data !== undefined} onRetry={() => void work.refetch()}>
-              {work.data !== undefined && <WhoWorks projectId={projectId} plan={plan.data.plan} work={work.data.work} coordinatorChoices={coordinatorChoices} builderChoices={choices} />}
+              {work.data !== undefined && <WhoWorks projectId={projectId} plan={plan.data.plan} work={work.data.work} />}
             </QueryState>
           </Section>
+          </div>
           <Section title={t("gates.label")}>
             {editingGates ? (
               <TextEditor projectId={projectId} planKey={planKey} heading={GATES_HEADING} part={sectionOf(plan.data.plan, GATES_HEADING)} commands={plan.data.plan.gates} onClose={() => { setEditingGates(false); }} />
@@ -226,8 +294,8 @@ export const PlanPage = () => {
             )}
           </Section>
           {plan.data.plan.shift !== null && (
-            <Section title={t("run.label")}>
-              <RunSettings projectId={projectId} planKey={planKey} run={plan.data.plan.shift} />
+            <Section title={t("shift.label")}>
+              <ShiftSettings projectId={projectId} planKey={planKey} shift={plan.data.plan.shift} />
             </Section>
           )}
           <Section title={t("defaults.label")}>
@@ -293,6 +361,7 @@ export const PlanPage = () => {
             surface={READER_SURFACES.full}
           />
         </Stack>
+        </PlanInHandProvider>
       )}
     </QueryState>
   );

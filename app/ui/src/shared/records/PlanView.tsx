@@ -1,4 +1,4 @@
-import type { ItemState, Plan, PlanItem, Seat } from "@contracts/plans";
+import type { ItemState, Plan, PlanCompetition, PlanItem, Seat } from "@contracts/plans";
 import { ITEM_STATES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Accordion, Badge, Button, Code, Group, Stack, Text } from "@mantine/core";
@@ -6,6 +6,7 @@ import { Blocks } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
 import type { Block, RecordSection } from "@shared/markdown/parse";
 import { recordParts, sectionKey } from "@shared/markdown/parse";
+import { useAssignmentName } from "@shared/agents/use-assignment-name";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { byCategory } from "./check-categories";
@@ -103,13 +104,15 @@ export const PlanContract = ({ plan, onEdit }: Readonly<{ plan: Plan; onEdit?: (
 /** A seat as the screens show it: its host, model and effort joined by dots. */
 export const seatLabel = (seat: Seat): string => [seat.host, seat.model, seat.effort].filter((part) => part !== undefined && part !== "").join(" · ");
 
-/** Who reviews an item: its seat, or `none` in words when the plan names no review. */
-const reviewText = (review: NonNullable<PlanItem["review"]>, none: string): string => (review === "none" ? none : seatLabel(review));
-
 /** A plan's items as they stand: each one's place, state and who it names. An item not yet given an id shows like any other. */
 export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tShifts } = useTranslation(NAMESPACES.runs);
+  const nameOf = useAssignmentName();
+  const judgedBy = ({ judge, strategy }: PlanCompetition): string => {
+    const names = [...(judge.coordinator ? [t("agents.places.coordinator")] : []), ...judge.agents.map(nameOf), ...(judge.person ? [t("competition.you")] : [])].join(", ");
+    return strategy === null ? t("competition.judgedBy", { names }) : `${t("competition.judgedBy", { names })} · ${t(`competition.strategy.${strategy}.name`)}`;
+  };
   return (
     <Stack gap="xs" component="ol" m={0} p={0} style={{ listStyle: "none" }} data-testid="plan-items">
       {items.map((item) => (
@@ -123,12 +126,13 @@ export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) =
             </Text>
             <Text size="xs" c="dimmed">
               {[
-                item.builder === null ? null : `${t("worker")}: ${seatLabel(item.builder)}`,
-                item.review === null ? null : `${t("review")}: ${reviewText(item.review, t("reviewNone"))}`,
-                item.fallback.length === 0 ? null : `${t("fallback")}: ${item.fallback.map(seatLabel).join(", ")}`,
-                item.competition === null ? null : t("attempts", { count: item.competition.count, pace: item.competition.paceWords }),
-                item.competition === null ? null : t("attemptLanes", { lanes: item.competition.candidates.map((lane) => (lane === "" ? t("attemptOwn") : lane)).join(", ") }),
-                item.competition === null ? null : t("attemptJudge", { judge: item.competition.judge }),
+                item.builder === null ? null : `${t("worker")}: ${nameOf(item.builder)}`,
+                item.review === null ? null : `${t("review")}: ${item.review === "none" ? t("reviewNone") : nameOf(item.review)}`,
+                item.fallback.length === 0 ? null : `${t("fallback")}: ${item.fallback.map(nameOf).join(", ")}`,
+                item.competition === null ? null : t("competition.inPlan", { count: item.competition.count, pace: item.competition.paceWords }),
+                item.competition === null ? null : t("competition.builtBy", { names: item.competition.candidates.map((lane) => (lane === null ? t("competition.itemsBuilder") : nameOf(lane))).join(", ") }),
+                item.repositories === null ? null : `${t("repositories.label")}: ${item.repositories.join(", ")}`,
+                item.competition === null ? null : judgedBy(item.competition),
               ]
                 .filter((part) => part !== null)
                 .join(" · ")}

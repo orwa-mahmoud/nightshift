@@ -8,6 +8,9 @@ use regex::Regex;
 /// The word that opens a chosen repository's line in the work-target record.
 const FIELD: &str = "repository=";
 
+/// The word an item's own line of repositories opens with.
+pub const LINE_NAME: &str = "Repositories";
+
 /// An item's own line that names the repositories it works in.
 static LINE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s+- Repositories:(.*)$").expect("compiles"));
@@ -87,8 +90,15 @@ pub fn names(repositories: &[Repository]) -> String {
         .join(", ")
 }
 
+/// The line that has an item work in the repositories `names`.
+#[must_use]
+pub fn line(names: &[String]) -> String {
+    format!("- {LINE_NAME}: {}", names.join(", "))
+}
+
 /// The repositories an item's own lines name; `None` when it has no such line.
-fn named(body: &[String]) -> Option<Vec<String>> {
+#[must_use]
+pub fn named(body: &[String]) -> Option<Vec<String>> {
     let lines: Vec<String> = body
         .iter()
         .filter_map(|line| LINE.captures(line).map(|c| c[1].to_owned()))
