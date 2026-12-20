@@ -36,13 +36,13 @@ const Line = ({ icon, to, strong = false, children }: Readonly<{ icon: ReactNode
 );
 
 /** The shifts running in a project, or when its last one worked. */
-export const ProjectRuns = ({ now }: Readonly<{ now: ProjectOverview }>) => {
+export const ProjectShifts = ({ now }: Readonly<{ now: ProjectOverview }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   const format = useFormat();
   if (now.running.length > 0) {
-    return now.running.map((run) => (
-      <Line key={run.link} strong icon={<IconPlayerPlay size={ICON} color="var(--mantine-color-teal-6)" style={{ flex: "none" }} />} to={run.link}>
-        {t("now.running", { run: run.shift, done: run.itemsDone, total: run.items })}
+    return now.running.map((shift) => (
+      <Line key={shift.link} strong icon={<IconPlayerPlay size={ICON} color="var(--mantine-color-teal-6)" style={{ flex: "none" }} />} to={shift.link}>
+        {t("now.running", { run: shift.shift, done: shift.itemsDone, total: shift.items })}
       </Line>
     ));
   }
@@ -123,7 +123,7 @@ export const ProjectNow = ({ projectId }: Readonly<{ projectId: string }>) => {
   const quiet = now.running.length === 0 && now.lastShift === null && now.openDecisions.total === 0 && now.openFindings.total === 0 && now.plansWaiting.length === 0 && waitingDrafts(now) === 0;
   return (
     <Stack gap={4} data-testid="project-now">
-      <ProjectRuns now={now} />
+      <ProjectShifts now={now} />
       <ProjectDecisions now={now} />
       <ProjectFindings now={now} />
       <ProjectPlans now={now} />

@@ -89,7 +89,7 @@
     "label": "What agents asked for",
     "empty": "No agent has asked for anything since this window opened.",
     "takeOver": "Take over",
-    "stopRun": "Stop the run",
+    "stopShift": "Stop the shift",
     "outcomes": {
       "queued": "Waiting its turn",
       "running": "Running",
@@ -103,7 +103,7 @@
   },
   "kinds": {
     "project": "Project",
-    "run": "Run",
+    "shift": "Shift",
     "item": "Item",
     "receipt": "Receipt",
     "evidence": "Evidence",

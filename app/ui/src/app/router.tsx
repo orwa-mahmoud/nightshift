@@ -1,6 +1,6 @@
 import { projectsRoutes } from "@features/projects/routes";
 import { settingsRoutes } from "@features/settings/routes";
-import { runsRoutes } from "@features/runs/routes";
+import { shiftsRoutes } from "@features/shifts/routes";
 import { plansRoutes } from "@features/plans/routes";
 import { decisionsRoutes } from "@features/decisions/routes";
 import { catalogsRoutes } from "@features/catalogs/routes";
@@ -31,7 +31,7 @@ export const router = createBrowserRouter([
         children: [
           ...projectsRoutes,
           { path: PROJECTS_PATHS.project, lazy: async () => ({ Component: (await import("./project/ProjectPage")).ProjectPage }) },
-          ...runsRoutes,
+          ...shiftsRoutes,
           ...plansRoutes,
           ...decisionsRoutes,
           ...catalogsRoutes,

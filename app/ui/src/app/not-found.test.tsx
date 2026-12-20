@@ -26,6 +26,13 @@ describe("an address no page answers", () => {
     expect(reported.filter((message) => !message.includes("failed with 404"))).toEqual([]);
   });
 
+  it("opens a saved link to a shift's earlier address at its page, with the section it names", async () => {
+    stubFetch(({ url }) => (url === "/api/settings" ? Response.json(SETTINGS) : new Response(null, { status: 404 })));
+    const memory = createMemoryRouter(router.routes, { initialEntries: ["/projects/p1/runs/2026-11-18~export-notes/floor?at=3#now"] });
+    renderWithProviders(<RouterProvider router={memory} />);
+    await waitFor(() => { expect(memory.state.location).toMatchObject({ pathname: "/projects/p1/shifts/2026-11-18~export-notes/floor", search: "?at=3", hash: "#now" }); });
+  });
+
   it("leads the folder every project sits under to the project list", async () => {
     stubFetch(({ url }) => (url === "/api/settings" ? Response.json(SETTINGS) : new Response(null, { status: 404 })));
     const memory = createMemoryRouter(router.routes, { initialEntries: ["/projects"] });

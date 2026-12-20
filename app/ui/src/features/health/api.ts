@@ -49,7 +49,7 @@ export const useRepair = (projectId: string) => {
   });
 };
 
-/** What Cleaner would take in a project, or in one of its runs; null for every run. A preview changes nothing. */
+/** What Cleaner would take in a project, or in one of its shifts; null for every shift. A preview changes nothing. */
 export const previewClean = (projectId: string, run: string | null) => {
   const path = fillPath(HEALTH_PATHS.clean, { projectId });
   return getJson<CleanPass>(run === null ? path : `${path}?${new URLSearchParams({ shift: run }).toString()}`);
@@ -58,11 +58,11 @@ export const previewClean = (projectId: string, run: string | null) => {
 export const useCleanPreview = (projectId: string, run: string | null) =>
   useQuery({ queryKey: QUERY_KEYS.cleanPreview(projectId, run), queryFn: () => previewClean(projectId, run) });
 
-/** Removes what Cleaner finds now, in one run or, with null, in every run; answers what it did. */
+/** Removes what Cleaner finds now, in one shift or, with null, in every shift; answers what it did. */
 export const applyClean = (projectId: string, run: string | null) =>
   sendJson<CleanPass>(fillPath(HEALTH_PATHS.clean, { projectId }), "POST", (run === null ? {} : { shift: run }) satisfies CleanRequest);
 
-/** Every Cleaner pass the project's runs recorded, newest first. */
+/** Every Cleaner pass the project's shifts recorded, newest first. */
 export const useCleanHistory = (projectId: string) =>
   useQuery({ queryKey: QUERY_KEYS.cleanHistory(projectId), queryFn: ({ signal }) => getJson<{ entries: CleanHistoryEntry[] }>(fillPath(HEALTH_PATHS.cleanHistory, { projectId }), signal) });
 

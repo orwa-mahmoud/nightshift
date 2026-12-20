@@ -4968,7 +4968,7 @@ fn a_conversations_agent_reads_what_runs_and_what_waits_with_the_apps_links() {
     let now = ask("overview", json!({})).expect("the records read");
     let shift = &now["running"][0];
     assert_eq!(shift["workingOn"], "Keep the heading.");
-    assert_eq!(shift["link"], format!("/projects/{project}/runs/night"));
+    assert_eq!(shift["link"], format!("/projects/{project}/shifts/night"));
     assert_eq!(shift["lastActivity"], "2026-12-15 23:16:06 (UTC+04:00)");
     assert_eq!(now["projects"][0]["openDecisions"]["total"], 1);
     assert_eq!(now["counts"]["running"], 1);

@@ -18,7 +18,7 @@ const HARBOR: ProjectHealth = {
   projectId: "p1",
   name: "harbor",
   state: HEALTH_STATES.read,
-  // The hooks finding is about the computer, so each run's report repeats it.
+  // The hooks finding is about the computer, so each shift's report repeats it.
   reports: [
     { shift: "night", findings: [finding({}), INBOX, HOOK] },
     { shift: "day", findings: [finding({ text: "deadline=none", area: HEALTH_AREAS.deadline }), HOOK] },
@@ -54,12 +54,12 @@ describe("the Health page", () => {
 
   it("counts a project's findings, the broken first, and shows a computer-wide one once", () => {
     expect(findingsOf(HARBOR).map(({ finding: one }) => one.level)).toEqual([HEALTH_LEVELS.broken, HEALTH_LEVELS.attention, HEALTH_LEVELS.works, HEALTH_LEVELS.works]);
-    // The computer-wide finding belongs to no run; the project's own keep theirs.
-    expect(findingsOf(HARBOR).map(({ run }) => run)).toEqual([null, "night", "night", "day"]);
+    // The computer-wide finding belongs to no shift; the project's own keep theirs.
+    expect(findingsOf(HARBOR).map(({ shift }) => shift)).toEqual([null, "night", "night", "day"]);
     expect(countsOf(HARBOR)).toEqual({ works: 2, attention: 1, broken: 1 });
     expect(worstOf(HARBOR)).toBe(HEALTH_LEVELS.broken);
     expect(worstOf(FIXED)).toBe(HEALTH_LEVELS.attention);
-    expect(commandOf(["repair", "record", "--file", ".nightshift/runs/a run/x.md"])).toBe("ns repair record --file '.nightshift/runs/a run/x.md'");
+    expect(commandOf(["repair", "record", "--file", ".nightshift/shifts/a shift/x.md"])).toBe("ns repair record --file '.nightshift/shifts/a shift/x.md'");
   });
 
   it("shows every project: its findings as works, needs attention or broken, one not set up, and one that could not be read", async () => {

@@ -5,11 +5,11 @@ import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
-/** One run with its records: its receipts, evidence, logs and the rest, for every screen that reads them. */
-export const runQuery = (projectId: string, shiftId: string) =>
-  queryOptions({ queryKey: QUERY_KEYS.run(projectId, shiftId), queryFn: ({ signal }) => getJson<ShiftDetail>(fillPath(SHIFT_PATHS.shift, { projectId, shiftId }), signal) });
+/** One shift with its records: its receipts, evidence, logs and the rest, for every screen that reads them. */
+export const shiftQuery = (projectId: string, shiftId: string) =>
+  queryOptions({ queryKey: QUERY_KEYS.shift(projectId, shiftId), queryFn: ({ signal }) => getJson<ShiftDetail>(fillPath(SHIFT_PATHS.shift, { projectId, shiftId }), signal) });
 
-/** One file of a run's receipts folder: an item's receipt, the morning page, or another of the shift's pages. */
+/** One file of a shift's receipts folder: an item's receipt, the morning page, or another of the shift's pages. */
 export const useReceipt = (projectId: string, shiftId: string, receiptId: string | null) =>
   useQuery({
     queryKey: QUERY_KEYS.receipt(projectId, shiftId, receiptId ?? ""),

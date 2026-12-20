@@ -10,7 +10,7 @@ import { Findings } from "./Findings";
 import { Maintenance } from "./Maintenance";
 import { Sharing } from "./Sharing";
 
-/** One project's health, from its own page: its runs, rules, hooks, watchman, deadline and the agent that runs it, then its maintenance and what it shares. */
+/** One project's health, from its own page: its shifts, rules, hooks, watchman, deadline and the agent that runs it, then its maintenance and what it shares. */
 export const HealthPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const health = useProjectHealth(projectId);

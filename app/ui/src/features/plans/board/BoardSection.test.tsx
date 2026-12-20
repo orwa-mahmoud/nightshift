@@ -248,7 +248,7 @@ describe("the plan's proposal board", () => {
     await userEvent.click(screen.getByRole("button", { name: "Dispatch the approved revision" }));
     await waitFor(() => { expect(lastChange()).toEqual({ op: "dispatch", planRevision: "rev-1", host: "codex", model: "gpt-5", boardRevision: 17 }); });
     expect(clicked.at(-1)).toBe(true);
-    expect(await within(screen.getByTestId("board-dispatched")).findByRole("link", { name: "alpha-run" })).toHaveAttribute("href", "/projects/p1/runs/alpha-run");
+    expect(await within(screen.getByTestId("board-dispatched")).findByRole("link", { name: "alpha-run" })).toHaveAttribute("href", "/projects/p1/shifts/alpha-run");
     expect(changes).toHaveLength(11);
   });
 

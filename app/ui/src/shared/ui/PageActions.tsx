@@ -137,7 +137,7 @@ export const PageMenu = ({ entries }: Readonly<{ entries: () => readonly PageMen
   );
 };
 
-/** One step back up the path to a page, such as the project a run belongs to. */
+/** One step back up the path to a page, such as the project a shift belongs to. */
 export interface PageCrumb {
   readonly label: string;
   readonly to: string;
@@ -147,7 +147,7 @@ interface HeadingProps {
   readonly name: string;
   /** The pages above this one, outermost first. */
   readonly trail?: readonly PageCrumb[];
-  /** The page's state beside its name, such as a run's. */
+  /** The page's state beside its name, such as a shift's. */
   readonly status?: ReactNode;
   /** What the page reads from or how it behaves, shown on hover or focus of an info mark beside the name. */
   readonly info?: ReactNode;

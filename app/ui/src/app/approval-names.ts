@@ -27,7 +27,7 @@ const TITLES: Readonly<Record<string, (client: QueryClient, projectId: string, a
     (await getJson<PlansResponse>(fillPath(PLAN_PATHS.plans, { projectId }))).plans
       .filter((plan) => plan.key === args.planKey)
       .flatMap((plan) => plan.items.flatMap((item) => [...(item.id === null ? [] : [[item.id, item.title] as const]), [String(item.number), item.title] as const])),
-  shiftId: async (_client, projectId) => (await getJson<ShiftsResponse>(fillPath(SHIFT_PATHS.shifts, { projectId }))).shifts.map((run) => [run.id, run.title]),
+  shiftId: async (_client, projectId) => (await getJson<ShiftsResponse>(fillPath(SHIFT_PATHS.shifts, { projectId }))).shifts.map((shift) => [shift.id, shift.title]),
 };
 
 /** The arguments that name a record, so they read as its title and never as an id. */

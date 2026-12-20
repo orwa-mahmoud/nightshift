@@ -1,7 +1,7 @@
 {
-  "table": "Runs",
+  "table": "Shifts",
   "columns": {
-    "title": "Run",
+    "title": "Shift",
     "state": "State",
     "items": "Items",
     "working": "Working",
@@ -27,7 +27,7 @@
   "notFiled": "Not filed yet",
   "timeAndTokens": "{{time}} working · {{tokens}} tokens",
   "timeNoTokens": "{{time}} working · tokens not recorded",
-  "empty": "No runs in this project yet.",
+  "empty": "No shifts in this project yet.",
   "sections": {
     "items": "Items",
     "receipts": "Receipts",
@@ -41,7 +41,7 @@
   "changes": {
     "range": "{{branch}} since {{base}}",
     "none": "Nothing changed on the branch.",
-    "noBranch": "This run did not record a branch, so there is nothing to compare.",
+    "noBranch": "This shift did not record a branch, so there is nothing to compare.",
     "unreadable": "Git could not read the branch {{branch}} in {{folder}}. Check that the folder is a Git repository and that the branch still exists."
   },
   "from": {
@@ -79,17 +79,17 @@
     "item": "Item {{number}}",
     "noReceipt": "This item has no receipt yet.",
     "onItem": "{{who}} on item {{number}}",
-    "openHelper": "Open this worker's run",
+    "openAgent": "Open this agent's page",
     "camera": "Follow action",
     "planBoard": "Punch list",
     "parkingBoard": "Parking lot",
-    "noHelperRun": "The records hold no run of its own for this worker yet.",
+    "noAgentPage": "The records hold no page for this agent yet.",
     "kinds": {
       "start": "Shift started",
       "item-started": "Item started",
       "item-finished": "Item finished",
-      "agent-joined": "Helper joined",
-      "agent-ended": "Helper ended",
+      "agent-joined": "Agent joined",
+      "agent-ended": "Agent ended",
       "item-stopped": "Item stopped",
       "usage-limit": "Usage limit",
       "revival": "Brought back",
@@ -99,9 +99,9 @@
     },
     "roles": {
       "coordinator": "Coordinator",
-      "builder": "Helper",
+      "builder": "Builder",
       "reviewer": "Reviewer",
-      "candidate": "Attempt {{lane}}",
+      "candidate": "Builder {{lane}}",
       "judge": "Judge {{lane}}"
     },
     "glance": {
@@ -119,7 +119,7 @@
     "atOnce_one": "{{count}} item in hand",
     "atOnce_other": "{{count}} items in hand at once",
     "betweenItems": "between items",
-    "waitingOnHelpers": "waiting on its helpers",
+    "waitingOnAgents": "waiting on the other agents",
     "noItem": "no item",
     "waitsOn": "waits on {{items}}",
     "returns_one": "handed back once",
@@ -241,14 +241,14 @@
     "saved": "{{percent}} less time",
     "agents": "Agents",
     "out": "{{amount}} out",
-    "coordinator": "coordinator",
+    "coordinator": "Coordinator",
     "notStarted": "Not started yet",
     "noAgent": "No agent has worked on it yet.",
     "startToFinish": "From start to finish"
   },
   "meta": {
     "crew": "{{coordinator}} coordinating",
-    "helpers": "helpers on {{hosts}}",
+    "agents": "other agents on {{hosts}}",
     "decisions_one": "{{answered}} of {{count}} decision answered",
     "decisions_other": "{{answered}} of {{count}} decisions answered"
   },
@@ -352,7 +352,7 @@
     "attempt": "Attempt {{number}}",
     "exit": "exit {{code}}",
     "noAttempt": "No attempt is recorded for this check.",
-    "none": "This run records no gate checks.",
+    "none": "This shift records no gate checks.",
     "wholeShift": "The whole shift",
     "stated": "What the receipt says; no recorded attempt backs it.",
     "showOutput": "Show the output",
@@ -366,7 +366,7 @@
     "progress": "Progress so far",
     "morning": "Morning review",
     "first": "Review first",
-    "recordedOrder": "the run's own order",
+    "recordedOrder": "the shift's own order",
     "suggestedOrder": "suggested order",
     "nothingYet": "No receipt to read yet.",
     "kinds": {

@@ -60,7 +60,7 @@ const PREVIEW: RetentionPreview = {
     archiveDays: 0,
     policies: [
       { name: "archiveDays", category: "filedShifts", scope: "*", maxAgeDays: 0 },
-      { name: "policies[0]", category: "evidence", scope: "runs/*", maxAgeDays: 30, maxCount: 0 },
+      { name: "policies[0]", category: "evidence", scope: "shifts/*", maxAgeDays: 30, maxCount: 0 },
     ],
     exclude: ["archive/keep*"],
     pin: ["archive/2026-08-01"],
@@ -69,7 +69,7 @@ const PREVIEW: RetentionPreview = {
   candidates: [OLD_SHIFT, OLD_LOG],
   protected: [
     { path: `${ROOT}/.nightshift/archive/2026-08-01`, category: "filedShifts", why: "signed", detail: "approval of item 37 by its signer" },
-    { path: `${ROOT}/.nightshift/runs/night`, category: "receipts", why: "active", detail: "" },
+    { path: `${ROOT}/.nightshift/shifts/night`, category: "receipts", why: "active", detail: "" },
   ],
   excluded: [],
   skipped: [{ path: `${ROOT}/.nightshift/archive/not-a-shift`, reason: "it holds no filed shift" }],
@@ -131,7 +131,7 @@ describe("Retention", () => {
     expect(screen.getAllByTestId("retention-storage-row").map((row) => row.textContent)).toEqual(["Filed shifts312400 kB", "Runtime logs112 kB"]);
     expect(screen.getAllByTestId("retention-policy").map((row) => row.textContent)).toEqual([
       "archiveDaysFiled shifts*Age: no limit · Size: no limit · Count: no limit",
-      "policies[0]Evidenceruns/*Age: 30 days · Size: no limit · Count: no limit",
+      "policies[0]Evidenceshifts/*Age: 30 days · Size: no limit · Count: no limit",
     ]);
     const shift = within(candidates[0] ?? document.body);
     expect(shift.getByText("archiveDays=90")).toBeInTheDocument();
@@ -165,7 +165,7 @@ describe("Retention", () => {
     const kept = await screen.findAllByTestId("retention-protected");
     expect(within(kept[0] ?? document.body).getByText("It is needed to verify a signed action.")).toBeInTheDocument();
     expect(within(kept[0] ?? document.body).getByText("approval of item 37 by its signer")).toBeInTheDocument();
-    expect(within(kept[1] ?? document.body).getByText("It belongs to an active run.")).toBeInTheDocument();
+    expect(within(kept[1] ?? document.body).getByText("It belongs to an active shift.")).toBeInTheDocument();
     expect(within(screen.getByTestId("retention-unread")).getByText("it holds no filed shift")).toBeInTheDocument();
     expect(screen.getAllByTestId("retention-missing").map((row) => within(row).getByText(/Expired by|Missing/).textContent)).toEqual(["Expired by retention on 2026-11-02.", "Missing: retention never expired it."]);
     await userEvent.click(screen.getByRole("button", { name: "Approve all" }));
@@ -181,13 +181,13 @@ describe("Retention", () => {
     expect(skip.getByText("it changed after the preview")).toBeInTheDocument();
   });
 
-  it("removes nothing while a run is armed", async () => {
+  it("removes nothing while a shift is armed", async () => {
     stubFetch(({ url, method, body }) => {
       if (method === "POST") posts.push({ url, body });
       return url === BASE ? Response.json({ ...PREVIEW, armed: "night" }) : new Response(null, { status: 404 });
     });
     const catalog = start();
-    expect(await screen.findByTestId("retention-armed")).toHaveTextContent("Run night is armed");
+    expect(await screen.findByTestId("retention-armed")).toHaveTextContent("Shift night is running");
     await userEvent.click(screen.getByRole("button", { name: "Approve all" }));
     expect(screen.getByRole("button", { name: "Remove approved" })).toBeDisabled();
     expect((await catalog.execute({ key: "retention.apply", args: { projectId: "p1", paths: [OLD_SHIFT.path] }, idempotencyKey: "armed-apply" })).status).not.toBe("executed");
