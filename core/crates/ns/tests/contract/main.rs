@@ -59,6 +59,7 @@ mod observed;
 mod owner_changes;
 mod pages;
 mod path;
+mod paused_shift;
 mod plan_item;
 mod plan_new;
 mod plan_room;

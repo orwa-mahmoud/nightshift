@@ -102,6 +102,7 @@ pub mod session_spend;
 pub mod session_words;
 pub mod sharing;
 pub mod shift_estimate;
+pub mod shift_history;
 pub mod side_by_side;
 pub mod skill;
 pub mod spans;

@@ -1,6 +1,8 @@
 //! Time the runtime knows was not work: a pause runs from when it was recorded to when work was
 //! next seen (the first mark after it, or the earliest resume at or after it), cut short by the
 //! next pause and by the end of the span. A pause nothing followed is still open and not counted.
+//! The mark Start makes when it resumes a shift is not yet work: it stands only while no tool call
+//! after it was recorded.
 
 /// How the records are read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,6 +17,8 @@ pub struct Reading {
 #[derive(Debug, Default)]
 pub struct Records {
     marks: Vec<i64>,
+    /// The marks Start made as it resumed the shift.
+    starts: Vec<i64>,
     resumes: Vec<i64>,
     pauses: Vec<(i64, String)>,
 }
@@ -45,6 +49,11 @@ impl Records {
                 .into_iter()
                 .filter_map(epoch)
                 .collect(),
+            starts: lines(marks, how.partial_last)
+                .into_iter()
+                .filter(|l| l.split('\t').nth(3) == Some("resume"))
+                .filter_map(epoch)
+                .collect(),
             resumes: lines(resumes, how.partial_last)
                 .into_iter()
                 .filter_map(epoch)
@@ -66,13 +75,36 @@ impl Records {
         out
     }
 
-    fn resumed_at(&self, at: i64) -> Option<i64> {
-        let mark = self.marks.iter().copied().find(|m| *m > at);
+    /// The first mark of the shift.
+    #[must_use]
+    pub fn first_mark(&self) -> Option<i64> {
+        self.marks.first().copied()
+    }
+
+    /// When the pause at `at` ended; `None` while it has not.
+    #[must_use]
+    pub fn resumed_at(&self, at: i64) -> Option<i64> {
+        let next = self.next_pause(at).unwrap_or(i64::MAX);
         let resume = self.resumes.iter().copied().filter(|r| *r >= at).min();
-        match (mark, resume) {
-            (Some(m), Some(r)) => Some(m.min(r)),
-            (m, r) => m.or(r),
+        let start = self.starts.iter().copied().find(|m| *m > at);
+        let work = self
+            .marks
+            .iter()
+            .copied()
+            .find(|m| *m > at && !self.starts.contains(m));
+        // The first tool call after Start, unless something else was seen at work before it.
+        if let Some(first) = resume.filter(|r| *r < next && work.is_none_or(|w| *r <= w)) {
+            return Some(first);
         }
+        [start, work, resume].into_iter().flatten().min()
+    }
+
+    fn next_pause(&self, at: i64) -> Option<i64> {
+        self.pauses
+            .iter()
+            .map(|(p, _)| *p)
+            .filter(|p| *p > at)
+            .min()
     }
 
     /// Every counted pause inside `[from, to)`: when it began, how long it lasted, and why.
@@ -83,7 +115,7 @@ impl Records {
             .filter(|(at, _)| *at >= from && *at < to)
             .filter_map(|(at, why)| {
                 let mut end = self.resumed_at(*at)?;
-                if let Some(next) = self.pauses.iter().map(|(p, _)| *p).filter(|p| p > at).min() {
+                if let Some(next) = self.next_pause(*at) {
                     end = end.min(next);
                 }
                 Some((*at, end.min(to) - at, why.as_str()))
