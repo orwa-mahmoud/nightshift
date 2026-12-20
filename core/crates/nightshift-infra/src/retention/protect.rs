@@ -1,14 +1,38 @@
 //! What keeps a retention candidate: the fixed protections, the records that still need it, and the standing each candidate is judged to have.
 
+use std::fs;
+
+use nightshift_domain::delivery;
+
 use super::{
-    condensed_expiry, condensed_folder, expiries, index_names, inside, live_folders, matching,
-    records, rel_of, rules, shift_open_work, target_records, Action, BTreeSet, Basis, Category,
-    Judged, Records, Settings, Site, Standing, Unit, Why, ACTION_TARGET, DISPUTE,
+    condensed_expiry, condensed_folder, expiries, filed_paths, index_names, inside, live_folders,
+    matching, records, rel_of, rules, shift_open_work, summary_of, target_records, Action,
+    BTreeSet, Basis, Category, Judged, Records, Settings, Site, Standing, Unit, Why, ACTION_TARGET,
+    DISPUTE,
 };
 
+/// The completed items the delivery summary of the filed shift `u` leaves out, by number and title.
+/// None for a shift that was never condensed, so has no summary.
+fn left_out(site: &Site, u: &Unit) -> Vec<String> {
+    let Some(file) = summary_of(u) else {
+        return Vec::new();
+    };
+    // A summary that cannot be read covers nothing.
+    let summary = fs::read_to_string(&file).unwrap_or_else(|e| {
+        eprintln!("retain-history: {} cannot be read: {e}", file.display());
+        String::new()
+    });
+    let done: Vec<(String, String)> = filed_paths(site, &u.path, "punch-list")
+        .iter()
+        .filter_map(|list| fs::read_to_string(list).ok())
+        .flat_map(|text| delivery::completed(&text))
+        .collect();
+    delivery::parse(&summary).coverage(Some(&done)).missing
+}
+
 /// What keeps each item whatever the policies say: open work, a live shift, an interrupted
-/// archive, the key roster, a pin. A part of a filed shift that is active or needed for recovery
-/// is so with it.
+/// archive, the key roster, a delivery summary that leaves out completed items, a pin. A part of a
+/// filed shift that is active, needed for recovery or not covered is so with it.
 fn fixed_protections(
     site: &Site,
     settings: &Settings,
@@ -47,6 +71,18 @@ fn fixed_protections(
         {
             return Some((Why::Signed, "it holds the key roster".into()));
         }
+        if u.category == Category::FiledShifts {
+            let missing = left_out(site, u);
+            if !missing.is_empty() {
+                return Some((
+                    Why::NotCovered,
+                    format!(
+                        "its delivery summary leaves out completed items: {}",
+                        missing.join("; ")
+                    ),
+                ));
+            }
+        }
         matching(&settings.pin, u).map(|p| (Why::Pinned, format!("the pin {p} keeps it")))
     };
     let mut protected: Vec<Option<(Why, String)>> = units.iter().map(fixed).collect();
@@ -58,7 +94,7 @@ fn fixed_protections(
             .iter()
             .position(|u| u.rel == *shift)
             .and_then(|s| protected[s].clone())
-            .filter(|(w, _)| matches!(w, Why::Active | Why::RecoveryCritical));
+            .filter(|(w, _)| matches!(w, Why::Active | Why::RecoveryCritical | Why::NotCovered));
         if let Some((why, detail)) = held {
             protected[i].get_or_insert((why, format!("its filed shift {shift}: {detail}")));
         }

@@ -145,10 +145,12 @@ pub(super) fn shift_json(project: &Summary, shift: &Shift) -> Value {
         .items
         .iter()
         .find(|i| i.state == ItemState::Open)
-        .filter(|_| shift.state == ShiftState::Armed)
+        .filter(|_| shift.state == ShiftState::Armed && shift.gone.is_none())
         .map(|i| plain(&i.title));
     json!({
         "shift": plain(&shift.title), "project": project.name, "state": state_word(shift.state),
+        // Armed, and whoever worked it is gone.
+        "nobodyAtWork": shift.gone.is_some(),
         "itemsDone": shift.count(ItemState::Ticked), "items": shift.items.len(),
         "workingOn": working, "lastActivity": last_seen(shift).map(|(_, stamp)| stamp),
         "lastActivityAt": last_seen(shift).map(|(at, _)| utc_text(at)),

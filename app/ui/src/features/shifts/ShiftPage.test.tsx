@@ -1,7 +1,8 @@
 import type { ShiftDetail } from "@contracts/shifts";
 import { DIFF_PROBLEMS, ITEM_STATES, MESSAGE_SENDERS, RECEIPT_KINDS, SHIFT_PLACES, AGENT_ROLES, SHIFT_STATES, WAITING_CHANGES } from "@contracts/shifts";
 import { PERSON_CLICK_HEADER } from "@contracts/delegation";
-import { TIMELINE_KINDS } from "@contracts/timeline";
+import type { TimelineEvent } from "@contracts/timeline";
+import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -63,9 +64,9 @@ const PATCH = "+line\n".repeat(9_000);
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 
-const start = () => {
+const start = (address = "/projects/p1/shifts/tidy-logs") => {
   const catalog = new ActionCatalog();
-  const router = createMemoryRouter([{ path: SHIFTS_PAGE_PATHS.shift, element: <ShiftPage /> }], { initialEntries: ["/projects/p1/shifts/tidy-logs"] });
+  const router = createMemoryRouter([{ path: SHIFTS_PAGE_PATHS.shift, element: <ShiftPage /> }], { initialEntries: [address] });
   renderWithProviders(<RouterProvider router={router} />, { catalog });
   return catalog;
 };
@@ -99,6 +100,24 @@ describe("the shift page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/shifts/tidy-logs/messages", body: { text: "Keep going." } }]); });
     expect(screen.queryByText("Allow this change?")).toBeNull();
+  });
+
+  it("says that a crashed agent crashed, offers no stop, and lists its own moments by its name", async () => {
+    const agent: ShiftDetail = { ...SHIFT, id: "tidy-logs-builder-r0un", role: AGENT_ROLES.builder, number: 2, parentId: "tidy-logs", itemId: "r0un", gone: LEAVE_REASONS.crashed };
+    const moment = (id: string, kind: TimelineEvent["kind"], minute: number, number: number): TimelineEvent => ({ id, kind, at: `2026-12-20T08:${String(minute)}:00Z`, itemId: "r0un", decisionId: null, title: null, role: AGENT_ROLES.builder, number, failed: false, left: null, said: null });
+    const events = [moment("a", TIMELINE_KINDS.agentJoined, 10, 1), moment("b", TIMELINE_KINDS.agentJoined, 20, 2), moment("c", TIMELINE_KINDS.agentEnded, 30, 2)];
+    stubFetch(({ url }) => {
+      if (url.endsWith("/timeline")) return json({ projectId: "p1", shiftId: "tidy-logs", events, decisions: { parked: 0, answered: 0 }, after: {}, seats: [], records: [] });
+      if (url.endsWith("/shifts/tidy-logs-builder-r0un")) return json(agent);
+      if (url.endsWith("/shifts/tidy-logs")) return json(SHIFT);
+      return new Response(null, { status: 204 });
+    });
+    const catalog = start("/projects/p1/shifts/tidy-logs-builder-r0un?section=timeline");
+    await waitFor(() => { expect(screen.getAllByTestId("moment-agent").map((name) => name.textContent)).toEqual(["Builder 2", "Builder 2"]); });
+    expect(screen.getByText("Crashed")).toBeInTheDocument();
+    expect(screen.queryByText("Working")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Stop this agent" })).toBeNull();
+    expect(catalog.list().map((entry) => entry.key)).not.toContain("shift.stop");
   });
 
   it("puts a change an agent asks for to the person, and makes it only on their own click", async () => {

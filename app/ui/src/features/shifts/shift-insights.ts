@@ -116,6 +116,45 @@ export const paceOf = (events: readonly TimelineEvent[], decisions: DecisionCoun
   };
 };
 
+/** The moments of one agent: its own, and the answers to what it parked. */
+export const momentsOfAgent = (events: readonly TimelineEvent[], agent: Pick<ShiftSummary, "role" | "number" | "itemId">): readonly TimelineEvent[] => {
+  const own = events.filter((event) => event.role === agent.role && event.number === agent.number && event.itemId === agent.itemId);
+  const parked = new Set(own.flatMap((event) => (event.kind === TIMELINE_KINDS.decisionParked && event.decisionId !== null ? [event.decisionId] : [])));
+  return events.filter((event) => own.includes(event) || (event.kind === TIMELINE_KINDS.decisionAnswered && event.decisionId !== null && parked.has(event.decisionId)));
+};
+
+/**
+ * How one agent's own work went, from its own moments: each time it joined until it ended, or until `now`
+ * while it works. Records that tell no moment of it leave its sessions' time.
+ */
+export const paceOfAgent = (own: readonly TimelineEvent[], agent: Pick<ShiftSummary, "state" | "gone" | "time">, now: number): ShiftPace => {
+  const moments = momentsOf(own).filter(({ event }) => event.kind !== TIMELINE_KINDS.decisionAnswered);
+  let total = 0;
+  let from: number | undefined;
+  for (const { event, ms } of moments) {
+    if (event.kind === TIMELINE_KINDS.agentEnded && from !== undefined) {
+      total += ms - from;
+      from = undefined;
+    } else if (event.kind === TIMELINE_KINDS.agentJoined) from ??= ms;
+  }
+  const last = moments.at(-1);
+  const works = agent.state === SHIFT_STATES.armed && agent.gone === undefined;
+  const until = works ? Math.max(now, last?.ms ?? now) : last?.ms;
+  if (from !== undefined && until !== undefined) total += until - from;
+  const count = (kind: TimelineEvent["kind"]) => own.filter((event) => event.kind === kind).length;
+  return {
+    startAt: moments[0]?.event.at ?? null,
+    endAt: works && last !== undefined ? new Date(until ?? last.ms).toISOString() : (last?.event.at ?? null),
+    tookSeconds: moments.length === 0 ? agent.time.workingSeconds : total / SECOND_MS,
+    oneAfterAnotherSeconds: null,
+    peak: 0,
+    itemSeconds: new Map(),
+    workingSince: new Map(),
+    decisionsParked: count(TIMELINE_KINDS.decisionParked),
+    decisionsAnswered: count(TIMELINE_KINDS.decisionAnswered),
+  };
+};
+
 /** A shift no agent has worked yet: never started and no working time on record. Its only events are the person's own. */
 export const neverWorked = (shift: ShiftDetail): boolean => shift.state === SHIFT_STATES.notArmed && shift.time.workingSeconds === 0;
 

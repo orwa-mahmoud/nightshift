@@ -1,7 +1,7 @@
 import type { ShiftItem } from "@contracts/shifts";
 import { ITEM_STATES, SHIFT_STATES } from "@contracts/shifts";
 import type { TimelineEvent, TimelineKind, TimelineResponse } from "@contracts/timeline";
-import { TIMELINE_KINDS } from "@contracts/timeline";
+import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
 import { describe, expect, it } from "vitest";
 import { atWork, byRole } from "./at-work";
 import { glanceOf } from "./floor/glance";
@@ -16,7 +16,7 @@ const moment = (kind: TimelineKind, itemId: string | null = null, role: Timeline
 };
 const { agentEnded: ended, agentJoined: joined, start, itemStarted, itemFinished, clockOut, usageLimit, revival } = TIMELINE_KINDS;
 
-const timelineOf = (events: readonly TimelineEvent[]): TimelineResponse => ({ projectId: "p1", shiftId: "night", events, decisions: { parked: 0, answered: 0 }, after: {}, seats: [], records: [] });
+const timelineOf = (events: readonly TimelineEvent[]): TimelineResponse => ({ projectId: "p1", shiftId: "night", events: [...events], decisions: { parked: 0, answered: 0 }, after: {}, seats: [], records: [] });
 const working = (events: readonly TimelineEvent[]) => atWork({ state: SHIFT_STATES.armed }, ITEMS, timelineOf(events)).agents;
 const counts = (events: readonly TimelineEvent[]) => byRole(working(events)).map(({ role, count }) => `${String(count)} ${role}`);
 const on = (events: readonly TimelineEvent[], itemId: string) => working(events).filter((agent) => agent.itemId === itemId).map((agent) => agent.id);
@@ -50,8 +50,14 @@ describe("who works on a shift now", () => {
 
   it("leaves out a Coordinator that waits out a usage limit, until it is brought back", () => {
     const events = [moment(start), moment(usageLimit)];
-    expect(atWork({ state: SHIFT_STATES.armed }, ITEMS, timelineOf(events))).toEqual({ agents: [], waits: true });
+    expect(atWork({ state: SHIFT_STATES.armed }, ITEMS, timelineOf(events))).toMatchObject({ agents: [], waits: true });
     expect(counts([...events, moment(revival)])).toEqual(["1 coordinator"]);
+  });
+
+  it("leaves out a Coordinator that is gone, with the item it worked, and keeps the agents that go on", () => {
+    const events = [moment(start), moment(itemStarted, "aa11"), moment(joined, "bb22", "builder")];
+    const work = atWork({ state: SHIFT_STATES.armed, gone: LEAVE_REASONS.crashed }, ITEMS, timelineOf(events));
+    expect([work.agents.map((agent) => agent.role), [...work.dropped]]).toEqual([["builder"], ["aa11"]]);
   });
 
   it("puts every agent at the item the floor puts it at, moment by moment", () => {

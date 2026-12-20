@@ -62,6 +62,21 @@ describe("history and usage over HTTP", () => {
     expect(history.entries.map((entry) => entry.title)).toEqual(["Export notes to a folder"]);
   });
 
+  it("keeps apart the shifts that share a day's folder, also once one of them lost its records", async () => {
+    const archive = join(project, ".nightshift", "archive");
+    const second = join(archive, "2026-08-01", "runs", "second");
+    await mkdir(second, { recursive: true });
+    await writeFile(join(second, "punch-list.md"), "# Punch List — Second of the day\n\n## Items\n\n- [x] **1. Wire it.** <!-- id: w1re -->\n");
+    await writeFile(join(second, ".shift-id"), "cc22\n");
+    const entry = (title: string, id: string | null) => `\n## 2026-08-01 — ${title}\n\nOutcome: 1/1 ticked\n${id === null ? "" : `Host: claude · shift ${id}\n`}`;
+    const read = async () => ((await (await call(app, API_PATHS.projectHistory.replace(":projectId", projectIdOf(project)))).json()) as ProjectHistory).entries.map(({ title, records }) => [title, records]);
+    await writeFile(join(archive, "history-index.md"), `# History\n${entry("First of the day", "cc11")}${entry("Second of the day", "cc22")}`);
+    expect(await read()).toEqual([["First of the day", null], ["Second of the day", "2026-08-01~second"]]);
+    // Entries that name no identity still share the records out, one shift to each.
+    await writeFile(join(archive, "history-index.md"), `# History\n${entry("First of the day", null)}${entry("Second", null)}`);
+    expect(await read()).toEqual([["First of the day", null], ["Second", "2026-08-01~second"]]);
+  });
+
   it("narrows usage to a model but keeps every model to choose from, and refuses a backwards period", async () => {
     const haiku = (await (await call(app, `${API_PATHS.usage}?model=claude-haiku`)).json()) as UsageOverview;
     expect(haiku.total.workingSeconds).toBe(1800);

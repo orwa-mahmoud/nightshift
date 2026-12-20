@@ -1,7 +1,7 @@
 import type { Seat } from "./agents.js";
 import type { ShiftChecks } from "./plans.js";
 import type { ItemState } from "./punch-list.js";
-import type { Ballot, Decider, Outcome, Revisions, Strategy } from "./timeline.js";
+import type { Ballot, Decider, LeaveReason, Outcome, Revisions, Strategy } from "./timeline.js";
 
 export { ITEM_STATES, type ItemState } from "./punch-list.js";
 
@@ -441,6 +441,8 @@ export interface ShiftSummary {
   readonly parentId: string | null;
   readonly itemId: string | null;
   readonly state: ShiftState;
+  /** Why nobody works it although its state is armed: the agent that did is gone. Only then is it there; a shift's own is about its Coordinator. */
+  readonly gone?: LeaveReason;
   readonly title: string;
   readonly open: number;
   readonly ticked: number;

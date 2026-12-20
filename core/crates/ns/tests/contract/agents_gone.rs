@@ -50,6 +50,38 @@ fn an_agent_is_told_as_gone_once_its_process_is_and_only_until_the_log_says_so()
 }
 
 #[test]
+fn a_shift_and_an_agent_whose_process_is_gone_are_not_at_work() {
+    let f = Fixture::new("gone-in-the-app");
+    f.file("state-version", "4\n");
+    let list = "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: bb22 -->\n";
+    f.file("shifts/night/punch-list.md", list);
+    f.file("shifts/night/runtime/.shift-armed", "");
+    let mut builder = agent_at_work(&f);
+    let of_builder = "shifts/night/agents/builder-bb22";
+    f.file(&format!("{of_builder}/punch-list.md"), list);
+    f.file(&format!("{of_builder}/runtime/.shift-armed"), "");
+    f.file(
+        &format!("{of_builder}/runtime/worker-result"),
+        "host=claude\n",
+    );
+    let gone = || -> Vec<bool> {
+        nightshift_application::app::shifts::all(&f.project)
+            .expect("the shifts read")
+            .iter()
+            .map(|shift| shift.gone.is_some())
+            .collect()
+    };
+    assert_eq!(gone(), [false, false]);
+    builder.kill().expect("it stops");
+    builder.wait().expect("it is reaped");
+    f.file(
+        "shifts/night/runtime/worker-result",
+        "host=claude\nexit=137\nsignal=KILL\n",
+    );
+    assert_eq!(gone(), [true, true]);
+}
+
+#[test]
 fn the_coordinator_is_told_once_who_takes_over() {
     let fixture = Fixture::new("helper-takes-over");
     fixture.file("state-version", "4\n");

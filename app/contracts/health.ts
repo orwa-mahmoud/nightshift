@@ -163,7 +163,7 @@ export const RETENTION_CATEGORIES = ["filedShifts", "runtimeLogs", "evidence", "
 export type RetentionCategory = (typeof RETENTION_CATEGORIES)[number];
 
 /** Why retention keeps an item a policy would expire. */
-export const RETENTION_PROTECTIONS = ["active", "referenced", "disputed", "recoveryCritical", "signed", "pinned"] as const;
+export const RETENTION_PROTECTIONS = ["active", "referenced", "disputed", "recoveryCritical", "signed", "pinned", "notCovered"] as const;
 export type RetentionProtection = (typeof RETENTION_PROTECTIONS)[number];
 
 /** Where an item's age is read from: its shift's recorded end, the date its folder is named for, or its last change. */

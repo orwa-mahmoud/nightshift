@@ -332,8 +332,8 @@ export const ItemCards = ({ shift, work, cast, timeline, pace, onOpen }: Readonl
           work={workOn(item)}
           chips={chipsOf(item, workOn(item))}
           seconds={pace.itemSeconds.get(item.id)}
-          // Nobody works on an item of a shift that does not run, however far it got.
-          since={shift.state === SHIFT_STATES.armed ? pace.workingSince.get(item.id) : undefined}
+          // Nobody works on an item of a shift that does not run, or one whose agent is gone, however far it got.
+          since={shift.state === SHIFT_STATES.armed && !work.dropped.has(item.id) ? pace.workingSince.get(item.id) : undefined}
           handovers={changes === null ? [] : changes.departures.filter((departure) => departure.itemId === item.id).map((departure) => words(departure, changes.cast, item.number))}
           onOpen={onOpen}
         />
@@ -346,6 +346,7 @@ export const ItemCards = ({ shift, work, cast, timeline, pace, onOpen }: Readonl
 export const Moments = ({ shift, events, decisions, empty, onOpenDecision }: Readonly<{ shift: ShiftDetail; events: readonly TimelineEvent[]; decisions: ShiftDecisions; empty: string; onOpenDecision: OpensDecision }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const format = useFormat();
+  const workerName = useWorkerName();
   if (events.length === 0) return <StateView state={{ kind: "empty", message: empty }} />;
   const numberOf = (itemId: string | null) => shift.items.find((item) => item.id === itemId)?.number;
   return (
@@ -377,6 +378,11 @@ export const Moments = ({ shift, events, decisions, empty, onOpenDecision }: Rea
                         <Text size="sm" fw={600} className={moments.kind}>
                           {t(`floor.kinds.${event.kind}`)}
                         </Text>
+                        {event.role !== null && (
+                          <Text size="sm" style={{ flex: "none" }} data-testid="moment-agent">
+                            {workerName({ role: event.role, number: event.number })}
+                          </Text>
+                        )}
                         {number !== undefined && (
                           <Badge size="xs" variant="light" color="gray" style={{ flex: "none" }}>
                             {t("floor.item", { number })}

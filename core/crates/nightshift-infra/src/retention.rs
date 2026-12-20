@@ -263,15 +263,20 @@ fn condensed_folder(root: &Path) -> PathBuf {
     root.join(HISTORY_SUBJECTS_FOLDER)
 }
 
+/// The delivery summary of the filed shift `u`; `None` for one whose history was never condensed.
+fn summary_of(u: &Unit) -> Option<PathBuf> {
+    let name = u.path.file_name()?.to_string_lossy();
+    let file = condensed_folder(u.path.parent()?)
+        .join(HISTORY_DELIVERY_FOLDER)
+        .join(format!("{name}.md"));
+    is_plain_file(&file).then_some(file)
+}
+
 /// Why the filed shift `u` is a candidate once its history is condensed: its delivery summary is
 /// there, and so is the list it is checked against.
 fn condensed_expiry(site: &Site, u: &Unit) -> Option<rules::Expiry> {
-    let name = u.path.file_name()?.to_string_lossy();
-    let summary = condensed_folder(u.path.parent()?)
-        .join(HISTORY_DELIVERY_FOLDER)
-        .join(format!("{name}.md"));
     let checked = u.category == Category::FiledShifts
-        && is_plain_file(&summary)
+        && summary_of(u).is_some()
         && filed_paths(site, &u.path, "punch-list")
             .iter()
             .any(|list| is_plain_file(list) && fs::read_to_string(list).is_ok());
@@ -723,6 +728,8 @@ pub enum Why {
     RecoveryCritical,
     Signed,
     Pinned,
+    /// Its delivery summary leaves out items it completed.
+    NotCovered,
 }
 
 impl Why {
@@ -735,6 +742,7 @@ impl Why {
             Self::RecoveryCritical => "recoveryCritical",
             Self::Signed => "signed",
             Self::Pinned => "pinned",
+            Self::NotCovered => "notCovered",
         }
     }
 }

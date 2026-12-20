@@ -64,6 +64,29 @@ fn p(path: &Path) -> String {
 }
 
 #[test]
+fn one_stop_ordered_from_several_windows_at_once_is_one_line_of_the_log() {
+    let f = Fixture::new("stop-at-once");
+    armed(&f);
+    let orders: Vec<_> = (0..3)
+        .map(|_| {
+            std::process::Command::new(env!("CARGO_BIN_EXE_ns"))
+                .args(["stop-shift", "--project"])
+                .arg(&f.project)
+                .env("HOME", f.project.join(".home"))
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .expect("ns starts")
+        })
+        .collect();
+    for mut order in orders {
+        assert!(order.wait().expect("it ends").success());
+    }
+    let site = nightshift_infra::site::Site::open(&f.project, None).expect("the site opens");
+    let log = std::fs::read_to_string(site.path("shift-log").expect("its path")).expect("a log");
+    assert_eq!(log.matches("stopped by owner").count(), 1, "{log}");
+}
+
+#[test]
 fn stop_matches_the_shell() {
     compare_writes_as(
         "stop-shift",

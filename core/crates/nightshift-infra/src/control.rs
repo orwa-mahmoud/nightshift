@@ -124,24 +124,53 @@ pub fn stop_watchman(site: &Site) -> Result<String, String> {
 /// What a stop-work order says when its owner gave no reason.
 pub const STOPPED_BY_OWNER: &str = "stopped by owner";
 
-/// Write the stop-work order with its reason and time.
+/// Write the stop-work order with its reason and time. An order already there with the same reason
+/// stands as it is. Returns whether this one was written: of several given at once, only the first is.
 ///
 /// # Errors
 /// The order could not be written.
-pub fn write_stop(site: &Site, reason: &str) -> std::io::Result<()> {
+pub fn write_stop(site: &Site, reason: &str) -> std::io::Result<bool> {
     let stop = site
         .path("stop")
         .ok_or_else(|| std::io::Error::other("no stop path"))?;
-    crate::write::drop_path(&stop)?;
     let reason = if reason.is_empty() {
         STOPPED_BY_OWNER
     } else {
         reason
     };
+    // The order takes its name whole, so whoever finds it reads its reason.
+    let written = stop.with_extension(format!("{}.new", std::process::id()));
     fs::write(
-        stop,
+        &written,
         format!("{reason} · {}\n", local_now(Precision::Second)),
-    )
+    )?;
+    let placed = place_stop(&written, &stop, reason);
+    crate::write::drop_path(&written)?;
+    placed
+}
+
+/// Give the order at `written` the name `stop`, in place of one with another reason.
+fn place_stop(written: &Path, stop: &Path, reason: &str) -> std::io::Result<bool> {
+    loop {
+        match fs::hard_link(written, stop) {
+            Ok(()) => return Ok(true),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            // A file system without links takes the order by its name alone.
+            Err(_) => {
+                crate::write::drop_path(stop)?;
+                return fs::rename(written, stop).map(|()| true);
+            }
+        }
+        let same = crate::state_dir::is_plain_file(stop)
+            && fs::read_to_string(stop)?
+                .trim_end()
+                .rsplit_once(" · ")
+                .is_some_and(|(said, _)| said == reason);
+        if same {
+            return Ok(false);
+        }
+        crate::write::drop_path(stop)?;
+    }
 }
 
 /// Stop an agent's worker: `stopped`, `absent`, or `Err` when it cannot be verified.

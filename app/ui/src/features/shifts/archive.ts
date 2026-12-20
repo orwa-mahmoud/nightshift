@@ -21,5 +21,5 @@ const dayOf = (entry: FiledShift): string | null => DAY.exec(entry.folder)?.[0] 
 export const archiveRows = (filed: readonly ShiftSummary[], entries: readonly FiledShift[]): ArchiveRow[] =>
   [
     ...filed.map((shift): ArchiveRow => ({ key: shift.id, title: shift.title, day: shift.filedOn, shift, entry: entries.find((entry) => entry.records === shift.id) ?? null, items: shift.itemTitles.join(" · ") })),
-    ...entries.filter((entry) => entry.records === null).map((entry): ArchiveRow => ({ key: `entry ${entry.folder}`, title: entry.title, day: dayOf(entry), shift: null, entry, items: entry.objective ?? "" })),
+    ...entries.filter((entry) => entry.records === null).map((entry): ArchiveRow => ({ key: ["entry", entry.folder, entry.shiftId ?? entry.title].join(" "), title: entry.title, day: dayOf(entry), shift: null, entry, items: entry.objective ?? "" })),
   ].sort((left, right) => (right.day ?? "").localeCompare(left.day ?? "") || right.key.localeCompare(left.key));
