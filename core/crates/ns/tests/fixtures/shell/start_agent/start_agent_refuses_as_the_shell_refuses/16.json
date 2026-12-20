@@ -10,7 +10,7 @@
     "claude"
   ],
   "stdout": {
-    "text": "refuse shift several shifts and none named; name one with --shift: day night\nrepair name the shift that hands the item out with --shift or NIGHTSHIFT_SHIFT\n"
+    "text": "refuse shift there are several shifts; name one with --shift: day night\nrepair name the shift that hands the item out with --shift or NIGHTSHIFT_SHIFT\n"
   },
   "stderr": {
     "text": ""

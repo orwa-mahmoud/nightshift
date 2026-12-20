@@ -79,7 +79,7 @@ fn first_shift(site: &Site) -> Result<Site, Refusal> {
         return Err((
             2,
             format!(
-                "scaffold: several shifts and none named - set NIGHTSHIFT_SHIFT to one of: {}",
+                "scaffold: there are several shifts - set NIGHTSHIFT_SHIFT to one of: {}",
                 runs.join(" ")
             ),
         ));

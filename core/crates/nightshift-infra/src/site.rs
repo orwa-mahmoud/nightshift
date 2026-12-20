@@ -129,15 +129,17 @@ impl Site {
                     Ok(site.for_shift(&n))
                 } else {
                     Err(format!(
-                        "no shift named {n}; shifts: {}",
+                        "there is no shift named {n}; shifts: {}",
                         if list.is_empty() { "none" } else { &list }
                     ))
                 }
             }
             None if own.len() == 1 => Ok(site.for_shift(&own[0])),
-            None if own.is_empty() => Err("no shifts yet; start a plan with ns start-shift".into()),
+            None if own.is_empty() => {
+                Err("there are no shifts yet; start a plan with ns start-shift".into())
+            }
             None => Err(format!(
-                "several shifts and none named; name one with --shift: {list}"
+                "there are several shifts; name one with --shift: {list}"
             )),
         }
     }

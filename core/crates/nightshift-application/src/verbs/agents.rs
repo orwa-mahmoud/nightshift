@@ -10,7 +10,6 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::{shift_dir, shift_name_ok, shifts};
 use nightshift_domain::worker_seats::{self, Role};
 use nightshift_infra::hosts::{known, worker_name_ok};
 use nightshift_infra::lock::PidLock;
@@ -321,21 +320,7 @@ fn item_file(site: &Site, a: &Args) -> Result<PathBuf, Die> {
     if !site.keeps_shifts() {
         return Err(die(2, "--shift needs a workspace that keeps named shifts"));
     }
-    let state = site.state();
-    if !(shift_name_ok(&a.shift)
-        && shift_dir(state, &a.shift).is_some_and(|d| state.root().join(d).is_dir()))
-    {
-        let all = shifts(state);
-        let list = if all.is_empty() {
-            "none".to_owned()
-        } else {
-            all.join(" ")
-        };
-        return Err(die(
-            2,
-            format!("no shift named {}; shifts: {list}", a.shift),
-        ));
-    }
+    super::known_shift(site, &a.shift).map_err(|why| die(2, why))?;
     let file = site
         .for_shift(&a.shift)
         .path("punch-list")
