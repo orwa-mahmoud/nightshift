@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::carry::{self, Kind as Carry, Reference};
 use nightshift_domain::layout::{LayoutTable, FINDINGS_FILE, SEGMENTS_FILE, STATE_FOLDER};
+use nightshift_domain::leaving::Why;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_history::{History, Pause};
 use nightshift_domain::shift_records::{
@@ -15,7 +16,7 @@ use nightshift_domain::shift_review as review;
 use nightshift_infra::checkouts;
 use nightshift_infra::shift_branch::{self, NamedBy};
 use nightshift_infra::work_target::Worktree;
-use nightshift_infra::{record_files, shift_history};
+use nightshift_infra::{agents, record_files, shift_history};
 use serde_json::{json, Value};
 
 pub use super::records::RecordError;
@@ -134,6 +135,8 @@ pub struct Shift {
     pub parent_id: Option<String>,
     pub item_id: Option<String>,
     pub state: ShiftState,
+    /// Why nobody works it although it is armed: whoever did is gone.
+    pub gone: Option<Why>,
     pub title: String,
     pub items: Vec<ShiftItem>,
     pub receipts: Vec<ReceiptLink>,
@@ -379,6 +382,7 @@ fn load(
         parent_id: who.parent_id,
         item_id: who.item_id,
         state,
+        gone: None,
         items,
         receipts: receipt_links,
         evidence,
@@ -490,8 +494,38 @@ pub fn all(project: &Path) -> Result<Vec<Shift>, RecordError> {
             shift.title = title;
         }
     }
+    tell_gone(project, &mut out);
     out.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(out)
+}
+
+/// Says of each armed shift and agent whether the one that works it is gone, as `ns status` tells it.
+fn tell_gone(project: &Path, shifts: &mut [Shift]) {
+    let mut armed = shifts
+        .iter_mut()
+        .filter(|s| s.archive.is_none() && s.state == ShiftState::Armed)
+        .peekable();
+    if armed.peek().is_none() {
+        return;
+    }
+    let site = match nightshift_infra::site::Site::open(project, None) {
+        Ok(site) => site,
+        Err(e) => {
+            eprintln!(
+                "ns ui: who works the shifts of {} could not be read: {e}",
+                project.display()
+            );
+            return;
+        }
+    };
+    for shift in armed {
+        shift.gone = match shift.role {
+            Role::Shift => {
+                agents::coordinator_gone(&site.for_shift(&shift.live_name)).then_some(Why::Crashed)
+            }
+            Role::Agent(_) => agents::gone_why(&site, &shift.live_name),
+        };
+    }
 }
 
 /// The shift `id` and the agents that belong to it; an earlier id of a filed shift names it too.

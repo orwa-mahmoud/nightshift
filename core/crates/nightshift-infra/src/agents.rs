@@ -162,6 +162,54 @@ pub fn abandoned(site: &Site, agent: &str) -> bool {
     run.is_live() && started && !running(site, agent)
 }
 
+/// Why nobody is at work as `agent` although its records have it working: what the shift log says it
+/// left for, else that it crashed. `None` while it works or is being started, and for one whose
+/// worker was never started.
+#[must_use]
+pub fn gone_why(site: &Site, agent: &str) -> Option<Why> {
+    let run = site.for_shift(agent);
+    let started = run.path("worker-result").is_some_and(|r| r.is_file());
+    if !run.is_live() || !started || busy(site, agent) {
+        return None;
+    }
+    let log = run
+        .path("shift-log")
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .unwrap_or_default();
+    let left = last_said(&log, agent).and_then(|line| Left::of_line(&line));
+    Some(left.map_or(Why::Crashed, |l| l.why))
+}
+
+/// Whether the Coordinator of the live shift `site` selects is gone. A worker on record answers by its
+/// process, or by its recorded end when nothing was written since. A conversation has no process on
+/// record: it is there while `ns status` calls its pulse fresh, while it wrote something or the shift
+/// was armed within the idle window, or while a subagent of it works.
+#[must_use]
+pub fn coordinator_gone(site: &Site) -> bool {
+    let Some(shift) = site.selected_shift() else {
+        return false;
+    };
+    if let Some(lease) = lease::load(site).filter(|l| !l.pid.is_empty()) {
+        return recorded(&lease.pid, &lease.start) == Alive::No;
+    }
+    let changed = |file: std::path::PathBuf| std::fs::metadata(file).ok()?.modified().ok();
+    let session = crate::shift_records::session_line(site, 2);
+    let wrote = ["pulse", "armed"]
+        .into_iter()
+        .filter_map(|key| site.path(key))
+        .chain((!session.is_empty()).then(|| session.into()))
+        .filter_map(changed)
+        .max();
+    if worker_result(site, &shift, "exit").is_some() {
+        return site.path("worker-result").and_then(changed) >= wrote;
+    }
+    crate::status::liveness(site) != "fresh"
+        && wrote.is_none_or(|at| past_window(site, at))
+        && !of(site, &shift)
+            .iter()
+            .any(|a| subagent(site, a).is_some() && at_work(site, a))
+}
+
 /// What the shift log's `log` says of an agent, line by line.
 fn said_of<'a>(log: &'a str, agent: &'a str) -> impl DoubleEndedIterator<Item = AgentLine> + 'a {
     log.lines()
@@ -395,9 +443,14 @@ pub fn at_work(site: &Site, agent: &str) -> bool {
 /// When an agent last wrote something, once that is longer ago than the idle window.
 #[must_use]
 pub fn quiet_since(site: &Site, agent: &str) -> Option<std::time::SystemTime> {
+    last_wrote(site, agent).filter(|at| past_window(site, *at))
+}
+
+/// Whether `at` is longer ago than the idle window.
+fn past_window(site: &Site, at: std::time::SystemTime) -> bool {
     let window = u64::try_from(crate::idle::window(site)).unwrap_or(0) * 60;
     // A file dated after this moment was written just now.
-    last_wrote(site, agent).filter(|at| at.elapsed().is_ok_and(|quiet| quiet.as_secs() >= window))
+    at.elapsed().is_ok_and(|quiet| quiet.as_secs() >= window)
 }
 
 /// Whether an agent may still write to its shift's records: its process lives, it is a subagent at

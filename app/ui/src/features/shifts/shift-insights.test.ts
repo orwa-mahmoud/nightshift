@@ -1,7 +1,8 @@
 import type { TimelineEvent, TimelineKind } from "@contracts/timeline";
+import { AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { describe, expect, it } from "vitest";
-import { paceOf } from "./shift-insights";
+import { momentsOfAgent, paceOf, paceOfAgent } from "./shift-insights";
 
 const at = (minute: number) => `2026-12-06T04:${String(minute).padStart(2, "0")}:00+04:00`;
 const event = (kind: TimelineKind, minute: number, itemId: string | null = null): TimelineEvent => ({ id: `${kind}-${String(minute)}-${itemId ?? ""}`, kind, at: at(minute), itemId, decisionId: null, title: null, role: null, number: null, failed: false, left: null, said: null });
@@ -58,5 +59,17 @@ describe("a shift's pace", () => {
   it("names the items started and not yet finished, with the moment each started", () => {
     const pace = paceOf([event(TIMELINE_KINDS.itemStarted, 0, "a"), event(TIMELINE_KINDS.itemFinished, 10, "a"), event(TIMELINE_KINDS.itemStarted, 12, "b")], { parked: 0, answered: 0 });
     expect([...pace.workingSince.entries()]).toEqual([["b", at(12)]]);
+  });
+});
+
+describe("one agent's pace", () => {
+  it("is its own time, from its joining to its end each time it worked, or until now while it works", () => {
+    const of = (kind: TimelineKind, minute: number, number: number) => ({ ...event(kind, minute, "b"), role: AGENT_ROLES.builder, number });
+    const events = [event(TIMELINE_KINDS.start, 0), of(TIMELINE_KINDS.agentJoined, 10, 1), of(TIMELINE_KINDS.agentJoined, 11, 2), of(TIMELINE_KINDS.agentEnded, 15, 1), of(TIMELINE_KINDS.agentJoined, 20, 1), of(TIMELINE_KINDS.agentEnded, 22, 1), event(TIMELINE_KINDS.clockOut, 50)];
+    const agent = (number: number) => ({ role: AGENT_ROLES.builder, number, itemId: "b", time: { workingSeconds: 1, pausedSeconds: 0 } });
+    const first = paceOfAgent(momentsOfAgent(events, agent(1)), { ...agent(1), state: SHIFT_STATES.ended }, 0);
+    expect([first.startAt, first.endAt, first.tookSeconds]).toEqual([at(10), at(22), 7 * 60]);
+    const second = paceOfAgent(momentsOfAgent(events, agent(2)), { ...agent(2), state: SHIFT_STATES.armed }, Date.parse(at(30)));
+    expect(second.tookSeconds).toBe(19 * 60);
   });
 });

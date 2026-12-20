@@ -37,7 +37,9 @@ export const ShiftActions = ({ shift, projectId, work }: Readonly<{ shift: Shift
   const [message, setMessage] = useState("");
   const [reason, setReason] = useState("");
   const { call, error } = useClick();
-  const live = shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.armed;
+  // An agent that is gone has nothing to stop and reads no message; a shift whose Coordinator is gone can still be stopped.
+  const present = shift.gone === undefined || shift.role === AGENT_ROLES.coordinator;
+  const live = shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.armed && present;
   const refresh = () =>
     void queryClient.invalidateQueries({
       queryKey: QUERY_KEYS.shifts(projectId),

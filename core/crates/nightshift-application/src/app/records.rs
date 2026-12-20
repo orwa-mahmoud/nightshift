@@ -304,13 +304,23 @@ pub fn filed_shift(
     archive: &str,
     name: &str,
 ) -> Result<Option<PathBuf>, RecordError> {
+    let root = project
+        .join(STATE_FOLDER)
+        .join(archive_folder(table, project)?);
+    filed_in(table, &root, archive, name)
+}
+
+/// As [`filed_shift`], in the archive at `root`, which takes the project's rules to find.
+fn filed_in(
+    table: &LayoutTable,
+    root: &Path,
+    archive: &str,
+    name: &str,
+) -> Result<Option<PathBuf>, RecordError> {
     if !records::is_archive_folder(archive) || !records::is_shift_name(name) {
         return Ok(None);
     }
-    let folder = project
-        .join(STATE_FOLDER)
-        .join(archive_folder(table, project)?)
-        .join(archive);
+    let folder = root.join(archive);
     let grouped = folder.join(LAYOUT_3_SHIFTS_FOLDER).join(name);
     let own = (name == archive).then_some(folder);
     for dir in own.into_iter().chain([grouped]) {
@@ -337,7 +347,7 @@ pub fn filed_shifts(table: &LayoutTable, project: &Path) -> Result<Vec<Filed>, R
         names.retain(|n| *n != archive);
         names.push(archive.clone());
         for name in names {
-            if let Some(dir) = filed_shift(table, project, &archive, &name)? {
+            if let Some(dir) = filed_in(table, &archive_root, &archive, &name)? {
                 out.push(Filed {
                     archive: archive.clone(),
                     name,
