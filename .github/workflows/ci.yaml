@@ -174,7 +174,7 @@ jobs:
       - name: Test the core
         if: needs.changes.outputs.suite == 'true'
         working-directory: core
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
       - name: Install bats
         run: sudo apt-get update && sudo apt-get install -y bats
       - name: Run the process, packaging and contract tests
@@ -211,7 +211,7 @@ jobs:
       - uses: ./.github/actions/setup-core
       - name: Test the core
         working-directory: core
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
       - name: Install bats
         run: brew install bats-core
       - name: Run the process, packaging and contract tests under macOS system bash
@@ -250,7 +250,7 @@ jobs:
       - name: Test the core
         if: matrix.shell == 'pwsh'
         working-directory: core
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
       - name: Build the core
         if: matrix.shell != 'pwsh'
         working-directory: core
