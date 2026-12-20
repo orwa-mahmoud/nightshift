@@ -60,6 +60,7 @@ pub mod idle;
 pub mod ids;
 pub mod installs;
 pub mod integration;
+pub mod judging;
 pub mod keychain;
 pub mod labels;
 pub mod lease;

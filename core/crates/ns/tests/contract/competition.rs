@@ -2,6 +2,7 @@
 //! the item names, the verdict takes one or combines several, and the receipt's section says the
 //! choice and its reason with every candidate linked. An item with none is built once.
 
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -15,16 +16,33 @@ const TEMPLATE: &str =
 /// A shift `night` armed in a worktree of its own, whose rules name two stand-in workers: one
 /// that ends at once and one that works for a while.
 pub fn shift(name: &str, items: &str) -> Fixture {
+    shift_with(name, items, &[])
+}
+
+/// As [`shift`], with more stand-in workers: each a name and the script that runs, with the prompt
+/// and the worktree as its arguments.
+pub fn shift_with(name: &str, items: &str, workers: &[(&str, &str)]) -> Fixture {
     let f = Fixture::new(name);
     f.file("state-version", "4\n");
     // The slow worker is a script, since a worker's command is its words, not a shell line.
     let slow = f.project.join("slow.sh");
     fs::write(&slow, "sleep 30\n").expect("the slow worker");
+    let mut more = String::new();
+    for (name, script) in workers {
+        let file = f.project.join(format!("{name}.sh"));
+        fs::write(&file, script).expect("a worker's script");
+        write!(
+            more,
+            ", \"{name}\": {{\"command\": \"sh {} {{prompt}} {{workdir}}\"}}",
+            crate::support::json_path(&file)
+        )
+        .expect("a String takes any text");
+    }
     let rules = TEMPLATE
         .replacen(
             '{',
             &format!(
-                "{{\n  \"agents\": {{\"custom\": {{\"quick\": {{\"command\": \"echo {{prompt}} {{workdir}}\"}}, \"slow\": {{\"command\": \"sh {} {{prompt}} {{workdir}}\"}}}}}},",
+                "{{\n  \"agents\": {{\"custom\": {{\"quick\": {{\"command\": \"echo {{prompt}} {{workdir}}\"}}, \"slow\": {{\"command\": \"sh {} {{prompt}} {{workdir}}\"}}{more}}}}},",
                 crate::support::json_path(&slow)
             ),
             1,

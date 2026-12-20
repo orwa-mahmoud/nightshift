@@ -54,8 +54,8 @@ commits and edits, and is told TEXT, what it was asked before and where its revi
 Another host or model can take it over the same way. The instructions are kept with its records.
 
 When the plan says `- Commits: coordinator` under `## Run`, a Builder leaves its changes uncommitted
-in its worktree for the Coordinator to commit there once they are reviewed. `ns integrate` merges
-the work of either.
+in its worktree for the Coordinator to commit there once they are reviewed. The Builder of a
+candidate always commits, since votes go to commits. `ns integrate` merges the work of any.
 
 --custom NAME runs the agent CLI that agents.custom.NAME names in rules.json. The command is
 that template, with {prompt} and {workdir} filled in. It is never the Coordinator: no

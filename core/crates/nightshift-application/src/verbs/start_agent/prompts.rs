@@ -47,9 +47,10 @@ impl Agent<'_> {
         }
     }
 
-    /// What a Builder does with its changes.
+    /// What a Builder does with its changes. A candidate always commits: votes go to commits.
     fn leaves(&self) -> &'static str {
         match self.commits {
+            _ if self.o.candidate > 0 => "commit on this branch",
             Commits::Builders => "commit on this branch",
             Commits::Coordinator => "leave your changes uncommitted in this worktree, since the Coordinator reviews them and commits them on this branch",
         }
@@ -126,6 +127,6 @@ impl Agent<'_> {
 
     fn judge_prompt(&self, number: u32) -> String {
         let (name, item, shift) = (&self.name, &self.o.item, self.shift());
-        format!("Nightshift judge: you are run {name}, judge {number} of the candidates for item {item} of the shift {shift}, as the Helpers section of the nightshift skill says under Competitions. Read the item with ns punch-list item {item} and list the candidates with ns competition show --item {item}: each has a branch and its own account. Read the candidates' work where it is: {}. Compare them against the item's criteria, checks and evidence. Those checkouts belong to others: change no file in them, and do not commit, switch branch, stash or clean there. Record your verdict with ns competition judge --item {item} --recommend --candidate <n> [--with <n,n>] --by \"judge {number}\" --why \"<your reasons>\", then stop.", self.judge_places())
+        format!("Nightshift judge: you are run {name}, judge {number} of the candidates for item {item} of the shift {shift}, as the Helpers section of the nightshift skill says under Competitions. Read the item with ns punch-list item {item} and list the candidates with ns competition show --item {item}: each has a branch and its own account. Read the candidates' work where it is: {}. Compare them against the item's criteria, checks and evidence. Those checkouts belong to others: change no file in them, and do not commit, switch branch, stash or clean there. {} Then stop.", self.judge_places(), nightshift_infra::judging::orders(&self.parent, &shift, item, number))
     }
 }

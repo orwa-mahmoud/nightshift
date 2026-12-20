@@ -521,3 +521,47 @@ fn each_repositorys_own_gates_are_tried_in_it_before_the_shift() {
     );
     assert_eq!(said.matches("gate-baseline red").count(), 1, "{said}");
 }
+
+#[test]
+fn a_vote_is_for_a_candidates_commits_in_every_repository() {
+    let f = started(
+        "shift-votes",
+        "- [ ] **1. One.** <!-- id: aa11 -->\n  - Candidates: 2\n    - quick\n    - quick\n  - Judge: quick; quick\n  - Judging: majority vote\n",
+    );
+    let compete = |rest: &[&str]| {
+        let mut args = vec!["competition", rest[0], "--item", "aa11"];
+        args.extend(&rest[1..]);
+        ns(&f, &args)
+    };
+    let (said, code) = compete(&["start"]);
+    assert_eq!(code, 0, "{said}");
+    for (agent, repository) in [("builder1-aa11", "api"), ("builder2-aa11", "web")] {
+        ended(&runtime(&f, agent));
+        commit(&place(&f, agent, repository), "b.txt", "a change");
+    }
+    let examined = || {
+        let (shown, _) = compete(&["show"]);
+        let line = shown.lines().find_map(|l| l.strip_prefix("examined "));
+        line.unwrap_or_else(|| panic!("what is on offer: {shown}"))
+            .to_owned()
+    };
+    let vote = |on: &str| {
+        let why = ["--why", "It reads best."];
+        let mut args = vec!["vote", "--judge", "1", "--candidate", "1", "--examined", on];
+        args.extend(why);
+        compete(&args)
+    };
+    // Both repositories count, the one a candidate left as it was included.
+    let before = examined();
+    let web = place(&f, "builder1-aa11", "web");
+    let tip = |wt: &Path| git(wt, &["rev-parse", "--short=10", "HEAD"]);
+    let own = [tip(&place(&f, "builder1-aa11", "api")), tip(&web)].join("+");
+    assert!(before.starts_with(&format!("1={own},2=")), "{before}");
+
+    commit(&web, "c.txt", "a change in the other repository alone");
+    assert_ne!(examined(), before);
+    let (said, code) = vote(&before);
+    assert_eq!(code, 2, "{said}");
+    let (said, code) = vote(&examined());
+    assert_eq!(code, 0, "{said}");
+}

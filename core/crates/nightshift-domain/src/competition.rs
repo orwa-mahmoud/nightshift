@@ -1,12 +1,14 @@
 //! A competition at one item. The item says how many candidates it gets, on which seats, how they are
-//! paced and who judges, in a `Candidates:` line with one seat a line under it and a `Judge:`
-//! line. Each candidate is worked on its own; the verdict takes one, or one with parts of others,
+//! paced and who judges, in a `Candidates:` line with one seat a line under it, a `Judge:` line and
+//! a `Judging:` line that says how the Judges' word finds the winner. Each candidate is worked on its own; the verdict takes one, or one with parts of others,
 //! and the record of every candidate and every verdict is Markdown beside the item's receipt.
 
 use std::fmt::Write as _;
 use std::sync::LazyLock;
 
 use regex::Regex;
+
+use crate::judging::{self, Judging, Strategy, UnknownStrategy};
 
 /// The line that opens a competition. Plans written before it was called `Candidates:` say
 /// `Attempts:`, and are read the same.
@@ -98,6 +100,31 @@ pub struct Plan {
     /// One seat for each candidate, in order; an empty one is built by the item's own Builder.
     pub seats: Vec<String>,
     pub judge: Judge,
+    /// How the winner is found, or the words that name no way.
+    pub judging: Result<Strategy, UnknownStrategy>,
+}
+
+impl Plan {
+    /// How the winner is found.
+    ///
+    /// # Errors
+    /// The item's line names no strategy, or a vote that nobody could cast.
+    pub fn strategy(&self) -> Result<Strategy, String> {
+        let strategy = self.judging.clone().map_err(|e| e.to_string())?;
+        if strategy.is_vote() && self.judge.models.is_empty() {
+            return Err(format!(
+                "{} needs Judges: name one agent or more",
+                strategy.words()
+            ));
+        }
+        if strategy.is_vote() && self.judge.coordinator {
+            return Err(format!(
+                "the Coordinator casts no ballot in {}: leave it out, it decides what the vote does not",
+                strategy.words()
+            ));
+        }
+        Ok(strategy)
+    }
 }
 
 fn indent(line: &str) -> usize {
@@ -184,7 +211,55 @@ pub fn in_body(body: &[&str]) -> Option<Plan> {
         pace,
         seats,
         judge: judge.unwrap_or_else(|| judge_of("")),
+        judging: judging::in_body(body),
     })
+}
+
+/// The lines under an item with its judge and its strategy as given; a part left out stays as it
+/// is. `None` for an item that holds no competition.
+#[must_use]
+pub fn judged(
+    body: &[String],
+    judge: Option<&str>,
+    strategy: Option<Strategy>,
+) -> Option<Vec<String>> {
+    let lines: Vec<&str> = body.iter().map(String::as_str).collect();
+    in_body(&lines)?;
+    let opens = lines.iter().position(|l| CANDIDATES.is_match(l.trim()));
+    let opens = opens.unwrap_or_default();
+    let depth = indent(lines[opens]);
+    let seats = lines[opens + 1..]
+        .iter()
+        .take_while(|l| !l.trim().is_empty() && indent(l) > depth)
+        .count();
+    let mut out: Vec<String> = body.to_vec();
+    // After the candidates, and the strategy after the judge.
+    let mut after = opens + seats;
+    let written = [
+        (
+            &*JUDGE,
+            judge.map(|j| format!("- Judge: {}", judge_of(j).words())),
+        ),
+        (&*judging::JUDGING, strategy.map(Strategy::line)),
+    ];
+    for (names, line) in written {
+        let inside = opens..=opens + seats;
+        let now = (0..out.len()).find(|n| !inside.contains(n) && names.is_match(out[*n].trim()));
+        let line = line.map(|l| format!("{}{l}", &lines[opens][..depth]));
+        match (now, line) {
+            (Some(at), Some(line)) => {
+                out[at] = line;
+                after = at;
+            }
+            (Some(at), None) => after = at,
+            (None, Some(line)) => {
+                after += 1;
+                out.insert(after, line);
+            }
+            (None, None) => {}
+        }
+    }
+    Some(out)
 }
 
 /// The competition the item labelled `label` asks for in a punch list.
@@ -274,6 +349,10 @@ pub struct Candidate {
 pub struct Record {
     pub candidates: Vec<Candidate>,
     pub verdicts: Vec<Verdict>,
+    /// The Judges' ballots and what they came to; `None` while no Judge was asked.
+    pub judging: Option<Judging>,
+    /// Why the ballots the file holds could not be read.
+    pub damaged: Option<String>,
 }
 
 impl Record {
@@ -307,6 +386,77 @@ pub const CANDIDATES_HEAD: &str =
 /// What the record's title opens with, before the item.
 pub const TITLE: &str = "# Competition for ";
 const VERDICT_MARK: &str = "### Verdict ";
+/// The line that holds the judging for the program; what a person reads of it stands before.
+const JUDGING_OPEN: &str = "<!-- judging: ";
+const JUDGING_CLOSE: &str = " -->";
+
+/// The judging as the record and the receipt show it: each Judge and its ballot, the count round by
+/// round, the ballots set aside and who decided.
+#[must_use]
+pub fn judging_text(j: &Judging) -> String {
+    let outcome = j.count();
+    let mut out = format!(
+        "Judging: {}{}.\n\n| Judge | On | Vote | Why |\n| ---: | --- | --- | --- |\n",
+        j.strategy.words(),
+        if j.owner_decides {
+            ", the person has the final say"
+        } else {
+            ""
+        }
+    );
+    for (n, seat) in &j.judges {
+        let why = j.standing(*n).map_or("", |b| b.why.as_str());
+        put!(
+            out,
+            "| {n} | {} | {} | {} |\n",
+            cell(seat),
+            cell(&j.ballot_words(*n)),
+            cell(why)
+        );
+    }
+    let waiting = j.settled.is_none() && !j.waiting(&std::collections::BTreeSet::new()).is_empty();
+    if !waiting {
+        out.push('\n');
+        for round in outcome.rounds_words() {
+            put!(out, "- {round}\n");
+        }
+        put!(out, "- {}\n", outcome.words());
+    }
+    let aside = j.set_aside_words(&outcome);
+    if !aside.is_empty() {
+        out.push_str("\nBallots that do not count:\n\n");
+        for line in aside {
+            put!(out, "- {}\n", one_line(&line));
+        }
+    }
+    if let Some(s) = &j.settled {
+        let by = match s.by {
+            judging::Authority::Verdict => "the vote",
+            judging::Authority::Coordinator => "the Coordinator",
+            judging::Authority::Owner => "the person",
+        };
+        put!(out, "\nDecided by {by}: candidate {}.\n", s.candidate);
+    }
+    out
+}
+
+/// The judging for the program, as one line no Markdown reader shows.
+fn judging_line(j: &Judging) -> String {
+    // A reason could hold the characters that end the comment.
+    let held = j.record().to_string();
+    let held = held.replace('<', "\\u003c").replace('>', "\\u003e");
+    format!("{JUDGING_OPEN}{held}{JUDGING_CLOSE}")
+}
+
+fn judging_in(line: &str) -> Option<Result<Judging, String>> {
+    let held = line.strip_prefix(JUDGING_OPEN)?;
+    let held = held.trim_end().strip_suffix(JUDGING_CLOSE).unwrap_or(held);
+    Some(
+        serde_json::from_str(held)
+            .map_err(|e| e.to_string())
+            .and_then(|v| Judging::from_record(&v)),
+    )
+}
 
 /// The record as its file holds it.
 #[must_use]
@@ -325,6 +475,14 @@ pub fn render(label: &str, record: &Record) -> String {
             cell(&l.commits),
             cell(&l.state),
             cell(&l.account)
+        );
+    }
+    if let Some(j) = &record.judging {
+        put!(
+            out,
+            "\n## Judging\n\n{}\n{}\n",
+            judging_text(j),
+            judging_line(j)
         );
     }
     for (n, v) in record.verdicts.iter().enumerate() {
@@ -397,7 +555,11 @@ pub fn parse(text: &str) -> Record {
             continue;
         }
         let Some(v) = verdict.as_mut() else {
-            record.candidates.extend(candidate_row(line));
+            match judging_in(line) {
+                Some(Ok(j)) => record.judging = Some(j),
+                Some(Err(why)) => record.damaged = Some(why),
+                None => record.candidates.extend(candidate_row(line)),
+            }
             continue;
         };
         // The fields come first; the first line of prose opens the reason, which runs on.
@@ -487,6 +649,9 @@ pub fn section(record: &Record, folder: &str) -> String {
             cell(&l.commits),
             cell(&l.state)
         );
+    }
+    if let Some(j) = &record.judging {
+        put!(out, "\n{}", judging_text(j));
     }
     let earlier: Vec<&Verdict> = record
         .verdicts
@@ -645,7 +810,81 @@ mod tests {
                     why: "Simpler change.\n# not a heading\n- and the bench from 1".into(),
                 },
             ],
+            ..Record::default()
         }
+    }
+
+    #[test]
+    fn a_record_keeps_its_ballots_whatever_their_reasons_hold() {
+        let offer = judging::Candidates::from([
+            (1, judging::Revisions::from([("app".into(), "aaaa".into())])),
+            (2, judging::Revisions::from([("app".into(), "bbbb".into())])),
+        ]);
+        let judging = Judging {
+            strategy: Strategy::Majority,
+            judges: judging::numbered(&["claude".into(), "codex".into()]),
+            candidates: offer.clone(),
+            ballots: vec![judging::Ballot {
+                judge: 2,
+                examined: offer,
+                vote: judging::Vote::Single(1),
+                at: "2026-12-20 10:00 (UTC+04:00)".into(),
+                why: "a | b --> c\n### Verdict 9\n| 7 | x | y | z | 1 | ended | — |".into(),
+            }],
+            ..Judging::default()
+        };
+        let mut kept = record();
+        kept.verdicts.truncate(1);
+        kept.judging = Some(judging);
+        let text = render("1. Speed up the export.", &kept);
+        assert_eq!(parse(&text), kept);
+        assert!(text.contains("| 1 | claude | no vote | — |"), "{text}");
+        assert!(section(&kept, "x").contains("| 2 | codex | candidate 1 | a / b --> c"));
+        let damaged = parse(&text.replace("\"strategy\":\"majority\"", "\"strategy\":\"coin\""));
+        assert!(damaged.damaged.is_some_and(|why| why.contains("coin")));
+    }
+
+    #[test]
+    fn an_items_judge_and_strategy_are_written_in_place_or_after_its_candidates() {
+        let body = |text: &str| text.lines().map(str::to_owned).collect::<Vec<_>>();
+        let plain =
+            body("  - Make it fast.\n  - Candidates: 2\n    - codex\n    - claude\n  - Verify: x");
+        let set = judged(
+            &plain,
+            Some("claude; codex; claude"),
+            Some(Strategy::Ranked),
+        )
+        .expect("set");
+        assert_eq!(
+            set.join("\n"),
+            "  - Make it fast.\n  - Candidates: 2\n    - codex\n    - claude\n  - Judge: claude; codex; claude\n  - Judging: ranked voting\n  - Verify: x"
+        );
+        let lines: Vec<&str> = set.iter().map(String::as_str).collect();
+        assert_eq!(
+            in_body(&lines).expect("several").strategy(),
+            Ok(Strategy::Ranked)
+        );
+        let again = judged(&set, None, Some(Strategy::Majority)).expect("set");
+        assert_eq!(again[5], "  - Judging: majority vote");
+        assert_eq!(again.len(), set.len());
+        assert_eq!(judged(&body("  - Verify: x"), Some("codex"), None), None);
+    }
+
+    #[test]
+    fn a_vote_needs_judges_and_the_coordinator_is_not_one_of_them() {
+        let strategy = |judge: &str| {
+            let judge = format!("  - Judge: {judge}");
+            in_body(&["  - Candidates: 2", &judge, "  - Judging: majority vote"])
+                .expect("several")
+                .strategy()
+        };
+        assert_eq!(strategy("person after claude"), Ok(Strategy::Majority));
+        assert!(strategy("person").is_err());
+        assert!(strategy("coordinator; claude").is_err());
+        let unknown = in_body(&["  - Candidates: 2", "  - Judging: coin toss"]).expect("several");
+        assert!(unknown
+            .strategy()
+            .is_err_and(|why| why.contains("coin toss")));
     }
 
     #[test]

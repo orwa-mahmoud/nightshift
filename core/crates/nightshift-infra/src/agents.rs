@@ -132,6 +132,27 @@ pub fn busy(site: &Site, agent: &str) -> bool {
     !pid.is_empty() && pid != std::process::id().to_string() && recorded(&pid, &start) == Alive::Yes
 }
 
+/// Whether an agent is known to have ended: its run or its worker says so, or no process of it is
+/// left. A process the system could not answer for counts as still there.
+#[must_use]
+pub fn surely_ended(site: &Site, agent: &str) -> bool {
+    if running(site, agent) {
+        return false;
+    }
+    let run = site.for_shift(agent);
+    if run.path("ended").is_some_and(|e| e.is_file())
+        || worker_result(site, agent, "exit").is_some()
+        || subagent(site, agent).is_some()
+    {
+        return true;
+    }
+    let lease = lease::load(&run).map_or_default(|l| l.pid);
+    let worker = worker_result(site, agent, "pid").unwrap_or_default();
+    ![lease, worker]
+        .iter()
+        .any(|pid| pid_alive(pid) == Alive::Unknown)
+}
+
 /// Whether an agent's worker ran and is gone without its run having ended: it crashed, was killed
 /// or failed. An agent whose worker was not started yet is not such a one.
 #[must_use]

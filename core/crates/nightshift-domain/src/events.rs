@@ -40,6 +40,8 @@ pub enum Kind {
     Command,
     /// An attributed action: who did what to which revision, signed or not.
     Action,
+    /// A step of an item's competition: candidates presented, a ballot, a count, a verdict.
+    Competition,
 }
 
 impl Kind {
@@ -62,6 +64,7 @@ impl Kind {
             Self::Allowance => "allowance",
             Self::Command => "command",
             Self::Action => "action",
+            Self::Competition => "competition",
         }
     }
 
@@ -84,6 +87,7 @@ impl Kind {
             Self::Allowance,
             Self::Command,
             Self::Action,
+            Self::Competition,
         ]
         .into_iter()
         .find(|k| k.word() == word)
