@@ -205,3 +205,161 @@ fn the_app_checks_a_branch_refuses_a_bad_one_in_words_and_shows_the_one_in_use()
     let (_, diff) = app.call("GET", &format!("{shifts}/night-work/diff"), &Value::Null);
     assert_eq!(diff["diff"]["branch"], "feat/export", "{diff}");
 }
+
+/// Whether the disk the project is on takes `A` and `a` for one name.
+fn ignores_case(p: &Person) -> bool {
+    p.f.project.join(".git/hEAD").exists()
+}
+
+#[test]
+fn a_name_that_is_a_branch_in_other_letters_is_that_branch_and_never_checked_out_twice() {
+    let p = person("branch-case");
+    git(&p.f.project, &["branch", "spare"]);
+    git(&p.f.project, &["branch", "free"]);
+    // Packed, they are lines of one file, so no file's name answers for them.
+    git(&p.f.project, &["pack-refs", "--all"]);
+    let side = p.home.join("side");
+    git(
+        &p.f.project,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            side.to_str().expect("a path"),
+            "spare",
+        ],
+    );
+    let before = git(&p.f.project, &["rev-parse", "main"]);
+    if ignores_case(&p) {
+        for name in ["Main", "SPARE"] {
+            let (said, code) = start(&p, &["--branch", name]);
+            assert_eq!(code, 1, "{name}: {said}");
+            assert!(said.contains("is checked out in"), "{name}: {said}");
+            assert!(p.state("plans/night-work/punch-list.md").is_file());
+        }
+        assert_eq!(start(&p, &["--branch", "main/x"]).1, 1);
+        assert_eq!(start(&p, &["--branch", "MAIN/x"]).1, 1);
+    }
+    let (said, code) = start(&p, &["--branch", "Free"]);
+    assert_eq!(code, 0, "{said}");
+    let (at, on) = worktree(&p);
+    assert_eq!(on, if ignores_case(&p) { "free" } else { "Free" });
+    git(&at, &["commit", "-q", "--allow-empty", "-m", "work"]);
+    assert_eq!(git(&p.f.project, &["rev-parse", "main"]), before);
+    assert_eq!(git(&p.f.project, &["status", "--porcelain"]), "");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_name_with_its_accent_written_the_other_way_is_the_same_branch() {
+    let p = person("branch-form");
+    git(&p.f.project, &["config", "core.precomposeunicode", "false"]);
+    git(&p.f.project, &["checkout", "-q", "-b", "caf\u{e9}"]);
+    git(&p.f.project, &["pack-refs", "--all"]);
+    let (said, code) = start(&p, &["--branch", "cafe\u{301}"]);
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("is checked out in"), "{said}");
+}
+
+#[test]
+fn a_shift_gets_another_name_by_itself_when_its_own_cannot_stand() {
+    let p = person("branch-shift");
+    git(&p.f.project, &["branch", "shift"]);
+    let (said, code) = start(&p, &[]);
+    assert_eq!(code, 0, "{said}");
+    let own = worktree(&p).1;
+    assert!(
+        own.starts_with("shift-") && own.ends_with("-night-work"),
+        "{own}"
+    );
+}
+
+#[test]
+fn a_repository_without_a_commit_keeps_the_plan_where_it_waits() {
+    let p = Person::new("branch-nothing", &[CLAUDE_COPY]);
+    p.f.file("runtime/work-mode", "repository\n");
+    git(&p.f.project, &["init", "-q", "-b", "main"]);
+    let (said, code) = start(&p, &[]);
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("has no commit yet"), "{said}");
+    assert!(p.state("plans/night-work/punch-list.md").is_file());
+}
+
+#[test]
+fn another_branch_asked_for_on_a_paused_shift_is_taken_or_refused_in_words() {
+    let p = person("branch-again");
+    assert_eq!(start(&p, &[]).1, 0);
+    let (at, own) = worktree(&p);
+    let again = |name: &str| {
+        ns(
+            &p,
+            &[
+                "start-shift",
+                "--shift",
+                "night-work",
+                "--host",
+                "claude",
+                "--branch",
+                name,
+            ],
+        )
+    };
+    let (said, code) = again("main");
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains(&format!("goes on on {own}")), "{said}");
+    let (said, code) = again("feat/mine");
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(worktree(&p), (at.clone(), "feat/mine".to_owned()));
+    let (said, code) = again("feat/mine");
+    assert_eq!(code, 0, "{said}");
+    let (said, code) = again("feat/other");
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("the owner named it feat/mine"), "{said}");
+    assert_eq!(worktree(&p), (at, "feat/mine".to_owned()));
+    let kept = p.text("shifts/night-work/runtime/branch");
+    assert_eq!(kept, "feat/mine\n");
+}
+
+#[test]
+fn a_branch_renamed_with_git_is_followed_by_the_app_a_resume_and_name_branch() {
+    let p = person("branch-by-git");
+    let app = App::opened_from(&p, CLAUDE_COPY);
+    assert_eq!(start(&p, &[]).1, 0);
+    let (at, _) = worktree(&p);
+    git(&at, &["branch", "-m", "feat/own"]);
+    git(&at, &["commit", "-q", "--allow-empty", "-m", "work"]);
+    let shift = format!("{}/night-work", app.shifts());
+    let (_, shown) = app.call("GET", &shift, &Value::Null);
+    assert_eq!(shown["branch"]["name"], "feat/own");
+    let (_, diff) = app.call("GET", &format!("{shift}/diff"), &Value::Null);
+    assert_eq!(diff["diff"]["branch"], "feat/own", "{diff}");
+    let (said, code) = ns(&p, &["name-branch", "--name", "feat/own"]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(worktree(&p), (at.clone(), "feat/own".to_owned()));
+
+    git(&at, &["branch", "-m", "feat/later"]);
+    let (said, code) = start(&p, &[]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("branch feat/later"), "{said}");
+    assert_eq!(worktree(&p), (at.clone(), "feat/later".to_owned()));
+
+    // Its folder is gone too: only its commits say which branch it is.
+    git(&at, &["branch", "-m", "feat/last"]);
+    git(
+        &p.f.project,
+        &[
+            "worktree",
+            "remove",
+            "--force",
+            at.to_str().expect("a path"),
+        ],
+    );
+    let (said, code) = start(&p, &[]);
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("ns name-branch --name"), "{said}");
+    let (said, code) = ns(&p, &["name-branch", "--name", "feat/last"]);
+    assert_eq!(code, 0, "{said}");
+    let (said, code) = start(&p, &[]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(worktree(&p), (at, "feat/last".to_owned()));
+}

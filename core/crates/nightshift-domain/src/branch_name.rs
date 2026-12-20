@@ -102,9 +102,26 @@ pub fn problem(name: &str) -> Option<Problem> {
     .find_map(|(wrong, problem)| wrong.then_some(problem))
 }
 
+/// `name` as a disk that ignores case compares it, letter by letter.
+#[must_use]
+pub fn folded(name: &str) -> String {
+    name.chars()
+        .flat_map(char::to_uppercase)
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{problem, Problem};
+    use super::{folded, problem, Problem};
+
+    #[test]
+    fn names_that_differ_by_case_alone_fold_to_one_in_any_script() {
+        for (a, b) in [("Feat/Main", "feat/main"), ("ÉTÉ", "été"), ("ΟΔΟΣ", "οδος")] {
+            assert_eq!(folded(a), folded(b));
+        }
+        assert_ne!(folded("main"), folded("máin"));
+    }
 
     #[test]
     fn a_name_git_refuses_is_told_what_is_wrong_and_one_it_takes_is_not() {

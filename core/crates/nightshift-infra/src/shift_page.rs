@@ -21,6 +21,7 @@ use crate::records;
 use crate::shift_history;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
+use crate::work_target::Worktree;
 use crate::write;
 
 /// The dispositions that close a review entry.
@@ -210,8 +211,8 @@ fn page_text(site: &Site, run: &str, from: &Path) -> String {
         .or_else(|| {
             crate::checkouts::records(site)
                 .first()
-                .and_then(|(_, record)| records::field(record, "branch"))
-                .map(|b| b.replace('\r', ""))
+                .and_then(|(_, record)| Worktree::read(record).ok()?)
+                .map(|w| w.branch.replace('\r', ""))
                 .filter(|b| !b.is_empty())
         });
     let punch = site.path("punch-list").filter(|p| p.is_file());
