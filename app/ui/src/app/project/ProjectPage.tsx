@@ -24,6 +24,8 @@ import { StateView } from "@shared/ui/StateView";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useParams, useSearchParams } from "react-router";
+import { PROJECT_STATES } from "@contracts/projects";
+import { OlderProject } from "@shared/projects/OlderProject";
 import { projectById, useProjects } from "@shared/projects/use-projects";
 
 const TAB_ICONS: Readonly<Record<ProjectTab, ReactNode>> = {
@@ -89,6 +91,21 @@ export const ProjectPage = () => {
     [setSearch],
   );
 
+  const heading = project !== undefined && (
+    <PageHeading
+      name={project.name}
+      trail={[{ label: t("nav.projects"), to: PROJECTS_LIST_PATH }]}
+      info={<span dir="ltr" style={{ fontFamily: "var(--mantine-font-family-monospace)" }}>{project.path}</span>}
+    />
+  );
+  if (project?.state === PROJECT_STATES.older) {
+    return (
+      <Stack gap="lg">
+        {heading}
+        <OlderProject />
+      </Stack>
+    );
+  }
   // A saved link to the project's old catalogs tab opens the catalogs page.
   if (requested === FORMER_CATALOGS_TAB) return <Navigate to={CATALOGS_PAGE_PATHS.all} replace />;
   return (
@@ -97,11 +114,7 @@ export const ProjectPage = () => {
         <StateView state={{ kind: "failed", message: t("project.missing") }} />
       ) : (
         <Stack gap="lg">
-          <PageHeading
-            name={project.name}
-            trail={[{ label: t("nav.projects"), to: PROJECTS_LIST_PATH }]}
-            info={<span dir="ltr" style={{ fontFamily: "var(--mantine-font-family-monospace)" }}>{project.path}</span>}
-          />
+          {heading}
           <InPageBar slot="sections">
             <ViewSwitch inBar label={project.name} value={tab} onChange={show} options={PROJECT_TABS.map((value) => ({ value, label: t(`project.tabs.${value}`), icon: TAB_ICONS[value] }))} />
           </InPageBar>

@@ -1,4 +1,5 @@
 import { App } from "@app/App";
+import { signIn } from "@shared/api/session";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -18,6 +19,8 @@ window.addEventListener("vite:preloadError", (event) => {
 const root = document.getElementById("root");
 if (root === null) throw new Error("the page has no #root element to render the app into");
 
+// A browser that comes with a link signs in first, so no screen asks before it may. One that cannot is told by what it asks next.
+await signIn().catch((error: unknown) => { console.error("signing this browser in failed", error); });
 createRoot(root).render(
   <StrictMode>
     <App />

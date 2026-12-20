@@ -49,7 +49,7 @@ verification profile — and is never itself the source of an effective value. T
 in the `shift` block below. To move a workspace that still has the older file:
 
 ```bash
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" shift-policy migrate --dry-run
+ns shift-policy migrate --dry-run
 ```
 
 The dry run prints what it would write and touches nothing; drop `--dry-run` to do it. It keeps a
@@ -66,7 +66,7 @@ blocked by either is blocked.
 To see the values in force, with where each one came from:
 
 ```bash
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" shift-policy resolve --table
+ns shift-policy resolve --table
 ```
 
 Each row ends in its origin — `built-in`, `rules`, or `one-shift` — so a surprising value names

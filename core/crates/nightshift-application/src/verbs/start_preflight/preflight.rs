@@ -11,7 +11,6 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::count_boxes;
 use nightshift_domain::repositories::Repository;
@@ -26,7 +25,7 @@ use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::{propose, WorkMode};
 use nightshift_infra::work_target::{work_mode, work_target, TargetError};
 use nightshift_infra::{
-    archive, archive_journal, control, gate_usage, lease, prefs, receipts, records, setup,
+    archive, archive_journal, control, gate_usage, lease, migrate, prefs, receipts, records, setup,
     shift_history, shift_page, shift_records, state_dir, usage, work_target as targets,
 };
 
@@ -348,7 +347,9 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
         rules_ok: false,
         shelved: std::cell::Cell::new(false),
     };
-    m.state(v);
+    if let Err(code) = m.state(v) {
+        return code;
+    }
     m.plan_room(v);
     if let Err(code) = m.select_shift(v) {
         return code;

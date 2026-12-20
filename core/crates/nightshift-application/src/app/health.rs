@@ -30,7 +30,7 @@ fn failed(p: &Summary, why: &str) -> Value {
 /// One project's health: Doctor's reports, or that it is not set up, or why Doctor did not run.
 #[must_use]
 pub fn of(p: &Summary) -> Value {
-    if p.state != State::Ready {
+    if !matches!(p.state, State::Ready | State::Older) {
         return json!({ "projectId": p.id, "name": p.name, "state": value("HEALTH_STATES", "notSetUp"), "reports": [], "detail": null });
     }
     let folder = Path::new(&p.path);

@@ -14,6 +14,7 @@ use nightshift_domain::shift_records::{
 use nightshift_domain::shift_review as review;
 use nightshift_infra::checkouts;
 use nightshift_infra::shift_branch::{self, NamedBy};
+use nightshift_infra::work_target::Worktree;
 use nightshift_infra::{record_files, shift_history};
 use serde_json::{json, Value};
 
@@ -791,20 +792,28 @@ pub fn branch(shift: &Shift) -> Result<Option<Branch>, RecordError> {
     let only = at("shift-worktree")?;
     let record = checkouts::records_in(only.parent().unwrap_or(&shift.dir))
         .into_iter()
-        .next()
-        .map(|file| text(&file))
-        .transpose()?
-        .flatten();
+        .next();
+    let worktree = record.as_deref().and_then(on_record);
+    let record = record.map(|file| text(&file)).transpose()?.flatten();
     let file = at("shift-branch")?;
     let Some(found) = records::shift_branch(record.as_deref(), text(&file)?.as_deref()) else {
         return Ok(None);
     };
+    let name = worktree.map_or(found.branch, |w| w.branch);
     let (named_by, instruction) = shift_branch::named_by(&at("branch-choice")?, &file);
     Ok(Some(Branch {
-        name: found.branch,
+        name,
         named_by,
         instruction,
     }))
+}
+
+/// The worktree the file `record` names, its branch under the name it has now.
+fn on_record(record: &Path) -> Option<Worktree> {
+    Worktree::read(record)
+        .ok()
+        .flatten()
+        .filter(|w| !w.branch.is_empty())
 }
 
 /// What a shift changed on its branch since it started.
@@ -848,7 +857,7 @@ pub fn diff(project: &Path, shift_id: &str) -> Result<Result<Diff, NoDiff>, Reco
         let branch = text(&in_folder(&table, &shift.dir, "shift-branch")?)?;
         return Ok(
             match records::shift_branch(worktree.as_deref(), branch.as_deref()) {
-                Some(at) => diff_of(project, &at, ""),
+                Some(at) => diff_of(project, &named_now(at, &only), ""),
                 None => Err(NoDiff::NoBranch),
             },
         );
@@ -861,7 +870,7 @@ pub fn diff(project: &Path, shift_id: &str) -> Result<Result<Diff, NoDiff>, Reco
         let Some(at) = records::shift_branch(text(&record)?.as_deref(), None) else {
             continue;
         };
-        let one = match diff_of(project, &at, &name) {
+        let one = match diff_of(project, &named_now(at, &record), &name) {
             Ok(one) => one,
             Err(why) => return Ok(Err(why)),
         };
@@ -879,6 +888,14 @@ pub fn diff(project: &Path, shift_id: &str) -> Result<Result<Diff, NoDiff>, Reco
         }
     }
     Ok(all.ok_or(NoDiff::NoBranch))
+}
+
+/// `at` with the name its branch has now, as the worktree the file `record` names is on it.
+fn named_now(mut at: records::ShiftBranch, record: &Path) -> records::ShiftBranch {
+    if let Some(w) = on_record(record) {
+        at.branch = w.branch;
+    }
+    at
 }
 
 /// The diff of the branch `at`, with the paths in its patch under `repository` when it is named.

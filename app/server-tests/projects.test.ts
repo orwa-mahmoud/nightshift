@@ -14,6 +14,7 @@ describe("adding projects from the app", () => {
   beforeEach(async () => {
     root = await temporaryFolder("nightshift-projects-");
     await mkdir(join(root, "work", "harbor", ".nightshift"), { recursive: true });
+    await writeFile(join(root, "work", "harbor", ".nightshift", "state-version"), "4\n");
     await mkdir(join(root, "work", "fresh"), { recursive: true });
     await mkdir(join(root, "work", ".hidden"), { recursive: true });
     const env = { HOME: root, XDG_CONFIG_HOME: join(root, "config"), NIGHTSHIFT_PLUGIN_ROOT: pluginRoot };

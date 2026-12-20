@@ -385,7 +385,9 @@ fn resolved(path: &Path) -> PathBuf {
     })
 }
 
-pub(crate) fn same(a: &Path, b: &Path) -> bool {
+/// Whether two paths name one folder, also when it is gone and only its parent can be asked.
+#[must_use]
+pub fn same(a: &Path, b: &Path) -> bool {
     resolved(a) == resolved(b)
 }
 

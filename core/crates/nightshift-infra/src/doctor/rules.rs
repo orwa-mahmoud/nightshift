@@ -5,10 +5,12 @@ use std::path::Path;
 
 use nightshift_domain::resolve::GROUP_KEYS;
 use nightshift_domain::rules::{Kind, Row};
+use nightshift_domain::state_kind::StateKind;
 
 use super::{is_link, Act, Origin, Report};
 use crate::rules_loader::{ingest, Rules};
 use crate::site::Site;
+use crate::state_dir::kind;
 use crate::{ask_owner, catalog, host_checks, hosts, rules_check, shift_records};
 
 /// A group setting as the rules facts print it: its JSON text, a string array, or `null`.
@@ -48,6 +50,13 @@ pub(super) fn rules(r: &mut Report, site: &Site, origin: &Origin) {
     }
     let rows = match ingest(&file) {
         Ok(rows) => rows,
+        Err(_) if kind(site.workspace()) == StateKind::Legacy => {
+            // The move rewrites them, and is offered already: they are not for the owner to mend.
+            r.fact(
+                "rules.json holds an earlier version's settings; the migration carries them over",
+            );
+            return;
+        }
         Err(why) => {
             if why.is_empty() {
                 r.broken("rules.json is unreadable or not a JSON object");

@@ -4,10 +4,12 @@ import { connect } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { SignedIn } from "../contracts/api.js";
 import { API_PATHS, AUTH, ERROR_CODES } from "../contracts/api.js";
 import { CATALOG_MCP_PATH } from "../contracts/catalog.js";
 import type { ChatSessionSummary } from "../contracts/chat.js";
 import { CHAT_PATHS } from "../contracts/chat.js";
+import { SETTINGS_PATHS } from "../contracts/settings.js";
 import { call, claudeMcpOf, fakeAgentPath, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 interface Reply {
@@ -85,15 +87,55 @@ describe("who may talk to ns ui", () => {
     expect(reached).toBe(false);
   });
 
-  it("refuses a request without the key, with a wrong one, and with the key only in the address", async () => {
+  /** Signs a browser in with the code of the link the start printed, or with another. */
+  const signIn = (code = new URL(app.openUrl).searchParams.get(AUTH.codeParam) ?? "") =>
+    raw(app, { method: "POST", path: API_PATHS.signIn, headers: { "content-type": "application/json", origin: `http://127.0.0.1:${String(app.port)}`, "sec-fetch-site": "same-origin" }, body: JSON.stringify({ code }) });
+
+  it("refuses a request without the key, with a wrong one, and with the key in the address or a cookie", async () => {
     const none = await raw(app, { path: API_PATHS.projects });
     expect(none.status).toBe(401);
     expect(json(none)).toEqual({ error: ERROR_CODES.unauthorized });
-    expect((await raw(app, { path: API_PATHS.projects, headers: { [AUTH.headerName]: "wrong" } })).status).toBe(401);
-    expect((await raw(app, { path: API_PATHS.projects, headers: { cookie: `${AUTH.cookieName}=wrong` } })).status).toBe(401);
-    expect((await raw(app, { path: `${API_PATHS.projects}?${AUTH.queryParam}=${app.key}` })).status).toBe(401);
+    for (const headers of [{ [AUTH.headerName]: "wrong" }, { [AUTH.sessionHeader]: "wrong" }, { [AUTH.sessionHeader]: app.key }, { cookie: `nightshift_key=${app.key}` }])
+      expect((await raw(app, { path: API_PATHS.projects, headers })).status).toBe(401);
+    expect((await raw(app, { path: `${API_PATHS.projects}?${AUTH.passParam}=${app.key}` })).status).toBe(401);
     expect((await raw(app, { path: API_PATHS.projects, headers: { [AUTH.headerName]: app.key } })).status).toBe(200);
-    expect((await raw(app, { path: API_PATHS.projects, headers: { cookie: `${AUTH.cookieName}=${app.key}` } })).status).toBe(200);
+  });
+
+  it("signs one browser in with its link, once, and never shows it the key or sets it a cookie", async () => {
+    expect(app.openUrl).not.toContain(app.key);
+    const reply = await signIn();
+    expect(reply.status).toBe(200);
+    expect(reply.body).not.toContain(app.key);
+    expect(reply.headers["set-cookie"]).toBeUndefined();
+    const { session, pass } = json(reply) as SignedIn;
+    expect((await raw(app, { path: API_PATHS.projects, headers: { [AUTH.sessionHeader]: session } })).status).toBe(200);
+    expect((await signIn()).status).toBe(401);
+    expect((await signIn("made.up")).status).toBe(401);
+
+    // Whatever a browser sends by itself to a port of this computer opens nothing here.
+    expect((await raw(app, { path: API_PATHS.projects, headers: { cookie: `${AUTH.sessionHeader}=${session}` } })).status).toBe(401);
+
+    // The pass is for what a browser loads without headers, and for reading it only.
+    const loaded = `${SETTINGS_PATHS.background}?${AUTH.passParam}=${pass}`;
+    const background = await raw(app, { path: loaded });
+    expect(background.status).toBe(404);
+    expect(background.headers["content-security-policy"]).toContain("sandbox");
+    expect((await raw(app, { method: "DELETE", path: loaded })).status).toBe(401);
+    expect((await raw(app, { path: `${API_PATHS.projects}?${AUTH.passParam}=${pass}` })).status).toBe(401);
+  });
+
+  it("keeps a browser signed in to one app when it signs in to another, whose session is worth nothing here", async () => {
+    const mine = json(await signIn()) as SignedIn;
+    const other = await startServer({ HOME: root, XDG_CONFIG_HOME: join(root, "config") });
+    try {
+      const code = new URL(other.openUrl).searchParams.get(AUTH.codeParam) ?? "";
+      expect((await signIn(code)).status).toBe(401);
+      const theirs = json(await raw(other, { method: "POST", path: API_PATHS.signIn, headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) })) as SignedIn;
+      const status = async (at: RunningServer, session: string) => (await raw(at, { path: API_PATHS.projects, headers: { [AUTH.sessionHeader]: session } })).status;
+      expect([await status(app, mine.session), await status(other, theirs.session), await status(app, theirs.session), await status(other, mine.session)]).toEqual([200, 200, 401, 401]);
+    } finally {
+      await other.close();
+    }
   });
 
   it("refuses another host name and another web page, even with the key", async () => {
@@ -106,28 +148,17 @@ describe("who may talk to ns ui", () => {
     expect((await raw(app, { path: API_PATHS.projects, headers: { "sec-fetch-site": "cross-site", [AUTH.headerName]: app.key } })).status).toBe(403);
   });
 
-  it("opens the page in a tab reached from another site, but answers no call from it", async () => {
+  it("opens the page in a tab reached from another site, but answers no call from it and stands in no frame", async () => {
     const navigation = { "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate" };
-    const page = await raw(app, { path: `/?${AUTH.queryParam}=${app.key}`, headers: { ...navigation, "sec-fetch-dest": "document" } });
-    expect(page.status).toBe(303);
-    expect(String(page.headers["set-cookie"])).toContain(`${AUTH.cookieName}=${app.key}`);
+    const { pathname, search } = new URL(app.openUrl);
+    const page = await raw(app, { path: `${pathname}${search}`, headers: { ...navigation, "sec-fetch-dest": "document" } });
+    expect(page.status).toBe(200);
+    expect(page.headers["content-security-policy"]).toBe("frame-ancestors 'none'");
     expect((await raw(app, { path: "/", headers: { ...navigation, "sec-fetch-dest": "iframe" } })).status).toBe(403);
-    expect((await raw(app, { path: API_PATHS.projects, headers: { ...navigation, "sec-fetch-dest": "document", cookie: `${AUTH.cookieName}=${app.key}` } })).status).toBe(403);
+    const { session } = json(await signIn()) as SignedIn;
+    expect((await raw(app, { path: API_PATHS.projects, headers: { ...navigation, "sec-fetch-dest": "document", [AUTH.sessionHeader]: session } })).status).toBe(403);
+    expect((await raw(app, { method: "POST", path: API_PATHS.signIn, headers: { origin: "http://127.0.0.1:9" }, body: "{}" })).status).toBe(403);
     expect((await raw(app, { method: "POST", path: "/", headers: { ...navigation, "sec-fetch-dest": "document" } })).status).toBe(403);
-  });
-
-  it("moves the key from the link into a cookie, keeps the rest of the address, and sets none for a wrong key", async () => {
-    const opened = await raw(app, { path: `/projects?${AUTH.queryParam}=${app.key}&tab=runs` });
-    expect(opened.status).toBe(303);
-    expect(opened.headers.location).toBe("/projects?tab=runs");
-    const cookie = String(opened.headers["set-cookie"]);
-    expect(cookie).toContain(`${AUTH.cookieName}=${app.key}`);
-    expect(cookie).toContain("HttpOnly");
-    expect(cookie).toContain("SameSite=Strict");
-    const guessed = await raw(app, { path: `/runs?${AUTH.queryParam}=wrong` });
-    expect(guessed.status).toBe(303);
-    expect(guessed.headers.location).toBe("/runs");
-    expect(guessed.headers["set-cookie"]).toBeUndefined();
   });
 
   it("serves the screens' page at any address outside the API, and nothing above the screens' folder", async () => {

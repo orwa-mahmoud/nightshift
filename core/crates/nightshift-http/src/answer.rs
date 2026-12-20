@@ -60,16 +60,6 @@ impl Answer {
         }
     }
 
-    /// See the other address.
-    #[must_use]
-    pub fn redirect(location: &str) -> Self {
-        Self {
-            status: contract::status("seeOther"),
-            headers: vec![("location".into(), location.to_owned())],
-            body: Vec::new(),
-        }
-    }
-
     /// Bytes of a given type.
     #[must_use]
     pub fn bytes(status: u16, content_type: &str, body: Vec<u8>) -> Self {

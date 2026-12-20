@@ -10,9 +10,11 @@
   "listFile": "{{path}} から読む",
   "state": {
     "ready": "準備完了",
+    "older": "移行が必要",
     "missing": "フォルダーがない",
     "not-set-up": "未セットアップ"
   },
+  "older": "このプロジェクトは以前のバージョンの Nightshift でセットアップされました。作業中のシフトを止めてから、このフォルダーで次を実行してください：",
   "plugin": {
     "installed": "Nightshift {{version}} が見つかりました",
     "installedNoVersion": "Nightshift が見つかりました",
