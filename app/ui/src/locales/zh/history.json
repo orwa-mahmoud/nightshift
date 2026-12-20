@@ -1,44 +1,44 @@
 {
   "columns": {
-    "working": "工作",
-    "paused": "暂停",
+    "working": "工作时长",
+    "paused": "暂停时长",
     "input": "输入",
     "output": "输出"
   },
-  "unnamed": "没有记录",
+  "unnamed": "未记录",
   "title": "历史",
   "views": {
     "projects": "项目",
     "models": "模型",
-    "teammates": "队友",
+    "teammates": "团队成员",
     "time": "按班次",
     "summaries": "摘要"
   },
   "tiles": {
     "working": "工作时长",
     "paused": "暂停时长",
-    "input": "输入令牌",
-    "output": "输出令牌",
-    "workingNote": "代理工作所用的时间",
+    "input": "输入词元",
+    "output": "输出词元",
+    "workingNote": "智能体工作所用的时间",
     "pausedNote": "班次暂停的时间",
-    "inputNote": "新读取的，不含缓存",
-    "outputNote": "由代理写出"
+    "inputNote": "新读取的内容，不含缓存",
+    "outputNote": "由智能体写出"
   },
   "board": {
     "projects": "按项目的工作时长",
     "models": "按模型的工作时长",
-    "teammates": "按队友的工作时长",
+    "teammates": "按团队成员的工作时长",
     "order": "最长在前",
     "share": "工作时长占比",
     "project": "项目",
     "model": "模型",
-    "teammate": "队友",
+    "teammate": "团队成员",
     "shifts": "按班次的工作时长",
     "shift": "班次"
   },
   "notRecorded": "未记录",
   "modelNotRecorded": "未记录模型",
-  "teammatesLater": "当第二个人归档班次后，会出现按队友查看",
+  "teammatesLater": "第二位成员归档班次后，这里会按团队成员显示",
   "filters": {
     "period": "时间段",
     "periods": {
@@ -53,21 +53,21 @@
     "model": "模型",
     "allModels": "所有模型",
     "noModel": "没有这个名称的模型",
-    "clear": "清除筛选",
+    "clear": "清除筛选条件",
     "empty": "此筛选条件下没有记录的用量。",
     "reversed": "请选择不晚于结束日期的开始日期。"
   },
   "entry": {
     "version": "版本 {{version}}",
     "groups": {
-      "outcome": "它如何结束",
-      "work": "它打算做什么",
-      "place": "它在哪里运行",
+      "outcome": "如何结束",
+      "work": "目标是什么",
+      "place": "在哪里运行",
       "notes": "关于这条记录"
     },
     "fields": {
       "outcome": "结果",
-      "ending": "结尾",
+      "ending": "结束方式",
       "duration": "用时",
       "usage": "时间和词元",
       "openItems": "未完成条目",
@@ -76,7 +76,7 @@
       "verification": "验证",
       "sources": "来源",
       "limits": "限制",
-      "host": "主机",
+      "host": "所在应用",
       "shiftId": "班次",
       "workTarget": "工作目标",
       "branch": "分支",
@@ -84,14 +84,14 @@
       "commits": "提交",
       "evidence": "证据",
       "earlier": "更早",
-      "recordGaps": "记录缺口"
+      "recordGaps": "记录缺失"
     }
   },
   "nothingCondensed": "还没有摘要。历史清理读过已归档的班次后，每个班次的成果会显示在这里。",
   "openArchive": "打开归档",
   "delivery": {
-    "coverage": "已完成条目覆盖 {{covered}}/{{completed}}",
-    "notCovered": "未覆盖，或缺少结果或验证：",
+    "coverage": "已完成的条目中，{{completed}} 个里有 {{covered}} 个写入了摘要",
+    "notCovered": "未写入摘要，或缺少结果或验证：",
     "fields": {
       "outcome": "结果",
       "verification": "验证",
@@ -101,31 +101,31 @@
     },
     "missingField": "摘要没有说明。",
     "openRecords": "打开它的记录",
-    "recordsGone": "它自己的记录已移除，只保留这份摘要。"
+    "recordsGone": "原始记录已移除，只保留这份摘要。"
   },
   "subjects": {
     "title": "仍然有效的决定",
-    "about": "已总结的班次按主题定下的内容，附原因、被取代的做法和仍未决的问题。",
+    "about": "已总结的班次所确定的内容，按主题排列，附有原因、被取代的内容和仍未决的问题。",
     "details": "详情",
     "fields": {
       "Now": "现行决定",
       "Why": "原因",
-      "Replaced": "取代了",
+      "Replaced": "取代内容",
       "Open": "仍未决",
-      "Covers": "来自班次",
+      "Covers": "来源班次",
       "Removed": "已移除的记录"
     }
   },
   "cleanup": {
     "title": "历史清理",
-    "about": "代理会阅读已归档的班次，为历史写下每个班次的成果和仍然有效的决定。它在一个你可以跟进的对话里工作。",
+    "about": "智能体会阅读已归档的班次，为历史写下每个班次的成果和仍然有效的内容。它在对话中工作，你可以随时查看。",
     "delete": "总结后删除原始记录",
-    "deleteHint": "关闭时，所有原始记录都保留。开启时，代理写好摘要后会列出确切的文件，只删除你当时同意的那些。",
+    "deleteHint": "关闭时，保留所有原始记录。开启时，智能体写完摘要后会列出具体文件，只删除你同意删除的文件。",
     "start": "开始",
-    "needsAgent": "安装带有 Nightshift 插件的代理，才能整理历史。",
+    "needsAgent": "安装带有 Nightshift 插件的智能体后即可整理历史。",
     "message": {
-      "organize-history": "用 organize-history 技能整理这个项目已归档的历史。保留每一份原文。",
-      "history-cleanup": "用 history-cleanup 技能清理这个项目已归档的历史：先整理，再提出可以去掉的原文，并等我同意。"
+      "organize-history": "用 organize-history 技能整理这个项目已归档的历史。保留所有原始记录。",
+      "history-cleanup": "用 history-cleanup 技能清理这个项目已归档的历史：先整理，再提出可以删除的原始记录，并等我同意。"
     }
   }
 }

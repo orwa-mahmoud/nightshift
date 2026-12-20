@@ -32,6 +32,7 @@ import { CarriedWork } from "./CarriedWork";
 import { Competitions } from "./Competitions";
 import { castOf } from "./floor/cast";
 import { useCastSeats } from "./floor/characters";
+import { DesertedShift } from "./DesertedShift";
 import { PausedShift } from "./PausedShift";
 import { PauseHistory } from "./PauseHistory";
 import { AgentLine } from "./AgentLine";
@@ -76,7 +77,7 @@ const SECTION_ICONS: Readonly<Record<ShiftSection, ReactNode>> = {
 
 /** What the shift changed on its branch, read from Git when the person or an agent asks for it. */
 const Changes = ({ projectId, shiftId }: Readonly<{ projectId: string; shiftId: string }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const diff = useShiftDiff(projectId, shiftId);
   const data = diff.data;
   return (
@@ -120,7 +121,7 @@ const Changes = ({ projectId, shiftId }: Readonly<{ projectId: string; shiftId: 
  * items, moments, decisions, receipts, gates, changes and log. Receipts and logs open filling the screen, a decision as a dialog.
  */
 export const ShiftPage = () => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tCommon } = useTranslation();
   const { projectId = "", shiftId = "" } = useParams();
   const trail = useProjectTrail(projectId);
@@ -281,6 +282,7 @@ export const ShiftPage = () => {
           <ShiftHero shift={data} pace={pace} work={work} cast={cast} />
           <div className={layout.split}>
             <aside className={layout.aside}>
+              <DesertedShift shift={data} />
               <PausedShift projectId={projectId} shift={data} />
               <WaitingChanges shift={data} projectId={projectId} />
               <CarriedWork projectId={projectId} carried={data.carried} />

@@ -43,7 +43,7 @@ export const ProjectSettings = ({ title, noProject, children }: ProjectSettingsP
           {live.map((shift) => (
             <Stack key={shift.id} gap={4}>
               <Text size="sm" fw={600}>
-                {t("askOwner.run", { name: shift.title === "" ? shift.id : shift.title })}
+                {t("askOwner.shift", { name: shift.title === "" ? shift.id : shift.title })}
               </Text>
               {children(projectId, shift.id)}
             </Stack>

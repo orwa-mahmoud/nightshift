@@ -32,6 +32,8 @@ export interface OverviewShift {
   readonly shift: string;
   readonly itemsDone: number;
   readonly items: number;
+  /** It is meant to run, and whoever worked it is gone. */
+  readonly nobodyAtWork: boolean;
   /** The item a running shift works on. */
   readonly workingOn: string | null;
   /** When its log last moved, as an ISO time; null when it says none. */

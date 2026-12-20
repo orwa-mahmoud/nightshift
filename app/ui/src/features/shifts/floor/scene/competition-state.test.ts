@@ -104,8 +104,8 @@ describe("a competition at a moment", () => {
 });
 
 describe("the competition in words", () => {
-  beforeAll(() => i18n.loadNamespaces("runs"));
-  const worded = ({ fact, values }: CompetitionFact) => i18n.t(`floor.competition.${fact}`, { ns: "runs", ...values });
+  beforeAll(() => i18n.loadNamespaces("shifts"));
+  const worded = ({ fact, values }: CompetitionFact) => i18n.t(`floor.competition.${fact}`, { ns: "shifts", ...values });
 
   it("has words for every fact it gives, with nothing left to fill in", () => {
     const both = competition("coordinator", 3, 2, [presented(1), presented(2), presented(3), counted({ finding: "no-valid-ballots", authority: "owner" }), { kind: "recommended", choice: { by: "coordinator", winner: 1, parts: [2] } }, verdict({ by: "owner", winner: null, parts: [] })]);

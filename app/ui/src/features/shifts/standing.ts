@@ -31,6 +31,10 @@ export const STANDING_COLOURS: Readonly<Record<Standing, string>> = {
   [GONE]: "red",
 };
 
+/** Whether a shift never started and has items to do, as after a start whose agent did not come up. */
+export const isUnstarted = (shift: Pick<ShiftSummary, "place" | "state" | "role" | "open">): boolean =>
+  shift.role === AGENT_ROLES.coordinator && shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.notArmed && shift.open > 0;
+
 /** Whether a shift is paused: it left its work with items to do, and Resume goes on with it. */
 export const isPaused = (shift: Pick<ShiftSummary, "place" | "state" | "role">): boolean =>
   shift.role === AGENT_ROLES.coordinator && shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.stopped;

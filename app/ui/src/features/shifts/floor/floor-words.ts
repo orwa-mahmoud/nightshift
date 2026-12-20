@@ -13,7 +13,7 @@ const isNamed = (window: string): window is (typeof WINDOWS)[number] => (WINDOWS
 
 /** The words of the scenes at the desks and of the allowances, the same on the boards and in the lists. */
 export const useSceneWords = (): SceneWords => {
-  const { t, i18n } = useTranslation(NAMESPACES.runs);
+  const { t, i18n } = useTranslation(NAMESPACES.shifts);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const { language } = i18n;
   return useMemo(() => {

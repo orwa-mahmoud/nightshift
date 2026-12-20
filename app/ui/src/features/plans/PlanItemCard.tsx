@@ -42,7 +42,7 @@ export const PlanItemCard = ({ item, picked, suggestion }: Readonly<{ item: Plan
   const count = plan.items.length;
   const { t } = useTranslation(NAMESPACES.plans);
   const labels = useLabels(projectId);
-  const { t: tRuns } = useTranslation(NAMESPACES.runs);
+  const { t: tShifts } = useTranslation(NAMESPACES.shifts);
   const { t: tCommon } = useTranslation();
   const blocks = useMemo(() => parseBlocks(item.body), [item.body]);
   const links = useMemo(() => recordLinks(projectId, plan.path), [projectId, plan.path]);
@@ -69,7 +69,7 @@ export const PlanItemCard = ({ item, picked, suggestion }: Readonly<{ item: Plan
           </Text>
           <Group gap={4} wrap="nowrap" style={{ flex: "none" }}>
             <Badge variant="light" color={ITEM_STATE_COLOURS[item.state]}>
-              {tRuns(`item.${item.state}`)}
+              {tShifts(`item.${item.state}`)}
             </Badge>
             <Tooltip label={t("edit.item")}>
               <ActionIcon variant="subtle" size="sm" aria-label={`${t("edit.item")}: ${item.title}`} onClick={() => { setEditing("title"); }}>

@@ -11,7 +11,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { standingKey, STANDING_COLOURS, standingOf } from "./standing";
 
-type Words = TFunction<typeof NAMESPACES.runs>;
+type Words = TFunction<typeof NAMESPACES.shifts>;
 type Format = ReturnType<typeof useFormat>;
 
 const PERCENT = 100;
@@ -24,7 +24,7 @@ export const ShiftProgress = ({ shift }: Readonly<{ shift: ShiftSummary }>) => <
 
 /** How a shift, or one of its agents, stands. */
 export const StandingBadge = ({ shift }: Readonly<{ shift: ShiftSummary }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   return (
     <Badge variant="light" color={STANDING_COLOURS[standingOf(shift)]} style={{ flex: "none" }}>
       {t(standingKey(shift))}
@@ -34,7 +34,7 @@ export const StandingBadge = ({ shift }: Readonly<{ shift: ShiftSummary }>) => {
 
 /** The models that worked a shift, each by its name and in its colour. */
 export const ShiftModels = ({ shift }: Readonly<{ shift: ShiftSummary }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const names = [...new Map(shift.models.map((model) => [modelNameOf(model.model) ?? "", model.model])).entries()];
   return (
     <Group gap={10}>
@@ -71,7 +71,7 @@ export const shiftColumns = (t: Words, format: Format, own: ColumnInput<ShiftSum
 
 /** One shift's card: its name and standing, its items done, what `children` says of it now, its time and tokens, and the models that worked it. */
 export const ShiftCard = ({ shift, children }: Readonly<{ shift: ShiftSummary; children: ReactNode }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   return (
     <Stack gap="xs" data-testid="shift-card" data-shift={shift.id}>

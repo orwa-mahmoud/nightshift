@@ -11,14 +11,14 @@ import { COORDINATOR, roleKey } from "./replay";
 
 /** The words for who a worker is: the coordinator, or a agent's role with its number. */
 export const useWorkerName = () => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   return (worker: Pick<FloorWorker, "role" | "number">) => t(`floor.roles.${roleKey(worker.role, worker.number)}`, { lane: worker.number ?? "" });
 };
 
 type StationList = Exclude<keyof Glance, "workers" | "active" | "decisions">;
 
 const Section = ({ name, children }: Readonly<{ name: keyof Glance; children: ReactNode }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   return (
     <Stack gap={2} data-testid={`floor-glance-${name}`}>
       <Text size="xs" fw={600} c="dimmed" tt="uppercase">
@@ -50,7 +50,7 @@ export const FloorGlance = ({
   decisionTitle,
   onPick,
 }: Readonly<{ state: FloorState; /** The item whose desk the coordinator sits at; null at its own. */ seatedAt: string | null; /** The agent and model a worker is; null when the records do not say. */ agentOf: (worker: FloorWorker) => string | null; decisionTitle: (decisionId: string) => string; onPick: (pick: FloorPick) => void }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const workerName = useWorkerName();
   const glance = glanceOf(state, seatedAt);

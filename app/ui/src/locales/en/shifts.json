@@ -16,8 +16,8 @@
     "stopped": "Paused",
     "ended": "Finished",
     "not-armed": "Not started",
-    "gone": "Nobody at work",
-    "unfinished": "Unfinished"
+    "unfinished": "Unfinished",
+    "gone": "Nobody at work"
   },
   "item": {
     "open": "Open",
@@ -35,7 +35,7 @@
     "items": "Items",
     "receipts": "Receipts",
     "evidence": "Evidence",
-    "snags": "Snags",
+    "snags": "Findings",
     "log": "Shift log",
     "messages": "Messages",
     "changes": "What changed",
@@ -194,7 +194,7 @@
       "tied": "Tied for last place: {{candidates}}. None of them can be eliminated.",
       "noValidBallots": "No ballot counts.",
       "recommended": {
-        "vote": "The vote favors candidate {{candidate}}.",
+        "vote": "The vote favours candidate {{candidate}}.",
         "coordinator": "The Coordinator recommends candidate {{candidate}}."
       },
       "recommendedCombined": "The Coordinator recommends combining candidates {{candidates}}.",
@@ -211,7 +211,7 @@
       "winner": "Candidate {{candidate}} wins.",
       "combined": "The result combines candidates {{candidates}}.",
       "noWinner": "No candidate was chosen.",
-      "voteDiffers": "The vote had favored candidate {{candidate}}.",
+      "voteDiffers": "The vote had favoured candidate {{candidate}}.",
       "standing": {
         "none": "No vote",
         "sealed": "Voted",
@@ -231,7 +231,7 @@
       "returned": "The Reviewer asked for changes and handed the work back.",
       "fixing": "The changes are being made.",
       "approved": "The Reviewer approved the work.",
-      "integrated": "The approved work is integrated.",
+      "integrated": "The approved work is merged.",
       "ended": "The review ended and recorded no verdict.",
       "checkFailed": "A check failed.",
       "mergeFailed": "The work could not be merged.",
@@ -295,7 +295,7 @@
   "receipt": {
     "when": "When",
     "time": "Time",
-    "workers": "Worked by",
+    "agents": "Worked by",
     "worked": "{{time}} working",
     "paused": "{{time}} paused",
     "commit": "Commit",
@@ -482,6 +482,7 @@
   "competition": {
     "title": "Competitions",
     "asked": "{{count}} candidates, {{pace}}. {{strategy}}, judged by {{judge}}.",
+    "askedPlain": "{{count}} candidates, {{pace}}. Judged by {{judge}}.",
     "pace": {
       "together": "all at once",
       "groups": "a few at a time",
@@ -586,12 +587,20 @@
     },
     "since": "Paused since {{when}}.",
     "keeps": "Its folder, worktrees and list stay as they are. Resume goes on from there.",
+    "notStarted": "No agent has worked on this shift yet. Its list and settings are ready.",
     "deadlineDropped": "The deadline that passed no longer counts once it resumes.",
     "raiseBudget": "To go on with what is left, raise its budget in the shift's list first.",
     "resume": "Resume",
+    "start": "Start the shift",
     "agent": "Agent that goes on with it",
+    "startAgent": "Agent that works it",
     "sameAgent": "The one that worked it",
+    "chosenAgent": "The one chosen at its start",
     "trustAndResume": "Trust the folder and resume"
+  },
+  "goneCard": {
+    "why": "The shift should be running, but its Coordinator is gone: it crashed, or its session was closed. Finished items and receipts are safe.",
+    "next": "A watchman, if the shift has one, brings it back by itself. To go on yourself, stop the shift and then resume it."
   },
   "pauses": {
     "title": "Pauses",
@@ -604,7 +613,7 @@
     "kinds": {
       "item": "Unfinished item",
       "decision": "Open decision",
-      "snag": "Open snag"
+      "snag": "Open finding"
     },
     "openIn": "Open in {{place}}"
   },

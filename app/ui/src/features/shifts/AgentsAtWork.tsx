@@ -7,13 +7,13 @@ import { type AtWork, byRole } from "./at-work";
 
 /** How many agents work in each role, in one line. */
 export const useRoleCounts = (): ((agents: AtWork["agents"]) => string) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   return useCallback((agents) => byRole(agents).map(({ role, count }) => t(`atWork.roles.${role}`, { count })).join(" · "), [t]);
 };
 
 /** How many agents work on a shift, or on one item of it, at this moment, and in which roles. */
 export const AgentsAtWork = ({ work }: Readonly<{ work: AtWork }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const counts = useRoleCounts();
   const { agents, waits } = work;
   const nobody = waits ? t("floor.paused") : t("atWork.nobody");

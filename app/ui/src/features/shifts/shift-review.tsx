@@ -39,7 +39,7 @@ const FINDING_ORDER: readonly FindingKind[] = [FINDING_KINDS.failed, FINDING_KIN
 
 /** Why an item is on its list, in words, with what its records name about it. */
 const useReason = () => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   return ({ kind, note }: ShiftFinding): string => {
     if (kind === FINDING_KINDS.finished) return t("review.why.finished");
     if (kind === FINDING_KINDS.failed) return t(note === null ? "review.why.stopped" : "review.why.failed");
@@ -49,7 +49,7 @@ const useReason = () => {
 
 /** One item of the summary as a card: its number, title and state, why it is listed, and its receipt, which a press opens. */
 const FindingCard = ({ shift, finding, onOpenReceipt }: Readonly<{ shift: ShiftDetail; finding: ShiftFinding; onOpenReceipt: (receiptId: string) => void }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const reasonOf = useReason();
   const { receiptId } = finding;
   const item = shift.items.find((candidate) => candidate.id === finding.itemId);
@@ -89,7 +89,7 @@ const FindingCard = ({ shift, finding, onOpenReceipt }: Readonly<{ shift: ShiftD
 
 /** One group of the summary as a tile: its kind, how many it holds, and what a press lists. An empty one says so and opens nothing. */
 const FindingTile = ({ kind, count, onOpen }: Readonly<{ kind: FindingKind; count: number; onOpen: () => void }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const empty = count === 0;
   const opens = t(kind === FINDING_KINDS.needsDecision ? "review.showDecisions" : "review.showItems");
   return (
@@ -119,7 +119,7 @@ const FindingTile = ({ kind, count, onOpen }: Readonly<{ kind: FindingKind; coun
 
 /** How the shift's finished items stand with the person: comments still open, and how many were reviewed, sent back or wait. */
 const ReviewCounts = ({ shift }: Readonly<{ shift: ShiftDetail }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   // Only a finished item is reviewed; one still open waits for the shift, not for the person.
   const finished = new Set(shift.items.filter((item) => item.state === ITEM_STATES.ticked).map((item) => item.id));
   const of = shift.reviews.filter((review) => finished.has(review.itemId));
@@ -165,7 +165,7 @@ interface FindingsProps {
  * the record returns to it as it was; the page draws it before its record readers, which open over it.
  */
 export const FindingsDialog = ({ kind, onClose, shift, projectId, decisions, onOpenReceipt, onOpenDecision, onFullDecision, listHeading }: Readonly<FindingsProps>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const findings = shift.review.findings.filter((finding) => finding.kind === kind);
   return (
     <Dialog
@@ -204,7 +204,7 @@ export const FindingsDialog = ({ kind, onClose, shift, projectId, decisions, onO
  * runs it is its progress; once it has ended it is the morning review.
  */
 export const ShiftReviewCard = ({ shift, onOpenReceipt, onList }: Readonly<{ shift: ShiftDetail; onOpenReceipt: (receiptId: string) => void; onList: (kind: FindingKind) => void }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const left = shift.gone !== undefined && shift.role !== AGENT_ROLES.coordinator;
   const running = shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.armed && !left;
   const first = shift.review.first.map((id) => shift.receipts.find((receipt) => receipt.id === id)).filter((receipt) => receipt !== undefined);

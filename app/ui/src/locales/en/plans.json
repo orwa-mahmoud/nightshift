@@ -9,7 +9,7 @@
   "empty": "No plans waiting in this project.",
   "contract": "Contract",
   "items": "Items",
-  "worker": "Builds it",
+  "builtBy": "Builds it",
   "review": "Reviews it",
   "fallback": "Takes over",
   "reviewNone": "No review",
@@ -27,7 +27,7 @@
   "start": {
     "label": "Start this plan",
     "host": "Coordinator's agent and model",
-    "hostHint": "The project has no coordinator default, so pick the agent the shift starts on.",
+    "hostHint": "The project has no default Coordinator, so pick the agent the shift starts on.",
     "hostFromPlan": "The plan names the agent the shift starts on. Change it here for this start.",
     "trustTitle": "Do you trust this folder?",
     "trust": "The agent asks before it works in a new folder: once you trust it, it can run code and change files there.",
@@ -454,7 +454,7 @@
     },
     "changed": {
       "title": "It changed while you were writing",
-      "body": "Someone changed this in an editor or in another session. It now says:",
+      "body": "Someone changed this in an editor or in another window. It now says:",
       "theirs": "Take what it says now",
       "mine": "Keep mine"
     }
@@ -535,7 +535,7 @@
         "some": "It runs the plan and hands items out."
       }
     },
-    "helpers": {
+    "builders": {
       "label": "Builders",
       "contract": "As the contract says",
       "none": "None: the Coordinator builds",

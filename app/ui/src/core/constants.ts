@@ -77,7 +77,7 @@ export const NAMESPACES = {
   common: "common",
   projects: "projects",
   settings: "settings",
-  runs: "runs",
+  shifts: "shifts",
   plans: "plans",
   decisions: "decisions",
   approval: "approval",

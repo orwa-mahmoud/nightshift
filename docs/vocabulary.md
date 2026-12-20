@@ -69,6 +69,47 @@ follows that folder.
 | **morning whistle** | `NIGHTSHIFT_NOTIFY_CMD` | optional shift-end ping (ntfy / Pushover / `say`) |
 | **night watchman** | `plugins/nightshift/runtime/` | one per host and operating-system runtime — after positive death evidence it advances the process lease and resumes its recorded session; host-specific pause and close signals determine when it stands down |
 
+## Words in each language
+
+The app and the questions the core asks use one word for each thing in every language they ship.
+Names of products, agents' programs, models, commands and paths stay as they are.
+
+| English | العربية | 简体中文 | 日本語 | हिन्दी | Русский |
+|---|---|---|---|---|---|
+| shift | الوردية | 班次 | シフト | शिफ़्ट | смена |
+| plan | الخطة | 计划 | 計画 | योजना | план |
+| item | البند | 条目 | 項目 | आइटम | пункт |
+| agent | الوكيل | 智能体 | エージェント | एजेंट | агент |
+| Coordinator | المنسّق | 协调者 | コーディネーター | समन्वयक | координатор |
+| Builder | المنفّذ | 构建者 | ビルダー | बिल्डर | исполнитель |
+| Reviewer, review | المراجع، المراجعة | 审阅者、审阅 | レビュアー、レビュー | समीक्षक, समीक्षा | рецензент, рецензия |
+| Judge | المحكّم | 评委 | ジャッジ | निर्णायक | судья |
+| verdict | الحكم | 裁定 | 判定 | फ़ैसला | вердикт |
+| competition | المنافسة | 竞赛 | コンペ | प्रतियोगिता | конкурс |
+| candidate | المرشّح | 候选方案 | 候補 | उम्मीदवार | кандидат |
+| character | الشخصية | 角色 | キャラクター | किरदार | персонаж |
+| council | المجلس | 评议会 | 評議会 | परिषद | совет |
+| contract | العقد | 约定 | 契約 | अनुबंध | договор |
+| receipt | الإيصال | 回执 | レシート | रसीद | квитанция |
+| evidence | الأدلة | 证据 | 証拠 | सबूत | подтверждения |
+| decision | القرار | 决定 | 判断 | निर्णय | решение |
+| parked | معلّق | 搁置 | 保留 | रोका गया | отложено |
+| finding, snag | الملاحظة | 发现项 | 指摘 | समस्या | замечание |
+| draft | المسودة | 草稿 | 下書き | ड्राफ़्ट | черновик |
+| gate | بوابة الفحص | 门禁 | ゲート | गेट | контрольная проверка |
+| check | الفحص | 检查 | チェック | जाँच | проверка |
+| archive, filed | الأرشيف، مؤرشف | 归档 | アーカイブ | आर्काइव | архив, в архиве |
+| history | السجل | 历史 | 履歴 | इतिहास | история |
+| worktree | شجرة العمل | 工作树 | 作業ツリー | वर्कट्री | рабочее дерево |
+| revision | النسخة | 修订版 | リビジョン | संशोधन | редакция |
+| conversation | المحادثة | 对话 | 会話 | बातचीत | разговор |
+| session | الجلسة | 会话 | セッション | सत्र | сеанс |
+| schedule | الجدول | 定时任务 | スケジュール | शेड्यूल | расписание |
+| watchman | الحارس | 看守 | 監視役 | पहरेदार | сторож |
+| delegation | التفويض | 委托 | 委任 | प्रतिनिधि अधिकार | поручение |
+| token | الرمز | 词元 | トークン | टोकन | токен |
+| effort | الجهد | 推理强度 | 推論強度 | प्रयास का स्तर | глубина рассуждений |
+
 ---
 
 [Follow a shift from plan to archive](shift-lifecycle.md#a-shift-from-plan-to-archive) · [Documentation index](README.md#documentation)
