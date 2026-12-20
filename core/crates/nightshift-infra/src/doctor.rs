@@ -142,9 +142,22 @@ impl Report {
             .last_mut()
             .filter(|f| f.level != Level::Works && f.action.is_none())
         {
-            last.action = Some(text.clone());
+            last.action = Some(in_short(&text));
         }
         self.actions.push(format!("[{tag}] {text}"));
+    }
+    /// How a page words the last warning and what to do about it; the text report keeps its own.
+    fn say(&mut self, text: impl Into<String>, action: &str) {
+        if let Some(last) = self.findings.last_mut().filter(|f| f.level != Level::Works) {
+            last.text = text.into();
+            last.action = Some(action)
+                .filter(|a| !a.is_empty())
+                .map(str::to_owned);
+        }
+    }
+    /// Leaves the last warning to the text report: nothing about it wants a person's look.
+    fn unlisted(&mut self) {
+        self.findings.pop();
     }
     /// The `ns` command that makes the fix the last warning asks for.
     fn fix(&mut self, command: &[&str]) {
@@ -190,6 +203,11 @@ fn block(out: &mut String, title: &str, lines: &[String]) {
     for l in lines {
         put!(out, "{l}\n");
     }
+}
+
+/// `text` with the commands it names as a person types them, without the program's own folder.
+fn in_short(text: &str) -> String {
+    text.replace(&plugin::ns_command(plugin::root().as_deref()), "ns")
 }
 
 /// The command a message names for `verb`.
@@ -469,8 +487,7 @@ fn hooks_finding(host: &str) -> Finding {
     let (action, fix) = match (installs, installable) {
         (true, true) => (
             Some(format!(
-                "install the Nightshift plugin into {title}, or update the copy it has, with {} --host {host}",
-                command("repair hooks")
+                "install the Nightshift plugin into {title}, or update the copy it has, with ns repair hooks --host {host}"
             )),
             Some(vec![
                 "repair".to_owned(),

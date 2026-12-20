@@ -1353,7 +1353,8 @@ fn launch(
                 worker::cli_text(&out)
             ),
             Some(&format!(
-                "read the message and the CLI's --help, add the option after --, and retry: {}",
+                "{}: {}",
+                super::CLI_OPTION,
                 retry_run(o)
             )),
         ));

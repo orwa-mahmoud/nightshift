@@ -61,7 +61,7 @@ pub(super) fn rules(r: &mut Report, site: &Site, origin: &Origin) {
             if why.is_empty() {
                 r.broken("rules.json is unreadable or not a JSON object");
             } else {
-                r.warn(format!(
+                r.broken(format!(
                     "rules.json is unreadable or not a JSON object ({why})"
                 ));
             }
@@ -71,6 +71,10 @@ pub(super) fn rules(r: &mut Report, site: &Site, origin: &Origin) {
                     "fix {} or re-run setup — never half-apply a broken file",
                     file.display()
                 ),
+            );
+            r.say(
+                format!("The project's settings cannot be read, so no shift can start: {} is not valid JSON.", site.name("rules")),
+                "Correct the file by hand, or run Nightshift's setup again for this project.",
             );
             return;
         }

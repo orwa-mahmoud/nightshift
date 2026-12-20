@@ -283,6 +283,11 @@ fn host_ready(
     ))
 }
 
+/// The repair of an agent's program that ended as it was started: it takes a command line, so the
+/// app leaves it out.
+pub(crate) const CLI_OPTION: &str =
+    "read the message and the CLI's --help, add the option after --, and retry";
+
 /// Print a refused verdict and, when there is one, the repair that follows it; the exit status a
 /// refusal returns.
 fn refuse(verdict: &str, repair: Option<&str>) -> u8 {
