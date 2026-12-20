@@ -16,10 +16,5 @@
     "text": "archive-receipts: refuse to retire anything while the shift is armed\n"
   },
   "code": 2,
-  "changes": [
-    {
-      "root": 0,
-      "dir": ".nightshift/runtime"
-    }
-  ]
+  "changes": []
 }

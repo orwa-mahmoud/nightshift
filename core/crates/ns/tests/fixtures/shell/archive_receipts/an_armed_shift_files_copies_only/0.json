@@ -8,7 +8,7 @@
     "2026-12-12"
   ],
   "stdout": {
-    "text": "<root0.c>/.nightshift/archive/night\narchive-receipts: the shift has not ended, so this is no finished filing: its receipts were copied as they are now, and its folder stays live. File it once it has ended, with: ns archive-receipts --shift night\narchive-receipts: night stays live: it has not ended, so only what is closed was copied\n"
+    "text": "<root0.c>/.nightshift/archive/night\narchive-receipts: night stays live: it has not ended, so only what is closed was copied\n"
   },
   "stderr": {
     "text": ""
