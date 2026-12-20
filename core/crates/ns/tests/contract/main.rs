@@ -93,6 +93,7 @@ mod recovery;
 mod repair;
 mod retain_history;
 mod review;
+mod review_paths;
 mod review_verdicts;
 mod rules_load;
 mod rules_notice;

@@ -8,6 +8,7 @@ use std::path::Path;
 use nightshift_domain::builder_commits::{Fate, Log};
 
 use crate::work_target::Worktree;
+use crate::worktree_release::Into;
 use crate::{git, worktree_release};
 
 /// A commit made in the worktree that neither its own branch nor the shift's holds.
@@ -135,12 +136,17 @@ pub fn sides(w: &Worktree, shift: Option<&str>) -> Result<Vec<Side>, String> {
 }
 
 /// Whether the worktree of `w` holds anything a Builder could have made: a change, a file only it
-/// has, or a commit, on its branch, on another or on none. What cannot be read counts.
+/// has, a Git command it did not finish, or a commit, on its branch, on another or on none. What
+/// cannot be read counts.
 #[must_use]
 pub fn any(w: &Worktree) -> bool {
+    if worktree_release::unreachable(w).is_some() {
+        return true;
+    }
     if w.path.is_dir() {
-        let clean = matches!(worktree_release::dirty(w), Ok(false))
-            && worktree_release::private_files(w).is_ok_and(|files| files.is_empty())
+        let clean = matches!(git::unfinished(&w.path), Ok(None))
+            && matches!(worktree_release::dirty(w), Ok(false))
+            && worktree_release::private_files(w, Into::Files).is_ok_and(|files| files.is_empty())
             && sides(w, None).is_ok_and(|sides| sides.is_empty());
         if !clean {
             return true;
