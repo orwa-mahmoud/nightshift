@@ -14,6 +14,7 @@ mod archive_files;
 mod archive_index;
 mod archive_receipts;
 mod archive_root;
+mod archive_whole;
 mod ask_owner;
 mod attestation;
 mod catalog;
