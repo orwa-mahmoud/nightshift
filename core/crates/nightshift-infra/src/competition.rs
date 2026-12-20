@@ -235,6 +235,32 @@ pub fn notice(site: &Site) -> String {
             continue;
         }
         let key = format!("{} {} {}", item.id, verdict.at, verdict.take);
+        if told.lines().any(|l| l == key) {
+            continue;
+        }
+        let shift = site.selected_shift().unwrap_or_default();
+        let moved = match crate::judging::offer(site, &shift, &item.id) {
+            Ok(now) => record
+                .judging
+                .as_ref()
+                .map_or_default(|j| j.unexamined(&now)),
+            Err(e) => {
+                // Said once the candidates can be read, so nobody is told to merge unread commits.
+                eprintln!(
+                    "nightshift: the candidates of item {} were not read: {e}",
+                    item.id
+                );
+                continue;
+            }
+        };
+        if !moved.is_empty() {
+            let words = crate::judging::unexamined_words(&moved, &item.id, "");
+            news((
+                format!("{key} unexamined"),
+                format!("competition: item {}: {words}.", item.id),
+            ));
+            continue;
+        }
         news((key, format!(
             "competition: {} Item {} ({}): merge that candidate's branch, run the item's gates, and finish the item; `ns competition show --item {}` lists the branches.",
             verdict.sentence(),
