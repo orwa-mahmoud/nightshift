@@ -33,7 +33,7 @@ Supported on any repository or artifact folder that can hold the deliverable. Fo
     A command that only appeared in an `unavailable` source is a gap, not a documented feature.
   - Repository mode: one conventional commit in the work target. Artifact mode: write the receipt
     into
-    `$NS/receipts/` for the deliverable and manifest. Never `git init` or invent repository tooling.
+    `$SHIFT/receipts/` for the deliverable and manifest. Never `git init` or invent repository tooling.
     Both leave the cited-research report beside the doc.
   - Review first writes the deliverable only. Direct mode may edit authorized local doc files
     named in the report; it never publishes or deploys.
