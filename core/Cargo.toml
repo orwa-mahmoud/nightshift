@@ -17,6 +17,10 @@ unsafe_code = "deny"
 all = { level = "deny", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 
+# A backtrace names its file and line; nothing more is kept, so builds link and cache faster.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.release]
 lto = true
 codegen-units = 1
