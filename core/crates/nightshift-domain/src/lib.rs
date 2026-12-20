@@ -56,6 +56,7 @@ pub mod inbox;
 pub mod item_order;
 pub mod json;
 pub mod judging;
+pub mod judging_words;
 pub mod launch;
 pub mod layout;
 pub mod leaving;

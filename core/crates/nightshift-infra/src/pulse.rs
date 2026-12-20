@@ -357,10 +357,10 @@ fn receipt_sections(site: &Site, label: &str) -> String {
 
 /// What a Builder or a Judge of an item's competition is told in place of the receipt notice: the
 /// item's receipt is the coordinator's, so a candidate's Builder writes its own account and a Judge
-/// records a verdict. `None` for everyone else.
+/// votes. `None` for everyone else.
 fn competition_line(site: &Site, label: &str) -> Option<String> {
     use nightshift_domain::shift_records::AgentRole;
-    let (role, _, item) = crate::competition::role_of(site)?;
+    let (role, parent, item) = crate::competition::role_of(site)?;
     match role {
         AgentRole::Candidate(number) => {
             let base = receipt_paths::base(site, label, None);
@@ -371,7 +371,8 @@ fn competition_line(site: &Site, label: &str) -> Option<String> {
             ))
         }
         AgentRole::Judge(number) => Some(format!(
-            "competition: you are judge {number} of the candidates for item {label}. Change no file of the work and write no receipt. List the candidates with `ns competition show --item {item}`, compare them against the item's criteria, checks and evidence, and record your verdict with `ns competition judge --item {item} --recommend --candidate <n> --by \"judge {number}\" --why \"<reasons>\"`, then stop."
+            "competition: you are judge {number} of the candidates for item {label}. Change no file of the work and write no receipt. Compare them against the item's criteria, checks and evidence. {} Then stop.",
+            crate::judging::orders(site, &parent, &item, number)
         )),
         AgentRole::Builder | AgentRole::Review => None,
     }
@@ -386,10 +387,15 @@ fn competition_notice(text: &str, label: &str) -> Option<String> {
         .map(|i| i.id)
         .filter(|id| !id.is_empty())?;
     Some(format!(
-        "this item is a competition of {} candidates, {}, judged by {}: do not build it yourself; start them with `ns competition start --item {id}`, carry on with other items while they work, and follow Competitions in the Agents section of the nightshift skill for the verdict, the merge and the tick",
+        "this item is a competition of {} candidates, {}, judged by {}{}: do not build it yourself; start them with `ns competition start --item {id}`, carry on with other items while they work, and follow Competitions in the Agents section of the nightshift skill for the verdict, the merge and the tick",
         plan.count,
         plan.pace.words(),
-        plan.judge.words()
+        plan.judge.words(),
+        plan.judging
+            .as_ref()
+            .ok()
+            .filter(|s| s.is_vote())
+            .map_or_default(|s| format!(" in {}", s.words()))
     ))
 }
 

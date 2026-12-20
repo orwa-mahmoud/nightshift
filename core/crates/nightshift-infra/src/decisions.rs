@@ -83,17 +83,21 @@ pub fn item_label(site: &Site) -> String {
     if id.is_empty() {
         return String::new();
     }
-    let Some(label) = list.iter().find(|i| i.id == id).map(|i| i.label.clone()) else {
-        return String::new();
-    };
-    let nn = number(&label);
-    let words = Some(words_of(&label))
+    list.iter()
+        .find(|i| i.id == id)
+        .map_or_default(|i| item_words(&i.label))
+}
+
+/// The item labelled `label` as a decision names it.
+fn item_words(label: &str) -> String {
+    let nn = number(label);
+    let words = Some(words_of(label))
         .filter(|w| !w.is_empty())
-        .unwrap_or_else(|| label.clone());
+        .unwrap_or_else(|| label.to_owned());
     if !nn.is_empty() && words != label {
         format!("Item {nn} — {words}")
     } else {
-        label
+        label.to_owned()
     }
 }
 
@@ -128,6 +132,11 @@ fn set_labels(site: &Site, bullet: &mut Bullet) {
 /// # Errors
 /// A bullet that stays in the parking lot, or a write that failed.
 pub fn store(site: &Site, bullet: &str) -> Result<(), StoreError> {
+    store_about(site, None, bullet)
+}
+
+/// Store one bullet about the item labelled `label`, or about the one in hand.
+fn store_about(site: &Site, label: Option<&str>, bullet: &str) -> Result<(), StoreError> {
     if bullet.is_empty() {
         return Ok(());
     }
@@ -150,7 +159,7 @@ pub fn store(site: &Site, bullet: &str) -> Result<(), StoreError> {
     }
     let context = || Context {
         run: shift_name(site),
-        item: item_label(site),
+        item: label.map_or_else(|| item_label(site), item_words),
         created: local_now(Precision::Minute),
     };
     if is_notice_title(&parsed.title) {
@@ -194,10 +203,22 @@ pub fn store(site: &Site, bullet: &str) -> Result<(), StoreError> {
 /// # Errors
 /// The lock is held elsewhere, the bullet stays in the parking lot, or a write failed.
 pub fn park(site: &Site, bullet: &str) -> Result<(), StoreError> {
+    park_one(site, None, bullet)
+}
+
+/// Park one bullet about the item labelled `label`, whichever item is in hand, as [`park`] does.
+///
+/// # Errors
+/// As [`park`].
+pub fn park_about(site: &Site, label: &str, bullet: &str) -> Result<(), StoreError> {
+    park_one(site, Some(label), bullet)
+}
+
+fn park_one(site: &Site, label: Option<&str>, bullet: &str) -> Result<(), StoreError> {
     let lock = site.path("lock").ok_or_else(|| failed("no lock path"))?;
     let stored = {
         let _held = PidLock::acquire(&lock, 10).ok_or_else(|| failed("the site lock is held"))?;
-        store(site, bullet)
+        store_about(site, label, bullet)
     };
     match stored {
         Err(StoreError::Kept) => {

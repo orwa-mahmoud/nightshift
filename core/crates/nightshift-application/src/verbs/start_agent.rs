@@ -778,7 +778,7 @@ fn prompt(h: &Agent) -> String {
     }
     if h.o.judge > 0 {
         let number = h.o.judge;
-        return format!("{you}. You compare the candidates of the item's competition. {skill} under Competitions: read the item with ns punch-list item {item} and list the candidates with ns competition show --item {item}: each has a branch and its own account. Compare them against the item's criteria, checks and evidence, reading each branch's changes. Change no file of the work and make no commit. Record your verdict with ns competition judge --item {item} --recommend --candidate <n> [--with <n,n>] --by \"Judge {number}\" --why \"<your reasons>\", then stop.");
+        return format!("{you}. You compare the candidates of the item's competition. {skill} under Competitions: read the item with ns punch-list item {item} and list the candidates with ns competition show --item {item}: each has a branch and its own account. Compare them against the item's criteria, checks and evidence, reading each branch's changes. Change no file of the work and make no commit. {} Then stop.", nightshift_infra::judging::orders(&h.parent, &parent, item, number));
     }
     if h.o.review {
         let snags = h.parent.path("snag-log").unwrap_or_default();

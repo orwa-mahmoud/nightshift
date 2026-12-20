@@ -9,8 +9,9 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::draft::Draft;
+use crate::judging::Strategy;
 use crate::punch::{self, ItemState};
-use crate::{item_order, plan, plan_records, shift_choices, side_by_side};
+use crate::{competition, item_order, plan, plan_records, shift_choices, side_by_side};
 
 const INDENT: &str = "  ";
 const ITEMS: &str = "Items";
@@ -496,6 +497,12 @@ pub enum Edit {
         id: String,
         files: Vec<String>,
     },
+    /// Who judges an item's competition and how the winner is found; a part left out stays.
+    Judging {
+        id: String,
+        judge: Option<String>,
+        strategy: Option<Strategy>,
+    },
     /// The commands its gates run, in place of the ones listed now.
     Gates {
         commands: Vec<String>,
@@ -545,6 +552,11 @@ pub fn apply(text: &str, edit: &Edit) -> Result<String, Refused> {
         }
         Edit::Remove { id } => remove(text, id),
         Edit::Touches { id, files } => touches(text, id, files),
+        Edit::Judging {
+            id,
+            judge,
+            strategy,
+        } => judging(text, id, judge.as_deref(), *strategy),
         Edit::Gates { commands } => gates(text, commands),
         Edit::Section { heading, text: to } => section(text, heading, to),
     }
@@ -612,6 +624,26 @@ fn touches(text: &str, id: &str, files: &[String]) -> Result<String, Refused> {
         block.insert(1, format!("{INDENT}{}", side_by_side::line(files)));
     }
     lines.all.splice(range, block);
+    Ok(lines.text())
+}
+
+fn judging(
+    text: &str,
+    id: &str,
+    judge: Option<&str>,
+    strategy: Option<Strategy>,
+) -> Result<String, Refused> {
+    let mut lines = Lines::of(text);
+    let range = lines.find(id).ok_or(Refused::NoItem)?;
+    let body = range.start + 1..range.end;
+    let next = competition::judged(&lines.all[body.clone()], judge, strategy).ok_or_else(|| {
+        Refused::Invalid("the item holds no competition; give it a Candidates line".into())
+    })?;
+    let said: Vec<&str> = next.iter().map(String::as_str).collect();
+    if let Some(plan) = competition::in_body(&said) {
+        plan.strategy().map_err(Refused::Invalid)?;
+    }
+    lines.all.splice(body, next);
     Ok(lines.text())
 }
 
