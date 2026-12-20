@@ -5,6 +5,7 @@
 extern crate nightshift_domain;
 
 pub mod active;
+pub mod agent_edits;
 pub mod agent_news;
 pub mod agent_process;
 pub mod agents;
