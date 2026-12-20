@@ -38,6 +38,7 @@ fn windows_person(home: &Path) -> Vec<(&'static str, std::ffi::OsString)> {
         "TEMP",
         "TMP",
         "PATHEXT",
+        "USERNAME",
         "ComSpec",
     ];
     let mut all: Vec<_> = system

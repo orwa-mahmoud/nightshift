@@ -109,12 +109,12 @@ fn reviewed_work_is_merged_once_and_only_as_it_was_read() {
     assert!(
         said.contains(&format!(
             "ok check shared, in {}: check all\n",
-            folder.display()
+            shown(folder)
         )),
         "{said}"
     );
     assert!(
-        said.contains(&format!("ok check web, in {}: check web\n", own.display())),
+        said.contains(&format!("ok check web, in {}: check web\n", shown(&own))),
         "{said}"
     );
     assert!(!said.contains("check api"), "{said}");

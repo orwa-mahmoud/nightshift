@@ -586,7 +586,31 @@ fn nobody_but_the_owner_changes_an_armed_shift() {
     assert!(ask(none.clone(), forged, &[]).contains("only the host"));
     let planted = "echo x > .nightshift/runtime/owner-requests/heard.json";
     let answer = ask(none.clone(), planted, &[]);
-    assert!(answer.contains("control files"), "{answer}");
+    let seen = site(&f, "night");
+    let reader =
+        nightshift_infra::hardhat::Guard::new(&seen, &f.project.display().to_string(), "claude");
+    assert!(
+        answer.contains("control files"),
+        "{answer} targeted {} as {:?} under {:?} there {} session {:?} {:?}",
+        reader.control_targeted(planted),
+        reader.canon(".nightshift/runtime/owner-requests/heard.json"),
+        seen.path("owner-requests").map(|p| (
+            p.is_dir(),
+            reader.canon(&p.display().to_string()),
+            p
+        )),
+        f.project
+            .join(".nightshift/runtime/owner-requests")
+            .is_dir(),
+        fs::read_to_string(
+            f.project
+                .join(".nightshift/shifts/night/runtime/.shift-session")
+        ),
+        fs::read_to_string(
+            f.project
+                .join(".nightshift/shifts/night/runtime/shift-log.md")
+        ),
+    );
     // The folder need not be there yet: the same command can make it.
     fs::remove_dir_all(f.project.join(".nightshift/runtime/owner-requests")).expect("removed");
     let made = format!("mkdir -p .nightshift/runtime/owner-requests && {planted}");

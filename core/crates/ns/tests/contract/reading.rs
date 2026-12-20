@@ -177,7 +177,9 @@ fn work_the_coordinator_built_or_merged_is_read_in_its_own_checkout() {
     assert_eq!(code, 0, "{said}");
     ended(&agent(&f, "review-aa11"));
     let place = |wt: &Path, at: &str| format!("{} at commit {at}", shown(wt));
-    assert!(told(&f, "review-aa11").contains(&place(&own, &commit_of)));
+    assert!(told(&f, "review-aa11")
+        .replace('\\', "/")
+        .contains(&place(&own, &commit_of)));
     assert_eq!(checkouts(&f), before);
 
     // Edits a Builder left uncommitted are its work too, and are read where they are.
