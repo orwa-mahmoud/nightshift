@@ -242,10 +242,19 @@ const windowOf = (readings: readonly TimedReading[], at: number, names: Allowanc
   };
 };
 
+const NAMED_WINDOWS: Partial<Readonly<Record<string, number>>> = { "five-hour": 300, weekly: 10_080, monthly: 43_200 };
+/** The minutes of a window that has no name of its own; null for one that has. */
+export const minutesOf = (window: string): number | null => {
+  const minutes = /^(\d+)-minutes$/.exec(window)?.[1];
+  return minutes === undefined ? null : Number(minutes);
+};
+/** How many minutes a window lasts, so that an allowance shows them in one order whichever was read first. */
+const lastsOf = ({ window }: TimedReading): number => minutesOf(window ?? "") ?? NAMED_WINDOWS[window ?? ""] ?? Number.MAX_SAFE_INTEGER;
+
 const windowsOf = (readings: readonly TimedReading[], at: number, names: AllowanceNames): readonly EnergyWindow[] => {
   const told = readings.filter(({ window }) => window !== null);
   const byWindow = gathered(told, windowKeyOf);
-  const windows = [...byWindow.values()].flatMap((own) => {
+  const windows = [...byWindow.values()].sort(([left], [right]) => (left === undefined || right === undefined ? 0 : lastsOf(left) - lastsOf(right))).flatMap((own) => {
     const last = own.at(-1);
     // A refusal that named no window gives way to a newer word that the account is served.
     if (last?.window === UNSPECIFIED && told.some((other) => other.at > last.at && other.availability === AVAILABILITY.available)) return [];
