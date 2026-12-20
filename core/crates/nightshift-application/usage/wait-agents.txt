@@ -1,0 +1,14 @@
+ns wait-agents — wait until an agent of this shift finishes, fails or goes quiet.
+
+  ns wait-agents [--run NAME] [--project DIR]
+
+For the Coordinator, as a background command of its host: the host reports the command's end, so
+the turn can end and the owner's messages are answered meanwhile. Agents that run as processes of
+their own are waited for; the host itself reports the Coordinator's own subagents.
+
+It ends with one line that says what happened, naming each agent by its role and item. A change
+that came before it started ends it at once, and each change is told once, so it is run again for
+the next one. It also ends when the shift stops, ends or passes its deadline, and when no agent is
+left to wait for.
+
+Exit: 0 with the line · 1 usage or no such shift

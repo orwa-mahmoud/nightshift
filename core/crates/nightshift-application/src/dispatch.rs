@@ -69,7 +69,7 @@ const READ_ONLY: [&str; 9] = [
 ];
 
 /// The verbs that act on a project named by `--project`; the dispatcher passes the workspace.
-const TAKE_PROJECT: [&str; 64] = [
+const TAKE_PROJECT: [&str; 65] = [
     "extend",
     "set-rule",
     "archive-receipts",
@@ -129,6 +129,7 @@ const TAKE_PROJECT: [&str; 64] = [
     "work-mode",
     "work-target",
     "workers",
+    "wait-agents",
     "watchman",
     "dispute",
     "keys",

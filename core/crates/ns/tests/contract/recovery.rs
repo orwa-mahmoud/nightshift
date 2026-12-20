@@ -8,13 +8,13 @@ use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use nightshift_infra::progress;
 use nightshift_infra::site::Site;
 
 use crate::app_start::{until, App, Person, CLAUDE_COPY, CODEX_COPY, SHIFT};
-use crate::support::{sleeper, system_path, without_worker_marks};
+use crate::support::{set_modified, sleeper, system_path, without_worker_marks};
 
 const RULES: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
@@ -475,6 +475,66 @@ fn a_coordinator_whose_subagents_have_their_items_is_held_for_one_that_can_start
     };
     assert!(held("gate-subagent-free", &format!("{LIST}{FREE}")));
     assert!(!held("gate-subagent-behind", &format!("{LIST}{BEHIND}")));
+}
+
+/// `ns wait-agents`, left to run.
+fn waiting(n: &Night) -> Child {
+    n.ns(&["dispatch", "wait-agents", "--run", "night"], &[])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("it starts")
+}
+
+fn line(child: Child) -> String {
+    let out = child.wait_with_output().expect("it ends");
+    assert!(out.status.success(), "{out:?}");
+    let text = String::from_utf8(out.stdout).expect("text");
+    assert_eq!(text.lines().count(), 1, "one line: {text}");
+    text
+}
+
+#[test]
+fn a_wait_ends_with_each_change_of_the_agents_once() {
+    let n = Night::new("recovery-wait", &format!("{LIST}{BEHIND}{FREE}"));
+    let ids = ["aa11", "bb22", "cc33", "dd44"];
+    let mut at_work: Vec<Child> = ids.iter().map(|_| sleeper()).collect();
+    let records: Vec<String> = ids
+        .iter()
+        .zip(&at_work)
+        .map(|(id, child)| n.builder(id, &child.id().to_string(), ""))
+        .collect();
+
+    let mut wait = waiting(&n);
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(wait.try_wait().expect("asked").is_none(), "all are at work");
+    end(at_work.remove(0));
+    n.file(&format!("{}/.ended", records[0]), "");
+    let said = line(wait);
+    assert!(said.contains("Builder of item aa11 finished"), "{said}");
+
+    // Ended before the next wait began, with its words kept in the shift log.
+    end(at_work.remove(0));
+    n.file("runtime/shift-log.md", "2026-12-20 02:00:00 (UTC+04:00) · helper night-builder-bb22 left item bb22: out of usage · “resets at 3am”\n");
+    n.builder("bb22", "", "exit=1\n");
+    let said = line(waiting(&n));
+    assert!(
+        said.contains("item bb22 failed (out of usage: resets at 3am)") && !said.contains("aa11"),
+        "{said}"
+    );
+
+    // One that runs and writes nothing, told once and still quiet after.
+    let long_ago = SystemTime::now() - Duration::from_hours(2);
+    for file in [".shift-lease", "worker-result"] {
+        set_modified(&n.at(&format!("{}/{file}", records[2])), long_ago);
+    }
+    let said = line(waiting(&n));
+    assert!(said.contains("item cc33 still runs"), "{said}");
+    let wait = waiting(&n);
+    std::thread::sleep(Duration::from_millis(500));
+    n.file("STOP", "stopped by owner\n");
+    assert!(line(wait).contains("was told to stop"));
+    at_work.into_iter().for_each(end);
 }
 
 /// The worker of a shift started from an app opened with another agent's copy dies; its own
