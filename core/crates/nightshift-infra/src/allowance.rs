@@ -66,6 +66,34 @@ pub fn told_in(dir: &Path) -> Vec<(String, Observation)> {
         .collect()
 }
 
+/// What an agent's hosts said, kept while its folder is made anew: each stream's name and text.
+pub struct Kept(Vec<(String, String)>);
+
+/// What was recorded for the agent of `site`, to [`put_back`] once its folder was made anew. An agent
+/// started again on an item goes on from what the one before it used up.
+#[must_use]
+pub fn keep(site: &Site) -> Kept {
+    Kept(
+        site.path("events")
+            .map_or_default(|dir| events::streams(&dir, STREAM)),
+    )
+}
+
+/// Put back what [`keep`] took.
+///
+/// # Errors
+/// The shift's events folder could not be written.
+pub fn put_back(site: &Site, Kept(streams): &Kept) -> io::Result<()> {
+    let Some(dir) = site.path("events").filter(|_| !streams.is_empty()) else {
+        return Ok(());
+    };
+    std::fs::create_dir_all(&dir)?;
+    for (name, text) in streams {
+        crate::write::replace(&dir.join(name), text)?;
+    }
+    Ok(())
+}
+
 /// Record what `record`, the conversation of `session`, says is left, with the account its host
 /// is signed in to. `working` is whether the session is at work now, as a tool call shows.
 ///
@@ -158,7 +186,7 @@ fn write(
         .collect();
     let mut seen = seen.clone();
     if seen.source.account.is_none() {
-        if let Some(source) = said::settled(&history, seen.worker) {
+        if let Some(source) = said::settled(&history, &seen.source.host, seen.worker) {
             seen.source = source;
         }
     }

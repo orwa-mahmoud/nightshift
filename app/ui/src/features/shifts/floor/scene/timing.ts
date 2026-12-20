@@ -44,5 +44,16 @@ export const clockAt = (timing: Timing, { now, passed, reducedMotion }: Viewer):
 /** How much of the shift passes while something lasts `seconds` for the viewer, such as a gesture. */
 export const lasting = ({ pace }: SceneClock, seconds: number): number => seconds * SECOND_MS * pace;
 
+/** How many of `times`, which are in order, have come by `at`. A long shift has thousands, and this is asked with every frame. */
+export const countBy = (times: readonly number[], at: number): number => {
+  let [from, to] = [0, times.length];
+  while (from < to) {
+    const middle = (from + to) >> 1;
+    if ((times[middle] ?? Infinity) <= at) from = middle + 1;
+    else to = middle;
+  }
+  return from;
+};
+
 /** The last instant before the next of `times`, which are in order; without end once there is none. */
-export const untilNext = (times: readonly number[], at: number): number => (times.find((time) => time > at) ?? Infinity) - 1;
+export const untilNext = (times: readonly number[], at: number): number => (times[countBy(times, at)] ?? Infinity) - 1;

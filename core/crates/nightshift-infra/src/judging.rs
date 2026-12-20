@@ -368,6 +368,23 @@ impl<'a> Steps<'a> {
         }
     }
 
+    /// The candidates nobody built, which the Coordinator goes on without.
+    pub fn without_candidates(&mut self, gone: &[usize]) {
+        for n in gone {
+            let step = json!({ "kind": "withdrawn", "candidate": n });
+            if self.presented().get(&(*n as u64)) != Some(&&step) {
+                self.step(&step);
+            }
+        }
+    }
+
+    /// The Judges whose vote the Coordinator goes on without.
+    pub fn without_judges(&mut self, gone: &[usize]) {
+        for n in gone {
+            self.step(&json!({ "kind": "withoutJudge", "judge": n }));
+        }
+    }
+
     /// Every candidate on offer is before the Judges; one that already was is told once.
     pub fn present(&mut self, offer: &Candidates) {
         for (n, at) in offer {

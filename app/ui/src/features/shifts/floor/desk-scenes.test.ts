@@ -32,7 +32,7 @@ vi.mock("three", async (importOriginal) => {
 });
 
 const PALETTE: FloorPalette = { station: { waiting: "#202020", blocked: "#212121", working: "#303030", review: "#313131", done: "#404040", stopped: "#505050" }, paused: "#808080", decision: "#909090", failed: "#c00000" };
-const WORDS: SceneWords = { energy: { remaining: String, unknown: "unknown", stale: "stale", limited: "limited", resetsIn: String, resetDue: "due" }, say: ({ fact }) => fact, judge: String, ballot: String, allowance: (host) => host, window: (_, window) => window };
+const WORDS: SceneWords = { energy: { remaining: String, unknown: "unknown", stale: "stale", limited: "limited", resetsIn: String, resetClock: String, resetDue: "due" }, say: ({ fact }) => fact, judge: String, ballot: String, allowance: (host) => host, window: (_, window) => window };
 const FRAME_MS = 50;
 const RECORDED = [...TOLD_EVENTS, ...TOLD_RECORDS];
 const TIMES = [...new Set(RECORDED.map((each) => Date.parse(each.at)))].sort((left, right) => left - right);
