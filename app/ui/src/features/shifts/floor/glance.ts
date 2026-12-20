@@ -30,8 +30,8 @@ const ACTIVE: ReadonlySet<string> = new Set([STATION_STATES.working, STATION_STA
 export const glanceOf = (state: FloorState, seatedAt?: string | null): FloorGlance => {
   const where = (match: (station: FloorStation) => boolean) => state.stations.filter(match);
   const helped = new Set(state.workers.filter((worker) => worker.role !== COORDINATOR).map((worker) => worker.itemId));
-  const inHand = new Set(state.stations.filter((station) => ACTIVE.has(station.state)).map((station) => station.itemId));
-  /** The coordinator looks in on an item an agent holds, or one already closed: neither is its own work. */
+  const inHand = new Set(state.stations.filter((station) => ACTIVE.has(station.state) && station.left === null).map((station) => station.itemId));
+  /** The coordinator looks in on an item an agent holds, one an agent left and nobody took up, or one already closed: none is its own work. */
   const ownItem = (itemId: string | null) => (itemId !== null && inHand.has(itemId) && !helped.has(itemId) ? itemId : null);
   return {
     // While the shift is paused nobody works on anything.

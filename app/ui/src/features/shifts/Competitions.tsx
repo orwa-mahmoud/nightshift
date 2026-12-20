@@ -223,7 +223,10 @@ const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<{ proje
   const earlier = competition.verdicts.filter((verdict) => verdict !== shown);
   const votes = votesOf(competition);
   const live = shift.place === SHIFT_PLACES.live;
-  const waits = live && chosen === undefined && competition.judge.person;
+  // The person is asked once there is something to choose: whoever judges first has recommended one, or, when nobody does, every candidate has ended.
+  const judgedFirst = competition.judge.coordinator || competition.judge.models.length > 0;
+  const ready = competition.verdicts.length > 0 || (!judgedFirst && competition.candidates.every((candidate) => candidate.state === CANDIDATE_STATES.ended || candidate.state === CANDIDATE_STATES.stopped));
+  const waits = live && chosen === undefined && competition.judge.person && ready;
   return (
     <Paper withBorder radius="md" p="md" component="section" data-testid="item-competition" data-item={competition.itemId}>
       <Stack gap="sm">

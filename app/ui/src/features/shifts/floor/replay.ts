@@ -114,6 +114,9 @@ export interface FloorState {
   readonly last: TimelineEvent | null;
 }
 
+/** The floor whose coordinator is gone, as the app finds it although no moment says so: its desk is empty. */
+export const withoutCoordinator = (state: FloorState): FloorState => ({ ...state, workers: state.workers.filter((worker) => worker.id !== COORDINATOR) });
+
 /** The key its words go by: a Builder with a number makes that candidate. */
 export const roleKey = (role: WorkerRole, number: number | null): WorkerRole | "candidate" => (role === AGENT_ROLES.builder && number !== null ? "candidate" : role);
 

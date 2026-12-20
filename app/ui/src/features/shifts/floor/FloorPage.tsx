@@ -25,6 +25,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
 import { IconArrowLeft, IconPlayerPauseFilled, IconPlayerPlayFilled } from "@tabler/icons-react";
 import { useShift, useTimeline } from "../api";
+import { GONE, STANDING_COLOURS } from "../standing";
 import { atWork } from "../at-work";
 import { ShiftActions } from "../shift-panels";
 import { ReceiptReader } from "../shift-records";
@@ -42,7 +43,7 @@ import { useAgentName } from "./agent-name";
 import { glanceOf } from "./glance";
 import { paceOf, playbackTimes, playOn, type Speed, SPEEDS } from "./playback";
 import classes from "./floor.module.css";
-import { breaksOf, COORDINATOR, type FloorState, type FloorWorker, floorAt, spanOf, withLive, roleKey } from "./replay";
+import { breaksOf, COORDINATOR, type FloorState, type FloorWorker, floorAt, spanOf, withLive, withoutCoordinator, roleKey } from "./replay";
 import { countBy, TICK_MS, type Timing, untilNext } from "./scene/timing";
 import { stageAt } from "./stage";
 import { storyOf } from "./story";
@@ -110,11 +111,12 @@ const shownReceiptOf = (pickedReceipt: string | null, stepped: { readonly from: 
 };
 
 /** Whether the shift stands paused or ended at the moment shown; nothing while it is under way. */
-const FloorStatus = ({ paused, pause, ended }: Readonly<Pick<FloorState, "paused" | "pause" | "ended">>) => {
+const FloorStatus = ({ paused, pause, ended, deserted }: Readonly<Pick<FloorState, "paused" | "pause" | "ended"> & { /** The shift runs and its own agent is gone. */ deserted: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
-  if (!paused && pause === null && !ended) return null;
+  if (!paused && pause === null && !ended && !deserted) return null;
   return (
     <Group gap="xs">
+      {deserted && <Badge color={STANDING_COLOURS[GONE]}>{t(`state.${GONE}`)}</Badge>}
       {paused && <Badge color="gray">{t("floor.paused")}</Badge>}
       {pause !== null && <Badge color="gray">{t("floor.steps.paused")}</Badge>}
       {ended && pause === null && <Badge color="teal">{t("floor.ended")}</Badge>}
@@ -201,7 +203,12 @@ export const FloorPage = () => {
   const seats = useCastSeats(timeline.data?.seats ?? NO_SEATS);
   const activity = useMemo(() => activityOf(events, records, seats), [events, records, seats]);
   const beside = useMemo(() => ({ pauses, reviews: activity.reviews }), [pauses, activity]);
-  const state = useMemo(() => floorAt(items, events, at, order, beside), [items, events, at, order, beside]);
+  // Nobody writes down that the shift's own agent died: the app finds it gone, so the newest moment shows its desk empty.
+  const deserted = live && shift.data?.gone !== undefined && at >= (span?.to ?? 0);
+  const state = useMemo(() => {
+    const told = floorAt(items, events, at, order, beside);
+    return deserted ? withoutCoordinator(told) : told;
+  }, [items, events, at, order, beside, deserted]);
   const ownModel = shift.data?.models[0];
   const cast = useMemo(() => castOf(events, seats, ownModel), [events, seats, ownModel?.host, ownModel?.model]);
   const stage = useMemo(() => stageAt(state, cast, at), [state, cast, at]);
@@ -417,7 +424,7 @@ export const FloorPage = () => {
           <PageHeading
             name={shift.data.title}
             trail={trail}
-            status={<FloorStatus paused={state.paused} pause={state.pause} ended={state.ended} />}
+            status={<FloorStatus paused={state.paused} pause={state.pause} ended={state.ended} deserted={deserted} />}
           />
           <PageAction label={t("floor.back")} icon={<IconArrowLeft size={16} />} onClick={() => void navigate(projectShiftPath(projectId, shiftId))} />
           {span === null ? (
