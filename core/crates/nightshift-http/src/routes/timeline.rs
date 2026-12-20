@@ -3,7 +3,7 @@
 use serde_json::{json, Value};
 
 use nightshift_application::app::contract::{status, value};
-use nightshift_application::app::runs::Role;
+use nightshift_application::app::shifts::Role;
 use nightshift_application::app::timeline::{self, AllowanceTold, Timeline};
 use nightshift_domain::allowance::{Availability, Observation};
 use nightshift_domain::shift_records::AgentRole;
@@ -11,7 +11,7 @@ use nightshift_domain::shift_timeline::{format_at, Moment, Seat};
 use nightshift_infra::judging::Told;
 use nightshift_infra::review_steps;
 
-use super::runs::{ready_project, run_error};
+use super::shifts::{ready_project, record_error};
 use crate::Answer;
 
 /// A moment as the contract shapes it.
@@ -25,7 +25,7 @@ pub fn moment_json(m: &Moment) -> Value {
         "decisionId": m.decision_id,
         "title": m.title,
         "role": m.role.map(|r| Role::Agent(r).word()),
-        "lane": m.role.and_then(nightshift_domain::shift_records::AgentRole::number),
+        "number": m.role.and_then(nightshift_domain::shift_records::AgentRole::number),
         "failed": m.failed,
         "left": m.left.map(|w| value("LEAVE_REASONS", w.key())),
         "said": m.said,
@@ -39,7 +39,7 @@ fn seat_json(s: &Seat) -> Value {
         "to": s.to,
         "itemId": s.item_id,
         "role": s.role.map(|r| Role::Agent(r).word()),
-        "lane": s.role.and_then(nightshift_domain::shift_records::AgentRole::number),
+        "number": s.role.and_then(nightshift_domain::shift_records::AgentRole::number),
         "host": s.host,
         "model": s.model,
         "subagent": s.subagent,
@@ -60,7 +60,7 @@ fn step_json(t: &Told) -> Value {
     out.insert("at".into(), json!(format_at(t.at, 0)));
     out.insert("itemId".into(), json!(t.item));
     out.insert("role".into(), json!(role.map(|r| Role::Agent(r).word())));
-    out.insert("lane".into(), json!(judge));
+    out.insert("number".into(), json!(judge));
     Value::Object(out)
 }
 
@@ -73,7 +73,7 @@ fn review_json(t: &review_steps::Told) -> Value {
     out.insert("at".into(), json!(format_at(t.at, 0)));
     out.insert("itemId".into(), json!(t.item));
     out.insert("role".into(), json!(t.role.map(|r| Role::Agent(r).word())));
-    out.insert("lane".into(), json!(t.role.and_then(AgentRole::number)));
+    out.insert("number".into(), json!(t.role.and_then(AgentRole::number)));
     Value::Object(out)
 }
 
@@ -96,7 +96,7 @@ fn allowance_json(t: &AllowanceTold) -> Value {
         "at": format_at(*at, 0),
         "itemId": t.agent.as_ref().map(|(_, item)| item),
         "role": role.map(|r| Role::Agent(r).word()),
-        "lane": role.and_then(AgentRole::number),
+        "number": role.and_then(AgentRole::number),
         "kind": value("RECORD_KINDS", "allowance"),
         "reading": {
             "host": source.host,
@@ -125,7 +125,7 @@ fn records_json(t: &Timeline) -> Vec<Value> {
 pub fn timeline_json(project_id: &str, t: Timeline) -> Value {
     json!({
         "projectId": project_id,
-        "runId": t.run_id,
+        "shiftId": t.shift_id,
         "events": t.moments.iter().map(moment_json).collect::<Vec<_>>(),
         "decisions": { "parked": t.decisions.parked, "answered": t.decisions.answered },
         "records": records_json(&t),
@@ -134,16 +134,16 @@ pub fn timeline_json(project_id: &str, t: Timeline) -> Value {
     })
 }
 
-/// The timeline of the shift `run_id` belongs to.
+/// The timeline of the shift `shift_id` belongs to.
 #[must_use]
-pub fn answer(project_id: &str, run_id: &str) -> Answer {
+pub fn answer(project_id: &str, shift_id: &str) -> Answer {
     let project = match ready_project(project_id) {
         Ok(p) => p,
         Err(a) => return a,
     };
-    match timeline::counted(&project, run_id) {
+    match timeline::counted(&project, shift_id) {
         Ok(t) => Answer::json(status("ok"), &timeline_json(project_id, t)),
-        Err(e) => run_error("reading a timeline", e),
+        Err(e) => record_error("reading a timeline", e),
     }
 }
 
@@ -166,14 +166,14 @@ mod tests {
             json!({
                 "kind": "competition-step", "step": ballot, "itemId": "aa11",
                 "id": "competition-aa11-00004-d89c705a", "at": "2026-12-20T00:58:00+00:00",
-                "role": "judge", "lane": 2,
+                "role": "judge", "number": 2,
             })
         );
         let opened = step_json(&told(
             json!({ "kind": "competition", "candidates": [1, 2] }),
         ));
         assert_eq!(
-            (&opened["role"], &opened["lane"]),
+            (&opened["role"], &opened["number"]),
             (&json!(null), &json!(null))
         );
     }
@@ -196,12 +196,12 @@ mod tests {
             json!({
                 "kind": "review", "step": "askedAgain", "round": 2, "revisions": { "web": "c2" },
                 "id": "review-aa11-00006-d89c705a", "at": "2026-12-20T00:58:00+00:00",
-                "itemId": "aa11", "role": "review", "lane": null,
+                "itemId": "aa11", "role": "reviewer", "number": null,
             })
         );
         let merged = told(None, json!({ "step": "integrated" }));
         assert_eq!(
-            (&merged["role"], &merged["lane"]),
+            (&merged["role"], &merged["number"]),
             (&json!(null), &json!(null))
         );
     }

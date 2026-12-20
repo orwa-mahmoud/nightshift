@@ -46,7 +46,7 @@
   },
   "from": {
     "owner": "Вы",
-    "worker": "Смена"
+    "agent": "Смена"
   },
   "actions": {
     "stop": "Остановить смену",
@@ -88,8 +88,8 @@
       "start": "Смена началась",
       "item-started": "Пункт начат",
       "item-finished": "Пункт завершён",
-      "helper-joined": "Помощник подключился",
-      "helper-ended": "Помощник закончил",
+      "agent-joined": "Помощник подключился",
+      "agent-ended": "Помощник закончил",
       "item-stopped": "Пункт остановлен",
       "usage-limit": "Лимит использования",
       "revival": "Смена возобновлена",
@@ -99,9 +99,9 @@
     },
     "roles": {
       "coordinator": "Координатор",
-      "helper": "Помощник",
-      "review": "Проверяющий",
-      "attempt": "Попытка {{lane}}",
+      "builder": "Помощник",
+      "reviewer": "Проверяющий",
+      "candidate": "Попытка {{lane}}",
       "judge": "Судья {{lane}}"
     },
     "glance": {

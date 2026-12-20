@@ -1,4 +1,4 @@
-import { RUN_ROLES } from "@contracts/runs";
+import { AGENT_ROLES } from "@contracts/shifts";
 import { SECOND_MS } from "@core/time";
 import { Group } from "three";
 import { type AllowanceNames, energyAt, type EnergyMoment, type FloorActivity, NO_ACTIVITY } from "../activity";
@@ -57,7 +57,7 @@ export const sceneAt = ({ reviews, competitions }: FloorActivity, itemId: string
   return review >= competition ? SCENES.review : SCENES.competition;
 };
 
-const REVIEW_ROLES: Partial<Readonly<Record<SeatPlan["role"], ReviewFigure["role"]>>> = { [COORDINATOR]: "coordinator", [RUN_ROLES.helper]: "builder", [RUN_ROLES.attempt]: "builder", [RUN_ROLES.review]: "reviewer" };
+const REVIEW_ROLES: Partial<Readonly<Record<SeatPlan["role"], ReviewFigure["role"]>>> = { [COORDINATOR]: "coordinator", [AGENT_ROLES.builder]: "builder", [AGENT_ROLES.reviewer]: "reviewer" };
 
 /** What plays at one desk. */
 interface DeskScene {
@@ -90,7 +90,7 @@ class DeskReview implements DeskScene {
       // Somebody on the way takes part once it sits, and from then on.
       return [{ id: agentId, role: part, at, seatedSince: figure === undefined ? Infinity : Math.max(since, this.host.satAt(agentId) ?? since), expression: character?.expression ?? null }];
     });
-    this.#scene = { figures, paper, reader: papers.get(workerId(RUN_ROLES.review, null, this.itemId)) ?? paper.at, steps: reviews.get(this.itemId) ?? [], clock: 0, pace: SECOND_MS, still: true };
+    this.#scene = { figures, paper, reader: papers.get(workerId(AGENT_ROLES.reviewer, null, this.itemId)) ?? paper.at, steps: reviews.get(this.itemId) ?? [], clock: 0, pace: SECOND_MS, still: true };
   }
 
   show(clock: SceneClock): void {
@@ -131,15 +131,15 @@ class DeskCompetition implements DeskScene {
     }
     this.#figures.clear();
     for (const [agentId, figure] of seated) this.#figures.set(agentId, figure);
-    const of = (role: SeatPlan["role"]) => seats.flatMap((seat) => (seat.role === role && seat.lane !== null && seated.has(seat.agentId) ? [{ ...seat, lane: seat.lane }] : []));
+    const of = (role: SeatPlan["role"]) => seats.flatMap((seat) => (seat.role === role && seat.number !== null && seated.has(seat.agentId) ? [{ ...seat, number: seat.number }] : []));
     this.#input = {
       desk: { x: middle.x, z: middle.z, width },
       papers: new Map(record.candidates.flatMap(({ number }) => {
-        const place = papers.get(workerId(RUN_ROLES.attempt, number, this.itemId));
+        const place = papers.get(workerId(AGENT_ROLES.builder, number, this.itemId));
         return place === undefined ? [] : [[number, place] as const];
       })),
-      builders: of(RUN_ROLES.attempt).map(({ agentId, lane, at }) => ({ agentId, candidate: lane, seat: at })),
-      judges: of(RUN_ROLES.judge).map(({ agentId, lane, at, character }) => ({ agentId, judge: lane, seat: at, expression: character?.expression ?? null })),
+      builders: of(AGENT_ROLES.builder).map(({ agentId, number, at }) => ({ agentId, candidate: number, seat: at })),
+      judges: of(AGENT_ROLES.judge).map(({ agentId, number, at, character }) => ({ agentId, judge: number, seat: at, expression: character?.expression ?? null })),
       record,
       clock: { at: 0, gesture: SECOND_MS },
       reducedMotion: false,

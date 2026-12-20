@@ -1,4 +1,4 @@
-import type { Plan, PlanRun, RunChecks, RunQuestions } from "@contracts/plans";
+import type { Plan, PlanShift, ShiftChecks, ShiftQuestions } from "@contracts/plans";
 import { ASK_TIMEOUTS, CHECK_TIMES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Select, Stack } from "@mantine/core";
@@ -22,11 +22,11 @@ const NO_LIMIT = 0;
  * answer, and how long it may last. Each shows today's value, where it comes from and what it does,
  * and is written on the plan as it is chosen. It reaches that run alone.
  */
-export const RunSettings = ({ projectId, planKey, run }: Readonly<{ projectId: string; planKey: Plan["key"]; run: PlanRun }>) => {
+export const RunSettings = ({ projectId, planKey, run }: Readonly<{ projectId: string; planKey: Plan["key"]; run: PlanShift }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const lines = useRunLines();
-  const saving = useActionClick(PLAN_ACTIONS.run);
-  const set = (change: Readonly<{ checks?: RunChecks; questions?: RunQuestions; hours?: number }>) => { saving.send({ projectId, planKey, ...change }); };
+  const saving = useActionClick(PLAN_ACTIONS.shift);
+  const set = (change: Readonly<{ checks?: ShiftChecks; questions?: ShiftQuestions; hours?: number }>) => { saving.send({ projectId, planKey, ...change }); };
   const checks = run.checks.value;
   const questions = run.questions.value;
   const hours = run.hours.value;

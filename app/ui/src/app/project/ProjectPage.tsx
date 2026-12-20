@@ -47,14 +47,14 @@ export const ProjectPage = () => {
   const { t: tChat } = useTranslation(NAMESPACES.chat);
   const panel = useChatPanel();
   const catalog = useCatalog();
-  const purposes = [SESSION_PURPOSES.plan, SESSION_PURPOSES.run, SESSION_PURPOSES.review] as const;
+  const purposes = [SESSION_PURPOSES.plan, SESSION_PURPOSES.shift, SESSION_PURPOSES.review] as const;
 
   useAction(
     () => ({
       descriptor: {
         key: "project.session",
         kind: ACTION_KINDS.navigate,
-        description: "Open a new session about the open project in the panel: to plan work, run a plan, or review a finished run.",
+        description: "Open a new session about the open project in the panel: to plan work, run a plan, or review a finished shift.",
         arguments: {
           type: "object",
           properties: { purpose: { type: "string", enum: [...purposes], description: "What the session is for." } },
@@ -73,7 +73,7 @@ export const ProjectPage = () => {
       descriptor: {
         key: "project.tab",
         kind: ACTION_KINDS.navigate,
-        description: "Show one part of the open project: its runs, plans, drafts, decisions, open findings, history or health. Its catalogs open on the catalogs page.",
+        description: "Show one part of the open project: its shifts, plans, drafts, decisions, open findings, history or health. Its catalogs open on the catalogs page.",
         arguments: {
           type: "object",
           properties: { tab: { type: "string", enum: [...PROJECT_TABS], description: "The part to show." } },

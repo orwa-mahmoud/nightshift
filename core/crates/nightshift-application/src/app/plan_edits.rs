@@ -88,8 +88,8 @@ fn item(f: &Map<String, Value>, plan: &Plan) -> Result<String, PlansError> {
         .ok_or_else(|| PlansError::Refused(Some("the plan has no such item".to_owned())))
 }
 
-/// The edit that writes how the run works.
-fn run_edit(f: &Map<String, Value>, now: &str) -> Result<Edit, PlansError> {
+/// The edit that writes how the shift works.
+fn shift_edit(f: &Map<String, Value>, now: &str) -> Result<Edit, PlansError> {
     let read = |v: &Value| (!v.is_null()).then(|| v.clone());
     let refused = |why: String| PlansError::Refused(Some(why));
     let choices = Choices {
@@ -185,7 +185,7 @@ fn asked(
                 part,
             )
         }
-        "run" => (run_edit(f, now)?, None),
+        "shift" => (shift_edit(f, now)?, None),
         "team" => {
             let change = team::Change::from_json(&Value::Object(f.clone()))
                 .map_err(|why| PlansError::Refused(Some(why)))?;
@@ -205,9 +205,9 @@ fn asked(
     })
 }
 
-/// How the plan's run would work: each choice with where it comes from, the plan itself, the
-/// project's rules or the default every run starts with.
-fn run_json(project: &Path, text: &str) -> Value {
+/// How the plan's shift would work: each choice with where it comes from, the plan itself, the
+/// project's rules or the default every shift starts with.
+fn shift_json(project: &Path, text: &str) -> Value {
     let mine = Choices::of(text);
     let rules = nightshift_infra::site::Site::open(project, None)
         .ok()
@@ -302,8 +302,8 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
             "checks",
             "questions",
             "hours",
-            "main",
-            "helpers",
+            "coordinator",
+            "builders",
             "files",
             "revision",
         ],
@@ -362,8 +362,8 @@ pub struct Extras {
     /// The contract's sections, with what each is at.
     pub sections: Value,
     pub lacks: Value,
-    /// How its run would work.
-    pub run: Value,
+    /// How its shift would work.
+    pub shift: Value,
     /// Who works it.
     pub team: Value,
     pub text: String,
@@ -385,7 +385,7 @@ pub fn extras(project: &Path, key: &str) -> Result<Extras, PlansError> {
     Ok(Extras {
         sections,
         lacks: lacks_json(&now.text),
-        run: run_json(project, &now.text),
+        shift: shift_json(project, &now.text),
         team: team::Team::of(&now.text).to_json(),
         text: now.text,
     })

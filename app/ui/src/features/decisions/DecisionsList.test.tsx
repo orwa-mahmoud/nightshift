@@ -19,7 +19,7 @@ const DECISION: Decision = {
   kind: "decision",
   status: "open",
   state: DECISION_STATES.open,
-  run: "export-notes",
+  shift: "export-notes",
   item: "n2co",
   by: "",
   created: "2026-11-18 07:05 (UTC+04:00)",
@@ -34,8 +34,8 @@ const DECISION: Decision = {
 };
 
 const SECOND: Decision = { ...DECISION, id: "k2aa", title: "Keep the scheduled check", text: "Run it nightly?\n\n**Default:** keep the schedule.\n**Rollback:** turn the schedule off." };
-const APPROVED: Decision = { ...DECISION, id: "a1pp", title: "Ship the export", status: "approved", state: DECISION_STATES.approved, run: "tidy-logs", by: "Mina", answered: "2026-11-19 09:00 (UTC+04:00) — ship it tonight", answeredAt: "2026-11-19 09:00 (UTC+04:00)", answer: "ship it tonight" };
-const IGNORED: Decision = { ...DECISION, id: "i9gn", title: "Rename the folder", status: "ignored", state: DECISION_STATES.ignored, run: "tidy-logs", by: "Sam", answered: "", answeredAt: "", answer: "" };
+const APPROVED: Decision = { ...DECISION, id: "a1pp", title: "Ship the export", status: "approved", state: DECISION_STATES.approved, shift: "tidy-logs", by: "Mina", answered: "2026-11-19 09:00 (UTC+04:00) — ship it tonight", answeredAt: "2026-11-19 09:00 (UTC+04:00)", answer: "ship it tonight" };
+const IGNORED: Decision = { ...DECISION, id: "i9gn", title: "Rename the folder", status: "ignored", state: DECISION_STATES.ignored, shift: "tidy-logs", by: "Sam", answered: "", answeredAt: "", answer: "" };
 const NOTICE: Decision = { ...DECISION, id: "n0tc", title: "[notice] the shift was revived", status: "ignored", state: DECISION_STATES.ignored, notice: true };
 
 const PROJECTS: ProjectsResponse = {
@@ -62,7 +62,7 @@ const answered = (records: readonly Decision[], url: string): Response => {
     (record) =>
       (kind === null || (kind === "notice") === record.notice) &&
       (states.length === 0 || states.includes(record.state)) &&
-      ((query.get(DECISION_QUERY.run) ?? "") === "" || record.run === query.get(DECISION_QUERY.run)) &&
+      ((query.get(DECISION_QUERY.shift) ?? "") === "" || record.shift === query.get(DECISION_QUERY.shift)) &&
       ((query.get(DECISION_QUERY.by) ?? "") === "" || record.by === query.get(DECISION_QUERY.by)) &&
       (words === "" || `${record.title} ${record.text} ${record.answer}`.toLowerCase().includes(words)),
   );
@@ -185,7 +185,7 @@ describe("the decisions list", () => {
   });
 
   it("groups the list by run or by state, under a heading for each", async () => {
-    open("/decisions?state=all&group=run", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    open("/decisions?state=all&group=shift", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     await waitFor(() => { expect(screen.getAllByTestId("decision-group").map((group) => group.getAttribute("data-group"))).toEqual(["export-notes", "tidy-logs"]); });
     const tidy = screen.getAllByTestId("decision-group")[1];
     if (tidy === undefined) throw new Error("the second group is missing");

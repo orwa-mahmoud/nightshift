@@ -1,6 +1,6 @@
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
-import type { RunDetail, RunMessage } from "@contracts/runs";
-import { MESSAGE_SENDERS, RUN_PLACES, RUN_STATES } from "@contracts/runs";
+import type { ShiftDetail, ShiftMessage } from "@contracts/shifts";
+import { MESSAGE_SENDERS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Button, Group, Paper, Stack, Text, Textarea, TextInput } from "@mantine/core";
@@ -16,13 +16,13 @@ import { messageRun, stopRun } from "./api";
 import { withKeys } from "@shared/ui/keys";
 
 /** Message or stop a running shift, and its thread of messages. */
-export const RunActions = ({ run, projectId }: Readonly<{ run: RunDetail; projectId: string }>) => {
+export const RunActions = ({ run, projectId }: Readonly<{ run: ShiftDetail; projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const queryClient = useQueryClient();
   const [message, setMessage] = useState("");
   const [reason, setReason] = useState("");
   const { call, error } = useClick();
-  const live = run.place === RUN_PLACES.live && run.state === RUN_STATES.armed;
+  const live = run.place === SHIFT_PLACES.live && run.state === SHIFT_STATES.armed;
   const refresh = () =>
     void queryClient.invalidateQueries({
       queryKey: QUERY_KEYS.runs(projectId),
@@ -31,9 +31,9 @@ export const RunActions = ({ run, projectId }: Readonly<{ run: RunDetail; projec
   useAction(
     () => ({
       descriptor: {
-        key: "run.stop",
+        key: "shift.stop",
         kind: ACTION_KINDS.destructive,
-        description: "Issue a stop-work order to the open run; unfinished items stay open.",
+        description: "Issue a stop-work order to the open shift; unfinished items stay open.",
         arguments: {
           type: "object",
           properties: {
@@ -59,9 +59,9 @@ export const RunActions = ({ run, projectId }: Readonly<{ run: RunDetail; projec
   useAction(
     () => ({
       descriptor: {
-        key: "run.message",
+        key: "shift.message",
         kind: ACTION_KINDS.write,
-        description: "Send the open run a message; the shift reads it at its next step.",
+        description: "Send the open shift a message; the shift reads it at its next step.",
         arguments: {
           type: "object",
           properties: { text: { type: "string", description: "The message." } },
@@ -87,9 +87,9 @@ export const RunActions = ({ run, projectId }: Readonly<{ run: RunDetail; projec
           <Group justify="space-between">
             <Group gap="xs">
               <TextInput size="xs" value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} placeholder={t("actions.stopReason")} />
-              <ConfirmButton size="xs" variant="light" label={t("actions.stop")} body={t("actions.stopBody")} onConfirm={() => { call("run.stop", reason === "" ? {} : { reason }, () => { setReason(""); }); }} />
+              <ConfirmButton size="xs" variant="light" label={t("actions.stop")} body={t("actions.stopBody")} onConfirm={() => { call("shift.stop", reason === "" ? {} : { reason }, () => { setReason(""); }); }} />
             </Group>
-            <Button size="xs" disabled={message.trim() === ""} onClick={() => { call("run.message", { text: message }, () => { setMessage(""); }); }}>
+            <Button size="xs" disabled={message.trim() === ""} onClick={() => { call("shift.message", { text: message }, () => { setMessage(""); }); }}>
               {t("actions.send")}
             </Button>
           </Group>
@@ -101,7 +101,7 @@ export const RunActions = ({ run, projectId }: Readonly<{ run: RunDetail; projec
 };
 
 /** The run's messages, the person's and the shift's replies, oldest first. */
-export const MessageThread = ({ messages }: Readonly<{ messages: readonly RunMessage[] }>) => {
+export const MessageThread = ({ messages }: Readonly<{ messages: readonly ShiftMessage[] }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const format = useFormat();
   if (messages.length === 0) return null;

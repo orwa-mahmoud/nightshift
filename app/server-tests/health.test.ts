@@ -56,7 +56,7 @@ describe("the projects' health over HTTP", () => {
     expect(all.projects.map((project) => [project.name, project.state])).toEqual([["ended", HEALTH_STATES.read], ["bare", HEALTH_STATES.notSetUp]]);
     const health = all.projects[0];
     if (health === undefined) throw new Error("the first project's health is missing");
-    expect(health.reports.map((report) => report.run)).toEqual(["night"]);
+    expect(health.reports.map((report) => report.shift)).toEqual(["night"]);
     const findings = findingsOf(health);
     expect(findings.some((finding) => finding.level === HEALTH_LEVELS.works)).toBe(true);
     const cut = findings.find((finding) => finding.text.includes("was started and did not finish"));

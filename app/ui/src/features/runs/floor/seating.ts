@@ -1,5 +1,5 @@
 import { COORDINATOR, type FloorWorker, IN_HAND, type LiveFloor, READING_ROLES, watchFloor, WORKER_STATES, WORKING_ROLES, type WorkerRole } from "./replay";
-import { RUN_ROLES } from "@contracts/runs";
+import { AGENT_ROLES } from "@contracts/shifts";
 import type { TimelineEvent } from "@contracts/timeline";
 
 /** The sides of a desk: whoever makes the work sits at the near one, whoever reads it across from them. */
@@ -55,13 +55,13 @@ const LEAD_PLACE = 0;
 const NOBODY: Seating = { desks: [], seats: new Map() };
 
 /** Among those who sit down at the same moment, whoever makes the work comes first. */
-const ORDER: Readonly<Record<WorkerRole, number>> = { [RUN_ROLES.helper]: 0, [RUN_ROLES.attempt]: 1, [COORDINATOR]: 2, [RUN_ROLES.review]: 3, [RUN_ROLES.judge]: 4 };
+const ORDER: Readonly<Record<WorkerRole, number>> = { [AGENT_ROLES.builder]: 0, [COORDINATOR]: 1, [AGENT_ROLES.reviewer]: 2, [AGENT_ROLES.judge]: 3 };
 
 interface Sitter {
   readonly workerId: string;
   readonly deskId: string;
   readonly role: WorkerRole;
-  readonly lane: number | null;
+  readonly number: number | null;
   /** It left its item unfinished: the chair is its own, and empty. */
   readonly gone: boolean;
 }
@@ -97,11 +97,11 @@ const coordinatorDesk = (floor: LiveFloor, coordinator: FloorWorker, current: st
 const sittersOf = (floor: LiveFloor, current: string | undefined): readonly Sitter[] => {
   const sitters = [...floor.workers.values()].flatMap((worker): readonly Sitter[] => {
     const deskId = worker.id === COORDINATOR ? coordinatorDesk(floor, worker, current) : worker.itemId;
-    return worker.state === WORKER_STATES.away || deskId === null ? [] : [{ workerId: worker.id, deskId, role: worker.role, lane: worker.lane, gone: false }];
+    return worker.state === WORKER_STATES.away || deskId === null ? [] : [{ workerId: worker.id, deskId, role: worker.role, number: worker.number, gone: false }];
   });
   const gone = [...floor.stations.values()].flatMap(({ left }): readonly Sitter[] =>
-    left === null || floor.workers.has(left.workerId) ? [] : [{ workerId: left.workerId, deskId: left.itemId, role: RUN_ROLES.helper, lane: null, gone: true }]);
-  return [...sitters, ...gone].sort((left, right) => left.deskId.localeCompare(right.deskId) || ORDER[left.role] - ORDER[right.role] || (left.lane ?? 0) - (right.lane ?? 0) || left.workerId.localeCompare(right.workerId));
+    left === null || floor.workers.has(left.workerId) ? [] : [{ workerId: left.workerId, deskId: left.itemId, role: AGENT_ROLES.builder, number: null, gone: true }]);
+  return [...sitters, ...gone].sort((left, right) => left.deskId.localeCompare(right.deskId) || ORDER[left.role] - ORDER[right.role] || (left.number ?? 0) - (right.number ?? 0) || left.workerId.localeCompare(right.workerId));
 };
 
 const firstFree = (taken: ReadonlySet<number>): number => {

@@ -514,8 +514,8 @@ export class FloorScene {
   }
 
   /** Its role, with the number of its candidate, and its character when it has one. */
-  #titleOf(role: WorkerRole, { lane, character }: Actor): string {
-    const title = this.palette.labels?.role(role, lane) ?? `${role} ${lane === null ? "" : String(lane)}`.trim();
+  #titleOf(role: WorkerRole, { number, character }: Actor): string {
+    const title = this.palette.labels?.role(role, number) ?? `${role} ${number === null ? "" : String(number)}`.trim();
     return character === null ? title : `${title} · ${`${character.mark} ${character.name}`.trim()}`;
   }
 

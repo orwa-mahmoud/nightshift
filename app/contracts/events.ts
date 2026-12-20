@@ -58,7 +58,7 @@ export type AppEvent =
   | {
       readonly type: typeof EVENT_TYPES.timeline;
       readonly projectId: string;
-      readonly runId: string;
+      readonly shiftId: string;
       readonly event: TimelineEvent;
       readonly at: string;
     };

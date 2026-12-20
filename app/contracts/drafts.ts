@@ -23,7 +23,7 @@ export interface Draft {
   /** What it came from, as Markdown; empty when it was written as it is. */
   readonly from: string;
   readonly created: string;
-  /** The plan or run that took it, as a Markdown link; empty while none did. */
+  /** The plan or shift that took it, as a Markdown link; empty while none did. */
   readonly plan: string;
   /** When it was dropped, and why. */
   readonly closed: string;

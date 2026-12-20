@@ -10,9 +10,9 @@ export const HEALTH_PATHS = {
   project: "/api/projects/:projectId/health",
   /** POST a `RepairRequest`: run the fix one of the project's findings names. */
   repairs: "/api/projects/:projectId/repairs",
-  /** GET: what Cleaner would take, `?run=` for one run; POST a `CleanRequest`: take it. */
+  /** GET: what Cleaner would take, `?shift=` for one shift; POST a `CleanRequest`: take it. */
   clean: "/api/projects/:projectId/maintenance/clean",
-  /** GET: every Cleaner pass the project's runs recorded, newest first. */
+  /** GET: every Cleaner pass the project's shifts recorded, newest first. */
   cleanHistory: "/api/projects/:projectId/maintenance/history",
   /** GET: what `ns retain-history` would expire, keep and protect; POST a `RetentionApplyRequest`: remove the approved candidates. */
   retention: "/api/projects/:projectId/maintenance/retention",
@@ -34,14 +34,14 @@ export interface CleanCandidate {
   readonly depends: readonly string[];
 }
 
-/** A leftover Cleaner leaves, and why: a working or resumable run, a held lock, a link, an exclusion, a setting. */
+/** A leftover Cleaner leaves, and why: a working or resumable shift, a held lock, a link, an exclusion, a setting. */
 export interface CleanSkip {
   readonly path: string;
   readonly key: string;
   readonly reason: string;
 }
 
-/** A worktree a done run left, for the owner to review: Cleaner never removes one. */
+/** A worktree a finished shift left, for the owner to review: Cleaner never removes one. */
 export interface CleanWorktree {
   readonly path: string;
   readonly branch: string;
@@ -63,13 +63,13 @@ export interface CleanPass {
 }
 
 export interface CleanRequest {
-  /** One run; left out, every run of the project. */
-  readonly run?: string;
+  /** One shift; left out, every shift of the project. */
+  readonly shift?: string;
 }
 
-/** One pass a run's shift log recorded. */
+/** One pass a shift's log recorded. */
 export interface CleanHistoryEntry {
-  readonly run: string;
+  readonly shift: string;
   /** When the shift log says it happened, as written. */
   readonly at: string;
   readonly text: string;
@@ -82,7 +82,7 @@ export type HealthLevel = (typeof HEALTH_LEVELS)[keyof typeof HEALTH_LEVELS];
 /** The part of a project a finding is about. */
 export const HEALTH_AREAS = {
   project: "project",
-  runs: "runs",
+  shifts: "shifts",
   rules: "rules",
   hooks: "hooks",
   watchman: "watchman",
@@ -104,9 +104,9 @@ export interface HealthFinding {
   readonly fix: readonly string[] | null;
 }
 
-/** One report: a run's, or the project's own when it keeps one shift or has no state yet. */
+/** One report: a shift's, or the project's own when it keeps one shift or has no state yet. */
 export interface HealthReport {
-  readonly run: string | null;
+  readonly shift: string | null;
   readonly findings: readonly HealthFinding[];
 }
 
@@ -249,7 +249,7 @@ export interface RetentionMissing {
 }
 
 export interface RetentionPreview {
-  /** The run that is armed, `workspace` for a single-shift layout; nothing is removed while one is. */
+  /** The shift that is armed, `workspace` for a single-shift layout; nothing is removed while one is. */
   readonly armed: string | null;
   readonly settings: RetentionSettings;
   /** Settings that cannot be read or are not applied, each saying what retention does instead. */

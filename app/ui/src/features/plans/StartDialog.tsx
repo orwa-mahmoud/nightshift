@@ -85,7 +85,7 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, choice
                 comboboxProps={{ withinPortal: false }}
               />
             )}
-            {plan.run !== null && <RunSettings projectId={projectId} planKey={plan.key} run={plan.run} />}
+            {plan.shift !== null && <RunSettings projectId={projectId} planKey={plan.key} run={plan.shift} />}
             <AgentChecks projectId={projectId} plan={plan} all />
             {data.planRoomOpen && (
               <Alert color="yellow" variant="light" title={t("start.planRoomTitle")}>

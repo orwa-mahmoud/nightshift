@@ -13,7 +13,7 @@ export interface Actor {
   /** What it is there for; null on the bench. */
   readonly role: WorkerRole | null;
   /** The number of the candidate it builds, or its own as a judge; null for everyone else. */
-  readonly lane: number | null;
+  readonly number: number | null;
   /** The character it works as at this moment; null when the records name none. */
   readonly character: CharacterTag | null;
   /** Its chair; null on the bench. */
@@ -152,7 +152,7 @@ export const stageAt = (state: FloorState, cast: Cast, at: number): Stage => {
       workerId: worker?.id ?? null,
       coordinates,
       role: worker?.role ?? null,
-      lane: worker?.lane ?? null,
+      number: worker?.number ?? null,
       character: (coordinates ? coordinating : helping?.turn)?.character ?? null,
       seat,
       papers: held,

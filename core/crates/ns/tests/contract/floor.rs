@@ -24,7 +24,7 @@ used=$(cat "$HOME/used"); echo $((used + 12)) > "$HOME/used"
 record="$HOME/record-$$.jsonl"
 at=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 echo '{"timestamp":"'$at'","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"limit_id":"codex","primary":{"used_percent":'$used'.0,"window_minutes":300,"resets_at":4000000000},"plan_type":"plus"}}}' > "$record"
-say='{"session_id":"agent-'$$'","tool_name":"Bash","tool_input":{"command":"true"},"transcript_path":"'$record'","cwd":"'$PWD'"}'
+say='{"session_id":"session-id-'$$'","tool_name":"Bash","tool_input":{"command":"true"},"transcript_path":"'$record'","cwd":"'$PWD'"}'
 # The guard before a call takes the conversation for the shift's own, and the pulse follows the call.
 for hook in hardhat pulse; do echo "$say" | "$NS_BIN" hook codex $hook > /dev/null 2>> "$HOME/hook.log"; done
 echo $$ > made.txt
@@ -128,17 +128,19 @@ fn a_shifts_ballots_and_allowances_read_the_same_while_it_runs_and_once_it_is_fi
     let all = records(&f, "night");
     assert_eq!(all[..early.len()], early, "what was told stays as it was");
     let ballots = all.iter().filter(|r| r["step"]["kind"] == "ballot");
-    let judges: Vec<&Value> = ballots.map(|r| &r["lane"]).collect();
-    assert_eq!(judges, [&json!(1), &json!(2), &json!(3)]);
+    // The Judges vote at the same time, so their ballots come in any order.
+    let mut judges: Vec<_> = ballots.map(|r| r["number"].as_u64()).collect();
+    judges.sort_unstable();
+    assert_eq!(judges, [Some(1), Some(2), Some(3)]);
 
     // Each agent's host spoke in that agent's own folder, and both agents share one account.
     let said: Vec<&Value> = all.iter().filter(|r| r["kind"] == "allowance").collect();
-    let who = |r: &Value| (r["role"].clone(), r["lane"].clone(), r["itemId"].clone());
+    let who = |r: &Value| (r["role"].clone(), r["number"].clone(), r["itemId"].clone());
     let mut speakers: Vec<_> = said.iter().map(|r| who(r).1.as_u64()).collect();
     speakers.sort_unstable();
     assert_eq!(speakers, [Some(1), Some(2)], "{said:#?}");
     let reading = &said[0]["reading"];
-    assert_eq!(said[0]["role"], "attempt");
+    assert_eq!(said[0]["role"], "builder");
     assert_eq!(reading["host"], "codex");
     assert_eq!(reading["window"], "five-hour");
     assert_eq!(reading["remainingPercent"], 80.0);
@@ -146,7 +148,7 @@ fn a_shifts_ballots_and_allowances_read_the_same_while_it_runs_and_once_it_is_fi
     assert!(reading["account"].is_string());
     assert_eq!(reading["account"], said[1]["reading"]["account"]);
     let text = live.to_string();
-    for private in ["person-id", "workspace-id", "agent-", "record-"] {
+    for private in ["person-id", "workspace-id", "session-id-", "record-"] {
         assert!(!text.contains(private), "{private} is in {text}");
     }
     let named: Vec<&Value> = live["seats"]
@@ -164,7 +166,7 @@ fn a_shifts_ballots_and_allowances_read_the_same_while_it_runs_and_once_it_is_fi
     assert!(nightshift_infra::shift_end::end(&site, "the test is done"));
     let archive = ["archive-receipts", "--shift", "night", "--carry-forward"];
     ns(&f, &archive);
-    let shifts = nightshift_application::app::runs::all(&f.project).expect("the shifts");
+    let shifts = nightshift_application::app::shifts::all(&f.project).expect("the shifts");
     let filed = shifts
         .iter()
         .find(|r| r.archive.is_some() && r.parent_id.is_none())

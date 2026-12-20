@@ -24,12 +24,12 @@ const SETTINGS: SettingsResponse = {
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-const inspection = (runId: string, day: string): Destination => ({
-  kind: "run",
+const inspection = (shiftId: string, day: string): Destination => ({
+  kind: "shift",
   projectId: "p1",
-  runId,
+  shiftId,
   title: `Failed inspection, ${day}`,
-  path: `/projects/p1/runs/${runId}?${new URLSearchParams({ [HIGHLIGHT_PARAM]: `run:${runId}` }).toString()}`,
+  path: `/projects/p1/runs/${shiftId}?${new URLSearchParams({ [HIGHLIGHT_PARAM]: `run:${shiftId}` }).toString()}`,
   at: "2026-12-12T09:00:00Z",
   matched: ["failed", "inspection"],
 });
@@ -38,8 +38,8 @@ const TUESDAY = inspection("r-tue", "Tuesday");
 
 /** A run's page, with what a destination's highlight names. */
 const RunStub = () => {
-  const { runId = "" } = useParams();
-  return <div data-guide-target={`run:${runId}`}>Run {runId}</div>;
+  const { shiftId = "" } = useParams();
+  return <div data-guide-target={`run:${shiftId}`}>Run {shiftId}</div>;
 };
 
 /** Answers a find with what the test says, when the test says. */
@@ -58,8 +58,8 @@ const openWindow = (initial = "/") => {
           { path: "/", element: <p>Projects page</p> },
           { path: "/settings", element: <p>Settings page</p> },
           { path: "/projects/:projectId", element: <p>Project page</p> },
-          { path: "/projects/:projectId/runs/:runId", element: <RunStub /> },
-          { path: "/projects/:projectId/runs/:runId/floor", element: <p>Replay</p> },
+          { path: "/projects/:projectId/runs/:shiftId", element: <RunStub /> },
+          { path: "/projects/:projectId/runs/:shiftId/floor", element: <p>Replay</p> },
         ],
       },
     ],
@@ -77,7 +77,7 @@ const settled = async (window: Window) => {
   await waitFor(() => { expect(window.catalog.state().theme).toBe("light"); });
 };
 
-const DISPATCHING = [REPRESENTATIVE_KEYS.conversation, REPRESENTATIVE_KEYS.relay, REPRESENTATIVE_KEYS.convene, REPRESENTATIVE_KEYS.join, REPRESENTATIVE_KEYS.prepare, REPRESENTATIVE_KEYS.progress, REPRESENTATIVE_KEYS.startRun, REPRESENTATIVE_KEYS.report, REPRESENTATIVE_KEYS.stopRun];
+const DISPATCHING = [REPRESENTATIVE_KEYS.conversation, REPRESENTATIVE_KEYS.relay, REPRESENTATIVE_KEYS.convene, REPRESENTATIVE_KEYS.join, REPRESENTATIVE_KEYS.prepare, REPRESENTATIVE_KEYS.progress, REPRESENTATIVE_KEYS.startShift, REPRESENTATIVE_KEYS.report, REPRESENTATIVE_KEYS.stopShift];
 
 describe("finding a place and going there", () => {
   beforeEach(() => {
@@ -90,7 +90,7 @@ describe("finding a place and going there", () => {
       if (method === "PUT" && url === CHAT_PATHS.catalogEntries) return new Response(null, { status: 204 });
       if (method !== "GET") {
         sent.push(request);
-        if (url === "/api/projects/p1/runs") return json({ outcome: "started", runId: "r-new" });
+        if (url === "/api/projects/p1/shifts") return json({ outcome: "started", shiftId: "r-new" });
         if (url === CHAT_PATHS.sessions) return json({ id: "s-plan" });
         if (url === CHAT_PATHS.messages("s-plan")) return json({ queued: false });
         return new Response(null, { status: 204 });
@@ -102,9 +102,9 @@ describe("finding a place and going there", () => {
       if (url === "/api/agents/claude") return json(agentOf("claude", ["opus"]));
       if (url === "/api/characters") return json(charactersOf([]));
       if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
-      if (url === "/api/projects/p1/plans/inspection") return json({ plan: { key: "inspection", name: "Inspection", team: { main: { host: "codex", model: "gpt-5" }, helpers: null }, roles: NO_ROLES, items: [] } });
+      if (url === "/api/projects/p1/plans/inspection") return json({ plan: { key: "inspection", name: "Inspection", team: { coordinator: { host: "codex", model: "gpt-5" }, builders: null }, roles: NO_ROLES, items: [] } });
       if (url === "/api/projects/p1/start-options") return json({ branch: "main", branches: ["main"], settings: [], coordinator: { host: "claude", model: "", effort: "" }, planRoomOpen: false });
-      if (url === "/api/projects/p1/runs") return json({ runs: live.map((id) => ({ id, title: `Shift ${id}`, state: "armed", role: "shift" })) });
+      if (url === "/api/projects/p1/shifts") return json({ shifts: live.map((id) => ({ id, title: `Shift ${id}`, state: "armed", role: "coordinator" })) });
       return json({ error: "not-found" }, 404);
     });
   });
@@ -132,7 +132,7 @@ describe("finding a place and going there", () => {
     const keys = window.catalog.list().map((entry) => entry.key);
     for (const key of DISPATCHING) expect(keys).not.toContain(key);
     expect(keys).toEqual(expect.arrayContaining([REPRESENTATIVE_KEYS.find, REPRESENTATIVE_KEYS.go]));
-    const receipt = await window.catalog.execute({ key: REPRESENTATIVE_KEYS.startRun, args: { projectId: "p1", planKey: "plan", branch: "main", host: "claude" }, idempotencyKey: "replay-start" });
+    const receipt = await window.catalog.execute({ key: REPRESENTATIVE_KEYS.startShift, args: { projectId: "p1", planKey: "plan", branch: "main", host: "claude" }, idempotencyKey: "replay-start" });
     expect(receipt).toMatchObject({ status: "rejected", reason: "not-available" });
     expect(sent).toEqual([]);
   });
@@ -143,17 +143,17 @@ describe("finding a place and going there", () => {
     expect(window.view.queryByTestId("chat-panel")).toBeNull();
     const keys = window.catalog.list().map((entry) => entry.key);
     expect(keys).toEqual(expect.arrayContaining([...DISPATCHING, REPRESENTATIVE_KEYS.find, REPRESENTATIVE_KEYS.go]));
-    const receipt = await window.catalog.execute(clickCall(REPRESENTATIVE_KEYS.startRun, { projectId: "p1", planKey: "inspection", branch: "nightly", host: "claude" }));
-    expect(receipt).toMatchObject({ status: "executed", result: { runId: "r-new" } });
-    expect(sent).toEqual([expect.objectContaining({ url: "/api/projects/p1/runs", method: "POST", body: { plan: "inspection", host: "claude", background: true, branch: "nightly" } })]);
+    const receipt = await window.catalog.execute(clickCall(REPRESENTATIVE_KEYS.startShift, { projectId: "p1", planKey: "inspection", branch: "nightly", host: "claude" }));
+    expect(receipt).toMatchObject({ status: "executed", result: { shiftId: "r-new" } });
+    expect(sent).toEqual([expect.objectContaining({ url: "/api/projects/p1/shifts", method: "POST", body: { plan: "inspection", host: "claude", background: true, branch: "nightly" } })]);
     expect(window.router.state.location.pathname).toBe("/projects/p1/runs/r-new");
   });
 
   it("starts a plan on the agent it names when the person names none, and goes to the live run", async () => {
     const window = openWindow();
     await settled(window);
-    const receipt = await window.catalog.execute(clickCall(REPRESENTATIVE_KEYS.startRun, { projectId: "p1", planKey: "inspection" }));
-    expect(receipt).toMatchObject({ status: "executed", result: { runId: "r-new", floor: "/projects/p1/runs/r-new/floor" } });
+    const receipt = await window.catalog.execute(clickCall(REPRESENTATIVE_KEYS.startShift, { projectId: "p1", planKey: "inspection" }));
+    expect(receipt).toMatchObject({ status: "executed", result: { shiftId: "r-new", floor: "/projects/p1/runs/r-new/floor" } });
     expect(sent[0]?.body).toEqual({ plan: "inspection", host: "codex", model: "gpt-5", background: true, branch: "main" });
     expect(window.router.state.location.pathname).toBe("/projects/p1/runs/r-new");
   });
@@ -161,7 +161,7 @@ describe("finding a place and going there", () => {
   it("goes between a live run's list and its Floor from any page, and moves nothing when several are live", async () => {
     const window = openWindow();
     await settled(window);
-    const show = (args: Record<string, string>) => window.catalog.execute(clickCall(REPRESENTATIVE_KEYS.showRun, args));
+    const show = (args: Record<string, string>) => window.catalog.execute(clickCall(REPRESENTATIVE_KEYS.showShift, args));
     live = ["r-a", "r-b"];
     expect(await show({ view: "floor" })).toMatchObject({ status: "executed", result: { shown: null, live: [{ project: "harbor", title: "Shift r-a", link: "/projects/p1/runs/r-a/floor" }, { title: "Shift r-b" }] } });
     expect(window.router.state.location.pathname).toBe("/");

@@ -77,7 +77,7 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
         <Group justify="space-between" wrap="nowrap" align="flex-start" gap="xs">
           <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
             {decision.projectName}
-            {decision.run === "" ? "" : ` · ${decision.run}`}
+            {decision.shift === "" ? "" : ` · ${decision.shift}`}
           </Text>
           <Group gap={4} wrap="nowrap">
             {open ? <Standing decision={decision} now={now} /> : <Badge variant="light" color={STATE_COLOURS[decision.state]}>{t(`state.${decision.state}`)}</Badge>}

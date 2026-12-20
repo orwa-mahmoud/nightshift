@@ -57,7 +57,7 @@ export const Notices = ({ notices, showProject }: Readonly<{ notices: readonly P
                 <Inlines inline={parseInline(noticeMessage(notice.title))} />
               </Text>
               <Text size="xs" c="dimmed">
-                {[notice.created === "" ? null : format.dateTime(notice.created), showProject ? notice.projectName : null, notice.run === "" ? null : notice.run].filter((part) => part !== null).join(" · ")}
+                {[notice.created === "" ? null : format.dateTime(notice.created), showProject ? notice.projectName : null, notice.shift === "" ? null : notice.shift].filter((part) => part !== null).join(" · ")}
               </Text>
             </div>
           ))}

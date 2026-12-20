@@ -1,7 +1,7 @@
-import type { ItemAssignment, PlanEdit, PlanEditResponse, PlanResponse, PlanWorkChange, PlanWorkResponse, Seat, StartOptions, TemplatesResponse, WorkerRole, WorkersResponse } from "@contracts/plans";
+import type { ItemAssignment, PlanEdit, PlanEditResponse, PlanResponse, PlanWorkChange, PlanWorkResponse, Seat, StartOptions, TemplatesResponse, SeatRole, AgentDefaultsResponse } from "@contracts/plans";
 import { type Seat as StartSeat, seatOf, seatText } from "@contracts/agents";
 import { PLAN_PATHS } from "@contracts/plans";
-import { RUN_PATHS, type RunActionReceipt } from "@contracts/runs";
+import { SHIFT_PATHS, type ShiftActionReceipt } from "@contracts/shifts";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
@@ -14,7 +14,7 @@ export const useContractTemplates = (projectId: string) =>
   useQuery({ queryKey: QUERY_KEYS.contractTemplates(projectId), queryFn: ({ signal }) => getJson<TemplatesResponse>(fillPath(PLAN_PATHS.templates, { projectId }), signal) });
 
 export const useWorkers = (projectId: string) =>
-  useQuery({ queryKey: QUERY_KEYS.workers(projectId), queryFn: ({ signal }) => getJson<WorkersResponse>(fillPath(PLAN_PATHS.workers, { projectId }), signal) });
+  useQuery({ queryKey: QUERY_KEYS.workers(projectId), queryFn: ({ signal }) => getJson<AgentDefaultsResponse>(fillPath(PLAN_PATHS.agentDefaults, { projectId }), signal) });
 
 /** Makes one edit to a waiting plan, from its page or a conversation. */
 export const editPlan = (projectId: string, planKey: string, edit: PlanEdit) => sendJson<PlanEditResponse>(fillPath(PLAN_PATHS.planEdit, { projectId, planKey }), "POST", edit);
@@ -34,8 +34,8 @@ export const readPlan = (projectId: string, planKey: string) => getJson<PlanResp
 export const assignItem = (projectId: string, planKey: string, itemId: string, update: Partial<ItemAssignment>) =>
   sendJson<PlanResponse>(fillPath(PLAN_PATHS.assignment, { projectId, planKey, itemId }), "POST", update);
 
-export const setRoleDefault = (projectId: string, role: WorkerRole, seat: Seat) =>
-  sendJson<WorkersResponse>(fillPath(PLAN_PATHS.workers, { projectId }), "POST", { role, host: seat.host, model: seat.model ?? "", effort: seat.effort ?? "" });
+export const setRoleDefault = (projectId: string, role: SeatRole, seat: Seat) =>
+  sendJson<AgentDefaultsResponse>(fillPath(PLAN_PATHS.agentDefaults, { projectId }), "POST", { role, host: seat.host, model: seat.model ?? "", effort: seat.effort ?? "" });
 
 /** What Start offers for the project: its branches, its member settings and the coordinator default. */
 export const useStartOptions = (projectId: string, enabled: boolean) =>
@@ -44,7 +44,7 @@ export const useStartOptions = (projectId: string, enabled: boolean) =>
 export const readStartOptions = (projectId: string) => getJson<StartOptions>(fillPath(PLAN_PATHS.startOptions, { projectId }));
 
 /** The person leaves the project's plan room; whether it was open. */
-export const leavePlanRoom = (projectId: string) => sendJson<{ left: boolean }>(fillPath(RUN_PATHS.leavePlanRoom, { projectId }), "POST", {});
+export const leavePlanRoom = (projectId: string) => sendJson<{ left: boolean }>(fillPath(SHIFT_PATHS.leavePlanRoom, { projectId }), "POST", {});
 
 /** The choices a start is made with: the seat that coordinates (its agent, and the connection, model and effort chosen with it), and the branch and member settings when one is chosen. */
 export interface StartChoices {
@@ -56,7 +56,7 @@ export interface StartChoices {
 }
 
 export const startPlan = (projectId: string, plan: string, choices: StartChoices) =>
-  sendJson<RunActionReceipt>(fillPath(RUN_PATHS.runs, { projectId }), "POST", {
+  sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.shifts, { projectId }), "POST", {
     plan,
     host: choices.seat.host,
     background: true,

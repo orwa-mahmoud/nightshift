@@ -7,12 +7,12 @@ import { useTranslation } from "react-i18next";
 import type { FloorPick } from "./floor-scene";
 import { type FloorGlance as Glance, glanceOf } from "./glance";
 import type { FloorState, FloorStation, FloorWorker } from "./replay";
-import { COORDINATOR } from "./replay";
+import { COORDINATOR, roleKey } from "./replay";
 
-/** The words for who a worker is: the coordinator, or a helper's role with its lane. */
+/** The words for who a worker is: the coordinator, or a helper's role with its number. */
 export const useWorkerName = () => {
   const { t } = useTranslation(NAMESPACES.runs);
-  return (worker: Pick<FloorWorker, "role" | "lane">) => t(`floor.roles.${worker.role}`, { lane: worker.lane ?? "" });
+  return (worker: Pick<FloorWorker, "role" | "number">) => t(`floor.roles.${roleKey(worker.role, worker.number)}`, { lane: worker.number ?? "" });
 };
 
 type StationList = Exclude<keyof Glance, "workers" | "active" | "decisions">;

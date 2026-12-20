@@ -109,7 +109,7 @@
     "run": "班次：{{name}}",
     "useProject": "使用项目的设置",
     "source": {
-      "run": "仅为这个班次设置。",
+      "shift": "仅为这个班次设置。",
       "rules": "使用项目的设置。",
       "built-in": "班次和项目都没有设置，因此采用 Nightshift 自己的默认值。"
     },
@@ -169,7 +169,7 @@
       "roles": {
         "chat": "对话",
         "coordinator": "班次的协调者",
-        "helper": "助手",
+        "builder": "助手",
         "reviewer": "复查者"
       },
       "project": "项目 {{name}}",

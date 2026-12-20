@@ -584,7 +584,7 @@ fn a_host_registered_alone_works_for_what_it_registered_and_nothing_else_breaks(
         [("sign-in", "Probe Labs"), ("api-key", "Probe Labs")]
     );
     assert_eq!(agent["capabilities"]["chat"], json!(true));
-    assert_eq!(agent["capabilities"]["worker"], json!(false));
+    assert_eq!(agent["capabilities"]["shift"], json!(false));
     assert_eq!(agent["capabilities"]["schedule"], json!(false));
     assert_eq!(agent["plugin"]["installable"], json!(false));
 
@@ -848,12 +848,12 @@ fn a_scheduled_prompt_refuses_what_its_agent_asks_instead_of_waiting() {
     computer.install_all();
     let (spawner, _started) = recording_spawner();
     let chat = chat_with(spawner, &computer);
-    let run = ChatPrompts(Arc::clone(&chat))
+    let shift = ChatPrompts(Arc::clone(&chat))
         .start_prompt(&schedule("prompt", "host: claude\n"))
         .expect("the prompt starts");
     // No one is there to answer: the ask comes back refused at once, with what to do instead.
     let answered = std::thread::spawn({
-        let door = chat.door(&run.session_id);
+        let door = chat.door(&shift.session_id);
         move || door.ask("Bash", &json!({ "command": "ls" }))
     });
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
@@ -873,7 +873,7 @@ fn a_scheduled_prompt_refuses_what_its_agent_asks_instead_of_waiting() {
             .contains("unattended"),
         "{answer}"
     );
-    (run.stop)();
+    (shift.stop)();
 }
 
 #[test]
@@ -895,7 +895,7 @@ fn a_scheduled_prompt_works_in_its_project_as_a_conversation_of_its_own() {
         .expect("the prompt starts");
     let kept = chat.session(&session.session_id).expect("it is kept");
     assert_eq!(kept.project_id.as_deref(), Some(project.as_str()));
-    assert_eq!(kept.run_id, None);
+    assert_eq!(kept.shift_id, None);
     (session.stop)();
 
     // With no shift at all it starts the same.
@@ -914,10 +914,10 @@ fn a_schedule_keeps_the_effort_it_was_saved_with_through_a_prompt_and_a_plan() {
     let launched = |record: &nightshift_domain::scheduled::Schedule| {
         let (spawner, started) = recording_spawner();
         let chat = chat_with(spawner, &computer);
-        let run = ChatPrompts(Arc::clone(&chat))
+        let shift = ChatPrompts(Arc::clone(&chat))
             .start_prompt(record)
             .expect("the prompt starts");
-        (run.stop)();
+        (shift.stop)();
         let started = started.lock().unwrap();
         started[0].1.clone()
     };
@@ -1054,7 +1054,7 @@ fn a_schedule_that_names_no_agent_runs_on_the_configured_default_or_the_agent_in
     assert_eq!(seat.text(), "codex/api-key model gpt-listed effort high");
     assert!(agents::set_schedule_default(Some("nobody")).is_err());
 
-    // With nothing configured and no agent installed, the run says what to do.
+    // With nothing configured and no agent installed, the shift says what to do.
     agents::set_schedule_default(None).expect("cleared");
     std::fs::remove_file(computer.root.join("bin/agent")).expect("the CLI is removed");
     let why = schedules::seat_of(&unnamed(false, None)).expect_err("no agent");
@@ -1935,7 +1935,7 @@ fn a_restart_keeps_the_line_and_never_resends_a_message_it_cannot_vouch_for() {
     assert_eq!(waiting(&again, &id), []);
 }
 
-/// A project with one run going, on the person's list; answers its id.
+/// A project with one shift going, on the person's list; answers its id.
 fn project_with_a_run(computer: &Computer) -> String {
     let project = computer.root.join("harbor");
     let state = project.join(".nightshift");
@@ -1970,36 +1970,36 @@ fn a_run_session_that_changes_agent_starts_from_the_runs_records_alone() {
         effort: Part::Keep,
     };
 
-    // A session about the run: its secret-sounding words must reach no other agent.
-    let run = chat
-        .start_on(&seat, Purpose::Run, Some(project_id), None)
+    // A session about the shift: its secret-sounding words must reach no other agent.
+    let shift = chat
+        .start_on(&seat, Purpose::Shift, Some(project_id), None)
         .expect("a run session");
     assert_eq!(
-        run.run_id.as_deref(),
+        shift.shift_id.as_deref(),
         Some("night"),
         "the only run going is the one meant"
     );
-    chat.send(&run.id, "the staging password is hunter2")
+    chat.send(&shift.id, "the staging password is hunter2")
         .expect("it is sent");
-    let first = Arc::clone(&hooks_of(&run.id)[0]);
+    let first = Arc::clone(&hooks_of(&shift.id)[0]);
     (first.event)(Event::Message {
         assistant: true,
         text: "Noted, and here is a long answer.".into(),
     });
     turn_ends(&first);
     chat.change(
-        &run.id,
+        &shift.id,
         Change {
             connection: Part::Set("api-key".into()),
             ..moved.clone()
         },
     )
     .expect("it moves to another connection");
-    chat.send(&run.id, "carry on").expect("it is sent");
+    chat.send(&shift.id, "carry on").expect("it is sent");
     let launches = PROBE_LAUNCHES.lock().unwrap().clone();
     let of_run: Vec<_> = launches
         .iter()
-        .filter(|l| l.mcp_url.contains(&run.id))
+        .filter(|l| l.mcp_url.contains(&shift.id))
         .collect();
     let taken_over = of_run.last().expect("a second start");
     assert_eq!(of_run.len(), 2);
@@ -2032,7 +2032,7 @@ fn a_run_session_that_changes_agent_starts_from_the_runs_records_alone() {
         );
     }
     // The person still sees all of it.
-    let kept = chat.detail(&run.id).expect("the session reads");
+    let kept = chat.detail(&shift.id).expect("the session reads");
     assert!(kept["events"].to_string().contains("hunter2"));
 }
 
@@ -2318,12 +2318,12 @@ fn a_conversation_with_a_runs_agent_is_not_rewound() {
     let (spawner, _) = recording_spawner();
     let chat = chat_with(spawner, &computer);
     let seat = Seat::parse("probe-host").expect("a seat");
-    let run = chat
-        .start_on(&seat, Purpose::Run, Some(project_id), None)
+    let shift = chat
+        .start_on(&seat, Purpose::Shift, Some(project_id), None)
         .expect("a run session");
-    exchange(&chat, &run.id, "tick item one", "Done.", None);
-    let first = said(&chat, &run.id)[0].0;
-    let refused = chat.rewind(&run.id, first, "tick item two instead");
+    exchange(&chat, &shift.id, "tick item one", "Done.", None);
+    let first = said(&chat, &shift.id)[0].0;
+    let refused = chat.rewind(&shift.id, first, "tick item two instead");
     assert!(
         matches!(&refused, Err(ChatError::Invalid(why)) if why.contains("shift")),
         "{refused:?}"
@@ -2333,7 +2333,7 @@ fn a_conversation_with_a_runs_agent_is_not_rewound() {
         1,
         "no second conversation, so no second agent"
     );
-    assert_eq!(launches_of(&run.id).len(), 1);
+    assert_eq!(launches_of(&shift.id).len(), 1);
 }
 
 /// A spawner that keeps each line the agent is written, beside what it was started with.
@@ -4384,9 +4384,9 @@ fn a_representatives_call_keeps_who_asked_who_acted_under_which_delegation_and_w
 }
 
 use nightshift_application::app::board::{BoardError, Boards, Parts, Starts};
-use nightshift_application::app::run_actions::Start;
+use nightshift_application::app::shift_actions::Start;
 
-/// A start that records each plan it is asked to start, and answers a run of its own.
+/// A start that records each plan it is asked to start, and answers a shift of its own.
 #[derive(Default)]
 struct Starting {
     started: Mutex<Vec<Start>>,
@@ -4533,7 +4533,7 @@ fn a_board_worked_alone_with_every_stage_off_accepts_approves_and_dispatches_onc
     let before = approved["revision"].as_u64().unwrap();
     let dispatch = json!({ "op": "dispatch", "planRevision": app.plan_revision(), "host": "probe-host", "model": "alpha" });
     let sent = app.made(dispatch.clone());
-    assert_eq!(sent["dispatched"]["run"], "run-1");
+    assert_eq!(sent["dispatched"]["shift"], "run-1");
     assert_eq!(
         sent["dispatched"]["revision"],
         approved["approved"]["revision"]
@@ -4549,7 +4549,7 @@ fn a_board_worked_alone_with_every_stage_off_accepts_approves_and_dispatches_onc
         ("night", "probe-host", Some("alpha"), true)
     );
     // Retried, from the board as it stands or from the revision the first click saw, it answers
-    // the same run.
+    // the same shift.
     app.made(dispatch.clone());
     let mut stale = dispatch;
     stale["boardRevision"] = json!(before);
@@ -4557,7 +4557,7 @@ fn a_board_worked_alone_with_every_stage_off_accepts_approves_and_dispatches_onc
         .boards
         .change(&app.project, "night", &stale, true)
         .expect("the retry answers the run");
-    assert_eq!(retried["dispatched"]["run"], "run-1");
+    assert_eq!(retried["dispatched"]["shift"], "run-1");
     assert_eq!(app.starting.count(), 1, "the plan is started once");
 }
 
@@ -4910,10 +4910,10 @@ fn a_changed_plan_refuses_dispatch_a_review_only_delegation_starts_nothing_and_a
         .boards
         .change(&app.project, "night", &theirs, false)
         .expect("dispatched under the delegation");
-    assert_eq!(sent["dispatched"]["run"], "run-1");
+    assert_eq!(sent["dispatched"]["shift"], "run-1");
     assert_eq!(app.starting.count(), 1);
 
-    // After a restart the drafts, the approval and the run are all there.
+    // After a restart the drafts, the approval and the shift are all there.
     let before = app.detail();
     let (_chat, councils) = councils_on(&computer, Arc::clone(&plans));
     let reopened = Boards::new(
@@ -4966,10 +4966,10 @@ fn a_conversations_agent_reads_what_runs_and_what_waits_with_the_apps_links() {
     };
 
     let now = ask("overview", json!({})).expect("the records read");
-    let run = &now["running"][0];
-    assert_eq!(run["workingOn"], "Keep the heading.");
-    assert_eq!(run["link"], format!("/projects/{project}/runs/night"));
-    assert_eq!(run["lastActivity"], "2026-12-15 23:16:06 (UTC+04:00)");
+    let shift = &now["running"][0];
+    assert_eq!(shift["workingOn"], "Keep the heading.");
+    assert_eq!(shift["link"], format!("/projects/{project}/runs/night"));
+    assert_eq!(shift["lastActivity"], "2026-12-15 23:16:06 (UTC+04:00)");
     assert_eq!(now["projects"][0]["openDecisions"]["total"], 1);
     assert_eq!(now["counts"]["running"], 1);
     assert_eq!(now["counts"]["openDecisions"], 1);
@@ -4989,7 +4989,7 @@ fn a_conversations_agent_reads_what_runs_and_what_waits_with_the_apps_links() {
     );
 
     // A name no project has is told, with the ones there are, rather than answered as nothing.
-    let unknown = ask("runs", json!({ "project": "pier" })).expect_err("no such project");
+    let unknown = ask("shifts", json!({ "project": "pier" })).expect_err("no such project");
     assert!(unknown.contains("harbor"), "{unknown}");
     assert!(ask("take_there", json!({ "link": link })).is_err());
 }
@@ -5365,28 +5365,28 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
     let whole = std::fs::read_to_string(&file).unwrap();
     assert!(whole.contains("  - Make it shine all night.\n  - Verify: it shines\n"));
     assert!(whole.contains("- `npm test`") && whole.contains("  - After item 2.\n"));
-    // How the run works is on the plan, over the project's rules and what every run starts with.
+    // How the shift works is on the plan, over the project's rules and what every shift starts with.
     std::fs::write(
         project.join(".nightshift/rules.json"),
         r#"{ "shift": { "verificationProfile": "strict" }, "askOwner": { "mode": "ask", "waitMinutes": 7, "onTimeout": "wait" } }"#,
     )
     .unwrap();
-    let run = || extras(&project, "evening-work").unwrap().run;
+    let shift = || extras(&project, "evening-work").unwrap().shift;
     assert_eq!(
-        run()["checks"],
+        shift()["checks"],
         json!({ "value": { "kind": "item", "count": null }, "source": "project" })
     );
     assert_eq!(
-        run()["questions"]["value"],
+        shift()["questions"]["value"],
         json!({ "ask": true, "minutes": 7, "onTimeout": "wait" })
     );
-    made(json!({ "op": "run", "checks": { "kind": "items", "count": 2 }, "hours": 3 }));
+    made(json!({ "op": "shift", "checks": { "kind": "items", "count": 2 }, "hours": 3 }));
     assert_eq!(
-        run()["checks"],
+        shift()["checks"],
         json!({ "value": { "kind": "items", "count": 2 }, "source": "plan" })
     );
-    assert_eq!(run()["hours"], json!({ "value": 3, "source": "plan" }));
-    assert_eq!(run()["questions"]["source"], "project");
+    assert_eq!(shift()["hours"], json!({ "value": 3, "source": "plan" }));
+    assert_eq!(shift()["questions"]["source"], "project");
     made(json!({ "op": "remove", "item": id }));
     assert_eq!(
         plans::plan(&project, "evening-work").unwrap().items.len(),
@@ -5396,7 +5396,7 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
         json!({ "op": "add" }),
         json!({ "op": "burn", "item": 1 }),
         json!({ "op": "remove", "item": 9 }),
-        json!({ "op": "run", "checks": { "kind": "items" } }),
+        json!({ "op": "shift", "checks": { "kind": "items" } }),
     ] {
         assert!(edit(&project, "evening-work", &wrong).is_err(), "{wrong}");
     }

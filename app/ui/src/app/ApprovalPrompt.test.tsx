@@ -20,7 +20,7 @@ const from = (sessionId: string): CallOrigin => ({ onBehalf: { requester: REQUES
 const ACTIONS: readonly Pick<ActionDescriptor, "key" | "kind">[] = [
   { key: "decision.answer", kind: ACTION_KINDS.write },
   { key: "schedule.remove", kind: ACTION_KINDS.destructive },
-  { key: "assistant.run.start", kind: ACTION_KINDS.write },
+  { key: "assistant.shift.start", kind: ACTION_KINDS.write },
 ];
 
 let granted: Delegation[];
@@ -133,7 +133,7 @@ describe("asking before an agent's change", () => {
     expect(grants).toEqual([{ byPerson: true, change: expect.objectContaining({ conversation: "s1", projects: ["p1"], decisions: true, level: "execute" }) as unknown }]);
     for (let next = 3; next < 12; next += 1) expect((await ask(...answer(`a${String(next)}`))).status).toBe(RECEIPT_STATUSES.executed);
 
-    for (const other of [await ask(...answer("b1", "p2")), await ask(...answer("a1"), "s2"), await ask("schedule.remove", { projectId: "p1" }), await ask("assistant.run.start", { projectId: "p1" })]) {
+    for (const other of [await ask(...answer("b1", "p2")), await ask(...answer("a1"), "s2"), await ask("schedule.remove", { projectId: "p1" }), await ask("assistant.shift.start", { projectId: "p1" })]) {
       expect(other.status).toBe(RECEIPT_STATUSES.awaitingApproval);
     }
     for (let left = 4; left > 0; left -= 1) await press("Decline");
@@ -146,7 +146,7 @@ describe("asking before an agent's change", () => {
 
   it("offers no more than this once for starting a shift or what cannot be undone", async () => {
     const { ask } = open();
-    for (const key of ["assistant.run.start", "schedule.remove"]) {
+    for (const key of ["assistant.shift.start", "schedule.remove"]) {
       await ask(key, { projectId: "p1" });
       const dialog = await screen.findByRole("dialog");
       expect(within(dialog).queryByRole("button", { name: "Allow in this conversation" })).toBeNull();
@@ -162,7 +162,7 @@ describe("asking before an agent's change", () => {
       if (status === RECEIPT_STATUSES.awaitingApproval) await press("Decline");
       return status === RECEIPT_STATUSES.awaitingApproval;
     };
-    const all = async () => [await asks("decision.answer"), await asks("assistant.run.start"), await asks("schedule.remove")];
+    const all = async () => [await asks("decision.answer"), await asks("assistant.shift.start"), await asks("schedule.remove")];
     expect(await all()).toEqual([true, true, true]);
     catalog.setPolicy("destructive");
     expect(await all()).toEqual([false, true, true]);

@@ -135,17 +135,17 @@ check("the app runs the release's core", /^Core \d+\.\d+\.\d+ at /m.test(app.pri
 check("the app says no agent has the plugin, and what that leaves out", /No agent has the Nightshift plugin installed.*unattended/.test(app.printed()), app.printed());
 check("the app serves its screens", !app.printed().includes("screens are not installed") && (await fetch(app.url)).status === 200, app.printed());
 const id = await projectId(app, harbor);
-const listed = await api(app, "GET", `/api/projects/${id}/runs`);
-check("the app lists the plugin's run under the same id", listed.json?.runs.some((r) => r.id === pluginRun), listed.text);
-const detail = await api(app, "GET", `/api/projects/${id}/runs/${pluginRun}`);
+const listed = await api(app, "GET", `/api/projects/${id}/shifts`);
+check("the app lists the plugin's run under the same id", listed.json?.shifts.some((r) => r.id === pluginRun), listed.text);
+const detail = await api(app, "GET", `/api/projects/${id}/shifts/${pluginRun}`);
 check("the app opens the plugin's run with its item", detail.status === 200 && detail.text.includes("Say hello"), detail.text);
 
-const sent = await api(app, "POST", `/api/projects/${id}/runs/${pluginRun}/messages`, { text: "Use a warm greeting." });
+const sent = await api(app, "POST", `/api/projects/${id}/shifts/${pluginRun}/messages`, { text: "Use a warm greeting." });
 check("the app sends the run a message", sent.status < 300, sent.text);
 const messages = join(runFolder(harbor, pluginRun), "inbox", "messages.md");
 check("the message is in the run's own records", existsSync(messages) && readFileSync(messages, "utf8").includes("Use a warm greeting."));
 
-const stopped = await api(app, "POST", `/api/projects/${id}/runs/${pluginRun}/stop`, { reason: "enough for tonight" });
+const stopped = await api(app, "POST", `/api/projects/${id}/shifts/${pluginRun}/stop`, { reason: "enough for tonight" });
 check("the app stops the plugin's run", stopped.status < 300, stopped.text);
 const status = ns(harbor, ["status", "--project", harbor, "--shift", pluginRun]);
 check("the plugin reads the app's stop-work order", status.status === 0 && /stop/i.test(status.text) && existsSync(join(runFolder(harbor, pluginRun), "STOP")), status.text);
@@ -153,7 +153,7 @@ check("the plugin reads the app's stop-work order", status.status === 0 && /stop
 // A run the app creates, steered by the plugin.
 plan(harbor, "farewell");
 const before = runsOf(harbor);
-const created = await api(app, "POST", `/api/projects/${id}/runs`, { plan: "farewell", host: "claude" });
+const created = await api(app, "POST", `/api/projects/${id}/shifts`, { plan: "farewell", host: "claude" });
 const appRun = runsOf(harbor).find((r) => !before.includes(r));
 check("the app starts a plan as a run", created.status < 300 && appRun !== undefined, created.text);
 check("the app answers with the run's id on disk", created.text.includes(appRun), created.text);
@@ -163,7 +163,7 @@ const told = ns(harbor, ["send-message", "--project", harbor, "--shift", appRun,
 check("the plugin sends the app's run a message", told.status === 0, told.text);
 const halted = ns(harbor, ["stop-shift", "--project", harbor, "--shift", appRun, "--reason", "done"]);
 check("the plugin stops the app's run", halted.status === 0, halted.text);
-const after = await api(app, "GET", `/api/projects/${id}/runs/${appRun}`);
+const after = await api(app, "GET", `/api/projects/${id}/shifts/${appRun}`);
 check("the app shows the plugin's stop on its own run", after.status === 200 && existsSync(join(runFolder(harbor, appRun), "STOP")), after.text);
 
 // State a newer release wrote: readable from both channels, written by neither.
@@ -178,10 +178,10 @@ const refusedPlan = ns(harbor, ["plan-new", "--project", harbor, "--name", "much
 check("the plugin refuses to write a plan on newer state", refusedPlan.status !== 0 && /newer/i.test(refusedPlan.text), refusedPlan.text);
 const refusedStart = ns(harbor, ["start-shift", "--project", harbor, "--plan", "later", "--host", "claude"]);
 check("the plugin refuses to start a run on newer state, and says to upgrade", refusedStart.status !== 0 && /newer/i.test(refusedStart.text) && /upgrade/i.test(refusedStart.text), refusedStart.text);
-const appRefused = await api(app, "POST", `/api/projects/${id}/runs`, { plan: "later", host: "claude" });
+const appRefused = await api(app, "POST", `/api/projects/${id}/shifts`, { plan: "later", host: "claude" });
 check("the app refuses to start a run on newer state", appRefused.status >= 400, appRefused.text);
-const stillListed = await api(app, "GET", `/api/projects/${id}/runs`);
-check("the app still lists the runs of newer state", stillListed.status === 200 && stillListed.json.runs.some((r) => r.id === pluginRun), stillListed.text);
+const stillListed = await api(app, "GET", `/api/projects/${id}/shifts`);
+check("the app still lists the runs of newer state", stillListed.status === 200 && stillListed.json.shifts.some((r) => r.id === pluginRun), stillListed.text);
 check("newer state is left as it was", snapshot() === untouched && readFileSync(marker, "utf8") === `${Number(current.trim()) + 1}\n`);
 writeFileSync(marker, current);
 
@@ -191,7 +191,7 @@ await app.close();
 cpSync(dirname(dirname(pluginNs)), join(home, ".gemini", "config", "plugins", "nightshift"), { recursive: true });
 app = await startApp();
 check("the app sees the plugin an agent installed", !app.printed().includes("No agent has the Nightshift plugin installed"), app.printed());
-const again = await api(app, "GET", `/api/projects/${await projectId(app, harbor)}/runs`);
-check("a restarted app shows both runs", [pluginRun, appRun].every((run) => again.json?.runs.some((r) => r.id === run)), again.text);
+const again = await api(app, "GET", `/api/projects/${await projectId(app, harbor)}/shifts`);
+check("a restarted app shows both runs", [pluginRun, appRun].every((run) => again.json?.shifts.some((r) => r.id === run)), again.text);
 await app.close();
 process.stdout.write(`cross-channel: ${checks} checks passed\n`);

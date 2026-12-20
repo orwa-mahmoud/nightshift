@@ -34,7 +34,7 @@ export const FloorMoments = ({ events, at, lastId, numberOf, onSeek }: Readonly<
           {ofDay.map((event) => {
             const { colour, icon: MarkIcon } = MOMENT_MARKS[event.kind];
             const about = [
-              event.role === null ? null : workerName({ role: event.role, lane: event.lane }),
+              event.role === null ? null : workerName({ role: event.role, number: event.number }),
               event.itemId === null ? null : t("floor.item", { number: numberOf(event.itemId) }),
               event.failed && event.left === null ? t("floor.failedExit") : null,
             ].filter((part) => part !== null);

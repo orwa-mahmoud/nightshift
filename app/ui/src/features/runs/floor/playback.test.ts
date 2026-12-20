@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { playbackTimes } from "./playback";
 import { SIX_EVENTS } from "./six-runs.fixture";
 
-const returns = SIX_EVENTS.filter((moment) => moment.kind === "helper-ended" && !moment.failed).map((moment, i) => ({ ...moment, at: new Date(1000 * i).toISOString() }));
+const returns = SIX_EVENTS.filter((moment) => moment.kind === "agent-ended" && !moment.failed).map((moment, i) => ({ ...moment, at: new Date(1000 * i).toISOString() }));
 
 describe("parallel handoffs", () => {
   it("frames nearby returns together irrespective of arrival order", () => {

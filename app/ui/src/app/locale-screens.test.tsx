@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import type { RunDetail } from "@contracts/runs";
-import { ITEM_STATES, MESSAGE_SENDERS, RUN_PLACES, RUN_ROLES, RUN_STATES } from "@contracts/runs";
+import type { ShiftDetail } from "@contracts/shifts";
+import { ITEM_STATES, MESSAGE_SENDERS, SHIFT_PLACES, AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
 import { AgentsPage } from "@features/agents/AgentsPage";
 import { SessionPage, SessionWindow, SessionsPage } from "@features/chat/SessionsPage";
 import { DecisionsPage } from "@features/decisions/DecisionsPage";
@@ -40,18 +40,18 @@ const word = (language: string, namespace: string, key: string): string => {
 };
 
 const TOTALS = { workingSeconds: null, pausedSeconds: null, pauses: [], input: null, cacheWrite: null, cacheRead: null, output: null, reasoning: null };
-const USAGE = { total: TOTALS, byProject: [{ projectId: "p1", name: "harbor", totals: TOTALS }], byRun: [], byModel: [], byTeammate: [], models: [] };
+const USAGE = { total: TOTALS, byProject: [{ projectId: "p1", name: "harbor", totals: TOTALS }], byShift: [], byModel: [], byTeammate: [], models: [] };
 const SEAT = { host: "claude", model: "", effort: "" };
-const RUN: RunDetail = {
+const RUN: ShiftDetail = {
   id: "tidy-logs",
-  place: RUN_PLACES.live,
+  place: SHIFT_PLACES.live,
   archive: null,
   filedOn: null,
-  role: RUN_ROLES.shift,
-  lane: null,
+  role: AGENT_ROLES.coordinator,
+  number: null,
   parentId: null,
   itemId: null,
-  state: RUN_STATES.armed,
+  state: SHIFT_STATES.armed,
   title: "Tidy the logs",
   open: 1,
   ticked: 1,
@@ -61,8 +61,8 @@ const RUN: RunDetail = {
   models: [{ host: "claude", model: "opus" }],
   time: { workingSeconds: 1800, pausedSeconds: 0 },
   items: [
-    { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: null, criteria: [], worker: null },
-    { number: 2, id: "r0un", title: "Leave a note.", state: ITEM_STATES.open, receiptId: null, criteria: [], worker: null },
+    { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: null, criteria: [], builder: null },
+    { number: 2, id: "r0un", title: "Leave a note.", state: ITEM_STATES.open, receiptId: null, criteria: [], builder: null },
   ],
   receipts: [],
   evidence: [],
@@ -72,11 +72,11 @@ const RUN: RunDetail = {
     messages: [{ from: MESSAGE_SENDERS.owner, time: "2026-12-01 22:10:00 (UTC+04:00)", text: "Leave the blank lines out." }],
   },
   shiftLog: null,
-  helpers: [],
+  agents: [],
   checks: [], checking: null,
   review: { findings: [], first: [], recordedOrder: false },
   reviews: [],
-  attempts: [],
+  competitions: [],
   waitingChanges: [],
 };
 
@@ -86,16 +86,16 @@ const payload = (url: string, language: string): unknown => {
     return { settings: { theme: "system", language, dock: { side: "bottom", visibility: "shown" }, background: "none", assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", showToolCalls: true, commentKind: "note", tourSeen: true, updateChecks: true, askBefore: "writes", contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, voice: DEFAULT_VOICE }, hasOwnBackground: false };
   }
   if (path === "/api/projects") return { listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] };
-  if (path === "/api/projects/overview") return { projects: [{ projectId: "p1", running: [], openDecisions: { total: 2, link: "/projects/p1?tab=decisions" }, openFindings: { total: 1, link: "/projects/p1?tab=findings" }, draftsWaiting: { drafts: 1, ideas: 0, orders: 0, link: "/projects/p1?tab=drafts" }, plansWaiting: [], lastRun: null }], unreadable: [] };
+  if (path === "/api/projects/overview") return { projects: [{ projectId: "p1", running: [], openDecisions: { total: 2, link: "/projects/p1?tab=decisions" }, openFindings: { total: 1, link: "/projects/p1?tab=findings" }, draftsWaiting: { drafts: 1, ideas: 0, orders: 0, link: "/projects/p1?tab=drafts" }, plansWaiting: [], lastShift: null }], unreadable: [] };
   if (path === "/api/plugin") return { installed: true, source: "environment", root: "/p", version: "0.53.0" };
   if (path === "/api/agents") return overviewOf(["claude"]);
   if (path === "/api/agents/claude") return agentOf("claude", ["opus"]);
   if (path === "/api/usage") return USAGE;
   if (path.endsWith("/history")) return { projectId: "p1", name: "harbor", entries: [], condensed: null, subjects: [], usage: USAGE };
-  if (path.endsWith("/runs/tidy-logs")) return RUN;
-  if (path.endsWith("/runs/tidy-logs/timeline")) return { projectId: "p1", runId: "tidy-logs", events: [], decisions: { parked: 0, answered: 0 }, after: {}, seats: [] };
-  if (path.endsWith("/runs")) return { projectId: "p1", runs: [] };
-  if (path.endsWith("/plans/tidy")) return { plan: { key: "tidy", path: ".nightshift/staging/plans/tidy.md", name: "Tidy", contract: "Do the work.", gates: [], roles: NO_ROLES, items: [], record: null, sections: [], lacks: [], run: null, team: { main: null, helpers: null } } };
+  if (path.endsWith("/shifts/tidy-logs")) return RUN;
+  if (path.endsWith("/shifts/tidy-logs/timeline")) return { projectId: "p1", shiftId: "tidy-logs", events: [], decisions: { parked: 0, answered: 0 }, after: {}, seats: [] };
+  if (path.endsWith("/shifts")) return { projectId: "p1", shifts: [] };
+  if (path.endsWith("/plans/tidy")) return { plan: { key: "tidy", path: ".nightshift/staging/plans/tidy.md", name: "Tidy", contract: "Do the work.", gates: [], roles: NO_ROLES, items: [], record: null, sections: [], lacks: [], shift: null, team: { coordinator: null, builders: null } } };
   if (path.endsWith("/plans/tidy/work")) return { work: NO_WORK };
   if (path.endsWith("/plans")) return { plans: [] };
   if (path.endsWith("/decisions")) return { decisions: [] };
@@ -103,11 +103,11 @@ const payload = (url: string, language: string): unknown => {
   if (path.endsWith("/findings")) return { findings: [] };
   if (path.endsWith("/labels")) return { priorities: [], tags: [] };
   if (path.endsWith("/contract-templates")) return { templates: [] };
-  if (path.endsWith("/workers")) return { workers: { coordinator: SEAT, helper: SEAT, reviewer: SEAT } };
+  if (path.endsWith("/agent-defaults")) return { agents: { coordinator: SEAT, builder: SEAT, reviewer: SEAT } };
   if (path === "/api/schedules") return { schedules: [], problems: [], runsOnlyWhileAppIsOpen: true };
   if (path.endsWith("/chat/sessions/s1")) {
     return {
-      session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, runId: null, title: "Hello", state: "idle", createdAt: "2026-12-06T05:00:00Z", character: { character: null, from: null } },
+      session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Hello", state: "idle", createdAt: "2026-12-06T05:00:00Z", character: { character: null, from: null } },
       entries: [{ kind: "message", role: "person", host: null, at: "2026-12-06T05:00:00Z", text: "Hello" }],
       pending: [],
       events: [],
@@ -145,7 +145,7 @@ const SCREENS: readonly {
   { name: "project decisions", pattern: "/projects/:projectId", entry: "/projects/p1?tab=decisions", element: <ProjectPage />, namespace: "decisions", key: "empty", english: "No decision is waiting." },
   { name: "project findings", pattern: "/projects/:projectId", entry: "/projects/p1?tab=findings", element: <ProjectPage />, namespace: "findings", key: "empty", english: "No finding is open." },
   { name: "project history", pattern: "/projects/:projectId", entry: "/projects/p1?tab=history", element: <ProjectPage />, namespace: "history", key: "empty", english: "No filed shifts yet." },
-  { name: "run", pattern: "/projects/:projectId/runs/:runId", entry: "/projects/p1/runs/tidy-logs", element: <RunPage />, namespace: "runs", key: "actions.stop", english: "Stop the shift", role: "button", digits: true },
+  { name: "run", pattern: "/projects/:projectId/runs/:shiftId", entry: "/projects/p1/runs/tidy-logs", element: <RunPage />, namespace: "runs", key: "actions.stop", english: "Stop the shift", role: "button", digits: true },
   { name: "plan", pattern: "/projects/:projectId/plans/:planKey", entry: "/projects/p1/plans/tidy", element: <PlanPage />, namespace: "plans", key: "start.label", english: "Start this plan", role: "button" },
   { name: "decisions", pattern: "/decisions", entry: "/decisions", element: <DecisionsPage />, namespace: "decisions", key: "empty", english: "No decision is waiting." },
   { name: "history", pattern: "/history", entry: "/history", element: <HistoryPage />, namespace: "history", key: "board.projects", english: "Working time by project" },

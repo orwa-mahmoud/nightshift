@@ -113,7 +113,7 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
               title={t("board.runs")}
               nameHeader={t("board.run")}
               unnamed={t("unnamed")}
-              entries={byWorkingTime(data.usage.byRun.map((run) => ({ key: run.run, name: run.run, colour: null, hosts: [], totals: run.totals })))}
+              entries={byWorkingTime(data.usage.byShift.map((run) => ({ key: run.shift, name: run.shift, colour: null, hosts: [], totals: run.totals })))}
             />
           )}
           <RecordReader projectId={projectId} entries={entries} openKey={openFolder} onOpen={setOpenFolder} surface={READER_SURFACES.dialog} />

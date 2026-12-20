@@ -6,8 +6,8 @@ import { AUTH, HTTP_STATUS } from "../contracts/api.js";
 import type { ChatSessionSummary, SessionDetail } from "../contracts/chat.js";
 import { CHAT_PATHS } from "../contracts/chat.js";
 import { PERSON_CLICK_HEADER } from "../contracts/delegation.js";
-import type { RunActionReceipt, RunDetail } from "../contracts/runs.js";
-import { RUN_ERROR_CODES, RUN_OUTCOMES, RUN_PATHS } from "../contracts/runs.js";
+import type { ShiftActionReceipt, ShiftDetail } from "../contracts/shifts.js";
+import { SHIFT_ERROR_CODES, SHIFT_OUTCOMES, SHIFT_PATHS } from "../contracts/shifts.js";
 import { coreBinary, fakeAgentPath, personEnv, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const HOUR_S = 3600;
@@ -28,10 +28,10 @@ describe("changing a running shift from the app", () => {
   let app: RunningServer;
   let ends: number;
   const byPerson = { [PERSON_CLICK_HEADER]: "1", "sec-fetch-site": "same-origin" };
-  const at = (path: string, changeId = "") => `${app.url}${path.replace(":projectId", projectIdOf(project)).replace(":runId", "night").replace(":changeId", changeId)}`;
+  const at = (path: string, changeId = "") => `${app.url}${path.replace(":projectId", projectIdOf(project)).replace(":shiftId", "night").replace(":changeId", changeId)}`;
   const send = (url: string, body: unknown, extra: Record<string, string> = {}) =>
     fetch(url, { method: "POST", headers: { [AUTH.headerName]: app.key, "content-type": "application/json", ...extra }, body: JSON.stringify(body) });
-  const shift = async () => (await (await fetch(at(RUN_PATHS.run), { headers: { [AUTH.headerName]: app.key } })).json()) as RunDetail;
+  const shift = async () => (await (await fetch(at(SHIFT_PATHS.shift), { headers: { [AUTH.headerName]: app.key } })).json()) as ShiftDetail;
   const file = (path: string) => join(project, ".nightshift", "shifts", "night", path);
   const deadline = async () => Number(await readFile(file("runtime/deadline"), "utf8"));
 
@@ -96,21 +96,21 @@ describe("changing a running shift from the app", () => {
   });
 
   it("changes nothing for a call that has only the app's key, and puts the change to the person", async () => {
-    const asked = await send(at(RUN_PATHS.extend), { hours: 5 });
+    const asked = await send(at(SHIFT_PATHS.extend), { hours: 5 });
     expect(asked.status, app.log()).toBe(HTTP_STATUS.accepted);
-    const answer = (await asked.json()) as RunActionReceipt;
-    expect(answer.outcome).toBe(RUN_OUTCOMES.waiting);
+    const answer = (await asked.json()) as ShiftActionReceipt;
+    expect(answer.outcome).toBe(SHIFT_OUTCOMES.waiting);
     expect(answer.change).toMatchObject({ kind: "extend", hours: 5, until: null });
     expect(await deadline()).toBe(ends);
     // The same change asked for again is one change, not two.
-    await send(at(RUN_PATHS.extend), { hours: 5 });
+    await send(at(SHIFT_PATHS.extend), { hours: 5 });
     const { waitingChanges } = await shift();
     expect(waitingChanges).toHaveLength(1);
 
-    const accept = at(RUN_PATHS.waitingChange, waitingChanges[0]?.id);
+    const accept = at(SHIFT_PATHS.waitingChange, waitingChanges[0]?.id);
     const unclicked = await send(accept, { accept: true });
     expect(unclicked.status).toBe(HTTP_STATUS.forbidden);
-    expect(await unclicked.json()).toMatchObject({ error: RUN_ERROR_CODES.notByPerson });
+    expect(await unclicked.json()).toMatchObject({ error: SHIFT_ERROR_CODES.notByPerson });
     expect(await deadline()).toBe(ends);
 
     expect((await send(accept, { accept: true }, byPerson)).status, app.log()).toBe(HTTP_STATUS.ok);
@@ -122,13 +122,13 @@ describe("changing a running shift from the app", () => {
   });
 
   it("drops a declined change, and makes the person's own at once", async () => {
-    const asked = (await (await send(at(RUN_PATHS.rule), DAEMONS)).json()) as RunActionReceipt;
-    const declined = await send(at(RUN_PATHS.waitingChange, asked.change?.id), { accept: false }, byPerson);
-    expect(((await declined.json()) as RunActionReceipt).outcome).toBe(RUN_OUTCOMES.declined);
+    const asked = (await (await send(at(SHIFT_PATHS.rule), DAEMONS)).json()) as ShiftActionReceipt;
+    const declined = await send(at(SHIFT_PATHS.waitingChange, asked.change?.id), { accept: false }, byPerson);
+    expect(((await declined.json()) as ShiftActionReceipt).outcome).toBe(SHIFT_OUTCOMES.declined);
     expect((await shift()).waitingChanges).toEqual([]);
     await expect(readFile(file("rules.json"), "utf8")).rejects.toThrow();
 
-    const clicked = await send(at(RUN_PATHS.rule), DAEMONS, byPerson);
+    const clicked = await send(at(SHIFT_PATHS.rule), DAEMONS, byPerson);
     expect(clicked.status, app.log()).toBe(HTTP_STATUS.ok);
     expect(JSON.parse(await readFile(file("rules.json"), "utf8"))).toEqual({ elevation: { daemons: { policy: "allow" } } });
   });

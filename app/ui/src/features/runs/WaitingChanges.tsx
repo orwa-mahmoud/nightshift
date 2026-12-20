@@ -1,6 +1,6 @@
 import { ACTION_KINDS } from "@contracts/catalog";
-import type { ExtendRequest, RuleChangeRequest, RunDetail, WaitingChange } from "@contracts/runs";
-import { RUN_PLACES, RUN_STATES, WAITING_CHANGES } from "@contracts/runs";
+import type { ExtendRequest, RuleChangeRequest, ShiftDetail, WaitingChange } from "@contracts/shifts";
+import { SHIFT_PLACES, SHIFT_STATES, WAITING_CHANGES } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { isoOfEpoch, MINUTE_S } from "@core/time";
 import { Button, Group, Stack, Text } from "@mantine/core";
@@ -14,7 +14,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { answerChange, askToChangeRule, askToExtend } from "./api";
 
-const ACTIONS = { extend: "run.extend", rule: "run.rule", answer: "run.change.answer" } as const;
+const ACTIONS = { extend: "shift.extend", rule: "shift.rule", answer: "shift.change.answer" } as const;
 const HOUR_S = 60 * MINUTE_S;
 const PERSON_ACCEPTS = "Changes nothing by itself: the person is asked on the shift's page and accepts or declines it there.";
 
@@ -51,12 +51,12 @@ const useChangeWords = () => {
 };
 
 /** The changes of a running shift that agents asked for: the person accepts or declines each. */
-export const WaitingChanges = ({ run, projectId }: Readonly<{ run: RunDetail; projectId: string }>) => {
+export const WaitingChanges = ({ run, projectId }: Readonly<{ run: ShiftDetail; projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const queryClient = useQueryClient();
   const words = useChangeWords();
   const { call, busy, error } = useClick();
-  const live = run.place === RUN_PLACES.live && run.state === RUN_STATES.armed;
+  const live = run.place === SHIFT_PLACES.live && run.state === SHIFT_STATES.armed;
   const refresh = () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.runs(projectId) });
 
   useAction(

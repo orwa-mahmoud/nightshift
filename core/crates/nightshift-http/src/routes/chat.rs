@@ -206,10 +206,10 @@ fn start(shared: &Shared, call: &Call) -> Answer {
             optional_text(&b, "model")?,
             optional_text(&b, "effort")?,
             optional_text(&b, "projectId")?,
-            optional_text(&b, "runId")?,
+            optional_text(&b, "shiftId")?,
         ))
     })();
-    let (connection, model, effort, project, run) = match fields {
+    let (connection, model, effort, project, shift) = match fields {
         Ok(f) => f,
         Err(a) => return a,
     };
@@ -219,7 +219,7 @@ fn start(shared: &Shared, call: &Call) -> Answer {
         model,
         effort,
     };
-    match shared.chat.start_on(&seat, purpose, project, run) {
+    match shared.chat.start_on(&seat, purpose, project, shift) {
         Ok(s) => Answer::json(status("ok"), &s.to_json()),
         Err(e) => failed(e),
     }

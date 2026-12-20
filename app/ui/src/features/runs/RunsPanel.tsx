@@ -1,5 +1,5 @@
-import type { RunState, RunSummary } from "@contracts/runs";
-import { RUN_ROLES, RUN_STATES } from "@contracts/runs";
+import type { ShiftState, ShiftSummary } from "@contracts/shifts";
+import { AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Group, Progress, Stack, Text } from "@mantine/core";
@@ -22,30 +22,30 @@ import { newestFirst, withHelpers } from "./run-insights";
 import { InlineText } from "@shared/markdown/InlineText";
 import { enumOf, projectIdField } from "@shared/catalog/arguments";
 
-export const RUN_STATE_COLORS: Readonly<Record<RunState, string>> = {
-  [RUN_STATES.armed]: "teal",
-  [RUN_STATES.stopped]: "orange",
-  [RUN_STATES.ended]: "gray",
-  [RUN_STATES.notArmed]: "gray",
+export const RUN_STATE_COLORS: Readonly<Record<ShiftState, string>> = {
+  [SHIFT_STATES.armed]: "teal",
+  [SHIFT_STATES.stopped]: "orange",
+  [SHIFT_STATES.ended]: "gray",
+  [SHIFT_STATES.notArmed]: "gray",
 };
 
 const PERCENT = 100;
 
-const tokensOf = (run: RunSummary): number => run.tokens.input + run.tokens.output;
+const tokensOf = (run: ShiftSummary): number => run.tokens.input + run.tokens.output;
 
-const itemsOf = (run: RunSummary): number => run.open + run.ticked + run.stopped;
-const doneShare = (run: RunSummary): number => (itemsOf(run) === 0 ? 0 : run.ticked / itemsOf(run));
+const itemsOf = (run: ShiftSummary): number => run.open + run.ticked + run.stopped;
+const doneShare = (run: ShiftSummary): number => (itemsOf(run) === 0 ? 0 : run.ticked / itemsOf(run));
 
-const RunProgress = ({ run }: Readonly<{ run: RunSummary }>) => <Progress value={doneShare(run) * PERCENT} color="teal" size="sm" radius="xl" />;
+const RunProgress = ({ run }: Readonly<{ run: ShiftSummary }>) => <Progress value={doneShare(run) * PERCENT} color="teal" size="sm" radius="xl" />;
 
 /** The day a run was filed, or that it is live or waits to be filed. */
-const whenText = (t: TFunction<typeof NAMESPACES.runs>, format: ReturnType<typeof useFormat>, run: RunSummary): string => {
+const whenText = (t: TFunction<typeof NAMESPACES.runs>, format: ReturnType<typeof useFormat>, run: ShiftSummary): string => {
   if (run.filedOn !== null) return format.calendarDate(run.filedOn);
-  return run.state === RUN_STATES.ended ? t("notFiled") : t("liveNow");
+  return run.state === SHIFT_STATES.ended ? t("notFiled") : t("liveNow");
 };
 
 /** The models that worked a run, each by its name and in its colour. */
-const RunModels = ({ run }: Readonly<{ run: RunSummary }>) => {
+const RunModels = ({ run }: Readonly<{ run: ShiftSummary }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const names = [...new Map(run.models.map((model) => [modelNameOf(model.model) ?? "", model.model])).entries()];
   return (
@@ -61,13 +61,13 @@ const RunModels = ({ run }: Readonly<{ run: RunSummary }>) => {
 };
 
 /** The runs table's columns. */
-const runsColumnsOf = (t: TFunction<typeof NAMESPACES.runs>, format: ReturnType<typeof useFormat>): ColumnInput<RunSummary>[] => [
+const runsColumnsOf = (t: TFunction<typeof NAMESPACES.runs>, format: ReturnType<typeof useFormat>): ColumnInput<ShiftSummary>[] => [
   { key: "title", header: t("columns.title"), sortable: true, sortValue: (run) => run.title, accessor: (run) => <InlineText text={run.title} /> },
   {
     key: "state",
     header: t("columns.state"),
     sortable: true,
-    filter: { type: "select", external: true, options: Object.values(RUN_STATES).map((state) => ({ value: state, label: t(`state.${state}`) })) },
+    filter: { type: "select", external: true, options: Object.values(SHIFT_STATES).map((state) => ({ value: state, label: t(`state.${state}`) })) },
     accessor: (run) => (
       <Badge variant="light" color={RUN_STATE_COLORS[run.state]}>
         {t(`state.${run.state}`)}
@@ -93,7 +93,7 @@ const runsColumnsOf = (t: TFunction<typeof NAMESPACES.runs>, format: ReturnType<
 ];
 
 /** One run's card: its name and state, its items done, its time and tokens, and the models that worked it. */
-const RunCard = ({ run }: Readonly<{ run: RunSummary }>) => {
+const RunCard = ({ run }: Readonly<{ run: ShiftSummary }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const format = useFormat();
   return (
@@ -129,32 +129,32 @@ export const RunsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const navigate = useNavigate();
   const format = useFormat();
   const runsColumns = useMemo(() => runsColumnsOf(t, format), [t, format]);
-  const openRun = useCallback((run: RunSummary) => void navigate(fillPath(RUNS_PAGE_PATHS.run, { projectId, runId: run.id })), [navigate, projectId]);
-  const runCard = useCallback((run: RunSummary) => <RunCard run={run} />, []);
-  const all = runs.data?.runs ?? [];
+  const openRun = useCallback((run: ShiftSummary) => void navigate(fillPath(RUNS_PAGE_PATHS.run, { projectId, shiftId: run.id })), [navigate, projectId]);
+  const runCard = useCallback((run: ShiftSummary) => <RunCard run={run} />, []);
+  const all = runs.data?.shifts ?? [];
   /** A helper or reviewer works one item of a shift, and shows on that shift's page, not as a run of its own. */
-  const shifts = newestFirst(all.filter((run) => run.role === RUN_ROLES.shift).map((shift) => withHelpers(shift, all)));
+  const shifts = newestFirst(all.filter((run) => run.role === AGENT_ROLES.coordinator).map((shift) => withHelpers(shift, all)));
   const ids = all.map((run) => run.id);
 
   useAction(
     () => ({
       descriptor: {
-        key: "run.open",
+        key: "shift.open",
         kind: ACTION_KINDS.navigate,
-        description: "Open one of the project's runs: its items, receipts, snags and shift log.",
+        description: "Open one of the project's shifts: its items, receipts, snags and shift log.",
         projectArgument: "projectId",
         arguments: {
           type: "object",
           properties: {
             projectId: projectIdField(),
-            runId: { type: "string", enum: enumOf(ids), description: "The run to open." },
+            shiftId: { type: "string", enum: enumOf(ids), description: "The shift to open." },
           },
-          required: ["projectId", "runId"],
+          required: ["projectId", "shiftId"],
           additionalProperties: false,
         },
       },
       isAvailable: () => ids.length > 0,
-      run: async (args) => navigate(fillPath(RUNS_PAGE_PATHS.run, { projectId: String(args.projectId), runId: String(args.runId) })),
+      run: async (args) => navigate(fillPath(RUNS_PAGE_PATHS.run, { projectId: String(args.projectId), shiftId: String(args.shiftId) })),
     }),
     [ids.join("|"), navigate],
   );
@@ -164,7 +164,7 @@ export const RunsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       {shifts.length === 0 ? (
         <StateView state={{ kind: "empty", message: t("empty") }} />
       ) : (
-        <CatalogTable<RunSummary>
+        <CatalogTable<ShiftSummary>
           tableId={`runs-${projectId}`}
           label={t("table")}
           rows={shifts}

@@ -14,7 +14,7 @@ use tiny_http::Request;
 
 use crate::Shared;
 use nightshift_application::app::contract::value;
-use nightshift_application::app::{projects, runs, timeline};
+use nightshift_application::app::{projects, shifts, timeline};
 
 /// How long the watcher gathers changes before it tells the screens, so one burst is one event.
 const CHANGE_BATCH: Duration = Duration::from_millis(150);
@@ -142,31 +142,31 @@ fn person_schedules() -> Option<PathBuf> {
     nightshift_infra::paths::user_folder().map(|f| f.join(name))
 }
 
-/// The moments already sent for each shift, by `<project>/<run>`.
+/// The moments already sent for each shift, by `<project>/<shift>`.
 type Sent = BTreeMap<String, BTreeSet<String>>;
 
 /// Remember every shift's moments as they stand, so opening the app does not replay a finished
 /// night; the timeline route is that history.
 fn remember_shifts(project_id: &str, project: &Path, sent: &mut Sent) {
-    let all = match runs::all(project) {
+    let all = match shifts::all(project) {
         Ok(all) => all,
         Err(e) => {
             eprintln!(
-                "ns ui: reading the runs of {} for the live timeline failed: {e:?}",
+                "ns ui: reading the shifts of {} for the live timeline failed: {e:?}",
                 project.display()
             );
             return;
         }
     };
-    for run in all.iter().filter(|r| r.role == runs::Role::Shift) {
-        match timeline::of(project, &run.id) {
+    for shift in all.iter().filter(|r| r.role == shifts::Role::Shift) {
+        match timeline::of(project, &shift.id) {
             Ok((id, moments)) => {
                 sent.insert(
                     format!("{project_id}/{id}"),
                     moments.into_iter().map(|m| m.id).collect(),
                 );
             }
-            Err(e) => eprintln!("ns ui: reading the timeline of {} failed: {e:?}", run.id),
+            Err(e) => eprintln!("ns ui: reading the timeline of {} failed: {e:?}", shift.id),
         }
     }
 }
@@ -189,11 +189,11 @@ fn send_new_moments(
             return;
         }
     };
-    for run_id in touched {
-        let (id, moments) = match timeline::of(project, &run_id) {
+    for shift_id in touched {
+        let (id, moments) = match timeline::of(project, &shift_id) {
             Ok(t) => t,
             Err(e) => {
-                eprintln!("ns ui: reading the timeline of {run_id} failed: {e:?}");
+                eprintln!("ns ui: reading the timeline of {shift_id} failed: {e:?}");
                 continue;
             }
         };
@@ -203,7 +203,7 @@ fn send_new_moments(
             shared.events.publish(&json!({
                 "type": value("EVENT_TYPES", "timeline"),
                 "projectId": project_id,
-                "runId": id,
+                "shiftId": id,
                 "event": crate::routes::timeline::moment_json(m),
                 "at": now(),
             }));
@@ -254,7 +254,7 @@ fn read_projects(w: &mut Watched) -> bool {
 }
 
 /// Every folder the watcher watches: the project list's, each project's record folders, and the
-/// person's schedules and their runs.
+/// person's schedules and their starts.
 fn folders(w: &Watched) -> BTreeSet<PathBuf> {
     let mut all: BTreeSet<PathBuf> = w
         .ready

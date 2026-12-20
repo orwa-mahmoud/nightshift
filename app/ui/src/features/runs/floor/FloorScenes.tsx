@@ -80,11 +80,11 @@ export const FloorScenes = ({ activity, stage, timing, words }: Readonly<{ activ
   };
   /** Everyone at a desk who draws on an allowance, or on one not known for null, or only those who wait at its limit. */
   const drawing = (dispenserId: string | null, waiting: boolean): string =>
-    stage.actors.flatMap(({ workerId, role, lane, seat }) => {
+    stage.actors.flatMap(({ workerId, role, number: own, seat }) => {
       const draw = workerId === null ? undefined : energy.draws.get(workerId);
       if (role === null || seat === null || (draw?.dispenserId ?? null) !== dispenserId || (waiting && (draw?.waitsSince ?? null) === null)) return [];
       const number = numberOf.get(seat.deskId);
-      const who = workerName({ role, lane });
+      const who = workerName({ role, number: own });
       return [role === COORDINATOR || number === undefined ? who : t("floor.onItem", { who, number })];
     }).join(", ");
 

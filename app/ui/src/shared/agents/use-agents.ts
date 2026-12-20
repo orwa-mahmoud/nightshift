@@ -142,7 +142,7 @@ export interface ChoiceOptions {
   /** Also the agent's other connections that are set up, each with its own models; without it, the default connection only. */
   readonly connections?: boolean;
   /** Only agents that offer this. */
-  readonly needs?: "chat" | "worker";
+  readonly needs?: "chat" | "shift";
   /** What the picker picks for, and the project it is about: each may have its own order of models. */
   readonly role?: ModelRole;
   readonly projectId?: string | null;

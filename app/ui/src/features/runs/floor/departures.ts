@@ -1,4 +1,4 @@
-import type { RunDetail } from "@contracts/runs";
+import type { ShiftDetail } from "@contracts/shifts";
 import type { TimelineResponse } from "@contracts/timeline";
 import { NAMESPACES } from "@core/constants";
 import { useCallback } from "react";
@@ -33,7 +33,7 @@ export const useDepartureWords = (): ((departure: Departure, cast: Cast, number:
 };
 
 /** Everyone who left an item of a run before it was done, as its records stand now. */
-export const departuresOf = (run: Pick<RunDetail, "items" | "models">, timeline: TimelineResponse): { readonly cast: Cast; readonly departures: readonly Departure[] } => {
+export const departuresOf = (run: Pick<ShiftDetail, "items" | "models">, timeline: TimelineResponse): { readonly cast: Cast; readonly departures: readonly Departure[] } => {
   // Who left is told by agent, so no character is needed.
   const cast = castOf(timeline.events, timeline.seats.map((seat) => ({ ...seat, character: null })), run.models[0]);
   const at = Number.MAX_SAFE_INTEGER;

@@ -117,7 +117,7 @@ describe("the signatures page", () => {
       if (url === path(ATTESTATION_PATHS.verify)) return json({ actions, missingHistory, incomplete: true });
       if (url === path(ATTESTATION_PATHS.alerts)) return json({ actions: alerts });
       if (url === path(ATTESTATION_PATHS.keys)) return json({ keys });
-      if (url === "/api/chat/sessions") return json({ hosts: ["claude"], sessions: [{ id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "chat", projectId: null, runId: null, title: "Release helper", state: "idle", createdAt: "2026-12-13T08:00:00Z" }] });
+      if (url === "/api/chat/sessions") return json({ hosts: ["claude"], sessions: [{ id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "chat", projectId: null, shiftId: null, title: "Release helper", state: "idle", createdAt: "2026-12-13T08:00:00Z" }] });
       return json({ settings: {}, hasOwnBackground: false });
     });
   });

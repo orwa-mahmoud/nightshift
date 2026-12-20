@@ -1,6 +1,6 @@
 import type { AgentInfo } from "@contracts/agents";
 import type { ChangeSessionRequest, ChatSessionSummary } from "@contracts/chat";
-import type { RunSummary } from "@contracts/runs";
+import type { ShiftSummary } from "@contracts/shifts";
 import { chatHost } from "@shared/agents/use-agents";
 import { latestOf } from "@shared/chat/use-project-session";
 
@@ -18,8 +18,8 @@ export const NOTHING_CHOSEN: Chosen = { host: null, connection: null, model: nul
  * The run a new run session is for: the one its place named, the one the person picked while it is
  * still going, or the only one going; null while the person still has to pick.
  */
-export const runFor = (runId: string | undefined, going: readonly RunSummary[], pickedRun: string | null): string | null => {
-  if (runId !== undefined) return runId;
+export const runFor = (shiftId: string | undefined, going: readonly ShiftSummary[], pickedRun: string | null): string | null => {
+  if (shiftId !== undefined) return shiftId;
   if (going.some((run) => run.id === pickedRun)) return pickedRun;
   return going.length === 1 ? (going[0]?.id ?? null) : null;
 };

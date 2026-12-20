@@ -1,4 +1,4 @@
-import type { RunChecking } from "@contracts/runs";
+import type { ShiftChecking } from "@contracts/shifts";
 import { CHECK_TIMES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Group, Text } from "@mantine/core";
@@ -7,7 +7,7 @@ import { useRunLines } from "@shared/records/run-lines";
 import { useTranslation } from "react-i18next";
 
 /** When the run's checks run, when they last did, and whether they are due or how far off they are. */
-export const CheckingLine = ({ checking, live }: Readonly<{ checking: RunChecking; live: boolean }>) => {
+export const CheckingLine = ({ checking, live }: Readonly<{ checking: ShiftChecking; live: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const format = useFormat();
   const lines = useRunLines();

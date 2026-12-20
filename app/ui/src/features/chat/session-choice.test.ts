@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { agentOf } from "../../../test/agents";
 import { NOTHING_CHOSEN, startingChoice } from "./session-choice";
 
-const spoken = (host: string, model: string | null, createdAt: string): ChatSessionSummary => ({ id: `${host}-${createdAt}`, host, connection: null, model, effort: null, purpose: "assistant", projectId: null, runId: null, title: "", state: "idle", createdAt, character: { character: null, from: null } });
+const spoken = (host: string, model: string | null, createdAt: string): ChatSessionSummary => ({ id: `${host}-${createdAt}`, host, connection: null, model, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "", state: "idle", createdAt, character: { character: null, from: null } });
 
 describe("what a new conversation starts on", () => {
   const before = spoken("claude", null, "2026-12-15T10:00:00Z");

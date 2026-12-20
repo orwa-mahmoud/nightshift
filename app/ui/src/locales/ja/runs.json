@@ -46,7 +46,7 @@
   },
   "from": {
     "owner": "あなた",
-    "worker": "シフト"
+    "agent": "シフト"
   },
   "actions": {
     "stop": "シフトを止める",
@@ -88,8 +88,8 @@
       "start": "シフト開始",
       "item-started": "項目開始",
       "item-finished": "項目完了",
-      "helper-joined": "ヘルパー参加",
-      "helper-ended": "ヘルパー終了",
+      "agent-joined": "ヘルパー参加",
+      "agent-ended": "ヘルパー終了",
       "item-stopped": "項目が停止",
       "usage-limit": "使用上限",
       "revival": "再開",
@@ -99,9 +99,9 @@
     },
     "roles": {
       "coordinator": "コーディネーター",
-      "helper": "ヘルパー",
-      "review": "レビュー担当",
-      "attempt": "試行 {{lane}}",
+      "builder": "ヘルパー",
+      "reviewer": "レビュー担当",
+      "candidate": "試行 {{lane}}",
       "judge": "判定 {{lane}}"
     },
     "glance": {

@@ -66,11 +66,11 @@ export const LaunchPanel = ({ projectId, board, change, choices }: Readonly<{ pr
       <BoardProblem error={dispatch.error} />
       {dispatched !== null && (
         <Stack gap={4} data-testid="board-dispatched">
-          {dispatched.run !== null && (
+          {dispatched.shift !== null && (
             <Text size="sm">
               {t("board.launch.dispatchedAs", { revision: dispatched.revision, at: format.dateTime(dispatched.at) })}{" "}
-              <Anchor component={Link} to={projectRunPath(projectId, dispatched.run)} size="sm">
-                {dispatched.run}
+              <Anchor component={Link} to={projectRunPath(projectId, dispatched.shift)} size="sm">
+                {dispatched.shift}
               </Anchor>
             </Text>
           )}

@@ -1,6 +1,6 @@
 import type { AppEvent } from "@contracts/events";
 import { EVENT_TYPES } from "@contracts/events";
-import { RUN_STATES, type RunDetail } from "@contracts/runs";
+import { SHIFT_STATES, type ShiftDetail } from "@contracts/shifts";
 import type { LeaveReason, TimelineEvent, TimelineKind, TimelineSeat } from "@contracts/timeline";
 import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
 import { ACTION_KINDS } from "@contracts/catalog";
@@ -40,7 +40,7 @@ import { type FloorPalette, type FloorPick, FloorScene } from "./floor-scene";
 import { glanceOf } from "./glance";
 import { paceOf, playbackTimes, playOn, type Speed, SPEEDS } from "./playback";
 import classes from "./floor.module.css";
-import { COORDINATOR, type FloorWorker, floorAt, spanOf, withLive } from "./replay";
+import { COORDINATOR, type FloorWorker, floorAt, spanOf, withLive, roleKey } from "./replay";
 import { TICK_MS, type Timing, untilNext } from "./scene/timing";
 import { stageAt } from "./stage";
 import { SECOND_MS } from "@core/time";
@@ -61,7 +61,7 @@ const usePalette = (): FloorPalette => {
         plan: t("floor.planBoard"),
         parking: t("floor.parkingBoard"),
         item: (number) => t("floor.item", { number }),
-        role: (role, lane) => t(`floor.roles.${role}`, { lane: lane ?? "" }),
+        role: (role, number) => t(`floor.roles.${roleKey(role, number)}`, { lane: number ?? "" }),
         left: Object.fromEntries(Object.values(LEAVE_REASONS).map((reason) => [reason, t(`floor.left.${reason}`)])) as Record<LeaveReason, string>,
       },
       station: {
@@ -96,9 +96,9 @@ const HelperLink = ({ projectId, helperRunId }: Readonly<{ projectId: string; he
   );
 };
 
-/** The helper run a figure on the floor stands for: the same role, item and lane. */
-const helperRunOf = (helpers: RunDetail["helpers"], worker: FloorWorker | undefined) =>
-  worker === undefined || worker.role === COORDINATOR ? undefined : helpers.find((helper) => helper.role === worker.role && helper.itemId === worker.itemId && helper.lane === worker.lane);
+/** The helper run a figure on the floor stands for: the same role, item and number. */
+const helperRunOf = (helpers: ShiftDetail["agents"], worker: FloorWorker | undefined) =>
+  worker === undefined || worker.role === COORDINATOR ? undefined : helpers.find((helper) => helper.role === worker.role && helper.itemId === worker.itemId && helper.number === worker.number);
 
 /** The receipt the reader shows: the one it stepped to from the picked station's own, else that station's. */
 const shownReceiptOf = (pickedReceipt: string | null, stepped: { readonly from: string; readonly to: string } | null): string | null => {
@@ -130,7 +130,7 @@ const PlayButton = ({ playing, onClick }: Readonly<{ playing: boolean; onClick: 
 const NO_SEATS: readonly TimelineSeat[] = [];
 
 /** Moments that give work to somebody. */
-const TAKES_WORK: ReadonlySet<TimelineKind> = new Set([TIMELINE_KINDS.itemStarted, TIMELINE_KINDS.helperJoined]);
+const TAKES_WORK: ReadonlySet<TimelineKind> = new Set([TIMELINE_KINDS.itemStarted, TIMELINE_KINDS.agentJoined]);
 
 /** A time kept inside the shift, when its span is known. */
 const within = (span: ReturnType<typeof spanOf>, time: number): number => (span === null ? time : Math.min(span.to, Math.max(span.from, time)));
@@ -145,11 +145,11 @@ const momentsBy = (times: readonly number[], at: number): number => times.filter
 export const FloorPage = () => {
   const { t } = useTranslation(NAMESPACES.runs);
   const format = useFormat();
-  const { projectId = "", runId = "" } = useParams();
+  const { projectId = "", shiftId = "" } = useParams();
   const trail = useProjectTrail(projectId);
   const navigate = useNavigate();
-  const run = useRun(projectId, runId);
-  const timeline = useTimeline(projectId, runId);
+  const run = useRun(projectId, shiftId);
+  const timeline = useTimeline(projectId, shiftId);
   const floorDecisions = useProjectQuestions(projectId);
   const workerName = useWorkerName();
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
@@ -175,7 +175,7 @@ export const FloorPage = () => {
   const recorded = useMemo(() => [...events, ...records], [events, records]);
   const span = spanOf(recorded);
   const items = run.data?.items ?? [];
-  const live = run.data?.state === RUN_STATES.armed;
+  const live = run.data?.state === SHIFT_STATES.armed;
   const following = followed ?? live;
   // Following live reads the newest moment in the same render it arrives in, so no update waits.
   const at = (following ? span?.to : cursor) ?? span?.to ?? 0;
@@ -203,12 +203,12 @@ export const FloorPage = () => {
   // New moments of a running shift arrive on the live stream.
   const onEvent = useCallback(
     (event: AppEvent) => {
-      if (event.type !== EVENT_TYPES.timeline || event.projectId !== projectId || event.runId !== runId) return;
+      if (event.type !== EVENT_TYPES.timeline || event.projectId !== projectId || event.shiftId !== shiftId) return;
       setExtra((current) => [...current, event.event]);
       // Who took the work is in the timeline, not in the moment.
       if (TAKES_WORK.has(event.event.kind)) void timeline.refetch();
     },
-    [projectId, runId, timeline.refetch],
+    [projectId, shiftId, timeline.refetch],
   );
   useAppEvents(onEvent);
   // Moments sent while the live stream was broken are read again from the timeline, in order, once.
@@ -393,7 +393,7 @@ export const FloorPage = () => {
   };
   const decisionTitle = (decisionId: string) => floorDecisions.find((decision) => decision.id === decisionId)?.title ?? t("floor.decision", { id: decisionId });
   const pickedWorker = picked?.kind === "worker" ? state.workers.find((worker) => worker.id === picked.workerId) : undefined;
-  const helperRun = helperRunOf(run.data?.helpers ?? [], pickedWorker);
+  const helperRun = helperRunOf(run.data?.agents ?? [], pickedWorker);
   const numberOf = (itemId: string | null) => items.find((item) => item.id === itemId)?.number ?? 0;
 
   return (
@@ -405,7 +405,7 @@ export const FloorPage = () => {
             trail={trail}
             status={<FloorStatus paused={state.paused} ended={state.ended} />}
           />
-          <PageAction label={t("floor.back")} icon={<IconArrowLeft size={16} />} onClick={() => void navigate(projectRunPath(projectId, runId))} />
+          <PageAction label={t("floor.back")} icon={<IconArrowLeft size={16} />} onClick={() => void navigate(projectRunPath(projectId, shiftId))} />
           {span === null ? (
             <StateView state={{ kind: "empty", message: t("floor.empty") }} />
           ) : (
@@ -474,7 +474,7 @@ export const FloorPage = () => {
             opened={pickedWorker !== undefined}
             onClose={() => { setPicked(null); }}
             size="lg"
-            title={pickedWorker === undefined || pickedWorker.role === COORDINATOR ? workerName({ role: COORDINATOR, lane: null }) : t("floor.onItem", { who: workerName(pickedWorker), number: numberOf(pickedWorker.itemId) })}
+            title={pickedWorker === undefined || pickedWorker.role === COORDINATOR ? workerName({ role: COORDINATOR, number: null }) : t("floor.onItem", { who: workerName(pickedWorker), number: numberOf(pickedWorker.itemId) })}
           >
             {pickedWorker?.id === COORDINATOR ? <RunActions run={run.data} projectId={projectId} /> : <HelperLink projectId={projectId} helperRunId={helperRun?.id} />}
           </Dialog>

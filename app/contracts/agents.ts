@@ -91,14 +91,14 @@ export interface AgentCapabilities {
   /** A conversation with the app. */
   readonly chat: boolean;
   /** An unattended shift a watchman supervises and revives. */
-  readonly worker: boolean;
+  readonly shift: boolean;
   /** A scheduled entry the plugin registers with the operating system. */
   readonly schedule: boolean;
   readonly signInProbe: boolean;
   readonly apiKey: boolean;
   readonly pluginInstall: boolean;
   readonly chatEffort: EffortSupport;
-  readonly workerEffort: EffortSupport;
+  readonly shiftEffort: EffortSupport;
   /** Whether a conversation with the app can be compacted on request. */
   readonly chatCompact: boolean;
 }

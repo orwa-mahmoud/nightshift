@@ -1,5 +1,5 @@
-import type { RunDetail, RunModel, RunSummary, TokenCount } from "@contracts/runs";
-import { RUN_PLACES, RUN_STATES } from "@contracts/runs";
+import type { ShiftDetail, ShiftModel, ShiftSummary, TokenCount } from "@contracts/shifts";
+import { SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { parseRecordTime } from "@core/format";
@@ -25,7 +25,7 @@ export interface RunPace {
   readonly decisionsAnswered: number;
 }
 
-const STARTS = new Set<string>([TIMELINE_KINDS.itemStarted, TIMELINE_KINDS.helperJoined]);
+const STARTS = new Set<string>([TIMELINE_KINDS.itemStarted, TIMELINE_KINDS.agentJoined]);
 /** An item's own time ends when it is done, or when it is stopped without being done. */
 const ENDS = new Set<string>([TIMELINE_KINDS.itemFinished, TIMELINE_KINDS.itemStopped]);
 
@@ -117,10 +117,10 @@ export const paceOf = (events: readonly TimelineEvent[], decisions: DecisionCoun
 };
 
 /** A run no agent has worked yet: never started and no working time on record. Its only events are the person's own. */
-export const neverWorked = (run: RunDetail): boolean => run.state === RUN_STATES.notArmed && run.time.workingSeconds === 0;
+export const neverWorked = (run: ShiftDetail): boolean => run.state === SHIFT_STATES.notArmed && run.time.workingSeconds === 0;
 
 /** The groups that did some work: a coordinator with no model, no time and no output has not worked yet. */
-export const workersOf = (run: RunDetail): readonly CrewGroup[] => crewOf(run).filter((group) => group.name !== null || group.seconds > 0 || group.output > 0);
+export const workersOf = (run: ShiftDetail): readonly CrewGroup[] => crewOf(run).filter((group) => group.name !== null || group.seconds > 0 || group.output > 0);
 
 /** One kind of worker in a run: the coordinator, or the helpers that ran one model. */
 export interface CrewGroup {
@@ -135,10 +135,10 @@ export interface CrewGroup {
   readonly output: number;
 }
 
-const modelKey = (model: RunModel): string => `${model.host}/${model.model}`;
+const modelKey = (model: ShiftModel): string => `${model.host}/${model.model}`;
 const NO_MODEL_COLOUR = modelColourOf("");
 
-const namesOf = (models: readonly RunModel[]): string | null => {
+const namesOf = (models: readonly ShiftModel[]): string | null => {
   const names = [...new Set(models.map((model) => modelNameOf(model.model)).filter((name) => name !== null))];
   return names.length === 0 ? null : names.join(" + ");
 };
@@ -147,11 +147,11 @@ const namesOf = (models: readonly RunModel[]): string | null => {
  * Who worked a run, the coordinator first. A shift's own time counts its helpers' sessions too, so the
  * coordinator's share is what is left once the helpers' own time is taken out.
  */
-export const crewOf = (run: RunDetail): readonly CrewGroup[] => {
-  const helperModels = new Set(run.helpers.flatMap((helper) => helper.models.map(modelKey)));
+export const crewOf = (run: ShiftDetail): readonly CrewGroup[] => {
+  const helperModels = new Set(run.agents.flatMap((helper) => helper.models.map(modelKey)));
   const ownModels = run.models.filter((model) => !helperModels.has(modelKey(model)));
   const coordinatorModels = ownModels.length === 0 ? run.models : ownModels;
-  const helperSeconds = run.helpers.reduce((sum, helper) => sum + helper.time.workingSeconds, 0);
+  const helperSeconds = run.agents.reduce((sum, helper) => sum + helper.time.workingSeconds, 0);
   const coordinator: CrewGroup = {
     key: "coordinator",
     name: namesOf(coordinatorModels),
@@ -162,7 +162,7 @@ export const crewOf = (run: RunDetail): readonly CrewGroup[] => {
     output: run.tokens.output,
   };
   const groups = new Map<string, { name: string | null; colour: string; hosts: Set<string>; helpers: number; seconds: number; output: number }>();
-  for (const helper of run.helpers) {
+  for (const helper of run.agents) {
     const name = namesOf(helper.models);
     const seen = groups.get(name ?? "");
     if (seen === undefined) {
@@ -193,7 +193,7 @@ const addTokens = (left: TokenCount, right: TokenCount): TokenCount => ({
 });
 
 /** A shift as a whole: its own tokens and models with its helpers'. Its time already counts theirs. */
-export const withHelpers = (shift: RunSummary, all: readonly RunSummary[]): RunSummary => {
+export const withHelpers = (shift: ShiftSummary, all: readonly ShiftSummary[]): ShiftSummary => {
   const helpers = all.filter((run) => run.parentId === shift.id);
   const models = new Map(shift.models.map((model) => [modelKey(model), model]));
   for (const helper of helpers) for (const model of helper.models) models.set(modelKey(model), model);
@@ -201,8 +201,8 @@ export const withHelpers = (shift: RunSummary, all: readonly RunSummary[]): RunS
 };
 
 /** Shifts as a person looks for them: live ones first, then the most recently filed. */
-export const newestFirst = (shifts: readonly RunSummary[]): RunSummary[] =>
+export const newestFirst = (shifts: readonly ShiftSummary[]): ShiftSummary[] =>
   [...shifts].sort((a, b) => {
-    const live = Number(b.place === RUN_PLACES.live) - Number(a.place === RUN_PLACES.live);
+    const live = Number(b.place === SHIFT_PLACES.live) - Number(a.place === SHIFT_PLACES.live);
     return live !== 0 ? live : (b.filedOn ?? "").localeCompare(a.filedOn ?? "") || b.id.localeCompare(a.id);
   });

@@ -113,7 +113,7 @@ fn push_models(out: &mut String, models: &[Value], installed: bool) {
 /// The capabilities an `offers` line names, by their key in the facts.
 const OFFERS: [(&str, &str); 3] = [
     ("chat", "chat"),
-    ("worker", "worker"),
+    ("shift", "worker"),
     ("schedule", "schedule"),
 ];
 

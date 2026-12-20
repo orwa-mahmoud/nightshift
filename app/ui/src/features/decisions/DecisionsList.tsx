@@ -40,7 +40,7 @@ const Words = ({ text }: Readonly<{ text: string }>) => (
 
 const titleCell = wordsCell((decision: ProjectDecision) => decision.title, 220);
 const answerCell = wordsCell((decision: ProjectDecision) => decision.answer);
-const runCell = (decision: ProjectDecision) => <Words text={decision.run} />;
+const runCell = (decision: ProjectDecision) => <Words text={decision.shift} />;
 const itemCell = (decision: ProjectDecision) => <Words text={decision.item} />;
 const stateCell = (decision: ProjectDecision) => <DecisionStateBadge decision={decision} />;
 const labelsCell = (labelsOf: (projectId: string) => LabelsResponse) => (decision: ProjectDecision) => <DecisionLabels decision={decision} labels={labelsOf(decision.projectId)} />;
@@ -56,7 +56,7 @@ const grouped = (decisions: readonly ProjectDecision[], by: Grouping, stateName:
   if (by === "none") return [{ key: "all", title: null, rows: decisions }];
   const titleOf = (decision: ProjectDecision): string => {
     if (by === "project") return decision.projectName;
-    return by === "run" ? decision.run : stateName(decision);
+    return by === "shift" ? decision.shift : stateName(decision);
   };
   const groups = new Map<string, ProjectDecision[]>();
   for (const decision of decisions) {
@@ -102,13 +102,13 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
   const options = useMemo<FilterOptions>(
     () => ({
       projects: found.projects.map((project) => ({ value: project.id, label: project.name })),
-      runs: sorted(every.decisions.filter(inProject).map((decision) => decision.run)),
-      items: sorted(every.decisions.filter((decision) => inProject(decision) && (filters.run === "" || decision.run === filters.run)).map((decision) => decision.item)),
+      runs: sorted(every.decisions.filter(inProject).map((decision) => decision.shift)),
+      items: sorted(every.decisions.filter((decision) => inProject(decision) && (filters.shift === "" || decision.shift === filters.shift)).map((decision) => decision.item)),
       people: sorted(every.decisions.map((decision) => decision.by)),
       labels: labels.all,
       records: every.decisions,
     }),
-    [found.projects, every.decisions, filters.project, filters.run, labels.all],
+    [found.projects, every.decisions, filters.project, filters.shift, labels.all],
   );
   const open = shown.filter((decision) => decision.state === DECISION_STATES.open);
   const ids = shown.map((decision) => decision.id);
@@ -138,7 +138,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
         if (decision === null) onOpen(null);
         else openCard(decision);
         // The agent gets what the person now sees: the question, its default and how to undo it.
-        return decision === null ? null : { title: decision.title, state: decision.state, project: decision.projectName, run: decision.run, item: decision.item, text: readableMarkdown(decision.text), answer: decision.answer };
+        return decision === null ? null : { title: decision.title, state: decision.state, project: decision.projectName, run: decision.shift, item: decision.item, text: readableMarkdown(decision.text), answer: decision.answer };
       },
     }),
     [ids.join("|")],
@@ -149,20 +149,20 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
       descriptor: {
         key: "decision.find",
         kind: ACTION_KINDS.navigate,
-        description: "Choose which decisions the list shows: their state, the words to find, a run, an item, who answered, the order and the grouping. A field left out keeps its choice.",
+        description: "Choose which decisions the list shows: their state, the words to find, a shift, an item, who answered, the order and the grouping. A field left out keeps its choice.",
         arguments: {
           type: "object",
           properties: {
             state: { type: "string", description: "open, all, answered, approved, rejected, follow-up, later (put off into a draft) or ignored." },
             words: { type: "string", description: "Words to find in the title, the text and the answer." },
-            run: { type: "string", description: "A run's name." },
+            shift: { type: "string", description: "A shift's name." },
             item: { type: "string", description: "An item's id." },
             by: { type: "string", description: "Who answered." },
-            sort: { type: "string", description: "parked, answered, run, title, state or priority." },
+            sort: { type: "string", description: "parked, answered, shift, title, state or priority." },
             priorities: { type: "string", description: "Priorities by key, between commas; - for none set." },
             tags: { type: "string", description: "Tags by key, between commas; - for none." },
             order: { type: "string", description: "asc or desc." },
-            group: { type: "string", description: "none, project, run or state." },
+            group: { type: "string", description: "none, project, shift or state." },
           },
           required: [],
           additionalProperties: false,

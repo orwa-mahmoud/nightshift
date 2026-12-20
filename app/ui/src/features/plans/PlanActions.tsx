@@ -1,6 +1,6 @@
 import { ACTION_KINDS, NO_ARGUMENTS, type ActionKind } from "@contracts/catalog";
 import { ERROR_CODES } from "@contracts/api";
-import type { Plan, PlanEdit, PlanHelpers, PlanItemParts, PlanItemRef, PlanWorkChange, RunChecks, RunQuestions, Seat } from "@contracts/plans";
+import type { Plan, PlanEdit, PlanBuilders, PlanItemParts, PlanItemRef, PlanWorkChange, ShiftChecks, ShiftQuestions, Seat } from "@contracts/plans";
 import { ASK_TIMEOUTS, CHECK_TIMES } from "@contracts/plans";
 import { EFFORT_SUPPORT } from "@contracts/agents";
 import { MODEL_ROLES } from "@contracts/settings";
@@ -24,7 +24,7 @@ export const PLAN_ACTIONS = {
   remove: "plan.remove-item",
   gates: "plan.set-gates",
   section: "plan.set-section",
-  run: "plan.set-run",
+  shift: "plan.set-shift",
   assign: "plan.assign",
   work: "plan.work",
   suggest: "plan.suggest",
@@ -45,10 +45,10 @@ const PARTS = {
 
 const namedAs = (projectId: string, plan: Plan) => ({ projectId, planKey: plan.key, plan: plan.name, link: planPagePath(projectId, plan.key) });
 
-const itemTold = ({ number, id, title, state, what, verify, evidence, commit, revision, worker, review, fallback }: Plan["items"][number]) => ({ number, id, title, state, what, verify, evidence, commit, revision, worker, review, fallback });
+const itemTold = ({ number, id, title, state, what, verify, evidence, commit, revision, builder, review, fallback }: Plan["items"][number]) => ({ number, id, title, state, what, verify, evidence, commit, revision, builder, review, fallback });
 
-/** How the run works, with the limit in words: an agent reads a bare 0 as no time at all. */
-const runTold = (run: Plan["run"]) => (run === null ? null : { ...run, hours: { ...run.hours, value: run.hours.value === 0 ? "no limit" : run.hours.value } });
+/** How the shift works, with the limit in words: an agent reads a bare 0 as no time at all. */
+const shiftTold = (shift: Plan["shift"]) => (shift === null ? null : { ...shift, hours: { ...shift.hours, value: shift.hours.value === 0 ? "no limit" : shift.hours.value } });
 
 /** A plan as an agent reads it: its items with their parts, its gates and what it lacks. */
 const toldOf = (projectId: string, plan: Plan) => ({
@@ -57,14 +57,14 @@ const toldOf = (projectId: string, plan: Plan) => ({
   gates: plan.gates,
   sections: plan.sections.map((section) => section.heading),
   lacks: plan.lacks,
-  run: runTold(plan.run),
+  shift: shiftTold(plan.shift),
   team: plan.team,
 });
 
 /** What an agent is told after a change: the item that changed, the others by name, and what the plan lacks now. An agent puts a long answer aside in a file. */
 const changedIn = (projectId: string, plan: Plan, itemId: string | null) => {
   const changed = plan.items.find((item) => itemId !== null && item.id === itemId);
-  return { ...namedAs(projectId, plan), ...(changed === undefined ? {} : { changed: itemTold(changed) }), items: plan.items.map(({ number, id, title }) => ({ number, id, title })), gates: plan.gates, lacks: plan.lacks, run: runTold(plan.run), team: plan.team };
+  return { ...namedAs(projectId, plan), ...(changed === undefined ? {} : { changed: itemTold(changed) }), items: plan.items.map(({ number, id, title }) => ({ number, id, title })), gates: plan.gates, lacks: plan.lacks, shift: shiftTold(plan.shift), team: plan.team };
 };
 
 const refOf = (value: unknown): PlanItemRef => {
@@ -98,7 +98,7 @@ const whatIsOffered = (offered: Offered, asked: Seat): string =>
 const seatKept = (asked: Seat, has: readonly (Seat | null | undefined)[]): Seat | null =>
   asked.effort === undefined ? (has.find((each) => choiceOfSeat(each) === choiceOfSeat(asked)) ?? null) : null;
 
-const helpersGiven = (value: unknown, placed: (seat: Seat | null) => Seat | null): PlanHelpers | null => {
+const buildersGiven = (value: unknown, placed: (seat: Seat | null) => Seat | null): PlanBuilders | null => {
   if (!isRecord(value)) return null;
   const seats = Array.isArray(value.seats) ? value.seats.filter(isRecord) : [];
   return { atOnce: Number(value.atOnce), seats: seats.flatMap((each) => { const seat = placed(seatGiven(each.seat)); return seat === null ? [] : [{ count: Number(each.count), seat }]; }) };
@@ -118,9 +118,9 @@ export const PlanActions = () => {
 
   const canWork = useCanWork();
   const { agents } = useAgents();
-  const choices = useModelChoices({ role: MODEL_ROLES.helper });
+  const choices = useModelChoices({ role: MODEL_ROLES.builder });
   const listed: Offered = Object.fromEntries(
-    agents.map((agent) => [agent.host, { takesEffort: agent.capabilities.workerEffort === EFFORT_SUPPORT.native, models: agent.connections.flatMap((connection) => connection.models) }]),
+    agents.map((agent) => [agent.host, { takesEffort: agent.capabilities.shiftEffort === EFFORT_SUPPORT.native, models: agent.connections.flatMap((connection) => connection.models) }]),
   );
   /** The models to choose from: of an agent nothing stands against, and left on by the person. */
   const on = new Set(choices.map((choice) => choice.value));
@@ -237,7 +237,7 @@ export const PlanActions = () => {
     text: textArgument(args.text),
   }));
 
-  useEdit(PLAN_ACTIONS.run, ACTION_KINDS.write, "Set how a waiting plan's run works: when its checks run, what happens to a question only the person can answer, and how long it may last. One left out stays. It reaches that run alone; say its effect in a line.", {
+  useEdit(PLAN_ACTIONS.shift, ACTION_KINDS.write, "Set how a waiting plan's shift works: when its checks run, what happens to a question only the person can answer, and how long it may last. One left out stays. It reaches that shift alone; say its effect in a line.", {
     checks: {
       type: "object",
       description: "When the gates' commands run. All but never also run them at the end.",
@@ -254,27 +254,27 @@ export const PlanActions = () => {
     },
     hours: { type: "integer", minimum: 0, description: "The most whole hours it may last; 0 for no limit." },
   }, [], (args) => ({
-    op: "run",
-    ...(isRecord(args.checks) ? { checks: args.checks as unknown as RunChecks } : {}),
-    ...(isRecord(args.questions) ? { questions: args.questions as unknown as RunQuestions } : {}),
+    op: "shift",
+    ...(isRecord(args.checks) ? { checks: args.checks as unknown as ShiftChecks } : {}),
+    ...(isRecord(args.questions) ? { questions: args.questions as unknown as ShiftQuestions } : {}),
     ...(args.hours === undefined ? {} : { hours: Number(args.hours) }),
   }));
 
-  useEdit(PLAN_ACTIONS.team, ACTION_KINDS.write, "Set who works a waiting plan's run: the main agent that coordinates it, how many helpers may work at once, and which models the helpers are. One left out stays, and null takes it off the plan. Only as the person asked; say it back in a line.", {
-    main: { type: ["string", "null"], description: SEAT_FORM },
-    helpers: {
+  useEdit(PLAN_ACTIONS.team, ACTION_KINDS.write, "Set who works a waiting plan's shift: the agent that coordinates it, how many Builders may work at once, and which models the Builders are. One left out stays, and null takes it off the plan. Only as the person asked; say it back in a line.", {
+    coordinator: { type: ["string", "null"], description: SEAT_FORM },
+    builders: {
       type: ["object", "null"],
       properties: {
         atOnce: { type: "integer", minimum: 0, description: "The most that work at the same time; 0 for none." },
-        seats: { type: "array", items: { type: "object", properties: { count: { type: "integer", minimum: 1 }, seat: { type: "string", description: SEAT_FORM } }, required: ["count", "seat"], additionalProperties: false }, description: "The models they are; none leaves it to the main agent." },
+        seats: { type: "array", items: { type: "object", properties: { count: { type: "integer", minimum: 1 }, seat: { type: "string", description: SEAT_FORM } }, required: ["count", "seat"], additionalProperties: false }, description: "The models they are; none leaves it to the Coordinator." },
       },
       required: ["atOnce"],
       additionalProperties: false,
     },
   }, [], (args) => ({
     op: "team",
-    ...(args.main === undefined ? {} : { main: placed(seatGiven(args.main)) }),
-    ...(args.helpers === undefined ? {} : { helpers: helpersGiven(args.helpers, placed) }),
+    ...(args.coordinator === undefined ? {} : { coordinator: placed(seatGiven(args.coordinator)) }),
+    ...(args.builders === undefined ? {} : { builders: buildersGiven(args.builders, placed) }),
   }));
 
   useAction(
@@ -291,7 +291,7 @@ export const PlanActions = () => {
         const planKey = requiredTextArgument(args, "planKey");
         const [{ plan }, { work }] = await Promise.all([readPlan(projectId, planKey), readPlanWork(projectId, planKey)]);
         const { planKey: key, plan: name, link, items, team } = toldOf(projectId, plan);
-        return { projectId, planKey: key, plan: name, link, team, items: items.map((item, index) => ({ number: item.number, id: item.id, title: item.title, what: item.what, verify: item.verify, worker: plan.items[index]?.worker ?? null })), ...work, models: offeredOf(offered), agents: agents.map((agent) => ({ host: agent.host, name: agent.title, standing: standingOf(agent) })) };
+        return { projectId, planKey: key, plan: name, link, team, items: items.map((item, index) => ({ number: item.number, id: item.id, title: item.title, what: item.what, verify: item.verify, builder: plan.items[index]?.builder ?? null })), ...work, models: offeredOf(offered), agents: agents.map((agent) => ({ host: agent.host, name: agent.title, standing: standingOf(agent) })) };
       },
     }),
     [offeredKey, agents.map((agent) => standingOf(agent)).join("|")],
@@ -302,7 +302,7 @@ export const PlanActions = () => {
       descriptor: {
         key: PLAN_ACTIONS.suggest,
         kind: ACTION_KINDS.preference,
-        description: "Show the person a suggestion on items of a waiting plan: a model to build each, from how hard it is and how it can be checked, and the files it will likely touch. Read plan.work first. It changes nothing in the plan; the person takes each, changes it or lets it go. Leave the seat out when there is not enough to tell, and say what is missing. A lighter model than the plan's main one is suggested only with the reason said.",
+        description: "Show the person a suggestion on items of a waiting plan: a model to build each, from how hard it is and how it can be checked, and the files it will likely touch. Read plan.work first. It changes nothing in the plan; the person takes each, changes it or lets it go. Leave the seat out when there is not enough to tell, and say what is missing. A lighter model than the plan's own is suggested only with the reason said.",
         projectArgument: "projectId",
         arguments: NO_ARGUMENTS,
         jsonSchema: {
@@ -390,7 +390,7 @@ export const PlanActions = () => {
     };
     const takesOver = (value: unknown): readonly Seat[] => textArgument(value).split(";").map((part) => seat(part.trim(), item?.fallback ?? [])).filter((each) => each !== null);
     const { plan: assigned } = await assignItem(projectId, planKey, itemId, {
-      ...(args.worker === undefined ? {} : { worker: seat(args.worker, [item?.worker]) }),
+      ...(args.builder === undefined ? {} : { builder: seat(args.builder, [item?.builder]) }),
       ...(args.review === undefined ? {} : { review: args.review === NO_REVIEW ? NO_REVIEW : seat(args.review, [item?.review === NO_REVIEW ? null : item?.review]) }),
       ...(args.fallback === undefined ? {} : { fallback: takesOver(args.fallback) }),
     });
@@ -411,9 +411,9 @@ export const PlanActions = () => {
             projectId: projectIdField(),
             planKey: PLAN,
             item: ITEM,
-            worker: { type: "string", description: `${SEAT_FORM}; or a host alone, or empty to use the project default.` },
-            review: { type: "string", description: "Written as worker is, or `none`, or empty to use the default." },
-            fallback: { type: "string", description: "What takes over, in order: each written as worker is, separated by `;`; or empty." },
+            builder: { type: "string", description: `${SEAT_FORM}; or a host alone, or empty to use the project default.` },
+            review: { type: "string", description: "Written as builder is, or `none`, or empty to use the default." },
+            fallback: { type: "string", description: "What takes over, in order: each written as builder is, separated by `;`; or empty." },
           },
           required: ["projectId", "planKey", "item"],
           additionalProperties: false,

@@ -76,7 +76,7 @@
     "search": "判断を探す",
     "more": "絞り込み",
     "project": "プロジェクト",
-    "run": "実行",
+    "shift": "実行",
     "item": "項目",
     "by": "回答した人",
     "parkedFrom": "保留の開始",
@@ -91,7 +91,7 @@
   "sort": {
     "parked": "保留したとき",
     "answered": "回答したとき",
-    "run": "実行",
+    "shift": "実行",
     "title": "題名",
     "state": "状態",
     "priority": "優先度"
@@ -103,7 +103,7 @@
   "group": {
     "none": "一つの一覧",
     "project": "プロジェクト別",
-    "run": "実行別",
+    "shift": "実行別",
     "state": "状態別",
     "unnamed": "実行なし"
   },
