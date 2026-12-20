@@ -86,7 +86,7 @@ Generate and inspect a task without registering it:
 
 The generator prints one PowerShell registration command and the complete XML. The action invokes
 `powershell.exe` with an encoded command, preserves paths containing spaces and quotes, writes
-output to `.nightshift\run\scheduled.log`, and registers nothing itself. The `Nightshift-*` task
+output to `.nightshift\runtime\scheduled.log`, and registers nothing itself. The `Nightshift-*` task
 name is derived from the workspace path and lives in Task Scheduler's root folder, so first
 registration needs no separate folder. `MultipleInstancesPolicy` is `IgnoreNew`, so Task Scheduler
 and the process lease both refuse overlapping starts.

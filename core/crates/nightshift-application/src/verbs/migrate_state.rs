@@ -55,10 +55,11 @@ pub fn run(args: &[String]) -> u8 {
         Ok(site) => site,
         Err(e) => return fail(&format!("the layout table cannot be read: {e}"), 2),
     };
-    let plan = match migrate::plan(&site) {
-        Ok(plan) => plan,
+    let migration = match migrate::plan(&site) {
+        Ok(migration) => migration,
         Err(reason) => return fail(&reason, 2),
     };
+    let plan = &migration.records;
     let from = plan
         .iter()
         .find_map(|r| match r {
@@ -71,18 +72,18 @@ pub fn run(args: &[String]) -> u8 {
         workspace.display()
     );
     if plan.iter().any(|r| matches!(r, Record::Refuse(_))) {
-        print!("{}", render(&plan, false));
+        print!("{}", render(plan, false));
         return 1;
     }
     if plan.iter().any(|r| matches!(r, Record::Conflict(..))) {
-        print!("{}", render(&plan, false));
+        print!("{}", render(plan, false));
         return 5;
     }
     if !apply {
-        print!("{}", render(&plan, false));
+        print!("{}", render(plan, false));
         return 0;
     }
-    if let Err(e) = migrate::apply(&site, &plan) {
+    if let Err(e) = migrate::apply(&site, &migration) {
         let unmarked: Vec<Record> = plan
             .iter()
             .filter(|r| !matches!(r, Record::Marker(..)))
@@ -95,7 +96,7 @@ pub fn run(args: &[String]) -> u8 {
             3,
         );
     }
-    print!("{}", render(&plan, true));
+    print!("{}", render(plan, true));
     if plan
         .iter()
         .any(|r| matches!(r, Record::Move(..) | Record::Link(..) | Record::Path(..)))

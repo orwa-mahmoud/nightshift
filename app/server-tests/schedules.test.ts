@@ -105,6 +105,21 @@ describe("schedules over HTTP, written through ns schedule", () => {
     expect(recorded.runs).toEqual([expect.objectContaining({ started: "2026-12-01T07:30:00Z", ended: "2026-12-01T07:42:00Z", outcome: "done", tokens: 1200 })]);
   });
 
+  it("leaves a plan's shift going when the app closes, and records its prompts as stopped", async () => {
+    const target = { scope: "project", projectId: projectIdOf(project) };
+    expect((await call("POST", SCHEDULE_PATHS.schedules, { target, fields: DAILY })).status).toBe(201);
+    const schedule = await only();
+    for (const [began, name] of [["--shift", "night"], ["--session", "a-conversation"]] as const) {
+      await run(...nsCommand(["schedule", "add", "--schedule", schedule.id, began, name]), { cwd: project, env: personEnv({ ...nsChildEnv(), ...env }) });
+    }
+    await app.close();
+    app = await startServer(env);
+    const { runs } = (await (await call("POST", SCHEDULE_PATHS.runs, { target, id: schedule.id })).json()) as { runs: ScheduleRunSummary[] };
+    expect(runs).toHaveLength(2);
+    expect(runs.find((start) => start.shift === "night")).toMatchObject({ ended: null, outcome: null });
+    expect(runs.find((start) => start.session === "a-conversation")).toMatchObject({ outcome: "stopped" });
+  });
+
   it("records the times a closed app missed as one stretch, none dropped, however long it was closed", async () => {
     expect((await call("POST", SCHEDULE_PATHS.schedules, { target: PERSON, fields: { name: "Hourly check", cadence: "hours", every: 1, prompt: "Check.", missed: "skip" } })).status).toBe(201);
     const schedule = await only();

@@ -1,0 +1,14 @@
+ns install-ui — install, pin or remove a release of the app's screens.
+
+  ns install-ui [--version VERSION | --named]
+  ns install-ui --from PATH [--version VERSION]
+  ns install-ui --list
+  ns install-ui --pin VERSION
+  ns install-ui --unpin
+  ns install-ui --remove VERSION
+
+With no option, downloads the newest screens built for this core and installs them. --named takes
+the release this plugin copy ships with. --from installs from a release's archive or a folder and
+downloads nothing. The app serves the newest installed screens that fit it, or the pinned ones.
+
+Exit: 0 done, or already so · 1 not done, with the reason · 2 usage

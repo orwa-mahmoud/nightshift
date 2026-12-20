@@ -122,7 +122,7 @@ pub trait HostAdapter {
         Ok(())
     }
 
-    /// The schedule preflight's lines for this host: whether a headless run of `agent` in
+    /// The schedule preflight's lines for this host: whether a headless start of `agent` in
     /// `project` (the task root `home`) can work unattended.
     fn schedule_check(&self, _project: &Path, _home: &Path, _agent: &str) -> Vec<String> {
         Vec::new()
@@ -348,7 +348,7 @@ impl HostAdapter for Claude {
         vec![if granted {
             "OK   headless permissions look granted".to_owned()
         } else {
-            "WARN no bypassPermissions/allow in .claude/settings*.json — a headless Claude run may stall".to_owned()
+            "WARN no bypassPermissions/allow in .claude/settings*.json — a headless Claude Code session may stall".to_owned()
         }]
     }
 
@@ -542,7 +542,7 @@ impl HostAdapter for Codex {
             lines.push(if full || project {
                 "OK   --agent carries a headless sandbox grant".to_owned()
             } else {
-                "WARN --agent names Codex without a headless grant; the run may stall on the first tool".to_owned()
+                "WARN --agent names Codex without a headless grant; the session may stall on the first tool".to_owned()
             });
         }
         lines

@@ -38,7 +38,7 @@ impl Chat {
         if let Some(w) = watcher {
             if w.send(outcome).is_err() {
                 eprintln!(
-                    "ns ui: the scheduled run of {id} stopped listening before its turn ended"
+                    "ns ui: the scheduled prompt of {id} stopped listening before its turn ended"
                 );
             }
         }

@@ -1,8 +1,8 @@
 //! Schedules while the app is open: each ready project's schedules and the person's own, read from
 //! their records, run by one timer thread at their due times, and changed through the plugin's
 //! `ns schedule`, so the records keep one writer. Nothing is registered with the operating system;
-//! closing the app stops every timer and prompt run, while a plan's shift goes on under its own
-//! watchman.
+//! closing the app stops every timer and every scheduled prompt, while a plan's shift goes on under
+//! its own watchman.
 
 mod request;
 mod wanted;
@@ -21,19 +21,17 @@ use serde_json::{Map, Value};
 
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::layout::{LAYOUT_VERSION, STATE_FOLDER};
-use nightshift_domain::scheduled::{self, Run, Schedule};
+use nightshift_domain::scheduled::{self, Schedule, Start};
 
 use super::contract::{list, value, values};
 use super::projects::{self, State};
 use super::records::{file_names, has_extension, text, RunError};
 use super::verbs::{self, VerbError};
 
-/// The folder inside a schedules folder that holds each schedule's run records.
-const RUNS_FOLDER: &str = "runs";
 /// How often the timer looks at what is due.
 const TICK: Duration = Duration::from_secs(1);
-/// The line `ns schedule add` prints once it wrote a run record.
-const ADDED_RUN: &str = "added run ";
+/// The line `ns schedule add` prints once it recorded a start.
+const ADDED_START: &str = "added start ";
 /// The longest id a schedule has.
 const ID_MAX: usize = 16;
 /// What a schedule's launch needs of its agent, for the words that say so.
@@ -140,29 +138,33 @@ fn listing() -> (Vec<Schedule>, Vec<(String, String)>) {
     (schedules, problems)
 }
 
-/// One schedule's run records, newest first.
+/// The starts recorded of one schedule, newest first.
 ///
 /// # Errors
-/// The runs folder is there but cannot be read.
-pub fn runs(place: &Place, id: &str) -> Result<Vec<Run>, ScheduleError> {
-    let dir = place.folder()?.join(RUNS_FOLDER).join(id);
+/// Their folder is there but cannot be read.
+pub fn starts(place: &Place, id: &str) -> Result<Vec<Start>, ScheduleError> {
+    let schedules = place.folder()?;
+    let dir = nightshift_infra::schedule_starts::folder(&schedules)
+        .map_err(|e| {
+            ScheduleError::Unreadable(format!("the starts in {}: {e}", schedules.display()))
+        })?
+        .join(id);
     let outcomes = values("RUN_OUTCOMES");
     let mut out = Vec::new();
     for name in file_names(&dir, |n| has_extension(n, "md"))? {
         if let Some(t) = text(&dir.join(name))? {
-            out.extend(scheduled::parse_run(&t, &outcomes));
+            out.extend(scheduled::parse_start(&t, &outcomes));
         }
     }
     out.sort_by(|a, b| b.started.cmp(&a.started));
     Ok(out)
 }
 
-/// How a run ended.
+/// How a start ended.
 fn outcome(key: &str) -> String {
     value("RUN_OUTCOMES", key).to_owned()
 }
 
-/// Record a run and answer its id.
 /// Record that every due time of `s` from `first` through `last` was missed while the app was closed.
 fn add_missed(s: &Schedule, first: i64, last: i64) -> Result<(), ScheduleError> {
     let mut args = vec![
@@ -183,7 +185,9 @@ fn add_missed(s: &Schedule, first: i64, last: i64) -> Result<(), ScheduleError> 
     ns(&Place::of(s), &args).map(|_| ())
 }
 
-fn add_run(
+/// Record a start and answer its id: `session` is the conversation a prompt's start began, `shift`
+/// the shift a plan's did.
+fn add_start(
     s: &Schedule,
     started: i64,
     outcome_key: Option<&str>,
@@ -209,23 +213,28 @@ fn add_run(
     let out = ns(&Place::of(s), &args)?;
     out.lines()
         .find_map(|l| {
-            l.strip_prefix(ADDED_RUN)
+            l.strip_prefix(ADDED_START)
                 .and_then(|r| r.split_whitespace().next())
                 .map(str::to_owned)
         })
         .ok_or_else(|| {
             ScheduleError::Refused(format!(
-                "ns schedule add did not name the new run for {}",
+                "ns schedule add did not name the new start of {}",
                 s.id
             ))
         })
 }
 
-fn finish_run(s: &Schedule, run: &str, ended: i64, outcome_key: &str) -> Result<(), ScheduleError> {
+fn finish_start(
+    s: &Schedule,
+    start: &str,
+    ended: i64,
+    outcome_key: &str,
+) -> Result<(), ScheduleError> {
     let args = [
         "change",
-        "--shift",
-        run,
+        "--start",
+        start,
         "--schedule",
         &s.id,
         "--ended",
@@ -237,10 +246,10 @@ fn finish_run(s: &Schedule, run: &str, ended: i64, outcome_key: &str) -> Result<
     ns(&Place::of(s), &args).map(drop)
 }
 
-/// A prompt run the scheduler started.
-pub struct PromptRun {
+/// The conversation a prompt's start began.
+pub struct PromptSession {
     pub session_id: String,
-    /// Says once how the run ended, by outcome key: `done`, `failed` or `stopped`.
+    /// Says once how the prompt ended, by outcome key: `done`, `failed` or `stopped`.
     pub finished: std::sync::mpsc::Receiver<&'static str>,
     pub stop: Arc<dyn Fn() + Send + Sync>,
 }
@@ -251,11 +260,11 @@ pub trait Launcher: Send + Sync {
     ///
     /// # Errors
     /// The session cannot start.
-    fn start_prompt(&self, s: &Schedule) -> Result<PromptRun, String>;
+    fn start_prompt(&self, s: &Schedule) -> Result<PromptSession, String>;
 }
 
 struct Running {
-    run_id: String,
+    start_id: String,
     name: String,
     stop: Arc<dyn Fn() + Send + Sync>,
 }
@@ -352,27 +361,28 @@ impl Scheduler {
     }
 
     fn close_left_open(s: &Schedule) {
-        let open = runs(&Place::of(s), &s.id).map(|all| {
+        let open = starts(&Place::of(s), &s.id).map(|all| {
             all.into_iter()
-                .filter(|r| r.ended.is_none())
+                // A plan's shift goes on without the app, so closing the app did not stop it.
+                .filter(|r| r.ended.is_none() && r.shift.is_none())
                 .map(|r| r.id)
                 .collect::<Vec<_>>()
         });
-        for run in open.unwrap_or_else(|e| {
-            eprintln!("ns ui: reading the runs of {} failed: {e:?}", s.file);
+        for start in open.unwrap_or_else(|e| {
+            eprintln!("ns ui: reading the starts of {} failed: {e:?}", s.file);
             Vec::new()
         }) {
-            match finish_run(s, &run, now(), "stopped") {
-                Ok(()) => eprintln!("ns ui: the run {run} of {} was left open when the app last stopped; it is recorded as stopped", s.id),
-                Err(e) => eprintln!("ns ui: closing the run {run} of {} failed: {e:?}", s.id),
+            match finish_start(s, &start, now(), "stopped") {
+                Ok(()) => eprintln!("ns ui: the start {start} of {} was left open when the app last stopped; it is recorded as stopped", s.id),
+                Err(e) => eprintln!("ns ui: closing the start {start} of {} failed: {e:?}", s.id),
             }
         }
     }
 
     fn catch_up(self: &Arc<Self>, s: &Schedule) {
         let Some(zone) = zone_of(s) else { return };
-        let last = runs(&Place::of(s), &s.id).ok().and_then(|r| {
-            r.first()
+        let last = starts(&Place::of(s), &s.id).ok().and_then(|all| {
+            all.first()
                 .and_then(|r| nightshift_domain::calendar::utc_epoch(&r.started))
         });
         // Every due time the closed app missed, none dropped, as one stretch from the first to the
@@ -391,7 +401,7 @@ impl Scheduler {
         }
         if let Err(e) = add_missed(s, first, last) {
             eprintln!(
-                "ns ui: recording the missed runs of {} from {first} to {last} failed: {e:?}",
+                "ns ui: recording the missed starts of {} from {first} to {last} failed: {e:?}",
                 s.id
             );
         }
@@ -526,7 +536,7 @@ impl Scheduler {
         Ok(())
     }
 
-    /// The names of the prompt runs closing the app will stop.
+    /// The names of the scheduled prompts closing the app will stop.
     #[must_use]
     pub fn running_names(&self) -> Vec<String> {
         self.lock()
@@ -536,7 +546,7 @@ impl Scheduler {
             .collect()
     }
 
-    /// Stop the timer and every prompt run, each recorded as stopped.
+    /// Stop the timer and every scheduled prompt, each recorded as stopped.
     pub fn stop(&self) {
         let stopping: Vec<(String, Running)> = {
             let mut inner = self.lock();
@@ -544,10 +554,10 @@ impl Scheduler {
             std::mem::take(&mut inner.running).into_iter().collect()
         };
         let schedules = self.lock().schedules.clone();
-        for (k, run) in stopping {
-            (run.stop)();
+        for (k, prompt) in stopping {
+            (prompt.stop)();
             if let Some(s) = schedules.iter().find(|s| key(s) == k) {
-                if let Err(e) = finish_run(s, &run.run_id, now(), "stopped") {
+                if let Err(e) = finish_start(s, &prompt.start_id, now(), "stopped") {
                     eprintln!("ns ui: recording the stop of {} failed: {e:?}", s.id);
                 }
             }
@@ -560,7 +570,7 @@ impl Scheduler {
         if self.held_back(s, &k, started) {
             return;
         }
-        if s.kind == "plan" {
+        if s.starts_plan() {
             Self::fire_plan(s, started);
             return;
         }
@@ -568,24 +578,24 @@ impl Scheduler {
             Self::fire_clean(s, started);
             return;
         }
-        let Some((run_id, prompt)) = self.start_prompt(s, started) else {
+        let Some((start_id, prompt)) = self.start_prompt(s, started) else {
             return;
         };
-        let PromptRun { finished, stop, .. } = prompt;
+        let PromptSession { finished, stop, .. } = prompt;
         self.lock().running.insert(
             k.clone(),
             Running {
-                run_id: run_id.clone(),
+                start_id: start_id.clone(),
                 name: s.name.clone(),
                 stop,
             },
         );
         let me = Arc::clone(self);
         let s = s.clone();
-        std::thread::spawn(move || me.see_through(&s, &k, &run_id, &finished));
+        std::thread::spawn(move || me.see_through(&s, &k, &start_id, &finished));
     }
 
-    /// Whether a schedule that comes due while its last run still runs waits: queued when it
+    /// Whether a schedule that comes due while its last prompt still works waits: queued when it
     /// queues, otherwise recorded as skipped.
     fn held_back(&self, s: &Schedule, k: &str, started: i64) -> bool {
         let mut inner = self.lock();
@@ -597,20 +607,20 @@ impl Scheduler {
             return true;
         }
         drop(inner);
-        if let Err(e) = add_run(s, started, Some("skipped"), None, None) {
-            eprintln!("ns ui: recording a skipped run of {} failed: {e:?}", s.id);
+        if let Err(e) = add_start(s, started, Some("skipped"), None, None) {
+            eprintln!("ns ui: recording a skipped start of {} failed: {e:?}", s.id);
         }
         true
     }
 
-    /// Starts the schedule's prompt and records its run. A prompt that does not start is
-    /// recorded as failed; one whose run cannot be recorded is stopped.
-    fn start_prompt(&self, s: &Schedule, started: i64) -> Option<(String, PromptRun)> {
+    /// Starts the schedule's prompt and records the start. A prompt that does not start is
+    /// recorded as failed; one whose start cannot be recorded is stopped.
+    fn start_prompt(&self, s: &Schedule, started: i64) -> Option<(String, PromptSession)> {
         let prompt = match self.launcher.start_prompt(s) {
             Ok(p) => p,
             Err(e) => {
                 eprintln!("ns ui: the scheduled prompt {} did not start: {e}", s.id);
-                if let Err(e) = add_run(s, started, Some("failed"), None, None) {
+                if let Err(e) = add_start(s, started, Some("failed"), None, None) {
                     eprintln!(
                         "ns ui: recording the failed start of {} failed: {e:?}",
                         s.id
@@ -619,11 +629,11 @@ impl Scheduler {
                 return None;
             }
         };
-        match add_run(s, started, None, Some(&prompt.session_id), None) {
+        match add_start(s, started, None, Some(&prompt.session_id), None) {
             Ok(id) => Some((id, prompt)),
             Err(e) => {
                 eprintln!(
-                    "ns ui: recording the run of {} failed, so the prompt is stopped: {e:?}",
+                    "ns ui: recording the start of the prompt {} failed, so it is stopped: {e:?}",
                     s.id
                 );
                 (prompt.stop)();
@@ -632,13 +642,13 @@ impl Scheduler {
         }
     }
 
-    /// Waits for a prompt run to end, within the schedule's limit when it has one, records the
+    /// Waits for a scheduled prompt to end, within the schedule's limit when it has one, records the
     /// end, and fires the schedule again when it came due meanwhile.
     fn see_through(
         self: &Arc<Self>,
         s: &Schedule,
         k: &str,
-        run_id: &str,
+        start_id: &str,
         finished: &std::sync::mpsc::Receiver<&'static str>,
     ) {
         let limit = s
@@ -656,11 +666,11 @@ impl Scheduler {
             }),
             None => finished.recv().unwrap_or("stopped"),
         };
-        // A run that `stop` already recorded has left the running list.
+        // A prompt that `stop` already recorded has left the running list.
         if self.lock().running.remove(k).is_none() {
             return;
         }
-        if let Err(e) = finish_run(s, run_id, now(), ended) {
+        if let Err(e) = finish_start(s, start_id, now(), ended) {
             eprintln!("ns ui: recording the end of {} failed: {e:?}", s.id);
         }
         let again = self.lock().queued.remove(k);
@@ -670,12 +680,12 @@ impl Scheduler {
     }
 
     /// Run Cleaner on the schedule's project, previewing or applying as the schedule says: no
-    /// agent starts, and the run is recorded done or failed.
+    /// agent starts, and the start is recorded done or failed.
     fn fire_clean(s: &Schedule, started: i64) {
         let Some(project) = &s.project_path else {
             eprintln!("ns ui: the cleanup schedule {} names no project", s.id);
-            if let Err(e) = add_run(s, started, Some("failed"), None, None) {
-                eprintln!("ns ui: recording the run of {} failed: {e:?}", s.id);
+            if let Err(e) = add_start(s, started, Some("failed"), None, None) {
+                eprintln!("ns ui: recording the start of {} failed: {e:?}", s.id);
             }
             return;
         };
@@ -690,14 +700,14 @@ impl Scheduler {
                 "failed"
             }
         };
-        let recorded = add_run(s, started, Some(outcome), None, None);
+        let recorded = add_start(s, started, Some(outcome), None, None);
         if let Err(e) = recorded {
-            eprintln!("ns ui: recording the run of {} failed: {e:?}", s.id);
+            eprintln!("ns ui: recording the start of {} failed: {e:?}", s.id);
         }
     }
 
     fn fire_plan(s: &Schedule, started: i64) {
-        let started_run = match (&s.project_path, &s.plan) {
+        let shift = match (&s.project_path, &s.plan) {
             (Some(project), Some(plan)) => check(&Wanted::of(s)).and_then(|seat| {
                 let env =
                     super::agents::worker_environment(&seat.host, seat.connection.as_deref())?;
@@ -721,15 +731,15 @@ impl Scheduler {
                 s.id
             )),
         };
-        let recorded = match started_run {
-            Ok(shift) => add_run(s, started, None, None, Some(&shift)),
+        let recorded = match shift {
+            Ok(shift) => add_start(s, started, None, None, Some(&shift)),
             Err(e) => {
                 eprintln!("ns ui: the scheduled plan {} did not start: {e}", s.id);
-                add_run(s, started, Some("failed"), None, None)
+                add_start(s, started, Some("failed"), None, None)
             }
         };
         if let Err(e) = recorded {
-            eprintln!("ns ui: recording the run of {} failed: {e:?}", s.id);
+            eprintln!("ns ui: recording the start of {} failed: {e:?}", s.id);
         }
     }
 }
