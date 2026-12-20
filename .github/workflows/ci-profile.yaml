@@ -31,6 +31,7 @@ jobs:
         env:
           MODE: ${{ matrix.mode }}
         run: |
+          $ErrorActionPreference = 'Continue'
           function Took($name, $n, $block) {
             $t = [Diagnostics.Stopwatch]::StartNew()
             for ($i = 0; $i -lt $n; $i++) { & $block | Out-Null }
@@ -42,7 +43,7 @@ jobs:
           $ns = (Resolve-Path target/debug/ns.exe).Path
           Took 'git cmd' 20 { & 'C:\Program Files\Git\cmd\git.exe' rev-parse HEAD }
           Took 'git bin' 20 { & 'C:\Program Files\Git\bin\git.exe' rev-parse HEAD }
-          Took 'git mingw64' 20 { & 'C:\Program Files\Git\mingw64\bin\git.exe' rev-parse HEAD }
+          Took 'git ucrt64' 20 { & 'C:\Program Files\Git\ucrt64\bin\git.exe' rev-parse HEAD }
           Took 'ns' 20 { & $ns nothing 2>$null }
           Set-Content "$env:TEMP\x" x
           Took 'icacls' 20 { icacls.exe "$env:TEMP\x" /inheritance:r /grant:r "$($env:USERNAME):F" '*S-1-5-18:F' }
@@ -53,7 +54,7 @@ jobs:
             Took "200 files $at" 3 { $d = "$at\f$(Get-Random)"; mkdir $d; 0..199 | ForEach-Object { [IO.File]::WriteAllText("$d\$_", 'x') }; Remove-Item -Recurse $d }
           }
           if ($env:MODE -in 'disk', 'both') { $env:TEMP = $env:TMP = $env:RUNNER_TEMP }
-          if ($env:MODE -in 'git', 'both') { $env:PATH = "C:\Program Files\Git\mingw64\bin;$env:PATH" }
+          if ($env:MODE -in 'git', 'both') { $env:PATH = "C:\Program Files\Git\ucrt64\bin;$env:PATH" }
           if ($env:MODE -eq 'trace') {
             auditpol /set /subcategory:"Process Creation" /success:enable | Out-Null
             auditpol /set /subcategory:"Process Termination" /success:enable | Out-Null
