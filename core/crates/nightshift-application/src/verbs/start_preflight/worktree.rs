@@ -11,7 +11,8 @@ use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::{
-    checkouts, clock, prefs, records, resources, shift_log, work_target, worktree_release,
+    checkouts, clock, prefs, records, resources, shift_branch, shift_log, work_target,
+    worktree_release,
 };
 
 use super::Opts;
@@ -106,7 +107,7 @@ fn name_slug(title: &str) -> String {
 
 /// The branch a shift gets when its start names none: `shift/<date>-<name>`, after the punch
 /// list's title, or the shift's id when that has none.
-pub(super) fn shift_branch(site: &Site, shift_id: &str) -> String {
+pub(super) fn default_branch(site: &Site, shift_id: &str) -> String {
     let list = site
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
@@ -417,7 +418,7 @@ impl Phase<'_> {
     /// The shift's own branch, `shift/<date>-<name>`, on the next free name when another shift
     /// already uses it.
     fn named(&self, v: &mut Verdicts, wt: &Path) -> Result<Plan, u8> {
-        let branch = shift_branch(self.site, &self.shift_id);
+        let branch = default_branch(self.site, &self.shift_id);
         let base = git(&self.checkout, &["rev-parse", "HEAD"]).unwrap_or_default();
         if on_branch(wt, &branch) {
             let merged =
@@ -720,6 +721,32 @@ fn checkout(site: &Site, v: &mut Verdicts) -> Result<PathBuf, u8> {
 
 /// Run the phase. Returns the exit status.
 pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
+    let code = prepared(site, o, v);
+    if code == 0 && !o.dry_run {
+        unnamed(site, v);
+    }
+    code
+}
+
+/// Leaves the name of the shift's own branch to its Coordinator, whichever way the shift was
+/// started, and tells it so while the branch can still take one.
+fn unnamed(site: &Site, v: &mut Verdicts) {
+    let has_branch = checkouts::recorded(site).is_ok_and(|own| !own.is_empty());
+    if !has_branch || site.parent_shift().is_some() {
+        return;
+    }
+    if let Err(e) = shift_branch::by_coordinator(site, "") {
+        v.warn(&format!(
+            "worktree how its branch is named could not be kept: {e}"
+        ));
+    }
+    if let Some(ask) = shift_branch::ask(site, "ns") {
+        v.ok(&format!("branch-name {ask}"));
+    }
+}
+
+/// Everything of the phase but the branch's name.
+fn prepared(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
     let checkout = match checkout(site, v) {
         Ok(c) => c,
         Err(code) => return code,
@@ -737,7 +764,7 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
         return code;
     }
     if !o.dry_run {
-        if let Err(why) = nightshift_infra::shift_branch::keep_up(site) {
+        if let Err(why) = shift_branch::keep_up(site) {
             v.refuse(&format!("worktree {why}"));
             v.repair("check that .nightshift/ is writable, then run this again");
             return 1;

@@ -363,3 +363,38 @@ fn a_branch_renamed_with_git_is_followed_by_the_app_a_resume_and_name_branch() {
     assert_eq!(code, 0, "{said}");
     assert_eq!(worktree(&p), (at, "feat/last".to_owned()));
 }
+
+#[test]
+fn a_shift_composed_by_hand_leaves_its_branch_to_the_coordinator_too() {
+    let p = person("branch-composed");
+    let alone = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+            .args(args)
+            .arg("--project")
+            .arg(&p.f.project)
+            .env("HOME", &p.home)
+            .env("NIGHTSHIFT_SHIFT", "lint")
+            .env_remove("CLAUDE_PROJECT_DIR")
+            .output()
+            .expect("ns runs");
+        let said = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(out.status.success(), "{args:?}: {said}");
+        said
+    };
+    alone(&["scaffold"]);
+    p.f.file(
+        "shifts/lint/punch-list.md",
+        "# Punch List — Lint\n\n## Items\n\n- [ ] **1. One.** <!-- id: ab12 -->\n",
+    );
+    p.f.file(
+        "shifts/lint/rules.json",
+        "{ \"shift\": { \"isolation\": \"worktree\" } }\n",
+    );
+    alone(&["start-preflight", "--host", "claude", "--phase", "snapshot"]);
+    let said = alone(&["start-preflight", "--host", "claude", "--phase", "worktree"]);
+    assert!(said.contains("ok branch-name "), "{said}");
+    alone(&["name-branch", "--name", "fix/lint"]);
+    let said = alone(&["start-preflight", "--host", "claude", "--phase", "worktree"]);
+    assert!(said.contains("branch fix/lint"), "{said}");
+    assert!(!said.contains("ok branch-name "), "{said}");
+}

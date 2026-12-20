@@ -20,8 +20,8 @@ use nightshift_infra::worktree_release::same;
 use nightshift_infra::{bases, prefs, records, repositories, worktree_release};
 
 use super::worktree::{
-    current_branch, default_name, exists_or_link, free_branch, git, has_branch, on_branch, prepare,
-    shift_branch, worktree_root,
+    current_branch, default_branch, default_name, exists_or_link, free_branch, git, has_branch,
+    on_branch, prepare, worktree_root,
 };
 use super::Opts;
 
@@ -287,7 +287,7 @@ impl Phase<'_> {
         if let Some(one) = own.first() {
             return Some((one.worktree.branch.clone(), false));
         }
-        let name = shift_branch(self.site, self.shift_id);
+        let name = default_branch(self.site, self.shift_id);
         free_branch(&tops(self.site, scope), &name).map(|b| (b, false))
     }
 
