@@ -72,7 +72,9 @@
     "setRun": "シフトの進め方を決める",
     "setTeam": "メインのエージェントとヘルパーを選ぶ",
     "acceptSuggestions": "プランに提案を使う",
-    "tryAgent": "小さなリクエストでエージェントを試す"
+    "tryAgent": "小さなリクエストでエージェントを試す",
+    "resumeShift": "一時停止中のシフトを再開",
+    "stopAgent": "シフトのエージェントを 1 つ止める"
   },
   "facts": {
     "trustFolder": "このプロジェクトのフォルダー",
@@ -118,5 +120,10 @@
     "delegation": "あなたの委任",
     "setting": "あなたの設定"
   },
-  "allowed": "許可済み：{{what}}"
+  "allowed": "許可済み：{{what}}",
+  "target": {
+    "agent": "項目 {{number}} の{{who}} · シフト {{title}}",
+    "only": "止まるのはこのエージェントだけです。シフトとほかのエージェントは続きます。",
+    "agents_other": "作業中のエージェント {{count}} 件も一緒に止まります: {{names}}。"
+  }
 }

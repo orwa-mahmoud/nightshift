@@ -4384,7 +4384,7 @@ fn a_representatives_call_keeps_who_asked_who_acted_under_which_delegation_and_w
 }
 
 use nightshift_application::app::board::{BoardError, Boards, Parts, Starts};
-use nightshift_application::app::shift_actions::Start;
+use nightshift_application::app::shift_actions::{Start, Target};
 
 /// A start that records each plan it is asked to start, and answers a shift of its own.
 #[derive(Default)]
@@ -4541,12 +4541,17 @@ fn a_board_worked_alone_with_every_stage_off_accepts_approves_and_dispatches_onc
     let started = app.starting.started.lock().unwrap().clone();
     assert_eq!(
         (
-            started[0].plan.as_str(),
+            started[0].target.clone(),
             started[0].host.as_str(),
             started[0].model.as_deref(),
             started[0].background
         ),
-        ("night", "probe-host", Some("alpha"), true)
+        (
+            Target::Plan("night".into()),
+            "probe-host",
+            Some("alpha"),
+            true
+        )
     );
     // Retried, from the board as it stands or from the revision the first click saw, it answers
     // the same shift.

@@ -4,8 +4,10 @@ import { DraftsPanel } from "@features/drafts/DraftsPanel";
 import { CATALOGS_PAGE_PATHS } from "@features/catalogs/paths";
 import { FindingsPanel } from "@features/findings/FindingsPanel";
 import { HealthPanel } from "@features/health/HealthPanel";
+import { HistoryCleanup } from "@features/history/HistoryCleanup";
 import { HistoryPanel } from "@features/history/HistoryPanel";
 import { PlansPanel } from "@features/plans/PlansPanel";
+import { ArchivePanel } from "@features/shifts/ArchivePanel";
 import { ShiftsPanel } from "@features/shifts/ShiftsPanel";
 import { Stack } from "@mantine/core";
 import { SESSION_PURPOSES, type SessionPurpose } from "@contracts/chat";
@@ -15,7 +17,7 @@ import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { InPageBar, PageAction, PageHeading } from "@shared/ui/PageActions";
 import { FORMER_CATALOGS_TAB, isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, PROJECTS_LIST_PATH, type ProjectTab } from "@shared/project-tabs";
-import { IconBug, IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus, IconNotes } from "@tabler/icons-react";
+import { IconArchive, IconBug, IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus, IconNotes } from "@tabler/icons-react";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -30,11 +32,12 @@ const TAB_ICONS: Readonly<Record<ProjectTab, ReactNode>> = {
   drafts: <IconNotes size={16} />,
   decisions: <IconGavel size={16} />,
   findings: <IconBug size={16} />,
+  archive: <IconArchive size={16} />,
   history: <IconHistory size={16} />,
   health: <IconStethoscope size={16} />,
 };
 
-/** One project: its shifts, plans, drafts, decisions, open findings, history and health, one view at a time; its catalogs have a page of their own. */
+/** One project: its shifts, plans, drafts, decisions, open findings, archive, history and health, one view at a time; its catalogs have a page of their own. */
 export const ProjectPage = () => {
   const { t } = useTranslation();
   const { projectId = "" } = useParams();
@@ -73,7 +76,7 @@ export const ProjectPage = () => {
       descriptor: {
         key: "project.tab",
         kind: ACTION_KINDS.navigate,
-        description: "Show one part of the open project: its shifts, plans, drafts, decisions, open findings, history or health. Its catalogs open on the catalogs page.",
+        description: "Show one part of the open project: its shifts (those not filed yet), plans, drafts, decisions, open findings, archive of filed shifts, history or health. Its catalogs open on the catalogs page.",
         arguments: {
           type: "object",
           properties: { tab: { type: "string", enum: [...PROJECT_TABS], description: "The part to show." } },
@@ -116,6 +119,12 @@ export const ProjectPage = () => {
           {tab === "drafts" && <DraftsPanel projectId={projectId} />}
           {tab === "decisions" && <DecisionsPanel projectId={projectId} />}
           {tab === "findings" && <FindingsPanel projectId={projectId} />}
+          {tab === "archive" && (
+            <>
+              <ArchivePanel projectId={projectId} />
+              <HistoryCleanup projectId={projectId} />
+            </>
+          )}
           {tab === "history" && <HistoryPanel projectId={projectId} />}
           {tab === "health" && <HealthPanel projectId={projectId} />}
         </Stack>

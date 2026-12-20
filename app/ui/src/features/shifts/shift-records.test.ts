@@ -22,7 +22,7 @@ const shift: ShiftDetail = {
   openItemId: "bb22",
   tokens: { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 },
   models: [],
-  time: { workingSeconds: 0, pausedSeconds: 0 },
+  time: { workingSeconds: 0, pausedSeconds: 0 }, itemTitles: [], pause: null, carried: [],
   snags: null,
   messages: null,
   shiftLog: null,

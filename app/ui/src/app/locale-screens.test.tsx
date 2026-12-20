@@ -59,7 +59,7 @@ const SHIFT: ShiftDetail = {
   openItemId: "r0un",
   tokens: { input: 500, cacheWrite: 0, cacheRead: 0, output: 200, reasoning: 0 },
   models: [{ host: "claude", model: "opus" }],
-  time: { workingSeconds: 1800, pausedSeconds: 0 },
+  time: { workingSeconds: 1800, pausedSeconds: 0 }, itemTitles: [], pause: null, carried: [],
   items: [
     { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: null, criteria: [], builder: null },
     { number: 2, id: "r0un", title: "Leave a note.", state: ITEM_STATES.open, receiptId: null, criteria: [], builder: null },
@@ -91,7 +91,7 @@ const payload = (url: string, language: string): unknown => {
   if (path === "/api/agents") return overviewOf(["claude"]);
   if (path === "/api/agents/claude") return agentOf("claude", ["opus"]);
   if (path === "/api/usage") return USAGE;
-  if (path.endsWith("/history")) return { projectId: "p1", name: "harbor", entries: [], condensed: null, subjects: [], usage: USAGE };
+  if (path.endsWith("/history")) return { projectId: "p1", name: "harbor", entries: [], summaries: [], condensed: null, subjects: [], usage: USAGE };
   if (path.endsWith("/shifts/tidy-logs")) return SHIFT;
   if (path.endsWith("/shifts/tidy-logs/timeline")) return { projectId: "p1", shiftId: "tidy-logs", events: [], decisions: { parked: 0, answered: 0 }, after: {}, seats: [] };
   if (path.endsWith("/shifts")) return { projectId: "p1", shifts: [] };
@@ -139,13 +139,14 @@ const SCREENS: readonly {
   digits?: boolean;
 }[] = [
   { name: "projects", pattern: "/", entry: "/", element: <ProjectsPage />, namespace: "projects", key: "add.open", english: "Add a project", role: "button" },
-  { name: "project runs", pattern: "/projects/:projectId", entry: "/projects/p1", element: <ProjectPage />, namespace: "runs", key: "empty", english: "No runs in this project yet." },
+  { name: "project shifts", pattern: "/projects/:projectId", entry: "/projects/p1", element: <ProjectPage />, namespace: "runs", key: "empty", english: "No shift in this project yet. Start a plan and its shift shows here." },
   { name: "project plans", pattern: "/projects/:projectId", entry: "/projects/p1?tab=plans", element: <ProjectPage />, namespace: "plans", key: "empty", english: "No plans waiting in this project." },
   { name: "project drafts", pattern: "/projects/:projectId", entry: "/projects/p1?tab=drafts", element: <ProjectPage />, namespace: "drafts", key: "empty", english: "Nothing waits here. Write down work you know of, or an idea, so no shift loses it." },
   { name: "project decisions", pattern: "/projects/:projectId", entry: "/projects/p1?tab=decisions", element: <ProjectPage />, namespace: "decisions", key: "empty", english: "No decision is waiting." },
   { name: "project findings", pattern: "/projects/:projectId", entry: "/projects/p1?tab=findings", element: <ProjectPage />, namespace: "findings", key: "empty", english: "No finding is open." },
-  { name: "project history", pattern: "/projects/:projectId", entry: "/projects/p1?tab=history", element: <ProjectPage />, namespace: "history", key: "empty", english: "No filed shifts yet." },
-  { name: "run", pattern: "/projects/:projectId/shifts/:shiftId", entry: "/projects/p1/shifts/tidy-logs", element: <ShiftPage />, namespace: "runs", key: "actions.stop", english: "Stop the shift", role: "button", digits: true },
+  { name: "project archive", pattern: "/projects/:projectId", entry: "/projects/p1?tab=archive", element: <ProjectPage />, namespace: "runs", key: "archive.empty", english: "No shift is filed yet. A finished shift comes here once it is filed, with everything it recorded." },
+  { name: "project history", pattern: "/projects/:projectId", entry: "/projects/p1?tab=history", element: <ProjectPage />, namespace: "history", key: "nothingCondensed", english: "Nothing is summarized yet. Once History cleanup has read the filed shifts, what each one delivered shows here." },
+  { name: "shift", pattern: "/projects/:projectId/shifts/:shiftId", entry: "/projects/p1/shifts/tidy-logs", element: <ShiftPage />, namespace: "runs", key: "actions.stop", english: "Stop the shift", role: "button", digits: true },
   { name: "plan", pattern: "/projects/:projectId/plans/:planKey", entry: "/projects/p1/plans/tidy", element: <PlanPage />, namespace: "plans", key: "start.label", english: "Start this plan", role: "button" },
   { name: "decisions", pattern: "/decisions", entry: "/decisions", element: <DecisionsPage />, namespace: "decisions", key: "empty", english: "No decision is waiting." },
   { name: "history", pattern: "/history", entry: "/history", element: <HistoryPage />, namespace: "history", key: "board.projects", english: "Working time by project" },

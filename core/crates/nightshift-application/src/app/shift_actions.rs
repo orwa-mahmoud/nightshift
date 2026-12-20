@@ -8,6 +8,7 @@ use regex::Regex;
 use serde_json::{Map, Value};
 
 use nightshift_domain::shift_records::ShiftState;
+use nightshift_domain::team::Team;
 use nightshift_infra::hosts;
 use nightshift_infra::owner_request::{self, InApp};
 use nightshift_infra::site::Site;
@@ -35,10 +36,19 @@ const STARTED_PREFIX: &str = "ok shift ";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invalid(pub String);
 
-/// A checked request to start a plan.
+/// What a start is asked to work.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    /// A waiting plan, by name.
+    Plan(String),
+    /// A paused shift, by its own name.
+    Shift(String),
+}
+
+/// A checked request to start a plan, or to go on with a paused shift.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Start {
-    pub plan: String,
+    pub target: Target,
     pub host: String,
     /// The provider connection the agent starts on; `None` is the host's default one.
     pub connection: Option<String>,
@@ -85,6 +95,24 @@ fn connection_of(fields: &Map<String, Value>) -> Result<Option<String>, Invalid>
     }
 }
 
+fn model_of(fields: &Map<String, Value>) -> Result<Option<String>, Invalid> {
+    match fields.get("model") {
+        None => Ok(None),
+        Some(Value::String(m)) if nightshift_domain::worker_choice::name_ok(m) => {
+            Ok(Some(m.clone()))
+        }
+        Some(_) => Err(Invalid("model".into())),
+    }
+}
+
+fn flag(fields: &Map<String, Value>, name: &str) -> Result<bool, Invalid> {
+    match fields.get(name) {
+        None => Ok(false),
+        Some(Value::Bool(b)) => Ok(*b),
+        Some(_) => Err(Invalid(name.into())),
+    }
+}
+
 /// A start request, checked.
 ///
 /// # Errors
@@ -108,27 +136,45 @@ pub fn parse_start(body: &Value) -> Result<Start, Invalid> {
         Some(Value::String(s)) if pattern.is_match(s) => Ok(s.clone()),
         _ => Err(Invalid(name.into())),
     };
-    let flag = |name: &str| match f.get(name) {
-        None => Ok(false),
-        Some(Value::Bool(b)) => Ok(*b),
-        Some(_) => Err(Invalid(name.into())),
-    };
     Ok(Start {
-        plan: text("plan", &NAME)?,
+        target: Target::Plan(text("plan", &NAME)?),
         host: text("host", &HOST)?,
         connection: connection_of(&f)?,
-        background: flag("background")?,
-        model: match f.get("model") {
-            None => None,
-            Some(Value::String(m)) if nightshift_domain::worker_choice::name_ok(m) => {
-                Some(m.clone())
-            }
-            Some(_) => return Err(Invalid("model".into())),
-        },
+        background: flag(&f, "background")?,
+        model: model_of(&f)?,
         effort: optional_name(&f, "effort", &NAME)?,
         settings: optional_name(&f, "settings", &NAME)?,
         branch: optional_name(&f, "branch", &BRANCH)?,
-        trust_folder: flag("trustFolder")?,
+        trust_folder: flag(&f, "trustFolder")?,
+    })
+}
+
+/// What a request to resume a shift may change: the agent that goes on with it, and whether the
+/// person trusts the project's folder for it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Resume {
+    pub host: Option<String>,
+    pub connection: Option<String>,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub trust_folder: bool,
+}
+
+/// A resume request, checked.
+///
+/// # Errors
+/// The field that cannot take its value.
+pub fn parse_resume(body: &Value) -> Result<Resume, Invalid> {
+    let f = object(
+        body,
+        &["host", "connection", "model", "effort", "trustFolder"],
+    )?;
+    Ok(Resume {
+        host: optional_name(&f, "host", &HOST)?,
+        connection: connection_of(&f)?,
+        model: model_of(&f)?,
+        effort: optional_name(&f, "effort", &NAME)?,
+        trust_folder: flag(&f, "trustFolder")?,
     })
 }
 
@@ -169,12 +215,16 @@ fn args(parts: &[&str]) -> Vec<String> {
 /// What `ns` is asked to start the request's plan.
 fn start_args(project: &Path, request: &Start) -> Vec<String> {
     let path = project.to_string_lossy();
+    let (flag, name) = match &request.target {
+        Target::Plan(name) => ("--plan", name),
+        Target::Shift(name) => ("--shift", name),
+    };
     let mut a = args(&[
         "start-shift",
         "--project",
         &path,
-        "--plan",
-        &request.plan,
+        flag,
+        name,
         "--host",
         &request.host,
     ]);
@@ -414,6 +464,53 @@ pub fn arm_watchman(
             }
             other => other,
         })
+}
+
+/// Go on with the paused `shift` in the background, on the agent its list names, else the one that
+/// worked it, unless the request names another.
+///
+/// # Errors
+/// The shift is not paused, no agent is known for it, or the start itself was refused.
+pub fn resume(project: &Path, shift: &Shift, request: Resume) -> Result<Started, StartError> {
+    let refused = |why: &str| StartError::Unavailable(why.to_owned());
+    if shift.role != Role::Shift || shift.archive.is_some() || shift.state != ShiftState::Stopped {
+        return Err(refused("only a paused shift can be resumed"));
+    }
+    let site = Site::open(project, None)
+        .map_err(|e| refused(&format!("the project's records cannot be read: {e}")))?
+        .for_shift(&shift.live_name);
+    // The shift's own list says who works it, as its owner last wrote it; its records say who did.
+    let named = || {
+        let list = std::fs::read_to_string(site.path("punch-list")?).ok()?;
+        let seat = Team::of(&list).coordinator?.seat?;
+        Some(seat.host)
+    };
+    let worked = || shift.models.first().map(|(host, _)| host.clone());
+    let recorded = || nightshift_infra::shift_records::recorded_host(&site);
+    let Some(host) = request
+        .host
+        .or_else(named)
+        .or_else(worked)
+        .or_else(recorded)
+    else {
+        return Err(refused(
+            "the records do not say which agent worked this shift; choose one",
+        ));
+    };
+    checked_start(
+        project,
+        &Start {
+            target: Target::Shift(shift.live_name.clone()),
+            host,
+            connection: request.connection,
+            background: true,
+            model: request.model,
+            effort: request.effort,
+            settings: None,
+            branch: None,
+            trust_folder: request.trust_folder,
+        },
+    )
 }
 
 /// Stop `shift`.
@@ -791,6 +888,7 @@ mod tests {
 
     use super::{
         parse_extend, parse_message, parse_rule, parse_start, parse_stop, start_args, Invalid,
+        Target,
     };
 
     #[test]
@@ -798,8 +896,8 @@ mod tests {
         assert_eq!(
             parse_start(&json!({ "plan": "label-the-folders", "host": "claude" }))
                 .unwrap()
-                .plan,
-            "label-the-folders"
+                .target,
+            Target::Plan("label-the-folders".into())
         );
         assert_eq!(
             parse_start(&json!({ "plan": "../x", "host": "claude" })),

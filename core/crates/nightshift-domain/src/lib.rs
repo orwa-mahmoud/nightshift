@@ -39,6 +39,7 @@ pub mod database;
 pub mod decision;
 pub mod defaults;
 pub mod delegation;
+pub mod delivery;
 pub mod done_criteria;
 pub mod draft;
 pub mod elevation;

@@ -7,13 +7,16 @@
     "working": "Working",
     "tokens": "Tokens",
     "models": "Models",
-    "when": "Filed"
+    "when": "Filed",
+    "agents": "Agents at work",
+    "standing": "Where it stands"
   },
   "state": {
     "armed": "Running",
-    "stopped": "Stopped",
-    "ended": "Ended",
-    "not-armed": "Not started"
+    "stopped": "Paused",
+    "ended": "Finished",
+    "not-armed": "Not started",
+    "unfinished": "Filed with open work"
   },
   "item": {
     "open": "Open",
@@ -23,11 +26,10 @@
     "since": "since {{time}}"
   },
   "itemCount": "{{ticked}} of {{total}} done",
-  "liveNow": "Live",
   "notFiled": "Not filed yet",
   "timeAndTokens": "{{time}} working · {{tokens}} tokens",
   "timeNoTokens": "{{time}} working · tokens not recorded",
-  "empty": "No shifts in this project yet.",
+  "empty": "No shift in this project yet. Start a plan and its shift shows here.",
   "sections": {
     "items": "Items",
     "receipts": "Receipts",
@@ -55,7 +57,12 @@
     "messagePlaceholder": "What should the shift know?",
     "send": "Send",
     "openReceipt": "Open the receipt",
-    "stopBody": "The agent finishes the step it is on and stops. Open items stay open, and the shift can be started again."
+    "stopBody": "Each agent finishes the step it is on and stops. Open items stay open, and you can resume the shift from here.",
+    "stopAgent": "Stop this agent",
+    "stopAgentTitle": "Stop the {{who}}?",
+    "stopAgentBody": "Only this agent stops. The shift and its other agents go on, and the Coordinator decides who takes the item up.",
+    "stopTitle": "Stop the shift {{title}}?",
+    "stopsWith": "Stops with it: {{agents}}."
   },
   "filed": "Filed {{date}}",
   "none": "None",
@@ -447,9 +454,9 @@
       "waiting": "{{count}} waiting for review"
     }
   },
-  "attempts": {
-    "title": "Several attempts",
-    "asked": "{{count}} attempts, {{pace}}, judged by {{judge}}",
+  "competition": {
+    "title": "Competitions",
+    "asked": "{{count}} candidates, {{pace}}. {{strategy}}, judged by {{judge}}.",
     "pace": {
       "together": "all at once",
       "groups": "a few at a time",
@@ -457,12 +464,12 @@
     },
     "judge": {
       "person": "you",
-      "coordinator": "the coordinator",
+      "coordinator": "the Coordinator",
       "personAfter": "you, after {{others}}"
     },
-    "lane": "Attempt {{number}}",
-    "judgeLane": "Judge {{number}}",
-    "ownWorker": "the item's own worker",
+    "candidate": "Candidate {{number}}",
+    "judgeNumber": "Judge {{number}}",
+    "ownBuilder": "the item's own Builder",
     "states": {
       "waiting": "Not started",
       "running": "Working",
@@ -470,8 +477,8 @@
       "stopped": "Stopped"
     },
     "columns": {
-      "attempt": "Attempt",
-      "by": "Worked by",
+      "candidate": "Candidate",
+      "by": "Builder",
       "state": "State",
       "branch": "Branch",
       "commits": "Commits",
@@ -479,23 +486,29 @@
     },
     "account": "Read its account",
     "noAccount": "None written",
-    "taken": "Attempt {{take}} was taken",
-    "takenWith": "Attempt {{take}} was taken, with parts of {{with}}",
-    "recommended": "Attempt {{take}} is recommended",
-    "recommendedWith": "Attempt {{take}} is recommended, with parts of {{with}}",
+    "taken": "Candidate {{take}} was chosen",
+    "takenWith": "Candidate {{take}} was chosen, with parts of {{with}}",
+    "recommended": "Candidate {{take}} is recommended",
+    "recommendedWith": "Candidate {{take}} is recommended, with parts of {{with}}",
     "by": "By {{by}} · {{at}}",
     "noVerdict": "No verdict yet.",
     "waitsForYou": "This item waits for your choice.",
     "earlier": "Other verdicts, in the order given",
-    "choose": "Choose an attempt",
+    "choose": "Choose a candidate",
     "take": "Take",
     "with": "Combine parts of",
     "why": "Why",
-    "whyHelp": "The shift merges the attempt you take. Say what to bring over from the others.",
+    "whyHelp": "The shift merges the candidate you choose. Say what to bring over from the others.",
     "confirm": "Record my choice",
     "cancel": "Cancel",
     "chosen": "Your choice is recorded. The shift is told and merges it.",
-    "failed": "The choice was not recorded."
+    "failed": "The choice was not recorded.",
+    "strategies": {
+      "coordinator": "The Coordinator decides",
+      "majority": "Majority vote",
+      "ranked": "Ranked voting"
+    },
+    "votes": "Votes and rounds"
   },
   "waitingChanges": {
     "title": "An agent asks for a change",
@@ -512,5 +525,73 @@
     "accept": "Accept",
     "decline": "Decline",
     "note": "Nothing changes until you accept it."
+  },
+  "agentState": {
+    "armed": "Working",
+    "stopped": "Stopped",
+    "ended": "Ended",
+    "not-armed": "Not started"
+  },
+  "emptyArchived": "Every shift of this project is in the Archive.",
+  "openArchive": "Open the Archive",
+  "atWork": {
+    "total_one": "{{count}} agent working now",
+    "total_other": "{{count}} agents working now",
+    "roles": {
+      "coordinator_one": "{{count}} Coordinator",
+      "coordinator_other": "{{count}} Coordinators",
+      "builder_one": "{{count}} Builder",
+      "builder_other": "{{count}} Builders",
+      "reviewer_one": "{{count}} Reviewer",
+      "reviewer_other": "{{count}} Reviewers",
+      "judge_one": "{{count}} Judge",
+      "judge_other": "{{count}} Judges"
+    },
+    "title": "Working now",
+    "nobody": "Nobody is working at this moment."
+  },
+  "pause": {
+    "why": {
+      "owner": "You stopped it.",
+      "deadline": "Its deadline passed.",
+      "stalled": "It made no progress.",
+      "budget": "What is left reached its budget.",
+      "broke-off": "Its session ended before the work did.",
+      "quiet": "Nothing worked on it: the computer slept, or the session sat still."
+    },
+    "since": "Paused since {{when}}.",
+    "keeps": "Its folder, worktrees and list stay as they are. Resume goes on from there.",
+    "deadlineDropped": "The deadline that passed no longer counts once it resumes.",
+    "raiseBudget": "To go on with what is left, raise its budget in the shift's list first.",
+    "resume": "Resume",
+    "agent": "Agent that goes on with it",
+    "sameAgent": "The one that worked it",
+    "trustAndResume": "Trust the folder and resume"
+  },
+  "pauses": {
+    "title": "Pauses",
+    "elapsed": "{{elapsed}} in all, {{paused}} of it paused",
+    "ongoing": "since {{when}}"
+  },
+  "carried": {
+    "title": "Open work, carried to the project",
+    "about": "This shift was filed with work still open. Each piece is now with the project, where it can be picked up.",
+    "kinds": {
+      "item": "Unfinished item",
+      "decision": "Open decision",
+      "snag": "Open snag"
+    },
+    "openIn": "Open in {{place}}"
+  },
+  "agentPage": {
+    "of": "{{who}} of item {{number}}",
+    "shift": "Part of the shift {{title}}"
+  },
+  "archive": {
+    "table": "Filed shifts",
+    "empty": "No shift is filed yet. A finished shift comes here once it is filed, with everything it recorded.",
+    "summaryOnly": "Summary only",
+    "recordsGone": "The shift's own records are no longer here. This summary is what the history index kept.",
+    "noDay": "Filing day not recorded"
   }
 }

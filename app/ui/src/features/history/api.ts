@@ -1,8 +1,7 @@
-import type { ProjectHistory, UsageFilter, UsageOverview } from "@contracts/history";
+import type { UsageFilter, UsageOverview } from "@contracts/history";
 import { API_PATHS } from "@contracts/api";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson } from "@shared/api/client";
-import { fillPath } from "@shared/api/paths";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { usageQuery } from "./usage-filter";
 
@@ -14,6 +13,3 @@ export const useUsage = (filter: UsageFilter | undefined) =>
     enabled: filter !== undefined,
     placeholderData: keepPreviousData,
   });
-
-export const useProjectHistory = (projectId: string) =>
-  useQuery({ queryKey: QUERY_KEYS.history(projectId), queryFn: ({ signal }) => getJson<ProjectHistory>(fillPath(API_PATHS.projectHistory, { projectId }), signal) });

@@ -17,7 +17,7 @@ use nightshift_domain::calendar::utc_text;
 use nightshift_domain::observed::Observation;
 use nightshift_domain::owner_request::{EXTEND, SET_RULE};
 use nightshift_domain::punch::ItemState;
-use nightshift_domain::shift_history::History;
+use nightshift_domain::shift_history::{History, Pause};
 use nightshift_domain::shift_records::{Sender, ShiftState};
 use nightshift_domain::shift_review::{Check, Review};
 use nightshift_infra::owner_request::InApp;
@@ -109,6 +109,9 @@ fn summary(shift: &Shift) -> Value {
         },
         "models": shift.models.iter().map(|(host, model)| json!({ "host": host, "model": model })).collect::<Vec<_>>(),
         "time": { "workingSeconds": shift.working_seconds, "pausedSeconds": shift.paused_seconds },
+        "itemTitles": shift.items.iter().map(|i| &i.title).collect::<Vec<_>>(),
+        // A pause that cannot be read leaves the shift readable: it then says no reason.
+        "pause": shifts::standing_pause(shift).unwrap_or_default().as_ref().map(pause_json),
     })
 }
 
@@ -141,6 +144,26 @@ fn review_json(r: &Review) -> Value {
     })
 }
 
+fn pause_json(p: &Pause) -> Value {
+    json!({
+        "from": utc_text(p.from),
+        "to": p.to.map(utc_text),
+        "why": value("PAUSE_REASONS", p.why.key()),
+        "said": p.said,
+    })
+}
+
+/// Where the work a filed shift left open went.
+fn carried_json(c: &shifts::Carried) -> Value {
+    json!({
+        "kind": value("CARRIED_KINDS", c.kind.word()),
+        "title": c.reference.title,
+        "status": c.reference.status,
+        "filedOn": c.reference.date,
+        "path": c.path,
+    })
+}
+
 /// A shift's history as the contract shapes it; its times are as they stand at `now`.
 fn history_json(h: &History, now: i64) -> Value {
     let time = h.seconds(now);
@@ -149,12 +172,7 @@ fn history_json(h: &History, now: i64) -> Value {
         "finishedAt": h.finished.map(utc_text),
         "elapsedSeconds": time.map(|(elapsed, _)| elapsed),
         "pausedSeconds": time.map(|(_, paused)| paused),
-        "pauses": h.pauses.iter().map(|p| json!({
-            "from": utc_text(p.from),
-            "to": p.to.map(utc_text),
-            "why": value("PAUSE_REASONS", p.why.key()),
-            "said": p.said,
-        })).collect::<Vec<_>>(),
+        "pauses": h.pauses.iter().map(pause_json).collect::<Vec<_>>(),
     })
 }
 
@@ -304,6 +322,10 @@ fn one(project_id: &str, shift_id: &str) -> Answer {
         // Attempts that cannot be read leave the shift readable: its items then show no candidates.
         let attempts = shifts::competitions(&project, &shift).unwrap_or_default();
         let mut body = detail(&shift, &agents, &checks, &review, &attempts);
+        body["carried"] = shifts::carried(&project, &shift)?
+            .iter()
+            .map(carried_json)
+            .collect();
         body["checking"] = shifts::checking(&project, &shift)?.unwrap_or(Value::Null);
         if let Some(history) = shifts::history(&shift)? {
             body["history"] = history_json(&history, nightshift_infra::clock::epoch_now());
@@ -712,9 +734,14 @@ fn start(project_id: &str, body: &[u8]) -> Answer {
     let Ok(request) = shift_actions::parse_start(&parsed) else {
         return invalid_action();
     };
-    match shift_actions::checked_start(&project, &request) {
-        Ok(started) => Answer::json(status("ok"), &started_json(&started)),
-        Err(shift_actions::StartError::Unavailable(why)) => refused(Some(&why)),
+    started(&shift_actions::checked_start(&project, &request))
+}
+
+/// The answer to a start or a resume.
+fn started(outcome: &Result<shift_actions::Started, shift_actions::StartError>) -> Answer {
+    match outcome {
+        Ok(started) => Answer::json(status("ok"), &started_json(started)),
+        Err(shift_actions::StartError::Unavailable(why)) => refused(Some(why)),
         Err(shift_actions::StartError::PlanRoomOpen) => Answer::error(
             status("conflict"),
             value("SHIFT_ERROR_CODES", "planRoomOpen"),
@@ -725,8 +752,28 @@ fn start(project_id: &str, body: &[u8]) -> Answer {
             value("SHIFT_ERROR_CODES", "folderUntrusted"),
             Some(&untrusted.to_string()),
         ),
-        Err(shift_actions::StartError::Verb(e)) => verb_error(&e),
+        Err(shift_actions::StartError::Verb(e)) => verb_error(e),
     }
+}
+
+/// Go on with a paused shift where it stands.
+fn resume(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let parsed = match body_json(body) {
+        Ok(v) => v.unwrap_or_else(|| json!({})),
+        Err(a) => return a,
+    };
+    let Ok(request) = shift_actions::parse_resume(&parsed) else {
+        return invalid_action();
+    };
+    let (shift, _) = match shifts::one(&project, shift_id) {
+        Ok(found) => found,
+        Err(e) => return record_error("finding a shift to resume", e),
+    };
+    started(&shift_actions::resume(&project, &shift, request))
 }
 
 fn stop(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
@@ -831,6 +878,9 @@ fn change_route(call: &Call, path: &str) -> Option<Answer> {
     }
     if let Some(h) = at("stop") {
         return Some(stop(&h[0], &h[1], call.body));
+    }
+    if let Some(h) = at("resume") {
+        return Some(resume(&h[0], &h[1], call.body));
     }
     if let Some(h) = at("extend") {
         let parse = shift_actions::parse_extend;

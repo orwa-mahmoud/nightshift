@@ -23,6 +23,7 @@ import { projectById, useProjects } from "@shared/projects/use-projects";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { NAMES_A_RECORD, recordNames } from "./approval-names";
+import { readTarget, ShiftTarget, STOPS } from "./ShiftTarget";
 import classes from "./approval.module.css";
 
 /** The arguments with a name of their own in the window; another shows under the name it has. */
@@ -77,9 +78,13 @@ const ChangeDetails = ({ waiting, projectId }: Readonly<{ waiting: PendingApprov
   const projects = useProjects();
   const { call, descriptor } = waiting;
   const names = useQuery({ queryKey: ["approval-names", call.idempotencyKey], queryFn: () => recordNames(client, projectId ?? "", call.args), enabled: projectId !== null });
+  // The shift the arguments name, or the open one the action acts on.
+  const shiftId = [call.args.shiftId, descriptor.on?.shiftId].find((id) => typeof id === "string" && id !== "");
+  const target = useQuery({ queryKey: ["approval-target", call.idempotencyKey], queryFn: () => readTarget(projectId ?? "", String(shiftId)), enabled: projectId !== null && shiftId !== undefined });
+  const stops = STOPS.has(call.key);
   const project = projectId === null ? undefined : projectById(projects.data, projectId)?.name;
   // A revision only guards the change: it tells a person nothing.
-  const named = new Set([...NAMES_A_RECORD, "projectId", "revision"]);
+  const named = new Set([...NAMES_A_RECORD, "projectId", "shiftId", "revision"]);
   const inWords = useArgumentWords(projectId);
   const facts = Object.entries(call.args).flatMap(([name, value]) => {
     const text = inWords(name, value);
@@ -87,7 +92,9 @@ const ChangeDetails = ({ waiting, projectId }: Readonly<{ waiting: PendingApprov
   });
   return (
     <Stack gap="xs">
-      <Text fw={600}>{says(call.key, descriptor.description)}</Text>
+      <Text fw={600}>{stops && target.data?.agent != null ? t("does.stopAgent") : says(call.key, descriptor.description)}</Text>
+      {target.isError && <Text className={classes.record}><bdi>{String(shiftId)}</bdi></Text>}
+      {target.data !== undefined && <ShiftTarget target={target.data} stops={stops} />}
       {(names.data ?? []).map((name) => (
         <Text key={name} className={classes.record} data-testid="approval-record">
           <bdi>{name}</bdi>
@@ -127,7 +134,7 @@ const Ask = ({ waiting }: Readonly<{ waiting: PendingApproval }>) => {
   const draft = waiting.mode === APPROVAL_MODES.draft;
   const agent = waiting.origin?.onBehalf.agent ?? null;
   const allowable = waiting.origin === null || draft ? null : allowableOf(waiting.call, waiting.descriptor, waiting.origin.projectId);
-  const named = waiting.call.args.projectId;
+  const named = waiting.call.args.projectId ?? waiting.descriptor.on?.projectId;
   const projectId = allowable?.projectId ?? (typeof named === "string" && named !== "" ? named : (waiting.origin?.projectId ?? null));
   const decide = (approved: boolean): void => {
     catalog.decide(waiting.call.idempotencyKey, approved).catch((error: unknown) => { reportError(error, `approval:${waiting.call.key}`); });

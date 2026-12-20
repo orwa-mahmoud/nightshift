@@ -27,18 +27,19 @@ describe("history and usage over HTTP", () => {
     await removeFolder(root);
   });
 
-  it("reads the filed shifts, the condensed subjects and every run's sessions", async () => {
+  it("reads the filed shifts, the condensed subjects and every shift's sessions", async () => {
     const history = (await (await call(app, API_PATHS.projectHistory.replace(":projectId", projectIdOf(project)))).json()) as ProjectHistory;
-    expect(history.entries.map((entry) => [entry.folder, entry.title, entry.version, entry.outcome])).toEqual([
-      ["2026-11-18", "Export notes to a folder", "0.53.0", "2/2 ticked"],
+    expect(history.entries.map((entry) => [entry.folder, entry.title, entry.version, entry.outcome, entry.records])).toEqual([
+      // The folder has another name now; the shift's own identity still leads to its records.
+      ["2026-11-18", "Export notes to a folder", "0.53.0", "2/2 ticked", "export-notes~export-notes"],
     ]);
     expect(history.subjects.map((subject) => subject.name)).toEqual(["export-notes"]);
     expect(history.condensed).toContain("export-notes");
     expect(history.usage.total).toMatchObject({ workingSeconds: 8100, pausedSeconds: 1200, input: 2300, output: 900 });
     expect(history.usage.total.pauses).toEqual([{ reason: "usage limit", seconds: 1200 }]);
+    // What its agents spent is the shift's, and each shift stands once.
     expect(history.usage.byShift.map((run) => [run.shift, run.filed, run.teammate])).toEqual([
       ["export-notes", true, "mina"],
-      ["export-notes-helper-n2co", true, "mina"],
       ["tidy-logs", false, "jules"],
     ]);
   });

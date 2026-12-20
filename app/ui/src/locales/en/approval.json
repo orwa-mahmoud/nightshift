@@ -72,7 +72,9 @@
     "setRun": "Set how a shift works",
     "setTeam": "Choose the main agent and helpers",
     "acceptSuggestions": "Use the suggestions on a plan",
-    "tryAgent": "Try an agent with one tiny request"
+    "tryAgent": "Try an agent with one tiny request",
+    "resumeShift": "Resume a paused shift",
+    "stopAgent": "Stop one agent of a shift"
   },
   "facts": {
     "trustFolder": "This project's folder",
@@ -118,5 +120,11 @@
     "delegation": "Your delegation",
     "setting": "Your setting"
   },
-  "allowed": "Allowed: {{what}}"
+  "allowed": "Allowed: {{what}}",
+  "target": {
+    "agent": "{{who}} of item {{number}} · shift {{title}}",
+    "only": "Only this agent stops. The shift and its other agents go on.",
+    "agents_one": "Stops with it: {{count}} agent at work: {{names}}.",
+    "agents_other": "Stops with it: {{count}} agents at work: {{names}}."
+  }
 }

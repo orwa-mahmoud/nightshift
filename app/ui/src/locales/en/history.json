@@ -1,23 +1,18 @@
 {
-  "filed": "Filed shifts",
   "columns": {
     "working": "Working",
     "paused": "Paused",
     "input": "Input",
-    "output": "Output",
-    "title": "Shift",
-    "outcome": "Outcome",
-    "duration": "Took"
+    "output": "Output"
   },
   "unnamed": "Not recorded",
-  "empty": "No filed shifts yet.",
   "title": "History",
   "views": {
     "projects": "Projects",
     "models": "Models",
     "teammates": "Teammates",
-    "shifts": "Shifts",
-    "time": "By shift"
+    "time": "By shift",
+    "summaries": "Summaries"
   },
   "tiles": {
     "working": "Working",
@@ -92,11 +87,33 @@
       "recordGaps": "Record gaps"
     }
   },
-  "organize": {
-    "title": "Organize history",
-    "differences": "Organize History reads the filed records and writes a short summary and detail files that link every decision, rejection and open question to the record it came from; it keeps every original. History Cleanup does the same, then deletes the originals it condensed, only when you say yes. Archive files a finished shift, Cleaner removes leftovers of temporary files and never touches records, and Doctor only diagnoses.",
-    "organize": "Organize history",
-    "cleanup": "History cleanup",
+  "nothingCondensed": "Nothing is summarized yet. Once History cleanup has read the filed shifts, what each one delivered shows here.",
+  "openArchive": "Open the Archive",
+  "delivery": {
+    "coverage": "{{covered}} of {{completed}} completed items covered",
+    "notCovered": "Not covered, or missing an outcome or a verification:",
+    "fields": {
+      "outcome": "Outcome",
+      "verification": "Verification",
+      "limitations": "Limitations",
+      "decisions": "Decisions",
+      "references": "Commits and pull requests"
+    },
+    "missingField": "The summary does not say.",
+    "openRecords": "Open its records",
+    "recordsGone": "Its own records were removed. This summary is what remains."
+  },
+  "subjects": {
+    "title": "Decisions still in force",
+    "about": "What the summarized shifts settled, by subject, with the reason, what it replaced and what is still open.",
+    "details": "Details: {{name}}"
+  },
+  "cleanup": {
+    "title": "History cleanup",
+    "about": "An agent reads the filed shifts and writes what each one delivered, and what is still in force, for History. It works in a conversation you can follow.",
+    "delete": "Delete original records after summarizing them",
+    "deleteHint": "Off, every original stays. On, the agent lists the exact files once the summary is written, and deletes only those you then say yes to.",
+    "start": "Start",
     "needsAgent": "Install an agent with the Nightshift plugin to organize history.",
     "message": {
       "organize-history": "Organize this project's filed history with the organize-history skill. Keep every original.",

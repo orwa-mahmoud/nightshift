@@ -96,7 +96,8 @@
       "decisions": "判断",
       "findings": "指摘",
       "history": "履歴",
-      "health": "健康"
+      "health": "健康",
+      "archive": "アーカイブ"
     },
     "missing": "そのプロジェクトはプロジェクト一覧にありません。"
   },
