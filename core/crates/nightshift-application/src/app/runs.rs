@@ -775,6 +775,8 @@ pub struct ItemAttempts {
     pub lanes: Vec<AttemptLane>,
     pub judges: Vec<AttemptLane>,
     pub verdicts: Vec<nightshift_domain::competition::Verdict>,
+    /// The Judges' ballots and their count; `None` while no Judge was asked.
+    pub judging: Option<nightshift_domain::judging::Judging>,
 }
 
 /// The attempts of every item of the run that asks for several. A lane whose run is gone shows
@@ -874,6 +876,7 @@ pub fn attempts(project: &Path, run: &Run) -> Result<Vec<ItemAttempts>, RunError
                 lanes,
                 judges,
                 verdicts: record.verdicts,
+                judging: record.judging,
             })
         })
         .collect())

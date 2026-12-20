@@ -156,6 +156,8 @@ fn item_attempts_json(a: &runs::ItemAttempts) -> Value {
             "coordinator": a.plan.judge.coordinator,
             "models": a.plan.judge.models,
         },
+        "strategy": a.plan.judging.as_ref().ok().map(|s| s.key()),
+        "judging": a.judging.as_ref().map(nightshift_domain::judging::Judging::record),
         "lanes": a.lanes.iter().map(lane).collect::<Vec<_>>(),
         "judges": a.judges.iter().map(lane).collect::<Vec<_>>(),
         "verdicts": a.verdicts.iter().map(|v| json!({

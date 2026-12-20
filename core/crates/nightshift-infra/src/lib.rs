@@ -56,6 +56,7 @@ pub mod hosts;
 pub mod idle;
 pub mod ids;
 pub mod installs;
+pub mod judging;
 pub mod keychain;
 pub mod labels;
 pub mod lease;

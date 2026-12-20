@@ -289,8 +289,9 @@ fn stamp_in(value: &str) -> Option<(i64, i64)> {
     stamp_parts(&STAMP_IN.captures(value)?)
 }
 
-/// `2026-11-18T06:00:00+04:00`: the moment in the offset it was recorded at.
-fn format_at(epoch: i64, offset: i64) -> String {
+/// `2026-11-18T06:00:00+04:00`: the moment `epoch` in the offset it was recorded at, in minutes.
+#[must_use]
+pub fn format_at(epoch: i64, offset: i64) -> String {
     let local = epoch + offset * 60;
     let (y, m, d) = civil_from_days(local.div_euclid(86_400));
     let secs = local.rem_euclid(86_400);

@@ -7,15 +7,17 @@
 //!
 //! 1. When a Judge votes, [`Judging::check`] the ballot. A refusal says what the Judge must mend.
 //!    An accepted ballot is appended; a Judge's earlier ones stay where they are.
-//! 2. When a candidate is revised, added or withdrawn, set [`Judging::candidates`] again. Ballots
-//!    cast on other revisions no longer count, so [`Outcome::missing`] names who must vote again.
-//! 3. Once every Judge has voted or ended, [`Judging::count`] gives the outcome. Counted earlier,
-//!    a ranked vote can be won by the few ballots already in, so a count in progress is only shown.
+//! 2. When a candidate is revised, added or withdrawn, [`Judging::offer`] takes the new set. Ballots
+//!    cast on other revisions no longer count, so every Judge has to be asked again.
+//! 3. Once [`Judging::waiting`] names nobody, every Judge has voted or ended and [`Judging::count`]
+//!    gives the outcome. Counted earlier, a ranked vote can be won by the few ballots already in.
 //! 4. [`Outcome::authority`] says who settles it. A [`Authority::Verdict`] stands as counted. With
 //!    [`Authority::Coordinator`], the Coordinator compares the evidence and records the reason.
 //!    With [`Authority::Owner`], the result, or the Coordinator's choice where there is none, goes
 //!    to the owner as a recommendation. A winner still has to pass the item's checks.
-//! 5. [`Judging::record`] is what the competition keeps. [`Judging::from_record`] reads it back,
+//! 5. [`Judging::settled`] holds who decided and what. It stands until a candidate is offered again
+//!    at other revisions.
+//! 6. [`Judging::record`] is what the competition keeps. [`Judging::from_record`] reads it back,
 //!    and counting it again gives the same outcome: the count depends on nothing else.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -27,7 +29,7 @@ use serde_json::{json, Map, Value};
 
 use crate::json::text_field;
 
-static JUDGING: LazyLock<Regex> =
+pub(crate) static JUDGING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^[-*]\s+\**judging\**\s*:\**\s*(.*)$").expect("compiles"));
 
 /// How a competition's winner is found.
@@ -103,6 +105,22 @@ impl Strategy {
             "majority" | "majority vote" => Ok(Self::Majority),
             "ranked" | "ranked vote" | "ranked voting" => Ok(Self::Ranked),
             _ => Err(UnknownStrategy(words.to_owned())),
+        }
+    }
+
+    /// Whether the Judges' ballots find the winner.
+    #[must_use]
+    pub fn is_vote(self) -> bool {
+        self != Self::Coordinator
+    }
+
+    /// Who gives the verdict a vote finds, as a verdict names them.
+    #[must_use]
+    pub fn verdict_by(self) -> &'static str {
+        match self {
+            Self::Coordinator => "the coordinator",
+            Self::Majority => "a majority vote",
+            Self::Ranked => "a ranked vote",
         }
     }
 
@@ -235,7 +253,9 @@ impl fmt::Display for Reason {
 
 impl std::error::Error for Reason {}
 
-fn listed(numbers: &[usize]) -> String {
+/// Numbers as a sentence lists them.
+#[must_use]
+pub fn listed(numbers: &[usize]) -> String {
     numbers
         .iter()
         .map(usize::to_string)
@@ -311,6 +331,34 @@ impl Authority {
             Self::Owner => "owner",
         }
     }
+
+    /// The authority its key names.
+    #[must_use]
+    pub fn from_key(key: &str) -> Option<Self> {
+        [Self::Verdict, Self::Coordinator, Self::Owner]
+            .into_iter()
+            .find(|a| a.key() == key)
+    }
+}
+
+/// Who decided a competition, and what they took.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Settled {
+    pub by: Authority,
+    pub candidate: usize,
+    /// The other candidates whose parts are combined into it.
+    pub with: Vec<usize>,
+}
+
+/// How the candidates on offer changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Change {
+    /// Its work moved on.
+    Revised(usize),
+    /// It was not on offer before.
+    Joined(usize),
+    /// It is no longer on offer.
+    Withdrawn(usize),
 }
 
 /// A ballot that does not count.
@@ -348,9 +396,54 @@ pub struct Judging {
     pub candidates: Candidates,
     /// Every ballot cast, in the order recorded.
     pub ballots: Vec<Ballot>,
+    /// The Judges asked to vote on the candidates on offer now.
+    pub asked: BTreeSet<usize>,
+    /// Who decided, and what; `None` while nobody has.
+    pub settled: Option<Settled>,
 }
 
 impl Judging {
+    /// Puts the candidates as they are `now` on offer. When any of them changed, the Judges have to
+    /// be asked again and nothing is decided.
+    pub fn offer(&mut self, now: Candidates) -> Vec<Change> {
+        let changes: Vec<Change> = self
+            .changed_since(&now)
+            .into_iter()
+            .map(
+                |n| match (self.candidates.contains_key(&n), now.contains_key(&n)) {
+                    (true, true) => Change::Revised(n),
+                    (false, _) => Change::Joined(n),
+                    (true, false) => Change::Withdrawn(n),
+                },
+            )
+            .collect();
+        if !changes.is_empty() {
+            self.candidates = now;
+            self.asked.clear();
+            self.settled = None;
+        }
+        changes
+    }
+
+    /// The Judges still to come: without a ballot that counts, and not asked yet or still among
+    /// those at work, `running`.
+    #[must_use]
+    pub fn waiting(&self, running: &BTreeSet<usize>) -> Vec<usize> {
+        let (standing, _) = self.sorted();
+        self.judges
+            .keys()
+            .filter(|n| !standing.contains_key(n))
+            .filter(|n| !self.asked.contains(n) || running.contains(n))
+            .copied()
+            .collect()
+    }
+
+    /// The ballot of `judge` that counts.
+    #[must_use]
+    pub fn standing(&self, judge: usize) -> Option<&Ballot> {
+        self.sorted().0.remove(&judge)
+    }
+
     /// Whether `ballot` counts for the candidates on offer now.
     ///
     /// # Errors
@@ -415,7 +508,7 @@ impl Judging {
     }
 
     /// Each Judge's ballot that counts, the latest valid one, and the ballots that do not.
-    fn sorted(&self) -> (BTreeMap<usize, &Vote>, Vec<SetAside>) {
+    fn sorted(&self) -> (BTreeMap<usize, &Ballot>, Vec<SetAside>) {
         let mut standing = BTreeMap::new();
         let mut set_aside = Vec::new();
         for (index, ballot) in self.ballots.iter().enumerate().rev() {
@@ -423,7 +516,7 @@ impl Judging {
                 Err(reason) => reason,
                 Ok(()) if standing.contains_key(&ballot.judge) => Reason::Replaced,
                 Ok(()) => {
-                    standing.insert(ballot.judge, &ballot.vote);
+                    standing.insert(ballot.judge, ballot);
                     continue;
                 }
             };
@@ -479,7 +572,7 @@ impl Judging {
     /// again after each elimination, until a candidate wins or last place is tied.
     fn rounds(
         &self,
-        standing: &BTreeMap<usize, &Vote>,
+        standing: &BTreeMap<usize, &Ballot>,
         needed: Option<usize>,
     ) -> (Vec<Round>, Finding) {
         let mut remaining: BTreeSet<usize> = self.candidates.keys().copied().collect();
@@ -487,7 +580,7 @@ impl Judging {
         loop {
             let held: BTreeMap<usize, usize> = standing
                 .iter()
-                .filter_map(|(judge, vote)| Some((*judge, preferred(vote, &remaining)?)))
+                .filter_map(|(judge, b)| Some((*judge, preferred(&b.vote, &remaining)?)))
                 .collect();
             let mut round = Round {
                 totals: remaining.iter().map(|n| (*n, 0)).collect(),
@@ -526,8 +619,8 @@ impl Judging {
             round.transfers = standing
                 .iter()
                 .filter(|(judge, _)| held.get(judge) == Some(&out))
-                .filter_map(|(judge, vote)| {
-                    let to = preferred(vote, &remaining)?;
+                .filter_map(|(judge, b)| {
+                    let to = preferred(&b.vote, &remaining)?;
                     Some(Transfer { judge: *judge, to })
                 })
                 .collect();
@@ -551,6 +644,10 @@ impl Judging {
             "candidates": candidates_json(&self.candidates),
             "ballots": self.ballots.iter().map(Ballot::to_json).collect::<Vec<_>>(),
             "outcome": self.count().to_json(),
+            "asked": self.asked,
+            "settled": self.settled.as_ref().map(|s| json!({
+                "by": s.by.key(), "candidate": s.candidate, "with": s.with,
+            })),
         })
     }
 
@@ -581,6 +678,27 @@ impl Judging {
                 .enumerate()
                 .map(|(n, b)| Ballot::from_json(b).map_err(|e| format!("ballot {}: {e}", n + 1)))
                 .collect::<Result<_, _>>()?,
+            asked: v
+                .get("asked")
+                .map_or(Ok(Vec::new()), |_| numbers(v, "asked"))?
+                .into_iter()
+                .collect(),
+            settled: v
+                .get("settled")
+                .filter(|s| !s.is_null())
+                .map(Settled::from_json)
+                .transpose()?,
+        })
+    }
+}
+
+impl Settled {
+    fn from_json(v: &Value) -> Result<Self, String> {
+        let by = text_field(v, "by")?;
+        Ok(Self {
+            by: Authority::from_key(&by).ok_or_else(|| format!("by names nobody: {by:?}"))?,
+            candidate: number(v, "candidate")?,
+            with: numbers(v, "with")?,
         })
     }
 }
@@ -621,12 +739,7 @@ impl Ballot {
     pub fn from_json(v: &Value) -> Result<Self, String> {
         let vote = match (v.get("choice"), v.get("ranking")) {
             (Some(_), None) => Vote::Single(number(v, "choice")?),
-            (None, Some(_)) => Vote::Ranking(
-                list(v, "ranking")?
-                    .iter()
-                    .map(|n| whole(n).ok_or("ranking must list candidate numbers"))
-                    .collect::<Result<_, _>>()?,
-            ),
+            (None, Some(_)) => Vote::Ranking(numbers(v, "ranking")?),
             _ => return Err("a ballot has either a choice or a ranking".to_owned()),
         };
         Ok(Self {
@@ -740,6 +853,13 @@ fn number(v: &Value, field: &str) -> Result<usize, String> {
     v.get(field)
         .and_then(whole)
         .ok_or_else(|| format!("{field} must be a whole number"))
+}
+
+fn numbers(v: &Value, field: &str) -> Result<Vec<usize>, String> {
+    list(v, field)?
+        .iter()
+        .map(|n| whole(n).ok_or_else(|| format!("{field} must list whole numbers")))
+        .collect()
 }
 
 #[cfg(test)]
@@ -1071,6 +1191,12 @@ mod tests {
         stale.cast(4, Vote::Ranking(vec![2, 1]));
         let mut reserved = majority(3, &[(1, 1), (1, 2), (3, 2), (8, 1)]);
         reserved.owner_decides = true;
+        reserved.asked = BTreeSet::from([1, 2]);
+        reserved.settled = Some(Settled {
+            by: Authority::Owner,
+            candidate: 2,
+            with: vec![1],
+        });
         for judging in [overtaken(), stale, reserved, Judging::default()] {
             let text = judging.record().to_string();
             let read: Value = serde_json::from_str(&text).expect("JSON");
@@ -1079,6 +1205,32 @@ mod tests {
             assert_eq!(replayed.count(), judging.count());
             assert_eq!(replayed.count().to_json(), read["outcome"]);
         }
+    }
+
+    #[test]
+    fn a_judge_is_waited_for_until_it_voted_or_was_asked_and_ended() {
+        let mut j = majority(3, &[(1, 2)]);
+        let nobody = BTreeSet::new();
+        assert_eq!(j.waiting(&nobody), [2, 3]);
+        j.asked = BTreeSet::from([1, 2, 3]);
+        assert_eq!(j.waiting(&BTreeSet::from([1, 3])), [3]);
+        assert_eq!(j.waiting(&nobody), [0usize; 0]);
+
+        j.settled = Some(Settled {
+            by: Authority::Coordinator,
+            candidate: 1,
+            with: Vec::new(),
+        });
+        assert_eq!(j.offer(offered(&[1, 2, 3])), []);
+        assert!(j.settled.is_some());
+        let mut next = offered(&[1, 2, 4]);
+        next.insert(1, Revisions::from([("app".into(), "revised".into())]));
+        assert_eq!(
+            j.offer(next),
+            [Change::Revised(1), Change::Withdrawn(3), Change::Joined(4)]
+        );
+        assert_eq!(j.settled, None);
+        assert_eq!(j.waiting(&nobody), [1, 2, 3]);
     }
 
     #[test]

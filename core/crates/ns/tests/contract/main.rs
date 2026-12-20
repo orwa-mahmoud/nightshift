@@ -107,6 +107,7 @@ mod usage_scan;
 mod usage_section;
 mod usage_turns;
 mod usage_window;
+mod voting;
 mod watchman;
 mod work_mode;
 mod work_target;
