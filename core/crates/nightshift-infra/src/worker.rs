@@ -516,6 +516,10 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
         fs::read_to_string(&result).is_ok_and(|text| text.lines().any(|l| l.starts_with("ended=")))
     };
     if attached.is_err() && !finished() {
+        // Nobody knows of a process the lease does not name, so it must not live on.
+        if !process::end_group(pid, process::Signal::Kill) {
+            eprintln!("ns: the worker {pid} could not be ended");
+        }
         return Err(Refused::NotStarted(
             "the lease no longer names this worker".to_owned(),
         ));
