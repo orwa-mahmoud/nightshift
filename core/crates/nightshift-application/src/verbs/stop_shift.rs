@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::is_link;
+use nightshift_domain::agent_line;
 use nightshift_domain::leaving::Why;
 use nightshift_domain::punch;
 use nightshift_infra::control::{self, Resolved};
@@ -51,6 +52,15 @@ fn value(pairs: &[(String, String)], flag: &str) -> Option<String> {
         .rev()
         .find(|(f, _)| f == flag)
         .map(|(_, v)| v.clone())
+}
+
+/// The shift log's line that the agent `name` was stopped for `reason`.
+fn stopped_line(name: &str, reason: &str) -> String {
+    if reason.starts_with("stopped") {
+        agent_line::line(name, reason)
+    } else {
+        agent_line::line(name, &format!("stopped: {reason}"))
+    }
 }
 
 /// The stop-work order. Returns the exit status: 0 stopped, 1 refused, 2 a watchman or agent could
@@ -109,7 +119,14 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
     if let Err(e) = shift_records::record_reason(&site, "owner-stop", "") {
         eprintln!("ns: the stand-down reason was not recorded: {e}");
     }
-    shift_log::note(&site, reason);
+    let agent = site
+        .parent_shift()
+        .and_then(|_| site.selected_shift())
+        .filter(|name| !name.is_empty());
+    match &agent {
+        Some(name) => shift_log::note(&site, &stopped_line(name, reason)),
+        None => shift_log::note(&site, reason),
+    }
     let agents = site.selected_shift().map_or(Ok(String::new()), |run| {
         control::stop_agents(&site, &run, "stopped with its shift")
     });
@@ -122,7 +139,9 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
         .and_then(|p| fs::read_to_string(p).ok())
         .map_or(0, |t| punch::count_boxes(&t, ' '));
     println!("stopped {}", ns.display());
-    if site.keeps_shifts() {
+    if let Some(name) = agent {
+        println!("agent {name}: {}", agent_line::words(&name));
+    } else if site.keeps_shifts() {
         println!("shift {}", site.selected_shift().unwrap_or_default());
     }
     println!("workspace {}", r.workspace.display());
@@ -221,7 +240,7 @@ fn stop_named_agent(site: &Site, reason: &str) -> bool {
     if state != "stopped" {
         println!(
             "already done: {} was already stopped",
-            nightshift_domain::agent_line::words(&run)
+            agent_line::words(&run)
         );
         return true;
     }
