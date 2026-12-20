@@ -83,8 +83,16 @@ pub(super) fn segment(id: &str) -> String {
     percent_encoded(id)
 }
 
-pub(super) fn project_path(project: &str) -> String {
+/// The page of a project.
+#[must_use]
+pub fn project_path(project: &str) -> String {
     format!("{PROJECT_PAGE}{}", segment(project))
+}
+
+/// The page of the waiting plan `key` of a project.
+#[must_use]
+pub fn plan_path(project: &str, key: &str) -> String {
+    format!("{}{PLANS_SEGMENT}{}", project_path(project), segment(key))
 }
 
 pub(super) fn shift_path(project: &str, shift: &str) -> String {
@@ -431,7 +439,7 @@ fn project_candidates(
                 project_id: Some(project.id.clone()),
                 shift_id: None,
                 title: p.name.clone(),
-                path: format!("{page}{PLANS_SEGMENT}{}", segment(&p.key)),
+                path: plan_path(&project.id, &p.key),
                 at: None,
             },
             &[&p.name, &p.key, &project.name],

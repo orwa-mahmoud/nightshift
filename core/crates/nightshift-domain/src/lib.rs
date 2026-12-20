@@ -63,6 +63,7 @@ pub mod item_order;
 pub mod json;
 pub mod judging;
 pub mod judging_words;
+pub mod keyed_digest;
 pub mod launch;
 pub mod layout;
 pub mod leaving;
