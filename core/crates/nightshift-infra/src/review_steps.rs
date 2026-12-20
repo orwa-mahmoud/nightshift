@@ -91,6 +91,25 @@ impl Steps<'_> {
         })
     }
 
+    /// Hold the item's review steps while one is read and recorded; `None`, said, when the lock
+    /// stays busy, and the step is recorded all the same.
+    fn hold(&self) -> Option<crate::lock::PidLock> {
+        const TRIES: u32 = 25;
+        let dir = self
+            .site
+            .path("events")?
+            .with_file_name(format!(".review-steps-{}.lock", self.item));
+        let held = crate::lock::PidLock::acquire(&dir, TRIES);
+        if held.is_none() {
+            eprintln!(
+                "nightshift: the review steps of item {} stayed locked at {}",
+                self.item,
+                dir.display()
+            );
+        }
+        held
+    }
+
     /// Record `step`.
     pub fn tell(&self, step: Step, said: Said<'_>) {
         let told = self.told();
@@ -242,6 +261,9 @@ pub fn over(site: &Site, cut: bool) {
         site: &shift,
         item: &item,
     };
+    // A stop and the agent's own end can both arrive: one at a time reads and records, so the
+    // step is said once.
+    let _held = steps.hold();
     let told = steps.told();
     let step = match role {
         AgentRole::Review(number) => {
