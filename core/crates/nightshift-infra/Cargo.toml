@@ -14,6 +14,7 @@ getrandom = "0.4.4"
 notify = "9.0.0"
 nightshift-domain = { path = "../nightshift-domain" }
 regex = "1.13.2"
+sha2 = "0.11.3"
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 
 keyring-core = "1.1.0"

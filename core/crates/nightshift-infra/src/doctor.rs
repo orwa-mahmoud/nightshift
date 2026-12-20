@@ -457,7 +457,7 @@ fn hooks_finding(host: &str) -> Finding {
     let (level, text, action, installs) = match installs::integration(host) {
         Integration::Installed { root } => {
             let state = match (hosts::adapter(host), crate::paths::home()) {
-                (Some(adapter), Some(home)) => adapter.hooks(&home, &root),
+                (Some(adapter), Some(home)) => crate::host_adapter::hooks_state(adapter, host, &home, &root),
                 _ => HooksState::Unknown,
             };
             match state {
@@ -470,7 +470,7 @@ fn hooks_finding(host: &str) -> Finding {
                 ),
                 HooksState::Unknown => (
                     Level::Attention,
-                    format!("{title} keeps no record this can read of whether its Nightshift hooks are loaded"),
+                    format!("Nothing shows yet that {title} runs this copy's Nightshift hooks"),
                     hosts::field(host, "HOOKS_TRUST").filter(|h| !h.is_empty()),
                     false,
                 ),

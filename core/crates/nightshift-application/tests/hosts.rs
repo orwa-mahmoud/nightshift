@@ -1100,6 +1100,30 @@ fn each_host_reports_its_cli_its_runtime_and_its_hooks_on_their_own() {
     );
     // A copy in Cursor's cache says nothing about whether Cursor runs its hooks.
     assert_eq!(cursor["hooks"], json!("unknown"));
+    // A hook this version answered in a project on the person's list says Cursor runs them.
+    let project = home.join("project");
+    std::fs::create_dir_all(project.join(".nightshift/runtime")).expect("a project");
+    std::fs::write(project.join(".nightshift/state-version"), "4\n").expect("its layout");
+    std::fs::create_dir_all(home.join(".config/nightshift")).expect("the list's folder");
+    std::fs::write(
+        home.join(".config/nightshift/projects.md"),
+        format!("{}\n", project.display()),
+    )
+    .expect("the list");
+    let ran = |version: &str| {
+        std::fs::write(
+            project.join(".nightshift/runtime/hook-copies"),
+            format!(
+                "1797000000\tcursor\ts1\t{}\t{version}\n",
+                cursor_copy.display()
+            ),
+        )
+        .expect("a hook ran");
+    };
+    ran("9.9.8");
+    assert_eq!(state("cursor")["hooks"], json!("unknown"));
+    ran("9.9.9");
+    assert_eq!(state("cursor")["hooks"], json!("on"));
     std::fs::remove_dir_all(&cursor_copy).expect("removed");
     assert_eq!(state("cursor")["state"], json!("absent"));
 }
@@ -1212,6 +1236,13 @@ fn hooks_count_only_for_the_copy_and_the_host_that_recorded_them() {
     )
     .expect("config");
     assert_eq!(state("codex")["hooks"], json!("on"));
+    // Codex keeps the fingerprint of the folder it trusted, and asks again once the folder changed.
+    std::fs::write(
+        &config,
+        "[plugins.\"nightshift@market-a\"]\nenabled = true\n\n[hooks.state.\"nightshift@market-a:hooks/codex/hooks.json:stop:0:0\"]\ntrusted_hash = \"x\"\ntrusted_content_hash = \"sha256:an-earlier-version\"\n",
+    )
+    .expect("config");
+    assert_eq!(state("codex")["hooks"], json!("unknown"));
 
     // An explicit root is the person's choice, and the only one looked at.
     std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", computer.root.join("nowhere"));

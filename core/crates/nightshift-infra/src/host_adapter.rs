@@ -1,6 +1,7 @@
 //! What each host does differently at hook time, behind one trait. The shared hooks ask the
 //! adapter and never name a host; a new host is one more adapter and its descriptor.
 
+mod codex_trust;
 mod cursor;
 
 pub use cursor::{
@@ -230,6 +231,42 @@ pub enum HooksState {
     Off,
     /// The host keeps no record this can read.
     Unknown,
+}
+
+/// Whether `host` runs the hooks of its copy at `root`: what the host's own record says, and, where
+/// it keeps none this can read, whether a hook of that copy's version has run in a project on the
+/// person's list.
+#[must_use]
+pub fn hooks_state(adapter: &dyn HostAdapter, host: &str, home: &Path, root: &Path) -> HooksState {
+    match adapter.hooks(home, root) {
+        HooksState::Unknown if seen_running(host, &crate::plugin::version(root, Some(host))) => {
+            HooksState::On
+        }
+        state => state,
+    }
+}
+
+/// Whether a project on the person's list recorded a hook of `host` answered by a copy of
+/// `version`.
+fn seen_running(host: &str, version: &str) -> bool {
+    if version.is_empty() || version == "unknown" {
+        return false;
+    }
+    crate::projects::paths()
+        .unwrap_or_default()
+        .iter()
+        .any(|path| {
+            crate::site::Site::open(Path::new(path), None)
+                .ok()
+                .and_then(|site| site.path("hook-copies"))
+                .and_then(|file| fs::read_to_string(file).ok())
+                .is_some_and(|text| {
+                    text.lines().any(|line| {
+                        let f: Vec<&str> = line.split('\t').collect();
+                        f.get(1) == Some(&host) && f.get(4) == Some(&version)
+                    })
+                })
+        })
 }
 
 impl HooksState {
@@ -605,7 +642,9 @@ impl HostAdapter for Codex {
     }
 
     /// Codex records each hook a person trusted under `hooks.state` in `config.toml`, by plugin
-    /// and marketplace. A copy whose marketplace has no such record has hooks nobody allowed yet.
+    /// and marketplace, with the fingerprint of the plugin folder it trusted. A copy whose
+    /// marketplace has no such record has hooks nobody allowed yet, and a copy whose folder no
+    /// longer has the fingerprint, an update, is asked about again.
     fn hooks(&self, home: &Path, root: &Path) -> HooksState {
         let Some(market) = root
             .parent()
@@ -618,11 +657,18 @@ impl HostAdapter for Codex {
         let Ok(config) = fs::read_to_string(codex_home(home).join("config.toml")) else {
             return HooksState::Unknown;
         };
-        let trusted = format!("[hooks.state.\"{PLUGIN_KEY}{market}:");
-        if config.lines().any(|l| l.starts_with(&trusted)) {
-            HooksState::On
-        } else {
-            HooksState::Unknown
+        let opening = format!("[hooks.state.\"{PLUGIN_KEY}{market}:");
+        if !config.lines().any(|l| l.starts_with(&opening)) {
+            return HooksState::Unknown;
+        }
+        let fingerprints = codex_trust::trusted(&config, &format!("{PLUGIN_KEY}{market}"));
+        // A trust Codex recorded before it kept fingerprints is its own to carry over.
+        if fingerprints.is_empty() {
+            return HooksState::On;
+        }
+        match codex_trust::fingerprint(root) {
+            Ok(now) if fingerprints.contains(&now) => HooksState::On,
+            _ => HooksState::Unknown,
         }
     }
 

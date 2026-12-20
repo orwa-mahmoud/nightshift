@@ -227,7 +227,9 @@ fn plugin_json(host: &str) -> Value {
         hosts::adapter(host),
         nightshift_infra::paths::home(),
     ) {
-        (Integration::Installed { root }, Some(adapter), Some(home)) => adapter.hooks(&home, root),
+        (Integration::Installed { root }, Some(adapter), Some(home)) => {
+            nightshift_infra::host_adapter::hooks_state(adapter, host, &home, root)
+        }
         (
             Integration::SkillsOnly { .. } | Integration::Unusable { .. } | Integration::Absent,
             ..,
