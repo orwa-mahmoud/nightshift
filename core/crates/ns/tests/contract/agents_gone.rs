@@ -79,20 +79,13 @@ fn the_coordinator_is_told_once_who_takes_over() {
     assert!(!told().contains("is gone"), "said once");
 }
 
+/// Puts a `claude` that runs the shell `script` at `cli`, with this plugin as its Nightshift copy.
 #[cfg(unix)]
-#[test]
-fn an_agent_that_exits_at_once_is_told_as_gone_with_who_takes_its_item_over() {
+pub fn stand_in(fixture: &Fixture, cli: &std::path::Path, script: &str) {
     use std::os::unix::fs::PermissionsExt;
 
-    let fixture = crate::competition::shift(
-        "helper-exits-at-once",
-        "- [ ] **1. One.** <!-- id: aa11 -->\n  - Worker: claude\n  - Fallback: cursor model grok\n",
-    );
-    let bin = fixture.project.join(".home/bin");
-    std::fs::create_dir_all(&bin).expect("a folder");
-    let cli = bin.join("claude");
-    std::fs::write(&cli, "#!/bin/sh\necho 'Error: Not logged in' >&2\nexit 1\n").expect("a CLI");
-    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).expect("runnable");
+    std::fs::write(cli, format!("#!/bin/sh\n{script}")).expect("a CLI");
+    std::fs::set_permissions(cli, std::fs::Permissions::from_mode(0o755)).expect("runnable");
     let plugins = fixture.project.join(".home/.claude/plugins");
     std::fs::create_dir_all(&plugins).expect("a folder");
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../plugins/nightshift");
@@ -101,6 +94,19 @@ fn an_agent_that_exits_at_once_is_told_as_gone_with_who_takes_its_item_over() {
         format!("{{\"plugins\": {{\"nightshift@here\": [{{\"installPath\": \"{root}\"}}]}}}}"),
     )
     .expect("the installs");
+}
+
+#[cfg(unix)]
+#[test]
+fn an_agent_that_exits_at_once_is_told_as_gone_with_who_takes_its_item_over() {
+    let fixture = crate::competition::shift(
+        "helper-exits-at-once",
+        "- [ ] **1. One.** <!-- id: aa11 -->\n  - Worker: claude\n  - Fallback: cursor model grok\n",
+    );
+    let bin = fixture.project.join(".home/bin");
+    std::fs::create_dir_all(&bin).expect("a folder");
+    let cli = bin.join("claude");
+    stand_in(&fixture, &cli, "echo 'Error: Not logged in' >&2\nexit 1\n");
     let path = std::env::var("PATH").unwrap_or_default();
     let (out, err, code) = crate::competition::ns_with(
         &fixture,
@@ -129,8 +135,6 @@ const WEEKLY_LIMIT: &str = "You've hit your weekly limit · resets 9am (Asia/Dub
 /// weekly limit as its result, and exits 1; the agent's timeline once that worker has ended.
 #[cfg(unix)]
 fn spent_agent(name: &str, delays: &[u32]) -> Vec<nightshift_domain::shift_timeline::Moment> {
-    use std::os::unix::fs::PermissionsExt;
-
     let fixture = crate::competition::shift(
         name,
         "- [ ] **1. One.** <!-- id: aa11 -->\n  - Worker: claude\n",
@@ -141,25 +145,16 @@ fn spent_agent(name: &str, delays: &[u32]) -> Vec<nightshift_domain::shift_timel
     let result = serde_json::json!({ "type": "result", "subtype": "success", "is_error": true, "result": WEEKLY_LIMIT });
     let said = bin.join("result.json");
     std::fs::write(&said, format!("{result}\n")).expect("its result");
-    std::fs::write(
+    stand_in(
+        &fixture,
         &cli,
         // It leaves a file behind, so the agent has work and a second start resumes it.
-        format!(
-            "#!/bin/sh\nsleep \"$(cat '{}')\"\necho left > probe.out\ncat '{}'\nexit 1\n",
+        &format!(
+            "sleep \"$(cat '{}')\"\necho left > probe.out\ncat '{}'\nexit 1\n",
             bin.join("delay").display(),
             said.display()
         ),
-    )
-    .expect("a CLI");
-    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).expect("runnable");
-    let plugins = fixture.project.join(".home/.claude/plugins");
-    std::fs::create_dir_all(&plugins).expect("a folder");
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../plugins/nightshift");
-    std::fs::write(
-        plugins.join("installed_plugins.json"),
-        format!("{{\"plugins\": {{\"nightshift@here\": [{{\"installPath\": \"{root}\"}}]}}}}"),
-    )
-    .expect("the installs");
+    );
     let path = std::env::var("PATH").unwrap_or_default();
     let site = Site::open(&fixture.project, Some("night".to_owned())).expect("the site opens");
     let log = site.path("shift-log").expect("its path");

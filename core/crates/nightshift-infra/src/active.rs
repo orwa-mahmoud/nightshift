@@ -101,7 +101,7 @@ pub fn item(site: &Site) -> Option<String> {
         .into_iter()
         .filter(|i| i.state == ItemState::Open)
         .collect();
-    let named = std::env::var("NIGHTSHIFT_SHIFT").unwrap_or_default();
+    let named = site.selected_shift().unwrap_or_default();
     if let Some(mine) = site.layout().agent_field(&named, "item") {
         return Some(
             open.iter()

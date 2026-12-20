@@ -194,12 +194,6 @@ pub fn launch_model(site: &Site) -> String {
 }
 
 fn launched_with(site: &Site, field: &str) -> String {
-    if let Some(run) = std::env::var("NIGHTSHIFT_SHIFT")
-        .ok()
-        .filter(|r| !r.is_empty())
-    {
-        return crate::agents::worker_result(site, &run, field).unwrap_or_default();
-    }
     let Some(file) = site.path("worker-result").filter(|f| is_plain_file(f)) else {
         return String::new();
     };

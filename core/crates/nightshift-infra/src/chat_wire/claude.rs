@@ -9,6 +9,17 @@ use nightshift_domain::chat::{ContextReport, Event, State};
 /// The variable Claude Code reads for how long an MCP tool call may sit idle.
 pub const TOOL_IDLE_ENV: &str = "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT";
 
+/// The kind of a line that says what is left of the subscription.
+pub const RATE_LIMIT_EVENT: &str = "\"rate_limit_event\"";
+/// The kind of a line that holds a piece of a reply as it streams.
+pub const PIECE: &str = "\"type\":\"stream_event\"";
+
+/// Whether the line itself says what is left, rather than quoting such a line.
+#[must_use]
+pub fn is_rate_limit(line: &str) -> bool {
+    serde_json::from_str::<Value>(line).is_ok_and(|v| v["type"] == "rate_limit_event")
+}
+
 /// What a session's command line needs.
 pub struct Launch<'a> {
     pub server: &'a str,

@@ -8,6 +8,7 @@ use regex::Regex;
 
 use crate::carry::SOURCE;
 use crate::decision::{self, tags_of, PRIORITY, TAGS};
+use crate::fence::Fences;
 use crate::punch::{self, ItemState};
 use crate::{naming, record};
 
@@ -195,7 +196,8 @@ impl Draft {
         }
         let kept: Vec<String> = dedented(rest)
             .into_iter()
-            .filter(|line| !draft.takes_label(line))
+            .filter(|(code, line)| *code || !draft.takes_label(line))
+            .map(|(_, line)| line)
             .collect();
         let lines = kept.iter().map(String::as_str);
         let body = if draft.kind == Kind::Idea && lead.is_empty() {
@@ -320,12 +322,20 @@ fn titled_by_its_opening(whole: &str) -> (String, String) {
     (title, body.to_owned())
 }
 
-/// The lines under an entry's first, without the indentation they share with the list.
-fn dedented(rest: &str) -> Vec<String> {
-    rest.lines()
-        .map(|line| {
+/// The lines under an entry's first, without the indentation they share with the list, each with
+/// whether it is in a code block. A block that stands at the margin keeps its own indentation.
+fn dedented(rest: &str) -> Vec<(bool, String)> {
+    let lines: Vec<&str> = rest.lines().collect();
+    let fences = Fences::of(&lines);
+    lines
+        .iter()
+        .enumerate()
+        .map(|(at, line)| {
             let line = line.trim_end_matches('\r');
-            line.strip_prefix(INDENT).unwrap_or(line).to_owned()
+            let opens = fences.around(at);
+            let shares = opens.is_none_or(|start| lines[start].starts_with(INDENT));
+            let shown = line.strip_prefix(INDENT).filter(|_| shares).unwrap_or(line);
+            (opens.is_some(), shown.to_owned())
         })
         .collect()
 }
