@@ -3,6 +3,8 @@ export const API_PATHS = {
   projects: "/api/projects",
   plugin: "/api/plugin",
   events: "/api/events",
+  /** GET `?word=`: proof that this server holds the key its record names, for a start that looks for it. It takes no key. */
+  instance: "/api/instance",
   usage: "/api/usage",
   projectHistory: "/api/projects/:projectId/history",
 } as const;

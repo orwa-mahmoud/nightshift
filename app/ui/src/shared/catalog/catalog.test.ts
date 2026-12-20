@@ -117,4 +117,19 @@ describe("the action catalog", () => {
     expect(run).toHaveBeenCalledWith(args, expect.any(AbortSignal), BY_PERSON);
     expect(catalog.describe("table.runs.view.set")?.jsonSchema).toEqual(jsonSchema);
   });
+
+  it("answers a change that shows nothing in good time when the browser slows the tab's timers", async () => {
+    const slowed = globalThis.setTimeout;
+    vi.stubGlobal("setTimeout", (work: () => void, ms = 0) => slowed(work, Math.max(ms, 200)));
+    try {
+      const catalog = new ActionCatalog();
+      catalog.register(action("shift.stop", ACTION_KINDS.destructive));
+      const asked = performance.now();
+      const receipt = await catalog.execute({ key: "shift.stop", args: { side: "left" }, idempotencyKey: "hidden", byPerson: true });
+      expect(receipt.status).toBe("executed");
+      expect(performance.now() - asked).toBeLessThan(2_000);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

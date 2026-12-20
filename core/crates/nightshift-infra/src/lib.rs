@@ -128,6 +128,7 @@ pub mod screens_fetch;
 pub mod screens_store;
 pub mod setup;
 pub mod sharing;
+pub mod shift_branch;
 pub mod shift_end;
 pub mod shift_folder;
 pub mod shift_history;

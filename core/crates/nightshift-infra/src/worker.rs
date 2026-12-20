@@ -256,11 +256,16 @@ pub fn coordinator_prompt(site: &Site, prompt: &str) -> String {
             .filter(|p| crate::state_dir::is_plain_file(p))
             .and_then(|p| fs::read_to_string(p).ok())
             .is_some_and(|t| nightshift_domain::plan_records::names_workers(&t));
-    let (true, false, Some(root)) = (named, prompt.is_empty(), crate::plugin::root()) else {
+    let (false, Some(root)) = (prompt.is_empty(), crate::plugin::root()) else {
         return prompt.to_owned();
     };
     let root = root.display();
-    format!("{prompt} This punch list names the agents that build, review or take over its items, in its Builder, Review and Fallback lines. Writing them there is the owner's approval to start those agents, so start them without asking: read {root}/skills/nightshift/references/shift/agents.md first, then use \"{root}/runtime/ns\" start-agent. Work an item yourself only when every agent named for it was refused or failed, and tick it only after its named Reviewer reviewed it or could not.")
+    let branch = crate::shift_branch::ask(site, &format!("\"{root}/runtime/ns\""))
+        .map_or_else(String::new, |ask| format!(" {ask}"));
+    if !named {
+        return format!("{prompt}{branch}");
+    }
+    format!("{prompt}{branch} This punch list names the agents that build, review or take over its items, in its Builder, Review and Fallback lines. Writing them there is the owner's approval to start those agents, so start them without asking: read {root}/skills/nightshift/references/shift/agents.md first, then use \"{root}/runtime/ns\" start-agent. Work an item yourself only when every agent named for it was refused or failed, and tick it only after its named Reviewer reviewed it or could not.")
 }
 
 /// The program a background worker of `host` runs: the first word of the owner's watch agent,
