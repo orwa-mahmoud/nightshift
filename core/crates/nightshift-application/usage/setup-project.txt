@@ -5,12 +5,15 @@ ns setup-project — set a project up with every default, in one step.
                    [--verificationProfile fast|balanced|strict|custom] [--hours N|null]
                    [--execution review-first|run-direct]
                    [--toolingPolicy existing-tools|review-missing|auto-add] [--worktree yes|no]
+                   [--autoRemoveMergedWorktrees yes|no]
 
 Does what Setup does mechanically, with the shipped value for every choice not named: scaffolds
 the state folder (never over a file that is there), writes the rules file from the shipped
 template when the project has none, records the work target and its mode (the mode Setup would
 propose for DIR when none is named), and stores the composition defaults. --worktree yes sets
-shift.isolation to worktree in a rules file this run wrote. A folder holding only notes
+shift.isolation to worktree in a rules file this run wrote. --autoRemoveMergedWorktrees no keeps
+each Builder's worktree after its work is merged; yes, the shipped value, removes it once its item
+is done and nobody uses it, and keeps its branch and commits. A folder holding only notes
 (artifact mode) keeps the fast profile and existing tools, as Setup does.
 
 A folder that holds several independent repositories is a workspace: --repository names each one

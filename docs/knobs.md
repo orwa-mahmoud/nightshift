@@ -443,6 +443,7 @@ the default in the table.
 | `prepareBuilder` | `""` | One command run in each Builder's worktree in place of `prepare`. Both run with `NIGHTSHIFT_BUILDER_INDEX` (0 for the Coordinator, a number of its own for each Builder), `NIGHTSHIFT_ASSIGNMENT`, `NIGHTSHIFT_ITEM` and `NIGHTSHIFT_REPOSITORY`, so each can have its own ports, databases and caches, and may name what they made in the file `NIGHTSHIFT_RESOURCES` names, a line for each |
 | `teardown` | `""` | One command that takes away what the preparation made, in the same worktree with the same variables: when the work is integrated, when the shift ends, stops or is archived, and when a start fails part way |
 | `copyIn` | `[]` | Ignored files, relative to the work target, copied into a new shift worktree, such as `.env.test`. Nothing else ignored is copied |
+| `autoRemoveMergedWorktrees` | `true` | `true` removes a Builder's worktree by itself once its item is ticked, its work is reviewed, merged in every repository and checked, and nobody uses it. `false` keeps every Builder's worktree, also at Archive. Branches, commits, receipts, reviews and votes stay either way, and `teardown` runs either way |
 | `worktreeRoot` | `.nightshift/worktrees` | The folder that holds shift worktrees, relative to the workspace |
 
 A new workspace verifies nothing, because the gates a new owner has not written yet should not fail

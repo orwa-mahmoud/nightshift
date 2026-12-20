@@ -19,7 +19,7 @@ use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::waiting::{self, Agents};
 use nightshift_infra::{
     allowance, clock, evidence, gate_usage, hook_io, hosts, list_history, progress, pulse,
-    shift_log, status, usage, worker_block,
+    shift_log, status, usage, worker_block, worktree_cleanup,
 };
 
 use super::Hook;
@@ -638,6 +638,7 @@ fn owned(
         .and_then(|l| PidLock::acquire(l, LOCK_TRIES));
     if !unreadable {
         catch_up_usage(gate);
+        worktree_cleanup::start(&gate.site, false);
     }
     // 1. Stop-work order.
     if stop_present() {

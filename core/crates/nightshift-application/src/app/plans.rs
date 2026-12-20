@@ -10,6 +10,10 @@ use nightshift_domain::naming::slug;
 use nightshift_domain::plan_records::{self as records, Decision, Plan};
 use nightshift_domain::punch::is_item_id;
 use nightshift_infra::record_index::{self, Index, Query, Stamp};
+use nightshift_infra::rule_change::{self, Scope, StatedBy};
+use nightshift_infra::site::Site;
+use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::worktree_cleanup;
 
 use super::records::{folder_names, has_extension, layout, text, RunError};
 use super::verbs::{self, VerbError};
@@ -751,4 +755,49 @@ pub fn ask_owner(
         return Err(PlansError::Refused(None));
     }
     Ok(settings)
+}
+
+/// What a shift's log says of a setting changed on a screen.
+const IN_THE_APP: &str = "changed in the app";
+
+/// Whether merged Builder worktrees are removed by themselves, and who says so, for the project or
+/// the run named, after the change `body` asks for, when it asks for one: `autoRemoveMerged`, true
+/// or false, or null to hand it back to the next source.
+///
+/// # Errors
+/// The request is not one, or the rules cannot be read or written.
+pub fn worktrees(
+    project: &Path,
+    run_name: Option<&str>,
+    body: Option<&Value>,
+) -> Result<(bool, StatedBy), PlansError> {
+    let refused = |why: String| PlansError::Refused(Some(why));
+    let workspace = workspace_root(project).map_err(|_| PlansError::NotFound)?;
+    let site = Site::open(&workspace, run_name.map(str::to_owned))
+        .map_err(|e| PlansError::Unreadable(e.to_string()))?;
+    let rule = worktree_cleanup::rule();
+    let scope = if run_name.is_some() {
+        Scope::Shift
+    } else {
+        Scope::Project
+    };
+    if let Some(body) = body {
+        let value = match object(body, &["autoRemoveMerged"])?.get("autoRemoveMerged") {
+            Some(Value::Bool(on)) => Some(on.to_string()),
+            Some(Value::Null) => None,
+            _ => return Err(PlansError::Invalid),
+        };
+        rule_change::change(&site, &rule, value.as_deref(), scope, IN_THE_APP).map_err(refused)?;
+    }
+    if scope == Scope::Project {
+        // The project's own file answers, whatever run happens to be selected.
+        let held = rule_change::preview(&site, &rule, None, scope).map_err(refused)?;
+        return Ok(match held.old.as_ref().and_then(Value::as_bool) {
+            Some(on) => (on, StatedBy::Project),
+            None => (true, StatedBy::Nobody),
+        });
+    }
+    let by = rule_change::stated_by(&site, &rule).map_err(PlansError::Unreadable)?;
+    let on = worktree_cleanup::enabled(&site).map_err(PlansError::Unreadable)?;
+    Ok((on, by))
 }

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH, ERROR_CODES } from "../contracts/api.js";
 import { ASK_OWNER_RUN, PLAN_LACKS } from "../contracts/plans.js";
-import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, WorkerDefaults } from "../contracts/plans.js";
+import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, WorkerDefaults, WorktreeSettings } from "../contracts/plans.js";
 import type { RunsResponse } from "../contracts/runs.js";
 import { nsCommand, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
@@ -131,6 +131,20 @@ describe("plans and decisions", () => {
   afterEach(async () => {
     await app.close();
     await removeFolder(root);
+  });
+
+  it("keeps merged worktrees for a project or one of its runs, and hands a run's own choice back", async () => {
+    const path = `/api/projects/${projectId}/worktrees`;
+    const liveRun = ((await (await call("GET", `/api/projects/${projectId}/runs`)).json()) as RunsResponse).runs.find((candidate) => candidate.id.includes("live"));
+    const runPath = `${path}?${ASK_OWNER_RUN}=${encodeURIComponent(liveRun?.id ?? "")}`;
+    const read = async (response: Promise<Response>) => ((await (await response).json()) as WorktreeSettings).autoRemoveMerged;
+
+    expect((await read(call("GET", path))).value).toBe(true);
+    expect(await read(call("POST", runPath, { autoRemoveMerged: false }))).toEqual({ value: false, source: "run" });
+    expect((await read(call("GET", path))).value).toBe(true);
+    expect(await read(call("POST", path, { autoRemoveMerged: false }))).toEqual({ value: false, source: "rules" });
+    expect(await read(call("POST", runPath, { autoRemoveMerged: null }))).toEqual({ value: false, source: "rules" });
+    expect((await call("POST", path, { autoRemoveMerged: "yes" })).status).toBe(400);
   });
 
   it("asks live: the settings a project and a run keep, one answer that takes effect once, and a late one as a follow-up", async () => {

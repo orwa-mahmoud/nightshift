@@ -7,8 +7,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_infra::repositories::{choose, Chosen};
+use nightshift_infra::rule_change::{self, Scope};
 use nightshift_infra::site::Site;
 use nightshift_infra::work_mode::{propose, WorkMode};
+use nightshift_infra::worktree_cleanup;
 
 const USAGE: &str = include_str!("../../usage/setup-project.txt");
 const PREFIX: &str = "setup-project";
@@ -25,6 +27,8 @@ struct Opts {
     execution: String,
     tooling: String,
     worktree: bool,
+    /// Keep a Builder's worktree after its work is merged.
+    keep_merged: bool,
 }
 
 fn parse(args: &[String]) -> Result<Opts, String> {
@@ -52,6 +56,11 @@ fn parse(args: &[String]) -> Result<Opts, String> {
                 "yes" => o.worktree = true,
                 "no" => o.worktree = false,
                 other => return Err(format!("--worktree is yes or no, not {other}")),
+            },
+            "--autoRemoveMergedWorktrees" => match value.as_str() {
+                "yes" => o.keep_merged = false,
+                "no" => o.keep_merged = true,
+                other => return Err(format!("{flag} is yes or no, not {other}")),
             },
             other => return Err(format!("unknown argument: {other}")),
         }
@@ -213,6 +222,17 @@ fn work(o: &Opts) -> Result<PathBuf, String> {
             );
         }
         isolate(&site)?;
+    }
+    if o.keep_merged {
+        let rule = worktree_cleanup::rule();
+        rule_change::change(
+            &site,
+            &rule,
+            Some("false"),
+            Scope::Project,
+            "chosen at setup",
+        )?;
+        println!("set {rule} false");
     }
     Ok(Path::new(&at).to_path_buf())
 }

@@ -415,21 +415,27 @@ pub fn branch(site: &Site, agent: &str) -> Option<String> {
 }
 
 /// The commits an agent made since it left its parent's branch, in all of its repositories, and
-/// whether a worktree of it holds changes not committed; `None` when one is gone or cannot be read.
+/// whether a worktree of it holds changes not committed. One that is gone is read from its branch;
+/// `None` when that cannot be read either.
 #[must_use]
 pub fn commits(site: &Site, agent: &str) -> Option<(String, bool)> {
     let own = crate::checkouts::recorded(&site.for_shift(agent)).ok()?;
     let (mut count, mut dirty) = (0_u64, false);
     for c in &own {
         let w = &c.worktree;
-        if w.base.is_empty() || !w.path.is_dir() {
+        if w.base.is_empty() {
             return None;
         }
-        let range = format!("{}..HEAD", w.base);
+        let there = w.path.is_dir();
+        let (dir, range) = if there {
+            (&w.path, format!("{}..HEAD", w.base))
+        } else {
+            (&w.checkout, format!("{}..refs/heads/{}", w.base, w.branch))
+        };
         let args = ["rev-list", "--count", &range];
-        let (_, said) = crate::git::exchange(&w.path, &args, b"", |code| code == 0).ok()?;
+        let (_, said) = crate::git::exchange(dir, &args, b"", |code| code == 0).ok()?;
         count += String::from_utf8_lossy(&said).trim().parse::<u64>().ok()?;
-        dirty |= crate::revision::dirty(&w.path).ok()?;
+        dirty |= there && crate::revision::dirty(&w.path).ok()?;
     }
     (!own.is_empty()).then(|| (count.to_string(), dirty))
 }

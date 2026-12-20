@@ -158,8 +158,9 @@ impl Whole<'_> {
         if let Err(e) = files::adopt_agents(self.site, self.run) {
             return whole(format!("its agents could not be moved into it: {e}"));
         }
+        // The Builders' first: what they made is looked for in the shift's own branch.
+        release_agents(self.site, &self.live);
         release_shift_worktree(self.site);
-        release_agents(self.site.workspace(), &self.live);
         let mut left = self
             .site
             .path("receipts")

@@ -17,7 +17,7 @@ use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::work_mode::WorkMode;
 use crate::work_target::{self, Worktree};
-use crate::{agents, checkouts, clock, git, reading, receipts, repositories};
+use crate::{agents, checkouts, clock, git, reading, receipts, repositories, worktree_cleanup};
 
 /// One look at the work, and the repository each branch in it was read from.
 #[derive(Debug, Clone, Default)]
@@ -127,8 +127,12 @@ fn collect(
         match read {
             Ok(worktree) => owned.push(Owned {
                 source: branch(who, &repository),
+                standing: if worktree_cleanup::removed(&worktree) {
+                    Standing::Ended
+                } else {
+                    standing
+                },
                 worktree,
-                standing,
             }),
             Err(why) if standing != Standing::Ended => {
                 out.snapshot.unread.insert(branch(who, &repository), why);

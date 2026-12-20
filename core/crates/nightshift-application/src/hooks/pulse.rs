@@ -7,7 +7,7 @@ use std::path::Path;
 use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::site::Site;
 use nightshift_infra::{
-    allowance, hook_io, hosts, process, pulse, state_dir, subagent_work, usage,
+    allowance, hook_io, hosts, process, pulse, state_dir, subagent_work, usage, worktree_cleanup,
 };
 
 use super::Hook;
@@ -164,6 +164,9 @@ fn tick(hook: &Hook, site: &Site, draws: &str) {
     record_usage(hook, site, draws);
     // After the marks, so a command is charged to the item its own pulse just started.
     let repeated = observe(hook, site, session);
+    if site.is_live() && pulse::owner_ok(site, session) {
+        worktree_cleanup::start(site, false);
+    }
     // An event whose reply the host drops leaves it to the next one that can tell the outcome.
     let rearmed = if detached() {
         String::new()

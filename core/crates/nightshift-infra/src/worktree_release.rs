@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::worktree_keep::{is_build_output, Keep, Pending};
 
 use crate::git::{common_dir, exchange, succeeds, toplevel};
-use crate::records::field;
+use crate::records::{field, set};
 use crate::state_dir::is_plain_file;
 use crate::workspace::{workspace_root, LINK_FILE};
 
@@ -104,24 +104,127 @@ pub fn release(workspace: &Path, record: &Path, kind: &str) -> Released {
         ));
     }
     // Git deletes ignored files with the worktree without a word, a private one included.
-    if let Err(why) = files(wt) {
-        return Released::Kept(format!("kept the {kind} worktree {path}: {why}"));
+    let removed = files(wt, co, &copied(record))
+        .map_err(|why| why.to_string())
+        .and_then(|held| {
+            remove_folder(co, wt, &path, &held.copies).map_err(|why| match why {
+                Refused::Keep(why) => why.to_string(),
+                Refused::Failed(why) => why,
+            })
+        });
+    match removed {
+        Ok(()) => {
+            clear(record);
+            Released::Removed(format!(
+                "removed the {kind} worktree {path}; branch {branch} is merged and kept"
+            ))
+        }
+        Err(why) => Released::Kept(format!("kept the {kind} worktree {path}: {why}")),
     }
-    if succeeds(co, &["worktree", "remove", &path]) {
-        clear(record);
-        Released::Removed(format!(
-            "removed the {kind} worktree {path}; branch {branch} is merged and kept"
-        ))
-    } else {
-        Released::Kept(format!(
-            "kept the {kind} worktree {path}: it holds changes or files that are not committed"
-        ))
+}
+
+/// The field of a worktree's record that lists the files Nightshift copied in, as JSON.
+const COPIED: &str = "copied";
+
+/// Note in the worktree record `record` that Nightshift copied `files` in from the owner's
+/// checkout.
+///
+/// # Errors
+/// The record could not be written.
+pub fn note_copied(record: &Path, files: &[String]) -> std::io::Result<()> {
+    if files.is_empty() {
+        return Ok(());
     }
+    set(record, COPIED, &serde_json::to_string(files)?)
+}
+
+fn copied(record: &Path) -> Vec<String> {
+    field(record, COPIED)
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+/// Whether two plain files read the same.
+fn reads_same(a: &Path, b: &Path) -> bool {
+    let size = |p: &Path| is_plain_file(p).then(|| fs::metadata(p).ok().map(|m| m.len()))?;
+    size(a).is_some()
+        && size(a) == size(b)
+        && matches!((fs::read(a), fs::read(b)), (Ok(a), Ok(b)) if a == b)
+}
+
+/// Whether the worktree at `folder` has nothing Git calls changed but files Nightshift copied in
+/// that still read as they do in the owner's checkout.
+///
+/// # Errors
+/// Git cannot answer.
+pub fn only_copies_changed(w: &crate::work_target::Worktree) -> Result<bool, String> {
+    let copies = copied(w.record());
+    if copies.is_empty() {
+        return Ok(false);
+    }
+    let (changed, _) = status(&w.path)?;
+    Ok(changed.iter().all(|(new, path)| {
+        *new && copies.contains(path) && reads_same(&w.path.join(path), &w.checkout.join(path))
+    }))
+}
+
+/// Why a folder that was free to go is still there.
+enum Refused {
+    Keep(Keep),
+    Failed(String),
+}
+
+/// Have Git remove the worktree `folder`, which it lists as `listed`, without force. The copies in
+/// it go first, each looked at once more, so Git finds only its own files; they come back when the
+/// worktree stays.
+fn remove_folder(
+    repository: &Path,
+    folder: &Path,
+    listed: &str,
+    copies: &[String],
+) -> Result<(), Refused> {
+    let mut taken: Vec<&String> = Vec::new();
+    let mut refused = None;
+    for file in copies {
+        let here = folder.join(file);
+        if !reads_same(&here, &repository.join(file)) {
+            refused = Some(Refused::Keep(Keep::CopyChanged(vec![file.clone()])));
+            break;
+        }
+        if let Err(e) = fs::remove_file(&here) {
+            refused = Some(Refused::Failed(format!(
+                "{} was not removed: {e}",
+                here.display()
+            )));
+            break;
+        }
+        taken.push(file);
+    }
+    let refused = match refused {
+        Some(why) => why,
+        None => match exchange(repository, &["worktree", "remove", listed], b"", |code| {
+            code == 0
+        }) {
+            Ok(_) => return Ok(()),
+            Err(why) => Refused::Failed(why),
+        },
+    };
+    for file in taken {
+        let here = folder.join(file);
+        if here.parent().is_some_and(Path::is_dir) {
+            if let Err(e) = fs::copy(repository.join(file), &here) {
+                eprintln!("ns: {} was not put back: {e}", here.display());
+            }
+        }
+    }
+    Err(refused)
 }
 
 /// One Builder's worktree in one repository, and the merge that would let it go.
 #[derive(Debug, Clone, Copy)]
 pub struct BuilderWorktree<'a> {
+    /// The workspace the command runs in; a worktree of any other is left alone.
+    pub workspace: &'a Path,
     /// The record its start wrote: the worktree's `path`, its `branch` and the repository's
     /// `checkout`.
     pub record: &'a Path,
@@ -284,9 +387,12 @@ fn made_by_a_build(folder: &Path, entry: &str) -> bool {
         || (is_link(&folder.join(entry)) && is_build_output(&format!("{entry}/")))
 }
 
-/// The build output `folder` holds, or why its files keep it.
-fn files(folder: &Path) -> Result<Vec<String>, Keep> {
-    let status = git(
+/// A changed file: whether it is new to Git, and its path.
+type Changed = (bool, String);
+
+/// What `git status` says of `folder`: the files that changed, and the ignored entries.
+fn status(folder: &Path) -> Result<(Vec<Changed>, Vec<String>), String> {
+    let said = git(
         folder,
         &[
             "status",
@@ -296,40 +402,121 @@ fn files(folder: &Path) -> Result<Vec<String>, Keep> {
             "--ignored=matching",
             "--ignore-submodules=none",
         ],
-    )
-    .map_err(Keep::Unreadable)?;
-    let mut changed = Vec::new();
-    let mut ignored = Vec::new();
-    let mut entries = status.split_terminator('\0');
+    )?;
+    let (mut changed, mut ignored) = (Vec::new(), Vec::new());
+    let mut entries = said.split_terminator('\0');
     while let Some(entry) = entries.next() {
         let Some((code, path)) = entry.split_at_checked(3) else {
-            return Err(Keep::Unreadable(format!("git status said {entry:?}")));
+            return Err(format!("git status said {entry:?}"));
         };
         if code == "!! " {
             ignored.push(path.to_owned());
             continue;
         }
-        changed.push(path.to_owned());
+        changed.push((code == "?? ", path.to_owned()));
         if code.contains(['R', 'C']) {
             // The name it had before follows as an entry of its own.
             entries.next();
         }
     }
-    if !changed.is_empty() {
-        return Err(Keep::Changed(changed));
+    Ok((changed, ignored))
+}
+
+/// What a worktree that may go holds beside its commits.
+struct Held {
+    /// Ignored entries a build makes again.
+    build: Vec<String>,
+    /// Files Nightshift copied in that read as they do in the owner's checkout.
+    copies: Vec<String>,
+}
+
+/// The files below the ignored folder `entry` of `folder`, when every one is in `copies`.
+fn all_copies(folder: &Path, entry: &str, copies: &[String]) -> Option<Vec<String>> {
+    if !copies.iter().any(|file| file.starts_with(entry)) {
+        return None;
+    }
+    let mut found = Vec::new();
+    for item in fs::read_dir(folder.join(entry)).ok()? {
+        let item = item.ok()?;
+        let path = format!("{entry}{}", item.file_name().to_string_lossy());
+        if item.file_type().ok()?.is_dir() {
+            found.extend(all_copies(folder, &format!("{path}/"), copies)?);
+        } else if copies.contains(&path) {
+            found.push(path);
+        } else {
+            return None;
+        }
+    }
+    Some(found)
+}
+
+/// What `folder`, a worktree of `repository`, holds beside its commits, or why that keeps it.
+/// `copies` are the files Nightshift copied in.
+fn files(folder: &Path, repository: &Path, copies: &[String]) -> Result<Held, Keep> {
+    let (changed, ignored) = status(folder).map_err(Keep::Unreadable)?;
+    let mut held = Held {
+        build: Vec::new(),
+        copies: Vec::new(),
+    };
+    let mut edited = Vec::new();
+    for (new, path) in changed {
+        if new && copies.contains(&path) {
+            held.copies.push(path);
+        } else {
+            edited.push(path);
+        }
+    }
+    if !edited.is_empty() {
+        return Err(Keep::Changed(edited));
     }
     let unchecked = unchecked(folder).map_err(Keep::Unreadable)?;
     if !unchecked.is_empty() {
         return Err(Keep::Unchecked(unchecked));
     }
-    let (build, own): (Vec<String>, Vec<String>) = ignored
-        .into_iter()
-        .partition(|entry| made_by_a_build(folder, entry));
-    if own.is_empty() {
-        Ok(build)
-    } else {
-        Err(Keep::Ignored(own))
+    let mut own = Vec::new();
+    for entry in ignored {
+        if made_by_a_build(folder, &entry) {
+            held.build.push(entry);
+        } else if copies.contains(&entry) {
+            held.copies.push(entry);
+        } else if let Some(all) = entry
+            .ends_with('/')
+            .then(|| all_copies(folder, &entry, copies))
+            .flatten()
+        {
+            held.copies.extend(all);
+        } else {
+            own.push(entry);
+        }
     }
+    if !own.is_empty() {
+        return Err(Keep::Ignored(own));
+    }
+    let differ: Vec<String> = held
+        .copies
+        .iter()
+        .filter(|file| !reads_same(&folder.join(file), &repository.join(file)))
+        .cloned()
+        .collect();
+    if !differ.is_empty() {
+        return Err(Keep::CopyChanged(differ));
+    }
+    let submodules = submodules(folder).map_err(Keep::Unreadable)?;
+    if !submodules.is_empty() {
+        return Err(Keep::Submodules(submodules));
+    }
+    Ok(held)
+}
+
+/// The submodules `folder` names. Git refuses to remove such a worktree, set up or not.
+fn submodules(folder: &Path) -> Result<Vec<String>, String> {
+    const LINK: &str = "160000 ";
+    Ok(git(folder, &["ls-files", "--stage", "-z"])?
+        .split_terminator('\0')
+        .filter(|entry| entry.starts_with(LINK))
+        .filter_map(|entry| entry.split_once('\t'))
+        .map(|(_, path)| path.to_owned())
+        .collect())
 }
 
 /// The files in `folder` marked assume-unchanged or skip-worktree, whose changes `git status`
@@ -353,6 +540,9 @@ fn settled(w: &BuilderWorktree, r: &Recorded, now: &Standing) -> Result<Option<L
     }
     let checkout = Path::new(&r.repository);
     let folder = Path::new(&r.path);
+    if !belongs(w.workspace, folder, checkout) {
+        return Err(Keep::Elsewhere);
+    }
     if is_link(folder) {
         return Err(Keep::NotAWorktree);
     }
@@ -398,23 +588,23 @@ fn settled(w: &BuilderWorktree, r: &Recorded, now: &Standing) -> Result<Option<L
     Ok(Some(found))
 }
 
-/// The worktree Git may take away and the build output in it; `None` when it is already gone.
-fn look(
-    w: &BuilderWorktree,
-    r: &Recorded,
-    now: &Standing,
-) -> Result<Option<(Listed, Vec<String>)>, Keep> {
+/// The worktree Git may take away and what it holds; `None` when it is already gone.
+fn look(w: &BuilderWorktree, r: &Recorded, now: &Standing) -> Result<Option<(Listed, Held)>, Keep> {
     let Some(found) = settled(w, r, now)? else {
         return Ok(None);
     };
     let folder = Path::new(&r.path);
-    let build = match fs::symlink_metadata(folder) {
+    let repository = Path::new(&r.repository);
+    let held = match fs::symlink_metadata(folder) {
         // An interrupted removal took the folder and left Git's entry for it.
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        _ if checkout_of(folder, Path::new(&r.repository)) => files(folder)?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Held {
+            build: Vec::new(),
+            copies: Vec::new(),
+        },
+        _ if checkout_of(folder, repository) => files(folder, repository, &copied(w.record))?,
         _ => return Err(Keep::NotAWorktree),
     };
-    Ok(Some((found, build)))
+    Ok(Some((found, held)))
 }
 
 /// Whether the worktree may go now. Changes nothing.
@@ -424,7 +614,9 @@ pub fn decide(w: &BuilderWorktree, standing: &Standing) -> Decision {
         return Decision::Keep(Keep::NotRecorded);
     };
     match look(w, &r, standing) {
-        Ok(Some((_, build_output))) => Decision::Remove { build_output },
+        Ok(Some((_, held))) => Decision::Remove {
+            build_output: held.build,
+        },
         Ok(None) => Decision::AlreadyRemoved,
         Err(keep) => Decision::Keep(keep),
     }
@@ -452,14 +644,18 @@ fn clear_entry(folder: &Path, entry: &str) -> std::io::Result<()> {
     }
 }
 
-fn take(
+/// What the records say now, and what that and the disk make of the worktree.
+fn look_now(
     w: &BuilderWorktree,
     r: &Recorded,
-    standing: &dyn Fn() -> Standing,
-    cleared: &mut Vec<String>,
-) -> Outcome {
-    let build = match look(w, r, &standing()) {
-        Ok(Some((_, build))) => build,
+    standing: Asked,
+) -> Result<Option<(Listed, Held)>, Keep> {
+    look(w, r, &standing().map_err(Keep::Unreadable)?)
+}
+
+fn take(w: &BuilderWorktree, r: &Recorded, standing: Asked, cleared: &mut Vec<String>) -> Outcome {
+    let build = match look_now(w, r, standing) {
+        Ok(Some((_, held))) => held.build,
         Ok(None) => return Outcome::AlreadyRemoved,
         Err(keep) => return Outcome::Kept(keep),
     };
@@ -473,34 +669,35 @@ fn take(
         }
         cleared.push(entry);
     }
-    let found = match look(w, r, &standing()) {
-        Ok(Some((found, left))) if left.is_empty() => found,
-        Ok(Some((_, left))) => {
-            return Outcome::Failed(format!("a build is still writing {}", left.join(", ")))
+    let (found, copies) = match look_now(w, r, standing) {
+        Ok(Some((found, held))) if held.build.is_empty() => (found, held.copies),
+        Ok(Some((_, held))) => {
+            return Outcome::Failed(format!(
+                "a build is still writing {}",
+                held.build.join(", ")
+            ))
         }
         Ok(None) => return Outcome::AlreadyRemoved,
         Err(keep) => return Outcome::Kept(keep),
     };
-    let asked = exchange(
-        Path::new(&r.repository),
-        &["worktree", "remove", &found.path],
-        b"",
-        |code| code == 0,
-    );
-    match asked {
-        Ok(_) => Outcome::Removed,
+    match remove_folder(Path::new(&r.repository), folder, &found.path, &copies) {
+        Ok(()) => Outcome::Removed,
+        Err(Refused::Keep(keep)) => Outcome::Kept(keep),
         // Another cleanup may have finished first.
-        Err(why) => match settled(w, r, &standing()) {
+        Err(Refused::Failed(why)) => match look_now(w, r, standing) {
             Ok(None) => Outcome::AlreadyRemoved,
             _ => Outcome::Failed(why),
         },
     }
 }
 
+/// Reads the shift's records for how the assignment stands now.
+pub type Asked<'a> = &'a dyn Fn() -> Result<Standing, String>;
+
 /// Take the worktree away when nothing holds it. `standing` is asked again right before Git is, so
 /// it reads the records each time. Asking for a worktree that is gone says so and does nothing.
 #[must_use]
-pub fn remove(w: &BuilderWorktree, standing: &dyn Fn() -> Standing) -> Removal {
+pub fn remove(w: &BuilderWorktree, standing: Asked) -> Removal {
     let recorded = Recorded::read(w.record);
     let mut cleared = Vec::new();
     let outcome = recorded
@@ -609,11 +806,12 @@ mod tests {
         fn remove_when(&self, standing: &dyn Fn() -> Standing) -> Removal {
             let record = self.root.join("record");
             let w = BuilderWorktree {
+                workspace: &self.root,
                 record: &record,
                 commit: &self.commit,
                 shift_branch: "shift",
             };
-            remove(&w, standing)
+            remove(&w, &|| Ok(standing()))
         }
 
         fn remove(&self) -> Removal {
@@ -911,8 +1109,8 @@ mod tests {
     }
 
     #[test]
-    fn a_removal_git_refuses_is_reported_and_leaves_the_work() {
-        let bench = Bench::merged("refused");
+    fn a_worktree_with_submodules_stays_whole_and_names_them() {
+        let bench = Bench::merged("submodules");
         let repo = bench.repo();
         let sub = bench.root.join("sub");
         fs::create_dir(&sub).expect("made");
@@ -931,9 +1129,108 @@ mod tests {
         run(&bench.wt(), &add);
         run(&bench.wt(), &["commit", "-qm", "sub"]);
         run(&repo, &["merge", "-q", "-m", "merge", "shift-ab12"]);
+        assert_eq!(bench.kept(), Keep::Submodules(vec!["sub".to_owned()]));
+        // A commit made only in the submodule is a change of the worktree.
+        run(
+            &bench.wt().join("sub"),
+            &["commit", "-q", "--allow-empty", "-m", "mine"],
+        );
+        assert_eq!(bench.kept(), Keep::Changed(vec!["sub".to_owned()]));
+    }
+
+    /// The owner's files, ignored and not, copied into the worktree and noted as copies.
+    fn with_copies(name: &str) -> Bench {
+        let bench = Bench::merged(name);
+        fs::write(bench.repo().join(".git/info/exclude"), "config/\n").expect("written");
+        let files = [".env", "local.txt", "config/keys/dev.pem"];
+        for file in files {
+            for top in [bench.repo(), bench.wt()] {
+                fs::create_dir_all(top.join(file).parent().expect("a folder")).expect("made");
+                fs::write(top.join(file), format!("{file}\n")).expect("written");
+            }
+        }
+        let files: Vec<String> = files.iter().map(|f| (*f).to_owned()).collect();
+        note_copied(&bench.root.join("record"), &files).expect("noted");
+        bench
+    }
+
+    #[test]
+    fn unchanged_copies_of_the_owners_files_go_with_it() {
+        let bench = with_copies("copies");
+        assert_eq!(bench.remove().outcome, Outcome::Removed);
+        assert!(!bench.wt().exists());
+        for file in [".env", "local.txt", "config/keys/dev.pem"] {
+            let text = fs::read_to_string(bench.repo().join(file)).expect("the owner's own");
+            assert_eq!(text, format!("{file}\n"));
+        }
+        let filed = with_copies("copies-filed");
+        let done = release(&filed.root, &filed.root.join("record"), "shift");
+        assert!(matches!(&done, Released::Removed(_)), "{done:?}");
+        assert!(!filed.wt().exists());
+    }
+
+    #[test]
+    fn a_copy_that_was_changed_or_joined_by_another_file_keeps_it() {
+        let bench = with_copies("copy-changed");
+        let copy = bench.wt().join(".env");
+        fs::write(&copy, "mine\n").expect("written");
+        assert_eq!(bench.kept(), Keep::CopyChanged(vec![".env".to_owned()]));
+        fs::write(&copy, ".env\n").expect("written");
+        let more = bench.wt().join("config/keys/mine.pem");
+        fs::write(&more, "x").expect("written");
+        assert_eq!(bench.kept(), Keep::Ignored(vec!["config/".to_owned()]));
+        fs::remove_file(more).expect("removed");
+        fs::remove_file(bench.repo().join("local.txt")).expect("the owner removed his");
+        let keep = Keep::CopyChanged(vec!["local.txt".to_owned()]);
+        assert_eq!(bench.kept(), keep);
+    }
+
+    #[test]
+    fn a_removal_git_refuses_is_reported_and_leaves_the_work_and_the_copies() {
+        let bench = with_copies("refused");
+        // Git takes what a submodule left in its own folder for one that is there.
+        let modules = run(&bench.wt(), &["rev-parse", "--git-path", "modules"]);
+        fs::create_dir_all(Path::new(&modules).join("old")).expect("made");
         let done = bench.remove();
         assert!(matches!(done.outcome, Outcome::Failed(_)), "{done:?}");
+        for file in ["b.txt", ".env", "local.txt", "config/keys/dev.pem"] {
+            assert!(bench.wt().join(file).is_file(), "{file}");
+        }
+        assert_eq!(run(&bench.repo(), &["show", "shift:b.txt"]), "b");
+    }
+
+    #[test]
+    fn a_copy_of_a_project_never_removes_a_worktree_of_the_original() {
+        let bench = Bench::merged("builder-copied");
+        let copy = std::env::temp_dir().join(format!("ns-wt-builder-{}", std::process::id()));
+        fs::create_dir_all(&copy).expect("made");
+        let record = copy.join("record");
+        fs::copy(bench.root.join("record"), &record).expect("copied");
+        let w = BuilderWorktree {
+            workspace: &copy,
+            record: &record,
+            commit: &bench.commit,
+            shift_branch: "shift",
+        };
+        let done = remove(&w, &|| Ok(builder()));
+        assert_eq!(done.outcome, Outcome::Kept(Keep::Elsewhere));
         assert!(bench.wt().join("b.txt").is_file());
-        assert_eq!(run(&repo, &["show", "shift:b.txt"]), "b");
+        fs::remove_dir_all(&copy).expect("removed");
+    }
+
+    #[test]
+    fn records_that_cannot_be_read_again_keep_it() {
+        let bench = Bench::merged("unread");
+        let record = bench.root.join("record");
+        let w = BuilderWorktree {
+            workspace: &bench.root,
+            record: &record,
+            commit: &bench.commit,
+            shift_branch: "shift",
+        };
+        let done = remove(&w, &|| Err("the list is gone".to_owned()));
+        let keep = Keep::Unreadable("the list is gone".to_owned());
+        assert_eq!(done.outcome, Outcome::Kept(keep));
+        assert!(bench.wt().join("b.txt").is_file());
     }
 }

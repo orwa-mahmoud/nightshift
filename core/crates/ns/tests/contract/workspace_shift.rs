@@ -176,7 +176,7 @@ pub fn commit(wt: &Path, file: &str, text: &str) {
     git(wt, &["commit", "-q", "-m", text]);
 }
 
-fn worktrees(top: &Path) -> usize {
+pub fn worktrees(top: &Path) -> usize {
     git(top, &["worktree", "list"]).lines().count()
 }
 

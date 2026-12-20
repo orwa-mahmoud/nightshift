@@ -9,6 +9,7 @@ use nightshift_domain::run_records::{agent_run_name, AgentRole};
 use nightshift_infra::integration::{self, Part, Reviewed};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::worktree_cleanup::{sweep, When};
 use nightshift_infra::{
     commit_credit, git, punch_file, reading, receipts, records, repositories, resources, shift_log,
 };
@@ -226,7 +227,7 @@ impl Work<'_> {
     }
 
     /// Merge one repository's work; what stands in the way stays in the shift's worktree.
-    fn merge(p: &Part) -> Result<(), (String, String)> {
+    fn merge(&self, p: &Part) -> Result<(), (String, String)> {
         let (name, into) = (p.name(), p.into.display());
         let conflicts = || {
             git::read(&p.into, &["diff", "--name-only", "--diff-filter=U"], 16_384)
@@ -239,14 +240,19 @@ impl Work<'_> {
                 settle,
             ));
         }
-        if records::field(&p.record, integration::BEFORE).is_none() {
-            let before = git::head(&p.into).unwrap_or_default();
-            records::set(&p.record, integration::BEFORE, &before).map_err(|e| {
+        let note = |field: &str, value: &str| {
+            records::set(&p.record, field, value).map_err(|e| {
                 (
                     format!("{name} its record was not written: {e}"),
                     "check that .nightshift/ is writable, then run this again".to_owned(),
                 )
-            })?;
+            })
+        };
+        if records::field(&p.record, integration::BEFORE).is_none() {
+            note(integration::BEFORE, &git::head(&p.into).unwrap_or_default())?;
+        }
+        if !self.o.unreviewed.is_empty() {
+            note(integration::UNREVIEWED, &p.now.commit)?;
         }
         let out = Command::new("git")
             .arg("-C")
@@ -312,7 +318,7 @@ impl Work<'_> {
         }
         let mut good = true;
         for p in waiting {
-            match Self::merge(p) {
+            match self.merge(p) {
                 Ok(()) => ok(&format!(
                     "{} merged {} into {}, {} commit(s)",
                     p.name(),
@@ -392,10 +398,28 @@ fn integrate(o: &Opts) -> Result<(), u8> {
     } else {
         println!("warn still to merge: {}", missing.join(", "));
     }
+    release(&work.site);
     if good {
         Ok(())
     } else {
         Err(1)
+    }
+}
+
+/// Take away the worktrees of ticked items that need nothing more. The merge stands whatever comes
+/// of it.
+fn release(site: &Site) {
+    match sweep(site, When::Working) {
+        Ok(all) => {
+            for one in all {
+                if one.needs_attention() {
+                    println!("warn {one}");
+                } else {
+                    ok(&one.to_string());
+                }
+            }
+        }
+        Err(why) => println!("warn worktrees {why}"),
     }
 }
 

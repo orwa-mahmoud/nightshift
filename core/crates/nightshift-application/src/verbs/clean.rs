@@ -321,13 +321,8 @@ pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
 
 /// The worktree `record` names, that a done run left, with its branch and the changes still in it.
 fn worktree(record: &Path) -> Option<Worktree> {
-    let path = fs::read_to_string(record)
-        .ok()?
-        .lines()
-        .next()?
-        .trim()
-        .to_owned();
-    if path.is_empty() || !Path::new(&path).is_dir() {
+    let path = nightshift_infra::records::field(record, "path")?;
+    if !Path::new(&path).is_dir() {
         return None;
     }
     let git = |args: &[&str]| {

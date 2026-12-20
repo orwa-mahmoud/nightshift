@@ -616,6 +616,9 @@ fn work(out: &mut String, site: &Site) {
         for line in crate::resources::lines(site, &agent) {
             fact(out, "resources", &line);
         }
+        for line in crate::worktree_cleanup::lines(site, &agent) {
+            fact(out, "builder worktree", &line);
+        }
     }
 }
 

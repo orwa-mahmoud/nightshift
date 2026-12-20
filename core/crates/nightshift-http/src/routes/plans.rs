@@ -11,6 +11,7 @@ use nightshift_application::app::{projects, who_works};
 use nightshift_domain::plan_edit;
 use nightshift_domain::plan_records::{Decision, HostSeat, Plan, Review, RoleSeat, Roles};
 use nightshift_infra::record_index::{Query, Sort};
+use nightshift_infra::rule_change::StatedBy;
 
 use super::{internal, item_state, Call};
 use crate::Answer;
@@ -235,23 +236,46 @@ pub(super) fn ok(v: &Value) -> Answer {
     Answer::json(status("ok"), v)
 }
 
-/// How the owner is asked about a parked decision: read with GET, changed with POST. `run` names
-/// one run of the project; without it the project's own settings answer.
-fn ask_owner(call: &Call, p: &std::path::Path) -> Answer {
-    let run = match nightshift_domain::url_text::query_value(call.url, "run") {
-        None => None,
-        Some(id) => match nightshift_application::app::runs::action_name(p, &id) {
-            Ok(name) => Some(name),
-            Err(_) => return Answer::not_found(),
-        },
-    };
+/// A setting of the project, or of the one run `run` names: whose it is, and the change a POST
+/// asks for.
+fn setting_call(call: &Call, p: &Path) -> Result<(Option<String>, Option<Value>), Answer> {
+    let run = nightshift_domain::url_text::query_value(call.url, "run")
+        .map(|id| nightshift_application::app::runs::action_name(p, &id))
+        .transpose()
+        .map_err(|_| Answer::not_found())?;
     let change = match call.method {
         "GET" => None,
-        "POST" => match body(call) {
-            Ok(b) => Some(b),
-            Err(a) => return a,
+        "POST" => Some(body(call)?),
+        _ => return Err(Answer::not_found()),
+    };
+    Ok((run, change))
+}
+
+/// Whether merged Builder worktrees are removed by themselves: read with GET, changed with POST.
+fn worktrees(call: &Call, p: &Path) -> Answer {
+    let (run, change) = match setting_call(call, p) {
+        Ok(asked) => asked,
+        Err(a) => return a,
+    };
+    plans::worktrees(p, run.as_deref(), change.as_ref()).map_or_else(
+        |e| failed("reading whether merged worktrees are removed", e),
+        |(on, by)| {
+            let source = match by {
+                StatedBy::Shift => "run",
+                StatedBy::Project => "rules",
+                StatedBy::Nobody => "built-in",
+            };
+            ok(&json!({ "autoRemoveMerged": { "value": on, "source": source } }))
         },
-        _ => return Answer::not_found(),
+    )
+}
+
+/// How the owner is asked about a parked decision: read with GET, changed with POST. `run` names
+/// one run of the project; without it the project's own settings answer.
+fn ask_owner(call: &Call, p: &Path) -> Answer {
+    let (run, change) = match setting_call(call, p) {
+        Ok(asked) => asked,
+        Err(a) => return a,
     };
     plans::ask_owner(p, run.as_deref(), change.as_ref()).map_or_else(
         |e| failed("reading how the owner is asked", e),
@@ -315,6 +339,9 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
     }
     if let Some(h) = at("askOwner") {
         return Some(with(&h[0], &|p| ask_owner(call, &p)));
+    }
+    if let Some(h) = at("worktrees") {
+        return Some(with(&h[0], &|p| worktrees(call, &p)));
     }
     if let Some(h) = at("workers") {
         return Some(with(&h[0], &|p| workers_answer(call, &p)));

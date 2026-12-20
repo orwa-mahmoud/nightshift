@@ -15,6 +15,7 @@ use nightshift_infra::archive_journal;
 use nightshift_infra::checkouts;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{self, is_plain_file, is_plain_folder};
+use nightshift_infra::worktree_cleanup::{enabled, sweep, Fate, When, SETTING};
 use nightshift_infra::worktree_release::{release, Released};
 use nightshift_infra::{
     archive, control, decision_pages, drafts, gate_usage, lock, prefs, receipts, receipts_index,
@@ -448,8 +449,24 @@ pub(super) fn release_shift_worktree(site: &Site) {
     }
 }
 
-/// Each agent folder of a finished run, once it is inside the run.
-pub(super) fn release_agents(workspace: &Path, run_dir: &Path) {
+/// The worktrees of every agent of a finished shift, once its folder is inside the shift's: a
+/// Builder's goes when nothing needs it any more, and each one that stays is named with why.
+pub(super) fn release_agents(site: &Site, run_dir: &Path) {
+    let mut looked = match sweep(site, When::Filing) {
+        Ok(all) => all,
+        Err(why) => {
+            eprintln!("{VERB}: kept the Builders' worktrees: {why}");
+            return;
+        }
+    };
+    looked.sort_by(|a, b| (&a.agent, &a.repository).cmp(&(&b.agent, &b.repository)));
+    for one in &looked {
+        if matches!(one.fate, Fate::Removed | Fate::Gone) {
+            println!("{VERB}: {one}");
+        } else {
+            eprintln!("{VERB}: {one}");
+        }
+    }
     let agents = run_dir.join(nightshift_domain::layout::AGENTS_FOLDER);
     if !is_plain_folder(&agents) {
         return;
@@ -464,12 +481,25 @@ pub(super) fn release_agents(workspace: &Path, run_dir: &Path) {
     dirs.sort();
     for dir in dirs {
         let name = dir.file_name().map_or_default(|n| n.to_string_lossy());
-        let reviewer =
-            agent_dir_parts(&name).is_some_and(|(role, _)| matches!(role, AgentRole::Review(_)));
-        let kind = if reviewer { "reviewer" } else { "helper" };
+        // Earlier releases gave a Reviewer and a Judge a worktree too.
+        let reader = match agent_dir_parts(&name) {
+            Some((AgentRole::Review(_), _)) => "reviewer",
+            Some((AgentRole::Judge(_), _)) => "judge",
+            _ => continue,
+        };
         let runtime = dir.join(nightshift_domain::layout::RUNTIME_FOLDER);
         for record in checkouts::records_in(&runtime) {
-            release_one(workspace, &record, kind);
+            match enabled(site) {
+                Ok(true) => release_one(site.workspace(), &record, reader),
+                Ok(false) => eprintln!(
+                    "{VERB}: kept the {reader} worktree {}: shift.{SETTING} is off",
+                    records::field(&record, "path").unwrap_or_default()
+                ),
+                Err(why) => eprintln!(
+                    "{VERB}: kept the {reader} worktree {}: {why}",
+                    records::field(&record, "path").unwrap_or_default()
+                ),
+            }
         }
     }
 }

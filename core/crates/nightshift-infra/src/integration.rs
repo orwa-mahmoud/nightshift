@@ -4,18 +4,23 @@
 
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::morning_read::gate_commands;
+use nightshift_domain::observed::Outcome;
 use nightshift_domain::plan_records::{self, Review};
-use nightshift_domain::punch;
+use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::reading::{Read, Revision};
+use nightshift_domain::run_choices::gate_runs;
 use nightshift_domain::run_records::{agent_run_name, AgentRole};
 use nightshift_domain::worktree_keep::Pending;
 
 use crate::site::Site;
-use crate::worktree_release::Standing;
-use crate::{agents, checkouts, competition, git, reading, receipts, records, revision};
+use crate::worktree_release::{only_copies_changed, Standing};
+use crate::{agents, checkouts, competition, events, git, reading, receipts, records, revision};
 
 /// The field of a worktree's record that holds the shift's commit before its work was merged.
 pub const BEFORE: &str = "before";
+/// The field that holds the commit of a Builder merged without the review the plan asks for.
+pub const UNREVIEWED: &str = "unreviewed";
 
 /// One Builder's work in one repository.
 #[derive(Debug, Clone)]
@@ -93,17 +98,23 @@ pub fn parts(site: &Site, agent: &str) -> Result<Vec<Part>, String> {
             let into = &into.worktree;
             let tip = format!("refs/heads/{}", w.branch);
             let there = w.path.is_dir();
-            let dirty = there && revision::dirty(&w.path)?;
+            let dirty = there && revision::dirty(&w.path)? && !only_copies_changed(&w)?;
+            // The shift's branch outlives its worktree too.
+            let (asked, head) = if into.path.is_dir() {
+                (&into.path, "HEAD".to_owned())
+            } else {
+                (&into.checkout, format!("refs/heads/{}", into.branch))
+            };
             let now = if there {
                 revision::of(&w.path)?
             } else {
                 Revision {
-                    commit: ask(&into.path, &["rev-parse", &tip])?,
-                    tree: ask(&into.path, &["rev-parse", &format!("{tip}^{{tree}}")])?,
+                    commit: ask(asked, &["rev-parse", &tip])?,
+                    tree: ask(asked, &["rev-parse", &format!("{tip}^{{tree}}")])?,
                 }
             };
             let range = format!("{}..{tip}", w.base);
-            let count = ask(&into.path, &["rev-list", "--count", &range])?;
+            let count = ask(asked, &["rev-list", "--count", &range])?;
             Ok(Part {
                 repository: own.repository,
                 into_branch: into.branch.clone(),
@@ -111,7 +122,7 @@ pub fn parts(site: &Site, agent: &str) -> Result<Vec<Part>, String> {
                 now,
                 commits: count.parse().unwrap_or(0),
                 dirty,
-                merged: git::contains(&into.path, "HEAD", &tip)?,
+                merged: git::contains(asked, &head, &tip)?,
                 path: w.path,
                 branch: w.branch,
                 base: w.base,
@@ -167,6 +178,53 @@ pub fn reviewed(site: &Site, (shift, agent, item): (&str, &str, &str), part: &Pa
                 Reviewed::Changed(reader, read.revision)
             }
         })
+}
+
+/// Whether nothing of a review of `part` is still to come: a reader read these files, or the
+/// shift's own checkout once they were merged, or the Coordinator merged them without one.
+fn settled(site: &Site, whose: (&str, &str, &str), part: &Part) -> Result<bool, String> {
+    if matches!(reviewed(site, whose, part), Reviewed::As(_))
+        || records::field(&part.record, UNREVIEWED).as_ref() == Some(&part.now.commit)
+    {
+        return Ok(true);
+    }
+    let (shift, _, item) = whose;
+    for reader in finished(site, shift, item) {
+        for read in reading::of(&site.for_shift(&reader)) {
+            if read.owner == shift
+                && read.repository == part.repository
+                && part.into.is_dir()
+                && git::contains(&part.into, &read.revision.commit, &part.now.commit)?
+            {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// The check of the punch list that failed the last time it ran for the item `label`, in the shift
+/// or by its Builder `agent`, and did not pass in the shift since.
+fn failed_check(site: &Site, agent: &str, label: &str, list: &str) -> Option<String> {
+    let gates = gate_commands(list);
+    if gates.is_empty() {
+        return None;
+    }
+    let shift = gate_runs(&events::read(site).events, &gates);
+    let theirs = gate_runs(&events::read(&site.for_shift(agent)).events, &gates);
+    gates.into_iter().find(|gate| {
+        let newest = theirs
+            .iter()
+            .chain(shift.iter().filter(|ran| ran.item == label))
+            .filter(|ran| ran.gate == *gate)
+            .max_by_key(|ran| ran.at);
+        newest.is_some_and(|failed| {
+            failed.outcome == Outcome::Failed
+                && !shift.iter().any(|ran| {
+                    ran.gate == *gate && ran.at >= failed.at && ran.outcome == Outcome::Passed
+                })
+        })
+    })
 }
 
 /// Whether the plan asks for a review of `item`: its own `Review:` line names someone, or the
@@ -241,10 +299,11 @@ pub struct Release {
 }
 
 /// Each worktree of the agent `agent`, with who uses it and what still needs it: a review or a
-/// verdict to come, or the merge of the same work in another repository.
+/// verdict to come, the item's tick, a check that failed, or the merge of the same work in another
+/// repository.
 ///
 /// # Errors
-/// As [`parts`].
+/// As [`parts`], or a commit cannot be compared.
 pub fn releases(site: &Site, agent: &str) -> Result<Vec<Release>, String> {
     let shift = site.selected_shift().unwrap_or_default();
     let role = competition::role_of(&site.for_shift(agent));
@@ -257,13 +316,20 @@ pub fn releases(site: &Site, agent: &str) -> Result<Vec<Release>, String> {
         None => (false, false, String::new()),
     };
     let all = parts(site, agent)?;
-    let judged = !candidate || chosen(site, &item);
-    Ok(all
-        .iter()
+    let list = crate::punch_file::text(site);
+    let line = punch::items(&list).into_iter().find(|i| i.id == item);
+    let label = line.as_ref().map_or_default(|i| i.label.clone());
+    let judged = !candidate || chosen(site, &item, &label);
+    let ticked = line.is_some_and(|i| i.state == ItemState::Ticked);
+    let reviewing = needs_review(site, &item);
+    let failed = failed_check(site, agent, &label, &list);
+    all.iter()
         .map(|p| {
             let mut pending = Vec::new();
-            let read = matches!(reviewed(site, (&shift, agent, &item), p), Reviewed::As(_));
-            if p.holds_work() && needs_review(site, &item) && !read {
+            if !ticked && agents::abandoned(site, agent) {
+                pending.push(Pending::Retry);
+            }
+            if p.holds_work() && reviewing && !settled(site, (&shift, agent, &item), p)? {
                 pending.push(Pending::Review);
             }
             if !judged {
@@ -274,28 +340,32 @@ pub fn releases(site: &Site, agent: &str) -> Result<Vec<Release>, String> {
                     .filter(|other| other.repository != p.repository && other.waits())
                     .map(|other| Pending::Merge(other.repository.clone())),
             );
-            Release {
+            pending.extend(failed.clone().map(Pending::Check));
+            if !ticked {
+                pending.push(Pending::Tick);
+            }
+            let mut in_use_by = using(site, &shift, agent, &[&p.path]);
+            // A process the system could not answer for may still be there.
+            if in_use_by.is_empty() && !agents::surely_ended(site, agent) {
+                in_use_by.push(agent.to_owned());
+            }
+            Ok(Release {
                 record: p.record.clone(),
                 commit: p.now.commit.clone(),
                 shift_branch: p.into_branch.clone(),
                 standing: Standing {
                     builder,
-                    in_use_by: using(site, &shift, agent, &[&p.path]),
+                    in_use_by,
                     pending,
                 },
-            }
+            })
         })
-        .collect())
+        .collect()
 }
 
 /// Whether the competition of `item` has a verdict that stands.
-fn chosen(site: &Site, item: &str) -> bool {
-    let text = crate::punch_file::text(site);
-    let label = punch::items(&text)
-        .into_iter()
-        .find(|i| i.id == item)
-        .map_or_default(|i| i.label);
-    let base = receipts::base(site, &label, Some(item));
+fn chosen(site: &Site, item: &str, label: &str) -> bool {
+    let base = receipts::base(site, label, Some(item));
     competition::load(&competition::file(site, &base))
         .chosen()
         .is_some()

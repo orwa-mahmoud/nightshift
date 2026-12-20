@@ -37,9 +37,9 @@ const OPTION_WORDS = {
 } as const satisfies { [C in SetupChoice]: Record<(typeof SETUP_CHOICES)[C][number], string> & Record<string, string> };
 
 /** Only what differs from the shipped values is sent, so the command decides everything else. */
-const requestOf = (projectId: string, chosen: Chosen, hours: number | null, worktree: boolean): SetupRequest => {
+const requestOf = (projectId: string, chosen: Chosen, hours: number | null, worktree: boolean, removeMerged: boolean): SetupRequest => {
   const differing = Object.fromEntries(ORDER.filter((choice) => chosen[choice] !== SHIPPED[choice]).map((choice) => [choice, chosen[choice]]));
-  return { projectId, ...differing, ...(hours === null ? {} : { hours }), ...(worktree ? { worktree: true } : {}) };
+  return { projectId, ...differing, ...(hours === null ? {} : { hours }), ...(worktree ? { worktree: true } : {}), ...(removeMerged ? {} : { autoRemoveMergedWorktrees: false }) };
 };
 
 interface SetupDialogProps {
@@ -61,6 +61,7 @@ export const SetupDialog = ({ project, onClose, onSetUp, onChat }: SetupDialogPr
   const [chosen, setChosen] = useState<Chosen>(SHIPPED);
   const [hours, setHours] = useState<number | null>(null);
   const [worktree, setWorktree] = useState(false);
+  const [removeMerged, setRemoveMerged] = useState(true);
   const [working, setWorking] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
@@ -71,7 +72,7 @@ export const SetupDialog = ({ project, onClose, onSetUp, onChat }: SetupDialogPr
     setWorking(true);
     setRefusal(null);
     try {
-      const answer = await onSetUp(requestOf(project.id, chosen, hours, worktree));
+      const answer = await onSetUp(requestOf(project.id, chosen, hours, worktree, removeMerged));
       if (answer === undefined) return;
       if (answer.done) onClose();
       else setRefusal(answer.said);
@@ -113,6 +114,12 @@ export const SetupDialog = ({ project, onClose, onSetUp, onChat }: SetupDialogPr
             description={t("setup.worktree.hint")}
             checked={worktree}
             onChange={(event) => { setWorktree(event.currentTarget.checked); }}
+          />
+          <Switch
+            label={t("setup.autoRemoveMergedWorktrees.label")}
+            description={t("setup.autoRemoveMergedWorktrees.hint")}
+            checked={removeMerged}
+            onChange={(event) => { setRemoveMerged(event.currentTarget.checked); }}
           />
           <Text size="xs" c="dimmed">
             {t("setup.later")}
