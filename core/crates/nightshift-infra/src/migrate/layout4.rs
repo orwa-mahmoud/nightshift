@@ -4,30 +4,32 @@
 //!
 //! Each move is planned against the folders as they are on disk and written as the paths stand
 //! when its turn comes, so the moves are made one after another, in the order they are listed.
-//! A step whose work is already done finds nothing to move, so an apply cut short is finished by
-//! the next one.
-
-use nightshift_domain::layout::{
-    is_per_shift, AGENTS_FOLDER, HISTORY_SUBJECTS_FOLDER, LAYOUT_3_AGENTS_FOLDER,
-    LAYOUT_3_RUNTIME_FOLDER, LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, RUNTIME_FOLDER, SHIFTS_FOLDER,
-    UNNAMED_SHIFT,
-};
-use nightshift_domain::run_records::{archive_date, AgentRole};
+//! A folder already at its place finds nothing to move.
 
 use nightshift_domain::competition::{CANDIDATES_HEAD, SECTION, TITLE};
+use nightshift_domain::layout::{
+    is_per_shift, AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER,
+    LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, RUNTIME_FOLDER, SHIFTS_FOLDER, UNNAMED_SHIFT,
+};
+use nightshift_domain::run_records::AgentRole;
 
 use crate::competition::{CANDIDATE, FILE, FOLDER, TOLD};
 
 use super::{entry, fs, is_plain_file, is_plain_folder, ls, under, Plan, Record};
 
 /// The record that names a shift's identity, in a shift's folder and a filed one.
-const SHIFT_ID_FILE: &str = ".shift-id";
-/// The identity a shift filed before its id was known records.
-const UNKNOWN_ID: &str = "unknown";
+pub(super) const SHIFT_ID_FILE: &str = ".shift-id";
+/// The files a desktop system leaves in a folder a person opens.
+const LITTER: [&str; 4] = [".DS_Store", ".localized", "Thumbs.db", "desktop.ini"];
+
+/// Whether `name` is a file a desktop system left, and no record of anyone's.
+pub(super) fn is_litter(name: &str) -> bool {
+    LITTER.contains(&name) || name.starts_with("._")
+}
 
 /// What layout 3 called a competition's record and its accounts, beside the item's receipt.
-const OLD_RECORD: &str = "attempts.md";
-const OLD_ACCOUNTS: &str = "attempts";
+pub(super) const OLD_RECORD: &str = "attempts.md";
+pub(super) const OLD_ACCOUNTS: &str = "attempts";
 const OLD_ACCOUNT: &str = "attempt-";
 /// What layout 3 called the note of the verdicts a shift was told about.
 const OLD_TOLD: &str = "attempts-told";
@@ -41,6 +43,10 @@ const OLD_SECTION: &str = "## Attempts";
 pub(super) struct Moves {
     pub(super) list: Vec<(String, String)>,
     pub(super) emptied: Vec<String>,
+    /// The place each emptied folder's records went to, for a link to the folder itself.
+    pub(super) renamed: Vec<(String, String)>,
+    /// The archive's group folders that stay as filed.
+    pub(super) kept: Vec<String>,
 }
 
 impl Moves {
@@ -52,9 +58,9 @@ impl Moves {
 
 /// One folder that moves, as it is on disk now and where it is once the moves are made.
 #[derive(Clone, Copy)]
-struct Place<'p> {
-    disk: &'p str,
-    now: &'p str,
+pub(super) struct Place<'p> {
+    pub(super) disk: &'p str,
+    pub(super) now: &'p str,
 }
 
 impl Plan<'_> {
@@ -122,6 +128,14 @@ impl Plan<'_> {
         let root = self.abs(LAYOUT_3_SHIFTS_FOLDER);
         if is_plain_folder(&root) {
             for name in ls(&root).into_iter().filter(|n| !names.contains(n)) {
+                let (from, to) = (
+                    format!("{LAYOUT_3_SHIFTS_FOLDER}/{name}"),
+                    format!("{SHIFTS_FOLDER}/{name}"),
+                );
+                if is_litter(&name) && !entry(&self.abs(&to)) {
+                    moves.add(from, to, out);
+                    continue;
+                }
                 left += 1;
                 out.push(Record::Note(format!(
                     "{LAYOUT_3_SHIFTS_FOLDER}/{name} stays: it is not a shift's folder"
@@ -129,6 +143,9 @@ impl Plan<'_> {
             }
             if left == 0 {
                 moves.emptied.push(LAYOUT_3_SHIFTS_FOLDER.to_owned());
+                moves
+                    .renamed
+                    .push((LAYOUT_3_SHIFTS_FOLDER.to_owned(), SHIFTS_FOLDER.to_owned()));
             }
         }
     }
@@ -149,29 +166,31 @@ impl Plan<'_> {
         names
     }
 
-    /// How the folder `from` meets `to`: `to` is free, holds an empty `from`'s twin, or is taken.
+    /// How the folder `from` meets `to`: `to` is free, an empty folder included, or holds what
+    /// an empty `from` does not, or is taken.
     fn folder_meets(&self, from: &str, to: &str) -> Meet {
         let dst = self.abs(to);
-        if !entry(&dst) && !self.parent_blocked(&dst) {
+        if self.parent_blocked(&dst) {
+            return Meet::Taken;
+        }
+        if !entry(&dst) {
             return Meet::Free;
         }
         if is_plain_folder(&dst) && ls(&self.abs(from)).is_empty() {
             return Meet::Empty;
         }
+        if is_plain_folder(&dst) && ls(&dst).is_empty() {
+            return Meet::Free;
+        }
         Meet::Taken
     }
 
     /// The runtime and agents folders inside one shift's folder, renamed, and each agent in it.
-    fn inside(&self, shift: Place<'_>, moves: &mut Moves, out: &mut Vec<Record>) {
+    pub(super) fn inside(&self, shift: Place<'_>, moves: &mut Moves, out: &mut Vec<Record>) {
         if let Some(runtime) =
             self.sub(shift, (LAYOUT_3_RUNTIME_FOLDER, RUNTIME_FOLDER), moves, out)
         {
-            let now = under(shift.now, RUNTIME_FOLDER);
-            let place = Place {
-                disk: &runtime,
-                now: &now,
-            };
-            self.renamed_file(place, (OLD_TOLD, TOLD), moves, out);
+            self.told(&runtime, shift.now, moves, out);
         }
         if let Some(agents) = self.sub(shift, (LAYOUT_3_AGENTS_FOLDER, AGENTS_FOLDER), moves, out) {
             let now = format!("{}/{AGENTS_FOLDER}", shift.now);
@@ -185,6 +204,16 @@ impl Plan<'_> {
             );
         }
         self.competitions(shift, moves, out);
+    }
+
+    /// The note of the verdicts the shift at `now` was told about, in the runtime folder `runtime`,
+    /// under its current name.
+    pub(super) fn told(&self, runtime: &str, now: &str, moves: &mut Moves, out: &mut Vec<Record>) {
+        let place = Place {
+            disk: runtime,
+            now: &under(now, RUNTIME_FOLDER),
+        };
+        self.renamed_file(place, (OLD_TOLD, TOLD), moves, out);
     }
 
     /// The folder `old` inside `shift` renamed `new`: the folder on disk that holds what will be
@@ -219,7 +248,7 @@ impl Plan<'_> {
 
     /// Each agent folder in `agents`, named for its role, with its runtime folder renamed and its
     /// record's role written in the current words.
-    fn agents(&self, agents: Place<'_>, moves: &mut Moves, out: &mut Vec<Record>) {
+    pub(super) fn agents(&self, agents: Place<'_>, moves: &mut Moves, out: &mut Vec<Record>) {
         for name in ls(&self.abs(agents.disk)) {
             let disk = under(agents.disk, &name);
             if !is_plain_folder(&self.abs(&disk)) {
@@ -295,7 +324,7 @@ impl Plan<'_> {
     /// folder of accounts beside the receipt, the receipt's own section, the record's title and
     /// table, and each candidate's Builder. The number, the branch and every verdict stay as they
     /// are.
-    fn competitions(&self, shift: Place<'_>, moves: &mut Moves, out: &mut Vec<Record>) {
+    pub(super) fn competitions(&self, shift: Place<'_>, moves: &mut Moves, out: &mut Vec<Record>) {
         let (disk, now) = (under(shift.disk, "receipts"), under(shift.now, "receipts"));
         for base in ls(&self.abs(&disk)) {
             let item = Place {
@@ -377,353 +406,6 @@ impl Plan<'_> {
             }
         }
     }
-
-    /// Every filed shift: a group folder that holds `runs/<name>/` flattened into the shift's
-    /// own folder, and the runtime and agents of every folder that is already one shift's.
-    fn filed_shifts(&self, moves: &mut Moves, out: &mut Vec<Record>) {
-        let root = self.archive_root();
-        if root.is_empty() || outside(&root) || !is_plain_folder(&self.abs(&root)) {
-            return;
-        }
-        let mut claimed: Vec<(String, String)> = Vec::new();
-        for group in ls(&self.abs(&root)) {
-            let at = under(&root, &group);
-            if group.starts_with('.')
-                || group == HISTORY_SUBJECTS_FOLDER
-                || !is_plain_folder(&self.abs(&at))
-            {
-                continue;
-            }
-            if is_plain_folder(&self.abs(&under(&at, LAYOUT_3_SHIFTS_FOLDER))) {
-                self.filed_group(&root, &group, &mut claimed, moves, out);
-            } else if self.holds_a_shift(&at) {
-                self.inside(
-                    Place {
-                        disk: &at,
-                        now: &at,
-                    },
-                    moves,
-                    out,
-                );
-            }
-        }
-    }
-
-    /// Whether the folder at `rel` is one shift's: it names the shift's identity or holds its list.
-    fn holds_a_shift(&self, rel: &str) -> bool {
-        is_plain_file(&self.abs(&under(rel, SHIFT_ID_FILE)))
-            || is_plain_file(&self.abs(&under(rel, "punch-list.md")))
-    }
-
-    /// One group folder of the archive, `<root>/<group>/runs/<name>/`, flattened into the folder
-    /// the archive layout gives that shift: in place when the group's name is that folder, else
-    /// a folder of its own, with the group's own records moved in beside the shift's. A group
-    /// that holds several shifts, or records whose names clash with the shift's, stays as it is.
-    fn filed_group(
-        &self,
-        root: &str,
-        group: &str,
-        claimed: &mut Vec<(String, String)>,
-        moves: &mut Moves,
-        out: &mut Vec<Record>,
-    ) {
-        let at = under(root, group);
-        let runs = under(&at, LAYOUT_3_SHIFTS_FOLDER);
-        let inner = ls(&self.abs(&runs));
-        let [name] = inner.as_slice() else {
-            out.push(Record::Note(format!(
-                "{at} stays as filed: {runs} holds {} entries, so its records belong to no single shift's folder",
-                inner.len()
-            )));
-            return;
-        };
-        let shift = under(&runs, name);
-        if !is_plain_folder(&self.abs(&shift)) {
-            out.push(Record::Note(format!(
-                "{at} stays as filed: {shift} is not a shift's folder"
-            )));
-            return;
-        }
-        let own: Vec<String> = ls(&self.abs(&at))
-            .into_iter()
-            .filter(|e| e != LAYOUT_3_SHIFTS_FOLDER)
-            .collect();
-        let held = ls(&self.abs(&shift));
-        if let Some(why) = self.clash(&at, &shift, &own, &held) {
-            out.push(Record::Note(format!("{at} stays as filed: {why}")));
-            return;
-        }
-        let id = self.filed_id(&at, &shift);
-        let base = self.filed_base(group, &id, &shift);
-        let in_place = group == base
-            || group
-                .strip_prefix(&format!("{base}-shift-"))
-                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
-        if in_place {
-            claimed.push((group.to_owned(), id));
-            self.flatten_in_place(&at, &shift, &held, moves, out);
-            return;
-        }
-        let dest = match self.free_folder(root, &base, &id, claimed) {
-            Ok(d) => d,
-            Err(why) => {
-                out.push(Record::Note(format!("{at} stays as filed: {why}")));
-                return;
-            }
-        };
-        claimed.push((dest.clone(), id));
-        let now = under(root, &dest);
-        moves.add(shift.clone(), now.clone(), out);
-        for e in &own {
-            if e == SHIFT_ID_FILE && held.contains(e) {
-                out.push(Record::Leave(under(&at, e), under(&now, e), "same".into()));
-                continue;
-            }
-            moves.add(under(&at, e), under(&now, e), out);
-        }
-        moves.emptied.push(runs);
-        if !own.iter().any(|e| e == SHIFT_ID_FILE && held.contains(e)) {
-            moves.emptied.push(at.clone());
-        }
-        self.inside(
-            Place {
-                disk: &shift,
-                now: &now,
-            },
-            moves,
-            out,
-        );
-    }
-
-    /// Why the group's own entries `own` and the shift's `held` cannot share one folder: a name
-    /// both hold, other than an identity they record alike.
-    fn clash(&self, at: &str, shift: &str, own: &[String], held: &[String]) -> Option<String> {
-        for e in own.iter().filter(|e| held.contains(e)) {
-            let (a, b) = (self.abs(&under(at, e)), self.abs(&under(shift, e)));
-            let same =
-                is_plain_file(&a) && is_plain_file(&b) && fs::read(&a).ok() == fs::read(&b).ok();
-            if !(e == SHIFT_ID_FILE && same) {
-                return Some(format!(
-                    "{} and {} are both there and differ - keep one by hand, then run this again",
-                    under(at, e),
-                    under(shift, e)
-                ));
-            }
-        }
-        let renamed =
-            |old: &str, new: &str| held.iter().any(|h| h == old) && held.iter().any(|h| h == new);
-        if renamed(LAYOUT_3_RUNTIME_FOLDER, RUNTIME_FOLDER)
-            || renamed(LAYOUT_3_AGENTS_FOLDER, AGENTS_FOLDER)
-        {
-            return Some(format!(
-                "{shift} holds both an earlier layout's folder and the current one"
-            ));
-        }
-        None
-    }
-
-    /// A filed shift's identity: the group's record, else the shift folder's own.
-    fn filed_id(&self, at: &str, shift: &str) -> String {
-        [at, shift]
-            .iter()
-            .filter_map(|d| crate::archive::shift_id_of(&self.abs(d)))
-            .map(|id| id.trim().to_owned())
-            .find(|id| !id.is_empty() && id != UNKNOWN_ID)
-            .unwrap_or_else(|| UNKNOWN_ID.to_owned())
-    }
-
-    /// The first name the archive layout gives the filed shift in `shift`, tagged on a site that
-    /// shares its records: named by the date the group's name opens with, its id and its title.
-    fn filed_base(&self, group: &str, id: &str, shift: &str) -> String {
-        let layout = nightshift_domain::archive::folder_layout(
-            &self.rules_value("archive", "layout").unwrap_or_default(),
-        )
-        .to_owned();
-        let title = fs::read_to_string(self.abs(&under(shift, "punch-list.md")))
-            .map_or_default(|t| nightshift_domain::punch::shift_name(&t));
-        let title = if title.is_empty() {
-            shift.rsplit('/').next().unwrap_or_default().to_owned()
-        } else {
-            title
-        };
-        let date = archive_date(group).unwrap_or(group);
-        let base = nightshift_domain::archive::named_base(&layout, date, id, &title);
-        if crate::archive::site_shares(self.site, "summaries") {
-            let tag: String = if id == UNKNOWN_ID {
-                nightshift_domain::punch::digest_bytes(group.as_bytes())
-            } else {
-                id.to_owned()
-            }
-            .chars()
-            .take(6)
-            .collect();
-            format!("{base}-{tag}")
-        } else {
-            base
-        }
-    }
-
-    /// The first of `base`, `base-shift-2`, `base-shift-3` and so on that no folder holds and no
-    /// earlier group of this move claimed. A folder already filed for the same shift is refused:
-    /// two filings of one shift are joined by hand.
-    fn free_folder(
-        &self,
-        root: &str,
-        base: &str,
-        id: &str,
-        claimed: &[(String, String)],
-    ) -> Result<String, String> {
-        let known = id != UNKNOWN_ID;
-        let mut name = base.to_owned();
-        let mut n = 1;
-        loop {
-            let path = self.abs(&under(root, &name));
-            let owner = claimed
-                .iter()
-                .find(|(f, _)| *f == name)
-                .map(|(_, o)| o.clone())
-                .or_else(|| {
-                    entry(&path).then(|| crate::archive::shift_id_of(&path).unwrap_or_default())
-                });
-            match owner {
-                None => return Ok(name),
-                Some(o) if known && o.trim() == id => {
-                    return Err(format!(
-                        "{} is already filed for the same shift ({id}) - join the two by hand, then run this again",
-                        under(root, &name)
-                    ));
-                }
-                Some(_) => {}
-            }
-            n += 1;
-            name = format!("{base}-shift-{n}");
-        }
-    }
-
-    /// The shift at `shift` moved up into its group folder `at`, entry by entry, its runtime and
-    /// agents folders renamed on the way.
-    fn flatten_in_place(
-        &self,
-        at: &str,
-        shift: &str,
-        held: &[String],
-        moves: &mut Moves,
-        out: &mut Vec<Record>,
-    ) {
-        let mut kept = false;
-        let mut agents = None;
-        for e in held {
-            let target = match e.as_str() {
-                LAYOUT_3_RUNTIME_FOLDER => RUNTIME_FOLDER,
-                LAYOUT_3_AGENTS_FOLDER => AGENTS_FOLDER,
-                other => other,
-            };
-            let (from, to) = (under(shift, e), under(at, target));
-            if e == SHIFT_ID_FILE && entry(&self.abs(&to)) {
-                out.push(Record::Leave(from, to, "same".into()));
-                kept = true;
-                continue;
-            }
-            if target == AGENTS_FOLDER {
-                agents = Some(from.clone());
-            }
-            moves.add(from, to, out);
-        }
-        if !kept {
-            moves.emptied.push(shift.to_owned());
-            moves.emptied.push(under(at, LAYOUT_3_SHIFTS_FOLDER));
-        }
-        if let Some(disk) = agents {
-            let now = under(at, AGENTS_FOLDER);
-            self.agents(
-                Place {
-                    disk: &disk,
-                    now: &now,
-                },
-                moves,
-                out,
-            );
-        }
-        self.competitions(
-            Place {
-                disk: shift,
-                now: at,
-            },
-            moves,
-            out,
-        );
-    }
-
-    /// The Git ignore lines of the state folder that name a layout-3 path, each written for the
-    /// path it names now.
-    pub(super) fn ignore_lines(&self, out: &mut Vec<Record>) {
-        let Some(file) = self.cur("gitignore") else {
-            return;
-        };
-        if !is_plain_file(&self.abs(&file)) {
-            return;
-        }
-        let text = fs::read_to_string(self.abs(&file)).unwrap_or_default();
-        let archive = self.archive_root();
-        let plans = self.cur("plans").unwrap_or_default();
-        let staged: Vec<String> = self
-            .paths("plans")
-            .into_iter()
-            .filter(|p| !p.is_empty() && *p != plans)
-            .collect();
-        let have: Vec<&str> = text.lines().collect();
-        let mut now_have: Vec<String> = Vec::new();
-        for line in &have {
-            let now = ignore_now(line, &archive)
-                .or_else(|| moved_folder_line(line, &staged, &plans))
-                .filter(|n| n != line);
-            match now {
-                Some(now) if !have.contains(&now.as_str()) => {
-                    out.push(Record::Line(file.clone(), (*line).to_owned(), now.clone()));
-                    now_have.push(now);
-                }
-                _ => now_have.push((*line).to_owned()),
-            }
-        }
-        for line in self.shared_plan_lines(&have, &now_have) {
-            out.push(Record::Ignore(file.clone(), line));
-        }
-    }
-
-    /// The lines a shared state folder needs so the plan files a shift took with it stay shared:
-    /// a site that shared the staged plan records and each shift's punch list shares the record,
-    /// identity, discussion and decision threads now inside each shift's folder.
-    fn shared_plan_lines(&self, was: &[&str], now: &[String]) -> Vec<String> {
-        let line_of = |key: &str| {
-            let path = self.site.table().path_at(LAYOUT_VERSION, key)?;
-            let dir = self
-                .site
-                .table()
-                .rows()
-                .iter()
-                .any(|r| r.key == key && r.kind == nightshift_domain::layout::RowKind::Dir);
-            Some(format!("!/{path}{}", if dir { "/" } else { "" }))
-        };
-        let shared = |key: &str| line_of(key).is_some_and(|l| now.contains(&l));
-        let records = self
-            .site
-            .table()
-            .path_at(LAYOUT_VERSION, "plan-records")
-            .is_some_and(|r| was.contains(&format!("!/{r}/").as_str()));
-        if !records || !shared("punch-list") {
-            return Vec::new();
-        }
-        [
-            "shift-identity",
-            "shift-plan-record",
-            "shift-discussion",
-            "shift-threads",
-        ]
-        .iter()
-        .filter_map(|k| line_of(k))
-        .filter(|l| !now.contains(l))
-        .collect()
-    }
 }
 
 /// Whether the state-relative path `rel` climbs out of the state folder.
@@ -796,71 +478,6 @@ fn builder_name(name: &str) -> Option<String> {
         .then(|| format!("{shift}-{word}-{item}"))
 }
 
-/// A Git ignore line that names a layout-3 path, written for the path it names in layout 4:
-/// `runs/` is `shifts/`, a `run/` folder is `runtime/`, `helpers/` is `agents/`, and a filed
-/// shift's `<group>/runs/<name>/` is its own folder under the archive root `archive`.
-fn ignore_now(line: &str, archive: &str) -> Option<String> {
-    let (neg, body) = line.strip_prefix('!').map_or(("", line), |b| ("!", b));
-    let (lead, body) = body.strip_prefix('/').map_or(("", body), |b| ("/", b));
-    if body.is_empty() || body.starts_with('#') {
-        return None;
-    }
-    let mut segs: Vec<String> = body.split('/').map(str::to_owned).collect();
-    let shift_root = |segs: &mut Vec<String>| -> Option<usize> {
-        if segs.first().map(String::as_str) == Some(LAYOUT_3_SHIFTS_FOLDER) {
-            SHIFTS_FOLDER.clone_into(&mut segs[0]);
-            return Some(2);
-        }
-        if segs.first().map(String::as_str) == Some(LAYOUT_3_RUNTIME_FOLDER) {
-            RUNTIME_FOLDER.clone_into(&mut segs[0]);
-            return None;
-        }
-        let arch: Vec<&str> = archive.split('/').filter(|s| !s.is_empty()).collect();
-        if arch.is_empty() || segs.len() <= arch.len() + 1 || segs[..arch.len()] != arch[..] {
-            return None;
-        }
-        let group = arch.len() + 1;
-        if segs.get(group).map(String::as_str) == Some(LAYOUT_3_SHIFTS_FOLDER)
-            && segs.len() > group + 1
-        {
-            segs.drain(group..group + 2);
-        }
-        Some(group)
-    };
-    if let Some(at) = shift_root(&mut segs) {
-        rename_inside(&mut segs, at);
-    }
-    let now = format!("{neg}{lead}{}", segs.join("/"));
-    (now != line).then_some(now)
-}
-
-/// A Git ignore line that names a folder an earlier layout kept, one of `old`, written for the
-/// folder `now` that holds it in layout 4.
-fn moved_folder_line(line: &str, old: &[String], now: &str) -> Option<String> {
-    let (neg, body) = line.strip_prefix('!').map_or(("", line), |b| ("!", b));
-    let (lead, body) = body.strip_prefix('/').map_or(("", body), |b| ("/", b));
-    let (path, slash) = body.strip_suffix('/').map_or((body, ""), |p| (p, "/"));
-    old.iter()
-        .any(|o| o == path)
-        .then(|| format!("{neg}{lead}{now}{slash}"))
-}
-
-/// The runtime and agents folders at `at` of a path's segments, renamed, and the runtime folder
-/// inside an agent's folder below them.
-fn rename_inside(segs: &mut [String], at: usize) {
-    let Some(seg) = segs.get_mut(at) else { return };
-    if seg == LAYOUT_3_RUNTIME_FOLDER {
-        RUNTIME_FOLDER.clone_into(seg);
-    } else if seg == LAYOUT_3_AGENTS_FOLDER {
-        AGENTS_FOLDER.clone_into(seg);
-        if let Some(inner) = segs.get_mut(at + 2) {
-            if inner == LAYOUT_3_RUNTIME_FOLDER {
-                RUNTIME_FOLDER.clone_into(inner);
-            }
-        }
-    }
-}
-
 /// Whether a layout row's earlier path is one the layout-4 step moves a whole folder at a time:
 /// the layout-3 shifts folder and every path inside one shift's folder.
 pub(super) fn moved_whole(path: &str) -> bool {
@@ -870,30 +487,6 @@ pub(super) fn moved_whole(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn an_ignore_line_follows_each_folder_it_names() {
-        let cases = [
-            ("/run/", Some("/runtime/")),
-            ("/runs/*/run/", Some("/shifts/*/runtime/")),
-            ("/runs/*/receipts/*.log", Some("/shifts/*/receipts/*.log")),
-            ("!/runs/", Some("!/shifts/")),
-            (
-                "/runs/*/helpers/*/run/",
-                Some("/shifts/*/agents/*/runtime/"),
-            ),
-            ("/archive/*/runs/*/run/", Some("/archive/*/runtime/")),
-            ("/archive/*/runs/*/helpers/", Some("/archive/*/agents/")),
-            ("/archive/*/run/", Some("/archive/*/runtime/")),
-            ("**/receipts/size01/", None),
-            ("/receipts/*.log", None),
-            ("work/", None),
-            ("# a comment about runs/", None),
-        ];
-        for (line, want) in cases {
-            assert_eq!(ignore_now(line, "archive").as_deref(), want, "{line}");
-        }
-    }
 
     #[test]
     fn a_candidate_row_names_its_builder_and_keeps_its_branch() {
