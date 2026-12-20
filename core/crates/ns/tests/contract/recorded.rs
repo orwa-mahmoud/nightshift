@@ -432,15 +432,8 @@ fn bytes_value(bytes: &[u8], tokens: &Tokens) -> Value {
     }
 }
 
-/// Run the core's verb in place of the runtime script `cmd` names, record what it printed and
-/// every change it made under the call's folders as the fixture `file`, and answer with it.
-fn rerecord(
-    cmd: &Command,
-    file: &Path,
-    roots: &[PathBuf],
-    tokens: &Tokens,
-    args: &[String],
-) -> Option<Ran> {
+/// The core's verb, with the script call's arguments, environment and folder.
+fn native_call(cmd: &Command) -> Option<Command> {
     let mut given = cmd.get_args();
     let script = given.next()?.to_string_lossy().into_owned();
     let verb = script
@@ -462,6 +455,56 @@ fn rerecord(
     if !cmd.get_envs().any(|(k, _)| k == std::ffi::OsStr::new("TZ")) {
         native.env("TZ", crate::support::RECORDED_ZONE);
     }
+    Some(native)
+}
+
+/// What changed under `root` since `before`: new folders, new or rewritten files, then removals.
+fn root_changes(
+    i: usize,
+    before: &(std::collections::BTreeMap<String, Vec<u8>>, Vec<String>),
+    root: &Path,
+    tokens: &Tokens,
+) -> Vec<Value> {
+    let mut changes = Vec::new();
+    let (old_files, old_dirs) = before;
+    let (new_files, new_dirs) = snapshot(root);
+    for d in new_dirs.iter().filter(|d| !old_dirs.contains(d)) {
+        changes.push(
+            serde_json::json!({ "root": i, "dir": crate::support::dated(&portable(d, tokens)) }),
+        );
+    }
+    for (path, bytes) in &new_files {
+        if old_files.get(path) != Some(bytes) {
+            changes.push(serde_json::json!({
+                "root": i,
+                "path": crate::support::dated(&portable(path, tokens)),
+                "bytes": bytes_value(bytes, tokens),
+            }));
+        }
+    }
+    for path in old_files.keys().filter(|p| !new_files.contains_key(*p)) {
+        changes.push(serde_json::json!({
+            "root": i, "path": portable(path, tokens), "removed": true
+        }));
+    }
+    for d in old_dirs.iter().filter(|d| !new_dirs.contains(d)) {
+        changes.push(serde_json::json!({
+            "root": i, "dir": portable(d, tokens), "removed": true
+        }));
+    }
+    changes
+}
+
+/// Run the core's verb in place of the runtime script `cmd` names, record what it printed and
+/// every change it made under the call's folders as the fixture `file`, and answer with it.
+fn rerecord(
+    cmd: &Command,
+    file: &Path,
+    roots: &[PathBuf],
+    tokens: &Tokens,
+    args: &[String],
+) -> Option<Ran> {
+    let mut native = native_call(cmd)?;
     let before: Vec<_> = roots.iter().map(|r| snapshot(r)).collect();
     let out = native
         .stdin(std::process::Stdio::null())
@@ -469,30 +512,7 @@ fn rerecord(
         .expect("the core runs");
     let mut changes = Vec::new();
     for (i, root) in roots.iter().enumerate() {
-        let (old_files, old_dirs) = &before[i];
-        let (new_files, new_dirs) = snapshot(root);
-        for d in new_dirs.iter().filter(|d| !old_dirs.contains(d)) {
-            changes.push(serde_json::json!({ "root": i, "dir": crate::support::dated(&portable(d, tokens)) }));
-        }
-        for (path, bytes) in &new_files {
-            if old_files.get(path) != Some(bytes) {
-                changes.push(serde_json::json!({
-                    "root": i,
-                    "path": crate::support::dated(&portable(path, tokens)),
-                    "bytes": bytes_value(bytes, tokens),
-                }));
-            }
-        }
-        for path in old_files.keys().filter(|p| !new_files.contains_key(*p)) {
-            changes.push(serde_json::json!({
-                "root": i, "path": portable(path, tokens), "removed": true
-            }));
-        }
-        for d in old_dirs.iter().filter(|d| !new_dirs.contains(d)) {
-            changes.push(serde_json::json!({
-                "root": i, "dir": portable(d, tokens), "removed": true
-            }));
-        }
+        changes.extend(root_changes(i, &before[i], root, tokens));
     }
     let doc = serde_json::json!({
         "args": args,

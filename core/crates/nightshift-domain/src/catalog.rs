@@ -398,18 +398,7 @@ impl Scan {
             self.heading(line);
             return;
         }
-        let trimmed = line.trim();
-        if !trimmed.is_empty() && !line.starts_with("```") {
-            self.body |= match self.inside {
-                Inside::Check => false,
-                Inside::Text { .. } | Inside::Block => true,
-                Inside::Prose => {
-                    !(is_heading(trimmed)
-                        || (rule == "match" && line.starts_with("Match:"))
-                        || (rule == "label" && line.starts_with(COLOR)))
-                }
-            };
-        }
+        self.note_body(line, rule);
         match self.inside {
             Inside::Check if fence_line(line, "") => self.close_check(),
             Inside::Check => check_line(line, &mut self.keys, &mut self.out),
@@ -429,6 +418,23 @@ impl Scan {
                 }
             }
         }
+    }
+
+    /// Note whether `line` is content beyond headings and catalog metadata.
+    fn note_body(&mut self, line: &str, rule: &str) {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || line.starts_with("```") {
+            return;
+        }
+        self.body |= match self.inside {
+            Inside::Check => false,
+            Inside::Text { .. } | Inside::Block => true,
+            Inside::Prose => {
+                !(is_heading(trimmed)
+                    || (rule == "match" && line.starts_with("Match:"))
+                    || (rule == "label" && line.starts_with(COLOR)))
+            }
+        };
     }
 
     /// A shift entry's H1, which must name its ending.

@@ -269,36 +269,61 @@ pub fn rewrite(text: &str, id: &str, set: &[(Role, Option<String>)]) -> Option<S
     for (i, raw) in lines.iter().enumerate() {
         if i == start {
             push_line(&mut out, raw);
-            for role in Role::ALL.into_iter().filter(|role| !has(*role)) {
-                if let Some(Some(line)) = wanted(set, role) {
-                    match lead {
-                        Some(lead) => {
-                            out.push_str(lead);
-                            out.push_str(line.trim_start());
-                        }
-                        None => out.push_str(line),
-                    }
-                    out.push_str(end_of(raw));
-                }
-            }
+            add_missing(&mut out, set, has, lead, end_of(raw));
             continue;
         }
-        let t = bare[i].strip_suffix('\r').unwrap_or(bare[i]);
-        let next = (i > start && i <= end)
-            .then(|| Role::of(t))
-            .flatten()
-            .and_then(|(role, _)| wanted(set, role));
-        match next {
-            Some(Some(line)) => {
-                out.push_str(&t[..t.len() - t.trim_start().len()]);
-                out.push_str(line.trim_start());
-                out.push_str(end_of(raw));
-            }
-            Some(None) => {}
-            None => push_line(&mut out, raw),
-        }
+        write_seat(&mut out, raw, bare[i], i, start, end, set);
     }
     Some(out)
+}
+
+/// Seat lines the item had none of, added under its box in role order.
+fn add_missing(
+    out: &mut String,
+    set: &[(Role, Option<String>)],
+    has: impl Fn(Role) -> bool,
+    lead: Option<&str>,
+    ending: &str,
+) {
+    for role in Role::ALL.into_iter().filter(|role| !has(*role)) {
+        if let Some(Some(line)) = wanted(set, role) {
+            match lead {
+                Some(lead) => {
+                    out.push_str(lead);
+                    out.push_str(line.trim_start());
+                }
+                None => out.push_str(line),
+            }
+            out.push_str(ending);
+        }
+    }
+}
+
+/// One later line: a seat line of the item replaced or taken out when `set` names it.
+fn write_seat(
+    out: &mut String,
+    raw: &str,
+    bare: &str,
+    i: usize,
+    start: usize,
+    end: usize,
+    set: &[(Role, Option<String>)],
+) {
+    let t = bare.strip_suffix('\r').unwrap_or(bare);
+    let ending = if raw.ends_with("\r\n") { "\r\n" } else { "\n" };
+    let next = (i > start && i <= end)
+        .then(|| Role::of(t))
+        .flatten()
+        .and_then(|(role, _)| wanted(set, role));
+    match next {
+        Some(Some(line)) => {
+            out.push_str(&t[..t.len() - t.trim_start().len()]);
+            out.push_str(line.trim_start());
+            out.push_str(ending);
+        }
+        Some(None) => {}
+        None => push_line(out, raw),
+    }
 }
 
 /// The line `set` gives `role`: `Some(None)` to remove it, `None` when `set` leaves it alone.

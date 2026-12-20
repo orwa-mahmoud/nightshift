@@ -576,33 +576,7 @@ fn work(out: &mut String, site: &Site) {
         fact(out, "repositories", &chosen);
     }
     let worktrees = crate::checkouts::recorded(site).unwrap_or_default();
-    if mode == Some(WorkMode::Artifact) {
-        fact(out, "isolation", "not-applicable (artifact mode)");
-    } else if mode == Some(WorkMode::Workspace) && !worktrees.is_empty() {
-        let mut branches: Vec<&str> = worktrees
-            .iter()
-            .map(|c| c.worktree.branch.as_str())
-            .collect();
-        branches.dedup();
-        fact(
-            out,
-            "isolation",
-            &format!("worktrees, branch {}", branches.join(", ")),
-        );
-        for c in &worktrees {
-            let w = &c.worktree;
-            fact(
-                out,
-                "worktree",
-                &format!("{} {} branch {}", c.repository, w.path.display(), w.branch),
-            );
-        }
-    } else if work_target::shift_worktree_current(site).is_some() {
-        let branch = worktrees.first().map_or("", |c| c.worktree.branch.as_str());
-        fact(out, "isolation", &format!("worktree, branch {branch}"));
-    } else {
-        fact(out, "isolation", &prefs::pref(site, "shift", "isolation"));
-    }
+    isolation(out, site, mode, &worktrees);
     let shift = site.selected_shift().unwrap_or_default();
     for line in crate::resources::lines(site, &shift) {
         fact(out, "resources", &line);
@@ -619,6 +593,46 @@ fn work(out: &mut String, site: &Site) {
             fact(out, "worktree of", &line);
         }
     }
+}
+
+/// How the shift's work is isolated: artifact, workspace worktrees, one worktree, or the preference.
+fn isolation(
+    out: &mut String,
+    site: &Site,
+    mode: Option<WorkMode>,
+    worktrees: &[crate::checkouts::Checkout],
+) {
+    if mode == Some(WorkMode::Artifact) {
+        fact(out, "isolation", "not-applicable (artifact mode)");
+        return;
+    }
+    if mode == Some(WorkMode::Workspace) && !worktrees.is_empty() {
+        let mut branches: Vec<&str> = worktrees
+            .iter()
+            .map(|c| c.worktree.branch.as_str())
+            .collect();
+        branches.dedup();
+        fact(
+            out,
+            "isolation",
+            &format!("worktrees, branch {}", branches.join(", ")),
+        );
+        for c in worktrees {
+            let w = &c.worktree;
+            fact(
+                out,
+                "worktree",
+                &format!("{} {} branch {}", c.repository, w.path.display(), w.branch),
+            );
+        }
+        return;
+    }
+    if work_target::shift_worktree_current(site).is_some() {
+        let branch = worktrees.first().map_or("", |c| c.worktree.branch.as_str());
+        fact(out, "isolation", &format!("worktree, branch {branch}"));
+        return;
+    }
+    fact(out, "isolation", &prefs::pref(site, "shift", "isolation"));
 }
 
 fn receipt_facts(out: &mut String, site: &Site) {

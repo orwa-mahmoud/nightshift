@@ -385,25 +385,16 @@ fn load_as(
         Ok(member) => member,
         Err(reason) => return keep_or_fail(site, &shared, reason, strictness, notice),
     };
-    let mut rows = match ingest(&shared) {
+    let rows = match ingest(&shared) {
         Ok(rows) => rows,
         Err(reason) => return keep_or_fail(site, &shared, reason, strictness, notice),
     };
-    let mut pattern_err = pattern_problem(&rows);
-    for layer in [member.as_deref(), run.as_deref()].into_iter().flatten() {
-        let name = relative_name(site, layer);
-        let layer_rows = match ingest(layer) {
-            Ok(layer_rows) => layer_rows,
-            Err(reason) => {
-                let reason = format!("{name}: {reason}");
-                return keep_or_fail(site, &shared, reason, strictness, notice);
-            }
+    let pattern_err = pattern_problem(&rows);
+    let (rows, pattern_err) =
+        match layered(site, rows, pattern_err, [member.as_deref(), run.as_deref()]) {
+            Ok(layered) => layered,
+            Err(reason) => return keep_or_fail(site, &shared, reason, strictness, notice),
         };
-        if pattern_err.is_none() {
-            pattern_err = pattern_problem(&layer_rows).map(|p| format!("{name}: {p}"));
-        }
-        rows = overlay(&layer_rows, &rows);
-    }
     if let Some(problem) = pattern_err {
         if strictness == Strictness::Strict {
             return Err(problem);
@@ -417,4 +408,22 @@ fn load_as(
         remember(site, &shared, member.as_deref(), run.as_deref());
     }
     Ok(Rules { rows })
+}
+
+/// The member settings and the shift's rules laid over `rows`; the first elevation pattern problem.
+fn layered(
+    site: &Site,
+    mut rows: Vec<Row>,
+    mut pattern_err: Option<String>,
+    layers: [Option<&Path>; 2],
+) -> Result<(Vec<Row>, Option<String>), String> {
+    for layer in layers.into_iter().flatten() {
+        let name = relative_name(site, layer);
+        let layer_rows = ingest(layer).map_err(|reason| format!("{name}: {reason}"))?;
+        if pattern_err.is_none() {
+            pattern_err = pattern_problem(&layer_rows).map(|p| format!("{name}: {p}"));
+        }
+        rows = overlay(&layer_rows, &rows);
+    }
+    Ok((rows, pattern_err))
 }
