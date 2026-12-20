@@ -2,8 +2,8 @@
 
 > The plan room's notebook. The planning conversation keeps it current as the discussion moves, so
 > compaction, a closed tab or a new day loses nothing: entering the plan room reads it first and
-> resumes from it. It records how a plan was reached; the plan itself is its own punch list, each item
-> written there on the owner's yes.
+> resumes from it. It records how a plan was reached; the plan itself is its own file under
+> `staging/plans/`, each item written there on the owner's yes.
 
 **Each entry** is one `- ` bullet below the rule, one per plan, with its notes indented under it:
 
