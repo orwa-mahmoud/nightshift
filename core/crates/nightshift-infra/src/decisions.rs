@@ -52,14 +52,14 @@ fn answer(one: &Path, parsed: &Bullet) -> Result<(), StoreError> {
     write::replace(one, &text).map_err(failed)
 }
 
-/// The run a decision file belongs to: a helper's parent, else the run itself.
+/// The run a decision file belongs to: an agent's parent, else the run itself.
 #[must_use]
 pub fn run_name(site: &Site) -> String {
     let Some(run) = site.selected_shift() else {
         return String::new();
     };
     site.layout()
-        .helper_field(&run, "parent")
+        .agent_field(&run, "parent")
         .filter(|p| nightshift_domain::layout::shift_name_ok(p))
         .unwrap_or(run)
 }
@@ -74,7 +74,7 @@ pub fn item_label(site: &Site) -> String {
     let list = items(&punch);
     let id = site
         .selected_shift()
-        .and_then(|run| site.layout().helper_field(&run, "item"))
+        .and_then(|run| site.layout().agent_field(&run, "item"))
         .or_else(|| {
             let label = active::item(site)?;
             list.iter().find(|i| i.label == label).map(|i| i.id.clone())

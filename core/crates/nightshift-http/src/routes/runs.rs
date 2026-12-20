@@ -14,6 +14,7 @@ use nightshift_application::app::run_actions;
 use nightshift_application::app::runs::{self, Run, RunError};
 use nightshift_application::app::verbs::{self, VerbError};
 use nightshift_domain::observed::Observation;
+use nightshift_domain::owner_request::{EXTEND, SET_RULE};
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::run_records::{RunState, Sender};
 use nightshift_domain::run_review::{Check, Review};
@@ -87,7 +88,7 @@ fn summary(run: &Run) -> Value {
         "archive": run.archive,
         "filedOn": run.filed_on,
         "role": run.role.word(),
-        "lane": run.role.lane(),
+        "lane": run.role.number(),
         "parentId": run.parent_id,
         "itemId": run.item_id,
         "state": run_state(run.state),
@@ -188,7 +189,7 @@ fn choose_attempt(project_id: &str, run_id: &str, item: &str, body: &[u8]) -> An
     if !run
         .items
         .iter()
-        .any(|i| i.id == item && i.attempts.is_some())
+        .any(|i| i.id == item && i.competition.is_some())
     {
         return Answer::not_found();
     }
@@ -206,7 +207,7 @@ fn choose_attempt(project_id: &str, run_id: &str, item: &str, body: &[u8]) -> An
 
 fn detail(
     run: &Run,
-    helpers: &[Run],
+    agents: &[Run],
     checks: &[Check],
     review: &Review,
     attempts: &[runs::ItemAttempts],
@@ -244,7 +245,7 @@ fn detail(
             "messages": t.messages.iter().map(|(who, time, text)| json!({ "from": sender(*who), "time": time, "text": text })).collect::<Vec<_>>(),
         })),
         "shiftLog": run.shift_log.as_ref().map(|l| json!({ "path": l.path, "lines": l.lines })),
-        "helpers": helpers.iter().map(summary).collect::<Vec<_>>(),
+        "helpers": agents.iter().map(summary).collect::<Vec<_>>(),
         "checks": checks.iter().map(check_json).collect::<Vec<_>>(),
         "review": review_json(review),
     });
@@ -280,11 +281,11 @@ fn one(project_id: &str, run_id: &str) -> Answer {
         Ok(p) => p,
         Err(a) => return a,
     };
-    let read = runs::one(&project, run_id).and_then(|(run, helpers)| {
-        let (checks, review) = runs::insight(&project, &run, &helpers)?;
+    let read = runs::one(&project, run_id).and_then(|(run, agents)| {
+        let (checks, review) = runs::insight(&project, &run, &agents)?;
         // Attempts that cannot be read leave the run readable: its items then show no lanes.
         let attempts = runs::attempts(&project, &run).unwrap_or_default();
-        let mut body = detail(&run, &helpers, &checks, &review, &attempts);
+        let mut body = detail(&run, &agents, &checks, &review, &attempts);
         body["checking"] = runs::checking(&project, &run)?.unwrap_or(Value::Null);
         Ok(body)
     });
@@ -553,6 +554,34 @@ fn watch(project_id: &str, run_id: &str, body: &[u8]) -> Answer {
     }
 }
 
+/// Extend a shift's deadline or set one rule, the person's click being the owner's request.
+fn change(
+    (project_id, run_id): (&str, &str),
+    body: &[u8],
+    verb: &str,
+    parse: fn(&Value) -> Result<Vec<String>, run_actions::Invalid>,
+) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let parsed = match body_json(body) {
+        Ok(v) => v.unwrap_or(Value::Null),
+        Err(a) => return a,
+    };
+    let Ok(asked) = parse(&parsed) else {
+        return invalid_action();
+    };
+    let name = match runs::action_name(&project, run_id) {
+        Ok(n) => n,
+        Err(e) => return run_error("finding a run to change", e),
+    };
+    match run_actions::change_by_click(&project, &name, verb, &asked) {
+        Ok(()) => acted("changed", run_id),
+        Err(e) => verb_error(&e),
+    }
+}
+
 /// The body as JSON; `Ok(None)` for an empty one, `Err` for one that is not JSON.
 fn body_json(body: &[u8]) -> Result<Option<Value>, Answer> {
     if body.is_empty() {
@@ -683,7 +712,7 @@ fn read_route(call: &Call, path: &str) -> Option<Answer> {
 }
 
 /// The answer when `call` changes a run: a receipt's review, an item's chosen attempt, a stop,
-/// its watchman or a message; `None` when it is not one.
+/// its deadline, one of its rules, its watchman or a message; `None` when it is not one.
 fn change_route(call: &Call, path: &str) -> Option<Answer> {
     let at = |key: &str| path_match(value("RUN_PATHS", key), path);
     if let Some(h) = at("receiptReview") {
@@ -694,6 +723,14 @@ fn change_route(call: &Call, path: &str) -> Option<Answer> {
     }
     if let Some(h) = at("stop") {
         return Some(stop(&h[0], &h[1], call.body));
+    }
+    if let Some(h) = at("extend") {
+        let parse = run_actions::parse_extend;
+        return Some(change((&h[0], &h[1]), call.body, EXTEND, parse));
+    }
+    if let Some(h) = at("rule") {
+        let parse = run_actions::parse_rule;
+        return Some(change((&h[0], &h[1]), call.body, SET_RULE, parse));
     }
     if let Some(h) = at("watchman") {
         return Some(watch(&h[0], &h[1], call.body));

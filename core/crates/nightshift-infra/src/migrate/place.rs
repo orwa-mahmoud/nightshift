@@ -8,6 +8,7 @@ use nightshift_domain::layout::{
     RUNTIME_FOLDER, SHIFTS_FOLDER, STATE_FOLDER,
 };
 
+use super::layout4::{OLD_ACCOUNTS, OLD_RECORD};
 use super::{is_plain_file, under, walk};
 
 /// The folder a shift's evidence is kept in, inside its runtime folder.
@@ -16,8 +17,10 @@ const EVIDENCE: &str = "evidence";
 const EVIDENCE_KINDS: &str = "evidence/kinds";
 /// The folder a shift's receipts are kept in, each item's evidence in a folder beside its receipt.
 const RECEIPTS: &str = "receipts";
-/// The folder of the accounts of a competition's candidates, beside its record.
-const ACCOUNTS: &str = "attempts";
+/// A competition's record beside its item's receipt, in either layout.
+const COMPETITIONS: [&str; 2] = [OLD_RECORD, crate::competition::FILE];
+/// The folder of the accounts of its candidates, in either layout.
+const ACCOUNTS: [&str; 2] = [OLD_ACCOUNTS, crate::competition::FOLDER];
 
 /// The part of `rel` after the folder named by one of `roots` and one folder inside it.
 fn past<'r>(rel: &'r str, roots: &[&str]) -> Option<&'r str> {
@@ -63,9 +66,9 @@ pub(super) fn is_evidence(rel: &str, archive: &str) -> bool {
         return false;
     };
     let account = beside
-        .strip_prefix(&format!("{ACCOUNTS}/"))
-        .is_some_and(|a| !a.contains('/'));
-    beside != crate::attempts::FILE && !account
+        .split_once('/')
+        .is_some_and(|(folder, file)| ACCOUNTS.contains(&folder) && !file.contains('/'));
+    !COMPETITIONS.contains(&beside) && !account
 }
 
 /// Whether the file at `rel` is the record `name` of a shift or an agent, live or filed, or of a
@@ -113,6 +116,8 @@ mod tests {
             "runs/night/receipts/01-one-ab12.md",
             "runs/night/receipts/02-two-cd34/attempts.md",
             "archive/night/receipts/02-two-cd34/attempts/attempt-2.md",
+            "shifts/night/receipts/02-two-cd34/competition.md",
+            "shifts/night/receipts/02-two-cd34/candidates/candidate-2.md",
             "archive/history-index.md",
             "evidence/kinds/a.md",
             "catalogs/evidence/a.md",

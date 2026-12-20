@@ -6,15 +6,16 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::punch::{item_line, ItemState};
-use crate::worker_seats::{self, Seat};
+use crate::worker_seats::{self, Seat, EARLIER_BUILDER};
 
 static PLAN_TITLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^#\s+Punch List\s*[\u{2014}\u{2013}:-](.*)$").expect("compiles"));
-static ITEM_FIELD: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^\s*- (Worker|Review|Fallback):(.*)$").expect("compiles"));
+pub(crate) static ITEM_FIELD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^\s*- (Builder|Worker|Review|Fallback):(.*)$").expect("compiles")
+});
 /// The same lines written in the contract, where they name the roles of every item.
-static PLAN_FIELD: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(Worker|Review|Fallback):(.*)$").expect("compiles"));
+pub(crate) static PLAN_FIELD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(Builder|Worker|Review|Fallback):(.*)$").expect("compiles"));
 static ITEMS_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^##[ \t]*Items[ \t]*\r?$").expect("compiles"));
 /// An item's own `- Priority: High` line, which it keeps from the draft it came from.
@@ -62,8 +63,8 @@ pub struct PlanItem {
     pub roles: Roles,
     /// Its priority as its own line says it; empty when it names none.
     pub priority: String,
-    /// The several attempts it asks for; `None` for an item worked once.
-    pub attempts: Option<crate::attempts::Plan>,
+    /// The competition it asks for; `None` for an item built once.
+    pub competition: Option<crate::competition::Plan>,
     /// The lines under its item line, as written.
     pub body: Vec<String>,
 }
@@ -110,40 +111,43 @@ fn seat(spec: &str) -> Option<Seat> {
     worker_seats::parse(spec, &any, &any)
 }
 
-fn host_seat(s: Seat) -> Option<HostSeat> {
-    match s {
-        Seat::None => None,
-        Seat::Host {
-            host,
-            model,
-            effort,
-        } => Some(HostSeat {
-            host,
-            model: Some(model).filter(|m| !m.is_empty()),
-            effort: Some(effort).filter(|e| !e.is_empty()),
-        }),
+impl HostSeat {
+    /// The host a seat names; `None` for a seat that names nobody.
+    #[must_use]
+    pub fn of(seat: Seat) -> Option<Self> {
+        match seat {
+            Seat::None => None,
+            Seat::Host {
+                host,
+                model,
+                effort,
+            } => Some(Self {
+                host,
+                model: Some(model).filter(|m| !m.is_empty()),
+                effort: Some(effort).filter(|e| !e.is_empty()),
+            }),
+        }
     }
 }
 
-/// Reads one `Worker:`, `Review:` or `Fallback:` line that `field` matches into `roles`.
+/// Reads one `Builder:`, `Review:` or `Fallback:` line that `field` matches into `roles`.
 fn apply_field(roles: &mut Roles, field: &Regex, line: &str) {
     let Some(c) = field.captures(line) else {
         return;
     };
     let value = c[2].trim_start();
     match &c[1] {
-        "Worker" => roles.worker = seat(value).and_then(host_seat),
+        "Builder" | EARLIER_BUILDER => roles.worker = seat(value).and_then(HostSeat::of),
         "Review" => {
             roles.review = seat(value).map(|s| match s {
                 Seat::None => Review::None,
-                host @ Seat::Host { .. } => host_seat(host).map_or(Review::None, Review::Seat),
+                host @ Seat::Host { .. } => HostSeat::of(host).map_or(Review::None, Review::Seat),
             });
         }
         _ => {
-            roles.fallback = value
-                .replace(" then ", ";")
-                .split(';')
-                .filter_map(|p| seat(p).and_then(host_seat))
+            roles.fallback = worker_seats::fallbacks(value, &any, &any)
+                .into_iter()
+                .filter_map(|entry| entry.ok()?.seat)
                 .collect();
         }
     }
@@ -191,11 +195,11 @@ pub fn split(markdown: &str) -> (String, Option<Vec<String>>) {
 fn plan_items(lines: &[String]) -> Vec<PlanItem> {
     let mut out = Vec::new();
     let mut current: Option<PlanItem> = None;
-    // The lines under the item being read, which hold its attempts when it asks for several.
+    // The lines under the item being read, which hold its competition when it asks for one.
     let mut body: Vec<&str> = Vec::new();
     let close = |current: &mut Option<PlanItem>, body: &mut Vec<&str>, out: &mut Vec<PlanItem>| {
         if let Some(mut item) = current.take() {
-            item.attempts = crate::attempts::in_body(body);
+            item.competition = crate::competition::in_body(body);
             item.body = body.iter().map(|l| (*l).to_owned()).collect();
             out.push(item);
         }
@@ -211,7 +215,7 @@ fn plan_items(lines: &[String]) -> Vec<PlanItem> {
                 state,
                 roles: Roles::default(),
                 priority: String::new(),
-                attempts: None,
+                competition: None,
                 body: Vec::new(),
             });
         } else if !line.is_empty() && !line.starts_with(char::is_whitespace) {
@@ -583,10 +587,10 @@ mod tests {
 
     #[test]
     fn role_defaults_read_the_rules_or_stay_empty() {
-        let [_, helper, _] = role_defaults(Some(
+        let [_, agent, _] = role_defaults(Some(
             r#"{"agents":{"builder":{"host":"cursor","model":"g"}}}"#,
         ));
-        assert_eq!(helper, ["cursor".to_owned(), "g".to_owned(), String::new()]);
+        assert_eq!(agent, ["cursor".to_owned(), "g".to_owned(), String::new()]);
         assert_eq!(
             role_defaults(None)[0],
             [String::new(), String::new(), String::new()]

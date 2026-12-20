@@ -43,7 +43,7 @@ fn ns(f: &Fixture, args: &[&str]) -> (String, String, i32) {
             "NIGHTSHIFT_PLUGIN_ROOT",
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
         )
-        .env_remove("NIGHTSHIFT_RUN");
+        .env_remove("NIGHTSHIFT_SHIFT");
     execute(command, None)
 }
 
@@ -58,7 +58,7 @@ fn read(f: &Fixture, rel: &str) -> String {
     std::fs::read_to_string(f.project.join(".nightshift").join(rel)).unwrap_or_default()
 }
 
-const ITEM: [&str; 4] = ["--run", "done", "--item", "aa11"];
+const ITEM: [&str; 4] = ["--shift", "done", "--item", "aa11"];
 
 fn with<'a>(first: &'a str, rest: &[&'a str]) -> Vec<&'a str> {
     let mut args = vec![first];
@@ -137,7 +137,7 @@ fn a_comment_reaches_the_next_shift_once_and_its_reply_shows_under_it() {
     assert!(told.contains("The owner asks about the receipt of '1. Keep the heading.' (run done), on \"Evidence — The export\": Is this the new heading?"), "{told}");
     assert!(
         told.contains(&format!(
-            "ns review reply --run done --item aa11 --comment {id}"
+            "ns review reply --shift done --item aa11 --comment {id}"
         )),
         "{told}"
     );
@@ -253,7 +253,9 @@ fn accepting_marks_an_item_reviewed_and_only_a_finished_one() {
     assert!(matches!(&accepted.verdicts[0], Verdict::Accepted { by, .. } if by == "Mina"));
     let (out, _, code) = ns(
         &f,
-        &["accept", "--run", "done", "--item", "bb22", "--by", "Mina"],
+        &[
+            "accept", "--shift", "done", "--item", "bb22", "--by", "Mina",
+        ],
     );
     assert_eq!(code, 1);
     assert!(out.starts_with("refuse item bb22 is not finished"), "{out}");
@@ -385,7 +387,7 @@ fn a_revision_goes_into_a_running_shift_and_the_record_keeps_each_in_order() {
         &f,
         &[
             "send-back",
-            "--run",
+            "--shift",
             "next",
             "--item",
             "cc33",

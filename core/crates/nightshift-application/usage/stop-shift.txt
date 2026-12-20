@@ -1,9 +1,9 @@
 ns stop-shift — issue a stop-work order. Hardhat stays until clock-out writes ENDED.
 
-  ns stop-shift --project DIR [--reason TEXT] [--run NAME]
+  ns stop-shift --project DIR [--reason TEXT] [--shift NAME]
 
 --project is required. Does not use the current working directory. In a workspace that keeps
-runs, the stop-work order goes to the run named with --run, by NIGHTSHIFT_RUN, or the only one;
+runs, the stop-work order goes to the run named with --shift, by NIGHTSHIFT_SHIFT, or the only one;
 with several runs and none named, nothing is stopped and the runs are listed. The shift log
 line is that reason, or "stopped by owner" when none was given. When the named run is a helper,
 its recorded worker is ended the way a shift ends its helpers, and this command waits until

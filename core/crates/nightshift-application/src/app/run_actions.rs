@@ -1,5 +1,5 @@
 //! Starting a plan, stopping a shift and messaging it, checked and then done by the plugin's own
-//! `start-run`, `stop-shift` and `send-message`.
+//! `start-shift`, `stop-shift` and `send-message`.
 
 use std::path::Path;
 use std::sync::LazyLock;
@@ -26,7 +26,7 @@ const NAME_MAX: usize = 200;
 /// `stop-shift` exits 2 when it wrote the stop-work order but could not confirm the watchman; the
 /// order is on disk, which is what was asked.
 const STOP_UNCONFIRMED: i32 = 2;
-/// The line `start-run` prints once the run's folder exists.
+/// The line `start-shift` prints once the run's folder exists.
 const STARTED_PREFIX: &str = "ok run ";
 
 /// A field of a request that cannot take its value.
@@ -168,7 +168,7 @@ fn args(parts: &[&str]) -> Vec<String> {
 fn start_args(project: &Path, request: &Start) -> Vec<String> {
     let path = project.to_string_lossy();
     let mut a = args(&[
-        "start-run",
+        "start-shift",
         "--project",
         &path,
         "--plan",
@@ -232,7 +232,7 @@ pub fn start(
         .map(str::to_owned)
         .ok_or_else(|| {
             eprintln!(
-                "ns ui: start-run in {} printed no run name",
+                "ns ui: start-shift in {} printed no run name",
                 project.display()
             );
             VerbError::Refused {
@@ -240,7 +240,7 @@ pub fn start(
                 stderr: String::new(),
             }
         })?;
-    let unwatched = crate::verbs::start_run::unarmed(&stdout);
+    let unwatched = crate::verbs::start_shift::unarmed(&stdout);
     if let Some(why) = &unwatched {
         eprintln!(
             "ns ui: the shift {shift} in {} started without a watchman: {why}",
@@ -281,9 +281,9 @@ impl std::fmt::Display for StartError {
                     code.map_or_else(|| "no exit status".to_owned(), |c| format!("exit {c}"));
                 let said = stderr.trim();
                 if said.is_empty() {
-                    write!(f, "ns start-run refused ({code})")
+                    write!(f, "ns start-shift refused ({code})")
                 } else {
-                    write!(f, "ns start-run refused ({code}): {said}")
+                    write!(f, "ns start-shift refused ({code}): {said}")
                 }
             }
         }
@@ -375,7 +375,7 @@ pub fn arm_watchman(project: &Path, run: &Run, connection: Option<&str>) -> Resu
         return Err(refused("no agent works this shift yet"));
     };
     let mut env = super::agents::environment_for(&host, connection).map_err(|why| refused(&why))?;
-    env.push(("NIGHTSHIFT_RUN".to_owned(), run.run_name.clone()));
+    env.push(("NIGHTSHIFT_SHIFT".to_owned(), run.run_name.clone()));
     let path = project.to_string_lossy();
     let a = args(&["start-watchman", "--project", &path, "--host", &host]);
     verbs::run_accepted_for(&host, project, &a, &env, |c| c == 0)
@@ -394,11 +394,95 @@ pub fn arm_watchman(project: &Path, run: &Run, connection: Option<&str>) -> Resu
 /// No plugin, or the verb refused.
 pub fn stop(project: &Path, run: &str, reason: Option<&str>) -> Result<(), VerbError> {
     let path = project.to_string_lossy();
-    let mut a = args(&["stop-shift", "--project", &path, "--run", run]);
+    let mut a = args(&["stop-shift", "--project", &path, "--shift", run]);
     if let Some(r) = reason {
         a.extend(["--reason".to_owned(), r.to_owned()]);
     }
     verbs::run_accepted_on(run, project, &a, |c| c == 0 || c == STOP_UNCONFIRMED).map(drop)
+}
+
+/// A later deadline for a shift, as a request's body asks for it: `hours` to add, or `until` as a
+/// time with its offset or an epoch in text.
+///
+/// # Errors
+/// The field that cannot take its value.
+pub fn parse_extend(body: &Value) -> Result<Vec<String>, Invalid> {
+    let f = object(body, &["hours", "until"])?;
+    match (f.get("hours"), f.get("until")) {
+        (Some(hours), None) => hours
+            .as_u64()
+            .filter(|n| *n > 0)
+            .map(|n| vec!["--hours".to_owned(), n.to_string()])
+            .ok_or(Invalid("hours".into())),
+        (None, Some(Value::String(until)))
+            if nightshift_infra::clock::parse_moment(until).is_ok() =>
+        {
+            Ok(vec!["--until".to_owned(), until.clone()])
+        }
+        _ => Err(Invalid("until".into())),
+    }
+}
+
+/// One rule's change, as a request's body asks for it: `rule`, its `value` or `unset`, and the
+/// `scope`, `shift` or `project`.
+///
+/// # Errors
+/// The field that cannot take its value.
+pub fn parse_rule(body: &Value) -> Result<Vec<String>, Invalid> {
+    let f = object(body, &["rule", "value", "unset", "scope"])?;
+    let text = |name: &str| match f.get(name) {
+        Some(Value::String(s)) if !s.is_empty() && !s.starts_with("--") => Ok(s.clone()),
+        _ => Err(Invalid(name.into())),
+    };
+    let rule = text("rule")?;
+    let value = match (f.get("value"), f.get("unset")) {
+        (None, Some(Value::Bool(true))) => "--unset".to_owned(),
+        (Some(Value::String(s)), None) if !s.starts_with("--") && !s.contains('\0') => s.clone(),
+        (Some(other), None) if !other.is_string() => other.to_string(),
+        _ => return Err(Invalid("value".into())),
+    };
+    let scope = text("scope")?;
+    if !["shift", "project"].contains(&scope.as_str()) {
+        return Err(Invalid("scope".into()));
+    }
+    Ok(vec![rule, value, "--scope".to_owned(), scope])
+}
+
+/// Run one of the owner's two commands on the shift `run` for the person's click, which is its
+/// proof.
+///
+/// # Errors
+/// No plugin, or the verb refused, with its reason.
+pub fn change_by_click(
+    project: &Path,
+    run: &str,
+    verb: &str,
+    change: &[String],
+) -> Result<(), VerbError> {
+    let refused = |why: &str| VerbError::Refused {
+        code: None,
+        stderr: format!("refuse {verb} {why}"),
+    };
+    let path = project.to_string_lossy();
+    let mut a = args(&[verb, "--project", &path]);
+    a.extend(change.iter().cloned());
+    a.extend(args(&["--shift", run]));
+    let call = nightshift_domain::owner_request::call(verb, &a[1..]);
+    nightshift_infra::site::Site::open(project, None)
+        .map_err(|e| e.to_string())
+        .and_then(|site| {
+            nightshift_infra::owner_request::clicked(&site, &call).map_err(|e| e.to_string())
+        })
+        .map_err(|e| refused(&format!("the request could not be recorded: {e}")))?;
+    verbs::run_accepted_on(run, project, &a, |c| c == 0)
+        .map(drop)
+        .map_err(|e| match e {
+            VerbError::Refused { stderr, .. } if verbs::reason(&stderr).is_none() => {
+                let why = stderr.trim();
+                refused(why.strip_prefix(&format!("{verb}: ")).unwrap_or(why))
+            }
+            other => other,
+        })
 }
 
 /// Send the shift `run` a message.
@@ -411,7 +495,7 @@ pub fn message(project: &Path, run: &str, text: &str) -> Result<(), VerbError> {
         "send-message",
         "--project",
         &path,
-        "--run",
+        "--shift",
         run,
         "--text",
         text,
@@ -534,17 +618,17 @@ pub fn choose_attempt(
 ) -> Result<(), VerbError> {
     let path = project.to_string_lossy();
     let mut a = args(&[
-        "attempts",
+        "competition",
         "judge",
         "--project",
         &path,
-        "--run",
+        "--shift",
         run,
         "--item",
         item,
         "--by",
         "the person",
-        "--take",
+        "--candidate",
         &choice.take.to_string(),
         "--why",
         &choice.why,
@@ -564,7 +648,7 @@ pub fn review(project: &Path, run: &str, item: &str, action: &[String]) -> Resul
     let path = project.to_string_lossy();
     let mut a = args(&["review"]);
     a.push(action.first().cloned().unwrap_or_default());
-    a.extend(args(&["--project", &path, "--run", run, "--item", item]));
+    a.extend(args(&["--project", &path, "--shift", run, "--item", item]));
     a.extend(action.iter().skip(1).cloned());
     verbs::run_accepted_on(run, project, &a, |c| c == 0).map(drop)
 }
@@ -575,7 +659,9 @@ mod tests {
 
     use std::path::Path;
 
-    use super::{parse_message, parse_start, parse_stop, start_args, Invalid};
+    use super::{
+        parse_extend, parse_message, parse_rule, parse_start, parse_stop, start_args, Invalid,
+    };
 
     #[test]
     fn a_start_names_a_plan_and_a_host_and_nothing_else() {
@@ -615,6 +701,30 @@ mod tests {
         assert_eq!(
             parse_start(&json!({ "plan": "p", "host": "cursor", "trustFolder": "yes" })),
             Err(Invalid("trustFolder".into()))
+        );
+    }
+
+    #[test]
+    fn a_click_asks_for_one_length_or_one_rule() {
+        let words = |list: &[&str]| -> Vec<String> { list.iter().map(|w| (*w).into()).collect() };
+        assert_eq!(
+            parse_extend(&json!({ "hours": 12 })),
+            Ok(words(&["--hours", "12"]))
+        );
+        assert!(parse_extend(&json!({ "hours": 0 })).is_err());
+        assert!(parse_extend(&json!({ "until": "later" })).is_err());
+        assert!(parse_extend(&json!({ "hours": 1, "until": "2026-12-20T18:00Z" })).is_err());
+        assert_eq!(
+            parse_rule(&json!({ "rule": "stallMax", "value": 4, "scope": "shift" })),
+            Ok(words(&["stallMax", "4", "--scope", "shift"]))
+        );
+        assert_eq!(
+            parse_rule(&json!({ "rule": "stallMax", "unset": true, "scope": "project" })),
+            Ok(words(&["stallMax", "--unset", "--scope", "project"]))
+        );
+        assert_eq!(
+            parse_rule(&json!({ "rule": "stallMax", "value": 4, "scope": "all" })),
+            Err(Invalid("scope".into()))
         );
     }
 

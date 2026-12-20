@@ -16,7 +16,7 @@ fn shell(site: &Fixture) -> (String, i32) {
             .arg(format!(". '{}'; ns_archive_root \"$1\"", lib.display()))
             .arg("bash")
             .arg(&site.project)
-            .env("NIGHTSHIFT_RUN", "night");
+            .env("NIGHTSHIFT_SHIFT", "night");
         crate::recorded::shell(&mut command)
     };
     (

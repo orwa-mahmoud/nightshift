@@ -18,8 +18,8 @@ use nightshift_infra::shift_end::{self, rule};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::{
-    allowance, clock, evidence, gate_usage, hook_io, hosts, list_history, pulse, shift_log, status,
-    usage, worker,
+    allowance, clock, evidence, gate_usage, hook_io, hosts, list_history, progress, pulse,
+    shift_log, status, usage,
 };
 
 use super::Hook;
@@ -232,10 +232,10 @@ impl Gate<'_> {
                 .is_some_and(|t| t.lines().next() == Some(nonce.as_str()))
     }
 
-    fn worker_blocked(fingerprint: &str) -> bool {
-        let mark = std::env::var("NIGHTSHIFT_WORKER_MARK").unwrap_or_default();
+    /// Whether this is a headless worker and nothing moved since it was launched.
+    fn worker_blocked(&self, stops: &progress::Stops) -> bool {
         let nonce = std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default();
-        !mark.is_empty() && !nonce.is_empty() && fingerprint == mark
+        progress::since_launch(&self.site, &nonce, &stops.now).is_some_and(|p| p.proven_still())
     }
 
     fn hold_worker_revival(&self) {
@@ -248,14 +248,14 @@ impl Gate<'_> {
     }
 
     fn blocked_worker_message(&self) -> String {
-        format!("Nothing has moved this shift since this headless session started: no tick, no commit, no checkpoint. Something blocks you that only the owner can clear (a refused folder, a permission prompt nobody can answer, a missing tool). Write it as one entry in {}: what you tried, what was refused, and what would unblock it. Then end your turn: this session will be let go, and the watchman will not start another worker on this run until Start is run again.", self.site.name("parking-lot"))
+        format!("Nothing has moved this shift since this headless session started: no tick, no commit, no checkpoint, and nothing new in a receipt, the snag log or the shift log. Something blocks you that only the owner can clear (a refused folder, a permission prompt nobody can answer, a missing tool). Write it as one entry in {}: what you tried, what was refused, and what would unblock it. Then end your turn: this session will be let go, and the watchman will not start another worker on this run until Start is run again.", self.site.name("parking-lot"))
     }
 
-    fn long_unit_warn_due(&self, minutes: &str) -> bool {
+    fn long_unit_warn_due(&self, minutes: &str, stops: &progress::Stops) -> bool {
         let Ok(mins) = minutes.parse::<i64>() else {
             return false;
         };
-        if mins == 0 {
+        if mins == 0 || !stops.stuck {
             return false;
         }
         let Some(armed) = self.path("armed").filter(|a| is_plain_file(a)) else {
@@ -269,7 +269,8 @@ impl Gate<'_> {
         else {
             return false;
         };
-        clock::epoch_now() - start >= mins * 60 && worker::checkpoint_token(&self.site) == "none"
+        let moved = stops.moved_at.map_or(start, |at| at.max(start));
+        clock::epoch_now() - moved >= mins * 60
     }
 
     fn open_item(&self) -> String {
@@ -420,11 +421,18 @@ impl Gate<'_> {
         }
     }
 
-    /// The stall guard: consecutive stop attempts with no progress (a tick, a commit, or an
-    /// artifact receipt). Held by default and warned about every `stallWarnEvery` stuck attempts;
+    /// The stall guard: consecutive stop attempts with no progress, as [`progress::Stops`] counts
+    /// them. An attempt whose progress could not be read in full is never held against the shift:
+    /// what failed, and what to do about it, goes to the shift log once. Held by default and warned about every `stallWarnEvery` stuck attempts;
     /// ended only on the owner's `stallMax`. `Some` answers the stop; `None` carries on, with
     /// `blocked` set for a headless worker that moved nothing since its launch.
-    fn stall_guard(&self, max: &str, warn: &str, blocked: &mut bool) -> Option<Answer> {
+    fn stall_guard(
+        &self,
+        stops: &progress::Stops,
+        max: &str,
+        warn: &str,
+        blocked: &mut bool,
+    ) -> Option<Answer> {
         let (Ok(max), Some(warn)) = (
             max.parse::<u64>(),
             warn.parse::<u64>().ok().filter(|w| *w > 0),
@@ -432,21 +440,24 @@ impl Gate<'_> {
             self.log(&format!("stall guard down — stallMax/stallWarnEvery unreadable ({} absent or incomplete); run Setup again (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex or Cursor)", self.site.name("rules")));
             return None;
         };
-        let fingerprint = worker::progress_mark(&self.site);
-        let stall = self.path("stall")?;
-        let (prev, n) = read_stall(&stall);
-        let mut attempts = if prev == fingerprint { n + 1 } else { 1 };
+        for what in &stops.untold {
+            self.log(&format!("progress could not be read in full: {what}; until it can, no stop attempt counts as stuck"));
+        }
+        let mut attempts = stops.attempts;
         if max > 0 {
-            if attempts >= max {
+            if stops.stuck && attempts >= max {
                 return Some(self.end_stalled(attempts));
             }
-        } else if attempts >= warn {
-            self.log(&format!("stall warning — session active, no durable checkpoint since the last {attempts} stop attempts, {}/{} done; keeping shift open", self.ticked, self.total()));
+        } else if stops.stuck && attempts >= warn {
+            self.log(&format!("stall warning — session active, no progress since the last {attempts} stop attempts, {}/{} done; keeping shift open", self.ticked, self.total()));
             attempts = 0;
-            *blocked = Self::worker_blocked(&fingerprint);
+            *blocked = self.worker_blocked(stops);
         }
-        if let Err(e) = replace_marker(&stall, &format!("{fingerprint}\n{attempts}\n")) {
-            eprintln!("nightshift: {} was not written: {e}", stall.display());
+        if let Err(e) = stops.keep(&self.site, attempts) {
+            eprintln!(
+                "nightshift: {} was not written: {e}",
+                self.site.name("stall")
+            );
         }
         None
     }
@@ -481,21 +492,7 @@ pub fn run(hook: &Hook) -> u8 {
     0
 }
 
-/// The fingerprint and the attempt count the stall marker holds; an empty fingerprint and no
-/// attempts when there is no marker.
-fn read_stall(stall: &Path) -> (String, u64) {
-    if !is_plain_file(stall) {
-        return (String::new(), 0);
-    }
-    let t = fs::read_to_string(stall).unwrap_or_default();
-    let mut l = t.lines();
-    (
-        l.next().unwrap_or("").to_owned(),
-        l.next().and_then(|n| n.parse::<u64>().ok()).unwrap_or(0),
-    )
-}
-
-/// The answer for a conversation that does not own the shift, or for a helper run, which is let
+/// The answer for a conversation that does not own the shift, or for an agent, which is let
 /// go at its first stop; `None` for the owner, whose stop the gate decides.
 fn not_owned(gate: &Gate<'_>, caller: &Caller) -> Option<Answer> {
     let hook = gate.hook;
@@ -522,9 +519,9 @@ fn not_owned(gate: &Gate<'_>, caller: &Caller) -> Option<Answer> {
     if hook.input.waits_on_itself {
         return Some(Answer::Release);
     }
-    // A helper run is let go at its first stop; its coordinator ticks the item.
+    // An agent is let go at its first stop; its coordinator ticks the item.
     let run = gate.site.selected_shift()?;
-    if gate.site.layout().helper_field(&run, "parent").is_some() {
+    if gate.site.layout().agent_field(&run, "parent").is_some() {
         let _ = shift_end::end(&gate.site, "helper stopped");
         return Some(Answer::Release);
     }
@@ -648,7 +645,8 @@ fn owned(
     if !unreadable && (!punch_file.is_some_and(Path::is_file) || gate.open == 0) {
         return clock_out_done(gate);
     }
-    // 3. Quitting time.
+    // 3. Quitting time. An extension the owner made and something interrupted is finished first.
+    nightshift_infra::deadline::settle(&gate.site);
     if gate.deadline_passed() {
         gate.log(&format!(
             "quitting time — shift ended, {}/{} done, items left open",
@@ -664,7 +662,7 @@ fn owned(
     }
     let transcript = Path::new(&hook.input.transcript);
     note_allowance(gate, transcript);
-    release_for_helpers(gate)
+    release_for_agents(gate)
         .or_else(|| release_blocked_worker(gate, transcript))
         .or_else(|| release_at_limit(gate, transcript))
         .or_else(|| release_for_subagents(gate, transcript))
@@ -781,14 +779,14 @@ fn release_for_subagents(gate: &Gate<'_>, transcript: &Path) -> Option<Answer> {
     Some(Answer::Release)
 }
 
-/// A coordinator whose every open item is with a helper still at work, or comes after one that is,
+/// A coordinator whose every open item is with an agent still at work, or comes after one that is,
 /// has nothing to do but wait, and waiting is no block. An item that could start now holds the
-/// stop, and so does a helper that died or went idle: its coordinator has to look at it.
-fn release_for_helpers(gate: &Gate<'_>) -> Option<Answer> {
+/// stop, and so does an agent that died or went idle: its coordinator has to look at it.
+fn release_for_agents(gate: &Gate<'_>) -> Option<Answer> {
     if !resumed_after_waiting(gate) {
         return None;
     }
-    let worked = nightshift_infra::helpers::worked_items(&gate.site, &gate.site.selected_shift()?);
+    let worked = nightshift_infra::agents::worked_items(&gate.site, &gate.site.selected_shift()?);
     let list = fs::read_to_string(gate.path("punch-list")?).ok()?;
     let open: Vec<Open> = nightshift_domain::run_records::items(Some(&list))
         .into_iter()
@@ -811,9 +809,9 @@ fn release_for_helpers(gate: &Gate<'_>) -> Option<Answer> {
     Some(Answer::Release)
 }
 
-/// Whether something brings this session back once its helpers report. A headless session ends
+/// Whether something brings this session back once its agents report. A headless session ends
 /// with its turn, and its host or the watchman resumes the shift, as for any worker that ended. An
-/// interactive one stays open and idle: no host wakes it for a helper with a process of its own, so
+/// interactive one stays open and idle: no host wakes it for an agent with a process of its own, so
 /// it is let go only while a live watchman watches the shift, which resumes a session that stays
 /// idle. One waiting on its own subagents is woken by its host, and [`release_for_subagents`] lets
 /// it go.
@@ -830,12 +828,13 @@ fn resumed_after_waiting(gate: &Gate<'_>) -> bool {
 fn keep_working(gate: &Gate<'_>) -> Answer {
     let stop_present = || gate.path("stop").is_some_and(|s| s.is_file());
     let (stall_warn, long_unit) = (&gate.stall_warn, &gate.long_unit);
+    let stops = progress::Stops::at(&gate.site);
     let mut blocked = false;
-    if let Some(a) = gate.stall_guard(&gate.stall_max, stall_warn, &mut blocked) {
+    if let Some(a) = gate.stall_guard(&stops, &gate.stall_max, stall_warn, &mut blocked) {
         return a;
     }
-    if gate.long_unit_warn_due(long_unit) {
-        gate.log(&format!("long unit warning — live unit has run {long_unit}m without a durable checkpoint; keeping shift open"));
+    if gate.long_unit_warn_due(long_unit, &stops) {
+        gate.log(&format!("long unit warning — live unit has run {long_unit}m without progress; keeping shift open"));
     }
     if blocked {
         gate.hold_worker_revival();

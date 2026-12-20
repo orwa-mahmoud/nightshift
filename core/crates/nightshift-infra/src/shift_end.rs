@@ -1,5 +1,5 @@
 //! The one terminal sequence every host gate and the watchman end a shift through: the ended
-//! marker, the run disarmed, its helpers stopped, its usage closed and its lease released, then
+//! marker, the run disarmed, its agents stopped, its usage closed and its lease released, then
 //! the records a morning reads drawn. Later steps log a failure and carry on; the release stands
 //! once the ended marker is a real file and the armed marker is gone.
 
@@ -101,7 +101,7 @@ fn run_verb(site: &Site, args: &[&str]) -> Result<(), String> {
         .stdin(Stdio::null());
     // The verb reads which run it is for from here: whoever ends the shift may hold no run itself.
     if let Some(run) = site.selected_shift() {
-        verb.env("NIGHTSHIFT_RUN", run);
+        verb.env("NIGHTSHIFT_SHIFT", run);
     }
     let out = verb.output().map_err(|e| e.to_string())?;
     if out.status.success() {
@@ -290,10 +290,10 @@ fn end_watchman(site: &Site) {
     }
 }
 
-/// Clock out a helper run: its contract, deadline and policy belong to the parent, which ends
-/// them; the helper closes its own run and logs in its parent's shift log.
-fn helper_end(site: &Site, parent: &str, summary: &str) -> bool {
-    let helper = site.selected_shift().unwrap_or_default();
+/// Clock out an agent: its contract, deadline and policy belong to the parent, which ends
+/// them; the agent closes its own run and logs in its parent's shift log.
+fn agent_end(site: &Site, parent: &str, summary: &str) -> bool {
+    let agent = site.selected_shift().unwrap_or_default();
     let (Some(ended), Some(armed)) = (site.path("ended"), site.path("armed")) else {
         return false;
     };
@@ -308,7 +308,7 @@ fn helper_end(site: &Site, parent: &str, summary: &str) -> bool {
     if gate_usage::handback(site).is_err() {
         shift_log::note(
             site,
-            &format!("helper {helper} could not close its item's session"),
+            &format!("helper {agent} could not close its item's session"),
         );
     }
     if armed.exists() {
@@ -319,7 +319,7 @@ fn helper_end(site: &Site, parent: &str, summary: &str) -> bool {
     release_lease(site);
     shift_log::note(
         &site.for_shift(parent),
-        &format!("helper {helper} clocked out: {summary}"),
+        &format!("helper {agent} clocked out: {summary}"),
     );
     is_plain_file(&ended) && !armed.exists()
 }
@@ -333,10 +333,10 @@ pub fn end(site: &Site, summary: &str) -> bool {
     }
     let run = site.selected_shift().unwrap_or_default();
     if let Some(parent) = site.parent_shift() {
-        return helper_end(site, &parent, summary);
+        return agent_end(site, &parent, summary);
     }
-    // Whatever ends the shift ends its helpers.
-    if let Err(e) = control::stop_run_helpers(site, &run, "stopped with its shift") {
+    // Whatever ends the shift ends its agents.
+    if let Err(e) = control::stop_run_agents(site, &run, "stopped with its shift") {
         shift_log::note(site, &format!("its helpers were not all stopped: {e}"));
     }
     let (Some(ended), Some(armed)) = (site.path("ended"), site.path("armed")) else {

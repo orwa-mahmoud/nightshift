@@ -429,7 +429,10 @@ impl Plan<'_> {
                 agents = Some(from.clone());
             }
             let name = free_name(&mut taken, inner_name(&e));
-            moves.add(from, under(&group.at, &name), out);
+            moves.add(from.clone(), under(&group.at, &name), out);
+            if name == RUNTIME_FOLDER {
+                self.told(&from, &group.at, moves, out);
+            }
         }
         moves.emptied.push(filing.shift.clone());
         moves.renamed.push((filing.shift.clone(), group.at.clone()));
@@ -445,7 +448,7 @@ impl Plan<'_> {
             disk: &filing.shift,
             now: &group.at,
         };
-        self.competitions(place, out);
+        self.competitions(place, moves, out);
     }
 }
 

@@ -36,13 +36,13 @@ orders, receipts, archives, research, opportunities, and shift history stay on d
 a later Stop event to write the marker — the helper writes it now.
 
 When the workspace holds several runs, Stop acts on one run: the owner's named run with
-`--run <name>`, or the run this conversation works on. With several runs and
+`--shift <name>`, or the run this conversation works on. With several runs and
 none named it stops nothing and lists them, and an unknown name is refused the same way: ask which
 run the owner means only when the request did not name one, then run Stop for that run. Stopping one
 run leaves every other run working. Stopping a shift also stops each of its helpers: the helper gets
 its own stop-work order, its worker is ended, and what it left in its worktree stays on disk; the
 stop helper prints one `helper <name> <item> <state>` line for each. Stopping the helper's own
-run, with `--run`, ends the worker that run records and waits until the process is gone, then
+run, with `--shift`, ends the worker that run records and waits until the process is gone, then
 closes the run, because that worker will not clock out. The shift stays armed.
 
 Report the helper's `open-items` count and that the deadline was preserved. A second Stop is safe.
@@ -57,6 +57,6 @@ This works from the bound conversation, from a helper conversation, and when a f
 **Panic form (does not disarm immediately):** from any POSIX terminal,
 `touch "$("$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" path stop)"`. In native Windows PowerShell, run
 `New-Item -ItemType File -Force (& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" path stop)`. With
-several runs, set `NIGHTSHIFT_RUN` to the run first (native Windows: `$env:NIGHTSHIFT_RUN`). That
+several runs, set `NIGHTSHIFT_SHIFT` to the run first (native Windows: `$env:NIGHTSHIFT_SHIFT`). That
 marker is honored at the next Stop event or watchman wake. Prefer the helper when the model is
 stuck — it does not wait for that event.

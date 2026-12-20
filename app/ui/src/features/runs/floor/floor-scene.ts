@@ -1,5 +1,6 @@
 import { AmbientLight, DirectionalLight, type Object3D, PCFShadowMap, PerspectiveCamera, Raycaster, Scene, Timer, Vector2, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { allowanceSizes, type FloorActivity, NO_ACTIVITY } from "./activity";
 import type { Cast, Figure } from "./cast";
 import { sideBySide } from "./choreography";
 import { STATION_STATES, type WorkerRole } from "./replay";
@@ -8,7 +9,8 @@ import { Board } from "./scene/board";
 import { Burst } from "./scene/burst";
 import { Director } from "./scene/director";
 import { Desk } from "./scene/desk";
-import type { Box } from "./scene/energy-route";
+import { stationWidth } from "./scene/energy";
+import type { Box, Spot as FloorSpot } from "./scene/energy-route";
 import { Errands, type Spot } from "./scene/errands";
 import type { DirectedFigure } from "./scene/figure";
 import type { FloorPalette } from "./scene/palette";
@@ -17,11 +19,13 @@ import { type Pose, POSES, Robot } from "./scene/robot";
 import { Room, WALL_AT } from "./scene/room";
 import { at, discard } from "./scene/shapes";
 import { skyAt, skyBackground } from "./scene/sky";
-import { clockAt, type SceneClock, type Timing } from "./scene/timing";
+import { type SceneWords, Shows } from "./scene/shows";
+import { clockAt, RUN_ON_MS, type SceneClock, type Timing } from "./scene/timing";
 import { LEAVE_REASONS, type LeaveReason } from "@contracts/timeline";
 import { Crew } from "./scene/crew";
 import { type DeskSeat, LEAD_DESK, SIDES, type StandingDesk } from "./seating";
 import type { Actor, Departure, Paper, Stage } from "./stage";
+import { SECOND_MS } from "@core/time";
 
 export type { FloorPalette } from "./scene/palette";
 
@@ -44,6 +48,10 @@ const FRONT = 2;
 const EDGE = 0.6;
 const SHELF = 2.5;
 const BENCH_AT = 0.95;
+/** How far from the wall the furniture along it reaches. */
+const ALONG_WALL = BENCH_AT + 0.4;
+/** The room an energy station takes beside its dispensers. */
+const STATION_GAP = 0.6;
 /** How far before the wall somebody stands to reach a paper. */
 const AT_BOARD = 0.85;
 /** A longer plan hangs on a larger board, in a higher room. */
@@ -115,6 +123,8 @@ interface Player {
   where: Vector3;
   /** The chair it sits on now; null while it is on its way or on the bench. */
   sits: DeskSeat | null;
+  /** When it was seen to sit down there, in the shift's time; null when a jump put it there. */
+  satAt: number | null;
 }
 
 /** What a figure has to fetch and bring when the floor changes. */
@@ -211,8 +221,11 @@ const rolledIn = (before: Stage, now: Stage): ReadonlyMap<string, StandingDesk> 
 export class FloorScene {
   /** How fast everyone moves; 1 is their ordinary walk. */
   pace = 1;
-  /** How the shift's time goes by, for whatever on the floor moves with it. */
-  timing: Timing = { kind: "live" };
+  #timing: Timing = { kind: "live" };
+  /** The person's own clock when the shift's time was put where it is. */
+  #timedAt = 0;
+  /** How many milliseconds a time that stands has run on since its moment was acted out. */
+  #ranOn = RUN_ON_MS;
   readonly #renderer: WebGLRenderer;
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, 300);
@@ -256,6 +269,12 @@ export class FloorScene {
   #behind = false;
   #moved = false;
   #frame = 0;
+  readonly #shows: Shows;
+  #activity: FloorActivity = NO_ACTIVITY;
+  #plan: FloorPlan | null = null;
+  /** Counts up each time somebody sits down or gets up. */
+  #seated = 0;
+  #station: FloorSpot & { readonly width: number } = { x: 0, z: 0, width: 0 };
   #pressedAt: Vector2 | null = null;
 
   constructor(
@@ -273,7 +292,8 @@ export class FloorScene {
     this.#sun.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
     this.#sun.shadow.bias = -0.0004;
     this.#sun.shadow.normalBias = 0.03;
-    this.#scene.add(this.#ambient, this.#sun, this.#sun.target);
+    this.#shows = new Shows({ figureOf: (agentId) => this.figureOf(agentId), satAt: (agentId) => this.#playerOf(agentId)?.satAt ?? null, deskOf: (deskId) => this.#desks.get(deskId) });
+    this.#scene.add(this.#ambient, this.#sun, this.#sun.target, this.#shows.group);
     this.#controls = new OrbitControls(this.#camera, this.#renderer.domElement);
     this.#director = new Director(this.#controls);
     this.#controls.enableDamping = !reducedMotion;
@@ -286,6 +306,7 @@ export class FloorScene {
     this.#resize.observe(container);
     this.#renderer.domElement.addEventListener("pointerdown", this.#press);
     this.#renderer.domElement.addEventListener("pointerup", this.#release);
+    document.addEventListener("visibilitychange", this.#look);
     this.setTime(Date.now());
     this.#fit();
     this.#loop();
@@ -293,27 +314,54 @@ export class FloorScene {
 
   /** Whether somebody is still on the way: the next moment is better shown once they are there. */
   get busy(): boolean {
-    return [...this.#players.values()].some((player) => player.errands.busy);
+    for (const { errands } of this.#players.values()) if (errands.busy) return true;
+    return false;
+  }
+
+  /** How the shift's time goes by, for whatever on the floor moves with it. */
+  get timing(): Timing {
+    return this.#timing;
+  }
+
+  set timing(timing: Timing) {
+    // Stopped on the way, what the last moment began still comes to its end.
+    if (this.#timing.kind === "plays" && timing.kind === "stands") this.#ranOn = 0;
+    this.#timing = timing;
+    this.#timedAt = Date.now();
   }
 
   /** The instant on show, in the shift's own time. */
   get clock(): SceneClock {
-    return clockAt(this.timing, Date.now(), this.reducedMotion);
+    const now = Date.now();
+    return clockAt(this.#timing, { now, passed: this.#timing.kind === "stands" ? this.#ranOn : now - this.#timedAt, reducedMotion: this.reducedMotion });
   }
 
   /** Where everyone sits at the moment shown, and what stands on the floor; null before there is one. */
   get plan(): FloorPlan | null {
     if (this.#stage === null) return null;
     const { width, depth } = this.#size;
-    // The plan, the shelf and the bench line the wall, as far as the aisle.
-    const wall: Box = { minX: -width / 2, maxX: width / 2, minZ: -depth / 2, maxZ: -depth / 2 + BENCH_AT + 0.4 };
-    return planOf(this.#stage, this.#places, { minX: -width / 2, maxX: width / 2, minZ: -depth / 2, maxZ: depth / 2 }, [wall]);
+    const room: Box = { minX: -width / 2, maxX: width / 2, minZ: -depth / 2, maxZ: depth / 2 };
+    // The plan, the shelf and the bench line the wall, as far as the aisle; the energy station stands between them.
+    const wall: Box = { ...room, maxZ: room.minZ + ALONG_WALL };
+    const { x, width: station } = this.#station;
+    this.#plan ??= planOf(this.#stage, this.#places, room, station === 0 ? [wall] : [{ ...wall, maxX: x }, { ...wall, minX: x + station }]);
+    return this.#plan;
+  }
+
+  #playerOf(agentId: string): Player | undefined {
+    const actor = this.#stage?.actors.find((candidate) => candidate.workerId === agentId);
+    return actor === undefined ? undefined : this.#players.get(actor.figureId);
+  }
+
+  /** What is acted at the desks and the energy station from now on. `build` makes the room its dispensers need. */
+  follow(activity: FloorActivity, words: SceneWords): void {
+    this.#activity = activity;
+    this.#shows.follow(activity, words);
   }
 
   /** The figure of an agent in its chair, for whoever directs it there; undefined while it has none or is on its way. */
   figureOf(agentId: string): DirectedFigure | undefined {
-    const actor = this.#stage?.actors.find((candidate) => candidate.workerId === agentId);
-    const player = actor === undefined ? undefined : this.#players.get(actor.figureId);
+    const player = this.#playerOf(agentId);
     return player?.sits === null ? undefined : player?.robot.directed;
   }
 
@@ -323,6 +371,7 @@ export class FloorScene {
     for (const [id, desk] of this.#desks) this.#remove(id, desk);
     this.#players.clear();
     this.#stage = null;
+    this.#plan = null;
     this.#coming.clear();
     this.#dismiss();
     this.#unwritten.clear();
@@ -330,10 +379,12 @@ export class FloorScene {
     const plan = board.width;
     const seats = benchWidth(cast.figures.length);
     const { width: across, rows } = new DeskPlaces(cast.seating.places, 0, 0);
-    const width = Math.max(EDGE + plan + SHELF + seats + EDGE + 0.9, across + 1);
+    const station = stationWidth(allowanceSizes(this.#activity));
+    const width = Math.max(EDGE + plan + SHELF + (station === 0 ? 0 : station + STATION_GAP) + seats + EDGE + 0.9, across + 1);
     const depth = FIRST_ROW + (rows - 1) * BETWEEN.rows + FRONT;
     this.#places = new DeskPlaces(cast.seating.places, -depth / 2 + FIRST_ROW, -depth / 2 + AISLE);
     this.#size = { width, depth, height: board.height + OVER_BOARD };
+    this.#station = { x: -width / 2 + EDGE + plan + SHELF, z: -depth / 2 + BENCH_AT, width: station };
     const wall = -depth / 2 + WALL_AT;
     this.#room = new Room(this.#size, EDGE + plan + 0.2, -width / 2 + EDGE + plan + SHELF / 2);
     this.#board = new Board(papers, board, this.palette);
@@ -345,7 +396,7 @@ export class FloorScene {
     this.#built = [this.#room.group, this.#board.group, this.#bench.group];
     cast.figures.forEach((figure, place) => {
       const robot = new Robot(figure, nameOf(figure));
-      this.#players.set(figure.id, { figure, robot, errands: new Errands(robot), place, where: new Vector3(), sits: null });
+      this.#players.set(figure.id, { figure, robot, errands: new Errands(robot), place, where: new Vector3(), sits: null, satAt: null });
       this.#built.push(robot.group);
     });
     this.#scene.add(...this.#built);
@@ -362,6 +413,8 @@ export class FloorScene {
   show(stage: Stage, acted: boolean): void {
     const before = this.#stage;
     this.#stage = stage;
+    this.#plan = null;
+    this.#ranOn = acted ? 0 : RUN_ON_MS;
     this.#papers = new Map(stage.papers.map((paper) => [paper.itemId, paper]));
     this.#room?.dim(stage.paused ? this.palette.paused : null);
     for (const actor of stage.actors) this.#name(actor);
@@ -409,6 +462,8 @@ export class FloorScene {
 
   dispose(): void {
     cancelAnimationFrame(this.#frame);
+    document.removeEventListener("visibilitychange", this.#look);
+    this.#shows.dispose();
     this.#resize.disconnect();
     this.#renderer.domElement.removeEventListener("pointerdown", this.#press);
     this.#renderer.domElement.removeEventListener("pointerup", this.#release);
@@ -537,6 +592,7 @@ export class FloorScene {
       const player = this.#players.get(actor.figureId);
       if (player === undefined) continue;
       const spot = this.#spotOf(actor, player);
+      player.robot.release();
       player.robot.group.rotation.set(0, 0, 0, "XYZ");
       player.robot.group.visible = true;
       player.robot.say(null);
@@ -544,6 +600,7 @@ export class FloorScene {
       player.where = spot.at;
       player.sits = null;
       this.#take(player, actor.seat);
+      player.satAt = null;
     }
     this.#refresh(stage);
   }
@@ -563,7 +620,10 @@ export class FloorScene {
   /** Sits a figure on a chair, or has it get up from the one it has. */
   #take(player: Player, seat: DeskSeat | null): void {
     if (player.sits !== null && !sameChair(player.sits, seat)) this.#desks.get(player.sits.deskId)?.seat(player.sits, null);
+    if (player.sits !== null && seat === null) player.robot.release();
     player.sits = seat;
+    player.satAt = seat === null ? null : this.clock.at;
+    this.#seated += 1;
     if (seat !== null) this.#desks.get(seat.deskId)?.seat(seat, player.figure.colour);
   }
 
@@ -818,6 +878,14 @@ export class FloorScene {
     this.#scene.add(burst.group);
   }
 
+  /** The scenes at the desks and the energy station, at the instant on screen. */
+  #play(): void {
+    const { plan, clock } = this;
+    if (plan === null) return;
+    for (const { robot } of this.#players.values()) robot.eases = !clock.still;
+    this.#shows.show({ plan, clock, timing: this.#timing, seated: this.#seated, station: this.#station });
+  }
+
   #fit(): void {
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
@@ -891,16 +959,23 @@ export class FloorScene {
     }
   }
 
+  /** Nothing is drawn while nobody can see it. */
+  readonly #look = (): void => {
+    cancelAnimationFrame(this.#frame);
+    if (!document.hidden) this.#loop();
+  };
+
   readonly #loop = (): void => {
+    if (document.hidden) return;
     this.#frame = requestAnimationFrame(this.#loop);
     this.#timer.update();
     if (!this.reducedMotion) {
       const passed = Math.min(this.#timer.getDelta(), LONGEST_FRAME);
       const time = this.#timer.getElapsed();
-      for (const { robot, errands, sits } of this.#players.values()) {
+      if (!this.busy) this.#ranOn = Math.min(RUN_ON_MS, this.#ranOn + passed * SECOND_MS);
+      for (const { robot, errands } of this.#players.values()) {
         errands.live(passed, this.pace);
         robot.live(time, passed);
-        if (robot.seated && sits !== null) this.#desks.get(sits.deskId)?.face(sits, robot.group.rotation.y);
       }
       for (const [id, desk] of this.#desks) {
         desk.live(time, passed * this.pace);
@@ -920,6 +995,8 @@ export class FloorScene {
       });
       if (this.#behind && !this.busy && this.#stage !== null) this.#refresh(this.#stage);
     }
+    this.#play();
+    for (const { robot, sits } of this.#players.values()) if (robot.seated && sits !== null) this.#desks.get(sits.deskId)?.face(sits, robot.group.rotation.y);
     this.#controls.update();
     this.#renderer.render(this.#scene, this.#camera);
   };

@@ -1,0 +1,306 @@
+//! One rule of `rules.json`, found by its dotted name in the schema the plugin ships, and a value
+//! for it read and checked before anything is written.
+
+use regex::Regex;
+use serde_json::{Map, Value};
+
+/// The schema of one rule, and the keys that lead to it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rule<'a> {
+    pub path: Vec<String>,
+    schema: &'a Value,
+}
+
+/// What an object of this schema says of the key `key`.
+fn member<'a>(schema: &'a Value, key: &str) -> Option<&'a Value> {
+    if let Some(found) = schema.get("properties").and_then(|p| p.get(key)) {
+        return Some(found);
+    }
+    let by_pattern = schema
+        .get("patternProperties")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .find(|(pattern, _)| Regex::new(pattern).is_ok_and(|r| r.is_match(key)))
+        .map(|(_, found)| found);
+    by_pattern.or_else(|| schema.get("additionalProperties").filter(|a| a.is_object()))
+}
+
+/// The rule called `name` in `schema`: its keys joined with dots. A key that holds a dot itself,
+/// such as a tool's, is the rest of the name.
+#[must_use]
+pub fn find<'a>(schema: &'a Value, name: &str) -> Option<Rule<'a>> {
+    if name.is_empty() || name.starts_with('$') {
+        return None;
+    }
+    let mut at = schema;
+    let mut path = Vec::new();
+    let mut rest = name;
+    loop {
+        let (key, after) = rest.split_once('.').unwrap_or((rest, ""));
+        if key.is_empty() {
+            return None;
+        }
+        let named = at.get("properties").and_then(|p| p.get(key)).is_some();
+        let free = !named && at.get("patternProperties").is_none();
+        let key = if free { rest } else { key };
+        at = member(at, key)?;
+        path.push(key.to_owned());
+        if free || after.is_empty() {
+            return (!rest.ends_with('.')).then_some(Rule { path, schema: at });
+        }
+        rest = after;
+    }
+}
+
+/// Whether the schema's `type`, one word or several, takes `word`.
+fn takes(schema: &Value, word: &str) -> bool {
+    match schema.get("type") {
+        Some(Value::String(t)) => t == word,
+        Some(Value::Array(all)) => all.iter().any(|t| t.as_str() == Some(word)),
+        _ => true,
+    }
+}
+
+fn type_of(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "boolean",
+        Value::Number(n) if n.is_i64() || n.is_u64() => "integer",
+        Value::Number(_) => "number",
+        Value::String(_) => "string",
+        Value::Array(_) => "array",
+        Value::Object(_) => "object",
+    }
+}
+
+/// The types a schema takes, as a sentence names them.
+fn types(schema: &Value) -> String {
+    match schema.get("type") {
+        Some(Value::String(t)) => t.clone(),
+        Some(Value::Array(all)) => all
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(" or "),
+        _ => "value".to_owned(),
+    }
+}
+
+/// What keeps `value` from being what `schema` describes; `at` is its name.
+fn check(schema: &Value, value: &Value, at: &str) -> Result<(), String> {
+    if !takes(schema, type_of(value)) {
+        return Err(format!("{at} takes a JSON {}", types(schema)));
+    }
+    if let Some(choices) = schema.get("enum").and_then(Value::as_array) {
+        if !choices.contains(value) {
+            let all: Vec<String> = choices
+                .iter()
+                .map(|c| c.as_str().map_or_else(|| c.to_string(), str::to_owned))
+                .map(|c| {
+                    if c.is_empty() {
+                        "an empty value".to_owned()
+                    } else {
+                        c
+                    }
+                })
+                .collect();
+            return Err(format!("{at} is one of: {}", all.join(", ")));
+        }
+    }
+    let least = schema.get("minimum").and_then(Value::as_i64);
+    if let (Some(least), Some(n)) = (least, value.as_i64()) {
+        if n < least {
+            return Err(format!("{at} is at least {least}"));
+        }
+    }
+    if let Some(text) = value.as_str() {
+        let shortest = schema.get("minLength").and_then(Value::as_u64).unwrap_or(0);
+        if u64::try_from(text.chars().count()).unwrap_or(u64::MAX) < shortest {
+            return Err(format!("{at} cannot be empty"));
+        }
+        if let Some(pattern) = schema.get("pattern").and_then(Value::as_str) {
+            let shape = Regex::new(pattern)
+                .map_err(|e| format!("the shape of {at} cannot be read: {e}"))?;
+            if !shape.is_match(text) {
+                return Err(format!("{at} does not have the shape {pattern}"));
+            }
+        }
+    }
+    if let (Some(each), Some(all)) = (schema.get("items"), value.as_array()) {
+        for (i, item) in all.iter().enumerate() {
+            check(each, item, &format!("{at}[{i}]"))?;
+        }
+    }
+    if let Some(all) = value.as_object() {
+        for (key, inner) in all {
+            let name = format!("{at}.{key}");
+            let each = member(schema, key).ok_or_else(|| format!("{name} is not a rule"))?;
+            check(each, inner, &name)?;
+        }
+        let needed = schema.get("required").and_then(Value::as_array);
+        for key in needed.into_iter().flatten().filter_map(Value::as_str) {
+            if !all.contains_key(key) {
+                return Err(format!("{at} needs {key}"));
+            }
+        }
+    }
+    Ok(())
+}
+
+impl Rule<'_> {
+    #[must_use]
+    pub fn name(&self) -> String {
+        self.path.join(".")
+    }
+
+    /// The value `text` gives this rule: the text itself for one that takes words, JSON for any
+    /// other.
+    ///
+    /// # Errors
+    /// What the rule takes instead.
+    pub fn read(&self, text: &str) -> Result<Value, String> {
+        let name = self.name();
+        let value = if takes(self.schema, "string") {
+            Value::String(text.to_owned())
+        } else {
+            serde_json::from_str(text)
+                .map_err(|_| format!("{name} takes a JSON {}", types(self.schema)))?
+        };
+        check(self.schema, &value, &name)?;
+        Ok(value)
+    }
+
+    /// What `doc` holds for this rule.
+    #[must_use]
+    pub fn of<'v>(&self, doc: &'v Map<String, Value>) -> Option<&'v Value> {
+        let (first, rest) = self.path.split_first()?;
+        rest.iter().try_fold(doc.get(first)?, |at, key| at.get(key))
+    }
+
+    /// Set this rule in `doc`, or with `None` take it out, with each block that is then empty.
+    ///
+    /// # Errors
+    /// A block on the way holds something other than an object.
+    pub fn put(&self, doc: &mut Map<String, Value>, value: Option<&Value>) -> Result<(), String> {
+        put(doc, &self.path, value).map_err(|key| format!("{key} in the rules file is not a block"))
+    }
+}
+
+fn put(doc: &mut Map<String, Value>, path: &[String], value: Option<&Value>) -> Result<(), String> {
+    let Some((key, rest)) = path.split_first() else {
+        return Ok(());
+    };
+    if rest.is_empty() {
+        match value {
+            Some(v) => {
+                doc.insert(key.clone(), v.clone());
+            }
+            None => {
+                doc.shift_remove(key);
+            }
+        }
+        return Ok(());
+    }
+    if value.is_none() && !doc.contains_key(key) {
+        return Ok(());
+    }
+    let block = doc
+        .entry(key.clone())
+        .or_insert_with(|| Value::Object(Map::new()))
+        .as_object_mut()
+        .ok_or_else(|| key.clone())?;
+    put(block, rest, value)?;
+    if value.is_none() && block.is_empty() {
+        doc.shift_remove(key);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SCHEMA: &str =
+        include_str!("../../../../plugins/nightshift/config/nightshift-rules.schema.json");
+    const TEMPLATE: &str =
+        include_str!("../../../../plugins/nightshift/config/nightshift-rules-template.json");
+
+    fn schema() -> Value {
+        serde_json::from_str(SCHEMA).expect("the schema is JSON")
+    }
+
+    #[test]
+    fn every_rule_the_template_ships_is_found_and_takes_its_own_value() {
+        fn leaves(prefix: &str, v: &Value, out: &mut Vec<(String, Value)>) {
+            match v {
+                Value::Object(o) => {
+                    for (k, inner) in o.iter().filter(|(k, _)| !k.starts_with('$')) {
+                        let name = if prefix.is_empty() {
+                            k.clone()
+                        } else {
+                            format!("{prefix}.{k}")
+                        };
+                        leaves(&name, inner, out);
+                    }
+                }
+                leaf => out.push((prefix.to_owned(), leaf.clone())),
+            }
+        }
+        let schema = schema();
+        let mut all = Vec::new();
+        leaves(
+            "",
+            &serde_json::from_str(TEMPLATE).expect("the template is JSON"),
+            &mut all,
+        );
+        assert!(all.len() > 40);
+        for (name, value) in all {
+            let rule = find(&schema, &name).unwrap_or_else(|| panic!("{name} is not found"));
+            let text = value
+                .as_str()
+                .map_or_else(|| value.to_string(), str::to_owned);
+            assert_eq!(rule.read(&text), Ok(value), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_wrong_name_or_value_is_refused_with_what_the_rule_takes() {
+        let schema = schema();
+        for name in [
+            "elevation.daemon.policy",
+            "stallMax.x",
+            "$schema",
+            "",
+            "shift.",
+            "nope",
+        ] {
+            assert!(find(&schema, name).is_none(), "{name}");
+        }
+        let read = |name: &str, text: &str| {
+            find(&schema, name)
+                .unwrap_or_else(|| panic!("{name} is a rule"))
+                .read(text)
+        };
+        assert!(read("elevation.daemons.policy", "yes").is_err_and(|e| e.contains("deny, allow")));
+        assert!(read("stallMax", "-1").is_err());
+        assert!(read("stallMax", "many").is_err_and(|e| e.contains("integer")));
+        assert!(read("receiptsAutoCommit", "true").is_ok());
+        assert_eq!(
+            find(&schema, "toolDeny.mcp__a.b").map(|r| r.path),
+            Some(vec!["toolDeny".to_owned(), "mcp__a.b".to_owned()])
+        );
+    }
+
+    #[test]
+    fn a_rule_is_set_and_taken_out_beside_the_others() {
+        let schema = schema();
+        let rule = find(&schema, "elevation.daemons.policy").expect("a rule");
+        let mut doc: Map<String, Value> =
+            serde_json::from_str(r#"{"stallMax": 2}"#).expect("parses");
+        rule.put(&mut doc, Some(&"allow".into())).expect("set");
+        assert_eq!(rule.of(&doc), Some(&"allow".into()));
+        rule.put(&mut doc, None).expect("taken out");
+        assert_eq!(Value::Object(doc).to_string(), r#"{"stallMax":2}"#);
+    }
+}

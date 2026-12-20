@@ -206,13 +206,13 @@ fn held(f: &Fixture) -> bool {
     out.contains("DO NOT STOP")
 }
 
-const HELPER_LEASE: &str = "shifts/night-builder-bb22/runtime/.shift-lease";
+const AGENT_LEASE: &str = "shifts/night-builder-bb22/runtime/.shift-lease";
 /// Items that wait for `bb22`, the second one only through the first.
 const BEHIND: &str = "- [ ] **3. Next.** <!-- id: cc33 -->\n  - After item 2.\n- [ ] **4. Last.** <!-- id: dd44 -->\n  - After items 1 and 3.\n";
 /// An item whose only predecessor is ticked.
 const FREE: &str = "- [ ] **5. Free.** <!-- id: ee55 -->\n  - After item 1.\n";
 
-/// A shift whose item `bb22` a live helper holds, with `more` below it on the list.
+/// A shift whose item `bb22` a live agent holds, with `more` below it on the list.
 fn helped(name: &str, more: &str) -> Fixture {
     let f = Fixture::new(name);
     armed(&f);
@@ -226,7 +226,7 @@ fn helped(name: &str, more: &str) -> Fixture {
         "shifts/night-builder-bb22/runtime/helper",
         "parent=night\nitem=bb22\n",
     );
-    f.file(HELPER_LEASE, &format!("h\ncodex\n1\nn2\n{me}\n\n"));
+    f.file(AGENT_LEASE, &format!("h\ncodex\n1\nn2\n{me}\n\n"));
     f
 }
 
@@ -244,7 +244,7 @@ fn headless_let_go(f: &Fixture) -> bool {
 }
 
 #[test]
-fn a_coordinator_waits_for_items_behind_its_helpers_but_never_past_one_it_can_start() {
+fn a_coordinator_waits_for_items_behind_its_agents_but_never_past_one_it_can_start() {
     let behind = helped("gate-behind-helper", BEHIND);
     assert!(headless_let_go(&behind));
     let free = helped("gate-free-item", &format!("{BEHIND}{FREE}"));
@@ -252,18 +252,18 @@ fn a_coordinator_waits_for_items_behind_its_helpers_but_never_past_one_it_can_st
 }
 
 #[test]
-fn a_dead_or_idle_helper_does_not_keep_the_coordinator_waiting() {
+fn a_dead_or_idle_agent_does_not_keep_the_coordinator_waiting() {
     let dead = helped("gate-helper-dead", BEHIND);
     let mut gone = crate::support::sleeper();
     let pid = gone.id();
     gone.kill().expect("it stops");
     gone.wait().expect("it is reaped");
-    dead.file(HELPER_LEASE, &format!("h\ncodex\n1\nn2\n{pid}\n\n"));
+    dead.file(AGENT_LEASE, &format!("h\ncodex\n1\nn2\n{pid}\n\n"));
     assert!(!headless_let_go(&dead), "the helper's process is gone");
 
     let idle = helped("gate-helper-idle", BEHIND);
     set_modified(
-        &idle.project.join(".nightshift").join(HELPER_LEASE),
+        &idle.project.join(".nightshift").join(AGENT_LEASE),
         std::time::SystemTime::now() - std::time::Duration::from_hours(2),
     );
     assert!(
@@ -275,7 +275,7 @@ fn a_dead_or_idle_helper_does_not_keep_the_coordinator_waiting() {
 }
 
 #[test]
-fn an_open_conversation_waits_for_helpers_only_while_a_watchman_watches() {
+fn an_open_conversation_waits_for_agents_only_while_a_watchman_watches() {
     let f = helped("gate-helper-interactive", BEHIND);
     // A conversation in its own window: the shift's lease names no worker.
     f.file("shifts/night/runtime/.shift-lease", "s1\nclaude\n1\n\n\n\n");
@@ -300,7 +300,7 @@ fn an_open_conversation_waits_for_helpers_only_while_a_watchman_watches() {
 }
 
 #[test]
-fn a_headless_coordinator_waits_for_its_helper_and_goes_on_once_it_ended() {
+fn a_headless_coordinator_waits_for_its_agent_and_goes_on_once_it_ended() {
     let f = helped("gate-helper-working", "");
     for _ in 0..4 {
         assert!(headless_let_go(&f));
@@ -362,7 +362,7 @@ fn a_finished_or_silent_subagent_does_not_hold_the_coordinator_off_work() {
 }
 
 #[test]
-fn a_helper_that_waits_for_its_own_command_goes_on_and_ends_when_it_has_stopped() {
+fn an_agent_that_waits_for_its_own_command_goes_on_and_ends_when_it_has_stopped() {
     let f = Fixture::new("gate-helper-waits");
     armed(&f);
     let run = "shifts/night-builder-bb22/runtime";
@@ -375,7 +375,7 @@ fn a_helper_that_waits_for_its_own_command_goes_on_and_ends_when_it_has_stopped(
                 "NIGHTSHIFT_PROJECT_DIR".into(),
                 project.display().to_string(),
             ),
-            ("NIGHTSHIFT_RUN".into(), "night-builder-bb22".into()),
+            ("NIGHTSHIFT_SHIFT".into(), "night-builder-bb22".into()),
         ]
     };
     let stop = |idle: bool| {

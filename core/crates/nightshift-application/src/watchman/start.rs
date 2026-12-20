@@ -36,7 +36,7 @@ fn parse(args: &[String]) -> Result<Args, ExitCode> {
         match args[i].as_str() {
             "--host" => a.host = value()?,
             "--project" => a.project = PathBuf::from(value()?),
-            "--run" => a.run = Some(value()?),
+            "--shift" => a.run = Some(value()?),
             "--interval" => a.interval = Some(value()?),
             "--agent" => a.agent = Some(value()?),
             "--max-wakes" => {
@@ -67,7 +67,7 @@ fn host_for(name: &str) -> Option<Box<dyn WatchHost>> {
     crate::host_registry::watchman(name)
 }
 
-/// `ns watchman --host <host> [--project DIR] [--run NAME] [--interval MIN] [--agent CMD]
+/// `ns watchman --host <host> [--project DIR] [--shift NAME] [--interval MIN] [--agent CMD]
 /// [--max-wakes N]`.
 pub fn run(args: &[String]) -> u8 {
     match start(args) {

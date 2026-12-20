@@ -238,7 +238,7 @@ fn item_candidates(
 fn run_candidates(
     project: &Project,
     run: &Run,
-    helpers: &[Run],
+    agents: &[Run],
     day_of: &dyn Fn(i64) -> Option<String>,
     out: &mut Vec<Candidate<Place>>,
 ) -> Result<(), RunError> {
@@ -247,7 +247,7 @@ fn run_candidates(
         run,
         page: run_path(&project.id, &run.id),
     };
-    let insight = runs::insight(&project.path, run, helpers)?;
+    let insight = runs::insight(&project.path, run, agents)?;
     let turned = item_candidates(&scope, &insight, day_of, out)?;
     let pages = run
         .receipts
@@ -377,12 +377,12 @@ fn project_candidates(
     ));
     let all = runs::all(&project.path).map_err(unreadable)?;
     for run in &all {
-        let helpers: Vec<Run> = all
+        let agents: Vec<Run> = all
             .iter()
             .filter(|h| h.parent_id.as_deref() == Some(&run.id))
             .cloned()
             .collect();
-        run_candidates(project, run, &helpers, day_of, out).map_err(unreadable)?;
+        run_candidates(project, run, &agents, day_of, out).map_err(unreadable)?;
     }
     let decisions = super::plans::all_decisions(&project.path)
         .map_err(|e| format!("the decisions of the project {}: {e:?}", project.name))?;

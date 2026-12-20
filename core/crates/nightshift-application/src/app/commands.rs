@@ -21,7 +21,7 @@ pub fn of_receipt(
     receipt_id: &str,
 ) -> Result<(Vec<Group>, Vec<Discrepancy>), RunError> {
     let (link, markdown) = runs::receipt(project, run_id, receipt_id)?;
-    let (run, helpers) = runs::one(project, run_id)?;
+    let (run, agents) = runs::one(project, run_id)?;
     // The receipt names its item where the runtime has marked it; else the punch list does.
     let listed = run
         .items
@@ -34,12 +34,12 @@ pub fn of_receipt(
     let table = layout()?;
     let events = in_folder(&table, &run.dir, "events")?;
     let mut seen = nightshift_infra::observed::in_folder(&events, &label);
-    // A helper's run is the one item it was given, so all it ran belongs under that item.
-    for helper in helpers
+    // An agent's run is the one item it was given, so all it ran belongs under that item.
+    for agent in agents
         .iter()
         .filter(|h| link.item_id.is_some() && h.item_id == link.item_id)
     {
-        let events = in_folder(&table, &helper.dir, "events")?;
+        let events = in_folder(&table, &agent.dir, "events")?;
         seen.extend(nightshift_infra::observed::whole_folder(&events));
     }
     let groups = observed::groups(&seen);
@@ -60,10 +60,10 @@ pub fn output(
     offset: usize,
     limit: usize,
 ) -> Result<Option<Output>, RunError> {
-    let (run, helpers) = runs::one(project, run_id)?;
+    let (run, agents) = runs::one(project, run_id)?;
     let table = layout()?;
     let folders = std::iter::once(&run)
-        .chain(&helpers)
+        .chain(&agents)
         .map(|r| in_folder(&table, &r.dir, "events"))
         .collect::<Result<Vec<_>, _>>()?;
     let session = folders

@@ -1,0 +1,100 @@
+import type { RunItem } from "@contracts/runs";
+import type { TimelineEvent, TimelineKind, TimelineResponse } from "@contracts/timeline";
+import type { ActivityRecord, AllowanceReading } from "./activity";
+import type { CastSeat } from "./cast";
+
+/**
+ * A shift whose records say everything the scenes can show. Item 1 goes through a review with a serious
+ * finding, a replacement Builder, an approval, a failed merge and the merge. Item 2 has three candidates
+ * judged by three Judges, 2 to 1. Items 1 and 2 draw on one Claude allowance, item 3 on a Codex one that
+ * runs out, is refreshed and goes on.
+ */
+export const TOLD_ITEMS: RunItem[] = [
+  { number: 1, id: "a1aa", title: "Draw the export.", state: "open", receiptId: null, criteria: [], worker: null },
+  { number: 2, id: "b2bb", title: "Choose a layout.", state: "open", receiptId: null, criteria: [], worker: null },
+  { number: 3, id: "c3cc", title: "Name the files.", state: "open", receiptId: null, criteria: [], worker: null },
+];
+
+export const toldAt = (time: string): number => Date.parse(`2026-12-01T${time}:00Z`);
+const iso = (time: string): string => new Date(toldAt(time)).toISOString();
+
+const moment = (time: string, kind: TimelineKind, itemId: string | null = null, extra: Partial<TimelineEvent> = {}): TimelineEvent => ({
+  id: `${kind}:${itemId ?? ""}:${extra.role ?? ""}${String(extra.lane ?? "")}:${time}`, kind, at: iso(time), itemId, decisionId: null, title: null, role: null, lane: null, failed: false, left: null, said: null, ...extra,
+});
+const helper = { role: "helper" } as const;
+const review = { role: "review" } as const;
+const attempt = (lane: number) => ({ role: "attempt", lane }) as const;
+const judge = (lane: number) => ({ role: "judge", lane }) as const;
+
+export const TOLD_EVENTS: TimelineEvent[] = [
+  moment("20:00", "start"),
+  moment("20:01", "helper-joined", "a1aa", helper),
+  moment("20:02", "helper-joined", "b2bb", attempt(1)),
+  moment("20:02", "helper-joined", "b2bb", attempt(2)),
+  moment("20:02", "helper-joined", "b2bb", attempt(3)),
+  moment("20:03", "helper-joined", "c3cc", helper),
+  moment("20:11", "helper-joined", "a1aa", review),
+  moment("20:30", "helper-joined", "b2bb", judge(1)),
+  moment("20:30", "helper-joined", "b2bb", judge(2)),
+  moment("20:30", "helper-joined", "b2bb", judge(3)),
+  moment("20:55", "revival", null),
+  moment("20:56", "helper-joined", "c3cc", helper),
+];
+
+type Who = Pick<ActivityRecord, "role" | "lane">;
+type Told<R = ActivityRecord> = R extends ActivityRecord ? Omit<R, "id" | "at" | "itemId" | "role" | "lane"> : never;
+const told = (time: string, itemId: string, { role, lane }: Who, what: Told): ActivityRecord => ({ id: `${what.kind}:${itemId}:${time}:${role ?? ""}${String(lane ?? "")}:${JSON.stringify(what).slice(0, 80)}`, at: iso(time), itemId, role, lane, ...what });
+const LEADS: Who = { role: null, lane: null };
+const BUILDS: Who = { role: "helper", lane: null };
+const READS: Who = { role: "review", lane: null };
+
+const revisions = (candidate: number) => ({ repo: `c${String(candidate)}-1` });
+const EXAMINED = [1, 2, 3].map((number) => ({ number, revisions: revisions(number) }));
+const votes = (time: string, lane: number, choice: number) => told(time, "b2bb", judge(lane), { kind: "competition-step", step: { kind: "ballot", ballot: { judge: lane, examined: EXAMINED, choice } } });
+const presents = (time: string, candidate: number) => told(time, "b2bb", attempt(candidate), { kind: "competition-step", step: { kind: "presented", candidate, revisions: revisions(candidate) } });
+
+const CLAUDE = { host: "claude", account: "6f1c2a9b0d3e4f58", limit: "", window: "five-hour", remainingPercent: null, resetsAt: null, availability: "available" } as const satisfies AllowanceReading;
+const CODEX = { host: "codex", account: "0a1b2c3d4e5f6071", limit: "", window: "five-hour", remainingPercent: 35, resetsAt: iso("20:50"), availability: "available" } as const satisfies AllowanceReading;
+const reads = (time: string, itemId: string, who: Who, reading: AllowanceReading) => told(time, itemId, who, { kind: "allowance", reading });
+
+export const TOLD_RECORDS: ActivityRecord[] = [
+  reads("20:01", "a1aa", BUILDS, { ...CLAUDE, remainingPercent: 80, resetsAt: iso("23:00") }),
+  reads("20:02", "b2bb", attempt(1), { ...CLAUDE, window: "weekly", remainingPercent: 64 }),
+  reads("20:02", "b2bb", attempt(2), { ...CLAUDE, window: null, availability: "unknown" }),
+  reads("20:03", "c3cc", BUILDS, CODEX),
+  told("20:03", "b2bb", LEADS, { kind: "competition", strategy: "majority", candidates: [1, 2, 3], judges: [1, 2, 3] }),
+  told("20:10", "a1aa", BUILDS, { kind: "review", step: "finished" }),
+  told("20:14", "a1aa", READS, { kind: "review", step: "findings", serious: true }),
+  told("20:15", "a1aa", READS, { kind: "review", step: "changesRequested" }),
+  told("20:16", "a1aa", BUILDS, { kind: "review", step: "fixStarted" }),
+  told("20:20", "a1aa", BUILDS, { kind: "review", step: "fixed" }),
+  told("20:21", "a1aa", READS, { kind: "review", step: "askedAgain" }),
+  reads("20:22", "a1aa", BUILDS, { ...CLAUDE, remainingPercent: 52, resetsAt: iso("23:00") }),
+  told("20:25", "a1aa", READS, { kind: "review", step: "approved" }),
+  told("20:26", "a1aa", LEADS, { kind: "review", step: "mergeFailed" }),
+  told("20:28", "a1aa", LEADS, { kind: "review", step: "integrated" }),
+  presents("20:31", 1),
+  presents("20:32", 2),
+  presents("20:33", 3),
+  votes("20:36", 1, 2),
+  votes("20:37", 2, 1),
+  votes("20:38", 3, 2),
+  told("20:39", "b2bb", LEADS, { kind: "competition-step", step: { kind: "counted", outcome: { finding: "won", winner: 2, tied: [], authority: "verdict", needed: 2, rounds: [{ totals: [{ candidate: 1, votes: 1 }, { candidate: 2, votes: 2 }, { candidate: 3, votes: 0 }], eliminated: null, transfers: [] }], missing: [], setAside: [] } } }),
+  reads("20:40", "c3cc", BUILDS, { ...CODEX, remainingPercent: 0, availability: "limited" }),
+  told("20:41", "b2bb", LEADS, { kind: "competition-step", step: { kind: "verdict", choice: { by: "vote", winner: 2, parts: [] } } }),
+  reads("20:54", "c3cc", BUILDS, { ...CODEX, remainingPercent: 100, resetsAt: iso("23:54") }),
+];
+
+const seat = (itemId: string, role: CastSeat["role"], lane: number | null, host: string, model: string, character: CastSeat["character"] = null): CastSeat => ({ from: toldAt("20:00") / 1000, to: null, itemId, role, lane, host, model, subagent: false, character });
+const [OPUS, GPT] = ["claude-opus-5-5", "gpt-5.5"];
+
+export const TOLD_SEATS: CastSeat[] = [
+  seat("a1aa", "helper", null, "claude", OPUS),
+  seat("a1aa", "review", null, "claude", OPUS, { name: "Sunny", mark: "☀", expression: "cheerful" }),
+  ...[1, 2, 3].map((lane) => seat("b2bb", "attempt", lane, "claude", OPUS)),
+  seat("b2bb", "judge", 1, "codex", GPT, { name: "Inspector", mark: "IN", expression: "inspector" }),
+  ...[2, 3].map((lane) => seat("b2bb", "judge", lane, "claude", OPUS)),
+  seat("c3cc", "helper", null, "codex", GPT),
+];
+
+export const TOLD_TIMELINE: TimelineResponse & { readonly records: readonly ActivityRecord[] } = { projectId: "p1", runId: "2026-12-01~choose-a-layout", events: TOLD_EVENTS, decisions: { parked: 0, answered: 0 }, after: {}, seats: TOLD_SEATS, records: TOLD_RECORDS };

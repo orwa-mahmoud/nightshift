@@ -32,6 +32,7 @@ context-reset	temporary	core	the next session starts	-	shift-ended
 coordinator-stall	temporary	core	the coordinator works again	-	shift-ended
 cursor-launch	operational	core	the shift ends	-	kept
 deadline	operational	owner	the shift ends	shift-policy	kept
+deadline-change	operational	core	removed once the deadline file and the shift policy both hold it	deadline shift-policy	kept
 decision-index	derived	core	rebuilt by ns pages	parked project-decisions	kept
 decisions	historical	model	filed with the run by Archive	-	kept
 drafting-table	personal	owner	the owner's own file	drafts	kept
@@ -62,6 +63,7 @@ moves	temporary	core	removed once the move it journals is verified	-	kept
 mutex-scope	operational	core	removed by Reset	-	kept
 notified	temporary	core	the shift ends	-	shift-ended
 opportunity-map	personal	model	the owner's own file	-	kept
+owner-requests	temporary	core	an hour after the owner last wrote	-	shift-ended
 parked	historical	model	filed with the run by Archive	-	kept
 parking-entries	temporary	core	the parking lot is rebuilt by ns pages	parking-lot	shift-ended
 parking-lot	historical	model	filed with the run by Archive	parked	kept
@@ -102,6 +104,7 @@ shift-defaults-backup	temporary	core	the defaults write succeeds	shift-defaults	
 shift-discussion	historical	model	filed with the shift by Archive	-	kept
 shift-identity	historical	core	filed with the shift by Archive	-	kept
 shift-log	historical	core	filed with the run by Archive	-	kept
+shift-log-own	operational	core	filed with the run by Archive	shift-log	kept
 shift-map	derived	core	rebuilt with the receipts index	receipts	kept
 shift-page	derived	core	rebuilt by ns pages	punch-list receipts	kept
 shift-plan-record	historical	core	filed with the run by Archive	-	kept
@@ -125,6 +128,7 @@ work-orders	personal	owner	the owner's own file	-	kept
 work-target	personal	owner	the owner's own record	-	kept
 worker	operational	core	the worker's result is recorded	-	kept
 worker-blocked	operational	core	the worker works again or is released	-	kept
+worker-mark	temporary	core	the worker it was taken for ends	-	shift-ended
 worker-output	historical	host	filed with the run by Archive	-	kept
 worker-result	historical	core	filed with the run by Archive	-	kept
 workspace-events	historical	core	kept with the project, never rewritten	-	kept

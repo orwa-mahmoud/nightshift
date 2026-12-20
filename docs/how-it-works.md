@@ -363,7 +363,7 @@ night over.
 
 ### Moving the coordinator
 
-Those resume attempts stay on the host that owns the shift. `workers.coordinator.fallback` is a
+Those resume attempts stay on the host that owns the shift. `agents.coordinator.fallback` is a
 separate list: later destinations the watchman may start when this one cannot continue. Each
 entry records its own `host`, `connection`, `model` and `effort`, each kept apart, and one left
 out is that host's own default. An entry with no host, or a host other than `claude`, `codex`,
@@ -389,12 +389,12 @@ next host:
 - The host reports an error that trying again cannot fix: a lost sign-in, no credit, an endpoint
   that is gone. This moves at once.
 - Launches keep failing at once: the CLI reports an error, at most one turn, no tokens, and ended
-  within seconds, `workers.fallbackAfter` times in a row (shipped 3). A figure the CLI does not
+  within seconds, `agents.fallbackAfter` times in a row (shipped 3). A figure the CLI does not
   report is unknown and never counts as nothing done, and a launch that did work starts the count
   again. `1` moves on the first; `0` turns moving for failed launches off, terminal errors
-  included. The destination left is not tried again for `workers.cooldownMinutes` (shipped 30),
+  included. The destination left is not tried again for `agents.cooldownMinutes` (shipped 30),
   and the shift log, one notice and Doctor say so with the time.
-- The host's record names a reset further away than `workers.coordinator.waitMinutes`. The
+- The host's record names a reset further away than `agents.coordinator.waitMinutes`. The
   shipped value is 20. A missing value means 20. `0` moves as soon as the limit is seen. A reset
   inside the wait stays here when the watchman was going to wait it out. A session it was about
   to revive stands by for this wake instead, because the limit will clear inside the wait.
@@ -467,7 +467,7 @@ Native Windows PowerShell:
 ns.ps1 stop-shift --project C:\absolute\task\root
 ```
 
-Add `--run <name>` when several runs are present. The command writes the run's `STOP` marker,
+Add `--shift <name>` when several runs are present. The command writes the run's `STOP` marker,
 stands down its verified watchman, and stops its verified helpers. The gate honors the order at
 the next stop attempt and writes the run's `.ended` marker. The deadline and punch list stay.
 Reset (`ns reset-shift`) drops runtime markers and the deadline. Purge

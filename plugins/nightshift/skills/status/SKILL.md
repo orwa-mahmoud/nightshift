@@ -34,7 +34,7 @@ cannot make safely on its own — process liveness, the lease lines, and every W
 that is not a usable file.
 
 With several runs, `ns status` prints a `run <name>` line per run (state, open item, deadline) and,
-with none named, stops there. For one run's facts, run `ns status --run <name>`.
+with none named, stops there. For one run's facts, run `ns status --shift <name>`.
 
 ## 2. Render, never re-derive
 
@@ -58,7 +58,7 @@ action the inspector offers. Never soften a warning into silence.
 Do not print a project tool's raw output, credentials, raw evidence, a session id, or a transcript
 path. The inspectors do not emit them; do not go looking.
 
-**Messages.** To ask or answer a running shift, pipe the text to `ns send-message --run <name>`; it
+**Messages.** To ask or answer a running shift, pipe the text to `ns send-message --shift <name>`; it
 prints the run's messages file. The worker replies there under `## Worker · <time>` after its next
 tool call; read and relay the reply on the owner's next turn.
 

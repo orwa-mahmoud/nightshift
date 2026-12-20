@@ -1,10 +1,12 @@
 //! The native core against the shell runtime: every verb and library unit gives the same output
 //! and leaves the same files on the same workspace.
 
-mod attempts;
+mod competition;
 mod support;
 
 mod active;
+mod agents;
+mod agents_gone;
 mod allowance;
 mod app_start;
 mod architecture;
@@ -40,7 +42,6 @@ mod gate_inert;
 mod gate_usage;
 mod hardhat;
 mod hardhat_control;
-mod helpers_gone;
 mod hooks;
 mod hosts;
 mod inbox;
@@ -54,12 +55,14 @@ mod morning_receipt;
 mod naming;
 mod normalize_output;
 mod observed;
+mod owner_changes;
 mod pages;
 mod path;
 mod plan_item;
 mod plan_new;
 mod plan_room;
 mod preflight_needs;
+mod progress;
 mod projects;
 mod provision;
 mod provision_diagnose;
@@ -89,9 +92,9 @@ mod shared_inputs;
 mod shift_estimate;
 mod shift_policy;
 mod shift_records;
-mod start_helper;
+mod start_agent;
 mod start_preflight;
-mod start_run;
+mod start_shift;
 mod start_watchman;
 mod status;
 mod subagents;
@@ -107,5 +110,4 @@ mod work_mode;
 mod work_target;
 mod worker_choice;
 mod worker_start;
-mod workers;
 mod workspace;

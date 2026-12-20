@@ -6,11 +6,14 @@
 //! when its turn comes, so the moves are made one after another, in the order they are listed.
 //! A folder already at its place finds nothing to move.
 
+use nightshift_domain::competition::{CANDIDATES_HEAD, SECTION, TITLE};
 use nightshift_domain::layout::{
     is_per_shift, AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER,
     LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, RUNTIME_FOLDER, SHIFTS_FOLDER, UNNAMED_SHIFT,
 };
-use nightshift_domain::run_records::HelperRole;
+use nightshift_domain::run_records::AgentRole;
+
+use crate::competition::{CANDIDATE, FILE, FOLDER, TOLD};
 
 use super::{entry, fs, is_plain_file, is_plain_folder, ls, under, Plan, Record};
 
@@ -23,6 +26,17 @@ const LITTER: [&str; 4] = [".DS_Store", ".localized", "Thumbs.db", "desktop.ini"
 pub(super) fn is_litter(name: &str) -> bool {
     LITTER.contains(&name) || name.starts_with("._")
 }
+
+/// What layout 3 called a competition's record and its accounts, beside the item's receipt.
+pub(super) const OLD_RECORD: &str = "attempts.md";
+pub(super) const OLD_ACCOUNTS: &str = "attempts";
+const OLD_ACCOUNT: &str = "attempt-";
+/// What layout 3 called the note of the verdicts a shift was told about.
+const OLD_TOLD: &str = "attempts-told";
+/// The words that record and the receipt's section opened with.
+const OLD_TITLE: &str = "# Attempts at ";
+const OLD_HEAD: &str = "| Attempt | Worked by | Run | Branch | Commits | Ended | Its account |";
+const OLD_SECTION: &str = "## Attempts";
 
 /// The moves planned so far, in the order they are made, and the folders they leave empty.
 #[derive(Default)]
@@ -173,7 +187,11 @@ impl Plan<'_> {
 
     /// The runtime and agents folders inside one shift's folder, renamed, and each agent in it.
     pub(super) fn inside(&self, shift: Place<'_>, moves: &mut Moves, out: &mut Vec<Record>) {
-        self.sub(shift, (LAYOUT_3_RUNTIME_FOLDER, RUNTIME_FOLDER), moves, out);
+        if let Some(runtime) =
+            self.sub(shift, (LAYOUT_3_RUNTIME_FOLDER, RUNTIME_FOLDER), moves, out)
+        {
+            self.told(&runtime, shift.now, moves, out);
+        }
         if let Some(agents) = self.sub(shift, (LAYOUT_3_AGENTS_FOLDER, AGENTS_FOLDER), moves, out) {
             let now = format!("{}/{AGENTS_FOLDER}", shift.now);
             self.agents(
@@ -185,7 +203,17 @@ impl Plan<'_> {
                 out,
             );
         }
-        self.competitions(shift, out);
+        self.competitions(shift, moves, out);
+    }
+
+    /// The note of the verdicts the shift at `now` was told about, in the runtime folder `runtime`,
+    /// under its current name.
+    pub(super) fn told(&self, runtime: &str, now: &str, moves: &mut Moves, out: &mut Vec<Record>) {
+        let place = Place {
+            disk: runtime,
+            now: &under(now, RUNTIME_FOLDER),
+        };
+        self.renamed_file(place, (OLD_TOLD, TOLD), moves, out);
     }
 
     /// The folder `old` inside `shift` renamed `new`: the folder on disk that holds what will be
@@ -292,23 +320,89 @@ impl Plan<'_> {
             .map(str::to_owned)
     }
 
-    /// The rows of each competition record in the shift's receipts that name a candidate's
-    /// Builder by its layout-3 run name, written with the current one. The number, the branch,
-    /// the account and every verdict stay as they are.
-    pub(super) fn competitions(&self, shift: Place<'_>, out: &mut Vec<Record>) {
-        let receipts = under(shift.disk, "receipts");
-        for base in ls(&self.abs(&receipts)) {
-            let rel = format!("{receipts}/{base}/{}", crate::attempts::FILE);
-            let file = self.abs(&rel);
-            if !is_plain_file(&file) {
+    /// Each item's competition in the shift's receipts under its current names: the record and the
+    /// folder of accounts beside the receipt, the receipt's own section, the record's title and
+    /// table, and each candidate's Builder. The number, the branch and every verdict stay as they
+    /// are.
+    pub(super) fn competitions(&self, shift: Place<'_>, moves: &mut Moves, out: &mut Vec<Record>) {
+        let (disk, now) = (under(shift.disk, "receipts"), under(shift.now, "receipts"));
+        for base in ls(&self.abs(&disk)) {
+            let item = Place {
+                disk: &under(&disk, &base),
+                now: &under(&now, &base),
+            };
+            let Some(record) = self.renamed_file(item, (OLD_RECORD, FILE), moves, out) else {
                 continue;
+            };
+            self.accounts(item, moves, out);
+            self.lines(&record, &under(item.now, FILE), &record_line, out);
+            let receipt = format!("{base}.md");
+            self.lines(
+                &under(&disk, &receipt),
+                &under(&now, &receipt),
+                &|line| (line.trim_end() == OLD_SECTION).then(|| SECTION.to_owned()),
+                out,
+            );
+        }
+    }
+
+    /// The file `old` inside `at` renamed `new`: the file on disk that holds what will be at
+    /// `new`, or `None` when there is none or both are there.
+    fn renamed_file(
+        &self,
+        at: Place<'_>,
+        (old, new): (&str, &str),
+        moves: &mut Moves,
+        out: &mut Vec<Record>,
+    ) -> Option<String> {
+        let (disk_old, disk_new) = (under(at.disk, old), under(at.disk, new));
+        if !is_plain_file(&self.abs(&disk_old)) {
+            return is_plain_file(&self.abs(&disk_new)).then_some(disk_new);
+        }
+        let (now_old, now_new) = (under(at.now, old), under(at.now, new));
+        if entry(&self.abs(&disk_new)) {
+            out.push(Record::Conflict(now_old, now_new, String::new()));
+            return None;
+        }
+        moves.add(now_old, now_new, out);
+        Some(disk_old)
+    }
+
+    /// The folder of the candidates' own accounts in `item`'s receipt folder, and each account in
+    /// it, renamed.
+    fn accounts(&self, item: Place<'_>, moves: &mut Moves, out: &mut Vec<Record>) {
+        let Some(folder) = self.sub(item, (OLD_ACCOUNTS, FOLDER), moves, out) else {
+            return;
+        };
+        let now = under(item.now, FOLDER);
+        let place = Place {
+            disk: &folder,
+            now: &now,
+        };
+        for name in ls(&self.abs(&folder)) {
+            if let Some(current) = account_file(&name) {
+                self.renamed_file(place, (&name, &current), moves, out);
             }
-            let text = fs::read_to_string(&file).unwrap_or_default();
-            let now = format!("{}/receipts/{base}/{}", shift.now, crate::attempts::FILE);
-            for line in text.lines() {
-                if let Some(row) = candidate_row(line) {
-                    out.push(Record::Line(now.clone(), line.to_owned(), row));
-                }
+        }
+    }
+
+    /// A `line` record for each line of the file `disk`, at `now` once the moves are made, that
+    /// `current` writes differently.
+    fn lines(
+        &self,
+        disk: &str,
+        now: &str,
+        current: &dyn Fn(&str) -> Option<String>,
+        out: &mut Vec<Record>,
+    ) {
+        let file = self.abs(disk);
+        if !is_plain_file(&file) {
+            return;
+        }
+        let text = fs::read_to_string(&file).unwrap_or_default();
+        for line in text.lines() {
+            if let Some(line_now) = current(line) {
+                out.push(Record::Line(now.to_owned(), line.to_owned(), line_now));
             }
         }
     }
@@ -331,27 +425,57 @@ enum Meet {
 
 /// The current word for an agent role a folder or record names, in either layout.
 fn current_role(word: &str) -> Option<String> {
-    HelperRole::from_word(word)
-        .or_else(|| HelperRole::from_layout_3(word))
-        .map(HelperRole::word)
+    AgentRole::from_word(word)
+        .or_else(|| AgentRole::from_layout_3(word))
+        .map(AgentRole::word)
 }
 
-/// A row of a competition record whose run names a candidate's Builder by its layout-3 run name,
-/// with that name in the current words; `None` for any other line.
-fn candidate_row(line: &str) -> Option<String> {
-    let cells: Vec<&str> = line.split('|').collect();
-    // `| n | worked by | run | branch | commits | ended | account |`
-    let run = cells.get(3)?.trim();
-    cells.get(1)?.trim().parse::<u32>().ok()?;
-    let (rest, item) = run.rsplit_once('-')?;
-    let (shift, role) = rest.rsplit_once('-')?;
-    let word = HelperRole::from_layout_3(role)?.word();
-    if word == role || !nightshift_domain::punch::is_item_id(item) {
-        return None;
+/// The current name of a candidate's own account, `candidate-<n>.md`, for the name layout 3 gave
+/// it.
+fn account_file(name: &str) -> Option<String> {
+    let number = name.strip_prefix(OLD_ACCOUNT)?.strip_suffix(".md")?;
+    nightshift_domain::layout::agent_number_ok(number).then(|| format!("{CANDIDATE}{number}.md"))
+}
+
+/// A line of a competition record in the current words; `None` for one that already is, and for
+/// every other line.
+fn record_line(line: &str) -> Option<String> {
+    if line == OLD_HEAD {
+        return Some(CANDIDATES_HEAD.to_owned());
     }
-    let mut cells: Vec<String> = cells.iter().map(|c| (*c).to_owned()).collect();
-    cells[3] = cells[3].replacen(run, &format!("{shift}-{word}-{item}"), 1);
-    Some(cells.join("|"))
+    line.strip_prefix(OLD_TITLE)
+        .map(|item| format!("{TITLE}{item}"))
+        .or_else(|| candidate_row(line))
+}
+
+/// A row of a competition record that names a candidate's Builder or its account in the words of
+/// layout 3, with them in the current ones; `None` for any other line.
+fn candidate_row(line: &str) -> Option<String> {
+    let mut cells: Vec<String> = line.split('|').map(str::to_owned).collect();
+    // `| n | built by | agent | branch | commits | ended | account |`
+    cells.get(1)?.trim().parse::<u32>().ok()?;
+    let agent = cells.get(3)?.trim().to_owned();
+    if let Some(current) = builder_name(&agent) {
+        cells[3] = cells[3].replacen(&agent, &current, 1);
+    }
+    let account = cells.get(7)?.trim().to_owned();
+    if let Some(current) = account
+        .strip_prefix(&format!("{OLD_ACCOUNTS}/"))
+        .and_then(account_file)
+    {
+        cells[7] = cells[7].replacen(&account, &under(FOLDER, &current), 1);
+    }
+    let row = cells.join("|");
+    (row != line).then_some(row)
+}
+
+/// The current name of the agent layout 3 named `name`; `None` when it already is one.
+fn builder_name(name: &str) -> Option<String> {
+    let (rest, item) = name.rsplit_once('-')?;
+    let (shift, role) = rest.rsplit_once('-')?;
+    let word = AgentRole::from_layout_3(role)?.word();
+    (word != role && nightshift_domain::punch::is_item_id(item))
+        .then(|| format!("{shift}-{word}-{item}"))
 }
 
 /// Whether a layout row's earlier path is one the layout-4 step moves a whole folder at a time:
@@ -369,7 +493,7 @@ mod tests {
         let row = "| 2 | codex | night-attempt2-aa11 | night-attempt2-aa11 | 1 | ended | attempts/attempt-2.md |";
         assert_eq!(
             candidate_row(row).as_deref(),
-            Some("| 2 | codex | night-builder2-aa11 | night-attempt2-aa11 | 1 | ended | attempts/attempt-2.md |")
+            Some("| 2 | codex | night-builder2-aa11 | night-attempt2-aa11 | 1 | ended | candidates/candidate-2.md |")
         );
         assert_eq!(candidate_row("| Attempt | Worked by | Run |"), None);
         assert_eq!(

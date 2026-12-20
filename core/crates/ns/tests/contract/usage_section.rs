@@ -1,6 +1,6 @@
 //! A receipt's usage section, and the formatters it is built from, read as the shell writes them:
 //! every real item ledger on the developer's laptop, and session lines made to cover shared and
-//! legacy Cursor turns, handoffs, a budget's events and a helper's blank zeros.
+//! legacy Cursor turns, handoffs, a budget's events and an agent's blank zeros.
 
 use std::path::PathBuf;
 
@@ -82,6 +82,22 @@ fn usage_sections_match_the_shell() {
             "{data}"
         );
     }
+}
+
+/// The shift's own zeros beside its agent's work are blank, whether the record names the agent's
+/// role in the current word or in layout 3's.
+#[test]
+fn a_shifts_zeros_beside_its_agents_work_are_blank_under_either_role_word() {
+    // The section under the name `run=` gives the agent, written back as the record first had it.
+    let named = |name: &str| {
+        native(&MADE[1].replace("night-helper-x", name)).replace(name, "night-helper-x")
+    };
+    assert_eq!(named("night-builder-x"), named("night-helper-x"));
+    assert_ne!(
+        named("night-builder-x"),
+        named("night-other-x"),
+        "only an agent's work blanks them"
+    );
 }
 
 #[test]

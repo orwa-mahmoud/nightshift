@@ -11,7 +11,7 @@ Use the dispatcher in your installed plugin from the folder that holds `.nightsh
 
 | To | Run | Native Windows |
 | --- | --- | --- |
-| Stop a shift and stand down recovery | `ns stop-shift [--run <name>]` | `ns.ps1 stop-shift [--run <name>]` |
+| Stop a shift and stand down recovery | `ns stop-shift [--shift <name>]` | `ns.ps1 stop-shift [--shift <name>]` |
 | Delete this project's `.nightshift/` | `ns purge-workspace --confirm-path <path to .nightshift>` | `ns.ps1 purge-workspace --confirm-path <path to .nightshift>` |
 
 See [Terminal controls](commands.md#terminal-controls) for dispatcher paths and the manual stop-work
@@ -185,7 +185,7 @@ editing this file — change it yourself between sessions.
 
 **Check.** Use Status and Doctor to identify the affected run. To locate its markers, use
 `ns path stop armed ended session-end pulse lease stall watchman` (native Windows: `ns.ps1 path`
-with the same keys). Set `NIGHTSHIFT_RUN` to the run name in that terminal when several runs exist.
+with the same keys). Set `NIGHTSHIFT_SHIFT` to the run name in that terminal when several runs exist.
 Inspect the marker names and timestamps first. The run-aware paths keep the inspection scoped to
 the run you intend to repair.
 
@@ -214,7 +214,7 @@ punch list by hand to clear it. Re-run Setup while Items are empty to be offered
 shipped contract.
 
 **Repair (you want to stop the shift).** From the workspace, run `ns stop-shift` (native Windows:
-`ns.ps1 stop-shift`). Add `--run <name>` when several runs are present. This records the stop
+`ns.ps1 stop-shift`). Add `--shift <name>` when several runs are present. This records the stop
 order and stands down recovery for that run. The active session honors the order at its next
 stop attempt.
 
@@ -328,7 +328,7 @@ active.
 
 If Doctor says the lease is malformed, or work was already interleaved before the fence took
 effect, run Stop (`/nightshift:stop`) from a separate conversation, or use `ns stop-shift` from a
-terminal. Add `--project <path>` when you are outside the project and `--run <name>` when several
+terminal. Add `--project <path>` when you are outside the project and `--shift <name>` when several
 runs are present. Wait for the active process to stop, inspect the work target and shift log, then
 run Start. Leave the lease file to the runtime.
 
@@ -364,7 +364,7 @@ installed`, or `install-core:` followed by a reason.
 
 Doctor reports `an archive of <run> to <folder> was started and did not finish`. Nothing is lost: every
 record is in the archive folder, still live, or both. Finish it with
-`ns repair archive --run <run>`; `--check` first shows what it would file. See
+`ns repair archive --shift <run>`; `--check` first shows what it would file. See
 [Finish an archive that was cut short](archive.md#finish-an-archive-that-was-cut-short).
 
 ## 11. A record cannot be read

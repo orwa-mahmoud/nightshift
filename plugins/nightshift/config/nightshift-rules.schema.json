@@ -204,7 +204,7 @@
     "longUnitWarnMinutes": {
       "type": "integer",
       "minimum": 0,
-      "description": "0 disables (default). When positive, warn in the shift log that a live unit has run this many minutes without a durable checkpoint. Never resets or replaces the stall counter."
+      "description": "0 disables (default). When positive, warn in the shift log that a live unit has run this many minutes without progress. Never resets or replaces the stall counter."
     },
     "watchRetrySeconds": {
       "type": "string",
@@ -919,7 +919,7 @@
         "builder": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Read by start-helper when the command names no model or effort.",
+          "description": "Read by start-agent when the command names no model or effort.",
           "properties": {
             "host": {
               "type": "string",
@@ -964,7 +964,7 @@
         "reviewer": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Read by start-helper --review when the command names no model or effort.",
+          "description": "Read by start-agent --review when the command names no model or effort.",
           "properties": {
             "host": {
               "type": "string",

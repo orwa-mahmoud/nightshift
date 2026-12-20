@@ -14,8 +14,6 @@ export interface EnergyWindow {
   /** What the reading before this one said; null when there was none. */
   readonly previous: number | null;
   readonly measuredAt: number;
-  /** When the level has finished moving from the reading before; a moment after `measuredAt` when left out. */
-  readonly settledAt?: number;
   /** When the provider says the window starts over; null when it does not say. */
   readonly resetsAt: number | null;
   readonly availability: Availability;
@@ -50,8 +48,8 @@ export interface EnergyConnection {
 
 /** What the energy station draws. The same input always gives the same picture. */
 export interface EnergyInput {
-  /** The instant shown, in the shift's own time, and how much of that time passes in one of the viewer's. */
-  readonly clock: { readonly time: number; readonly pace: number };
+  /** The instant shown, in the shift's own time, how much of that time passes in one of the viewer's, and when a change that began at a moment has settled: a few seconds later when left out. */
+  readonly clock: { readonly time: number; readonly pace: number; readonly settles?: (from: number) => number };
   /** In the order they stand; a new one goes last, so the others keep their places. */
   readonly dispensers: readonly EnergyDispenser[];
   readonly connections: readonly EnergyConnection[];
@@ -106,7 +104,9 @@ export interface EnergyState {
   readonly connections: readonly ConnectionState[];
 }
 
-const SETTLES_MS = 20 * SECOND_MS;
+/** A level moves within the time a moment runs on for the viewer. */
+const SETTLES_MS = 6 * SECOND_MS;
+const settlesOf = ({ settles }: EnergyInput["clock"], from: number): number => settles?.(from) ?? from + SETTLES_MS;
 const PULSE_MS = 0.9 * SECOND_MS;
 const FULL = 100;
 
@@ -146,7 +146,7 @@ const gaugeOf = (window: EnergyWindow, { clock, reducedMotion }: EnergyInput): G
   const remaining = measured(window.remaining);
   // A level first measured now has nothing to move from, so it is simply there.
   const from = measured(window.previous) ?? remaining;
-  const share = reducedMotion ? 1 : eased(clock.time, window.measuredAt, window.settledAt ?? window.measuredAt + SETTLES_MS);
+  const share = reducedMotion ? 1 : eased(clock.time, window.measuredAt, settlesOf(clock, window.measuredAt));
   return {
     id: window.id,
     label: window.label,
@@ -172,16 +172,35 @@ const refreshedAt = (windows: readonly EnergyWindow[], since: number): number | 
 const cupOf = ({ waitsSince, working }: EnergyConnection, { windows }: EnergyDispenser, { clock, reducedMotion }: EnergyInput): number => {
   if (waitsSince === null) return !working && windows.some((window) => window.availability === AVAILABILITY.limited) ? 0 : 1;
   const refreshed = refreshedAt(windows, waitsSince);
-  const share = reducedMotion ? 1 : eased(clock.time, refreshed ?? waitsSince, (refreshed ?? waitsSince) + SETTLES_MS);
+  const share = reducedMotion ? 1 : eased(clock.time, refreshed ?? waitsSince, settlesOf(clock, refreshed ?? waitsSince));
   return refreshed === null ? 1 - share : share;
+};
+
+/** How far the flow has come within one pulse, the same in every tube. */
+export const pulseAt = ({ clock: { time, pace }, reducedMotion }: Pick<EnergyInput, "clock" | "reducedMotion">): number => {
+  const pulses = reducedMotion || pace <= 0 ? 0 : time / (PULSE_MS * pace);
+  return pulses - Math.floor(pulses);
+};
+
+/** When everything that began by the instant shown has settled, so only the flow still moves. */
+export const settledAt = ({ clock, dispensers, connections }: EnergyInput): number => {
+  let last = -Infinity;
+  const settle = (from: number | null): void => { if (from !== null && from <= clock.time) last = Math.max(last, settlesOf(clock, from)); };
+  for (const { windows } of dispensers) {
+    for (const { measuredAt, availableSince } of windows) {
+      settle(measuredAt);
+      settle(availableSince);
+    }
+  }
+  for (const { waitsSince } of connections) settle(waitsSince);
+  return last;
 };
 
 /** What the station shows at the instant of the input's clock, from the input alone. */
 export const energyState = (input: EnergyInput): EnergyState => {
   const dispensers = new Map(input.dispensers.map((dispenser) => [dispenser.id, dispenser]));
   const seats = new Map(input.connections.map((connection) => [connection.seatId, connection]));
-  const { time, pace } = input.clock;
-  const pulses = input.reducedMotion || pace <= 0 ? 0 : time / (PULSE_MS * pace);
+  const phase = pulseAt(input);
   return {
     dispensers: [...dispensers.values()].map((dispenser) => ({
       id: dispenser.id,
@@ -203,7 +222,7 @@ export const energyState = (input: EnergyInput): EnergyState => {
           accent: accentOf(dispenser.provider),
           mark: dispenser.mark,
           flowing,
-          phase: flowing ? pulses - Math.floor(pulses) : 0,
+          phase: flowing ? phase : 0,
           cup: cupOf(connection, dispenser, input),
         }];
       }),

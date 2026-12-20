@@ -56,28 +56,95 @@ pub fn policy_shift_id(site: &Site) -> Option<String> {
 /// The deadline the current shift's snapshot records, when the snapshot is valid.
 #[must_use]
 pub fn policy_deadline(site: &Site) -> Option<i64> {
-    let path = site.path("shift-policy")?;
-    let text = fs::read_to_string(&path).ok();
-    ShiftPolicy::read(text.as_deref()).deadline_epoch()
+    crate::deadline::in_policy(site)
 }
 
-/// The worktree the shift on record works in: its record's path, when the record belongs to the
-/// current shift, the one that clocked out, or a shift Start is continuing, and the folder is
-/// still a checkout. A record left by an earlier shift is never followed.
-#[must_use]
-pub fn shift_worktree_current(site: &Site) -> Option<PathBuf> {
-    let record = site.path("shift-worktree")?;
-    let path = records::field(&record, "path")?;
-    let shift = records::field(&record, "shift")?;
+/// A worktree as the record of the shift or agent that works in it names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Worktree {
+    pub path: PathBuf,
+    /// The branch checked out in it.
+    pub branch: String,
+    /// The commit the branch started from.
+    pub base: String,
+    /// The checkout the worktree was made from.
+    pub checkout: PathBuf,
+    /// The id of the shift it was made for.
+    pub shift: String,
+    record: PathBuf,
+}
+
+impl Worktree {
+    /// The worktree `record` names; `None` when there is no record.
+    ///
+    /// # Errors
+    /// The record is there and names no folder.
+    pub fn read(record: &Path) -> Result<Option<Self>, String> {
+        if fs::symlink_metadata(record).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+            return Ok(None);
+        }
+        let field = |name| records::field(record, name).unwrap_or_default();
+        let found = Self {
+            path: field("path").into(),
+            branch: field("branch"),
+            base: field("base"),
+            checkout: field("checkout").into(),
+            shift: field("shift"),
+            record: record.to_path_buf(),
+        };
+        if found.path.as_os_str().is_empty() {
+            return Err(found.unusable("folder"));
+        }
+        Ok(Some(found))
+    }
+
+    /// The worktree, when its record names its branch.
+    ///
+    /// # Errors
+    /// The record names none.
+    pub fn on_branch(self) -> Result<Self, String> {
+        if self.branch.is_empty() {
+            Err(self.unusable("branch"))
+        } else {
+            Ok(self)
+        }
+    }
+
+    fn unusable(&self, what: &str) -> String {
+        format!(
+            "the worktree record {} names no {what}; restore the file, or stop the agent it belongs to",
+            self.record.display()
+        )
+    }
+}
+
+/// The worktree the shift on record works in, whether or not its folder is there: the record
+/// belongs to the current shift, the one that clocked out, or a shift Start is continuing. A
+/// record left by an earlier shift is never followed.
+///
+/// # Errors
+/// The record is there and names no folder.
+pub fn recorded_worktree(site: &Site) -> Result<Option<Worktree>, String> {
+    let Some(record) = site.path("shift-worktree") else {
+        return Ok(None);
+    };
+    Ok(Worktree::read(&record)?.filter(|w| !w.shift.is_empty() && is_current(site, &w.shift)))
+}
+
+/// Whether records of the shift id `shift` are the site's current shift's.
+fn is_current(site: &Site, shift: &str) -> bool {
     let current = policy_shift_id(site).unwrap_or_default();
     let ended = site
         .path("ended")
         .and_then(|e| records::field(&e, "shiftId"))
         .unwrap_or_default();
-    if shift != current && shift != ended && shift != SHIFT_CONTINUED {
-        return None;
-    }
-    let path = PathBuf::from(path);
+    shift == current || shift == ended || shift == SHIFT_CONTINUED
+}
+
+/// The folder of [`recorded_worktree`], while it is still a checkout.
+#[must_use]
+pub fn shift_worktree_current(site: &Site) -> Option<PathBuf> {
+    let path = recorded_worktree(site).ok()??.path;
     let is_folder = fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_dir());
     (is_folder && git::toplevel(&path).is_some()).then_some(path)
 }

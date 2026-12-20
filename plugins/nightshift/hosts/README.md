@@ -45,11 +45,13 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_SESSION_ENV` | Variables that name the conversation a command runs in. |
 | `NS_HOST_LEGACY_DEFAULT` | `1` on the one host that records written before hosts were named belong to. |
 | `NS_HOST_DETECT_ENV` | Variables whose presence says a command runs under this host. |
+| `NS_HOST_AGENT_SHELL_ENV` | Variables set in a command an agent of this host runs. A command that carries one is never taken for one a person typed in a terminal. |
 | `NS_HOST_DETECT_MASKED_BY` | Hosts whose own signals, when present, mean this host's are an alias and do not count. |
 | `NS_HOST_DETECT_WINS` | `1` when this host wins a tie the installing copy does not settle. |
 | `NS_HOST_INPUT_ENV` | Variables that carry the payload when stdin is empty and no argument was passed. |
 | `NS_HOST_TRANSCRIPT_ENV` | Variables that carry the transcript path when the payload has none. |
 | `NS_HOST_IN_SESSION`, `NS_HOST_IN_TRANSCRIPT`, `NS_HOST_IN_TOOL`, `NS_HOST_IN_COMMAND`, `NS_HOST_IN_CWD`, `NS_HOST_IN_FILEPATH`, `NS_HOST_IN_PROMPT`, `NS_HOST_IN_STOP_STATUS`, `NS_HOST_IN_IDLE`, `NS_HOST_IN_TOOL_INPUT` | Paths to the payload fields whose place differs by host. `a // b` tries `a`, then `b`. |
+| `NS_HOST_PROMPT_REPEATS` | `1` for a host whose prompt hook runs before every model call with the person's last message, so the same words are one message. Empty for a host that runs it once for each message. |
 | `NS_HOST_SHELL_TOOLS` | Tools that run shell commands: their command text meets every command guard. |
 | `NS_HOST_IN_CALL`, `NS_HOST_IN_EVENT`, `NS_HOST_IN_OUTPUT`, `NS_HOST_IN_ERROR_OUTPUT`, `NS_HOST_IN_INTERRUPTED`, `NS_HOST_IN_EXIT` | Paths in a post-tool payload: the host's id for the call, the event's name, what the command printed, its error output, whether it was interrupted, and an exit status given as a field. Empty where the host reports none. |
 | `NS_HOST_FAILED_EVENTS`, `NS_HOST_SUCCESS_EVENTS` | The post-tool events that mean the call failed, and that mean it succeeded. A host whose one event fires for any ended command names neither; a command whose result it does not report is recorded as unknown. |

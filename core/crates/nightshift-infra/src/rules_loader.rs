@@ -145,12 +145,13 @@ fn relative_name(site: &Site, path: &Path) -> String {
         .map_or_else(|_| path.display().to_string(), |p| p.display().to_string())
 }
 
-/// The run this read is for, when the layout keeps runs and one is selected.
+/// The run this read is for, when the layout keeps runs and one is selected: an item's agent reads
+/// the rules of the shift it works for.
 fn the_run(site: &Site) -> Option<String> {
     if !site.keeps_shifts() {
         return None;
     }
-    site.selected_shift()
+    site.parent_shift().or_else(|| site.selected_shift())
 }
 
 /// Where the selected run keeps its own rules, whether or not it has written any; `None` when the
@@ -177,7 +178,7 @@ fn member_file(site: &Site, shared: &Path) -> Result<Option<PathBuf>, String> {
     let Some(run) = the_run(site) else {
         return Ok(None);
     };
-    let Some(record) = site.path("member-settings") else {
+    let Some(record) = site.for_shift(&run).path("member-settings") else {
         return Ok(None);
     };
     if !is_plain_file(&record) {
@@ -197,6 +198,23 @@ fn member_file(site: &Site, shared: &Path) -> Result<Option<PathBuf>, String> {
         ));
     }
     Ok(Some(file))
+}
+
+/// The rules files this site reads, the narrowest first: the run's own, the member settings it
+/// selected, the shared one.
+///
+/// # Errors
+/// The member settings the run selected are not there.
+pub fn layers(site: &Site) -> Result<Vec<PathBuf>, String> {
+    let Some(shared) = site.path("rules") else {
+        return Ok(Vec::new());
+    };
+    let member = member_file(site, &shared)?;
+    Ok([run_file(site, &shared), member, Some(shared)]
+        .into_iter()
+        .flatten()
+        .filter(|f| f.is_file())
+        .collect())
 }
 
 /// The run folder that keeps the last rules that read: the armed marker's `run/` folder, for the

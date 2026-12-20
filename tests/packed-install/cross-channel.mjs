@@ -38,7 +38,7 @@ const check = (what, holds, detail = "") => {
 
 /** The plugin's launcher, run in `project`; its status and everything it printed. */
 const ns = (project, args, input) => {
-  const done = spawnSync(pluginNs, args, { cwd: project, encoding: "utf8", input, env: { ...process.env, NIGHTSHIFT_WORKSPACE: "", NIGHTSHIFT_RUN: "" } });
+  const done = spawnSync(pluginNs, args, { cwd: project, encoding: "utf8", input, env: { ...process.env, NIGHTSHIFT_WORKSPACE: "", NIGHTSHIFT_SHIFT: "" } });
   if (done.error) throw done.error;
   return { status: done.status, text: `${done.stdout}${done.stderr}` };
 };
@@ -126,7 +126,7 @@ project(harbor);
 
 // A run the plugin creates, steered from the app.
 plan(harbor, "greeting");
-const started = ns(harbor, ["start-run", "--project", harbor, "--plan", "greeting", "--host", "claude"]);
+const started = ns(harbor, ["start-shift", "--project", harbor, "--plan", "greeting", "--host", "claude"]);
 const pluginRun = /^ok run (\S+)/m.exec(started.text)?.[1];
 check("the plugin starts the plan as a run", started.status === 0 && pluginRun !== undefined, started.text);
 
@@ -147,7 +147,7 @@ check("the message is in the run's own records", existsSync(messages) && readFil
 
 const stopped = await api(app, "POST", `/api/projects/${id}/runs/${pluginRun}/stop`, { reason: "enough for tonight" });
 check("the app stops the plugin's run", stopped.status < 300, stopped.text);
-const status = ns(harbor, ["status", "--project", harbor, "--run", pluginRun]);
+const status = ns(harbor, ["status", "--project", harbor, "--shift", pluginRun]);
 check("the plugin reads the app's stop-work order", status.status === 0 && /stop/i.test(status.text) && existsSync(join(runFolder(harbor, pluginRun), "STOP")), status.text);
 
 // A run the app creates, steered by the plugin.
@@ -157,11 +157,11 @@ const created = await api(app, "POST", `/api/projects/${id}/runs`, { plan: "fare
 const appRun = runsOf(harbor).find((r) => !before.includes(r));
 check("the app starts a plan as a run", created.status < 300 && appRun !== undefined, created.text);
 check("the app answers with the run's id on disk", created.text.includes(appRun), created.text);
-const seen = ns(harbor, ["status", "--project", harbor, "--run", appRun]);
+const seen = ns(harbor, ["status", "--project", harbor, "--shift", appRun]);
 check("the plugin reads the app's run", seen.status === 0 && seen.text.includes("Say hello"), seen.text);
-const told = ns(harbor, ["send-message", "--project", harbor, "--run", appRun, "--text", "Keep it short."]);
+const told = ns(harbor, ["send-message", "--project", harbor, "--shift", appRun, "--text", "Keep it short."]);
 check("the plugin sends the app's run a message", told.status === 0, told.text);
-const halted = ns(harbor, ["stop-shift", "--project", harbor, "--run", appRun, "--reason", "done"]);
+const halted = ns(harbor, ["stop-shift", "--project", harbor, "--shift", appRun, "--reason", "done"]);
 check("the plugin stops the app's run", halted.status === 0, halted.text);
 const after = await api(app, "GET", `/api/projects/${id}/runs/${appRun}`);
 check("the app shows the plugin's stop on its own run", after.status === 200 && existsSync(join(runFolder(harbor, appRun), "STOP")), after.text);
@@ -176,7 +176,7 @@ const snapshot = () => JSON.stringify([runsOf(harbor), readdirSync(plans).sort()
 const untouched = snapshot();
 const refusedPlan = ns(harbor, ["plan-new", "--project", harbor, "--name", "much later"]);
 check("the plugin refuses to write a plan on newer state", refusedPlan.status !== 0 && /newer/i.test(refusedPlan.text), refusedPlan.text);
-const refusedStart = ns(harbor, ["start-run", "--project", harbor, "--plan", "later", "--host", "claude"]);
+const refusedStart = ns(harbor, ["start-shift", "--project", harbor, "--plan", "later", "--host", "claude"]);
 check("the plugin refuses to start a run on newer state, and says to upgrade", refusedStart.status !== 0 && /newer/i.test(refusedStart.text) && /upgrade/i.test(refusedStart.text), refusedStart.text);
 const appRefused = await api(app, "POST", `/api/projects/${id}/runs`, { plan: "later", host: "claude" });
 check("the app refuses to start a run on newer state", appRefused.status >= 400, appRefused.text);

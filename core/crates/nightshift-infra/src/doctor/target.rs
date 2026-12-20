@@ -23,7 +23,7 @@ pub(super) fn damaged(r: &mut Report, site: &Site, origin: &Origin) {
         let run_flag = if j.run.is_empty() {
             String::new()
         } else {
-            format!(" --run {}", j.run)
+            format!(" --shift {}", j.run)
         };
         r.act(
             Act::Confirm,
@@ -34,7 +34,7 @@ pub(super) fn damaged(r: &mut Report, site: &Site, origin: &Origin) {
         );
         let mut fix = vec!["repair", "archive"];
         if !j.run.is_empty() {
-            fix.extend(["--run", j.run.as_str()]);
+            fix.extend(["--shift", j.run.as_str()]);
         }
         r.fix(&fix);
     }

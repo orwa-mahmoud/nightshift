@@ -123,16 +123,16 @@ struct Phase<'a> {
 }
 
 impl Phase<'_> {
-    /// How the worktree is made: a helper's for its item, the branch the run chose, or the one
+    /// How the worktree is made: an agent's for its item, the branch the run chose, or the one
     /// named after the shift. `None` when the run works its chosen branch in the checkout.
     fn plan(&self, v: &mut Verdicts, wt: &Path) -> Result<Option<Plan>, u8> {
         let site = self.site;
         let run = super::super::named_shift().unwrap_or_default();
-        let helper_item = (!run.is_empty())
-            .then(|| site.layout().helper_field(&run, "item"))
+        let agent_item = (!run.is_empty())
+            .then(|| site.layout().agent_field(&run, "item"))
             .flatten();
-        if let Some(item) = helper_item {
-            return self.helper(v, &run, &item, wt).map(Some);
+        if let Some(item) = agent_item {
+            return self.agent(v, &run, &item, wt).map(Some);
         }
         let chosen = site
             .path("shift-branch")
@@ -160,11 +160,11 @@ impl Phase<'_> {
         1
     }
 
-    /// A helper run works one item of its parent on a branch of its own, made from the commit the
+    /// An agent works one item of its parent on a branch of its own, made from the commit the
     /// parent's worktree stands on now.
-    fn helper(&self, v: &mut Verdicts, run: &str, item: &str, wt: &Path) -> Result<Plan, u8> {
+    fn agent(&self, v: &mut Verdicts, run: &str, item: &str, wt: &Path) -> Result<Plan, u8> {
         let layout = self.site.layout();
-        let parent = layout.helper_field(run, "parent").unwrap_or_default();
+        let parent = layout.agent_field(run, "parent").unwrap_or_default();
         let parent_wt = work_target::work_target(&self.site.for_shift(&parent)).ok();
         let parent_branch = parent_wt.as_deref().map_or_default(current_branch);
         let base = parent_wt
@@ -188,7 +188,7 @@ impl Phase<'_> {
         // branch apart.
         let builder = nightshift_domain::run_records::BUILDER;
         let role = layout
-            .helper_field(run, "role")
+            .agent_field(run, "role")
             .filter(|r| nightshift_domain::layout::agent_role_ok(r))
             .unwrap_or_else(|| builder.to_owned());
         let (branch, wt) = if role == builder {
@@ -604,7 +604,7 @@ fn kept(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str) -> Option<u8> {
         return Some(1);
     }
     let run = super::super::named_shift().unwrap_or_default();
-    if !run.is_empty() && site.layout().helper_field(&run, "item").is_some() {
+    if !run.is_empty() && site.layout().agent_field(&run, "item").is_some() {
         v.ok(&format!(
             "worktree already done - {} was already this helper's worktree",
             path.display()

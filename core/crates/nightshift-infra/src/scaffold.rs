@@ -65,13 +65,13 @@ fn first_run(site: &Site) -> Result<Site, Refusal> {
     if let Some(run) = site.selected_shift() {
         return Ok(site.for_shift(&run));
     }
-    if let Some(named) = std::env::var("NIGHTSHIFT_RUN")
+    if let Some(named) = std::env::var("NIGHTSHIFT_SHIFT")
         .ok()
         .filter(|n| !n.is_empty())
     {
         return Err((
             2,
-            format!("scaffold: NIGHTSHIFT_RUN is not a run folder name: {named}"),
+            format!("scaffold: NIGHTSHIFT_SHIFT is not a run folder name: {named}"),
         ));
     }
     let runs = nightshift_domain::layout::shifts(site.state());
@@ -79,7 +79,7 @@ fn first_run(site: &Site) -> Result<Site, Refusal> {
         return Err((
             2,
             format!(
-                "scaffold: several runs and none named - set NIGHTSHIFT_RUN to one of: {}",
+                "scaffold: several runs and none named - set NIGHTSHIFT_SHIFT to one of: {}",
                 runs.join(" ")
             ),
         ));

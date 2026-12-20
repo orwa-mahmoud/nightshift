@@ -149,7 +149,16 @@
       "stale": "古い計測値",
       "limited": "上限に到達",
       "resetsIn": "{{time}}後にリセット",
-      "resetDue": "リセット予定時刻を経過、未確認"
+      "resetDue": "リセット予定時刻を経過、未確認",
+      "title": "利用枠",
+      "windows": {
+        "five-hour": "5時間",
+        "weekly": "週",
+        "monthly": "月",
+        "unspecified": "上限"
+      },
+      "draws": "使用中: {{who}}。",
+      "waits": "上限で待機中: {{who}}。"
     },
     "competition": {
       "presenting": "候補 {{candidate}} を発表しています。",
@@ -190,6 +199,23 @@
       "combined": "結果は候補 {{candidates}} を組み合わせたものです。",
       "noWinner": "どの候補も選ばれませんでした。",
       "voteDiffers": "投票では候補 {{candidate}} が優勢でした。"
+    },
+    "scene": "シフトのフロアの3D表示です。表示内容は横のリストに書かれています。",
+    "atDesks": "デスクの様子",
+    "review": {
+      "made": "作業が終わり、デスクに置かれています。",
+      "reading": "レビュー担当が作業内容を読んでいます。",
+      "found": "レビュー担当が指摘を見つけました。",
+      "foundSerious": "レビュー担当が重大な指摘を見つけました。",
+      "returned": "レビュー担当が修正を求め、作業を差し戻しました。",
+      "fixing": "修正中です。",
+      "approved": "レビュー担当が作業を承認しました。",
+      "integrated": "承認された作業が統合されました。",
+      "ended": "レビューは終わりましたが、判定の記録はありません。",
+      "checkFailed": "チェックに失敗しました。",
+      "mergeFailed": "作業をマージできませんでした。",
+      "cancelled": "レビューは途中で終わりました。",
+      "round": "レビュー {{round}} 回目。"
     }
   },
   "hero": {

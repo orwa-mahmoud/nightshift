@@ -544,10 +544,7 @@ fn plan_binds(site: &Site, category: &str, scrubbed: &str) -> bool {
         .and_then(serde_json::Value::as_str)
         .unwrap_or_default();
     let now = crate::clock::epoch_now();
-    let deadline_ok = doc
-        .get("deadlineEpoch")
-        .and_then(serde_json::Value::as_i64)
-        .is_none_or(|d| now < d);
+    let deadline_ok = crate::deadline::in_policy(site).is_none_or(|d| now < d);
     let Some(target) = crate::work_target::work_target(site)
         .ok()
         .and_then(|t| crate::paths::resolved(t).ok())
@@ -641,7 +638,7 @@ fn elevation_reason(site: &Site, scrubbed: &str) -> Option<String> {
         match category_allowed(site, category, scrubbed) {
             Ok(()) => {}
             Err(true) => return Some(format!("{reason} An exact-plan allowance exists but this command is not one of its approved commands.")),
-            Err(false) => return Some(format!("{reason} The owner allows it in {} (elevation.{category}.policy) or for one shift in shift-policy.json before arming. Park the item in {} as \"needs allowance: {category}\" and keep working.", site.name("rules"), site.name("parking-lot"))),
+            Err(false) => return Some(format!("{reason} The owner allows it in {} (elevation.{category}.policy) or for one shift in shift-policy.json before arming. While the shift is armed, the owner asks for it here and it is set with ns set-rule elevation.{category}.policy allow --scope shift. Park the item in {} as \"needs allowance: {category}\" and keep working.", site.name("rules"), site.name("parking-lot"))),
         }
     }
     None

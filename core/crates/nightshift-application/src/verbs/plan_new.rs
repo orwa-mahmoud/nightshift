@@ -44,7 +44,7 @@ pub fn run(args: &[String]) -> u8 {
 }
 
 /// What `ns plan-new` is asked: the project, the plan's name, and the run whose open items it
-/// starts from, with whether `--from-run` was given at all.
+/// starts from, with whether `--from-shift` was given at all.
 struct Asked {
     project: String,
     name: String,
@@ -65,7 +65,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
     while i < args.len() {
         let arg = args[i].as_str();
         match arg {
-            "--project" | "--name" | "--from-run" => {
+            "--project" | "--name" | "--from-shift" => {
                 let Some(value) = args.get(i + 1) else {
                     return Err(fail(&format!("{arg} needs a value"), 1));
                 };
@@ -94,10 +94,10 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
 fn source<'a>(name: &'a str, from_run: &'a str, from_set: bool) -> Result<Source<'a>, u8> {
     let blank = |s: &str| s.trim().is_empty();
     if from_set && blank(from_run) {
-        return Err(fail("--from-run needs a value", 1));
+        return Err(fail("--from-shift needs a value", 1));
     }
     if !blank(from_run) && !blank(name) {
-        return Err(fail("pass --name or --from-run, not both", 1));
+        return Err(fail("pass --name or --from-shift, not both", 1));
     }
     if blank(from_run) && blank(name) {
         return Err(fail("--name is required", 1));

@@ -173,11 +173,20 @@ fn shift(p: &Project, folder: &str, title: &str) {
     );
     file(
         "receipts/01-one-ab12.md",
-        "# 1. One\n\n[proof](<../run/evidence/a b.txt> \"it\") [log](../run/shift-log.md)\n",
+        "# 1. One\n\n[proof](<../run/evidence/a b.txt> \"it\") [log](../run/shift-log.md)\n\n## Attempts\n\n[1](01-one-ab12/attempts/attempt-1.md) [all](01-one-ab12/attempts.md)\n",
     );
     file(
         "receipts/01-one-ab12/attempts.md",
-        "# Attempts\n\n| 1 | claude | night-attempt1-ab12 | night-attempt1-ab12 | 1 | ended | [a](../../run/shift-log.md) |\n",
+        "# Attempts at 1. One\n\n| Attempt | Worked by | Run | Branch | Commits | Ended | Its account |\n| ---: | --- | --- | --- | ---: | --- | --- |\n| 1 | claude | night-attempt1-ab12 | night-attempt1-ab12 | 1 | ended | attempts/attempt-1.md |\n\n[log](../../run/shift-log.md)\n",
+    );
+    file(
+        "receipts/01-one-ab12/attempts/attempt-1.md",
+        "what 1 built, in [the log](../../../run/shift-log.md)\n",
+    );
+    file("run/attempts-told", "1\n");
+    file(
+        "helpers/attempt1-ab12/run/helper",
+        "parent=night\nitem=ab12\nrole=attempt1\n",
     );
     file(
         "inbox/messages.md",
@@ -403,6 +412,12 @@ fn the_finished_project_is_whole() {
     let has = |rel: &str| tree.contains_key(rel);
     for rel in [
         "shifts/night/agents/builder-ab12/runtime/worker-output.log",
+        "shifts/night/agents/builder1-ab12/runtime/helper",
+        "shifts/night/receipts/01-one-ab12/competition.md",
+        "shifts/night/receipts/01-one-ab12/candidates/candidate-1.md",
+        "shifts/night/runtime/competition-told",
+        "archive/dusk-bbbb22/receipts/01-one-ab12/candidates/candidate-1.md",
+        "archive/dusk-bbbb22/runtime/competition-told",
         "shifts/night/plan-record.md",
         "plans/export/plan-record.md",
         "plans/export/decisions/skip.md",

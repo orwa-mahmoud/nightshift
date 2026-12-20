@@ -1,0 +1,260 @@
+//! `ns start-agent` refuses as the shell does, and takes back what it claimed when the agent
+//! cannot get a worktree of its own.
+
+use std::process::Command;
+
+use regex::Regex;
+
+use crate::support::{compare_writes_as, project_args, Fixture};
+
+const TEMPLATE: &str =
+    include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
+
+fn normal(t: &str) -> String {
+    Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{5,8}( \(UTC[+-][0-9:]+\))?")
+        .expect("compiles")
+        .replace_all(t, "<time>")
+        .into_owned()
+}
+
+fn site(f: &Fixture) {
+    f.file("state-version", "4\n");
+    f.file("rules.json", &TEMPLATE.replacen('{', "{\n  \"agents\": {\"custom\": {\"echoer\": {\"command\": \"echo {prompt} {workdir}\"}}},", 1));
+    f.file("shifts/night/punch-list.md", "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n- [x] **2. Two.** <!-- id: bb22 -->\n");
+    f.file("shifts/night/runtime/.shift-armed", "");
+    std::fs::write(f.project.join(".gitignore"), ".nightshift/\n").expect("an ignore");
+    let ok = Command::new("git")
+        .args(["init", "-q", "-b", "main"])
+        .current_dir(&f.project)
+        .status()
+        .expect("git")
+        .success();
+    assert!(ok);
+}
+
+fn case(name: &str, build: impl Fn(&Fixture), rest: &'static [&'static str]) {
+    compare_writes_as("start-agent", name, build, project_args(rest), &normal);
+}
+
+#[test]
+fn start_agent_refuses_as_the_shell_refuses() {
+    for (name, rest) in [
+        ("sh-no-item", &["--host", "claude"][..]),
+        ("sh-bad-item", &["--item", "A-1", "--host", "claude"][..]),
+        (
+            "sh-both",
+            &["--item", "aa11", "--host", "claude", "--custom", "echoer"][..],
+        ),
+        (
+            "sh-custom-model",
+            &["--item", "aa11", "--custom", "echoer", "--model", "x"][..],
+        ),
+        ("sh-bad-custom", &["--item", "aa11", "--custom", "-x"][..]),
+        ("sh-bad-host", &["--item", "aa11", "--host", "nobody"][..]),
+        (
+            "sh-bogus",
+            &["--item", "aa11", "--host", "claude", "--bogus"][..],
+        ),
+        ("sh-no-value", &["--item"][..]),
+        ("sh-ticked", &["--item", "bb22", "--host", "claude"][..]),
+        ("sh-no-such", &["--item", "zz99", "--host", "claude"][..]),
+        (
+            "sh-undefined",
+            &["--item", "aa11", "--custom", "nobody"][..],
+        ),
+        (
+            "sh-no-worktree",
+            &["--item", "aa11", "--custom", "echoer"][..],
+        ),
+        (
+            "sh-review-no-worktree",
+            &["--item", "aa11", "--custom", "echoer", "--review"][..],
+        ),
+    ] {
+        let rest: &'static [&'static str] = rest;
+        case(name, site, rest);
+    }
+    case(
+        "sh-not-on-shift",
+        |f| {
+            site(f);
+            std::fs::remove_file(
+                f.project
+                    .join(".nightshift/shifts/night/runtime/.shift-armed"),
+            )
+            .expect("disarmed");
+        },
+        &["--item", "aa11", "--host", "claude"],
+    );
+    case(
+        "sh-stopped",
+        |f| {
+            site(f);
+            f.file("shifts/night/STOP", "owner\n");
+        },
+        &["--item", "aa11", "--host", "claude"],
+    );
+    case(
+        "sh-one-shift",
+        |f| {
+            site(f);
+            f.file("state-version", "2\n");
+        },
+        &["--item", "aa11", "--host", "claude"],
+    );
+    case(
+        "sh-several",
+        |f| {
+            site(f);
+            f.file("shifts/day/punch-list.md", "# Punch List — day\n");
+        },
+        &["--item", "aa11", "--host", "claude"],
+    );
+}
+
+#[test]
+fn an_agent_that_gets_no_worktree_is_taken_back() {
+    let f = Fixture::new("sh-takeback");
+    site(&f);
+    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+        .arg("start-agent")
+        .args(project_args(&["--item", "aa11", "--custom", "echoer"])(
+            &f.project,
+        ))
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .output()
+        .expect("ns runs");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("ok helper night-builder-aa11\n"), "{text}");
+    assert!(
+        text.contains("refuse worktree night works without a worktree of its own"),
+        "{text}"
+    );
+    assert!(
+        !f.project.join(".nightshift/shifts/night/agents").exists(),
+        "{text}"
+    );
+}
+
+#[test]
+fn an_item_whose_worker_crashed_is_handed_out_again_and_a_living_one_is_left_alone() {
+    let start = |name: &str, pid: u32, result: &str| {
+        let f = Fixture::new(name);
+        site(&f);
+        let run = "shifts/night-builder-aa11/runtime";
+        f.file(&format!("{run}/helper"), "parent=night\nitem=aa11\n");
+        f.file(&format!("{run}/.shift-armed"), "");
+        f.file(
+            &format!("{run}/.shift-lease"),
+            &format!("h\ncodex\n1\nn1\n{pid}\n\n"),
+        );
+        f.file(&format!("{run}/worker-result"), result);
+        let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+            .arg("start-agent")
+            .args(project_args(&[
+                "--shift", "night", "--item", "aa11", "--custom", "echoer",
+            ])(&f.project))
+            .env_remove("NIGHTSHIFT_SHIFT")
+            .env_remove("CLAUDE_PROJECT_DIR")
+            .output()
+            .expect("ns runs");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let mut gone = Command::new("true").spawn().expect("a process");
+    let pid = gone.id();
+    gone.wait().expect("it ends");
+    let crashed = start("sh-crashed", pid, "host=codex\nexit=137\nsignal=KILL\n");
+    assert!(
+        !crashed.contains("already exists") && crashed.contains("ok helper night-builder-aa11\n"),
+        "{crashed}"
+    );
+    let alive = start("sh-alive", std::process::id(), "host=codex\n");
+    assert!(
+        alive.contains("refuse helper night-builder-aa11 already exists"),
+        "{alive}"
+    );
+}
+
+#[test]
+fn no_more_agents_work_at_once_than_the_plan_allows_nor_more_of_one_agent() {
+    let start_after = |log: &str,
+                       name: &str,
+                       line: &str,
+                       working: &[(&str, &str)],
+                       host: &str,
+                       model: &str| {
+        let f = Fixture::new(name);
+        site(&f);
+        f.file(
+            "shifts/night/punch-list.md",
+            &format!("# Punch List — night\n\n## Run\n\n- Builders: {line}\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n"),
+        );
+        f.file("shifts/night/runtime/shift-log.md", log);
+        for (at, (host, model)) in working.iter().enumerate() {
+            let item = format!("cc1{at}");
+            let run = format!("shifts/night/agents/builder-{item}/runtime");
+            f.file(
+                &format!("{run}/helper"),
+                &format!("parent=night\nitem={item}\n"),
+            );
+            f.file(&format!("{run}/.shift-armed"), "");
+            f.file(
+                &format!("{run}/.shift-lease"),
+                &format!("h\n{host}\n1\nn1\n{}\n\n", std::process::id()),
+            );
+            f.file(
+                &format!("{run}/worker-result"),
+                &format!("host={host}\nmodel={model}\n"),
+            );
+        }
+        let args = [
+            "--shift", "night", "--item", "aa11", "--host", host, "--model", model,
+        ];
+        let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+            .arg("start-agent")
+            .arg("--project")
+            .arg(&f.project)
+            .args(args)
+            // No agent's CLI is found, so a start the plan allows stops there.
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", &f.project)
+            .env_remove("NIGHTSHIFT_SHIFT")
+            .env_remove("CLAUDE_PROJECT_DIR")
+            .output()
+            .expect("ns runs");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let start = |name: &str, line: &str, working: &[(&str, &str)], host: &str, model: &str| {
+        start_after("# Shift Log\n", name, line, working, host, model)
+    };
+    let refused = |text: &str| text.contains("refuse helpers ");
+    let team = "at most 3 at once: 2 × cursor model grok; 1 × codex";
+    let (grok, codex) = (("cursor", "grok"), ("codex", "gpt"));
+    let text = start("sh-all-busy", team, &[grok, grok, codex], "claude", "opus");
+    assert!(text.contains("3 of at most 3 are working"), "{text}");
+    let text = start("sh-two-grok", team, &[grok, grok], "cursor", "grok");
+    assert!(text.contains("2 of 2 on cursor model grok"), "{text}");
+    // Whoever takes an item over from one that dropped out counts in the total alone.
+    let left =
+        "2026-12-17 02:00:31 (UTC+04:00) · helper night-builder-aa11 left item aa11: crashed\n";
+    let text = start_after(left, "sh-takes-over", team, &[grok, grok], "cursor", "grok");
+    assert!(!refused(&text), "{text}");
+    let text = start_after(
+        left,
+        "sh-no-seat",
+        team,
+        &[grok, grok, codex],
+        "cursor",
+        "grok",
+    );
+    assert!(text.contains("3 of at most 3 are working"), "{text}");
+    for (name, host, model) in [
+        ("sh-room-codex", "codex", "gpt"),
+        ("sh-room-fallback", "claude", "opus"),
+    ] {
+        let text = start(name, team, &[grok, grok], host, model);
+        assert!(!refused(&text), "{name}: {text}");
+    }
+    assert!(refused(&start("sh-alone", "none", &[], "cursor", "grok")));
+}

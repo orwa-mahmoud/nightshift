@@ -16,7 +16,7 @@ fn clean(f: &Fixture, rest: &[&str]) -> (String, i32) {
         .arg("--project")
         .arg(&f.project)
         .args(rest)
-        .env_remove("NIGHTSHIFT_RUN");
+        .env_remove("NIGHTSHIFT_SHIFT");
     let (out, err, code) = crate::support::execute(command, None);
     (format!("{out}{err}"), code)
 }
@@ -142,7 +142,7 @@ fn clean_follows_the_owners_exclusions_and_keeps_a_held_lock() {
     // The site lock's holder is the test itself, which runs; no run works.
     f.file("runtime/.lock.d/pid", &format!("{}\n", std::process::id()));
     std::fs::remove_file(at(&f, "shifts/day/runtime/.shift-armed")).unwrap();
-    let (out, code) = clean(&f, &["--run", "night"]);
+    let (out, code) = clean(&f, &["--shift", "night"]);
     assert_eq!(code, 0, "{out}");
     let skipped = |rel: &str| {
         out.lines()
@@ -156,8 +156,8 @@ fn clean_follows_the_owners_exclusions_and_keeps_a_held_lock() {
         skipped("/runtime/.lock.d") && out.contains("still runs"),
         "{out}"
     );
-    assert!(!out.contains("shifts/day/"), "--run names one run: {out}");
-    assert_eq!(clean(&f, &["--run", "nope"]).1, 1);
+    assert!(!out.contains("shifts/day/"), "--shift names one run: {out}");
+    assert_eq!(clean(&f, &["--shift", "nope"]).1, 1);
     assert!(Path::new(&at(&f, "runtime/.lock.d")).exists());
 }
 

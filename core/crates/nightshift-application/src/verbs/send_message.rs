@@ -16,20 +16,20 @@ fn fail(message: &str) -> u8 {
     1
 }
 
-/// `ns send-message --project DIR [--run NAME] [--text TEXT]`.
+/// `ns send-message --project DIR [--shift NAME] [--text TEXT]`.
 pub fn run(args: &[String]) -> u8 {
     let mut project: PathBuf = super::host_project();
     let (mut run, mut text) = (String::new(), None);
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            a @ ("--project" | "--run" | "--text") => {
+            a @ ("--project" | "--shift" | "--text") => {
                 let Some(v) = args.get(i + 1) else {
                     return fail(&format!("{a} needs a value"));
                 };
                 match a {
                     "--project" => project = v.into(),
-                    "--run" => v.clone_into(&mut run),
+                    "--shift" => v.clone_into(&mut run),
                     _ => text = Some(v.clone()),
                 }
                 i += 2;

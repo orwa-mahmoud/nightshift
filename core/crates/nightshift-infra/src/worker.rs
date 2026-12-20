@@ -5,7 +5,7 @@
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::Duration;
 
 use nightshift_domain::worker_choice::{extra_value, launch_choice, Choice, Kind};
@@ -241,7 +241,7 @@ fn with_loader(
 }
 
 /// `prompt` for the run's coordinator, with what to do about the agents its punch list names. A
-/// coordinator that never opened the skill would otherwise work the items itself. A helper's
+/// coordinator that never opened the skill would otherwise work the items itself. An agent's
 /// list carries the same lines and is not told to start anyone.
 #[must_use]
 pub fn coordinator_prompt(site: &Site, prompt: &str) -> String {
@@ -255,7 +255,7 @@ pub fn coordinator_prompt(site: &Site, prompt: &str) -> String {
         return prompt.to_owned();
     };
     let root = root.display();
-    format!("{prompt} This punch list names the agents that build, review or take over its items, in its Worker, Review and Fallback lines. Writing them there is the owner's approval to start those agents, so start them without asking: read {root}/skills/nightshift/references/shift/helpers.md first, then use \"{root}/runtime/ns\" start-helper. Work an item yourself only when every agent named for it was refused or failed, and tick it only after its named reviewer reviewed it or could not.")
+    format!("{prompt} This punch list names the agents that build, review or take over its items, in its Builder, Review and Fallback lines. Writing them there is the owner's approval to start those agents, so start them without asking: read {root}/skills/nightshift/references/shift/helpers.md first, then use \"{root}/runtime/ns\" start-agent. Work an item yourself only when every agent named for it was refused or failed, and tick it only after its named reviewer reviewed it or could not.")
 }
 
 /// The program a background worker of `host` runs: the first word of the owner's watch agent,
@@ -383,54 +383,13 @@ fn argv(site: &Site, spec: &Spec) -> Result<(Vec<String>, String, Choice), Refus
     Ok((argv, session, choice))
 }
 
-/// The clock-out gate's stall fingerprint as it stands at the launch: ticked boxes, the work
-/// target's HEAD (or `artifact`), and the last checkpoint.
-#[must_use]
-pub fn progress_mark(site: &Site) -> String {
-    let ticked = site
-        .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
-        .map_or(0, |t| nightshift_domain::punch::count_boxes(&t, 'x'));
-    let mark = if crate::work_target::work_mode(site) == Some(crate::work_mode::WorkMode::Artifact)
-    {
-        "artifact".to_owned()
-    } else {
-        crate::work_target::work_target(site)
-            .ok()
-            .and_then(|t| {
-                Command::new("git")
-                    .arg("-C")
-                    .arg(&t)
-                    .args(["rev-parse", "HEAD"])
-                    .stderr(Stdio::null())
-                    .output()
-                    .ok()
-                    .filter(|o| o.status.success())
-                    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-            })
-            .unwrap_or_else(|| "nohead".to_owned())
-    };
-    format!("{ticked}:{mark}:{}", checkpoint_token(site))
-}
-
 /// The id of the ledger's last checkpoint record, or `none`.
 #[must_use]
 pub fn checkpoint_token(site: &Site) -> String {
     crate::evidence_compare::ledger_path(site)
         .filter(|p| crate::state_dir::is_plain_file(p))
         .and_then(|p| fs::read_to_string(p).ok())
-        .and_then(|t| {
-            t.lines()
-                .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
-                .filter(|v| {
-                    v.get("domain").and_then(serde_json::Value::as_str) == Some("checkpoint")
-                })
-                .filter_map(|v| {
-                    v.get("id")
-                        .map(|i| i.as_str().map_or_else(|| i.to_string(), str::to_owned))
-                })
-                .next_back()
-        })
+        .and_then(|t| nightshift_domain::progress::checkpoints(&t).pop())
         .filter(|id| !id.is_empty())
         .unwrap_or_else(|| "none".to_owned())
 }
@@ -445,7 +404,7 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
     let (argv, session, choice) = argv(site, spec)?;
     crate::setup::ensure_work_target_link(site).map_err(|e| Refused::NotStarted(e.to_string()))?;
     let (generation, nonce) = lease::takeover(site, "", spec.host).map_err(|_| Refused::Lease)?;
-    let mark = progress_mark(site);
+    crate::progress::mark_launch(site, &nonce);
     if let Some(dir) = spec.output.parent() {
         fs::create_dir_all(dir).map_err(|e| Refused::NotStarted(e.to_string()))?;
     }
@@ -472,18 +431,18 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
         clock::local_now(clock::Precision::Second)
     );
     fs::write(&result, record).map_err(|e| Refused::NotStarted(e.to_string()))?;
-    if let Some(helper) = site
+    if let Some(agent) = site
         .path("helper")
         .filter(|h| crate::state_dir::is_plain_file(h))
     {
         let mut text =
-            fs::read_to_string(&helper).map_err(|e| Refused::NotStarted(e.to_string()))?;
+            fs::read_to_string(&agent).map_err(|e| Refused::NotStarted(e.to_string()))?;
         for (k, v) in [("model", &choice.model), ("effort", &choice.effort)] {
             if !v.is_empty() {
                 put!(text, "{k}={v}\n");
             }
         }
-        fs::write(&helper, text).map_err(|e| Refused::NotStarted(e.to_string()))?;
+        fs::write(&agent, text).map_err(|e| Refused::NotStarted(e.to_string()))?;
     }
     let run = site.selected_shift().unwrap_or_default();
     // The trampoline records the worker's end with `ns worker-done`, even after a stop that
@@ -493,14 +452,13 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
             spec.project_env.to_owned(),
             site.workspace().display().to_string(),
         ),
-        ("NIGHTSHIFT_RUN".to_owned(), run.clone()),
+        ("NIGHTSHIFT_SHIFT".to_owned(), run.clone()),
         ("NIGHTSHIFT_REVIVAL".to_owned(), "1".to_owned()),
         (
             "NIGHTSHIFT_LEASE_GENERATION".to_owned(),
             generation.to_string(),
         ),
         ("NIGHTSHIFT_LEASE_NONCE".to_owned(), nonce.clone()),
-        ("NIGHTSHIFT_WORKER_MARK".to_owned(), mark.clone()),
         ("NIGHTSHIFT_WORKER_MODEL".to_owned(), choice.model.clone()),
         ("NIGHTSHIFT_WORKER_EFFORT".to_owned(), choice.effort.clone()),
     ];
@@ -572,7 +530,7 @@ pub fn cli_text(log: &Path) -> String {
     }
 }
 
-/// A custom worker as `workers.custom.<name>` defines it in the rules.
+/// A custom worker as `agents.custom.<name>` defines it in the rules.
 #[derive(Debug, Clone, Default)]
 pub struct Custom {
     pub name: String,
@@ -691,7 +649,7 @@ pub fn custom_usage(log: &Path, format: &str, input: &str, output: &str) -> Opti
     Some(format!("input={},output={}", at(input)?, at(output)?))
 }
 
-/// Start a custom worker on a helper run and return its pid; its end is recorded by
+/// Start a custom worker on an agent and return its pid; its end is recorded by
 /// `ns custom-done`.
 ///
 /// # Errors
@@ -723,14 +681,14 @@ pub fn custom_launch(
             clock::local_now(clock::Precision::Second)
         ),
     )?;
-    let helper = site.selected_shift().unwrap_or_default();
+    let agent = site.selected_shift().unwrap_or_default();
     let mut done: Vec<String> = vec![
         ns_bin.display().to_string(),
         "custom-done".to_owned(),
         result.display().to_string(),
         site.state().root().display().to_string(),
         parent.to_owned(),
-        helper,
+        agent,
         custom.name.clone(),
         out.display().to_string(),
         custom.format.clone(),
@@ -747,7 +705,6 @@ pub fn custom_launch(
             "NIGHTSHIFT_REVIVAL",
             "NIGHTSHIFT_LEASE_GENERATION",
             "NIGHTSHIFT_LEASE_NONCE",
-            "NIGHTSHIFT_WORKER_MARK",
         ],
         &done,
     );
@@ -780,9 +737,9 @@ fn parent_log(site: &Site, parent: &str, line: &str) {
 /// After a custom worker exits: its usage recorded from its log, and on a clean exit its item's
 /// session closed, its run ended and disarmed, and the parent told.
 pub fn custom_done(site: &Site, parent: &str, custom: &Custom, log: &Path, rc: i32) {
-    let helper = site.selected_shift().unwrap_or_default();
+    let agent = site.selected_shift().unwrap_or_default();
     if let Some(fields) = custom_usage(log, &custom.format, &custom.input, &custom.output) {
-        let id = format!("custom:{}:{helper}", custom.name);
+        let id = format!("custom:{}:{agent}", custom.name);
         let reading = nightshift_domain::usage::Reading {
             host: &custom.name,
             model: "",
@@ -803,7 +760,7 @@ pub fn custom_done(site: &Site, parent: &str, custom: &Custom, log: &Path, rc: i
         parent_log(
             site,
             parent,
-            &format!("helper {helper} could not close its item's session"),
+            &format!("helper {agent} could not close its item's session"),
         );
     }
     if let Some(ended) = site.path("ended") {
@@ -821,7 +778,7 @@ pub fn custom_done(site: &Site, parent: &str, custom: &Custom, log: &Path, rc: i
     parent_log(
         site,
         parent,
-        &format!("helper {helper} clocked out: the worker finished"),
+        &format!("helper {agent} clocked out: the worker finished"),
     );
 }
 

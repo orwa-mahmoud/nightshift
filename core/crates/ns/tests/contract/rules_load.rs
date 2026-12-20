@@ -16,10 +16,10 @@ fn shell(project: &Path, run: Option<&str>, call: &str) -> String {
         .arg("-c")
         .arg(format!(". '{}'; {call}", lib.display()));
     command
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .env("NS_RULES_NO_COPY", "1");
     if let Some(run) = run {
-        command.env("NIGHTSHIFT_RUN", run);
+        command.env("NIGHTSHIFT_SHIFT", run);
     }
     command.current_dir(project);
     crate::recorded::shell(&mut command).stdout_text()

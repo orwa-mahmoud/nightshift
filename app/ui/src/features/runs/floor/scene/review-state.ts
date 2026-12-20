@@ -1,5 +1,6 @@
 import type { Vector3Like } from "three";
 import { SECOND_MS } from "@core/time";
+import { type Expression, EXPRESSIONS } from "./figure";
 
 /** What a review at a desk records, one step after another. */
 export const REVIEW_STEPS = {
@@ -37,6 +38,8 @@ export interface ReviewFigure {
   readonly at: Vector3Like;
   /** The moment of the shift it sits down at this desk. */
   readonly seatedSince: number;
+  /** How its character shows; left out or null for none. */
+  readonly expression?: Expression | null;
 }
 
 /** One item desk at one instant: everything a review shows follows from this and nothing else. */
@@ -44,6 +47,8 @@ export interface ReviewScene {
   readonly figures: readonly ReviewFigure[];
   /** Where the item's paper lies on the desk, in the world, and how far it is turned about the vertical. */
   readonly paper: { readonly at: Vector3Like; readonly turn: number };
+  /** Where it lies while a Reviewer reads it, within reach of its chair; the same place when left out. */
+  readonly reader?: Vector3Like;
   /** The steps recorded for the item. The ones after `clock` have not happened yet. */
   readonly steps: readonly ReviewStep[];
   /** The moment of the shift on screen, in milliseconds. It runs on past the last step while the scene plays, so that step is acted out too. */
@@ -137,7 +142,7 @@ export const reviewAt = (steps: readonly ReviewStep[], clock: number): ReviewSta
   steps.filter((step) => step.at <= clock).sort((left, right) => left.at - right.at).reduce(after, START);
 
 /** What a figure does at the desk. */
-export type ReviewAction = "present" | "watch" | "don" | "read" | "point" | "exasperated" | "scratch" | "hand" | "hold" | "fix" | "stamp" | "thumbsUp" | "collect" | "shrug";
+export type ReviewAction = "present" | "watch" | "don" | "read" | "inspect" | "point" | "exasperated" | "scratch" | "hand" | "hold" | "fix" | "stamp" | "thumbsUp" | "cheer" | "collect" | "shrug";
 
 /** The paper, or the figure by that id. */
 export type ReviewLook = { readonly paper: true } | { readonly figure: string };
@@ -152,8 +157,8 @@ export interface ReviewAct {
   readonly look: ReviewLook;
 }
 
-/** Where the paper is: on the desk, or in somebody's hand. */
-export type PaperSpot = { readonly on: "desk" } | { readonly on: "hand"; readonly id: string };
+/** Where the paper is: at its place on the desk, before the Reviewer, or in somebody's hand. */
+export type PaperSpot = { readonly on: "desk" } | { readonly on: "reader" } | { readonly on: "hand"; readonly id: string };
 
 export type ReviewSign = "failed" | "ended" | "cancelled";
 
@@ -174,11 +179,12 @@ export interface ReviewMoment {
 }
 
 /** How long each thing takes, in seconds on screen. */
-const BEATS = { raise: 0.5, lay: 0.5, don: 0.6, point: 0.9, exasperated: 0.9, pick: 0.4, pass: 0.6, down: 0.5, stamp: 0.9, collect: 0.9, shrug: 0.9 } as const;
+const BEATS = { raise: 0.5, lay: 0.5, draw: 0.5, don: 0.6, point: 0.9, exasperated: 0.9, pick: 0.4, pass: 0.6, down: 0.5, stamp: 0.9, collect: 0.9, shrug: 0.9 } as const;
 /** When the stamp touches the paper, as a share of the stamping. */
 export const STAMP_TOUCHES = 0.5;
 
 const DESK: PaperSpot = { on: "desk" };
+const READER: PaperSpot = { on: "reader" };
 const PAPER: ReviewLook = { paper: true };
 const SIGNS: Partial<Readonly<Record<ReviewPhase, ReviewSign>>> = { checkFailed: "failed", mergeFailed: "failed", ended: "ended", cancelled: "cancelled" };
 /** While these last, the Reviewer keeps its glasses on. */
@@ -243,7 +249,7 @@ class Instant {
 }
 
 type Shown = Pick<ReviewMoment, "paper" | "stamped">;
-const lying = (stamped = false): Shown => ({ paper: { from: DESK, to: DESK, share: 1 }, stamped });
+const lying = (on: PaperSpot, stamped = false): Shown => ({ paper: { from: on, to: on, share: 1 }, stamped });
 
 /** The maker raises a hand and lays the paper down. */
 const present = (now: Instant, elapsed: number): Shown => {
@@ -257,14 +263,14 @@ const read = (now: Instant): Shown => {
   const { makerId, madeAt, reviewerId, since } = now.state;
   // Asked for in the moment the work was finished: the paper is still being laid down.
   const laying = madeAt === since && now.elapsed < BEATS.raise + BEATS.lay;
-  const shown = laying ? present(now, now.elapsed) : lying();
+  const shown = laying ? present(now, now.elapsed) : lying(DESK);
   if (!laying) now.act(makerId, "watch");
   const reader = now.seat(reviewerId);
   if (reader === null) return shown;
-  const seated = now.since(Math.max(since, reader.seatedSince));
+  const seated = now.since(Math.max(since, reader.seatedSince)) - (madeAt === since ? BEATS.raise + BEATS.lay : 0);
   if (seated < BEATS.don) now.act(reader.id, "don", PAPER, seated, BEATS.don);
-  else now.act(reader.id, "read", PAPER, seated - BEATS.don);
-  return shown;
+  else now.act(reader.id, reader.expression === EXPRESSIONS.inspector ? "inspect" : "read", PAPER, seated - BEATS.don);
+  return laying ? shown : { paper: along(seated, DESK, [{ to: READER, seconds: BEATS.draw }]), stamped: false };
 };
 
 /** How long showing what was found takes. */
@@ -277,7 +283,7 @@ const find = (now: Instant): Shown => {
   now.act(makerId, serious ? "scratch" : "watch");
   if (serious && elapsed >= BEATS.point && elapsed < findingsLast(now.state)) now.act(reviewerId, "exasperated", now.look(makerId), elapsed - BEATS.point);
   else now.act(reviewerId, "point", PAPER, elapsed, BEATS.point);
-  return lying();
+  return lying(READER);
 };
 
 const giveBack = (now: Instant): Shown => {
@@ -288,7 +294,7 @@ const giveBack = (now: Instant): Shown => {
   const handed = BEATS.pick + BEATS.pass;
   now.act(returnedTo, elapsed < handed ? "hand" : "hold", elapsed < handed ? now.look(reviewerId) : PAPER, elapsed);
   now.act(reviewerId, elapsed < handed ? "hand" : "watch", now.look(makerId), elapsed);
-  return { paper: along(elapsed, DESK, [{ to: now.hand(reviewerId), seconds: BEATS.pick }, { to: now.hand(returnedTo), seconds: BEATS.pass }]), stamped: false };
+  return { paper: along(elapsed, READER, [{ to: now.hand(reviewerId), seconds: BEATS.pick }, { to: now.hand(returnedTo), seconds: BEATS.pass }]), stamped: false };
 };
 
 const fix = (now: Instant): Shown => {
@@ -304,8 +310,8 @@ const approve = (now: Instant): Shown => {
   now.act(makerId, "watch", now.look(reviewerId));
   const stamping = now.elapsed < BEATS.stamp;
   if (stamping) now.act(reviewerId, "stamp", PAPER, now.elapsed, BEATS.stamp);
-  else now.act(reviewerId, "thumbsUp", now.look(makerId), now.elapsed - BEATS.stamp);
-  return lying(shareOf(now.elapsed, BEATS.stamp) >= STAMP_TOUCHES);
+  else now.act(reviewerId, now.seat(reviewerId)?.expression === EXPRESSIONS.cheerful ? "cheer" : "thumbsUp", now.look(makerId), now.elapsed - BEATS.stamp);
+  return lying(READER, shareOf(now.elapsed, BEATS.stamp) >= STAMP_TOUCHES);
 };
 
 const integrate = (now: Instant): Shown => {
@@ -319,7 +325,7 @@ const integrate = (now: Instant): Shown => {
   now.act(reviewerId, "watch", now.look(collector));
   now.act(collector, "collect", PAPER, elapsed, BEATS.collect);
   // With no Coordinator at the desk the paper is simply gone from it.
-  const paper = coordinator === null ? null : along(elapsed, DESK, [{ to: now.hand(coordinator.id), seconds: BEATS.collect }]);
+  const paper = coordinator === null ? null : along(elapsed, approvedAt === null ? DESK : READER, [{ to: now.hand(coordinator.id), seconds: BEATS.collect }]);
   return { paper, stamped: approvedAt !== null };
 };
 
@@ -329,7 +335,7 @@ const fail = (now: Instant): Shown => {
   const whose = phase === REVIEW_PHASES.mergeFailed ? now.coordinator?.id ?? makerId : makerId;
   now.act(makerId, "watch");
   now.act(whose, now.elapsed < BEATS.shrug ? "shrug" : "watch", PAPER, now.elapsed, BEATS.shrug);
-  return lying(approvedAt !== null);
+  return lying(approvedAt === null ? DESK : READER, approvedAt !== null);
 };
 
 const SHOWN: Readonly<Record<ReviewPhase, (now: Instant) => Shown>> = {
@@ -343,8 +349,8 @@ const SHOWN: Readonly<Record<ReviewPhase, (now: Instant) => Shown>> = {
   integrated: integrate,
   checkFailed: fail,
   mergeFailed: fail,
-  ended: () => lying(),
-  cancelled: (now) => (now.state.revision === 0 ? { paper: null, stamped: false } : lying()),
+  ended: () => lying(DESK),
+  cancelled: (now) => (now.state.revision === 0 ? { paper: null, stamped: false } : lying(DESK)),
 };
 
 const glassesOf = (now: Instant): ReviewMoment["glasses"] => {

@@ -1,0 +1,44 @@
+ns competition — several candidates for one item, and the verdict that takes the best.
+
+  ns competition start   --item ID [--shift NAME] [--judges]
+  ns competition show    --item ID [--shift NAME]
+  ns competition account --item ID --candidate N [--shift NAME]
+  ns competition judge   --item ID --candidate N [--with N,N...] [--by WHO] --why TEXT
+                         [--recommend] [--shift NAME]
+
+An item asks for a competition in its own lines:
+
+  - Candidates: 3, one after the other
+    - claude model opus
+    - codex
+    - cursor model some-id effort high
+  - Judge: person after claude model opus; codex
+
+The number is how many candidates there are. A line under it names who builds one, as a Builder
+line does, and a candidate left out is built by the item's own Builder. The pace is `all at once`
+(the default), `in groups of N`, or `one after the other`. The judge is `coordinator` (the
+default), `person`, one or more agents, or `person after` any of those, when the person chooses
+once the others have given their verdict. An item that names fewer than two candidates is built
+once. A plan that says `Attempts:` in place of `Candidates:` is read the same.
+
+start    starts a Builder for each candidate whose turn has come, in its own worktree, on a branch
+         from the shift's current commit: all of them, the next group, or the next one. Run it
+         again when some have ended; it starts no candidate twice. With --judges, once every
+         Builder has ended, it starts the Judges the item names, each reading the candidates and
+         changing nothing.
+show     lists what the item asks for, each candidate (its state, who builds it, its branch, its
+         commits, its Builder's own account), each Judge, and every verdict in the order given.
+account  prints the file the Builder of candidate N writes its own account to; the item's receipt
+         stays the Coordinator's.
+judge    records a verdict: the candidate taken, with --with the candidates whose parts are
+         combined into it, who gave it and why. --recommend records a Judge's word before the
+         one who decides has chosen; without it the verdict stands. The record,
+         competition.md beside the item's receipt, keeps every candidate and every verdict, and
+         the receipt's own `## Competition` section is written from it: the choice, the reason,
+         and each candidate linked. The command merges nothing: the Coordinator merges the branch
+         taken, combines what the verdict names, runs the item's gates and ticks.
+
+The shift is NIGHTSHIFT_SHIFT or --shift. Called by a candidate's Builder or by a Judge, it means
+the shift that agent works for.
+
+Exit: 0 done · 1 usage, or an agent that did not start · 2 refused, with the reason

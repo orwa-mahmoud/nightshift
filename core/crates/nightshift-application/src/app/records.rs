@@ -7,7 +7,7 @@ use nightshift_domain::layout::{
     LayoutTable, AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION,
     STATE_FOLDER,
 };
-use nightshift_domain::run_records::{self as records, HelperRole, RunId};
+use nightshift_domain::run_records::{self as records, AgentRole, RunId};
 use nightshift_infra::record_files;
 
 /// Why an operation on a run did not answer with it.
@@ -78,7 +78,7 @@ pub fn in_folder(table: &LayoutTable, dir: &Path, key: &str) -> Result<PathBuf, 
 ///
 /// # Errors
 /// The agents' folder is there but cannot be listed.
-pub fn agents_of(dir: &Path) -> Result<Vec<(HelperRole, String, PathBuf)>, RunError> {
+pub fn agents_of(dir: &Path) -> Result<Vec<(AgentRole, String, PathBuf)>, RunError> {
     let filed = as_filed(dir);
     let agents = dir.join(if filed {
         LAYOUT_3_AGENTS_FOLDER
@@ -91,7 +91,7 @@ pub fn agents_of(dir: &Path) -> Result<Vec<(HelperRole, String, PathBuf)>, RunEr
             let parts = if filed {
                 records::layout_3_dir_parts(&name)
             } else {
-                records::helper_dir_parts(&name)
+                records::agent_dir_parts(&name)
             };
             parts.map(|(role, item)| (role, item, agents.join(name)))
         })
@@ -176,7 +176,7 @@ impl Filed {
             .filter(|s| s.run.is_some())
             .max_by_key(|s| s.ended_at)
             .and_then(|s| s.run)
-            .map(|run| records::helper_name_parts(&run).map_or(run, |(shift, _, _)| shift));
+            .map(|run| records::agent_name_parts(&run).map_or(run, |(shift, _, _)| shift));
         if let Some(name) = newest {
             return Ok(name);
         }
@@ -369,19 +369,25 @@ fn filed_as(
 
 /// The id a saved link's run id has now. A filed shift's id is its archive folder, and an earlier
 /// id, the folder and the name the shift had in it (`2026-11-18~export-notes`), still names the
-/// shift; an agent's id follows its shift's. Any other id is given back as it is.
+/// shift. An agent's id follows its shift's, and names its role in the current word. Any other id
+/// is given back as it is.
 ///
 /// # Errors
 /// The archive cannot be read.
 pub fn current_id(table: &LayoutTable, project: &Path, id: &str) -> Result<String, RunError> {
-    let Some(RunId::Filed { archive, name }) = records::parse_run_id(id) else {
-        return Ok(id.to_owned());
+    let (archive, name) = match records::parse_run_id(id) {
+        None => return Ok(id.to_owned()),
+        Some(RunId::Live { name }) => return live_id(table, project, name),
+        Some(RunId::Filed { archive, name }) => (archive, name),
     };
-    let agent = records::helper_name_parts(&name);
-    let shift = agent.as_ref().map(|(shift, _, _)| shift);
-    for own in std::iter::once(&name).chain(shift) {
-        if filed_shift(table, project, &archive, own)?.is_some() {
-            return Ok(id.to_owned());
+    let agent = records::agent_name_parts(&name);
+    if filed_shift(table, project, &archive, &name)?.is_some() {
+        return Ok(records::shift_run_id(Some(&archive), &name));
+    }
+    if let Some((shift, role, item)) = &agent {
+        if filed_shift(table, project, &archive, shift)?.is_some() {
+            let own = records::agent_run_name(shift, *role, item);
+            return Ok(records::shift_run_id(Some(&archive), &own));
         }
     }
     if let Some(filed) = filed_as(table, project, &archive, &name)? {
@@ -389,15 +395,32 @@ pub fn current_id(table: &LayoutTable, project: &Path, id: &str) -> Result<Strin
     }
     if let Some((shift, role, item)) = agent {
         if let Some(filed) = filed_as(table, project, &archive, &shift)? {
-            let agent = records::helper_run_name(&filed.name, role, &item);
+            let agent = records::agent_run_name(&filed.name, role, &item);
             return Ok(records::shift_run_id(Some(&filed.archive), &agent));
         }
     }
     Ok(id.to_owned())
 }
 
+/// The id a live shift or agent called `name` has now: an agent's name in the current word for its
+/// role, unless a shift has that name.
+fn live_id(table: &LayoutTable, project: &Path, name: String) -> Result<String, RunError> {
+    let Some((shift, role, item)) = records::agent_name_parts(&name) else {
+        return Ok(name);
+    };
+    let folder = project
+        .join(STATE_FOLDER)
+        .join(shared(table, "shifts")?)
+        .join(&name);
+    Ok(if is_folder(&folder)? {
+        name
+    } else {
+        records::agent_run_name(&shift, role, &item)
+    })
+}
+
 /// The folder of the shift a run id names, live or filed, with the archive folder it is filed in
-/// and its name; a helper's id names its shift.
+/// and its name; an agent's id names its shift.
 ///
 /// # Errors
 /// A folder cannot be looked at, or the layout cannot be read.
@@ -421,11 +444,11 @@ pub fn shift_dir(
             .join(shift);
         Ok(is_folder(&dir)?.then_some(dir))
     };
-    // A shift whose own name ends like a helper's is still that shift.
+    // A shift whose own name ends like an agent's is still that shift.
     if let Some(dir) = find(&name)? {
         return Ok(Some((archive, name, dir)));
     }
-    let Some((shift, _, _)) = records::helper_name_parts(&name) else {
+    let Some((shift, _, _)) = records::agent_name_parts(&name) else {
         return Ok(None);
     };
     Ok(find(&shift)?.map(|dir| (archive, shift, dir)))
@@ -444,7 +467,7 @@ pub fn run_dir(project: &Path, id: &str) -> Result<Option<PathBuf>, RunError> {
     let Some((_, shift, dir)) = shift_dir(&table, project, &id)? else {
         return Ok(None);
     };
-    if let Some((owner, role, item)) = records::helper_name_parts(parsed.name()) {
+    if let Some((owner, role, item)) = records::agent_name_parts(parsed.name()) {
         let of_owner = if owner == shift {
             Some(dir.clone())
         } else {

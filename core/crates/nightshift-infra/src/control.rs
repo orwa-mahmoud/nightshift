@@ -140,12 +140,12 @@ pub fn write_stop(site: &Site, reason: &str) -> std::io::Result<()> {
     )
 }
 
-/// Stop a helper run's worker: `stopped`, `absent`, or `Err` when it cannot be verified.
+/// Stop an agent's worker: `stopped`, `absent`, or `Err` when it cannot be verified.
 ///
 /// # Errors
-/// The recorded worker could not be shown to be the helper's.
-pub fn helper_stop(site: &Site, helper: &str, reason: &str) -> Result<String, String> {
-    let one = site.for_shift(helper);
+/// The recorded worker could not be shown to be the agent's.
+pub fn agent_stop(site: &Site, agent: &str, reason: &str) -> Result<String, String> {
+    let one = site.for_shift(agent);
     let stop = one.path("stop").ok_or("no stop path")?;
     if !stop.exists() || is_link(&stop) {
         if let Err(e) = crate::write::drop_path(&stop) {
@@ -160,8 +160,8 @@ pub fn helper_stop(site: &Site, helper: &str, reason: &str) -> Result<String, St
     }
     let lease = crate::lease::load(&one).filter(|l| !l.pid.is_empty());
     let Some(lease) = lease else {
-        let pid = crate::helpers::worker_result(site, helper, "pid").unwrap_or_default();
-        let host = crate::helpers::worker_result(site, helper, "host").unwrap_or_default();
+        let pid = crate::agents::worker_result(site, agent, "pid").unwrap_or_default();
+        let host = crate::agents::worker_result(site, agent, "host").unwrap_or_default();
         if !pid.is_empty()
             && !crate::hosts::known(&host)
             && crate::process::pid_alive(&pid) == Alive::Yes
@@ -187,12 +187,12 @@ pub fn helper_stop(site: &Site, helper: &str, reason: &str) -> Result<String, St
     Ok("stopped".into())
 }
 
-/// Close a helper's run: its ending written and its armed marker gone.
+/// Close an agent's run: its ending written and its armed marker gone.
 ///
 /// # Errors
 /// The ending could not be written.
-pub fn helper_close(site: &Site, helper: &str) -> std::io::Result<()> {
-    let one = site.for_shift(helper);
+pub fn agent_close(site: &Site, agent: &str) -> std::io::Result<()> {
+    let one = site.for_shift(agent);
     let (Some(ended), Some(armed)) = (one.path("ended"), one.path("armed")) else {
         return Err(std::io::Error::other("no run paths"));
     };
@@ -205,13 +205,13 @@ pub fn helper_close(site: &Site, helper: &str) -> std::io::Result<()> {
     crate::write::drop_path(&armed)
 }
 
-/// Stop every live helper of `run`, one `helper <name> <item> <state>` line each.
+/// Stop every live agent of `run`, one `helper <name> <item> <state>` line each.
 ///
 /// # Errors
-/// A helper could not be stopped or closed; the lines are still given.
-pub fn stop_run_helpers(site: &Site, run: &str, reason: &str) -> Result<String, String> {
+/// An agent could not be stopped or closed; the lines are still given.
+pub fn stop_run_agents(site: &Site, run: &str, reason: &str) -> Result<String, String> {
     let (mut out, mut ok) = (String::new(), true);
-    for h in crate::helpers::of(site, run) {
+    for h in crate::agents::of(site, run) {
         if site
             .for_shift(&h)
             .path("ended")
@@ -219,11 +219,11 @@ pub fn stop_run_helpers(site: &Site, run: &str, reason: &str) -> Result<String, 
         {
             continue;
         }
-        let state = helper_stop(site, &h, reason).unwrap_or_else(|s| {
+        let state = agent_stop(site, &h, reason).unwrap_or_else(|s| {
             ok = false;
             s
         });
-        if (state == "stopped" || state == "absent") && helper_close(site, &h).is_err() {
+        if (state == "stopped" || state == "absent") && agent_close(site, &h).is_err() {
             ok = false;
         }
         if let Err(e) = crate::shift_log::append(
@@ -232,7 +232,7 @@ pub fn stop_run_helpers(site: &Site, run: &str, reason: &str) -> Result<String, 
         ) {
             eprintln!("ns: the shift log was not written: {e}");
         }
-        let item = site.layout().helper_field(&h, "item").unwrap_or_default();
+        let item = site.layout().agent_field(&h, "item").unwrap_or_default();
         put!(out, "helper {h} {item} {state}\n");
     }
     if ok {
@@ -274,7 +274,7 @@ pub fn lease_reset_stale(site: &Site) -> std::io::Result<()> {
     Ok(())
 }
 
-const RUNTIME_MARKERS: [&str; 15] = [
+const RUNTIME_MARKERS: [&str; 16] = [
     "armed",
     "ended",
     "session-end",
@@ -286,6 +286,7 @@ const RUNTIME_MARKERS: [&str; 15] = [
     "worker",
     "stall",
     "worker-blocked",
+    "worker-mark",
     "notified",
     "watchman-tick",
     "mutex-scope",
