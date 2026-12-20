@@ -68,7 +68,7 @@
   "filed": "Filed {{date}}",
   "none": "None",
   "floor": {
-    "open": "Show on the floor",
+    "word": "floor",
     "back": "Back to the lists",
     "play": "Play",
     "pause": "Pause",

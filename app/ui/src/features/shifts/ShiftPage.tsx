@@ -12,9 +12,9 @@ import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { enumOf, optionalWholeNumberArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
-import { PageAction, PageHeading } from "@shared/ui/PageActions";
+import { PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
-import { IconArrowsMaximize, IconChecklist, IconCube, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTimelineEvent } from "@tabler/icons-react";
+import { IconArrowsMaximize, IconChecklist, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTimelineEvent } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { StateView } from "@shared/ui/StateView";
@@ -34,6 +34,7 @@ import { castOf } from "./floor/cast";
 import { useCastSeats } from "./floor/characters";
 import { DesertedShift } from "./DesertedShift";
 import { FileShift } from "./FileShift";
+import { FloorButton } from "./FloorButton";
 import { PausedShift } from "./PausedShift";
 import { PauseHistory } from "./PauseHistory";
 import { AgentLine } from "./AgentLine";
@@ -280,7 +281,7 @@ export const ShiftPage = () => {
           />
           <AgentLine projectId={projectId} agent={data} />
           <ShiftMeta shift={data} pace={pace} />
-          <PageAction label={t("floor.open")} icon={<IconCube size={16} />} onClick={() => void navigate(floorPath)} />
+          <FloorButton onClick={() => void navigate(floorPath)} />
           <ShiftHero shift={data} pace={pace} work={work} cast={cast} />
           <div className={layout.split}>
             <aside className={layout.aside}>

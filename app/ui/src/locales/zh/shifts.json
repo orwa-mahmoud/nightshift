@@ -68,7 +68,7 @@
   "filed": "归档于 {{date}}",
   "none": "无",
   "floor": {
-    "open": "在现场上显示",
+    "word": "现场",
     "back": "返回列表",
     "play": "播放",
     "pause": "暂停",
