@@ -5,8 +5,10 @@
 use std::fmt::Write as _;
 
 mod links;
+mod whole;
 
 pub use links::{Change, Links};
+pub use whole::{ordered_homes, Whole};
 
 /// One record of a migration plan, one line each, tab separated.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +23,8 @@ pub enum Record {
     Sort(String, String),
     /// Already done: the same content (`same`) or an empty directory (`empty`) stays put.
     Leave(String, String, String),
+    /// A private file of a clone whose place another file holds: it stays, and the rest moves.
+    Stays(String, String),
     /// A destination that holds something else, with why when there is more to say.
     Conflict(String, String, String),
     /// A settings block that moves to its current name.
@@ -69,6 +73,7 @@ impl Record {
             Self::Move(a, b) => f(&["move", a, b]),
             Self::Sort(a, b) => f(&["sort", a, b]),
             Self::Leave(a, b, c) => f(&["leave", a, b, c]),
+            Self::Stays(a, b) => f(&["stays", a, b]),
             Self::Conflict(a, b, c) if c.is_empty() => f(&["conflict", a, b]),
             Self::Conflict(a, b, c) => f(&["conflict", a, b, c]),
             Self::Rename(a, b, c) => f(&["rename", a, b, c]),
@@ -101,7 +106,7 @@ impl Record {
 #[must_use]
 pub fn render(plan: &[Record], apply: bool) -> String {
     let mut out = String::new();
-    let (mut n, mut stopped) = (0, false);
+    let (mut n, mut stopped, mut stays) = (0, false, false);
     for r in plan {
         match r {
             Record::State(_) => {}
@@ -121,6 +126,10 @@ pub fn render(plan: &[Record], apply: bool) -> String {
                 put!(out, "  leave     {a} (the same content is already at {b})\n");
             }
             Record::Leave(a, b, _) => put!(out, "  leave     {a}/ (empty; {b}/ is already there)\n"),
+            Record::Stays(a, b) => {
+                put!(out, "  stays     {a} ({b} is another file - keep one by hand, then run this again)\n");
+                stays = true;
+            }
             Record::Conflict(a, _, why) if !why.is_empty() => {
                 put!(out, "  conflict  {a} {why}\n");
                 stopped = true;
@@ -184,6 +193,8 @@ pub fn render(plan: &[Record], apply: bool) -> String {
     }
     out.push_str(if stopped {
         "Refused - nothing was changed.\n"
+    } else if n == 0 && stays {
+        "Nothing was changed: every other file is where the current layout keeps it.\n"
     } else if n == 0 {
         "Every file is where the current layout keeps it; nothing to do.\n"
     } else if apply {

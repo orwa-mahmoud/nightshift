@@ -7,6 +7,8 @@ use std::collections::BTreeSet;
 
 use nightshift_domain::layout::{LAYOUT_VERSION, PLANS_FOLDER};
 
+use crate::plans::Identity;
+
 use super::layout4::Moves;
 use super::{entry, fs, is_plain_file, is_plain_folder, ls, record_started, under, Plan, Record};
 use crate::older_records;
@@ -131,16 +133,13 @@ impl Plan<'_> {
             {
                 out.push(Record::Leave(plan.file.clone(), list, "same".into()));
             } else {
-                out.push(Record::Conflict(plan.file.clone(), folder, String::new()));
+                out.push(self.clash(&plan.file, &folder));
             }
             return false;
         }
         moves.add(plan.file.clone(), list, out);
         if let Some(id) = self.plan_path("plan-identity", &plan.key) {
-            out.push(Record::Write(
-                id,
-                crate::plans::Identity::fresh(None).text(),
-            ));
+            out.push(Record::Write(id, self.waiting_identity(&plan.key).text()));
         }
         if let Some((run, _)) = &started {
             out.push(Record::Note(format!(
@@ -164,9 +163,31 @@ impl Plan<'_> {
         true
     }
 
+    /// The identity of the waiting plan `key`: drawn from its name, so every clone of a project
+    /// that migrates gives it the same one, unless a plan or shift has that one already.
+    fn waiting_identity(&self, key: &str) -> Identity {
+        let drawn = Identity::drawn_from(key);
+        let mut folders: Vec<String> = [PLANS_FOLDER.to_owned(), self.archive_root()]
+            .iter()
+            .flat_map(|root| ls(&self.abs(root)).into_iter().map(|n| under(root, &n)))
+            .collect();
+        folders.extend(self.shift_folders());
+        let path = self.plan_path("plan-identity", key).unwrap_or_default();
+        let name = path.rsplit('/').next().unwrap_or_default();
+        let used = folders.iter().any(|f| {
+            let file = self.abs(&under(f, name));
+            crate::plans::identity_at(&file).is_some_and(|i| i.id == drawn.id)
+        });
+        if used {
+            Identity::fresh(None)
+        } else {
+            drawn
+        }
+    }
+
     /// The state-relative path of the per-plan key `key` inside the plan folder `plan`, in the
     /// current layout.
-    fn plan_path(&self, key: &str, plan: &str) -> Option<String> {
+    pub(super) fn plan_path(&self, key: &str, plan: &str) -> Option<String> {
         self.site
             .table()
             .path_at(LAYOUT_VERSION, key)

@@ -85,9 +85,12 @@ fn archive_folder(site: &Site) -> Option<String> {
 pub fn shifts(site: &Site) -> Vec<ShiftAt> {
     let root = site.state().root();
     let mut out = Vec::new();
-    for folder in [LAYOUT_3_SHIFTS_FOLDER, SHIFTS_FOLDER] {
+    for folder in [SHIFTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER] {
         for name in names(&root.join(folder), is_plain_folder) {
-            if shift_name_ok(&name) {
+            // In a clone that pulled a migration, what Git left of a shift at its earlier place is
+            // the same shift.
+            let half = out.iter().any(|s: &ShiftAt| s.name() == name);
+            if shift_name_ok(&name) && !half {
                 out.extend(one(site, format!("{folder}/{name}"), Some(&name)));
             }
         }

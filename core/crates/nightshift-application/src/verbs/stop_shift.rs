@@ -12,7 +12,9 @@ use nightshift_domain::shift_history::PauseWhy;
 use nightshift_infra::control::{self, Resolved};
 use nightshift_infra::process::{self, pid_alive, recorded, Alive};
 use nightshift_infra::site::Site;
-use nightshift_infra::{gate_usage, lock, shift_history, shift_log, shift_records, usage};
+use nightshift_infra::{
+    gate_usage, lock, resources, shift_history, shift_log, shift_records, usage,
+};
 
 fn fail(verb: &str, message: &str, code: u8) -> u8 {
     eprintln!("{verb}: {message}");
@@ -124,6 +126,12 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
         rc = 2;
         lines
     });
+    if let Some(run) = site.selected_shift() {
+        if let Err(why) = resources::release_all(&site, &run) {
+            eprintln!("stop-shift: {why}");
+            rc = 2;
+        }
+    }
     let open = site
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())

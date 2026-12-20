@@ -1,0 +1,318 @@
+//! `ns integrate` merges a Builder's work into the shift repository by repository: only work nobody
+//! touches or reads any more, exactly as its review read it, once, and it says what is left.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use nightshift_domain::worktree_keep::{Keep, Pending};
+use nightshift_infra::integration;
+use nightshift_infra::site::Site;
+use nightshift_infra::worktree_release::{decide, BuilderWorktree, Decision};
+
+use crate::reading::{ended, git};
+use crate::support::Fixture;
+use crate::workspace_shift::{commit, databases, hand_out, ns, place, runtime, started};
+
+const ITEM: &str = "- [ ] **1. One.** <!-- id: aa11 -->\n";
+const REVIEWED: &str = "- [ ] **1. One.** <!-- id: aa11 -->\n  - Review: claude model opus\n";
+
+fn built(f: &Fixture) -> (PathBuf, PathBuf) {
+    let (said, code) = hand_out(f, "aa11", &["--custom", "quick"]);
+    assert_eq!(code, 0, "{said}");
+    ended(&runtime(f, "builder-aa11"));
+    (
+        place(f, "builder-aa11", "api"),
+        place(f, "builder-aa11", "web"),
+    )
+}
+
+fn review(f: &Fixture, number: &str) {
+    let (said, code) = hand_out(f, "aa11", &["--custom", "quick", "--review"]);
+    assert_eq!(code, 0, "{said}");
+    ended(&runtime(f, &format!("review{number}-aa11")));
+}
+
+fn integrate(f: &Fixture, rest: &[&str]) -> (String, i32) {
+    let mut args = vec!["integrate", "--item", "aa11"];
+    args.extend(rest);
+    ns(f, &args)
+}
+
+fn merges(wt: &Path) -> usize {
+    git(wt, &["log", "--merges", "--format=%h"]).lines().count()
+}
+
+/// The gates of both repositories and of the whole shift, written into the shift's punch list.
+fn gates(f: &Fixture) {
+    let list = f.project.join(".nightshift/shifts/later/punch-list.md");
+    let text = fs::read_to_string(&list).expect("the list");
+    let block = "## Gates\n\n- `check all`\n- api: `check api`\n- web: `check web`\n\n## Items";
+    fs::write(&list, text.replace("## Items", block)).expect("the gates");
+}
+
+#[test]
+fn reviewed_work_is_merged_once_and_only_as_it_was_read() {
+    let f = started("integrate-reviewed", REVIEWED);
+    gates(&f);
+    let (_, web) = built(&f);
+    commit(&web, "b.txt", "a change");
+    let (said, code) = integrate(&f, &[]);
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("refuse web was not reviewed yet"), "{said}");
+
+    review(&f, "");
+    // The reviewer's findings go back to a replacement on the same branch and worktrees.
+    let page = fs::read_dir(f.project.join(".nightshift/shifts/later/receipts"))
+        .expect("the receipts")
+        .map(|e| e.expect("an entry").path().join("reviews/review-1.md"))
+        .find(|p| p.is_file())
+        .expect("the review's page");
+    let (said, code) = hand_out(
+        &f,
+        "aa11",
+        &["--custom", "quick", "--follow-up", "Name the file better."],
+    );
+    assert_eq!(code, 0, "{said}");
+    ended(&runtime(&f, "builder-aa11"));
+    let told = fs::read_to_string(runtime(&f, "builder-aa11").join("worker-output.log"))
+        .expect("what it was told");
+    assert!(
+        told.contains("Now do this: Name the file better."),
+        "{told}"
+    );
+    assert!(told.contains(&page.display().to_string()), "{told}");
+    commit(&web, "c.txt", "the fix");
+    let (said, code) = integrate(&f, &[]);
+    assert_eq!(code, 1, "{said}");
+    assert!(
+        said.contains("refuse web changed since later-review-aa11 read it"),
+        "{said}"
+    );
+    let own = place(&f, "", "web");
+    assert_eq!(merges(&own), 0, "nothing was merged");
+
+    review(&f, "2");
+    let (said, code) = integrate(&f, &[]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("ok api nothing to merge\n"), "{said}");
+    assert!(
+        said.contains("ok web merged feat/later-builder-aa11 into feat/later, 2 commit(s)\n"),
+        "{said}"
+    );
+    assert!(own.join("c.txt").is_file());
+    // The shared check, and that of the one repository that changed.
+    let folder = own.parent().expect("a folder");
+    assert!(
+        said.contains(&format!(
+            "ok check shared, in {}: check all\n",
+            folder.display()
+        )),
+        "{said}"
+    );
+    assert!(
+        said.contains(&format!("ok check web, in {}: check web\n", own.display())),
+        "{said}"
+    );
+    assert!(!said.contains("check api"), "{said}");
+    assert_eq!(
+        databases(&f),
+        ["db-0-api", "db-0-web"],
+        "its resources are gone"
+    );
+
+    let (again, code) = integrate(&f, &[]);
+    assert_eq!(code, 0, "{again}");
+    assert!(
+        again.contains("ok web already merged into feat/later\n"),
+        "{again}"
+    );
+    assert_eq!(merges(&own), 1);
+}
+
+#[test]
+fn a_conflict_stays_in_its_repository_and_the_others_are_merged() {
+    let f = started("integrate-conflict", ITEM);
+    let (api, web) = built(&f);
+    commit(&api, "a.txt", "theirs");
+    commit(&web, "b.txt", "a change");
+    let own = place(&f, "", "api");
+    commit(&own, "a.txt", "ours");
+    fs::write(own.join("unsaved.txt"), "mine\n").expect("unfinished work of the shift");
+
+    let (said, code) = integrate(&f, &[]);
+    assert_eq!(code, 1, "{said}");
+    assert!(
+        said.contains("refuse api conflicts with the shift in a.txt\n"),
+        "{said}"
+    );
+    assert!(said.contains("ok web merged "), "{said}");
+    assert!(said.contains("warn still to merge: api\n"), "{said}");
+    let (status, _) = ns(&f, &["status"]);
+    for (repository, state) in [("api", "to merge into"), ("web", "merged into")] {
+        let line = status
+            .lines()
+            .find(|l| l.starts_with(&format!("integration later-builder-aa11 {repository}:")))
+            .unwrap_or_default();
+        assert!(line.contains(&format!(", {state} feat/later")), "{status}");
+    }
+    let (said, code) = integrate(&f, &[]);
+    assert_eq!(code, 1, "{said}");
+    assert!(
+        said.contains("refuse api a merge is still open in "),
+        "{said}"
+    );
+
+    fs::write(own.join("a.txt"), "both\n").expect("settled");
+    git(&own, &["add", "a.txt"]);
+    git(&own, &["commit", "-q", "--no-edit"]);
+    let (said, code) = integrate(&f, &[]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(merges(&own), 1);
+    assert_eq!(merges(&place(&f, "", "web")), 1);
+    assert!(own.join("unsaved.txt").is_file());
+}
+
+#[test]
+fn edits_left_for_the_coordinator_are_merged_as_they_were_reviewed() {
+    let f = started("integrate-edits", REVIEWED);
+    let list = f.project.join(".nightshift/shifts/later/punch-list.md");
+    let text = fs::read_to_string(&list).expect("the list");
+    fs::write(
+        &list,
+        text.replace("## Items", "## Run\n\n- Commits: coordinator\n\n## Items"),
+    )
+    .expect("the plan's choice");
+    let (api, _) = built(&f);
+    let told = fs::read_to_string(runtime(&f, "builder-aa11").join("worker-output.log"))
+        .expect("what it was told");
+    assert!(told.contains("leave your changes uncommitted"), "{told}");
+    fs::write(api.join("a.txt"), "staged\n").expect("an edit");
+    git(&api, &["add", "a.txt"]);
+    fs::write(api.join("a.txt"), "staged, then more\n").expect("an edit");
+    fs::write(api.join("new.txt"), "new\n").expect("a new file");
+    let index = git(&api, &["diff", "--cached"]);
+    review(&f, "");
+    assert_eq!(
+        git(&api, &["diff", "--cached"]),
+        index,
+        "the index is as it was"
+    );
+    let (said, code) = integrate(&f, &[]);
+    assert_eq!(code, 1, "{said}");
+    assert!(
+        said.contains("refuse api holds edits that are not committed"),
+        "{said}"
+    );
+
+    // Committed without the new file, it is not what was reviewed.
+    let by = ["-c", "user.name=The Coordinator", "commit", "-q"];
+    git(&api, &[&by[..], &["-am", "without the new file"]].concat());
+    fs::remove_file(api.join("new.txt")).expect("left out");
+    let (said, code) = integrate(&f, &[]);
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("refuse api changed since"), "{said}");
+    fs::write(api.join("new.txt"), "new\n").expect("the new file");
+    git(&api, &["add", "new.txt"]);
+    git(&api, &[&by[..], &["-m", "the new file"]].concat());
+    let receipt = f
+        .project
+        .join(".nightshift/shifts/later/receipts/01-one-aa11.md");
+    fs::write(&receipt, "# 1. One\n\nBuilt.\n").expect("the receipt");
+    let (said, code) = integrate(&f, &[]);
+    assert_eq!(code, 0, "{said}");
+    let text = fs::read_to_string(&receipt).expect("the receipt");
+    let row = text
+        .lines()
+        .find(|l| l.contains("the new file"))
+        .unwrap_or_default();
+    assert!(
+        row.starts_with("| api | `")
+            && row.contains("| later-builder-aa11 (quick) |")
+            && row.ends_with("| The Coordinator |"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_worktree_is_free_to_go_once_its_item_is_merged_everywhere() {
+    let f = started("integrate-release", REVIEWED);
+    let (api, web) = built(&f);
+    commit(&api, "b.txt", "a change");
+    commit(&web, "b.txt", "a change");
+    let site = || Site::open(&f.project, Some("later".to_owned())).expect("the site opens");
+    let stands = || -> Vec<Decision> {
+        integration::releases(&site(), "later-builder-aa11")
+            .expect("its worktrees")
+            .iter()
+            .map(|r| {
+                decide(
+                    &BuilderWorktree {
+                        record: &r.record,
+                        commit: &r.commit,
+                        shift_branch: &r.shift_branch,
+                    },
+                    &r.standing,
+                )
+            })
+            .collect()
+    };
+    let waits = |p: Pending| Decision::Keep(Keep::Waiting(p));
+    assert_eq!(stands(), [waits(Pending::Review), waits(Pending::Review)]);
+    review(&f, "");
+    let (said, code) = integrate(&f, &["--repository", "api"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("warn still to merge: web\n"), "{said}");
+    assert_eq!(stands()[0], waits(Pending::Merge("web".into())));
+    let (said, code) = integrate(&f, &[]);
+    assert_eq!(code, 0, "{said}");
+    let free = Decision::Remove {
+        build_output: Vec::new(),
+    };
+    assert_eq!(stands(), [free.clone(), free]);
+}
+
+#[test]
+fn work_still_being_built_or_read_is_not_merged_and_a_missing_review_is_named() {
+    let f = started("integrate-busy", REVIEWED);
+    let (api, _) = built(&f);
+    commit(&api, "b.txt", "a change");
+    hand_out(&f, "aa11", &["--custom", "slow", "--review"]);
+    let (said, code) = integrate(&f, &["--without-review", "no reviewer is signed in"]);
+    assert_eq!(code, 1, "{said}");
+    assert!(
+        said.contains("refuse work later-review-aa11 is still at work on it"),
+        "{said}"
+    );
+    ns(&f, &["stop-shift", "--shift", "later-review-aa11"]);
+    let (said, code) = integrate(&f, &["--without-review", "no reviewer is signed in"]);
+    assert_eq!(code, 0, "{said}");
+    let log = fs::read_to_string(runtime(&f, "").join("shift-log.md")).expect("the shift log");
+    assert!(
+        log.contains("merging later-builder-aa11 without its review: no reviewer is signed in"),
+        "{log}"
+    );
+}
+
+#[test]
+fn a_project_with_one_repository_merges_the_same_way() {
+    let f = crate::competition::shift("integrate-one", ITEM);
+    let run = |args: &[&str]| {
+        let (out, err, code) = crate::competition::ns_with(&f, args, &[]);
+        (format!("{out}{err}"), code)
+    };
+    let agent = f
+        .project
+        .join(".nightshift/shifts/night/agents/builder-aa11/runtime");
+    run(&["start-agent", "--item", "aa11", "--custom", "quick"]);
+    ended(&agent);
+    let wt = crate::reading::worktree(&agent.join("shift-worktree"));
+    commit(&wt, "b.txt", "a change");
+    let (said, code) = run(&["integrate", "--item", "aa11"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("ok the work merged "), "{said}");
+    let own = crate::reading::worktree(
+        &f.project
+            .join(".nightshift/shifts/night/runtime/shift-worktree"),
+    );
+    assert!(own.join("b.txt").is_file());
+}

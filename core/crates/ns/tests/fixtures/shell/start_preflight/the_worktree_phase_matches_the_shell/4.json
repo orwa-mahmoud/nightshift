@@ -19,7 +19,18 @@
   "changes": [
     {
       "root": 0,
+      "dir": ".nightshift/shifts/night/runtime/resources"
+    },
+    {
+      "root": 0,
       "dir": ".nightshift/worktrees/9f2c40ab77e51d63-2"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/.shift-log-own",
+      "bytes": {
+        "text": "4580e60188846689\n"
+      }
     },
     {
       "root": 0,
@@ -30,9 +41,16 @@
     },
     {
       "root": 0,
+      "path": ".nightshift/shifts/night/runtime/resources/worktree",
+      "bytes": {
+        "text": "repository=\nworktree=<root0.c>/.nightshift/worktrees/9f2c40ab77e51d63-2\nindex=0\nstate=ready\n"
+      }
+    },
+    {
+      "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 03:05:26 (UTC+04:00) · worktree: shift/2026-12-12-night-work-n-code-more or <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63 already exists - using <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63-2 on shift/2026-12-12-night-work-n-code-more-2 and leaving the old work in place\n"
+        "text": "2026-12-12 04:50:58 (UTC+04:00) · worktree: shift/2026-12-12-night-work-n-code-more or <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63 already exists - using <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63-2 on shift/2026-12-12-night-work-n-code-more-2 and leaving the old work in place\n"
       }
     },
     {

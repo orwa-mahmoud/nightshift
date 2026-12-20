@@ -311,9 +311,13 @@ fn an_apply_that_ends_at_any_change_is_finished_whole() {
         changes > 60,
         "the project moves what a real one does: {changes}"
     );
-    // Each end is a project of its own, so several are tried at once.
+    at_every_change(changes, &|at| ends_at(at, &finished));
+}
+
+/// `tried` with every number below `changes`, several at once: each end is a project of its own.
+fn at_every_change(changes: usize, tried: &(dyn Fn(usize) + Sync)) {
     let next = AtomicUsize::new(0);
-    let tried = AtomicUsize::new(0);
+    let done = AtomicUsize::new(0);
     std::thread::scope(|scope| {
         for _ in 0..8 {
             scope.spawn(|| loop {
@@ -321,12 +325,12 @@ fn an_apply_that_ends_at_any_change_is_finished_whole() {
                 if at >= changes {
                     break;
                 }
-                ends_at(at, &finished);
-                tried.fetch_add(1, Ordering::Relaxed);
+                tried(at);
+                done.fetch_add(1, Ordering::Relaxed);
             });
         }
     });
-    assert_eq!(tried.into_inner(), changes, "every change was an end once");
+    assert_eq!(done.into_inner(), changes, "every change was an end once");
 }
 
 /// An apply that ends after `at` changes shows Git nothing private, and the next one leaves the
@@ -503,4 +507,162 @@ fn links_open(tree: &BTreeMap<String, String>) {
         checked > 20,
         "the project links as a real one does: {checked}"
     );
+}
+
+/// `git` with `args` in `dir`.
+fn git(dir: &Path, args: &[&str]) {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=T", "-c", "user.email=t@example.com"])
+        .args(args)
+        .output()
+        .expect("git runs");
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// The records a team shares, or with `private` the files one clone keeps to itself.
+fn half(p: &Project, private: bool) {
+    let files: &[(&str, &str)] = if private {
+        &[
+            ("run/scheduled.log", "- fired\n"),
+            ("runs/night/run/shift-log.md", "- started\n"),
+            ("runs/night/run/attempts-told", "1\n"),
+            ("runs/night/run/evidence/a.txt", "proof\n"),
+            ("runs/night/helpers/attempt1-ab12/run/helper", "parent=night\nitem=ab12\nrole=attempt1\n"),
+            ("runs/night/inbox/messages.md", "# Messages\n\n[log](../run/shift-log.md) [1](../helpers/attempt1-ab12/punch-list.md) [list](../punch-list.md)\n"),
+            ("archive/2026-12-01/runs/day/run/shift-log.md", "- day\n"),
+            ("archive/2026-12-01/runs/day/helpers/helper-ab12/run/worker-output.log", "built\n"),
+            ("archive/dusk-bbbb22/runs/dusk/run/shift-log.md", "- dusk\n"),
+            ("archive/2026-10-01/run/shift-log.md", "- old\n"),
+        ]
+    } else {
+        &[
+            ("state-version", "3\n"),
+            (".gitignore", IGNORES),
+            ("runs/night/.shift-id", "ffff6666\n"),
+            ("runs/night/punch-list.md", "# Punch List — Night\n"),
+            (
+                "runs/night/README.md",
+                "# Page\n\n[log](run/shift-log.md)\n",
+            ),
+            (
+                "runs/night/helpers/attempt1-ab12/punch-list.md",
+                "# Punch List — One\n",
+            ),
+            ("runs/night/receipts/01-one-ab12.md", "# 1. One\n"),
+            ("archive/2026-12-01/.shift-id", "aaaa1111\n"),
+            (
+                "archive/2026-12-01/runs/day/punch-list.md",
+                "# Punch List — Day\n",
+            ),
+            ("archive/dusk-bbbb22/.shift-id", "bbbb2222\n"),
+            (
+                "archive/dusk-bbbb22/runs/dusk/punch-list.md",
+                "# Punch List — Dusk\n",
+            ),
+            ("archive/2026-10-01/.shift-id", "dddd4444\n"),
+            ("archive/2026-10-01/punch-list.md", "# Punch List — Old\n"),
+        ]
+    };
+    for (rel, text) in files {
+        p.file(rel, text);
+    }
+}
+
+/// A clone with private files of its own that has just pulled the migration another clone made.
+fn pulled() -> Project {
+    let first = Project::new("first-clone");
+    half(&first, false);
+    git(&first.0, &["init", "-q", "-b", "main"]);
+    git(&first.0, &["add", "-A"]);
+    git(&first.0, &["commit", "-qm", "the project"]);
+    let second = Project::new("second-clone");
+    fs::remove_dir_all(&second.0).expect("the folder gives way");
+    let (from, to) = (first.0.to_string_lossy(), second.0.to_string_lossy());
+    git(&std::env::temp_dir(), &["clone", "-q", &from, &to]);
+    half(&second, true);
+    assert!(first.apply(usize::MAX), "the first clone migrates");
+    git(&first.0, &["add", "-A"]);
+    git(&first.0, &["commit", "-qm", "migrated"]);
+    git(&second.0, &["pull", "-q", "--ff-only"]);
+    second
+}
+
+/// A copy of `p` in a folder of its own.
+fn copied(p: &Project) -> Project {
+    let copy = Project::new("clone-cut");
+    fs::remove_dir_all(&copy.0).expect("the folder gives way");
+    let done = Command::new("cp")
+        .arg("-R")
+        .args([&p.0, &copy.0])
+        .status()
+        .expect("cp runs");
+    assert!(done.success());
+    copy
+}
+
+#[cfg(unix)]
+#[test]
+fn a_clone_that_pulled_a_migration_finishes_its_own_from_any_change() {
+    let start = pulled();
+    let ignores = fs::read_to_string(start.state().join(".gitignore")).expect("it reads");
+    let nothing_shown = |p: &Project, when: &str| {
+        // The ignore file is shared, and so is the copy it is written from.
+        let copy = format!("{}.new", journal_path(&p.site()));
+        let is_copy = |f: &String| {
+            *f == copy
+                && fs::read_to_string(p.state().join(f)).is_ok_and(|t| t.starts_with(&ignores))
+        };
+        let files: Vec<String> = p.shown().into_iter().filter(|f| !is_copy(f)).collect();
+        assert!(files.is_empty(), "Git sees {files:?} {when}");
+    };
+    nothing_shown(&start, "after the pull");
+    let whole = copied(&start);
+    let changes = changes_of(&whole);
+    let finished = whole.tree();
+    for rel in [
+        "runtime/scheduled.log",
+        "shifts/night/runtime/competition-told",
+        "shifts/night/runtime/evidence/a.txt",
+        "shifts/night/agents/builder1-ab12/punch-list.md",
+        "archive/day-aaaa11/agents/builder-ab12/runtime/worker-output.log",
+        "archive/dusk-bbbb22/runtime/shift-log.md",
+        "archive/2026-10-01/runtime/shift-log.md",
+    ] {
+        assert!(finished.contains_key(rel), "{rel} is there: {finished:#?}");
+    }
+    assert_eq!(
+        finished["shifts/night/agents/builder1-ab12/runtime/helper"],
+        "parent=night\nitem=ab12\nrole=builder1\n"
+    );
+    assert_eq!(
+        finished["shifts/night/inbox/messages.md"],
+        "# Messages\n\n[log](../runtime/shift-log.md) [1](../agents/builder1-ab12/punch-list.md) [list](../punch-list.md)\n"
+    );
+    for gone in [
+        "run",
+        "runs",
+        "archive/2026-12-01",
+        "archive/dusk-bbbb22/runs",
+    ] {
+        assert!(!finished.contains_key(gone), "{gone} is gone");
+    }
+    assert!(
+        changes > 20,
+        "the clone moves files of each kind: {changes}"
+    );
+    at_every_change(changes, &|at| {
+        let p = copied(&start);
+        assert!(!p.apply(at), "the apply ends at change {at}");
+        nothing_shown(&p, &format!("ended at change {at}"));
+        assert!(p.apply(usize::MAX), "it finishes from change {at}");
+        nothing_shown(&p, &format!("finished from change {at}"));
+        same(&p.tree(), &finished, &format!("ended at change {at}"));
+        done(&p, at);
+    });
 }

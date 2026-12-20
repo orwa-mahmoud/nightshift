@@ -15,10 +15,13 @@ use nightshift_domain::run_records::AgentRole;
 
 use crate::competition::{CANDIDATE, FILE, FOLDER, TOLD};
 
-use super::{entry, fs, is_plain_file, is_plain_folder, ls, under, Plan, Record};
+use super::steps::same_file;
+use super::{entry, fs, inside_of, is_plain_file, is_plain_folder, ls, under, Plan, Record};
 
 /// The record that names a shift's identity, in a shift's folder and a filed one.
 pub(super) const SHIFT_ID_FILE: &str = ".shift-id";
+/// In place of a path inside a shift's folder: a folder whose entries keep their names.
+pub(super) const AS_NAMED: &str = ".";
 /// The files a desktop system leaves in a folder a person opens.
 const LITTER: [&str; 4] = [".DS_Store", ".localized", "Thumbs.db", "desktop.ini"];
 
@@ -47,12 +50,35 @@ pub(super) struct Moves {
     pub(super) renamed: Vec<(String, String)>,
     /// The archive's group folders that stay as filed.
     pub(super) kept: Vec<String>,
+    /// Each thing a shift's move places, `(where it is on disk, where it ends)`.
+    landed: Vec<(String, String)>,
 }
 
 impl Moves {
     pub(super) fn add(&mut self, from: String, to: String, out: &mut Vec<Record>) {
         out.push(Record::Move(from.clone(), to.clone()));
         self.list.push((from, to));
+    }
+
+    /// Move `from`, the place it has when its turn comes, to `to`.
+    pub(super) fn land(&mut self, from: Place<'_>, to: &str, out: &mut Vec<Record>) {
+        self.add(from.now.to_owned(), to.to_owned(), out);
+        self.landed.push((from.disk.to_owned(), to.to_owned()));
+    }
+
+    /// A `prune` record for each folder the moves leave empty.
+    pub(super) fn prunes(&mut self, out: &mut Vec<Record>) {
+        out.extend(
+            std::mem::take(&mut self.emptied)
+                .into_iter()
+                .map(Record::Prune),
+        );
+    }
+
+    /// The folder `from` is left empty, its records now in `to`.
+    pub(super) fn empty(&mut self, from: Place<'_>, to: &str) {
+        self.emptied.push(from.now.to_owned());
+        self.renamed.push((from.disk.to_owned(), to.to_owned()));
     }
 }
 
@@ -63,95 +89,135 @@ pub(super) struct Place<'p> {
     pub(super) now: &'p str,
 }
 
+impl<'p> Place<'p> {
+    /// A folder no move has taken yet.
+    pub(super) fn still(at: &'p str) -> Self {
+        Self { disk: at, now: at }
+    }
+}
+
 impl Plan<'_> {
     /// The layout-4 moves of every shift, live and filed, and the record lines that follow them.
     pub(super) fn layout4(&self, out: &mut Vec<Record>) -> Moves {
         let mut moves = Moves::default();
         self.live_shifts(&mut moves, out);
         self.filed_shifts(&mut moves, out);
-        for dir in std::mem::take(&mut moves.emptied) {
-            out.push(Record::Prune(dir));
-        }
+        moves.prunes(out);
         moves
     }
 
     /// Every folder under layout 3's `runs/`, moved to `shifts/`, and what each holds renamed.
     fn live_shifts(&self, moves: &mut Moves, out: &mut Vec<Record>) {
         let names = self.shift_names();
-        let mut left = 0;
+        let mut whole = true;
         for name in &names {
             let (old, new) = (
-                format!("{LAYOUT_3_SHIFTS_FOLDER}/{name}"),
-                format!("{SHIFTS_FOLDER}/{name}"),
+                under(LAYOUT_3_SHIFTS_FOLDER, name),
+                under(SHIFTS_FOLDER, name),
             );
-            if !is_plain_folder(&self.abs(&old)) {
-                self.inside(
-                    Place {
-                        disk: &new,
-                        now: &new,
-                    },
-                    moves,
-                    out,
-                );
-                continue;
-            }
-            match self.folder_meets(&old, &new) {
-                Meet::Free => {
-                    moves.add(old.clone(), new.clone(), out);
-                    self.inside(
-                        Place {
-                            disk: &old,
-                            now: &new,
-                        },
-                        moves,
-                        out,
-                    );
-                }
-                Meet::Empty => {
-                    out.push(Record::Leave(old.clone(), new.clone(), "empty".into()));
-                    self.inside(
-                        Place {
-                            disk: &new,
-                            now: &new,
-                        },
-                        moves,
-                        out,
-                    );
-                    left += 1;
-                }
-                Meet::Taken => {
-                    out.push(Record::Conflict(old, new, String::new()));
-                    left += 1;
-                }
+            if is_plain_folder(&self.abs(&old)) {
+                whole &= self.live_shift(&old, &new, moves, out);
+            } else {
+                self.renames(Place::still(&new), moves, out);
             }
         }
-        let root = self.abs(LAYOUT_3_SHIFTS_FOLDER);
-        if is_plain_folder(&root) {
-            for name in ls(&root).into_iter().filter(|n| !names.contains(n)) {
-                let (from, to) = (
-                    format!("{LAYOUT_3_SHIFTS_FOLDER}/{name}"),
-                    format!("{SHIFTS_FOLDER}/{name}"),
-                );
-                if is_litter(&name) && !entry(&self.abs(&to)) {
-                    moves.add(from, to, out);
-                    continue;
+        let root = LAYOUT_3_SHIFTS_FOLDER;
+        if !is_plain_folder(&self.abs(root)) {
+            return;
+        }
+        let (litter, strays): (Vec<String>, Vec<String>) = ls(&self.abs(root))
+            .into_iter()
+            .filter(|n| !names.contains(n))
+            .partition(|n| is_litter(n) && is_plain_file(&self.abs(&under(root, n))));
+        self.settle(
+            (Place::still(root), Place::still(SHIFTS_FOLDER)),
+            "",
+            &litter,
+            moves,
+            out,
+        );
+        for name in &strays {
+            out.push(Record::Note(format!(
+                "{root}/{name} stays: it is not a shift's folder"
+            )));
+        }
+        if whole && strays.is_empty() {
+            moves.empty(Place::still(root), SHIFTS_FOLDER);
+        }
+    }
+
+    /// The shift in `old` moved to `new`, or joined to the records of the same shift that are
+    /// there already, as they are in a clone that pulled them; whether all of it moves.
+    fn live_shift(&self, old: &str, new: &str, moves: &mut Moves, out: &mut Vec<Record>) -> bool {
+        let (from, at) = (self.abs(old), self.abs(new));
+        if self.parent_blocked(&at) || (entry(&at) && !is_plain_folder(&at)) {
+            out.push(Record::Conflict(
+                old.to_owned(),
+                new.to_owned(),
+                String::new(),
+            ));
+            return false;
+        }
+        let there = entry(&at) && !ls(&at).is_empty();
+        let home = if there {
+            let (id, its) = (self.identity(old), self.identity(new));
+            if let (Some(id), Some(its)) = (id, its) {
+                if id != its {
+                    out.push(Record::Note(format!(
+                        "{old} stays: {new} is another shift ({its}, not {id}) - give one of the two folders another name, then run this again"
+                    )));
+                    return false;
                 }
-                left += 1;
-                out.push(Record::Note(format!(
-                    "{LAYOUT_3_SHIFTS_FOLDER}/{name} stays: it is not a shift's folder"
-                )));
             }
-            if left == 0 {
-                moves.emptied.push(LAYOUT_3_SHIFTS_FOLDER.to_owned());
-                moves
-                    .renamed
-                    .push((LAYOUT_3_SHIFTS_FOLDER.to_owned(), SHIFTS_FOLDER.to_owned()));
+            new.to_owned()
+        } else if let Some(filed) = self.filed_since(old) {
+            filed
+        } else {
+            moves.land(Place::still(old), new, out);
+            let place = Place {
+                disk: old,
+                now: new,
+            };
+            self.renames(place, moves, out);
+            return true;
+        };
+        let names = ls(&from);
+        let places = (Place::still(old), Place::still(home.as_str()));
+        let whole = self.settle(places, "", &names, moves, out);
+        if whole {
+            moves.empty(Place::still(old), &home);
+            self.earlier_names(old, &home, moves);
+        }
+        whole
+    }
+
+    /// The places `home`, the folder a shift's halves meet in, had under layout 3's names in `old`,
+    /// for a link written before the other half moved.
+    pub(super) fn earlier_names(&self, old: &str, home: &str, moves: &mut Moves) {
+        let mut folders = vec![(String::new(), String::new())];
+        while let Some((was, now)) = folders.pop() {
+            for name in ls(&self.abs(&under(home, &now))) {
+                let inside = under(&now, &name);
+                let path = self.abs(&under(home, &inside));
+                let folder = is_plain_folder(&path);
+                let earlier = earlier_name(&now, &name, folder);
+                let before = under(&was, earlier.as_deref().unwrap_or(&name));
+                if earlier.is_some() {
+                    let pair = (under(old, &before), under(home, &inside));
+                    if !moves.renamed.contains(&pair) {
+                        moves.renamed.push(pair);
+                    }
+                }
+                let named = now.is_empty() || now == AGENTS_FOLDER || now == "receipts";
+                if folder && (named || is_item_folder(&now)) {
+                    folders.push((before, inside));
+                }
             }
         }
     }
 
     /// The shift folders under `runs/` and `shifts/`, the folder no shift is given included.
-    fn shift_names(&self) -> Vec<String> {
+    pub(super) fn shift_names(&self) -> Vec<String> {
         let mut names: Vec<String> = [LAYOUT_3_SHIFTS_FOLDER, SHIFTS_FOLDER]
             .iter()
             .flat_map(|root| {
@@ -166,149 +232,155 @@ impl Plan<'_> {
         names
     }
 
-    /// How the folder `from` meets `to`: `to` is free, an empty folder included, or holds what
-    /// an empty `from` does not, or is taken.
-    fn folder_meets(&self, from: &str, to: &str) -> Meet {
-        let dst = self.abs(to);
-        if self.parent_blocked(&dst) {
-            return Meet::Taken;
-        }
-        if !entry(&dst) {
-            return Meet::Free;
-        }
-        if is_plain_folder(&dst) && ls(&self.abs(from)).is_empty() {
-            return Meet::Empty;
-        }
-        if is_plain_folder(&dst) && ls(&dst).is_empty() {
-            return Meet::Free;
-        }
-        Meet::Taken
+    /// What the shift's folder `shift` holds under an earlier layout's names, in its place under
+    /// the current ones.
+    pub(super) fn renames(&self, shift: Place<'_>, moves: &mut Moves, out: &mut Vec<Record>) {
+        let names = ls(&self.abs(shift.disk));
+        self.settle((shift, shift), "", &names, moves, out);
     }
 
-    /// The runtime and agents folders inside one shift's folder, renamed, and each agent in it.
-    pub(super) fn inside(&self, shift: Place<'_>, moves: &mut Moves, out: &mut Vec<Record>) {
-        if let Some(runtime) =
-            self.sub(shift, (LAYOUT_3_RUNTIME_FOLDER, RUNTIME_FOLDER), moves, out)
-        {
-            self.told(&runtime, shift.now, moves, out);
-        }
-        if let Some(agents) = self.sub(shift, (LAYOUT_3_AGENTS_FOLDER, AGENTS_FOLDER), moves, out) {
-            let now = format!("{}/{AGENTS_FOLDER}", shift.now);
-            self.agents(
-                Place {
-                    disk: &agents,
-                    now: &now,
-                },
-                moves,
-                out,
-            );
-        }
-        self.competitions(shift, moves, out);
-    }
-
-    /// The note of the verdicts the shift at `now` was told about, in the runtime folder `runtime`,
-    /// under its current name.
-    pub(super) fn told(&self, runtime: &str, now: &str, moves: &mut Moves, out: &mut Vec<Record>) {
-        let place = Place {
-            disk: runtime,
-            now: &under(now, RUNTIME_FOLDER),
-        };
-        self.renamed_file(place, (OLD_TOLD, TOLD), moves, out);
-    }
-
-    /// The folder `old` inside `shift` renamed `new`: the folder on disk that holds what will be
-    /// at `new`, or `None` when there is none or the two clash.
-    fn sub(
+    /// The entries `names` of the folder `from`, each in its place in the folder `to` under its
+    /// current name; whether all of them move. `rel` is the folder inside the shift's own. What
+    /// finds its place free moves whole, two folders are joined entry by entry, and a file whose
+    /// place holds another stays and is named.
+    pub(super) fn settle(
         &self,
-        shift: Place<'_>,
-        (old, new): (&str, &str),
+        (from, to): (Place<'_>, Place<'_>),
+        rel: &str,
+        names: &[String],
         moves: &mut Moves,
         out: &mut Vec<Record>,
-    ) -> Option<String> {
-        let (disk_old, disk_new) = (under(shift.disk, old), under(shift.disk, new));
-        let (now_old, now_new) = (under(shift.now, old), under(shift.now, new));
-        if !is_plain_folder(&self.abs(&disk_old)) {
-            return is_plain_folder(&self.abs(&disk_new)).then_some(disk_new);
-        }
-        match self.folder_meets(&disk_old, &disk_new) {
-            Meet::Free => {
-                moves.add(now_old, now_new, out);
-                Some(disk_old)
-            }
-            Meet::Empty => {
-                out.push(Record::Leave(now_old, now_new, "empty".into()));
-                Some(disk_new)
-            }
-            Meet::Taken => {
-                out.push(Record::Conflict(now_old, now_new, String::new()));
-                None
-            }
-        }
-    }
-
-    /// Each agent folder in `agents`, named for its role, with its runtime folder renamed and its
-    /// record's role written in the current words.
-    pub(super) fn agents(&self, agents: Place<'_>, moves: &mut Moves, out: &mut Vec<Record>) {
-        for name in ls(&self.abs(agents.disk)) {
-            let disk = under(agents.disk, &name);
-            if !is_plain_folder(&self.abs(&disk)) {
-                continue;
-            }
-            let Some((role, item)) = name.split_once('-') else {
-                continue;
-            };
-            let Some(word) = current_role(role) else {
-                continue;
-            };
-            if !nightshift_domain::punch::is_item_id(item) {
-                continue;
-            }
-            let renamed = format!("{word}-{item}");
-            let now = under(agents.now, &renamed);
-            if renamed != name {
-                if entry(&self.abs(&under(agents.disk, &renamed))) {
-                    out.push(Record::Conflict(
-                        under(agents.now, &name),
-                        now,
-                        String::new(),
-                    ));
-                    continue;
-                }
-                moves.add(under(agents.now, &name), now.clone(), out);
-            }
-            let agent = Place {
+    ) -> bool {
+        let competes = is_item_folder(rel)
+            && [(from.disk, OLD_RECORD), (from.disk, FILE), (to.disk, FILE)]
+                .iter()
+                .any(|(dir, name)| is_plain_file(&self.abs(&under(dir, name))));
+        let mut whole = true;
+        for name in names {
+            let disk = under(from.disk, name);
+            let folder = is_plain_folder(&self.abs(&disk));
+            let current = current_name(rel, name, folder, competes);
+            let inside = under(rel, &current);
+            let now = under(from.now, name);
+            let src = Place {
                 disk: &disk,
                 now: &now,
             };
-            if let Some(runtime) =
-                self.sub(agent, (LAYOUT_3_RUNTIME_FOLDER, RUNTIME_FOLDER), moves, out)
-            {
-                self.agent_record(&runtime, &now, out);
+            let (to_disk, to_now) = (under(to.disk, &current), under(to.now, &current));
+            let walked = folder && !crate::git::holds_repository(&self.abs(&disk));
+            if now == to_now {
+                whole = false;
+                self.follow(src, &inside, walked, moves, out);
+                continue;
+            }
+            let there = self.held_at(&to_disk, &to_now, folder, moves);
+            match there {
+                None => {
+                    moves.land(src, &to_now, out);
+                    let place = Place {
+                        disk: &disk,
+                        now: &to_now,
+                    };
+                    self.follow(place, &inside, walked, moves, out);
+                }
+                Some(held) if walked && is_plain_folder(&self.abs(&held)) => {
+                    let dst = Place {
+                        disk: &held,
+                        now: &to_now,
+                    };
+                    if self.settle((src, dst), &inside, &ls(&self.abs(&disk)), moves, out) {
+                        moves.empty(src, &to_now);
+                    } else {
+                        whole = false;
+                    }
+                }
+                Some(held) if self.repeats(name, &disk, &held) => {
+                    let mut free = current.clone();
+                    let mut n = 1;
+                    while self
+                        .held_at(&under(to.disk, &free), &under(to.now, &free), false, moves)
+                        .is_some()
+                    {
+                        n += 1;
+                        free = format!("{current}-{n}");
+                    }
+                    moves.land(src, &under(to.now, &free), out);
+                }
+                Some(held) => {
+                    whole = false;
+                    out.push(if same_file(&self.abs(&disk), &self.abs(&held)) {
+                        Record::Leave(now, to_now, "same".into())
+                    } else {
+                        Record::Stays(now, to_now)
+                    });
+                }
             }
         }
+        whole
     }
 
-    /// The `role=` line of the agent record in the runtime folder `runtime`, in the current words.
-    fn agent_record(&self, runtime: &str, agent_now: &str, out: &mut Vec<Record>) {
-        let Some(name) = self.record_name("helper") else {
-            return;
+    /// Whether `name` is a file more than one of which a folder may hold under numbered names: one
+    /// the system left, or a second copy of the shift's identity.
+    fn repeats(&self, name: &str, disk: &str, held: &str) -> bool {
+        (is_litter(name) && is_plain_file(&self.abs(disk)))
+            || (name == SHIFT_ID_FILE && same_file(&self.abs(disk), &self.abs(held)))
+    }
+
+    /// Where on disk the thing is that will be at `now` once the moves planned so far are made:
+    /// at `disk` already, or on its way. A folder with nothing in it gives way to another `folder`.
+    fn held_at(&self, disk: &str, now: &str, folder: bool, moves: &Moves) -> Option<String> {
+        let holds = |rel: &str| {
+            let path = self.abs(rel);
+            entry(&path) && !(folder && is_plain_folder(&path) && ls(&path).is_empty())
         };
-        let disk = self.abs(&under(runtime, &name));
-        if !is_plain_file(&disk) {
+        if holds(disk) {
+            return Some(disk.to_owned());
+        }
+        moves
+            .landed
+            .iter()
+            .filter_map(|(d, n)| inside_of(now, n).map(|rest| format!("{d}{rest}")))
+            .find(|d| holds(d))
+    }
+
+    /// What is inside `at`, which has its place: a folder's entries under their current names, and
+    /// the lines of a record that name an earlier one. `rel` is its path inside the shift's folder.
+    fn follow(
+        &self,
+        at: Place<'_>,
+        rel: &str,
+        walked: bool,
+        moves: &mut Moves,
+        out: &mut Vec<Record>,
+    ) {
+        if walked {
+            self.settle((at, at), rel, &ls(&self.abs(at.disk)), moves, out);
             return;
         }
-        let text = fs::read_to_string(&disk).unwrap_or_default();
-        for line in text.lines() {
-            let Some(role) = line.strip_prefix("role=") else {
-                continue;
-            };
-            if let Some(word) = current_role(role).filter(|w| w != role) {
-                out.push(Record::Line(
-                    format!("{agent_now}/{RUNTIME_FOLDER}/{name}"),
-                    line.to_owned(),
-                    format!("role={word}"),
-                ));
+        let parts: Vec<&str> = rel.split('/').collect();
+        match parts.as_slice() {
+            [AGENTS_FOLDER, agent, RUNTIME_FOLDER, record]
+                if is_agent(agent) && self.record_name("helper").as_deref() == Some(record) =>
+            {
+                self.lines(at, &agent_line, out);
             }
+            ["receipts", _, FILE] => self.lines(at, &record_line, out),
+            ["receipts", _] => {
+                let beside = at.disk.strip_suffix(".md");
+                let competed = beside.is_some_and(|item| {
+                    [OLD_RECORD, FILE]
+                        .iter()
+                        .any(|r| is_plain_file(&self.abs(&under(item, r))))
+                });
+                if competed {
+                    self.lines(
+                        at,
+                        &|line| (line.trim_end() == OLD_SECTION).then(|| SECTION.to_owned()),
+                        out,
+                    );
+                }
+            }
+            _ => {}
         }
     }
 
@@ -320,92 +392,111 @@ impl Plan<'_> {
             .map(str::to_owned)
     }
 
-    /// Each item's competition in the shift's receipts under its current names: the record and the
-    /// folder of accounts beside the receipt, the receipt's own section, the record's title and
-    /// table, and each candidate's Builder. The number, the branch and every verdict stay as they
-    /// are.
-    pub(super) fn competitions(&self, shift: Place<'_>, moves: &mut Moves, out: &mut Vec<Record>) {
-        let (disk, now) = (under(shift.disk, "receipts"), under(shift.now, "receipts"));
-        for base in ls(&self.abs(&disk)) {
-            let item = Place {
-                disk: &under(&disk, &base),
-                now: &under(&now, &base),
-            };
-            let Some(record) = self.renamed_file(item, (OLD_RECORD, FILE), moves, out) else {
-                continue;
-            };
-            self.accounts(item, moves, out);
-            self.lines(&record, &under(item.now, FILE), &record_line, out);
-            let receipt = format!("{base}.md");
-            self.lines(
-                &under(&disk, &receipt),
-                &under(&now, &receipt),
-                &|line| (line.trim_end() == OLD_SECTION).then(|| SECTION.to_owned()),
-                out,
-            );
-        }
-    }
-
-    /// The file `old` inside `at` renamed `new`: the file on disk that holds what will be at
-    /// `new`, or `None` when there is none or both are there.
-    fn renamed_file(
-        &self,
-        at: Place<'_>,
-        (old, new): (&str, &str),
-        moves: &mut Moves,
-        out: &mut Vec<Record>,
-    ) -> Option<String> {
-        let (disk_old, disk_new) = (under(at.disk, old), under(at.disk, new));
-        if !is_plain_file(&self.abs(&disk_old)) {
-            return is_plain_file(&self.abs(&disk_new)).then_some(disk_new);
-        }
-        let (now_old, now_new) = (under(at.now, old), under(at.now, new));
-        if entry(&self.abs(&disk_new)) {
-            out.push(Record::Conflict(now_old, now_new, String::new()));
-            return None;
-        }
-        moves.add(now_old, now_new, out);
-        Some(disk_old)
-    }
-
-    /// The folder of the candidates' own accounts in `item`'s receipt folder, and each account in
-    /// it, renamed.
-    fn accounts(&self, item: Place<'_>, moves: &mut Moves, out: &mut Vec<Record>) {
-        let Some(folder) = self.sub(item, (OLD_ACCOUNTS, FOLDER), moves, out) else {
-            return;
-        };
-        let now = under(item.now, FOLDER);
-        let place = Place {
-            disk: &folder,
-            now: &now,
-        };
-        for name in ls(&self.abs(&folder)) {
-            if let Some(current) = account_file(&name) {
-                self.renamed_file(place, (&name, &current), moves, out);
-            }
-        }
-    }
-
-    /// A `line` record for each line of the file `disk`, at `now` once the moves are made, that
-    /// `current` writes differently.
+    /// A `line` record for each line of the file `at` that `current` writes differently.
     fn lines(
         &self,
-        disk: &str,
-        now: &str,
+        at: Place<'_>,
         current: &dyn Fn(&str) -> Option<String>,
         out: &mut Vec<Record>,
     ) {
-        let file = self.abs(disk);
+        let file = self.abs(at.disk);
         if !is_plain_file(&file) {
             return;
         }
         let text = fs::read_to_string(&file).unwrap_or_default();
         for line in text.lines() {
             if let Some(line_now) = current(line) {
-                out.push(Record::Line(now.to_owned(), line.to_owned(), line_now));
+                out.push(Record::Line(at.now.to_owned(), line.to_owned(), line_now));
             }
         }
     }
+}
+
+/// Whether `rel`, inside a shift's folder, is the folder beside one item's receipt.
+fn is_item_folder(rel: &str) -> bool {
+    rel.strip_prefix("receipts/")
+        .is_some_and(|item| !item.is_empty() && !item.contains('/'))
+}
+
+/// Whether `name` is the folder of an agent, named for its role and its item.
+fn is_agent(name: &str) -> bool {
+    agent_name(name).is_some()
+}
+
+/// The current name of the agent folder `name`; `None` when it is no agent's.
+fn agent_name(name: &str) -> Option<String> {
+    let (role, item) = name.split_once('-')?;
+    let word = current_role(role).filter(|_| nightshift_domain::punch::is_item_id(item))?;
+    Some(format!("{word}-{item}"))
+}
+
+/// The current name of the entry `name` of the folder `rel` inside a shift's folder. `competes`
+/// says whether `rel` holds a competition's record, so `attempts/` beside it is its accounts.
+fn current_name(rel: &str, name: &str, folder: bool, competes: bool) -> String {
+    let in_agent = || {
+        rel.strip_prefix(AGENTS_FOLDER)
+            .and_then(|r| r.strip_prefix('/'))
+            .is_some_and(is_agent)
+    };
+    let accounts = || {
+        rel.strip_suffix(FOLDER)
+            .and_then(|r| r.strip_suffix('/'))
+            .is_some_and(is_item_folder)
+    };
+    let current = match (folder, name) {
+        (true, LAYOUT_3_RUNTIME_FOLDER) if rel.is_empty() || in_agent() => Some(RUNTIME_FOLDER),
+        (true, LAYOUT_3_AGENTS_FOLDER) if rel.is_empty() => Some(AGENTS_FOLDER),
+        (false, OLD_TOLD) if rel == RUNTIME_FOLDER => Some(TOLD),
+        (false, OLD_RECORD) if competes => Some(FILE),
+        (true, OLD_ACCOUNTS) if competes => Some(FOLDER),
+        _ => None,
+    };
+    let current = current.map(str::to_owned).or_else(|| {
+        if folder && rel == AGENTS_FOLDER {
+            agent_name(name)
+        } else if !folder && accounts() {
+            account_file(name)
+        } else {
+            None
+        }
+    });
+    current.unwrap_or_else(|| name.to_owned())
+}
+
+/// The name layout 3 gave the entry `name` of the folder `rel` inside a shift's folder, when it was
+/// another one.
+fn earlier_name(rel: &str, name: &str, folder: bool) -> Option<String> {
+    let candidates = [
+        LAYOUT_3_RUNTIME_FOLDER.to_owned(),
+        LAYOUT_3_AGENTS_FOLDER.to_owned(),
+        OLD_TOLD.to_owned(),
+        OLD_RECORD.to_owned(),
+        OLD_ACCOUNTS.to_owned(),
+    ];
+    let digits = |text: &str| {
+        text.chars()
+            .filter(char::is_ascii_digit)
+            .collect::<String>()
+    };
+    let (word, item) = name.split_once('-').unwrap_or((name, ""));
+    let lane = digits(word);
+    let agent = if lane.is_empty() {
+        format!("helper-{item}")
+    } else {
+        format!("attempt{lane}-{item}")
+    };
+    let account = format!("{OLD_ACCOUNT}{}.md", digits(name));
+    candidates
+        .into_iter()
+        .chain([agent, account])
+        .find(|was| was != name && current_name(rel, was, folder, true) == name)
+}
+
+/// A line of an agent's record that names its role in the words of layout 3, in the current ones.
+fn agent_line(line: &str) -> Option<String> {
+    let role = line.strip_prefix("role=")?;
+    let word = current_role(role).filter(|w| w != role)?;
+    Some(format!("role={word}"))
 }
 
 /// Whether the state-relative path `rel` climbs out of the state folder.
@@ -414,13 +505,6 @@ pub(super) fn outside(rel: &str) -> bool {
         || rel == ".."
         || rel.starts_with("../")
         || rel.contains("/../")
-}
-
-/// How a folder meets the place it moves to.
-enum Meet {
-    Free,
-    Empty,
-    Taken,
 }
 
 /// The current word for an agent role a folder or record names, in either layout.

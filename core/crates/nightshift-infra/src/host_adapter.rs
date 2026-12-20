@@ -622,7 +622,7 @@ impl HostAdapter for Codex {
         })
     }
 
-    fn worker_command(&self, _site: &Site, ask: &Ask) -> Result<(Vec<String>, String), Refused> {
+    fn worker_command(&self, site: &Site, ask: &Ask) -> Result<(Vec<String>, String), Refused> {
         let recorded = ask.scope.strip_prefix("recorded:");
         if ask.scope != "host-default" && recorded.is_none() {
             return Err(Refused::NoCommand(String::new()));
@@ -631,6 +631,7 @@ impl HostAdapter for Codex {
         if let Some(sandbox) = recorded {
             argv.extend(["-s".to_owned(), sandbox.to_owned()]);
         }
+        argv.extend(codex_outside_git(site));
         argv.extend([
             "--add-dir".to_owned(),
             ask.project.display().to_string(),
@@ -729,6 +730,16 @@ impl HostAdapter for Antigravity {
     fn stop_released(&self, stop_status: &str) -> bool {
         stop_status == "USER_CANCELED"
     }
+}
+
+/// The option Codex needs to start in a folder that is in no Git repository, as the one that holds
+/// a workspace's worktrees is; `None` in a repository.
+#[must_use]
+pub fn codex_outside_git(site: &Site) -> Option<String> {
+    let work = crate::work_target::work_target(site).ok()?;
+    crate::git::toplevel(&work)
+        .is_none()
+        .then(|| "--skip-git-repo-check".to_owned())
 }
 
 /// The environment variables that sign Claude Code in to something other than its own login.

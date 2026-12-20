@@ -39,6 +39,14 @@ impl Identity {
         }
     }
 
+    /// The identity every reader draws from `name` alike.
+    #[must_use]
+    pub fn drawn_from(name: &str) -> Self {
+        let mut id = nightshift_domain::sharing::revision(name.as_bytes());
+        id.truncate(IDENTITY_DIGITS);
+        Self { id, source: None }
+    }
+
     /// The identity a record file holds: `id=` and an optional `source=` line.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {

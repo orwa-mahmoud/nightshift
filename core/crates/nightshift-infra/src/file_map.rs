@@ -138,6 +138,9 @@ pub fn tick(site: &Site, label: &str) -> std::io::Result<()> {
     if work_mode(site) == Some(WorkMode::Artifact) {
         return artifact_tick(site, &receipt, &page);
     }
+    if work_mode(site) == Some(WorkMode::Workspace) {
+        return workspace_tick(site, &receipt, &page);
+    }
     let base = field(site, "base");
     let last = Some(field(site, "last"))
         .filter(|l| !l.is_empty())
@@ -184,6 +187,48 @@ pub fn tick(site: &Site, label: &str) -> std::io::Result<()> {
         set(site, "last", &head)?;
     }
     Ok(())
+}
+
+/// The files that changed in each repository's worktree since `from` names its commit, each path
+/// under its repository's name; the repositories Git could not read on their own.
+fn repository_rows(
+    site: &Site,
+    from: impl Fn(&crate::checkouts::Checkout) -> String,
+) -> (Vec<Row>, Vec<String>) {
+    let (mut rows, mut unread) = (Vec::new(), Vec::new());
+    for c in crate::checkouts::recorded(site).unwrap_or_default() {
+        let path = &c.worktree.path;
+        match git_rows(path, &from(&c), "HEAD") {
+            Some(changed) => rows.extend(changed.into_iter().map(|row| Row {
+                path: format!("{}/{}", c.repository, row.path),
+                ..row
+            })),
+            None => unread.push(c.repository),
+        }
+    }
+    (rows, unread)
+}
+
+fn workspace_tick(site: &Site, receipt: &Path, page: &Path) -> std::io::Result<()> {
+    let body = |(rows, unread): (Vec<Row>, Vec<String>)| {
+        let mut text = map::render(&rows, Kind::Git);
+        if !unread.is_empty() {
+            text.push_str("\nunavailable — git could not read the changes in ");
+            text.push_str(&unread.join(", "));
+            text.push('\n');
+        }
+        text
+    };
+    let item = body(repository_rows(site, crate::checkouts::Checkout::ticked));
+    report(
+        write_block(receipt, "file-map", &format!("## File map\n\n{item}")),
+        receipt,
+    );
+    let shift = body(repository_rows(site, |c| c.worktree.base.clone()));
+    fs::write(
+        page,
+        format!("# Shift file map\n\nIn each repository, from where the shift started.\n\n{shift}"),
+    )
 }
 
 fn artifact_tick(site: &Site, receipt: &Path, page: &Path) -> std::io::Result<()> {

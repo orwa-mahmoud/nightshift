@@ -8,7 +8,7 @@ use nightshift_domain::layout::{
     LAYOUT_VERSION, RUNTIME_FOLDER, SHIFTS_FOLDER,
 };
 use nightshift_domain::migrate::carried;
-use nightshift_domain::sharing::literal;
+use nightshift_domain::sharing::{literal, BEGIN, END};
 
 use super::steps::Step;
 use super::{entry, fs, glob_match, is_plain_file, Moves, Plan, Record};
@@ -20,6 +20,9 @@ const HOLD: [&str; 3] = [
     "*",
     "# nightshift migration — end",
 ];
+/// The line that says the ones before it already name each record's place in layout 4, and why
+/// they name the earlier places too.
+const CARRIED: &str = "# nightshift layout 4: lines for earlier places stay, for the private files of a clone that has not migrated";
 /// How Nightshift's sharing block records a choice made for one path.
 const CHOICE: &str = "# choice ";
 
@@ -28,7 +31,7 @@ const CHOICE: &str = "# choice ";
 pub(super) struct Swap {
     pub(super) old: String,
     pub(super) new: String,
-    /// Whether records stay at the old place, so the old line stays before the new one.
+    /// Whether records stay at the old place, in this clone or another, so the old line stays.
     pub(super) keep: bool,
 }
 
@@ -62,34 +65,48 @@ pub(super) fn released(text: &str) -> String {
 }
 
 /// `text` with each swap's old line written as its new one, or followed by it when the old one
-/// stays, and each line of `add` it does not hold at its end. Made twice, it is made once.
+/// stays, and each line of `add` it does not hold at its end. Nightshift's sharing block is written
+/// anew with each choice, so an old line that stays leaves it and stands after it. Made twice, it
+/// is made once.
 pub(super) fn swapped(text: &str, swaps: &[Swap], add: &[String]) -> String {
     let have: BTreeSet<&str> = text.lines().collect();
     let mut out = String::new();
+    let mut push = |line: &str, ending: &str| {
+        out.push_str(line);
+        out.push_str(if ending.is_empty() { "\n" } else { ending });
+    };
+    let (mut block, mut left) = (false, Vec::new());
     for whole in text.split_inclusive('\n') {
         let line = whole.trim_end_matches('\n').trim_end_matches('\r');
         let ending = &whole[line.len()..];
+        block |= line == BEGIN;
         match swaps.iter().find(|s| s.old == line) {
-            Some(s) if !s.keep => {
-                out.push_str(&s.new);
-                out.push_str(ending);
-            }
+            Some(s) if !s.keep => push(&s.new, ending),
             Some(s) if !have.contains(s.new.as_str()) => {
-                let ending = if ending.is_empty() { "\n" } else { ending };
-                for l in [line, &s.new] {
-                    out.push_str(l);
-                    out.push_str(ending);
+                if block {
+                    left.push(line);
+                } else {
+                    push(line, ending);
                 }
+                push(&s.new, ending);
             }
-            _ => out.push_str(whole),
+            _ => push(line, ending),
+        }
+        if line == END {
+            block = false;
+            for old in std::mem::take(&mut left) {
+                push(old, ending);
+            }
         }
     }
+    for line in left {
+        push(line, "");
+    }
     for line in add.iter().filter(|l| !have.contains(l.as_str())) {
-        if !out.is_empty() && !out.ends_with('\n') {
-            out.push('\n');
-        }
-        out.push_str(line);
-        out.push('\n');
+        push(line, "");
+    }
+    if add.is_empty() && !text.ends_with('\n') && swaps.iter().all(|s| !s.keep) {
+        out.truncate(out.len().saturating_sub(1));
     }
     out
 }
@@ -128,7 +145,8 @@ impl Plan<'_> {
         }
         let text = released(&fs::read_to_string(&path).unwrap_or_default());
         let placed = self.placed_files(map)?;
-        let swaps = self.swaps(&text, map, &placed.after);
+        let kept = !map.is_empty() && read_by_clones(&placed.repo, &file, &text);
+        let swaps = self.swaps(&text, (map, &placed.after), kept);
         let mut add = Vec::new();
         if entry(&path) {
             let was: Vec<&str> = text.lines().collect();
@@ -136,6 +154,9 @@ impl Plan<'_> {
             let now: Vec<String> = now.lines().map(str::to_owned).collect();
             add.extend(self.shared_plan_lines(&was, &now));
             add.extend(self.runtime_line(&now));
+        }
+        if kept && swaps.iter().any(|s| s.keep) {
+            add.push(CARRIED.to_owned());
         }
         if !map.is_empty() && self.git_reads(&placed.repo) {
             match exposed(&placed, &text, &swapped(&text, &swaps, &add)) {
@@ -180,23 +201,37 @@ impl Plan<'_> {
     /// # Errors
     /// Git cannot answer.
     pub(super) fn shares_archive(&self) -> Result<bool, String> {
-        let Some(file) = self.held() else {
+        if self.held().is_none() {
             return Ok(crate::archive::site_shares(self.site, "summaries"));
-        };
+        }
+        self.shares(&[format!("{}/shift/punch-list.md", self.archive_root())])
+    }
+
+    /// Whether Git shares any of `paths` under the state folder's own ignore file, an unfinished
+    /// apply's hold aside. A state folder with no ignore file, or a repository of its own, is
+    /// shared with nobody.
+    ///
+    /// # Errors
+    /// Git cannot answer.
+    pub(super) fn shares(&self, paths: &[String]) -> Result<bool, String> {
         let repo = self.repo();
-        let text = fs::read_to_string(self.abs(&file)).map_err(|e| format!("{file}: {e}"))?;
-        let own = released(&text);
-        if own.is_empty() || !repo.online {
+        let file = self.ns.join(sharing::IGNORE_FILE);
+        if !repo.online || paths.is_empty() || !is_plain_file(&file) {
             return Ok(false);
         }
-        let probe = repo.from_top(&format!("{}/shift/punch-list.md", self.archive_root()));
-        let ignored = sharing::ignored_with(&repo, &own, std::slice::from_ref(&probe), &[])?;
-        Ok(!ignored.contains(&probe))
+        let text = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let own = released(&text);
+        if own.is_empty() {
+            return Ok(false);
+        }
+        let probes: Vec<String> = paths.iter().map(|p| repo.from_top(p)).collect();
+        let ignored = sharing::ignored_with(&repo, &own, &probes, &[])?;
+        Ok(probes.iter().any(|p| !ignored.contains(p)))
     }
 
     /// The repository that sees the records: the state folder's own when it keeps one, which the
     /// project's cannot look into.
-    fn repo(&self) -> Repo {
+    pub(super) fn repo(&self) -> Repo {
         let mut repo = Repo::of(self.site.workspace());
         repo.online &= !repo.nested();
         repo
@@ -224,7 +259,14 @@ impl Plan<'_> {
     }
 
     /// The lines of `text` that name a place the moves empty, each with the line for its new place.
-    fn swaps(&self, text: &str, map: &Moves, after: &BTreeSet<String>) -> Vec<Swap> {
+    /// With `kept` the old lines all stay, and a text that says it holds both has none to swap but
+    /// the choices of Nightshift's sharing block.
+    fn swaps(
+        &self,
+        text: &str,
+        (map, after): (&Moves, &BTreeSet<String>),
+        kept: bool,
+    ) -> Vec<Swap> {
         let archive = self.archive_root();
         let plans = self.cur("plans").unwrap_or_default();
         let staged: Vec<String> = self
@@ -233,8 +275,12 @@ impl Plan<'_> {
             .filter(|p| !p.is_empty() && *p != plans)
             .collect();
         let have: BTreeSet<&str> = text.lines().collect();
+        let carried = have.contains(CARRIED);
         let mut out: Vec<Swap> = Vec::new();
         for line in text.lines() {
+            if carried && !line.starts_with(CHOICE) {
+                continue;
+            }
             let now = match self.literal_now(line, map) {
                 Named::Moved(now) => Some(now),
                 Named::Stays => None,
@@ -250,7 +296,7 @@ impl Plan<'_> {
                 continue;
             }
             out.push(Swap {
-                keep: !line.starts_with('#') && after.iter().any(|p| names(line, p)),
+                keep: !line.starts_with('#') && (kept || after.iter().any(|p| names(line, p))),
                 old: line.to_owned(),
                 new,
             });
@@ -334,6 +380,17 @@ impl Plan<'_> {
         .filter(|l| !now.contains(l))
         .collect()
     }
+}
+
+/// Whether other clones read the ignore file `file`, which reads `text` without an unfinished
+/// apply's hold: the project's repository carries it. Their private files are where they were
+/// until each of them migrates, so every line that covers an earlier place stays. One Git
+/// cannot be asked about is taken for shared.
+fn read_by_clones(repo: &Repo, file: &str, text: &str) -> bool {
+    let path = [repo.from_top(file)];
+    repo.online
+        && sharing::ignored_with(repo, text, &path, &[])
+            .map_or(true, |ignored| !ignored.contains(&path[0]))
 }
 
 /// What an ignore line that names one path says of the moves.
@@ -536,6 +593,36 @@ mod tests {
             "work/\r\n/shifts/*/runtime/\r\n/archive/*/runs/*/run/\n/archive/*/runtime/\n/x/\n"
         );
         assert_eq!(swapped(&now, &swaps, &["/x/".to_owned()]), now);
+    }
+
+    #[test]
+    fn an_old_line_of_the_sharing_block_stays_after_it() {
+        let swap = |old: &str, new: &str, keep| Swap {
+            old: old.into(),
+            new: new.into(),
+            keep,
+        };
+        let swaps = [
+            swap(
+                "# choice runs/a/x.md personal",
+                "# choice shifts/a/x.md personal",
+                false,
+            ),
+            swap("/runs/a/x.md", "/shifts/a/x.md", true),
+        ];
+        let text = format!(
+            "/mine\n{BEGIN}\n{}\n{}\n{END}\n/last\n",
+            swaps[0].old, swaps[1].old
+        );
+        let now = swapped(&text, &swaps, &[]);
+        assert_eq!(
+            now,
+            format!(
+                "/mine\n{BEGIN}\n{}\n{}\n{END}\n/runs/a/x.md\n/last\n",
+                swaps[0].new, swaps[1].new
+            )
+        );
+        assert_eq!(swapped(&now, &swaps, &[]), now);
     }
 
     #[test]

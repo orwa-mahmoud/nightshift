@@ -2,8 +2,8 @@
 
 use nightshift_domain::migrate::carried;
 
-use super::{carried_first, under, Moves, Path, Plan, Record};
-use crate::older_records::{self, Older};
+use super::{carried_first, entry, is_plain_file, under, Moves, Path, Plan, Record};
+use crate::older_records::{self, Older, Owner};
 
 impl Plan<'_> {
     /// The owner's top-level catalog entries, in the project and in the user folder, bound for the
@@ -66,15 +66,46 @@ impl Plan<'_> {
         };
         let now = |dir: &str| carried(map, dir);
         for one in older.iter().filter(|o| !placed.contains(&o.name())) {
-            match self.record_home(one) {
-                Some((from, dest)) => match self.judge(&from, &dest, &[]) {
-                    "move" => out.push(Record::Move(from, now(&dest))),
-                    "same" => out.push(Record::Leave(from, now(&dest), "same".into())),
-                    _ => out.push(Record::Note(one.said(&now))),
-                },
-                None => out.push(Record::Note(one.said(&now))),
+            let key = one.name();
+            let key = key.rsplit('/').next().and_then(|n| n.strip_suffix(".md"));
+            if let (Owner::Plan(_), true, Some(key)) = (&one.owner, one.is_record(), key) {
+                if self.pulled_plan_record(&one.name(), key, out) {
+                    continue;
+                }
+            }
+            let Some((from, dest)) = self.record_home(one) else {
+                out.push(Record::Note(one.said(&now)));
+                continue;
+            };
+            let to = now(&dest);
+            // Another record may hold the place already where the shift's two halves meet.
+            let held = if entry(&self.abs(&to)) { &to } else { &dest };
+            match self.judge(&from, held, &[]) {
+                "move" => out.push(Record::Move(from, to)),
+                "same" => out.push(Record::Leave(from, to, "same".into())),
+                _ => out.push(Record::Note(one.said(&now))),
             }
         }
+    }
+
+    /// The private record `from` of the waiting plan `key`, in a clone that pulled the plan in its
+    /// own folder, joins it there. False when the plan has no folder of its own here.
+    fn pulled_plan_record(&self, from: &str, key: &str, out: &mut Vec<Record>) -> bool {
+        let (Some(list), Some(to)) = (
+            self.plan_path("plan-list", key),
+            self.plan_path("plan-history", key),
+        ) else {
+            return false;
+        };
+        if !is_plain_file(&self.abs(&list)) {
+            return false;
+        }
+        match self.judge(from, &to, &[]) {
+            "move" => out.push(Record::Move(from.to_owned(), to)),
+            "same" => out.push(Record::Leave(from.to_owned(), to, "same".into())),
+            _ => out.push(self.clash(from, &to)),
+        }
+        true
     }
 
     /// Where the plan record `one` is and where its one shift keeps it, as the folders are now;
