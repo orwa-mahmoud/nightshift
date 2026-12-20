@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::LazyLock;
+use std::time::Duration;
 
 use nightshift_domain::replaced::{self, Simple};
 use regex::Regex;
@@ -382,34 +383,35 @@ fn unit_lines(text: &str) -> Vec<String> {
 /// listing of 1 holds the hidden tasks too.
 const TASKS: &str = "$s = New-Object -ComObject Schedule.Service; $s.Connect(); foreach ($t in $s.GetFolder('\\').GetTasks(1)) { foreach ($a in $t.Definition.Actions) { if ($a.Type -eq 0 -and $a.Path) { $t.Name + \"`t\" + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($a.Path + ' ' + $a.Arguments)) } } }";
 
+/// How long Task Scheduler may take to answer, which is at once unless something holds it: a page
+/// that shows more than schedules does not wait for it.
+const TASKS_TIMEOUT: Duration = Duration::from_secs(4);
+const TASKS_OUTPUT: usize = 4 * 1024 * 1024;
+
 /// The tasks in Task Scheduler's root folder.
 fn task_scheduler() -> Read {
     if !cfg!(windows) {
         return Read::default();
     }
-    let out = crate::process::windows_powershell_command()
-        .args(["-NoProfile", "-NonInteractive", "-Command", TASKS])
-        .stdin(Stdio::null())
-        .output();
-    match out {
-        Ok(out) if out.status.success() => (
+    let unread = |why: &str| {
+        (
+            Vec::new(),
+            vec![format!("Task Scheduler cannot be read: {why}")],
+        )
+    };
+    let mut command = crate::process::windows_powershell_command();
+    command.args(["-NoProfile", "-NonInteractive", "-Command", TASKS]);
+    match crate::process::run_bounded(command, TASKS_TIMEOUT, TASKS_OUTPUT) {
+        Ok(out) if out.timed_out => unread("it did not answer in time"),
+        Ok(out) if out.code == Some(0) => (
             String::from_utf8_lossy(&out.stdout)
                 .lines()
                 .filter_map(task_line)
                 .collect(),
             Vec::new(),
         ),
-        Ok(out) => (
-            Vec::new(),
-            vec![format!(
-                "Task Scheduler cannot be read: {}",
-                String::from_utf8_lossy(&out.stderr).trim()
-            )],
-        ),
-        Err(e) => (
-            Vec::new(),
-            vec![format!("Task Scheduler cannot be read: {e}")],
-        ),
+        Ok(out) => unread(String::from_utf8_lossy(&out.stderr).trim()),
+        Err(e) => unread(&e.to_string()),
     }
 }
 
@@ -423,7 +425,7 @@ fn task_line(line: &str) -> Option<Registration> {
 
 #[cfg(test)]
 mod tests {
-    use super::{cron_line, crontab, plist_commands, task_line, unit_commands, Registration};
+    use super::{cron_line, plist_commands, task_line, unit_commands, Registration};
     use std::path::Path;
 
     /// The words of every command, for a test to look through.
@@ -469,15 +471,22 @@ mod tests {
             kept: String::new(),
             commands: nightshift_domain::replaced::commands(line),
         };
-        let project = Path::new("/w/api");
-        assert!(held("cd '/w/api' && ns start-run").concerns(&[project]));
-        assert!(held("claude -p go >> /w/api/.nightshift/runtime/l").concerns(&[project]));
-        assert!(!held("cd /w/api-2 && ns start-run").concerns(&[project]));
+        // A whole path names its drive on Windows.
+        let w = if cfg!(windows) { "C:/w" } else { "/w" };
+        let project = format!("{w}/api");
+        let project = Path::new(&project);
+        assert!(held(&format!("cd '{w}/api' && ns start-run")).concerns(&[project]));
+        assert!(
+            held(&format!("claude -p go >> {w}/api/.nightshift/runtime/l")).concerns(&[project])
+        );
+        assert!(!held(&format!("cd {w}/api-2 && ns start-run")).concerns(&[project]));
         assert!(!held("ns start-run --plan api").concerns(&[project]));
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_crontab_is_read_as_cron_reads_it() {
+        use super::crontab;
         let held = crontab("MAILTO = \"a b c d e f\"\n0 1 * * * claude -p first\nNIGHTSHIFT_RUN=night\n0 2 * * * cd '/w/50\\%' && claude -p go\n0 3 * * * NIGHTSHIFT_SHIFT=night claude -p go\n0 4 * * * mail me%ns start-run\n");
         let kept: Vec<&str> = held.iter().map(|r| r.kept.as_str()).collect();
         assert_eq!(held.len(), 4, "{kept:?}");

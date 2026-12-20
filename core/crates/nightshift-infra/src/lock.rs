@@ -294,10 +294,15 @@ mod tests {
         let made = std::fs::symlink_metadata(&dir).unwrap().modified().unwrap();
         std::fs::write(dir.join("pid"), other.0.id().to_string()).unwrap();
         // The lock stands as it did before the id was given again.
-        std::fs::File::open(&dir)
-            .unwrap()
-            .set_modified(made)
-            .unwrap();
+        let mut folder = std::fs::OpenOptions::new();
+        folder.read(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt as _;
+            // The right to set its times, and the flag that opens a folder at all.
+            folder.access_mode(0x100).custom_flags(0x0200_0000);
+        }
+        folder.open(&dir).unwrap().set_modified(made).unwrap();
         assert!(PidLock::acquire(&dir, 2).is_some());
 
         // The holder of a lock held for long names its start, so one that names none is nobody's.

@@ -78,7 +78,7 @@ impl Project {
                     .strip_prefix(&root)
                     .expect("inside")
                     .to_string_lossy()
-                    .into_owned();
+                    .replace('\\', "/");
                 if path.is_symlink() {
                     let to = fs::read_link(&path).expect("the link reads");
                     out.insert(rel, format!("-> {}", to.display()));
