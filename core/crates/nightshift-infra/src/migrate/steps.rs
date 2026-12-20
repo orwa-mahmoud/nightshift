@@ -189,10 +189,12 @@ impl<'a> Disk<'a> {
     /// Links are planned for only where the system makes them without asking for rights.
     #[cfg(not(unix))]
     fn point(&self, link: &Path, target: &str) -> io::Result<()> {
-        Err(io::Error::other(format!(
-            "{} cannot be pointed at {target} on this system",
-            link.display()
-        )))
+        self.change(|| {
+            Err(io::Error::other(format!(
+                "{} cannot be pointed at {target} on this system",
+                link.display()
+            )))
+        })
     }
 
     /// The text of the file at `rel`; `None`, said on the error stream, when it is gone.

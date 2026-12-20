@@ -364,6 +364,39 @@ fn done(p: &Project, at: usize) {
     assert!(!entry(&p.state().join(journal_path(&site))));
 }
 
+/// A project of the first layout, with its one shift's records at the top.
+fn first_layout(name: &str) -> Project {
+    let p = Project::new(name);
+    p.file("punch-list.md", "# Punch List — Night\n\n## Items\n\n- [x] **1. One.** See [it](receipts/01-one.md) and snag-log.md.\n");
+    p.file("snag-log.md", "# Snags\n\n[log](shift-log.md)\n");
+    p.file(
+        "receipts/01-one.md",
+        "# 1. One\n\n[list](../punch-list.md) [proof](../evidence/a.txt)\n",
+    );
+    p.file("shift-log.md", "- started\n");
+    p.file("scheduled.log", "- fired\n");
+    p.file("evidence/a.txt", "proof\n");
+    p.file("usage-abc/readings.jsonl", "{}\n");
+    p.file("staging/plans/export.md", "# Punch List — Export\n");
+    p.file("rules.json", &layout_3_rules());
+    p
+}
+
+#[test]
+fn a_project_of_the_first_layout_is_finished_whole_too() {
+    let p = first_layout("first");
+    let changes = changes_of(&p);
+    let finished = p.tree();
+    assert!(finished.contains_key("shifts/night/runtime/evidence/a.txt"));
+    for at in 0..changes {
+        let p = first_layout("first-cut");
+        assert!(!p.apply(at), "the apply ends at change {at}");
+        assert!(p.apply(usize::MAX), "it finishes from change {at}");
+        same(&p.tree(), &finished, &format!("ended at change {at}"));
+        done(&p, at);
+    }
+}
+
 #[test]
 fn an_apply_that_ends_again_and_again_still_finishes() {
     let (changes, finished) = uninterrupted();
