@@ -130,7 +130,7 @@ impl Whole<'_> {
             return whole(format!("its agents could not be moved into it: {e}"));
         }
         release_shift_worktree(self.site);
-        release_agents(&self.live);
+        release_agents(self.site.workspace(), &self.live);
         let _held = match drafts::hold(self.site) {
             Ok(held) => held,
             Err(why) => return whole(why),
