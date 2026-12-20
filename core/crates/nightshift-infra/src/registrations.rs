@@ -6,8 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::LazyLock;
-use std::sync::{Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use nightshift_domain::replaced::{self, Simple};
 use regex::Regex;
@@ -379,19 +378,15 @@ fn unit_lines(text: &str) -> Vec<String> {
 /// Each task in Task Scheduler's root folder with what it starts, the action in base64 of UTF-16
 /// so that no quote or line break is lost on the way.
 ///
-/// Task Scheduler is asked through its own interface: loading the module behind `Get-ScheduledTask`
-/// can take longer than a person waits for a page. An action of type 0 starts a program, and a
-/// listing of 1 holds the hidden tasks too.
-const TASKS: &str = "$s = New-Object -ComObject Schedule.Service; $s.Connect(); foreach ($t in $s.GetFolder('\\').GetTasks(1)) { foreach ($a in $t.Definition.Actions) { if ($a.Type -eq 0 -and $a.Path) { $t.Name + \"`t\" + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($a.Path + ' ' + $a.Arguments)) } } }";
+/// Task Scheduler is asked through its own interface and without a cmdlet: the first one that a
+/// module holds, `New-Object` among them, has Windows PowerShell look through every installed
+/// module, which can take longer than a person waits for a page. An action of type 0 starts a
+/// program, and a listing of 1 holds the hidden tasks too.
+const TASKS: &str = "$s = [Activator]::CreateInstance([type]::GetTypeFromProgID('Schedule.Service')); $s.Connect(); foreach ($t in $s.GetFolder('\\').GetTasks(1)) { foreach ($a in $t.Definition.Actions) { if ($a.Type -eq 0 -and $a.Path) { $t.Name + \"`t\" + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($a.Path + ' ' + $a.Arguments)) } } }";
 
 /// How long Task Scheduler may take to answer, which is at once unless something holds it: a page
 /// that shows more than schedules does not wait for it.
 const TASKS_TIMEOUT: Duration = Duration::from_secs(4);
-const SILENT: &str = "it did not answer in time";
-/// How long a Task Scheduler that did not answer is left alone, so a page with many projects waits
-/// for it once and not once for each.
-const TASKS_REST: Duration = Duration::from_secs(60);
-static TASKS_SILENT: Mutex<Option<Instant>> = Mutex::new(None);
 const TASKS_OUTPUT: usize = 4 * 1024 * 1024;
 
 /// The tasks in Task Scheduler's root folder.
@@ -405,18 +400,10 @@ fn task_scheduler() -> Read {
             vec![format!("Task Scheduler cannot be read: {why}")],
         )
     };
-    let mut silent = TASKS_SILENT.lock().unwrap_or_else(PoisonError::into_inner);
-    if silent.is_some_and(|since| since.elapsed() < TASKS_REST) {
-        return unread(SILENT);
-    }
-    *silent = None;
     let mut command = crate::process::windows_powershell_command();
     command.args(["-NoProfile", "-NonInteractive", "-Command", TASKS]);
     match crate::process::run_bounded(command, TASKS_TIMEOUT, TASKS_OUTPUT) {
-        Ok(out) if out.timed_out => {
-            *silent = Some(Instant::now());
-            unread(SILENT)
-        }
+        Ok(out) if out.timed_out => unread("it did not answer in time"),
         Ok(out) if out.code == Some(0) => (
             String::from_utf8_lossy(&out.stdout)
                 .lines()

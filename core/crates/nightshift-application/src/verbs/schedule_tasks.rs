@@ -153,7 +153,7 @@ pub fn state(name: &str) -> Option<String> {
     // Asked through Task Scheduler's own interface, whose states are numbers: loading the module
     // behind `Get-ScheduledTask` can take many seconds.
     let script = format!(
-        "$s = New-Object -ComObject Schedule.Service; $s.Connect(); try {{ $t = $s.GetFolder('{TASK_PATH}').GetTask({}) }} catch {{ exit 0 }}; @('Unknown', 'Disabled', 'Queued', 'Ready', 'Running')[$t.State]",
+        "$s = [Activator]::CreateInstance([type]::GetTypeFromProgID('Schedule.Service')); $s.Connect(); try {{ $t = $s.GetFolder('{TASK_PATH}').GetTask({}) }} catch {{ exit 0 }}; @('Unknown', 'Disabled', 'Queued', 'Ready', 'Running')[$t.State]",
         literal(name)
     );
     let out = nightshift_infra::process::windows_powershell_command()
