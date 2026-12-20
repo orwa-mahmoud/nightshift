@@ -265,7 +265,6 @@ pub fn rewrite(text: &str, id: &str, set: &[(Role, Option<String>)]) -> Option<S
         .iter()
         .find(|l| !l.trim().is_empty())
         .map(|l| &l[..l.len() - l.trim_start().len()]);
-    let end_of = |raw: &str| if raw.ends_with("\r\n") { "\r\n" } else { "\n" };
     for (i, raw) in lines.iter().enumerate() {
         if i == start {
             push_line(&mut out, raw);
@@ -275,6 +274,15 @@ pub fn rewrite(text: &str, id: &str, set: &[(Role, Option<String>)]) -> Option<S
         write_seat(&mut out, raw, bare[i], i, start, end, set);
     }
     Some(out)
+}
+
+/// How the line `raw` ends.
+fn end_of(raw: &str) -> &'static str {
+    if raw.ends_with("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    }
 }
 
 /// Seat lines the item had none of, added under its box in role order.
@@ -310,7 +318,6 @@ fn write_seat(
     set: &[(Role, Option<String>)],
 ) {
     let t = bare.strip_suffix('\r').unwrap_or(bare);
-    let ending = if raw.ends_with("\r\n") { "\r\n" } else { "\n" };
     let next = (i > start && i <= end)
         .then(|| Role::of(t))
         .flatten()
@@ -319,7 +326,7 @@ fn write_seat(
         Some(Some(line)) => {
             out.push_str(&t[..t.len() - t.trim_start().len()]);
             out.push_str(line.trim_start());
-            out.push_str(ending);
+            out.push_str(end_of(raw));
         }
         Some(None) => {}
         None => push_line(out, raw),
