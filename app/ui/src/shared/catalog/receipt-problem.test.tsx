@@ -10,7 +10,7 @@ import { useReceiptProblem } from "./receipt-problem";
 
 const Problem = ({ receipt }: Readonly<{ receipt: Receipt }>) => <p>{useReceiptProblem()(receipt)}</p>;
 
-describe("the words for a run action that did not go through", () => {
+describe("the words for a shift action that did not go through", () => {
   it("gives the server's own reason, never the route", async () => {
     const catalog = new ActionCatalog(undefined, vi.fn());
     catalog.register({

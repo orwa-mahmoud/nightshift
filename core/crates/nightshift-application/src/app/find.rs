@@ -21,7 +21,7 @@ use super::shifts::{self, ReceiptKind, Shift};
 
 /// The screens' own paths, as the app's routes write them.
 pub(super) const PROJECT_PAGE: &str = "/projects/";
-pub(super) const SHIFTS_SEGMENT: &str = "/runs/";
+pub(super) const SHIFTS_SEGMENT: &str = "/shifts/";
 pub(super) const PLANS_SEGMENT: &str = "/plans/";
 const COUNCILS_SEGMENT: &str = "/councils/";
 const SESSIONS_PAGE: &str = "/sessions/";

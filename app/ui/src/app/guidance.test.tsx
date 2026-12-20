@@ -29,17 +29,17 @@ const inspection = (shiftId: string, day: string): Destination => ({
   projectId: "p1",
   shiftId,
   title: `Failed inspection, ${day}`,
-  path: `/projects/p1/runs/${shiftId}?${new URLSearchParams({ [HIGHLIGHT_PARAM]: `run:${shiftId}` }).toString()}`,
+  path: `/projects/p1/shifts/${shiftId}?${new URLSearchParams({ [HIGHLIGHT_PARAM]: `shift:${shiftId}` }).toString()}`,
   at: "2026-12-12T09:00:00Z",
   matched: ["failed", "inspection"],
 });
 const MONDAY = inspection("r-mon", "Monday");
 const TUESDAY = inspection("r-tue", "Tuesday");
 
-/** A run's page, with what a destination's highlight names. */
-const RunStub = () => {
+/** A shift's page, with what a destination's highlight names. */
+const ShiftStub = () => {
   const { shiftId = "" } = useParams();
-  return <div data-guide-target={`run:${shiftId}`}>Run {shiftId}</div>;
+  return <div data-guide-target={`shift:${shiftId}`}>Shift {shiftId}</div>;
 };
 
 /** Answers a find with what the test says, when the test says. */
@@ -58,8 +58,8 @@ const openWindow = (initial = "/") => {
           { path: "/", element: <p>Projects page</p> },
           { path: "/settings", element: <p>Settings page</p> },
           { path: "/projects/:projectId", element: <p>Project page</p> },
-          { path: "/projects/:projectId/runs/:shiftId", element: <RunStub /> },
-          { path: "/projects/:projectId/runs/:shiftId/floor", element: <p>Replay</p> },
+          { path: "/projects/:projectId/shifts/:shiftId", element: <ShiftStub /> },
+          { path: "/projects/:projectId/shifts/:shiftId/floor", element: <p>Replay</p> },
         ],
       },
     ],
@@ -120,14 +120,14 @@ describe("finding a place and going there", () => {
     await userEvent.type(await first.view.findByRole("textbox", { name: "Write a message" }), "half a thought");
     const receipt = await first.catalog.execute({ key: REPRESENTATIVE_KEYS.go, args: { path: TUESDAY.path }, idempotencyKey: "go-tuesday" });
     expect(receipt.status).toBe("executed");
-    expect(first.router.state.location.pathname).toBe("/projects/p1/runs/r-tue");
-    await waitFor(() => { expect(first.view.getByText("Run r-tue")).toHaveAttribute("data-guided", "true"); });
+    expect(first.router.state.location.pathname).toBe("/projects/p1/shifts/r-tue");
+    await waitFor(() => { expect(first.view.getByText("Shift r-tue")).toHaveAttribute("data-guided", "true"); });
     expect(first.view.getByRole("textbox", { name: "Write a message" })).toHaveValue("half a thought");
     expect(second.router.state.location.pathname).toBe("/");
   });
 
   it("offers nothing that dispatches work on a replay, and still finds and goes there", async () => {
-    const window = openWindow("/projects/p1/runs/r-mon/floor");
+    const window = openWindow("/projects/p1/shifts/r-mon/floor");
     await window.view.findByText("Replay");
     const keys = window.catalog.list().map((entry) => entry.key);
     for (const key of DISPATCHING) expect(keys).not.toContain(key);
@@ -146,35 +146,35 @@ describe("finding a place and going there", () => {
     const receipt = await window.catalog.execute(clickCall(REPRESENTATIVE_KEYS.startShift, { projectId: "p1", planKey: "inspection", branch: "nightly", host: "claude" }));
     expect(receipt).toMatchObject({ status: "executed", result: { shiftId: "r-new" } });
     expect(sent).toEqual([expect.objectContaining({ url: "/api/projects/p1/shifts", method: "POST", body: { plan: "inspection", host: "claude", background: true, branch: "nightly" } })]);
-    expect(window.router.state.location.pathname).toBe("/projects/p1/runs/r-new");
+    expect(window.router.state.location.pathname).toBe("/projects/p1/shifts/r-new");
   });
 
-  it("starts a plan on the agent it names when the person names none, and goes to the live run", async () => {
+  it("starts a plan on the agent it names when the person names none, and goes to the live shift", async () => {
     const window = openWindow();
     await settled(window);
     const receipt = await window.catalog.execute(clickCall(REPRESENTATIVE_KEYS.startShift, { projectId: "p1", planKey: "inspection" }));
-    expect(receipt).toMatchObject({ status: "executed", result: { shiftId: "r-new", floor: "/projects/p1/runs/r-new/floor" } });
+    expect(receipt).toMatchObject({ status: "executed", result: { shiftId: "r-new", floor: "/projects/p1/shifts/r-new/floor" } });
     expect(sent[0]?.body).toEqual({ plan: "inspection", host: "codex", model: "gpt-5", background: true, branch: "main" });
-    expect(window.router.state.location.pathname).toBe("/projects/p1/runs/r-new");
+    expect(window.router.state.location.pathname).toBe("/projects/p1/shifts/r-new");
   });
 
-  it("goes between a live run's list and its Floor from any page, and moves nothing when several are live", async () => {
+  it("goes between a live shift's list and its Floor from any page, and moves nothing when several are live", async () => {
     const window = openWindow();
     await settled(window);
     const show = (args: Record<string, string>) => window.catalog.execute(clickCall(REPRESENTATIVE_KEYS.showShift, args));
     live = ["r-a", "r-b"];
-    expect(await show({ view: "floor" })).toMatchObject({ status: "executed", result: { shown: null, live: [{ project: "harbor", title: "Shift r-a", link: "/projects/p1/runs/r-a/floor" }, { title: "Shift r-b" }] } });
+    expect(await show({ view: "floor" })).toMatchObject({ status: "executed", result: { shown: null, live: [{ project: "harbor", title: "Shift r-a", link: "/projects/p1/shifts/r-a/floor" }, { title: "Shift r-b" }] } });
     expect(window.router.state.location.pathname).toBe("/");
     live = ["r-a"];
     await show({ view: "floor" });
-    expect(window.router.state.location.pathname).toBe("/projects/p1/runs/r-a/floor");
+    expect(window.router.state.location.pathname).toBe("/projects/p1/shifts/r-a/floor");
     live = ["r-a", "r-b"];
-    // The run on the page is the one meant, however many are live.
+    // The shift on the page is the one meant, however many are live.
     await show({ view: "list" });
-    expect(window.router.state.location.pathname).toBe("/projects/p1/runs/r-a");
+    expect(window.router.state.location.pathname).toBe("/projects/p1/shifts/r-a");
   });
 
-  it("prepares a plan for the person to review and starts no run", async () => {
+  it("prepares a plan for the person to review and starts no shift", async () => {
     const window = openWindow();
     await settled(window);
     const receipt = await window.catalog.execute(clickCall(REPRESENTATIVE_KEYS.prepare, { projectId: "p1", host: "claude", instructions: "Plan the harbor inspection" }));
@@ -189,7 +189,7 @@ describe("finding a place and going there", () => {
     const window = openWindow();
     await settled(window);
     const before = window.catalog.state();
-    const receipt = await window.catalog.execute(clickCall(REPRESENTATIVE_KEYS.find, { request: "the lighthouse keeper's run" }));
+    const receipt = await window.catalog.execute(clickCall(REPRESENTATIVE_KEYS.find, { request: "the lighthouse keeper's shift" }));
     expect(receipt).toMatchObject({ status: "executed", result: { destinations: [] } });
     expect(window.catalog.state().path).toBe(before.path);
     expect(window.view.getByText("Projects page")).toBeTruthy();

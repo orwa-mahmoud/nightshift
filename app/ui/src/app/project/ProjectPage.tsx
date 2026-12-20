@@ -6,7 +6,7 @@ import { FindingsPanel } from "@features/findings/FindingsPanel";
 import { HealthPanel } from "@features/health/HealthPanel";
 import { HistoryPanel } from "@features/history/HistoryPanel";
 import { PlansPanel } from "@features/plans/PlansPanel";
-import { RunsPanel } from "@features/runs/RunsPanel";
+import { ShiftsPanel } from "@features/shifts/ShiftsPanel";
 import { Stack } from "@mantine/core";
 import { SESSION_PURPOSES, type SessionPurpose } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
@@ -25,7 +25,7 @@ import { Navigate, useParams, useSearchParams } from "react-router";
 import { projectById, useProjects } from "@shared/projects/use-projects";
 
 const TAB_ICONS: Readonly<Record<ProjectTab, ReactNode>> = {
-  runs: <IconListCheck size={16} />,
+  shifts: <IconListCheck size={16} />,
   plans: <IconClipboardList size={16} />,
   drafts: <IconNotes size={16} />,
   decisions: <IconGavel size={16} />,
@@ -34,13 +34,13 @@ const TAB_ICONS: Readonly<Record<ProjectTab, ReactNode>> = {
   health: <IconStethoscope size={16} />,
 };
 
-/** One project: its runs, plans, drafts, decisions, open findings, history and health, one view at a time; its catalogs have a page of their own. */
+/** One project: its shifts, plans, drafts, decisions, open findings, history and health, one view at a time; its catalogs have a page of their own. */
 export const ProjectPage = () => {
   const { t } = useTranslation();
   const { projectId = "" } = useParams();
   const [search, setSearch] = useSearchParams();
   const requested = search.get(PROJECT_TAB_PARAM);
-  const tab: ProjectTab = isProjectTab(requested) ? requested : "runs";
+  const tab: ProjectTab = isProjectTab(requested) ? requested : "shifts";
   const projects = useProjects();
   const project = projectById(projects.data, projectId);
   const show = (next: ProjectTab) => { setSearch((current) => ({ ...Object.fromEntries(current), [PROJECT_TAB_PARAM]: next }), { replace: true }); };
@@ -111,7 +111,7 @@ export const ProjectPage = () => {
               onClick={() => { void catalog.execute(clickCall("project.session", { purpose })).catch((error: unknown) => { reportError(error, "project.session"); }); }}
             />
           ))}
-          {tab === "runs" && <RunsPanel projectId={projectId} />}
+          {tab === "shifts" && <ShiftsPanel projectId={projectId} />}
           {tab === "plans" && <PlansPanel projectId={projectId} />}
           {tab === "drafts" && <DraftsPanel projectId={projectId} />}
           {tab === "decisions" && <DecisionsPanel projectId={projectId} />}

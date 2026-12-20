@@ -113,7 +113,7 @@ const GateItemRow = ({ item, check, onOpenItem }: Readonly<{ item: ShiftItem; ch
   </Table.Tr>
 );
 
-/** One gate across the run: its command, the whole shift's check of it, then each item it ran for. */
+/** One gate across the shift: its command, the whole shift's check of it, then each item it ran for. */
 const GateRow = ({ command, checks, items, onOpenItem }: Readonly<GateRowProps>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const ofShift = checks.find((check) => check.itemId === null && check.command === command);
@@ -147,7 +147,7 @@ const GateRow = ({ command, checks, items, onOpenItem }: Readonly<GateRowProps>)
   );
 };
 
-/** Each gate's history across the run's items: one row a gate, one cell an item, with its attempts counted. */
+/** Each gate's history across the shift's items: one row a gate, one cell an item, with its attempts counted. */
 export const GateHistory = ({ checks, items, onOpenItem }: Readonly<{ checks: readonly GateCheck[]; items: readonly ShiftItem[]; onOpenItem?: (item: ShiftItem) => void }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const commands = [...new Set(checks.map((check) => check.command))];

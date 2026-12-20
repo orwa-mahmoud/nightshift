@@ -17,7 +17,7 @@
     "models": "Models",
     "teammates": "Teammates",
     "shifts": "Shifts",
-    "runs": "Runs"
+    "time": "By shift"
   },
   "tiles": {
     "working": "Working",
@@ -38,8 +38,8 @@
     "project": "Project",
     "model": "Model",
     "teammate": "Teammate",
-    "runs": "Working time by run",
-    "run": "Run"
+    "shifts": "Working time by shift",
+    "shift": "Shift"
   },
   "notRecorded": "not recorded",
   "modelNotRecorded": "Model not recorded",
@@ -94,7 +94,7 @@
   },
   "organize": {
     "title": "Organize history",
-    "differences": "Organize History reads the filed records and writes a short summary and detail files that link every decision, rejection and open question to the record it came from; it keeps every original. History Cleanup does the same, then deletes the originals it condensed, only when you say yes. Archive files a finished run, Cleaner removes leftovers of temporary files and never touches records, and Doctor only diagnoses.",
+    "differences": "Organize History reads the filed records and writes a short summary and detail files that link every decision, rejection and open question to the record it came from; it keeps every original. History Cleanup does the same, then deletes the originals it condensed, only when you say yes. Archive files a finished shift, Cleaner removes leftovers of temporary files and never touches records, and Doctor only diagnoses.",
     "organize": "Organize history",
     "cleanup": "History cleanup",
     "needsAgent": "Install an agent with the Nightshift plugin to organize history.",

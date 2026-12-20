@@ -31,8 +31,8 @@ export const ChatHeader = ({ session, sessionId, place, purpose, working, onMove
           </Badge>
         )}
         {session?.shiftId != null && (
-          <Badge size="xs" variant="outline" color="gray" data-testid="chat-run">
-            {t("run.bound", { run: session.shiftId })}
+          <Badge size="xs" variant="outline" color="gray" data-testid="chat-shift">
+            {t("shift.bound", { shift: session.shiftId })}
           </Badge>
         )}
       </Group>

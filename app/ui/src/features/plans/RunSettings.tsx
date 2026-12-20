@@ -3,7 +3,7 @@ import { ASK_TIMEOUTS, CHECK_TIMES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Select, Stack } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
-import { useRunLines } from "@shared/records/run-lines";
+import { useShiftLines } from "@shared/records/shift-lines";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { PLAN_ACTIONS } from "./PlanActions";
@@ -24,7 +24,7 @@ const NO_LIMIT = 0;
  */
 export const RunSettings = ({ projectId, planKey, run }: Readonly<{ projectId: string; planKey: Plan["key"]; run: PlanShift }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const lines = useRunLines();
+  const lines = useShiftLines();
   const saving = useActionClick(PLAN_ACTIONS.shift);
   const set = (change: Readonly<{ checks?: ShiftChecks; questions?: ShiftQuestions; hours?: number }>) => { saving.send({ projectId, planKey, ...change }); };
   const checks = run.checks.value;

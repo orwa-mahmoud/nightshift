@@ -51,7 +51,7 @@ const failedRead = () => Response.json({ error: ERROR_CODES.internal }, { status
 const label = (key: string, name: string) => ({ key, name, when: "", color: "red", hidden: false });
 const LABELS = { priorities: [label("critical", "Critical"), label("high", "High"), label("low", "Low")], tags: [label("docs", "Docs")] };
 
-/** A project's decisions as the server answers a request for them: by kind, state, run, who answered and words. */
+/** A project's decisions as the server answers a request for them: by kind, state, shift, who answered and words. */
 const answered = (records: readonly Decision[], url: string): Response => {
   if (url.endsWith("/labels")) return Response.json(LABELS);
   const query = new URL(url, "http://app.test").searchParams;
@@ -184,7 +184,7 @@ describe("the decisions list", () => {
     expect(asked.some((url) => new URL(url, "http://app.test").searchParams.get(DECISION_QUERY.words) === "tonight")).toBe(true);
   });
 
-  it("groups the list by run or by state, under a heading for each", async () => {
+  it("groups the list by shift or by state, under a heading for each", async () => {
     open("/decisions?state=all&group=shift", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     await waitFor(() => { expect(screen.getAllByTestId("decision-group").map((group) => group.getAttribute("data-group"))).toEqual(["export-notes", "tidy-logs"]); });
     const tidy = screen.getAllByTestId("decision-group")[1];
