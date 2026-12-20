@@ -167,7 +167,8 @@ pub trait HostAdapter {
     }
 
     /// The command line of a headless worker for `ask`, and the session it names when the host
-    /// lets one be named. With `ask.plan` nothing is started or minted.
+    /// lets one be named. The CLI reads its prompt from its standard input, and takes options after
+    /// what is here. With `ask.plan` nothing is started or minted.
     ///
     /// # Errors
     /// The host has no headless launch at that scope.
@@ -462,7 +463,7 @@ impl HostAdapter for Claude {
         }
         // As a stream it also prints how much of each usage window is used, which no transcript has.
         argv.extend(CLAUDE_STREAM_ARGS.map(str::to_owned));
-        argv.extend(["-p".to_owned(), ask.prompt.to_owned()]);
+        argv.push("-p".to_owned());
         Ok((argv, session))
     }
 
@@ -648,7 +649,7 @@ impl HostAdapter for Codex {
         argv.extend([
             "--add-dir".to_owned(),
             ask.project.display().to_string(),
-            ask.prompt.to_owned(),
+            CODEX_READS_INPUT.to_owned(),
         ]);
         Ok((argv, String::new()))
     }
@@ -721,11 +722,11 @@ impl HostAdapter for Antigravity {
         if ask.scope != "host-default" {
             return Err(Refused::NoCommand(String::new()));
         }
+        // With a prompt on its standard input and no flag that names one, `agy` answers it and exits.
         let argv = vec![
             cli(self.name()),
             "--add-dir".to_owned(),
             ask.project.display().to_string(),
-            format!("-p={}", ask.prompt),
         ];
         Ok((argv, String::new()))
     }
@@ -749,6 +750,9 @@ impl HostAdapter for Antigravity {
         stop_status == "USER_CANCELED"
     }
 }
+
+/// What stands for the prompt of `codex exec` when it reads it from its standard input.
+pub const CODEX_READS_INPUT: &str = "-";
 
 /// The option Codex needs to start in a folder that is in no Git repository, as the one that holds
 /// a workspace's worktrees is; `None` in a repository.

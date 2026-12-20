@@ -103,8 +103,12 @@ The shift takes each character and a copy of each skill once, when it starts or 
 needs them, and keeps them with its private runtime files. Retries, a resumed shift and a revived
 session go on with those. A character you edit or retire, or a library that goes away, changes
 nothing the shift does, and its log says so. Change the agent's line in the plan to give it another
-character. A character or a skill that is missing at the first need is never replaced: the
-Coordinator's stops the start, and another agent's stops that agent alone.
+character. A character or a skill that is missing or cannot be read at the first need is never
+replaced: the Coordinator's stops the start, and another agent's stops that agent alone. So does a
+text the agent's CLI cannot be given. `ns character list` and Start show both beforehand.
+
+An agent started again on its item keeps the host, model, effort, character and skills it was given,
+until you change its line in the plan or the command that starts it names another.
 
 An agent Nightshift launches is told its role, the character's text, and each skill by its key and
 description. It reads a skill, only when the work calls for it, with `ns character skill <source>/<key>`, and a file of it by adding
@@ -112,6 +116,11 @@ the file's path. Only a skill switched on for its own assignment is read. A Coor
 conversation, and a subagent it starts, are told with `ns character`. The role keeps its limits: a
 Reviewer or a Judge changes nothing, whoever it acts as. The agent's own tools, permissions and
 other skills are left alone.
+
+The character's text is never on a command line, which every user of the computer can read. Claude
+Code, Codex, Cursor and Antigravity read it from their standard input. A custom agent, and the
+command `watchAgent` names, take their prompt as an argument: that prompt tells them to run
+`ns character`, which prints the text.
 
 What the shift shares, its plan, receipts and log, names the character and its skills and never
 holds the character's text. The limit on skills is what the command answers. It is not a wall

@@ -1,4 +1,4 @@
-//! A background worker starts detached: the lease is taken and the process attached, the run's
+//! A background worker starts detached: the lease is taken and the process attached, the shift's
 //! worker-result names the host and the choice, and the trampoline records how it ended.
 
 use std::time::{Duration, Instant};
@@ -31,7 +31,7 @@ fn a_background_worker_runs_detached_and_records_its_end() {
         project_env: "CLAUDE_PROJECT_DIR",
         output: &out,
         scope: "host-default",
-        prompt: "resume the list",
+        prompt: &"resume the list".to_owned().into(),
         model: "opus",
         effort: "high",
         extra: &[],
@@ -99,7 +99,7 @@ fn launched_with(name: &str, model: &str, effort: &str) -> String {
         project_env: "CLAUDE_PROJECT_DIR",
         output: &out,
         scope: "host-default",
-        prompt: "resume the list",
+        prompt: &"resume the list".to_owned().into(),
         model,
         effort,
         extra: &[],
@@ -190,7 +190,7 @@ fn agent_worker(name: &str, agent: &str) -> Fixture {
         project_env: "CLAUDE_PROJECT_DIR",
         output: &out,
         scope: "host-default",
-        prompt: "work the item",
+        prompt: &"work the item".to_owned().into(),
         model: "",
         effort: "",
         extra: &[],
@@ -214,13 +214,10 @@ fn agent_worker(name: &str, agent: &str) -> Fixture {
 
 #[test]
 fn an_agent_whose_worker_finishes_is_clocked_out_to_its_parent() {
-    let f = agent_worker("worker-helper-done", &ends(0));
+    let f = agent_worker("worker-agent-done", &ends(0));
     let run = f.project.join(".nightshift/shifts/night-h1/runtime");
-    assert!(run.join(".ended").is_file(), "the helper run ended");
-    assert!(
-        !run.join(".shift-armed").exists(),
-        "the helper run is disarmed"
-    );
+    assert!(run.join(".ended").is_file(), "the agent ended");
+    assert!(!run.join(".shift-armed").exists(), "the agent is disarmed");
     let parent_log = std::fs::read_to_string(
         f.project
             .join(".nightshift/shifts/night/runtime/shift-log.md"),
@@ -234,17 +231,17 @@ fn an_agent_whose_worker_finishes_is_clocked_out_to_its_parent() {
 
 #[test]
 fn an_agent_whose_worker_fails_stays_open() {
-    let f = agent_worker("worker-helper-failed", &ends(1));
+    let f = agent_worker("worker-agent-failed", &ends(1));
     let run = f.project.join(".nightshift/shifts/night-h1/runtime");
     let result = std::fs::read_to_string(run.join("worker-result")).unwrap_or_default();
     assert!(result.contains("\nexit=1\n"), "{result}");
     assert!(
         !run.join(".ended").exists(),
-        "a failed worker leaves its run open"
+        "a failed worker leaves its agent open"
     );
     assert!(
         run.join(".shift-armed").exists(),
-        "a failed worker leaves its run armed"
+        "a failed worker leaves its agent armed"
     );
 }
 
@@ -263,7 +260,7 @@ fn over_after_its_worker(name: &str, items: &str) -> bool {
     let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
     let at = |key: &str| site.path(key).expect("the layout keeps it");
     let out = at("worker-output");
-    std::fs::create_dir_all(out.parent().expect("a folder")).expect("the run's folder");
+    std::fs::create_dir_all(out.parent().expect("a folder")).expect("the shift's folder");
     std::fs::write(at("armed"), "").expect("the shift is armed");
     std::fs::write(at("shift-policy"), POLICY).expect("the shift's policy");
     let spec = Spec {
@@ -273,7 +270,7 @@ fn over_after_its_worker(name: &str, items: &str) -> bool {
         project_env: "CURSOR_PROJECT_DIR",
         output: &out,
         scope: "host-default",
-        prompt: "resume the list",
+        prompt: &"resume the list".to_owned().into(),
         model: "",
         effort: "",
         extra: &[],

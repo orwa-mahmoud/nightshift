@@ -12,7 +12,9 @@ use std::fmt;
 
 use serde_json::{json, Map, Value};
 
+use crate::agent_line;
 use crate::punch::{self, ItemState};
+use crate::shift_records::agent_name_parts;
 
 /// How much of a digest tells two entries apart, in hex characters.
 const DIGEST_LEN: usize = 16;
@@ -88,7 +90,10 @@ impl fmt::Display for Source {
             Self::Log => f.write_str("the shift log"),
             Self::Receipt(item) => write!(f, "the receipt of item {item}"),
             Self::Branch { owner, repository } => {
-                write!(f, "the commits of {owner}")?;
+                match agent_name_parts(owner) {
+                    Some(_) => write!(f, "the commits of {}", agent_line::words(owner))?,
+                    None => write!(f, "the commits of {owner}")?,
+                }
                 if repository.is_empty() {
                     Ok(())
                 } else {

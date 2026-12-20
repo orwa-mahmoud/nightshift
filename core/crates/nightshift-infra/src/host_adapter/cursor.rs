@@ -74,7 +74,6 @@ impl HostAdapter for Cursor {
             ask.project.display().to_string(),
             "--output-format".to_owned(),
             "stream-json".to_owned(),
-            ask.prompt.to_owned(),
         ];
         Ok((argv, session))
     }

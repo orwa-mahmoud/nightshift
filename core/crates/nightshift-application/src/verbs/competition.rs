@@ -704,7 +704,7 @@ fn judge_words(words: &str) -> Result<(), Stop> {
     for spec in read.map_or_default(|p| p.judge.models) {
         if seat_args(&spec).is_none() {
             return Err(refuse(
-                format!("judge names no host or custom worker this project knows: {spec}"),
+                format!("judge names no host or custom agent this project knows: {spec}"),
                 "name each Judge as a Builder line does, separated by ';'",
             ));
         }
