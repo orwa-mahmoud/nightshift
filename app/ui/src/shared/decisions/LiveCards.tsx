@@ -28,7 +28,7 @@ interface Press {
   readonly submission: string;
 }
 
-/** How a card's time stands: counting down, or out of time under the run's rule. */
+/** How a card's time stands: counting down, or out of time under the shift's rule. */
 const Standing = ({ decision, now }: Readonly<{ decision: ProjectDecision; now: number }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const card = decision.ask;

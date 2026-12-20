@@ -1,0 +1,187 @@
+import { COORDINATOR, type FloorWorker, IN_HAND, type LiveFloor, READING_ROLES, watchFloor, WORKER_STATES, WORKING_ROLES, type WorkerRole } from "./replay";
+import { AGENT_ROLES } from "@contracts/shifts";
+import type { TimelineEvent } from "@contracts/timeline";
+
+/** The sides of a desk: whoever makes the work sits at the near one, whoever reads it across from them. */
+export const SIDES = { near: "near", far: "far" } as const;
+export type Side = (typeof SIDES)[keyof typeof SIDES];
+
+/** A chair at a desk, counted from 0 along its side. */
+export interface Chair {
+  readonly side: Side;
+  readonly index: number;
+}
+
+/** Somebody's chair, and since when it has sat there without a break, in milliseconds of the shift. */
+export interface DeskSeat extends Chair {
+  readonly deskId: string;
+  readonly since: number;
+}
+
+/** How many chairs a desk has on each side. */
+export interface DeskSize {
+  readonly near: number;
+  readonly far: number;
+}
+
+/** A desk on the floor: the one everybody on an item shares, or the coordinator's own. */
+export interface StandingDesk extends DeskSize {
+  readonly id: string;
+  /** Null for the coordinator's own desk. */
+  readonly itemId: string | null;
+  /** Which of the floor's places it stands in. */
+  readonly place: number;
+  /** Whose each chair is, by worker: a agent's stays its own while it is away, for it or its replacement. */
+  readonly chairs: ReadonlyMap<string, Chair>;
+}
+
+/** Who sits where at one moment. */
+export interface Seating {
+  readonly desks: readonly StandingDesk[];
+  readonly seats: ReadonlyMap<string, DeskSeat>;
+}
+
+/** The seating after every moment of a shift. */
+export interface SeatingHistory {
+  readonly moments: readonly { readonly at: number; readonly seating: Seating }[];
+  /** The most chairs that stood at each place of the floor at once, so the room has space for them. */
+  readonly places: readonly DeskSize[];
+}
+
+/** The coordinator's own desk, where it sits with no item in hand. Every other desk has its item's id. */
+export const LEAD_DESK = COORDINATOR;
+/** It always stands in the first place. */
+const LEAD_PLACE = 0;
+const NOBODY: Seating = { desks: [], seats: new Map() };
+
+/** Among those who sit down at the same moment, whoever makes the work comes first. */
+const ORDER: Readonly<Record<WorkerRole, number>> = { [AGENT_ROLES.builder]: 0, [COORDINATOR]: 1, [AGENT_ROLES.reviewer]: 2, [AGENT_ROLES.judge]: 3 };
+
+interface Sitter {
+  readonly workerId: string;
+  readonly deskId: string;
+  readonly role: WorkerRole;
+  readonly number: number | null;
+  /** It left its item unfinished: the chair is its own, and empty. */
+  readonly gone: boolean;
+}
+
+interface OpenDesk {
+  readonly id: string;
+  readonly place: number;
+  near: number;
+  far: number;
+  readonly chairs: Map<string, Chair>;
+}
+
+const isInHand = (floor: LiveFloor, itemId: string): boolean => {
+  const station = floor.stations.get(itemId);
+  return station !== undefined && IN_HAND.has(station.state) && station.left === null;
+};
+
+/**
+ * The desk the coordinator sits at: that of the item it works itself, else of one that came back to
+ * it, else its own. An item a Builder has in hand is the Builder's, whoever started it.
+ */
+const coordinatorDesk = (floor: LiveFloor, coordinator: FloorWorker, current: string | undefined): string => {
+  const others = [...floor.workers.values()].filter((worker) => worker.id !== COORDINATOR);
+  const { itemId } = coordinator;
+  if (itemId !== null && isInHand(floor, itemId) && !others.some((worker) => worker.itemId === itemId && WORKING_ROLES.has(worker.role))) return itemId;
+  const held = [...floor.stations.values()].filter((station) => isInHand(floor, station.itemId) && !others.some((worker) => worker.itemId === station.itemId));
+  if (held.some((station) => station.itemId === current)) return current ?? LEAD_DESK;
+  const latest = held.toSorted((left, right) => Date.parse(right.since ?? "") - Date.parse(left.since ?? "") || left.itemId.localeCompare(right.itemId))[0];
+  return latest?.itemId ?? LEAD_DESK;
+};
+
+/** Everyone with a chair at this moment, in the order they choose it, whatever order the records came in. */
+const sittersOf = (floor: LiveFloor, current: string | undefined): readonly Sitter[] => {
+  const sitters = [...floor.workers.values()].flatMap((worker): readonly Sitter[] => {
+    const deskId = worker.id === COORDINATOR ? coordinatorDesk(floor, worker, current) : worker.itemId;
+    return worker.state === WORKER_STATES.away || deskId === null ? [] : [{ workerId: worker.id, deskId, role: worker.role, number: worker.number, gone: false }];
+  });
+  const gone = [...floor.stations.values()].flatMap(({ left }): readonly Sitter[] =>
+    left === null || floor.workers.has(left.workerId) ? [] : [{ workerId: left.workerId, deskId: left.itemId, role: AGENT_ROLES.builder, number: null, gone: true }]);
+  return [...sitters, ...gone].sort((left, right) => left.deskId.localeCompare(right.deskId) || ORDER[left.role] - ORDER[right.role] || (left.number ?? 0) - (right.number ?? 0) || left.workerId.localeCompare(right.workerId));
+};
+
+const firstFree = (taken: ReadonlySet<number>): number => {
+  let free = 0;
+  while (taken.has(free)) free += 1;
+  return free;
+};
+
+/** The desks of a shift while its moments are applied in order. */
+class Desks {
+  readonly #open = new Map<string, OpenDesk>();
+  readonly #places: { near: number; far: number }[] = [];
+  #seats: ReadonlyMap<string, DeskSeat> = new Map();
+
+  get places(): readonly DeskSize[] {
+    return Array.from(this.#places, (place) => ({ near: place.near, far: place.far }));
+  }
+
+  seat(floor: LiveFloor, at: number): Seating {
+    const current = this.#seats.get(COORDINATOR)?.deskId;
+    const sitters = sittersOf(floor, current);
+    // A place stays taken through the moment its desk goes, so the next desk never lands on it.
+    const taken = new Set([LEAD_PLACE, ...[...this.#open.values()].map((desk) => desk.place)]);
+    for (const desk of this.#open.values()) this.#clear(desk, floor, sitters);
+    for (const sitter of sitters) this.#sit(this.#open.get(sitter.deskId) ?? this.#stand(sitter.deskId, taken), sitter);
+    this.#seats = new Map(sitters.filter((sitter) => !sitter.gone).flatMap(({ workerId, deskId }) => {
+      const chair = this.#open.get(deskId)?.chairs.get(workerId);
+      if (chair === undefined) return [];
+      const before = this.#seats.get(workerId);
+      const stays = before?.deskId === deskId && before.side === chair.side && before.index === chair.index;
+      return [[workerId, { ...chair, deskId, since: stays ? before.since : at }] as const];
+    }));
+    const desks = [...this.#open.values()]
+      .map(({ id, place, near, far, chairs }) => ({ id, itemId: id === LEAD_DESK ? null : id, place, near, far, chairs: new Map(chairs) }))
+      .sort((left, right) => left.place - right.place);
+    return { desks, seats: this.#seats };
+  }
+
+  /** Takes a desk away once nobody sits there and its item is in nobody's hands; the coordinator keeps no chair it got up from. */
+  #clear(desk: OpenDesk, floor: LiveFloor, sitters: readonly Sitter[]): void {
+    const here = sitters.filter((sitter) => sitter.deskId === desk.id);
+    const station = floor.stations.get(desk.id);
+    if (here.length === 0 && (station === undefined || !IN_HAND.has(station.state))) this.#open.delete(desk.id);
+    else if (!here.some((sitter) => sitter.workerId === COORDINATOR)) desk.chairs.delete(COORDINATOR);
+  }
+
+  #stand(id: string, taken: Set<number>): OpenDesk {
+    const desk: OpenDesk = { id, place: id === LEAD_DESK ? LEAD_PLACE : firstFree(taken), near: 1, far: 0, chairs: new Map() };
+    taken.add(desk.place);
+    this.#open.set(id, desk);
+    return desk;
+  }
+
+  #sit(desk: OpenDesk, { workerId, role }: Sitter): void {
+    if (!desk.chairs.has(workerId)) {
+      const side = READING_ROLES.has(role) ? SIDES.far : SIDES.near;
+      const index = firstFree(new Set([...desk.chairs.values()].filter((chair) => chair.side === side).map((chair) => chair.index)));
+      desk.chairs.set(workerId, { side, index });
+      desk[side] = Math.max(desk[side], index + 1);
+    }
+    while (this.#places.length <= desk.place) this.#places.push({ near: 1, far: 0 });
+    const place = this.#places[desk.place];
+    if (place === undefined) return;
+    place.near = Math.max(place.near, desk.near);
+    place.far = Math.max(place.far, desk.far);
+  }
+}
+
+/**
+ * Where everyone sat through a shift. Each item has one desk for its whole team, which stands from
+ * when somebody first sits down there until the item is closed and the last of them has gone, and
+ * gains a chair for each who joins. The seating at a moment follows from the moments up to it alone,
+ * so a shift still going and its archive agree on every one of them.
+ */
+export const seatingOf = (events: readonly TimelineEvent[]): SeatingHistory => {
+  const desks = new Desks();
+  const moments: { at: number; seating: Seating }[] = [];
+  watchFloor(events, (floor, at) => { moments.push({ at, seating: desks.seat(floor, at) }); });
+  return { moments, places: desks.places };
+};
+
+/** The seating as it stood at `at`. */
+export const seatingAt = ({ moments }: SeatingHistory, at: number): Seating => moments.findLast((moment) => moment.at <= at)?.seating ?? NOBODY;

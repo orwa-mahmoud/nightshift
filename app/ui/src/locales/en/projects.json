@@ -23,7 +23,7 @@
     "name": "Project",
     "path": "Folder",
     "state": "State",
-    "runs": "Shifts",
+    "shifts": "Shifts",
     "waiting": "Waiting for you",
     "plans": "Plans",
     "drafts": "Drafts"

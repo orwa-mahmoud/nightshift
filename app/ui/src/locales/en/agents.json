@@ -148,7 +148,7 @@
     "keyLabel": "Key for {{connection}}"
   },
   "runtime": {
-    "missing": "The app found no Nightshift runtime, so it can read no record and steer no run. Each agent's command line, sign-in and models are still shown.",
+    "missing": "The app found no Nightshift runtime, so it can read no record and steer no shift. Each agent's command line, sign-in and models are still shown.",
     "unusable": "The Nightshift runtime the app found cannot run.",
     "incompatible": "The Nightshift runtime the app found is older than this app needs."
   },
@@ -173,7 +173,7 @@
     "fields": "One of the fields holds something it cannot take. Check each one and try again.",
     "seat-text": "Write an agent, an agent and connection as agent/connection, or either followed by model and effort."
   },
-  "asksFirst": "{{agent}} asks before it runs a command. A run works in the background, where nobody can answer, so its commands would be refused. Allow them in its settings file first:",
+  "asksFirst": "{{agent}} asks before it runs a command. A shift works in the background, where nobody can answer, so its commands would be refused. Allow them in its settings file first:",
   "try": {
     "answered": "{{agent}} answered. It is ready.",
     "action": "Try it",

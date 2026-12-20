@@ -7,7 +7,7 @@ import { DecisionsPage } from "@features/decisions/DecisionsPage";
 import { HistoryPage } from "@features/history/HistoryPage";
 import { PlanPage } from "@features/plans/PlanPage";
 import { ProjectsPage } from "@features/projects/ProjectsPage";
-import { RunPage } from "@features/runs/RunPage";
+import { ShiftPage } from "@features/shifts/ShiftPage";
 import { SchedulesPage } from "@features/schedules/SchedulesPage";
 import { SettingsPage } from "@features/settings/SettingsPage";
 import { i18n } from "@core/i18n";
@@ -42,7 +42,7 @@ const word = (language: string, namespace: string, key: string): string => {
 const TOTALS = { workingSeconds: null, pausedSeconds: null, pauses: [], input: null, cacheWrite: null, cacheRead: null, output: null, reasoning: null };
 const USAGE = { total: TOTALS, byProject: [{ projectId: "p1", name: "harbor", totals: TOTALS }], byShift: [], byModel: [], byTeammate: [], models: [] };
 const SEAT = { host: "claude", model: "", effort: "" };
-const RUN: ShiftDetail = {
+const SHIFT: ShiftDetail = {
   id: "tidy-logs",
   place: SHIFT_PLACES.live,
   archive: null,
@@ -92,7 +92,7 @@ const payload = (url: string, language: string): unknown => {
   if (path === "/api/agents/claude") return agentOf("claude", ["opus"]);
   if (path === "/api/usage") return USAGE;
   if (path.endsWith("/history")) return { projectId: "p1", name: "harbor", entries: [], condensed: null, subjects: [], usage: USAGE };
-  if (path.endsWith("/shifts/tidy-logs")) return RUN;
+  if (path.endsWith("/shifts/tidy-logs")) return SHIFT;
   if (path.endsWith("/shifts/tidy-logs/timeline")) return { projectId: "p1", shiftId: "tidy-logs", events: [], decisions: { parked: 0, answered: 0 }, after: {}, seats: [] };
   if (path.endsWith("/shifts")) return { projectId: "p1", shifts: [] };
   if (path.endsWith("/plans/tidy")) return { plan: { key: "tidy", path: ".nightshift/staging/plans/tidy.md", name: "Tidy", contract: "Do the work.", gates: [], roles: NO_ROLES, items: [], record: null, sections: [], lacks: [], shift: null, team: { coordinator: null, builders: null } } };
@@ -145,7 +145,7 @@ const SCREENS: readonly {
   { name: "project decisions", pattern: "/projects/:projectId", entry: "/projects/p1?tab=decisions", element: <ProjectPage />, namespace: "decisions", key: "empty", english: "No decision is waiting." },
   { name: "project findings", pattern: "/projects/:projectId", entry: "/projects/p1?tab=findings", element: <ProjectPage />, namespace: "findings", key: "empty", english: "No finding is open." },
   { name: "project history", pattern: "/projects/:projectId", entry: "/projects/p1?tab=history", element: <ProjectPage />, namespace: "history", key: "empty", english: "No filed shifts yet." },
-  { name: "run", pattern: "/projects/:projectId/runs/:shiftId", entry: "/projects/p1/runs/tidy-logs", element: <RunPage />, namespace: "runs", key: "actions.stop", english: "Stop the shift", role: "button", digits: true },
+  { name: "run", pattern: "/projects/:projectId/shifts/:shiftId", entry: "/projects/p1/shifts/tidy-logs", element: <ShiftPage />, namespace: "runs", key: "actions.stop", english: "Stop the shift", role: "button", digits: true },
   { name: "plan", pattern: "/projects/:projectId/plans/:planKey", entry: "/projects/p1/plans/tidy", element: <PlanPage />, namespace: "plans", key: "start.label", english: "Start this plan", role: "button" },
   { name: "decisions", pattern: "/decisions", entry: "/decisions", element: <DecisionsPage />, namespace: "decisions", key: "empty", english: "No decision is waiting." },
   { name: "history", pattern: "/history", entry: "/history", element: <HistoryPage />, namespace: "history", key: "board.projects", english: "Working time by project" },

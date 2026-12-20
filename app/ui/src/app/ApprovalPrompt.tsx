@@ -12,7 +12,7 @@ import { useCatalog, usePendingApprovals } from "@shared/catalog/context";
 import { useSessions } from "@shared/chat/api";
 import { ANSWERS } from "@shared/decisions/answer";
 import { isRecord } from "@shared/catalog/arguments";
-import { useRunLines } from "@shared/records/run-lines";
+import { useShiftLines } from "@shared/records/shift-lines";
 import { grantDelegation, refreshDelegations } from "@shared/delegation/api";
 import { type Allowable, allowableOf, useChangeWords } from "@shared/delegation/change-words";
 import { OnBehalfLines } from "@shared/delegation/OnBehalf";
@@ -43,7 +43,7 @@ const isAnswer = (value: unknown): value is (typeof ANSWERS)[number] => (ANSWERS
 const useArgumentWords = (projectId: string | null) => {
   const { t } = useTranslation(NAMESPACES.approval);
   const { t: tDecisions } = useTranslation(NAMESPACES.decisions);
-  const lines = useRunLines();
+  const lines = useShiftLines();
   const nameOf = useSeatName(projectId ?? undefined);
   /** An agent and its model by the names the pickers give them. */
   const seatWords = (value: unknown): string => {
