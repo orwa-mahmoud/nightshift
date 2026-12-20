@@ -101,6 +101,13 @@ impl<'p> Place<'p> {
     }
 }
 
+/// Keep a record's earlier place and its present one, once.
+fn remember(moves: &mut Moves, pair: (String, String)) {
+    if !moves.renamed.contains(&pair) {
+        moves.renamed.push(pair);
+    }
+}
+
 impl Plan<'_> {
     /// The layout-4 moves of every shift, live and filed, and the record lines that follow them.
     pub(super) fn layout4(&self, out: &mut Vec<Record>) -> Moves {
@@ -209,9 +216,7 @@ impl Plan<'_> {
                 let before = under(&was, earlier.as_deref().unwrap_or(&name));
                 if earlier.is_some() {
                     let pair = (under(old, &before), under(home, &inside));
-                    if !moves.renamed.contains(&pair) {
-                        moves.renamed.push(pair);
-                    }
+                    remember(moves, pair);
                 }
                 let named = now.is_empty() || now == AGENTS_FOLDER || now == "receipts";
                 if folder && (named || is_item_folder(&now)) {
@@ -300,24 +305,12 @@ impl Plan<'_> {
                     }
                 }
                 Some(held) if self.repeats(name, &disk, &held) => {
-                    let mut free = current.clone();
-                    let mut n = 1;
-                    while self
-                        .held_at(&under(to.disk, &free), &under(to.now, &free), false, moves)
-                        .is_some()
-                    {
-                        n += 1;
-                        free = format!("{current}-{n}");
-                    }
+                    let free = self.free_name(to, &current, moves);
                     moves.land(src, &under(to.now, &free), out);
                 }
                 Some(held) => {
                     whole = false;
-                    out.push(if same_file(&self.abs(&disk), &self.abs(&held)) {
-                        Record::Leave(now, to_now, "same".into())
-                    } else {
-                        Record::Stays(now, to_now)
-                    });
+                    out.push(self.unmoved(&disk, &held, now, to_now));
                 }
             }
         }
@@ -413,6 +406,29 @@ impl Plan<'_> {
             if let Some(line_now) = current(line) {
                 out.push(Record::Line(at.now.to_owned(), line.to_owned(), line_now));
             }
+        }
+    }
+
+    /// The first name after `current`, numbered, that nothing holds in the folder `to`.
+    fn free_name(&self, to: Place<'_>, current: &str, moves: &Moves) -> String {
+        let mut free = current.to_owned();
+        let mut n = 1;
+        while self
+            .held_at(&under(to.disk, &free), &under(to.now, &free), false, moves)
+            .is_some()
+        {
+            n += 1;
+            free = format!("{current}-{n}");
+        }
+        free
+    }
+
+    /// The record of the file `disk` that stays at `now`, since `held` has its place `to_now`.
+    fn unmoved(&self, disk: &str, held: &str, now: String, to_now: String) -> Record {
+        if same_file(&self.abs(disk), &self.abs(held)) {
+            Record::Leave(now, to_now, "same".into())
+        } else {
+            Record::Stays(now, to_now)
         }
     }
 }

@@ -286,6 +286,74 @@ pub fn left(site: &Site, shift: &str, item: &str, punch: &str) -> Left {
     }
 }
 
+/// What there is to say of one item's judging, with the key it is noted under; `None` when there is
+/// nothing, or `told` holds it.
+fn news_of(
+    site: &Site,
+    text: &str,
+    item: &nightshift_domain::punch::Item,
+    told: &str,
+) -> Option<(String, String)> {
+    if item.id.is_empty() || competition::of_label(text, &item.label).is_none() {
+        return None;
+    }
+    let base = crate::receipts::base(site, &item.label, Some(&item.id));
+    let record = load(&file(site, &base));
+    if let Some(judging) = record
+        .judging
+        .as_ref()
+        .filter(|j| j.settled.is_none() && item.state == ItemState::Open)
+    {
+        let shift = site.selected_shift().unwrap_or_default();
+        return crate::judging::news(site, &shift, &item.id, judging, record.verdicts.last());
+    }
+    let verdict = record.chosen()?;
+    let voted = record
+        .judging
+        .as_ref()
+        .and_then(|j| j.settled.as_ref())
+        .is_some_and(|s| s.by == Authority::Verdict);
+    if !voted && !verdict.by.contains("person") {
+        return None;
+    }
+    let key = format!("{} {} {}", item.id, verdict.at, verdict.take);
+    if told.lines().any(|l| l == key) {
+        return None;
+    }
+    let shift = site.selected_shift().unwrap_or_default();
+    let moved = match crate::judging::offer(site, &shift, &item.id) {
+        Ok(now) => record
+            .judging
+            .as_ref()
+            .map_or_default(|j| j.unexamined(&now)),
+        Err(e) => {
+            // Said once the candidates can be read, so nobody is told to merge unread commits.
+            eprintln!(
+                "nightshift: the candidates of item {} were not read: {e}",
+                item.id
+            );
+            return None;
+        }
+    };
+    if !moved.is_empty() {
+        let words = crate::judging::Asking::of(site, &shift, &item.id).unexamined(&moved);
+        return Some((
+            format!("{key} unexamined"),
+            format!("competition: item {}: {words}.", item.id),
+        ));
+    }
+    Some((
+        key,
+        format!(
+            "competition: {} Item {} ({}): merge that candidate's branch, run the item's gates, and finish the item; `ns competition show --item {}` lists the branches.",
+            verdict.sentence(),
+            item.label,
+            item.id,
+            item.id
+        ),
+    ))
+}
+
 /// What the shift is told about the judging of its items, each thing once: which candidate a vote
 /// or a person took, that the Judges are done, and what the owner answered. The note of what was told sits
 /// with the shift's own runtime
@@ -308,76 +376,14 @@ pub fn notice(site: &Site) -> String {
     let mut next = told.clone();
     let mut lines = Vec::new();
     for item in nightshift_domain::punch::items(&text) {
-        if item.id.is_empty() || competition::of_label(&text, &item.label).is_none() {
-            continue;
-        }
-        let base = crate::receipts::base(site, &item.label, Some(&item.id));
-        let record = load(&file(site, &base));
-        let mut news = |(key, line): (String, String)| {
-            if !told.lines().any(|l| l == key) {
-                next.push_str(&key);
-                next.push('\n');
-                lines.push(line);
-            }
-        };
-        if let Some(judging) = record
-            .judging
-            .as_ref()
-            .filter(|j| j.settled.is_none() && item.state == ItemState::Open)
-        {
-            let shift = site.selected_shift().unwrap_or_default();
-            if let Some(one) =
-                crate::judging::news(site, &shift, &item.id, judging, record.verdicts.last())
-            {
-                news(one);
-            }
-            continue;
-        }
-        let Some(verdict) = record.chosen() else {
+        let Some((key, line)) = news_of(site, &text, &item, &told) else {
             continue;
         };
-        let voted = record
-            .judging
-            .as_ref()
-            .and_then(|j| j.settled.as_ref())
-            .is_some_and(|s| s.by == Authority::Verdict);
-        if !voted && !verdict.by.contains("person") {
-            continue;
+        if !told.lines().any(|l| l == key) {
+            next.push_str(&key);
+            next.push('\n');
+            lines.push(line);
         }
-        let key = format!("{} {} {}", item.id, verdict.at, verdict.take);
-        if told.lines().any(|l| l == key) {
-            continue;
-        }
-        let shift = site.selected_shift().unwrap_or_default();
-        let moved = match crate::judging::offer(site, &shift, &item.id) {
-            Ok(now) => record
-                .judging
-                .as_ref()
-                .map_or_default(|j| j.unexamined(&now)),
-            Err(e) => {
-                // Said once the candidates can be read, so nobody is told to merge unread commits.
-                eprintln!(
-                    "nightshift: the candidates of item {} were not read: {e}",
-                    item.id
-                );
-                continue;
-            }
-        };
-        if !moved.is_empty() {
-            let words = crate::judging::Asking::of(site, &shift, &item.id).unexamined(&moved);
-            news((
-                format!("{key} unexamined"),
-                format!("competition: item {}: {words}.", item.id),
-            ));
-            continue;
-        }
-        news((key, format!(
-            "competition: {} Item {} ({}): merge that candidate's branch, run the item's gates, and finish the item; `ns competition show --item {}` lists the branches.",
-            verdict.sentence(),
-            item.label,
-            item.id,
-            item.id
-        )));
     }
     if lines.is_empty() {
         return String::new();

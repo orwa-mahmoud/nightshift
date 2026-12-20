@@ -30,6 +30,57 @@ fn left_out(site: &Site, u: &Unit) -> Vec<String> {
     delivery::parse(&summary).coverage(Some(&done)).missing
 }
 
+/// What keeps one item by itself, beside the filings cut short, the folders live shifts file into
+/// and the key roster.
+fn fixed(
+    site: &Site,
+    pins: &[String],
+    u: &Unit,
+    (journals, live, roster): (
+        &[crate::archive_journal::Journal],
+        &[(String, String)],
+        Option<&str>,
+    ),
+) -> Option<(Why, String)> {
+    if u.category == Category::FiledShifts && shift_open_work(site, &u.path) {
+        return Some((Why::Active, "it holds open work".into()));
+    }
+    if let Some((_, run)) = live.iter().find(|(f, _)| *f == u.rel) {
+        return Some((
+            Why::Active,
+            format!("the shift {run} is still live and files into it"),
+        ));
+    }
+    if let Some(j) = journals
+        .iter()
+        .find(|j| !j.dest.is_empty() && (u.holds(&j.dest) || inside(&j.dest, &u.rel)))
+    {
+        return Some((
+            Why::RecoveryCritical,
+            format!(
+                "an archive of {} into it was started and did not finish; ns repair archive needs it",
+                if j.run.is_empty() { "the shift" } else { &j.run }
+            ),
+        ));
+    }
+    if roster.is_some_and(|r| u.holds(r) || inside(&u.rel, r)) {
+        return Some((Why::Signed, "it holds the key roster".into()));
+    }
+    if u.category == Category::FiledShifts {
+        let missing = left_out(site, u);
+        if !missing.is_empty() {
+            return Some((
+                Why::NotCovered,
+                format!(
+                    "its delivery summary leaves out completed items: {}",
+                    missing.join("; ")
+                ),
+            ));
+        }
+    }
+    matching(pins, u).map(|p| (Why::Pinned, format!("the pin {p} keeps it")))
+}
+
 /// What keeps each item whatever the policies say: open work, a live shift, an interrupted
 /// archive, the key roster, a delivery summary that leaves out completed items, a pin. A part of a
 /// filed shift that is active, needed for recovery or not covered is so with it.
@@ -43,49 +94,17 @@ fn fixed_protections(
     let roster = site
         .path("roster")
         .and_then(|p| rel_of(site.state().root(), &p));
-    let fixed = |u: &Unit| -> Option<(Why, String)> {
-        if u.category == Category::FiledShifts && shift_open_work(site, &u.path) {
-            return Some((Why::Active, "it holds open work".into()));
-        }
-        if let Some((_, run)) = live.iter().find(|(f, _)| *f == u.rel) {
-            return Some((
-                Why::Active,
-                format!("the shift {run} is still live and files into it"),
-            ));
-        }
-        if let Some(j) = journals
-            .iter()
-            .find(|j| !j.dest.is_empty() && (u.holds(&j.dest) || inside(&j.dest, &u.rel)))
-        {
-            return Some((
-                Why::RecoveryCritical,
-                format!(
-                    "an archive of {} into it was started and did not finish; ns repair archive needs it",
-                    if j.run.is_empty() { "the shift" } else { &j.run }
-                ),
-            ));
-        }
-        if roster
-            .as_deref()
-            .is_some_and(|r| u.holds(r) || inside(&u.rel, r))
-        {
-            return Some((Why::Signed, "it holds the key roster".into()));
-        }
-        if u.category == Category::FiledShifts {
-            let missing = left_out(site, u);
-            if !missing.is_empty() {
-                return Some((
-                    Why::NotCovered,
-                    format!(
-                        "its delivery summary leaves out completed items: {}",
-                        missing.join("; ")
-                    ),
-                ));
-            }
-        }
-        matching(&settings.pin, u).map(|p| (Why::Pinned, format!("the pin {p} keeps it")))
-    };
-    let mut protected: Vec<Option<(Why, String)>> = units.iter().map(fixed).collect();
+    let mut protected: Vec<Option<(Why, String)>> = units
+        .iter()
+        .map(|u| {
+            fixed(
+                site,
+                &settings.pin,
+                u,
+                (&journals, &live, roster.as_deref()),
+            )
+        })
+        .collect();
     for i in 0..units.len() {
         let Some(shift) = &units[i].shift else {
             continue;

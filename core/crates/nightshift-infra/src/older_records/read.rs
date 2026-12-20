@@ -226,8 +226,9 @@ fn no_revision(act: &Act) -> String {
     )
 }
 
-/// The owner of a record whose last start is `acts[last]`.
-fn started(acts: &[Act], last: usize, known: &[ShiftAt]) -> Owner {
+/// The shifts that the starts in `acts` prove, those that only have a name they give, and whether
+/// every start has a shift among `known`.
+fn starts<'a>(acts: &[Act], known: &'a [ShiftAt]) -> (Vec<&'a ShiftAt>, Vec<&'a ShiftAt>, bool) {
     let mut proven: Vec<&ShiftAt> = Vec::new();
     let mut alike: Vec<&ShiftAt> = Vec::new();
     let mut here = true;
@@ -252,6 +253,12 @@ fn started(acts: &[Act], last: usize, known: &[ShiftAt]) -> Owner {
             }
         }
     }
+    (proven, alike, here)
+}
+
+/// The owner of a record whose last start is `acts[last]`.
+fn started(acts: &[Act], last: usize, known: &[ShiftAt]) -> Owner {
+    let (proven, alike, here) = starts(acts, known);
     let unsure = |why: String, of: &[&ShiftAt]| Owner::Unsure {
         why,
         shifts: folders(of),

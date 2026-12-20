@@ -145,41 +145,7 @@ impl Plan<'_> {
         for empty in &group.empty {
             moves.emptied.push(under(&group.runs, empty));
         }
-        // The group's own records went with its one shift; so do the private ones among them.
-        let home = homes[0].clone();
-        let own: Vec<String> = group
-            .own
-            .iter()
-            .filter(|e| !is_litter(e))
-            .cloned()
-            .collect();
-        if homes.len() > 1 && !own.is_empty() && home != group.at {
-            out.push(Record::Note(format!(
-                "{} keeps {}: they belong to no single one of its shifts",
-                group.at,
-                own.join(", ")
-            )));
-            return group;
-        }
-        let to = Place::still(home.as_str());
-        if self.settle(
-            (Place::still(&group.runs), to),
-            "",
-            &group.strays,
-            moves,
-            out,
-        ) && whole
-        {
-            moves.empty(Place::still(&group.runs), &home);
-        } else {
-            whole = false;
-        }
-        if home != group.at {
-            let own = self.settle((Place::still(&group.at), to), "", &group.own, moves, out);
-            if own && whole {
-                moves.empty(Place::still(&group.at), &home);
-            }
-        }
+        self.send_own(&group, &homes, whole, moves, out);
         group
     }
 
@@ -515,6 +481,53 @@ impl Plan<'_> {
         let places = (Place::still(&filing.shift), Place::still(&group.at));
         self.settle(places, "", &ls(&self.abs(&filing.shift)), moves, out);
         moves.empty(Place::still(&filing.shift), &group.at);
+    }
+
+    /// What the group held beside its shifts, joined to the one filed shift they went to; `whole`
+    /// when nothing of them stayed.
+    fn send_own(
+        &self,
+        group: &Group,
+        homes: &[String],
+        mut whole: bool,
+        moves: &mut Moves,
+        out: &mut Vec<Record>,
+    ) {
+        // The group's own records went with its one shift; so do the private ones among them.
+        let home = homes[0].clone();
+        let own: Vec<String> = group
+            .own
+            .iter()
+            .filter(|e| !is_litter(e))
+            .cloned()
+            .collect();
+        if homes.len() > 1 && !own.is_empty() && home != group.at {
+            out.push(Record::Note(format!(
+                "{} keeps {}: they belong to no single one of its shifts",
+                group.at,
+                own.join(", ")
+            )));
+            return;
+        }
+        let to = Place::still(home.as_str());
+        if self.settle(
+            (Place::still(&group.runs), to),
+            "",
+            &group.strays,
+            moves,
+            out,
+        ) && whole
+        {
+            moves.empty(Place::still(&group.runs), &home);
+        } else {
+            whole = false;
+        }
+        if home != group.at {
+            let own = self.settle((Place::still(&group.at), to), "", &group.own, moves, out);
+            if own && whole {
+                moves.empty(Place::still(&group.at), &home);
+            }
+        }
     }
 }
 

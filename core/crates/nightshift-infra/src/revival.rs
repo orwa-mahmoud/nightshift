@@ -95,6 +95,27 @@ pub struct Revival<'a> {
     pub prompt: &'a Prompt,
 }
 
+/// The file that keeps what a worker says, for its output and for its errors, or why there is none.
+fn worker_output(site: &Site) -> Result<(Stdio, Stdio), String> {
+    let Some(log) = site.path("worker-output") else {
+        return Err("this layout keeps no worker output".to_owned());
+    };
+    if let Some(dir) = log.parent() {
+        if let Err(e) = fs::create_dir_all(dir) {
+            eprintln!("nightshift: {} was not created: {e}", dir.display());
+        }
+    }
+    let opened = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log)
+        .and_then(|file| Ok((file.try_clone()?, file)));
+    match opened {
+        Ok((copy, file)) => Ok((Stdio::from(file), Stdio::from(copy))),
+        Err(e) => Err(format!("{} could not be opened: {e}", log.display())),
+    }
+}
+
 /// Run a revival child to its end and report how it ended.
 #[must_use]
 pub fn run_child(site: &Site, r: &Revival<'_>) -> Child {
@@ -129,22 +150,9 @@ pub fn run_child(site: &Site, r: &Revival<'_>) -> Child {
     let cli_worker = crate::hosts::field(r.host, "CLI_WORKER").as_deref() == Some("1");
     let streams = cli_worker || argv.iter().any(|a| a == "stream-json");
     let (out, err) = if streams {
-        let Some(log) = site.path("worker-output") else {
-            return not_started("this layout keeps no worker output");
-        };
-        if let Some(dir) = log.parent() {
-            if let Err(e) = fs::create_dir_all(dir) {
-                eprintln!("nightshift: {} was not created: {e}", dir.display());
-            }
-        }
-        let opened = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&log)
-            .and_then(|file| Ok((file.try_clone()?, file)));
-        match opened {
-            Ok((copy, file)) => (Stdio::from(file), Stdio::from(copy)),
-            Err(e) => return not_started(&format!("{} could not be opened: {e}", log.display())),
+        match worker_output(site) {
+            Ok(both) => both,
+            Err(why) => return not_started(&why),
         }
     } else {
         (Stdio::null(), Stdio::null())

@@ -347,6 +347,11 @@ pub fn sweep(site: &Site, when: When) -> Result<Swept, String> {
             None => return Ok(Swept::Busy),
         }
     };
+    Ok(Swept::Looked(look_at_all(site, when)))
+}
+
+/// What becomes of each worktree of the site's Builders that this is the time to look at.
+fn look_at_all(site: &Site, when: When) -> Vec<Looked> {
     let mut out = Vec::new();
     for (agent, ticked) in builders(site) {
         if when == When::Working && !ticked {
@@ -360,7 +365,7 @@ pub fn sweep(site: &Site, when: When) -> Result<Swept, String> {
             out.push(looked);
         }
     }
-    Ok(Swept::Looked(out))
+    out
 }
 
 /// Start a cleanup beside the work when a ticked item still has a worktree that was not looked at

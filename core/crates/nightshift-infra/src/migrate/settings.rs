@@ -20,6 +20,24 @@ const RULES_COPIES: [&str; 5] = [
 /// The file name of a shift's saved policy.
 const POLICY_COPY: &str = "shift-policy.json";
 
+/// The `output=` line for the log `log` in its new place, when the moves of `map` carry it.
+fn moved_log(map: &Moves, root: &str, log: &str) -> Option<String> {
+    let (inside, absolute) = match log.strip_prefix(&format!("{root}/")) {
+        Some(r) => (r.to_owned(), true),
+        None if !nightshift_domain::path_text::is_absolute(log) => (log.to_owned(), false),
+        None => return None,
+    };
+    let moved = carried(map, &inside);
+    if moved == inside {
+        return None;
+    }
+    Some(if absolute {
+        format!("output={root}/{moved}")
+    } else {
+        format!("output={moved}")
+    })
+}
+
 impl Plan<'_> {
     /// Settings blocks under their current names, then settings no version reads.
     pub(super) fn settings(&self, out: &mut Vec<Record>) {
@@ -146,28 +164,34 @@ impl Plan<'_> {
         });
         copies.sort();
         for (rel, now, file) in copies {
-            let Some(mut doc) = self.json_doc(&rel) else {
+            self.saved_copy((&rel, &now), file, out);
+        }
+    }
+
+    /// One copy of the settings file `file`, at `rel` and moved to `now`: its settings under their
+    /// current names, and the retired ones named.
+    fn saved_copy(&self, (rel, now): (&str, &str), file: &str, out: &mut Vec<Record>) {
+        let Some(mut doc) = self.json_doc(rel) else {
+            return;
+        };
+        for fkey in self.kind_keys(RowKind::Field) {
+            let paths = self.paths(&fkey);
+            let Some((last, earlier)) = paths.split_last() else {
                 continue;
             };
-            for fkey in self.kind_keys(RowKind::Field) {
-                let paths = self.paths(&fkey);
-                let Some((last, earlier)) = paths.split_last() else {
-                    continue;
-                };
-                let Some(newv) = last.strip_prefix(&format!("{file}#")) else {
-                    continue;
-                };
-                for old in earlier {
-                    let oldv = old.split_once('#').map_or(old.as_str(), |(_, v)| v);
-                    renamed_setting(&mut doc, (&rel, &now), oldv, newv, out);
-                }
+            let Some(newv) = last.strip_prefix(&format!("{file}#")) else {
+                continue;
+            };
+            for old in earlier {
+                let oldv = old.split_once('#').map_or(old.as_str(), |(_, v)| v);
+                renamed_setting(&mut doc, (rel, now), oldv, newv, out);
             }
-            for key in self.kind_keys(RowKind::Retired) {
-                for line in self.paths(&key) {
-                    if let Some(p) = line.strip_prefix(&format!("{file}#")) {
-                        if at(&doc, p).is_some() {
-                            out.push(Record::Retire(now.clone(), p.to_owned()));
-                        }
+        }
+        for key in self.kind_keys(RowKind::Retired) {
+            for line in self.paths(&key) {
+                if let Some(p) = line.strip_prefix(&format!("{file}#")) {
+                    if at(&doc, p).is_some() {
+                        out.push(Record::Retire(now.to_owned(), p.to_owned()));
                     }
                 }
             }
@@ -208,21 +232,8 @@ impl Plan<'_> {
                 let Some(log) = line.strip_prefix("output=") else {
                     continue;
                 };
-                let (inside, absolute) = match log.strip_prefix(&format!("{root}/")) {
-                    Some(r) => (r.to_owned(), true),
-                    None if !nightshift_domain::path_text::is_absolute(log) => {
-                        (log.to_owned(), false)
-                    }
-                    None => continue,
-                };
-                let moved = carried(map, &inside);
-                if moved == inside {
+                let Some(new) = moved_log(map, &root, log) else {
                     continue;
-                }
-                let new = if absolute {
-                    format!("output={root}/{moved}")
-                } else {
-                    format!("output={moved}")
                 };
                 out.push(Record::Line(now.clone(), line.to_owned(), new));
             }
