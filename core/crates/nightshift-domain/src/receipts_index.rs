@@ -204,32 +204,6 @@ pub fn coordination(rows: &[Interval]) -> Vec<(String, i128)> {
     out
 }
 
-fn pretty(model: &str) -> String {
-    let Some(rest) = model.strip_prefix("claude-") else {
-        return model.to_owned();
-    };
-    let rest = match rest.rsplit_once('-') {
-        Some((head, tail)) if tail.len() == 8 && tail.bytes().all(|b| b.is_ascii_digit()) => head,
-        _ => rest,
-    };
-    let parts: Vec<&str> = rest.split('-').collect();
-    let mut out = String::new();
-    let mut chars = parts[0].chars();
-    if let Some(c) = chars.next() {
-        out.extend(c.to_uppercase());
-        out.push_str(chars.as_str());
-    }
-    if parts.len() > 1 {
-        out.push(' ');
-        out.push_str(parts[1]);
-        for p in &parts[2..] {
-            out.push('.');
-            out.push_str(p);
-        }
-    }
-    out
-}
-
 /// One session line's facts that name who worked it.
 struct Session {
     ended: String,
@@ -320,7 +294,7 @@ fn add_models(models: &mut Vec<String>, host: &str, agent: bool) {
         let (h, m) = (seg.next().unwrap_or(""), seg.next().unwrap_or(""));
         let h = known(h);
         if !known(m).is_empty() {
-            let m = pretty(m);
+            let m = crate::model_names::shown(m);
             if !models.contains(&m) {
                 models.push(m);
             }
