@@ -24,6 +24,11 @@ foreach ($try in 1..3) {
     powershell.exe -NoProfile -NonInteractive -Command 'Get-Command no-such-command -ErrorAction SilentlyContinue; Start-Sleep 12'
     if ([IO.File]::Exists($list)) {
         '{0} bytes on try {1}, after {2:n0}s' -f ([IO.FileInfo]$list).Length, $try, $clock.Elapsed.TotalSeconds
+        foreach ($zone in 'Arabian Standard Time', 'UTC', 'Arabian Standard Time') {
+            tzutil /s $zone
+            $took = (Measure-Command { powershell.exe -NoProfile -NonInteractive -Command 'Get-Command no-such-command -ErrorAction SilentlyContinue' }).TotalSeconds
+            'in {0}: {1:n1}s' -f $zone, $took
+        }
         exit 0
     }
 }
