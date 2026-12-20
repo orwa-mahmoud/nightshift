@@ -504,10 +504,16 @@ fn files_copied_in_go_unless_they_were_changed_there() {
     let f = shift("cleanup-copies", ONE);
     fs::write(f.project.join(".env"), "KEY=1\n").expect("the owner's file");
     fs::write(f.project.join(".git/info/exclude"), ".env\n").expect("ignored");
+    // Git does not ignore this one, and nobody has to commit it for the work to be merged.
+    fs::write(f.project.join("local.txt"), "mine\n").expect("the owner's file");
     let policy = f
         .project
         .join(".nightshift/shifts/night/runtime/shift-policy.json");
-    edit(&policy, "\"copyIn\": []", "\"copyIn\": [\".env\"]");
+    edit(
+        &policy,
+        "\"copyIn\": []",
+        "\"copyIn\": [\".env\", \"local.txt\"]",
+    );
     let wt = built(&f);
     assert_eq!(
         fs::read_to_string(wt.join(".env")).expect("the copy"),
