@@ -1,5 +1,70 @@
 # Changelog
 
+## [0.2.0](https://github.com/orwa-mahmoud/nightshift/compare/app-v0.1.0...app-v0.2.0) (2026-12-20)
+
+
+### Features
+
+* animate review rounds and handoffs at the Builder's desk ([620530e](https://github.com/orwa-mahmoud/nightshift/commit/620530e877945ead60f50d9139447f9bd94495ba))
+* automatically remove merged Builder worktrees after verification ([73e12c1](https://github.com/orwa-mahmoud/nightshift/commit/73e12c1bd6f29f84be44a3de87c918526735cb97))
+* change one line of a plan at a time and say what a start will do ([4a57fca](https://github.com/orwa-mahmoud/nightshift/commit/4a57fcabf51196965e2fd61d19fe15353fd3d79f))
+* choose characters, models and skills per shift assignment ([dc9c4a1](https://github.com/orwa-mahmoud/nightshift/commit/dc9c4a128782a181bafe0b7609b27f0f07147534))
+* choose the Coordinator's agent at Start, and see who watches a shift ([4c04688](https://github.com/orwa-mahmoud/nightshift/commit/4c04688d2c5aacf91a48ba430698fc53118d6fa0))
+* draw a review at the desk where the work happened ([de02357](https://github.com/orwa-mahmoud/nightshift/commit/de0235714f0ef4d53651df751018a813254b5365))
+* draw candidate judging at the item's desk ([8a8b944](https://github.com/orwa-mahmoud/nightshift/commit/8a8b9440defe85a3d7f856ff74d3291d5f05d5b5))
+* draw shared energy dispensers for the Floor ([c4e8b40](https://github.com/orwa-mahmoud/nightshift/commit/c4e8b406c7372ccc379bd20c3300df756e0573c0))
+* file a paused shift on request and settle unmatched records by choice ([8c77360](https://github.com/orwa-mahmoud/nightshift/commit/8c77360bd166c9ec1cdf1a5a734876a7136aff53))
+* give characters editable instructions and reusable skills ([334b230](https://github.com/orwa-mahmoud/nightshift/commit/334b2300efd2b123bf3eda52b8488cba123c58f9))
+* identify shifts and agents by role in messages ([6ec25e6](https://github.com/orwa-mahmoud/nightshift/commit/6ec25e66966311b0e02dcdb33d3d3852b3148cbd))
+* keep every filed shift in the Archive and every completed item in its summary ([38a1232](https://github.com/orwa-mahmoud/nightshift/commit/38a12324a1ed42a4bc4a5372675ded38f354cfcf))
+* keep one folder from planning through archive ([9a9105e](https://github.com/orwa-mahmoud/nightshift/commit/9a9105e7c5744cc9bef9a6933af2d3befcdf1848))
+* keep paused shifts and their history together through resume ([591eeeb](https://github.com/orwa-mahmoud/nightshift/commit/591eeebb5aa1f7553e44a841e7b85afe7f311ac3))
+* keep the dock on the left until it is moved ([2cbe9dc](https://github.com/orwa-mahmoud/nightshift/commit/2cbe9dc6215be6b3573060d54450e261960990f6))
+* keep unattended recovery active when shift work advances ([b1ac84b](https://github.com/orwa-mahmoud/nightshift/commit/b1ac84b6f771cf229a74ee8b3580d554553ec725))
+* keep why an agent did not start when its plan has become a shift ([022c9c6](https://github.com/orwa-mahmoud/nightshift/commit/022c9c6cea630f6d8f1fe0979dd4e085211d385f))
+* let a start name its branch or leave the name to the Coordinator ([53d4d92](https://github.com/orwa-mahmoud/nightshift/commit/53d4d92c03735cb7e9dfeec47375230427b44fe1))
+* let the agent name a shift's branch, or use a name checked before the start ([84e34f8](https://github.com/orwa-mahmoud/nightshift/commit/84e34f85a32690e2f539d6c53f2b7e27269870c1))
+* let the owner extend an armed shift and change its rules ([2962043](https://github.com/orwa-mahmoud/nightshift/commit/2962043ce88d6750f91744a8871fb2a67a7b82f8))
+* list a character or skill that cannot be used before a plan starts ([641b7a6](https://github.com/orwa-mahmoud/nightshift/commit/641b7a60619c15e4f8d6f19904783a526ac2b029))
+* migrate a project's shifts to the shifts folder ([3a9a7a6](https://github.com/orwa-mahmoud/nightshift/commit/3a9a7a63ee159481046ce438c322e0352850c388))
+* name shifts in every shipped language ([e7b980c](https://github.com/orwa-mahmoud/nightshift/commit/e7b980cf26355a02f31b6bf9b3e6f6185816f996))
+* name shifts on every screen and in their addresses ([58790f0](https://github.com/orwa-mahmoud/nightshift/commit/58790f036af9ed7300c3a53f1d8f333dadff54e9))
+* offer shifts through the app's contract and catalog ([adfe741](https://github.com/orwa-mahmoud/nightshift/commit/adfe7412de9d3525bde8ab4422f844100ae71f18))
+* open a shift's 3D floor from the top bar ([f12a35d](https://github.com/orwa-mahmoud/nightshift/commit/f12a35d9a5eff0f1f916395f0b776fe0eb93215a))
+* play reviews, judging and shared allowances on the Floor ([79a5a52](https://github.com/orwa-mahmoud/nightshift/commit/79a5a52b5db150a53ff8289c3431776086f4b63a))
+* read a model's window mark as its context window ([cebe1af](https://github.com/orwa-mahmoud/nightshift/commit/cebe1afff30860991a02cd334c7da45f25d3d72c))
+* read condensed decisions by subject, and fit the shift screens to a phone ([17a16b5](https://github.com/orwa-mahmoud/nightshift/commit/17a16b5bb0b06ea31f54b45ff62ce13de0924a5e))
+* record usage and agent interactions for Floor replay ([5387c26](https://github.com/orwa-mahmoud/nightshift/commit/5387c265fe949373e6d17f33e8c56933087771ce))
+* report a shift that started without its watchman, and arm it again ([4f89d63](https://github.com/orwa-mahmoud/nightshift/commit/4f89d63550afbb5693577c1e798c4ecc0c7a891a))
+* say when nothing watches a shift, file it and clear its originals from the app ([c5839d0](https://github.com/orwa-mahmoud/nightshift/commit/c5839d04764623e7452ca431389f8b5418b02840))
+* seat an item's whole team at one desk on the Floor ([34e7fae](https://github.com/orwa-mahmoud/nightshift/commit/34e7faead72e695bfa658f7c380f29b0462151c1))
+* share one app server across a person's projects ([2e7cf46](https://github.com/orwa-mahmoud/nightshift/commit/2e7cf4685f5f60d20999859d903dfd61d8b4cca0))
+* show a shift's branch, and write what each shift delivered ([a9ad9f6](https://github.com/orwa-mahmoud/nightshift/commit/a9ad9f628741736c09fa0d25eb6641a15a17cc27))
+* show a shift's summary and decisions as cards ([765885f](https://github.com/orwa-mahmoud/nightshift/commit/765885f66c9f7664ccf2e38e57cd2cfb45b08cbe))
+* show candidate judging and character reactions on the Floor ([f2d9ab8](https://github.com/orwa-mahmoud/nightshift/commit/f2d9ab835b990da7f19c410f0cd586a12d39c964))
+* show candidate judging and character reactions on the Floor ([c6d74fa](https://github.com/orwa-mahmoud/nightshift/commit/c6d74fadeeae2937d6e16af981bcfa8deab93cfc))
+* show shared allowances and ballots where the Floor's camera can read them ([264259e](https://github.com/orwa-mahmoud/nightshift/commit/264259eaa981d7d44c77da47ea1773edbd64be9b))
+* show shared usage and recovery at the Floor energy station ([db0085f](https://github.com/orwa-mahmoud/nightshift/commit/db0085fe33eca0465cda81375921055595c19d36))
+* show shared usage and recovery at the Floor energy station ([66b5e9d](https://github.com/orwa-mahmoud/nightshift/commit/66b5e9da25fd7d3246c59feb86bcae18d53a1832))
+* show shifts, the Archive and History apart in the app ([7010654](https://github.com/orwa-mahmoud/nightshift/commit/7010654487d7076c439113776eecc4fe7f1299f5))
+* show who is really at work, and each agent's own time and moments ([34e00df](https://github.com/orwa-mahmoud/nightshift/commit/34e00dfb41e8bd4b5dc4ef4c56f5209f0b254f9b))
+* start and select a shift by name ([71849a8](https://github.com/orwa-mahmoud/nightshift/commit/71849a8bb930f388f14c162c6654f491d0582e81))
+* tell ballots, allowances and characters in a shift's timeline ([dcc03bf](https://github.com/orwa-mahmoud/nightshift/commit/dcc03bf43a0fa147ed6f190601c4927624a4930a))
+* use dialogs to add projects and schedules and show an agent ([32c005f](https://github.com/orwa-mahmoud/nightshift/commit/32c005fdfba1d73c7afc270d5ec2a44362a02f0c))
+
+
+### Bug Fixes
+
+* answer an agent's call in time when the app's tab is hidden ([ff1703a](https://github.com/orwa-mahmoud/nightshift/commit/ff1703ada64687f55a10b8dd273f2885f1650c15))
+* clarify app messages and distinguish recommendations from blockers ([2c41c75](https://github.com/orwa-mahmoud/nightshift/commit/2c41c7590874e9a75c31969a04c756ae49090778))
+* close only the dialog in front on Escape ([5fa256c](https://github.com/orwa-mahmoud/nightshift/commit/5fa256c57cf0adcd4c8c8e8181326019c7abd0b4))
+* count the hours nothing worked on a shift as a pause ([9feb272](https://github.com/orwa-mahmoud/nightshift/commit/9feb272fc203f5e7197f2dad41822e7b9e038bd0))
+* keep a page's main button whole on a phone ([34130a4](https://github.com/orwa-mahmoud/nightshift/commit/34130a4f9824306569d054952f8a6a496fcac212))
+* run ns from a plain terminal with nothing to set ([bc1ba5a](https://github.com/orwa-mahmoud/nightshift/commit/bc1ba5a77508258f87c9551bd84fe59511eda23f))
+* say what each setting does and why a change was not saved ([5b95784](https://github.com/orwa-mahmoud/nightshift/commit/5b95784a810b3080d12f1b5d576afc71ea635dcb))
+* show who holds an item and what waits for the person as they are ([428f819](https://github.com/orwa-mahmoud/nightshift/commit/428f81950b202510d920aab0ac50c37c940e9582))
+* sign a browser in to the app with a session of its own ([2c664a1](https://github.com/orwa-mahmoud/nightshift/commit/2c664a19abe88c477d4dc32f324bb766968c6ced))
+
 ## 0.1.0 (2026-12-18)
 
 
