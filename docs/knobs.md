@@ -406,7 +406,8 @@ moment is told its answer did not take effect and shown the one that did, and th
 twice counts once.
 
 Set the three values for a project in Settings, or with `ns ask-owner --mode ask --wait 10
---on-timeout defer`. One shift can keep its own: Settings lists each shift, and `ns ask-owner --shift
+--on-timeout defer`. While a shift is armed only you can change them, as with any rule: in the app, in your own
+terminal, or by asking for it in the conversation. One shift can keep its own: Settings lists each shift, and `ns ask-owner --shift
 <name> --on-timeout wait` writes only that key to the shift's own rules file.
 
 #### Setting up your phone on Claude Code

@@ -221,6 +221,15 @@ pub fn owner_change(
     }
 }
 
+/// The changes a call of `ns ask-owner` with `args` asks for, each as the call of `ns set-rule` that
+/// makes it.
+///
+/// # Errors
+/// They cannot be read.
+pub fn ask_owner_changes(args: &[String]) -> Result<Vec<Vec<String>>, String> {
+    ask_owner::changes(args)
+}
+
 /// The shift the caller names, as `NIGHTSHIFT_SHIFT`.
 pub fn named_shift() -> Option<String> {
     std::env::var("NIGHTSHIFT_SHIFT").ok()

@@ -129,7 +129,9 @@ pub(super) fn asked(args: &[String], workspace: &Path) -> Result<Option<Proposal
     read(parse(args)?, workspace).map(|r| r.armed.then_some(r.asked))
 }
 
-fn work(args: &[String]) -> Result<String, String> {
+/// Make the change `args` ask for, with the owner's request when an armed shift is reached; what it
+/// did, in words.
+pub(super) fn work(args: &[String]) -> Result<String, String> {
     let a = parse(args)?;
     let project = a.project.clone().unwrap_or_else(super::host_project);
     let workspace =

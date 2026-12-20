@@ -1101,3 +1101,71 @@ fn a_question_about_an_unset_rule_has_no_word_of_another_language() {
         "{asked}"
     );
 }
+
+#[test]
+fn how_the_owner_is_asked_is_changed_for_an_armed_shift_by_the_owner_alone() {
+    let (f, _) = project();
+    let rules = || fs::read_to_string(path(&f, "rules.json")).expect("the rules read");
+    let before = rules();
+    for args in [
+        &["ask-owner", "--shift", "night", "--on-timeout", "defer"][..],
+        &["ask-owner", "--wait", "60", "--mode", "ask"],
+    ] {
+        let refused = agent_runs(&f, COORDINATOR, args).expect_err("nobody asked");
+        assert!(
+            refused.contains("only the owner's own request") && refused.contains("set-rule"),
+            "{refused}"
+        );
+    }
+    assert_eq!(rules(), before);
+    assert!(!path(&f, "shifts/night/rules.json").exists());
+    agent_runs(&f, COORDINATOR, &["ask-owner"]).expect("looking needs nobody");
+
+    // The command the refusal names asks the owner, and their yes lets it through.
+    let set = [
+        "set-rule",
+        "askOwner.onTimeout",
+        "defer",
+        "--scope",
+        "shift",
+        "--shift",
+        "night",
+    ];
+    answers(&f, COORDINATOR, "Working.", "how is item 1 going?");
+    let asked = question(&agent_runs(&f, COORDINATOR, &set).expect_err("it waits"));
+    answers(&f, COORDINATOR, &asked, "go ahead");
+    agent_runs(&f, COORDINATOR, &set).expect("the owner agreed");
+    assert!(log(&f, "night").contains("askOwner.onTimeout"));
+
+    // Set so already, and no shift armed: neither needs anybody.
+    let again = ["ask-owner", "--shift", "night", "--on-timeout", "defer"];
+    run(&f, &again).expect("it is so already");
+    for shift in ["night", "other"] {
+        fs::remove_file(path(&f, &format!("shifts/{shift}/runtime/.shift-armed")))
+            .expect("disarmed");
+    }
+    let out = run(&f, &["ask-owner", "--mode", "ask"]).expect("written");
+    assert!(out.contains("mode ask rules"), "{out}");
+}
+
+/// A person's change in the app's settings needs no further word, and every armed shift logs it.
+#[test]
+fn a_person_changes_how_they_are_asked_in_the_app() {
+    let (f, _) = project();
+    let asked = ["--mode", "ask", "--wait", "60"].map(str::to_owned);
+    nightshift_application::app::plans::note_clicks(&f.project, &asked).expect("noted");
+    let out = run(&f, &["ask-owner", "--mode", "ask", "--wait", "60"]).expect("made");
+    assert!(
+        out.contains("mode ask rules\nwaitMinutes 60 rules\n"),
+        "{out}"
+    );
+    assert!(
+        log(&f, "other").contains("askOwner.waitMinutes"),
+        "{}",
+        log(&f, "other")
+    );
+    assert!(
+        run(&f, &["ask-owner", "--mode", "default"]).is_err(),
+        "one click is one change"
+    );
+}

@@ -2,19 +2,24 @@
 //!
 //! With no change it prints the mode, the wait and what happens on a timeout, each with where it
 //! comes from. `--mode`, `--wait`, `--on-timeout` and `--unset` change the shared rules file, or
-//! with `--shift` that shift's own. Exit 0 done, 1 usage or not written.
+//! with `--shift` that shift's own. While a shift such a change reaches is armed, it is the same
+//! change as `ns set-rule` makes and needs the same request of the owner. Exit 0 done, 1 usage,
+//! refused or not written.
 
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::ask::{Mode, OnTimeout};
+use nightshift_domain::owner_request::SET_RULE;
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::workspace_root;
 use nightshift_infra::{ask_owner, rules_loader};
 use serde_json::{Map, Value};
+
+use super::set_rule;
 
 const USAGE: &str = include_str!("../../usage/ask-owner.txt");
 const BLOCK: &str = "askOwner";
@@ -78,6 +83,68 @@ fn parse(args: &[String]) -> Result<Args, String> {
         i += 2;
     }
     Ok(a)
+}
+
+/// Each change `a` asks for as the call of `ns set-rule` that makes it.
+fn as_rules(a: &Args) -> Vec<Vec<String>> {
+    let sets = a.set.iter().map(|(key, value)| {
+        let text = value
+            .as_str()
+            .map_or_else(|| value.to_string(), str::to_owned);
+        (*key, text)
+    });
+    let unsets = a.unset.iter().map(|key| (*key, "--unset".to_owned()));
+    let scope = if a.run.is_empty() { "project" } else { "shift" };
+    sets.chain(unsets)
+        .map(|(key, value)| {
+            let mut call = vec![
+                SET_RULE.to_owned(),
+                format!("{BLOCK}.{key}"),
+                value,
+                "--scope".to_owned(),
+                scope.to_owned(),
+            ];
+            if !a.run.is_empty() {
+                call.extend(["--shift".to_owned(), a.run.clone()]);
+            }
+            call
+        })
+        .collect()
+}
+
+/// The changes the arguments `args` ask for, each as the call of `ns set-rule` that makes it.
+///
+/// # Errors
+/// They cannot be read.
+pub(crate) fn changes(args: &[String]) -> Result<Vec<Vec<String>>, String> {
+    parse(args).map(|a| as_rules(&a))
+}
+
+/// Make the changes of `a` as `ns set-rule` does, each with the owner's own request, when a shift
+/// they reach is armed. Answers whether they were.
+fn made_as_rules(a: &Args, workspace: &Path) -> Result<bool, String> {
+    let calls = as_rules(a);
+    let mut armed = false;
+    for call in &calls {
+        armed |= super::owner_change(call, workspace)?.is_some();
+    }
+    if !armed {
+        return Ok(false);
+    }
+    let mut done: Vec<&str> = Vec::new();
+    for call in &calls {
+        let mut args = call[1..].to_vec();
+        args.extend(["--project".to_owned(), workspace.display().to_string()]);
+        set_rule::work(&args).map_err(|why| {
+            if done.is_empty() {
+                why
+            } else {
+                format!("{} changed; {}: {why}", done.join(", "), call[1])
+            }
+        })?;
+        done.push(&call[1]);
+    }
+    Ok(true)
 }
 
 /// The `askOwner` block of a rules file; empty for a file that is missing or holds none.
@@ -190,7 +257,8 @@ fn work(a: &Args) -> Result<String, String> {
             rules_loader::shift_file_path(&site).ok_or("this layout keeps no rules for a shift")
         })
         .transpose()?;
-    if !a.set.is_empty() || !a.unset.is_empty() {
+    let changing = !a.set.is_empty() || !a.unset.is_empty();
+    if changing && !made_as_rules(a, &workspace)? {
         let _held = site
             .path("lock")
             .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
