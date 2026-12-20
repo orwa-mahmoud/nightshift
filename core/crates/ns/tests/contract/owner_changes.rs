@@ -623,7 +623,7 @@ mv status.part status"#;
         };
     }
     crate::support::without_worker_marks(&mut opener);
-    let opened = opener
+    let left = opener
         .env("HOST", HOST)
         .env("NS", env!("CARGO_BIN_EXE_ns"))
         .current_dir(&home)
@@ -632,7 +632,7 @@ mv status.part status"#;
         .stderr(Stdio::null())
         .status()
         .expect("the host opens");
-    assert!(opened.success());
+    assert!(left.success());
     let read = |name: &str| fs::read_to_string(home.join(name)).unwrap_or_default();
     let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
     while !home.join("status").exists() {
