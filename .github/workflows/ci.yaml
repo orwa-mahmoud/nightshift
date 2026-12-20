@@ -206,14 +206,14 @@ jobs:
           tzutil /s "Arabian Standard Time"
           "TEMP=$env:RUNNER_TEMP" >>$env:GITHUB_ENV
           "TMP=$env:RUNNER_TEMP" >>$env:GITHUB_ENV
+          "PSModuleAnalysisCachePath=$env:RUNNER_TEMP\powershell-commands" >>$env:GITHUB_ENV
       # Windows PowerShell's list of commands is made beside the build: see the script.
       - name: Compile the core and its tests
         run: |
           set -eu
           listed=
           if [ "$RUNNER_OS" = Windows ]; then
-            env -u PSModulePath powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass \
-              -File tests/windows/list-commands.ps1 &
+            pwsh -NoProfile -NonInteractive -File tests/windows/list-commands.ps1 &
             listed=$!
           fi
           cargo test --manifest-path core/Cargo.toml --workspace --locked --no-run
@@ -236,7 +236,7 @@ jobs:
       - name: Build the core
         run: cargo build --locked --manifest-path core/Cargo.toml
       - name: Install bats
-        run: sudo apt-get update && sudo apt-get install -y bats
+        run: sudo apt-get install -y bats || { sudo apt-get update && sudo apt-get install -y bats; }
       - name: Run the process, packaging and contract tests
         if: needs.changes.outputs.suite == 'true'
         run: |

@@ -423,12 +423,14 @@ pub fn git_identity() {
         std::env::set_var("TZ", RECORDED_ZONE);
         // To find a command such as Set-Content, Windows PowerShell lists those of every module on
         // the machine, many seconds of the processor, and keeps the list in the user's profile.
-        // Every fixture has a profile of its own, so they read the list of the user who runs them.
-        if let Some(own) = std::env::var_os("LOCALAPPDATA").filter(|_| cfg!(windows)) {
-            std::env::set_var(
-                "PSModuleAnalysisCachePath",
-                Path::new(&own).join("Microsoft/Windows/PowerShell/ModuleAnalysisCache"),
-            );
+        // Every fixture has a profile of its own, so they read the list of the user who runs them,
+        // unless the run names another, as CI does.
+        const LIST: &str = "PSModuleAnalysisCachePath";
+        if let Some(own) = std::env::var_os("LOCALAPPDATA")
+            .filter(|_| cfg!(windows) && std::env::var_os(LIST).is_none())
+        {
+            let list = Path::new(&own).join("Microsoft/Windows/PowerShell/ModuleAnalysisCache");
+            std::env::set_var(LIST, list);
         }
     });
 }
