@@ -3,6 +3,41 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.61.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.60.0...v0.61.0) (2026-12-20)
+
+
+### Features
+
+* automatically remove merged Builder worktrees after verification ([73e12c1](https://github.com/orwa-mahmoud/nightshift/commit/73e12c1bd6f29f84be44a3de87c918526735cb97))
+* choose the Coordinator's agent at Start, and see who watches a shift ([4c04688](https://github.com/orwa-mahmoud/nightshift/commit/4c04688d2c5aacf91a48ba430698fc53118d6fa0))
+* detect partial progress across shift and agent worktrees ([bed0357](https://github.com/orwa-mahmoud/nightshift/commit/bed03571ef1d50c5fe2e723b3dbb25d175a7ceeb))
+* file a paused shift on request and settle unmatched records by choice ([8c77360](https://github.com/orwa-mahmoud/nightshift/commit/8c77360bd166c9ec1cdf1a5a734876a7136aff53))
+* give each Builder an index and resources of its own ([43d5f94](https://github.com/orwa-mahmoud/nightshift/commit/43d5f94756eccd0c9798af22086d021f29ca7354))
+* guide every skill by shift ([8bf1b8c](https://github.com/orwa-mahmoud/nightshift/commit/8bf1b8c724cae54010b38e3fa9342d63fe6ac512))
+* keep every filed shift in the Archive and every completed item in its summary ([38a1232](https://github.com/orwa-mahmoud/nightshift/commit/38a12324a1ed42a4bc4a5372675ded38f354cfcf))
+* keep one folder from planning through archive ([9a9105e](https://github.com/orwa-mahmoud/nightshift/commit/9a9105e7c5744cc9bef9a6933af2d3befcdf1848))
+* let the agent name a shift's branch, or use a name checked before the start ([84e34f8](https://github.com/orwa-mahmoud/nightshift/commit/84e34f85a32690e2f539d6c53f2b7e27269870c1))
+* let the owner extend an armed shift and change its rules ([2962043](https://github.com/orwa-mahmoud/nightshift/commit/2962043ce88d6750f91744a8871fb2a67a7b82f8))
+* load character skills on demand during shifts ([72a4c2a](https://github.com/orwa-mahmoud/nightshift/commit/72a4c2ac6f676c107851b0d29216e29566961ae8))
+* merge a Builder's reviewed work into each repository ([60c9956](https://github.com/orwa-mahmoud/nightshift/commit/60c99569bff20a8c13a28e4bbb49e8a769dcf03c))
+* migrate a project's shifts to the shifts folder ([3a9a7a6](https://github.com/orwa-mahmoud/nightshift/commit/3a9a7a63ee159481046ce438c322e0352850c388))
+* name a shift's branch from the owner's words or the plan ([e579dd3](https://github.com/orwa-mahmoud/nightshift/commit/e579dd3f35c8ad5e23ccdd7bec27d3ea0564b200))
+* name shifts in every shipped language ([e7b980c](https://github.com/orwa-mahmoud/nightshift/commit/e7b980cf26355a02f31b6bf9b3e6f6185816f996))
+* record how much of Claude's usage windows is left ([a975fc6](https://github.com/orwa-mahmoud/nightshift/commit/a975fc620f57a99d408a32d382a84c514709f1e9))
+* review and judge the Builders' work where it is ([3731ccd](https://github.com/orwa-mahmoud/nightshift/commit/3731ccdc87ccbeb80bce993bad939be6d48fc884))
+* run core 0.2.0 ([d98e85e](https://github.com/orwa-mahmoud/nightshift/commit/d98e85e224c4962e9a5eaff1cf3658af7650e81a))
+* run core 0.2.0 ([#423](https://github.com/orwa-mahmoud/nightshift/issues/423)) ([4aec7d3](https://github.com/orwa-mahmoud/nightshift/commit/4aec7d3d26de6bb8fe7a922464813efee33dc5f8))
+* schedule a shift by its command ([e66f7fc](https://github.com/orwa-mahmoud/nightshift/commit/e66f7fcf889723558e613b4d8f6ddfcfacd4c8ba))
+* show a shift's branch, and write what each shift delivered ([a9ad9f6](https://github.com/orwa-mahmoud/nightshift/commit/a9ad9f628741736c09fa0d25eb6641a15a17cc27))
+* start and select a shift by name ([71849a8](https://github.com/orwa-mahmoud/nightshift/commit/71849a8bb930f388f14c162c6654f491d0582e81))
+
+
+### Bug Fixes
+
+* keep prompts, keys and tokens out of the process list ([f26a808](https://github.com/orwa-mahmoud/nightshift/commit/f26a80846841eb3eb8b28cf5685cb50f4f53fd88))
+* keep quotes and empty arguments on their way through ns.ps1 ([8467122](https://github.com/orwa-mahmoud/nightshift/commit/8467122ac4096715ea53924589c13819146e561b))
+* sign a browser in to the app with a session of its own ([2c664a1](https://github.com/orwa-mahmoud/nightshift/commit/2c664a19abe88c477d4dc32f324bb766968c6ced))
+
 ## [0.60.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.59.0...v0.60.0) (2026-12-19)
 
 
