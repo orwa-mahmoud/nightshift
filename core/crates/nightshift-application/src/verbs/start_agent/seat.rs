@@ -5,7 +5,7 @@ use nightshift_domain::assignment::Assignment;
 use nightshift_domain::assignment_pick::{character_id, words, Asked, Before};
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
 use nightshift_domain::assignment_resolve::Effective;
-use nightshift_domain::plan_records::{HostSeat, RoleSeat};
+use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::shift_records::{agent_name, AgentRole, BUILDER};
 use nightshift_infra::cast::{self, EFFORT_FIELD, HOST_FIELD, MODEL_FIELD, PLACE_FIELD};
 use nightshift_infra::site::Site;
@@ -107,6 +107,16 @@ fn same_agent(site: &Site, shift: &str, o: &Opts) -> String {
     agent_name(shift, role, &o.item)
 }
 
+/// What the Coordinator runs on, which an agent nobody names runs on too.
+fn coordinators(site: &Site, casting: &Casting, placed: &[Placed]) -> Result<HostSeat, String> {
+    let main = casting.coordinates_now(placed)?;
+    Ok(casting::seat_of(&main).unwrap_or_else(|| HostSeat {
+        host: shift_records::session_host(site),
+        model: None,
+        effort: None,
+    }))
+}
+
 /// Settle who the agent is: `o` gets the host, model and effort it runs on. An agent started again
 /// stays what it was given, until the plan's words for its place change or the command names
 /// another. A character or a skill that cannot be used is refused, and nothing takes its place.
@@ -152,16 +162,12 @@ pub(super) fn settle(site: &Site, o: &mut Opts) -> Result<Settled, u8> {
     let place = asks.pick(&placed);
     let words = place.map_or_default(words);
     let mut lines = place.map_or_default(|p| p.lines.clone());
-    let mut who = cast_now.effective(&lines, &project).map_err(unread)?;
-    if who.host.is_none() && seat.is_none() {
-        // Nobody says: an agent runs on the Coordinator's own host.
-        let own: RoleSeat = [
-            shift_records::session_host(site),
-            String::new(),
-            String::new(),
-        ];
-        who = cast_now.effective(&lines, &own).map_err(unread)?;
-    }
+    let own = coordinators(site, &cast_now, &placed).map_err(unread)?;
+    let first = cast_now
+        .settled(&lines, &project, seat.is_none().then_some(&own))
+        .map_err(unread)?;
+    let mut who = first.who;
+    lines = first.lines;
     // The place may be the same and the command name another agent for it.
     let stays = before
         .as_ref()

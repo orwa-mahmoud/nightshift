@@ -132,6 +132,42 @@ impl Branches {
         Some(&self.names[at])
     }
 
+    /// Every branch, as the repository spells it.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.names.iter().map(String::as_str)
+    }
+
+    /// The branches that a folder still there has checked out, as the repository spells them.
+    #[must_use]
+    pub fn checked_out(&self) -> Vec<&str> {
+        self.worktrees()
+            .into_iter()
+            .filter(|(at, on)| at.is_dir() && !on.is_empty())
+            .filter_map(|(_, on)| self.find(&on))
+            .collect()
+    }
+
+    /// Each worktree Git lists, with the branch it has checked out; empty for none.
+    fn worktrees(&self) -> Vec<(PathBuf, String)> {
+        let listed = git::exchange(&self.top, &["worktree", "list", "--porcelain"], b"", |c| {
+            c == 0
+        })
+        .map_or_default(|(_, said)| String::from_utf8_lossy(&said).into_owned());
+        let mut out: Vec<(PathBuf, String)> = Vec::new();
+        for line in listed.lines() {
+            if let Some(path) = line.strip_prefix("worktree ") {
+                out.push((PathBuf::from(path), String::new()));
+            } else if let (Some(on), Some(last)) = (
+                line.strip_prefix("branch ")
+                    .and_then(|on| on.strip_prefix(HEADS)),
+                out.last_mut(),
+            ) {
+                on.clone_into(&mut last.1);
+            }
+        }
+        out
+    }
+
     /// Whether a branch's name opens or continues `name`: Git keeps `a` as a file and `a/b` in a
     /// folder called `a`, so it cannot hold both.
     #[must_use]
@@ -150,20 +186,13 @@ impl Branches {
     /// Where `branch` is checked out, and whether Git still lists `wt` although its folder is gone.
     #[must_use]
     pub fn held(&self, branch: &str, wt: &Path) -> (Option<PathBuf>, bool) {
-        let listed = git::exchange(&self.top, &["worktree", "list", "--porcelain"], b"", |c| {
-            c == 0
-        })
-        .map_or_default(|(_, said)| String::from_utf8_lossy(&said).into_owned());
         let key = self.key(branch);
-        let (mut holder, mut lost, mut at) = (None, false, PathBuf::new());
-        for line in listed.lines() {
-            if let Some(path) = line.strip_prefix("worktree ") {
-                at = PathBuf::from(path);
-                lost |= crate::worktree_release::same(&at, wt) && !at.is_dir();
-            } else if let Some(on) = line.strip_prefix("branch refs/heads/") {
-                if at.is_dir() && self.key(on) == key {
-                    holder = Some(at.clone());
-                }
+        let (mut holder, mut lost) = (None, false);
+        for (at, on) in self.worktrees() {
+            let is_there = at.is_dir();
+            lost |= crate::worktree_release::same(&at, wt) && !is_there;
+            if is_there && !on.is_empty() && self.key(&on) == key {
+                holder = Some(at);
             }
         }
         (holder, lost)

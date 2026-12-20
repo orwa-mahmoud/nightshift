@@ -4,22 +4,26 @@
 //! and the record of every candidate and every verdict is Markdown beside the item's receipt.
 
 use std::fmt::Write as _;
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::judging::{self, Judging, Strategy, UnknownStrategy};
+use crate::judging::{self, Judging, Strategy, UnknownStrategy, Unworkable};
+use crate::written_list;
 
 /// The line that opens a competition. Plans written before it was called `Candidates:` say
 /// `Attempts:`, and are read the same.
-static CANDIDATES: LazyLock<Regex> = LazyLock::new(|| {
+pub(crate) static CANDIDATES: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^[-*]\s+\**(?:candidates|attempts)\**\s*:\**\s*(.*)$").expect("compiles")
 });
-static JUDGE: LazyLock<Regex> =
+pub(crate) static JUDGE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^[-*]\s+\**judge\**\s*:\**\s*(.*)$").expect("compiles"));
-static SEAT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[-*]\s+(\S.*)$").expect("compiles"));
-static NUMBER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[0-9]+").expect("compiles"));
-static GROUPS: LazyLock<Regex> = LazyLock::new(|| {
+pub(crate) static SEAT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[-*]\s+(\S.*)$").expect("compiles"));
+pub(crate) static NUMBER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[0-9]+").expect("compiles"));
+pub(crate) static GROUPS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?:groups? of\s+([0-9]+)|([0-9]+)\s+at a time)").expect("compiles")
 });
 
@@ -93,7 +97,7 @@ impl Judge {
 }
 
 /// How a candidate's line says the item's own Builder builds it.
-const OWN_BUILDER: &str = "the item's Builder";
+pub(crate) const OWN_BUILDER: &str = "the item's Builder";
 
 /// The candidates of a competition: how many, their pace and the seat of each Builder, an empty one
 /// for the item's own.
@@ -109,22 +113,6 @@ impl Candidates {
     #[must_use]
     pub fn parse(words: &str) -> Option<Self> {
         in_body(&[&format!("- Candidates: {words}")]).map(|plan| plan.candidates())
-    }
-
-    /// The line and the lines under it, each behind `depth`.
-    fn lines(&self, depth: &str) -> Vec<String> {
-        let named = self.seats.iter().take(self.count);
-        let last = named.clone().rposition(|s| !s.is_empty());
-        let mut out = vec![format!(
-            "{depth}- Candidates: {}, {}",
-            self.count,
-            self.pace.words()
-        )];
-        out.extend(named.take(last.map_or(0, |n| n + 1)).map(|seat| {
-            let words = if seat.is_empty() { OWN_BUILDER } else { seat };
-            format!("{depth}  - {words}")
-        }));
-        out
     }
 }
 
@@ -154,25 +142,19 @@ impl Plan {
     ///
     /// # Errors
     /// The item's line names no strategy, or a vote that nobody could cast.
-    pub fn strategy(&self) -> Result<Strategy, String> {
-        let strategy = self.judging.clone().map_err(|e| e.to_string())?;
+    pub fn strategy(&self) -> Result<Strategy, Unworkable> {
+        let strategy = self.judging.clone().map_err(Unworkable::Unknown)?;
         if strategy.is_vote() && self.judge.models.is_empty() {
-            return Err(format!(
-                "{} needs Judges: name one agent or more",
-                strategy.words()
-            ));
+            return Err(Unworkable::NoJudges(strategy));
         }
         if strategy.is_vote() && self.judge.coordinator {
-            return Err(format!(
-                "the Coordinator casts no ballot in {}: leave it out, it decides what the vote does not",
-                strategy.words()
-            ));
+            return Err(Unworkable::CoordinatorVotes(strategy));
         }
         Ok(strategy)
     }
 }
 
-fn indent(line: &str) -> usize {
+pub(crate) fn indent(line: &str) -> usize {
     line.len() - line.trim_start_matches([' ', '\t']).len()
 }
 
@@ -195,15 +177,34 @@ fn pace_of(value: &str) -> Pace {
     Pace::Together
 }
 
-fn judge_of(value: &str) -> Judge {
+/// Whether an entry of a `Judge:` line is the person.
+pub(crate) fn is_person(entry: &str) -> bool {
+    ["person", "me", "owner", "the person", "the owner"]
+        .iter()
+        .any(|w| entry.eq_ignore_ascii_case(w))
+}
+
+/// Whether an entry of a `Judge:` line is the Coordinator.
+pub(crate) fn is_coordinator(entry: &str) -> bool {
+    ["coordinator", "the coordinator"]
+        .iter()
+        .any(|w| entry.eq_ignore_ascii_case(w))
+}
+
+/// Where the entries of a `Judge:` line's words are.
+pub(crate) fn judge_entries(value: &str) -> Vec<Range<usize>> {
+    written_list::entries(value, &[';', ','], &[" after ", " then "])
+}
+
+/// Who the words of a `Judge:` line name; the Coordinator when they name nobody.
+#[must_use]
+pub fn judge_of(value: &str) -> Judge {
     let mut judge = Judge::default();
-    for part in crate::assignment::split(value, &[';', ','], &[" after ", " then "]) {
-        let part = part.trim();
-        match part.to_ascii_lowercase().as_str() {
-            "" => {}
-            "person" | "me" | "owner" | "the person" | "the owner" => judge.person = true,
-            "coordinator" | "the coordinator" => judge.coordinator = true,
-            _ => judge.models.push(part.to_owned()),
+    for at in judge_entries(value) {
+        match &value[at] {
+            entry if is_person(entry) => judge.person = true,
+            entry if is_coordinator(entry) => judge.coordinator = true,
+            entry => judge.models.push(entry.to_owned()),
         }
     }
     if !judge.person && !judge.coordinator && judge.models.is_empty() {
@@ -212,66 +213,115 @@ fn judge_of(value: &str) -> Judge {
     judge
 }
 
+/// What `line` says after the name `names` matches, as a piece of the line; empty for another line.
+pub(crate) fn value_of<'a>(names: &Regex, line: &'a str) -> &'a str {
+    names
+        .captures(line.trim())
+        .and_then(|c| c.get(1))
+        .map_or(&line[..0], |m| m.as_str().trim())
+}
+
+/// The lines of a competition among the lines under an item.
+pub(crate) struct Block {
+    /// The `Candidates:` line.
+    pub opens: usize,
+    /// The line of each candidate that names its Builder, in order. A line deeper than these is a
+    /// note of the candidate above it, and a comment is nobody's line.
+    pub seats: Vec<usize>,
+    /// The last line that belongs to the candidates.
+    pub last: usize,
+}
+
+/// The text between a comment's marks is on the lines from the one that opens it to the one that
+/// closes it: whether the line at hand is inside one, and the state after it.
+fn in_comment(line: &str, open: &mut bool) -> bool {
+    let was = *open;
+    if was {
+        *open = !line.contains("-->");
+    } else if let Some((lead, rest)) = line.split_once("<!--") {
+        *open = !rest.contains("-->");
+        return lead.trim().is_empty();
+    }
+    was
+}
+
+/// Where the competition of the lines `body` is; `None` when no line opens one.
+pub(crate) fn block(body: &[&str]) -> Option<Block> {
+    let opens = body.iter().position(|l| CANDIDATES.is_match(l.trim()))?;
+    let depth = indent(body[opens]);
+    let mut out = Block {
+        opens,
+        seats: Vec::new(),
+        last: opens,
+    };
+    let mut comment = false;
+    for (at, line) in body.iter().enumerate().skip(opens + 1) {
+        if line.trim().is_empty() {
+            continue;
+        }
+        if indent(line) <= depth {
+            break;
+        }
+        out.last = at;
+        let is_seat = !in_comment(line, &mut comment)
+            && SEAT.is_match(line.trim())
+            && out
+                .seats
+                .first()
+                .is_none_or(|first| indent(line) <= indent(body[*first]));
+        if is_seat {
+            out.seats.push(at);
+        }
+    }
+    Some(out)
+}
+
+/// The first line of `body` that `names` matches, outside the candidates of `block`.
+pub(crate) fn beside(body: &[&str], block: &Block, names: &Regex) -> Option<usize> {
+    let inside = block.opens..=block.last;
+    (0..body.len()).find(|n| !inside.contains(n) && names.is_match(body[*n].trim()))
+}
+
+/// How many candidates the words of a `Candidates:` line say, and where the number is.
+pub(crate) fn number_in(value: &str) -> Option<(usize, Range<usize>)> {
+    // The pace's own number is not the count: "in groups of 2" names no count.
+    let pace = GROUPS.find(value).map(|m| m.range());
+    NUMBER
+        .find_iter(value)
+        .find(|m| pace.as_ref().is_none_or(|p| !p.contains(&m.start())))
+        .and_then(|m| Some((m.as_str().parse().ok()?, m.range())))
+}
+
 /// The competition an item asks for, from the lines under its own line. `None` for an item that
 /// names fewer than two: it is worked once, as any item is.
 #[must_use]
 pub fn in_body(body: &[&str]) -> Option<Plan> {
-    let (mut number, mut pace, mut seats) = (0usize, Pace::Together, Vec::new());
-    let mut judge: Option<Judge> = None;
-    // The indent of the `Candidates:` line while its seats are being read.
-    let mut within: Option<usize> = None;
-    let mut seen = false;
-    for line in body {
-        let (depth, text) = (indent(line), line.trim());
-        if text.is_empty() {
-            continue;
-        }
-        if within.is_some_and(|opened| depth > opened) {
-            seats.extend(SEAT.captures(text).map(|found| match found[1].trim() {
-                own if own.eq_ignore_ascii_case(OWN_BUILDER) => String::new(),
-                seat => seat.to_owned(),
-            }));
-            continue;
-        }
-        within = None;
-        if let Some(found) = CANDIDATES.captures(text).filter(|_| !seen) {
-            seen = true;
-            let value = found[1].trim();
-            // The pace's own number is not the count: "in groups of 2" names no count.
-            let counted = GROUPS.replace(value, "");
-            number = NUMBER
-                .find(&counted)
-                .and_then(|m| m.as_str().parse().ok())
-                .unwrap_or(0);
-            pace = pace_of(value);
-            within = Some(depth);
-        } else if let Some(found) = JUDGE.captures(text).filter(|_| judge.is_none()) {
-            judge = Some(judge_of(found[1].trim()));
-        }
-    }
+    let block = block(body)?;
+    let mut seats: Vec<String> = block
+        .seats
+        .iter()
+        .map(|at| match value_of(&SEAT, body[*at]) {
+            own if own.eq_ignore_ascii_case(OWN_BUILDER) => String::new(),
+            seat => seat.to_owned(),
+        })
+        .collect();
+    let value = value_of(&CANDIDATES, body[block.opens]);
+    let number = number_in(value).map_or(0, |(n, _)| n);
     let count = number.max(seats.len());
     if count < 2 {
         return None;
     }
     seats.resize(count, String::new());
+    let judging = beside(body, &block, &judging::JUDGING);
     Some(Plan {
         count,
-        pace,
+        pace: pace_of(value),
         seats,
-        judge: judge.unwrap_or_else(|| judge_of("")),
-        judging: judging::in_body(body),
+        judge: judge_of(
+            beside(body, &block, &JUDGE).map_or_default(|at| value_of(&JUDGE, body[at])),
+        ),
+        judging: judging::in_body(&judging.map(|at| body[at]).into_iter().collect::<Vec<_>>()),
     })
-}
-
-/// Where the `Candidates:` line of `lines` is and how many lines under it name a seat.
-fn block(lines: &[&str]) -> Option<(usize, usize)> {
-    let opens = lines.iter().position(|l| CANDIDATES.is_match(l.trim()))?;
-    let depth = indent(lines[opens]);
-    let seats = lines[opens + 1..]
-        .iter()
-        .take_while(|l| !l.trim().is_empty() && indent(l) > depth)
-        .count();
-    Some((opens, seats))
 }
 
 /// Whether `line` is one of those that ask for a competition.
@@ -281,73 +331,6 @@ pub fn is_line(line: &str) -> bool {
     [&*CANDIDATES, &*JUDGE, &*judging::JUDGING]
         .iter()
         .any(|names| names.is_match(line))
-}
-
-/// The lines under an item with the candidates `to`, its judge and its strategy left as they are;
-/// `None` takes the whole competition off.
-#[must_use]
-pub fn staged(body: &[String], to: Option<&Candidates>) -> Vec<String> {
-    let lines: Vec<&str> = body.iter().map(String::as_str).collect();
-    let now = block(&lines);
-    let mut out = body.to_vec();
-    let Some(to) = to else {
-        if let Some((opens, seats)) = now {
-            out.drain(opens..=opens + seats);
-        }
-        out.retain(|l| !is_line(l));
-        return out;
-    };
-    if let Some((opens, seats)) = now {
-        let depth = &lines[opens][..indent(lines[opens])];
-        out.splice(opens..=opens + seats, to.lines(depth));
-    } else {
-        let end = lines.iter().rposition(|l| !l.trim().is_empty());
-        let end = end.map_or(0, |n| n + 1);
-        out.splice(end..end, to.lines("  "));
-    }
-    out
-}
-
-/// The lines under an item with its judge and its strategy as given; a part left out stays as it
-/// is. `None` for an item that holds no competition.
-#[must_use]
-pub fn judged(
-    body: &[String],
-    judge: Option<&str>,
-    strategy: Option<Strategy>,
-) -> Option<Vec<String>> {
-    let lines: Vec<&str> = body.iter().map(String::as_str).collect();
-    in_body(&lines)?;
-    let (opens, seats) = block(&lines)?;
-    let depth = indent(lines[opens]);
-    let mut out: Vec<String> = body.to_vec();
-    // After the candidates, and the strategy after the judge.
-    let mut after = opens + seats;
-    let written = [
-        (
-            &*JUDGE,
-            judge.map(|j| format!("- Judge: {}", judge_of(j).words())),
-        ),
-        (&*judging::JUDGING, strategy.map(Strategy::line)),
-    ];
-    for (names, line) in written {
-        let inside = opens..=opens + seats;
-        let now = (0..out.len()).find(|n| !inside.contains(n) && names.is_match(out[*n].trim()));
-        let line = line.map(|l| format!("{}{l}", &lines[opens][..depth]));
-        match (now, line) {
-            (Some(at), Some(line)) => {
-                out[at] = line;
-                after = at;
-            }
-            (Some(at), None) => after = at,
-            (None, Some(line)) => {
-                after += 1;
-                out.insert(after, line);
-            }
-            (None, None) => {}
-        }
-    }
-    Some(out)
 }
 
 /// The competition the item labelled `label` asks for in a punch list.
@@ -955,32 +938,6 @@ mod tests {
     }
 
     #[test]
-    fn an_items_judge_and_strategy_are_written_in_place_or_after_its_candidates() {
-        let body = |text: &str| text.lines().map(str::to_owned).collect::<Vec<_>>();
-        let plain =
-            body("  - Make it fast.\n  - Candidates: 2\n    - codex\n    - claude\n  - Verify: x");
-        let set = judged(
-            &plain,
-            Some("claude; codex; claude"),
-            Some(Strategy::Ranked),
-        )
-        .expect("set");
-        assert_eq!(
-            set.join("\n"),
-            "  - Make it fast.\n  - Candidates: 2\n    - codex\n    - claude\n  - Judge: claude; codex; claude\n  - Judging: ranked voting\n  - Verify: x"
-        );
-        let lines: Vec<&str> = set.iter().map(String::as_str).collect();
-        assert_eq!(
-            in_body(&lines).expect("several").strategy(),
-            Ok(Strategy::Ranked)
-        );
-        let again = judged(&set, None, Some(Strategy::Majority)).expect("set");
-        assert_eq!(again[5], "  - Judging: majority vote");
-        assert_eq!(again.len(), set.len());
-        assert_eq!(judged(&body("  - Verify: x"), Some("codex"), None), None);
-    }
-
-    #[test]
     fn a_vote_needs_judges_and_the_coordinator_is_not_one_of_them() {
         let strategy = |judge: &str| {
             let judge = format!("  - Judge: {judge}");
@@ -994,7 +951,7 @@ mod tests {
         let unknown = in_body(&["  - Candidates: 2", "  - Judging: coin toss"]).expect("several");
         assert!(unknown
             .strategy()
-            .is_err_and(|why| why.contains("coin toss")));
+            .is_err_and(|why| why.to_string().contains("coin toss")));
     }
 
     #[test]

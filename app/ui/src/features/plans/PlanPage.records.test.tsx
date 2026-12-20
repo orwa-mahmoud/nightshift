@@ -71,7 +71,7 @@ describe("a plan's view", () => {
       if (url.endsWith("/labels")) return json(NO_LABELS);
       if (method === "POST") {
         posts.push({ url, body });
-        if (url.endsWith("/item-ids")) {
+        if (url.endsWith("/item-ids") || url.endsWith("/edits")) {
           items = withIds(items);
           return json({ plan: planOf(items) });
         }
@@ -137,10 +137,8 @@ describe("a plan's view", () => {
 
     // The fourth item shares its title with the first two and has no id yet.
     await noReview(before[3] ?? document.body);
-    await waitFor(() => { expect(posts).toHaveLength(2); });
-    expect(posts[0]).toEqual({ url: "/api/projects/p1/plans/draft/item-ids", body: {} });
-    expect(posts[1]?.url).toBe("/api/projects/p1/plans/draft/items/n004/assignment");
-    expect(posts[1]?.body).toEqual({ review: "none" });
+    await waitFor(() => { expect(posts).toHaveLength(1); });
+    expect(posts[0]).toMatchObject({ url: "/api/projects/p1/plans/draft/edits", body: { op: "agent", at: "reviewer", item: 4, to: "none" } });
 
     // The plan as it stands after the ids: the same items in the same places.
     await waitFor(() => { expect(screen.getAllByTestId("plan-item").map((card) => card.getAttribute("data-item"))).toEqual(["aa11", "n002", "cc33", "n004"]); });
@@ -148,8 +146,8 @@ describe("a plan's view", () => {
 
     // An item that has its id is saved by it, with no second assignment.
     await noReview(screen.getAllByTestId("plan-item")[1] ?? document.body);
-    await waitFor(() => { expect(posts).toHaveLength(3); });
-    expect(posts[2]?.url).toBe("/api/projects/p1/plans/draft/items/n002/assignment");
+    await waitFor(() => { expect(posts).toHaveLength(2); });
+    expect(posts[1]?.body).toMatchObject({ item: "n002", to: "none" });
   });
 
   it("lays the plan out as its gates, items and contract, with the contract read as text", async () => {
@@ -179,7 +177,7 @@ describe("a plan's view", () => {
     expect(branchBox).toHaveValue("shift/2026-12-06-a-local-ui");
     expect(within(dialog).getByRole("combobox", { name: "Settings" })).toHaveValue("The project's own rules");
     // Only the branch and the settings are asked for: the coordinator default names the agent.
-    expect(within(dialog).queryByRole("combobox", { name: "On" })).toBeNull();
+    expect(within(dialog).queryByRole("combobox", { name: "Coordinator's agent and model" })).toBeNull();
 
     await userEvent.clear(branchBox);
     await userEvent.type(branchBox, "shift/retry-the-export");
@@ -218,12 +216,12 @@ describe("a plan's view", () => {
 
   it("starts on the plan's own Coordinator with its effort, which the window shows by name", async () => {
     items = MIXED;
-    team = { coordinator: { host: "codex", model: "gpt-5", effort: "high" }, builders: null };
+    team = { coordinator: { host: "codex", model: "gpt-5", effort: "high" }, builders: null, commits: { value: "builders", source: "built-in" } };
     start();
     await screen.findAllByTestId("plan-item");
     await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
     const dialog = await screen.findByTestId("start-dialog");
-    await waitFor(() => { expect(within(dialog).getByRole("combobox", { name: "On" })).toHaveValue("codex · gpt-5 · high"); });
+    await waitFor(() => { expect(within(dialog).getByRole("combobox", { name: "Coordinator's agent and model" })).toHaveValue("codex · gpt-5 · high"); });
     await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
     await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "codex", background: true, model: "gpt-5", effort: "high" } }]); });
   });
@@ -253,7 +251,7 @@ describe("a plan's view", () => {
     const dialog = await screen.findByTestId("start-dialog");
     const go = within(dialog).getByRole("button", { name: "Start in the background" });
     expect(go).toBeDisabled();
-    await userEvent.click(within(dialog).getByRole("combobox", { name: "On" }));
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "Coordinator's agent and model" }));
     await userEvent.click(await screen.findByRole("option", { name: /gpt-5/ }));
     await userEvent.click(go);
     await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "codex", background: true, model: "gpt-5" } }]); });

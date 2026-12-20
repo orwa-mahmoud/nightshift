@@ -115,7 +115,7 @@ describe("a conversation", () => {
       await userEvent.click(picker);
       await userEvent.click(await screen.findByRole("option", { name: option }));
     };
-    await pick("Model", "fable[1m]");
+    await pick("Model", "fable · 1M");
     await pick("Model", "opus");
     await pick("Effort", "high");
     await userEvent.type(await screen.findByLabelText("Write a message"), "hello{Enter}");

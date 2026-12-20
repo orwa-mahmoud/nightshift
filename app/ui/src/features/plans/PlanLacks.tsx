@@ -9,7 +9,7 @@ import { AgentChecks, useAgentChecks } from "./AgentChecks";
 import type { ItemPart } from "./ItemEditor";
 
 /** Where a click on what is missing leads: an item's part, who works it, or the gates. */
-export type PlanPart = { readonly item: number; readonly part: ItemPart | "roles" } | { readonly gates: true };
+export type PlanPart = { readonly item: number; readonly part: ItemPart | "roles" | "repositories" } | { readonly gates: true };
 
 /** The part of an item a click on each kind opens. */
 const PART_OF = { [PLAN_LACKS.verify]: "verify", [PLAN_LACKS.evidence]: "evidence", [PLAN_LACKS.missing]: "what", [PLAN_LACKS.later]: "what" } as const;

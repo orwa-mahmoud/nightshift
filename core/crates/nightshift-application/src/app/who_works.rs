@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
-use nightshift_domain::assignment_places::Said;
+use nightshift_domain::assignment_places::{words, Written};
 use nightshift_domain::plan_records::{HostSeat, Plan, PlanItem};
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::review::Verdict;
@@ -19,7 +19,7 @@ use nightshift_infra::app_store::AppStore;
 use nightshift_infra::hosts;
 
 use super::council::{NsPlans, PlanFiles};
-use super::plan_edits::{self, revision};
+use super::plan_edits::{self, revision, Edited};
 use super::plans::{self, PlansError};
 use super::records::{in_folder, layout, RecordError};
 use super::{history, settings, shifts};
@@ -326,7 +326,7 @@ fn take(project: &Path, key: &str, s: &Suggestion) -> Result<(), PlansError> {
         let plan = plans::plan(project, key)?;
         let now = plan.items.iter().find(|i| i.id.as_ref() == Some(&s.item));
         let mut said = now
-            .and_then(|i| Said::by_item(i).builder)
+            .and_then(|i| words(&Written::by_item(i).builder))
             .unwrap_or_default();
         said.seat = HostSeat::of(seat.clone());
         plans::assign(project, key, &s.item, &json!({ "builder": said.to_json() }))?;
@@ -368,16 +368,60 @@ pub fn assign(
     item: &str,
     body: &Value,
 ) -> Result<Plan, PlansError> {
-    let text = NsPlans
-        .read(project, key)
-        .map_err(PlansError::Unreadable)?
-        .text;
-    let suggestion = suggested(project_id, key, &text)?
-        .into_iter()
-        .find(|s| s.item == item);
-    let assigned = plans::assign(project, key, item, body)?;
-    let Some(suggestion) = suggestion.filter(|s| !s.files.is_empty()) else {
-        return Ok(assigned);
+    with_suggested_files(project, project_id, key, Some(item), || {
+        plans::assign(project, key, item, body)
+    })
+}
+
+/// Makes the edit `body` names, as [`plan_edits::edit`], with the files a suggestion named for the
+/// item whose agents it changes.
+///
+/// # Errors
+/// As [`plan_edits::edit`].
+pub fn edit(
+    project: &Path,
+    project_id: &str,
+    key: &str,
+    body: &Value,
+) -> Result<Edited, PlansError> {
+    let is = |name: &str, word: &str| body[name].as_str() == Some(word);
+    let builder = super::contract::value("PLAN_PLACES", "builder");
+    let item = body["item"]
+        .as_str()
+        .filter(|_| is("op", "agent") && is("at", builder));
+    let mut made = None;
+    let plan = with_suggested_files(project, project_id, key, item, || {
+        let edited = plan_edits::edit(project, key, body)?;
+        made = edited.item;
+        Ok(edited.plan)
+    })?;
+    Ok(Edited { plan, item: made })
+}
+
+/// What `work` made of the plan, then with the files a suggestion for `item` named, when there is
+/// one.
+fn with_suggested_files(
+    project: &Path,
+    project_id: &str,
+    key: &str,
+    item: Option<&str>,
+    work: impl FnOnce() -> Result<Plan, PlansError>,
+) -> Result<Plan, PlansError> {
+    let suggestion = match item {
+        None => None,
+        Some(item) => {
+            let text = NsPlans
+                .read(project, key)
+                .map_err(PlansError::Unreadable)?
+                .text;
+            suggested(project_id, key, &text)?
+                .into_iter()
+                .find(|s| s.item == item && !s.files.is_empty())
+        }
+    };
+    let made = work()?;
+    let Some(suggestion) = suggestion else {
+        return Ok(made);
     };
     touches(project, key, &suggestion)?;
     plans::plan(project, key)

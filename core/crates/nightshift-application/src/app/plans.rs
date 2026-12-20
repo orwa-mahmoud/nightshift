@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use nightshift_domain::assignment::Assignment;
+use nightshift_domain::assignment_places;
 use nightshift_domain::layout::{LAYOUT_VERSION, STATE_FOLDER};
 use nightshift_domain::naming::slug;
 use nightshift_domain::plan_records::{self as records, Decision, Plan};
@@ -65,6 +65,8 @@ pub enum PlansError {
     Answered(Box<Decision>),
     /// The part of the plan changed since it was read; it is carried, as it now reads.
     Changed(String),
+    /// The plan could not be written, and stands as it did: why, for the log.
+    NotSaved(String),
     /// The records cannot be read; the message names the file.
     Unreadable(String),
 }
@@ -416,10 +418,11 @@ pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
 
 /// What one line says of its agent, from its JSON form, in the words the line holds.
 pub(super) fn assignment(v: &Value) -> Result<String, PlansError> {
-    object(v, &["host", "model", "effort", "character", "skills"])?;
-    Assignment::from_json(v)
-        .map(|said| said.to_string())
-        .map_err(|_| PlansError::Invalid)
+    object(
+        v,
+        &["host", "model", "effort", "character", "skills", "unread"],
+    )?;
+    assignment_places::written_words(v).map_err(|_| PlansError::Invalid)
 }
 
 /// The words of each role line that the fields `builder`, `review` and `fallback` of `f` set;
@@ -489,8 +492,6 @@ pub fn assign(project: &Path, key: &str, item: &str, body: &Value) -> Result<Pla
 
 /// How many times the site lock is tried before the write is refused.
 const LOCK_TRIES: u32 = 20;
-/// The most branch names read for the start choices; Git's own listing is cut there.
-const BRANCH_LIST_BYTES: usize = 256 * 1024;
 
 /// The repositories a person chose for a project that holds several, by name; none for any other.
 #[must_use]
@@ -551,7 +552,7 @@ pub fn assign_ids(project: &Path, key: &str) -> Result<Plan, PlansError> {
         }
         let next = nightshift_domain::punch::assign_ids(&markdown, &fresh);
         nightshift_infra::write::replace(&file, &next)
-            .map_err(|e| PlansError::Unreadable(format!("{}: {e}", file.display())))?;
+            .map_err(|e| PlansError::NotSaved(format!("{}: {e}", file.display())))?;
     }
     plan(project, key)
 }
@@ -560,8 +561,10 @@ pub fn assign_ids(project: &Path, key: &str) -> Result<Plan, PlansError> {
 /// member settings the project keeps, and the coordinator default that names the host.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StartOptions {
-    /// The branch the project's checkout is on; none outside a Git repository or on no branch.
+    /// The branch the project's checkout is on; none outside a Git repository, on no branch, or in
+    /// a project of several repositories.
     pub branch: Option<String>,
+    /// The branches a start of the plan can work on.
     pub branches: Vec<String>,
     /// The names `ns start-shift --settings` takes.
     pub settings: Vec<String>,
@@ -570,26 +573,13 @@ pub struct StartOptions {
     pub plan_room_open: bool,
 }
 
-/// The choices Start shows for the project.
+/// The choices Start shows for the plan `key` of the project.
 ///
 /// # Errors
 /// The settings folder or the rules cannot be read.
-pub fn start_options(project: &Path) -> Result<StartOptions, PlansError> {
-    let git = |args: &[&str]| match nightshift_infra::git::read(project, args, BRANCH_LIST_BYTES) {
-        Ok((out, _)) => out,
-        Err(why) => {
-            eprintln!("ns ui: reading the branches for Start failed: {why}");
-            String::new()
-        }
-    };
-    let branch =
-        Some(git(&["branch", "--show-current"]).trim().to_owned()).filter(|b| !b.is_empty());
-    let mut branches: Vec<String> = git(&["branch", "--format=%(refname:short)"])
-        .lines()
-        .map(|l| l.trim().to_owned())
-        .filter(|l| !l.is_empty() && !l.starts_with('('))
-        .collect();
-    branches.sort();
+pub fn start_options(project: &Path, key: &str) -> Result<StartOptions, PlansError> {
+    let site = site(project)?;
+    let list = text(&list_file(project, key)?)?.unwrap_or_default();
     let mut settings: Vec<String> =
         super::records::file_names(&folder(project, "settings")?, |n| {
             has_extension(n, "json") && !n.starts_with('.')
@@ -603,14 +593,13 @@ pub fn start_options(project: &Path) -> Result<StartOptions, PlansError> {
         .collect();
     settings.sort();
     let [coordinator, _, _] = agent_defaults(project)?;
-    let plan_room_open = nightshift_infra::site::Site::open(project, None)
-        .is_ok_and(|site| nightshift_infra::plan_room::is_open(&site));
+    let (branch, branches) = crate::verbs::start_preflight::branches(&site, &list);
     Ok(StartOptions {
         branch,
         branches,
         settings,
         coordinator,
-        plan_room_open,
+        plan_room_open: nightshift_infra::plan_room::is_open(&site),
     })
 }
 

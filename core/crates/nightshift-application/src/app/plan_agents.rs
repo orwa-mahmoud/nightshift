@@ -9,6 +9,8 @@ use serde_json::{json, Map, Value};
 use nightshift_domain::assignment::Chosen;
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
 use nightshift_domain::assignment_resolve::{Effective, Found, Origin, Problem};
+use nightshift_domain::plan_records::HostSeat;
+use nightshift_domain::shift_choices;
 use nightshift_domain::skill::SkillRef;
 use nightshift_infra::site::Site;
 
@@ -27,6 +29,7 @@ fn origin(from: Origin) -> &'static str {
             Origin::Plan => "plan",
             Origin::Project => "project",
             Origin::Character => "character",
+            Origin::Coordinator => "coordinator",
         },
     )
 }
@@ -42,8 +45,8 @@ fn skill(s: &SkillRef) -> Value {
     json!({ "source": s.source, "key": s.key })
 }
 
-/// What stands in the way of the place's character and skills. Whether its host runs and has the
-/// model is not in it: each host answers for itself, on its own request.
+/// What stands in the way of the place's agent, character and skills. Whether its host has the model
+/// is not in it: each host answers for itself, on its own request.
 fn problem(p: &Problem, who: &Effective) -> Option<Value> {
     let (kind, from, named, what) = match p {
         Problem::UnknownCharacter { id, name, from } => (
@@ -74,9 +77,15 @@ fn problem(p: &Problem, who: &Effective) -> Option<Value> {
         Problem::UnreadableSkill { skill: s, from, .. } => {
             ("unreadableSkill", from, "skill", skill(s))
         }
-        Problem::NoHost | Problem::HostUnavailable { .. } | Problem::ModelUnavailable { .. } => {
-            return None
+        Problem::HostUnavailable { host, why, from } => {
+            return Some(json!({
+                "kind": value("ASSIGNMENT_PROBLEMS", why.key()),
+                "from": origin(*from),
+                "host": host,
+                "why": why.to_string(),
+            }))
         }
+        Problem::NoHost | Problem::ModelUnavailable { .. } => return None,
     };
     Some(json!({
         "kind": value("ASSIGNMENT_PROBLEMS", kind),
@@ -142,15 +151,18 @@ fn misread_json(m: &Misread) -> Value {
     json!({
         "item": m.item.as_ref().map(|i| i.number),
         "line": m.line,
+        "entry": m.entry,
+        "words": m.words,
         "why": m.why.to_string(),
     })
 }
 
-/// Every agent the open work of the plan `key` names, and every line of it that cannot be read.
+/// Every agent the open work of the plan `key` names, as each would work once the start is asked to
+/// run on `asked`, and every line of it that cannot be read.
 ///
 /// # Errors
 /// No such plan, or the person's characters cannot be read.
-pub fn of(project: &Path, key: &str) -> Result<Value, PlansError> {
+pub fn of(project: &Path, key: &str, asked: Option<&HostSeat>) -> Result<Value, PlansError> {
     super::plans::plan_path(project, key)?;
     let text = NsPlans
         .read(project, key)
@@ -159,9 +171,20 @@ pub fn of(project: &Path, key: &str) -> Result<Value, PlansError> {
     let site = Site::open(project, None)
         .map_err(|e| PlansError::Unreadable(format!("the layout table: {e:?}")))?
         .for_shift("");
-    let (seen, misread) = casting::all(&site, &text).map_err(PlansError::Unreadable)?;
+    let (seen, misread) = casting::all(&site, &text, asked).map_err(PlansError::Unreadable)?;
+    let of_shift = shift_choices::unread(&text)
+        .into_iter()
+        .map(|(line, words)| {
+            json!({
+                "item": null,
+                "line": line,
+                "entry": null,
+                "words": words,
+                "why": "it names no choice this line has",
+            })
+        });
     Ok(json!({
         "agents": seen.iter().map(agent_json).collect::<Vec<_>>(),
-        "misread": misread.iter().map(misread_json).collect::<Vec<_>>(),
+        "misread": misread.iter().map(misread_json).chain(of_shift).collect::<Vec<_>>(),
     }))
 }

@@ -1,6 +1,7 @@
 import type { AssignmentProblem, PlanAgent, Seat } from "@contracts/plans";
 import { ASSIGNMENT_ORIGINS, PLAN_PLACES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
+import { useAgentTitle } from "@shared/agents/use-agents";
 import { useSeatName } from "@shared/agents/use-seat-name";
 import { useTranslation } from "react-i18next";
 import type { LineRef } from "./lines";
@@ -13,6 +14,7 @@ export const seatOfAgent = ({ host, model, effort }: PlanAgent): Seat | null =>
 export const useAgentWords = (projectId: string) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const nameOf = useSeatName(projectId);
+  const titleOf = useAgentTitle();
   return {
     nameOf,
     /** The role of a line's agent, with its number where several share it. */
@@ -25,11 +27,13 @@ export const useAgentWords = (projectId: string) => {
       const seat = agent === undefined ? null : seatOfAgent(agent);
       if (agent === undefined || seat === null) return t("agents.coordinatorsChoice");
       const from = agent.model?.from === ASSIGNMENT_ORIGINS.character ? ASSIGNMENT_ORIGINS.character : agent.host?.from;
+      if (from === ASSIGNMENT_ORIGINS.coordinator) return t("agents.from.coordinator", { agent: nameOf(seat) });
       if (from === ASSIGNMENT_ORIGINS.character) return t("agents.from.character", { agent: nameOf(seat) });
       if (from === ASSIGNMENT_ORIGINS.builder) return t("agents.from.builder", { agent: nameOf(seat) });
       return from === ASSIGNMENT_ORIGINS.project ? t("agents.from.project", { agent: nameOf(seat) }) : t("fromPlan", { seat: nameOf(seat) });
     },
     problem: (problem: AssignmentProblem): string => {
+      if ("host" in problem) return t(`agents.problems.${problem.kind}`, { agent: titleOf(problem.host) });
       if ("skill" in problem) return t(`agents.problems.${problem.kind}`, { skill: problem.skill.key, source: problem.skill.source });
       return t(`agents.problems.${problem.kind}`, { character: problem.character.name });
     },

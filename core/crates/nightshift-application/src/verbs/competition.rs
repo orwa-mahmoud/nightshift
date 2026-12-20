@@ -11,7 +11,9 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use nightshift_domain::assignment::Assignment;
+use nightshift_domain::assignment_places::Place;
 use nightshift_domain::competition::{self as plan, Plan, Record, Standing, Verdict};
+use nightshift_domain::competition_edit::Change;
 use nightshift_domain::judging::{listed, Strategy};
 use nightshift_domain::plan_edit::{self, Edit, Refused};
 use nightshift_domain::punch::{self, ItemState};
@@ -264,29 +266,20 @@ fn planned(a: &Args, it: &Item) -> Result<Plan, Stop> {
     })
 }
 
-/// The seat that builds a candidate the item leaves open: the item's own Builder, else the one the
-/// rules name, else the host the shift itself runs on.
-fn default_seat(it: &Item, id: &str) -> String {
-    let own = worker_seats::read(&it.punch, id).map_or_default(|[worker, _, _]| worker);
-    if !own.trim().is_empty() {
-        return own;
-    }
-    let rule = |field: &str| {
-        nightshift_infra::prefs::pref(
-            &it.site,
-            nightshift_domain::rules::AGENTS_BLOCK,
-            &format!("{}.{field}", nightshift_domain::shift_records::BUILDER),
-        )
-    };
-    let clean = |v: String| Some(v).filter(|v| !matches!(v.as_str(), "" | "null"));
-    match clean(rule("host")) {
-        Some(host) => worker_seats::render(&Seat::Host {
-            host,
-            model: clean(rule("model")).unwrap_or_default(),
-            effort: clean(rule("effort")).unwrap_or_default(),
-        }),
-        None => nightshift_infra::shift_records::session_host(&it.site),
-    }
+/// The agent that builds candidate `number` where its own line leaves that open, in the words of the
+/// plan's lines: as start-agent finds it.
+fn default_seat(it: &Item, id: &str, number: usize) -> String {
+    crate::casting::all(&it.site, &it.punch, None)
+        .ok()
+        .and_then(|(seen, _)| {
+            seen.into_iter().find(|s| {
+                let is_its = s.place.item.as_ref().and_then(|i| i.id.as_deref()) == Some(id);
+                is_its && s.place.place == Place::Candidate(number)
+            })
+        })
+        .map(|s| s.who.assignment().to_string())
+        .filter(|words| !words.is_empty())
+        .unwrap_or_else(|| nightshift_infra::shift_records::session_host(&it.site))
 }
 
 /// The `start-agent` arguments that name who takes a seat: none for a line that names only a
@@ -317,11 +310,24 @@ fn seat_args(spec: &str) -> Option<Vec<String>> {
 }
 
 /// Start the Builder of candidate `number`, or Judge `number`, as `flag` says; its own verdict lines
-/// are relayed under that name.
-fn launch(it: &Item, id: &str, flag: &str, number: usize, spec: &str) -> bool {
-    let Some(seat) = seat_args(spec) else {
-        println!("refuse {flag} {number} names no host or custom agent this project knows: {spec}");
+/// are relayed under that name. `named` is the agent its own line names, empty for a candidate that
+/// leaves it to the item's Builder, the plan and the project.
+fn launch(it: &Item, id: &str, flag: &str, number: usize, named: &str) -> bool {
+    let seat = if named.is_empty() {
+        Some(Vec::new())
+    } else {
+        seat_args(named)
+    };
+    let Some(seat) = seat else {
+        println!(
+            "refuse {flag} {number} names no host or custom agent this project knows: {named}"
+        );
         return false;
+    };
+    let spec = if named.is_empty() {
+        default_seat(it, id, number)
+    } else {
+        named.to_owned()
     };
     let exe = std::env::current_exe().unwrap_or_default();
     let out = Command::new(exe)
@@ -401,7 +407,6 @@ fn start(a: &Args, it: &Item) -> Result<u8, Stop> {
         .at_once(p.count)
         .saturating_sub(count(&builders, AgentState::Running));
     let waiting = left(a, it).unstarted;
-    let fallback = default_seat(it, &a.item);
     let mut started = 0usize;
     let mut failed: Vec<usize> = Vec::new();
     // A Builder that cannot start takes no turn from the next one.
@@ -410,12 +415,7 @@ fn start(a: &Args, it: &Item) -> Result<u8, Stop> {
             break;
         }
         let named = p.seats[number - 1].trim();
-        let spec = if named.is_empty() {
-            fallback.as_str()
-        } else {
-            named
-        };
-        let up = launch(it, &a.item, "candidate", number, spec);
+        let up = launch(it, &a.item, "candidate", number, named);
         if up {
             started += 1;
         } else {
@@ -511,7 +511,7 @@ fn show_plan(p: Option<&Plan>) -> String {
                 p.pace.words(),
                 p.judge.words(),
                 p.strategy()
-                    .map_or_else(|why| why, |s| s.words().to_owned())
+                    .map_or_else(|why| why.to_string(), |s| s.words().to_owned())
             )
         },
     )
@@ -791,11 +791,19 @@ fn set(a: &Args) -> Result<String, Stop> {
         Edit::NoCompetition { id: a.item.clone() }
     } else {
         let now = asked_in(&text, &a.item);
+        let mut to = Change {
+            strategy,
+            ..Change::default()
+        };
+        if let Some(candidates) = candidates_of(a, now.as_ref())? {
+            to = to.candidates(candidates);
+        }
+        if let Some(words) = &judge {
+            to = to.judge(plan::judge_of(words));
+        }
         Edit::Competition {
             id: a.item.clone(),
-            candidates: candidates_of(a, now.as_ref())?,
-            judge,
-            strategy,
+            to,
         }
     };
     let next = plan_edit::apply(&text, &edit).map_err(|e| match e {

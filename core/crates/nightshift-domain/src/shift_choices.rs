@@ -9,9 +9,11 @@ use regex::Regex;
 use serde_json::{json, Map, Value};
 
 use crate::ask::OnTimeout;
+use crate::commit_policy::Commits;
 use crate::events::{Event, Kind};
 use crate::observed::{Observation, Outcome};
-use crate::plan_edit::{self, Edit};
+use crate::plan_edit::{self, Edit, ShiftLine};
+use crate::team::{at_once, builders_said, BUILDERS};
 
 /// The heading the lines stand under.
 pub const HEADING: &str = "Shift";
@@ -216,6 +218,35 @@ pub struct Choices {
     pub hours: Option<u64>,
 }
 
+/// The lines of a plan's shift section that say something nobody can read, each by its word and
+/// what it says, so the project's own choice would stand without a word.
+#[must_use]
+pub fn unread(text: &str) -> Vec<(&'static str, String)> {
+    let section = plan_edit::section_text(text, HEADING).unwrap_or_default();
+    let now = Choices::of(text);
+    [
+        (CHECKS, now.checks.is_none()),
+        (QUESTIONS, now.questions.is_none()),
+        (LENGTH, now.hours.is_none()),
+        (crate::commit_policy::LINE, Commits::said(text).is_none()),
+        (
+            BUILDERS,
+            builders_said(&section).is_some_and(|w| at_once(w).is_none()),
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, is_silent)| *is_silent)
+    .filter_map(|(name, _)| {
+        let words = if name == BUILDERS {
+            builders_said(&section)
+        } else {
+            said(&section, name)
+        }?;
+        (!words.is_empty()).then(|| (name, words.to_owned()))
+    })
+    .collect()
+}
+
 /// What the line `name` of a section says.
 pub(crate) fn said<'a>(section: &'a str, name: &str) -> Option<&'a str> {
     section.lines().find_map(|line| {
@@ -225,31 +256,6 @@ pub(crate) fn said<'a>(section: &'a str, name: &str) -> Option<&'a str> {
             .eq_ignore_ascii_case(name)
             .then(|| value.trim().trim_matches('*').trim())
     })
-}
-
-/// The section `now` with each named line saying its words: one it has is replaced in place, a new
-/// one goes last, empty words take it off, and `None` leaves it as it is.
-pub(crate) fn with_lines(now: &str, named: &[(&str, Option<String>)]) -> String {
-    let mut lines: Vec<String> = now.lines().map(str::to_owned).collect();
-    for (name, words) in named {
-        let Some(words) = words else { continue };
-        let at = lines.iter().position(|l| said(l, name).is_some());
-        match (at, words.is_empty()) {
-            (Some(at), true) => drop(lines.remove(at)),
-            (Some(at), false) => lines[at] = format!("- {name}: {words}"),
-            (None, true) => {}
-            (None, false) => lines.push(format!("- {name}: {words}")),
-        }
-    }
-    lines.join("\n")
-}
-
-/// The section `now` with its line `old` named `new`, its words kept.
-pub(crate) fn renamed(now: &str, old: &str, new: &str) -> String {
-    now.lines()
-        .map(|l| said(l, old).map_or_else(|| l.to_owned(), |words| format!("- {new}: {words}")))
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 fn hours_words(hours: u64) -> String {
@@ -278,25 +284,26 @@ impl Choices {
         }
     }
 
-    /// The section with `self` written in it: a choice it makes replaces its line, the others stay.
-    fn section(&self, now: &str) -> String {
-        with_lines(
-            now,
-            &[
-                (CHECKS, self.checks.map(|c| c.to_string())),
-                (QUESTIONS, self.questions.map(|q| q.to_string())),
-                (LENGTH, self.hours.map(hours_words)),
-            ],
-        )
-    }
-
-    /// The edit that writes these choices into the plan `text`.
+    /// The edit that writes these choices into a plan: a choice it makes is said on its own line,
+    /// and the others stay.
     #[must_use]
-    pub fn edit(&self, text: &str) -> Edit {
-        let now = plan_edit::section_text(text, HEADING).unwrap_or_default();
-        Edit::Section {
-            heading: HEADING.to_owned(),
-            text: self.section(&now),
+    pub fn edit(&self) -> Edit {
+        let set = [
+            (CHECKS, self.checks.map(|c| c.to_string())),
+            (QUESTIONS, self.questions.map(|q| q.to_string())),
+            (LENGTH, self.hours.map(hours_words)),
+        ];
+        Edit::Shift {
+            set: set
+                .into_iter()
+                .filter_map(|(name, words)| {
+                    Some(ShiftLine {
+                        name,
+                        earlier: None,
+                        words: words?,
+                    })
+                })
+                .collect(),
         }
     }
 
@@ -472,7 +479,7 @@ mod tests {
             hours: Some(5),
             ..Choices::default()
         };
-        let one = plan_edit::apply(plan, &first.edit(plan)).unwrap();
+        let one = plan_edit::apply(plan, &first.edit()).unwrap();
         assert_eq!(Choices::of(&one), first);
         let noted = one.replace(
             "- Length: 5 hours",
@@ -483,7 +490,7 @@ mod tests {
             questions: Some(Questions::Default),
             hours: Some(0),
         };
-        let two = plan_edit::apply(&noted, &second.edit(&noted)).unwrap();
+        let two = plan_edit::apply(&noted, &second.edit()).unwrap();
         assert_eq!(Choices::of(&two), second);
         assert!(
             two.contains("Mina watches the first hour.") && two.matches("Checks:").count() == 1

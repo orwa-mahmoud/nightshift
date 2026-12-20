@@ -10,6 +10,12 @@ export interface ModelFamily {
   readonly members: readonly AgentModel[];
 }
 
+/** The mark an agent ends an id with for a longer context window, such as `[1m]`. */
+const WINDOW_MARK = /\[(\d+)([mk])\]$/i;
+
+/** A model's id as a person reads it, for a model its agent gives no name: the window its id marks is said as everywhere else. */
+export const spokenId = (id: string): string => id.replace(WINDOW_MARK, (_mark, size: string, unit: string) => ` · ${size}${unit.toUpperCase()}`);
+
 /** The id of a model's family: its id without the effort it carries. */
 export const familyIdOf = (model: AgentModel): string => (model.carriedEffort === null ? model.id : model.id.slice(0, -(model.carriedEffort.length + 1)));
 
@@ -32,9 +38,9 @@ export const familiesOf = (models: readonly AgentModel[]): ModelFamily[] => {
   }
   const effortWords = effortWordsOf(models);
   return [...grouped.entries()].map(([id, members]) => {
-    const names = members.map((member) => member.label ?? member.id);
+    const names = members.map((member) => member.label ?? spokenId(member.id));
     const label = members.length === 1 ? (names[0] ?? id) : sharedWords(names, effortWords);
-    return { id, label: label === "" ? id : label, members };
+    return { id, label: label === "" ? spokenId(id) : label, members };
   });
 };
 

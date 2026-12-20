@@ -103,7 +103,7 @@ describe("finding a place and going there", () => {
       if (url === "/api/characters") return json(charactersOf([]));
       if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
       if (url === "/api/projects/p1/plans/inspection") return json({ plan: { key: "inspection", name: "Inspection", team: { coordinator: { host: "codex", model: "gpt-5" }, builders: null }, roles: NO_ROLES, items: [] } });
-      if (url === "/api/projects/p1/start-options") return json({ branch: "main", branches: ["main"], settings: [], coordinator: { host: "claude", model: "", effort: "" }, planRoomOpen: false });
+      if (url === "/api/projects/p1/plans/inspection/start-options") return json({ branch: "main", branches: ["main"], settings: [], coordinator: { host: "claude", model: "", effort: "" }, planRoomOpen: false });
       if (url === "/api/projects/p1/shifts") return json({ shifts: live.map((id) => ({ id, title: `Shift ${id}`, state: "armed", role: "coordinator" })) });
       return json({ error: "not-found" }, 404);
     });

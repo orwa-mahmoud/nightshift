@@ -56,7 +56,7 @@ describe("who works on what in a plan", () => {
   beforeEach(() => {
     edits = [];
     changes = [];
-    const plan = { key: "notes", name: "Notes", path: null, contract: "", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS, team: { coordinator: { host: "claude", model: "opus", effort: "high" }, builders: { atOnce: 2, seats: [{ count: 2, seat: { host: "codex", model: "gpt-5" } }] } }, items: [1, 2, 3, 4, 5].map((n) => item(n, `i${String(n)}${"abcde".charAt(n - 1).repeat(2)}`)) };
+    const plan = { key: "notes", name: "Notes", path: null, contract: "", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS, team: { coordinator: { host: "claude", model: "opus", effort: "high" }, builders: { atOnce: 2, seats: [{ count: 2, seat: { host: "codex", model: "gpt-5" } }] }, commits: { value: "builders", source: "built-in" } }, items: [1, 2, 3, 4, 5].map((n) => item(n, `i${String(n)}${"abcde".charAt(n - 1).repeat(2)}`)) };
     stubFetch(({ url, method, body }) => {
       if (url.endsWith("/work")) {
         if (method === "POST") changes.push(body as PlanWorkChange);
@@ -101,12 +101,12 @@ describe("who works on what in a plan", () => {
     await waitFor(() => { expect(changes).toEqual([{ op: "accept", items: ["i1aa"] }, { op: "ignore", items: ["i2bb"] }]); });
   });
 
-  it("writes one more Builder on the plan, the number at once growing with it", async () => {
+  it("writes one more Builder on the plan and leaves the others out of it", async () => {
     start();
     const seats = await screen.findByTestId("builder-seats");
     await userEvent.click(within(seats).getByRole("combobox", { name: "Add a Builder" }));
     await userEvent.click(await screen.findByRole("option", { name: /opus/ }));
-    await waitFor(() => { expect(edits).toEqual([{ op: "team", builders: { atOnce: 3, seats: [{ count: 2, seat: { host: "codex", model: "gpt-5" } }, { count: 1, seat: { host: "claude", model: "opus" } }] } }]); });
+    await waitFor(() => { expect(edits).toEqual([{ op: "agent", at: "any-builder", to: { host: "claude", model: "opus" } }]); });
   });
 
   it("keeps an agent to the models that are signed in and on, and reads a team as it says it", async () => {

@@ -14,6 +14,7 @@ use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
 use crate::casting;
+use nightshift_domain::assignment_resolve::Problem;
 
 const USAGE: &str = include_str!("../../usage/character.txt");
 
@@ -122,7 +123,7 @@ fn list(site: &Site, plan: Option<&str>) -> Result<String, String> {
     };
     let text =
         fs::read_to_string(&file).map_err(|e| format!("reading {} failed: {e}", file.display()))?;
-    let (seen, misread) = casting::all(site, &text)?;
+    let (seen, misread) = casting::all(site, &text, None)?;
     let mut out = String::new();
     for s in &seen {
         let who = casting::words(&s.place);
@@ -133,7 +134,7 @@ fn list(site: &Site, plan: Option<&str>) -> Result<String, String> {
             said
         };
         let _ = writeln!(out, "{who}: {said}");
-        for p in s.who.character_problems() {
+        for p in s.who.problems.iter().filter(|p| **p != Problem::NoHost) {
             let _ = writeln!(out, "  problem: {p}");
         }
     }

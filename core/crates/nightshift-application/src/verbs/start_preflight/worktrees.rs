@@ -15,6 +15,7 @@ use nightshift_infra::branches::Branches;
 use nightshift_infra::checkouts;
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
+use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::worktree_release::same;
 use nightshift_infra::{bases, prefs, records, repositories, worktree_release};
@@ -617,8 +618,8 @@ const NO_NAME: &str =
 /// What keeps a shift of the plan `text` from getting its worktree in the repositories it works in,
 /// on `branch` or, when that is empty, on one of its own: read before anything moves.
 pub fn unready(site: &Site, branch: &str, text: &str) -> Vec<String> {
-    let chosen = match repositories::selected(site) {
-        Ok(chosen) => chosen,
+    let scope = match in_scope(site, text) {
+        Ok(scope) => scope,
         Err(wrong) => return wrong,
     };
     let phase = Phase {
@@ -628,20 +629,6 @@ pub fn unready(site: &Site, branch: &str, text: &str) -> Vec<String> {
     };
     // No shift has this folder yet, so the one the worktree will get is as free.
     let folder = phase.root.join(".next");
-    let items = nightshift_domain::plan_records::plan("", text, None).items;
-    let scope: Vec<Repository> = chosen
-        .iter()
-        .filter(|r| {
-            items
-                .iter()
-                .filter(|i| i.state == ItemState::Open)
-                .any(|i| {
-                    nightshift_domain::repositories::scope(&i.body, &chosen)
-                        .is_ok_and(|of| of.contains(r))
-                })
-        })
-        .cloned()
-        .collect();
     let mut wrong: Vec<String> = scope
         .iter()
         .filter_map(|r| {
@@ -722,4 +709,55 @@ pub fn unready_alone(site: &Site, branch: &str, text: &str) -> Vec<String> {
     }
     wrong.extend(no_room(&worktree_root(site)));
     wrong
+}
+
+/// The branch the one repository of the project stands on, and every branch a shift of the plan
+/// `text` can work on: one that each repository it works in has free or has not yet, and no folder
+/// has checked out. What [`unready`] and [`unready_alone`] refuse is not among them.
+pub fn branches(site: &Site, text: &str) -> (Option<String>, Vec<String>) {
+    let tops: Vec<PathBuf> = match nightshift_infra::work_target::work_mode(site) {
+        Some(WorkMode::Workspace) => in_scope(site, text)
+            .unwrap_or_default()
+            .iter()
+            .map(|r| site.workspace().join(&r.path))
+            .collect(),
+        _ => nightshift_infra::work_target::owner_work_target(site)
+            .ok()
+            .into_iter()
+            .collect(),
+    };
+    let is_alone = nightshift_infra::work_target::work_mode(site) != Some(WorkMode::Workspace);
+    let own = tops
+        .first()
+        .filter(|_| is_alone)
+        .map(|top| current_branch(top))
+        .filter(|b| !b.is_empty());
+    let there: Vec<Branches> = tops.iter().map(|top| Branches::of(top)).collect();
+    let taken: Vec<Vec<&str>> = there.iter().map(Branches::checked_out).collect();
+    let is_free = |branch: &str| {
+        own.as_deref() == Some(branch)
+            || there.iter().zip(&taken).all(|(all, taken)| {
+                all.find(branch)
+                    .map_or_else(|| !all.clash(branch), |on| !taken.contains(&on))
+            })
+    };
+    let names: BTreeSet<&str> = there.iter().flat_map(Branches::names).collect();
+    let free = names.into_iter().filter(|b| is_free(b)).map(str::to_owned);
+    (own.clone(), free.collect())
+}
+
+/// The repositories the open items of the plan `text` work in together.
+fn in_scope(site: &Site, text: &str) -> Result<Vec<Repository>, Vec<String>> {
+    let chosen = repositories::selected(site)?;
+    let items = nightshift_domain::plan_records::plan("", text, None).items;
+    let is_worked = |r: &Repository| {
+        items
+            .iter()
+            .filter(|i| i.state == ItemState::Open)
+            .any(|i| {
+                nightshift_domain::repositories::scope(&i.body, &chosen)
+                    .is_ok_and(|of| of.contains(&r))
+            })
+    };
+    Ok(chosen.iter().filter(|r| is_worked(r)).cloned().collect())
 }

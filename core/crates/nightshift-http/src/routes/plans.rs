@@ -8,12 +8,13 @@ use nightshift_application::app::contract::{error, path_match, status, text, val
 use nightshift_application::app::plans::{self, PlansError};
 use nightshift_application::app::{plan_agents, plan_edits};
 use nightshift_application::app::{projects, who_works};
-use nightshift_domain::assignment::Assignment;
-use nightshift_domain::assignment_places::{self, Assigned, Said};
+use nightshift_domain::assignment_places::{self, Assigned, Written};
 use nightshift_domain::competition::{Pace, Plan as Competition};
 use nightshift_domain::plan_edit;
 use nightshift_domain::plan_records::{Decision, HostSeat, Plan, RoleSeat};
 use nightshift_domain::repositories;
+use nightshift_domain::worker_choice::name_ok;
+use nightshift_infra::cast;
 use nightshift_infra::record_index::{Query, Sort};
 use nightshift_infra::rule_change::StatedBy;
 
@@ -46,6 +47,10 @@ pub(super) fn failed(what: &str, e: PlansError) -> Answer {
                 &json!({ "error": error("planChanged"), "now": now }),
             );
         }
+        PlansError::NotSaved(why) => {
+            eprintln!("ns ui: {what}: the plan was not written: {why}");
+            return Answer::error(status("conflict"), error("planNotSaved"), None);
+        }
         PlansError::Unreadable(why) => return internal(what, &why),
     };
     Answer::error(status(code), error(key), None)
@@ -74,12 +79,15 @@ pub(super) fn seat_json(s: &HostSeat) -> Value {
     out
 }
 
-fn roles_json(said: &Said) -> Value {
-    let none = || value("REVIEW_CHOICES", "none");
+/// One line of a plan of the project, as [`assignment_places::written_json`] shapes it.
+type Reads<'a> = dyn Fn(&str, bool) -> Value + 'a;
+
+fn roles_json(said: &Written, reads: &Reads) -> Value {
+    let none = value("REVIEW_CHOICES", "none");
     json!({
-        "builder": said.builder.as_ref().map(Assignment::to_json),
-        "review": said.review.as_ref().map(|r| r.as_ref().map_or_else(|| json!(none()), Assignment::to_json)),
-        "fallback": said.fallback.iter().map(Assignment::to_json).collect::<Vec<_>>(),
+        "builder": reads(&said.builder, false),
+        "review": if said.review == none { json!(none) } else { reads(&said.review, false) },
+        "fallback": said.fallback.iter().map(|words| reads(words, true)).collect::<Vec<_>>(),
     })
 }
 
@@ -92,8 +100,8 @@ fn assigned_json(a: &Assigned) -> Value {
     })
 }
 
-fn competition_json(c: &Competition) -> Value {
-    let said = |spec: &String| assignment_places::words(spec).map(|a| a.to_json());
+fn competition_json(c: &Competition, reads: &Reads) -> Value {
+    let said = |spec: &String| reads(spec, false);
     json!({
         "count": c.count,
         "pace": c.pace.word(),
@@ -103,13 +111,23 @@ fn competition_json(c: &Competition) -> Value {
         "judge": {
             "person": c.judge.person,
             "coordinator": c.judge.coordinator,
-            "agents": c.judge.models.iter().filter_map(said).collect::<Vec<_>>(),
+            "agents": c.judge.models.iter().map(said).collect::<Vec<_>>(),
         },
         "strategy": c.judging.as_ref().ok().map(|s| s.key()),
+        "unworkable": c.strategy().err().map(|why| json!({
+            "kind": value("JUDGING_PROBLEMS", why.key()),
+            "words": c.judging.as_ref().err().map(|unknown| &unknown.0),
+        })),
     })
 }
 
 fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
+    let site = nightshift_infra::site::Site::open(project, None).ok();
+    let known = |name: &str| site.as_ref().is_some_and(|site| cast::known(site, name));
+    let reads = |words: &str, needs_agent: bool| {
+        assignment_places::written_json(words, &known, &name_ok, needs_agent)
+    };
+    let repositories = plans::repositories(project);
     let priorities = super::drafts::priorities(project);
     // The key of the label an item names; its own words when the catalog holds no such label.
     let priority =
@@ -130,17 +148,17 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
     json!({
         "key": p.key,
         "assigned": assigned_json(&all),
-        "repositories": plans::repositories(project),
+        "repositories": &repositories,
         "path": plans::plan_path(project, &p.key).ok(),
         "sections": extras.as_ref().map_or_else(|| json!([]), |e| e.sections.clone()),
         "lacks": extras.as_ref().map_or_else(|| json!([]), |e| e.lacks.clone()),
         "shift": extras.as_ref().map(|e| e.shift.clone()),
-        "team": extras.as_ref().map_or_else(|| json!({ "coordinator": null, "builders": null }), |e| e.team.clone()),
+        "team": extras.as_ref().map_or_else(|| json!({ "coordinator": null, "builders": null, "commits": { "value": "builders", "source": "built-in" } }), |e| e.team.clone()),
         "name": p.name,
         "contract": p.contract,
         "gates": nightshift_domain::morning_read::gate_commands(&p.contract),
-        "roles": roles_json(&Said::by_plan(p)),
-        "items": p.items.iter().map(|i| (i, roles_json(&Said::by_item(i)), plan_edit::parts(&i.body))).map(|(i, roles, parts)| json!({
+        "roles": roles_json(&Written::by_plan(p), &reads),
+        "items": p.items.iter().map(|i| (i, roles_json(&Written::by_item(i), &reads), plan_edit::parts(&i.body))).map(|(i, roles, parts)| json!({
             "id": i.id,
             "number": i.number,
             "title": i.title,
@@ -155,7 +173,7 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
             "builder": roles["builder"],
             "review": roles["review"],
             "fallback": roles["fallback"],
-            "competition": i.competition.as_ref().map(competition_json),
+            "competition": i.competition.as_ref().map(|c| competition_json(c, &reads)),
             "repositories": repositories::named(&i.body),
             "assigned": assigned(i.number),
         })).collect::<Vec<_>>(),
@@ -381,14 +399,14 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
     }
     if let (true, Some(h)) = (get, at("planAgents")) {
         return Some(with(&h[0], &|p| {
-            plan_agents::of(&p, &h[1]).map_or_else(
+            plan_agents::of(&p, &h[1], asked_seat(call.url).as_ref()).map_or_else(
                 |e| failed("reading who a plan's agents work as", e),
                 |who| ok(&who),
             )
         }));
     }
     if let (true, Some(h)) = (post, at("planEdit")) {
-        return Some(with(&h[0], &|p| edit_answer(call, &p, &h[1])));
+        return Some(with(&h[0], &|p| edit_answer(call, &p, &h[0], &h[1])));
     }
     if let (true, Some(h)) = (post, at("assignment")) {
         return Some(with(&h[0], &|p| {
@@ -417,10 +435,23 @@ fn work_answer(call: &Call, p: &Path, id: &str, key: &str) -> Answer {
     with_body(call, |b| said(who_works::change(p, id, key, &b)))
 }
 
+/// The agent a start is asked to run on, as a request's address names it.
+fn asked_seat(url: &str) -> Option<HostSeat> {
+    let part = |key: &str| {
+        nightshift_domain::url_text::query_value(url, value("PLAN_AGENTS_QUERY", key))
+            .filter(|v| !v.is_empty())
+    };
+    Some(HostSeat {
+        host: part("host")?,
+        model: part("model"),
+        effort: part("effort"),
+    })
+}
+
 /// The plan after one edit, with the item it wrote.
-fn edit_answer(call: &Call, p: &Path, key: &str) -> Answer {
+fn edit_answer(call: &Call, p: &Path, id: &str, key: &str) -> Answer {
     with_body(call, |b| {
-        plan_edits::edit(p, key, &b).map_or_else(
+        who_works::edit(p, id, key, &b).map_or_else(
             |e| failed("editing a plan", e),
             |done| ok(&json!({ "plan": plan_json(p, &done.plan), "itemId": done.item })),
         )
@@ -496,7 +527,7 @@ fn start_answer(call: &Call, path: &str) -> Option<Answer> {
     let at = |key: &str| path_match(value("PLAN_PATHS", key), path);
     if let (true, Some(h)) = (call.method == "GET", at("startOptions")) {
         return Some(match project(&h[0]) {
-            Ok(p) => plans::start_options(&p).map_or_else(
+            Ok(p) => plans::start_options(&p, &h[1]).map_or_else(
                 |e| failed("reading the start choices", e),
                 |o| ok(&start_options_json(&o)),
             ),
