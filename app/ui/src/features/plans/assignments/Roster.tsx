@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AssignedAgents } from "./AssignedAgents";
 import { AssignmentSummary } from "./AssignmentRow";
+import classes from "./assignments.module.css";
 import { usePlanInHand } from "./context";
 import { ownLine, saidAt } from "./lines";
 import { useAgentWords } from "./use-words";
@@ -29,13 +30,13 @@ export const Roster = () => {
           {agents.map((agent) => {
             const line = ownLine(agent);
             return (
-              <Group key={JSON.stringify(line)} component="li" gap="xs" data-testid="roster-agent">
+              <li key={JSON.stringify(line)} className={classes.listed} data-testid="roster-agent">
                 <Text size="xs" c="dimmed">
                   {agent.item === null ? words.role(line) : t("agents.onItem", { role: words.role(line), item: agent.item })}
-                  {agent.count > 1 ? ` × ${String(agent.count)}` : ""}:
+                  {agent.count > 1 ? ` × ${String(agent.count)}` : ""}
                 </Text>
                 <AssignmentSummary line={line} said={saidAt(plan, line)} />
-              </Group>
+              </li>
             );
           })}
         </Stack>

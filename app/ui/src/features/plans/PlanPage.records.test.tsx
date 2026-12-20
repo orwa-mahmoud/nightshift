@@ -84,6 +84,7 @@ describe("a plan's view", () => {
       if (url === "/api/agents/codex") return json(agentOf("codex", ["gpt-5"]));
       if (url.endsWith("/work")) return json({ work: NO_WORK });
       if (url.endsWith("/agent-defaults")) return json({ agents: workers });
+      if (url.includes("/branch-name?")) return json({ problem: url.endsWith("my%20new%20branch") ? { kind: "spaces", said: "it has spaces" } : null });
       if (url.endsWith("/start-options")) return json({ branch, branches: ["main", "shift/2026-12-06-a-local-ui"], settings: ["mina", "one-core"], coordinator: workers.coordinator, planRoomOpen: roomOpen });
       return json({ plan: planOf(items) });
     });
@@ -165,7 +166,10 @@ describe("a plan's view", () => {
     await screen.findAllByTestId("plan-item");
     await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
     const dialog = await screen.findByTestId("start-dialog");
-    const branchBox = within(dialog).getByRole("combobox", { name: "Branch" });
+    expect(within(dialog).getByRole("radio", { name: "Let the agent decide" })).toBeChecked();
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "How to name it (optional)" }), "after the export");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Use this name" }));
+    const branchBox = within(dialog).getByRole("combobox", { name: "Branch name" });
     expect(branchBox).toHaveValue("shift/2026-12-06-a-local-ui");
     expect(within(dialog).getByRole("combobox", { name: "Settings" })).toHaveValue("The project's own rules");
     // Only the branch and the settings are asked for: the coordinator default names the agent.
@@ -180,6 +184,32 @@ describe("a plan's view", () => {
     await waitFor(() => { expect(router.state.location).toMatchObject({ pathname: "/projects/p1", search: "?tab=shifts" }); });
   });
 
+  it("says what is wrong with a branch name before the start, keeps both texts, and sends only the one chosen", async () => {
+    items = MIXED;
+    start();
+    await screen.findAllByTestId("plan-item");
+    await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
+    const dialog = await screen.findByTestId("start-dialog");
+    const go = within(dialog).getByRole("button", { name: "Start in the background" });
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "How to name it (optional)" }), "after the main feature");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Use this name" }));
+    const name = within(dialog).getByRole("combobox", { name: "Branch name" });
+    await userEvent.clear(name);
+    expect(await within(dialog).findByText("Type a name, or let the agent decide.")).toBeInTheDocument();
+    expect(go).toBeDisabled();
+    await userEvent.type(name, "my new branch");
+    expect(await within(dialog).findByText("A branch name cannot hold spaces. Use hyphens instead.")).toBeInTheDocument();
+    expect(go).toBeDisabled();
+    expect(posts).toEqual([]);
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Let the agent decide" }));
+    expect(within(dialog).getByRole("textbox", { name: "How to name it (optional)" })).toHaveValue("after the main feature");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Use this name" }));
+    expect(within(dialog).getByRole("combobox", { name: "Branch name" })).toHaveValue("my new branch");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Let the agent decide" }));
+    await userEvent.click(go);
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "claude", background: true, model: "opus", effort: "high", branchInstruction: "after the main feature" } }]); });
+  });
+
   it("starts in one click on today's choices, and asks for the agent only when the project names no coordinator", async () => {
     items = MIXED;
     workers = { coordinator: SEAT, builder: SEAT, reviewer: SEAT };
@@ -192,7 +222,7 @@ describe("a plan's view", () => {
     await userEvent.click(within(dialog).getByRole("combobox", { name: "On" }));
     await userEvent.click(await screen.findByRole("option", { name: /gpt-5/ }));
     await userEvent.click(go);
-    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "codex", background: true, model: "gpt-5", branch: "shift/2026-12-06-a-local-ui" } }]); });
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "codex", background: true, model: "gpt-5" } }]); });
   });
 
   it("warns that the plan room is open, leaves it on the person's click, and then starts", async () => {
@@ -246,6 +276,6 @@ describe("a plan's view", () => {
     await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
     const dialog = await screen.findByTestId("start-dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
-    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "codex", background: true, model: "gpt-5", branch: "shift/2026-12-06-a-local-ui" } }]); });
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "codex", background: true, model: "gpt-5" } }]); });
   });
 });

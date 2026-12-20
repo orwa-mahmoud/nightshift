@@ -14,6 +14,7 @@ export const QUERY_KEYS = {
   commandOutput: (projectId: string, shiftId: string, callId: string) => ["shifts", projectId, shiftId, "command-output", callId] as const,
   plans: (projectId: string) => ["plans", projectId] as const,
   plan: (projectId: string, planKey: string) => ["plans", projectId, planKey] as const,
+  branchName: (projectId: string, name: string) => ["projects", projectId, "branch-name", name] as const,
   planAgents: (projectId: string, planKey: string) => ["plans", projectId, planKey, "agents"] as const,
   planWork: (projectId: string, planKey: string) => ["plans", projectId, planKey, "work"] as const,
   councils: (projectId: string) => ["councils", projectId] as const,

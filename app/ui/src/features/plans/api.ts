@@ -1,7 +1,7 @@
 import type { Assignment, ItemAssignment, PlanAgentsResponse, PlanEdit, PlanEditResponse, PlanResponse, PlanWorkChange, PlanWorkResponse, Seat, StartOptions, TemplatesResponse, SeatRole, AgentDefaultsResponse } from "@contracts/plans";
 import { type Seat as StartSeat, seatOf, seatText } from "@contracts/agents";
 import { PLAN_PATHS } from "@contracts/plans";
-import { SHIFT_PATHS, type ShiftActionReceipt, type StartShiftRequest } from "@contracts/shifts";
+import { SHIFT_PATHS, type BranchNameResponse, type ShiftActionReceipt, type StartShiftRequest } from "@contracts/shifts";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
@@ -42,6 +42,14 @@ export const useStartOptions = (projectId: string, enabled: boolean) =>
   useQuery({ queryKey: QUERY_KEYS.startOptions(projectId), queryFn: ({ signal }) => getJson<StartOptions>(fillPath(PLAN_PATHS.startOptions, { projectId }), signal), enabled });
 
 export const readStartOptions = (projectId: string) => getJson<StartOptions>(fillPath(PLAN_PATHS.startOptions, { projectId }));
+
+/** What is wrong with `name` as the branch of a shift, asked of the project's own repository; nothing is asked for an empty name. */
+export const useBranchProblem = (projectId: string, name: string | null) =>
+  useQuery({
+    queryKey: QUERY_KEYS.branchName(projectId, name ?? ""),
+    queryFn: ({ signal }) => getJson<BranchNameResponse>(`${fillPath(SHIFT_PATHS.branchName, { projectId })}?name=${encodeURIComponent(name ?? "")}`, signal),
+    enabled: name !== null && name !== "",
+  });
 
 /** The person leaves the project's plan room; whether it was open. */
 export const leavePlanRoom = (projectId: string) => sendJson<{ left: boolean }>(fillPath(SHIFT_PATHS.leavePlanRoom, { projectId }), "POST", {});

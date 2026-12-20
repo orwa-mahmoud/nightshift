@@ -85,6 +85,15 @@ that assignment alone:
   - Review: codex as no character
 ```
 
+In the app, a plan's page shows who works each place, with its character and role together. **Change**
+opens the agent and model, the effort, the character and its skills; what you leave out is shown as it
+will be. Where the character prefers a model its agent offers, one click takes it, and **Back to** the
+character's **own choices** drops what you changed. The character itself never changes. A character that
+is retired or not on this computer, a skill its source lost and a model no longer offered are listed
+under **Choose before you start**, on the page and in the Start window, with the clicks that solve each.
+In a terminal, `ns agents --plan "<name>"` reads and writes the same lines for the whole plan, and with
+`--item <id>` for one item.
+
 `ns character list` prints every agent the plan names with the model, the character and the skills
 it would work with, and what stands in its way. A character's preferred model is used when no line
 names one, and only on the agent it is for. No default you set for conversations applies. The app's [3D Floor](app.md#the-3d-floor) shows each agent with its

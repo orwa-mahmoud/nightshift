@@ -25,3 +25,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* One agent of the list shown before a start. */
+.listed {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  column-gap: var(--mantine-spacing-sm);
+  align-items: center;
+  min-block-size: 26px;
+}

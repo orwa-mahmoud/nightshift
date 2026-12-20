@@ -36,8 +36,30 @@
     "planRoom": "A planning conversation is still shaping this project's work, and a shift never starts over it. Leave the room once the plan is ready.",
     "leavePlanRoom": "Leave the plan room",
     "go": "Start in the background",
-    "branch": "Branch",
-    "branchHint": "The branch the shift works on. The one the project is on now is filled in.",
+    "branch": {
+      "label": "Branch",
+      "agent": "Let the agent decide",
+      "agentSays": "It names a new branch from the plan and the project's own convention.",
+      "instruction": "How to name it (optional)",
+      "instructionExample": "Name it after the main feature",
+      "name": "Use this name",
+      "nameSays": "A new name, or a branch the project has.",
+      "field": "Branch name",
+      "empty": "Type a name, or let the agent decide.",
+      "problems": {
+        "spaces": "A branch name cannot hold spaces. Use hyphens instead.",
+        "characters": "It holds a character Git keeps for itself. Use letters, digits, hyphens and slashes.",
+        "dash": "A branch name cannot start with a dash.",
+        "slashes": "It cannot start or end with a slash, or have two in a row.",
+        "dots": "It cannot end with a dot, have two in a row, or start a part with one.",
+        "lock": "No part of a branch name can end with .lock.",
+        "reserved": "Git uses that word itself. Choose another name.",
+        "long": "That name is too long. Shorten it.",
+        "clash": "A branch whose name opens or continues this one is there, and Git cannot keep both.",
+        "held": "That branch is open in another folder. Choose another, or close it there first.",
+        "refused": "Git does not accept that name. Choose another."
+      }
+    },
     "settings": "Settings",
     "noSettings": "The project's own rules",
     "optionsFailed": "The branches and settings for Start could not be read."
