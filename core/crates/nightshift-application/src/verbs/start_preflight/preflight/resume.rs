@@ -42,17 +42,16 @@ impl Main<'_> {
             .unwrap_or_default()
     }
 
-    /// A shift that has ended and whose list has no open item to go on with: its files stay as they
-    /// are, for Archive, or for the owner to open a stopped item again.
+    /// A shift that has ended, or was stopped with every item done, and whose list has no open item to
+    /// go on with: its files stay as they are, for Archive, or for the owner to open a stopped item again.
     pub(super) fn run_finished(&self) -> bool {
         let site = &self.site;
         if self.o.dry_run || !site.keeps_shifts() || site.selected_shift().is_none() {
             return false;
         }
-        if !site
-            .path("ended")
-            .is_some_and(|e| state_dir::is_plain_file(&e))
-        {
+        // Its list has items, all of them ticked or halted, or it ended without any.
+        let over = shift_history::done(site) || shift_history::unfinished(site) == Some(true);
+        if !fence::site_paused(site) || !over {
             return false;
         }
         let punch = site.path("punch-list").unwrap_or_default();
@@ -158,6 +157,14 @@ impl Main<'_> {
                 Restored::Failed => v.warn("policy the continued shift's filed policy could not be brought back; this Start records start-defaults"),
                 Restored::Nothing => {}
             }
+        }
+        if let Some(at) = nightshift_infra::deadline::in_force(site)
+            .filter(|at| nightshift_infra::clock::epoch_now() >= *at)
+        {
+            v.warn(&format!(
+                "passed-deadline it passed at {}, so the shift goes on without one; its owner gives it a new one with ns start-shift --shift NAME --hours N, or --until TIME",
+                nightshift_infra::deadline::spoken(at)
+            ));
         }
         if let Err(e) = nightshift_infra::deadline::lift_passed(site) {
             v.warn(&format!(

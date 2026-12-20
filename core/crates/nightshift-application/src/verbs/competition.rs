@@ -22,7 +22,7 @@ use nightshift_infra::competition::{self, AgentNow, AgentState};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{hosts, judging, worker, write};
+use nightshift_infra::{agents, hosts, judging, worker, write};
 
 const USAGE: &str = include_str!("../../usage/competition.txt");
 const PREFIX: &str = "competition";
@@ -59,6 +59,8 @@ struct Args {
     ranking: Vec<usize>,
     examined: Option<String>,
     strategy: Option<String>,
+    /// The Judges the Coordinator goes on without.
+    without: Vec<usize>,
 }
 
 fn number(text: &str, flag: &str) -> Result<usize, Stop> {
@@ -104,6 +106,7 @@ fn parse(args: &[String]) -> Result<Args, Stop> {
                     "--item" => a.item = value,
                     "--candidate" => a.candidate = number(&value, arg)?,
                     "--with" => a.with = numbers(&value, arg)?,
+                    "--without" => a.without = numbers(&value, arg)?,
                     "--ranking" => a.ranking = numbers(&value, arg)?,
                     "--plan" => a.plan = value,
                     "--judge" => a.judge = value,
@@ -124,6 +127,21 @@ fn parse(args: &[String]) -> Result<Args, Stop> {
     Ok(a)
 }
 
+/// The agent that calls, as its own record names it.
+struct Caller {
+    role: AgentRole,
+    /// The shift it works for, and its item there.
+    shift: String,
+    item: String,
+}
+
+impl Caller {
+    /// Whether it works on the item `it` is about.
+    fn works_on(&self, it: &Item, id: &str) -> bool {
+        self.shift == it.shift && self.item == id
+    }
+}
+
 /// The item the call is about, in the shift that owns it.
 struct Item {
     /// The shift's own site, also when the call comes from a Builder or a Judge.
@@ -134,8 +152,41 @@ struct Item {
     state: ItemState,
     punch: String,
     base: String,
-    /// The role of the agent that calls; `None` for the Coordinator and a person.
-    caller: Option<AgentRole>,
+    /// The agent that calls; `None` for the Coordinator and a person.
+    caller: Option<Caller>,
+    /// What a command to run next repeats, for a caller whose surroundings do not name the shift.
+    reach: String,
+}
+
+impl Item {
+    /// The `ns competition` command `action` on this item, as the caller can run it.
+    fn command(&self, action: &str, id: &str) -> String {
+        format!("ns competition {action} --item {id}{}", self.reach)
+    }
+
+    /// The command that records the choice of `candidate`, its reason left to fill in.
+    fn judge_command(&self, id: &str, candidate: &str) -> String {
+        format!("{} --candidate {candidate}", self.command("judge", id))
+    }
+}
+
+/// The agent the call comes from: the one its surroundings name, whatever `--shift` says. A
+/// subagent shares the surroundings of its session, so it is the one `--shift` names.
+fn caller(own: &Site, named: &str) -> Option<Caller> {
+    let recorded = |agent: &str| {
+        nightshift_domain::layout::shift_name_ok(agent)
+            .then(|| competition::role_of(&own.for_shift(agent)))
+            .flatten()
+    };
+    let surroundings = super::named_shift().and_then(|agent| recorded(&agent));
+    let subagent = || {
+        agents::subagent(own, named)
+            .is_some()
+            .then(|| recorded(named))
+            .flatten()
+    };
+    let (role, shift, item) = surroundings.or_else(subagent)?;
+    Some(Caller { role, shift, item })
 }
 
 fn item(a: &Args) -> Result<Item, Stop> {
@@ -153,10 +204,11 @@ fn item(a: &Args) -> Result<Item, Stop> {
             "name a shift of this project with --shift",
         )
     })?;
+    let caller = caller(&own, &a.shift);
     // A Builder and a Judge speak of their shift's item, not of a list of their own.
-    let (site, caller) = match competition::role_of(&own) {
-        Some((role, parent, _)) => (own.for_shift(&parent), Some(role)),
-        None => (own, None),
+    let site = match competition::role_of(&own) {
+        Some((_, parent, _)) => own.for_shift(&parent),
+        None => own,
     };
     let shift = site.selected_shift().unwrap_or_default();
     let punch = site
@@ -178,7 +230,13 @@ fn item(a: &Args) -> Result<Item, Stop> {
             )
         })?;
     let base = nightshift_infra::receipts::base(&site, &found.label, Some(&found.id));
+    let reach = if a.shift.is_empty() {
+        String::new()
+    } else {
+        judging::reach(&workspace, &shift)
+    };
     Ok(Item {
+        reach,
         project: workspace,
         shift,
         label: found.label,
@@ -299,10 +357,13 @@ fn all_ended(p: &Plan, builders: &[AgentNow]) -> bool {
 }
 
 /// What comes after the last candidate's Builder has ended, by who judges.
-fn next_step(p: &Plan, id: &str) -> String {
-    let judge = format!("ns competition judge --item {id} --candidate <n> --why \"<reason>\"");
+fn next_step(it: &Item, p: &Plan, id: &str) -> String {
+    let judge = format!("{} --why \"<reason>\"", it.judge_command(id, "<n>"));
     if !p.judge.models.is_empty() {
-        format!("start the judges with `ns competition start --item {id} --judges`")
+        format!(
+            "start the judges with `{} --judges`",
+            it.command("start", id)
+        )
     } else if p.judge.person {
         format!("the person chooses in the app; record your own recommendation with `{judge} --recommend`, park the choice, and carry on with the next item")
     } else {
@@ -364,12 +425,12 @@ fn start(a: &Args, it: &Item) -> Result<u8, Stop> {
     if all_ended(&p, &now) {
         println!(
             "ok competition every candidate's Builder has ended: {}",
-            next_step(&p, &a.item)
+            next_step(it, &p, &a.item)
         );
     } else if p.count > now.len() {
         println!(
-            "ok competition run `ns competition start --item {}` again when one has ended",
-            a.item
+            "ok competition run `{}` again when one has ended",
+            it.command("start", &a.item)
         );
     }
     Ok(u8::from(failed > 0))
@@ -386,8 +447,8 @@ fn start_judges(a: &Args, it: &Item, p: &Plan, builders: &[AgentNow]) -> Result<
         return Err(refuse(
             "judge the candidates' Builders have not all ended",
             format!(
-                "run ns competition show --item {} and start the judges once they have",
-                a.item
+                "run {} and start the judges once they have",
+                it.command("show", &a.item)
             ),
         ));
     }
@@ -473,18 +534,14 @@ fn judge(a: &Args, it: &Item) -> Result<String, Stop> {
             return Err(refuse(
                 format!("candidate item {} has no candidate {n}", a.item),
                 format!(
-                    "run ns competition show --item {} for the candidates there are",
-                    a.item
+                    "run {} for the candidates there are",
+                    it.command("show", &a.item)
                 ),
             ));
         }
     }
-    let by = if a.by.trim().is_empty() {
-        "the coordinator".to_owned()
-    } else {
-        a.by.split_whitespace().collect::<Vec<_>>().join(" ")
-    };
-    let verdict = Verdict {
+    let by = voting::speaker(a, it)?;
+    let mut verdict = Verdict {
         take: a.candidate,
         with: a.with.clone(),
         by,
@@ -496,7 +553,7 @@ fn judge(a: &Args, it: &Item) -> Result<String, Stop> {
         at: local_now(Precision::Minute),
         why: a.why.trim().to_owned(),
     };
-    let by = voting::decide(a, it, &mut record, &verdict)?;
+    let by = voting::decide(a, it, &mut record, &mut verdict)?;
     record.verdicts.push(verdict.clone());
     let section = save(it, &record)?;
     if let Some(by) = by {

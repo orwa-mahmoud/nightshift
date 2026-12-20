@@ -405,13 +405,12 @@ pub fn judging_text(j: &Judging) -> String {
         }
     );
     for (n, seat) in &j.judges {
-        let why = j.standing(*n).map_or("", |b| b.why.as_str());
         put!(
             out,
             "| {n} | {} | {} | {} |\n",
             cell(seat),
             cell(&j.ballot_words(*n)),
-            cell(why)
+            cell(j.reasons(*n))
         );
     }
     let waiting = j.settled.is_none() && !j.waiting(&std::collections::BTreeSet::new()).is_empty();
@@ -830,7 +829,19 @@ mod tests {
                 vote: judging::Vote::Single(1),
                 at: "2026-12-20 10:00 (UTC+04:00)".into(),
                 why: "a | b --> c\n### Verdict 9\n| 7 | x | y | z | 1 | ended | — |".into(),
+                by_coordinator: true,
             }],
+            without: std::collections::BTreeMap::from([(
+                1,
+                judging::Without {
+                    at: "2026-12-20 10:01 (UTC+04:00)".into(),
+                    why: "Its agent | is signed out.".into(),
+                },
+            )]),
+            recommended: Some(judging::Recommended {
+                candidate: 1,
+                with: vec![2],
+            }),
             ..Judging::default()
         };
         let mut kept = record();
@@ -838,8 +849,11 @@ mod tests {
         kept.judging = Some(judging);
         let text = render("1. Speed up the export.", &kept);
         assert_eq!(parse(&text), kept);
-        assert!(text.contains("| 1 | claude | no vote | — |"), "{text}");
-        assert!(section(&kept, "x").contains("| 2 | codex | candidate 1 | a / b --> c"));
+        assert!(
+            text.contains("| 1 | claude | no vote, the Coordinator went on without it | Its agent / is signed out. |"),
+            "{text}"
+        );
+        assert!(section(&kept, "x").contains("| 2 | codex | candidate 1, recorded by the Coordinator after the Judge ended | a / b --> c"));
         let damaged = parse(&text.replace("\"strategy\":\"majority\"", "\"strategy\":\"coin\""));
         assert!(damaged.damaged.is_some_and(|why| why.contains("coin")));
     }

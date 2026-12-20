@@ -389,13 +389,14 @@ export interface RunChecking {
 export const SHIFT_WATCH = { watched: "watched", unwatched: "unwatched", off: "off" } as const;
 export type ShiftWatch = (typeof SHIFT_WATCH)[keyof typeof SHIFT_WATCH];
 
-/** Why a shift left its work with items still to do: its owner stopped it, its deadline passed, it stood still, what was left reached its budget, or its session ended by itself. */
+/** Why a shift left its work with items still to do: its owner stopped it, its deadline passed, it stood still, what was left reached its budget, its session ended by itself, or nothing worked on it while the computer slept or the session sat still. */
 export const PAUSE_REASONS = {
   owner: "owner",
   deadline: "deadline",
   stalled: "stalled",
   budget: "budget",
   brokeOff: "broke-off",
+  quiet: "quiet",
 } as const;
 export type PauseReason = (typeof PAUSE_REASONS)[keyof typeof PAUSE_REASONS];
 

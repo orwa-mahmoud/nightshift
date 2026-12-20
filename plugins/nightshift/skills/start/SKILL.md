@@ -67,8 +67,10 @@ anyway; an `unsigned` line is ordinary unless the rules require that action sign
 verified line as proof that the clone holds every approval or revocation.
 
 Two rules are policy rather than mechanics, so they are yours to hold whatever a verdict says:
-never kill a live watchman and never start a second shift beside one; and never clear `STOP` or
-invent a time budget for a paused shift whose deadline has passed.
+never kill a live watchman and never start a second shift beside one; and never clear `STOP` yourself
+or invent a time budget for a paused shift whose deadline has passed. Such a shift goes on without a
+deadline, with its id and history; only when the owner names a new length, run
+`ns start-shift --shift <name> --hours <N>` (or `--until <time>`) before continuing this Start.
 
 ## 2. The punch list is the shift
 

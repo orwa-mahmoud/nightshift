@@ -113,8 +113,9 @@ In a terminal outside the agent, set `NIGHTSHIFT_HOST` to the host that installe
 Use `stop-shift --shift <name>` to target a named run. With several runs and no selection, the
 command lists the run names without stopping any. A manual stop-work marker takes effect at the
 agent's next stop attempt. Layout 3 uses `.nightshift/runs/<run>/STOP`, and older layouts use
-`.nightshift/STOP`. Write it in the workspace that owns the run state. When a stopped shift left
-an expired deadline, run Reset before Start to clear it.
+`.nightshift/STOP`. Write it in the workspace that owns the run state. When the
+deadline of a stopped shift has passed, Start says so and goes on without one;
+`ns start-shift --shift <name> --hours <n>`, or `--until <time>`, gives the shift a new one.
 
 When a shift is not where you expect, run `/nightshift:doctor`, then follow
 [Troubleshooting](troubleshooting.md#troubleshooting). Doctor reports; it never repairs. The
