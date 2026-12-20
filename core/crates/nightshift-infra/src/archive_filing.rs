@@ -10,6 +10,7 @@ use nightshift_domain::archive::evidence_folders;
 use crate::archive::{relocate, same};
 use crate::archive_files::dest_ok;
 use crate::receipt_ledger::{forget_sessions, refresh};
+use crate::receipts_index::TIMELINE_FILE;
 use crate::revise::{revise, Revised};
 use crate::shift_folder::{entries, one_page};
 use crate::state_dir::is_plain_file;
@@ -156,8 +157,8 @@ impl Filing {
         Ok(true)
     }
 
-    /// Whether the filed copy `to` differs from `f` only in what the runtime writes into it: it then
-    /// holds what the runtime wrote last.
+    /// Whether the filed copy `to` differs from `f` only in what the runtime writes into it, as the
+    /// drawn timeline does as a whole: it then holds what the runtime wrote last.
     ///
     /// # Errors
     /// The filed copy was not written.
@@ -168,7 +169,13 @@ impl Filing {
         ) else {
             return Ok(false);
         };
-        let Some(page) = one_page(&live, &filed) else {
+        let drawn = f == self.src.join(TIMELINE_FILE);
+        let page = if drawn {
+            Some(live.as_str())
+        } else {
+            one_page(&live, &filed)
+        };
+        let Some(page) = page else {
             return Ok(false);
         };
         write::replace(to, page).map_err(|e| {
