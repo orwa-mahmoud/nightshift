@@ -92,6 +92,12 @@ fn check(schema: &Value, value: &Value, at: &str) -> Result<(), String> {
     if !takes(schema, type_of(value)) {
         return Err(format!("{at} takes a JSON {}", types(schema)));
     }
+    bounded(schema, value, at)?;
+    parts(schema, value, at)
+}
+
+/// The enum, minimum, length and shape `schema` names for `value`.
+fn bounded(schema: &Value, value: &Value, at: &str) -> Result<(), String> {
     if let Some(choices) = schema.get("enum").and_then(Value::as_array) {
         if !choices.contains(value) {
             let all: Vec<String> = choices
@@ -114,35 +120,42 @@ fn check(schema: &Value, value: &Value, at: &str) -> Result<(), String> {
             return Err(format!("{at} is at least {least}"));
         }
     }
-    if let Some(text) = value.as_str() {
-        let shortest = schema.get("minLength").and_then(Value::as_u64).unwrap_or(0);
-        if u64::try_from(text.chars().count()).unwrap_or(u64::MAX) < shortest {
-            return Err(format!("{at} cannot be empty"));
-        }
-        if let Some(pattern) = schema.get("pattern").and_then(Value::as_str) {
-            let shape = Regex::new(pattern)
-                .map_err(|e| format!("the shape of {at} cannot be read: {e}"))?;
-            if !shape.is_match(text) {
-                return Err(format!("{at} does not have the shape {pattern}"));
-            }
+    let Some(text) = value.as_str() else {
+        return Ok(());
+    };
+    let shortest = schema.get("minLength").and_then(Value::as_u64).unwrap_or(0);
+    if u64::try_from(text.chars().count()).unwrap_or(u64::MAX) < shortest {
+        return Err(format!("{at} cannot be empty"));
+    }
+    if let Some(pattern) = schema.get("pattern").and_then(Value::as_str) {
+        let shape =
+            Regex::new(pattern).map_err(|e| format!("the shape of {at} cannot be read: {e}"))?;
+        if !shape.is_match(text) {
+            return Err(format!("{at} does not have the shape {pattern}"));
         }
     }
+    Ok(())
+}
+
+/// Each item or member of `value`, and each key `schema` requires.
+fn parts(schema: &Value, value: &Value, at: &str) -> Result<(), String> {
     if let (Some(each), Some(all)) = (schema.get("items"), value.as_array()) {
         for (i, item) in all.iter().enumerate() {
             check(each, item, &format!("{at}[{i}]"))?;
         }
     }
-    if let Some(all) = value.as_object() {
-        for (key, inner) in all {
-            let name = format!("{at}.{key}");
-            let each = member(schema, key).ok_or_else(|| format!("{name} is not a rule"))?;
-            check(each, inner, &name)?;
-        }
-        let needed = schema.get("required").and_then(Value::as_array);
-        for key in needed.into_iter().flatten().filter_map(Value::as_str) {
-            if !all.contains_key(key) {
-                return Err(format!("{at} needs {key}"));
-            }
+    let Some(all) = value.as_object() else {
+        return Ok(());
+    };
+    for (key, inner) in all {
+        let name = format!("{at}.{key}");
+        let each = member(schema, key).ok_or_else(|| format!("{name} is not a rule"))?;
+        check(each, inner, &name)?;
+    }
+    let needed = schema.get("required").and_then(Value::as_array);
+    for key in needed.into_iter().flatten().filter_map(Value::as_str) {
+        if !all.contains_key(key) {
+            return Err(format!("{at} needs {key}"));
         }
     }
     Ok(())

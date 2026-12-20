@@ -177,35 +177,7 @@ pub(super) fn migrate_offer(r: &mut Report, plan: &[Record]) {
 
 /// The deadline file against the policy's deadline.
 pub(super) fn deadline(r: &mut Report, site: &Site) {
-    let path = site.path("deadline").unwrap_or_default();
-    let mut raw = String::new();
-    if is_link(&path) {
-        r.warn("deadline path is not a usable file");
-    } else if !path.is_file() {
-        r.fact("deadline=none");
-    } else {
-        raw = fs::read_to_string(&path)
-            .unwrap_or_default()
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
-        if !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit()) {
-            // While an extension is being written, both places already hold the new deadline.
-            if let Some(at) = deadlines::in_file(site) {
-                raw = at.to_string();
-            }
-            let at: i64 = raw.parse().unwrap_or(i64::MAX);
-            let now = crate::clock::epoch_now();
-            if now >= at {
-                r.fact(format!("deadline={raw} remaining=0s (elapsed)"));
-            } else {
-                r.fact(format!("deadline={raw} remaining={}s", at - now));
-            }
-        } else {
-            r.warn("deadline is not a UNIX epoch — watchmen compare integer seconds");
-            raw.clear();
-        }
-    }
+    let raw = deadline_file(r, site);
     let policy = match policy_view::shift_policy(site) {
         ShiftPolicy::Ok(s) => s
             .document
@@ -219,6 +191,40 @@ pub(super) fn deadline(r: &mut Report, site: &Site) {
         r.warn(format!("deadline file {raw} does not match shift-policy deadlineEpoch {p}; the gate honours the earlier value"));
         r.act(Act::Confirm, "synchronize the deadline projection with the policy before the next arm; Doctor rewrites neither");
     }
+}
+
+/// The deadline file's digits, reported as a fact or a warning; empty when there is none to compare.
+fn deadline_file(r: &mut Report, site: &Site) -> String {
+    let path = site.path("deadline").unwrap_or_default();
+    if is_link(&path) {
+        r.warn("deadline path is not a usable file");
+        return String::new();
+    }
+    if !path.is_file() {
+        r.fact("deadline=none");
+        return String::new();
+    }
+    let mut raw: String = fs::read_to_string(&path)
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
+        r.warn("deadline is not a UNIX epoch — watchmen compare integer seconds");
+        return String::new();
+    }
+    // While an extension is being written, both places already hold the new deadline.
+    if let Some(at) = deadlines::in_file(site) {
+        raw = at.to_string();
+    }
+    let at: i64 = raw.parse().unwrap_or(i64::MAX);
+    let now = crate::clock::epoch_now();
+    if now >= at {
+        r.fact(format!("deadline={raw} remaining=0s (elapsed)"));
+    } else {
+        r.fact(format!("deadline={raw} remaining={}s", at - now));
+    }
+    raw
 }
 
 /// What the armed, stopped, ended and staged state means for the next step.

@@ -342,6 +342,24 @@ fn opened(body: &mut Body, to: &Change) {
     body.lines.insert(end.map_or(0, |n| n + 1), line);
 }
 
+/// The Judge line as `to` asks: the person, the Coordinator, and the named Judges.
+fn judged(out: &mut Body, to: &Change) -> Result<(), String> {
+    if to.person.is_none() && to.coordinator.is_none() && to.judges.is_none() {
+        return Ok(());
+    }
+    out.judge(|list| {
+        if let Some(is_last) = to.person {
+            person(list, is_last);
+        }
+        if let Some(is_in) = to.coordinator {
+            coordinator(list, is_in);
+        }
+        if let Some(judges) = &to.judges {
+            list.write(judges, AFTER);
+        }
+    })
+}
+
 /// The lines under an item with its competition changed as `to` asks.
 ///
 /// # Errors
@@ -365,19 +383,7 @@ pub fn changed(body: &[String], to: &Change) -> Result<Vec<String>, String> {
     if let Some(seats) = &to.seats {
         out.seats(seats)?;
     }
-    if to.person.is_some() || to.coordinator.is_some() || to.judges.is_some() {
-        out.judge(|list| {
-            if let Some(is_last) = to.person {
-                person(list, is_last);
-            }
-            if let Some(is_in) = to.coordinator {
-                coordinator(list, is_in);
-            }
-            if let Some(judges) = &to.judges {
-                list.write(judges, AFTER);
-            }
-        })?;
-    }
+    judged(&mut out, to)?;
     if let Some(strategy) = to.strategy {
         out.strategy(strategy)?;
     }

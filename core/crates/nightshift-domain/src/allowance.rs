@@ -586,9 +586,7 @@ pub fn claude_stream<'a>(lines: impl Iterator<Item = &'a str>, written: i64) -> 
             continue;
         };
         if let Some(stamp) = stamped(&v) {
-            for r in &mut out[..untimed] {
-                r.at = stamp;
-            }
+            stamp_untimed(&mut out, untimed, stamp);
             (at, untimed) = (Some(stamp), 0);
         }
         if text(&v, "/type") != "rate_limit_event" {
@@ -603,6 +601,13 @@ pub fn claude_stream<'a>(lines: impl Iterator<Item = &'a str>, written: i64) -> 
         }
     }
     out
+}
+
+/// The time of the reply that followed readings the stream had not yet stamped.
+fn stamp_untimed(out: &mut [Reading], untimed: usize, at: i64) {
+    for r in &mut out[..untimed] {
+        r.at = at;
+    }
 }
 
 /// The windows one statement of Claude Code names: each with its own figure, and the one the
