@@ -335,6 +335,20 @@ impl Sched {
         Ok(())
     }
 
+    /// The host, model and effort the flags name, each one line of at most 200 characters.
+    fn apply_agent(&mut self, f: &Flags) -> Out<()> {
+        for k in ["host", "model", "effort"] {
+            if f.seen(k) {
+                let v = f.trimmed(k);
+                if !v.is_empty() && !plain(&v, 200) {
+                    return Err(format!("--{k} needs one line, at most 200 characters"));
+                }
+                self.set(k, v);
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn apply_work(&mut self, f: &Flags) -> Out<()> {
         if f.seen("prompt") {
             self.set("kind", "prompt");
@@ -365,15 +379,7 @@ impl Sched {
         if f.seen("context") {
             self.context = f.raw("context");
         }
-        for k in ["host", "model", "effort"] {
-            if f.seen(k) {
-                let v = f.trimmed(k);
-                if !v.is_empty() && !plain(&v, 200) {
-                    return Err(format!("--{k} needs one line, at most 200 characters"));
-                }
-                self.set(k, v);
-            }
-        }
+        self.apply_agent(f)?;
         if f.seen("access") {
             let v = f.trimmed("access");
             if !matches!(v.as_str(), "" | "project" | "full") {

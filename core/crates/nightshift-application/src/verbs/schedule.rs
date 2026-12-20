@@ -893,7 +893,8 @@ fn plist_lines(e: &Entry, out: &mut Vec<String>) -> bool {
     !shaped
 }
 
-fn generate(e: &Entry, at: &str) -> u8 {
+/// The hour and minute of a 24-hour `HH:MM`; `None` after a refusal when `at` is not one on the clock.
+fn hour_minute(at: &str) -> Option<(&str, &str)> {
     let b = at.as_bytes();
     let shaped = b.len() == 5
         && b[2] == b':'
@@ -902,15 +903,24 @@ fn generate(e: &Entry, at: &str) -> u8 {
         && (b'0'..=b'5').contains(&b[3])
         && b[4].is_ascii_digit();
     if !shaped {
-        return fail(&format!(
+        fail(&format!(
             "--at needs a 24-hour HH:MM, got {}",
             if at.is_empty() { "nothing" } else { at }
         ));
+        return None;
     }
     let (hh, mm) = (&at[..2], &at[3..]);
     if hh > "23" {
-        return fail(&format!("{hh} is not a valid hour"));
+        fail(&format!("{hh} is not a valid hour"));
+        return None;
     }
+    Some((hh, mm))
+}
+
+fn generate(e: &Entry, at: &str) -> u8 {
+    let Some((hh, mm)) = hour_minute(at) else {
+        return 1;
+    };
     if e.registered() {
         print!(
             "Already registered for this project — nothing to install.\n\n{}",

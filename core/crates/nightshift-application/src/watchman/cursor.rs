@@ -297,6 +297,49 @@ pub fn worker_ended(site: &Site, nonce: &str) {
     }
 }
 
+/// The summary and detail of the ending `why`, after the deadline's own notes.
+fn ending_words(
+    site: &Site,
+    why: &str,
+    how: &str,
+    ticked: usize,
+    total: usize,
+) -> (String, String) {
+    match why {
+        "stop" => {
+            let reason = site
+                .path("stop")
+                .and_then(|f| std::fs::read_to_string(f).ok())
+                .and_then(|t| t.lines().next().map(|l| l.trim().to_owned()))
+                .filter(|r| !r.is_empty())
+                .map_or_default(|r| format!(" ({r})"));
+            (
+                format!("shift ended{reason}: {ticked}/{total} done"),
+                format!("stop-work order, session {how}"),
+            )
+        }
+        "deadline" => {
+            if let Some(stop) = site.path("stop") {
+                if let Err(e) = std::fs::write(&stop, "deadline\n") {
+                    eprintln!("nightshift: {} was not written: {e}", stop.display());
+                }
+            }
+            shift_log::note(
+                site,
+                &format!("quitting time — shift ended, {ticked}/{total} done, items left open"),
+            );
+            (
+                format!("quitting time: {ticked}/{total} done, items left open"),
+                format!("deadline passed, session {how}"),
+            )
+        }
+        _ => (
+            format!("shift done: {ticked}/{total}"),
+            format!("every box ticked, session {how}"),
+        ),
+    }
+}
+
 /// The shared ending of a shift no agent clocks out, run by `who` under the site lock. `false`, said
 /// in the shift log, when the shift could not be ended.
 pub(crate) fn end_shift(site: &Site, who: &str, why: &str, how: &str) -> bool {
@@ -351,39 +394,7 @@ pub(crate) fn end_shift(site: &Site, who: &str, why: &str, how: &str) -> bool {
     if why == "deadline" && !passed {
         return false;
     }
-    let (summary, detail) = match why {
-        "stop" => {
-            let reason = site
-                .path("stop")
-                .and_then(|f| std::fs::read_to_string(f).ok())
-                .and_then(|t| t.lines().next().map(|l| l.trim().to_owned()))
-                .filter(|r| !r.is_empty())
-                .map_or_default(|r| format!(" ({r})"));
-            (
-                format!("shift ended{reason}: {ticked}/{total} done"),
-                format!("stop-work order, session {how}"),
-            )
-        }
-        "deadline" => {
-            if let Some(stop) = site.path("stop") {
-                if let Err(e) = std::fs::write(&stop, "deadline\n") {
-                    eprintln!("nightshift: {} was not written: {e}", stop.display());
-                }
-            }
-            shift_log::note(
-                site,
-                &format!("quitting time — shift ended, {ticked}/{total} done, items left open"),
-            );
-            (
-                format!("quitting time: {ticked}/{total} done, items left open"),
-                format!("deadline passed, session {how}"),
-            )
-        }
-        _ => (
-            format!("shift done: {ticked}/{total}"),
-            format!("every box ticked, session {how}"),
-        ),
-    };
+    let (summary, detail) = ending_words(site, why, how, ticked, total);
     log(&format!("clocking out — {detail}"));
     if !shift_end::end(site, &summary) {
         log("clock-out refused: the ended marker was not written");

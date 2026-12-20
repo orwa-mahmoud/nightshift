@@ -127,6 +127,47 @@ impl Listing {
             })).collect::<Vec<_>>(),
         })
     }
+
+    /// Adds one source's packages: a broken one, or a key more than one package uses, is a problem.
+    fn take_found(
+        &mut self,
+        found: Vec<files::Found>,
+        by_key: &BTreeMap<String, usize>,
+        id: &str,
+        is_own: bool,
+        origins: &BTreeMap<String, Value>,
+        told: &str,
+    ) {
+        for f in found {
+            match f.package {
+                Err(why) => self.problems.push((id.to_owned(), f.folder, why)),
+                Ok(p) if by_key.get(&p.key).copied().unwrap_or_default() > 1 => {
+                    self.problems.push((
+                        id.to_owned(),
+                        f.folder,
+                        format!(
+                            "more than one package here is called {}, so none of them is offered",
+                            p.key
+                        ),
+                    ));
+                }
+                Ok(p) => self.skills.push(Listed {
+                    origin: if is_own {
+                        origins.get(&p.key).cloned().filter(|o| !o.is_null())
+                    } else {
+                        None
+                    },
+                    skill: SkillRef {
+                        source: id.to_owned(),
+                        key: p.key,
+                    },
+                    description: p.description,
+                    folder: f.folder,
+                    source_name: told.to_owned(),
+                }),
+            }
+        }
+    }
 }
 
 fn summary(s: &Listed) -> Value {
@@ -305,35 +346,7 @@ impl Skills {
                     *by_key.entry(p.key.clone()).or_default() += 1;
                 }
             }
-            for f in found {
-                match f.package {
-                    Err(why) => listing.problems.push((id.clone(), f.folder, why)),
-                    Ok(p) if by_key.get(&p.key).copied().unwrap_or_default() > 1 => {
-                        listing.problems.push((
-                            id.clone(),
-                            f.folder,
-                            format!(
-                                "more than one package here is called {}, so none of them is offered",
-                                p.key
-                            ),
-                        ));
-                    }
-                    Ok(p) => listing.skills.push(Listed {
-                        origin: if is_own {
-                            origins.get(&p.key).cloned().filter(|o| !o.is_null())
-                        } else {
-                            None
-                        },
-                        skill: SkillRef {
-                            source: id.clone(),
-                            key: p.key,
-                        },
-                        description: p.description,
-                        folder: f.folder,
-                        source_name: told.clone(),
-                    }),
-                }
-            }
+            listing.take_found(found, &by_key, &id, is_own, &origins, &told);
             listing.sources.push(Read {
                 id,
                 name,

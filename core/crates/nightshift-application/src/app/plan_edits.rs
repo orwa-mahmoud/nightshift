@@ -124,6 +124,31 @@ fn shift_edit(f: &Map<String, Value>) -> Result<Edit, PlansError> {
     Ok(choices.edit())
 }
 
+/// The judge, Coordinator and judging agents the request names; a part left out stays.
+fn judge_named(f: &Map<String, Value>, to: &mut CompetitionChange) -> Result<(), PlansError> {
+    let Some(v) = f.get("judge") else {
+        return Ok(());
+    };
+    let j = plans::object(v, &["person", "coordinator", "agents"])?;
+    let is = |key: &str| match j.get(key) {
+        None => Ok(None),
+        Some(v) => v.as_bool().map(Some).ok_or(PlansError::Invalid),
+    };
+    to.person = is("person")?;
+    to.coordinator = is("coordinator")?;
+    to.judges = match j.get("agents") {
+        None => None,
+        Some(v) => Some(
+            v.as_array()
+                .ok_or(PlansError::Invalid)?
+                .iter()
+                .map(plans::assignment)
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
+    };
+    Ok(())
+}
+
 /// Which competition the request asks of an item: the candidates it names, over those there now, its
 /// judge and its strategy; a part left out stays.
 fn competition_edit(
@@ -187,25 +212,7 @@ fn competition_edit(
         all
     });
     let mut to = CompetitionChange::default();
-    if let Some(v) = f.get("judge") {
-        let j = plans::object(v, &["person", "coordinator", "agents"])?;
-        let is = |key: &str| match j.get(key) {
-            None => Ok(None),
-            Some(v) => v.as_bool().map(Some).ok_or(PlansError::Invalid),
-        };
-        to.person = is("person")?;
-        to.coordinator = is("coordinator")?;
-        to.judges = match j.get("agents") {
-            None => None,
-            Some(v) => Some(
-                v.as_array()
-                    .ok_or(PlansError::Invalid)?
-                    .iter()
-                    .map(plans::assignment)
-                    .collect::<Result<Vec<_>, _>>()?,
-            ),
-        };
-    }
+    judge_named(f, &mut to)?;
     to.strategy = match text(f, "strategy")? {
         None => None,
         Some(word) => Some(Strategy::parse(&word).map_err(|_| PlansError::Invalid)?),
