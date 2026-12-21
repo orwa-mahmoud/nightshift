@@ -26,7 +26,7 @@ export const HealthPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
           (health.data.state === HEALTH_STATES.read ? (
             <Findings health={health.data} />
           ) : (
-            <StateView state={health.data.state === HEALTH_STATES.notSetUp ? { kind: "empty", message: t("notSetUp") } : { kind: "failed", message: t("unread") }} />
+            <StateView state={health.data.state === HEALTH_STATES.notSetUp ? { kind: "empty", message: t("projects.notSetUp") } : { kind: "failed", message: t("projects.unread") }} />
           ))}
       </QueryState>
       {/* Each part loads on its own, at once, so a slow one never holds the others back. */}
