@@ -625,8 +625,9 @@ hosts, with the command's first word and whether that program is on `PATH`.
 
 ## Catalogs
 
-Every catalog — shifts, evidence entries, quality-gate stacks, edge-case packs — takes the owner's own
-entries the same way. A catalog is a tree of Markdown entries in each of these places, highest
+Every catalog — shifts, evidence entries, quality-gate stacks, edge-case packs, receipt templates,
+plan items, plan contracts, morning reports, priorities and tags — takes the owner's own entries the
+same way. A catalog is a tree of Markdown entries in each of these places, highest
 precedence first:
 
 1. this project: `.nightshift/catalogs/<catalog>/`

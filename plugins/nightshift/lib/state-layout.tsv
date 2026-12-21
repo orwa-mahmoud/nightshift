@@ -183,6 +183,9 @@ catalog-evidence	2	catalogs/evidence	dir
 catalog-gates	2	catalogs/gates	dir
 catalog-edge-cases	2	catalogs/edge-cases	dir
 catalog-receipts	2	catalogs/receipts	dir
+catalog-plan-items	2	catalogs/plan-items	dir
+catalog-plan-contracts	2	catalogs/plan-contracts	dir
+catalog-morning-reports	2	catalogs/morning-reports	dir
 catalog-priorities	2	catalogs/priorities	dir
 catalog-tags	2	catalogs/tags	dir
 provision-transaction	0	provision-transaction.json	file

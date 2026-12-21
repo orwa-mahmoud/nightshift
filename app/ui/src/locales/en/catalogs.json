@@ -6,6 +6,9 @@
     "gates": "Gates",
     "edge-cases": "Edge cases",
     "receipts": "Receipt templates",
+    "plan-items": "Plan items",
+    "plan-contracts": "Plan contracts",
+    "morning-reports": "Morning reports",
     "priorities": "Priorities",
     "tags": "Tags"
   },
@@ -15,6 +18,9 @@
     "gates": "The checks that must pass, for each kind of project.",
     "edge-cases": "Situations worth a test, grouped by the kind of work.",
     "receipts": "The shapes an item's receipt can take; one of them is the shape in force.",
+    "plan-items": "The shapes an item of a plan can take: the parts a person fills in for each piece of work.",
+    "plan-contracts": "The rules a plan sets above its items, which the agent keeps for the whole shift.",
+    "morning-reports": "What the report at the end of a shift shows, section by section.",
     "priorities": "How much something matters, most urgent first. Every decision and draft can carry one.",
     "tags": "What something is about. A decision or a draft can carry several."
   },

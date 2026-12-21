@@ -2,7 +2,7 @@ import { NAMESPACES } from "@core/constants";
 import { useTranslation } from "react-i18next";
 
 /** The catalogs, fact names and fact values the page has words for. One the plugin adds later shows by its own name. */
-export const CATALOG_NAMES = ["shifts", "evidence", "gates", "edge-cases", "receipts", "priorities", "tags"] as const;
+export const CATALOG_NAMES = ["shifts", "evidence", "gates", "edge-cases", "receipts", "plan-items", "plan-contracts", "morning-reports", "priorities", "tags"] as const;
 export type CatalogName = (typeof CATALOG_NAMES)[number];
 export const isCatalogName = (value: string): value is CatalogName => (CATALOG_NAMES as readonly string[]).includes(value);
 

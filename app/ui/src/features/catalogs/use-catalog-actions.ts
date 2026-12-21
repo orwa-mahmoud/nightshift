@@ -12,7 +12,7 @@ import { scopesFor } from "./tree";
 export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalog[], show: (name: string) => void, open: (key: string | null) => void): void => {
   const queryClient = useQueryClient();
   const names = catalogs.map((catalog) => catalog.name);
-  const nameField = { type: "string", enum: enumOf(names), description: "The catalog: shifts, evidence, gates, edge-cases, receipts, priorities or tags." } as const;
+  const nameField = { type: "string", enum: enumOf(names), description: "The catalog: shifts, evidence, gates, edge-cases, receipts, plan-items, plan-contracts, morning-reports, priorities or tags." } as const;
   const scopes = scopesFor(place);
   const scopeField = { type: "string", enum: [...scopes], description: "Whose catalog the change writes: the person's own (me), read by every project, or a project's team folder (team) when a project is named." } as const;
   const keyField = { type: "string", description: "The entry's or folder's key: its path in the catalog, such as languages/php/laravel." } as const;
