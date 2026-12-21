@@ -194,7 +194,14 @@ pub fn remove_worktree(id: &str, body: &Value) -> Result<Value, HealthError> {
         .and_then(Value::as_str)
         .filter(|w| !w.is_empty() && !w.contains('\n'))
         .ok_or_else(|| HealthError::Invalid("path names the worktree".into()))?;
-    let args = ["release-worktrees", "--project", &p.path, "--worktree", path].map(str::to_owned);
+    let args = [
+        "release-worktrees",
+        "--project",
+        &p.path,
+        "--worktree",
+        path,
+    ]
+    .map(str::to_owned);
     let ran = verbs::run(Path::new(&p.path), &args, &[])
         .map_err(|e| HealthError::Unreadable(format!("removing a worktree: {e:?}")))?;
     let mut answer = worktrees(id)?;
@@ -218,7 +225,9 @@ pub fn support_file(id: &str) -> Result<Value, HealthError> {
         .map_err(|e| HealthError::Unreadable(format!("saving a support file: {e:?}")))?;
     said.lines()
         .find_map(|l| l.strip_prefix("Support bundle: "))
-        .map(|file| json!({ "path": super::records::relative(Path::new(&p.path), Path::new(file)) }))
+        .map(
+            |file| json!({ "path": super::records::relative(Path::new(&p.path), Path::new(file)) }),
+        )
         .ok_or_else(|| HealthError::Unreadable("ns export-support named no file".into()))
 }
 

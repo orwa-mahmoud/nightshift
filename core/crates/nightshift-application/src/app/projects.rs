@@ -222,7 +222,12 @@ pub fn migrate(id: &str, apply: bool) -> Result<Migrated, String> {
         able,
         at_work,
         moves: count(|r| matches!(r, Record::Move(..) | Record::Sort(..))),
-        settings: count(|r| matches!(r, Record::Rename(..) | Record::Drop(..) | Record::Retire(..))),
+        settings: count(|r| {
+            matches!(
+                r,
+                Record::Rename(..) | Record::Drop(..) | Record::Retire(..)
+            )
+        }),
         links: count(|r| matches!(r, Record::Link(..) | Record::Point(..) | Record::Path(..))),
         said,
         project: summary(&project.path),

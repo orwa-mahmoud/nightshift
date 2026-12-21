@@ -158,13 +158,20 @@ mod tests {
             "- Slow page · kept for later as a draft",
             "- Slow page · Now [draft nqcw](../staging/drafts/slow-nqcw.md)",
         ] {
-            assert!(open("night", &format!("---\n\n{gone}\n")).is_empty(), "{gone}");
+            assert!(
+                open("night", &format!("---\n\n{gone}\n")).is_empty(),
+                "{gone}"
+            );
         }
         for stays in [
             "- A draft moved to the plan page loses its title · seen once",
             "- Slow page · the button moved to the left",
         ] {
-            assert_eq!(open("night", &format!("---\n\n{stays}\n")).len(), 1, "{stays}");
+            assert_eq!(
+                open("night", &format!("---\n\n{stays}\n")).len(),
+                1,
+                "{stays}"
+            );
         }
     }
 

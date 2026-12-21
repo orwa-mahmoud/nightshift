@@ -78,7 +78,10 @@ fn every_run(shared: &Shared) -> Answer {
                 (r.started.clone(), run)
             })),
             Err(e) => {
-                eprintln!("ns ui: the runs of the schedule {} cannot be read: {e:?}", k.name);
+                eprintln!(
+                    "ns ui: the runs of the schedule {} cannot be read: {e:?}",
+                    k.name
+                );
                 unread.push(k.name.clone());
             }
         }

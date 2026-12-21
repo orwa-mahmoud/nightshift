@@ -375,7 +375,7 @@ fn has_key(host: &str, connection: &Connection, keychain_ok: bool) -> Option<boo
 
 /// How long a model list stands before its CLI is asked again. Asking Claude Code opens a session on
 /// the person's sign-in, so a page that opens often must not ask each time.
-const LISTED_FOR: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+const LISTED_FOR: std::time::Duration = std::time::Duration::from_mins(30);
 
 /// What a model list was asked with: the CLI and the environment, which holds a connection's key.
 type Asked = (std::path::PathBuf, Vec<(String, String)>);

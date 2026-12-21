@@ -95,7 +95,7 @@ const openEntry = async (title: string) => {
 };
 
 /** Opens the menu of an open entry and finds one of its choices. */
-const chooses = async (view: ReturnType<typeof within>, title: string, choice: string) => {
+const chooses = async (view: Pick<typeof screen, "getByRole">, title: string, choice: string) => {
   if (screen.queryByRole("menuitem", { name: choice }) === null) fireEvent.click(view.getByRole("button", { name: `More for ${title}` }));
   return screen.findByRole("menuitem", { name: choice });
 };

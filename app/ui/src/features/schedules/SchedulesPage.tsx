@@ -21,7 +21,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { TFunction } from "i18next";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { actOnSchedule, addSchedule, changeSchedule, scheduleKeyOf, useSchedules } from "./api";

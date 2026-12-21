@@ -670,10 +670,7 @@ impl Scheduler {
             Err(e) => {
                 eprintln!("ns ui: the scheduled prompt {} did not start: {e}", s.id);
                 if let Err(e) = add_start(s, started, Some("failed"), None, None) {
-                    eprintln!(
-                        "ns ui: recording the failed run of {} failed: {e:?}",
-                        s.id
-                    );
+                    eprintln!("ns ui: recording the failed run of {} failed: {e:?}", s.id);
                 }
                 return None;
             }

@@ -16,7 +16,7 @@ use nightshift_infra::hosts;
 use super::contract::value;
 
 /// How long a person has to finish in the browser before the command is ended.
-const LIMIT: Duration = Duration::from_secs(10 * 60);
+const LIMIT: Duration = Duration::from_mins(10);
 const LOOK: Duration = Duration::from_millis(500);
 /// How long a command that is asked to end has, so a sign-in it is saving is not cut off.
 const GRACE: Duration = Duration::from_secs(5);

@@ -11,7 +11,7 @@ import { useCatalogs } from "./api";
 import { CatalogBrowser } from "./CatalogBrowser";
 import classes from "./catalogs.module.css";
 import { kindColour, kindIcon } from "./kinds";
-import { CATALOG_NAMES, isCatalogName, useCatalogTitle } from "./words";
+import { CATALOG_NAMES, useCatalogTitle } from "./words";
 
 /** How many entries of a catalog show without the hidden ones. */
 const shownCount = (catalog: Catalog): number => catalog.entries.filter((entry) => entry.hiddenFor.length === 0).length;

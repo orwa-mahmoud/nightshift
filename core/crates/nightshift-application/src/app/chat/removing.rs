@@ -54,8 +54,14 @@ impl Chat {
         }
         self.with_store(|store| store.remove_session(id))?;
         for (what, gone) in [
-            ("attachments", std::fs::remove_dir_all(self.attachments_folder(id))),
-            ("instructions", std::fs::remove_file(self.instructions_file(id))),
+            (
+                "attachments",
+                std::fs::remove_dir_all(self.attachments_folder(id)),
+            ),
+            (
+                "instructions",
+                std::fs::remove_file(self.instructions_file(id)),
+            ),
         ] {
             match gone {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => {

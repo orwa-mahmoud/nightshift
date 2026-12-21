@@ -383,8 +383,16 @@ mod tests {
         assert_eq!(only.by_model.len(), 1);
         let hers = roll_up_filtered(
             &[
-                session("a 1796148000 1796149800 1800 500 200 ticked host=claude/haiku", "x", Some("mina")),
-                session("b 1796150000 1796151000 1000 - 100 ticked host=codex/gpt", "y", Some("jules")),
+                session(
+                    "a 1796148000 1796149800 1800 500 200 ticked host=claude/haiku",
+                    "x",
+                    Some("mina"),
+                ),
+                session(
+                    "b 1796150000 1796151000 1000 - 100 ticked host=codex/gpt",
+                    "y",
+                    Some("jules"),
+                ),
             ],
             &Filter {
                 teammates: vec!["mina".into()],

@@ -117,7 +117,10 @@ fn text_of(site: &Site, plan: &Waiting) -> Result<String, Refusal> {
 fn free_key(site: &Site, plan: Option<&Waiting>, name: &str) -> Result<String, Refusal> {
     let key = slug(name);
     if key.is_empty() {
-        return Err((1, format!("{name} has no letters or digits to name a folder by")));
+        return Err((
+            1,
+            format!("{name} has no letters or digits to name a folder by"),
+        ));
     }
     let own = |w: &Waiting| plan.is_some_and(|p| p.key == w.key);
     let taken = plans::find(site, name).is_some_and(|w| !own(&w))
@@ -197,7 +200,10 @@ fn duplicate(site: &Site, plan: &Waiting, name: &str) -> Result<String, Refusal>
     for id in item_ids(&text) {
         let fresh = ids::fresh(site, &taken)
             .ok_or_else(|| (1, "could not give an item of the copy an id".to_owned()))?;
-        text = text.replace(&format!("<!-- id: {id} -->"), &format!("<!-- id: {fresh} -->"));
+        text = text.replace(
+            &format!("<!-- id: {id} -->"),
+            &format!("<!-- id: {fresh} -->"),
+        );
         taken.push(fresh);
     }
     let source = plan.identity(site).map(|i| i.id);
@@ -214,8 +220,8 @@ fn duplicate(site: &Site, plan: &Waiting, name: &str) -> Result<String, Refusal>
 
 /// Each open item of the plan as a draft, its links still reaching what they named.
 fn keep_items(site: &Site, plan: &Waiting, title: &str) -> Result<Vec<String>, Refusal> {
-    let into = drafts::folder(site)
-        .ok_or_else(|| (2, "this project keeps no drafts".to_owned()))?;
+    let into =
+        drafts::folder(site).ok_or_else(|| (2, "this project keeps no drafts".to_owned()))?;
     let mut lines = Vec::new();
     for block in carry::blocks(&text_of(site, plan)?) {
         if block.state != ItemState::Open {
@@ -226,8 +232,12 @@ fn keep_items(site: &Site, plan: &Waiting, title: &str) -> Result<Vec<String>, R
         };
         draft.body = trail::moved(site, &draft.body, &plan.dir, &into);
         draft.from = format!("the plan {title}, which was deleted");
-        let kept = drafts::add(site, &draft)
-            .map_err(|why| (1, format!("{} was not kept, and the plan stays: {why}", draft.title)))?;
+        let kept = drafts::add(site, &draft).map_err(|why| {
+            (
+                1,
+                format!("{} was not kept, and the plan stays: {why}", draft.title),
+            )
+        })?;
         lines.push(format!("draft {} {}", kept.draft.id, kept.draft.title));
     }
     Ok(lines)
@@ -237,7 +247,10 @@ fn delete(site: &Site, plan: &Waiting, keep: bool) -> Result<String, Refusal> {
     if let Some((file, _)) = schedules(site, plan).first() {
         return Err((
             2,
-            format!("a schedule starts it, {}; remove the schedule first", file.display()),
+            format!(
+                "a schedule starts it, {}; remove the schedule first",
+                file.display()
+            ),
         ));
     }
     let title = plan.title(site);
@@ -246,8 +259,12 @@ fn delete(site: &Site, plan: &Waiting, keep: bool) -> Result<String, Refusal> {
     } else {
         Vec::new()
     };
-    fs::remove_dir_all(&plan.dir)
-        .map_err(|e| (1, format!("{} was not removed whole: {e}", plan.dir.display())))?;
+    fs::remove_dir_all(&plan.dir).map_err(|e| {
+        (
+            1,
+            format!("{} was not removed whole: {e}", plan.dir.display()),
+        )
+    })?;
     if !lines.is_empty() {
         if let Err(why) = drafts::build_held(site) {
             eprintln!("plan: the drafts' page was not written; run ns pages: {why}");

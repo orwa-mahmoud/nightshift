@@ -147,7 +147,9 @@ fn a_finding_closed_into_a_plan_links_the_item_that_holds_it() {
     assert_eq!(code, 0, "{out}");
     let log = place.read("shifts/night/inbox/snag-log.md");
     assert!(
-        log.contains("· answered: moved to the plan night, [item bb22](../punch-list.md#bb22) · 20"),
+        log.contains(
+            "· answered: moved to the plan night, [item bb22](../punch-list.md#bb22) · 20"
+        ),
         "{log}"
     );
 }

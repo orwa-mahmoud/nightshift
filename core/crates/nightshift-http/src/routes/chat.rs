@@ -243,7 +243,9 @@ fn changed(b: &Value, key: &str) -> Result<Part, Answer> {
 fn change(shared: &Shared, id: &str, call: &Call) -> Answer {
     let b = body(call);
     if let Some(title) = b.get("title") {
-        let Some(title) = title.as_str().filter(|_| b.as_object().is_some_and(|o| o.len() == 1))
+        let Some(title) = title
+            .as_str()
+            .filter(|_| b.as_object().is_some_and(|o| o.len() == 1))
         else {
             return invalid("title is text, and is changed on its own");
         };

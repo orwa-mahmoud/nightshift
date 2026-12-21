@@ -70,7 +70,7 @@ export const stepped = (walk: Walk, step: Step, decisions: readonly ProjectDecis
 export const movedTo = (walk: Walk, to: string | null): Walk => {
   const place = (key: string | null): number => (key === null ? walk.order.length : walk.order.indexOf(key));
   const forward = walk.at !== null && place(to) > place(walk.at);
-  return { ...walk, at: to, last: null, skipped: forward && walk.at !== null ? [...new Set([...walk.skipped, walk.at])] : walk.skipped };
+  return { ...walk, at: to, last: null, skipped: forward ? [...new Set([...walk.skipped, walk.at])] : walk.skipped };
 };
 
 /** The walk after `key` was answered: its result kept on the page, and the next one opened when it was the one shown. */

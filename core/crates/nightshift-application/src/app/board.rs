@@ -251,7 +251,9 @@ impl Boards {
             return;
         };
         if let Err(e) = self.keep(&(project_id.to_owned(), to.to_owned()), &board) {
-            eprintln!("ns ui: the proposal board of the plan {from} did not follow it to {to}: {e:?}");
+            eprintln!(
+                "ns ui: the proposal board of the plan {from} did not follow it to {to}: {e:?}"
+            );
         }
     }
 

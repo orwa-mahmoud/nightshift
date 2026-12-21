@@ -292,8 +292,9 @@ fn look(site: &Site, agent: &str, repository: &str, record: &Path, when: When) -
             Fate::Kept(Keep::Waiting(Pending::Teardown))
         }
         Decision::Remove { .. } => {
-            let now =
-                || -> Result<Standing, String> { stands(site, agent, record, when).map(|r| r.standing) };
+            let now = || -> Result<Standing, String> {
+                stands(site, agent, record, when).map(|r| r.standing)
+            };
             match remove(&w, &now).outcome {
                 Outcome::Removed => Fate::Removed,
                 Outcome::AlreadyRemoved => Fate::Gone,
@@ -391,9 +392,8 @@ fn lock(site: &Site, when: When) -> Result<Option<PidLock>, String> {
 /// # Errors
 /// Another cleanup of the shift holds its lock too long.
 pub fn take_one(site: &Site, path: &Path) -> Result<Option<Looked>, String> {
-    let held = |record: &PathBuf| {
-        records::field(record, "path").is_some_and(|p| Path::new(&p) == path)
-    };
+    let held =
+        |record: &PathBuf| records::field(record, "path").is_some_and(|p| Path::new(&p) == path);
     let found = builders(site).into_iter().find_map(|(agent, _)| {
         standing(site, &agent)
             .into_iter()

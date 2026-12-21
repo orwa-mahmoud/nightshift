@@ -659,7 +659,8 @@ fn started(site: &Site, spec: &Spec) -> Result<u32, Refused> {
     // The pid goes on the lease at once: reading the process's start time can take longer than a
     // quick worker runs, and its end is judged by the pid the lease names.
     let attached = attach("").and_then(|()| attach(&process::start_time(&pid_text)));
-    if attached.is_err() && !(recorded_end(&result) || (!ended_before && clocked_out(site, &nonce))) {
+    if attached.is_err() && !(recorded_end(&result) || (!ended_before && clocked_out(site, &nonce)))
+    {
         // Nobody knows of a process the lease does not name, so it must not live on.
         if !process::end_group(pid, process::Signal::Kill) {
             eprintln!("ns: the worker {pid} could not be ended");

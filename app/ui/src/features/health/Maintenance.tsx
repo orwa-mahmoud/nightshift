@@ -3,7 +3,7 @@ import type { CleanHistoryEntry, CleanPass } from "@contracts/health";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { AGENT_ROLES } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Badge, Button, Code, Group, Select, Spoiler, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Button, Group, Select, Spoiler, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useProjectShifts } from "@shared/decisions/ask-owner";
 import { useFormat } from "@shared/format";

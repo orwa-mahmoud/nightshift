@@ -72,9 +72,7 @@ fn issues_failed(what: &str, e: IssuesError) -> Answer {
         IssuesError::NoCommand => {
             Answer::error(status("conflict"), error("githubCommandMissing"), None)
         }
-        IssuesError::SignedOut => {
-            Answer::error(status("conflict"), error("githubSignedOut"), None)
-        }
+        IssuesError::SignedOut => Answer::error(status("conflict"), error("githubSignedOut"), None),
         IssuesError::Failed(why) => {
             Answer::error(status("conflict"), error("githubFailed"), Some(&why))
         }

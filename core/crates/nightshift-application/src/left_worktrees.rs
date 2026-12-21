@@ -47,7 +47,10 @@ fn settled_records(shift: &Shift) -> Vec<PathBuf> {
             .filter(|p| p.is_dir())
             .collect();
         dirs.sort();
-        out.extend(dirs.iter().flat_map(|dir| checkouts::records_in(&runtime(dir))));
+        out.extend(
+            dirs.iter()
+                .flat_map(|dir| checkouts::records_in(&runtime(dir))),
+        );
     }
     out
 }
@@ -56,7 +59,9 @@ fn settled_records(shift: &Shift) -> Vec<PathBuf> {
 /// cut short gave it.
 fn is_there(record: &Path) -> Option<PathBuf> {
     let path = PathBuf::from(field(record, "path")?);
-    worktree_aside::place(record, &path).is_dir().then_some(path)
+    worktree_aside::place(record, &path)
+        .is_dir()
+        .then_some(path)
 }
 
 fn coordinators(project: &Path) -> Result<Vec<Shift>, String> {
@@ -89,8 +94,7 @@ pub fn all(project: &Path) -> Result<Vec<Left>, String> {
             });
         };
         if shift.archive.is_none() {
-            let Swept::Looked(looked) =
-                cleanup::sweep(&site_of(project, &shift)?, When::Offered)?
+            let Swept::Looked(looked) = cleanup::sweep(&site_of(project, &shift)?, When::Offered)?
             else {
                 continue;
             };
@@ -144,5 +148,8 @@ pub fn remove(project: &Path, path: &Path) -> Result<(bool, String), String> {
             });
         }
     }
-    Err(format!("no shift of this project has the worktree {}", path.display()))
+    Err(format!(
+        "no shift of this project has the worktree {}",
+        path.display()
+    ))
 }

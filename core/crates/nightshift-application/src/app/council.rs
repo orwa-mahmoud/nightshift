@@ -766,8 +766,12 @@ impl Councils {
             if l.busy || !l.answering.is_empty() {
                 return Err(CouncilError::Busy);
             }
-            let sessions: Vec<String> =
-                l.council.members.iter().map(|m| m.session.clone()).collect();
+            let sessions: Vec<String> = l
+                .council
+                .members
+                .iter()
+                .map(|m| m.session.clone())
+                .collect();
             Ok((l.council.project_id.clone(), sessions))
         })?;
         for session in sessions {

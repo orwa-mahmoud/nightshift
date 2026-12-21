@@ -128,7 +128,11 @@ mod tests {
             ..person("s1")
         };
         assert_eq!(to_person(&site, &revival), None, "it is not a person");
-        assert_eq!(to_person(&site, &person("other")), None, "another conversation");
+        assert_eq!(
+            to_person(&site, &person("other")),
+            None,
+            "another conversation"
+        );
         assert_eq!(
             to_person(&site, &person("s1")),
             Some(HandedOver {
@@ -140,7 +144,11 @@ mod tests {
         assert_eq!((now.session.as_str(), now.nonce.as_str()), ("s1", ""));
         assert!(now.generation > generation);
         assert!(reaped.join().expect("waited for").is_ok());
-        assert_eq!(to_person(&site, &person("s1")), None, "nobody else works it");
+        assert_eq!(
+            to_person(&site, &person("s1")),
+            None,
+            "nobody else works it"
+        );
         std::fs::remove_dir_all(dir).expect("the fixture is removed");
     }
 }

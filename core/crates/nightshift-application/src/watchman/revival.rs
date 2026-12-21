@@ -150,16 +150,27 @@ pub(super) fn release_to(w: &Watch, host: &str) {
     }
 }
 
-/// How the retry ladder ended.
+/// What ended the climb of the retry ladder.
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub(super) enum End {
+    /// Every attempt failed, or the climb goes on.
+    #[default]
+    Spent,
+    Revived,
+    /// The shift no longer needs a revival, or somebody works it.
+    Aborted,
+    /// A usage limit holds the remaining attempts.
+    LimitHeld,
+    /// The host refused the launch because its CLI is signed out: no launch can take until it is not.
+    SignedOut,
+}
+
+/// The retry ladder: how far it was climbed, and how it ended.
 #[derive(Default)]
 pub(super) struct Ladder {
     attempt: usize,
     total: usize,
-    revived: bool,
-    aborted: bool,
-    limit_held: bool,
-    /// The host refused the launch because its CLI is signed out: no launch can take until it is not.
-    signed_out: bool,
+    end: End,
 }
 
 /// Climb the retry ladder: one attempt per spacing and one last, held when the site no longer
@@ -201,7 +212,7 @@ pub(super) fn rung(
     match disarmed_or_blocked(w, h) {
         Some(Wake::Exit(code)) => return Err(code),
         Some(Wake::Next) => {
-            l.aborted = true;
+            l.end = End::Aborted;
             return Ok(false);
         }
         None => {}
@@ -211,7 +222,7 @@ pub(super) fn rung(
             w.log(&format!(
                 "watchman: {why} during retries — holding the remaining attempts"
             ));
-            l.aborted = true;
+            l.end = End::Aborted;
             return Ok(false);
         }
     }
@@ -229,13 +240,13 @@ pub(super) fn rung(
     }
     match h.spawn(w, l.attempt, l.total) {
         Spawned::Revived => {
-            l.revived = true;
+            l.end = End::Revived;
             coordinator::clear(&w.site);
             return Ok(false);
         }
         Spawned::Aborted => {
             w.log("watchman: session activity while the revival was prepared — holding the remaining attempts");
-            l.aborted = true;
+            l.end = End::Aborted;
             return Ok(false);
         }
         Spawned::Failed => {}
@@ -264,7 +275,7 @@ pub(super) fn after_failed_rung(
     }
     let said = nightshift_infra::worker::child_last_line(&w.site);
     if Why::of_exit(1, &said) == Why::SignedOut {
-        l.signed_out = true;
+        l.end = End::SignedOut;
         return Ok(false);
     }
     if matches!(verdict, "idle" | "limited") {
@@ -272,7 +283,7 @@ pub(super) fn after_failed_rung(
         if nightshift_infra::host_adapter::for_host(&host)
             .is_some_and(|a| a.limit_turn_ended(&w.limit_record(h), false))
         {
-            l.limit_held = true;
+            l.end = End::LimitHeld;
             return Ok(false);
         }
     }
@@ -333,15 +344,15 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
         Ok(l) => l,
         Err(code) => return Wake::Exit(code),
     };
-    if !l.revived && l.attempt > 0 {
+    if l.end != End::Revived && l.attempt > 0 {
         h.restore_lease(w);
     }
-    if l.aborted {
+    if l.end == End::Aborted {
         idle::note_busy(&w.site);
     }
-    if l.signed_out {
+    if l.end == End::SignedOut {
         signed_out(w, h, pace);
-    } else if l.revived {
+    } else if l.end == End::Revived {
         nightshift_infra::events::record(
             &w.site,
             &writer,
@@ -353,8 +364,8 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
             ),
         );
         revived(w, h, pace, verdict, sid.is_empty(), &l);
-    } else if !w.recovery_refused && !l.aborted {
-        failed_revival(w, h, pace, verdict, l.attempt, l.limit_held);
+    } else if !w.recovery_refused && l.end != End::Aborted {
+        failed_revival(w, h, pace, verdict, l.attempt, l.end == End::LimitHeld);
     }
     Wake::Next
 }
@@ -381,8 +392,10 @@ fn signed_out(w: &Watch, h: &dyn WatchHost, pace: &mut Pace) {
     }
     pace.signed_out = true;
     let title = crate::host_registry::title(w.host);
-    let how = nightshift_infra::hosts::sign_in_command(w.host)
-        .map_or_else(|| "sign it in".to_owned(), |command| format!("run `{command}`"));
+    let how = nightshift_infra::hosts::sign_in_command(w.host).map_or_else(
+        || "sign it in".to_owned(),
+        |command| format!("run `{command}`"),
+    );
     let line = format!("{title} is signed out, so the shift waits: {how}, or press Sign in on the app's Agents page, and it goes on by itself");
     w.log(&format!("watchman: {line}"));
     watch::park_minute(&w.site, &line);

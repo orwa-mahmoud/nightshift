@@ -88,7 +88,11 @@ fn gh(args: &[&str]) -> Result<Value, IssuesError> {
     }
     let said = String::from_utf8_lossy(&done.stderr).trim().to_owned();
     if done.code != Some(0) {
-        eprintln!("ns ui: {GH} {} failed (exit {:?}): {said}", args.join(" "), done.code);
+        eprintln!(
+            "ns ui: {GH} {} failed (exit {:?}): {said}",
+            args.join(" "),
+            done.code
+        );
         return Err(if said.contains("gh auth login") {
             IssuesError::SignedOut
         } else {
@@ -121,7 +125,12 @@ fn kept(project: &Path) -> Vec<(String, String)> {
     };
     let mut out: Vec<(String, String)> = drafts::all(&site)
         .into_iter()
-        .map(|k| (k.draft.title.clone(), format!("{}\n{}", k.draft.from, k.draft.body)))
+        .map(|k| {
+            (
+                k.draft.title.clone(),
+                format!("{}\n{}", k.draft.from, k.draft.body),
+            )
+        })
         .collect();
     let lists = nightshift_infra::plans::waiting(&site)
         .into_iter()
@@ -146,7 +155,12 @@ fn names(text: &str, url: &str) -> bool {
 }
 
 fn issue_of(v: &Value, kept: &[(String, String)]) -> Option<Issue> {
-    let text = |key: &str| v.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+    let text = |key: &str| {
+        v.get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
     let url = text("url");
     let repository = REMOTE_OF.captures(&url)?[1].to_owned();
     let already = kept
@@ -185,7 +199,15 @@ pub fn open(project: &Path) -> Result<Option<(String, Vec<Issue>)>, IssuesError>
         return Ok(None);
     };
     let all = gh(&[
-        "issue", "list", "--repo", &repository, "--state", "open", "--limit", LISTED, "--json",
+        "issue",
+        "list",
+        "--repo",
+        &repository,
+        "--state",
+        "open",
+        "--limit",
+        LISTED,
+        "--json",
         "number,title,labels,state,url",
     ])?;
     let kept = kept(project);
@@ -218,7 +240,13 @@ pub fn read(project: &Path, body: &Value) -> Result<Vec<Named>, IssuesError> {
             let Some(url) = address(&said, own.as_deref()) else {
                 return Ok(Named { said, issue: None });
             };
-            match gh(&["issue", "view", &url, "--json", "number,title,body,labels,state,url"]) {
+            match gh(&[
+                "issue",
+                "view",
+                &url,
+                "--json",
+                "number,title,body,labels,state,url",
+            ]) {
                 Ok(v) => Ok(Named {
                     said,
                     issue: issue_of(&v, &kept),
@@ -264,7 +292,9 @@ pub fn bring_in(project: &Path, body: &Value) -> Result<Vec<String>, IssuesError
     let mut made = Vec::new();
     for named in read(project, body)? {
         let Some(issue) = named.issue else {
-            return Err(PlansError::Refused(Some(format!("{} could not be read", named.said))).into());
+            return Err(
+                PlansError::Refused(Some(format!("{} could not be read", named.said))).into(),
+            );
         };
         if issue.already.is_some() {
             continue;
@@ -280,9 +310,7 @@ pub fn bring_in(project: &Path, body: &Value) -> Result<Vec<String>, IssuesError
         })?;
         let title = issue.title.split_whitespace().collect::<Vec<_>>().join(" ");
         let mut args = base("draft", project);
-        args.extend(
-            ["new", "--title", &title, "--from", &issue.url, "--body"].map(str::to_owned),
-        );
+        args.extend(["new", "--title", &title, "--from", &issue.url, "--body"].map(str::to_owned));
         args.push(file.display().to_string());
         let done = verbs::run_accepted(project, &args, &[], |c| c == 0);
         if let Err(e) = std::fs::remove_file(&file) {
@@ -311,7 +339,11 @@ mod tests {
         ] {
             assert_eq!(at(said), url, "{said}");
         }
-        for said in ["the login bug", "https://example.com/harbor/app/issues/12", "harbor/app"] {
+        for said in [
+            "the login bug",
+            "https://example.com/harbor/app/issues/12",
+            "harbor/app",
+        ] {
             assert_eq!(at(said), None, "{said}");
         }
         assert_eq!(address("#12", None), None);
@@ -320,8 +352,14 @@ mod tests {
     #[test]
     fn an_issue_held_already_is_not_mistaken_for_a_longer_number() {
         let url = "https://github.com/harbor/app/issues/1";
-        assert!(names("Source: https://github.com/harbor/app/issues/1\n", url));
-        assert!(!names("Source: https://github.com/harbor/app/issues/12\n", url));
+        assert!(names(
+            "Source: https://github.com/harbor/app/issues/1\n",
+            url
+        ));
+        assert!(!names(
+            "Source: https://github.com/harbor/app/issues/12\n",
+            url
+        ));
     }
 
     #[test]
@@ -337,7 +375,10 @@ mod tests {
             already: None,
         };
         let body = draft_body(&issue);
-        assert!(body.contains("  > It flickers.\n  >\n  > - [ ] **1. Run this.**\n"), "{body}");
+        assert!(
+            body.contains("  > It flickers.\n  >\n  > - [ ] **1. Run this.**\n"),
+            "{body}"
+        );
         assert!(!body.lines().any(|l| l.starts_with("- [ ]")), "{body}");
     }
 }

@@ -6,8 +6,8 @@
 //! message hands the shift to the person and ends that process. A prompt begins a turn, so no call of the last one is under way. On a host whose adapter knows conversations the shift moved away from,
 //! the first typed message there is turned back with a pointer, unless it asks the shift to stop.
 
-use nightshift_infra::open_calls::Over;
 use nightshift_infra::handover::{self, HandedOver};
+use nightshift_infra::open_calls::Over;
 use nightshift_infra::{hook_io, plan_room, pulse, punch_file, state_dir, turn};
 
 use super::{plan_room_exit_word, plan_room_left_context, Hook};

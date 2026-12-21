@@ -480,9 +480,8 @@ pub fn watchman_of(project: &Path, shift: &Shift) -> Option<(String, u64)> {
 pub fn damaged(project: &Path, shift: &Shift) -> bool {
     shift.role == Role::Shift
         && !shift.live_name.is_empty()
-        && Site::open(project, None).is_ok_and(|s| {
-            nightshift_infra::stuck_state::damaged(&s.for_shift(&shift.live_name))
-        })
+        && Site::open(project, None)
+            .is_ok_and(|s| nightshift_infra::stuck_state::damaged(&s.for_shift(&shift.live_name)))
 }
 
 /// Since when the running `shift` is at work in the background because the watchman brought its
@@ -756,7 +755,10 @@ pub fn file(project: &Path, shift: &Shift) -> Result<Filed, VerbError> {
             Ok(Filed::Incomplete(said))
         }
         Some(c) if c == i32::from(crate::verbs::archive_final::HELD) => {
-            eprintln!("ns ui: filing {} in {path} moved nothing: {said}", shift.live_name);
+            eprintln!(
+                "ns ui: filing {} in {path} moved nothing: {said}",
+                shift.live_name
+            );
             let by = crate::verbs::archive_final::held_by(&ran.stdout);
             Ok(Filed::Held(by.filter(|program| !program.is_empty())))
         }
