@@ -67,7 +67,7 @@
   "refresh": "Check again",
   "maintenance": {
     "title": "Maintenance",
-    "intro": "Cleaner removes the leftovers of temporary files once the results they served are safe: a finished or filed shift's scratch, a lock whose holder exited, the watchman's or provisioning's scratch once they are done. It never takes records, logs, evidence, usage, personal files, source files or worktrees. Looking changes nothing; removing happens only when you apply.",
+    "intro": "Cleaner removes the leftovers of temporary files once the results they served are safe: a finished or archived shift's scratch, a lock whose holder exited, the watchman's or provisioning's scratch once they are done. It never takes records, logs, evidence, usage, personal files, source files or worktrees. Looking changes nothing; removing happens only when you apply.",
     "shifts": "Shifts",
     "allShifts": "All shifts",
     "apply": "Apply",
@@ -196,15 +196,15 @@
   },
   "retention": {
     "title": "Historical retention",
-    "intro": "Retention expires old history by the rules you set: filed shifts, runtime logs, evidence, receipts and history detail. Looking changes nothing. Removing happens only for the candidates you approve from a preview, each checked again before it goes, and it is local: Nightshift never runs git rm and never rewrites Git history.",
+    "intro": "Retention expires old history by the rules you set: archived shifts, runtime logs, evidence, receipts and history detail. Looking changes nothing. Removing happens only for the candidates you approve from a preview, each checked again before it goes, and it is local: Nightshift never runs git rm and never rewrites Git history.",
     "storage": "Storage by category",
     "category": "Category",
     "items": "Items",
     "files": "Files",
     "size": "Size",
-    "storageNote": "Evidence and receipts are counted inside their filed shifts as well.",
+    "storageNote": "Evidence and receipts are counted inside their archived shifts as well.",
     "categories": {
-      "filedShifts": "Filed shifts",
+      "filedShifts": "Archived shifts",
       "runtimeLogs": "Runtime logs",
       "evidence": "Evidence",
       "receipts": "Receipts",

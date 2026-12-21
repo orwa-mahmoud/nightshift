@@ -224,6 +224,26 @@ struct Target {
     group: PathBuf,
 }
 
+/// The id a filing of the shift files it under: the one a filing already begun took, else the one
+/// its end record names when it is filed whole or its policy names none, else its policy's.
+pub(crate) fn filing_id(
+    site: &Site,
+    rotate: bool,
+    begun: Option<&archive_journal::Journal>,
+) -> String {
+    let policy_id = work_target::policy_shift_id(site).unwrap_or_default();
+    let ended_id = ended_field(site, "shiftId");
+    if let Some(begun) = begun {
+        begun.shift_id.clone()
+    } else if (rotate && !ended_id.is_empty())
+        || ((policy_id.is_empty() || policy_id == "unknown") && !ended_id.is_empty())
+    {
+        ended_id
+    } else {
+        policy_id
+    }
+}
+
 fn target(
     site: &Site,
     date: &str,
@@ -234,16 +254,7 @@ fn target(
         return Err(fail("archive.root must name a directory inside .nightshift/ — an absolute path, a path with .., or a symlink is not supported", 2));
     };
     let policy_id = work_target::policy_shift_id(site).unwrap_or_default();
-    let ended_id = ended_field(site, "shiftId");
-    let shift_id = if let Some(begun) = begun {
-        begun.shift_id.clone()
-    } else if (rotate && !ended_id.is_empty())
-        || ((policy_id.is_empty() || policy_id == "unknown") && !ended_id.is_empty())
-    {
-        ended_id
-    } else {
-        policy_id.clone()
-    };
+    let shift_id = filing_id(site, rotate, begun);
     let group = destination(site, date, &shift_id, (rotate, begun))?;
     let dest = group.join(filed(site, "receipts"));
     let src = receipts::dir(site);

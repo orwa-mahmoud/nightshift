@@ -33,8 +33,8 @@ import { Competitions } from "./Competitions";
 import { castOf } from "./floor/cast";
 import { useCastSeats } from "./floor/characters";
 import { DesertedShift } from "./DesertedShift";
-import { FileShift } from "./FileShift";
 import { FloorButton } from "./FloorButton";
+import { ArchiveShift } from "./ArchiveShift";
 import { PausedShift } from "./PausedShift";
 import { PauseHistory } from "./PauseHistory";
 import { AgentLine } from "./AgentLine";
@@ -288,7 +288,7 @@ export const ShiftPage = () => {
               <DesertedShift shift={data} />
               {data.watch === SHIFT_WATCH.unwatched && data.gone === undefined && <Unwatched projectId={projectId} shiftId={data.id} />}
               <PausedShift projectId={projectId} shift={data} />
-              <FileShift projectId={projectId} shift={data} />
+              <ArchiveShift projectId={projectId} shift={data} />
               <WaitingChanges shift={data} projectId={projectId} />
               <CarriedWork projectId={projectId} carried={data.carried} />
               {/* A shift no agent has worked has nothing to review until something is parked on it. */}

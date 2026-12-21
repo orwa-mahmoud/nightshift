@@ -1,14 +1,17 @@
 import type { ShiftSummary } from "@contracts/shifts";
 import { AGENT_ROLES, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
-import { ACTION_KINDS } from "@contracts/catalog";
+import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import type { ColumnInput } from "@adapttable/mantine";
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Badge, Group, Stack, Text } from "@mantine/core";
+import { Anchor, Badge, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import type { TFunction } from "i18next";
-import { useCallback, useMemo } from "react";
+import { IconArchive } from "@tabler/icons-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useState } from "react";
 import { fillPath } from "@shared/api/paths";
 import { useAction } from "@shared/catalog/context";
+import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
 import { projectTabPath } from "@shared/project-tabs";
 import { QueryState } from "@shared/ui/QueryState";
@@ -16,14 +19,18 @@ import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { AgentsAtWork } from "./AgentsAtWork";
+import { ArchiveButton, ArchiveDialog, archiveShifts, refreshAfterArchiving } from "./ArchiveShift";
 import { useShifts, useTimelines } from "./api";
 import { type AtWork, atWork } from "./at-work";
 import { SHIFTS_PAGE_PATHS } from "./paths";
 import { PauseLine } from "./PausedShift";
 import { byStanding, withAgents } from "./shift-insights";
 import { ShiftCard, shiftColumns } from "./shift-list";
-import { isPaused, standingKey, STANDING_COLOURS, standingOf } from "./standing";
-import { enumOf, projectIdField } from "@shared/catalog/arguments";
+import { isArchivable, isPaused, standingKey, STANDING_COLOURS, standingOf } from "./standing";
+import { enumOf, projectIdField, textListArgument } from "@shared/catalog/arguments";
+
+/** The catalog action that archives shifts of the Shifts tab, one or several. */
+const ARCHIVE_MANY_KEY = "shifts.archive";
 
 const NO_ITEMS: ReadonlyMap<string, AtWork> = new Map();
 
@@ -59,6 +66,7 @@ const standingColumn = (t: TFunction<typeof NAMESPACES.shifts>, works: ReadonlyM
 /** A project's shifts that are not filed: the ones at work, paused or finished, each with its progress, time and tokens. */
 export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
+  const { t: tCommon } = useTranslation();
   const read = useShifts(projectId);
   const navigate = useNavigate();
   const format = useFormat();
@@ -70,10 +78,78 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const timelines = useTimelines(projectId, running.map((shift) => shift.id));
   // The agents are counted from what happened, which needs no item's own words.
   const works = useMemo(() => (timelines.length === 0 ? NO_ITEMS : new Map(timelines.map((timeline) => [timeline.shiftId, atWork(read.data?.shifts.find((shift) => shift.id === timeline.shiftId) ?? { state: SHIFT_STATES.notArmed }, [], timeline)]))), [timelines, read.data]);
-  const columns = useMemo(() => shiftColumns(t, format, standingColumn(t, works)), [t, format, works]);
+  const queryClient = useQueryClient();
+  const { call, busy, error } = useClick();
+  const archivable = shifts.filter(isArchivable);
+  const finished = archivable.filter((shift) => shift.state === SHIFT_STATES.ended);
+  const [chosen, setChosen] = useState<readonly string[]>([]);
+  const picked = archivable.filter((shift) => chosen.includes(shift.id));
+  /** The shifts the archive dialog asks about, kept while it closes so its words do not change under it. */
+  const [asked, setAsked] = useState<readonly ShiftSummary[]>([]);
+  const [asking, setAsking] = useState(false);
+  const ask = useCallback((some: readonly ShiftSummary[]) => { setAsked(some); setAsking(true); }, []);
+  const choose = useCallback((id: string, on: boolean) => { setChosen((now) => (on ? [...now, id] : now.filter((each) => each !== id))); }, []);
+  const pick = useCallback(
+    (shift: ShiftSummary) =>
+      isArchivable(shift) && (
+        <Checkbox size="sm" aria-label={t("archiving.one", { title: shift.title })} checked={chosen.includes(shift.id)} onClick={(event) => { event.stopPropagation(); }} onChange={(event) => { choose(shift.id, event.currentTarget.checked); }} />
+      ),
+    [choose, chosen, t],
+  );
+  const archiveOne = useCallback((shift: ShiftSummary) => <ArchiveButton shift={shift} size="xs" loading={busy !== null && asked.some((one) => one.id === shift.id)} onArchive={() => { ask([shift]); }} />, [ask, asked, busy]);
+  const columns = useMemo(
+    () => [
+      { key: "pick", header: t("archiving.pick"), accessor: pick },
+      ...shiftColumns(t, format, standingColumn(t, works)),
+      { key: "actions", header: tCommon("columns.actions"), accessor: archiveOne },
+    ],
+    [t, tCommon, format, works, pick, archiveOne],
+  );
   const openShift = useCallback((shift: ShiftSummary) => void navigate(fillPath(SHIFTS_PAGE_PATHS.shift, { projectId, shiftId: shift.id })), [navigate, projectId]);
-  const shiftCard = useCallback((shift: ShiftSummary) => <ShiftCard shift={shift}><NowLine shift={shift} work={works.get(shift.id)} /></ShiftCard>, [works]);
+  const shiftCard = useCallback(
+    (shift: ShiftSummary) => (
+      <ShiftCard shift={shift} pick={pick(shift)}>
+        <NowLine shift={shift} work={works.get(shift.id)} />
+        {archiveOne(shift)}
+      </ShiftCard>
+    ),
+    [works, pick, archiveOne],
+  );
   const ids = all.map((shift) => shift.id);
+  const archivableIds = archivable.map((shift) => shift.id);
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: ARCHIVE_MANY_KEY,
+        kind: ACTION_KINDS.destructive,
+        description: "Archive shifts of the project that are finished or paused, one or several: each one's unfinished items become drafts, its open decisions and findings go to the project, and its folder moves to the Archive. A paused shift cannot be resumed afterwards. A shift at work is stopped first.",
+        projectArgument: "projectId",
+        arguments: NO_ARGUMENTS,
+        jsonSchema: {
+          type: "object",
+          properties: {
+            projectId: projectIdField(projectId),
+            shiftIds: { type: "array", items: { type: "string", enum: enumOf(archivableIds) }, minItems: 1, uniqueItems: true, description: "The shifts to archive." },
+          },
+          required: ["projectId", "shiftIds"],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => archivableIds.length > 0,
+      run: (args) => {
+        const wanted = textListArgument(args.shiftIds, "shiftIds");
+        const other = wanted.filter((id) => !archivableIds.includes(id));
+        if (wanted.length === 0 || other.length > 0) throw new Error(`shiftIds must name finished or paused shifts of the project ${projectId}${other.length === 0 ? "" : `, not ${other.join(", ")}`}`);
+        // What was archived before a refusal stays archived, so every list is read again either way.
+        return archiveShifts(projectId, wanted).finally(() => {
+          setChosen([]);
+          refreshAfterArchiving(queryClient, projectId);
+        });
+      },
+    }),
+    [projectId, archivableIds.join("|"), queryClient],
+  );
 
   useAction(
     () => ({
@@ -110,6 +186,28 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
           )}
         </Stack>
       ) : (
+        <Stack gap="sm">
+          {archivable.length > 0 && (
+            <Group justify="flex-end" gap="xs" mih={32} data-testid="archive-bar">
+              {picked.length > 0 && (
+                <>
+                  <Text size="sm">{t("archiving.count", { number: picked.length })}</Text>
+                  <Button size="compact-sm" variant="subtle" onClick={() => { setChosen([]); }}>
+                    {t("archiving.clear")}
+                  </Button>
+                  <Button size="compact-sm" leftSection={<IconArchive size={14} />} loading={busy !== null} onClick={() => { ask(picked); }}>
+                    {t("archiving.chosen")}
+                  </Button>
+                </>
+              )}
+              {finished.length > 0 && (
+                <Button size="compact-sm" variant="default" leftSection={<IconArchive size={14} />} loading={busy !== null} onClick={() => { ask(finished); }}>
+                  {t("archiving.allFinished")}
+                </Button>
+              )}
+            </Group>
+          )}
+          {error !== null && <StateView state={{ kind: "failed", message: error }} />}
         <CatalogTable<ShiftSummary>
           tableId={`shifts-${projectId}`}
           label={t("table")}
@@ -119,7 +217,9 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
           columns={columns}
           card={shiftCard}
         />
+        </Stack>
       )}
+      <ArchiveDialog opened={asking} shifts={asked} onClose={() => { setAsking(false); }} onConfirm={() => { call(ARCHIVE_MANY_KEY, { projectId, shiftIds: asked.map((shift) => shift.id) }); }} />
     </QueryState>
   );
 };

@@ -25,6 +25,17 @@ pub(crate) const INCOMPLETE: u8 = 4;
 /// How often work written while the shift is filed is carried before what is still left is named.
 const PASSES: u8 = 3;
 
+/// What the records of the shift `run`, filed under `shift_id`, are told apart by in the project:
+/// that id, or for a shift with none, the identity of its plan, or its folder's name.
+pub(crate) fn source_of(site: &Site, shift_id: &str, run: &str) -> String {
+    if !shift_id.is_empty() && shift_id != "unknown" {
+        return shift_id.to_owned();
+    }
+    site.path("shift-identity")
+        .and_then(|f| plans::identity_at(&f))
+        .map_or_else(|| run.to_owned(), |i| i.id)
+}
+
 /// One shift to file whole.
 pub(super) struct Whole<'a> {
     /// The site with the shift chosen.
@@ -43,13 +54,7 @@ impl Whole<'_> {
     /// What the shift's records are told apart by in the project: its id, or for a shift with
     /// none, the identity of its plan, or its folder's name.
     fn source(&self) -> String {
-        if !self.shift_id.is_empty() && self.shift_id != "unknown" {
-            return self.shift_id.to_owned();
-        }
-        self.site
-            .path("shift-identity")
-            .and_then(|f| plans::identity_at(&f))
-            .map_or_else(|| self.run.to_owned(), |i| i.id)
+        source_of(self.site, self.shift_id, self.run)
     }
 
     /// The id the filed folder is claimed by.

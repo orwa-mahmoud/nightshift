@@ -7,7 +7,7 @@
     "working": "Working",
     "tokens": "Tokens",
     "models": "Models",
-    "when": "Filed",
+    "when": "Archived",
     "agents": "Agents at work",
     "standing": "Where it stands"
   },
@@ -27,7 +27,7 @@
     "since": "since {{time}}"
   },
   "itemCount": "{{ticked}} of {{total}} done",
-  "notFiled": "Not filed yet",
+  "notFiled": "Not archived yet",
   "timeAndTokens": "{{time}} working · {{tokens}} tokens",
   "timeNoTokens": "{{time}} working · tokens not recorded",
   "empty": "No shift in this project yet. Start a plan and its shift shows here.",
@@ -65,7 +65,7 @@
     "stopTitle": "Stop the shift {{title}}?",
     "stopsWith": "Stops with it: {{agents}}."
   },
-  "filed": "Filed {{date}}",
+  "filed": "Archived {{date}}",
   "none": "None",
   "floor": {
     "word": "floor",
@@ -612,7 +612,7 @@
   },
   "carried": {
     "title": "Open work, carried to the project",
-    "about": "This shift was filed with work still open. Each piece is now with the project, where it can be picked up.",
+    "about": "This shift was archived with work still open. Each piece is now with the project, where it can be picked up.",
     "kinds": {
       "item": "Unfinished item",
       "decision": "Open decision",
@@ -625,11 +625,11 @@
     "shift": "Part of the shift {{title}}"
   },
   "archive": {
-    "table": "Filed shifts",
-    "empty": "No shift is filed yet. A finished shift comes here once it is filed, with everything it recorded.",
+    "table": "Archived shifts",
+    "empty": "No shift is archived yet. A finished shift comes here once it is archived, with everything it recorded.",
     "summaryOnly": "Summary only",
     "recordsGone": "The shift's own records are no longer here. This summary is what the history index kept.",
-    "noDay": "Filing day not recorded",
+    "noDay": "Archiving day not recorded",
     "delivered": "See what it delivered in History"
   },
   "watch": {
@@ -640,14 +640,27 @@
     "started": "The shift started, and its agent is at work.",
     "openShifts": "Open the shifts"
   },
-  "file": {
-    "label": "File this shift",
-    "about": "Instead of resuming it, you can file this shift for good. Nothing in it is lost.",
-    "title": "File {{title}}?",
+  "archiving": {
+    "label": "Archive",
+    "title": "Archive {{title}}?",
+    "titleMany": "Archive the chosen shifts ({{number}})?",
+    "aboutPaused": "Instead of resuming it, you can archive this shift. Nothing in it is lost.",
+    "aboutFinished": "This shift is finished. Archiving moves it to the Archive with everything it recorded.",
+    "atWork": "It is at work. Stop it first to archive it.",
     "before": "Before it moves to the Archive, what is still open goes to the project:",
-    "items": "Unfinished items ({{count}}) become drafts, one each.",
-    "decisions": "Open decisions go to the project's decisions.",
-    "snags": "Open snags go to the project's snag log.",
-    "after": "A filed shift cannot be resumed. A new plan can take its drafts."
+    "beforeMany": "Before they move to the Archive, what is still open goes to the project:",
+    "items": "Unfinished items ({{number}}) become drafts, one each.",
+    "decisions": "Open decisions ({{number}}) go to the project's decisions.",
+    "findings": "Open findings ({{number}}) go to the project's findings.",
+    "nothingOpen": "Nothing is left open. It moves to the Archive whole.",
+    "nothingOpenMany": "Nothing is left open. They move to the Archive whole.",
+    "unknown": "What is left open could not be read. Archiving reads it again and names anything it cannot carry.",
+    "after": "An archived shift cannot be resumed. A new plan can take its drafts.",
+    "one": "Choose {{title}}",
+    "count": "{{number}} chosen",
+    "clear": "Clear",
+    "chosen": "Archive chosen",
+    "allFinished": "Archive all finished",
+    "pick": "Choose"
   }
 }

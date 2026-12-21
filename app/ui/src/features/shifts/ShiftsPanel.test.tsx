@@ -29,7 +29,7 @@ const SHIFT: ShiftSummary = {
   openItemId: null,
   tokens: { input: 500, cacheWrite: 0, cacheRead: 0, output: 200, reasoning: 0 },
   models: [{ host: "claude", model: "claude-opus-5-5" }],
-  time: { workingSeconds: 1800, pausedSeconds: 0 }, itemTitles: [], pause: null,
+  time: { workingSeconds: 1800, pausedSeconds: 0 }, itemTitles: [], pause: null, leaves: null,
 };
 
 const BUILDER: ShiftSummary = {
@@ -129,7 +129,7 @@ describe("a project's shifts", () => {
     expect(await screen.findByRole("link", { name: "Open the Archive" })).toHaveAttribute("href", "/projects/p1?tab=archive");
   });
 
-  it("says an ended shift is not filed yet, and that a shift with no token record recorded none", async () => {
+  it("says an ended shift is not archived yet, and that a shift with no token record recorded none", async () => {
     const listed: ShiftsResponse = { projectId: "p1", shifts: [{ ...SHIFT, tokens: { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 } }] };
     stubFetch(() => new Response(JSON.stringify(listed), { status: 200 }));
     renderWithProviders(
@@ -138,7 +138,7 @@ describe("a project's shifts", () => {
       </MemoryRouter>,
     );
     const card = within(await screen.findByTestId("shift-card"));
-    expect(card.getByText("Not filed yet")).toBeInTheDocument();
+    expect(card.getByText("Not archived yet")).toBeInTheDocument();
     expect(card.getByText("30 min working · tokens not recorded")).toBeInTheDocument();
   });
 });

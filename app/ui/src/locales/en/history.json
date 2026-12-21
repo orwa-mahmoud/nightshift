@@ -93,7 +93,7 @@
       "recordGaps": "Record gaps"
     }
   },
-  "nothingCondensed": "Nothing is summarized yet. Once History cleanup has read the filed shifts, what each one delivered shows here.",
+  "nothingCondensed": "Nothing is summarized yet. Once History cleanup has read the archived shifts, what each one delivered shows here.",
   "openArchive": "Open the Archive",
   "delivery": {
     "coverage": "{{covered}} of {{completed}} completed items covered",
@@ -124,7 +124,7 @@
   },
   "cleanup": {
     "title": "History cleanup",
-    "about": "An agent reads the filed shifts and writes what each one delivered, and what is still in force, for History. It works in a conversation you can follow.",
+    "about": "An agent reads the archived shifts and writes what each one delivered, and what is still in force, for History. It works in a conversation you can follow.",
     "delete": "Delete original records after summarizing them",
     "deleteHint": "Off, every original stays. On, the agent lists the exact files once the summary is written, and deletes only those you then say yes to.",
     "start": "Start",

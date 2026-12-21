@@ -226,28 +226,41 @@ impl Shift<'_> {
     /// # Errors
     /// A record that cannot be read, so what it leaves open is unknown.
     pub fn open_work(&self) -> Result<Vec<String>, Unfiled> {
+        Ok(self
+            .open_records()?
+            .into_iter()
+            .map(|(kind, name)| format!("{} {name}", kind.word()))
+            .collect())
+    }
+
+    /// Every record of the shift still to carry: its kind and its name, items first, then
+    /// decisions, then snags.
+    ///
+    /// # Errors
+    /// A record that cannot be read, so what it leaves open is unknown.
+    pub fn open_records(&self) -> Result<Vec<(Kind, String)>, Unfiled> {
         let all = carry::blocks(&text_of(self.list().as_deref())?);
-        let mut out: Vec<String> = (0..all.len())
+        let mut out: Vec<(Kind, String)> = (0..all.len())
             .filter(|at| all[*at].is_unfinished(&self.item_identity(&all, *at)))
-            .map(|at| format!("item {}", titled(&all[at])))
+            .map(|at| (Kind::Item, titled(&all[at]).to_owned()))
             .collect();
         out.extend(
             self.decisions()?
                 .iter()
-                .map(|f| format!("decision {}", file_name(f))),
+                .map(|f| (Kind::Decision, file_name(f))),
         );
         let lot = text_of(self.path("parking-lot").as_deref())?;
         out.extend(
             asked_in(&lot)
                 .iter()
-                .map(|bullet| format!("decision {}", nightshift_domain::inbox::key(bullet))),
+                .map(|bullet| (Kind::Decision, nightshift_domain::inbox::key(bullet))),
         );
         let log = text_of(self.snag_log().as_deref())?;
         let gone = self.carried_before()?;
         out.extend(
             carry::open_snags(self.id, &log, REVIEW_DISPOSITIONS, &gone)
-                .iter()
-                .map(|s| format!("snag {}", s.title)),
+                .into_iter()
+                .map(|s| (Kind::Snag, s.title)),
         );
         Ok(out)
     }

@@ -25,7 +25,7 @@ export const SHIFT_PATHS = {
   stop: "/api/projects/:projectId/shifts/:shiftId/stop",
   /** POST a `ResumeRequest`: go on with a paused shift in place. */
   resume: "/api/projects/:projectId/shifts/:shiftId/resume",
-  /** POST: file a paused shift for good, with what it leaves open carried to the project first. The answer's `shiftId` is the one it has in the Archive. */
+  /** POST: archive a finished or paused shift whole, with what it leaves open carried to the project first. The answer's `shiftId` is the one it has in the Archive. */
   file: "/api/projects/:projectId/shifts/:shiftId/file",
   /** POST an `ExtendRequest`: move a running shift's deadline later. The person's own click (`PERSON_CLICK_HEADER`) does it at once; any other call is answered `waiting`, and the person accepts it at `waitingChange`. */
   extend: "/api/projects/:projectId/shifts/:shiftId/extend",
@@ -455,6 +455,15 @@ export interface ShiftSummary {
   readonly itemTitles: readonly string[];
   /** The pause a live shift stands in; null while it works, once it is done, and for an agent. */
   readonly pause: ShiftPause | null;
+  /** What archiving it carries to the project first, read the way archiving reads it; null for a shift that cannot be archived where it stands, and for one whose records cannot be read. */
+  readonly leaves: ShiftLeaves | null;
+}
+
+/** The open work of a shift that archiving carries to the project: unfinished items become drafts, open decisions and findings go to the project's own lists. */
+export interface ShiftLeaves {
+  readonly items: number;
+  readonly decisions: number;
+  readonly findings: number;
 }
 
 export interface ShiftChecking {

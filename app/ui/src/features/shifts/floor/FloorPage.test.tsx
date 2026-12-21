@@ -50,7 +50,7 @@ const SHIFT = {
   openItemId: null,
   tokens: { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 },
   models: [],
-  time: { workingSeconds: 0, pausedSeconds: 0 }, itemTitles: [], pause: null, carried: [],
+  time: { workingSeconds: 0, pausedSeconds: 0 }, itemTitles: [], pause: null, leaves: null, carried: [],
   items: [
     { number: 1, id: "w1ex", title: "Write the folder export.", state: "ticked", receiptId: "01-write", criteria: [], builder: null },
     { number: 2, id: "n2co", title: "Keep the column heading.", state: "ticked", receiptId: null, criteria: [], builder: null },

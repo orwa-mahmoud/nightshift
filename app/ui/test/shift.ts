@@ -22,6 +22,7 @@ export const emptyShift = (id: string, over: Partial<ShiftDetail> = {}): ShiftDe
   time: { workingSeconds: 0, pausedSeconds: 0 },
   itemTitles: [],
   pause: null,
+  leaves: null,
   carried: [],
   items: [],
   receipts: [],

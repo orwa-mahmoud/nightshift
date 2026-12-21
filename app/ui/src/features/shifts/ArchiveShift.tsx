@@ -1,0 +1,158 @@
+import { ACTION_KINDS } from "@contracts/catalog";
+import type { ShiftActionReceipt, ShiftDetail, ShiftLeaves, ShiftSummary } from "@contracts/shifts";
+import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { Button, type ButtonProps, List, Stack, Text, Tooltip } from "@mantine/core";
+import { useAction } from "@shared/catalog/context";
+import { useClick } from "@shared/catalog/use-click";
+import { parseInline, plainText } from "@shared/markdown/parse";
+import { projectShiftPath } from "@shared/project-tabs";
+import { ConfirmDialog } from "@shared/ui/ConfirmButton";
+import { Section } from "@shared/ui/Section";
+import { StateView } from "@shared/ui/StateView";
+import { IconArchive } from "@tabler/icons-react";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router";
+import { fileShift } from "./api";
+import { isArchivable, isAtWork, isPaused } from "./standing";
+
+/** The catalog action that archives the shift whose page is open. */
+export const ARCHIVE_KEY = "shift.archive";
+
+/** What an archived shift's open work was carried to, and the lists that show it, read again after any archiving. */
+export const refreshAfterArchiving = (queryClient: QueryClient, projectId: string) => {
+  for (const queryKey of [QUERY_KEYS.shifts(projectId), QUERY_KEYS.history(projectId), QUERY_KEYS.drafts(projectId), QUERY_KEYS.decisions(projectId), QUERY_KEYS.findings(projectId)]) void queryClient.invalidateQueries({ queryKey });
+};
+
+/** Archives `shifts` one after another, as the filing takes the project's lock for each; the first refusal stops the rest and is what the caller hears. */
+export const archiveShifts = async (projectId: string, shiftIds: readonly string[]): Promise<ShiftActionReceipt[]> => {
+  const receipts: ShiftActionReceipt[] = [];
+  for (const shiftId of shiftIds) receipts.push(await fileShift(projectId, shiftId));
+  return receipts;
+};
+
+/** The open work of `shifts` added up; null when any of them could not be read. */
+const leftOpen = (shifts: readonly ShiftSummary[]): ShiftLeaves | null =>
+  shifts.reduce<ShiftLeaves | null>(
+    (sum, shift) => (sum === null || shift.leaves === null ? null : { items: sum.items + shift.leaves.items, decisions: sum.decisions + shift.leaves.decisions, findings: sum.findings + shift.leaves.findings }),
+    { items: 0, decisions: 0, findings: 0 },
+  );
+
+/** What archiving `shifts` leaves open and where it goes: only the kinds there are, with their counts, or one line when there is nothing. */
+const LeftOpen = ({ shifts }: Readonly<{ shifts: readonly ShiftSummary[] }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const many = shifts.length > 1;
+  const open = leftOpen(shifts);
+  const lines = open === null ? [] : (["items", "decisions", "findings"] as const).filter((kind) => open[kind] > 0).map((kind) => ({ kind, number: open[kind] }));
+  return (
+    <Stack gap="xs" data-testid="archive-leaves">
+      {open === null && <Text size="sm">{t("archiving.unknown")}</Text>}
+      {open !== null && lines.length === 0 && <Text size="sm">{t(many ? "archiving.nothingOpenMany" : "archiving.nothingOpen")}</Text>}
+      {lines.length > 0 && (
+        <>
+          <Text size="sm">{t(many ? "archiving.beforeMany" : "archiving.before")}</Text>
+          <List size="sm" spacing={4}>
+            {lines.map(({ kind, number }) => (
+              <List.Item key={kind}>{t(`archiving.${kind}`, { number })}</List.Item>
+            ))}
+          </List>
+        </>
+      )}
+      {shifts.some(isPaused) && <Text size="sm">{t("archiving.after")}</Text>}
+    </Stack>
+  );
+};
+
+/** Asks once before `shifts` move to the Archive, saying what they really leave open. */
+export const ArchiveDialog = ({ opened, shifts, onClose, onConfirm }: Readonly<{ opened: boolean; shifts: readonly ShiftSummary[]; onClose: () => void; onConfirm: () => void }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const [only] = shifts;
+  return (
+    <ConfirmDialog
+      opened={opened}
+      title={shifts.length === 1 && only !== undefined ? t("archiving.title", { title: plainText(parseInline(only.title)) }) : t("archiving.titleMany", { number: shifts.length })}
+      action={t("archiving.label")}
+      onClose={onClose}
+      onConfirm={onConfirm}
+      body={<LeftOpen shifts={shifts} />}
+    />
+  );
+};
+
+/** The Archive button of one shift: it asks through `onArchive`, and for a shift at work it stays disabled and says why. Nothing for a shift that cannot be archived at all. */
+export const ArchiveButton = ({ shift, onArchive, ...button }: Readonly<Omit<ButtonProps, "children" | "onClick"> & { shift: ShiftSummary; onArchive: () => void }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const atWork = isAtWork(shift);
+  if (!atWork && !isArchivable(shift)) return null;
+  const press = (
+    <Button
+      variant="default"
+      leftSection={<IconArchive size={16} />}
+      disabled={atWork}
+      data-testid="archive-shift"
+      {...button}
+      onClick={(event) => {
+        event.stopPropagation();
+        onArchive();
+      }}
+    >
+      {t("archiving.label")}
+    </Button>
+  );
+  if (!atWork) return press;
+  return (
+    <Tooltip label={t("archiving.atWork")}>
+      {/* A disabled button takes no pointer, so its reason hangs on what holds it. */}
+      <span style={{ display: "inline-block", alignSelf: "flex-start" }} onClick={(event) => { event.stopPropagation(); }}>
+        {press}
+      </span>
+    </Tooltip>
+  );
+};
+
+/** Archiving the shift whose page is open: a finished one, or a paused one instead of going on with it, with what it leaves open said first; a shift at work shows why it waits. Nothing for any other shift. */
+export const ArchiveShift = ({ projectId, shift }: Readonly<{ projectId: string; shift: ShiftDetail }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const { call, busy, error } = useClick();
+  const [asking, setAsking] = useState(false);
+  const archivable = isArchivable(shift);
+  useAction(
+    () => ({
+      descriptor: {
+        key: ARCHIVE_KEY,
+        kind: ACTION_KINDS.destructive,
+        description: "Archive the open shift, finished or paused: its unfinished items become drafts, its open decisions and findings go to the project, and its folder moves to the Archive. A paused shift cannot be resumed afterwards. A shift at work is stopped first.",
+        on: { projectId, shiftId: shift.id },
+        arguments: { type: "object", properties: {}, required: [], additionalProperties: false },
+      },
+      isAvailable: () => archivable,
+      // What was carried stays carried when the rest could not be archived, so every list is read again either way.
+      run: () =>
+        fileShift(projectId, shift.id)
+          .then(async (receipt) => {
+            // The page follows the shift to the address it has in the Archive.
+            await navigate(projectShiftPath(projectId, receipt.shiftId), { replace: true });
+            return receipt;
+          })
+          .finally(() => { refreshAfterArchiving(queryClient, projectId); }),
+    }),
+    [projectId, shift.id, archivable, queryClient, navigate],
+  );
+  if (!archivable && !isAtWork(shift)) return null;
+  const about = isAtWork(shift) ? "archiving.atWork" : isPaused(shift) ? "archiving.aboutPaused" : "archiving.aboutFinished";
+  return (
+    <Section title={t("archiving.label")}>
+      <Stack gap="sm" data-testid="archive-section">
+        <Text size="sm" c="dimmed">
+          {t(about)}
+        </Text>
+        <ArchiveButton shift={shift} loading={busy !== null} onArchive={() => { setAsking(true); }} />
+        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+      </Stack>
+      <ArchiveDialog opened={asking} shifts={[shift]} onClose={() => { setAsking(false); }} onConfirm={() => { call(ARCHIVE_KEY, {}); }} />
+    </Section>
+  );
+};
