@@ -88,6 +88,13 @@ export const PrimaryButton = ({ label, icon = <IconPlus size={16} />, ref, ...bu
   </Button>
 );
 
+/** A link beside the bar's button; on a phone only its icon shows, so the page's name keeps its room. */
+export const SecondLink = ({ label, icon, to }: Readonly<{ label: string; icon: ReactNode; to: string }>) => (
+  <Button component={Link} to={to} size="sm" radius="xl" variant="default" leftSection={icon} aria-label={label} title={label} classNames={{ root: bar.second, section: bar.secondIcon, label: bar.secondLabel }}>
+    {label}
+  </Button>
+);
+
 /** The one thing a page adds, as a button in the bar rather than an entry of its menu. */
 export const PagePrimary = (button: Readonly<{ label: string; icon?: ReactNode; loading?: boolean; onClick: () => void }>) => (
   <InPageBar slot="primary">

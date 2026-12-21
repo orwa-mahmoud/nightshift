@@ -35,3 +35,9 @@
 .pill:empty {
   display: none;
 }
+
+@media (max-width: 600px) {
+  .second { padding-inline: 10px; }
+  .secondIcon { margin-inline-end: 0; }
+  .secondLabel { display: none; }
+}

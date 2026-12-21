@@ -15,7 +15,7 @@ import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { projectTabPath } from "@shared/project-tabs";
 import { schedulePlanPath } from "@shared/schedules/paths";
-import { InPageBar, PageAction, PageHeading, PrimaryButton } from "@shared/ui/PageActions";
+import { InPageBar, PageAction, PageHeading, PrimaryButton, SecondLink } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { Section } from "@shared/ui/Section";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
@@ -26,7 +26,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { choiceOfSeat, readStartOptions, seatOfChoice, setRoleDefault, startPlan, startSeatOfChoice, usePlan, usePlanAgents, usePlanWork, useWorkers } from "./api";
 import { PlanGates, PlanView } from "@shared/records/PlanView";
 import { OpenFileLink, READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
@@ -286,9 +286,7 @@ export const PlanPage = () => {
           />
           <InPageBar slot="primary">
             <Group gap="xs" wrap="nowrap">
-              <Button component={Link} to={schedulePlanPath(projectId, plan.data.plan.name)} size="sm" radius="xl" variant="default" leftSection={<IconCalendarTime size={16} />}>
-                {t("start.schedule")}
-              </Button>
+              <SecondLink label={t("start.schedule")} icon={<IconCalendarTime size={16} />} to={schedulePlanPath(projectId, plan.data.plan.name)} />
               <PrimaryButton label={t("start.label")} icon={<IconPlayerPlay size={16} />} onClick={() => { setStarting(true); }} />
             </Group>
           </InPageBar>
