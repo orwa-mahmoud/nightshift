@@ -155,6 +155,8 @@ export interface RepairResponse {
   readonly done: boolean;
   /** The command's own lines. */
   readonly said: string;
+  /** The program that kept a shift from moving to the archive, empty when it is not known; null when none did. */
+  readonly heldBy: string | null;
   readonly health: ProjectHealth;
 }
 

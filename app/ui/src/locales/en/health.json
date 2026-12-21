@@ -292,5 +292,7 @@
     "leave": "Leave it",
     "left": "You left it where it is.",
     "decide": "Decide again"
-  }
+  },
+  "heldOpen": "Not archived: a file in the shift is open in another program. Nothing was moved. Close it and try again.",
+  "heldOpenIn": "Not archived: a file in the shift is open in {{program}}. Nothing was moved. Close it and try again."
 }

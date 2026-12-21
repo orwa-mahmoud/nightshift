@@ -140,7 +140,8 @@ pub fn repair(id: &str, body: &Value) -> Result<Value, HealthError> {
         ),
         Err(verbs::VerbError::Refused { stderr, .. }) => (false, stderr),
     };
-    Ok(json!({ "done": done, "said": said, "health": of(&p) }))
+    let held = crate::verbs::archive_final::held_by(&said);
+    Ok(json!({ "done": done, "said": said, "heldBy": held, "health": of(&p) }))
 }
 
 /// What Cleaner would take in a project, or in one shift of it, as `ns clean --json` prints it.

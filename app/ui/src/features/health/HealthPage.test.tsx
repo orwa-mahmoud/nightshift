@@ -31,7 +31,7 @@ const FIXED: ProjectHealth = { ...HARBOR, reports: HARBOR.reports.map((report) =
 const BARE: ProjectHealth = { projectId: "p2", name: "bare", state: HEALTH_STATES.notSetUp, reports: [], detail: null };
 const LOST: ProjectHealth = { projectId: "p3", name: "lost", state: HEALTH_STATES.failed, reports: [], detail: "the layout table cannot be read" };
 
-const serve = (repair: { done: boolean; said: string; health: ProjectHealth } = { done: true, said: "ok hooks the plugin is installed for claude; its hooks read on", health: FIXED }) => {
+const serve = (repair: { done: boolean; said: string; heldBy: string | null; health: ProjectHealth } = { done: true, said: "ok hooks the plugin is installed for claude; its hooks read on", heldBy: null, health: FIXED }) => {
   const sent: { url: string; body: unknown }[] = [];
   // The project's health as the server holds it: what a repair leaves is what the next read finds.
   let harbor = HARBOR;
@@ -120,7 +120,7 @@ describe("the Health page", () => {
     stubFetch(({ method, url, body }) => {
       if (method === "POST") {
         sent.push({ url, body });
-        return Response.json({ done: true, said: "ok archive filed", health });
+        return Response.json({ done: true, said: "ok archive filed", heldBy: null, health });
       }
       return url === "/api/projects/p1/health" ? Response.json(health) : new Response(null, { status: 404 });
     });
@@ -137,8 +137,21 @@ describe("the Health page", () => {
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/repairs", body: { fix: choices[1]?.fix } }]); });
   });
 
+  it("says in the app's words that an open file kept a shift from the archive, and which program has it", async () => {
+    serve({ done: false, said: "held-by Word\narchive-receipts: not archived", heldBy: "Word", health: HARBOR });
+    renderWithProviders(
+      <MemoryRouter>
+        <HealthPanel projectId="p1" />
+      </MemoryRouter>,
+    );
+    fireEvent.click(within((await screen.findAllByTestId("health-finding"))[0] ?? document.body).getByRole("button", { name: "Fix it" }));
+    const said = await screen.findByTestId("health-repair");
+    expect(said).toHaveTextContent("is open in Word");
+    expect(said).not.toHaveTextContent("held-by");
+  });
+
   it("says what a fix that did not finish said, and keeps the findings", async () => {
-    serve({ done: false, said: "refuse archive of night is not resumed: its shift is armed", health: HARBOR });
+    serve({ done: false, said: "refuse archive of night is not resumed: its shift is armed", heldBy: null, health: HARBOR });
     renderWithProviders(
       <MemoryRouter>
         <HealthPanel projectId="p1" />

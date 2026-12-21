@@ -1,4 +1,5 @@
 import { ERROR_CODES } from "@contracts/api";
+import { SHIFT_ERROR_CODES } from "@contracts/shifts";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "./client";
@@ -14,6 +15,7 @@ export const useFailureText = () => {
   const { t } = useTranslation();
   return useCallback((cause: unknown): string => {
     if (!(cause instanceof ApiError)) return t(`errors.${ERROR_CODES.internal}`);
+    if (cause.code === SHIFT_ERROR_CODES.fileOpen && cause.detail !== undefined) return t("fileOpenIn", { program: cause.detail });
     // A refusal by `ns` comes with its own reason, which says more than that it refused.
     return cause.code === ERROR_CODES.nsRefused && cause.detail !== undefined ? t("runRefused", { why: cause.detail }) : t(`errors.${cause.code}`);
   }, [t]);

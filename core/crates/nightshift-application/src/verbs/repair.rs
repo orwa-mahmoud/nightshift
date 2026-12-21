@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use super::archive_final::{Whole, INCOMPLETE};
+use super::archive_final::{Whole, HELD, INCOMPLETE};
 use super::repair_leftovers::{find, Kind, Leftover};
 use super::repair_older::{self, Older};
 use nightshift_domain::layout::UNNAMED_SHIFT;
@@ -196,7 +196,8 @@ fn rerun(ws: &Path, site: &Site, j: &Journal) -> Rerun {
     if done.status.success() && archive_journal::of(site, &j.run).is_none() {
         return Rerun::Finished;
     }
-    if done.status.success() || done.status.code() == Some(i32::from(INCOMPLETE)) {
+    let left = [INCOMPLETE, HELD].map(|code| Some(i32::from(code)));
+    if done.status.success() || left.contains(&done.status.code()) {
         return Rerun::Incomplete(said);
     }
     Rerun::Failed(

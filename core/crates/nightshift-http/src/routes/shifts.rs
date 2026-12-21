@@ -897,6 +897,11 @@ fn file(project_id: &str, shift_id: &str) -> Answer {
     match shift_actions::file(&project, &shift) {
         Ok(shift_actions::Filed::As(id)) => acted("filed", &id),
         Ok(shift_actions::Filed::Incomplete(why)) => refused(Some(&why)),
+        Ok(shift_actions::Filed::Held(by)) => Answer::error(
+            status("conflict"),
+            value("SHIFT_ERROR_CODES", "fileOpen"),
+            by.as_deref(),
+        ),
         Err(e) => verb_error(&e),
     }
 }

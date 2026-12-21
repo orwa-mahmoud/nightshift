@@ -47,7 +47,9 @@ fn copy_of(to: &Path) -> Option<PathBuf> {
 /// The destination exists, the source is not a plain folder, or a step failed; a failed copy
 /// leaves the source in place and its journal for [`recover`].
 pub fn move_folder(from: &Path, to: &Path, journals: &Path) -> io::Result<Moved> {
-    move_folder_with(from, to, journals, |a, b| fs::rename(a, b))
+    move_folder_with(from, to, journals, |a, b| {
+        crate::open_files::patiently(|| fs::rename(a, b))
+    })
 }
 
 /// [`move_folder`] with the rename it tries first, so a test can stand in for another filesystem.

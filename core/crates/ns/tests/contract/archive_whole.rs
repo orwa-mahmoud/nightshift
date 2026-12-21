@@ -444,6 +444,23 @@ fn a_transfer_that_fails_is_named_stays_live_and_is_finished_by_the_next_try() {
     }
 }
 
+#[cfg(windows)]
+#[test]
+fn a_shift_with_a_file_open_elsewhere_stays_whole_until_it_is_closed() {
+    let f = night("whole-held");
+    let log = f.project.join(".nightshift/shifts/night/inbox/snag-log.md");
+    let open = fs::File::open(&log).expect("the log opens");
+    let (out, code) = archive(&f);
+    assert_eq!(code, 5, "{out}");
+    assert!(out.contains("held-by"), "{out}");
+    assert_eq!(read(&f, "shifts/night/inbox/snag-log.md"), SNAGS);
+    assert!(!there(&f, "archive/night"), "nothing moved");
+    drop(open);
+    let (out, code) = archive(&f);
+    assert_eq!(code, 0, "{out}");
+    filed_once(&f);
+}
+
 #[test]
 fn a_filing_cut_between_a_copy_and_its_reference_makes_no_second_copy() {
     let f = night("whole-between");

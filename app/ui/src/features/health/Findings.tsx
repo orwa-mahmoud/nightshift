@@ -96,8 +96,8 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
       )}
       {repair.data !== undefined && (
         <Alert color={repair.data.done ? "teal" : "orange"} variant="light" role="status" data-testid="health-repair" data-done={repair.data.done}>
-          <Text size="sm">{repair.data.done ? t("fixed") : t("notFixed")}</Text>
-          {repair.data.said !== "" && (
+          <Text size="sm">{repair.data.heldBy === null ? t(repair.data.done ? "fixed" : "notFixed") : t(repair.data.heldBy === "" ? "heldOpen" : "heldOpenIn", { program: repair.data.heldBy })}</Text>
+          {repair.data.heldBy === null && repair.data.said !== "" && (
             <Code block dir="ltr" mt="xs" aria-label={t("said")}>
               {repair.data.said}
             </Code>

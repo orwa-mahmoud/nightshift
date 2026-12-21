@@ -147,6 +147,8 @@ export const SHIFT_ERROR_CODES = {
   invalidAction: "invalid-shift-action",
   pluginMissing: "plugin-missing",
   actionFailed: "shift-action-failed",
+  /** Archiving moved nothing: another program has a file of the shift open. The detail is its name, when the system tells. */
+  fileOpen: "shift-file-open",
   /** The project's plan room is open, and a shift never starts over it. */
   planRoomOpen: "plan-room-open",
   /** The agent works only in folders the person trusts, and nobody trusted this one yet; a start with `trustFolder` says they do. */

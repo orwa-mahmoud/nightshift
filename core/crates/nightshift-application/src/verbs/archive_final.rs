@@ -10,6 +10,7 @@ use nightshift_infra::archive_journal;
 use nightshift_infra::carry_forward::{asked_in, Shift, Unfiled};
 use nightshift_infra::filing_links::place;
 use nightshift_infra::folder_move::{self, Recovered};
+use nightshift_infra::open_files::{self, Held};
 use nightshift_infra::revise::{revise, Revised};
 use nightshift_infra::shift_folder::{self, Filing};
 use nightshift_infra::site::Site;
@@ -21,6 +22,22 @@ use super::archive_receipts::{release_agents, release_shift_worktree, VERB};
 /// The exit status of a filing that left something where it was: nothing is lost, and the same
 /// filing can be finished.
 pub(crate) const INCOMPLETE: u8 = 4;
+
+/// The exit status of a filing that moved nothing, because another program holds a file of the
+/// shift open.
+pub(crate) const HELD: u8 = 5;
+
+/// How the output of such a filing names that program; nothing follows when the system cannot tell.
+pub(crate) const HELD_BY: &str = "held-by ";
+
+/// The program `said` names as holding a file of the shift open, empty when it is not known; `None`
+/// when no filing was held up.
+#[must_use]
+pub(crate) fn held_by(said: &str) -> Option<String> {
+    said.lines()
+        .find_map(|l| l.strip_prefix(HELD_BY.trim_end()))
+        .map(|program| program.trim().to_owned())
+}
 
 /// How often work written while the shift is filed is carried before what is still left is named.
 const PASSES: u8 = 3;
@@ -106,8 +123,21 @@ impl Whole<'_> {
     pub(super) fn file(&self) -> u8 {
         for _ in 0..PASSES {
             if is_plain_folder(&self.live) {
+                if let Some(held) = self.held() {
+                    // Nothing of this filing has begun, so no unfinished one is left to settle.
+                    if !self.filed.exists() {
+                        archive_journal::close(self.site, self.run);
+                    }
+                    return self.blocked(&held);
+                }
                 let left = self.carry_and_move();
                 if !left.is_empty() {
+                    if let Some(held) = self.held() {
+                        for u in &left {
+                            eprintln!("  {u}");
+                        }
+                        return self.blocked(&held);
+                    }
                     return self.incomplete(&left);
                 }
             }
@@ -127,6 +157,28 @@ impl Whole<'_> {
             self.live.display().to_string(),
             "something writes to it again each time it is filed",
         )])
+    }
+
+    /// The file that keeps the shift's folder from moving whole. A filing that has begun to move
+    /// records goes on record by record, and names each that waits.
+    fn held(&self) -> Option<Held> {
+        if shift_folder::holds_records(&self.filed) {
+            return None;
+        }
+        open_files::held_in(&self.live)
+    }
+
+    /// Nothing of the shift moved: say which file is open, and in which program.
+    fn blocked(&self, held: &Held) -> u8 {
+        let by = held.by.as_deref();
+        println!("{HELD_BY}{}", by.unwrap_or_default());
+        eprintln!(
+            "{VERB}: not archived: a file of {} is open in {}: {}. Nothing was moved. Close it, then archive the shift again.",
+            self.run,
+            by.unwrap_or("another program"),
+            held.file.display()
+        );
+        HELD
     }
 
     /// File the planning records an earlier layout kept outside the shift's folder with it. One that

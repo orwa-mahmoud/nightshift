@@ -34,6 +34,13 @@ use crate::{
 
 /// The record in a filed shift's folder that says whose it is.
 pub const CLAIM: &str = ".shift-id";
+
+/// Whether the archive folder `filed` already holds records, and not only the name a filing keeps
+/// for itself there.
+#[must_use]
+pub fn holds_records(filed: &Path) -> bool {
+    entries(filed).is_ok_and(|all| all.iter().any(|rel| rel != Path::new(CLAIM)))
+}
 /// The key of the notes of what was copied into the archive while the shift was live.
 const COPIES: &str = "filed-copies";
 /// The file that keeps a filed shift's private records out of Git.

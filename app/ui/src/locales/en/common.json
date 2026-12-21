@@ -25,6 +25,7 @@
     "plugin-missing": "The Nightshift plugin is not installed yet. Install it in your agent, then try again.",
     "ns-refused": "Nightshift refused that change.",
     "shift-action-failed": "Nightshift did not do that. The reason is in the terminal where the app runs.",
+    "shift-file-open": "Not archived: a file in this shift is open in another program. Nothing was moved. Close it and click Archive again.",
     "folder-untrusted": "The agent works only in folders you trust, and this project's folder is not trusted yet. Trust it when you start the plan.",
     "plan-room-open": "This project's plan room is open, and a shift never starts while it is. Leave the plan room, then start the plan again.",
     "decision-answered": "Another answer to this decision took effect first.",
@@ -37,6 +38,7 @@
     "invalid-branch": "That branch name cannot be used, so nothing started. Choose another, or let the agent decide.",
     "plan-not-saved": "The plan was not saved, because its file could not be written. Check that the project's folder can be written to and has room, then try again."
   },
+  "fileOpenIn": "Not archived: a file in this shift is open in {{program}}. Nothing was moved. Close it and click Archive again.",
   "tableTools": {
     "search": "Search",
     "sort": "Sort",

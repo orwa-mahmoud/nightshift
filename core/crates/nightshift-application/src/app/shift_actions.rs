@@ -604,6 +604,8 @@ pub enum Filed {
     As(String),
     /// Something is still where it was: what, why, and the command that goes on.
     Incomplete(String),
+    /// Nothing moved, because a file of the shift is open in this program, when it is known.
+    Held(Option<String>),
 }
 
 /// What archiving a shift carries to the project before its folder moves: its unfinished items,
@@ -723,6 +725,11 @@ pub fn file(project: &Path, shift: &Shift) -> Result<Filed, VerbError> {
                 shift.live_name
             );
             Ok(Filed::Incomplete(said))
+        }
+        Some(c) if c == i32::from(crate::verbs::archive_final::HELD) => {
+            eprintln!("ns ui: filing {} in {path} moved nothing: {said}", shift.live_name);
+            let by = crate::verbs::archive_final::held_by(&ran.stdout);
+            Ok(Filed::Held(by.filter(|program| !program.is_empty())))
         }
         code => {
             eprintln!(
