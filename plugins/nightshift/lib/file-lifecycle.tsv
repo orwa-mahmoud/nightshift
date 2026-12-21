@@ -83,6 +83,7 @@ plan-identity	historical	core	moves with the plan into its shift	-	kept
 plan-list	personal	owner	the plan's own folder	-	kept
 plan-record	historical	core	filed with the plan	-	kept
 plan-records	historical	core	kept with the plans	-	kept
+plan-rules	personal	owner	moves with the plan into its shift	-	kept
 plan-room	operational	core	the plan room closes	-	kept
 plan-threads	historical	model	moves with the plan into its shift	-	kept
 plans	personal	owner	the owner's own folder	-	kept

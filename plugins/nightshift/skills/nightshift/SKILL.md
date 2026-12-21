@@ -93,13 +93,18 @@ Two rows decide how the loop below runs. `verificationLevel` is the gate cadence
 `final` once before clock-out, `per-item` before every tick, and `custom` on the cadence the
 `shift.verificationEvery` row names ("3 items", "45 minutes"), or the one the punch list names when
 that row is empty. On a cadence a `checks: due` notice says when; the gates run once more before
-clock-out whatever it was. A `Checks:` line under the punch list's `## Shift` is the same choice in
-words. `toolingPolicy` says what to do about tooling the project does not have. The
+clock-out whatever it was. `toolingPolicy` says what to do about tooling the project does not have. The
 rest of the table is guards and the owner's preference blocks — `receipts.*`, `handoff.*`,
 `archive.*`, `recovery.*` and `shift.*` — and they apply whatever this skill says.
 
 The table is the whole surface: every preference this skill tells you to honour is a row in it, so
 nothing here needs the owner's rules file opened.
+
+**The settings in force** are never in the punch list: what happens to a question only the owner can
+answer, when the checks run, and when the shift ends. `ns punch-list next` prints them under
+`settings in force:` with each item, and a `settings:` notice gives them when your work on the shift
+begins and again the moment one changes, such as a deadline the owner moved. Work under the latest
+ones; they stand over anything an earlier notice or message said.
 
 **A rule or the deadline changes only at the owner's word.** While the shift is armed, no edit reaches
 either. When the owner asks for more time or for another rule, run `ns extend` or `ns set-rule` as

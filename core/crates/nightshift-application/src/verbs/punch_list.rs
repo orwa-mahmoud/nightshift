@@ -1,4 +1,5 @@
-//! `ns punch-list`: the gates block and one item, printed exactly as the owner wrote them.
+//! `ns punch-list`: the gates block and one item, printed exactly as the owner wrote them, with
+//! the settings the shift works under now.
 
 use std::fs;
 use std::io::Write as _;
@@ -88,8 +89,9 @@ pub fn run(args: &[String]) -> u8 {
     let (report, missing) = match item_text(&text, want.as_deref()) {
         Some(body) => (
             format!(
-                "{}{}{body}\n",
+                "{}{}{}{body}\n",
                 gates_block(&text),
+                settings(&site),
                 when_checked(&site, &text)
             ),
             None,
@@ -106,6 +108,16 @@ pub fn run(args: &[String]) -> u8 {
         return 2;
     }
     0
+}
+
+/// The settings the shift works under now, beside the item they are read with; empty while no
+/// shift is at work, when nothing is in force.
+fn settings(site: &Site) -> String {
+    if site.is_live() {
+        nightshift_infra::pulse::settings::in_force(site).block()
+    } else {
+        String::new()
+    }
 }
 
 /// When the shift's checks run, beside the item they are read with; empty when nobody chose, or

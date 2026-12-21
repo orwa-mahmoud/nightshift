@@ -77,8 +77,9 @@
   },
   "saved": "保存しました",
   "templates": {
-    "punch-list": "新しい計画の契約テンプレート",
-    "failed": "契約のテンプレートを読み取れませんでした。"
+    "contract": "計画の契約: {{title}}",
+    "inUse": "使用中の計画の契約: {{title}}",
+    "failed": "計画の契約を読み取れませんでした。"
   },
   "openOfTotal": "{{total}} 項目中 {{open}} 件が未完了",
   "gates": {
@@ -429,7 +430,14 @@
   "new": {
     "label": "新しい計画",
     "message": "plan スキルでこのプロジェクトの計画ルームを開いてください。まず何を作りたいかを質問し、それから一緒に計画を組み立ててください。",
-    "needsAgent": "計画を作るには、Nightshift プラグインの入ったエージェントをインストールしてください。"
+    "needsAgent": "計画を作るには、Nightshift プラグインの入ったエージェントをインストールしてください。",
+    "choose": {
+      "title": "新しい計画を始める",
+      "hint": "計画の出発点を選んでください。使用中のものが最初から選ばれています。",
+      "contract": "計画の契約",
+      "items": "計画の項目のテンプレート"
+    },
+    "picks": "計画の契約 {{contract}} と計画の項目のテンプレート {{itemTemplate}} で始めてください。ns plan-new に --contract と --item-template として渡してください。"
   },
   "pick": {
     "placeholder": "計画を選ぶか、新しい名前を入力",

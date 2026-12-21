@@ -282,6 +282,9 @@ plan-history	4	plans/*/plan-record.md	file
 plan-discussion	4	plans/*/discussion.md	file
 plan-threads	4	plans/*/decisions	dir
 plan-identity	4	plans/*/.plan-id	file
+# The plan's own rules: the catalog entries it started from and the settings it chose for its
+# shift. Start moves it with the folder, and it is the shift's own rules file from then on.
+plan-rules	4	plans/*/rules.json	file
 decisions	3	staging/decisions	dir
 plan-records	3	staging/records	dir
 shift-plan-record	3	runs/*/plan-record.md	file

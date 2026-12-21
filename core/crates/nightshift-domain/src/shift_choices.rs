@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{json, Map, Value};
 
-use crate::ask::OnTimeout;
+use crate::ask::{Mode, OnTimeout};
 use crate::commit_policy::Commits;
 use crate::events::{Event, Kind};
 use crate::observed::{Observation, Outcome};
@@ -23,6 +23,8 @@ pub(crate) const EARLIER_HEADING: &str = "Run";
 const CHECKS: &str = "Checks";
 const QUESTIONS: &str = "Questions";
 const LENGTH: &str = "Length";
+/// The minutes a shift waits for the owner's answer when no rule says.
+pub const DEFAULT_WAIT_MINUTES: u64 = 10;
 
 static COUNT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(\d+)\s*(item|minute|hour)").expect("compiles"));
@@ -158,6 +160,19 @@ impl fmt::Display for Questions {
 }
 
 impl Questions {
+    /// The choice the rules' `askOwner` block makes: its mode, the minutes it waits and what
+    /// happens after them, each left out read as its default.
+    #[must_use]
+    pub fn of_rules(mode: Mode, minutes: Option<u64>, then: Option<OnTimeout>) -> Self {
+        match mode {
+            Mode::Default => Self::Default,
+            Mode::Ask => Self::Ask {
+                minutes: minutes.filter(|m| *m > 0).unwrap_or(DEFAULT_WAIT_MINUTES),
+                then: then.unwrap_or_default(),
+            },
+        }
+    }
+
     #[must_use]
     pub fn parse(said: &str) -> Option<Self> {
         let said = said.trim().to_lowercase();
@@ -210,7 +225,7 @@ impl Questions {
 }
 
 /// What a plan says about its shift; a line it does not have is the project's to say.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Choices {
     pub checks: Option<Checks>,
     pub questions: Option<Questions>,
@@ -258,7 +273,20 @@ pub(crate) fn said<'a>(section: &'a str, name: &str) -> Option<&'a str> {
     })
 }
 
-fn hours_words(hours: u64) -> String {
+/// The whole hours a length says, `5 hours` or `no limit` (0), in any case.
+#[must_use]
+pub fn length_hours(said: &str) -> Option<u64> {
+    let said = said.to_lowercase();
+    COUNT
+        .captures(&said)
+        .filter(|c| &c[2] == "hour")
+        .and_then(|c| c[1].parse().ok())
+        .or_else(|| said.contains("no limit").then_some(0))
+}
+
+/// A length in the words [`length_hours`] reads back.
+#[must_use]
+pub fn length_words(hours: u64) -> String {
     match hours {
         0 => "no limit".to_owned(),
         1 => "1 hour".to_owned(),
@@ -274,36 +302,60 @@ impl Choices {
         Self {
             checks: said(&section, CHECKS).and_then(Checks::parse),
             questions: said(&section, QUESTIONS).and_then(Questions::parse),
-            hours: said(&section, LENGTH).and_then(|w| {
-                COUNT
-                    .captures(&w.to_lowercase())
-                    .filter(|c| &c[2] == "hour")
-                    .and_then(|c| c[1].parse().ok())
-                    .or_else(|| w.to_lowercase().contains("no limit").then_some(0))
-            }),
+            hours: said(&section, LENGTH).and_then(length_hours),
         }
     }
 
-    /// The edit that writes these choices into a plan: a choice it makes is said on its own line,
-    /// and the others stay.
+    /// The edit that takes the lines these choices are said on off a plan written before they
+    /// were kept beside it: the plan holds only its contract's own words, and the rest of its
+    /// section about the shift stays.
     #[must_use]
-    pub fn edit(&self) -> Edit {
-        let set = [
-            (CHECKS, self.checks.map(|c| c.to_string())),
-            (QUESTIONS, self.questions.map(|q| q.to_string())),
-            (LENGTH, self.hours.map(hours_words)),
-        ];
+    pub fn lines_off() -> Edit {
         Edit::Shift {
-            set: set
+            set: [CHECKS, QUESTIONS, LENGTH]
                 .into_iter()
-                .filter_map(|(name, words)| {
-                    Some(ShiftLine {
-                        name,
-                        earlier: None,
-                        words: words?,
-                    })
+                .map(|name| ShiftLine {
+                    name,
+                    earlier: None,
+                    words: String::new(),
                 })
                 .collect(),
+        }
+    }
+
+    /// What a rules file says of them: only what it holds, a choice it leaves out is `None`.
+    #[must_use]
+    pub fn from_rules(rules: &Map<String, Value>) -> Self {
+        let field = |block: &str, key: &str| rules.get(block).and_then(|b| b.get(key));
+        let word = |block: &str, key: &str| field(block, key).and_then(Value::as_str);
+        let checks = word("shift", "verificationProfile").and_then(|profile| {
+            Checks::of_rules(
+                profile,
+                word("shift", "verificationEvery").unwrap_or_default(),
+            )
+        });
+        let questions = word("askOwner", "mode").and_then(|mode| match Mode::parse(mode)? {
+            Mode::Default => Some(Questions::Default),
+            Mode::Ask => Some(Questions::of_rules(
+                Mode::Ask,
+                field("askOwner", "waitMinutes").and_then(Value::as_u64),
+                word("askOwner", "onTimeout").and_then(OnTimeout::parse),
+            )),
+        });
+        Self {
+            checks,
+            questions,
+            hours: field("shift", "hours").and_then(Value::as_u64),
+        }
+    }
+
+    /// These choices, each one they leave out taken from `earlier`.
+    #[must_use]
+    pub fn or(self, earlier: Self) -> Self {
+        Self {
+            checks: self.checks.or(earlier.checks),
+            questions: self.questions.or(earlier.questions),
+            hours: self.hours.or(earlier.hours),
         }
     }
 
@@ -332,6 +384,140 @@ impl Choices {
             ),
             None => {}
         }
+        match self.hours {
+            Some(0) => {
+                if let Some(shift) = rules.get_mut("shift").and_then(Value::as_object_mut) {
+                    shift.remove("hours");
+                }
+            }
+            Some(hours) => block("shift", json!({ "hours": hours })),
+            None => {}
+        }
+    }
+}
+
+/// One of the choices, by what it decides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Setting {
+    Checks,
+    Questions,
+    Length,
+}
+
+impl Setting {
+    pub const ALL: [Self; 3] = [Self::Questions, Self::Checks, Self::Length];
+
+    /// Its name, as a line and a person say it.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Checks => CHECKS,
+            Self::Questions => QUESTIONS,
+            Self::Length => LENGTH,
+        }
+    }
+
+    #[must_use]
+    pub fn parse(word: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|s| s.name().eq_ignore_ascii_case(word.trim()))
+    }
+
+    /// `rules` without this choice, so the next file or the built-in answers for it again.
+    pub fn take_off(self, rules: &mut Map<String, Value>) {
+        let keys: &[(&str, &str)] = match self {
+            Self::Checks => &[
+                ("shift", "verificationProfile"),
+                ("shift", "verificationEvery"),
+            ],
+            Self::Questions => &[
+                ("askOwner", "mode"),
+                ("askOwner", "waitMinutes"),
+                ("askOwner", "onTimeout"),
+            ],
+            Self::Length => &[("shift", "hours")],
+        };
+        for (block, key) in keys {
+            if let Some(held) = rules.get_mut(*block).and_then(Value::as_object_mut) {
+                held.remove(*key);
+                if held.is_empty() {
+                    rules.remove(*block);
+                }
+            }
+        }
+    }
+}
+
+/// The settings a shift works under now, as it is told them: what happens to a question only the
+/// owner can answer, when its checks run, and when it ends.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InForce {
+    pub questions: Questions,
+    /// `None` when the punch list says it in words of its own.
+    pub checks: Option<Checks>,
+    /// When the shift ends, as a message names the moment; `None` for no limit.
+    pub until: Option<String>,
+}
+
+impl InForce {
+    /// One line a setting, `Name: words`, in the order a person reads them.
+    #[must_use]
+    pub fn lines(&self) -> Vec<String> {
+        Setting::ALL
+            .into_iter()
+            .map(|setting| format!("{}: {}", setting.name(), self.words(setting)))
+            .collect()
+    }
+
+    /// What `setting` is now, in words.
+    #[must_use]
+    pub fn words(&self, setting: Setting) -> String {
+        match setting {
+            Setting::Questions => self.questions.to_string(),
+            Setting::Checks => self.checks.map_or_else(
+                || "as the punch list says in its own words".to_owned(),
+                |c| c.to_string(),
+            ),
+            Setting::Length => self.until.as_ref().map_or_else(
+                || "no limit, the shift ends when every item is done".to_owned(),
+                |at| format!("until {at}, then start nothing new"),
+            ),
+        }
+    }
+
+    /// The block an agent is given: a heading line, then a line for each setting.
+    #[must_use]
+    pub fn block(&self) -> String {
+        let mut out = "settings in force:\n".to_owned();
+        for line in self.lines() {
+            out.push_str("- ");
+            out.push_str(&line);
+            out.push('\n');
+        }
+        out
+    }
+
+    /// The settings that differ from the `told` lines, as [`Self::lines`] said them, each with
+    /// what it was: empty when none does. A setting the lines do not name counts as changed.
+    #[must_use]
+    pub fn changes(&self, told: &[String]) -> Vec<String> {
+        Setting::ALL
+            .into_iter()
+            .filter_map(|setting| {
+                let now = self.words(setting);
+                let was = told.iter().find_map(|line| {
+                    line.strip_prefix(setting.name())?
+                        .strip_prefix(": ")
+                        .map(str::to_owned)
+                });
+                match was {
+                    Some(was) if was == now => None,
+                    Some(was) => Some(format!("{}: {now} (was {was})", setting.name())),
+                    None => Some(format!("{}: {now}", setting.name())),
+                }
+            })
+            .collect()
     }
 }
 
@@ -471,29 +657,98 @@ mod tests {
     }
 
     #[test]
-    fn a_choice_is_written_over_its_own_line_and_the_rest_of_the_section_stays() {
-        let plan = "# Punch List — Harbour\n\n## Gates\n\n- `npm test`\n\n## Items\n";
-        assert_eq!(Choices::of(plan), Choices::default());
-        let first = Choices {
-            checks: Some(Checks::Items(2)),
-            hours: Some(5),
-            ..Choices::default()
-        };
-        let one = plan_edit::apply(plan, &first.edit()).unwrap();
-        assert_eq!(Choices::of(&one), first);
-        let noted = one.replace(
-            "- Length: 5 hours",
-            "- Length: 5 hours\n- Mina watches the first hour.",
+    fn an_older_plan_loses_its_setting_lines_and_keeps_the_rest_of_its_section() {
+        let plan = "# Punch List — Harbour\n\n## Shift\n\n- Checks: after every 2 items\n- Length: 5 hours\n- Mina watches the first hour.\n- Builders: none\n\n## Gates\n\n- `npm test`\n\n## Items\n";
+        assert_eq!(
+            Choices::of(plan),
+            Choices {
+                checks: Some(Checks::Items(2)),
+                hours: Some(5),
+                ..Choices::default()
+            }
         );
-        let second = Choices {
-            checks: Some(Checks::End),
-            questions: Some(Questions::Default),
-            hours: Some(0),
+        let clean = plan_edit::apply(plan, &Choices::lines_off()).unwrap();
+        assert_eq!(Choices::of(&clean), Choices::default());
+        assert!(clean.contains("- Mina watches the first hour.\n- Builders: none\n"));
+        let bare = "# P\n\n## Shift\n\n- Questions: use the default and go on\n\n## Items\n";
+        assert_eq!(
+            plan_edit::apply(bare, &Choices::lines_off()).unwrap(),
+            "# P\n\n## Items\n"
+        );
+    }
+
+    #[test]
+    fn the_choices_read_back_from_the_rules_they_write_and_each_comes_off_alone() {
+        let all = Choices {
+            checks: Some(Checks::Items(3)),
+            questions: Some(Questions::Ask {
+                minutes: 20,
+                then: OnTimeout::Defer,
+            }),
+            hours: Some(6),
         };
-        let two = plan_edit::apply(&noted, &second.edit()).unwrap();
-        assert_eq!(Choices::of(&two), second);
-        assert!(
-            two.contains("Mina watches the first hour.") && two.matches("Checks:").count() == 1
+        let mut rules = Map::new();
+        all.into_rules(&mut rules);
+        assert_eq!(Choices::from_rules(&rules), all);
+        Setting::Checks.take_off(&mut rules);
+        assert_eq!(Choices::from_rules(&rules).checks, None);
+        Setting::Length.take_off(&mut rules);
+        assert_eq!(
+            Value::Object(rules.clone()),
+            json!({ "askOwner": { "mode": "ask", "waitMinutes": 20, "onTimeout": "defer" } })
+        );
+        Choices {
+            hours: Some(0),
+            ..Choices::default()
+        }
+        .into_rules(&mut rules);
+        assert_eq!(Choices::from_rules(&rules).hours, None);
+        let asked = json!({ "askOwner": { "mode": "ask" } });
+        assert_eq!(
+            Choices::from_rules(asked.as_object().unwrap()).questions,
+            Some(Questions::Ask {
+                minutes: DEFAULT_WAIT_MINUTES,
+                then: OnTimeout::Default,
+            })
+        );
+        assert_eq!(Setting::parse(" length "), Some(Setting::Length));
+        for hours in [0, 1, 7] {
+            assert_eq!(length_hours(&length_words(hours)), Some(hours));
+        }
+    }
+
+    #[test]
+    fn the_settings_in_force_are_told_in_words_and_a_change_names_what_it_was() {
+        let before = InForce {
+            questions: Questions::Default,
+            checks: Some(Checks::EachItem),
+            until: Some("2026-12-21 23:00 (UTC+04:00)".to_owned()),
+        };
+        assert_eq!(
+            before.block(),
+            "settings in force:\n- Questions: use the default and go on\n- Checks: after each item\n- Length: until 2026-12-21 23:00 (UTC+04:00), then start nothing new\n"
+        );
+        let later = InForce {
+            until: Some("2026-12-22 01:00 (UTC+04:00)".to_owned()),
+            ..before.clone()
+        };
+        assert_eq!(
+            later.changes(&before.lines()),
+            ["Length: until 2026-12-22 01:00 (UTC+04:00), then start nothing new (was until 2026-12-21 23:00 (UTC+04:00), then start nothing new)"]
+        );
+        assert_eq!(later.changes(&later.lines()), Vec::<String>::new());
+        assert_eq!(later.changes(&[]).len(), 3);
+        let open = InForce {
+            until: None,
+            checks: None,
+            ..before
+        };
+        assert_eq!(
+            open.lines()[1..],
+            [
+                "Checks: as the punch list says in its own words".to_owned(),
+                "Length: no limit, the shift ends when every item is done".to_owned()
+            ]
         );
     }
 
@@ -515,7 +770,7 @@ mod tests {
         assert_eq!(
             Value::Object(rules),
             json!({
-                "shift": { "isolation": "worktree", "verificationProfile": "custom", "verificationEvery": "30 minutes" },
+                "shift": { "isolation": "worktree", "verificationProfile": "custom", "verificationEvery": "30 minutes", "hours": 2 },
                 "askOwner": { "mode": "ask", "waitMinutes": 10, "onTimeout": "wait" },
             })
         );

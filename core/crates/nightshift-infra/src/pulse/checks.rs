@@ -18,14 +18,32 @@ const LOOK_AGAIN: i64 = 60;
 const SAY_AGAIN: i64 = 600;
 const STATE: &str = "checks-due";
 
-/// When the shift's checks run: as its punch list says, else as its rules do. `None` when they leave
-/// it to words of the punch list's own.
+/// When the shift's checks run: as the rules in force say, the shift's own over the project's, so a
+/// change made while it runs holds. A punch list written before its plan's choices were kept beside
+/// it may still say it in a line of its own, read when the rules leave it to words of the punch
+/// list's own. `None` when nothing says.
 #[must_use]
 pub fn checks_of(site: &Site, punch_list: &str) -> Option<Checks> {
-    Choices::of(punch_list).checks.or_else(|| {
-        let rules = load(site, Strictness::Lenient, &ParkNotice).ok()?;
-        let said = |key: &str| rules.get_in("shift", key).unwrap_or_default();
-        Checks::of_rules(&said("verificationProfile"), &said("verificationEvery"))
+    let ruled = load(site, Strictness::Lenient, &ParkNotice)
+        .ok()
+        .and_then(|rules| {
+            let said = |key: &str| rules.get_in("shift", key).unwrap_or_default();
+            Checks::of_rules(&said("verificationProfile"), &said("verificationEvery"))
+        });
+    ruled.or_else(|| Choices::of(punch_list).checks)
+}
+
+/// When the shift's checks run, as its agent is told: as [`checks_of`] says, and never when no rule
+/// names a cadence at all, which is how a shift then works. `None` only when the rules leave it to
+/// words of the punch list's own.
+#[must_use]
+pub fn in_force(site: &Site, punch_list: &str) -> Option<Checks> {
+    checks_of(site, punch_list).or_else(|| {
+        let named = load(site, Strictness::Lenient, &ParkNotice)
+            .ok()
+            .and_then(|rules| rules.get_in("shift", "verificationProfile"))
+            .is_some_and(|profile| !profile.is_empty());
+        (!named).then_some(Checks::Never)
     })
 }
 

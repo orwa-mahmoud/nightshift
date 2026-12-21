@@ -776,6 +776,21 @@
         }
       }
     },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A plan's own rules file only: the catalog entries the plan started from. Start moves the file with the plan, so the shift's own rules keep them.",
+      "properties": {
+        "contract": {
+          "type": "string",
+          "description": "The key of the plan-contracts entry whose sections the plan holds above its items."
+        },
+        "itemTemplate": {
+          "type": "string",
+          "description": "The key of the plan-items entry the plan's items take, which its item form offers."
+        }
+      }
+    },
     "catalogs": {
       "type": "object",
       "additionalProperties": false,

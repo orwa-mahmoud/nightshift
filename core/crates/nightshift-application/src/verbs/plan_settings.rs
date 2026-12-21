@@ -1,0 +1,171 @@
+//! `ns plan-settings`: how a waiting plan's shift works (its questions, checks and length), kept
+//! in the plan's own rules beside it and never in its text, as the app's plan page keeps them.
+
+use nightshift_domain::plan_edit;
+use nightshift_domain::shift_choices::{
+    length_hours, length_words, Checks, Choices, Questions, Setting,
+};
+use nightshift_infra::lock::PidLock;
+use nightshift_infra::plan_choice;
+use nightshift_infra::plans;
+use nightshift_infra::site::Site;
+
+const USAGE: &str = include_str!("../../usage/plan-settings.txt");
+
+/// How long a write waits for the site lock.
+const LOCK_TRIES: u32 = 20;
+
+/// The word that takes the plan's own choice off, so the project's answers again.
+const PROJECT: &str = "project";
+
+fn fail(message: &str, code: u8) -> u8 {
+    eprintln!("plan-settings: {message}");
+    code
+}
+
+/// What the arguments ask: the project, the plan, and each setting with its words.
+struct Asked {
+    project: String,
+    plan: String,
+    said: Vec<(Setting, String)>,
+}
+
+fn parse(args: &[String]) -> Result<Asked, u8> {
+    let mut asked = Asked {
+        project: String::new(),
+        plan: String::new(),
+        said: Vec::new(),
+    };
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if matches!(arg, "-h" | "--help") {
+            print!("{USAGE}");
+            return Err(1);
+        }
+        let setting = arg.strip_prefix("--").and_then(Setting::parse);
+        if !matches!(arg, "--project" | "--plan") && setting.is_none() {
+            return Err(fail(&format!("unknown argument: {arg}"), 1));
+        }
+        let Some(value) = args.get(i + 1) else {
+            return Err(fail(&format!("{arg} needs a value"), 1));
+        };
+        match (arg, setting) {
+            ("--project", _) => value.clone_into(&mut asked.project),
+            ("--plan", _) => value.clone_into(&mut asked.plan),
+            (_, setting) => {
+                if let Some(setting) = setting {
+                    asked.said.push((setting, value.trim().to_owned()));
+                }
+            }
+        }
+        i += 2;
+    }
+    if asked.project.is_empty() || asked.plan.trim().is_empty() {
+        return Err(fail("--project and --plan are required", 1));
+    }
+    Ok(asked)
+}
+
+/// The choices the words make, and the settings they take off; the first words nobody can read
+/// are refused with the words that are.
+fn choices(said: &[(Setting, String)]) -> Result<(Choices, Vec<Setting>), String> {
+    let mut set = Choices::default();
+    let mut off = Vec::new();
+    for (setting, words) in said {
+        if words.eq_ignore_ascii_case(PROJECT) {
+            off.push(*setting);
+            continue;
+        }
+        let unread = || {
+            match setting {
+            Setting::Questions => format!("--questions {words:?} is not one: use the default and go on, or ask, wait N minutes, then use the default, leave it open and go on, or keep waiting"),
+            Setting::Checks => format!("--checks {words:?} is not one: never, once, at the end, after each item, after every N items, or every N minutes"),
+            Setting::Length => format!("--length {words:?} is not one: N hours, or no limit"),
+        }
+        };
+        match setting {
+            Setting::Questions => set.questions = Some(Questions::parse(words).ok_or_else(unread)?),
+            Setting::Checks => set.checks = Some(Checks::parse(words).ok_or_else(unread)?),
+            Setting::Length => set.hours = Some(length_hours(words).ok_or_else(unread)?),
+        }
+    }
+    Ok((set, off))
+}
+
+/// The plan at `list` without the lines a plan written earlier said its settings in, so its text
+/// holds only its contract's own words. Written under the site lock, and only when it changes.
+fn lines_off(site: &Site, list: &std::path::Path) -> Result<(), String> {
+    let _held = site
+        .path("lock")
+        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
+        .ok_or("another writer holds the site lock; run this again")?;
+    let text = std::fs::read_to_string(list)
+        .map_err(|e| format!("{} could not be read: {e}", list.display()))?;
+    if Choices::of(&text) == Choices::default() {
+        return Ok(());
+    }
+    let next = plan_edit::apply(&text, &Choices::lines_off())
+        .map_err(|why| format!("{} kept its setting lines: {why:?}", list.display()))?;
+    nightshift_infra::write::replace(list, &next)
+        .map_err(|e| format!("{} was not written: {e}", list.display()))
+}
+
+/// One line a setting: the plan's own words, or that the project's answer for it.
+fn report(kept: &Choices) {
+    for setting in Setting::ALL {
+        let own = match setting {
+            Setting::Questions => kept.questions.map(|q| q.to_string()),
+            Setting::Checks => kept.checks.map(|c| c.to_string()),
+            Setting::Length => kept.hours.filter(|h| *h > 0).map(length_words),
+        };
+        let words = own.unwrap_or_else(|| "the project's".to_owned());
+        println!("{}: {words}", setting.name());
+    }
+}
+
+pub fn run(args: &[String]) -> u8 {
+    let asked = match parse(args) {
+        Ok(asked) => asked,
+        Err(code) => return code,
+    };
+    let site = match Site::open(std::path::Path::new(&asked.project), super::named_shift()) {
+        Ok(site) => site,
+        Err(e) => return fail(&format!("{e}"), 1),
+    };
+    let Some(plan) = plans::find(&site, asked.plan.trim()) else {
+        let all: Vec<String> = plans::waiting(&site).into_iter().map(|w| w.key).collect();
+        let named = if all.is_empty() {
+            "none".to_owned()
+        } else {
+            all.join(", ")
+        };
+        return fail(
+            &format!(
+                "there is no waiting plan {}; plans: {named}. A shift at work changes with ns set-rule and ns extend",
+                asked.plan.trim()
+            ),
+            2,
+        );
+    };
+    let (set, off) = match choices(&asked.said) {
+        Ok(found) => found,
+        Err(why) => return fail(&why, 1),
+    };
+    if !asked.said.is_empty() {
+        let text = std::fs::read_to_string(plan.list(&site)).unwrap_or_default();
+        if let Err(why) = plan_choice::keep_settings(&site, &plan.key, &text, &set, &off) {
+            return fail(&why, 2);
+        }
+        if let Err(why) = lines_off(&site, &plan.list(&site)) {
+            return fail(&why, 2);
+        }
+    }
+    match plan_choice::settings(&site, &plan.key) {
+        Ok(kept) => {
+            report(&kept);
+            0
+        }
+        Err(why) => fail(&why, 2),
+    }
+}

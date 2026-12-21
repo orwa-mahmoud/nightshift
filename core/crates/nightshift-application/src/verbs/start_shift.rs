@@ -16,6 +16,7 @@ use nightshift_domain::worker_choice::launch_choice;
 use nightshift_infra::branches::Branches;
 use nightshift_infra::deadline::{self, Ask};
 use nightshift_infra::fence::{self, Occupant};
+use nightshift_infra::plan_choice;
 use nightshift_infra::plans::Waiting;
 use nightshift_infra::prompt::Prompt;
 use nightshift_infra::site::Site;
@@ -1112,27 +1113,11 @@ fn place_punch_list(r: &Run) -> Result<(), u8> {
     Ok(())
 }
 
-/// Gives the shift its own rules file, unless it has one: what its plan says of how it works, and in
-/// repository mode a worktree of its own. A length the plan names becomes the shift's deadline.
+/// Gives the shift its own rules: the plan's own rules file, which moved into the shift with it,
+/// with what a plan written earlier says in lines of its own and, in repository mode, a worktree of
+/// its own. A shift that goes on keeps its rules as they are. A length the plan chose becomes the
+/// shift's deadline.
 fn own_rules(r: &Run, text: &str) -> Result<(), u8> {
-    let choices = Choices::of(text);
-    // The plan's length is the shift's first one: a shift that goes on keeps what is left of it, or
-    // what its owner said since.
-    let hours = choices.hours.filter(|h| *h > 0);
-    if let Some(hours) = hours.filter(|_| r.o.length.is_none() && !r.goes_on()) {
-        give_deadline(r, hours)?;
-    }
-    let mut rules = serde_json::Map::new();
-    if work_target::work_mode(&r.site) != Some(WorkMode::Artifact) {
-        rules.insert(
-            "shift".to_owned(),
-            serde_json::json!({ "isolation": "worktree" }),
-        );
-    }
-    choices.into_rules(&mut rules);
-    if rules.is_empty() {
-        return Ok(());
-    }
     let rules_rel = r
         .site
         .table()
@@ -1145,14 +1130,53 @@ fn own_rules(r: &Run, text: &str) -> Result<(), u8> {
         ));
     };
     let run_rules = r.ns().join(run_rel(r)).join(rules_rel);
-    let said = nightshift_domain::json::pretty(&serde_json::Value::Object(rules)) + "\n";
-    if fs::symlink_metadata(&run_rules).is_err() && fs::write(&run_rules, said).is_err() {
-        return Err(super::refuse(
-            &format!("rules could not write {}", run_rules.display()),
-            Some("check that .nightshift/ is writable, then run this again"),
-        ));
+    let held = plan_choice::read_rules(&run_rules).map_err(|why| {
+        super::refuse(
+            &format!("rules {why}"),
+            Some("fix the file, then run this again"),
+        )
+    })?;
+    let choices = Choices::from_rules(&held).or(Choices::of(text));
+    // The plan's length is the shift's first one: a shift that goes on keeps what is left of it, or
+    // what its owner said since.
+    let hours = choices.hours.filter(|h| *h > 0);
+    if let Some(hours) = hours.filter(|_| r.o.length.is_none() && !r.goes_on()) {
+        give_deadline(r, hours)?;
     }
-    Ok(())
+    if r.goes_on() && fs::symlink_metadata(&run_rules).is_ok() {
+        return Ok(());
+    }
+    let mut rules = serde_json::Map::new();
+    if work_target::work_mode(&r.site) != Some(WorkMode::Artifact) {
+        rules.insert(
+            "shift".to_owned(),
+            serde_json::json!({ "isolation": "worktree" }),
+        );
+    }
+    choices.into_rules(&mut rules);
+    // What the plan's own file says stands over what is worked out here.
+    for (block, said) in &held {
+        match (
+            rules
+                .get_mut(block)
+                .and_then(serde_json::Value::as_object_mut),
+            said,
+        ) {
+            (Some(worked), serde_json::Value::Object(said)) => worked.extend(said.clone()),
+            _ => {
+                rules.insert(block.clone(), said.clone());
+            }
+        }
+    }
+    if rules == held {
+        return Ok(());
+    }
+    plan_choice::write_rules(&run_rules, &rules).map_err(|e| {
+        super::refuse(
+            &format!("rules could not write {}: {e}", run_rules.display()),
+            Some("check that .nightshift/ is writable, then run this again"),
+        )
+    })
 }
 
 /// Sets the shift's quitting time `hours` from now, unless it already has one.

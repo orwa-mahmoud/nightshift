@@ -734,9 +734,14 @@ pub fn entry_in_force(site: &Site, name: &str, key: &str) -> Option<PathBuf> {
 
 /// The catalog of plan item templates.
 pub const PLAN_ITEMS: &str = "plan-items";
-/// The key of the plan item template in use; the owner's own entry at that key replaces the
-/// shipped one.
+/// The key of the plan item template in use, the one a new plan is offered first; the owner's own
+/// entry at that key replaces the shipped one.
 pub const PLAN_ITEM_IN_USE: &str = "recommended";
+/// The catalog of plan contracts.
+pub const PLAN_CONTRACTS: &str = "plan-contracts";
+/// The key of the plan contract in use, the one a new plan is offered first; the owner's own entry
+/// at that key replaces the shipped one.
+pub const PLAN_CONTRACT_IN_USE: &str = "recommended";
 
 /// The catalog as one tree, without the entries hidden for the team or for the person. Problems
 /// with an entry, a missing configured folder or a malformed name are reported on stderr under

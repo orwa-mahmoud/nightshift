@@ -67,6 +67,7 @@ impl Category {
                 "plan-discussion",
                 "plan-threads",
                 "plan-identity",
+                "plan-rules",
                 "plan-records",
                 "plan-record",
                 "shift-plan-record",

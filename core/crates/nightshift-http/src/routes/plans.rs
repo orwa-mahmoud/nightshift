@@ -21,10 +21,6 @@ use nightshift_infra::rule_change::StatedBy;
 use super::{internal, item_state, Call};
 use crate::Answer;
 
-/// The one contract template there is, and where it comes from, as the contract types them.
-const TEMPLATE_ID: &str = "punch-list";
-const TEMPLATE_SOURCE: &str = "shipped";
-
 pub(super) fn failed(what: &str, e: PlansError) -> Answer {
     let (code, key) = match e {
         PlansError::NotFound => ("notFound", "notFound"),
@@ -361,7 +357,7 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
         }));
     }
     if let (true, Some(h)) = (get, at("templates")) {
-        return Some(with(&h[0], &|_| templates_answer()));
+        return Some(with(&h[0], &|p| templates_answer(&p)));
     }
     if let (true, Some(h)) = (get, at("decisions")) {
         return Some(with(&h[0], &|p| decisions_answer(call, &p)));
@@ -484,15 +480,9 @@ fn plans_answer(call: &Call, p: &Path) -> Answer {
     }
 }
 
-/// The contract template a plan starts from, when there is one.
-fn templates_answer() -> Answer {
-    match plans::template() {
-        Ok(Some(text)) => ok(
-            &json!({ "templates": [{ "id": TEMPLATE_ID, "source": TEMPLATE_SOURCE, "text": text }] }),
-        ),
-        Ok(None) => ok(&json!({ "templates": [] })),
-        Err(e) => failed("reading the contract template", e),
-    }
+/// What a new plan can start from: the plan contracts and plan item templates.
+fn templates_answer(p: &Path) -> Answer {
+    plans::templates(p).map_or_else(|e| failed("reading the plan templates", e), |all| ok(&all))
 }
 
 /// The project's decisions the request's query asks for.

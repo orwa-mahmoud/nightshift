@@ -109,16 +109,22 @@ When a choice names a host or a model — who reviews, who builds, what it falls
 `ns hosts` first and offer only what it shows. A host that reads `not installed` is not offered.
 Offer a model only when that host lists it. A host whose only model line is `model default` is
 offered with no model name, so the CLI keeps its own default. Sign-in `unknown` means the CLI
-cannot say; say so when you offer that host. For a new plan, create its folder at this first
-planning session, under a working title when the final one is not known yet:
+cannot say; say so when you offer that host. For a new plan, the same question asks what it
+starts from when there is a choice: `plan-enter` prints a `plan contract:` line for each entry of
+the plan-contracts catalog and a `plan item template:` line for each plan item template, the one in
+use marked `in use`. A catalog with one entry is used without asking. With more, list them by title
+and offer the one in use as the answer already chosen. Create the plan's folder at this first
+planning session, under a working title when the final one is not known yet, naming the keys the
+owner picked (leave a flag out for a catalog with one entry):
 
 ```bash
-"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-new --name "<the owner's name for it>"
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-new --name "<the owner's name for it>" --contract <key> --item-template <key>
 ```
 
-It makes `$NS/plans/<key>/` with a lasting identity and writes the shipped contract and an empty
-gates block into its `punch-list.md` under `# Punch List — <name>`; a plan that already has that
-key is kept. Change the title line when the name settles: leaving the room renames each folder to
+It makes `$NS/plans/<key>/` with a lasting identity and writes that contract's sections and an empty
+gates block into its `punch-list.md` under `# Punch List — <name>`, and records both keys in the
+plan's own `rules.json`; a plan that already has that key is kept. When the app started this
+conversation with the keys already chosen, use those. Change the title line when the name settles: leaving the room renames each folder to
 its title, identity and all, and Start moves the whole folder into the shift. Write this plan's own
 contract and gates there from the planning conversation: its branch, what it may commit or push,
 and the checks it runs. The last shift's punch list is not this plan's contract; read an archived
@@ -287,15 +293,21 @@ An item takes the parts the plan item template in use lists, as
 title and what to build. When the owner's template lists more, such as `Verify:` or `Commit:`, write
 those too. The checks every item must pass go in `## Gates`.
 
-How this plan's own shift works goes under a `## Shift` heading above `## Plan`, only the lines the owner
-decides; a line left out keeps the project's setting:
+How this plan's shift works is its settings, never words in the plan: what happens to a question
+only the owner can answer, when the checks run, and how long the shift lasts. Set only those the
+owner decides; one left out keeps the project's setting:
+
+```bash
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-settings --plan "<name>" --checks "once, at the end" \
+  --questions "ask, wait 10 minutes, then use the default" --length "5 hours"
+```
+
+They are kept in the plan's own `rules.json`, and the shift's agent is told them with each item. Who
+works the shift goes under a `## Shift` heading above `## Plan`, only the lines the owner decides:
 
 ```text
 ## Shift
 
-- Checks: once, at the end
-- Questions: ask, wait 10 minutes, then use the default
-- Length: 5 hours
 - Main: claude model opus effort high
 - Builders: at most 3 at once: 2 × cursor model <name>; 1 × codex
 ```

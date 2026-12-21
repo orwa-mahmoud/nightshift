@@ -13,8 +13,11 @@ Each plan is its own folder in `.nightshift/plans/`: a complete punch list with 
 notes and items, beside its discussion and the record of who proposed and approved it, so plans never mix.
 A plan may begin under a working title; its folder takes the title's name when you leave the room. When you enter the room, the agent lists your
 plans with their open items and asks whether to continue one or start a new one. A new plan takes
-the name you give it and starts from the shipped contract with no checks; the agent writes the
-plan's own contract and checks with you, so nothing carries over from the last shift.
+the name you give it and starts from a plan contract of the catalogs with no checks; the agent writes
+the plan's own contract and checks with you, so nothing carries over from the last shift. When the
+catalogs hold more than one plan contract or plan item template, you pick which, with the ones in
+use already chosen; with one each, nothing is asked. How the shift works (its questions, checks and
+length) is the plan's settings, kept beside it and never in its text.
 
 Prepare as many plans as you like. `/nightshift:start` offers them by name, and the one you pick
 [becomes a shift](shift-lifecycle.md#a-shift-from-plan-to-archive): its whole folder moves, once. The next one

@@ -35,6 +35,7 @@ mod park_needs;
 mod path;
 mod plan_item;
 mod plan_new;
+mod plan_settings;
 mod plan_room;
 mod preflight_needs;
 mod projects;
@@ -137,6 +138,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("plan-item", plan_item::run),
     ("plan-new", plan_new::run),
     ("plan-record", plan_room::run_record),
+    ("plan-settings", plan_settings::run),
     ("plan-write", plan_room::run_write),
     ("preflight-needs", preflight_needs::run),
     ("projects", projects::run),

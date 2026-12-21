@@ -322,19 +322,37 @@ pub fn agent_defaults(project: &Path) -> Result<[records::RoleSeat; 3], PlansErr
     Ok(records::role_defaults(text(&rules)?.as_deref()))
 }
 
-/// The shipped punch-list template of the installed plugin; `None` without one.
+/// What a new plan can start from: each plan contract, as the plan takes it, and each plan item
+/// template, by key and title, the one in use marked.
 ///
 /// # Errors
-/// The template is there but cannot be read.
-pub fn template() -> Result<Option<String>, PlansError> {
-    let Some(installed) = super::plugin::locate() else {
-        return Ok(None);
+/// The layout table cannot be read, or an entry's file cannot.
+pub fn templates(project: &Path) -> Result<Value, PlansError> {
+    use nightshift_infra::catalog::{PLAN_CONTRACTS, PLAN_ITEMS};
+    let site = site(project)?;
+    let listed = |catalog: &str, as_planned: bool| -> Result<Vec<Value>, PlansError> {
+        nightshift_infra::plan_choice::offers(&site, catalog)
+            .into_iter()
+            .map(|offer| {
+                let entry = text(&offer.file)?.unwrap_or_default();
+                let shown = if as_planned {
+                    nightshift_domain::plan::contract_text(&entry)
+                } else {
+                    entry
+                };
+                Ok(serde_json::json!({
+                    "key": offer.key,
+                    "title": offer.title,
+                    "text": shown,
+                    "inUse": offer.chosen,
+                }))
+            })
+            .collect()
     };
-    Ok(text(
-        &installed
-            .root
-            .join(nightshift_infra::plugin::PUNCH_LIST_TEMPLATE),
-    )?)
+    Ok(serde_json::json!({
+        "contracts": listed(PLAN_CONTRACTS, true)?,
+        "items": listed(PLAN_ITEMS, false)?,
+    }))
 }
 
 pub(super) fn object<'a>(
@@ -399,12 +417,13 @@ pub fn set_agent_defaults(
     agent_defaults(project)
 }
 
-/// Start a plan named `name` from the shipped template.
+/// Start a plan named `name` from the template, on the plan contract and plan item template the
+/// request names by their keys, each left out the one in use.
 ///
 /// # Errors
 /// The request is not one, no plugin, or the verb refused.
 pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
-    let f = object(body, &["name"])?;
+    let f = object(body, &["name", "contract", "itemTemplate"])?;
     let name = line(f.get("name").ok_or(PlansError::Invalid)?)?
         .trim()
         .to_owned();
@@ -413,6 +432,15 @@ pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
     }
     let mut args = base("plan-new", project);
     args.extend(["--name".to_owned(), name.clone()]);
+    for (field, flag) in [
+        ("contract", "--contract"),
+        ("itemTemplate", "--item-template"),
+    ] {
+        match f.get(field) {
+            None | Some(Value::Null) => {}
+            Some(v) => args.extend([flag.to_owned(), line(v)?]),
+        }
+    }
     run(project, &args)?;
     plan(project, &slug(&name)).map_err(|_| PlansError::Refused(None))
 }
