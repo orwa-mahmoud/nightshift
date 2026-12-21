@@ -453,6 +453,18 @@ pub fn set_agent_defaults(
     agent_defaults(project)
 }
 
+/// Whether the project's catalog holds the entry at `key` that a new plan names in `field`; the
+/// refusal says which keys it does hold.
+fn in_catalog(site: &nightshift_infra::site::Site, field: &str, key: &str) -> Result<(), String> {
+    use nightshift_infra::{catalog, plan_choice, profile};
+    let of = |catalog: &str| plan_choice::pick(site, catalog, Some(key)).map(|_| ());
+    match field {
+        "contract" => of(catalog::PLAN_CONTRACTS),
+        "itemTemplate" => of(catalog::PLAN_ITEMS),
+        _ => profile::read(site, key).map(|_| ()),
+    }
+}
+
 /// Start a plan named `name` from the template, on the plan contract and plan item template the
 /// request names by their keys, each left out the one in use.
 ///
@@ -466,6 +478,7 @@ pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
     if name.is_empty() {
         return Err(PlansError::Invalid);
     }
+    let site = site(project)?;
     let mut args = base("plan-new", project);
     args.extend(["--name".to_owned(), name.clone()]);
     for (field, flag) in [
@@ -475,7 +488,11 @@ pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
     ] {
         match f.get(field) {
             None | Some(Value::Null) => {}
-            Some(v) => args.extend([flag.to_owned(), line(v)?]),
+            Some(v) => {
+                let key = line(v)?;
+                in_catalog(&site, field, &key).map_err(|why| PlansError::Refused(Some(why)))?;
+                args.extend([flag.to_owned(), key]);
+            }
         }
     }
     run(project, &args)?;
