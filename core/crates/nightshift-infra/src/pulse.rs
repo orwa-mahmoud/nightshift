@@ -345,17 +345,6 @@ fn bullet<'a>(block: &'a str, field: &str) -> Option<&'a str> {
     })
 }
 
-/// The file of the entry `key` of the catalog `name` this site reads; `None` when it holds none.
-fn entry_file(site: &Site, name: &str, key: &str) -> Option<String> {
-    let root = crate::plugin::root()?;
-    crate::catalog::survey(&root, Some(site), name)
-        .tree
-        .entries
-        .into_iter()
-        .find(|entry| entry.key == key)
-        .map(|entry| entry.file.to_string_lossy().into_owned())
-}
-
 /// The approach clause on an item-start notice: the sections to write, or the template to follow
 /// (the item's own `- Receipt: <key>` entry of the receipts catalog, else the owner's), and where
 /// large evidence goes when the item or the shift asks for evidence.
@@ -383,7 +372,13 @@ fn receipt_sections(site: &Site, label: &str) -> String {
         .and_then(|b| bullet(b, "Receipt"))
         .filter(|key| !key.is_empty());
     let mut out = String::new();
-    let (template, whose) = match named.map(|key| (key, entry_file(site, "receipts", key))) {
+    let (template, whose) = match named.map(|key| {
+        (
+            key,
+            crate::catalog::entry_in_force(site, "receipts", key)
+                .map(|f| f.to_string_lossy().into_owned()),
+        )
+    }) {
         Some((_, Some(file))) => (file, "the item's receipt template"),
         Some((key, None)) => {
             nightshift_domain::put!(

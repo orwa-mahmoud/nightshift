@@ -181,7 +181,7 @@ worktree. `ns competition set` writes the Judge and Judging lines until the firs
    again when a Builder has ended. One that cannot start keeps its candidate open: settle what the refusal
    names and run it again, or go on with the others with `--without <n> --why "<reason>"`.
 2. `ns competition show --item <id>` says how each candidate, Judge, ballot and count stands.
-3. Once every Builder has ended, run the item's Verify on each branch. With agents as Judges,
+3. Once every Builder has ended, run the item's checks on each branch. With agents as Judges,
    `ns competition start --item <id> --judges` starts them; they read the candidates in place. The last
    ballot runs the count, and `ns competition count --item <id>` runs it again and says what comes next. A
    Judge that did not start owes its vote: start it again, or count with `--without <n> --why "<reason>"`.

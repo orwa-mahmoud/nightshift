@@ -127,19 +127,22 @@ Estimate: about 1h 40m and 3.1M tokens for 2 items
 
 - [ ] **1. Stream the export endpoint.**
   - Replace the buffered writer with a row stream.
+  - Done when:
+    1. WHEN an export has 3 million rows THEN memory stays under 200 MB
+    2. WHEN the database drops mid-export THEN the file ends with an error trailer
   - Budget: soft 45m / 1.5M tokens, hard 1h 15m / 3M tokens
-  - Verify:
-    - WHEN an export has 3 million rows THEN memory stays under 200 MB
-    - WHEN the database drops mid-export THEN the file ends with an error trailer
-    - `pnpm test exports`
   - Evidence: peak memory before and after for the 3-million-row fixture
-  - Commit: `feat: stream session exports`
 ```
 
-Items come in dependency order, each with a `Verify:` made of behaviour someone could
-observe and a test could fail on. Before you start the plan, the plan room names any item with
-a missing or empty `Verify:`, a missing `Commit:`, an `Evidence:` that names nothing, or a `Budget:`
-that does not parse. It refuses nothing: whether to start is your call.
+Items come in dependency order, each a title and what you want, with a done made of behaviour
+someone could observe and a test could fail on. The commands every item must pass are the plan's
+gates. An item takes the parts your plan item template lists. The shipped one, Recommended under
+Plan items on the Catalogs page, is the title and what to build. Copy it there and add more parts,
+such as `Verify:` or `Commit:`, and your copy is the one in use: the item form shows the `Verify:`,
+`Evidence:` and `Commit:` parts it lists. Before you start the plan, the plan room names any item
+whose done names nothing observable, a part your template lists that an item leaves out, an
+`Evidence:` that names nothing, or a `Budget:` that does not parse. It refuses
+nothing: whether to start is your call.
 
 ## Review the last shift
 

@@ -15,8 +15,8 @@ which sets the project up first when it is new.
 
 A **shift** is a stretch of autonomous work with a punch list you cannot walk away from. It lives in
 one folder, `.nightshift/shifts/<name>/`. Its `punch-list.md` holds a contract that binds you for the
-whole night, then `## Items`: one checkbox per task, each with its own Verify and Commit lines. The
-clock-out gate holds the session until every box is `- [x]`, a stop-work order lands, or the whistle
+whole night, then `## Items`: one checkbox per task, each saying what to build and what done looks
+like. The clock-out gate holds the session until every box is `- [x]`, a stop-work order lands, or the whistle
 blows.
 
 Nothing interrupts the owner while they sleep. A decision that is genuinely theirs gets a sensible
@@ -151,10 +151,9 @@ commit and before its tick: decide whether it changed the structure, update the 
 did, and write the `Diagram:` line the notice gives. `Diagram: unchanged — <why>` is the usual
 answer and never a gap. The runtime keeps the snapshots and links.
 
-Then the next item. Item anatomy: one top-level checkbox per task, plain `-` sub-bullets, its own
-**Verify** and **Commit** lines. Promoting a draft into `## Items` happens only
-when the punch list has no open item, and only through Start; on shift, drafts stay where the owner
-left them, and you never invent scope the owner didn't ask for.
+Then the next item. Item anatomy: `references/plan/item-shape.md`. Promoting a draft into `## Items`
+happens only when the punch list has no open item, and only through Start; on shift, drafts stay
+where the owner left them, and you never invent scope the owner didn't ask for.
 
 **Budgets.** When an item carries a `Budget:` line, or the policy table sets an `itemBudget`, read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/budgets.md`. The runtime measures it and says when a limit

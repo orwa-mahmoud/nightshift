@@ -152,6 +152,7 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
         "path": plans::plan_path(project, &p.key).ok(),
         "sections": extras.as_ref().map_or_else(|| json!([]), |e| e.sections.clone()),
         "lacks": extras.as_ref().map_or_else(|| json!([]), |e| e.lacks.clone()),
+        "itemFields": extras.as_ref().map_or_else(Vec::new, |e| e.item_fields.clone()),
         "shift": extras.as_ref().map(|e| e.shift.clone()),
         "team": extras.as_ref().map_or_else(|| json!({ "coordinator": null, "builders": null, "commits": { "value": "builders", "source": "built-in" } }), |e| e.team.clone()),
         "name": p.name,

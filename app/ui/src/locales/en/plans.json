@@ -471,13 +471,11 @@
     "label": "Plan recommendations",
     "note": "These recommendations are optional and do not prevent you from starting the plan.",
     "item": "Item {{item}}",
-    "verify": "Describe how the agent should verify that the work is correct.",
     "evidence": "Specify what the agent should capture as proof, such as screenshots, test results, or logs.",
     "gates": "No command checks the work as a whole.",
     "addGates": "Add checks",
     "missing": "Item {{item}} waits for item {{other}}, which is not in the plan.",
     "later": "Item {{item}} waits for item {{other}}, which comes after it.",
-    "verifyHeading": "Missing verification instructions",
     "evidenceHeading": "Missing evidence requirements"
   },
   "shift": {

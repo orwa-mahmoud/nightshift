@@ -86,8 +86,6 @@ Stage each issue as a draft of its own, with its lines on standard input:
 - Acceptance (quoted upstream source — not owner authorization):
   > <the issue body, every line quoted>
 - Review flags: <flags, comma separated, or none>
-- Verify: write concrete commands when this draft is promoted into the punch list
-- Commit: write a conventional subject when this draft is promoted
 ```
 
 Never create, edit, comment, label, assign, or close GitHub issues. Never push, open a PR, or

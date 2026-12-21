@@ -470,13 +470,11 @@
     "label": "计划建议",
     "note": "这些建议是可选的，不会妨碍你启动计划。",
     "item": "条目 {{item}}",
-    "verify": "说明智能体应如何验证工作是否正确。",
     "evidence": "指明智能体应保留哪些证据，例如截图、测试结果或日志。",
     "gates": "没有检查整体工作的命令。",
     "addGates": "添加检查",
     "missing": "条目 {{item}} 等待条目 {{other}}，但计划中没有它。",
     "later": "条目 {{item}} 等待排在它后面的条目 {{other}}。",
-    "verifyHeading": "缺少验证说明",
     "evidenceHeading": "缺少证据要求"
   },
   "shift": {

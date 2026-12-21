@@ -20,7 +20,7 @@ use nightshift_domain::shift_choices::{Checks, Choices, Questions};
 use nightshift_domain::team;
 use nightshift_domain::worker_choice::name_ok;
 use nightshift_domain::worker_seats::Role;
-use nightshift_infra::{cast, rules_loader};
+use nightshift_infra::{cast, catalog, rules_loader};
 
 use super::council::{NsPlans, PlanFiles, PlanText, Written};
 use super::plans::{self, PlansError};
@@ -701,7 +701,6 @@ pub fn lacks_json(text: &str) -> Value {
     plan_edit::lacks(text)
         .iter()
         .map(|lack| match lack {
-            Lack::Verify(items) => json!({ "kind": "verify", "items": items }),
             Lack::Evidence(items) => json!({ "kind": "evidence", "items": items }),
             Lack::Gates => json!({ "kind": "gates", "items": [] }),
             Lack::Missing { place, waits_for } => {
@@ -738,6 +737,9 @@ pub struct Extras {
     pub shift: Value,
     /// Who works it.
     pub team: Value,
+    /// The parts the plan item template in use lists that the item form writes on lines of their
+    /// own, by their keys.
+    pub item_fields: Vec<&'static str>,
     pub text: String,
 }
 
@@ -759,6 +761,31 @@ pub fn extras(project: &Path, key: &str) -> Result<Extras, PlansError> {
         lacks: lacks_json(&now.text),
         shift: shift_json(project, &now.text),
         team: team_json(project, &now.text)?,
+        item_fields: item_fields(project)?,
         text: now.text,
     })
+}
+
+/// The parts the plan item template in use lists that the item form writes on lines of their
+/// own; none when no template is in use, or when it cannot be read, which is logged and leaves the
+/// rest of the plan's page as it is.
+///
+/// # Errors
+/// The layout table cannot be read.
+fn item_fields(project: &Path) -> Result<Vec<&'static str>, PlansError> {
+    let site = site(project)?;
+    let Some(file) = catalog::entry_in_force(&site, catalog::PLAN_ITEMS, catalog::PLAN_ITEM_IN_USE)
+    else {
+        return Ok(Vec::new());
+    };
+    match std::fs::read_to_string(&file) {
+        Ok(text) => Ok(plan_edit::template_fields(&text)),
+        Err(e) => {
+            eprintln!(
+                "ns ui: the plan item template {} could not be read: {e:?}",
+                file.display()
+            );
+            Ok(Vec::new())
+        }
+    }
 }

@@ -14,8 +14,8 @@ your past receipts. You can also add a `Budget:` line to any item yourself:
 ```text
 - [ ] **3. Migrate the session store to the new schema.**
   - Budget: soft 30m / 1M tokens, hard 45m / 2M tokens
-  - Verify:
-    - WHEN the migration runs on the fixture THEN every session survives with its expiry
+  - Done when:
+    1. WHEN the migration runs on the fixture THEN every session survives with its expiry
 ```
 
 Each limit takes a time (`45m`, `1h 30m`, `90s`), a token count (`500k tokens`, `2.5M tokens`), or
@@ -29,7 +29,7 @@ not report never trips a limit.
 ## The soft limit: finish
 
 When an item passes its soft limit, the next tool result tells the agent, once, to start finishing:
-complete the change in hand, run the item's `Verify:`, write the receipt and tick it. The shift log
+complete the change in hand, run its checks, write the receipt and tick it. The shift log
 records when the notice was given. Nothing is blocked at this point.
 
 ## The hard limit: wrap up and move on

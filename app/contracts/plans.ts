@@ -140,6 +140,8 @@ export interface Plan {
   readonly sections: readonly PlanSection[];
   /** What the plan lacks, the gravest first: a list to read, never a block on its start. */
   readonly lacks: readonly PlanLack[];
+  /** The parts of an item on lines of their own that the plan item template in use lists, in its order; the item form offers these. */
+  readonly itemFields: readonly ItemField[];
   /** How its shift would work; null when the plan's file could not be read whole. */
   readonly shift: PlanShift | null;
   readonly team: PlanTeam;
@@ -349,8 +351,8 @@ export interface PlanSection {
   readonly revision: string;
 }
 
-/** What can lack: how items are checked, what shows them, a gate, and an item that waits for one that is not there or comes after it. */
-export const PLAN_LACKS = { verify: "verify", evidence: "evidence", gates: "gates", missing: "missing", later: "later" } as const;
+/** What can lack: what shows the items, a gate, and an item that waits for one that is not there or comes after it. */
+export const PLAN_LACKS = { evidence: "evidence", gates: "gates", missing: "missing", later: "later" } as const;
 export interface PlanLack {
   readonly kind: (typeof PLAN_LACKS)[keyof typeof PLAN_LACKS];
   /** The items it is about, by place; none for the gates. */
@@ -358,6 +360,10 @@ export interface PlanLack {
   /** The number of the item that is waited for. */
   readonly waitsFor?: number;
 }
+
+/** The parts of an item a line of its own holds, as the item form writes them. */
+export const ITEM_FIELDS = ["verify", "evidence", "commit"] as const;
+export type ItemField = (typeof ITEM_FIELDS)[number];
 
 /** An item's parts as an edit writes them: one left out stays, an empty one is taken off. */
 export interface PlanItemParts {

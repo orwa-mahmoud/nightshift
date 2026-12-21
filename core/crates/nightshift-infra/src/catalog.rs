@@ -719,6 +719,25 @@ pub fn survey(plugin: &Path, site: Option<&Site>, name: &str) -> Survey {
     }
 }
 
+/// The file of the entry in force at `key` of the catalog `name` for `site`; `None` when no
+/// plugin copy is installed or the catalog holds no such entry.
+#[must_use]
+pub fn entry_in_force(site: &Site, name: &str, key: &str) -> Option<PathBuf> {
+    let root = crate::plugin::root()?;
+    survey(&root, Some(site), name)
+        .tree
+        .entries
+        .into_iter()
+        .find(|entry| entry.key == key)
+        .map(|entry| entry.file)
+}
+
+/// The catalog of plan item templates.
+pub const PLAN_ITEMS: &str = "plan-items";
+/// The key of the plan item template in use; the owner's own entry at that key replaces the
+/// shipped one.
+pub const PLAN_ITEM_IN_USE: &str = "recommended";
+
 /// The catalog as one tree, without the entries hidden for the team or for the person. Problems
 /// with an entry, a missing configured folder or a malformed name are reported on stderr under
 /// `prefix`.

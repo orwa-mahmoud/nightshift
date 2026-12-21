@@ -92,7 +92,7 @@ export const PlanItemCard = ({ item, picked, suggestion }: Readonly<{ item: Plan
         </Group>
         <ConfirmDialog opened={removing} title={t("edit.removeTitle")} body={item.title} action={t("edit.remove")} onClose={() => { setRemoving(false); }} onConfirm={() => { taking.send({ ...named, revision: item.revision }); }} />
         {moveProblem !== null && <StateView state={{ kind: "failed", message: moveProblem }} />}
-        {editing !== null && <ItemEditor projectId={projectId} planKey={planKey} item={item} focus={editing} onClose={() => { setEditing(null); }} />}
+        {editing !== null && <ItemEditor projectId={projectId} planKey={planKey} item={item} fields={plan.itemFields} focus={editing} onClose={() => { setEditing(null); }} />}
         <LabelBadges labels={labels} priority={item.priority} tags={[]} />
         {editing === null && blocks.length > 0 && (
           <Spoiler maxHeight={BODY_FOLD} showLabel={tCommon("longText.more")} hideLabel={tCommon("longText.less")}>
