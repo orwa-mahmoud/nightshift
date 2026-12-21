@@ -131,20 +131,21 @@ pub fn run(args: &[String]) -> u8 {
     if c.id.is_empty() {
         return usage_error("an id is required");
     }
-    if c.answer == "wait" {
-        return wait(&c);
+    match c.answer.as_str() {
+        "wait" => wait(&c),
+        "label" => label(&c),
+        "dismiss" => dismiss(&c),
+        _ => give(&c),
     }
-    if c.answer == "label" {
-        return label(&c);
-    }
-    if c.answer == "dismiss" {
-        return dismiss(&c);
-    }
-    let status = match asked(&c) {
+}
+
+/// Give the decision the answer asked for, and tell the shift that waits for it.
+fn give(c: &Call) -> u8 {
+    let status = match asked(c) {
         Ok(status) => status,
         Err(code) => return code,
     };
-    let (site, ns, by) = match resolve(&c) {
+    let (site, ns, by) = match resolve(c) {
         Ok(found) => found,
         Err(code) => return code,
     };
@@ -161,7 +162,7 @@ pub fn run(args: &[String]) -> u8 {
         );
     };
     let text = fs::read_to_string(&file).unwrap_or_default();
-    if let Some(code) = settled(&text, &c) {
+    if let Some(code) = settled(&text, c) {
         return code;
     }
     if status == ask::PUT_OFF && put_off(&site, &text, &c.id).is_some() {
@@ -177,7 +178,7 @@ pub fn run(args: &[String]) -> u8 {
     // Put off, the default simply stands: there is nothing for the shift to rework.
     let late = status != ask::PUT_OFF && card.is_some_and(|card| card.default_shipped(epoch_now()));
     let title = title_of(&text, &c.id);
-    let link = match taken_up(&c, &site, &file, &text) {
+    let link = match taken_up(c, &site, &file, &text) {
         Ok(link) => link,
         Err(code) => return code,
     };

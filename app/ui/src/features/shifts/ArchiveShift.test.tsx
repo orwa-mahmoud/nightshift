@@ -68,7 +68,7 @@ describe("archiving a shift from its page", () => {
   it("shows a shift at work the button disabled, with the reason", async () => {
     renderWithProviders(<MemoryRouter><ArchiveShift projectId="p1" shift={running} /></MemoryRouter>);
     expect(await screen.findByTestId("archive-section")).toHaveTextContent("It is at work. Stop it first to archive it.");
-    expect(screen.getByRole("button", { name: "Archive" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Archive" })).toHaveAttribute("aria-disabled", "true");
   });
 
   it.each<[string, Partial<ShiftDetail>]>([
@@ -105,7 +105,7 @@ describe("archiving shifts from the Shifts tab", () => {
     const sent = archiving(answered, listed);
     renderWithProviders(<MemoryRouter><ShiftsPanel projectId="p1" /></MemoryRouter>);
     const card = async (id: string) => within((await screen.findAllByTestId("shift-card")).find((one) => one.getAttribute("data-shift") === id) ?? document.body);
-    expect((await card("dawn")).getByRole("button", { name: "Archive" })).toBeDisabled();
+    expect((await card("dawn")).getByRole("button", { name: "Archive" })).toHaveAttribute("aria-disabled", "true");
     expect((await card("dawn")).queryByRole("checkbox")).toBeNull();
     await userEvent.click((await card("night")).getByRole("checkbox", { name: "Choose night" }));
     await userEvent.click((await card("dusk")).getByRole("checkbox", { name: "Choose dusk" }));

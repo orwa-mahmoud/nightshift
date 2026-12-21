@@ -2,8 +2,9 @@ import type { AgentConnection, AgentInfo, AgentModel } from "@contracts/agents";
 import type { ModelPreferences, ModelPreferencesPatch, ModelRole } from "@contracts/settings";
 import { MODEL_ROLES, modelConnectionKey } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
+import { toggled } from "@core/lists";
 import { ActionIcon, Badge, Button, Group, Paper, Select, Stack, Switch, Text, TextInput, UnstyledButton } from "@mantine/core";
-import { isUnreported, MODEL_STANDINGS, type ModelStanding, moved, ordered, type PickContext, standingOf, toggled } from "@shared/agents/model-choices";
+import { isUnreported, MODEL_STANDINGS, type ModelStanding, moved, ordered, type PickContext, standingOf } from "@shared/agents/model-choices";
 import { familiesOf } from "@shared/agents/model-families";
 import { isSetUp, modelLabel, useAgents, useConnectionName } from "@shared/agents/use-agents";
 import { useProjects } from "@shared/projects/use-projects";
@@ -202,13 +203,13 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
               </Text>
             )}
             {/* The ones every picker lists come first, then the ones a person took off it. */}
-            {listed.filter(inUse).map(row)}
+            {listed.filter(inUse).map((each, at, beside) => row(each, at, beside))}
             {listed.some((each) => !inUse(each)) && (
               <Text size="xs" c="dimmed" mt="xs">
                 {t("models.off")}
               </Text>
             )}
-            {listed.filter((each) => !inUse(each)).map(row)}
+            {listed.filter((each) => !inUse(each)).map((each, at, beside) => row(each, at, beside))}
             {models.length > 0 && listed.length === 0 && (
               <Text size="sm" c="dimmed">
                 {t("models.notFound")}

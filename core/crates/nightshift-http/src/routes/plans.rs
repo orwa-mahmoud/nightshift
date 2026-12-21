@@ -386,13 +386,17 @@ fn settings(call: &Call, p: &Path) -> Answer {
     )
 }
 
+/// What `work` answers for the project `id`, or that there is no such project.
+fn with(id: &str, work: &dyn Fn(PathBuf) -> Answer) -> Answer {
+    match project(id) {
+        Ok(p) => work(p),
+        Err(a) => a,
+    }
+}
+
 fn answer_for(call: &Call, path: &str) -> Option<Answer> {
     let at = |key: &str| path_match(value("PLAN_PATHS", key), path);
     let (get, post) = (call.method == "GET", call.method == "POST");
-    let with = |id: &str, work: &dyn Fn(PathBuf) -> Answer| match project(id) {
-        Ok(p) => work(p),
-        Err(a) => a,
-    };
     if let Some(h) = at("plans") {
         return Some(with(&h[0], &|p| plans_answer(call, &p)));
     }
@@ -442,6 +446,13 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
     if let Some(h) = at("agentDefaults") {
         return Some(with(&h[0], &|p| agent_defaults_answer(call, &p)));
     }
+    work_route(call, path)
+}
+
+/// The answer of a route about who works a plan, or that changes what the plan says.
+fn work_route(call: &Call, path: &str) -> Option<Answer> {
+    let at = |key: &str| path_match(value("PLAN_PATHS", key), path);
+    let (get, post) = (call.method == "GET", call.method == "POST");
     if let Some(h) = at("planWork") {
         return Some(with(&h[0], &|p| work_answer(call, &p, &h[0], &h[1])));
     }

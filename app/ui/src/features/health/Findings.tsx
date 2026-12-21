@@ -1,7 +1,8 @@
-import type { ProjectHealth } from "@contracts/health";
+import type { ProjectHealth, RepairResponse } from "@contracts/health";
 import { HEALTH_LEVELS, REPAIR_OUTCOMES } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Button, Code, Group, Paper, Spoiler, Stack, Text } from "@mantine/core";
+import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRepair } from "./api";
@@ -69,6 +70,12 @@ const FindingRow = ({ projectId, placed, onFix, fixing }: Readonly<{ projectId: 
   );
 };
 
+/** How a repair went, or which program keeps its file open. */
+const repairText = ({ heldBy, outcome }: RepairResponse, t: TFunction<typeof NAMESPACES.health>): string => {
+  if (heldBy === null) return t(`repaired.${outcome}`);
+  return heldBy === "" ? t("heldOpen") : t("heldOpenIn", { program: heldBy });
+};
+
 /**
  * One project's findings: what is broken first, then what needs attention; what works is counted
  * and shown on request. A fix a finding names runs when its button is pressed, and the findings
@@ -101,7 +108,7 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
       )}
       {repair.data !== undefined && (
         <Alert color={repair.data.outcome === REPAIR_OUTCOMES.done ? "teal" : "orange"} variant="light" role="status" data-testid="health-repair" data-done={repair.data.done} data-outcome={repair.data.outcome}>
-          <Text size="sm">{repair.data.heldBy === null ? t(`repaired.${repair.data.outcome}`) : t(repair.data.heldBy === "" ? "heldOpen" : "heldOpenIn", { program: repair.data.heldBy })}</Text>
+          <Text size="sm">{repairText(repair.data, t)}</Text>
           {repair.data.heldBy === null && repair.data.said !== "" && (
             <Code block dir="ltr" mt="xs" aria-label={t("said")}>
               {repair.data.said}

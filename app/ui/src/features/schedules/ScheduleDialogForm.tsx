@@ -162,6 +162,47 @@ const whatIsMissing = ({ cleaning, kind, prompt, onProject, plan }: Readonly<{ c
   return !onProject || plan === null;
 };
 
+/** Whether a schedule of this kind starts at a time of day, and not every so many minutes or hours. */
+const isTimed = (cadence: Cadence): boolean => cadence !== "minutes" && cadence !== "hours";
+
+/** When a schedule starts, as its form holds it. */
+interface When {
+  readonly every: number | string;
+  readonly time: string;
+  readonly weekdays: string[];
+  readonly monthday: number | string;
+  readonly date: string;
+}
+
+/** The fields that say when, for how often it repeats. */
+const WhenFields = ({ cadence, when, onChange }: Readonly<{ cadence: Cadence; when: When; onChange: { readonly [Key in keyof When]: (value: When[Key]) => void } }>) => {
+  const { t } = useTranslation(NAMESPACES.schedules);
+  return (
+    <>
+      {isTimed(cadence) ? (
+        <TextInput type="time" label={t("form.time")} value={when.time} onChange={(event) => { onChange.time(event.currentTarget.value); }} />
+      ) : (
+        <NumberInput label={t("form.every")} suffix={` ${cadence === "minutes" ? t("form.everyMinutes") : t("form.everyHours")}`} min={1} value={when.every} onChange={onChange.every} />
+      )}
+      {cadence === "weekly" && (
+        <Field label={t("form.weekdays")}>
+          <Chip.Group multiple value={when.weekdays} onChange={onChange.weekdays}>
+            <Group gap={4}>
+              {WEEKDAYS.map((day) => (
+                <Chip key={day} value={day} size="xs">
+                  {t(`weekdays.${day}`)}
+                </Chip>
+              ))}
+            </Group>
+          </Chip.Group>
+        </Field>
+      )}
+      {cadence === "monthly" && <NumberInput label={t("form.monthday")} min={1} max={31} value={when.monthday} onChange={onChange.monthday} />}
+      {cadence === "once" && <TextInput type="date" label={t("form.date")} value={when.date} onChange={(event) => { onChange.date(event.currentTarget.value); }} />}
+    </>
+  );
+};
+
 /** The form a schedule is made with. With `schedule` it opens filled in with that one, and changes it. */
 export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = null }: Readonly<{ opened: boolean; onClose: () => void; preset?: PlanPreset | null; schedule?: ScheduleSummary | null }>) => {
   const set = schedule?.fields;
@@ -193,7 +234,6 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
   const planNames = [...new Set([...(plans.data?.plans ?? []).map((candidate) => candidate.name), ...(plan === null ? [] : [plan])])];
   // Cleaner runs on a project; a schedule of the person's cannot be a cleanup.
   const cleaning = kind === "clean" && onProject;
-  const usesTime = cadence !== "minutes" && cadence !== "hours";
   const number = (value: number | string) => (typeof value === "number" ? value : undefined);
 
   /** What the schedule does each time; a cleanup starts no agent, so it names none. */
@@ -208,7 +248,7 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
       name,
       cadence,
       projectId: where,
-      ...(usesTime ? { time } : { every: number(every) }),
+      ...(isTimed(cadence) ? { time } : { every: number(every) }),
       ...(cadence === "weekly" ? { weekdays: weekdays.join(",") } : {}),
       ...(cadence === "monthly" ? { monthday: number(monthday) } : {}),
       ...(cadence === "once" ? { date } : {}),
@@ -250,26 +290,7 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
           onChange={(value) => { if (value !== null) setCadence(value); }}
           allowDeselect={false}
         />
-        {usesTime ? (
-          <TextInput type="time" label={t("form.time")} value={time} onChange={(event) => { setTime(event.currentTarget.value); }} />
-        ) : (
-          <NumberInput label={t("form.every")} suffix={` ${cadence === "minutes" ? t("form.everyMinutes") : t("form.everyHours")}`} min={1} value={every} onChange={setEvery} />
-        )}
-        {cadence === "weekly" && (
-          <Field label={t("form.weekdays")}>
-            <Chip.Group multiple value={weekdays} onChange={setWeekdays}>
-              <Group gap={4}>
-                {WEEKDAYS.map((day) => (
-                  <Chip key={day} value={day} size="xs">
-                    {t(`weekdays.${day}`)}
-                  </Chip>
-                ))}
-              </Group>
-            </Chip.Group>
-          </Field>
-        )}
-        {cadence === "monthly" && <NumberInput label={t("form.monthday")} min={1} max={31} value={monthday} onChange={setMonthday} />}
-        {cadence === "once" && <TextInput type="date" label={t("form.date")} value={date} onChange={(event) => { setDate(event.currentTarget.value); }} />}
+        <WhenFields cadence={cadence} when={{ every, time, weekdays, monthday, date }} onChange={{ every: setEvery, time: setTime, weekdays: setWeekdays, monthday: setMonthday, date: setDate }} />
         <Field label={t("form.what")}>
           <SegmentedControl
             value={kind}

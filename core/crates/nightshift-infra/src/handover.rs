@@ -50,6 +50,15 @@ fn gone_within(lease: &Lease, patience: Duration) -> bool {
     }
 }
 
+/// Whether the process that holds `lease` is gone after it was asked to end by `how`.
+fn ends_by(lease: &Lease, how: Signal) -> bool {
+    let asked = lease
+        .pid
+        .parse()
+        .is_ok_and(|pid| process::end_group(pid, how));
+    gone_within(lease, if asked { ENDS_WITHIN } else { Duration::ZERO })
+}
+
 /// Hand the shift to the person who wrote in its conversation as `who`, when a background process
 /// works it there. The shift changes hands before that process is ended, so whatever it still
 /// tries is refused. `None` when nobody else works it.
@@ -71,17 +80,9 @@ pub fn to_person(site: &Site, who: &Caller) -> Option<HandedOver> {
         eprintln!("nightshift: the shift was not handed to the person who wrote: {e:?}");
         return None;
     }
-    let mut ended = false;
-    for how in [Signal::Term, Signal::Kill] {
-        let asked = held
-            .pid
-            .parse()
-            .is_ok_and(|pid| process::end_group(pid, how));
-        if gone_within(&held, if asked { ENDS_WITHIN } else { Duration::ZERO }) {
-            ended = true;
-            break;
-        }
-    }
+    let ended = [Signal::Term, Signal::Kill]
+        .into_iter()
+        .any(|how| ends_by(&held, how));
     shift_log::note(
         site,
         if ended {

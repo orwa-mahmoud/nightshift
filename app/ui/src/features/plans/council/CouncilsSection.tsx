@@ -1,6 +1,7 @@
 import type { CouncilSettingsChange, ParticipantRequest } from "@contracts/council";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { toggled } from "@core/lists";
 import { ActionIcon, Anchor, Badge, Button, Checkbox, Divider, Group, Stack, Text } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
 import { useAction } from "@shared/catalog/context";
@@ -152,8 +153,8 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
   const [removing, setRemoving] = useState<readonly string[]>([]);
   const deleting = useClick();
   const queryClient = useQueryClient();
-  const idle = ours.filter((council) => !council.busy).map((council) => council.id);
-  const picked = chosen.filter((id) => idle.includes(id));
+  const idle = new Set(ours.filter((council) => !council.busy).map((council) => council.id));
+  const picked = chosen.filter((id) => idle.has(id));
   useAction(
     () => ({
       descriptor: {
@@ -203,7 +204,7 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
               {ours.map((council) => (
                 <Group key={council.id} justify="space-between" wrap="nowrap">
                   <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
-                    <Checkbox size="xs" aria-label={t("council.delete.pick", { title: council.title })} disabled={council.busy} checked={chosen.includes(council.id)} onChange={(event) => { const on = event.currentTarget.checked; setChosen((now) => (on ? [...now, council.id] : now.filter((id) => id !== council.id))); }} />
+                    <Checkbox size="xs" aria-label={t("council.delete.pick", { title: council.title })} disabled={council.busy} checked={chosen.includes(council.id)} onChange={(event) => { const on = event.currentTarget.checked; setChosen((now) => toggled(now, council.id, on)); }} />
                     <Anchor component={Link} to={councilPagePath(projectId, planKey, council.id)} size="sm">
                       {council.title}
                     </Anchor>

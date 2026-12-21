@@ -25,9 +25,12 @@ const useShown = () => {
 
 type Save = (value: unknown) => void;
 
+/** What a field for words or a number holds to begin with. */
+const typedOf = (value: unknown): string => (typeof value === "string" || typeof value === "number" ? String(value) : "");
+
 /** Words or a number, saved when the person leaves the field or presses Enter. */
 const Typed = ({ setting, label, disabled, onSave }: Readonly<{ setting: RuleSetting; label: string; disabled: boolean; onSave: Save }>) => {
-  const start = typeof setting.value === "number" ? String(setting.value) : typeof setting.value === "string" ? setting.value : "";
+  const start = typedOf(setting.value);
   const [typed, setTyped] = useState<string>(start);
   useEffect(() => { setTyped(start); }, [start]);
   const save = () => {
@@ -53,7 +56,7 @@ const Typed = ({ setting, label, disabled, onSave }: Readonly<{ setting: RuleSet
 /** A list or a block, written as JSON and saved with its button. */
 const JsonField = ({ setting, label, disabled, onSave }: Readonly<{ setting: RuleSetting; label: string; disabled: boolean; onSave: Save }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const start = setting.value === null || setting.value === undefined ? "" : JSON.stringify(setting.value, null, JSON_INDENT);
+  const start = (setting.value ?? null) === null ? "" : JSON.stringify(setting.value, null, JSON_INDENT);
   const [typed, setTyped] = useState(start);
   const [wrong, setWrong] = useState(false);
   useEffect(() => { setTyped(start); setWrong(false); }, [start]);
@@ -104,7 +107,16 @@ const Control = ({ setting, label, disabled, onSave }: Readonly<{ setting: RuleS
 };
 
 /** What stands for a kind of value nothing sets: off, or no words. */
-const emptyOf = (value: unknown): unknown => (typeof value === "boolean" ? false : typeof value === "string" ? "" : null);
+const emptyOf = (value: unknown): unknown => {
+  if (typeof value === "boolean") return false;
+  return typeof value === "string" ? "" : null;
+};
+
+/** Whether a file writes the value that would stand anyway: nothing to mark, and nothing to go back to. */
+const standsAnyway = (value: unknown, otherwise: unknown): boolean => {
+  if ((value ?? null) === null) return (otherwise ?? null) === null || otherwise === "";
+  return JSON.stringify(value) === JSON.stringify(otherwise ?? emptyOf(value));
+};
 
 /** One setting: its name, what it does, whose value it is, its control, and the way back to the value it would otherwise have. */
 const Row = ({ projectId, place, setting }: Readonly<{ projectId: string; place: SettingsPlace; setting: RuleSetting }>) => {
@@ -117,8 +129,7 @@ const Row = ({ projectId, place, setting }: Readonly<{ projectId: string; place:
   const change = useSetRuleSetting(projectId, place);
   const own = place.kind !== "project";
   const otherwise = own ? (setting.project ?? setting.builtIn) : setting.builtIn;
-  // A file may write the value that would stand anyway: nothing to mark, and nothing to go back to.
-  const stands = (setting.value ?? null) === null ? (otherwise ?? null) === null || otherwise === "" : JSON.stringify(setting.value) === JSON.stringify(otherwise ?? emptyOf(setting.value));
+  const stands = standsAnyway(setting.value, otherwise);
   const canReset = !stands && setting.source === (own ? "own" : "project");
   const disabled = change.isPending || !setting.changeable;
   return (

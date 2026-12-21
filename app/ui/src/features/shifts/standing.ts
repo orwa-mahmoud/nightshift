@@ -31,18 +31,21 @@ export const STANDING_COLOURS: Readonly<Record<Standing, string>> = {
   [GONE]: "red",
 };
 
+/** What says how a shift stands: where it is, its state and its role. */
+type Stood = Pick<ShiftSummary, "place" | "state" | "role">;
+
 /** Whether a shift never started and has items to do, as after a start whose agent did not come up. */
 export const isUnstarted = (shift: Pick<ShiftSummary, "place" | "state" | "role" | "open">): boolean =>
   shift.role === AGENT_ROLES.coordinator && shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.notArmed && shift.open > 0;
 
 /** Whether a shift is paused: it left its work with items to do, and Resume goes on with it. */
-export const isPaused = (shift: Pick<ShiftSummary, "place" | "state" | "role">): boolean =>
+export const isPaused = (shift: Stood): boolean =>
   shift.role === AGENT_ROLES.coordinator && shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.stopped;
 
 /** Whether a shift can be archived where it stands: a live shift that finished, or one that is paused. */
-export const isArchivable = (shift: Pick<ShiftSummary, "place" | "state" | "role">): boolean =>
+export const isArchivable = (shift: Stood): boolean =>
   shift.role === AGENT_ROLES.coordinator && shift.place === SHIFT_PLACES.live && (shift.state === SHIFT_STATES.ended || shift.state === SHIFT_STATES.stopped);
 
 /** Whether a shift is at work, so it is stopped before it can be archived. */
-export const isAtWork = (shift: Pick<ShiftSummary, "place" | "state" | "role">): boolean =>
+export const isAtWork = (shift: Stood): boolean =>
   shift.role === AGENT_ROLES.coordinator && shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.armed;

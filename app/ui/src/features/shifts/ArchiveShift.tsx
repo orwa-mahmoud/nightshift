@@ -89,26 +89,25 @@ export const ArchiveButton = ({ shift, onArchive, ...button }: Readonly<Omit<But
     <Button
       variant="default"
       leftSection={<IconArchive size={16} />}
-      disabled={atWork}
+      // Kept reachable while the shift is at work, so the reason can be read.
+      {...(atWork ? { "data-disabled": true, "aria-disabled": true } : {})}
       data-testid="archive-shift"
       {...button}
       onClick={(event) => {
         event.stopPropagation();
-        onArchive();
+        if (!atWork) onArchive();
       }}
     >
       {t("archiving.label")}
     </Button>
   );
-  if (!atWork) return press;
-  return (
-    <Tooltip label={t("archiving.atWork")}>
-      {/* A disabled button takes no pointer, so its reason hangs on what holds it. */}
-      <span style={{ display: "inline-block", alignSelf: "flex-start" }} onClick={(event) => { event.stopPropagation(); }}>
-        {press}
-      </span>
-    </Tooltip>
-  );
+  return atWork ? <Tooltip label={t("archiving.atWork")}>{press}</Tooltip> : press;
+};
+
+/** The words key of what archiving the shift means where it stands. */
+const aboutKey = (shift: ShiftSummary) => {
+  if (isAtWork(shift)) return "archiving.atWork";
+  return isPaused(shift) ? "archiving.aboutPaused" : "archiving.aboutFinished";
 };
 
 /** Archiving the shift whose page is open: a finished one, or a paused one instead of going on with it, with what it leaves open said first; a shift at work shows why it waits. Nothing for any other shift. */
@@ -142,12 +141,11 @@ export const ArchiveShift = ({ projectId, shift }: Readonly<{ projectId: string;
     [projectId, shift.id, archivable, queryClient, navigate],
   );
   if (!archivable && !isAtWork(shift)) return null;
-  const about = isAtWork(shift) ? "archiving.atWork" : isPaused(shift) ? "archiving.aboutPaused" : "archiving.aboutFinished";
   return (
     <Section title={t("archiving.label")}>
       <Stack gap="sm" data-testid="archive-section">
         <Text size="sm" c="dimmed">
-          {t(about)}
+          {t(aboutKey(shift))}
         </Text>
         <ArchiveButton shift={shift} loading={busy !== null} onArchive={() => { setAsking(true); }} />
         {error !== null && <StateView state={{ kind: "failed", message: error }} />}

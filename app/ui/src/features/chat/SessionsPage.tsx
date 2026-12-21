@@ -3,6 +3,7 @@ import type { ChatSessionSummary } from "@contracts/chat";
 import { SESSION_STATES } from "@contracts/chat";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { toggled } from "@core/lists";
 import { ActionIcon, Badge, Box, Button, Checkbox, Group, Menu, Stack, Text, TextInput } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
@@ -190,7 +191,7 @@ export const SessionsPage = () => {
   const [removing, setRemoving] = useState<readonly ChatSessionSummary[]>([]);
   const tools = useMemo<SessionTools>(() => ({
     chosen,
-    choose: (id, on) => { setChosen((now) => (on ? [...now, id] : now.filter((each) => each !== id))); },
+    choose: (id, on) => { setChosen((now) => toggled(now, id, on)); },
     rename: setRenaming,
     remove: (session) => { setRemoving([session]); },
   }), [chosen]);

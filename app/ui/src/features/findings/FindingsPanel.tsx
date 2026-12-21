@@ -2,6 +2,7 @@ import type { ColumnInput } from "@adapttable/mantine";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import type { OpenFinding } from "@contracts/findings";
 import { NAMESPACES } from "@core/constants";
+import { toggled } from "@core/lists";
 import { Alert, Anchor, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { useNamedRecord } from "@shared/delegation/use-named-record";
@@ -80,7 +81,7 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
   const keepingOne = keepingIds.length === 1 ? keepingIds[0] : null;
   const pick = useCallback(
     (finding: OpenFinding) => (
-      <Checkbox size="sm" aria-label={t("pick.one", { title: finding.title })} checked={chosen.includes(finding.id)} onClick={(event) => { event.stopPropagation(); }} onChange={(event) => { const on = event.currentTarget.checked; setChosen((now) => (on ? [...now, finding.id] : now.filter((id) => id !== finding.id))); }} />
+      <Checkbox size="sm" aria-label={t("pick.one", { title: finding.title })} checked={chosen.includes(finding.id)} onClick={(event) => { event.stopPropagation(); }} onChange={(event) => { const on = event.currentTarget.checked; setChosen((now) => toggled(now, finding.id, on)); }} />
     ),
     [chosen, t],
   );

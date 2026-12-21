@@ -1,6 +1,7 @@
 import { RECEIPT_STATUSES } from "@contracts/catalog";
 import type { GithubIssue, IssuesResponse } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
+import { toggled } from "@core/lists";
 import { Alert, Anchor, Badge, Blockquote, Button, Checkbox, Group, ScrollArea, Spoiler, Stack, Text, TextInput } from "@mantine/core";
 import { useFailureText } from "@shared/api/failure";
 import { useActionClick } from "@shared/catalog/use-action-click";
@@ -49,7 +50,7 @@ const Choose = ({ projectId, onRead }: Readonly<{ projectId: string; onRead: (fo
                     description={issue.already === null ? issue.labels.join(", ") : t("issues.already", { title: issue.already })}
                     disabled={issue.already !== null}
                     checked={picked.includes(issue.url)}
-                    onChange={(event) => { const on = event.currentTarget.checked; setPicked((now) => (on ? [...now, issue.url] : now.filter((url) => url !== issue.url))); }}
+                    onChange={(event) => { const on = event.currentTarget.checked; setPicked((now) => toggled(now, issue.url, on)); }}
                   />
                 ))}
               </Stack>
@@ -57,8 +58,8 @@ const Choose = ({ projectId, onRead }: Readonly<{ projectId: string; onRead: (fo
           )}
         </Stack>
       )}
-      {[open.error, reading.error].filter((error) => error !== null).map((error, index) => (
-        <Alert key={String(index)} color="orange" variant="light" role="alert">{failureText(error)}</Alert>
+      {[{ of: "open", error: open.error }, { of: "reading", error: reading.error }].map(({ of, error }) => error !== null && (
+        <Alert key={of} color="orange" variant="light" role="alert">{failureText(error)}</Alert>
       ))}
       <Group justify="flex-end">
         <Button loading={reading.isPending} disabled={wanted.length === 0 || wanted.length > MOST} onClick={() => { reading.mutate(); }}>
@@ -110,7 +111,7 @@ const Review = ({ projectId, found, onBack, onDone }: Readonly<{ projectId: stri
     <Stack gap="md" data-testid="review-issues">
       <Text size="sm" c="dimmed">{t("issues.quoted")}</Text>
       {missing.length > 0 && <Alert color="orange" variant="light">{t("issues.missing", { names: missing.join(", ") })}</Alert>}
-      {issues.map((issue) => <Shown key={issue.url} issue={issue} chosen={chosen.includes(issue.url)} onChoose={(on) => { setChosen((now) => (on ? [...now, issue.url] : now.filter((url) => url !== issue.url))); }} />)}
+      {issues.map((issue) => <Shown key={issue.url} issue={issue} chosen={chosen.includes(issue.url)} onChoose={(on) => { setChosen((now) => toggled(now, issue.url, on)); }} />)}
       {adding.problem !== null && <Alert color="red" variant="light" role="alert">{adding.problem}</Alert>}
       <Group justify="flex-end" gap="xs">
         <Button variant="default" onClick={onBack} disabled={adding.pending}>{tCommon("actions.back")}</Button>

@@ -123,22 +123,8 @@ impl Whole<'_> {
     pub(super) fn file(&self) -> u8 {
         for _ in 0..PASSES {
             if is_plain_folder(&self.live) {
-                if let Some(held) = self.held() {
-                    // Nothing of this filing has begun, so no unfinished one is left to settle.
-                    if !self.filed.exists() {
-                        archive_journal::close(self.site, self.run);
-                    }
-                    return self.blocked(&held);
-                }
-                let left = self.carry_and_move();
-                if !left.is_empty() {
-                    if let Some(held) = self.held() {
-                        for u in &left {
-                            eprintln!("  {u}");
-                        }
-                        return self.blocked(&held);
-                    }
-                    return self.incomplete(&left);
+                if let Err(code) = self.move_live() {
+                    return code;
                 }
             }
             let left = self.settle();
@@ -157,6 +143,31 @@ impl Whole<'_> {
             self.live.display().to_string(),
             "something writes to it again each time it is filed",
         )])
+    }
+
+    /// Take the shift's folder from where it is live into the archive.
+    ///
+    /// # Errors
+    /// The exit status, with why it stays said: a file of it is open, or something is left.
+    fn move_live(&self) -> Result<(), u8> {
+        if let Some(held) = self.held() {
+            // Nothing of this filing has begun, so no unfinished one is left to settle.
+            if !self.filed.exists() {
+                archive_journal::close(self.site, self.run);
+            }
+            return Err(self.blocked(&held));
+        }
+        let left = self.carry_and_move();
+        if left.is_empty() {
+            return Ok(());
+        }
+        let Some(held) = self.held() else {
+            return Err(self.incomplete(&left));
+        };
+        for u in &left {
+            eprintln!("  {u}");
+        }
+        Err(self.blocked(&held))
     }
 
     /// The file that keeps the shift's folder from moving whole. A filing that has begun to move

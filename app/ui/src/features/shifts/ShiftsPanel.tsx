@@ -3,6 +3,7 @@ import { AGENT_ROLES, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import type { ColumnInput } from "@adapttable/mantine";
 import { NAMESPACES } from "@core/constants";
+import { toggled } from "@core/lists";
 import { Anchor, Badge, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import type { TFunction } from "i18next";
@@ -88,7 +89,7 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const [asked, setAsked] = useState<readonly ShiftSummary[]>([]);
   const [asking, setAsking] = useState(false);
   const ask = useCallback((some: readonly ShiftSummary[]) => { setAsked(some); setAsking(true); }, []);
-  const choose = useCallback((id: string, on: boolean) => { setChosen((now) => (on ? [...now, id] : now.filter((each) => each !== id))); }, []);
+  const choose = useCallback((id: string, on: boolean) => { setChosen((now) => toggled(now, id, on)); }, []);
   const pick = useCallback(
     (shift: ShiftSummary) =>
       isArchivable(shift) && (
@@ -139,7 +140,8 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       run: (args) => {
         const wanted = textListArgument(args.shiftIds, "shiftIds");
         const other = wanted.filter((id) => !archivableIds.includes(id));
-        if (wanted.length === 0 || other.length > 0) throw new Error(`shiftIds must name finished or paused shifts of the project ${projectId}${other.length === 0 ? "" : `, not ${other.join(", ")}`}`);
+        const not = other.length === 0 ? "" : `, not ${other.join(", ")}`;
+        if (wanted.length === 0 || not !== "") throw new Error(`shiftIds must name finished or paused shifts of the project ${projectId}${not}`);
         // What was archived before a refusal stays archived, so every list is read again either way.
         return archiveShifts(projectId, wanted).finally(() => {
           setChosen([]);

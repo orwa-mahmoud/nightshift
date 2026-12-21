@@ -54,6 +54,29 @@ fn project(id: &str) -> Result<PathBuf, Answer> {
     }
 }
 
+/// What a route `work`s out in the place it reads, or why there is no such place.
+fn within<P>(place: Result<P, Answer>, work: impl FnOnce(P) -> Answer) -> Answer {
+    place.map_or_else(|a| a, work)
+}
+
+/// What `change` makes of the request's body; `named` is what the body holds, for one that is not
+/// JSON.
+fn changed(
+    call: &Call,
+    what: &str,
+    named: &str,
+    change: impl FnOnce(&Value) -> Result<Value, CatalogsError>,
+) -> Answer {
+    match serde_json::from_slice::<Value>(call.body) {
+        Ok(body) => answer(what, change(&body)),
+        Err(_) => Answer::error(
+            status("badRequest"),
+            error("invalidRequest"),
+            Some(&format!("{named} is not JSON")),
+        ),
+    }
+}
+
 /// Where a catalogs route reads: a project's folder, or `None` for the catalogs every project reads
 /// (an answer when the project is not one), and the catalog the route names (empty when it names none).
 type Place = (Result<Option<PathBuf>, Answer>, String);
@@ -73,57 +96,43 @@ pub fn route(call: &Call) -> Option<Answer> {
         path_match(value("CATALOGS_PATHS", common), path)
             .map(|h| (Ok(None), h.first().cloned().unwrap_or_default()))
     };
+    let (get, post) = (call.method == "GET", call.method == "POST");
     if let Some((folder, _)) = place("catalogs", "common") {
-        return (call.method == "GET").then(|| match folder {
-            Ok(folder) => answer("reading the catalogs", catalogs::all(folder.as_deref())),
-            Err(a) => a,
+        return get.then(|| {
+            within(folder, |f| {
+                answer("reading the catalogs", catalogs::all(f.as_deref()))
+            })
         });
     }
     if path_match(value("CATALOGS_PATHS", "profileUses"), path).is_some() {
-        return (call.method == "GET")
-            .then(|| answer("reading which profile each project uses", profiles::uses()));
+        return get.then(|| answer("reading which profile each project uses", profiles::uses()));
     }
     if let Some(h) = path_match(value("CATALOGS_PATHS", "projectProfile"), path) {
-        return (call.method == "POST").then(|| match project(&h[0]) {
-            Ok(folder) => match serde_json::from_slice::<Value>(call.body) {
-                Ok(body) => answer(
-                    "choosing a project's profile",
-                    profiles::choose(&folder, &body),
-                ),
-                Err(_) => Answer::error(
-                    status("badRequest"),
-                    error("invalidRequest"),
-                    Some("the choice is not JSON"),
-                ),
-            },
-            Err(a) => a,
+        return post.then(|| {
+            within(project(&h[0]), |folder| {
+                changed(call, "choosing a project's profile", "the choice", |body| {
+                    profiles::choose(&folder, body)
+                })
+            })
         });
     }
     if let Some((folder, name)) = place("entry", "commonEntry") {
-        return (call.method == "GET").then(|| match folder {
-            Ok(folder) => {
-                let key = query_value(call.url, text("CATALOG_KEY_PARAM")).unwrap_or_default();
+        return get.then(|| {
+            let key = query_value(call.url, text("CATALOG_KEY_PARAM")).unwrap_or_default();
+            within(folder, |f| {
                 answer(
                     "reading a catalog entry",
-                    catalogs::entry(folder.as_deref(), &name, &key),
+                    catalogs::entry(f.as_deref(), &name, &key),
                 )
-            }
-            Err(a) => a,
+            })
         });
     }
     let (folder, name) = place("changes", "commonChanges")?;
-    (call.method == "POST").then(|| match folder {
-        Ok(folder) => match serde_json::from_slice::<Value>(call.body) {
-            Ok(body) => answer(
-                "changing a catalog",
-                catalogs::change(folder.as_deref(), &name, &body),
-            ),
-            Err(_) => Answer::error(
-                status("badRequest"),
-                error("invalidRequest"),
-                Some("the change is not JSON"),
-            ),
-        },
-        Err(a) => a,
+    post.then(|| {
+        within(folder, |f| {
+            changed(call, "changing a catalog", "the change", |body| {
+                catalogs::change(f.as_deref(), &name, body)
+            })
+        })
     })
 }

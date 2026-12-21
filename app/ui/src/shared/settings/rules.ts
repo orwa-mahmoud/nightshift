@@ -8,7 +8,10 @@ import { fillPath } from "../api/paths";
 /** Where settings are shown: the project's own, a waiting plan's, or a shift's. */
 export type SettingsPlace = { readonly kind: "project" } | { readonly kind: "plan"; readonly planKey: string } | { readonly kind: "shift"; readonly shiftId: string };
 
-const placeKey = (place: SettingsPlace): string => (place.kind === "project" ? "project" : `${place.kind}:${place.kind === "plan" ? place.planKey : place.shiftId}`);
+const placeKey = (place: SettingsPlace): string => {
+  if (place.kind === "project") return place.kind;
+  return [place.kind, place.kind === "plan" ? place.planKey : place.shiftId].join(":");
+};
 
 const settingsPath = (projectId: string, place: SettingsPlace): string => {
   const path = fillPath(PLAN_PATHS.settings, { projectId });

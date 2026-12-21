@@ -69,8 +69,9 @@ const chooseFor = (projectId: string, profile: string | null) =>
 const keyFor = (name: string): string =>
   name
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word !== "")
+    .join("-");
 
 const factOf = (entry: CatalogEntry, name: string): string => entry.facts.find((fact) => fact.name === name)?.value ?? "";
 
@@ -159,7 +160,7 @@ const ProfileCard = ({ entry, catalogs, uses, busy, onChange }: Readonly<{
               <Text span inherit c="dimmed">
                 {t("profiles.permissions")}:
               </Text>{" "}
-              {decided.length === 0 ? t("profiles.permissionsOfProject") : decided.map(({ category, word }) => `${tCatalogs(`facts.${category}`)} · ${tCatalogs(`factValues.${word}`)}`).join(", ")}
+              {decided.length === 0 ? t("profiles.permissionsOfProject") : decided.map(({ category, word }) => [tCatalogs(`facts.${category}`), tCatalogs(`factValues.${word}`)].join(" · ")).join(", ")}
             </Text>
           </Stack>
         )}

@@ -4,6 +4,7 @@ import { DESTINATION_KINDS } from "@contracts/delegation";
 import type { Draft, DraftsResponse, DraftState, LabelsResponse } from "@contracts/drafts";
 import { DRAFT_KINDS, DRAFT_STATES } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
+import { toggled } from "@core/lists";
 import type { ColumnInput } from "@adapttable/mantine";
 import { ActionIcon, Alert, Button, Checkbox, Chip, Group, Menu, Stack, Text, Tooltip } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
@@ -125,7 +126,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
     [ids.join("|"), state],
   );
 
-  const choose = useCallback((id: string, on: boolean) => { setChosen((now) => (on ? [...now, id] : now.filter((each) => each !== id))); }, []);
+  const choose = useCallback((id: string, on: boolean) => { setChosen((now) => toggled(now, id, on)); }, []);
   const workOut = useCallback((draft: Draft) => { start.mutate(t("workOut.message", { title: draft.title, id: draft.id, path: draft.path })); }, [start, t]);
 
   /** What can be done with a draft where it is listed or read. */

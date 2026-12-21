@@ -16,7 +16,9 @@ use nightshift_infra::checkouts;
 use nightshift_infra::filed_copies::Copies;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{self, is_plain_file, is_plain_folder};
-use nightshift_infra::worktree_cleanup::{enabled, sweep, Fate, Swept, When, BUSY, SETTING};
+use nightshift_infra::worktree_cleanup::{
+    enabled, sweep, Fate, Looked, Swept, When, BUSY, SETTING,
+};
 use nightshift_infra::worktree_release::{release, Released};
 use nightshift_infra::{
     archive, control, decision_pages, drafts, gate_usage, lock, prefs, receipts, receipts_index,
@@ -476,9 +478,15 @@ pub(super) fn release_agents(site: &Site, run_dir: &Path) {
         }
     };
     looked.sort_by(|a, b| (&a.agent, &a.repository).cmp(&(&b.agent, &b.repository)));
+    say_looked(&looked);
+    release_readers(site, run_dir);
+}
+
+/// Name each Builder's worktree that was looked at, with what became of it.
+fn say_looked(looked: &[Looked]) {
     // One thing that cannot be read keeps every worktree from being looked at: it is said once.
     let mut unread: Vec<(&str, usize)> = Vec::new();
-    for one in &looked {
+    for one in looked {
         if let Fate::Unread(why) = &one.fate {
             match unread.iter_mut().find(|(said, _)| said == why) {
                 Some((_, times)) => *times += 1,
@@ -493,6 +501,10 @@ pub(super) fn release_agents(site: &Site, run_dir: &Path) {
     for (why, times) in unread {
         eprintln!("{VERB}: {times} Builders' worktrees were not looked at: {why}");
     }
+}
+
+/// The worktrees an earlier release gave the Reviewers and Judges of the shift filed at `run_dir`.
+fn release_readers(site: &Site, run_dir: &Path) {
     let agents = run_dir.join(nightshift_domain::layout::AGENTS_FOLDER);
     if !is_plain_folder(&agents) {
         return;
@@ -507,7 +519,6 @@ pub(super) fn release_agents(site: &Site, run_dir: &Path) {
     dirs.sort();
     for dir in dirs {
         let name = dir.file_name().map_or_default(|n| n.to_string_lossy());
-        // Earlier releases gave a Reviewer and a Judge a worktree too.
         let reader = match agent_dir_parts(&name) {
             Some((AgentRole::Review(_), _)) => "Reviewer",
             Some((AgentRole::Judge(_), _)) => "Judge",

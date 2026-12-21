@@ -339,6 +339,23 @@ fn list(project_id: &str) -> Answer {
     }
 }
 
+/// Adds how the shift runs now: whether it is watched and by whom, whether it was brought back, and
+/// whether its runtime state is damaged.
+fn tell_running(body: &mut Value, project: &Path, shift: &Shift) {
+    if let Some(watch) = shift_actions::watch_state(project, shift) {
+        body["watch"] = json!(watch);
+    }
+    if shift_actions::damaged(project, shift) {
+        body["damaged"] = json!(true);
+    }
+    if let Some(at) = shift_actions::brought_back(project, shift) {
+        body["broughtBack"] = json!(utc_text(at));
+    }
+    if let Some((host, minutes)) = shift_actions::watchman_of(project, shift) {
+        body["watchman"] = json!({ "host": host, "everyMinutes": minutes });
+    }
+}
+
 fn one(project_id: &str, shift_id: &str) -> Answer {
     let project = match ready_project(project_id) {
         Ok(p) => p,
@@ -372,18 +389,7 @@ fn one(project_id: &str, shift_id: &str) -> Answer {
                 "instruction": branch.instruction,
             });
         }
-        if let Some(watch) = shift_actions::watch_state(&project, &shift) {
-            body["watch"] = json!(watch);
-        }
-        if shift_actions::damaged(&project, &shift) {
-            body["damaged"] = json!(true);
-        }
-        if let Some(at) = shift_actions::brought_back(&project, &shift) {
-            body["broughtBack"] = json!(utc_text(at));
-        }
-        if let Some((host, minutes)) = shift_actions::watchman_of(&project, &shift) {
-            body["watchman"] = json!({ "host": host, "everyMinutes": minutes });
-        }
+        tell_running(&mut body, &project, &shift);
         Ok(body)
     });
     match read {

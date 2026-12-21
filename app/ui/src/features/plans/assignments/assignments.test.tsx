@@ -109,7 +109,7 @@ describe("who works on an item of a plan", () => {
     start();
     const row = await fieldsOf("Reviewer");
     await userEvent.click(await within(row).findByRole("button", { name: "Skills: 0 of 2 on" }));
-    await userEvent.click(within(row).getByRole("switch", { name: /charts/ }));
+    await userEvent.click(await within(row).findByRole("switch", { name: /charts/ }));
     await waitFor(() => { expect(written()).toEqual([{ op: "agent", item: "r1ad", at: "reviewer", was: reviewer, to: { ...reviewer, skills: [{ ...PDF, on: false }, { ...CHARTS, on: true }] } }]); });
     const back = within(row).getByRole("button", { name: "Back to Ada's own choices" });
     await waitFor(() => { expect(back).toBeEnabled(); });

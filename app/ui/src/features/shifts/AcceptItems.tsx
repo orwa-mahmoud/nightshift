@@ -2,6 +2,7 @@ import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import type { ReviewResponse, ShiftDetail } from "@contracts/shifts";
 import { FINDING_KINDS, ITEM_STATES, REVIEW_STANDINGS, SHIFT_PATHS } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { toggled } from "@core/lists";
 import { Button, Checkbox, Group, Stack, Text } from "@mantine/core";
 import { sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
@@ -35,8 +36,17 @@ export const waitingItems = (shift: ShiftDetail): readonly Waiting[] => {
     const doubted = failed ?? found(FINDING_KINDS.unverified);
     return [{ receiptId: review.receiptId, label: `${String(item.number)}. ${plainText(parseInline(item.title))}`, doubt: doubted === undefined ? null : { failed: failed !== undefined, note: doubted.note } }];
   });
-  const rank = ({ doubt }: Waiting) => (doubt === null ? 2 : doubt.failed ? 0 : 1);
+  const rank = ({ doubt }: Waiting) => {
+    if (doubt === null) return 2;
+    return doubt.failed ? 0 : 1;
+  };
   return all.toSorted((left, right) => rank(left) - rank(right));
+};
+
+/** The words key of why an item is doubtful. */
+const doubtKey = ({ failed, note }: NonNullable<Waiting["doubt"]>) => {
+  if (failed) return "review.why.failed";
+  return note === null ? "review.why.noReceipt" : "review.why.unverified";
 };
 
 /** The finished items to accept, all chosen to begin with, the doubtful ones named first with why. */
@@ -57,9 +67,9 @@ const AcceptForm = ({ items, busy, error, onAccept }: Readonly<{ items: readonly
             <Checkbox
               key={receiptId}
               label={label}
-              description={doubt === null ? undefined : [t(doubt.failed ? "review.why.failed" : doubt.note === null ? "review.why.noReceipt" : "review.why.unverified"), doubt.note === null ? "" : plainText(parseInline(doubt.note))].join(" ").trim()}
+              description={doubt === null ? undefined : [t(doubtKey(doubt)), doubt.note === null ? "" : plainText(parseInline(doubt.note))].join(" ").trim()}
               checked={!left.includes(receiptId)}
-              onChange={(event) => { setLeft(event.currentTarget.checked ? left.filter((id) => id !== receiptId) : [...left, receiptId]); }}
+              onChange={(event) => { setLeft(toggled(left, receiptId, !event.currentTarget.checked)); }}
             />
           ))}
         </Stack>
