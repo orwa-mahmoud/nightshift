@@ -1,6 +1,6 @@
 {
   "name": "nightshift",
-  "version": "0.61.2",
+  "version": "0.62.0",
   "description": "Work a punch list to completion in Claude Code: shifts that park questions, recover from crashes, hand items to other agents, and leave a receipt for every item with its tokens and time.",
   "author": {
     "name": "Orwa Mahmoud",

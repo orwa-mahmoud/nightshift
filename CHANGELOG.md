@@ -3,6 +3,27 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.62.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.61.2...v0.62.0) (2026-12-21)
+
+
+### Features
+
+* add plan items, plan contracts and morning reports to the catalogs ([8f8d009](https://github.com/orwa-mahmoud/nightshift/commit/8f8d0092026f3141b59c77ed86fee014174de8b7))
+* add profiles that pick from the catalogs ([c4c188e](https://github.com/orwa-mahmoud/nightshift/commit/c4c188efeb46775e27ca848dc57b34e6da5c9b4c))
+* give every shift its own settings, starting from the project's ([a76e6a6](https://github.com/orwa-mahmoud/nightshift/commit/a76e6a659f624a54ed9b549001fb3a4051c92058))
+* keep the plan's settings out of its contract and tell the agent the ones in force ([162ba58](https://github.com/orwa-mahmoud/nightshift/commit/162ba58383cd628b2ff78ff81a2f2f13d0697bc7))
+* list every run of your schedules, and edit a schedule ([ac9838c](https://github.com/orwa-mahmoud/nightshift/commit/ac9838c4584caab5c6d5337ab9dbd2984d15b677))
+* name a team's own folders for every catalog in the rules file ([30639a5](https://github.com/orwa-mahmoud/nightshift/commit/30639a5d313e8b753d1a3d1bab2a54b9e467a68a))
+* run core 0.3.0 ([#442](https://github.com/orwa-mahmoud/nightshift/issues/442)) ([ebc8ca7](https://github.com/orwa-mahmoud/nightshift/commit/ebc8ca7fb56885f870b47a458f3318861b3202e3))
+* ship a plain plan item, with no Verify and no Commit line ([e4892ca](https://github.com/orwa-mahmoud/nightshift/commit/e4892ca6f689f9962a34837d751ca0e2ccc88f8c))
+* sign an agent in from the app ([fca80bc](https://github.com/orwa-mahmoud/nightshift/commit/fca80bca3a0a94edfbe48bdfad2c93e0b1aa5e16))
+* start the installed app with npm start ([55f99d8](https://github.com/orwa-mahmoud/nightshift/commit/55f99d8f8ec6a19cdf44db0a39d370ecb2384ba7))
+
+
+### Bug Fixes
+
+* a finding that became a draft or a plan item leaves the open findings ([71e1a9f](https://github.com/orwa-mahmoud/nightshift/commit/71e1a9f04cb2b81efe3dfaaa3b592b750a456643))
+
 ## [0.61.2](https://github.com/orwa-mahmoud/nightshift/compare/v0.61.1...v0.61.2) (2026-12-20)
 
 
