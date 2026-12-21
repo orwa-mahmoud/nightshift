@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use crate::decisions::ParkNotice;
 use crate::rules_loader::{json_text, load, Strictness};
+use crate::said::{said, Said};
 use crate::site::Site;
 use crate::{hosts, policy_view};
 
@@ -88,17 +89,34 @@ pub fn effective_scope(site: &Site, host: &str) -> String {
 /// The one sentence that says why a revival is refused; `None` for a scope that is not a refusal.
 #[must_use]
 pub fn refusal(scope: &str) -> Option<String> {
+    refusal_said(scope).map(|said| said.text)
+}
+
+/// What `refusal` says, with the words a page puts it in.
+#[must_use]
+pub fn refusal_said(scope: &str) -> Option<Said> {
     Some(match scope {
-        "unavailable:host-grant" => "host-grant is no longer supported; configure permissions directly in the host and choose host-default for recovery".to_owned(),
-        "unavailable:unrecorded" => "the host named no scope for the session this shift was started in, so there is nothing to inherit and no way to show a revival would be no broader".to_owned(),
-        "unavailable:unreadable" => "the policy that records the launch scope cannot be read, so what this shift was started under is unknown".to_owned(),
+        "unavailable:host-grant" => said!(
+            "hostGrantGone",
+            "host-grant is no longer supported; configure permissions directly in the host and choose host-default for recovery"
+        ),
+        "unavailable:unrecorded" => said!(
+            "scopeUnrecorded",
+            "the host named no scope for the session this shift was started in, so there is nothing to inherit and no way to show a revival would be no broader"
+        ),
+        "unavailable:unreadable" => said!(
+            "scopeUnreadable",
+            "the policy that records the launch scope cannot be read, so what this shift was started under is unknown"
+        ),
         s => {
             if let Some(f) = s.strip_prefix("unavailable:missing-file:") {
-                format!("Nightshift file missing: {f}")
+                said!("fileMissing", "Nightshift file missing: {path}", path = f)
             } else {
                 let r = s.strip_prefix("unavailable:unsupported:")?;
-                format!(
-                    "the shift was started under '{r}', which Nightshift does not restore automatically"
+                said!(
+                    "scopeUnsupported",
+                    "the shift was started under '{scope}', which Nightshift does not restore automatically",
+                    scope = r
                 )
             }
         }

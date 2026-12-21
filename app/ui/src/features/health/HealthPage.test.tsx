@@ -1,5 +1,5 @@
 import type { HealthFinding, ProjectHealth } from "@contracts/health";
-import { HEALTH_AREAS, HEALTH_LEVELS, HEALTH_STATES } from "@contracts/health";
+import { HEALTH_AREAS, HEALTH_LEVELS, HEALTH_STATES, REPAIR_OUTCOMES, type RepairResponse } from "@contracts/health";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,10 +11,25 @@ import { commandOf, countsOf, findingsOf, worstOf } from "./health";
 import { HealthPage } from "./HealthPage";
 import { HealthPanel } from "./HealthPanel";
 
-const finding = (over: Partial<HealthFinding>): HealthFinding => ({ level: HEALTH_LEVELS.works, area: HEALTH_AREAS.shifts, text: "shift is armed", action: null, fix: null, choices: [], ...over });
+const finding = (over: Partial<HealthFinding>): HealthFinding => ({ level: HEALTH_LEVELS.works, area: HEALTH_AREAS.shifts, text: "shift is armed", words: { key: "armed", values: {} }, action: null, advice: null, fix: null, choices: [], ...over });
 
-const HOOK = finding({ level: HEALTH_LEVELS.broken, area: HEALTH_AREAS.hooks, text: "Claude Code has no Nightshift plugin installed, so nothing guards or records a shift it runs", action: "install the Nightshift plugin into Claude Code with ns repair hooks --host claude", fix: ["repair", "hooks", "--host", "claude"] });
-const INBOX = finding({ level: HEALTH_LEVELS.attention, area: HEALTH_AREAS.records, text: "inbox/parking-lot.md line 4 is not a `- ` bullet, so Archive never files it", action: "rewrite each inbox entry Doctor names as one `- ` bullet" });
+const HOOK = finding({
+  level: HEALTH_LEVELS.broken,
+  area: HEALTH_AREAS.hooks,
+  text: "Claude Code has no Nightshift plugin installed, so nothing guards or records a shift it runs",
+  words: { key: "pluginAbsent", values: { agent: "Claude Code" } },
+  action: "install the Nightshift plugin into Claude Code, or update the copy it has, with ns repair hooks --host claude",
+  advice: { key: "installPlugin", values: { agent: "Claude Code", host: "claude" } },
+  fix: ["repair", "hooks", "--host", "claude"],
+});
+const INBOX = finding({
+  level: HEALTH_LEVELS.attention,
+  area: HEALTH_AREAS.records,
+  text: "inbox/parking-lot.md line 4 is not a `- ` bullet, so Archive never files it: a note",
+  words: { key: "inboxStray", values: { path: "inbox/parking-lot.md", line: "4", text: "a note" } },
+  action: "rewrite each inbox entry Doctor names as one `- ` bullet, keeping its text; Doctor does not edit the inbox",
+  advice: { key: "inboxStray", values: {} },
+});
 
 const HARBOR: ProjectHealth = {
   projectId: "p1",
@@ -23,15 +38,15 @@ const HARBOR: ProjectHealth = {
   // The hooks finding is about the computer, so each shift's report repeats it.
   reports: [
     { shift: "night", findings: [finding({}), INBOX, HOOK] },
-    { shift: "day", findings: [finding({ text: "deadline=none", area: HEALTH_AREAS.deadline }), HOOK] },
+    { shift: "day", findings: [finding({ text: "deadline=none", words: { key: "noDeadline", values: {} }, area: HEALTH_AREAS.deadline }), HOOK] },
   ],
   detail: null,
 };
-const FIXED: ProjectHealth = { ...HARBOR, reports: HARBOR.reports.map((report) => ({ ...report, findings: report.findings.map((one) => (one === HOOK ? finding({ area: HEALTH_AREAS.hooks, text: "Claude Code's Nightshift hooks are loaded" }) : one)) })) };
+const FIXED: ProjectHealth = { ...HARBOR, reports: HARBOR.reports.map((report) => ({ ...report, findings: report.findings.map((one) => (one === HOOK ? finding({ area: HEALTH_AREAS.hooks, text: "Claude Code's Nightshift hooks are loaded", words: { key: "hooksOn", values: { agent: "Claude Code" } } }) : one)) })) };
 const BARE: ProjectHealth = { projectId: "p2", name: "bare", state: HEALTH_STATES.notSetUp, reports: [], detail: null };
 const LOST: ProjectHealth = { projectId: "p3", name: "lost", state: HEALTH_STATES.failed, reports: [], detail: "the layout table cannot be read" };
 
-const serve = (repair: { done: boolean; said: string; heldBy: string | null; health: ProjectHealth } = { done: true, said: "ok hooks the plugin is installed for claude; its hooks read on", heldBy: null, health: FIXED }) => {
+const serve = (repair: RepairResponse = { done: true, outcome: REPAIR_OUTCOMES.done, said: "ok hooks the plugin is installed for claude; its hooks read on", heldBy: null, health: FIXED }) => {
   const sent: { url: string; body: unknown }[] = [];
   // The project's health as the server holds it: what a repair leaves is what the next read finds.
   let harbor = HARBOR;
@@ -98,7 +113,7 @@ describe("the Health page", () => {
       </MemoryRouter>,
     );
     const hook = within((await screen.findAllByTestId("health-finding"))[0] ?? document.body);
-    expect(hook.getByText(/has no Nightshift plugin installed/)).toBeInTheDocument();
+    expect(hook.getByText(/has no Nightshift plugin, so nothing guards/)).toBeInTheDocument();
     expect(hook.getByTestId("health-command")).toHaveTextContent("ns repair hooks --host claude");
     expect(sent).toEqual([]);
     fireEvent.click(hook.getByRole("button", { name: "Fix it" }));
@@ -113,14 +128,14 @@ describe("the Health page", () => {
 
   it("gives a record that may be of several shifts one button each, and leaves it when the person says so", async () => {
     const choices = ["night", "day"].map((shift) => ({ shift: `archive/${shift}`, fix: ["repair", "archive", "--file", "staging/records/x.md", "--shift", `archive/${shift}`] }));
-    const unsure = finding({ level: HEALTH_LEVELS.attention, area: HEALTH_AREAS.records, text: "staging/records/x.md is yours to decide", choices });
+    const unsure = finding({ level: HEALTH_LEVELS.attention, area: HEALTH_AREAS.records, text: "staging/records/x.md is yours to decide", words: { key: "olderUnsure", values: { record: { key: "olderRecord", values: { file: "staging/records/x.md" } }, why: { key: "stillOpen", values: {} }, choices: { all: [], or: false } } }, choices });
     // The record is the project's, so each shift's report repeats it.
     const health: ProjectHealth = { ...HARBOR, reports: ["night", "day"].map((shift) => ({ shift, findings: [unsure] })) };
     const sent: { url: string; body: unknown }[] = [];
     stubFetch(({ method, url, body }) => {
       if (method === "POST") {
         sent.push({ url, body });
-        return Response.json({ done: true, said: "ok archive filed", heldBy: null, health });
+        return Response.json({ done: true, outcome: REPAIR_OUTCOMES.done, heldBy: null, said: "ok archive filed", health });
       }
       return url === "/api/projects/p1/health" ? Response.json(health) : new Response(null, { status: 404 });
     });
@@ -138,7 +153,7 @@ describe("the Health page", () => {
   });
 
   it("says in the app's words that an open file kept a shift from the archive, and which program has it", async () => {
-    serve({ done: false, said: "held-by Word\narchive-receipts: not archived", heldBy: "Word", health: HARBOR });
+    serve({ done: false, outcome: REPAIR_OUTCOMES.failed, said: "held-by Word\narchive-receipts: not archived", heldBy: "Word", health: HARBOR });
     renderWithProviders(
       <MemoryRouter>
         <HealthPanel projectId="p1" />
@@ -151,7 +166,7 @@ describe("the Health page", () => {
   });
 
   it("says what a fix that did not finish said, and keeps the findings", async () => {
-    serve({ done: false, said: "refuse archive of night is not resumed: its shift is armed", heldBy: null, health: HARBOR });
+    serve({ done: false, outcome: REPAIR_OUTCOMES.refused, heldBy: null, said: "refuse archive of night is not resumed: its shift is armed", health: HARBOR });
     renderWithProviders(
       <MemoryRouter>
         <HealthPanel projectId="p1" />
@@ -160,7 +175,7 @@ describe("the Health page", () => {
     fireEvent.click(within((await screen.findAllByTestId("health-finding"))[0] ?? document.body).getByRole("button", { name: "Fix it" }));
     const said = await screen.findByTestId("health-repair");
     expect(said).toHaveAttribute("data-done", "false");
-    expect(said).toHaveTextContent("The fix did not finish. What it said:refuse archive of night is not resumed: its shift is armed");
+    expect(said).toHaveTextContent("The fix would not run. What it said:refuse archive of night is not resumed: its shift is armed");
     expect(screen.getAllByTestId("health-finding")).toHaveLength(2);
   });
 });

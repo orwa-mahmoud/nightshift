@@ -125,9 +125,9 @@ pub fn repair(id: &str, body: &Value) -> Result<Value, HealthError> {
     }
     let mut args = asked;
     args.extend(["--project".to_owned(), p.path.clone()]);
-    let (done, said) = match verbs::run(Path::new(&p.path), &args, &[]) {
+    let (code, said) = match verbs::run(Path::new(&p.path), &args, &[]) {
         Ok(ran) => (
-            ran.code == Some(0),
+            ran.code,
             format!("{}{}", ran.stdout, ran.stderr)
                 .lines()
                 .filter(|l| !l.starts_with("workspace "))
@@ -135,13 +135,36 @@ pub fn repair(id: &str, body: &Value) -> Result<Value, HealthError> {
                 .join("\n"),
         ),
         Err(verbs::VerbError::PluginMissing) => (
-            false,
+            None,
             "no Nightshift runtime is installed for the app".to_owned(),
         ),
-        Err(verbs::VerbError::Refused { stderr, .. }) => (false, stderr),
+        Err(verbs::VerbError::Refused { stderr, .. }) => (None, stderr),
     };
     let held = crate::verbs::archive_final::held_by(&said);
-    Ok(json!({ "done": done, "said": said, "heldBy": held, "health": of(&p) }))
+    let outcome = outcome(code);
+    Ok(json!({
+        "done": outcome == value("REPAIR_OUTCOMES", "done"),
+        "outcome": outcome,
+        "said": said,
+        "heldBy": held,
+        "health": of(&p),
+    }))
+}
+
+/// How a repair that exited with `code` ended, as the app words it.
+fn outcome(code: Option<i32>) -> &'static str {
+    use crate::verbs::{
+        archive_final::INCOMPLETE,
+        repair::{CHOOSE, REFUSED},
+    };
+    let key = match code {
+        Some(0) => "done",
+        Some(c) if c == i32::from(REFUSED) => "refused",
+        Some(c) if c == i32::from(CHOOSE) => "choose",
+        Some(c) if c == i32::from(INCOMPLETE) => "incomplete",
+        _ => "failed",
+    };
+    value("REPAIR_OUTCOMES", key)
 }
 
 /// Every worktree the project's shifts left: the ones that can go, and why each other one stays.

@@ -149,6 +149,29 @@ impl Scan {
 /// What each item needs: `(source, index, category)`.
 pub type Needs = BTreeSet<(String, usize, String)>;
 
+/// How the open items stand against the policy: how many there are, how many have a gap, and
+/// each gap as `category (item N)`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tally {
+    pub items: usize,
+    pub gapped: usize,
+    pub gaps: Vec<String>,
+}
+
+/// The tally of the open items' needs against `verdict`.
+#[must_use]
+pub fn tally(scan: &Scan, needs: &Needs, verdict: &dyn Fn(&str) -> String) -> Tally {
+    let mut parts = Parts::default();
+    for item in &scan.items {
+        parts.add_item(item, needs, verdict);
+    }
+    Tally {
+        items: scan.items.len(),
+        gapped: parts.gapped,
+        gaps: parts.summary,
+    }
+}
+
 /// The report, as text and as JSON.
 #[must_use]
 pub fn report(

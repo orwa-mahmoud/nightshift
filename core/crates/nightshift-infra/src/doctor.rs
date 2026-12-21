@@ -13,6 +13,8 @@ use nightshift_domain::punch::{count_boxes, open_boxes_anywhere};
 use nightshift_domain::state_kind::{layout_note, StateKind};
 
 use crate::records::first_line;
+use crate::said::said;
+pub use crate::said::{Listed, Said, Value, Words};
 use crate::shift_page::REVIEW_DISPOSITIONS;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder, kind, version_text};
@@ -83,7 +85,11 @@ pub struct Finding {
     pub level: Level,
     pub area: &'static str,
     pub text: String,
+    /// What a page words `text` from.
+    pub words: Words,
     pub action: Option<String>,
+    /// What a page words `action` from.
+    pub advice: Option<Words>,
     /// The arguments of the `ns` command that makes the fix, without the project.
     pub fix: Option<Vec<String>>,
     /// What the owner can choose between, when only they can say: the shift each choice is about,
@@ -102,59 +108,62 @@ struct Report {
 }
 
 impl Report {
-    fn found(&mut self, level: Level, text: &str) {
+    fn found(&mut self, level: Level, said: Said) {
         self.findings.push(Finding {
             level,
             area: self.area,
-            text: text.to_owned(),
+            text: said.text,
+            words: said.words,
             action: None,
+            advice: None,
             fix: None,
             choices: Vec::new(),
         });
     }
-    fn fact(&mut self, text: impl Into<String>) {
-        let text = text.into();
-        self.found(Level::Works, &text);
-        self.facts.push(text);
+    fn fact(&mut self, said: Said) {
+        self.facts.push(said.text.clone());
+        self.found(Level::Works, said);
     }
     /// Something that works and only the page lists, such as a version: the text report names it
     /// when it is wrong.
-    fn fine(&mut self, text: impl Into<String>) {
-        self.found(Level::Works, &text.into());
+    fn fine(&mut self, said: Said) {
+        self.found(Level::Works, said);
     }
-    fn warn(&mut self, text: impl Into<String>) {
-        let text = text.into();
-        self.found(Level::Attention, &text);
-        self.warns.push(text);
+    fn warn(&mut self, said: Said) {
+        self.warns.push(said.text.clone());
+        self.found(Level::Attention, said);
     }
     /// A warning about something Nightshift cannot work without.
-    fn broken(&mut self, text: impl Into<String>) {
-        let text = text.into();
-        self.found(Level::Broken, &text);
-        self.warns.push(text);
+    fn broken(&mut self, said: Said) {
+        self.warns.push(said.text.clone());
+        self.found(Level::Broken, said);
     }
-    fn act(&mut self, how: Act, text: impl Into<String>) {
-        let text = text.into();
+    fn act(&mut self, how: Act, said: Said) {
         let tag = match how {
             Act::Safe => "safe",
             Act::Confirm => "confirm",
             Act::Blocked => "blocked",
         };
+        self.actions.push(format!("[{tag}] {}", said.text));
         // What to do belongs to the warning it follows.
         if let Some(last) = self
             .findings
             .last_mut()
             .filter(|f| f.level != Level::Works && f.action.is_none())
         {
-            last.action = Some(in_short(&text));
+            let said = said.map_text(&in_short);
+            last.action = Some(said.text);
+            last.advice = Some(said.words);
         }
-        self.actions.push(format!("[{tag}] {text}"));
     }
     /// How a page words the last warning and what to do about it; the text report keeps its own.
-    fn say(&mut self, text: impl Into<String>, action: &str) {
+    fn say(&mut self, said: Said, action: Option<Said>) {
         if let Some(last) = self.findings.last_mut().filter(|f| f.level != Level::Works) {
-            last.text = text.into();
-            last.action = Some(action).filter(|a| !a.is_empty()).map(str::to_owned);
+            last.text = said.text;
+            last.words = said.words;
+            let action = action.map(|a| a.map_text(&in_short));
+            last.action = action.as_ref().map(|a| a.text.clone());
+            last.advice = action.map(|a| a.words);
         }
     }
     /// Leaves the last warning to the text report: nothing about it wants a person's look.
@@ -173,34 +182,6 @@ impl Report {
             let command = command.iter().map(|w| (*w).to_owned()).collect();
             last.choices.push((shift.to_owned(), command));
         }
-    }
-    /// The lines the link check gave, as findings.
-    fn from_link(facts: Vec<String>, warns: Vec<String>, actions: Vec<String>) -> Self {
-        let mut r = Self {
-            area: "project",
-            ..Self::default()
-        };
-        for fact in &facts {
-            r.found(Level::Works, fact);
-        }
-        for warn in &warns {
-            r.found(Level::Broken, warn);
-        }
-        if let (Some(last), Some(action)) = (r.findings.last_mut(), actions.first()) {
-            if last.level != Level::Works {
-                // The tag in front is the text report's own.
-                last.action = Some(
-                    action
-                        .split_once("] ")
-                        .map_or(action.as_str(), |(_, a)| a)
-                        .to_owned(),
-                );
-            }
-        }
-        r.facts = facts;
-        r.warns = warns;
-        r.actions = actions;
-        r
     }
 }
 
@@ -233,12 +214,18 @@ pub fn missing(origin: &Origin) -> String {
 /// The report of a host folder whose workspace has no `.nightshift/`, with its findings.
 #[must_use]
 pub fn examine_missing(origin: &Origin) -> (String, Vec<Finding>) {
-    let (facts, warns, actions) = link_lines(origin);
-    let mut r = Report::from_link(facts, warns, actions);
-    r.broken(format!("no .nightshift/ at {}", origin.workspace.display()));
+    let mut r = link(origin);
+    r.broken(said!(
+        "notSetUp",
+        "no .nightshift/ at {workspace}",
+        workspace = origin.workspace.display()
+    ));
     r.act(
         Act::Confirm,
-        "run Nightshift setup from the project you want to change (not a ChatGPT scratch workspace)",
+        said!(
+            "notSetUp",
+            "run Nightshift setup from the project you want to change (not a ChatGPT scratch workspace)"
+        ),
     );
     r.area = "versions";
     versions::versions(&mut r, origin);
@@ -260,28 +247,39 @@ pub fn examine_missing(origin: &Origin) -> (String, Vec<Finding>) {
 }
 
 /// What the link check says before any report: its fact, or its warning and action.
-#[must_use]
-pub fn link_lines(origin: &Origin) -> (Vec<String>, Vec<String>, Vec<String>) {
-    let mut r = Report::default();
+fn link(origin: &Origin) -> Report {
+    let mut r = Report {
+        area: "project",
+        ..Report::default()
+    };
     match origin.link {
-        "valid" => r.fact(format!(
-            "task root {} links to workspace {}",
-            origin.host.display(),
-            origin.workspace.display()
+        "valid" => r.fact(said!(
+            "linked",
+            "task root {host} links to workspace {workspace}",
+            host = origin.host.display(),
+            workspace = origin.workspace.display()
         )),
         "invalid" => {
-            r.broken("invalid .nightshift-link — Nightshift will not guess a workspace");
+            r.broken(said!(
+                "linkInvalid",
+                "invalid .nightshift-link — Nightshift will not guess a workspace"
+            ));
             r.act(
                 Act::Confirm,
-                format!("replace .nightshift-link with an absolute path to a directory that already contains .nightshift/, using {}", command("link-workspace")),
+                said!(
+                    "linkInvalid",
+                    "replace .nightshift-link with an absolute path to a directory that already contains .nightshift/, using {command}",
+                    command = command("link-workspace")
+                ),
             );
         }
-        _ => r.fact(format!(
-            "task root is the workspace: {}",
-            origin.host.display()
+        _ => r.fact(said!(
+            "unlinked",
+            "task root is the workspace: {host}",
+            host = origin.host.display()
         )),
     }
-    (r.facts, r.warns, r.actions)
+    r
 }
 
 /// Everything Doctor reads once and then reports on.
@@ -347,8 +345,7 @@ pub fn report(site: &Site, origin: &Origin) -> String {
 /// also say how each installed host's hooks stand, which the text leaves to `ns hosts`.
 #[must_use]
 pub fn examine(site: &Site, origin: &Origin) -> (String, Vec<Finding>) {
-    let (facts, warns, actions) = link_lines(origin);
-    let mut r = Report::from_link(facts, warns, actions);
+    let mut r = link(origin);
     let ns = site.state().root().to_path_buf();
     r.area = "records";
     tracked(&mut r, &ns);
@@ -397,7 +394,10 @@ pub fn examine(site: &Site, origin: &Origin) -> (String, Vec<Finding>) {
     session::watchman(&mut r, site, &seen);
     session::liveness(&mut r, site);
     if !seen.transcript.is_empty() && !Path::new(&seen.transcript).is_file() {
-        r.warn("recorded transcript/rollout path is not a readable file");
+        r.warn(said!(
+            "transcriptUnreadable",
+            "recorded transcript/rollout path is not a readable file"
+        ));
     }
     r.area = "versions";
     versions::versions(&mut r, origin);
@@ -405,15 +405,19 @@ pub fn examine(site: &Site, origin: &Origin) -> (String, Vec<Finding>) {
     let support = site.path("support").unwrap_or_default();
     r.act(
         Act::Confirm,
-        format!(
-            "export a local support bundle with {} — written under {}/, never uploaded",
-            command("export-support"),
-            support.display()
+        said!(
+            "supportBundle",
+            "export a local support bundle with {command} — written under {path}/, never uploaded",
+            command = command("export-support"),
+            path = support.display()
         ),
     );
     r.act(
         Act::Blocked,
-        "Doctor never repairs, arms, stops, revives, or deletes",
+        said!(
+            "doctorRepairsNothing",
+            "Doctor never repairs, arms, stops, revives, or deletes"
+        ),
     );
     let mut out = header(origin, &seen);
     block(&mut out, "Facts", &r.facts);
@@ -446,57 +450,40 @@ pub fn host_hooks() -> Vec<Finding> {
         .collect()
 }
 
+/// A sentence written elsewhere under a key of its own, with no values: a host's own settings
+/// file, or a table of codes. A page that has no wording for the key shows the sentence.
+fn keyed(key: String, text: String) -> Said {
+    Said {
+        text,
+        words: Words {
+            key,
+            values: Vec::new(),
+        },
+    }
+}
+
+/// A sentence a host's own settings file writes, under `key` and the host.
+fn host_said(key: &str, host: &str, text: String) -> Said {
+    keyed(format!("{key}.{host}"), text)
+}
+
+/// How a host's copy of Nightshift stands: the level, what is found, what to do about it, and
+/// whether installing the plugin is the fix.
+type Standing = (Level, Said, Option<Said>, bool);
+
 fn hooks_finding(host: &str) -> Finding {
-    use crate::host_adapter::HooksState;
-    use crate::installs::Integration;
     let title = hosts::field(host, "TITLE")
         .filter(|t| !t.is_empty())
         .unwrap_or_else(|| host.to_owned());
-    let works = |text: String| (Level::Works, text, None, false);
-    let install = |text: String| (Level::Broken, text, None, true);
-    let (level, text, action, installs) = match installs::integration(host) {
-        Integration::Installed { root } => {
-            let state = match (hosts::adapter(host), crate::paths::home()) {
-                (Some(adapter), Some(home)) => crate::host_adapter::hooks_state(adapter, host, &home, &root),
-                _ => HooksState::Unknown,
-            };
-            match state {
-                HooksState::On => works(format!("{title}'s Nightshift hooks are loaded")),
-                HooksState::Off => (
-                    Level::Broken,
-                    format!("{title}'s Nightshift plugin is turned off in its own settings, so its hooks do not run"),
-                    Some(format!("turn the Nightshift plugin on in {title}'s plugin settings; Doctor changes no host's settings")),
-                    false,
-                ),
-                HooksState::Unknown => (
-                    Level::Attention,
-                    format!("Nothing shows yet that {title} runs this copy's Nightshift hooks"),
-                    hosts::field(host, "HOOKS_TRUST").filter(|h| !h.is_empty()),
-                    false,
-                ),
-            }
-        }
-        Integration::SkillsOnly { .. } => install(format!(
-            "{title} has Nightshift's skills and no runtime, so its hooks cannot run and nothing supervises a shift there"
-        )),
-        Integration::Unusable { why, .. } => install(format!(
-            "{title} has a Nightshift copy whose runtime cannot run ({why}), so its hooks cannot run"
-        )),
-        Integration::Absent => install(format!(
-            "{title} has no Nightshift plugin installed, so nothing guards or records a shift it runs"
-        )),
-        Integration::Unknown { verify } => (
-            Level::Attention,
-            format!("{title}'s record of its plugins cannot be read, so nothing is known about its Nightshift hooks"),
-            Some(verify).filter(|v| !v.is_empty()),
-            false,
-        ),
-    };
+    let (level, said, action, installs) = standing(host, &title);
     let installable = hosts::field(host, "PLUGIN_INSTALL").is_some_and(|c| !c.is_empty());
     let (action, fix) = match (installs, installable) {
         (true, true) => (
-            Some(format!(
-                "install the Nightshift plugin into {title}, or update the copy it has, with ns repair hooks --host {host}"
+            Some(said!(
+                "installPlugin",
+                "install the Nightshift plugin into {agent}, or update the copy it has, with ns repair hooks --host {host}",
+                agent = title,
+                host = host
             )),
             Some(vec![
                 "repair".to_owned(),
@@ -509,11 +496,16 @@ fn hooks_finding(host: &str) -> Finding {
             Some(
                 hosts::field(host, "PLUGIN_INSTALL_STEPS")
                     .filter(|steps| !steps.is_empty())
-                    .unwrap_or_else(|| {
-                        format!(
-                            "install the Nightshift plugin into {title} from its own guide; Doctor does not install it"
-                        )
-                    }),
+                    .map_or_else(
+                        || {
+                            said!(
+                                "installPluginByHand",
+                                "install the Nightshift plugin into {agent} from its own guide; Doctor does not install it",
+                                agent = title
+                            )
+                        },
+                        |steps| host_said("installSteps", host, steps),
+                    ),
             ),
             None,
         ),
@@ -522,10 +514,89 @@ fn hooks_finding(host: &str) -> Finding {
     Finding {
         level,
         area: "hooks",
-        text,
-        action,
+        text: said.text,
+        words: said.words,
+        action: action.as_ref().map(|a| a.text.clone()),
+        advice: action.map(|a| a.words),
         fix,
         choices: Vec::new(),
+    }
+}
+
+/// How `host`, which a person knows as `title`, stands with Nightshift.
+fn standing(host: &str, title: &str) -> Standing {
+    use crate::host_adapter::HooksState;
+    use crate::installs::Integration;
+    let works = |said: Said| (Level::Works, said, None, false);
+    let install = |said: Said| (Level::Broken, said, None, true);
+    match installs::integration(host) {
+        Integration::Installed { root } => {
+            let state = match (hosts::adapter(host), crate::paths::home()) {
+                (Some(adapter), Some(home)) => crate::host_adapter::hooks_state(adapter, host, &home, &root),
+                _ => HooksState::Unknown,
+            };
+            match state {
+                HooksState::On => works(said!(
+                    "hooksOn",
+                    "{agent}'s Nightshift hooks are loaded",
+                    agent = title
+                )),
+                HooksState::Off => (
+                    Level::Broken,
+                    said!(
+                        "hooksOff",
+                        "{agent}'s Nightshift plugin is turned off in its own settings, so its hooks do not run",
+                        agent = title
+                    ),
+                    Some(said!(
+                        "hooksOff",
+                        "turn the Nightshift plugin on in {agent}'s plugin settings; Doctor changes no host's settings",
+                        agent = title
+                    )),
+                    false,
+                ),
+                HooksState::Unknown => (
+                    Level::Attention,
+                    said!(
+                        "hooksUnseen",
+                        "Nothing shows yet that {agent} runs this copy's Nightshift hooks",
+                        agent = title
+                    ),
+                    hosts::field(host, "HOOKS_TRUST")
+                        .filter(|h| !h.is_empty())
+                        .map(|h| host_said("hooksTrust", host, h)),
+                    false,
+                ),
+            }
+        }
+        Integration::SkillsOnly { .. } => install(said!(
+            "skillsOnly",
+            "{agent} has Nightshift's skills and no runtime, so its hooks cannot run and nothing supervises a shift there",
+            agent = title
+        )),
+        Integration::Unusable { why, .. } => install(said!(
+            "runtimeUnusable",
+            "{agent} has a Nightshift copy whose runtime cannot run ({why}), so its hooks cannot run",
+            agent = title,
+            why = why
+        )),
+        Integration::Absent => install(said!(
+            "pluginAbsent",
+            "{agent} has no Nightshift plugin installed, so nothing guards or records a shift it runs",
+            agent = title
+        )),
+        Integration::Unknown { verify } => (
+            Level::Attention,
+            said!(
+                "pluginsUnreadable",
+                "{agent}'s record of its plugins cannot be read, so nothing is known about its Nightshift hooks",
+                agent = title
+            ),
+            Some(verify)
+                .filter(|v| !v.is_empty())
+                .map(|v| host_said("pluginsVerify", host, v)),
+            false,
+        ),
     }
 }
 
@@ -562,8 +633,21 @@ fn host_project_hooks(r: &mut Report, host: &str, roots: &[&Path]) {
         }
         seen.push(key.clone());
         if fs::read_to_string(&file).is_ok_and(|t| pattern.is_match(&t)) {
-            r.warn(format!("project hooks file {key} points at Nightshift's hook scripts while the {title} plugin is installed; remove {key}"));
-            r.act(Act::Confirm, format!("remove {key}; the installed {title} plugin already runs these hooks, and Doctor does not delete the file"));
+            r.warn(said!(
+                "projectHooks",
+                "project hooks file {path} points at Nightshift's hook scripts while the {agent} plugin is installed; remove {path}",
+                path = key,
+                agent = title
+            ));
+            r.act(
+                Act::Confirm,
+                said!(
+                    "projectHooks",
+                    "remove {path}; the installed {agent} plugin already runs these hooks, and Doctor does not delete the file",
+                    path = key,
+                    agent = title
+                ),
+            );
         }
     }
 }

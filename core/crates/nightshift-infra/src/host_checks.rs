@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 
 use serde_json::Value;
 
+use crate::said::{said, Said};
 use crate::site::Site;
 use crate::verdicts::Verdicts;
 use crate::{prefs, records, work_target};
@@ -154,7 +155,7 @@ pub fn reads_owner_ping(host: &str) -> bool {
 
 /// What keeps an owner ping from reaching the phone, read where the host opened the project.
 #[must_use]
-pub fn owner_ping_gaps(host: &str, project: &Path) -> Vec<String> {
+pub fn owner_ping_gaps(host: &str, project: &Path) -> Vec<Said> {
     if !reads_owner_ping(host) {
         return Vec::new();
     }
@@ -167,26 +168,36 @@ pub fn owner_ping_gaps(host: &str, project: &Path) -> Vec<String> {
             .into_iter()
             .find(|f| claude_setting(f, "remoteControlAtStartup") == Some(false))
         {
-            gaps.push(format!("remoteControlAtStartup is false in {}, which keeps this project's sessions off Remote Control at startup", f.display()));
+            gaps.push(said!(
+                "remoteControlOff",
+                "remoteControlAtStartup is false in {path}, which keeps this project's sessions off Remote Control at startup",
+                path = f.display()
+            ));
         }
     } else {
-        gaps.push(format!("Remote Control is not set to connect at startup in {}, so a ping reaches your phone only when this session was connected with /remote-control or started with claude --rc", user.display()));
+        gaps.push(said!(
+            "remoteControlUnset",
+            "Remote Control is not set to connect at startup in {path}, so a ping reaches your phone only when this session was connected with /remote-control or started with claude --rc",
+            path = user.display()
+        ));
     }
     for f in [&local, &shared, &user] {
         if let Some(on) = claude_setting(f, "agentPushNotifEnabled") {
             if !on {
-                gaps.push(format!(
-                    "agentPushNotifEnabled is false in {}, so pushes are off",
-                    f.display()
+                gaps.push(said!(
+                    "pushesOff",
+                    "agentPushNotifEnabled is false in {path}, so pushes are off",
+                    path = f.display()
                 ));
             }
             return gaps;
         }
     }
-    gaps.push(format!(
-        "agentPushNotifEnabled is not set in {}/.claude or {}, so pushes may be off",
-        project.display(),
-        user.display()
+    gaps.push(said!(
+        "pushesUnset",
+        "agentPushNotifEnabled is not set in {project}/.claude or {path}, so pushes may be off",
+        project = project.display(),
+        path = user.display()
     ));
     gaps
 }

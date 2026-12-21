@@ -1,6 +1,7 @@
 //! What an older planning record belongs to, from what is written in it, in the shifts' own records
 //! and in the plans that wait.
 
+use crate::said::{said, Said};
 use std::collections::BTreeSet;
 use std::fs;
 
@@ -201,28 +202,44 @@ fn never_started(key: &str, held: &BTreeSet<String>, known: &[ShiftAt]) -> Owner
         [] => {}
         several => {
             return Owner::Unsure {
-                why: "more than one shift works from a revision it names".into(),
+                why: said!(
+                    "revisionOfSeveral",
+                    "more than one shift works from a revision it names"
+                ),
                 shifts: folders(several),
             }
         }
     }
     let alike: Vec<&ShiftAt> = known.iter().filter(|s| s.called(key)).collect();
     if alike.is_empty() {
-        return Owner::Open(
-            "it names no start, and no shift works from a revision it names".into(),
-        );
+        return Owner::Open(said!(
+            "namesNoStart",
+            "it names no start, and no shift works from a revision it names"
+        ));
     }
     Owner::Unsure {
-        why: "it names no start, and only its name is that of a shift".into(),
+        why: said!(
+            "onlyItsName",
+            "it names no start, and only its name is that of a shift"
+        ),
         shifts: folders(&alike),
     }
 }
 
+/// The name a start gives its shift, as a sentence names it.
+fn run_of(act: &Act) -> Said {
+    act.run.as_deref().map_or_else(
+        || said!("shiftWithNoName", "with no name"),
+        |run| said!("shiftNamed", "{shift}", shift = run),
+    )
+}
+
 /// What a start that names no revision says of itself.
-fn no_revision(act: &Act) -> String {
-    format!(
-        "it names no revision shift {} started from",
-        act.run.as_deref().unwrap_or("with no name")
+fn no_revision(act: &Act) -> Said {
+    said!(
+        "namesNoRevision",
+        "it names no revision shift {shift} started from",
+        shift = run_of(act)
     )
 }
 
@@ -259,11 +276,11 @@ fn starts<'a>(acts: &[Act], known: &'a [ShiftAt]) -> (Vec<&'a ShiftAt>, Vec<&'a 
 /// The owner of a record whose last start is `acts[last]`.
 fn started(acts: &[Act], last: usize, known: &[ShiftAt]) -> Owner {
     let (proven, alike, here) = starts(acts, known);
-    let unsure = |why: String, of: &[&ShiftAt]| Owner::Unsure {
+    let unsure = |why: Said, of: &[&ShiftAt]| Owner::Unsure {
         why,
         shifts: folders(of),
     };
-    let run = acts[last].run.as_deref().unwrap_or("with no name");
+    let run = run_of(&acts[last]);
     match proven.as_slice() {
         [one] => {
             if let Some(act) = acts
@@ -271,14 +288,20 @@ fn started(acts: &[Act], last: usize, known: &[ShiftAt]) -> Owner {
                 .find(|a| a.action == "started" && a.revision.is_empty())
             {
                 return unsure(
-                    format!("{}, only a name", no_revision(act)),
+                    said!(
+                        "onlyAName",
+                        "{start}, only a name",
+                        start = no_revision(act)
+                    ),
                     &proven,
                 );
             }
             if !here {
                 return unsure(
-                    "it names more than one start, and only one of those shifts is in this project"
-                        .into(),
+                    said!(
+                        "oneStartHere",
+                        "it names more than one start, and only one of those shifts is in this project"
+                    ),
                     &proven,
                 );
             }
@@ -287,18 +310,24 @@ fn started(acts: &[Act], last: usize, known: &[ShiftAt]) -> Owner {
                 .find(|a| a.action != "reviewed" && a.revision != acts[last].revision)
             {
                 return unsure(
-                    format!(
-                        "its plan was {} again at revision {} after shift {run} started",
-                        act.action, act.revision
+                    said!(
+                        "plannedAgain",
+                        "its plan was {action} again at revision {revision} after shift {shift} started",
+                        action = act.action,
+                        revision = act.revision,
+                        shift = run
                     ),
                     &proven,
                 );
             }
             if let Some((own, older)) = conflict(&one.acts, acts) {
                 return unsure(
-                    format!(
-                        "it says {} at revision {}, and the shift's own record says revision {}",
-                        older.action, older.revision, own.revision
+                    said!(
+                        "revisionsDiffer",
+                        "it says {action} at revision {revision}, and the shift's own record says revision {own}",
+                        action = older.action,
+                        revision = older.revision,
+                        own = own.revision
                     ),
                     &proven,
                 );
@@ -306,23 +335,33 @@ fn started(acts: &[Act], last: usize, known: &[ShiftAt]) -> Owner {
             Owner::Shift(one.dir.clone())
         }
         [] if alike.is_empty() => {
-            Owner::Open(format!("shift {run}, which started from it, is not in this project"))
+            Owner::Open(said!(
+                "startedElsewhere",
+                "shift {shift}, which started from it, is not in this project",
+                shift = run
+            ))
         }
         [] if acts[last].revision.is_empty() => unsure(
-            format!(
-                "{}, and only the name is that of a shift",
-                no_revision(&acts[last])
+            said!(
+                "onlyTheName",
+                "{start}, and only the name is that of a shift",
+                start = no_revision(&acts[last])
             ),
             &alike,
         ),
         [] => unsure(
-            format!(
-                "it says shift {run} started at revision {}, and the shift of that name works from another",
-                acts[last].revision
+            said!(
+                "otherRevision",
+                "it says shift {shift} started at revision {revision}, and the shift of that name works from another",
+                shift = run,
+                revision = acts[last].revision
             ),
             &alike,
         ),
-        several => unsure("more than one shift started from it".into(), several),
+        several => unsure(
+            said!("startedSeveral", "more than one shift started from it"),
+            several,
+        ),
     }
 }
 
@@ -409,8 +448,8 @@ pub(super) fn entry((text, topic): (&str, &str), known: &[ShiftAt], waiting: &[W
         // A live folder's name may be a later shift's; a filed one is that shift's alone.
         s.filed && names_path(captured, &s.dir) || held.iter().any(|r| at_revision(s, r))
     });
-    let unsure = |why: &str, shifts: &[&ShiftAt]| Owner::Unsure {
-        why: why.to_owned(),
+    let unsure = |why: Said, shifts: &[&ShiftAt]| Owner::Unsure {
+        why,
         shifts: folders(shifts),
     };
     // A newer plan may have the file name an earlier one was written to, which what is proven tells.
@@ -432,16 +471,25 @@ pub(super) fn entry((text, topic): (&str, &str), known: &[ShiftAt], waiting: &[W
         proven.clone()
     };
     match ties.as_slice() {
-        [] => Owner::Open("no shift or waiting plan names it".into()),
+        [] => Owner::Open(said!("namedByNone", "no shift or waiting plan names it")),
         [one] if !one.finished => Owner::AtWork(one.dir.clone()),
         _ if !inbox::handled(text, PLAN_RECORD_CLOSED) => unsure(
-            "it is still open, so it may go on after the shift it names",
+            said!(
+                "stillOpen",
+                "it is still open, so it may go on after the shift it names"
+            ),
             &ties,
         ),
         [one] if !proven.is_empty() => Owner::Shift(one.dir.clone()),
-        _ if !proven.is_empty() => unsure("more than one shift is at what it names", &ties),
+        _ if !proven.is_empty() => unsure(
+            said!("severalAtIt", "more than one shift is at what it names"),
+            &ties,
+        ),
         _ => unsure(
-            "only a topic, a name or a mention ties it to a shift",
+            said!(
+                "onlyATopic",
+                "only a topic, a name or a mention ties it to a shift"
+            ),
             &ties,
         ),
     }

@@ -1,5 +1,6 @@
 //! The shift's live state as Doctor reads it: the session on shift, its lease, recovery and the watchman.
 
+use crate::said::said;
 use std::fs;
 
 use nightshift_domain::watch_reason;
@@ -15,16 +16,28 @@ use crate::{lease, shift_records, status, worker};
 pub(super) fn session(r: &mut Report, site: &Site, seen: &mut Seen) {
     let file = site.path("session").unwrap_or_default();
     if is_link(&file) {
-        r.warn("shift-session path is not a usable file");
+        r.warn(said!(
+            "sessionUnusable",
+            "shift-session path is not a usable file"
+        ));
         return;
     }
     if !file.is_file() {
-        r.fact("no .shift-session yet");
+        r.fact(said!("noSession", "no .shift-session yet"));
         if seen.armed && seen.open > 0 {
-            r.warn("armed shift has no session record — a 500 can land before first work");
+            r.warn(said!(
+                "armedNoSession",
+                "armed shift has no session record — a 500 can land before first work"
+            ));
             r.say(
-                "The shift is marked as running, and no agent has worked on it yet.",
-                "If its agent is gone, stop the shift and start it again.",
+                said!(
+                    "runningUnworked",
+                    "The shift is marked as running, and no agent has worked on it yet."
+                ),
+                Some(said!(
+                    "restartIfGone",
+                    "If its agent is gone, stop the shift and start it again."
+                )),
             );
         }
         return;
@@ -35,22 +48,29 @@ pub(super) fn session(r: &mut Report, site: &Site, seen: &mut Seen) {
     seen.transcript = line(1);
     let spid: String = line(2).chars().filter(|c| !c.is_whitespace()).collect();
     seen.host_rec = shift_records::session_host(site);
-    r.fact(format!("recorded host {}", seen.host_rec));
+    r.fact(said!(
+        "recordedHost",
+        "recorded host {host}",
+        host = seen.host_rec
+    ));
     if seen.sid.is_empty() {
-        r.warn("session id line is empty");
+        r.warn(said!("sessionIdEmpty", "session id line is empty"));
         r.act(
             Act::Confirm,
-            "let the next tool call record identity, or accept a fresh-session fallback",
+            said!(
+                "sessionIdEmpty",
+                "let the next tool call record identity, or accept a fresh-session fallback"
+            ),
         );
     } else {
-        r.fact("session id is present (not printed)");
+        r.fact(said!("sessionId", "session id is present (not printed)"));
         identity_lines(r, seen);
     }
     if is_pid(&spid) {
         if pid_alive(&spid) == Alive::Yes {
-            r.fact(format!("recorded pid {spid} is alive"));
+            r.fact(said!("pidAlive", "recorded pid {pid} is alive", pid = spid));
         } else {
-            r.fact(format!("recorded pid {spid} is dead"));
+            r.fact(said!("pidDead", "recorded pid {pid} is dead", pid = spid));
         }
     }
 }
@@ -69,14 +89,26 @@ fn identity_lines(r: &mut Report, seen: &Seen) {
         return;
     };
     let title = crate::hosts::field(&seen.host_rec, "TITLE").unwrap_or_default();
-    r.fact(format!("{title} identity kind {kind}"));
+    r.fact(said!(
+        "identityKind",
+        "{agent} identity kind {kind}",
+        agent = title,
+        kind = kind
+    ));
     if kind != "resumable" {
-        r.warn(format!(
-            "recorded {title} identity is {kind} — watchman must not claim it resumed that thread"
+        r.warn(said!(
+            "identityNotResumable",
+            "recorded {agent} identity is {kind} — watchman must not claim it resumed that thread",
+            agent = title,
+            kind = kind
         ));
         r.act(
             Act::Blocked,
-            format!("capture a resumable {title} session id before relying on overnight revival"),
+            said!(
+                "identityNotResumable",
+                "capture a resumable {agent} session id before relying on overnight revival",
+                agent = title
+            ),
         );
     }
 }
@@ -91,20 +123,36 @@ pub(super) fn lease_lines(r: &mut Report, site: &Site, origin: &Origin, seen: &m
     );
     if fs::symlink_metadata(&file).is_err() {
         if seen.armed && !seen.sid.is_empty() {
-            r.warn("armed shift has no process lease — the bound session's next tool call must bootstrap it");
+            r.warn(said!(
+                "armedNoLease",
+                "armed shift has no process lease — the bound session's next tool call must bootstrap it"
+            ));
             r.say(
-                "No agent holds the running shift at this moment. Its agent takes it up again with its next step.",
-                "If its agent is gone, stop the shift and start it again.",
+                said!(
+                    "noAgentHolds",
+                    "No agent holds the running shift at this moment. Its agent takes it up again with its next step."
+                ),
+                Some(said!(
+                    "restartIfGone",
+                    "If its agent is gone, stop the shift and start it again."
+                )),
             );
         }
         return;
     }
     let Some(l) = lease::load(site) else {
         seen.lease_state = "malformed";
-        r.warn("process lease is malformed — ownership cannot be proven");
+        r.warn(said!(
+            "leaseMalformed",
+            "process lease is malformed — ownership cannot be proven"
+        ));
         r.act(
             Act::Blocked,
-            format!("run {stop}, then Start again; never guess or edit .shift-lease"),
+            said!(
+                "leaseMalformed",
+                "run {command}, then Start again; never guess or edit .shift-lease",
+                command = stop
+            ),
         );
         return;
     };
@@ -118,9 +166,17 @@ pub(super) fn lease_lines(r: &mut Report, site: &Site, origin: &Origin, seen: &m
     };
     if !l.pid.is_empty() {
         if state == Alive::Yes {
-            r.fact(format!("lease holder pid {} is alive", l.pid));
+            r.fact(said!(
+                "leaseHolderAlive",
+                "lease holder pid {pid} is alive",
+                pid = l.pid
+            ));
         } else {
-            r.fact(format!("lease holder pid {} is not confirmed alive", l.pid));
+            r.fact(said!(
+                "leaseHolderUnconfirmed",
+                "lease holder pid {pid} is not confirmed alive",
+                pid = l.pid
+            ));
         }
     }
     recovery_lines(r, site, (&l, state), seen, &stop);
@@ -128,23 +184,37 @@ pub(super) fn lease_lines(r: &mut Report, site: &Site, origin: &Origin, seen: &m
 
 /// Who the lease belongs to, and a block when its host disagrees with the recorded session's.
 fn lease_holder(r: &mut Report, l: &lease::Lease, seen: &Seen, stop: &str) {
-    r.fact(format!(
-        "process lease host {} generation {}",
-        l.host, l.generation
+    r.fact(said!(
+        "lease",
+        "process lease host {host} generation {generation}",
+        host = l.host,
+        generation = l.generation
     ));
     if l.nonce.is_empty() {
-        r.fact("process lease belongs to the interactive shift process");
+        r.fact(said!(
+            "leaseInteractive",
+            "process lease belongs to the interactive shift process"
+        ));
     } else {
-        r.fact("process lease belongs to a watchman recovery (capability not printed)");
+        r.fact(said!(
+            "leaseRecovery",
+            "process lease belongs to a watchman recovery (capability not printed)"
+        ));
     }
     if seen.host_rec != "none" && l.host != seen.host_rec {
-        r.warn(format!(
-            "process lease host {} disagrees with recorded session host {}",
-            l.host, seen.host_rec
+        r.warn(said!(
+            "leaseHostDiffers",
+            "process lease host {host} disagrees with recorded session host {recorded}",
+            host = l.host,
+            recorded = seen.host_rec
         ));
         r.act(
             Act::Blocked,
-            format!("run {stop}, then Start again; do not rewrite the lease by hand"),
+            said!(
+                "leaseHostDiffers",
+                "run {command}, then Start again; do not rewrite the lease by hand",
+                command = stop
+            ),
         );
     }
 }
@@ -158,26 +228,57 @@ fn recovery_lines(
     stop: &str,
 ) {
     let alive = state == Alive::Yes;
-    let wait = format!("wait until the recovery worker exits, or run {stop}; reopening the recorded conversation stays blocked while that worker holds the lease");
+    let wait = || {
+        said!(
+            "recoveryAlive",
+            "wait until the recovery worker exits, or run {command}; reopening the recorded conversation stays blocked while that worker holds the lease",
+            command = stop
+        )
+    };
+    let worker_alive = || {
+        said!(
+            "recoveryAlive",
+            "recovery worker is alive; the recorded conversation cannot reclaim yet"
+        )
+    };
     if crate::fence::reason_code(site) == "clock-out-failed" {
-        r.warn("terminal clock-out failed without releasing the shift");
+        r.warn(said!(
+            "clockOutFailed",
+            "terminal clock-out failed without releasing the shift"
+        ));
         if l.nonce.is_empty() {
-            r.fact("process lease restored to the interactive shift; the recorded conversation can operate");
+            r.fact(said!(
+                "leaseRestored",
+                "process lease restored to the interactive shift; the recorded conversation can operate"
+            ));
             r.act(
                 Act::Confirm,
-                format!("reopen the recorded conversation to continue or run {stop}; Start re-arms after Stop"),
+                said!(
+                    "clockOutFailed",
+                    "reopen the recorded conversation to continue or run {command}; Start re-arms after Stop",
+                    command = stop
+                ),
             );
         } else if alive {
-            r.fact("recovery worker is alive; the recorded conversation cannot reclaim yet");
-            r.act(Act::Confirm, wait);
+            r.fact(worker_alive());
+            r.act(Act::Confirm, wait());
         } else {
-            r.fact(format!("recovery worker is not confirmed alive after a failed clock-out; run {stop}, then Start"));
+            r.fact(said!(
+                "recoveryUnconfirmed",
+                "recovery worker is not confirmed alive after a failed clock-out; run {command}, then Start",
+                command = stop
+            ));
         }
     } else if !l.nonce.is_empty() && alive {
-        r.fact("recovery worker is alive; the recorded conversation cannot reclaim yet");
-        r.act(Act::Confirm, wait);
+        r.fact(worker_alive());
+        r.act(Act::Confirm, wait());
     } else if !l.nonce.is_empty() && !seen.sid.is_empty() && state == Alive::No {
-        r.fact(format!("lease held by a dead recovery attempt (generation {}, pid {}); the recorded conversation reclaims it on its next tool call", l.generation, l.pid));
+        r.fact(said!(
+            "leaseOfDeadRecovery",
+            "lease held by a dead recovery attempt (generation {generation}, pid {pid}); the recorded conversation reclaims it on its next tool call",
+            generation = l.generation,
+            pid = l.pid
+        ));
     }
 }
 
@@ -185,57 +286,118 @@ fn recovery_lines(
 pub(super) fn watchman(r: &mut Report, site: &Site, seen: &Seen) {
     let watching = watchman_start::watching(site);
     match &watching {
-        Watching::Alive(pid) => r.fact(format!("watchman pid {pid} is alive")),
+        Watching::Alive(pid) => r.fact(said!(
+            "watchmanAlive",
+            "watchman pid {pid} is alive",
+            pid = pid
+        )),
         Watching::Removed(_, sentence) => r.warn(sentence.clone()),
         Watching::Stale(pid) => {
-            r.fact(format!("watchman pid {pid} is stale"));
+            r.fact(said!(
+                "watchmanStale",
+                "watchman pid {pid} is stale",
+                pid = pid
+            ));
             if !seen.armed {
                 r.act(
                     Act::Safe,
-                    "remove leftover .watchman — the recorded process is gone and no shift is armed",
+                    said!(
+                        "watchmanStale",
+                        "remove leftover .watchman — the recorded process is gone and no shift is armed"
+                    ),
                 );
             }
         }
-        Watching::Unusable => r.warn("watchman pidfile path is not a usable file"),
-        Watching::None => r.fact("no live watchman pid file"),
+        Watching::Unusable => r.warn(said!(
+            "watchmanUnusable",
+            "watchman pidfile path is not a usable file"
+        )),
+        Watching::None => r.fact(said!("noWatchman", "no live watchman pid file")),
     }
     let code = crate::fence::reason_code(site);
     if !code.is_empty() {
-        r.fact(format!(
-            "watchman reason {code} ({})",
-            watch_reason::label(&code)
+        let known = watch_reason::known(&code);
+        let label = super::keyed(
+            format!(
+                "watchReason.{}",
+                if known { code.as_str() } else { "unknown" }
+            ),
+            watch_reason::label(&code).to_owned(),
+        );
+        r.fact(said!(
+            "watchReason",
+            "watchman reason {code} ({label})",
+            code = code,
+            label = label
         ));
     }
-    if let Some(stuck) = status::stuck_sentence(site) {
+    if let Some(stuck) = status::stuck_said(site) {
         r.warn(stuck);
     }
     let uncovered = matches!(watching, Watching::Stale(_) | Watching::None);
     if uncovered && watchman_start::wanted(site) {
-        r.warn("shift is armed with open boxes and no watchman — a crash or usage limit will not be revived");
-        r.act(Act::Confirm, format!("arm it again with {}: it changes nothing else about the shift, and says why if it cannot arm (its output is in {}); or work the list in the live session", watchman_start::command(site, None), site.name("watchman-log")));
+        let start = watchman_start::command(site, None);
+        r.warn(said!(
+            "noWatchmanArmed",
+            "shift is armed with open boxes and no watchman — a crash or usage limit will not be revived"
+        ));
+        r.act(
+            Act::Confirm,
+            said!(
+                "noWatchmanArmed",
+                "arm it again with {command}: it changes nothing else about the shift, and says why if it cannot arm (its output is in {path}); or work the list in the live session",
+                command = start,
+                path = site.name("watchman-log")
+            ),
+        );
         r.say(
-            "The shift runs without a watchman, so nothing brings its agent back after a crash or a usage limit.",
-            &format!("Start its watchman on the shift's page, or with {}. Nothing else about the shift changes.", super::in_short(&watchman_start::command(site, None))),
+            said!(
+                "runsWithoutWatchman",
+                "The shift runs without a watchman, so nothing brings its agent back after a crash or a usage limit."
+            ),
+            Some(said!(
+                "runsWithoutWatchman",
+                "Start its watchman on the shift's page, or with {command}. Nothing else about the shift changes.",
+                command = start
+            )),
         );
     }
 }
 
 /// Evidence, liveness, activity, the checkpoint, stalls and the tooling cache.
 pub(super) fn liveness(r: &mut Report, site: &Site) {
-    r.fact(format!("evidence {}", status::evidence_counts(site)));
-    r.fact(format!("liveness {}", status::liveness(site)));
-    if let Some(idle) = status::idle_sentence(site) {
+    r.fact(said!(
+        "evidence",
+        "evidence {counts}",
+        counts = status::evidence_counts(site)
+    ));
+    let liveness = status::liveness(site);
+    r.fact(said!(
+        "liveness",
+        "liveness {state}",
+        state = super::keyed(format!("liveness.{liveness}"), liveness.to_owned())
+    ));
+    if let Some(idle) = status::idle_said(site) {
         r.fact(idle);
     }
     match shift_records::pulse_epoch(site) {
-        Some(at) => r.fact(format!("last activity epoch {at}")),
-        None => r.fact("last activity none"),
+        Some(at) => r.fact(said!(
+            "lastActivity",
+            "last activity epoch {epoch}",
+            epoch = at
+        )),
+        None => r.fact(said!("noActivity", "last activity none")),
     }
-    r.fact(format!(
-        "last checkpoint {}",
-        worker::checkpoint_token(site)
+    r.fact(said!(
+        "checkpoint",
+        "last checkpoint {checkpoint}",
+        checkpoint = worker::checkpoint_token(site)
     ));
-    r.fact(format!("stall attempts {}", status::stall_attempts(site)));
+    r.fact(said!(
+        "stallAttempts",
+        "stall attempts {count}",
+        count = status::stall_attempts(site)
+    ));
     let caps = site.path("capabilities").unwrap_or_default();
     if is_plain_file(&caps) {
         let n = fs::read_to_string(&caps)
@@ -248,6 +410,10 @@ pub(super) fn liveness(r: &mut Report, site: &Site) {
                 serde_json::Value::String(s) => s.chars().count(),
                 _ => 0,
             });
-        r.fact(format!("tooling cache items={n}"));
+        r.fact(said!(
+            "toolingCache",
+            "tooling cache items={count}",
+            count = n
+        ));
     }
 }

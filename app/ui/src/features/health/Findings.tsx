@@ -1,5 +1,5 @@
 import type { ProjectHealth } from "@contracts/health";
-import { HEALTH_LEVELS } from "@contracts/health";
+import { HEALTH_LEVELS, REPAIR_OUTCOMES } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Button, Code, Group, Paper, Spoiler, Stack, Text } from "@mantine/core";
 import { useState } from "react";
@@ -9,6 +9,7 @@ import type { PlacedFinding } from "./health";
 import { commandOf, countsOf, findingsOf, LEVEL_COLOURS } from "./health";
 import { OwnerChoice } from "./OwnerChoice";
 import { InlineText } from "@shared/markdown/InlineText";
+import { adviceText, foundText } from "./wording";
 
 /** Three lines of small text; a longer "what to do" folds to them, the rest one click away. */
 const LONG_TEXT_HEIGHT = 66;
@@ -16,9 +17,11 @@ const LONG_TEXT_HEIGHT = 66;
 
 /** One finding: how it stands, what was found, what to do, and the button or the command that does it. */
 const FindingRow = ({ projectId, placed, onFix, fixing }: Readonly<{ projectId: string; placed: PlacedFinding; onFix: (fix: readonly string[]) => void; fixing: boolean }>) => {
-  const { t } = useTranslation(NAMESPACES.health);
+  const { t, i18n } = useTranslation(NAMESPACES.health);
   const { t: tCommon } = useTranslation(NAMESPACES.common);
   const { finding, shift } = placed;
+  const wording = { i18n, ns: NAMESPACES.health };
+  const advice = adviceText(wording, finding);
   return (
     <Paper withBorder radius="md" p="sm" data-testid="health-finding" data-level={finding.level} data-area={finding.area}>
       <Stack gap={6}>
@@ -36,12 +39,12 @@ const FindingRow = ({ projectId, placed, onFix, fixing }: Readonly<{ projectId: 
           )}
         </Group>
         <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-          <InlineText text={finding.text} />
+          <InlineText text={foundText(wording, finding)} />
         </Text>
-        {finding.action !== null && (
+        {advice !== null && (
           <Spoiler maxHeight={LONG_TEXT_HEIGHT} showLabel={tCommon("longText.more")} hideLabel={tCommon("longText.less")} styles={{ control: { fontSize: "var(--mantine-font-size-xs)" } }}>
             <Text size="sm" c="dimmed" style={{ overflowWrap: "anywhere" }}>
-              {t("whatToDo")}: {finding.action}
+              {t("whatToDo")}: <InlineText text={advice} />
             </Text>
           </Spoiler>
         )}
@@ -95,8 +98,8 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
         </Alert>
       )}
       {repair.data !== undefined && (
-        <Alert color={repair.data.done ? "teal" : "orange"} variant="light" role="status" data-testid="health-repair" data-done={repair.data.done}>
-          <Text size="sm">{repair.data.heldBy === null ? t(repair.data.done ? "fixed" : "notFixed") : t(repair.data.heldBy === "" ? "heldOpen" : "heldOpenIn", { program: repair.data.heldBy })}</Text>
+        <Alert color={repair.data.outcome === REPAIR_OUTCOMES.done ? "teal" : "orange"} variant="light" role="status" data-testid="health-repair" data-done={repair.data.done} data-outcome={repair.data.outcome}>
+          <Text size="sm">{repair.data.heldBy === null ? t(`repaired.${repair.data.outcome}`) : t(repair.data.heldBy === "" ? "heldOpen" : "heldOpenIn", { program: repair.data.heldBy })}</Text>
           {repair.data.heldBy === null && repair.data.said !== "" && (
             <Code block dir="ltr" mt="xs" aria-label={t("said")}>
               {repair.data.said}
