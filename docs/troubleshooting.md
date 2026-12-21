@@ -314,7 +314,8 @@ happen until the revived session finishes. `shift-log.md` provides an optional l
 history only when you want to inspect or interact with it.
 
 To take over from the stale panel, write in it: the shift is handed to that conversation and the
-background session ends. Its answer starts by saying so.
+background session ends. Its answer starts by saying so. Other conversations in the same
+project remain ordinary and can work normally; only a second Start is refused while this shift is active.
 
 If Doctor says the lease is malformed, or work was already interleaved before the fence took
 effect, run Stop (`/nightshift:stop`) from a separate conversation, or use `ns stop-shift` from a
