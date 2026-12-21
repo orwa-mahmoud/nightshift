@@ -342,6 +342,10 @@ export interface PlanShift {
   readonly questions: ShiftChoice<ShiftQuestions>;
   /** Whole hours the shift may last; 0 is no limit. */
   readonly hours: ShiftChoice<number>;
+  /** Whether the agent commits its work; how many commits is its to decide unless the contract says. */
+  readonly commit: ShiftChoice<boolean>;
+  /** Whether the agent pushes what it commits. */
+  readonly push: ShiftChoice<boolean>;
 }
 
 export interface PlanSection {
@@ -385,7 +389,7 @@ export type PlanEdit =
   | { readonly op: "remove"; readonly item: PlanItemRef; readonly revision?: string }
   | { readonly op: "gates"; readonly commands: readonly string[]; readonly revision?: string }
   | { readonly op: "section"; readonly heading: string; readonly text: string; readonly revision?: string }
-  | { readonly op: "shift"; readonly checks?: ShiftChecks; readonly questions?: ShiftQuestions; readonly hours?: number }
+  | { readonly op: "shift"; readonly checks?: ShiftChecks; readonly questions?: ShiftQuestions; readonly hours?: number; readonly commit?: boolean; readonly push?: boolean }
   | { readonly op: "touches"; readonly item: PlanItemRef; readonly files: readonly string[]; readonly revision?: string }
   | PlanAgentEdit
   /** Null leaves it to what every shift starts with. */
@@ -603,6 +607,50 @@ export interface WorktreeChange {
 /** The query parameter that names the shift whose settings are asked for; without it, the project's. */
 export const ASK_OWNER_SHIFT = "shift";
 
+/** The query parameter that names the waiting plan whose settings are asked for. */
+export const SETTINGS_PLAN = "plan";
+
+/** How a setting's value is given: a switch, a whole number, one of its choices, words, or a list or block written as JSON. */
+export const RULE_SETTING_KINDS = ["switch", "number", "choice", "text", "json"] as const;
+export type RuleSettingKind = (typeof RULE_SETTING_KINDS)[number];
+
+/** Whose value a setting has: the plan's or the shift's own, the project's rules, or the value Nightshift ships with. */
+export const RULE_SETTING_SOURCES = ["own", "project", "built-in"] as const;
+export type RuleSettingSource = (typeof RULE_SETTING_SOURCES)[number];
+
+/** One setting of the rules file, for the project, a waiting plan or a shift. */
+export interface RuleSetting {
+  /** Its full name, as `ns set-rule` takes it, such as `shift.commit`. */
+  readonly name: string;
+  readonly kind: RuleSettingKind;
+  /** For a choice, the words it takes. */
+  readonly choices: readonly string[];
+  /** For a number, the least it takes; null when it names none. */
+  readonly minimum: number | null;
+  /** For a number, whether it may be left empty. */
+  readonly nullable: boolean;
+  /** What the rules schema says of it. */
+  readonly description: string;
+  /** The value in force there; null when nothing says one. */
+  readonly value: unknown;
+  readonly source: RuleSettingSource;
+  /** What the project's rules say of it; null when they say nothing. */
+  readonly project: unknown;
+  /** The value Nightshift ships with; null when it has none. */
+  readonly builtIn: unknown;
+  /** A plan's or a shift's own value that is not the project's. */
+  readonly differs: boolean;
+  /** False for what is changed elsewhere: a running shift's length is its deadline. */
+  readonly changeable: boolean;
+}
+
+export interface RuleSettingsResponse {
+  readonly settings: readonly RuleSetting[];
+}
+
+/** A change to one setting: its new value, JSON null included where it takes one, or `reset`, which takes the place's own value off so the project's, or for the project the built-in one, answers. */
+export type RuleSettingChange = { readonly name: string; readonly value: unknown } | { readonly name: string; readonly reset: true };
+
 /** The body of the answer when another answer to the decision took effect first. */
 export interface DecisionAnsweredBody {
   readonly error: "decision-answered";
@@ -692,6 +740,8 @@ export const PLAN_PATHS = {
   askOwner: "/api/projects/:projectId/ask-owner",
   /** Whether merged Builder worktrees are removed by themselves; `?shift=` names one shift. */
   worktrees: "/api/projects/:projectId/worktrees",
+  /** GET a `RuleSettingsResponse` of every setting; POST a `RuleSettingChange`. `?plan=` names a waiting plan, `?shift=` a shift; without either, the project's. */
+  settings: "/api/projects/:projectId/settings",
   /** The agent each role takes when nothing names one; POST a role with its seat to change it. */
   agentDefaults: "/api/projects/:projectId/agent-defaults",
   assignment: "/api/projects/:projectId/plans/:planKey/items/:itemId/assignment",

@@ -35,6 +35,9 @@ export const QUERY_KEYS = {
   askOwner: (projectId: string, shiftId: string | null) => ["ask-owner", projectId, shiftId ?? ""] as const,
   worktreesOf: (projectId: string) => ["worktrees", projectId] as const,
   worktrees: (projectId: string, shiftId: string | null) => ["worktrees", projectId, shiftId ?? ""] as const,
+  /** Every setting of a project, a waiting plan or a shift. */
+  ruleSettingsOf: (projectId: string) => ["rule-settings", projectId] as const,
+  ruleSettings: (projectId: string, place: string) => ["rule-settings", projectId, place] as const,
   history: (projectId: string) => ["history", projectId] as const,
   /** The records the project's condensed history stands for, checked against its summaries. */
   originals: (projectId: string) => ["history", projectId, "originals"] as const,

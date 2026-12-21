@@ -230,6 +230,121 @@ fn put(doc: &mut Map<String, Value>, path: &[String], value: Option<&Value>) -> 
     Ok(())
 }
 
+/// How a setting's value is given on a screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// On or off.
+    Switch,
+    /// A whole number, from the schema's minimum when it names one.
+    Number,
+    /// One of the words the schema lists.
+    Choice,
+    /// Words of the person's own.
+    Text,
+    /// A list or a block, written as JSON.
+    Json,
+}
+
+impl Kind {
+    /// Its name, as the app's contract spells it.
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Switch => "switch",
+            Self::Number => "number",
+            Self::Choice => "choice",
+            Self::Text => "text",
+            Self::Json => "json",
+        }
+    }
+}
+
+/// One setting of the rules file: the name `ns set-rule` takes, how its value is given, and what the
+/// schema says of it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Leaf {
+    pub name: String,
+    pub kind: Kind,
+    /// For a choice, the words it takes, in the schema's order.
+    pub choices: Vec<String>,
+    /// For a number, the least it takes.
+    pub minimum: Option<i64>,
+    /// For a number, whether it may also be left empty.
+    pub nullable: bool,
+    pub description: String,
+}
+
+/// The types a schema names, one word or several.
+fn type_words(schema: &Value) -> Vec<&str> {
+    match schema.get("type") {
+        Some(Value::String(t)) => vec![t.as_str()],
+        Some(Value::Array(all)) => all.iter().filter_map(Value::as_str).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn leaf(name: String, schema: &Value) -> Leaf {
+    let types = type_words(schema);
+    let not_null: Vec<&str> = types.iter().copied().filter(|t| *t != "null").collect();
+    let choices: Vec<String> =
+        schema
+            .get("enum")
+            .and_then(Value::as_array)
+            .map_or_else(Vec::new, |all| {
+                all.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            });
+    let kind = match not_null.as_slice() {
+        _ if !choices.is_empty() => Kind::Choice,
+        ["boolean"] => Kind::Switch,
+        ["integer"] => Kind::Number,
+        ["string"] => Kind::Text,
+        _ => Kind::Json,
+    };
+    Leaf {
+        name,
+        kind,
+        choices,
+        minimum: schema.get("minimum").and_then(Value::as_i64),
+        nullable: kind == Kind::Number && types.contains(&"null"),
+        description: schema
+            .get("description")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+    }
+}
+
+fn walk(schema: &Value, at: &str, skip: &[&str], out: &mut Vec<Leaf>) {
+    let Some(named) = schema.get("properties").and_then(Value::as_object) else {
+        out.push(leaf(at.to_owned(), schema));
+        return;
+    };
+    for (key, inner) in named {
+        let name = if at.is_empty() {
+            key.clone()
+        } else {
+            format!("{at}.{key}")
+        };
+        if key.starts_with('$') || skip.contains(&name.as_str()) {
+            continue;
+        }
+        walk(inner, &name, skip, out);
+    }
+}
+
+/// Every setting `schema` describes, in its order: each named key that holds no further named keys,
+/// by the full name [`find`] takes. A block of free keys, such as a list of custom agents, is one
+/// setting written as JSON. The blocks `skip` names are left out with all they hold.
+#[must_use]
+pub fn leaves(schema: &Value, skip: &[&str]) -> Vec<Leaf> {
+    let mut out = Vec::new();
+    walk(schema, "", skip, &mut out);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -315,5 +430,44 @@ mod tests {
         assert_eq!(rule.of(&doc), Some(&"allow".into()));
         rule.put(&mut doc, None).expect("taken out");
         assert_eq!(Value::Object(doc).to_string(), r#"{"stallMax":2}"#);
+    }
+
+    #[test]
+    fn every_setting_of_the_schema_is_listed_with_how_it_is_given() {
+        let schema = serde_json::json!({
+            "properties": {
+                "$schema": { "type": "string" },
+                "stallMax": { "type": "integer", "minimum": 0, "description": "Stalls." },
+                "shift": { "type": "object", "properties": {
+                    "hours": { "type": ["integer", "null"] },
+                    "isolation": { "type": "string", "enum": ["none", "worktree"] },
+                    "commit": { "type": "boolean" },
+                    "copyIn": { "type": "array", "items": { "type": "string" } }
+                } },
+                "plan": { "type": "object", "properties": { "contract": { "type": "string" } } }
+            }
+        });
+        let all = leaves(&schema, &["plan"]);
+        let named: Vec<(&str, Kind)> = all.iter().map(|l| (l.name.as_str(), l.kind)).collect();
+        assert_eq!(
+            named,
+            [
+                ("stallMax", Kind::Number),
+                ("shift.hours", Kind::Number),
+                ("shift.isolation", Kind::Choice),
+                ("shift.commit", Kind::Switch),
+                ("shift.copyIn", Kind::Json),
+            ]
+        );
+        assert!(all[1].nullable && !all[0].nullable);
+        assert_eq!(all[0].minimum, Some(0));
+        assert_eq!(all[2].choices, ["none", "worktree"]);
+        for l in &all {
+            assert!(
+                find(&schema, &l.name).is_some(),
+                "{} is found by its name",
+                l.name
+            );
+        }
     }
 }

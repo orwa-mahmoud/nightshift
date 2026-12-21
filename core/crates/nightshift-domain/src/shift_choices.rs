@@ -1,6 +1,7 @@
-//! How one shift works, as its plan says it: when its checks run, what happens to a question only the
-//! owner can answer, and how long it may last. Each is a line under the contract's `## Shift`, so a
-//! plan starts the same way from the app, a conversation and a terminal.
+//! How one shift works: when its checks run, what happens to a question only the owner can answer,
+//! how long it may last, whether the agent commits its work and whether it pushes it. They are kept
+//! in rules, the project's, a plan's or a shift's own, so a plan starts the same way from the app, a
+//! conversation and a terminal.
 
 use std::fmt;
 use std::sync::LazyLock;
@@ -23,6 +24,16 @@ pub(crate) const EARLIER_HEADING: &str = "Run";
 const CHECKS: &str = "Checks";
 const QUESTIONS: &str = "Questions";
 const LENGTH: &str = "Length";
+const COMMIT: &str = "Commit";
+const PUSH: &str = "Push";
+/// The rules' key, in the `shift` block, of whether the agent commits its work.
+pub const COMMIT_RULE: &str = "commit";
+/// The rules' key, in the `shift` block, of whether the agent pushes what it commits.
+pub const PUSH_RULE: &str = "push";
+/// Whether the agent commits its work when no rule says.
+pub const DEFAULT_COMMIT: bool = true;
+/// Whether the agent pushes what it commits when no rule says.
+pub const DEFAULT_PUSH: bool = false;
 /// The minutes a shift waits for the owner's answer when no rule says.
 pub const DEFAULT_WAIT_MINUTES: u64 = 10;
 
@@ -224,6 +235,48 @@ impl Questions {
     }
 }
 
+/// Whether the agent commits its work, in the words it is told.
+#[must_use]
+pub fn commit_words(commit: bool) -> &'static str {
+    if commit {
+        "commit your work, as many commits as you judge unless the contract says"
+    } else {
+        "leave your changes uncommitted for the person to review"
+    }
+}
+
+/// Whether the agent pushes what it commits, in the words it is told.
+#[must_use]
+pub fn push_words(push: bool) -> &'static str {
+    if push {
+        "push your commits to the branch's remote as you make them, without force"
+    } else {
+        "do not push, except where an item says to"
+    }
+}
+
+/// The commit choice `said` names: `commit`, or `leave` (uncommitted), in any case.
+#[must_use]
+pub fn commit_said(said: &str) -> Option<bool> {
+    let said = said.trim().to_lowercase();
+    if said.contains("leave") || said.contains("uncommitted") || said == "false" {
+        Some(false)
+    } else {
+        (said.contains("commit") || said == "true").then_some(true)
+    }
+}
+
+/// The push choice `said` names: `push`, or `do not push`, in any case.
+#[must_use]
+pub fn push_said(said: &str) -> Option<bool> {
+    let said = said.trim().to_lowercase();
+    if said.contains("not") || said.contains("never") || said == "no" || said == "false" {
+        Some(false)
+    } else {
+        (said.contains("push") || said == "yes" || said == "true").then_some(true)
+    }
+}
+
 /// What a plan says about its shift; a line it does not have is the project's to say.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Choices {
@@ -231,6 +284,10 @@ pub struct Choices {
     pub questions: Option<Questions>,
     /// Whole hours; 0 is no limit.
     pub hours: Option<u64>,
+    /// Whether the agent commits its work.
+    pub commit: Option<bool>,
+    /// Whether the agent pushes what it commits.
+    pub push: Option<bool>,
 }
 
 /// The lines of a plan's shift section that say something nobody can read, each by its word and
@@ -303,6 +360,8 @@ impl Choices {
             checks: said(&section, CHECKS).and_then(Checks::parse),
             questions: said(&section, QUESTIONS).and_then(Questions::parse),
             hours: said(&section, LENGTH).and_then(length_hours),
+            commit: None,
+            push: None,
         }
     }
 
@@ -346,6 +405,8 @@ impl Choices {
             checks,
             questions,
             hours: field("shift", "hours").and_then(Value::as_u64),
+            commit: field("shift", COMMIT_RULE).and_then(Value::as_bool),
+            push: field("shift", PUSH_RULE).and_then(Value::as_bool),
         }
     }
 
@@ -356,6 +417,8 @@ impl Choices {
             checks: self.checks.or(earlier.checks),
             questions: self.questions.or(earlier.questions),
             hours: self.hours.or(earlier.hours),
+            commit: self.commit.or(earlier.commit),
+            push: self.push.or(earlier.push),
         }
     }
 
@@ -384,6 +447,12 @@ impl Choices {
             ),
             None => {}
         }
+        if let Some(commit) = self.commit {
+            block("shift", json!({ COMMIT_RULE: commit }));
+        }
+        if let Some(push) = self.push {
+            block("shift", json!({ PUSH_RULE: push }));
+        }
         match self.hours {
             Some(0) => {
                 if let Some(shift) = rules.get_mut("shift").and_then(Value::as_object_mut) {
@@ -402,10 +471,18 @@ pub enum Setting {
     Checks,
     Questions,
     Length,
+    Commit,
+    Push,
 }
 
 impl Setting {
-    pub const ALL: [Self; 3] = [Self::Questions, Self::Checks, Self::Length];
+    pub const ALL: [Self; 5] = [
+        Self::Questions,
+        Self::Checks,
+        Self::Length,
+        Self::Commit,
+        Self::Push,
+    ];
 
     /// Its name, as a line and a person say it.
     #[must_use]
@@ -414,6 +491,8 @@ impl Setting {
             Self::Checks => CHECKS,
             Self::Questions => QUESTIONS,
             Self::Length => LENGTH,
+            Self::Commit => COMMIT,
+            Self::Push => PUSH,
         }
     }
 
@@ -437,6 +516,8 @@ impl Setting {
                 ("askOwner", "onTimeout"),
             ],
             Self::Length => &[("shift", "hours")],
+            Self::Commit => &[("shift", COMMIT_RULE)],
+            Self::Push => &[("shift", PUSH_RULE)],
         };
         for (block, key) in keys {
             if let Some(held) = rules.get_mut(*block).and_then(Value::as_object_mut) {
@@ -450,7 +531,7 @@ impl Setting {
 }
 
 /// The settings a shift works under now, as it is told them: what happens to a question only the
-/// owner can answer, when its checks run, and when it ends.
+/// owner can answer, when its checks run, when it ends, and whether its work is committed and pushed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InForce {
     pub questions: Questions,
@@ -458,6 +539,10 @@ pub struct InForce {
     pub checks: Option<Checks>,
     /// When the shift ends, as a message names the moment; `None` for no limit.
     pub until: Option<String>,
+    /// Whether the agent commits its work.
+    pub commit: bool,
+    /// Whether the agent pushes what it commits.
+    pub push: bool,
 }
 
 impl InForce {
@@ -483,6 +568,8 @@ impl InForce {
                 || "no limit, the shift ends when every item is done".to_owned(),
                 |at| format!("until {at}, then start nothing new"),
             ),
+            Setting::Commit => commit_words(self.commit).to_owned(),
+            Setting::Push => push_words(self.push).to_owned(),
         }
     }
 
@@ -686,6 +773,8 @@ mod tests {
                 then: OnTimeout::Defer,
             }),
             hours: Some(6),
+            commit: Some(false),
+            push: Some(true),
         };
         let mut rules = Map::new();
         all.into_rules(&mut rules);
@@ -693,6 +782,8 @@ mod tests {
         Setting::Checks.take_off(&mut rules);
         assert_eq!(Choices::from_rules(&rules).checks, None);
         Setting::Length.take_off(&mut rules);
+        Setting::Commit.take_off(&mut rules);
+        Setting::Push.take_off(&mut rules);
         assert_eq!(
             Value::Object(rules.clone()),
             json!({ "askOwner": { "mode": "ask", "waitMinutes": 20, "onTimeout": "defer" } })
@@ -715,6 +806,10 @@ mod tests {
         for hours in [0, 1, 7] {
             assert_eq!(length_hours(&length_words(hours)), Some(hours));
         }
+        for on in [true, false] {
+            assert_eq!(commit_said(commit_words(on)), Some(on));
+            assert_eq!(push_said(push_words(on)), Some(on));
+        }
     }
 
     #[test]
@@ -723,10 +818,12 @@ mod tests {
             questions: Questions::Default,
             checks: Some(Checks::EachItem),
             until: Some("2026-12-21 23:00 (UTC+04:00)".to_owned()),
+            commit: true,
+            push: false,
         };
         assert_eq!(
             before.block(),
-            "settings in force:\n- Questions: use the default and go on\n- Checks: after each item\n- Length: until 2026-12-21 23:00 (UTC+04:00), then start nothing new\n"
+            "settings in force:\n- Questions: use the default and go on\n- Checks: after each item\n- Length: until 2026-12-21 23:00 (UTC+04:00), then start nothing new\n- Commit: commit your work, as many commits as you judge unless the contract says\n- Push: do not push, except where an item says to\n"
         );
         let later = InForce {
             until: Some("2026-12-22 01:00 (UTC+04:00)".to_owned()),
@@ -737,14 +834,14 @@ mod tests {
             ["Length: until 2026-12-22 01:00 (UTC+04:00), then start nothing new (was until 2026-12-21 23:00 (UTC+04:00), then start nothing new)"]
         );
         assert_eq!(later.changes(&later.lines()), Vec::<String>::new());
-        assert_eq!(later.changes(&[]).len(), 3);
+        assert_eq!(later.changes(&[]).len(), Setting::ALL.len());
         let open = InForce {
             until: None,
             checks: None,
             ..before
         };
         assert_eq!(
-            open.lines()[1..],
+            open.lines()[1..3],
             [
                 "Checks: as the punch list says in its own words".to_owned(),
                 "Length: no limit, the shift ends when every item is done".to_owned()
@@ -765,12 +862,14 @@ mod tests {
                 then: OnTimeout::Wait,
             }),
             hours: Some(2),
+            commit: Some(false),
+            push: None,
         }
         .into_rules(&mut rules);
         assert_eq!(
             Value::Object(rules),
             json!({
-                "shift": { "isolation": "worktree", "verificationProfile": "custom", "verificationEvery": "30 minutes", "hours": 2 },
+                "shift": { "isolation": "worktree", "verificationProfile": "custom", "verificationEvery": "30 minutes", "hours": 2, "commit": false },
                 "askOwner": { "mode": "ask", "waitMinutes": 10, "onTimeout": "wait" },
             })
         );

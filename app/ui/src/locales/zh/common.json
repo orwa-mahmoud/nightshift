@@ -108,7 +108,8 @@
       "findings": "发现项",
       "history": "历史",
       "health": "健康状况",
-      "archive": "归档"
+      "archive": "归档",
+      "settings": "设置"
     },
     "missing": "这个项目不在你的项目列表里。"
   },

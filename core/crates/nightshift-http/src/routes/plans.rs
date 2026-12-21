@@ -17,6 +17,7 @@ use nightshift_domain::worker_choice::name_ok;
 use nightshift_infra::cast;
 use nightshift_infra::record_index::{Query, Sort};
 use nightshift_infra::rule_change::StatedBy;
+use nightshift_infra::settings_view::Place;
 
 use super::{internal, item_state, Call};
 use crate::Answer;
@@ -338,6 +339,53 @@ fn ask_owner(call: &Call, p: &Path) -> Answer {
     )
 }
 
+/// Every setting of the project, of the waiting plan `?plan=` names, or of the shift `?shift=`
+/// names: read with GET, one changed with POST.
+fn settings(call: &Call, p: &Path) -> Answer {
+    let (shift, change) = match setting_call(call, p) {
+        Ok(asked) => asked,
+        Err(a) => return a,
+    };
+    let plan = nightshift_domain::url_text::query_value(call.url, text("SETTINGS_PLAN"));
+    let place = match (shift, plan) {
+        (Some(shift), None) => Place::Shift(shift),
+        (None, Some(plan)) => Place::Plan(plan),
+        (None, None) => Place::Project,
+        (Some(_), Some(_)) => {
+            return Answer::error(
+                status("badRequest"),
+                error("invalidRequest"),
+                Some("name a plan or a shift, not both"),
+            )
+        }
+    };
+    plans::settings(p, &place, change.as_ref()).map_or_else(
+        |e| failed("reading or changing the settings", e),
+        |rows| {
+            let all: Vec<Value> = rows
+                .iter()
+                .map(|r| {
+                    json!({
+                        "name": r.leaf.name,
+                        "kind": r.leaf.kind.key(),
+                        "choices": r.leaf.choices,
+                        "minimum": r.leaf.minimum,
+                        "nullable": r.leaf.nullable,
+                        "description": r.leaf.description,
+                        "value": r.value,
+                        "source": r.source.key(),
+                        "project": r.project,
+                        "builtIn": r.built_in,
+                        "differs": r.differs(),
+                        "changeable": r.changeable,
+                    })
+                })
+                .collect();
+            ok(&json!({ "settings": all }))
+        },
+    )
+}
+
 fn answer_for(call: &Call, path: &str) -> Option<Answer> {
     let at = |key: &str| path_match(value("PLAN_PATHS", key), path);
     let (get, post) = (call.method == "GET", call.method == "POST");
@@ -387,6 +435,9 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
     }
     if let Some(h) = at("worktrees") {
         return Some(with(&h[0], &|p| worktrees(call, &p)));
+    }
+    if let Some(h) = at("settings") {
+        return Some(with(&h[0], &|p| settings(call, &p)));
     }
     if let Some(h) = at("agentDefaults") {
         return Some(with(&h[0], &|p| agent_defaults_answer(call, &p)));

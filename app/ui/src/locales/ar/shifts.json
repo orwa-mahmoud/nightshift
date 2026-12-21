@@ -39,7 +39,8 @@
     "log": "سجل الوردية",
     "messages": "الرسائل",
     "changes": "ما تغيّر",
-    "gates": "بوابات الفحص"
+    "gates": "بوابات الفحص",
+    "settings": "الإعدادات"
   },
   "changes": {
     "range": "{{branch}} منذ {{base}}",

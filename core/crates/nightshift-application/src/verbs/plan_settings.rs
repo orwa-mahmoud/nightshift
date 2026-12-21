@@ -1,9 +1,11 @@
-//! `ns plan-settings`: how a waiting plan's shift works (its questions, checks and length), kept
-//! in the plan's own rules beside it and never in its text, as the app's plan page keeps them.
+//! `ns plan-settings`: how a waiting plan's shift works (its questions, checks, length, and whether
+//! its work is committed and pushed), kept in the plan's own rules beside it and never in its text,
+//! as the app's plan page keeps them.
 
 use nightshift_domain::plan_edit;
 use nightshift_domain::shift_choices::{
-    length_hours, length_words, Checks, Choices, Questions, Setting,
+    commit_said, commit_words, length_hours, length_words, push_said, push_words, Checks, Choices,
+    Questions, Setting,
 };
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::plan_choice;
@@ -82,12 +84,16 @@ fn choices(said: &[(Setting, String)]) -> Result<(Choices, Vec<Setting>), String
             Setting::Questions => format!("--questions {words:?} is not one: use the default and go on, or ask, wait N minutes, then use the default, leave it open and go on, or keep waiting"),
             Setting::Checks => format!("--checks {words:?} is not one: never, once, at the end, after each item, after every N items, or every N minutes"),
             Setting::Length => format!("--length {words:?} is not one: N hours, or no limit"),
+            Setting::Commit => format!("--commit {words:?} is not one: commit, or leave uncommitted"),
+            Setting::Push => format!("--push {words:?} is not one: push, or do not push"),
         }
         };
         match setting {
             Setting::Questions => set.questions = Some(Questions::parse(words).ok_or_else(unread)?),
             Setting::Checks => set.checks = Some(Checks::parse(words).ok_or_else(unread)?),
             Setting::Length => set.hours = Some(length_hours(words).ok_or_else(unread)?),
+            Setting::Commit => set.commit = Some(commit_said(words).ok_or_else(unread)?),
+            Setting::Push => set.push = Some(push_said(words).ok_or_else(unread)?),
         }
     }
     Ok((set, off))
@@ -118,6 +124,8 @@ fn report(kept: &Choices) {
             Setting::Questions => kept.questions.map(|q| q.to_string()),
             Setting::Checks => kept.checks.map(|c| c.to_string()),
             Setting::Length => kept.hours.filter(|h| *h > 0).map(length_words),
+            Setting::Commit => kept.commit.map(|on| commit_words(on).to_owned()),
+            Setting::Push => kept.push.map(|on| push_words(on).to_owned()),
         };
         let words = own.unwrap_or_else(|| "the project's".to_owned());
         println!("{}: {words}", setting.name());

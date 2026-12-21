@@ -16,7 +16,9 @@ use nightshift_domain::judging::Strategy;
 use nightshift_domain::plan_edit::{self, Edit, Lack, Parts, Refused};
 use nightshift_domain::plan_records::Plan;
 use nightshift_domain::punch;
-use nightshift_domain::shift_choices::{Checks, Choices, Questions};
+use nightshift_domain::shift_choices::{
+    Checks, Choices, Questions, COMMIT_RULE, DEFAULT_COMMIT, DEFAULT_PUSH, PUSH_RULE,
+};
 use nightshift_domain::team;
 use nightshift_domain::worker_choice::name_ok;
 use nightshift_domain::worker_seats::Role;
@@ -120,7 +122,17 @@ fn shift_choices(f: &Map<String, Value>) -> Result<Choices, PlansError> {
             None | Some(Value::Null) => None,
             Some(v) => Some(v.as_u64().ok_or(PlansError::Invalid)?),
         },
+        commit: switch(f, "commit")?,
+        push: switch(f, "push")?,
     })
+}
+
+/// The switch `name` of a request: true or false, `None` when it is left out or null.
+fn switch(f: &Map<String, Value>, name: &str) -> Result<Option<bool>, PlansError> {
+    match f.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v.as_bool().map(Some).ok_or(PlansError::Invalid),
+    }
 }
 
 /// Keeps how the plan `key`'s shift works beside the plan, never in its text.
@@ -583,7 +595,20 @@ fn shift_json(project: &Path, key: &str, text: &str) -> Value {
         "checks": { "value": checks.map(Checks::to_json), "source": from(mine.checks.is_some(), profile.is_some()) },
         "questions": { "value": questions.to_json(), "source": from(mine.questions.is_some(), mode.is_some()) },
         "hours": { "value": mine.hours.unwrap_or(0), "source": from(mine.hours.is_some(), false) },
+        "commit": switch_json(mine.commit, said("shift", COMMIT_RULE).as_deref(), DEFAULT_COMMIT),
+        "push": switch_json(mine.push, said("shift", PUSH_RULE).as_deref(), DEFAULT_PUSH),
     })
+}
+
+/// A switch of the plan's shift with where it comes from: the plan's own value, else the project's
+/// words for it, else the built-in.
+fn switch_json(mine: Option<bool>, project: Option<&str>, built_in: bool) -> Value {
+    let project = project.and_then(|w| w.parse::<bool>().ok());
+    match (mine, project) {
+        (Some(on), _) => json!({ "value": on, "source": "plan" }),
+        (None, Some(on)) => json!({ "value": on, "source": "project" }),
+        (None, None) => json!({ "value": built_in, "source": "built-in" }),
+    }
 }
 
 /// Refuses an edit made from words that have changed since: `part` is how they read now, and
@@ -675,6 +700,7 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
             "was",
             "to",
             "commits",
+            "push",
             "atOnce",
         ],
     )?;

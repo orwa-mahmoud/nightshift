@@ -14,6 +14,7 @@ use nightshift_domain::worker_seats::Role;
 use nightshift_infra::owner_request;
 use nightshift_infra::record_index::{self, Index, Query, Stamp};
 use nightshift_infra::rule_change::{self, Scope, StatedBy};
+use nightshift_infra::settings_view;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::work_target;
@@ -922,4 +923,41 @@ pub fn worktrees(
     let by = rule_change::stated_by(&site, &rule).map_err(PlansError::Unreadable)?;
     let on = worktree_cleanup::enabled(&site).map_err(PlansError::Unreadable)?;
     Ok((on, by))
+}
+
+/// Every setting of the project, of one waiting plan or of one shift, after the change `body` asks
+/// for, when it asks for one: `name`, the setting's full name, and either `value`, its new value,
+/// or `reset` true, which takes the place's own value off so the next one answers.
+///
+/// # Errors
+/// The request is not one, the plan is not there, the change was refused, or the rules cannot be
+/// read.
+pub fn settings(
+    project: &Path,
+    place: &settings_view::Place,
+    body: Option<&Value>,
+) -> Result<Vec<settings_view::Row>, PlansError> {
+    let workspace = workspace_root(project).map_err(|_| PlansError::NotFound)?;
+    let site = Site::open(&workspace, None).map_err(|e| PlansError::Unreadable(e.to_string()))?;
+    if let settings_view::Place::Plan(key) = place {
+        if nightshift_infra::plans::find(&site, key).is_none() {
+            return Err(PlansError::NotFound);
+        }
+    }
+    if let Some(body) = body {
+        let f = object(body, &["name", "value", "reset"])?;
+        let name = f
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|n| !n.trim().is_empty())
+            .ok_or(PlansError::Invalid)?;
+        let value = match (f.get("reset"), f.get("value")) {
+            (Some(Value::Bool(true)), None) => None,
+            (None | Some(Value::Bool(false)), Some(value)) => Some(value),
+            _ => return Err(PlansError::Invalid),
+        };
+        settings_view::change(&site, place, name.trim(), value, IN_THE_APP)
+            .map_err(|why| PlansError::Refused(Some(why)))?;
+    }
+    settings_view::view(&site, place).map_err(PlansError::Unreadable)
 }

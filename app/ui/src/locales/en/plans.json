@@ -548,6 +548,20 @@
         "none": "It ends when every item is done.",
         "some": "It starts nothing new after {{number}} hours, and finishes what is in hand."
       }
+    },
+    "commit": {
+      "label": "Commit the work",
+      "says": {
+        "on": "The agent commits its work; how many commits is its call, unless the contract says.",
+        "off": "The agent leaves every change uncommitted for you to review."
+      }
+    },
+    "push": {
+      "label": "Push the commits",
+      "says": {
+        "on": "The agent pushes what it commits, never with force.",
+        "off": "Nothing is pushed, except where an item says to."
+      }
     }
   },
   "team": {
@@ -835,5 +849,49 @@
     "settings": "Checks and settings",
     "contract": "Contract",
     "council": "Plan together"
+  },
+  "rules": {
+    "label": "Every setting",
+    "intro": {
+      "project": "The project's rules, which every plan and shift starts from. A change here reaches each plan and shift that has no value of its own.",
+      "plan": "This plan's shift starts from the project's settings. A change here holds for this plan's shift alone, and goes with it when it starts.",
+      "shift": "This shift started from the project's settings. A change here holds for this shift alone, from its next step on."
+    },
+    "search": "Find a setting",
+    "onlyDiffering": "Only what differs from the project ({{number}})",
+    "noneDiffer": "Nothing differs from the project.",
+    "noMatch": "No setting matches.",
+    "general": "General",
+    "count": "Settings: {{number}}",
+    "differingCount": "Differs: {{number}}",
+    "source": {
+      "project": {
+        "own": "Set for the project",
+        "project": "Set for the project",
+        "built-in": "Built-in value"
+      },
+      "plan": {
+        "own": "Set on this plan",
+        "project": "The project's",
+        "built-in": "Built-in value"
+      },
+      "shift": {
+        "own": "Set for this shift",
+        "project": "The project's",
+        "built-in": "Built-in value"
+      }
+    },
+    "differs": "Differs from the project",
+    "projectSays": "The project's: {{value}}",
+    "defaultSays": "Built-in: {{value}}",
+    "useProject": "Use the project's",
+    "useDefault": "Use the built-in value",
+    "deadlineElsewhere": "A running shift's length is its deadline; change it where the shift's deadline is shown.",
+    "none": "not set",
+    "empty": "empty",
+    "on": "on",
+    "off": "off",
+    "notJson": "This is not valid JSON.",
+    "save": "Save"
   }
 }
