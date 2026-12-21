@@ -426,6 +426,17 @@ fn a_project_of_the_first_layout_is_finished_whole_too() {
 }
 
 #[test]
+fn the_settings_a_shift_starts_with_take_their_current_names_too() {
+    let p = first_layout("members");
+    p.file("settings/one-core.json", &layout_3_rules());
+    assert!(p.apply(usize::MAX));
+    let text = fs::read_to_string(p.state().join("settings/one-core.json")).expect("it reads");
+    let doc: serde_json::Value = serde_json::from_str(&text).expect("it is JSON");
+    assert_eq!(doc["agents"]["builder"]["host"], "cursor");
+    assert!(doc.get("workers").is_none(), "{text}");
+}
+
+#[test]
 fn an_apply_that_ends_again_and_again_still_finishes() {
     let (changes, finished) = uninterrupted();
     for stride in [2, 3, 7] {

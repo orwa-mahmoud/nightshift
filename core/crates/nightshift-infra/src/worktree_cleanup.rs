@@ -106,6 +106,8 @@ pub enum Fate {
     Gone,
     Kept(Keep),
     Failed(String),
+    /// What says whether it may go could not be read, so nothing is known of it.
+    Unread(String),
 }
 
 /// One Builder's worktree that was looked at.
@@ -144,6 +146,9 @@ impl Looked {
             Fate::Removed | Fate::Gone => None,
             Fate::Kept(why) => Some(why.next(&at)),
             Fate::Failed(_) => Some(Keep::Unreadable(String::new()).next(&at)),
+            Fate::Unread(_) => {
+                Some("put right what could not be read, then archive or clean up again".to_owned())
+            }
         }
     }
 
@@ -153,7 +158,7 @@ impl Looked {
         match &self.fate {
             Fate::Removed | Fate::Gone => false,
             Fate::Kept(why) => !why.passes(),
-            Fate::Failed(_) => true,
+            Fate::Failed(_) | Fate::Unread(_) => true,
         }
     }
 }
@@ -164,6 +169,7 @@ impl std::fmt::Display for Looked {
             Fate::Removed => "removed",
             Fate::Gone => "already gone:",
             Fate::Kept(_) | Fate::Failed(_) => "kept",
+            Fate::Unread(_) => "could not look at",
         };
         write!(
             f,
@@ -183,6 +189,7 @@ impl std::fmt::Display for Looked {
             ),
             Fate::Kept(why) => why.fmt(f),
             Fate::Failed(why) => write!(f, "it could not be removed: {why}"),
+            Fate::Unread(why) => f.write_str(why),
         }?;
         self.next().map_or(Ok(()), |next| write!(f, "; {next}"))
     }
@@ -250,7 +257,7 @@ fn look(site: &Site, agent: &str, repository: &str, record: &Path, when: When) -
     let found = match stands(site, agent, record) {
         Ok(found) => found,
         Err(why) => {
-            looked.fate = Fate::Kept(Keep::Unreadable(why));
+            looked.fate = Fate::Unread(why);
             return looked;
         }
     };
@@ -287,10 +294,17 @@ fn look(site: &Site, agent: &str, repository: &str, record: &Path, when: When) -
 /// Keep what came of `looked` in its worktree's record, and say it in the shift log when it is
 /// news: a worktree that went, or one that stays for a reason that does not pass by itself.
 fn note(site: &Site, record: &Path, looked: &Looked) {
+    if matches!(looked.fate, Fate::Unread(_)) {
+        // Nothing is known of the worktree, so its record says no more than that it was looked at.
+        if let Err(e) = records::set(record, LOOKED, &clock::epoch_now().to_string()) {
+            eprintln!("ns: {} was not written: {e}", record.display());
+        }
+        return;
+    }
     let why = match &looked.fate {
         Fate::Removed | Fate::Gone => String::new(),
         Fate::Kept(why) => why.to_string().replace('\n', " "),
-        Fate::Failed(why) => why.replace('\n', " "),
+        Fate::Failed(why) | Fate::Unread(why) => why.replace('\n', " "),
     };
     let news = records::field(record, KEPT).unwrap_or_default() != why;
     let now = clock::local_now(clock::Precision::Second);

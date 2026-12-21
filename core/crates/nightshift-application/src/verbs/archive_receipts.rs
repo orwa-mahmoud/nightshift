@@ -471,17 +471,27 @@ pub(super) fn release_agents(site: &Site, run_dir: &Path) {
             return;
         }
         Err(why) => {
-            eprintln!("{VERB}: kept the Builders' worktrees: {why}");
+            eprintln!("{VERB}: the Builders' worktrees were not looked at: {why}");
             return;
         }
     };
     looked.sort_by(|a, b| (&a.agent, &a.repository).cmp(&(&b.agent, &b.repository)));
+    // One thing that cannot be read keeps every worktree from being looked at: it is said once.
+    let mut unread: Vec<(&str, usize)> = Vec::new();
     for one in &looked {
-        if matches!(one.fate, Fate::Removed | Fate::Gone) {
+        if let Fate::Unread(why) = &one.fate {
+            match unread.iter_mut().find(|(said, _)| said == why) {
+                Some((_, times)) => *times += 1,
+                None => unread.push((why, 1)),
+            }
+        } else if matches!(one.fate, Fate::Removed | Fate::Gone) {
             println!("{VERB}: {one}");
         } else {
             eprintln!("{VERB}: {one}");
         }
+    }
+    for (why, times) in unread {
+        eprintln!("{VERB}: {times} Builders' worktrees were not looked at: {why}");
     }
     let agents = run_dir.join(nightshift_domain::layout::AGENTS_FOLDER);
     if !is_plain_folder(&agents) {
@@ -512,7 +522,7 @@ pub(super) fn release_agents(site: &Site, run_dir: &Path) {
                     records::field(&record, "path").unwrap_or_default()
                 ),
                 Err(why) => eprintln!(
-                    "{VERB}: kept the {reader} worktree {}: {why}",
+                    "{VERB}: the {reader} worktree {} was not looked at: {why}",
                     records::field(&record, "path").unwrap_or_default()
                 ),
             }
