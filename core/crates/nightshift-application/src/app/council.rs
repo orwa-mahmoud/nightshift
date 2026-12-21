@@ -730,6 +730,24 @@ impl Councils {
         Ok(())
     }
 
+    /// The plan `from` of the project is called `to` now: its councils go with it.
+    pub fn plan_renamed(&self, project_id: &str, from: &str, to: &str) {
+        let ids: Vec<String> = {
+            let mut all = self.lock();
+            all.values_mut()
+                .map(|l| &mut l.council)
+                .filter(|c| c.project_id == project_id && c.plan_key == from)
+                .map(|c| {
+                    to.clone_into(&mut c.plan_key);
+                    c.id.clone()
+                })
+                .collect()
+        };
+        for id in ids {
+            self.keep(&id);
+        }
+    }
+
     /// Whether the conversation `session` is a participant's of some council.
     #[must_use]
     pub fn holds(&self, session: &str) -> bool {

@@ -652,6 +652,22 @@ export interface StartOptions {
 /** Who an item names, as a change sends it: each line whole, and a null clears it. */
 export type ItemAssignment = PlanRoles;
 
+/** What is done with a whole waiting plan, or with where one of its items is. */
+export type PlanManageRequest =
+  /** Its identity, record and links stay with it. */
+  | { readonly op: "rename" | "duplicate"; readonly name: string }
+  /** `keepItems` makes a draft of each open item first. */
+  | { readonly op: "delete"; readonly keepItems: boolean }
+  /** `item` by its id; `to` is a plan's name, started when it is not there. */
+  | { readonly op: "item"; readonly item: string; readonly to: string; readonly copy: boolean };
+
+export interface PlanManaged {
+  /** The plan it is now, the copy, or the plan the item is in; null for one that was deleted. */
+  readonly planKey: string | null;
+  /** The ids of the drafts made of a deleted plan's items. */
+  readonly drafts: readonly string[];
+}
+
 export const PLAN_PATHS = {
   plans: "/api/projects/:projectId/plans",
   plan: "/api/projects/:projectId/plans/:planKey",
@@ -669,6 +685,8 @@ export const PLAN_PATHS = {
   assignment: "/api/projects/:projectId/plans/:planKey/items/:itemId/assignment",
   /** POST a `PlanEdit`. */
   planEdit: "/api/projects/:projectId/plans/:planKey/edits",
+  /** POST a `PlanManageRequest`; answers a `PlanManaged`. */
+  manage: "/api/projects/:projectId/plans/:planKey/manage",
   /** GET who could work on what; POST a `PlanWorkChange`. */
   planWork: "/api/projects/:projectId/plans/:planKey/work",
   /** GET a `PlanAgentsResponse`, with a `PLAN_AGENTS_QUERY`: who each agent of the plan would work as, and what stands in its way. */

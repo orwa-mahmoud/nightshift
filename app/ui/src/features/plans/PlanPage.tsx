@@ -41,6 +41,7 @@ import { seatOfAgent } from "./assignments/use-words";
 import { Saved } from "./Saved";
 import { ContractEditor, sectionOf } from "./ContractEditor";
 import { ItemEditor } from "./ItemEditor";
+import { ManagePlan } from "./ManagePlan";
 import { PlanItemCard } from "./PlanItemCard";
 import { PlanLacks, type PlanPart } from "./PlanLacks";
 import { GATES_HEADING, TextEditor } from "./TextEditor";
@@ -246,6 +247,7 @@ export const PlanPage = () => {
         <Stack gap="lg">
           <PageHeading name={plan.data.plan.name} trail={trail} />
           <PageAction label={tCommon("record.full")} icon={<IconArrowsMaximize size={16} />} onClick={() => { setFullView(true); }} />
+          <ManagePlan projectId={projectId} plan={plan.data.plan} />
           <StartDialog
             projectId={projectId}
             opened={starting}

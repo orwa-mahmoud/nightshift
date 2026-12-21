@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use nightshift_application::app::contract::{error, path_match, status, text, value};
-use nightshift_application::app::plans::{self, PlansError};
+use nightshift_application::app::plans::{self, Managed, PlansError};
 use nightshift_application::app::{plan_agents, plan_edits};
 use nightshift_application::app::{projects, who_works};
 use nightshift_domain::assignment_places::{self, Assigned, Written};
@@ -482,6 +482,30 @@ fn plans_answer(call: &Call, p: &Path) -> Answer {
         }),
         _ => Answer::not_found(),
     }
+}
+
+/// Rename, duplicate or delete a plan, or move one of its items: the councils and the proposal
+/// board the app keeps for a renamed plan go with it.
+pub fn manage_route(shared: &super::Shared, call: &Call) -> Option<Answer> {
+    let holes = path_match(value("PLAN_PATHS", "manage"), crate::path_of(call.url))
+        .filter(|_| call.method == "POST")?;
+    let (id, key) = (&holes[0], &holes[1]);
+    let p = match project(id) {
+        Ok(p) => p,
+        Err(a) => return Some(a),
+    };
+    Some(with_body(call, |b| match plans::manage(&p, key, &b) {
+        Ok(Managed::Under(now)) => {
+            if b["op"] == "rename" && now != *key {
+                shared.councils.plan_renamed(id, key, &now);
+                shared.boards.plan_renamed(id, key, &now);
+            }
+            ok(&json!({ "planKey": now, "drafts": [] }))
+        }
+        Ok(Managed::Deleted(drafts)) => ok(&json!({ "planKey": null, "drafts": drafts })),
+        Ok(Managed::Item(plan)) => ok(&json!({ "planKey": plan, "drafts": [] })),
+        Err(e) => failed("changing a plan", e),
+    }))
 }
 
 /// The contract template a plan starts from, when there is one.

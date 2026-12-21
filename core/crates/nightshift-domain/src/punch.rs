@@ -509,6 +509,23 @@ static TITLE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
 /// blank, a quote or a comment.
 #[must_use]
 pub fn shift_name(text: &str) -> String {
+    first_words(text)
+        .and_then(|line| TITLE.captures(line))
+        .map_or_default(|c| c[2].to_owned())
+}
+
+/// The list under another title: its own title line replaced, or one put above a list with none.
+#[must_use]
+pub fn titled(text: &str, name: &str) -> String {
+    let title = format!("# Punch List — {name}");
+    match first_words(text).filter(|line| TITLE.is_match(line)) {
+        Some(line) => text.replacen(line, &title, 1),
+        None => format!("{title}\n\n{text}"),
+    }
+}
+
+/// The first line of a list that is not blank, a quote or a comment.
+fn first_words(text: &str) -> Option<&str> {
     let mut in_comment = false;
     for line in text.split('\n') {
         let line = line.strip_suffix('\r').unwrap_or(line);
@@ -524,9 +541,9 @@ pub fn shift_name(text: &str) -> String {
             in_comment = !line.contains("-->");
             continue;
         }
-        return TITLE.captures(line).map_or_default(|c| c[2].to_owned());
+        return Some(line);
     }
-    String::new()
+    None
 }
 
 /// The id of the item called `label`, or empty.

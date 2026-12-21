@@ -417,6 +417,71 @@ pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
     plan(project, &slug(&name)).map_err(|_| PlansError::Refused(None))
 }
 
+/// What was done with a whole plan, or with where one of its items is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Managed {
+    /// The plan is under this key now, or a second one is.
+    Under(String),
+    /// It is gone, and these drafts hold its open items.
+    Deleted(Vec<String>),
+    /// The item is in the plan with this key.
+    Item(String),
+}
+
+/// Rename, duplicate or delete the waiting plan `key`, or move or copy one of its items into
+/// another plan, by `ns plan` and `ns plan-item`.
+///
+/// # Errors
+/// The request is not one, no plugin, or the verb refused.
+pub fn manage(project: &Path, key: &str, body: &Value) -> Result<Managed, PlansError> {
+    let f = object(body, &["op", "name", "keepItems", "item", "to", "copy"])?;
+    let word = |name: &str| {
+        f.get(name)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|w| !w.is_empty() && !w.contains(['\n', '\r']))
+            .map(str::to_owned)
+            .ok_or(PlansError::Invalid)
+    };
+    let flag = |name: &str| f.get(name).and_then(Value::as_bool).unwrap_or(false);
+    let said = |args: &[String]| verbs::run_accepted(project, args, &[], |c| c == 0);
+    let op = word("op")?;
+    match op.as_str() {
+        "rename" | "duplicate" => {
+            let name = word("name")?;
+            let mut args = base("plan", project);
+            args.extend([op, key.to_owned(), "--to".to_owned(), name.clone()]);
+            said(&args)?;
+            Ok(Managed::Under(slug(&name)))
+        }
+        "delete" => {
+            let mut args = base("plan", project);
+            args.extend([op, key.to_owned()]);
+            if flag("keepItems") {
+                args.push("--drafts".to_owned());
+            }
+            let kept = said(&args)?
+                .lines()
+                .filter_map(|l| l.strip_prefix("draft ")?.split(' ').next())
+                .map(str::to_owned)
+                .collect();
+            Ok(Managed::Deleted(kept))
+        }
+        "item" => {
+            let to = word("to")?;
+            let mut args = base("plan-item", project);
+            args.extend([word("item")?, "--from".to_owned(), key.to_owned()]);
+            args.extend(["--to".to_owned(), to.clone()]);
+            if flag("copy") {
+                args.push("--copy".to_owned());
+            }
+            said(&args)?;
+            Ok(Managed::Item(slug(&to)))
+        }
+        _ => Err(PlansError::Invalid),
+    }
+}
+
 /// What one line says of its agent, from its JSON form, in the words the line holds.
 pub(super) fn assignment(v: &Value) -> Result<String, PlansError> {
     object(

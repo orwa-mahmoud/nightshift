@@ -33,6 +33,7 @@ mod normalize_output;
 mod pages;
 mod park_needs;
 mod path;
+mod plan;
 mod plan_item;
 mod plan_new;
 mod plan_room;
@@ -132,6 +133,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("normalize-output", normalize_output::run),
     ("park-needs", park_needs::run),
     ("path", path::run),
+    ("plan", plan::run),
     ("plan-enter", plan_room::run_enter),
     ("plan-exit", plan_room::run_exit),
     ("plan-item", plan_item::run),

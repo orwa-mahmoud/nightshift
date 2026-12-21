@@ -792,5 +792,33 @@
     "unknown": "Not among this project's repositories: {{names}}. Choose again before you start.",
     "notHere": "{{name}} (not in this project)",
     "last": "An item works in one repository at least. Tick another before you untick this one."
+  },
+  "manage": {
+    "name": "Name",
+    "copyOf": "Copy of {{name}}",
+    "rename": {
+      "label": "Rename",
+      "title": "Rename this plan",
+      "about": "Its record, its discussion and the links to it stay with it."
+    },
+    "duplicate": {
+      "label": "Duplicate",
+      "title": "Duplicate this plan",
+      "about": "The copy has the same contract, checks and items. The record and the discussion stay with the first."
+    },
+    "delete": {
+      "label": "Delete",
+      "title": "Delete \"{{name}}\"?",
+      "about": "The plan goes with its record and its discussion. This cannot be undone.",
+      "open": "Its open items ({{number}}):",
+      "keep": "Keep these items as drafts"
+    },
+    "item": {
+      "move": "Move to another plan",
+      "copy": "Copy to another plan",
+      "plan": "Plan",
+      "doMove": "Move it",
+      "doCopy": "Copy it"
+    }
   }
 }

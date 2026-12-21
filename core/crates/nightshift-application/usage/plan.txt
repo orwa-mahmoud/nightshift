@@ -1,0 +1,22 @@
+ns plan — rename, duplicate or delete a plan that waits its turn.
+
+  ns plan rename    PLAN --to NAME
+  ns plan duplicate PLAN --to NAME
+  ns plan delete    PLAN [--drafts]
+
+  every form: [--project DIR]
+
+PLAN is a waiting plan's name, its folder's name or its identity. A plan that was started is a
+shift, and is left alone.
+
+rename     gives it another title and folder. Its identity, its record, its discussion and its
+           decisions stay with it, the links to it follow, and so do the project's schedules that
+           start it. Refused when another plan has the name.
+duplicate  makes a second plan with the same contract, checks and items, under an identity of its
+           own and a fresh id for each item. The record and the discussion stay with the first.
+delete     removes the plan's folder, with its record and its discussion. --drafts first keeps
+           each open item as a draft. Refused while a schedule starts it.
+
+Prints `renamed <path>`, `duplicated <path>` or `deleted <key>`, after `draft <id> <title>` for each
+item kept.
+Exit: 0 done · 1 usage/resolve/write · 2 refused
