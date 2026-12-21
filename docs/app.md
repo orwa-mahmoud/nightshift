@@ -40,6 +40,10 @@ is not filed yet, paused and finished ones included, **Archive** every filed shi
 the summarized ones delivered, with time and tokens by shift and by model. A shift's page has its
 items, receipts, decisions, messages, log and timeline, and **Stop the shift**.
 
+**History** in the main menu adds up working time and tokens across every project, by project, by model and,
+once two people have started shifts, by teammate. The period, project, teammate and model filters narrow all
+of it together.
+
 When an agent asks for a longer shift or another rule, its page shows the change with **Accept** and
 **Decline**. Nothing changes until you accept. [Which messages count](shift-lifecycle.md#which-messages-count)
 explains why it asks.
