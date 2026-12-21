@@ -88,10 +88,8 @@ body {
   line-height: var(--mantine-line-height);
 }
 
-code,
-kbd,
-pre,
-samp {
+/* Mantine's own elements keep the size their component gives them. */
+:where(:is(code, kbd, pre, samp):not([class*="mantine-"])) {
   font-family: var(--mantine-font-family-monospace);
   font-size: var(--mantine-font-size-sm);
 }
