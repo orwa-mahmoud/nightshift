@@ -656,5 +656,20 @@
     "doubtful": "请先查看这些",
     "clear": "其余",
     "confirm": "接受（{{number}}）"
+  },
+  "deadline": {
+    "title": "截止时间",
+    "left": "剩余 {{length}}",
+    "passed": "已过截止时间。班次会完成当前条目后停止。",
+    "extend": "延长",
+    "extendTitle": "推迟此班次的结束时间",
+    "now": "将于 {{when}} 结束。",
+    "by": {
+      "hours": "增加小时数",
+      "until": "选择时间"
+    },
+    "hours": "要增加的小时数",
+    "time": "新的截止时间",
+    "later": "请选择晚于当前截止时间的时间。"
   }
 }

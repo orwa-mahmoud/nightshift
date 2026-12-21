@@ -118,6 +118,7 @@ describe("changing a running shift from the app", () => {
     expect((await send(accept, { accept: true }, byPerson)).status).toBe(HTTP_STATUS.notFound);
     expect(await deadline()).toBe(ends + 5 * HOUR_S);
     expect((await shift()).waitingChanges).toEqual([]);
+    expect(Date.parse((await shift()).deadline ?? "")).toBe((ends + 5 * HOUR_S) * 1000);
     expect(await readFile(file("runtime/shift-log.md"), "utf8")).toContain("asked in the app");
   });
 

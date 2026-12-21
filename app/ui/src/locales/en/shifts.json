@@ -669,5 +669,20 @@
     "doubtful": "Look at these first",
     "clear": "The rest",
     "confirm": "Accept ({{number}})"
+  },
+  "deadline": {
+    "title": "Deadline",
+    "left": "{{length}} left",
+    "passed": "It has passed. The shift finishes the item in hand and stops.",
+    "extend": "Extend",
+    "extendTitle": "End this shift later",
+    "now": "It ends {{when}}.",
+    "by": {
+      "hours": "Add hours",
+      "until": "Pick a time"
+    },
+    "hours": "Hours to add",
+    "time": "New deadline",
+    "later": "Pick a time after the current deadline."
   }
 }

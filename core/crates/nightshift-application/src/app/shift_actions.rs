@@ -744,6 +744,17 @@ pub fn file(project: &Path, shift: &Shift) -> Result<Filed, VerbError> {
     }
 }
 
+/// When the running `shift` stops, in seconds since the epoch; `None` for one with no deadline, for
+/// one not at work and for an agent, whose shift keeps the deadline.
+#[must_use]
+pub fn deadline(project: &Path, shift: &Shift) -> Option<i64> {
+    if shift.role != Role::Shift || shift.state != ShiftState::Armed {
+        return None;
+    }
+    let site = Site::open(project, None).ok()?.for_shift(&shift.live_name);
+    nightshift_infra::fence::deadline_file(&site)
+}
+
 /// A later deadline for a shift, as a request's body asks for it: `hours` to add, or `until` as a
 /// time with its offset or an epoch in text.
 ///

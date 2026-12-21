@@ -312,6 +312,9 @@ fn detail(
     if let (Value::Object(o), Value::Object(m)) = (&mut out, more) {
         o.extend(m);
     }
+    if let Some(at) = shift_actions::deadline(project, shift) {
+        out["deadline"] = json!(utc_text(at));
+    }
     out
 }
 
