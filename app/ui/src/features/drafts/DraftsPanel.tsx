@@ -49,8 +49,8 @@ const NOTHING: DraftsResponse = { drafts: [], orders: [], ordersPath: "" };
 const titleCell = wordsCell((draft: Draft) => draft.title, 220);
 const badgesCell = (labels: LabelsResponse, rankOf: (draft: Draft) => ((priority: string) => void) | undefined) => (draft: Draft) => <DraftBadges draft={draft} labels={labels} onPriority={rankOf(draft)} />;
 
-/** What is open over the list: a draft being written or changed, drafts on their way to a plan, or one being dropped. */
-type Over = { readonly kind: "edit"; readonly draft: Draft | null } | { readonly kind: "plan"; readonly drafts: readonly Draft[] } | { readonly kind: "drop"; readonly draft: Draft };
+/** What is open over the list: a draft being written or changed, or drafts on their way to a plan or out of the list. */
+type Over = { readonly kind: "edit"; readonly draft: Draft | null } | { readonly kind: "plan"; readonly drafts: readonly Draft[] } | { readonly kind: "drop"; readonly drafts: readonly Draft[] };
 
 /** A project's drafts and ideas: what is known and waits for a later shift, each one read, ranked, changed, planned or dropped. Hunt's timed orders sit below. */
 export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
@@ -161,7 +161,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
               <Menu.Item leftSection={<second.icon size={16} />} onClick={second.run}>
                 {second.label}
               </Menu.Item>
-              <Menu.Item leftSection={<IconArchive size={16} />} onClick={() => { setOver({ kind: "drop", draft }); }}>
+              <Menu.Item leftSection={<IconArchive size={16} />} onClick={() => { setOver({ kind: "drop", drafts: [draft] }); }}>
                 {t("actions.drop")}
               </Menu.Item>
             </Menu.Dropdown>
@@ -267,6 +267,9 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
             <Button size="compact-sm" variant="subtle" onClick={() => { setChosen([]); }}>
               {t("pick.clear")}
             </Button>
+            <Button size="compact-sm" variant="light" leftSection={<IconArchive size={14} />} onClick={() => { setOver({ kind: "drop", drafts: picked }); }}>
+              {t("actions.drop")}
+            </Button>
             <Button size="compact-sm" leftSection={<IconClipboardPlus size={14} />} onClick={() => { setOver({ kind: "plan", drafts: picked }); }}>
               {t("actions.toPlan")}
             </Button>
@@ -289,7 +292,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       <RecordReader projectId={projectId} entries={entries} openKey={openKey} onOpen={setOpenKey} surface={READER_SURFACES.dialog} />
       {over?.kind === "edit" && <DraftEditor projectId={projectId} draft={over.draft} drafts={every} labels={labels} onClose={close} />}
       {over?.kind === "plan" && <ToPlanDialog projectId={projectId} chosen={over.drafts} drafts={every} onClose={close} onDone={() => { setChosen([]); }} />}
-      {over?.kind === "drop" && <DropDialog projectId={projectId} draft={over.draft} onClose={close} />}
+      {over?.kind === "drop" && <DropDialog projectId={projectId} drafts={over.drafts} onClose={close} />}
     </Stack>
   );
 };

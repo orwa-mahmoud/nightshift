@@ -8,7 +8,7 @@ import { labelKeyOf, labelsQuery } from "@shared/labels/use-labels";
 import { useQueryClient } from "@tanstack/react-query";
 import { draftsToPlan, moveDraft, saveDraft } from "./api";
 
-export const DRAFT_ACTIONS = { save: "draft.save", move: "draft.move", toPlan: "draft.to-plan" } as const;
+export const DRAFT_ACTIONS = { save: "draft.save", move: "draft.move", dropMany: "drafts.drop", toPlan: "draft.to-plan" } as const;
 
 const TEXT_FIELDS = ["title", "body", "priority"] as const;
 const LIST_FIELDS = ["tags", "after"] as const;
@@ -128,6 +128,36 @@ export const DraftActions = () => {
         const draft = await moveDraft(projectId, requiredTextArgument(args, "draftId"), args.move as DraftMove, textArgument(args.reason));
         await changed(projectId);
         return draft;
+      },
+    }),
+    [queryClient],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: DRAFT_ACTIONS.dropMany,
+        kind: ACTION_KINDS.write,
+        description: "Drop several waiting drafts for one reason. Their files stay, and each can be put back.",
+        projectArgument: "projectId",
+        arguments: NO_ARGUMENTS,
+        jsonSchema: {
+          type: "object",
+          properties: { projectId: PROJECT, draftIds: { type: "array", items: { type: "string" }, minItems: 1, uniqueItems: true, description: "The drafts' ids." }, reason: { type: "string", description: "Why they are dropped." } },
+          required: ["projectId", "draftIds"],
+          additionalProperties: false,
+        },
+      },
+      run: async (args) => {
+        const projectId = requiredTextArgument(args, "projectId");
+        const ids = textListArgument(args.draftIds, "draftIds");
+        // What was dropped before a refusal stays dropped.
+        try {
+          for (const id of ids) await moveDraft(projectId, id, "drop", textArgument(args.reason));
+        } finally {
+          await changed(projectId);
+        }
+        return { dropped: ids.length };
       },
     }),
     [queryClient],

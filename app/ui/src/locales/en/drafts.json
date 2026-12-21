@@ -38,7 +38,7 @@
   },
   "workOut": {
     "needsAgent": "Install an agent with the Nightshift plugin to work it out in a chat.",
-    "message": "Help me work out \"{{title}}\" until it is ready to become a plan's item. It is the draft {{id}}, in {{path}}. Read it, ask me what is unclear, one question at a time, then write it back with ns draft set {{id}} --kind draft --body -: what to build in plain lines, and a Verify line that says how we will know it works. Build nothing."
+    "message": "Help me work out \"{{title}}\" until it is ready to become a plan's item. It is the draft {{id}}, in {{path}}. Read it, ask me what is unclear, one question at a time, then write it back with ns draft set {{id}} --kind draft --body -: what to build in plain lines, and what it looks like when it is done. Build nothing."
   },
   "edit": {
     "new": "New draft",
@@ -71,7 +71,9 @@
   "drop": {
     "title": "Drop this draft?",
     "keeps": "It leaves the list. Its file stays, and you can put it back.",
-    "reason": "Why (optional)"
+    "reason": "Why (optional)",
+    "titleMany": "Drop {{number}} drafts?",
+    "keepsMany": "They leave the list. Their files stay, and you can put each one back."
   },
   "view": {
     "holds": "What it holds",
