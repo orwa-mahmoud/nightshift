@@ -813,5 +813,12 @@
       "doMove": "移动",
       "doCopy": "复制"
     }
+  },
+  "views": {
+    "items": "事项",
+    "team": "谁来做",
+    "settings": "检查与设置",
+    "contract": "约定",
+    "council": "一起规划"
   }
 }

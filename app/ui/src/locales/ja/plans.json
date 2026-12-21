@@ -813,5 +813,12 @@
       "doMove": "移動",
       "doCopy": "コピー"
     }
+  },
+  "views": {
+    "items": "項目",
+    "team": "担当",
+    "settings": "チェックと設定",
+    "contract": "契約",
+    "council": "一緒に計画"
   }
 }

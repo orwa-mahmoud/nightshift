@@ -820,5 +820,12 @@
       "doMove": "Move it",
       "doCopy": "Copy it"
     }
+  },
+  "views": {
+    "items": "Items",
+    "team": "Who works",
+    "settings": "Checks and settings",
+    "contract": "Contract",
+    "council": "Plan together"
   }
 }

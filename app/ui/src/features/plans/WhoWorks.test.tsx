@@ -103,6 +103,7 @@ describe("who works on what in a plan", () => {
 
   it("writes one more Builder on the plan and leaves the others out of it", async () => {
     start();
+    await userEvent.click(await screen.findByRole("radio", { name: "Who works" }));
     const seats = await screen.findByTestId("builder-seats");
     await userEvent.click(within(seats).getByRole("combobox", { name: "Add a Builder" }));
     await userEvent.click(await screen.findByRole("option", { name: /opus/ }));

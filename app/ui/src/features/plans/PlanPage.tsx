@@ -18,11 +18,13 @@ import { schedulePlanPath } from "@shared/schedules/paths";
 import { InPageBar, PageAction, PageHeading, PrimaryButton } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { Section } from "@shared/ui/Section";
-import { IconArrowsMaximize, IconCalendarTime, IconPlayerPlay, IconPlus } from "@tabler/icons-react";
+import { ViewSwitch } from "@shared/ui/ViewSwitch";
+import { useViewParam } from "@shared/hooks/use-view-param";
+import { IconAdjustments, IconArrowsMaximize, IconCalendarTime, IconFileText, IconListCheck, IconMessages, IconPlayerPlay, IconPlus, IconUsers } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
 import { choiceOfSeat, readStartOptions, seatOfChoice, setRoleDefault, startPlan, startSeatOfChoice, usePlan, usePlanAgents, usePlanWork, useWorkers } from "./api";
@@ -103,6 +105,25 @@ const namedIn = (plan: Plan): readonly (Assignment | null)[] => {
   ];
 };
 
+/** The parts of a plan's page, in the order a person needs them: the work, who does it, how the shift runs, its contract, and planning it together. */
+const VIEWS = { items: "items", team: "team", settings: "settings", contract: "contract", council: "council" } as const;
+type View = (typeof VIEWS)[keyof typeof VIEWS];
+const VIEW_ICON = 14;
+const VIEW_ICONS: Readonly<Record<View, ReactNode>> = {
+  [VIEWS.items]: <IconListCheck size={VIEW_ICON} />,
+  [VIEWS.team]: <IconUsers size={VIEW_ICON} />,
+  [VIEWS.settings]: <IconAdjustments size={VIEW_ICON} />,
+  [VIEWS.contract]: <IconFileText size={VIEW_ICON} />,
+  [VIEWS.council]: <IconMessages size={VIEW_ICON} />,
+};
+
+/** One part of the page. A part not shown stays, so its actions and what was typed in it do. */
+const Part = ({ shown, children }: Readonly<{ shown: boolean; children: ReactNode }>) => (
+  <div hidden={!shown}>
+    <Stack gap="lg">{children}</Stack>
+  </div>
+);
+
 /** One plan: its gates, each item with who builds, reviews and takes over, its contract, the project's defaults, and starting it. */
 export const PlanPage = () => {
   const { t } = useTranslation(NAMESPACES.plans);
@@ -147,17 +168,18 @@ export const PlanPage = () => {
   const [picked, setPicked] = useState<{ readonly place: PlanPart; readonly ask: number } | null>(null);
   const [adding, setAdding] = useState(false);
   const [editingGates, setEditingGates] = useState(false);
+  const [view, show] = useViewParam<View>("part", Object.values(VIEWS));
   const pick = (place: PlanPart) => {
+    show("gates" in place ? VIEWS.settings : VIEWS.items);
     if ("gates" in place) setEditingGates(true);
     else setPicked((before) => ({ place, ask: (before?.ask ?? 0) + 1 }));
   };
-  const team = useRef<HTMLDivElement>(null);
   /** Shows where a problem is settled: on its item, or with who works the whole plan. */
   const pickLine = (line: ProblemPlace) => {
     setStarting(false);
     if ("repositories" in line) pick({ item: line.repositories, part: "repositories" });
     else if ("item" in line && line.item !== null) pick({ item: line.item, part: "roles" });
-    else team.current?.scrollIntoView({ block: "start" });
+    else show(VIEWS.team);
   };
   const pickedOf = (item: number) => (picked !== null && "item" in picked.place && picked.place.item === item ? { part: picked.place.part, ask: picked.ask } : null);
 
@@ -275,101 +297,109 @@ export const PlanPage = () => {
           </Group>
           {assigned.error !== null && <StateView state={{ kind: "failed", message: t("agents.unreadable"), onRetry: () => void assigned.refetch() }} />}
           <ProblemsSection misread={assigned.data?.misread ?? []} onPick={pickLine} />
-          <PlanLacks projectId={projectId} plan={plan.data.plan} onPick={pick} />
-          {/* The items are what the plan is: first, before how it is checked, who works it and where it is planned. */}
-          <Section title={t("items")}>
-            {items.map((item) => (
-              <PlanItemCard key={item.id ?? String(item.number)} item={item} picked={pickedOf(item.number)} suggestion={work.data?.work.suggestions.find((each) => each.item === item.id) ?? null} />
-            ))}
-            {adding ? (
-              <ItemEditor projectId={projectId} planKey={planKey} item={null} fields={plan.data.plan.itemFields} onClose={() => { setAdding(false); }} />
-            ) : (
-              <Group>
-                <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { setAdding(true); }}>
-                  {t("edit.add")}
-                </Button>
-              </Group>
-            )}
-          </Section>
-          <div ref={team}>
-          <Section title={t("team.label")}>
-            <QueryState isPending={work.isPending} error={work.error} hasData={work.data !== undefined} onRetry={() => void work.refetch()}>
-              {work.data !== undefined && <WhoWorks projectId={projectId} plan={plan.data.plan} work={work.data.work} />}
-            </QueryState>
-          </Section>
-          </div>
-          <Section title={t("gates.label")}>
-            {editingGates ? (
-              <TextEditor projectId={projectId} planKey={planKey} heading={GATES_HEADING} part={sectionOf(plan.data.plan, GATES_HEADING)} commands={plan.data.plan.gates} onClose={() => { setEditingGates(false); }} />
-            ) : (
-              <Group justify="space-between" wrap="nowrap" align="flex-start">
-                <PlanGates plan={plan.data.plan} />
-                <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} onClick={() => { setEditingGates(true); }}>
-                  {t("changeRoles")}
-                </Button>
-              </Group>
-            )}
-          </Section>
-          {plan.data.plan.shift !== null && (
-            <Section title={t("shift.label")}>
-              <ShiftSettings projectId={projectId} planKey={planKey} shift={plan.data.plan.shift} />
-            </Section>
-          )}
-          <Section title={t("defaults.label")}>
-            <QueryState
-              isPending={workers.isPending}
-              error={workers.error}
-              hasData={workers.data !== undefined}
-              onRetry={() => void workers.refetch()}
-              skeleton={(
-                <Group grow align="flex-start" aria-busy="true">
-                  {Object.values(SEAT_ROLES).map((role) => (
-                    <Skeleton key={role} height={88} radius="md" />
-                  ))}
+          <ViewSwitch label={plan.data.plan.name} value={view} onChange={show} options={Object.values(VIEWS).map((value) => ({ value, label: t(`views.${value}`), icon: VIEW_ICONS[value] }))} />
+          <Part shown={view === VIEWS.items}>
+            <PlanLacks projectId={projectId} plan={plan.data.plan} onPick={pick} />
+            <Section title={t("items")}>
+              {items.map((item) => (
+                <PlanItemCard key={item.id ?? String(item.number)} item={item} picked={pickedOf(item.number)} suggestion={work.data?.work.suggestions.find((each) => each.item === item.id) ?? null} />
+              ))}
+              {adding ? (
+                <ItemEditor projectId={projectId} planKey={planKey} item={null} fields={plan.data.plan.itemFields} onClose={() => { setAdding(false); }} />
+              ) : (
+                <Group>
+                  <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { setAdding(true); }}>
+                    {t("edit.add")}
+                  </Button>
                 </Group>
               )}
-            >
-              {workers.data !== undefined && !changingDefaults && (
-                <Group justify="space-between" align="center" wrap="nowrap" gap="sm">
-                  <Group gap="lg" data-testid="project-defaults">
-                    {Object.values(SEAT_ROLES).map((role) => {
-                      const seat = workers.data.agents[role];
-                      return (
-                        <Text key={role} size="xs">
-                          <Text span size="xs" c="dimmed">
-                            {t(`defaults.${role}`)}:
-                          </Text>{" "}
-                          {seat.host === "" ? t("defaults.notSet") : nameOf({ host: seat.host, ...(seat.model === "" ? {} : { model: seat.model }), ...(seat.effort === "" ? {} : { effort: seat.effort }) })}
-                        </Text>
-                      );
-                    })}
-                  </Group>
-                  <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} onClick={() => { setChangingDefaults(true); }}>
+            </Section>
+          </Part>
+          <Part shown={view === VIEWS.team}>
+            <Section title={t("team.label")}>
+              <QueryState isPending={work.isPending} error={work.error} hasData={work.data !== undefined} onRetry={() => void work.refetch()}>
+                {work.data !== undefined && <WhoWorks projectId={projectId} plan={plan.data.plan} work={work.data.work} />}
+              </QueryState>
+            </Section>
+          </Part>
+          <Part shown={view === VIEWS.settings}>
+            <Section title={t("gates.label")}>
+              {editingGates ? (
+                <TextEditor projectId={projectId} planKey={planKey} heading={GATES_HEADING} part={sectionOf(plan.data.plan, GATES_HEADING)} commands={plan.data.plan.gates} onClose={() => { setEditingGates(false); }} />
+              ) : (
+                <Group justify="space-between" wrap="nowrap" align="flex-start">
+                  <PlanGates plan={plan.data.plan} />
+                  <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} onClick={() => { setEditingGates(true); }}>
                     {t("changeRoles")}
                   </Button>
                 </Group>
               )}
-              {workers.data !== undefined && changingDefaults && (
-                <Stack gap="xs">
-                  <Group grow align="flex-start">
+            </Section>
+            {plan.data.plan.shift !== null && (
+              <Section title={t("shift.label")}>
+                <ShiftSettings projectId={projectId} planKey={planKey} shift={plan.data.plan.shift} />
+              </Section>
+            )}
+            <Section title={t("defaults.label")}>
+              <QueryState
+                isPending={workers.isPending}
+                error={workers.error}
+                hasData={workers.data !== undefined}
+                onRetry={() => void workers.refetch()}
+                skeleton={(
+                  <Group grow align="flex-start" aria-busy="true">
                     {Object.values(SEAT_ROLES).map((role) => (
-                      <RoleDefault key={role} role={role} seat={workers.data.agents[role]} choices={roleChoices[role]} />
+                      <Skeleton key={role} height={88} radius="md" />
                     ))}
                   </Group>
-                  <Group justify="flex-end">
-                    <Button size="xs" variant="default" onClick={() => { setChangingDefaults(false); }}>
-                      {tCommon("actions.close")}
+                )}
+              >
+                {workers.data !== undefined && !changingDefaults && (
+                  <Group justify="space-between" align="center" wrap="nowrap" gap="sm">
+                    <Group gap="lg" data-testid="project-defaults">
+                      {Object.values(SEAT_ROLES).map((role) => {
+                        const seat = workers.data.agents[role];
+                        return (
+                          <Text key={role} size="xs">
+                            <Text span size="xs" c="dimmed">
+                              {t(`defaults.${role}`)}:
+                            </Text>{" "}
+                            {seat.host === "" ? t("defaults.notSet") : nameOf({ host: seat.host, ...(seat.model === "" ? {} : { model: seat.model }), ...(seat.effort === "" ? {} : { effort: seat.effort }) })}
+                          </Text>
+                        );
+                      })}
+                    </Group>
+                    <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} onClick={() => { setChangingDefaults(true); }}>
+                      {t("changeRoles")}
                     </Button>
                   </Group>
-                </Stack>
-              )}
-            </QueryState>
-          </Section>
-          <Section title={t("contract")}>
-            <ContractEditor projectId={projectId} plan={plan.data.plan} />
-          </Section>
-          <CouncilsSection projectId={projectId} planKey={planKey} />
-          <BoardSection projectId={projectId} planKey={planKey} />
+                )}
+                {workers.data !== undefined && changingDefaults && (
+                  <Stack gap="xs">
+                    <Group grow align="flex-start">
+                      {Object.values(SEAT_ROLES).map((role) => (
+                        <RoleDefault key={role} role={role} seat={workers.data.agents[role]} choices={roleChoices[role]} />
+                      ))}
+                    </Group>
+                    <Group justify="flex-end">
+                      <Button size="xs" variant="default" onClick={() => { setChangingDefaults(false); }}>
+                        {tCommon("actions.close")}
+                      </Button>
+                    </Group>
+                  </Stack>
+                )}
+              </QueryState>
+            </Section>
+          </Part>
+          <Part shown={view === VIEWS.contract}>
+            <Section title={t("contract")}>
+              <ContractEditor projectId={projectId} plan={plan.data.plan} />
+            </Section>
+          </Part>
+          <Part shown={view === VIEWS.council}>
+            <CouncilsSection projectId={projectId} planKey={planKey} />
+            <BoardSection projectId={projectId} planKey={planKey} />
+          </Part>
           <RecordReader
             projectId={projectId}
             entries={fullEntries}

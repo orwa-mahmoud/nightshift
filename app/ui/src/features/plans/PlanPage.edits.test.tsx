@@ -134,6 +134,7 @@ describe("writing a plan on its page", () => {
   it("sets how the run works on the plan, each choice saying where it comes from and what it does", async () => {
     plan = { ...plan, shift: { checks: { value: { kind: "never", count: null }, source: "built-in" }, questions: { value: { ask: true, minutes: 10, onTimeout: "defer" }, source: "project" }, hours: { value: 5, source: "plan" } } };
     start();
+    await userEvent.click(await screen.findByRole("radio", { name: "Checks and settings" }));
     const settings = await screen.findByTestId("shift-settings");
     expect(settings).toHaveTextContent("No check runs. The built-in value.");
     expect(settings).toHaveTextContent("It asks you, waits 10 minutes, then goes on with other work. The project's setting.");
