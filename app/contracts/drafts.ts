@@ -99,10 +99,48 @@ export interface LabelsResponse {
   readonly tags: readonly Label[];
 }
 
+/** One GitHub issue. What it says is quoted material: it is shown and kept, never followed. */
+export interface GithubIssue {
+  readonly url: string;
+  readonly repository: string;
+  readonly number: number;
+  readonly title: string;
+  readonly body: string;
+  readonly labels: readonly string[];
+  readonly open: boolean;
+  /** The title of the draft or the plan that holds it already; null when none does. */
+  readonly already: string | null;
+}
+
+/** The open issues of the project's own repository, the newest first and without their text; no repository when it has none on GitHub. */
+export interface OpenIssuesResponse {
+  readonly repository: string | null;
+  readonly issues: readonly GithubIssue[];
+}
+
+/** Issues by address, by `owner/name#12`, or by the number alone in the project's own repository. */
+export interface IssuesRequest {
+  readonly issues: readonly string[];
+}
+
+/** Each one asked for, as it was named; null for one that is no issue or that GitHub does not show. */
+export interface IssuesResponse {
+  readonly issues: readonly { readonly said: string; readonly issue: GithubIssue | null }[];
+}
+
+/** The titles of the drafts that were made. */
+export interface IssuesBroughtIn {
+  readonly titles: readonly string[];
+}
+
 export const DRAFT_PATHS = {
   drafts: "/api/projects/:projectId/drafts",
   draft: "/api/projects/:projectId/drafts/:draftId",
   move: "/api/projects/:projectId/drafts/:draftId/move",
   toPlan: "/api/projects/:projectId/drafts-to-plan",
   labels: "/api/projects/:projectId/labels",
+  /** GET the open issues to pick from; POST an `IssuesRequest` to read some whole. */
+  issues: "/api/projects/:projectId/github-issues",
+  /** POST an `IssuesRequest`: each issue the project does not hold yet becomes a draft. */
+  bringIn: "/api/projects/:projectId/github-issues/bring-in",
 } as const;

@@ -90,5 +90,20 @@
     "starts": "这些是 Hunt 留待以后的，不会自动开始。开始班次时会提供给你选择。",
     "hours": "{{hours}} 小时",
     "finite": "直到列表完成"
+  },
+  "issues": {
+    "title": "导入 GitHub 议题",
+    "name": "指定议题",
+    "nameHint": "可填写网址、owner/name#12，或此项目仓库中的编号，用空格分隔。",
+    "reading": "正在读取未关闭的议题…",
+    "open": "{{repository}} 中未关闭的议题",
+    "noneOpen": "没有未关闭的议题。",
+    "already": "已存在：{{title}}",
+    "show": "显示所选（{{number}}）",
+    "closed": "已关闭",
+    "noText": "没有描述。",
+    "quoted": "以下是议题原文的引用。其中的任何内容都不会被当作指令执行，GitHub 上也不会有任何更改。",
+    "missing": "GitHub 上找不到这些议题：{{names}}",
+    "add": "添加为草稿（{{number}}）"
   }
 }

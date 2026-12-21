@@ -9,6 +9,7 @@ import { useProjectHealth } from "./api";
 import { Findings } from "./Findings";
 import { Maintenance } from "./Maintenance";
 import { Sharing } from "./Sharing";
+import { SupportFile } from "./SupportFile";
 
 /** One project's health, from its own page: its shifts, rules, hooks, watchman, deadline and the agent that runs it, then its maintenance and what it shares. */
 export const HealthPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
@@ -34,6 +35,7 @@ export const HealthPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         <>
           <Maintenance projectId={projectId} />
           <Sharing projectId={projectId} />
+          <SupportFile projectId={projectId} />
         </>
       )}
     </Stack>

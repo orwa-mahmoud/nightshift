@@ -1,4 +1,4 @@
-import type { Draft, DraftFields, DraftMove, DraftResponse, DraftsResponse } from "@contracts/drafts";
+import type { Draft, DraftFields, DraftMove, DraftResponse, DraftsResponse, IssuesBroughtIn, IssuesResponse, OpenIssuesResponse } from "@contracts/drafts";
 import { DRAFT_PATHS } from "@contracts/drafts";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
@@ -19,3 +19,11 @@ export const moveDraft = async (projectId: string, draftId: string, move: DraftM
 
 export const draftsToPlan = (projectId: string, drafts: readonly string[], plan: string) =>
   sendJson<DraftsResponse>(fillPath(DRAFT_PATHS.toPlan, { projectId }), "POST", { drafts, plan });
+
+/** The project's open GitHub issues, to pick from. */
+export const useOpenIssues = (projectId: string, wanted: boolean) =>
+  useQuery({ queryKey: [...QUERY_KEYS.drafts(projectId), "issues"], queryFn: ({ signal }) => getJson<OpenIssuesResponse>(fillPath(DRAFT_PATHS.issues, { projectId }), signal), enabled: wanted, retry: false });
+
+export const readIssues = (projectId: string, issues: readonly string[]) => sendJson<IssuesResponse>(fillPath(DRAFT_PATHS.issues, { projectId }), "POST", { issues });
+
+export const bringIssuesIn = (projectId: string, issues: readonly string[]) => sendJson<IssuesBroughtIn>(fillPath(DRAFT_PATHS.bringIn, { projectId }), "POST", { issues });

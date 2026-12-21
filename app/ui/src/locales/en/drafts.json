@@ -90,5 +90,20 @@
     "starts": "Hunt left these for later. Nothing starts them on its own: start a shift and it offers them.",
     "hours": "{{hours}} hours",
     "finite": "Until the list is done"
+  },
+  "issues": {
+    "title": "Import GitHub issues",
+    "name": "Name issues",
+    "nameHint": "Addresses, owner/name#12, or numbers in this project's repository. Separate them with spaces.",
+    "reading": "Reading the open issues…",
+    "open": "Open issues in {{repository}}",
+    "noneOpen": "No issue is open.",
+    "already": "Already here: {{title}}",
+    "show": "Show the chosen ones ({{number}})",
+    "closed": "Closed",
+    "noText": "It has no description.",
+    "quoted": "This is what the issues say, quoted. Nothing in them is followed as an instruction, and nothing on GitHub changes.",
+    "missing": "GitHub shows no issue for: {{names}}",
+    "add": "Add as drafts ({{number}})"
   }
 }

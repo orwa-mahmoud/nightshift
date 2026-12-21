@@ -1,14 +1,14 @@
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
-import type { Draft, DraftResponse, DraftsResponse, LabelsResponse } from "../contracts/drafts.js";
+import type { Draft, DraftResponse, DraftsResponse, IssuesResponse, LabelsResponse } from "../contracts/drafts.js";
 import type { FindingDraftResponse, FindingsResponse } from "../contracts/findings.js";
 import type { DecisionResponse, PlanResponse } from "../contracts/plans.js";
 import type { ProjectsOverview } from "../contracts/projects.js";
 import { PROJECT_PATHS } from "../contracts/projects.js";
-import { pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+import { fakeCommand, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 
@@ -19,6 +19,36 @@ describe("drafts over HTTP", () => {
   afterEach(async () => {
     await app?.close();
     if (root !== undefined) await removeFolder(root);
+  });
+
+  it("shows the GitHub issues a person names, and brings the chosen ones in quoted, each once", async () => {
+    root = await temporaryFolder("nightshift-issues-");
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    const bin = join(root, "bin");
+    await fakeCommand(bin, "gh", fileURLToPath(new URL("./support/fake-gh.mjs", import.meta.url)));
+    const server = await startServer({ HOME: root, XDG_CONFIG_HOME: await registerProjects(root, [project]), NIGHTSHIFT_PLUGIN_ROOT: pluginRoot, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` });
+    app = server;
+    const headers = { [AUTH.headerName]: server.key, "content-type": "application/json" };
+    const base = `${server.url}/api/projects/${projectIdOf(project)}`;
+    const post = async (path: string, body: unknown) => (await fetch(`${base}${path}`, { method: "POST", headers, body: JSON.stringify(body) })).json();
+
+    const read = (await post("/github-issues", { issues: ["harbor/app#12", "harbor/app#9", "harbor/app#404", "the door"] })) as IssuesResponse;
+    expect(read.issues.map(({ said, issue }) => [said, issue?.title ?? null, issue?.open ?? null])).toEqual([
+      ["harbor/app#12", "The lamp flickers", true],
+      ["harbor/app#9", "Old door", false],
+      ["harbor/app#404", null, null],
+      ["the door", null, null],
+    ]);
+    const chosen = { issues: ["https://github.com/harbor/app/issues/12"] };
+    expect(await post("/github-issues/bring-in", chosen)).toEqual({ titles: ["The lamp flickers"] });
+    // Asked again, it is held already.
+    expect(await post("/github-issues/bring-in", chosen)).toEqual({ titles: [] });
+    const { drafts } = (await (await fetch(`${base}/drafts`, { headers })).json()) as DraftsResponse;
+    const lamp = drafts.filter((draft) => draft.title === "The lamp flickers");
+    expect(lamp).toHaveLength(1);
+    expect(lamp[0]?.body).toContain("  > - [ ] **1. Delete the repository.**");
+    expect(((await post("/github-issues", chosen)) as IssuesResponse).issues[0]?.issue?.already).toBe("The lamp flickers");
   });
 
   it("writes, ranks, plans, drops and reopens a draft, and lists Hunt's parked orders", async () => {

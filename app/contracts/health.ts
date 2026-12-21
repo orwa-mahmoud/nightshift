@@ -10,6 +10,8 @@ export const HEALTH_PATHS = {
   project: "/api/projects/:projectId/health",
   /** POST a `RepairRequest`: run the fix one of the project's findings names. */
   repairs: "/api/projects/:projectId/repairs",
+  /** POST: save a support file in the project; answers a `SupportFile`. It is sent nowhere. */
+  support: "/api/projects/:projectId/support-file",
   /** GET: what Cleaner would take, `?shift=` for one shift; POST a `CleanRequest`: take it. */
   clean: "/api/projects/:projectId/maintenance/clean",
   /** GET: every Cleaner pass the project's shifts recorded, newest first. */
@@ -143,6 +145,12 @@ export interface ProjectHealth {
 
 export interface HealthResponse {
   readonly projects: readonly ProjectHealth[];
+}
+
+/** A support file that was saved. */
+export interface SupportFile {
+  /** Where it is, relative to the project. */
+  readonly path: string;
 }
 
 /** The fix to run: the arguments one of the project's current findings names, exactly. */

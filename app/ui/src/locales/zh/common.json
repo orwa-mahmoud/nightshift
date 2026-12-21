@@ -38,7 +38,10 @@
     "invalid-branch": "这个分支名称不可用，因此什么都没有开始。请另选一个，或让智能体决定。",
     "plan-not-saved": "计划未保存，因为无法写入其文件。请确认项目文件夹可写且有空间，然后重试。",
     "conversation-answering": "此对话仍在回答中。请先停止，然后再删除。",
-    "conversation-in-council": "此对话属于一个规划评议会。请在其计划页面中删除该评议会。"
+    "conversation-in-council": "此对话属于一个规划评议会。请在其计划页面中删除该评议会。",
+    "github-command-missing": "未安装 GitHub 的 gh 命令。请从 cli.github.com 安装，用 gh auth login 登录，然后重试。",
+    "github-signed-out": "GitHub 的 gh 命令未登录。请在终端运行 gh auth login，然后重试。",
+    "github-failed": "GitHub 没有给出回应。请检查网络连接以及你是否能打开该仓库，然后重试。"
   },
   "fileOpenIn": "未归档：此班次有文件正在 {{program}} 中打开。没有移动任何内容。请关闭该文件，然后再次点击“归档”。",
   "tableTools": {
@@ -60,7 +63,8 @@
     "close": "关闭",
     "save": "保存",
     "remove": "移除",
-    "cancel": "取消"
+    "cancel": "取消",
+    "back": "返回"
   },
   "states": {
     "loading": "正在加载…",

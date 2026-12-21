@@ -144,6 +144,25 @@ pub fn repair(id: &str, body: &Value) -> Result<Value, HealthError> {
     Ok(json!({ "done": done, "said": said, "heldBy": held, "health": of(&p) }))
 }
 
+/// Save a support file in the project, by `ns export-support`, and answer where it is.
+///
+/// # Errors
+/// No such project, or the verb refused.
+pub fn support_file(id: &str) -> Result<Value, HealthError> {
+    let p = project(id)?;
+    let args = [
+        "export-support".to_owned(),
+        "--project".to_owned(),
+        p.path.clone(),
+    ];
+    let said = verbs::run_accepted(Path::new(&p.path), &args, &[], |c| c == 0)
+        .map_err(|e| HealthError::Unreadable(format!("saving a support file: {e:?}")))?;
+    said.lines()
+        .find_map(|l| l.strip_prefix("Support bundle: "))
+        .map(|file| json!({ "path": super::records::relative(Path::new(&p.path), Path::new(file)) }))
+        .ok_or_else(|| HealthError::Unreadable("ns export-support named no file".into()))
+}
+
 /// What Cleaner would take in a project, or in one shift of it, as `ns clean --json` prints it.
 ///
 /// # Errors

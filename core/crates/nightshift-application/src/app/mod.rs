@@ -20,6 +20,7 @@ pub mod findings;
 pub mod folders;
 pub mod health;
 pub mod history;
+pub mod issues;
 pub mod look_up;
 pub mod mcp;
 pub mod no_screen;

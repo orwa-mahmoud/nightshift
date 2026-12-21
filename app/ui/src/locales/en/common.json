@@ -38,7 +38,10 @@
     "invalid-branch": "That branch name cannot be used, so nothing started. Choose another, or let the agent decide.",
     "plan-not-saved": "The plan was not saved, because its file could not be written. Check that the project's folder can be written to and has room, then try again.",
     "conversation-answering": "This conversation is still answering. Stop it, then delete it.",
-    "conversation-in-council": "This conversation belongs to a planning council. Delete the council from its plan."
+    "conversation-in-council": "This conversation belongs to a planning council. Delete the council from its plan.",
+    "github-command-missing": "GitHub's gh command is not installed. Install it from cli.github.com, sign in with gh auth login, and try again.",
+    "github-signed-out": "GitHub's gh command is signed out. Run gh auth login in a terminal, then try again.",
+    "github-failed": "GitHub did not answer that. Check the connection and that you can open the repository, then try again."
   },
   "fileOpenIn": "Not archived: a file in this shift is open in {{program}}. Nothing was moved. Close it and click Archive again.",
   "tableTools": {
@@ -60,7 +63,8 @@
     "close": "Close",
     "save": "Save",
     "remove": "Remove",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "back": "Back"
   },
   "states": {
     "loading": "Loading…",

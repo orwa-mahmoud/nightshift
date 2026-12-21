@@ -21,10 +21,10 @@ import { CardTitle } from "@shared/table/CardTitle";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { lineCell, wordsCell } from "@shared/table/cells";
 import { FilterPopover, ShapeTools } from "@shared/table/TableTools";
-import { InPageBar, PagePrimary } from "@shared/ui/PageActions";
+import { InPageBar, PageAction, PagePrimary } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
-import { IconArchive, IconArrowBackUp, IconBulb, IconClipboardPlus, IconDots, IconFileDescription, IconMessagePlus, IconPencil } from "@tabler/icons-react";
+import { IconArchive, IconArrowBackUp, IconBrandGithub, IconBulb, IconClipboardPlus, IconDots, IconFileDescription, IconMessagePlus, IconPencil } from "@tabler/icons-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
@@ -32,6 +32,7 @@ import { useDrafts } from "./api";
 import { DraftEditor } from "./DraftEditor";
 import { DraftBadges, DraftView, waitsFor } from "./DraftView";
 import { DropDialog } from "./DropDialog";
+import { ImportIssues } from "./ImportIssues";
 import { Orders } from "./Orders";
 import { ToPlanDialog } from "./ToPlanDialog";
 import { DRAFT_ACTIONS } from "./DraftActions";
@@ -84,6 +85,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   };
   const shown = useMemo(() => every.filter((draft) => (state === ALL_STATES || draft.state === state) && matchesLabels(draft, filter)), [every, filter, state]);
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
   const [over, setOver] = useState<Over | null>(null);
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const picked = chosen.flatMap((id) => every.find((draft) => draft.id === id && draft.state === DRAFT_STATES.open) ?? []);
@@ -241,6 +243,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   return (
     <Stack gap="md">
       <PagePrimary label={t("new")} onClick={write} />
+      <PageAction label={t("issues.title")} icon={<IconBrandGithub size={16} />} onClick={() => { setImporting(true); }} />
       <InPageBar slot="tools">
         <ShapeTools>
           <FilterPopover active={filter.priorities.length + filter.tags.length > 0}>
@@ -290,6 +293,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         <Orders projectId={projectId} orders={orders} path={ordersPath} />
       </QueryState>
       <RecordReader projectId={projectId} entries={entries} openKey={openKey} onOpen={setOpenKey} surface={READER_SURFACES.dialog} />
+      {importing && <ImportIssues projectId={projectId} onClose={() => { setImporting(false); }} />}
       {over?.kind === "edit" && <DraftEditor projectId={projectId} draft={over.draft} drafts={every} labels={labels} onClose={close} />}
       {over?.kind === "plan" && <ToPlanDialog projectId={projectId} chosen={over.drafts} drafts={every} onClose={close} onDone={() => { setChosen([]); }} />}
       {over?.kind === "drop" && <DropDialog projectId={projectId} drafts={over.drafts} onClose={close} />}

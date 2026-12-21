@@ -72,6 +72,11 @@ export const ERROR_CODES = {
   unknownProject: "unknown-project",
   pluginMissing: "plugin-missing",
   nsRefused: "ns-refused",
+  /** GitHub's `gh` command, which reads issues, is not installed. */
+  githubCommandMissing: "github-command-missing",
+  githubSignedOut: "github-signed-out",
+  /** GitHub answered something else; the detail carries its words. */
+  githubFailed: "github-failed",
   /** Someone else's answer to the decision took effect first; the body carries the decision as it stands. */
   decisionAnswered: "decision-answered",
   planChanged: "plan-changed",

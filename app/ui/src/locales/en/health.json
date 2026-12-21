@@ -294,5 +294,17 @@
     "decide": "Decide again"
   },
   "heldOpen": "Not archived: a file in the shift is open in another program. Nothing was moved. Close it and try again.",
-  "heldOpenIn": "Not archived: a file in the shift is open in {{program}}. Nothing was moved. Close it and try again."
+  "heldOpenIn": "Not archived: a file in the shift is open in {{program}}. Nothing was moved. Close it and try again.",
+  "support": {
+    "title": "Support file",
+    "about": "A file that says how Nightshift stands in this project, for whoever helps you with a problem.",
+    "holds": {
+      "versions": "The versions of Nightshift and of your system",
+      "state": "Whether a shift runs, and the counts of its records",
+      "settings": "The settings in force"
+    },
+    "never": "It holds no code, prompts, messages, file contents or keys. It is saved in the project's folder and sent nowhere. Read it before you share it.",
+    "save": "Save a support file",
+    "saved": "Saved here:"
+  }
 }

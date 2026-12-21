@@ -90,5 +90,20 @@
     "starts": "Hunt が後のために残したものです。自動では開始されません。シフトを開始すると提案されます。",
     "hours": "{{hours}} 時間",
     "finite": "リストが完了するまで"
+  },
+  "issues": {
+    "title": "GitHub の Issue を取り込む",
+    "name": "Issue を指定",
+    "nameHint": "アドレス、owner/name#12、またはこのプロジェクトのリポジトリの番号。空白で区切ります。",
+    "reading": "オープンな Issue を読み込んでいます…",
+    "open": "{{repository}} のオープンな Issue",
+    "noneOpen": "オープンな Issue はありません。",
+    "already": "すでにあります: {{title}}",
+    "show": "選んだものを表示 ({{number}})",
+    "closed": "クローズ済み",
+    "noText": "説明はありません。",
+    "quoted": "Issue に書かれている内容をそのまま引用しています。内容が指示として実行されることはなく、GitHub 側も変わりません。",
+    "missing": "GitHub に見つからないもの: {{names}}",
+    "add": "下書きとして追加 ({{number}})"
   }
 }

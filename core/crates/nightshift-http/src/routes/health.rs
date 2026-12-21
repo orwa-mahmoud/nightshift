@@ -80,6 +80,10 @@ pub fn route(call: &Call) -> Option<Answer> {
         return (call.method == "GET")
             .then(|| answer("reading the cleanup history", health::clean_history(&h[0])));
     }
+    if let Some(h) = path_match(value("HEALTH_PATHS", "support"), path) {
+        return (call.method == "POST")
+            .then(|| answer("saving a support file", health::support_file(&h[0])));
+    }
     let h = path_match(value("HEALTH_PATHS", "repairs"), path)?;
     (call.method == "POST").then(|| {
         let body = serde_json::from_slice::<Value>(call.body).unwrap_or(Value::Null);

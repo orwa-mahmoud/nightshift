@@ -1,4 +1,4 @@
-import type { CleanHistoryEntry, CleanPass, CleanRequest, ProjectHealth, RepairResponse } from "@contracts/health";
+import type { CleanHistoryEntry, CleanPass, CleanRequest, ProjectHealth, RepairResponse, SupportFile as SavedSupportFile } from "@contracts/health";
 import { HEALTH_PATHS } from "@contracts/health";
 import { PROJECT_STATES } from "@contracts/projects";
 import type { PromoteAnswer, PromoteRequest, PulledAcceptance, Room, SharingChange, SharingChangeAnswer, SharingState } from "@contracts/sharing";
@@ -36,6 +36,9 @@ export const useProjectHealth = (projectId: string) =>
   useQuery(projectHealthQuery(projectId));
 
 export const runRepair = (projectId: string, fix: readonly string[]) => sendJson<RepairResponse>(fillPath(HEALTH_PATHS.repairs, { projectId }), "POST", { fix });
+
+/** Saves a support file in the project. It is sent nowhere. */
+export const saveSupportFile = (projectId: string) => sendJson<SavedSupportFile>(fillPath(HEALTH_PATHS.support, { projectId }), "POST", {});
 
 /** Runs one fix a finding names, and shows the project's findings as they stand after it. */
 export const useRepair = (projectId: string) => {
