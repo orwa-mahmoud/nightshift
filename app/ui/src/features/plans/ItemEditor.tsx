@@ -1,4 +1,5 @@
-import type { PlanItem } from "@contracts/plans";
+import type { ItemField, PlanItem } from "@contracts/plans";
+import { ITEM_FIELDS } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Stack, Textarea, TextInput } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
@@ -9,7 +10,7 @@ import { ChangedSince } from "./ChangedSince";
 import { PLAN_ACTIONS } from "./action-keys";
 
 /** The parts of an item in the form, in the order an item holds them. */
-export const ITEM_PARTS = ["what", "verify", "evidence", "commit"] as const;
+export const ITEM_PARTS = ["what", ...ITEM_FIELDS] as const;
 export type ItemPart = (typeof ITEM_PARTS)[number];
 
 type Fields = Readonly<Record<ItemPart | "title", string>>;
@@ -28,10 +29,20 @@ const fieldsOf = (item: PlanItem | null): Fields => ({
 const ROWS: Readonly<Record<ItemPart, number>> = { what: 4, verify: 2, evidence: 1, commit: 1 };
 
 /**
- * Writes an item of the plan, or a new one, by its parts. An item changed in an editor or by a
+ * The parts the form offers: what to build, then each part the plan item template in use lists, in
+ * its order, then any other part the item already holds or a click asked to open.
+ */
+const offered = (template: readonly ItemField[], held: Fields, focus: ItemPart | "title"): readonly ItemPart[] => [
+  "what",
+  ...template,
+  ...ITEM_FIELDS.filter((part) => !template.includes(part) && (held[part] !== "" || focus === part)),
+];
+
+/**
+ * Writes an item of the plan, or a new one, by the parts the plan item template in use lists. An item changed in an editor or by a
  * session while the form is open shows both, and the person picks.
  */
-export const ItemEditor = ({ projectId, planKey, item, focus = "title", onClose }: Readonly<{ projectId: string; planKey: string; item: PlanItem | null; focus?: ItemPart | "title"; onClose: () => void }>) => {
+export const ItemEditor = ({ projectId, planKey, item, fields: template, focus = "title", onClose }: Readonly<{ projectId: string; planKey: string; item: PlanItem | null; /** The parts the plan item template in use lists. */ fields: readonly ItemField[]; focus?: ItemPart | "title"; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tCommon } = useTranslation();
   /** What the form started from: the item as it was read, and at which revision. */
@@ -39,6 +50,7 @@ export const ItemEditor = ({ projectId, planKey, item, focus = "title", onClose 
   const [fields, setFields] = useState(from.fields);
   const saving = useActionClick(item === null ? PLAN_ACTIONS.add : PLAN_ACTIONS.change, onClose);
   const now = fieldsOf(item);
+  const parts = offered(template, from.fields, focus);
   const changedSince = item !== null && item.revision !== from.revision;
   const set = (name: keyof Fields, value: string) => { setFields((before) => ({ ...before, [name]: value })); };
   const save = () => {
@@ -68,7 +80,7 @@ export const ItemEditor = ({ projectId, planKey, item, focus = "title", onClose 
           />
         )}
         <TextInput label={t("edit.title")} value={fields.title} onChange={(event) => { set("title", event.currentTarget.value); }} required dir="auto" ref={focus === "title" ? (element) => { element?.focus(); } : undefined} />
-        {ITEM_PARTS.map((part) => (
+        {parts.map((part) => (
           <Textarea
             key={part}
             label={t(`edit.${part}`)}

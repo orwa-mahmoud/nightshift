@@ -78,7 +78,7 @@ _None configured._
 
 <!-- Empty until you put work here, from a draft or by hand — while this is empty the gate stays
      inert. One top-level open checkbox per task (a dash, a space, then a bracketed space), each
-     with its own sub-bullets, a Verify line, and a Commit line (repository) or receipt (artifact). Tick to a bracketed x when done.
+     with its own sub-bullets: what to build, and what done looks like. Tick to a bracketed x when done.
      An optional Budget line limits one item: "Budget: soft 30m / 1M tokens, hard 45m / 2M tokens",
      either level, time and/or tokens. An item stopped at its hard budget is closed with a bracketed
      dash and a Stopped line, and is never ticked. An optional Evidence line names what shows the

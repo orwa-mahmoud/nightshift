@@ -18,7 +18,7 @@ day loses nothing and the question is not asked twice for the same plan:
 
 ## Evidence lines and shift-wide evidence
 
-Read `evidence/catalog.md` and suggest one `Evidence:` line per item, beside its `Verify:`.
+Read `evidence/catalog.md` and suggest one `Evidence:` line per item.
 List the entries with `ns catalog-index --catalog evidence` and read in full only the entries that
 fit the drafted items. Each line names its source. Where an owner's entry and a shipped entry both
 fit, suggest the owner's. When no entry fits an item, offer once to draft one from
@@ -72,7 +72,7 @@ a data shape, a migration, or something every later item builds on. Then propose
 let the owner decide:
 
 - move it first, so everything after builds on it once it is known to hold, or
-- add a checkpoint item right after it, whose Verify proves the contract the rest depend on.
+- add a checkpoint item right after it, whose done proves the contract the rest depend on.
 
 Change the order or add the item only on the owner's yes. When no item stands out, say so in one
 line and change nothing.

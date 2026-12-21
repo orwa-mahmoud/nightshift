@@ -7,13 +7,12 @@ it per item when you plan, the agent produces it while it works, and the item's 
 ## Ask for it
 
 Pick **evidence lines** when you enter the [plan room](plan-room.md#stress-test-the-plan),
-or when Hunt composes a shift for review. The agent suggests one `Evidence:` line per item, next to
-its `Verify:`, and you keep, edit or drop each one.
+or when Hunt composes a shift for review. The agent suggests one `Evidence:` line per item, and you
+keep, edit or drop each one.
 
 ```text
-  - Verify:
-    - WHEN the card grid renders at 375 px THEN no card overflows
-    - `pnpm test grid`
+  - Done when:
+    1. WHEN the card grid renders at 375 px THEN no card overflows
   - Evidence: before/after screenshots at 375 and 1280 px, light and dark
 ```
 
@@ -25,7 +24,8 @@ An item can carry several lines:
     - the tests added and the behaviour each covers
 ```
 
-`Verify:` is what must pass. `Evidence:` is what you look at to decide whether the result is right.
+The plan's gates, and an item's own `Verify:` when it has one, are what must pass. `Evidence:` is
+what you look at to decide whether the result is right.
 
 ## The evidence catalog
 

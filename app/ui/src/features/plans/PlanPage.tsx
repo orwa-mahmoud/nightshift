@@ -274,7 +274,7 @@ export const PlanPage = () => {
               <PlanItemCard key={item.id ?? String(item.number)} item={item} picked={pickedOf(item.number)} suggestion={work.data?.work.suggestions.find((each) => each.item === item.id) ?? null} />
             ))}
             {adding ? (
-              <ItemEditor projectId={projectId} planKey={planKey} item={null} onClose={() => { setAdding(false); }} />
+              <ItemEditor projectId={projectId} planKey={planKey} item={null} fields={plan.data.plan.itemFields} onClose={() => { setAdding(false); }} />
             ) : (
               <Group>
                 <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { setAdding(true); }}>

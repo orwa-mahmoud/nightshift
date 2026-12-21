@@ -12,7 +12,7 @@ import type { ItemPart } from "./ItemEditor";
 export type PlanPart = { readonly item: number; readonly part: ItemPart | "roles" | "repositories" } | { readonly gates: true };
 
 /** The part of an item a click on each kind opens. */
-const PART_OF = { [PLAN_LACKS.verify]: "verify", [PLAN_LACKS.evidence]: "evidence", [PLAN_LACKS.missing]: "what", [PLAN_LACKS.later]: "what" } as const;
+const PART_OF = { [PLAN_LACKS.evidence]: "evidence", [PLAN_LACKS.missing]: "what", [PLAN_LACKS.later]: "what" } as const;
 /** What makes the work go wrong, rather than harder to judge. */
 const GRAVE: ReadonlySet<PlanLack["kind"]> = new Set([PLAN_LACKS.missing, PLAN_LACKS.later]);
 
@@ -59,7 +59,7 @@ export const PlanLacks = ({ projectId, plan, onPick }: Readonly<{ projectId: str
     if (lack.waitsFor === undefined) return t(`lacks.${lack.kind}`);
     return t(`lacks.${lack.kind}`, { item: lack.items[0], other: lack.waitsFor });
   };
-  const headings: Partial<Record<PlanLack["kind"], string>> = { [PLAN_LACKS.verify]: t("lacks.verifyHeading"), [PLAN_LACKS.evidence]: t("lacks.evidenceHeading") };
+  const headings: Partial<Record<PlanLack["kind"], string>> = { [PLAN_LACKS.evidence]: t("lacks.evidenceHeading") };
   const headed = (lack: PlanLack) => { const heading = headings[lack.kind]; return heading === undefined ? {} : { heading }; };
   return (
     <Section title={t("lacks.label")}>

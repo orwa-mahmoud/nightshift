@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { chmod, cp, mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -333,25 +333,34 @@ describe("plans and decisions", () => {
 
   });
 
-  it("reads every plain way of saying how an item is checked, after a save and a reopen, and keeps the other warnings", async () => {
+  it("reads every plain way of saying how an item is checked, after a save and a reopen, without asking for one", async () => {
     const path = `/api/projects/${projectId}/plans/alpha`;
     const file = join(project, ".nightshift/plans/alpha/punch-list.md");
-    const uncheckedItems = async () => {
+    const checks = async () => {
       const { plan } = (await (await call("GET", path)).json()) as { plan: Plan };
-      expect(plan.lacks.map((lack) => lack.kind)).toContain(PLAN_LACKS.evidence);
-      return plan.lacks.find((lack) => lack.kind === PLAN_LACKS.verify)?.items ?? [];
+      expect(plan.lacks.map((lack) => lack.kind)).toEqual([PLAN_LACKS.gates, PLAN_LACKS.evidence]);
+      return plan.items.map((item) => item.verify);
     };
     await writeFile(file, ALPHA.replace("- Verify: stays", "- Verify by reading it twice").replace("- Verify: the move", "- Verify the move."));
-    expect(await uncheckedItems()).toEqual([2]);
+    expect(await checks()).toEqual(["by reading it twice", null]);
     const save = async (verify: string) => {
       const { plan } = (await (await call("GET", path)).json()) as { plan: Plan };
       expect((await call("POST", `${path}/edits`, { op: "change", item: "bb22", verify, revision: plan.items[1]?.revision })).status).toBe(200);
-      return uncheckedItems();
+      return checks();
     };
-    expect(await save("<!-- how -->")).toEqual([2]);
-    expect(await save("by looking at the pier")).toEqual([]);
-    expect(await save("the pier is in place")).toEqual([]);
+    expect(await save("by looking at the pier")).toEqual(["by reading it twice", "by looking at the pier"]);
+    expect(await save("the pier is in place")).toEqual(["by reading it twice", "the pier is in place"]);
     expect(await readFile(file, "utf8")).toBe(ALPHA.replace("- Verify: stays", "- Verify by reading it twice").replace("- Verify: the move", "- Verify the move.\n  - Verify: the pier is in place"));
+  });
+
+  it("offers the parts the plan item template in use lists, and the owner's own template replaces the shipped one", async () => {
+    const path = `/api/projects/${projectId}/plans/alpha`;
+    const fields = async () => (((await (await call("GET", path)).json()) as { plan: Plan }).plan.itemFields);
+    expect(await fields()).toEqual([]);
+    const own = join(project, ".nightshift/catalogs/plan-items/recommended.md");
+    await mkdir(dirname(own), { recursive: true });
+    await writeFile(own, "# Ours\n\n## Parts\n\n- **Title** — the line.\n- **What to build** — the words.\n- **Verify** — the commands.\n- **Commit** — the subject.\n");
+    expect(await fields()).toEqual(["verify", "commit"]);
   });
 
   it("keeps the files a suggestion names on an item that another worker is chosen for", async () => {

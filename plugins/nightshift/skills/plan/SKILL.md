@@ -274,15 +274,18 @@ Estimate: <the shift-estimate figures for these items, or "no history yet">
 
 - [ ] **1. <title>.**
   - <what to build, plainly>
+  - Done when:
+    1. WHEN <situation> THEN <observable result>
+    2. WHEN <edge or failure case> THEN <observable result>
   - Budget: <only on an item at real risk of getting stuck, and only when the owner takes it: soft 30m / 1.5M tokens, hard 1h / 3M tokens>
-  - Verify:
-    - WHEN <situation> THEN <observable result>
-    - WHEN <edge or failure case> THEN <observable result>
-    - <the commands that check them>
   - Evidence: <only when the owner takes evidence lines: what shows the work at a glance>
   - Receipt: <only when this item's receipt takes another shape: a key of the receipts catalog>
-  - Commit: `<type: message>`
 ```
+
+An item takes the parts the plan item template in use lists, as
+`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/item-shape.md` says: the shipped one is the
+title and what to build. When the owner's template lists more, such as `Verify:` or `Commit:`, write
+those too. The checks every item must pass go in `## Gates`.
 
 How this plan's own shift works goes under a `## Shift` heading above `## Plan`, only the lines the owner
 decides; a line left out keeps the project's setting:
@@ -315,14 +318,12 @@ item's receipt should take a shape other than the shift's.
   item must wait for others the list order does not show, say so in one plain line of that item,
   "after item 3" or "after items 4 to 7"; the shift is reminded of it, and of what is still open,
   when the item starts.
-- **`Verify:` is acceptance, not activity.** Write that word, and `Evidence:` for what shows the work, on
-  the lines you add; a plan that already words them its own way keeps its wording. Each WHEN/THEN states behaviour someone could observe and a
-  test could fail on. "Tests pass" or "it works" is not a scenario. Add the commands that check the
-  scenarios.
+- **Done is acceptance, not activity.** Each WHEN/THEN states behaviour someone could observe and a
+  test could fail on. "Tests pass" or "it works" is not a scenario. A plan that already words its
+  items its own way keeps its wording.
 - **The item shape is a punch list's**: one top-level checkbox per item, everything else plain
   indented bullets, never a nested checkbox — a nested box counts as an open item once the item is
   promoted. `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/item-shape.md` shows it.
-- In artifact mode, an item names its receipt instead of a `Commit:` line.
 - **Size it from the owner's history.** Once the list is nearly complete, or when the owner asks, run
   `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" shift-estimate --items <N>` for the N items drafted. It reads
   the Time and Tokens totals of past ticked receipts and prints per-item figures, a total and a
@@ -340,10 +341,10 @@ When the owner says the plan is complete, close the discussion's entry by append
 inside the plan's folder, so it stays right when Start moves the folder into the shift and Archive
 moves it on.
 
-Before naming the way to build it, read the plan's items once more and name, per item, a missing or
-empty `Verify:`, a `Verify:` that names nothing checkable (a question, since a plain sentence can
-be checkable), a missing `Commit:`, an `Evidence:` that names nothing, a `Budget:` that is not a
-time or token amount the gate reads, a nested checkbox, and any checkbox no item owns. Show the
+Before naming the way to build it, read the plan's items once more and name, per item, a done that
+names nothing anyone could observe, a part the plan item template in use lists that is missing or
+empty, an `Evidence:` that names nothing, a `Budget:` that is not a time or token amount the gate
+reads, a nested checkbox, and any checkbox no item owns. Show the
 owner every finding.
 Correct one only with their yes. The check refuses nothing: whether to start the plan is the
 owner's call.
