@@ -3,7 +3,7 @@ import { CATALOG_ACTIONS, CATALOG_SOURCES } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
 import { Chip, Group, Menu, Stack, Switch, Text, Title } from "@mantine/core";
 import type { RecordEntry } from "@shared/records/RecordReader";
-import { RecordReader } from "@shared/records/RecordReader";
+import { RecordReader, READER_SURFACES } from "@shared/records/RecordReader";
 import { FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
 import { InPageBar, PrimaryButton } from "@shared/ui/PageActions";
 import { StateView } from "@shared/ui/StateView";
@@ -207,7 +207,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
           </Stack>
         )
       )}
-      <RecordReader projectId={place} entries={reading} openKey={open?.key ?? null} onOpen={openInCatalog} />
+      <RecordReader projectId={place} entries={reading} openKey={open?.key ?? null} onOpen={openInCatalog} surface={READER_SURFACES.dialog} />
       {ask !== null && askCatalog !== undefined && <ChangeDialog place={place} catalog={askCatalog} ask={ask.ask} onClose={() => { setAsk(null); }} onDone={done} />}
     </Stack>
   );
