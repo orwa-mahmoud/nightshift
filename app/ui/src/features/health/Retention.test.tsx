@@ -128,9 +128,9 @@ describe("Retention", () => {
   it("previews storage, policies with their precedence, and every candidate without applying anything, and holds an agent's apply for approval", async () => {
     const catalog = start();
     const candidates = await screen.findAllByTestId("retention-candidate");
-    expect(screen.getAllByTestId("retention-storage-row").map((row) => row.textContent)).toEqual(["Filed shifts312400 kB", "Runtime logs112 kB"]);
+    expect(screen.getAllByTestId("retention-storage-row").map((row) => row.textContent)).toEqual(["Archived shifts312400 kB", "Runtime logs112 kB"]);
     expect(screen.getAllByTestId("retention-policy").map((row) => row.textContent)).toEqual([
-      "archiveDaysFiled shifts*Age: no limit · Size: no limit · Count: no limit",
+      "archiveDaysArchived shifts*Age: no limit · Size: no limit · Count: no limit",
       "policies[0]Evidenceshifts/*Age: 30 days · Size: no limit · Count: no limit",
     ]);
     const shift = within(candidates[0] ?? document.body);

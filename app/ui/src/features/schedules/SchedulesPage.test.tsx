@@ -114,7 +114,7 @@ describe("the schedules screen", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
     expect(await screen.findByLabelText("Prompt")).toHaveValue("Tidy up.");
     await userEvent.click(screen.getByRole("button", { name: "More options" }));
-    await userEvent.clear(await screen.findByLabelText("Model"));
+    await userEvent.clear(await screen.findByLabelText("Model", { selector: "input" }));
     fireEvent.change(screen.getByLabelText("At"), { target: { value: "08:30" } });
     await userEvent.click(screen.getByRole("button", { name: "Save the changes" }));
     await waitFor(() => { expect(posts).toHaveLength(1); });

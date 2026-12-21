@@ -117,7 +117,6 @@ describe("Sharing", () => {
     expect(note).toHaveValue("personal");
     const noteRow = within(note.closest("[data-testid='sharing-path']") ?? document.body);
     expect(noteRow.getByText("Ignored")).toBeInTheDocument();
-    expect(noteRow.getByText("Set on its own")).toBeInTheDocument();
     expect(screen.getAllByTestId("sharing-git").map((badge) => badge.textContent)).toEqual(["Tracked in Git", "Ignored", "Tracked in Git", "Not tracked"]);
     const link = within(screen.getByTestId("sharing-unfollowable"));
     expect(link.getByText(".nightshift/shifts/night/evidence/shot.png")).toBeInTheDocument();

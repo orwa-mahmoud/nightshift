@@ -59,7 +59,8 @@ const open = (path: string) => {
 };
 
 const question = async (title: string) => { await waitFor(() => { expect(screen.getByTestId("decision-view")).toHaveTextContent(`About ${title}.`); }); };
-const press = async (name: string) => { await userEvent.click(await screen.findByRole("button", { name })); };
+/** Presses a button of the open decision: the list behind it has the same ones on its cards. */
+const press = async (name: string) => { await userEvent.click(await within(await screen.findByTestId("record-full")).findByRole("button", { name })); };
 
 describe("going through decisions one by one", () => {
   beforeEach(() => {
@@ -134,7 +135,8 @@ describe("going through decisions one by one", () => {
     const late = await catalog.execute({ key: "decision.answer", args: { projectId: "p1", decisionId: "b2", answer: "approve" }, idempotencyKey: "late" }, AGENT);
     expect(late).toMatchObject({ status: RECEIPT_STATUSES.failed, code: "decision-answered" });
     expect(await say(WALK_ACTIONS.step, { to: "here" })).toMatchObject({ onThePage: { decisionId: "b2", state: "rejected", answered: { said: "by hand" } } });
-    await press("Next record");
+    // On its way to the next open one the walk passes Buoy, which another window answered.
+    expect(await say(WALK_ACTIONS.step, { to: "next" })).toMatchObject({ onThePage: { decisionId: "a1" } });
     await question("Lamp");
     expect(answers).toEqual([]);
   });

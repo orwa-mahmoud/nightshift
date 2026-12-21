@@ -94,6 +94,12 @@ const openEntry = async (title: string) => {
   return within(await screen.findByTestId("catalog-entry"));
 };
 
+/** Opens the menu of an open entry and finds one of its choices. */
+const chooses = async (view: ReturnType<typeof within>, title: string, choice: string) => {
+  if (screen.queryByRole("menuitem", { name: choice }) === null) fireEvent.click(view.getByRole("button", { name: `More for ${title}` }));
+  return screen.findByRole("menuitem", { name: choice });
+};
+
 describe("the catalogs page", () => {
   afterEach(() => {
     cleanup();
@@ -110,7 +116,8 @@ describe("the catalogs page", () => {
     expect(go.getByText("When the project builds with Go.")).toBeInTheDocument();
     expect(go.getByText("A stack, found by its files")).toBeInTheDocument();
     const sources = screen.getAllByTestId("entry-source").map((badge) => badge.getAttribute("data-source"));
-    expect(new Set(sources)).toEqual(new Set([CATALOG_SOURCES.shipped, CATALOG_SOURCES.team, CATALOG_SOURCES.person]));
+    // A card names where it comes from only when Nightshift does not ship it.
+    expect(new Set(sources)).toEqual(new Set([CATALOG_SOURCES.team, CATALOG_SOURCES.person]));
     // A folder folds away by its heading, and opens again.
     openFolder("languages");
     expect(cards()).not.toContain("languages/go");
@@ -167,11 +174,12 @@ describe("the catalogs page", () => {
     expect(await screen.findByTestId("entry-problems")).toHaveTextContent("Line 5: invalid match");
   });
 
-  it("opens an entry filling the screen, and moves through the catalog with the side arrows and the keys", async () => {
+  it("opens an entry over the catalog, and moves through the catalog with the side arrows and the keys", async () => {
     const { read } = serve();
     await show();
     await openEntry("Go");
-    expect(screen.getByTestId("record-full")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
+    expect(await screen.findByTestId("record-full")).toBeInTheDocument();
     const place = () => Number(screen.getByTestId("record-place").textContent.split(" ")[0]);
     const at = place();
     fireEvent.click(screen.getByRole("button", { name: "Next record" }));
@@ -234,7 +242,7 @@ describe("the catalogs page", () => {
     const { sent } = serve();
     await show();
     const team = await openEntry("House lint");
-    fireEvent.click(team.getByRole("button", { name: "Delete" }));
+    fireEvent.click(await chooses(team, "House lint", "Delete"));
     const asked = within(await screen.findByRole("dialog", { name: "Delete House lint?" }));
     expect(sent).toHaveLength(0);
     fireEvent.click(asked.getByRole("button", { name: "Delete" }));
@@ -244,10 +252,11 @@ describe("the catalogs page", () => {
     const again = serve();
     await show();
     const shipped = await openEntry("No gates");
-    fireEvent.click(shipped.getByRole("button", { name: "Delete" }));
-    const hide = within(await screen.findByRole("dialog", { name: "Hide No gates?" }));
-    expect(hide.getByText(/cannot be deleted/)).toBeInTheDocument();
-    fireEvent.click(hide.getByRole("button", { name: "Hide it" }));
+    // One that ships is hidden for the person; Move and Delete are not offered.
+    const hide = await chooses(shipped, "No gates", "Hide: Your own catalog");
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Move or rename" })).toBeNull();
+    fireEvent.click(hide);
     await waitFor(() => { expect(again.sent).toEqual([{ action: "hide", scope: CATALOG_SCOPES.person, key: "none" }]); });
   });
 
@@ -255,11 +264,11 @@ describe("the catalogs page", () => {
     const { sent } = serve();
     await show();
     const view = await openEntry("House lint");
-    fireEvent.click(view.getByRole("button", { name: "Hide" }));
+    await chooses(view, "House lint", "Hide: Your own catalog");
     fireEvent.click(await screen.findByTestId("entry-hide-me"));
     await waitFor(() => { expect(sent).toEqual([{ action: "hide", scope: CATALOG_SCOPES.person, key: "house/lint" }]); });
 
-    fireEvent.click(view.getByRole("button", { name: "Move or rename" }));
+    fireEvent.click(await chooses(view, "House lint", "Move or rename"));
     const dialog = within(await screen.findByRole("dialog", { name: "Move House lint" }));
     expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("lint");
     fireEvent.change(dialog.getByRole("textbox", { name: "Name" }), { target: { value: "linter" } });
