@@ -668,7 +668,7 @@ Catalogs page, on a project, does all of this with the same command.
 | `catalogs.<catalog>.paths` | `[]` | More folders of entries. Each entry is a path relative to the workspace, an absolute path, or a path starting with `~`. Empty means none. The first folder wins when two of them hold the same key |
 | `catalogs.<catalog>.template` | `""` | The owner's template for a new entry, the same kinds of path. Empty uses the shipped template |
 
-`<catalog>` is `shifts`, `evidence`, `gates`, or `edge-cases`. The keys and folders an earlier
+`<catalog>` is `shifts`, `evidence`, `gates`, `edge-cases`, or `receipts`. The keys and folders an earlier
 version read — `receipts.evidence.kindsPaths` and `kindTemplatePath`, `gates.stacksPaths` and
 `stackTemplatePath`, `edgeCases.packsPaths` and `packTemplatePath`, and `.nightshift/evidence/kinds/`,
 `.nightshift/gates/stacks/`, `.nightshift/edge-cases/packs/` — are still read, and Doctor names
