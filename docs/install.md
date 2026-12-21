@@ -95,6 +95,10 @@ set) or `%LOCALAPPDATA%\nightshift\core\<version>\<platform>\` on Windows, and o
 Earlier versions stay, so a shift that is running through an update keeps its core. Until the core
 is installed, Nightshift's commands say so and point here, and its hooks end quietly.
 
+To keep the app in a folder of your own, run `npm install nightshift-agents` there, then start it
+with `npx nightshift-agents`. `npm start` starts it too, from the package's own folder,
+`node_modules/nightshift-agents`.
+
 With no Node.js, or no network on the computer that runs the agent, download the asset for your
 platform from the core's release (for example `ns-linux-x64`) and run the plugin's installer:
 
