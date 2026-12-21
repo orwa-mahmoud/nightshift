@@ -323,5 +323,7 @@
       "otherBranch": "Another branch is checked out in it.",
       "unknown": "It could not be looked at."
     }
-  }
+  },
+  "notSetUp": "This project is not set up yet.",
+  "setUp": "Set it up"
 }

@@ -58,7 +58,7 @@ export const changesOf = (args: Readonly<Record<string, unknown>>): ScheduleChan
   }
   for (const name of NUMBER_FIELDS) {
     const value = args[name];
-    if (typeof value === "number" ? Number.isFinite(value) : value === "") changes[name] = value;
+    if (value === "" || (typeof value === "number" && Number.isFinite(value))) changes[name] = value;
   }
   if (typeof args.weekdays === "string") changes.weekdays = args.weekdays.split(",").map((day) => day.trim()).filter((day) => day !== "");
   return changes;

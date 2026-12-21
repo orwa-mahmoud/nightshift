@@ -132,7 +132,7 @@ fn on_a_branch(record: &Path, checkout: &Path) -> Result<(), Keep> {
 }
 
 /// Whether the owner's checkout `co` holds everything on `branch`.
-fn merged(co: &Path, branch: &str) -> Result<(), Keep> {
+fn in_checkout(co: &Path, branch: &str) -> Result<(), Keep> {
     if succeeds(co, &["merge-base", "--is-ancestor", branch, "HEAD"]) {
         return Ok(());
     }
@@ -169,7 +169,7 @@ pub fn may_go(workspace: &Path, record: &Path) -> Result<(), Keep> {
     if toplevel(&now).is_none() {
         return Err(Keep::NotAWorktree);
     }
-    merged(co, &branch)?;
+    in_checkout(co, &branch)?;
     looked_through(record, co, &now)?;
     worktree_contents::vacant(&now)
 }
@@ -231,7 +231,7 @@ pub fn release(workspace: &Path, record: &Path, kind: &str) -> Released {
     if toplevel(&now).is_none() {
         return Released::Untouched;
     }
-    if let Err(merged) = merged(co, &branch) {
+    if let Err(merged) = in_checkout(co, &branch) {
         return kept(
             &format!("branch {branch} is not merged into {checkout}"),
             &merged.next(&at),
