@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { API_PATHS, AUTH } from "../contracts/api.js";
+import { API_PATHS, AUTH, ERROR_CODES } from "../contracts/api.js";
 import type { Receipt } from "../contracts/catalog.js";
 import { CATALOG_TOOLS, LOOK_UP_TOOLS } from "../contracts/catalog.js";
 import type { ChatSessionSummary } from "../contracts/chat.js";
@@ -119,6 +119,22 @@ describe("a session's MCP endpoint", () => {
 
     await client.close();
     stream.close();
+  });
+
+  it("renames a conversation, deletes the app's copy of it, and refuses one still answering", async () => {
+    const on = (id: string, method: string, body?: unknown) =>
+      fetch(`${app.url}${CHAT_PATHS.session(id)}`, { method, headers: { [AUTH.headerName]: app.key, "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const start = async () => (await (await call(CHAT_PATHS.sessions, { host: "claude", purpose: "assistant" })).json()) as ChatSessionSummary;
+    const quiet = await start();
+    expect(await (await on(quiet.id, "PATCH", { title: "  The harbor   plan " })).json()).toMatchObject({ id: quiet.id, title: "The harbor plan" });
+    expect((await on(quiet.id, "PATCH", { title: " " })).status).toBe(400);
+    const busy = await start();
+    expect((await call(CHAT_PATHS.messages(busy.id), { text: "hello" })).status).toBe(202);
+    const refused = await on(busy.id, "DELETE");
+    expect([refused.status, ((await refused.json()) as { error: string }).error]).toEqual([409, ERROR_CODES.conversationAnswering]);
+    expect((await on(quiet.id, "DELETE")).status).toBe(204);
+    expect((await on(quiet.id, "GET")).status).toBe(404);
+    expect((await on(busy.id, "GET")).status).toBe(200);
   });
 
   it("hands a table action's nested arguments to the screen as they were sent", async () => {

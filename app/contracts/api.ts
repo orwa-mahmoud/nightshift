@@ -64,6 +64,10 @@ export const ERROR_CODES = {
   unsupportedImage: "unsupported-image",
   imageTooLarge: "image-too-large",
   invalidRequest: "invalid-request",
+  /** A conversation whose agent is answering is stopped before it is deleted. */
+  conversationAnswering: "conversation-answering",
+  /** A planning council's conversation goes with its council. */
+  conversationInCouncil: "conversation-in-council",
   noScreen: "no-screen",
   unknownProject: "unknown-project",
   pluginMissing: "plugin-missing",

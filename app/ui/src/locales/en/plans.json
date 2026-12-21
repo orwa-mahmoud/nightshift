@@ -251,6 +251,15 @@
     "problems": {
       "busy": "A round is going on in this council. Wait for it to end, or stop it.",
       "refused": "The council refused that: {{detail}}"
+    },
+    "delete": {
+      "label": "Delete",
+      "pick": "Choose {{title}}",
+      "one": "Delete {{title}}",
+      "chosen": "Delete chosen ({{number}})",
+      "title": "Delete \"{{title}}\"?",
+      "titleMany": "Delete {{number}} councils?",
+      "body": "The council and its participants' conversations go. The plan stays, with everything decided on it. This cannot be undone."
     }
   },
   "board": {

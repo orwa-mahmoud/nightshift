@@ -13,6 +13,7 @@ export const LiveUpdates = () => {
       if (event.type === EVENT_TYPES.projectsChanged) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.projects });
       // A shift writes its records often: refresh what reads them, never the agents or the settings.
       if (event.type === EVENT_TYPES.recordsChanged) void queryClient.invalidateQueries({ predicate: (query) => !NOT_RECORD_KEYS.has(String(query.queryKey[0])) });
+      if (event.type === EVENT_TYPES.chatDeleted) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
       if (event.type === EVENT_TYPES.councilChanged) {
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.councils(event.projectId) });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.council(event.councilId) });

@@ -22,6 +22,9 @@ fn failed(e: ChatError) -> Answer {
         ChatError::Invalid(why) => {
             Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
         }
+        ChatError::Answering => {
+            Answer::error(status("conflict"), error("conversationAnswering"), None)
+        }
         ChatError::Store(why) => internal("keeping a chat session", &why),
         // The window that asked is shown the line as it stands, to make its change again.
         ChatError::Stale(line) => Answer::json(
@@ -239,6 +242,16 @@ fn changed(b: &Value, key: &str) -> Result<Part, Answer> {
 
 fn change(shared: &Shared, id: &str, call: &Call) -> Answer {
     let b = body(call);
+    if let Some(title) = b.get("title") {
+        let Some(title) = title.as_str().filter(|_| b.as_object().is_some_and(|o| o.len() == 1))
+        else {
+            return invalid("title is text, and is changed on its own");
+        };
+        return shared
+            .chat
+            .rename(id, title)
+            .map_or_else(failed, |s| Answer::json(status("ok"), &s.to_json()));
+    }
     let host = match b.get("host") {
         None => None,
         Some(Value::String(h)) => Some(h.clone()),
@@ -416,6 +429,17 @@ fn session_route(shared: &Shared, call: &Call, path: &str) -> Option<Answer> {
                 .map_or_else(failed, |d| Answer::json(status("ok"), &d)),
         ),
         "PATCH" => Some(change(shared, &id, call)),
+        "DELETE" if shared.councils.holds(&id) => Some(Answer::error(
+            status("conflict"),
+            error("conversationInCouncil"),
+            None,
+        )),
+        "DELETE" => Some(
+            shared
+                .chat
+                .delete(&id)
+                .map_or_else(failed, |()| Answer::no_content()),
+        ),
         _ => None,
     }
 }

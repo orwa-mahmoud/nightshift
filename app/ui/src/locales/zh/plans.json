@@ -251,6 +251,15 @@
     "problems": {
       "busy": "这个评议会正在进行一轮讨论。请等它结束，或停止本轮。",
       "refused": "评议会拒绝了这项操作：{{detail}}"
+    },
+    "delete": {
+      "label": "删除",
+      "pick": "选择{{title}}",
+      "one": "删除{{title}}",
+      "chosen": "删除所选（{{number}}）",
+      "title": "删除“{{title}}”？",
+      "titleMany": "删除 {{number}} 个评议会？",
+      "body": "评议会及其参与者的对话将被删除。计划以及在其上作出的决定都会保留。此操作无法撤销。"
     }
   },
   "board": {

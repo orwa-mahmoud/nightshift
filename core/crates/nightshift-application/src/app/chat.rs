@@ -30,6 +30,7 @@ mod doors;
 mod events;
 pub mod line;
 mod process;
+mod removing;
 mod rewind;
 mod scheduled;
 mod stopping;
@@ -51,6 +52,8 @@ pub enum ChatError {
     Unknown(String),
     /// The request cannot be done as asked, in words a person reads.
     Invalid(String),
+    /// Its agent is answering; the person stops it or waits.
+    Answering,
     /// A record cannot be read or written.
     Store(String),
     /// The change was made from an older view of the line; the line as it stands is carried.

@@ -38,6 +38,11 @@ export interface StartSessionRequest {
   readonly shiftId?: string;
 }
 
+/** A conversation's new name: PATCHed to `CHAT_PATHS.session` on its own. DELETE there removes the app's copy. */
+export interface RenameSessionRequest {
+  readonly title: string;
+}
+
 /** A change to a running conversation: another host, connection, model or effort. A part left out stays. */
 export interface ChangeSessionRequest {
   readonly host?: string;

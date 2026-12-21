@@ -37,6 +37,9 @@ export const changeParticipant = (councilId: string, participantId: string, chan
 
 export const sendMessage = (councilId: string, request: CouncilMessageRequest) => sendJson<{ question: number }>(COUNCIL_PATHS.messages(councilId), "POST", request);
 
+/** Deletes a council with its participants' conversations. */
+export const deleteCouncil = (councilId: string) => sendJson<undefined>(COUNCIL_PATHS.council(councilId), "DELETE");
+
 export const stopCouncil = (councilId: string) => sendJson<undefined>(COUNCIL_PATHS.stop(councilId), "POST");
 
 export const decide = (councilId: string, request: CouncilDecisionRequest) => sendJson<undefined>(COUNCIL_PATHS.decisions(councilId), "POST", request);

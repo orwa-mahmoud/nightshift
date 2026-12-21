@@ -8,6 +8,8 @@ export const EVENT_TYPES = {
   projectsChanged: "projects-changed",
   recordsChanged: "records-changed",
   chat: "chat",
+  /** The app's copy of a conversation was deleted. */
+  chatDeleted: "chat-deleted",
   catalogCall: "catalog-call",
   timeline: "timeline",
   schedulesChanged: "schedules-changed",
@@ -21,6 +23,7 @@ export type AppEvent =
   | { readonly type: typeof EVENT_TYPES.projectsChanged; readonly at: string }
   /** The server read the schedules again, after a change in a project's or the person's schedule records. */
   | { readonly type: typeof EVENT_TYPES.schedulesChanged; readonly at: string }
+  | { readonly type: typeof EVENT_TYPES.chatDeleted; readonly sessionId: string; readonly at: string }
   | { readonly type: typeof EVENT_TYPES.councilChanged; readonly councilId: string; readonly projectId: string; readonly at: string }
   | { readonly type: typeof EVENT_TYPES.boardChanged; readonly projectId: string; readonly planKey: string; readonly at: string }
   | {

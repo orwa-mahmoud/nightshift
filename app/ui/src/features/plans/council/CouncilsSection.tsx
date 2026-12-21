@@ -1,9 +1,11 @@
 import type { CouncilSettingsChange, ParticipantRequest } from "@contracts/council";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
-import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Anchor, Badge, Button, Divider, Group, Stack, Text } from "@mantine/core";
+import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { ActionIcon, Anchor, Badge, Button, Checkbox, Divider, Group, Stack, Text } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
 import { useAction } from "@shared/catalog/context";
+import { useClick } from "@shared/catalog/use-click";
+import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { useFormat } from "@shared/format";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
@@ -14,14 +16,16 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { councilPagePath } from "../paths";
-import { refreshCouncil, startCouncil, useCouncils } from "./api";
+import { deleteCouncil, refreshCouncil, startCouncil, useCouncils } from "./api";
 import { CouncilSettingsForm } from "./CouncilSettingsForm";
 import { EMPTY_SEAT, participantRequestOf, participantsArgument, type SeatDraft, settingsArgument } from "./requests";
 import { PARTICIPANT_SCHEMA, SETTINGS_SCHEMA } from "./schemas";
 import { SeatFields } from "./SeatFields";
 import { CouncilProblem } from "./CouncilProblem";
-import { enumOf, requiredTextArgument } from "@shared/catalog/arguments";
+import { enumOf, requiredTextArgument, textListArgument } from "@shared/catalog/arguments";
 import { usePendingCall } from "@shared/hooks/use-pending-call";
+
+const DELETE_KEY = "council.delete";
 
 /** Starts a council and opens it: the one way both a click and the assistant start one. */
 const useStartCouncil = (projectId: string, planKey: string) => {
@@ -144,6 +148,42 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
     [projectId, planKey, ids.join("|")],
   );
 
+  const [chosen, setChosen] = useState<readonly string[]>([]);
+  const [removing, setRemoving] = useState<readonly string[]>([]);
+  const deleting = useClick();
+  const queryClient = useQueryClient();
+  const idle = ours.filter((council) => !council.busy).map((council) => council.id);
+  const picked = chosen.filter((id) => idle.includes(id));
+  useAction(
+    () => ({
+      descriptor: {
+        key: DELETE_KEY,
+        kind: ACTION_KINDS.destructive,
+        description: "Delete councils of the open plan, one or several, with their participants' conversations. The plan and what was decided on it stay. One with a round going on is stopped first.",
+        arguments: NO_ARGUMENTS,
+        jsonSchema: {
+          type: "object",
+          properties: { councilIds: { type: "array", items: { type: "string", enum: enumOf(ids) }, minItems: 1, uniqueItems: true, description: "The councils' ids." } },
+          required: ["councilIds"],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => ids.length > 0,
+      run: async (args) => {
+        const wanted = textListArgument(args.councilIds, "councilIds");
+        try {
+          for (const id of wanted) await deleteCouncil(id);
+        } finally {
+          setChosen([]);
+          await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.councils(projectId) });
+        }
+        return { deleted: wanted.length };
+      },
+    }),
+    [projectId, ids.join("|"), queryClient],
+  );
+  const removed = ours.filter((council) => removing.includes(council.id));
+
   return (
     <Section title={t("council.label")}>
       <Stack gap="sm">
@@ -162,21 +202,41 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
             <Stack gap={6} data-testid="council-list">
               {ours.map((council) => (
                 <Group key={council.id} justify="space-between" wrap="nowrap">
-                  <Anchor component={Link} to={councilPagePath(projectId, planKey, council.id)} size="sm">
-                    {council.title}
-                  </Anchor>
+                  <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
+                    <Checkbox size="xs" aria-label={t("council.delete.pick", { title: council.title })} disabled={council.busy} checked={chosen.includes(council.id)} onChange={(event) => { const on = event.currentTarget.checked; setChosen((now) => (on ? [...now, council.id] : now.filter((id) => id !== council.id))); }} />
+                    <Anchor component={Link} to={councilPagePath(projectId, planKey, council.id)} size="sm">
+                      {council.title}
+                    </Anchor>
+                  </Group>
                   <Group gap="xs" wrap="nowrap">
                     {council.busy && <Badge variant="light" color="blue">{t("council.busy")}</Badge>}
                     <Text size="xs" c="dimmed">
                       {format.dateTime(council.createdAt)}
                     </Text>
+                    <ActionIcon variant="subtle" color="red" size="sm" aria-label={t("council.delete.one", { title: council.title })} disabled={council.busy} onClick={() => { setRemoving([council.id]); }}>
+                      <IconTrash size={14} />
+                    </ActionIcon>
                   </Group>
                 </Group>
               ))}
             </Stack>
           )}
         </QueryState>
+        {picked.length > 0 && (
+          <Button size="compact-sm" variant="light" color="red" style={{ alignSelf: "flex-end" }} leftSection={<IconTrash size={14} />} loading={deleting.busy !== null} onClick={() => { setRemoving(picked); }}>
+            {t("council.delete.chosen", { number: picked.length })}
+          </Button>
+        )}
+        {deleting.error !== null && <StateView state={{ kind: "failed", message: deleting.error }} />}
       </Stack>
+      <ConfirmDialog
+        opened={removed.length > 0}
+        title={removed.length === 1 ? t("council.delete.title", { title: removed[0]?.title ?? "" }) : t("council.delete.titleMany", { number: removed.length })}
+        body={t("council.delete.body")}
+        action={t("council.delete.label")}
+        onClose={() => { setRemoving([]); }}
+        onConfirm={() => { deleting.call(DELETE_KEY, { councilIds: removed.map((council) => council.id) }); }}
+      />
       {starting && <StartCouncilDialog projectId={projectId} opened={starting} onClose={() => { setStarting(false); }} onStart={start} />}
     </Section>
   );

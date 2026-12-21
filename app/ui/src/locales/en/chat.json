@@ -321,5 +321,21 @@
   "character": {
     "label": "Character for this conversation",
     "place": "this conversation"
+  },
+  "manage": {
+    "choose": "Choose",
+    "actions": "More",
+    "rename": "Rename",
+    "delete": "Delete",
+    "stopFirst": "Stop it first to delete it",
+    "count": "{{number}} chosen",
+    "clear": "Clear",
+    "name": "Name",
+    "renameTitle": "Rename this conversation",
+    "deleteTitle": "Delete \"{{title}}\"?",
+    "deleteTitleMany": "Delete {{number}} conversations?",
+    "deleteBody": "Only the app's copy goes, with the files sent in it. What the agent's own program kept stays, and so does every shift's record. This cannot be undone.",
+    "pick": "Choose {{title}}",
+    "more": "More for {{title}}"
   }
 }

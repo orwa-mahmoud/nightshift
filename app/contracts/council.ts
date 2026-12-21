@@ -185,6 +185,7 @@ export interface CouncilDecisionRequest {
 
 export const COUNCIL_PATHS = {
   councils: "/api/councils",
+  /** GET a council, PATCH its settings, DELETE it with its participants' conversations. */
   council: (id: string) => `/api/councils/${encodeURIComponent(id)}`,
   participants: (id: string) => `/api/councils/${encodeURIComponent(id)}/participants`,
   participant: (id: string, participant: string) => `/api/councils/${encodeURIComponent(id)}/participants/${encodeURIComponent(participant)}`,
