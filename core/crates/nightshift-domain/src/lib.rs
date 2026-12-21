@@ -90,6 +90,7 @@ pub mod plan_edit;
 pub mod plan_records;
 pub mod policy;
 pub mod preflight_needs;
+pub mod profile;
 pub mod progress;
 pub mod project;
 pub mod punch;

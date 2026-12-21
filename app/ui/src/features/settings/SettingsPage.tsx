@@ -42,6 +42,7 @@ import { AskBeforeSection } from "./AskBeforeSection";
 import { ChatSection } from "./ChatSection";
 import { CharactersSection } from "./CharactersSection";
 import { ModelsSection } from "./ModelsSection";
+import { ProfilesSection } from "./profiles/ProfilesSection";
 import { MoreSection } from "./MoreSection";
 import { TourSection } from "./TourSection";
 import { UpdatesSection } from "./UpdatesSection";
@@ -222,6 +223,7 @@ export const SettingsPage = () => {
         )}
       </>
     ),
+    [GROUPS.profiles]: <ProfilesSection />,
     [GROUPS.models]: <ModelsSection />,
     [GROUPS.shifts]: (
       <>

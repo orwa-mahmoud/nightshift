@@ -443,10 +443,12 @@
     "choose": {
       "title": "新しい計画を始める",
       "hint": "計画の出発点を選んでください。使用中のものが最初から選ばれています。",
+      "profile": "プロファイル",
       "contract": "計画の契約",
       "items": "計画の項目のテンプレート"
     },
-    "picks": "計画の契約 {{contract}} と計画の項目のテンプレート {{itemTemplate}} で始めてください。ns plan-new に --contract と --item-template として渡してください。"
+    "picks": "計画の契約 {{contract}} と計画の項目のテンプレート {{itemTemplate}} で始めてください。ns plan-new に --contract と --item-template として渡してください。",
+    "pickedProfile": "プロファイルは {{profile}} です。ns plan-new に --profile として渡してください。"
   },
   "pick": {
     "placeholder": "計画を選ぶか、新しい名前を入力",

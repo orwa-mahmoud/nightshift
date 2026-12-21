@@ -1,15 +1,16 @@
 import { NAMESPACES } from "@core/constants";
 import { Text, UnstyledButton } from "@mantine/core";
-import { IconAdjustmentsHorizontal, IconApps, IconListCheck, IconMasksTheater, IconMessages, IconMicrophone, IconPalette, type TablerIcon } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconApps, IconLayersSubtract, IconListCheck, IconMasksTheater, IconMessages, IconMicrophone, IconPalette, type TablerIcon } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import classes from "./settings.module.css";
 
 /** The groups the settings are in, what a person changes often first. */
-export const GROUPS = { look: "look", models: "models", shifts: "shifts", chat: "chat", characters: "characters", voice: "voice", app: "app" } as const;
+export const GROUPS = { look: "look", profiles: "profiles", models: "models", shifts: "shifts", chat: "chat", characters: "characters", voice: "voice", app: "app" } as const;
 export type SettingsGroup = (typeof GROUPS)[keyof typeof GROUPS];
 
 const ICONS: Readonly<Record<SettingsGroup, TablerIcon>> = {
   [GROUPS.look]: IconPalette,
+  [GROUPS.profiles]: IconLayersSubtract,
   [GROUPS.models]: IconAdjustmentsHorizontal,
   [GROUPS.shifts]: IconListCheck,
   [GROUPS.chat]: IconMessages,

@@ -448,10 +448,12 @@
     "choose": {
       "title": "بدء خطة جديدة",
       "hint": "اختر ما تبدأ منه الخطة. المستخدَم حاليًا مختار مسبقًا.",
+      "profile": "الملف التعريفي",
       "contract": "عقد الخطة",
       "items": "قالب بند الخطة"
     },
-    "picks": "ابدأها بعقد الخطة {{contract}} وقالب بند الخطة {{itemTemplate}}: مرّرهما إلى ns plan-new بالخيارين --contract و--item-template."
+    "picks": "ابدأها بعقد الخطة {{contract}} وقالب بند الخطة {{itemTemplate}}: مرّرهما إلى ns plan-new بالخيارين --contract و--item-template.",
+    "pickedProfile": "وبالملف التعريفي {{profile}}: مرّره إلى ns plan-new بالخيار --profile."
   },
   "pick": {
     "placeholder": "اختر خطة أو سمِّ خطة جديدة",

@@ -4,7 +4,8 @@
 //! becomes the shift's own rules file, and the plan's text holds only its contract's own words.
 //!
 //! A catalog with one entry gives it without asking; with more, the person picks, and the entry
-//! offered first is the one in use.
+//! offered first is the one in use: the pick of the profile the project chooses, else the shipped
+//! one. The profile a plan chooses is kept here too, beside the entries it took.
 
 use std::fs;
 use std::io;
@@ -43,13 +44,15 @@ pub struct Offer {
     pub chosen: bool,
 }
 
-/// The key of the entry in use in `catalog`, the one a person is offered first.
-fn in_use(catalog: &str) -> &'static str {
-    if catalog == catalog::PLAN_CONTRACTS {
+/// The key of the entry in use in `catalog`, the one a person is offered first: the pick of the
+/// project's profile, else the shipped key.
+fn in_use(site: &Site, catalog: &str) -> String {
+    let shipped = if catalog == catalog::PLAN_CONTRACTS {
         catalog::PLAN_CONTRACT_IN_USE
     } else {
         catalog::PLAN_ITEM_IN_USE
-    }
+    };
+    crate::profile::project_pick(site, catalog, "ns").unwrap_or_else(|| shipped.to_owned())
 }
 
 /// Every entry of `catalog` a plan can start from, in the catalog's order, exactly one of them
@@ -60,10 +63,8 @@ pub fn offers(site: &Site, catalog: &str) -> Vec<Offer> {
         return Vec::new();
     };
     let entries = catalog::index("ns", &plugin, Some(site), catalog);
-    let chosen = entries
-        .iter()
-        .position(|e| e.key == in_use(catalog))
-        .unwrap_or(0);
+    let wanted = in_use(site, catalog);
+    let chosen = entries.iter().position(|e| e.key == wanted).unwrap_or(0);
     entries
         .into_iter()
         .enumerate()
@@ -239,28 +240,79 @@ pub fn item_template_file(site: &Site, key: Option<&str>) -> Option<PathBuf> {
         .map(|o| o.file)
 }
 
-/// Records in the plan `key`'s own rules the catalog entries it took.
+/// Records in the plan `key`'s own rules the catalog entries it took, and the profile it chose
+/// when it chose one.
 ///
 /// # Errors
 /// The plan's rules file cannot be read or written.
 pub fn record_picks(
     site: &Site,
     key: &str,
-    contract: &str,
+    contract: Option<&str>,
     item_template: Option<&str>,
+    profile: Option<&str>,
 ) -> Result<(), String> {
     let (file, mut rules) = plan_rules(site, key)?;
     let block = rules
         .entry(BLOCK)
         .or_insert_with(|| Value::Object(Map::new()));
     if let Some(block) = block.as_object_mut() {
-        block.insert(CONTRACT.to_owned(), Value::String(contract.to_owned()));
-        if let Some(item_template) = item_template {
-            block.insert(
-                ITEM_TEMPLATE.to_owned(),
-                Value::String(item_template.to_owned()),
-            );
+        for (field, value) in [
+            (CONTRACT, contract),
+            (ITEM_TEMPLATE, item_template),
+            (crate::profile::FIELD, profile),
+        ] {
+            if let Some(value) = value {
+                block.insert(field.to_owned(), Value::String(value.to_owned()));
+            }
+        }
+    }
+    if rules
+        .get(BLOCK)
+        .is_some_and(|b| b.as_object().is_some_and(Map::is_empty))
+    {
+        rules.remove(BLOCK);
+    }
+    write_rules(&file, &rules).map_err(|e| format!("{} was not written: {e}", file.display()))
+}
+
+/// Gives the plan `key` the profile `profile`, or with `None` takes its own away so the project's
+/// answers again. The entries it already took stay: its text was made from them.
+///
+/// # Errors
+/// The profile is not in the catalog, or the plan's rules file cannot be read or written.
+pub fn choose_profile(site: &Site, key: &str, profile: Option<&str>) -> Result<(), String> {
+    if let Some(profile) = profile {
+        crate::profile::read(site, profile)?;
+    }
+    let (file, mut rules) = plan_rules(site, key)?;
+    match profile {
+        Some(profile) => {
+            let block = rules
+                .entry(BLOCK)
+                .or_insert_with(|| Value::Object(Map::new()));
+            if let Some(block) = block.as_object_mut() {
+                block.insert(
+                    crate::profile::FIELD.to_owned(),
+                    Value::String(profile.to_owned()),
+                );
+            }
+        }
+        None => {
+            if let Some(block) = rules.get_mut(BLOCK).and_then(Value::as_object_mut) {
+                block.remove(crate::profile::FIELD);
+                if block.is_empty() {
+                    rules.remove(BLOCK);
+                }
+            }
         }
     }
     write_rules(&file, &rules).map_err(|e| format!("{} was not written: {e}", file.display()))
+}
+
+/// The profile the plan `key` chose for itself; `None` when it follows the project's.
+#[must_use]
+pub fn profile(site: &Site, key: &str) -> Option<String> {
+    let (_, rules) = plan_rules(site, key).ok()?;
+    crate::profile::named_in(&rules)
 }

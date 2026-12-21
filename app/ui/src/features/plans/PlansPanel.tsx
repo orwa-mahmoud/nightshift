@@ -100,14 +100,16 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const [choosing, setChoosing] = useState(false);
   const contracts = templates.data?.contracts ?? [];
   const itemTemplates = templates.data?.items ?? [];
+  const profiles = templates.data?.profiles ?? [];
   // Entering planning asks which plan contract and plan item template only when a catalog offers more than one.
   const newPlan = useCallback(() => {
-    if (asksForPicks(contracts, itemTemplates)) setChoosing(true);
+    if (asksForPicks(contracts, itemTemplates, profiles)) setChoosing(true);
     else start.mutate(t("new.message"));
-  }, [contracts, itemTemplates, start, t]);
+  }, [contracts, itemTemplates, profiles, start, t]);
   const startWith = useCallback((picks: PlanPicks) => {
     setChoosing(false);
-    start.mutate(`${t("new.message")} ${t("new.picks", { contract: picks.contract, itemTemplate: picks.itemTemplate })}`);
+    const profile = picks.profile === null ? "" : ` ${t("new.pickedProfile", { profile: picks.profile })}`;
+    start.mutate(`${t("new.message")} ${t("new.picks", { contract: picks.contract, itemTemplate: picks.itemTemplate })}${profile}`);
   }, [start, t]);
   const navigate = useNavigate();
   const keys = (plans.data?.plans ?? []).map((plan) => plan.key);
@@ -162,7 +164,7 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   return (
     <Stack gap="md">
       <PagePrimary label={t("new.label")} loading={start.isPending || templates.isPending} onClick={newPlan} />
-      {choosing && <NewPlanDialog opened onClose={() => { setChoosing(false); }} contracts={contracts} items={itemTemplates} onStart={startWith} busy={start.isPending} />}
+      {choosing && <NewPlanDialog opened onClose={() => { setChoosing(false); }} contracts={contracts} items={itemTemplates} profiles={profiles} onStart={startWith} busy={start.isPending} />}
       {failure !== null && (
         <Alert color="red" variant="light" role="alert">
           {failure}

@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 use nightshift_application::app::catalogs::{self, CatalogsError};
 use nightshift_application::app::contract::{error, path_match, status, text, value};
-use nightshift_application::app::projects;
+use nightshift_application::app::{profiles, projects};
 use nightshift_domain::url_text::query_value;
 
 use super::{internal, Call};
@@ -76,6 +76,26 @@ pub fn route(call: &Call) -> Option<Answer> {
     if let Some((folder, _)) = place("catalogs", "common") {
         return (call.method == "GET").then(|| match folder {
             Ok(folder) => answer("reading the catalogs", catalogs::all(folder.as_deref())),
+            Err(a) => a,
+        });
+    }
+    if path_match(value("CATALOGS_PATHS", "profileUses"), path).is_some() {
+        return (call.method == "GET")
+            .then(|| answer("reading which profile each project uses", profiles::uses()));
+    }
+    if let Some(h) = path_match(value("CATALOGS_PATHS", "projectProfile"), path) {
+        return (call.method == "POST").then(|| match project(&h[0]) {
+            Ok(folder) => match serde_json::from_slice::<Value>(call.body) {
+                Ok(body) => answer(
+                    "choosing a project's profile",
+                    profiles::choose(&folder, &body),
+                ),
+                Err(_) => Answer::error(
+                    status("badRequest"),
+                    error("invalidRequest"),
+                    Some("the choice is not JSON"),
+                ),
+            },
             Err(a) => a,
         });
     }

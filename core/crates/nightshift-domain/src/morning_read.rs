@@ -9,6 +9,52 @@ use regex::Regex;
 /// The middle dot that separates the fields of a review entry.
 pub const DOT: &str = "·";
 
+/// Every section the morning page renders, by the id `handoff.sections` and a morning report
+/// name it with, in the page's own order.
+pub const SECTIONS: [&str; 12] = [
+    "shift",
+    "usage",
+    "items",
+    "review",
+    "interruptions",
+    "parked",
+    "snags",
+    "baseline",
+    "changed",
+    "architecture",
+    "unsupported",
+    "next",
+];
+
+/// The sections a morning report entry lists, in its order: the id in backticks on each bullet
+/// under its `## Sections` heading, such as ``- **Items** (`items`) — …``. An id the page does not
+/// render is left out.
+#[must_use]
+pub fn report_sections(text: &str) -> Vec<String> {
+    let mut under = false;
+    let mut out: Vec<String> = Vec::new();
+    for line in text.lines() {
+        if let Some(heading) = line.strip_prefix("## ") {
+            under = heading.trim() == "Sections";
+            continue;
+        }
+        if !under || !line.starts_with("- ") {
+            continue;
+        }
+        let id = line
+            .split('`')
+            .nth(1)
+            .map(str::trim)
+            .filter(|id| SECTIONS.contains(id));
+        if let Some(id) = id {
+            if !out.iter().any(|o| o == id) {
+                out.push(id.to_owned());
+            }
+        }
+    }
+    out
+}
+
 /// Control characters and DEL as spaces, line by line, as the page reads every record.
 #[must_use]
 pub fn scrub(text: &str) -> Vec<String> {
@@ -614,4 +660,15 @@ pub fn order_review(rows: &mut [Signaled]) {
             .then_with(|| a.line().as_bytes().cmp(b.line().as_bytes()))
             .then(Ordering::Equal)
     });
+}
+
+#[cfg(test)]
+mod report_tests {
+    use super::*;
+
+    #[test]
+    fn a_morning_report_lists_the_sections_it_names_in_its_order() {
+        let text = "# Short\n\n## Sections\n\n- **Next step** (`next`) — open items.\n- **Items** (`items`) — one line each.\n- **Mine** (`mine`) — unknown.\n\n## Example\n\n- **Usage** (`usage`)\n";
+        assert_eq!(report_sections(text), vec!["next", "items"]);
+    }
 }

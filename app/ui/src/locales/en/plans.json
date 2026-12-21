@@ -444,10 +444,12 @@
     "choose": {
       "title": "Start a new plan",
       "hint": "Choose what the plan starts from. The ones in use are already chosen.",
+      "profile": "Profile",
       "contract": "Plan contract",
       "items": "Plan item template"
     },
-    "picks": "Start it with the plan contract {{contract}} and the plan item template {{itemTemplate}}: pass them to ns plan-new as --contract and --item-template."
+    "picks": "Start it with the plan contract {{contract}} and the plan item template {{itemTemplate}}: pass them to ns plan-new as --contract and --item-template.",
+    "pickedProfile": "With the profile {{profile}}: pass it to ns plan-new as --profile."
   },
   "pick": {
     "placeholder": "Pick a plan, or name a new one",

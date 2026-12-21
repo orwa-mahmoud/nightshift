@@ -459,17 +459,29 @@ export interface PlanTemplate {
   readonly inUse: boolean;
 }
 
+/** A profile a new plan can choose, with the plan contract and plan item template it picks; null where it picks none. */
+export interface PlanProfile {
+  readonly key: string;
+  readonly title: string;
+  /** The project's profile, or the recommended one when the project chooses none. */
+  readonly inUse: boolean;
+  readonly contract: string | null;
+  readonly itemTemplate: string | null;
+}
+
 /** What a new plan can start from. A catalog with one entry gives it without asking; with more, the person picks. */
 export interface TemplatesResponse {
   readonly contracts: readonly PlanTemplate[];
   readonly items: readonly PlanTemplate[];
+  readonly profiles: readonly PlanProfile[];
 }
 
-/** A new plan: its name, and the plan contract and plan item template it takes by key; one left out is the one in use. */
+/** A new plan: its name, the plan contract and plan item template it takes by key, and the profile it chooses; one left out is the one in use. */
 export interface NewPlan {
   readonly name: string;
   readonly contract?: string;
   readonly itemTemplate?: string;
+  readonly profile?: string;
 }
 
 /** How a decision stands, from its record's status. An answer in words this version does not know is `answered`. */

@@ -1,4 +1,4 @@
-import { IconAlertTriangle, IconBooks, IconCamera, IconClipboardList, IconFileCertificate, IconFlag, IconListDetails, IconReceipt, IconShieldCheck, IconSunrise, IconTag, type Icon } from "@tabler/icons-react";
+import { IconAlertTriangle, IconBooks, IconCamera, IconClipboardList, IconFileCertificate, IconFlag, IconListDetails, IconReceipt, IconShieldCheck, IconSunrise, IconTag, IconUserCog, type Icon } from "@tabler/icons-react";
 import type { CatalogEntry } from "@contracts/catalogs";
 import { type CatalogName, isCatalogName } from "./words";
 
@@ -12,6 +12,7 @@ const KIND_ICONS: Readonly<Record<CatalogName, Icon>> = {
   "plan-items": IconListDetails,
   "plan-contracts": IconFileCertificate,
   "morning-reports": IconSunrise,
+  profiles: IconUserCog,
   priorities: IconFlag,
   tags: IconTag,
 };
@@ -26,6 +27,7 @@ const KIND_COLOURS: Readonly<Record<CatalogName, string>> = {
   "plan-items": "green",
   "plan-contracts": "violet",
   "morning-reports": "yellow",
+  profiles: "pink",
   priorities: "red",
   tags: "cyan",
 };

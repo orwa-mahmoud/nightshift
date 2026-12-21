@@ -113,7 +113,11 @@ cannot say; say so when you offer that host. For a new plan, the same question a
 starts from when there is a choice: `plan-enter` prints a `plan contract:` line for each entry of
 the plan-contracts catalog and a `plan item template:` line for each plan item template, the one in
 use marked `in use`. A catalog with one entry is used without asking. With more, list them by title
-and offer the one in use as the answer already chosen. Create the plan's folder at this first
+and offer the one in use as the answer already chosen. When it also prints `profile:` lines, ask
+which profile the plan takes the same way, the project's marked `in use`: a profile picks the plan
+contract, plan item template, receipt and morning report, and sets the permissions, so offer its
+contract and item template as the ones already chosen, and pass `--profile <key>` only for a profile
+other than the project's. Create the plan's folder at this first
 planning session, under a working title when the final one is not known yet, naming the keys the
 owner picked (leave a flag out for a catalog with one entry):
 

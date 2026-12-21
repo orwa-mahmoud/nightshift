@@ -1,6 +1,6 @@
-//! `ns plan-settings`: how a waiting plan's shift works (its questions, checks, length, and whether
-//! its work is committed and pushed), kept in the plan's own rules beside it and never in its text,
-//! as the app's plan page keeps them.
+//! `ns plan-settings`: how a waiting plan's shift works (its questions, checks, length, profile, and
+//! whether its work is committed and pushed), kept in the plan's own rules beside it and never in its
+//! text, as the app's plan page keeps them.
 
 use nightshift_domain::plan_edit;
 use nightshift_domain::shift_choices::{
@@ -30,6 +30,8 @@ struct Asked {
     project: String,
     plan: String,
     said: Vec<(Setting, String)>,
+    /// The profile the plan takes, or `project` to follow the project's.
+    profile: Option<String>,
 }
 
 fn parse(args: &[String]) -> Result<Asked, u8> {
@@ -37,6 +39,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
         project: String::new(),
         plan: String::new(),
         said: Vec::new(),
+        profile: None,
     };
     let mut i = 0;
     while i < args.len() {
@@ -46,7 +49,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
             return Err(1);
         }
         let setting = arg.strip_prefix("--").and_then(Setting::parse);
-        if !matches!(arg, "--project" | "--plan") && setting.is_none() {
+        if !matches!(arg, "--project" | "--plan" | "--profile") && setting.is_none() {
             return Err(fail(&format!("unknown argument: {arg}"), 1));
         }
         let Some(value) = args.get(i + 1) else {
@@ -55,6 +58,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
         match (arg, setting) {
             ("--project", _) => value.clone_into(&mut asked.project),
             ("--plan", _) => value.clone_into(&mut asked.plan),
+            ("--profile", _) => asked.profile = Some(value.trim().to_owned()),
             (_, setting) => {
                 if let Some(setting) = setting {
                     asked.said.push((setting, value.trim().to_owned()));
@@ -117,8 +121,9 @@ fn lines_off(site: &Site, list: &std::path::Path) -> Result<(), String> {
         .map_err(|e| format!("{} was not written: {e}", list.display()))
 }
 
-/// One line a setting: the plan's own words, or that the project's answer for it.
-fn report(kept: &Choices) {
+/// One line a setting: the plan's own words, or that the project's answer for it; then the
+/// profile.
+fn report(kept: &Choices, profile: Option<&str>) {
     for setting in Setting::ALL {
         let own = match setting {
             Setting::Questions => kept.questions.map(|q| q.to_string()),
@@ -130,6 +135,7 @@ fn report(kept: &Choices) {
         let words = own.unwrap_or_else(|| "the project's".to_owned());
         println!("{}: {words}", setting.name());
     }
+    println!("Profile: {}", profile.unwrap_or("the project's"));
 }
 
 pub fn run(args: &[String]) -> u8 {
@@ -169,9 +175,15 @@ pub fn run(args: &[String]) -> u8 {
             return fail(&why, 2);
         }
     }
+    if let Some(profile) = &asked.profile {
+        let chosen = (!profile.eq_ignore_ascii_case(PROJECT)).then_some(profile.as_str());
+        if let Err(why) = plan_choice::choose_profile(&site, &plan.key, chosen) {
+            return fail(&why, 2);
+        }
+    }
     match plan_choice::settings(&site, &plan.key) {
         Ok(kept) => {
-            report(&kept);
+            report(&kept, plan_choice::profile(&site, &plan.key).as_deref());
             0
         }
         Err(why) => fail(&why, 2),

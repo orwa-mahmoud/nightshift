@@ -321,12 +321,22 @@ fn use_last(site: &Site, shared: &Path, reason: &str, notice: &dyn Notice) -> Op
     if !site.is_live() || !is_plain_file(&dir.join(LAST)) {
         return None;
     }
-    let mut rows = ingest(&dir.join(LAST)).ok()?;
+    let base = ingest(&dir.join(LAST)).ok()?;
+    let mut layers = Vec::new();
     for layer in [LAST_MEMBER, LAST_SHIFT] {
         let file = dir.join(layer);
         if is_plain_file(&file) {
-            rows = overlay(&ingest(&file).ok()?, &rows);
+            layers.push(ingest(&file).ok()?);
         }
+    }
+    let over = |base: Vec<Row>| {
+        layers
+            .iter()
+            .fold(base, |rows, layer| overlay(layer, &rows))
+    };
+    let mut rows = over(base.clone());
+    if let Some(permissions) = crate::profile::permission_rows(site, &rows) {
+        rows = over(overlay(&permissions, &base));
     }
     note_once(site, &dir, reason, notice);
     Some(Rules { rows })
@@ -390,11 +400,13 @@ fn load_as(
         Err(reason) => return keep_or_fail(site, &shared, reason, strictness, notice),
     };
     let pattern_err = pattern_problem(&rows);
-    let (rows, pattern_err) =
-        match layered(site, rows, pattern_err, [member.as_deref(), run.as_deref()]) {
-            Ok(layered) => layered,
-            Err(reason) => return keep_or_fail(site, &shared, reason, strictness, notice),
-        };
+    let layers = [member.as_deref(), run.as_deref()];
+    let (rows, pattern_err) = match layered(site, rows, pattern_err, layers)
+        .and_then(|(all, err)| with_profile(site, all, err, layers))
+    {
+        Ok(layered) => layered,
+        Err(reason) => return keep_or_fail(site, &shared, reason, strictness, notice),
+    };
     if let Some(problem) = pattern_err {
         if strictness == Strictness::Strict {
             return Err(problem);
@@ -408,6 +420,25 @@ fn load_as(
         remember(site, &shared, member.as_deref(), run.as_deref());
     }
     Ok(Rules { rows })
+}
+
+/// `rows`, the rules laid in their layers, with the permissions of the profile they choose laid
+/// over the shared rules beneath the member settings and the shift's own rules, so a rule either
+/// of those states for itself still answers first.
+fn with_profile(
+    site: &Site,
+    rows: Vec<Row>,
+    pattern_err: Option<String>,
+    layers: [Option<&Path>; 2],
+) -> Result<(Vec<Row>, Option<String>), String> {
+    let Some(permissions) = crate::profile::permission_rows(site, &rows) else {
+        return Ok((rows, pattern_err));
+    };
+    let Some(shared) = site.path("rules") else {
+        return Ok((rows, pattern_err));
+    };
+    let base = overlay(&permissions, &ingest(&shared)?);
+    layered(site, base, pattern_err, layers)
 }
 
 /// The member settings and the shift's rules laid over `rows`; the first elevation pattern problem.

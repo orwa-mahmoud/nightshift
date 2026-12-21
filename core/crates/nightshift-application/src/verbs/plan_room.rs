@@ -139,6 +139,29 @@ fn offers(site: &Site) {
             println!("{what}: {} · {}{mark}", offer.key, offer.title);
         }
     }
+    profiles(site);
+}
+
+/// The profiles a new plan can choose, one line each with the project's marked, when the catalog
+/// holds more than one: with one, there is nothing to ask.
+fn profiles(site: &Site) {
+    use nightshift_infra::profile;
+    let Some(plugin) = nightshift_infra::plugin::root() else {
+        return;
+    };
+    let all = nightshift_infra::catalog::index("ns", &plugin, Some(site), profile::PROFILES);
+    if all.len() < 2 {
+        return;
+    }
+    let in_use = profile::of_project(site).unwrap_or_else(|| profile::RECOMMENDED.to_owned());
+    for entry in all {
+        let mark = if entry.key == in_use {
+            " · in use"
+        } else {
+            ""
+        };
+        println!("profile: {} · {}{mark}", entry.key, entry.title);
+    }
 }
 
 /// `ns plan-enter --project DIR [--host HOST]`. Exit 0 open, 1 usage or resolve.

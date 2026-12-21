@@ -9,6 +9,8 @@ conversation: `: nightshift-plan-probe` in a POSIX shell. An open room is left a
 It prints what planning resumes from, and what a new plan can start from: a
 `plan contract: <key> · <title>` line for each entry of the plan-contracts catalog and a
 `plan item template: <key> · <title>` line for each plan item template, the entry in use marked
-` · in use`. With more than one in either, the person picks before `ns plan-new` names them.
+` · in use`. With more than one in either, the person picks before `ns plan-new` names them. When
+the profiles catalog holds more than one profile, a `profile: <key> · <title>` line names each, the
+project's marked ` · in use`; a plan that takes another passes it as `ns plan-new --profile`.
 
 Exit: 0 open · 1 usage/resolve

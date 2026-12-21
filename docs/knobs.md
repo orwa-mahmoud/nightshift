@@ -493,6 +493,43 @@ at that moment, Commit and Push among them: with each item, as `ns punch-list ne
 begins, and as soon as one changes, such as a deadline moved with `ns extend`. The shift log records
 the settings at the start and each change, with its time.
 
+### Profiles
+
+A profile is an entry of the `profiles` catalog that names one entry of four other catalogs and
+the permissions a shift runs with. It holds no text of its own, so a change to an entry it names
+reaches every profile that names it:
+
+```text
+# Careful — our own receipt, no containers
+
+Plan item: recommended
+Plan contract: recommended
+Receipt: careful
+Morning report: recommended
+Sudo: deny
+Containers: deny
+Global packages: project
+Daemons: project
+External services: project
+```
+
+| Line | Values |
+|---|---|
+| `Plan item:`, `Plan contract:`, `Receipt:`, `Morning report:` | The key of an entry of `plan-items`, `plan-contracts`, `receipts` and `morning-reports`. Each is required |
+| `Sudo:`, `Containers:`, `Global packages:`, `Daemons:`, `External services:` | `allow`, `deny`, or `project` to leave the elevation category to the rules. A line left out is `project` |
+
+A project chooses one with `plan.profile` in its rules file (`ns set-rule plan.profile <key>
+--scope project`); a plan chooses its own with `ns plan-new --profile` or `ns plan-settings
+--profile`, kept beside its contract and item template. The profile in force picks the plan
+contract and plan item template a new plan is offered first, the receipt template an item follows
+when it names none and `receipts.templatePath` is empty, and the sections of the morning report
+when `handoff.sections` is empty. Its permissions answer over the project's `elevation` policies,
+and a policy the shift's own rules or member settings state still answers over them. With no
+profile chosen, each catalog's `recommended` entry is in use and the rules alone give the
+permissions. The shipped `recommended` profile picks the shipped entries and leaves every
+permission to the project; the app's Settings page copies it, changes what a copy picks, and
+chooses which projects use each one.
+
 Who works the shift is the plan's own text, under a `## Shift` heading above its items:
 
 ```text
@@ -661,7 +698,7 @@ hosts, with the command's first word and whether that program is on `PATH`.
 ## Catalogs
 
 Every catalog — shifts, evidence entries, quality-gate stacks, edge-case packs, receipt templates,
-plan items, plan contracts, morning reports, priorities and tags — takes the owner's own entries the
+plan items, plan contracts, morning reports, profiles, priorities and tags — takes the owner's own entries the
 same way. A catalog is a tree of Markdown entries in each of these places, highest
 precedence first:
 

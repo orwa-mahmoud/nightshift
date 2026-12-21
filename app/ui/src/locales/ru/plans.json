@@ -446,10 +446,12 @@
     "choose": {
       "title": "Новый план",
       "hint": "Выберите, с чего начинается план. Используемые уже выбраны.",
+      "profile": "Профиль",
       "contract": "Договор плана",
       "items": "Шаблон пункта плана"
     },
-    "picks": "Начни его с договором плана {{contract}} и шаблоном пункта плана {{itemTemplate}}: передай их в ns plan-new как --contract и --item-template."
+    "picks": "Начни его с договором плана {{contract}} и шаблоном пункта плана {{itemTemplate}}: передай их в ns plan-new как --contract и --item-template.",
+    "pickedProfile": "С профилем {{profile}}: передай его в ns plan-new как --profile."
   },
   "pick": {
     "placeholder": "Выберите план или назовите новый",

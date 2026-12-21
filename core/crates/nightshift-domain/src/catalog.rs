@@ -339,6 +339,8 @@ struct Scan {
     inside: Inside,
     item: Pasteable,
     keys: Vec<String>,
+    /// A profile's prose lines, which its rule reads whole when the pass ends.
+    prose: Vec<String>,
     out: Vec<String>,
 }
 
@@ -415,6 +417,8 @@ impl Scan {
                     self.matched(line);
                 } else if rule == "label" {
                     self.coloured(line);
+                } else if rule == crate::profile::RULE {
+                    self.prose.push(line.trim().to_owned());
                 }
             }
         }
@@ -432,7 +436,8 @@ impl Scan {
             Inside::Prose => {
                 !(is_heading(trimmed)
                     || (rule == "match" && line.starts_with("Match:"))
-                    || (rule == "label" && line.starts_with(COLOR)))
+                    || (rule == "label" && line.starts_with(COLOR))
+                    || (rule == crate::profile::RULE && crate::profile::holds(trimmed)))
             }
         };
     }
@@ -499,6 +504,10 @@ impl Scan {
         }
         if rule == "match" && !self.metadata_seen {
             self.fail("missing match");
+        }
+        if rule == crate::profile::RULE {
+            let found = crate::profile::problems(&self.prose);
+            self.out.extend(found);
         }
         if self.inside != Inside::Prose {
             self.fail("unclosed fence");
@@ -571,6 +580,12 @@ pub fn opening(text: &str) -> String {
     words.join(" ")
 }
 
+/// An entry's lines, trimmed, outside its comments, its fenced blocks and the fences themselves.
+#[must_use]
+pub fn prose_lines(text: &str) -> Vec<String> {
+    unfenced(text)
+}
+
 /// An entry's lines, trimmed, outside its fenced blocks and the fences themselves.
 fn unfenced(text: &str) -> Vec<String> {
     let mut t = Text::new();
@@ -600,6 +615,7 @@ pub fn facts(text: &str, rule: &str) -> Vec<(&'static str, String)> {
         }
         "match" => vec![("match", named_line(text, "Match:"))],
         "label" => vec![("color", named_line(text, COLOR))],
+        crate::profile::RULE => return crate::profile::facts(text),
         r if r.starts_with("fence:") => {
             let (files, min, kind) = evidence_block(text).unwrap_or_default();
             [("files", files), ("min", min), ("type", kind)]
@@ -645,6 +661,7 @@ pub fn fact_names(rule: &str) -> &'static [&'static str] {
         "shift" => &["ending"],
         "match" => &["match"],
         "label" => &["color"],
+        crate::profile::RULE => &crate::profile::FACTS,
         r if r.starts_with("fence:") => &["files", "min", "type"],
         _ => &[],
     }
@@ -713,6 +730,10 @@ pub fn revised(
     }
     if let Some(lang) = rule.strip_prefix("fence:") {
         set_block(&mut lines, text, lang, &fact);
+    }
+    if rule == crate::profile::RULE {
+        let read = read_lines(&lines.join("\n"));
+        crate::profile::set_lines(&mut lines, &read, &fact);
     }
     lines.join("\n")
 }
