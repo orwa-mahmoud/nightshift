@@ -1431,6 +1431,66 @@
             "name": "边界情况：新条目的模板",
             "hint": "Markdown 文件。留空则用内置模板。"
           }
+        },
+        "plan-items": {
+          "paths": {
+            "name": "计划条目：更多文件夹",
+            "hint": "存放你自己条目的文件夹。"
+          },
+          "template": {
+            "name": "计划条目：新条目的模板",
+            "hint": "Markdown 文件。留空则用内置模板。"
+          }
+        },
+        "plan-contracts": {
+          "paths": {
+            "name": "计划约定：更多文件夹",
+            "hint": "存放你自己条目的文件夹。"
+          },
+          "template": {
+            "name": "计划约定：新条目的模板",
+            "hint": "Markdown 文件。留空则用内置模板。"
+          }
+        },
+        "morning-reports": {
+          "paths": {
+            "name": "晨间报告：更多文件夹",
+            "hint": "存放你自己条目的文件夹。"
+          },
+          "template": {
+            "name": "晨间报告：新条目的模板",
+            "hint": "Markdown 文件。留空则用内置模板。"
+          }
+        },
+        "profiles": {
+          "paths": {
+            "name": "配置方案：更多文件夹",
+            "hint": "存放你自己条目的文件夹。"
+          },
+          "template": {
+            "name": "配置方案：新条目的模板",
+            "hint": "Markdown 文件。留空则用内置模板。"
+          }
+        },
+        "priorities": {
+          "paths": {
+            "name": "优先级：更多文件夹",
+            "hint": "存放你自己条目的文件夹。"
+          },
+          "template": {
+            "name": "优先级：新条目的模板",
+            "hint": "Markdown 文件。留空则用内置模板。"
+          }
+        },
+        "tags": {
+          "paths": {
+            "name": "标签：更多文件夹",
+            "hint": "存放你自己条目的文件夹。"
+          },
+          "template": {
+            "name": "标签：新条目的模板",
+            "hint": "Markdown 文件。留空则用内置模板。"
+          }
         }
       },
       "plan": {

@@ -41,7 +41,19 @@ const REQUIRED: &[&str] = &[
     "toolingPolicy",
 ];
 
-const CATALOGS: &[&str] = &["edge-cases", "evidence", "gates", "receipts", "shifts"];
+const CATALOGS: &[&str] = &[
+    "edge-cases",
+    "evidence",
+    "gates",
+    "morning-reports",
+    "plan-contracts",
+    "plan-items",
+    "priorities",
+    "profiles",
+    "receipts",
+    "shifts",
+    "tags",
+];
 
 /// What reading a snapshot found.
 #[derive(Debug, Clone, PartialEq)]

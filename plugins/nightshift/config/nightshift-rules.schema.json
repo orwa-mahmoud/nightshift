@@ -239,7 +239,10 @@
       "properties": {
         "codexAccess": {
           "type": "string",
-          "enum": ["project", "full"],
+          "enum": [
+            "project",
+            "full"
+          ],
           "description": "project lets Codex, started on a schedule, edit, test and commit in the project and never ask for an approval; what reaches past it, the network included, is refused. full runs it without the sandbox. Missing is treated as project; ns schedule --access overrides it."
         },
         "accessNote": {
@@ -707,7 +710,9 @@
       "properties": {
         "require": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "description": "Action keys that must carry a verified signature: an unsigned or unverified one is refused, and `ns verify` exits 3 while one does not verify."
         },
         "warn": {
@@ -737,31 +742,55 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["category"],
+            "required": [
+              "category"
+            ],
             "properties": {
               "category": {
                 "type": "string",
-                "enum": ["filedShifts", "runtimeLogs", "evidence", "receipts", "historyDetail"],
+                "enum": [
+                  "filedShifts",
+                  "runtimeLogs",
+                  "evidence",
+                  "receipts",
+                  "historyDetail"
+                ],
                 "description": "filedShifts: shift folders under the archive root. runtimeLogs: host-written logs outside any shift. evidence: one item's evidence inside a filed shift. receipts: one receipt inside a filed shift. historyDetail: one condensed-history file beside the history index."
               },
               "scope": {
                 "type": "string",
                 "description": "A path pattern under .nightshift/, `*` matching any run of characters, naming the items or a folder that holds them. Absent or `*` covers the whole category."
               },
-              "maxAgeDays": { "type": "integer", "minimum": 0, "description": "Expire items this many whole days old. 0 keeps every age." },
-              "maxBytes": { "type": "integer", "minimum": 0, "description": "Keep the newest items up to this many bytes in all; expire the older rest. 0 keeps any size." },
-              "maxCount": { "type": "integer", "minimum": 0, "description": "Keep the newest this many items; expire the older rest. 0 keeps any count." }
+              "maxAgeDays": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Expire items this many whole days old. 0 keeps every age."
+              },
+              "maxBytes": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Keep the newest items up to this many bytes in all; expire the older rest. 0 keeps any size."
+              },
+              "maxCount": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Keep the newest this many items; expire the older rest. 0 keeps any count."
+              }
             }
           }
         },
         "exclude": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "description": "Path patterns under .nightshift/ no policy considers. An item that holds an excluded path is excluded too."
         },
         "pin": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "description": "Path patterns under .nightshift/ always kept, whatever a policy says. An item that holds a pinned path is kept too."
         }
       }
@@ -884,6 +913,114 @@
           "type": "object",
           "additionalProperties": false,
           "description": "Where the owner keeps receipt templates, beside the project folder .nightshift/catalogs/<name>/ and the user folder <user config>/nightshift/catalogs/<name>/.",
+          "properties": {
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "More folders of entries. Each entry is a path relative to the workspace, an absolute path, or a path starting with ~. Empty means none. The first folder wins when two of them hold the same key."
+            },
+            "template": {
+              "type": "string",
+              "description": "The owner's template for a new entry. A path relative to the workspace, an absolute path, or a path starting with ~. Empty uses the shipped template. A starting point; its headings are not required."
+            }
+          }
+        },
+        "plan-items": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Where the owner keeps plan item templates, beside the project folder .nightshift/catalogs/<name>/ and the user folder <user config>/nightshift/catalogs/<name>/.",
+          "properties": {
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "More folders of entries. Each entry is a path relative to the workspace, an absolute path, or a path starting with ~. Empty means none. The first folder wins when two of them hold the same key."
+            },
+            "template": {
+              "type": "string",
+              "description": "The owner's template for a new entry. A path relative to the workspace, an absolute path, or a path starting with ~. Empty uses the shipped template. A starting point; its headings are not required."
+            }
+          }
+        },
+        "plan-contracts": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Where the owner keeps plan contracts, beside the project folder .nightshift/catalogs/<name>/ and the user folder <user config>/nightshift/catalogs/<name>/.",
+          "properties": {
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "More folders of entries. Each entry is a path relative to the workspace, an absolute path, or a path starting with ~. Empty means none. The first folder wins when two of them hold the same key."
+            },
+            "template": {
+              "type": "string",
+              "description": "The owner's template for a new entry. A path relative to the workspace, an absolute path, or a path starting with ~. Empty uses the shipped template. A starting point; its headings are not required."
+            }
+          }
+        },
+        "morning-reports": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Where the owner keeps morning report templates, beside the project folder .nightshift/catalogs/<name>/ and the user folder <user config>/nightshift/catalogs/<name>/.",
+          "properties": {
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "More folders of entries. Each entry is a path relative to the workspace, an absolute path, or a path starting with ~. Empty means none. The first folder wins when two of them hold the same key."
+            },
+            "template": {
+              "type": "string",
+              "description": "The owner's template for a new entry. A path relative to the workspace, an absolute path, or a path starting with ~. Empty uses the shipped template. A starting point; its headings are not required."
+            }
+          }
+        },
+        "profiles": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Where the owner keeps profiles, beside the project folder .nightshift/catalogs/<name>/ and the user folder <user config>/nightshift/catalogs/<name>/.",
+          "properties": {
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "More folders of entries. Each entry is a path relative to the workspace, an absolute path, or a path starting with ~. Empty means none. The first folder wins when two of them hold the same key."
+            },
+            "template": {
+              "type": "string",
+              "description": "The owner's template for a new entry. A path relative to the workspace, an absolute path, or a path starting with ~. Empty uses the shipped template. A starting point; its headings are not required."
+            }
+          }
+        },
+        "priorities": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Where the owner keeps priorities, beside the project folder .nightshift/catalogs/<name>/ and the user folder <user config>/nightshift/catalogs/<name>/.",
+          "properties": {
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "More folders of entries. Each entry is a path relative to the workspace, an absolute path, or a path starting with ~. Empty means none. The first folder wins when two of them hold the same key."
+            },
+            "template": {
+              "type": "string",
+              "description": "The owner's template for a new entry. A path relative to the workspace, an absolute path, or a path starting with ~. Empty uses the shipped template. A starting point; its headings are not required."
+            }
+          }
+        },
+        "tags": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Where the owner keeps tags, beside the project folder .nightshift/catalogs/<name>/ and the user folder <user config>/nightshift/catalogs/<name>/.",
           "properties": {
             "paths": {
               "type": "array",

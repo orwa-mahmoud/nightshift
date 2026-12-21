@@ -1438,6 +1438,66 @@
             "name": "Edge cases: template for a new entry",
             "hint": "A Markdown file. Empty uses the built-in one."
           }
+        },
+        "plan-items": {
+          "paths": {
+            "name": "Plan items: more folders",
+            "hint": "Folders of your own entries."
+          },
+          "template": {
+            "name": "Plan items: template for a new entry",
+            "hint": "A Markdown file. Empty uses the built-in one."
+          }
+        },
+        "plan-contracts": {
+          "paths": {
+            "name": "Plan contracts: more folders",
+            "hint": "Folders of your own entries."
+          },
+          "template": {
+            "name": "Plan contracts: template for a new entry",
+            "hint": "A Markdown file. Empty uses the built-in one."
+          }
+        },
+        "morning-reports": {
+          "paths": {
+            "name": "Morning reports: more folders",
+            "hint": "Folders of your own entries."
+          },
+          "template": {
+            "name": "Morning reports: template for a new entry",
+            "hint": "A Markdown file. Empty uses the built-in one."
+          }
+        },
+        "profiles": {
+          "paths": {
+            "name": "Profiles: more folders",
+            "hint": "Folders of your own entries."
+          },
+          "template": {
+            "name": "Profiles: template for a new entry",
+            "hint": "A Markdown file. Empty uses the built-in one."
+          }
+        },
+        "priorities": {
+          "paths": {
+            "name": "Priorities: more folders",
+            "hint": "Folders of your own entries."
+          },
+          "template": {
+            "name": "Priorities: template for a new entry",
+            "hint": "A Markdown file. Empty uses the built-in one."
+          }
+        },
+        "tags": {
+          "paths": {
+            "name": "Tags: more folders",
+            "hint": "Folders of your own entries."
+          },
+          "template": {
+            "name": "Tags: template for a new entry",
+            "hint": "A Markdown file. Empty uses the built-in one."
+          }
         }
       },
       "plan": {
