@@ -215,6 +215,8 @@ export const ShiftReviewCard = ({ projectId, shift, onOpenReceipt, onList }: Rea
   const { t } = useTranslation(NAMESPACES.shifts);
   const left = shift.gone !== undefined && shift.role !== AGENT_ROLES.coordinator;
   const running = shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.armed && !left;
+  // What holds something comes before the empty ones, each in the order a person needs them.
+  const tiles = FINDING_ORDER.map((kind) => ({ kind, count: shift.review.findings.filter((finding) => finding.kind === kind).length })).sort((left, right) => Number(left.count === 0) - Number(right.count === 0));
   const first = shift.review.first.map((id) => shift.receipts.find((receipt) => receipt.id === id)).filter((receipt) => receipt !== undefined);
   return (
     <Section title={t(running ? "review.progress" : "review.morning")}>
@@ -222,8 +224,8 @@ export const ShiftReviewCard = ({ projectId, shift, onOpenReceipt, onList }: Rea
         <ReviewCounts projectId={projectId} shift={shift} />
         <Stack gap="md">
           <div className={review.tiles}>
-            {FINDING_ORDER.map((kind) => (
-              <FindingTile key={kind} kind={kind} count={shift.review.findings.filter((finding) => finding.kind === kind).length} onOpen={() => { onList(kind); }} />
+            {tiles.map(({ kind, count }) => (
+              <FindingTile key={kind} kind={kind} count={count} onOpen={() => { onList(kind); }} />
             ))}
           </div>
           <Stack gap="xs" data-testid="review-first">

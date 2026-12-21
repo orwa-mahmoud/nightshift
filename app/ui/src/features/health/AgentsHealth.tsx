@@ -9,12 +9,27 @@ import { StateView } from "@shared/ui/StateView";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
+import { Fold } from "./parts";
 import { agentProblems, type AgentProblem } from "./agent-health";
+
+/** The steps that turn an agent's hooks on, folded so that several agents still fit one look. */
+const HooksSteps = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
+  const { t } = useTranslation(NAMESPACES.agents);
+  const { t: tHealth } = useTranslation(NAMESPACES.health);
+  return (
+    <Fold title={t(`fix.title.${FIXES.hooks}`)}>
+      <FixSteps fix={FIXES.hooks} host={agent.host} hint={agent.plugin.hooksHint} titled={false} />
+      <Anchor component={Link} to={AGENTS_PAGE_PATHS.all} size="sm">
+        {tHealth("agents.open", { agent: agent.title })}
+      </Anchor>
+    </Fold>
+  );
+};
 
 /** What sets one problem of an agent right, where the page can do it or say how. */
 const REMEDIES: Readonly<Record<AgentProblem, (agent: AgentInfo) => ReactNode>> = {
   signedOut: (agent) => <SignInAgent agent={agent} />,
-  hooks: (agent) => <FixSteps fix={FIXES.hooks} host={agent.host} hint={agent.plugin.hooksHint} />,
+  hooks: (agent) => <HooksSteps agent={agent} />,
   plugin: () => null,
 };
 
@@ -40,7 +55,8 @@ const AgentRow = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
         </Group>
       </Group>
       {problems.map((problem) => <div key={problem}>{REMEDIES[problem](agent)}</div>)}
-      {problems.length > 0 && (
+      {/* The hooks' steps carry this link themselves. */}
+      {problems.length > 0 && !problems.includes("hooks") && (
         <Anchor component={Link} to={AGENTS_PAGE_PATHS.all} size="sm">
           {t("agents.open", { agent: agent.title })}
         </Anchor>

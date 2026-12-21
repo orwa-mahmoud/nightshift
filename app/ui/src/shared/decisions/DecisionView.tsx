@@ -118,6 +118,9 @@ export const defaultOf = (text: string): readonly Inline[] | null => {
   return written === undefined ? null : parseInline(written.trim());
 };
 
+/** The start of what was asked, in one run of plain words; empty when the record holds only its title. */
+export const askedStart = (text: string): string => parseBlocks(askedIn(text)).flatMap((block) => (block.kind === "paragraph" ? [plainText(block.inline)] : [])).join(" ");
+
 /**
  * One decision as a card: where it was parked and when, its question, each option it names, and
  * its answer. Its title is the question, so it leads the card; the reader's heading stays short. An open one carries the controls that answer it.

@@ -295,23 +295,23 @@ export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = 
         ) : (
           <PromptOrPlan kind={kind} once={cadence === "once"} prompt={prompt} onPrompt={setPrompt} plans={onProject ? planNames : null} plan={plan} onPlan={setPlan} />
         )}
-        {!cleaning && !(kind === "plan" && onProject) && (
-          <Field label={t("form.access")}>
-            <SegmentedControl
-              value={access}
-              onChange={(value) => { setAccess(value === SCHEDULE_ACCESS.full ? SCHEDULE_ACCESS.full : SCHEDULE_ACCESS.project); }}
-              data={Object.values(SCHEDULE_ACCESS).map((value) => ({ value, label: t(`access.${value}`) }))}
-            />
-            <Text size="xs" c="dimmed">
-              {t(`form.accessHint.${access}`)}
-            </Text>
-          </Field>
-        )}
         <Anchor component="button" type="button" size="sm" onClick={() => { setMore((value) => !value); }}>
           {more ? t("form.less") : t("form.more")}
         </Anchor>
         <Collapse expanded={more}>
           <Stack gap="sm">
+            {!cleaning && !(kind === "plan" && onProject) && (
+              <Field label={t("form.access")}>
+                <SegmentedControl
+                  value={access}
+                  onChange={(value) => { setAccess(value === SCHEDULE_ACCESS.full ? SCHEDULE_ACCESS.full : SCHEDULE_ACCESS.project); }}
+                  data={Object.values(SCHEDULE_ACCESS).map((value) => ({ value, label: t(`access.${value}`) }))}
+                />
+                <Text size="xs" c="dimmed">
+                  {t(`form.accessHint.${access}`)}
+                </Text>
+              </Field>
+            )}
             {!cleaning && (
               <>
                 <TextInput label={t("form.skill")} value={extra.skill} onChange={(event) => { setExtra({ ...extra, skill: event.currentTarget.value }); }} dir="ltr" />
