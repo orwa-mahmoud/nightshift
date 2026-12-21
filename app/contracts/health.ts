@@ -10,6 +10,8 @@ export const HEALTH_PATHS = {
   project: "/api/projects/:projectId/health",
   /** POST a `RepairRequest`: run the fix one of the project's findings names. */
   repairs: "/api/projects/:projectId/repairs",
+  /** GET the worktrees the project's shifts left; POST `{ path }` to remove one whose work is merged. */
+  worktrees: "/api/projects/:projectId/worktrees-left",
   /** POST: save a support file in the project; answers a `SupportFile`. It is sent nowhere. */
   support: "/api/projects/:projectId/support-file",
   /** GET: what Cleaner would take, `?shift=` for one shift; POST a `CleanRequest`: take it. */
@@ -145,6 +147,32 @@ export interface ProjectHealth {
 
 export interface HealthResponse {
   readonly projects: readonly ProjectHealth[];
+}
+
+/** Why a worktree stays: somebody works in it, its work is not merged, its competition took another's, its item is not reviewed, checked or ticked yet, it holds changes, files that exist nowhere else, a lock, another branch, or it could not be looked at. */
+export const WORKTREE_STAYS = ["inUse", "notMerged", "notTaken", "notChecked", "changes", "onlyThere", "locked", "otherBranch", "unknown"] as const;
+export type WorktreeStays = (typeof WORKTREE_STAYS)[number];
+
+/** A worktree a shift of the project has. */
+export interface LeftWorktree {
+  readonly path: string;
+  readonly branch: string;
+  /** The title of the shift it was made for. */
+  readonly shift: string;
+  /** Null when its work is merged and nothing in it would be lost, so it can be removed. */
+  readonly stays: WorktreeStays | null;
+  /** The files it stays for, relative to it. */
+  readonly files: readonly string[];
+}
+
+export interface LeftWorktreesResponse {
+  readonly worktrees: readonly LeftWorktree[];
+}
+
+/** Whether the worktree went, the command's own words, and the ones there are now. */
+export interface WorktreeRemoval extends LeftWorktreesResponse {
+  readonly removed: boolean;
+  readonly said: string;
 }
 
 /** A support file that was saved. */

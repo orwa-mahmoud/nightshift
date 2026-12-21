@@ -1,4 +1,4 @@
-import type { CleanHistoryEntry, CleanPass, CleanRequest, ProjectHealth, RepairResponse, SupportFile as SavedSupportFile } from "@contracts/health";
+import type { CleanHistoryEntry, CleanPass, CleanRequest, ProjectHealth, LeftWorktreesResponse, RepairResponse, SupportFile as SavedSupportFile, WorktreeRemoval } from "@contracts/health";
 import { HEALTH_PATHS } from "@contracts/health";
 import { PROJECT_STATES } from "@contracts/projects";
 import type { PromoteAnswer, PromoteRequest, PulledAcceptance, Room, SharingChange, SharingChangeAnswer, SharingState } from "@contracts/sharing";
@@ -36,6 +36,12 @@ export const useProjectHealth = (projectId: string) =>
   useQuery(projectHealthQuery(projectId));
 
 export const runRepair = (projectId: string, fix: readonly string[]) => sendJson<RepairResponse>(fillPath(HEALTH_PATHS.repairs, { projectId }), "POST", { fix });
+
+/** The worktrees the project's shifts left. */
+export const useLeftWorktrees = (projectId: string) =>
+  useQuery({ queryKey: QUERY_KEYS.leftWorktrees(projectId), queryFn: ({ signal }) => getJson<LeftWorktreesResponse>(fillPath(HEALTH_PATHS.worktrees, { projectId }), signal) });
+
+export const removeWorktree = (projectId: string, path: string) => sendJson<WorktreeRemoval>(fillPath(HEALTH_PATHS.worktrees, { projectId }), "POST", { path });
 
 /** Saves a support file in the project. It is sent nowhere. */
 export const saveSupportFile = (projectId: string) => sendJson<SavedSupportFile>(fillPath(HEALTH_PATHS.support, { projectId }), "POST", {});

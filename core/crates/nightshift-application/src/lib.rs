@@ -31,6 +31,7 @@ pub const CORE_VERSION: &str = match option_env!("NIGHTSHIFT_CORE_VERSION") {
 mod dispatch;
 mod hooks;
 pub mod host_registry;
+pub mod left_worktrees;
 pub mod ports;
 mod verbs;
 mod watchman;

@@ -108,6 +108,43 @@ pub enum Keep {
 }
 
 impl Keep {
+    /// The contract's word for why it stays, which the app words in the person's language.
+    #[must_use]
+    pub fn key(&self) -> &'static str {
+        match self {
+            Self::InUse(_) | Self::Occupied(_) => "inUse",
+            Self::NotMerged { .. }
+            | Self::Waiting(Pending::Merge(_) | Pending::Astray(_) | Pending::Retry) => "notMerged",
+            Self::Waiting(Pending::NotTaken(_)) => "notTaken",
+            Self::Waiting(Pending::SetOff) => "setOff",
+            Self::Waiting(_) => "notChecked",
+            Self::Changed(_) | Self::Unchecked(_) | Self::Unfinished(_) => "changes",
+            Self::Ignored(_) | Self::CopyChanged(_) | Self::Submodules(_) => "onlyThere",
+            Self::Locked(_) => "locked",
+            Self::OtherBranch { .. } | Self::ShiftBranch(_) => "otherBranch",
+            Self::NotRecorded
+            | Self::NotABuilders
+            | Self::Elsewhere
+            | Self::OwnCheckout
+            | Self::NotAWorktree
+            | Self::Unreachable(_)
+            | Self::Unreadable(_) => "unknown",
+        }
+    }
+
+    /// The files it stays for, relative to it; none when it stays for something else.
+    #[must_use]
+    pub fn files(&self) -> &[String] {
+        match self {
+            Self::Changed(files)
+            | Self::Unchecked(files)
+            | Self::Ignored(files)
+            | Self::CopyChanged(files)
+            | Self::Submodules(files) => files,
+            _ => &[],
+        }
+    }
+
     /// Whether this passes by itself as the shift goes on, so nobody has to act on it.
     #[must_use]
     pub fn passes(&self) -> bool {

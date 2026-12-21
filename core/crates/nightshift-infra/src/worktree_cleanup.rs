@@ -96,6 +96,22 @@ pub enum When {
     Filing,
     /// To say what would happen, changing nothing.
     Asked,
+    /// To say what the owner could take away now, whatever the setting says.
+    Offered,
+    /// The owner chose this one to go, whatever the setting says.
+    Chosen,
+}
+
+impl When {
+    /// Whether nothing is changed.
+    fn only_looks(self) -> bool {
+        matches!(self, Self::Asked | Self::Offered)
+    }
+
+    /// Whether the owner decides about this worktree, and the setting does not.
+    fn is_the_owners(self) -> bool {
+        matches!(self, Self::Offered | Self::Chosen)
+    }
 }
 
 /// What became of a worktree, or would.
@@ -228,8 +244,8 @@ fn standing(site: &Site, agent: &str) -> Vec<(String, PathBuf)> {
 }
 
 /// How the worktree of `record` stands now, the owner's setting first.
-fn stands(site: &Site, agent: &str, record: &Path) -> Result<Release, String> {
-    let on = enabled(site)?;
+fn stands(site: &Site, agent: &str, record: &Path, when: When) -> Result<Release, String> {
+    let on = when.is_the_owners() || enabled(site)?;
     let mut found = integration::releases(site, agent)?
         .into_iter()
         .find(|r| r.record == record)
@@ -254,7 +270,7 @@ fn look(site: &Site, agent: &str, repository: &str, record: &Path, when: When) -
         shift_branch: String::new(),
         fate: Fate::Gone,
     };
-    let found = match stands(site, agent, record) {
+    let found = match stands(site, agent, record, when) {
         Ok(found) => found,
         Err(why) => {
             looked.fate = Fate::Unread(why);
@@ -270,14 +286,14 @@ fn look(site: &Site, agent: &str, repository: &str, record: &Path, when: When) -
     looked.fate = match decide(&w, &found.standing) {
         Decision::AlreadyRemoved => Fate::Gone,
         Decision::Keep(why) => Fate::Kept(why),
-        Decision::Remove { .. } if when == When::Asked => Fate::Removed,
+        Decision::Remove { .. } if when.only_looks() => Fate::Removed,
         // The owner's teardown may need the folder it prepared.
         Decision::Remove { .. } if resources::release(&site.for_shift(agent)).is_err() => {
             Fate::Kept(Keep::Waiting(Pending::Teardown))
         }
         Decision::Remove { .. } => {
             let now =
-                || -> Result<Standing, String> { stands(site, agent, record).map(|r| r.standing) };
+                || -> Result<Standing, String> { stands(site, agent, record, when).map(|r| r.standing) };
             match remove(&w, &now).outcome {
                 Outcome::Removed => Fate::Removed,
                 Outcome::AlreadyRemoved => Fate::Gone,
@@ -349,19 +365,48 @@ pub const BUSY: &str = "another cleanup of this shift's worktrees is at work and
 /// # Errors
 /// The layout has no place for the cleanup's lock.
 pub fn sweep(site: &Site, when: When) -> Result<Swept, String> {
-    let _held = if when == When::Asked {
+    let _held = if when.only_looks() {
         None
     } else {
-        let tries = if when == When::Filing { PATIENT } else { ONCE };
-        let lock = site
-            .path("worktree-cleanup")
-            .ok_or("this layout has no place for the cleanup's lock")?;
-        match PidLock::acquire(&lock, tries) {
+        match lock(site, when)? {
             Some(held) => Some(held),
             None => return Ok(Swept::Busy),
         }
     };
     Ok(Swept::Looked(look_at_all(site, when)))
+}
+
+/// The cleanup's own lock; `None` while another one holds it.
+fn lock(site: &Site, when: When) -> Result<Option<PidLock>, String> {
+    let tries = if when == When::Working { ONCE } else { PATIENT };
+    let lock = site
+        .path("worktree-cleanup")
+        .ok_or("this layout has no place for the cleanup's lock")?;
+    Ok(PidLock::acquire(&lock, tries))
+}
+
+/// Take away the worktree at `path` of the site's shift, which the owner chose; `None` when no
+/// Builder of the shift has it.
+///
+/// # Errors
+/// Another cleanup of the shift holds its lock too long.
+pub fn take_one(site: &Site, path: &Path) -> Result<Option<Looked>, String> {
+    let held = |record: &PathBuf| {
+        records::field(record, "path").is_some_and(|p| Path::new(&p) == path)
+    };
+    let found = builders(site).into_iter().find_map(|(agent, _)| {
+        standing(site, &agent)
+            .into_iter()
+            .find(|(_, record)| held(record))
+            .map(|(repository, record)| (agent, repository, record))
+    });
+    let Some((agent, repository, record)) = found else {
+        return Ok(None);
+    };
+    let _held = lock(site, When::Chosen)?.ok_or(BUSY)?;
+    let looked = look(site, &agent, &repository, &record, When::Chosen);
+    note(site, &record, &looked);
+    Ok(Some(looked))
 }
 
 /// What becomes of each worktree of the site's Builders that this is the time to look at.
@@ -373,7 +418,7 @@ fn look_at_all(site: &Site, when: When) -> Vec<Looked> {
         }
         for (repository, record) in standing(site, &agent) {
             let looked = look(site, &agent, &repository, &record, when);
-            if when != When::Asked {
+            if !when.only_looks() {
                 note(site, &record, &looked);
             }
             out.push(looked);

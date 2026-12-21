@@ -144,6 +144,42 @@ pub fn repair(id: &str, body: &Value) -> Result<Value, HealthError> {
     Ok(json!({ "done": done, "said": said, "heldBy": held, "health": of(&p) }))
 }
 
+/// Every worktree the project's shifts left: the ones that can go, and why each other one stays.
+///
+/// # Errors
+/// No such project, or its shifts cannot be read.
+pub fn worktrees(id: &str) -> Result<Value, HealthError> {
+    let p = project(id)?;
+    let all = crate::left_worktrees::all(Path::new(&p.path)).map_err(HealthError::Unreadable)?;
+    let keys = super::contract::values("WORKTREE_STAYS");
+    Ok(json!({ "worktrees": all.iter().map(|w| json!({
+        "path": w.path.display().to_string(), "branch": w.branch, "shift": w.shift,
+        "stays": w.stays.as_ref().map(|(why, _)| *why).filter(|why| keys.iter().any(|k| k == why)),
+        "files": w.stays.as_ref().map_or(&[][..], |(_, files)| files),
+    })).collect::<Vec<_>>() }))
+}
+
+/// Take away the worktree the body names, by `ns release-worktrees`, and answer whether it went,
+/// the command's own words and the worktrees as they stand then.
+///
+/// # Errors
+/// No such project, a body that names none, or its shifts cannot be read.
+pub fn remove_worktree(id: &str, body: &Value) -> Result<Value, HealthError> {
+    let p = project(id)?;
+    let path = body
+        .get("path")
+        .and_then(Value::as_str)
+        .filter(|w| !w.is_empty() && !w.contains('\n'))
+        .ok_or_else(|| HealthError::Invalid("path names the worktree".into()))?;
+    let args = ["release-worktrees", "--project", &p.path, "--worktree", path].map(str::to_owned);
+    let ran = verbs::run(Path::new(&p.path), &args, &[])
+        .map_err(|e| HealthError::Unreadable(format!("removing a worktree: {e:?}")))?;
+    let mut answer = worktrees(id)?;
+    answer["removed"] = json!(ran.code == Some(0));
+    answer["said"] = json!(format!("{}{}", ran.stdout, ran.stderr).trim());
+    Ok(answer)
+}
+
 /// Save a support file in the project, by `ns export-support`, and answer where it is.
 ///
 /// # Errors

@@ -79,11 +79,7 @@
     "skipped": "What it leaves, and why",
     "files_one": "{{count}} file",
     "files_other": "{{count}} files",
-    "worktrees": "Worktrees to review",
     "branch": "Branch",
-    "changes_one": "{{count}} uncommitted change",
-    "changes_other": "{{count}} uncommitted changes",
-    "reviewIt": "Review it yourself. Cleaner never removes a worktree.",
     "protected_one": "{{count}} file of {{kinds}} is protected: records, settings and state are never taken.",
     "protected_other": "{{count}} files of {{kinds}} are protected: records, settings and state are never taken.",
     "kinds_one": "{{count}} kind",
@@ -306,5 +302,26 @@
     "never": "It holds no code, prompts, messages, file contents or keys. It is saved in the project's folder and sent nowhere. Read it before you share it.",
     "save": "Save a support file",
     "saved": "Saved here:"
+  },
+  "worktrees": {
+    "title": "Worktrees",
+    "about": "The folders shifts worked in. One whose work is merged can be removed; its branch and commits stay.",
+    "none": "No worktree is left.",
+    "remove": "Remove",
+    "confirm": "Remove this worktree?",
+    "confirmBody": "Its folder goes. Its branch and commits stay. It is checked once more first, and stays if it holds anything that is not merged.",
+    "kept": "It stayed after all:",
+    "more": "and {{number}} more",
+    "stays": {
+      "inUse": "Someone works in it.",
+      "notMerged": "Its work is not merged.",
+      "notTaken": "Its competition took another one's work. It stays so you can compare.",
+      "notChecked": "Its item is not reviewed, checked and ticked yet.",
+      "changes": "It holds changes that are not committed.",
+      "onlyThere": "It holds files that may exist nowhere else.",
+      "locked": "Git has it locked.",
+      "otherBranch": "Another branch is checked out in it.",
+      "unknown": "It could not be looked at."
+    }
   }
 }

@@ -1,4 +1,4 @@
-import type { CleanHistoryEntry, CleanPass } from "@contracts/health";
+import type { CleanHistoryEntry, CleanPass, LeftWorktree } from "@contracts/health";
 import type { ProjectsResponse } from "@contracts/projects";
 import type { ShiftsResponse } from "@contracts/shifts";
 import { AGENT_ROLES } from "@contracts/shifts";
@@ -32,6 +32,11 @@ const APPLIED: CleanPass = {
   failed: [{ path: "/tmp/ns-provision-7/scratch", error: "Permission denied (os error 13)" }],
   changedSinceFound: 1,
 };
+
+const WORKTREES: LeftWorktree[] = [
+  { path: `${ROOT}/.nightshift/worktrees/ab12`, branch: "night/item-3", shift: "Night", stays: null, files: [] },
+  { path: `${ROOT}/.nightshift/worktrees/cd34`, branch: "night/item-4", shift: "Night", stays: "changes", files: ["src/a.ts"] },
+];
 
 const HISTORY: CleanHistoryEntry[] = [
   { shift: "night", at: "2026-12-13 04:10", text: "cleaner: removed 1 leftover (2.0 KB)" },
@@ -68,6 +73,11 @@ describe("Maintenance", () => {
         previews.push(url);
         return Response.json(PREVIEW);
       }
+      if (url === "/api/projects/p1/worktrees-left") {
+        if (method !== "POST") return Response.json({ worktrees: WORKTREES });
+        posts.push({ url, body });
+        return Response.json({ removed: true, said: "ok", worktrees: WORKTREES.slice(1) });
+      }
       if (url === "/api/projects/p1/maintenance/history") return Response.json({ entries: HISTORY });
       if (url === "/api/projects/p1/shifts") return Response.json(SHIFTS);
       if (url === "/api/projects") return Response.json(PROJECTS);
@@ -87,7 +97,7 @@ describe("Maintenance", () => {
     expect(pathInProject("C:\\work\\harbor", "C:\\work\\harbor\\.nightshift\\x")).toBe(".nightshift\\x");
   });
 
-  it("previews every shift: each candidate, what it skips and why, worktrees to review, and the protected count", async () => {
+  it("previews every shift: each candidate, what it skips and why, and the protected count", async () => {
     start();
     const candidates = await screen.findAllByTestId("clean-candidate");
     expect(previews).toEqual(["/api/projects/p1/maintenance/clean"]);
@@ -103,11 +113,21 @@ describe("Maintenance", () => {
     const skip = within(screen.getByTestId("clean-skip"));
     expect(skip.getByText(".nightshift/shifts/day/run/.lease")).toBeInTheDocument();
     expect(skip.getByText("its run is working")).toBeInTheDocument();
-    const worktree = within(screen.getByTestId("clean-worktree"));
-    expect(worktree.getByText("night/item-3")).toBeInTheDocument();
-    expect(worktree.getByText(/4 uncommitted changes/)).toBeInTheDocument();
-    expect(worktree.getByText(/Review it yourself/)).toBeInTheDocument();
     expect(screen.getByTestId("clean-protected")).toHaveTextContent("12 files of 5 kinds are protected");
+  });
+
+  it("removes a worktree whose work is merged once asked, and says why another one stays", async () => {
+    start();
+    const [merged, changed] = await screen.findAllByTestId("left-worktree");
+    const other = within(changed ?? document.body);
+    expect(other.getByText("It holds changes that are not committed.")).toBeInTheDocument();
+    expect(other.getByText("src/a.ts")).toBeInTheDocument();
+    expect(other.queryByRole("button", { name: "Remove" })).toBeNull();
+    await userEvent.click(within(merged ?? document.body).getByRole("button", { name: "Remove" }));
+    expect(posts).toEqual([]);
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove" }));
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/worktrees-left", body: { path: `${ROOT}/.nightshift/worktrees/ab12` } }]); });
+    await waitFor(() => { expect(screen.getAllByTestId("left-worktree")).toHaveLength(1); });
   });
 
   it("previews one shift picked from the project's shifts", async () => {

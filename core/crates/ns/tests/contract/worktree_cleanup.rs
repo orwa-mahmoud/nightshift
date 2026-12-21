@@ -377,6 +377,27 @@ fn merged_by_hand(f: &Fixture, wt: &Path) {
 }
 
 #[test]
+fn the_owner_takes_one_away_though_the_setting_is_off_and_never_one_not_merged() {
+    let f = shift("cleanup-chosen", ONE);
+    f.file(
+        "rules.json",
+        "{\"shift\": {\"autoRemoveMergedWorktrees\": false}}\n",
+    );
+    let wt = built(&f);
+    let path = wt.display().to_string();
+    let chosen = ["release-worktrees", "--worktree", &path];
+    let (said, code) = night(&f, &chosen);
+    assert_eq!(code, 1, "{said}");
+    assert!(wt.is_dir(), "its work is not merged: {said}");
+    tick(&f, "night", "aa11");
+    merged(&f);
+    assert!(kept(&f, &wt).contains("autoRemoveMergedWorktrees is off"));
+    let (said, code) = night(&f, &chosen);
+    assert_eq!(code, 0, "{said}");
+    assert!(!wt.exists(), "{said}");
+}
+
+#[test]
 fn a_review_to_come_and_a_check_that_failed_keep_it() {
     let f = shift(
         "cleanup-checks",

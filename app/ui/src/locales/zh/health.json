@@ -76,10 +76,7 @@
     "madeFrom": "来自：{{keys}}",
     "skipped": "保留的内容及原因",
     "files_other": "{{count}} 个文件",
-    "worktrees": "需要你查看的工作树",
     "branch": "分支",
-    "changes_other": "{{count}} 处未提交的更改",
-    "reviewIt": "请自行查看。清理程序从不移除工作树。",
     "protected_other": "{{kinds}}中有 {{count}} 个文件受保护：记录、设置和状态从不移除。",
     "kinds_other": "{{count}} 种",
     "confirmTitle_other": "移除 {{count}} 项残留（{{size}}）？",
@@ -286,5 +283,26 @@
     "never": "其中不包含代码、提示词、消息、文件内容或密钥。文件保存在项目文件夹中，不会发送到任何地方。分享前请先阅读。",
     "save": "保存支持文件",
     "saved": "已保存到："
+  },
+  "worktrees": {
+    "title": "工作树",
+    "about": "班次工作过的文件夹。工作已合并的可以移除，其分支和提交会保留。",
+    "none": "没有留下任何工作树。",
+    "remove": "移除",
+    "confirm": "移除此工作树？",
+    "confirmBody": "文件夹会被删除，分支和提交会保留。移除前会再检查一次，如有未合并的内容则保留。",
+    "kept": "它最终被保留：",
+    "more": "以及另外 {{number}} 个",
+    "stays": {
+      "inUse": "正有智能体在其中工作。",
+      "notMerged": "其工作尚未合并。",
+      "notTaken": "竞争中选用了其他成果。保留它以便比较。",
+      "notChecked": "其条目尚未完成审阅、检查和勾选。",
+      "changes": "其中有未提交的更改。",
+      "onlyThere": "其中有可能只存在于此处的文件。",
+      "locked": "Git 已将其锁定。",
+      "otherBranch": "其中检出的是另一个分支。",
+      "unknown": "无法检查。"
+    }
   }
 }
