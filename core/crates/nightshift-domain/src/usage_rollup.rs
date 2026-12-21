@@ -98,18 +98,6 @@ pub struct Place {
     pub teammate: Option<String>,
 }
 
-/// What Claude Code names in place of a model on a message it wrote itself, where no model ran.
-const NO_MODEL: &str = "<synthetic>";
-
-/// The model a session line names, without the messages no model wrote; `None` when none is left.
-fn real_model(named: &str) -> Option<String> {
-    let models: Vec<&str> = named
-        .split('+')
-        .filter(|m| !m.is_empty() && *m != NO_MODEL)
-        .collect();
-    (!models.is_empty()).then(|| models.join("+"))
-}
-
 /// The session in its place. A line may name the agent it was: its sessions are its shift's.
 #[must_use]
 pub fn place(s: &Spend, at: &Place) -> Placed {
@@ -120,7 +108,7 @@ pub fn place(s: &Spend, at: &Place) -> Placed {
         filed: at.filed,
         teammate: at.teammate.clone(),
         host: s.host.clone(),
-        model: s.model.as_deref().and_then(real_model),
+        model: s.model.clone(),
         started_at: s.started_at,
         totals: Totals::of(s),
     }
@@ -406,16 +394,22 @@ mod tests {
 
     #[test]
     fn a_message_no_model_wrote_names_no_model() {
-        let of = |model: &str| {
+        let of = |host: &str| {
             session(
-                &format!("a 1796148000 1796149800 1800 500 200 ticked host=claude/{model}"),
+                &format!("a 1796148000 1796149800 1800 500 200 ticked host={host}"),
                 "x",
                 None,
             )
             .model
         };
-        assert_eq!(of("<synthetic>"), None);
-        assert_eq!(of("<synthetic>+haiku").as_deref(), Some("haiku"));
-        assert_eq!(of("opus+haiku").as_deref(), Some("opus+haiku"));
+        assert_eq!(of("claude/<synthetic>"), None);
+        assert_eq!(
+            of("claude/<synthetic>+claude/haiku").as_deref(),
+            Some("haiku")
+        );
+        assert_eq!(
+            of("claude/opus+claude/haiku").as_deref(),
+            Some("claude/opus+claude/haiku")
+        );
     }
 }

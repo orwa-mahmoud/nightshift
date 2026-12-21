@@ -10,6 +10,9 @@ const POSITIONAL: usize = 7;
 /// What a line writes for a model its agent did not name.
 pub const UNNAMED: &str = "-";
 
+/// What Claude Code names in place of a model on a message it wrote itself, where no model ran.
+const NO_MODEL: &str = "<synthetic>";
+
 /// One session. `None` is a figure the line left out, which is not zero.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Spend {
@@ -47,20 +50,27 @@ fn count(value: Option<&str>) -> Option<u64> {
 }
 
 /// A session that names one host and model is that model's; one that names several keeps the
-/// whole host field as its model, so its tokens stay one figure.
+/// whole host field as its model, so its tokens stay one figure. A message no model wrote names
+/// none, and is left out beside one that does.
 fn host_and_model(value: Option<&str>) -> (Option<String>, Option<String>) {
     let Some(value) = value.filter(|v| !v.is_empty()) else {
         return (None, None);
     };
-    let parts: Vec<&str> = value.split('+').filter(|p| !p.is_empty()).collect();
-    let [only] = parts.as_slice() else {
-        return (None, Some(value.to_owned()));
-    };
-    match only.split_once('/') {
-        Some((host, model)) if !host.is_empty() && !model.is_empty() => {
-            (Some(host.to_owned()), Some(model.to_owned()))
-        }
-        _ => (None, Some((*only).to_owned())),
+    let all: Vec<&str> = value.split('+').filter(|p| !p.is_empty()).collect();
+    let real: Vec<&str> = all
+        .iter()
+        .copied()
+        .filter(|p| p.rsplit('/').next() != Some(NO_MODEL))
+        .collect();
+    match (real.as_slice(), all.as_slice()) {
+        ([], [only, ..]) => (only.split_once('/').map(|(host, _)| host.to_owned()), None),
+        ([only], _) => match only.split_once('/') {
+            Some((host, model)) if !host.is_empty() && !model.is_empty() => {
+                (Some(host.to_owned()), Some(model.to_owned()))
+            }
+            _ => (None, Some((*only).to_owned())),
+        },
+        _ => (None, Some(real.join("+"))),
     }
 }
 
