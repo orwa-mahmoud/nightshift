@@ -102,6 +102,32 @@ describe("a project's filed, paused and condensed shifts over HTTP", () => {
     expect((await call(app, `${shifts()}/${encodeURIComponent("day~day")}/file`, {})).status).toBe(409);
   });
 
+  it("says what archiving each live shift carries, archives a finished one whole, and refuses one at work until it is stopped", async () => {
+    await file("shifts/dusk/punch-list.md", LIST.replace("- [ ] **3.", "- [x] **3."));
+    await file("shifts/dusk/inbox/snag-log.md", "# Snag Log\n\n---\n\n- the dimmer hums · seen once\n");
+    await file("shifts/dusk/runtime/.ended", "shiftId=cbcdef0123456789\nshiftName=dusk\n");
+    await file("shifts/dawn/punch-list.md", LIST);
+    await file("shifts/dawn/runtime/.shift-armed", "");
+    const live = (await read<ShiftsResponse>(shifts())).shifts;
+    const leaves = (id: string) => live.find((shift) => shift.id === id)?.leaves;
+    expect(leaves("day")).toEqual({ items: 1, decisions: 1, findings: 1 });
+    expect(leaves("dusk")).toEqual({ items: 0, decisions: 0, findings: 1 });
+    expect(leaves("dawn")).toBeNull();
+    expect(live.find((shift) => shift.place === SHIFT_PLACES.filed)?.leaves).toBeNull();
+
+    const atWork = await call(app, `${shifts()}/dawn/file`, {});
+    expect(atWork.status).toBe(409);
+    expect(await atWork.json()).toMatchObject({ detail: expect.stringContaining("stop it first") as string });
+    expect(existsSync(join(project, ".nightshift/shifts/dawn"))).toBe(true);
+
+    const filed = await call(app, `${shifts()}/dusk/file`, {});
+    expect([filed.status, await filed.json()]).toEqual([200, { outcome: "filed", shiftId: "dusk~dusk" }]);
+    expect(existsSync(join(project, ".nightshift/shifts/dusk"))).toBe(false);
+    const detail = await read<ShiftDetail>(`${shifts()}/${encodeURIComponent("dusk~dusk")}`);
+    expect(detail).toMatchObject({ place: SHIFT_PLACES.filed, state: SHIFT_STATES.ended, ticked: 3 });
+    expect(detail.carried.map((record) => record.kind)).toEqual([CARRIED_KINDS.snag]);
+  });
+
   it("offers a summarized shift's originals only once its summary covers every completed item", async () => {
     const path = HEALTH_PATHS.retention.replace(":projectId", projectIdOf(project));
     const preview = () => read<RetentionPreview>(`${path}?${RETENTION_QUERY.condensed}=1`);

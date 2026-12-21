@@ -38,3 +38,11 @@ export const isUnstarted = (shift: Pick<ShiftSummary, "place" | "state" | "role"
 /** Whether a shift is paused: it left its work with items to do, and Resume goes on with it. */
 export const isPaused = (shift: Pick<ShiftSummary, "place" | "state" | "role">): boolean =>
   shift.role === AGENT_ROLES.coordinator && shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.stopped;
+
+/** Whether a shift can be archived where it stands: a live shift that finished, or one that is paused. */
+export const isArchivable = (shift: Pick<ShiftSummary, "place" | "state" | "role">): boolean =>
+  shift.role === AGENT_ROLES.coordinator && shift.place === SHIFT_PLACES.live && (shift.state === SHIFT_STATES.ended || shift.state === SHIFT_STATES.stopped);
+
+/** Whether a shift is at work, so it is stopped before it can be archived. */
+export const isAtWork = (shift: Pick<ShiftSummary, "place" | "state" | "role">): boolean =>
+  shift.role === AGENT_ROLES.coordinator && shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.armed;

@@ -597,7 +597,7 @@ pub fn stop(project: &Path, shift: &str, reason: Option<&str>) -> Result<(), Ver
     verbs::run_accepted_on(shift, project, &a, |c| c == 0 || c == STOP_UNCONFIRMED).map(drop)
 }
 
-/// How filing a shift for good went.
+/// How archiving a shift went.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Filed {
     /// The shift is in the Archive, under this id.
@@ -606,16 +606,73 @@ pub enum Filed {
     Incomplete(String),
 }
 
-/// File the paused `shift` for good, what it leaves open carried to the project first.
+/// What archiving a shift carries to the project before its folder moves: its unfinished items,
+/// its open decisions and its open findings.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Leaves {
+    pub items: usize,
+    pub decisions: usize,
+    pub findings: usize,
+}
+
+/// Whether `shift` can be archived where it stands: a live shift, not an agent's, that is finished
+/// or paused. One at work is stopped first.
+#[must_use]
+pub fn archivable(shift: &Shift) -> bool {
+    shift.role == Role::Shift
+        && shift.archive.is_none()
+        && matches!(shift.state, ShiftState::Stopped | ShiftState::Ended)
+}
+
+/// What archiving `shift` carries to the project, read from its records the way the filing reads
+/// them; `None` for a shift that cannot be archived where it stands.
 ///
 /// # Errors
-/// The shift is not a paused one, no plugin is installed, or the verb refused.
+/// A record that cannot be read, so what it leaves open is unknown.
+pub fn leaves(project: &Path, shift: &Shift) -> Result<Option<Leaves>, String> {
+    use nightshift_domain::carry::Kind;
+    if !archivable(shift) {
+        return Ok(None);
+    }
+    let site = Site::open(project, None)
+        .map_err(|e| format!("the records of {} cannot be read: {e}", project.display()))?
+        .for_shift(&shift.live_name);
+    let begun = nightshift_infra::archive_journal::of(&site, &shift.live_name).filter(|j| j.whole);
+    let id = crate::verbs::archive_receipts::filing_id(&site, true, begun.as_ref());
+    let source = crate::verbs::archive_final::source_of(&site, &id, &shift.live_name);
+    let open = nightshift_infra::carry_forward::Shift {
+        site: &site,
+        id: &source,
+        name: &shift.live_name,
+        live: &shift.dir,
+        filed: &shift.dir,
+        date: "",
+    }
+    .open_records()
+    .map_err(|e| format!("what {} leaves open cannot be read: {e}", shift.live_name))?;
+    let count = |kind: Kind| open.iter().filter(|(k, _)| *k == kind).count();
+    Ok(Some(Leaves {
+        items: count(Kind::Item),
+        decisions: count(Kind::Decision),
+        findings: count(Kind::Snag),
+    }))
+}
+
+/// Archive the finished or paused `shift` whole, what it leaves open carried to the project first.
+///
+/// # Errors
+/// The shift is at work, an agent's or archived already, no plugin is installed, or the verb
+/// refused.
 pub fn file(project: &Path, shift: &Shift) -> Result<Filed, VerbError> {
     let refused = |stderr: String| VerbError::Refused { code: None, stderr };
-    if shift.role != Role::Shift || shift.archive.is_some() || shift.state != ShiftState::Stopped {
-        return Err(refused(
-            "refuse archive only a paused shift can be filed from its page".into(),
-        ));
+    if !archivable(shift) {
+        let why = match shift.state {
+            _ if shift.role != Role::Shift => "only a shift is archived, never one of its agents",
+            _ if shift.archive.is_some() => "the shift is in the Archive already",
+            ShiftState::Armed => "the shift is at work; stop it first",
+            _ => "only a finished or paused shift is archived",
+        };
+        return Err(refused(format!("refuse archive {why}")));
     }
     let path = project.to_string_lossy();
     let filed = || -> Vec<(String, String)> {

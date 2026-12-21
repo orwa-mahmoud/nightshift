@@ -1,7 +1,7 @@
 //! A project's shifts: the list, one shift, its receipts, images and diff, and the start, stop and
 //! message actions.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
@@ -84,7 +84,25 @@ fn shift_state(s: ShiftState) -> &'static str {
     }
 }
 
-fn summary(shift: &Shift) -> Value {
+/// What archiving `shift` carries to the project; null for a shift that cannot be archived where it
+/// stands, and for one whose records cannot be read, which archiving then names.
+fn leaves_json(project: &Path, shift: &Shift) -> Value {
+    match shift_actions::leaves(project, shift) {
+        Ok(leaves) => json!(leaves.map(
+            |l| json!({ "items": l.items, "decisions": l.decisions, "findings": l.findings })
+        )),
+        Err(why) => {
+            eprintln!(
+                "ns ui: what archiving {} in {} leaves open is unknown: {why}",
+                shift.live_name,
+                project.display()
+            );
+            Value::Null
+        }
+    }
+}
+
+fn summary(project: &Path, shift: &Shift) -> Value {
     let mut told = json!({
         "id": shift.id,
         "place": value("SHIFT_PLACES", if shift.archive.is_some() { "filed" } else { "live" }),
@@ -112,6 +130,7 @@ fn summary(shift: &Shift) -> Value {
         "itemTitles": shift.items.iter().map(|i| &i.title).collect::<Vec<_>>(),
         // A pause that cannot be read leaves the shift readable: it then says no reason.
         "pause": shifts::standing_pause(shift).unwrap_or_default().as_ref().map(pause_json),
+        "leaves": leaves_json(project, shift),
     });
     if let Some(why) = shift.gone {
         told["gone"] = json!(value("LEAVE_REASONS", why.key()));
@@ -250,13 +269,14 @@ fn choose_candidate(project_id: &str, shift_id: &str, item: &str, body: &[u8]) -
 }
 
 fn detail(
+    project: &Path,
     shift: &Shift,
     agents: &[Shift],
     checks: &[Check],
     review: &Review,
     attempts: &[shifts::ItemCompetition],
 ) -> Value {
-    let mut out = summary(shift);
+    let mut out = summary(project, shift);
     let sender = |s: Sender| {
         value(
             "MESSAGE_SENDERS",
@@ -285,7 +305,7 @@ fn detail(
             "messages": t.messages.iter().map(|(who, time, text)| json!({ "from": sender(*who), "time": time, "text": text })).collect::<Vec<_>>(),
         })),
         "shiftLog": shift.shift_log.as_ref().map(|l| json!({ "path": l.path, "lines": l.lines })),
-        "agents": agents.iter().map(summary).collect::<Vec<_>>(),
+        "agents": agents.iter().map(|agent| summary(project, agent)).collect::<Vec<_>>(),
         "checks": checks.iter().map(check_json).collect::<Vec<_>>(),
         "review": review_json(review),
     });
@@ -308,7 +328,7 @@ fn list(project_id: &str) -> Answer {
                 "shifts": all
                     .iter()
                     .filter(|shift| !shift.is_empty_and_unstarted())
-                    .map(summary)
+                    .map(|shift| summary(&project, shift))
                     .collect::<Vec<_>>(),
             }),
         ),
@@ -325,7 +345,7 @@ fn one(project_id: &str, shift_id: &str) -> Answer {
         let (checks, review) = shifts::insight(&project, &shift, &agents)?;
         // Attempts that cannot be read leave the shift readable: its items then show no candidates.
         let attempts = shifts::competitions(&project, &shift).unwrap_or_default();
-        let mut body = detail(&shift, &agents, &checks, &review, &attempts);
+        let mut body = detail(&project, &shift, &agents, &checks, &review, &attempts);
         body["carried"] = shifts::carried(&project, &shift)?
             .iter()
             .map(carried_json)
