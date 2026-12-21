@@ -34,7 +34,7 @@ import { AccentPicker } from "./AccentPicker";
 import { SettingRow } from "./SettingRow";
 import { TextScaleSlider } from "./TextScaleSlider";
 import { VoiceSection } from "./VoiceSection";
-import { AskOwnerSection } from "./AskOwnerSection";
+import { ProjectSettings } from "./ProjectSettings";
 import { ReviewSection } from "./ReviewSection";
 import { ContextSection } from "./ContextSection";
 import { AttachmentsSection } from "./AttachmentsSection";
@@ -46,7 +46,6 @@ import { ProfilesSection } from "./profiles/ProfilesSection";
 import { MoreSection } from "./MoreSection";
 import { TourSection } from "./TourSection";
 import { UpdatesSection } from "./UpdatesSection";
-import { WorktreesSection } from "./WorktreesSection";
 import classes from "./settings.module.css";
 
 type ChoiceField = "corners" | "density" | "contrast" | "motion";
@@ -227,8 +226,7 @@ export const SettingsPage = () => {
     [GROUPS.models]: <ModelsSection />,
     [GROUPS.shifts]: (
       <>
-        <AskOwnerSection />
-        <WorktreesSection />
+        <ProjectSettings />
         <ReviewSection commentKind={current.commentKind} />
       </>
     ),

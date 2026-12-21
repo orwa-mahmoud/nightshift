@@ -32,9 +32,7 @@ export const QUERY_KEYS = {
   startOptions: (projectId: string, planKey: string) => ["start-options", projectId, planKey] as const,
   decisions: (projectId: string) => ["decisions", projectId] as const,
   askOwnerOf: (projectId: string) => ["ask-owner", projectId] as const,
-  askOwner: (projectId: string, shiftId: string | null) => ["ask-owner", projectId, shiftId ?? ""] as const,
   worktreesOf: (projectId: string) => ["worktrees", projectId] as const,
-  worktrees: (projectId: string, shiftId: string | null) => ["worktrees", projectId, shiftId ?? ""] as const,
   /** Every setting of a project, a waiting plan or a shift. */
   ruleSettingsOf: (projectId: string) => ["rule-settings", projectId] as const,
   ruleSettings: (projectId: string, place: string) => ["rule-settings", projectId, place] as const,

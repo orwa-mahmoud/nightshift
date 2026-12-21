@@ -91,7 +91,7 @@
     "any": "任何文件",
     "allow": "允许",
     "deny": "禁止",
-    "project": "按项目规则"
+    "project": "随项目"
   },
   "problems": {
     "title_other": "{{count}} 个条目有错误，没有列入目录",

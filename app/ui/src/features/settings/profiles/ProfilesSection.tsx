@@ -91,6 +91,11 @@ const ProfileCard = ({ entry, catalogs, uses, busy, onChange }: Readonly<{
     onChange(() => saveProfile(entry.key, entry.title, entry.description, { [fact]: value }));
   };
   const options = (catalog: string) => (catalogs.find((one) => one.name === catalog)?.entries ?? []).map((one) => ({ value: one.key, label: one.title }));
+  /** The permissions it settles itself; every other one is the project's to say. */
+  const decided = PROFILE_PERMISSIONS.flatMap((category) => {
+    const word = factOf(entry, category);
+    return isPermissionWord(word) && word !== PERMISSION_WORDS.project ? [{ category, word }] : [];
+  });
   return (
     <Paper withBorder p="md" radius="md" data-testid={`profile-${entry.key}`}>
       <Stack gap="sm">
@@ -105,37 +110,59 @@ const ProfileCard = ({ entry, catalogs, uses, busy, onChange }: Readonly<{
           </Stack>
           <Badge variant="light">{tCatalogs(`sources.${entry.source}`)}</Badge>
         </Group>
-        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-          {PROFILE_PICKS.map((pick) => (
-            <Select
-              key={pick.fact}
-              label={tCatalogs(`facts.${pick.fact}`)}
-              data={options(pick.catalog)}
-              value={factOf(entry, pick.fact) || null}
-              onChange={(value) => { if (value !== null) save(pick.fact, value); }}
-              disabled={!own || busy}
-              allowDeselect={false}
-            />
-          ))}
-        </SimpleGrid>
-        <Text size="sm" fw={600}>
-          {t("profiles.permissions")}
-        </Text>
-        {PROFILE_PERMISSIONS.map((category) => {
-          const said = factOf(entry, category);
-          return (
-            <Group key={category} justify="space-between" wrap="wrap" gap="xs">
-              <Text size="sm">{tCatalogs(`facts.${category}`)}</Text>
-              <SegmentedControl
-                size="xs"
-                disabled={!own || busy}
-                value={isPermissionWord(said) ? said : PERMISSION_WORDS.project}
-                onChange={(value) => { save(category, value); }}
-                data={Object.values(PERMISSION_WORDS).map((word) => ({ value: word, label: tCatalogs(`factValues.${word}`) }))}
-              />
-            </Group>
-          );
-        })}
+        {own ? (
+          <>
+            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+              {PROFILE_PICKS.map((pick) => (
+                <Select
+                  key={pick.fact}
+                  label={tCatalogs(`facts.${pick.fact}`)}
+                  data={options(pick.catalog)}
+                  value={factOf(entry, pick.fact) || null}
+                  onChange={(value) => { if (value !== null) save(pick.fact, value); }}
+                  disabled={busy}
+                  allowDeselect={false}
+                />
+              ))}
+            </SimpleGrid>
+            <Text size="sm" fw={600}>
+              {t("profiles.permissions")}
+            </Text>
+            {PROFILE_PERMISSIONS.map((category) => {
+              const said = factOf(entry, category);
+              return (
+                <Group key={category} justify="space-between" wrap="wrap" gap="xs">
+                  <Text size="sm">{tCatalogs(`facts.${category}`)}</Text>
+                  <SegmentedControl
+                    size="xs"
+                    styles={{ root: { flex: "none" }, label: { whiteSpace: "nowrap", overflowWrap: "normal" } }}
+                    disabled={busy}
+                    value={isPermissionWord(said) ? said : PERMISSION_WORDS.project}
+                    onChange={(value) => { save(category, value); }}
+                    data={Object.values(PERMISSION_WORDS).map((word) => ({ value: word, label: tCatalogs(`factValues.${word}`) }))}
+                  />
+                </Group>
+              );
+            })}
+          </>
+        ) : (
+          <Stack gap={4}>
+            {PROFILE_PICKS.map((pick) => (
+              <Text key={pick.fact} size="sm">
+                <Text span inherit c="dimmed">
+                  {tCatalogs(`facts.${pick.fact}`)}:
+                </Text>{" "}
+                {options(pick.catalog).find((option) => option.value === factOf(entry, pick.fact))?.label ?? factOf(entry, pick.fact)}
+              </Text>
+            ))}
+            <Text size="sm">
+              <Text span inherit c="dimmed">
+                {t("profiles.permissions")}:
+              </Text>{" "}
+              {decided.length === 0 ? t("profiles.permissionsOfProject") : decided.map(({ category, word }) => `${tCatalogs(`facts.${category}`)} · ${tCatalogs(`factValues.${word}`)}`).join(", ")}
+            </Text>
+          </Stack>
+        )}
         <Text size="sm" fw={600}>
           {t("profiles.projects")}
         </Text>

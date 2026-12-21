@@ -92,7 +92,7 @@
     "any": "Any file",
     "allow": "Allowed",
     "deny": "Denied",
-    "project": "As the project's rules say"
+    "project": "Project's"
   },
   "problems": {
     "title_one": "{{count}} entry is broken and is not in the catalog",

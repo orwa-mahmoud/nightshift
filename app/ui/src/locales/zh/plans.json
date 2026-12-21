@@ -887,6 +887,610 @@
     "on": "开",
     "off": "关",
     "notJson": "这不是有效的 JSON。",
-    "save": "保存"
+    "save": "保存",
+    "set": {
+      "shift": {
+        "execution": {
+          "name": "开始前先审阅",
+          "hint": "先展示编排好的班次供审阅，或直接开始。"
+        },
+        "verificationProfile": {
+          "name": "何时运行检查",
+          "hint": "从不、最后一次、每个事项完成前，或按你自己的节奏。"
+        },
+        "verificationEvery": {
+          "name": "自定检查节奏",
+          "hint": "例如 \"3 items\" 或 \"45 minutes\"。选择自定节奏时使用。"
+        },
+        "hours": {
+          "name": "时长（小时）",
+          "hint": "编排好的班次可持续多久。留空则在编排时询问。"
+        },
+        "itemBudget": {
+          "name": "每个事项的预算",
+          "hint": "事项没有自己的预算时使用，例如 \"soft 30m, hard 45m\"。"
+        },
+        "commit": {
+          "name": "提交工作",
+          "hint": "开：智能体边做边提交。关：所有更改留给你审阅。"
+        },
+        "push": {
+          "name": "推送提交",
+          "hint": "开：提交后立即推送，绝不强制。关：仅在事项要求时推送。"
+        },
+        "toolingPolicy": {
+          "name": "缺少的工具",
+          "hint": "项目缺少所需工具时智能体怎么做。"
+        },
+        "isolation": {
+          "name": "班次在哪里工作",
+          "hint": "在自己的文件夹中，不动你的文件；或在你自己的副本中。"
+        },
+        "prepare": {
+          "name": "准备文件夹的命令",
+          "hint": "在第一个事项前运行一次，例如安装依赖。"
+        },
+        "prepareBuilder": {
+          "name": "准备 Builder 文件夹的命令",
+          "hint": "改在每个 Builder 的文件夹中运行，例如建立它自己的数据库。"
+        },
+        "teardown": {
+          "name": "清理命令",
+          "hint": "移除上面两个命令创建的内容。"
+        },
+        "copyIn": {
+          "name": "要复制的私有文件",
+          "hint": "工作需要的被忽略文件，例如 .env.test。"
+        },
+        "worktreeRoot": {
+          "name": "存放它们的文件夹",
+          "hint": "班次自己的文件夹建在哪里。"
+        },
+        "autoRemoveMergedWorktrees": {
+          "name": "移除已合并的文件夹",
+          "hint": "Builder 的工作合并并检查后移除其文件夹。分支会保留。"
+        }
+      },
+      "baselineGates": {
+        "name": "开始前运行检查",
+        "hint": "记录在班次改动之前就已失败的检查。"
+      },
+      "askOwner": {
+        "mode": {
+          "name": "只有你能决定时",
+          "hint": "用默认值继续，或在应用中询问你并等待。"
+        },
+        "waitMinutes": {
+          "name": "等待你回答的分钟数",
+          "hint": "问题会等你多久。"
+        },
+        "onTimeout": {
+          "name": "你未及时回答时",
+          "hint": "用默认值、保持未决并做其他工作，或继续等待。"
+        },
+        "enabled": {
+          "name": "在手机上问我",
+          "hint": "重大决定也会在手机上询问你。"
+        }
+      },
+      "toolDeny": {
+        "AskUserQuestion": {
+          "name": "Claude Code 中的提问",
+          "hint": "留空则可在班次中问你。否则以此文字作答。"
+        },
+        "request_user_input": {
+          "name": "Codex 中的提问",
+          "hint": "留空则可在班次中问你。否则以此文字作答。"
+        },
+        "AskQuestion": {
+          "name": "Cursor 中的提问",
+          "hint": "留空则可在班次中问你。否则以此文字作答。"
+        },
+        "ask_question": {
+          "name": "Antigravity 中的提问",
+          "hint": "留空则可在班次中问你。否则以此文字作答。"
+        }
+      },
+      "watchMinutes": {
+        "name": "看守查看的间隔（分钟）",
+        "hint": "0 关闭看守。"
+      },
+      "idleWindowMinutes": {
+        "name": "重启前的静默时间（分钟）",
+        "hint": "工作中的智能体可以安静多久。"
+      },
+      "watchRetrySeconds": {
+        "name": "重启之间的秒数",
+        "hint": "例如 \"30 120\"：30 秒后第二次，120 秒后第三次。"
+      },
+      "watchAgent": {
+        "name": "你自己的重启命令",
+        "hint": "按原样运行，代替智能体自己的继续方式。"
+      },
+      "watchAfterUsageLimit": {
+        "name": "用量限制后继续",
+        "hint": "等待限制重置，然后继续。"
+      },
+      "watchLimitMaxWaitHours": {
+        "name": "等待重置的上限（小时）",
+        "hint": "更久的重置留给你处理。"
+      },
+      "longUnitWarnMinutes": {
+        "name": "长时间工作的提醒（分钟）",
+        "hint": "记录持续这么久的工作。0 从不提醒。"
+      },
+      "stallMax": {
+        "name": "卡住的班次在多少次后结束",
+        "hint": "没有进展的停止尝试次数。0 从不结束。"
+      },
+      "stallWarnEvery": {
+        "name": "卡住班次的提醒间隔",
+        "hint": "班次日志两次提醒之间的尝试次数。0 从不提醒。"
+      },
+      "loopGuard": {
+        "warnAt": {
+          "name": "重复失败多少次后提醒",
+          "hint": "同一失败连续出现的次数。0 从不提醒。"
+        },
+        "stopAt": {
+          "name": "重复失败多少次后拒绝",
+          "hint": "同一失败连续出现的次数。0 从不拒绝。"
+        }
+      },
+      "recovery": {
+        "launchScope": {
+          "name": "重启后的权限",
+          "hint": "重启的智能体以哪些权限运行。"
+        },
+        "cursorFlags": {
+          "name": "Cursor 的权限标志",
+          "hint": "替换启动 Cursor 时的标志。"
+        }
+      },
+      "revivalPrompt": {
+        "name": "对重启的智能体说什么",
+        "hint": "继续的对话收到的消息。"
+      },
+      "freshRevivalPrompt": {
+        "name": "对新智能体说什么",
+        "hint": "对话无法继续时的消息。"
+      },
+      "clockOutMessage": {
+        "name": "对过早停止的智能体说什么",
+        "hint": "仍有未完成事项时的消息。"
+      },
+      "clockOutReminderMode": {
+        "name": "何时发送完整消息",
+        "hint": "每次，或仅在有变化时。"
+      },
+      "clockOutReminder": {
+        "name": "其简短形式",
+        "hint": "没有变化时发送的一行。"
+      },
+      "clockOutReminderLimit": {
+        "name": "连续简短行数",
+        "hint": "达到此数后再次发送完整消息。"
+      },
+      "forbiddenCommands": {
+        "name": "不得运行的命令",
+        "hint": "一个模式。留空则允许所有命令。"
+      },
+      "neverCommitPatterns": {
+        "name": "不得提交的文字",
+        "hint": "在每个提交中查找的模式。留空则都允许。"
+      },
+      "expectedEmail": {
+        "name": "唯一的提交地址",
+        "hint": "其他地址的提交会被拒绝。留空则任意。"
+      },
+      "protectedDirs": {
+        "name": "Git 不碰的文件夹",
+        "hint": "智能体不得添加或提交的文件夹名。"
+      },
+      "planRoom": {
+        "blockedTools": {
+          "name": "计划时关闭的工具",
+          "hint": "工具名，* 匹配任意内容。"
+        },
+        "blockedCommands": {
+          "name": "计划时关闭的命令",
+          "hint": "一个模式。留空则不关闭。"
+        }
+      },
+      "signing": {
+        "require": {
+          "name": "需要签名的操作",
+          "hint": "未签名则拒绝。"
+        },
+        "warn": {
+          "name": "提醒未签名的操作",
+          "hint": "逐一记录，但不拒绝。"
+        }
+      },
+      "receipts": {
+        "enabled": {
+          "name": "撰写回执",
+          "hint": "每个事项一页：做了什么、为什么、如何核对。"
+        },
+        "progressMode": {
+          "name": "何时更新进行中的事项",
+          "hint": "仅在最后、按时间、按令牌，或以先到者为准。"
+        },
+        "progressMinutes": {
+          "name": "更新间隔（分钟）",
+          "hint": "按时间更新时使用。"
+        },
+        "progressTokens": {
+          "name": "更新间隔（令牌）",
+          "hint": "按令牌更新时使用。"
+        },
+        "usage": {
+          "name": "记录每个事项的用量",
+          "hint": "智能体报告的令牌数。"
+        },
+        "duration": {
+          "name": "记录每个事项的用时",
+          "hint": "来自 Nightshift 自己的时钟。"
+        },
+        "templatePath": {
+          "name": "回执模板",
+          "hint": "项目中的 Markdown 文件。留空则用内置模板。"
+        },
+        "evidence": {
+          "default": {
+            "name": "每个事项附带的证据",
+            "hint": "事项自己没有要求时使用。留空则不要求。"
+          },
+          "check": {
+            "name": "缺少证据时",
+            "hint": "不处理、记录，或让事项保持未完成。"
+          },
+          "review": {
+            "name": "智能体检查自己的证据",
+            "hint": "打开所做内容，与事项对照并修正错误。"
+          },
+          "unavailable": {
+            "name": "无法产生证据时",
+            "hint": "停止事项、搁置决定，或记录原因。"
+          },
+          "fileMap": {
+            "name": "更改文件图",
+            "hint": "每份回执以树形显示更改的文件。"
+          },
+          "architecture": {
+            "name": "组成图",
+            "hint": "一张班次所涉部分的图，保持最新。"
+          }
+        }
+      },
+      "receiptsAutoCommit": {
+        "name": "提交回执",
+        "hint": "适用于有独立 Git 历史的回执文件夹。"
+      },
+      "handoff": {
+        "enabled": {
+          "name": "撰写晨间页面",
+          "hint": "最后用一页总结班次。"
+        },
+        "view": {
+          "name": "页面给谁看",
+          "hint": "你、审阅者、发布，或无代码的工作。"
+        },
+        "language": {
+          "name": "页面语言",
+          "hint": "auto 跟随运行班次的对话。"
+        },
+        "detail": {
+          "name": "详细程度",
+          "hint": "简短，或附较长说明。"
+        },
+        "sections": {
+          "name": "包含的部分",
+          "hint": "哪些部分、什么顺序。留空则用内置顺序。"
+        },
+        "templatePath": {
+          "name": "页面模板",
+          "hint": "项目中的 Markdown 文件。留空则用内置模板。"
+        }
+      },
+      "notifyCommand": {
+        "name": "班次结束时的命令",
+        "hint": "结束时运行，班次无法自行继续时也运行。"
+      },
+      "archive": {
+        "automatic": {
+          "name": "归档已完成的班次",
+          "hint": "班次一结束就移入归档。"
+        },
+        "root": {
+          "name": "归档文件夹",
+          "hint": "位于 .nightshift 内。"
+        },
+        "layout": {
+          "name": "已归档班次的命名",
+          "hint": "按名称、日期、两者或编号。"
+        },
+        "templatePath": {
+          "name": "归档摘要模板",
+          "hint": "项目中的 Markdown 文件。留空则用内置模板。"
+        },
+        "historyTemplatePath": {
+          "name": "历史清理保留什么",
+          "hint": "说明它的 Markdown 文件。留空则用内置的。"
+        }
+      },
+      "shifts": {
+        "layout": {
+          "name": "班次文件夹的命名",
+          "hint": "按名称、日期、两者或编号。"
+        }
+      },
+      "retention": {
+        "runtimeLogDays": {
+          "name": "计划日志保留天数",
+          "hint": "0 表示一直保留。"
+        },
+        "archiveDays": {
+          "name": "已归档班次保留天数",
+          "hint": "0 表示一直保留。"
+        },
+        "policies": {
+          "name": "更多限制",
+          "hint": "按类别、时间、大小或数量。"
+        },
+        "exclude": {
+          "name": "从不考虑",
+          "hint": ".nightshift 内的路径模式。"
+        },
+        "pin": {
+          "name": "始终保留",
+          "hint": ".nightshift 内的路径模式。"
+        }
+      },
+      "agents": {
+        "custom": {
+          "name": "你添加的智能体",
+          "hint": "你自己的命令，每个有一个计划可用的名字。"
+        },
+        "fallbackAfter": {
+          "name": "失败几次后换下一个智能体",
+          "hint": "0 表示不因启动失败而更换。"
+        },
+        "cooldownMinutes": {
+          "name": "再次尝试前的分钟数",
+          "hint": "一直失败的智能体要搁置多久。"
+        },
+        "coordinator": {
+          "host": {
+            "name": "协调者：智能体",
+            "hint": "此角色使用的智能体。"
+          },
+          "model": {
+            "name": "协调者：模型",
+            "hint": "此角色使用的模型。"
+          },
+          "effort": {
+            "name": "协调者：思考强度",
+            "hint": "用智能体自己的说法。"
+          },
+          "fallback": {
+            "name": "协调者：由谁接手",
+            "hint": "前一个无法继续时按顺序尝试。"
+          },
+          "waitMinutes": {
+            "name": "协调者：更换前的分钟数",
+            "hint": "下一个接手前等待用量限制多久。"
+          }
+        },
+        "builder": {
+          "host": {
+            "name": "构建者：智能体",
+            "hint": "此角色使用的智能体。"
+          },
+          "model": {
+            "name": "构建者：模型",
+            "hint": "此角色使用的模型。"
+          },
+          "effort": {
+            "name": "构建者：思考强度",
+            "hint": "用智能体自己的说法。"
+          },
+          "fallback": {
+            "name": "构建者：由谁接手",
+            "hint": "前一个无法继续时按顺序尝试。"
+          }
+        },
+        "reviewer": {
+          "host": {
+            "name": "审阅者：智能体",
+            "hint": "此角色使用的智能体。"
+          },
+          "model": {
+            "name": "审阅者：模型",
+            "hint": "此角色使用的模型。"
+          },
+          "effort": {
+            "name": "审阅者：思考强度",
+            "hint": "用智能体自己的说法。"
+          },
+          "fallback": {
+            "name": "审阅者：由谁接手",
+            "hint": "前一个无法继续时按顺序尝试。"
+          }
+        }
+      },
+      "schedule": {
+        "codexAccess": {
+          "name": "计划运行时 Codex 的权限",
+          "hint": "仅限项目内，或全部。"
+        },
+        "accessNote": {
+          "name": "计划运行的说明",
+          "hint": "计划仅在项目内运行时告诉你的内容。"
+        }
+      },
+      "elevation": {
+        "sudo": {
+          "policy": {
+            "name": "管理员命令",
+            "hint": "班次中智能体能否使用。"
+          },
+          "pattern": {
+            "name": "管理员命令：相关命令",
+            "hint": "哪些命令算在内。"
+          }
+        },
+        "containers": {
+          "policy": {
+            "name": "容器",
+            "hint": "班次中智能体能否使用。"
+          },
+          "pattern": {
+            "name": "容器：相关命令",
+            "hint": "哪些命令算在内。"
+          }
+        },
+        "global-packages": {
+          "policy": {
+            "name": "全局软件包",
+            "hint": "班次中智能体能否使用。"
+          },
+          "pattern": {
+            "name": "全局软件包：相关命令",
+            "hint": "哪些命令算在内。"
+          }
+        },
+        "daemons": {
+          "policy": {
+            "name": "后台服务",
+            "hint": "班次中智能体能否使用。"
+          },
+          "pattern": {
+            "name": "后台服务：相关命令",
+            "hint": "哪些命令算在内。"
+          }
+        },
+        "external-services": {
+          "policy": {
+            "name": "外部服务",
+            "hint": "班次中智能体能否使用。"
+          },
+          "pattern": {
+            "name": "外部服务：相关命令",
+            "hint": "哪些命令算在内。"
+          }
+        }
+      },
+      "catalogs": {
+        "shifts": {
+          "paths": {
+            "name": "班次：更多文件夹",
+            "hint": "存放你自己条目的文件夹。"
+          },
+          "template": {
+            "name": "班次：新条目的模板",
+            "hint": "Markdown 文件。留空则用内置模板。"
+          }
+        },
+        "evidence": {
+          "paths": {
+            "name": "证据：更多文件夹",
+            "hint": "存放你自己条目的文件夹。"
+          },
+          "template": {
+            "name": "证据：新条目的模板",
+            "hint": "Markdown 文件。留空则用内置模板。"
+          }
+        },
+        "gates": {
+          "paths": {
+            "name": "检查：更多文件夹",
+            "hint": "存放你自己条目的文件夹。"
+          },
+          "template": {
+            "name": "检查：新条目的模板",
+            "hint": "Markdown 文件。留空则用内置模板。"
+          }
+        },
+        "receipts": {
+          "paths": {
+            "name": "回执：更多文件夹",
+            "hint": "存放你自己条目的文件夹。"
+          },
+          "template": {
+            "name": "回执：新条目的模板",
+            "hint": "Markdown 文件。留空则用内置模板。"
+          }
+        },
+        "edge-cases": {
+          "paths": {
+            "name": "边界情况：更多文件夹",
+            "hint": "存放你自己条目的文件夹。"
+          },
+          "template": {
+            "name": "边界情况：新条目的模板",
+            "hint": "Markdown 文件。留空则用内置模板。"
+          }
+        }
+      }
+    },
+    "groups": {
+      "shift": "班次如何工作",
+      "questions": "向你提问",
+      "place": "在哪里工作",
+      "watch": "智能体停止时",
+      "guards": "不得做的事",
+      "records": "回执与报告",
+      "archive": "归档与历史",
+      "agents": "智能体与计划",
+      "catalogs": "目录"
+    },
+    "choices": {
+      "fast": "从不",
+      "balanced": "最后一次",
+      "strict": "每个事项完成前",
+      "custom": "自定节奏",
+      "none": "你自己的副本",
+      "worktree": "自己的文件夹",
+      "default": "用默认值",
+      "ask": "问我",
+      "defer": "保持未决",
+      "wait": "继续等待",
+      "deny": "否",
+      "allow": "是",
+      "off": "关",
+      "on": "开",
+      "concise": "简短",
+      "detailed": "较详细",
+      "owner": "你",
+      "reviewer": "审阅者",
+      "release": "发布",
+      "artifact": "无代码的工作",
+      "date": "按日期",
+      "shift": "按编号",
+      "name": "按名称",
+      "time": "按时间",
+      "tokens": "按令牌",
+      "either": "以先到者为准",
+      "report": "记录",
+      "block": "保持事项未完成",
+      "hold": "停止事项",
+      "park": "搁置决定",
+      "note": "记录原因",
+      "project": "项目内",
+      "full": "全部",
+      "review-first": "先展示",
+      "run-direct": "直接开始",
+      "existing-tools": "用现有的",
+      "review-missing": "告诉我",
+      "auto-add": "添加",
+      "when-available": "智能体报告时",
+      "completion-only": "最后",
+      "date-name": "按日期和名称",
+      "changed-only": "仅在有变化时",
+      "inherit-recorded-scope": "与启动时相同",
+      "host-grant": "按智能体授予",
+      "host-default": "智能体自己的权限"
+    }
   }
 }
