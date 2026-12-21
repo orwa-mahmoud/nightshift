@@ -12,7 +12,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { bytesOf } from "./clean";
-import { Part, type Where } from "./parts";
+import { Fold, Part, type Where } from "./parts";
 import { applyRetention, exportRetention, previewRetention, restoreRetention, retentionKey, useRetentionPreview } from "./retention-api";
 import { pathsArgument } from "./sharing-choices";
 import { useClick } from "@shared/catalog/use-click";
@@ -169,8 +169,6 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
                   {t("retention.armed", { shift: armed })}
                 </Alert>
               )}
-              <StorageView preview={preview.data} />
-              <PoliciesView preview={preview.data} />
               <Part title={t("retention.candidates")}>
                 <Text size="sm" data-testid="retention-summary">
                   {t("retention.summary", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })}
@@ -187,36 +185,41 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
                     onApprove={(on) => { setChosen((before) => (on ? [...before, candidate.path] : before.filter((path) => path !== candidate.path))); }}
                   />
                 ))}
-                <Group gap="sm" wrap="wrap">
-                  <Button variant="subtle" disabled={candidates.length === 0} onClick={() => { setChosen(paths); }}>
-                    {t("retention.approveAll")}
-                  </Button>
-                  <Button variant="default" loading={preview.isFetching} onClick={() => void preview.refetch()}>
-                    {t("refresh")}
-                  </Button>
-                  <Button color="red" loading={busy === APPLY_KEY} disabled={approved.length === 0 || armed !== null} onClick={() => { setConfirming(true); }}>
-                    {t("retention.apply")}
-                  </Button>
-                </Group>
+                {candidates.length > 0 && (
+                  <Group gap="sm" wrap="wrap">
+                    <Button color="red" loading={busy === APPLY_KEY} disabled={approved.length === 0 || armed !== null} onClick={() => { setConfirming(true); }}>
+                      {t("retention.apply")}
+                    </Button>
+                    <Button variant="subtle" onClick={() => { setChosen(paths); }}>
+                      {t("retention.approveAll")}
+                    </Button>
+                  </Group>
+                )}
               </Part>
-              <KeptView preview={preview.data} where={where} />
+              <StorageView preview={preview.data} />
+              <Fold title={t("retention.rules")}>
+                <PoliciesView preview={preview.data} />
+                <KeptView preview={preview.data} where={where} />
+              </Fold>
             </Stack>
           )}
         </QueryState>
-        <Part title={t("retention.export")}>
-          <Text size="sm" c="dimmed">
-            {t("retention.exportIntro")}
-          </Text>
-          <PathAction label={t("retention.exportDir")} button={t("retention.exportButton")} busy={busy === EXPORT_KEY} onRun={exportTo} />
-          {exported !== null && <ExportResult exported={exported} where={where} />}
-        </Part>
-        <Part title={t("retention.restore")}>
-          <Text size="sm" c="dimmed">
-            {t("retention.restoreIntro")}
-          </Text>
-          <PathAction label={t("retention.restoreArchive")} button={t("retention.restoreButton")} busy={busy === RESTORE_KEY} onRun={(archive) => { setRestored(null); void click(RESTORE_KEY, { projectId, archive }); }} />
-          {restored !== null && <RestoreResult restored={restored} where={where} />}
-        </Part>
+        <Fold title={t("retention.exportRestore")}>
+          <Part title={t("retention.export")}>
+            <Text size="sm" c="dimmed">
+              {t("retention.exportIntro")}
+            </Text>
+            <PathAction label={t("retention.exportDir")} button={t("retention.exportButton")} busy={busy === EXPORT_KEY} onRun={exportTo} />
+            {exported !== null && <ExportResult exported={exported} where={where} />}
+          </Part>
+          <Part title={t("retention.restore")}>
+            <Text size="sm" c="dimmed">
+              {t("retention.restoreIntro")}
+            </Text>
+            <PathAction label={t("retention.restoreArchive")} button={t("retention.restoreButton")} busy={busy === RESTORE_KEY} onRun={(archive) => { setRestored(null); void click(RESTORE_KEY, { projectId, archive }); }} />
+            {restored !== null && <RestoreResult restored={restored} where={where} />}
+          </Part>
+        </Fold>
       </Stack>
       <ConfirmDialog opened={confirming} title={t("retention.confirmTitle", { count: approved.length, size: format.bytes(bytesOf(approved)) })} body={
         <Stack gap="sm">

@@ -64,14 +64,20 @@
   "none": "你的列表中还没有项目。",
   "reading": "仍在检查 {{names}}…",
   "refresh": "重新检查",
+  "parts": {
+    "label": "健康的各部分",
+    "check": "需要查看的",
+    "tidy": "清理",
+    "sharing": "共享"
+  },
   "maintenance": {
-    "title": "维护",
-    "intro": "临时文件产生的结果得到妥善保存后，清理程序会移除这些文件的残留：已结束或已归档班次的临时文件、持有进程已退出的锁，以及看守或准备过程用完的临时文件。它从不移除记录、日志、证据、用量、个人文件、源文件或工作树。查看不会改变任何内容，只有点击“应用”才会移除。",
+    "title": "残留文件",
+    "intro": "已结束班次不再需要的临时文件。记录、日志、证据、设置和源文件绝不会被删除，在你确认之前什么都不会删除。",
     "shifts": "班次",
     "allShifts": "所有班次",
     "apply": "应用",
     "summary_other": "可移除 {{count}} 项残留，{{size}}。",
-    "candidates": "将移除的内容",
+    "candidates": "可以删除的内容",
     "noCandidates": "没有可移除的内容。",
     "madeFrom": "来自：{{keys}}",
     "skipped": "保留的内容及原因",
@@ -112,12 +118,10 @@
       "absent": "磁盘上不存在"
     },
     "choiceFor": "{{name}}的保存位置",
-    "ownChoice": "单独设置",
     "followsCategory": "跟随所属类别（{{choice}}）",
     "reconstructable": "其他人可以根据共享内容重新生成这些内容",
     "unshareable": "仍被你的一条规则忽略",
     "unshareableNote": "这些内容已设为共享，但 Nightshift 区块之外的忽略规则（例如仓库 .gitignore 中的某一行）仍使 Git 看不到它们。如需共享，请自行修改那条规则。",
-    "noPaths": "还没有路径。",
     "unfollowable": "其他人无法打开的链接",
     "why": {
       "personal": "它指向一条个人记录。",
@@ -158,7 +162,8 @@
     "acceptPath": "接受 {{path}}",
     "accept": "接受所选",
     "noPulled": "没有等待接受的更改。",
-    "accepted": "已接受，从现在起生效。"
+    "accepted": "已接受，从现在起生效。",
+    "files_other": "{{count}} 个文件和文件夹"
   },
   "room": {
     "title": "你的个人空间",
@@ -181,8 +186,8 @@
     "promoted": "已复制到共享内容中。没有暂存任何内容。"
   },
   "retention": {
-    "title": "历史保留期限",
-    "intro": "保留策略按你设置的规则让旧历史过期：已归档的班次、运行日志、证据、回执和历史明细。查看不会改变任何内容。只会移除你在预览中批准的项目，移除前会逐一重新检查，并且只在本机移除：Nightshift 从不运行 git rm，也从不改写 Git 历史。",
+    "title": "旧历史",
+    "intro": "超出你所设上限的已归档班次、日志、证据和回执。未经你批准不会删除任何内容，Git 中已有的内容会保留。",
     "storage": "各类别占用的空间",
     "category": "类别",
     "items": "项目数",
@@ -206,7 +211,7 @@
     "pins": "已固定，始终保留",
     "exclusions": "已排除，从不列入移除范围",
     "none": "无。",
-    "candidates": "按策略将移除的内容",
+    "candidates": "超出上限的内容",
     "summary_other": "{{count}} 项可移除，{{size}}。",
     "gitNote": "在本机移除文件，不会把它从 Git 历史或其他克隆中移除：拉取过已跟踪副本的人仍会保留它。",
     "approve": "批准 {{path}}",
@@ -261,7 +266,9 @@
     "missing": "目标已不存在的链接",
     "evidenceMissing": "缺失：并非因保留策略过期。",
     "expiredOn": "已于 {{date}} 按保留策略过期。",
-    "armed": "班次 {{shift}} 正在运行，结束之前不会移除任何内容。"
+    "armed": "班次 {{shift}} 正在运行，结束之前不会移除任何内容。",
+    "rules": "规则与保留内容",
+    "exportRestore": "导出与恢复"
   },
   "choice": {
     "choose": "它属于哪个班次？",

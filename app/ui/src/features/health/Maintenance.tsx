@@ -267,9 +267,11 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
             <Button variant="default" loading={preview.isFetching} onClick={() => void preview.refetch()}>
               {t("refresh")}
             </Button>
-            <Button color="red" loading={busy === CLEAN_KEY} disabled={candidates.length === 0} onClick={() => { setConfirming(true); }}>
-              {t("maintenance.apply")}
-            </Button>
+            {candidates.length > 0 && (
+              <Button color="red" loading={busy === CLEAN_KEY} onClick={() => { setConfirming(true); }}>
+                {t("maintenance.apply")}
+              </Button>
+            )}
           </Group>
           {error !== null && <StateView state={{ kind: "failed", message: error }} />}
           {applied !== null && <AppliedView pass={applied} projectPath={projectPath} />}

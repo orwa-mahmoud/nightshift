@@ -13,7 +13,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { acceptPulled, changeSharing, readSharing, useSharing } from "./api";
 import { pathInProject } from "./clean";
-import { Folded, Part, PathText, Row, SensitiveList, type Where } from "./parts";
+import { Fold, Folded, Part, PathText, Row, SensitiveList, type Where } from "./parts";
 import { RoomPanel } from "./Room";
 import { type SharingSetting, pathsArgument, personalPaths, sharingSetArgument, shownChoice, targetsOf, withChoice } from "./sharing-choices";
 import { useClick } from "@shared/catalog/use-click";
@@ -50,16 +50,17 @@ const PathList = ({ paths, where, testId }: Readonly<{ paths: readonly string[];
   );
 };
 
-/** One category's choice, then each path it covers with Git's state and its own choice. */
+/** One category's choice, and, folded until a path has a choice of its own, each path it covers with Git's state and its choice. */
 const CategoryChoice = ({ category, state, draft, where, onChoose }: Readonly<{ category: SharingCategoryState; state: SharingState; draft: readonly SharingSetting[]; where: Where; onChoose: (target: string, choice: SharingSetChoice) => void }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const name = t(`sharing.categories.${category.category}`);
   const label = (choice: SharingSetChoice) =>
     choice === FOLLOW_CATEGORY ? t("sharing.followsCategory", { choice: t(`sharing.choices.${category.choice}`) }) : t(`sharing.choices.${choice}`);
-  const choiceSelect = (target: string, label_: string, choices: readonly SharingSetChoice[]) => (
+  const choiceSelect = (target: string, named: string, choices: readonly SharingSetChoice[]) => (
     <NativeSelect
       size="xs"
-      label={label_}
+      style={{ flex: "none" }}
+      aria-label={t("sharing.choiceFor", { name: named })}
       value={shownChoice(state, draft, target) ?? ""}
       data={choices.map((choice) => ({ value: choice, label: label(choice) }))}
       onChange={(event) => {
@@ -70,28 +71,28 @@ const CategoryChoice = ({ category, state, draft, where, onChoose }: Readonly<{ 
   );
   return (
     <Row testId="sharing-category">
-      {choiceSelect(category.category, t("sharing.choiceFor", { name }), CHOICES)}
-      {category.paths.length === 0 ? (
-        <Text size="xs" c="dimmed">
-          {t("sharing.noPaths")}
+      <Group justify="space-between" wrap="nowrap">
+        <Text size="sm" fw={500}>
+          {name}
         </Text>
-      ) : (
-        category.paths.map((path) => (
-          <Group key={path.path} gap="xs" wrap="wrap" align="flex-end" data-testid="sharing-path">
-            {choiceSelect(path.path, t("sharing.choiceFor", { name: where(path.path) }), PATH_CHOICES)}
-            <Badge size="sm" variant="default" tt="none" dir="ltr">
-              {path.key}
-            </Badge>
-            <Badge size="sm" variant="light" tt="none" data-testid="sharing-git">
-              {t(`sharing.git.${path.git}`)}
-            </Badge>
-            {path.ownChoice && (
-              <Badge size="sm" variant="outline" tt="none">
-                {t("sharing.ownChoice")}
-              </Badge>
-            )}
-          </Group>
-        ))
+        {choiceSelect(category.category, name, CHOICES)}
+      </Group>
+      {category.paths.length > 0 && (
+        <Fold title={t("sharing.files", { count: category.paths.length })} startsOpen={category.paths.some((path) => path.ownChoice)}>
+          <Stack gap={6}>
+            {category.paths.map((path) => (
+              <Group key={path.path} justify="space-between" gap="xs" wrap="nowrap" data-testid="sharing-path">
+                <Group gap="xs" wrap="wrap" miw={0}>
+                  <PathText path={where(path.path)} />
+                  <Text size="xs" c="dimmed" data-testid="sharing-git">
+                    {t(`sharing.git.${path.git}`)}
+                  </Text>
+                </Group>
+                {choiceSelect(path.path, where(path.path), PATH_CHOICES)}
+              </Group>
+            ))}
+          </Stack>
+        </Fold>
       )}
     </Row>
   );
@@ -173,6 +174,10 @@ const AppliedView = ({ answer, where }: Readonly<{ answer: SharingChangeAnswer; 
   );
 };
 
+/** How much of a revision tells two of them apart on screen. */
+const REVISION_SHOWN = 8;
+const shortRevision = (revision: string): string => revision.slice(0, REVISION_SHOWN);
+
 /** Pulled rules, plans and catalogs that changed since the person accepted them: data until accepted. */
 const PulledList = ({ pulled, where, busy, onAccept }: Readonly<{ pulled: readonly PulledChange[]; where: Where; busy: boolean; onAccept: (paths: readonly string[]) => void }>) => {
   const { t } = useTranslation(NAMESPACES.health);
@@ -198,7 +203,7 @@ const PulledList = ({ pulled, where, busy, onAccept }: Readonly<{ pulled: readon
                 }}
               />
               <Text size="xs" c="dimmed" dir="ltr">
-                {t(`sharing.categories.${one.category}`)} · {t("sharing.revision", { revision: one.revision })} · {one.accepted === null ? t("sharing.neverAccepted") : t("sharing.acceptedRevision", { revision: one.accepted })}
+                {t(`sharing.categories.${one.category}`)} · {t("sharing.revision", { revision: shortRevision(one.revision) })} · {one.accepted === null ? t("sharing.neverAccepted") : t("sharing.acceptedRevision", { revision: shortRevision(one.accepted) })}
               </Text>
             </Row>
           ))}

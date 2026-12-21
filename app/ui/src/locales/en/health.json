@@ -65,15 +65,21 @@
   "none": "No project is on your list yet.",
   "reading": "Still checking {{names}}…",
   "refresh": "Check again",
+  "parts": {
+    "label": "Parts of Health",
+    "check": "What needs a look",
+    "tidy": "Tidy up",
+    "sharing": "Sharing"
+  },
   "maintenance": {
-    "title": "Maintenance",
-    "intro": "Cleaner removes the leftovers of temporary files once the results they served are safe: a finished or archived shift's scratch, a lock whose holder exited, the watchman's or provisioning's scratch once they are done. It never takes records, logs, evidence, usage, personal files, source files or worktrees. Looking changes nothing; removing happens only when you apply.",
+    "title": "Leftover files",
+    "intro": "Temporary files that finished shifts no longer need. Your records, logs, evidence, settings and source files are never taken, and nothing goes until you say so.",
     "shifts": "Shifts",
     "allShifts": "All shifts",
     "apply": "Apply",
     "summary_one": "{{count}} leftover can be removed, {{size}}.",
     "summary_other": "{{count}} leftovers can be removed, {{size}}.",
-    "candidates": "What Cleaner would remove",
+    "candidates": "What can be removed",
     "noCandidates": "Nothing to remove.",
     "madeFrom": "Made from: {{keys}}",
     "skipped": "What it leaves, and why",
@@ -121,12 +127,10 @@
       "absent": "Not on disk"
     },
     "choiceFor": "Where {{name}} lives",
-    "ownChoice": "Set on its own",
     "followsCategory": "Follows its category ({{choice}})",
     "reconstructable": "Others can rebuild these from what is shared",
     "unshareable": "Still ignored by a rule of yours",
     "unshareableNote": "These are set to shared, but an ignore rule outside Nightshift's own block, such as a line in the repository's .gitignore, still hides them from Git. Change that rule yourself to share them.",
-    "noPaths": "No paths yet.",
     "unfollowable": "Links others cannot follow",
     "why": {
       "personal": "It points at a personal record.",
@@ -168,7 +172,9 @@
     "acceptPath": "Accept {{path}}",
     "accept": "Accept the selected",
     "noPulled": "Nothing pulled waits for acceptance.",
-    "accepted": "Accepted. They bind from now on."
+    "accepted": "Accepted. They bind from now on.",
+    "files_one": "{{count}} file or folder",
+    "files_other": "{{count}} files and folders"
   },
   "room": {
     "title": "Your room",
@@ -191,8 +197,8 @@
     "promoted": "Copied into the shared tree. Nothing was staged."
   },
   "retention": {
-    "title": "Historical retention",
-    "intro": "Retention expires old history by the rules you set: archived shifts, runtime logs, evidence, receipts and history detail. Looking changes nothing. Removing happens only for the candidates you approve from a preview, each checked again before it goes, and it is local: Nightshift never runs git rm and never rewrites Git history.",
+    "title": "Old history",
+    "intro": "Archived shifts, logs, evidence and receipts that are past the limits you set. Nothing goes until you approve it, and Git keeps what it already holds.",
     "storage": "Storage by category",
     "category": "Category",
     "items": "Items",
@@ -217,7 +223,7 @@
     "pins": "Pinned, always kept",
     "exclusions": "Excluded, never candidates",
     "none": "None.",
-    "candidates": "What retention would remove",
+    "candidates": "What is past its limit",
     "summary_one": "{{count}} candidate, {{size}}.",
     "summary_other": "{{count}} candidates, {{size}}.",
     "gitNote": "Removing a file locally does not remove it from Git history or from other clones: anyone who pulled a tracked copy keeps it.",
@@ -280,7 +286,9 @@
     "missing": "Links whose target is gone",
     "evidenceMissing": "Missing: retention never expired it.",
     "expiredOn": "Expired by retention on {{date}}.",
-    "armed": "Shift {{shift}} is running, so nothing is removed until it ends."
+    "armed": "Shift {{shift}} is running, so nothing is removed until it ends.",
+    "rules": "Rules, and what is kept",
+    "exportRestore": "Export and restore"
   },
   "choice": {
     "choose": "Which shift does it belong to?",

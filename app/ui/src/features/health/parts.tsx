@@ -1,6 +1,7 @@
 import type { SensitivePath } from "@contracts/sharing";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Code, Group, Paper, Stack, Title } from "@mantine/core";
+import { Badge, Button, Code, Collapse, Group, Paper, Stack, Title, UnstyledButton } from "@mantine/core";
+import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -30,6 +31,27 @@ export const Part = ({ title, children }: Readonly<{ title: string; children: Re
     {children}
   </Stack>
 );
+
+/** A part few people open: its title, and what it holds one click away. */
+export const Fold = ({ title, startsOpen = false, children }: Readonly<{ title: string; startsOpen?: boolean; children: ReactNode }>) => {
+  const [open, setOpen] = useState(startsOpen);
+  const Chevron = open ? IconChevronDown : IconChevronRight;
+  return (
+    <Stack gap="xs">
+      <UnstyledButton aria-expanded={open} onClick={() => { setOpen(!open); }} style={{ alignSelf: "flex-start" }}>
+        <Group gap={6} wrap="nowrap">
+          <Chevron size={16} aria-hidden />
+          <Title order={3} size="h6">
+            {title}
+          </Title>
+        </Group>
+      </UnstyledButton>
+      <Collapse expanded={open}>
+        <Stack gap="md" ps={22}>{children}</Stack>
+      </Collapse>
+    </Stack>
+  );
+};
 
 /** How many rows a long list shows before the rest wait behind a click. */
 const FOLDED_ROWS = 5;
