@@ -4,7 +4,9 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
+import { agentOf, overviewOf } from "../../../test/agents";
 import { renderWithProviders } from "../../../test/render";
+import { UP_TO_DATE } from "../../../test/updates";
 import { commandOf, countsOf, findingsOf, worstOf } from "./health";
 import { HealthPage } from "./HealthPage";
 import { HealthPanel } from "./HealthPanel";
@@ -62,35 +64,30 @@ describe("the Health page", () => {
     expect(commandOf(["repair", "record", "--file", ".nightshift/shifts/a shift/x.md"])).toBe("ns repair record --file '.nightshift/shifts/a shift/x.md'");
   });
 
-  it("shows every project: its findings as works, needs attention or broken, one not set up, and one that could not be read", async () => {
-    serve();
+  it("says how Nightshift and its agents stand, then one line for each project, the troubled first", async () => {
+    const claude = agentOf("claude", [], { title: "Claude Code" });
+    const agents = { claude, codex: agentOf("codex", [], { title: "Codex", signedIn: "no", connection: "none" }), cursor: agentOf("cursor", [], { title: "Cursor", installed: false }) };
+    stubFetch(({ url }) => {
+      if (url === "/api/projects") return Response.json({ listPath: "/list", projects: [BARE, HARBOR, LOST].map(({ projectId, name }) => ({ id: projectId, name, path: `/work/${name}`, state: "ready" })) });
+      for (const health of [HARBOR, BARE, LOST]) if (url === `/api/projects/${health.projectId}/health`) return Response.json(health);
+      if (url === "/api/agents") return Response.json(overviewOf(Object.keys(agents)));
+      if (url === "/api/updates") return Response.json(UP_TO_DATE);
+      for (const [host, agent] of Object.entries(agents)) if (url === `/api/agents/${host}`) return Response.json(agent);
+      return new Response(null, { status: 404 });
+    });
     renderWithProviders(
       <MemoryRouter>
         <HealthPage />
       </MemoryRouter>,
     );
     await waitFor(() => { expect(screen.getAllByTestId("health-project")).toHaveLength(3); });
-    const projects = screen.getAllByTestId("health-project");
-    expect(projects.map((project) => [project.getAttribute("data-project"), project.getAttribute("data-state")])).toEqual([["p1", "read"], ["p2", "not-set-up"], ["p3", "failed"]]);
-    // What is found about the computer's agents shows once, above the projects, with its fix.
-    const computer = within(screen.getByTestId("health-computer"));
-    expect(computer.getAllByTestId("health-finding")).toHaveLength(1);
-    expect(computer.getByText(/has no Nightshift plugin installed/)).toBeInTheDocument();
-    expect(computer.getByTestId("health-command")).toHaveTextContent("ns repair hooks --host claude");
-    const harbor = within(projects[0] ?? document.body);
-    expect(harbor.getByTestId("health-worst")).toHaveTextContent("Needs attention");
-    expect(harbor.getByTestId("health-counts")).toHaveTextContent("0 broken · 1 need attention · 2 work");
-    // What works is counted, and shown on request.
-    expect(harbor.getAllByTestId("health-finding").map((row) => row.getAttribute("data-level"))).toEqual(["attention"]);
-    fireEvent.click(harbor.getByRole("button", { name: "Show what works (2)" }));
-    expect(harbor.getAllByTestId("health-finding")).toHaveLength(3);
-    // A finding with no command shows what to do, and no button.
-    const inbox = within(harbor.getAllByTestId("health-finding")[0] ?? document.body);
-    expect(inbox.getByText(/What to do: rewrite each inbox entry/)).toBeInTheDocument();
-    expect(inbox.queryByRole("button", { name: "Fix it" })).toBeNull();
-    expect(within(projects[1] ?? document.body).getByText("This project is not set up yet.")).toBeInTheDocument();
-    // One project that cannot be read leaves the others on the page.
-    expect(within(projects[2] ?? document.body).getByText("Its health could not be read. The other projects are not affected.")).toBeInTheDocument();
+    // Harbor's own finding counts; the one about the computer's hooks is not the project's.
+    expect(screen.getAllByTestId("health-project").map((line) => [line.getAttribute("data-project"), line.getAttribute("data-problems")])).toEqual([["p3", "0"], ["p1", "1"], ["p2", "0"]]);
+    expect(screen.getByRole("link", { name: "harbor" })).toHaveAttribute("href", "/projects/p1?tab=health");
+    expect(screen.queryByTestId("health-finding")).toBeNull();
+    await waitFor(() => { expect(screen.getAllByTestId("health-agent").map((row) => [row.getAttribute("data-host"), row.getAttribute("data-problems")])).toEqual([["claude", ""], ["codex", "signedOut"]]); });
+    expect(screen.getByRole("button", { name: "Sign in to Codex" })).toBeInTheDocument();
+    expect(screen.getByText("Not installed: cursor")).toBeInTheDocument();
   });
 
   it("runs a broken hook's fix from its button, shows the command it runs, and then the findings as they stand", async () => {

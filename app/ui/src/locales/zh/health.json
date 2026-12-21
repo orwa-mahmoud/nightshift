@@ -1,6 +1,37 @@
 {
   "title": "健康状况",
-  "intro": "Nightshift 对每个项目进行检查的结果。查看不会改变任何内容；只有按下按钮才会修复。",
+  "intro": "Nightshift 在这台计算机上的状况，以及哪些项目需要查看。查看不会改变任何内容。",
+  "calm": "一切正常。",
+  "checking": "正在检查…",
+  "summary": "Nightshift 有 {{problems}} 处需要处理 · {{projects}} 个项目需要查看",
+  "nightshift": {
+    "title": "Nightshift",
+    "plugin": "插件",
+    "core": "核心",
+    "screens": "应用界面",
+    "unknown": "目前无法查询新版本。"
+  },
+  "agents": {
+    "title": "这台计算机上的智能体",
+    "ready": "就绪",
+    "plugin": "Nightshift {{version}}",
+    "signInUnknown": "无法读取登录状态",
+    "missing": "未安装：{{names}}",
+    "unread": "无法读取 {{agent}}。",
+    "open": "打开 {{agent}} 的页面",
+    "problem": {
+      "signedOut": "未登录",
+      "plugin": "缺少 Nightshift 或版本过旧",
+      "hooks": "未见钩子运行"
+    }
+  },
+  "projects": {
+    "title": "你的项目",
+    "fine": "正常",
+    "notSetUp": "尚未设置",
+    "unread": "无法读取",
+    "problems_other": "{{count}} 个问题"
+  },
   "levels": {
     "works": "正常",
     "attention": "需要留意",
@@ -30,14 +61,6 @@
   "notFixed": "修复没有完成。返回的信息如下：",
   "failed": "无法开始修复。",
   "said": "命令的输出",
-  "notSetUp": "这个项目还没有设置。",
-  "setUp": "设置项目",
-  "unread": "无法读取它的健康状况。其他项目不受影响。",
-  "open": "打开项目",
-  "computer": {
-    "title": "这台电脑上的智能体",
-    "intro": "这台电脑上智能体的检查结果对所有项目都相同，所以只在这里显示一次。"
-  },
   "none": "你的列表中还没有项目。",
   "reading": "仍在检查 {{names}}…",
   "refresh": "重新检查",

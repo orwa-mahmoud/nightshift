@@ -117,6 +117,7 @@ pub fn report(serving: &Serving, look: Look) -> Value {
     json!({
         "checkedAt": published.as_ref().map(|p| p.at * 1000),
         "failed": failed,
+        "core": crate::CORE_VERSION,
         "screens": {
             "version": serving.version,
             "ready": published.as_ref().and_then(|p| ready(p, serving)),

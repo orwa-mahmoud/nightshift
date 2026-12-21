@@ -1,6 +1,37 @@
 {
   "title": "健全性",
-  "intro": "Nightshift のチェックが各プロジェクトで見つけた内容です。見るだけでは何も変わりません。修復はボタンを押したときだけ実行します。",
+  "intro": "このコンピューターでの Nightshift の状態と、確認が必要なプロジェクトです。見るだけでは何も変わりません。",
+  "calm": "すべて動いています。",
+  "checking": "確認中…",
+  "summary": "Nightshift の要対応 {{problems}} 件 · 確認が必要なプロジェクト {{projects}} 件",
+  "nightshift": {
+    "title": "Nightshift",
+    "plugin": "プラグイン",
+    "core": "コア",
+    "screens": "アプリの画面",
+    "unknown": "新しいバージョンを今は確認できませんでした。"
+  },
+  "agents": {
+    "title": "このコンピューターのエージェント",
+    "ready": "準備完了",
+    "plugin": "Nightshift {{version}}",
+    "signInUnknown": "サインインの状態を読み取れません",
+    "missing": "未インストール: {{names}}",
+    "unread": "{{agent}} を読み取れませんでした。",
+    "open": "{{agent}} のページを開く",
+    "problem": {
+      "signedOut": "サインアウト中",
+      "plugin": "Nightshift がないか古すぎます",
+      "hooks": "フックの動作が未確認"
+    }
+  },
+  "projects": {
+    "title": "プロジェクト",
+    "fine": "問題なし",
+    "notSetUp": "未設定",
+    "unread": "読み取れません",
+    "problems_other": "問題 {{count}} 件"
+  },
   "levels": {
     "works": "正常",
     "attention": "注意が必要",
@@ -30,14 +61,6 @@
   "notFixed": "修復は完了しませんでした。次のメッセージが返されました:",
   "failed": "修復を開始できませんでした。",
   "said": "コマンドの出力",
-  "notSetUp": "このプロジェクトはまだセットアップされていません。",
-  "setUp": "セットアップ",
-  "unread": "健全性を読み取れませんでした。ほかのプロジェクトには影響しません。",
-  "open": "プロジェクトを開く",
-  "computer": {
-    "title": "このコンピューターのエージェント",
-    "intro": "このコンピューターのエージェントについての結果はどのプロジェクトでも同じなので、ここに一度だけ表示します。"
-  },
   "none": "一覧にプロジェクトがまだありません。",
   "reading": "{{names}} を確認中…",
   "refresh": "もう一度チェック",

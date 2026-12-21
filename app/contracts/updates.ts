@@ -13,6 +13,8 @@ export interface UpdatesReport {
   readonly checkedAt: number | null;
   /** True when the last look failed; what follows is then from the one before. */
   readonly failed: boolean;
+  /** The version of the core the app runs on. */
+  readonly core: string;
   readonly screens: {
     /** The version the app serves; null when it serves none. */
     readonly version: string | null;

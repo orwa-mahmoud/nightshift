@@ -1,6 +1,38 @@
 {
   "title": "Health",
-  "intro": "What Nightshift's own check finds in each project. Looking changes nothing; a fix runs only when you press it.",
+  "intro": "How Nightshift stands on this computer, and which projects need a look. Looking changes nothing.",
+  "calm": "Everything works.",
+  "checking": "Checking…",
+  "summary": "{{problems}} to put right in Nightshift · {{projects}} of your projects need a look",
+  "nightshift": {
+    "title": "Nightshift",
+    "plugin": "Plugin",
+    "core": "Core",
+    "screens": "The app's screens",
+    "unknown": "Newer versions could not be looked up just now."
+  },
+  "agents": {
+    "title": "Agents on this computer",
+    "ready": "Ready",
+    "plugin": "Nightshift {{version}}",
+    "signInUnknown": "sign-in can't be read",
+    "missing": "Not installed: {{names}}",
+    "unread": "{{agent}} could not be read.",
+    "open": "Open {{agent}}'s page",
+    "problem": {
+      "signedOut": "Signed out",
+      "plugin": "Nightshift missing or too old",
+      "hooks": "Hooks not seen running"
+    }
+  },
+  "projects": {
+    "title": "Your projects",
+    "fine": "Fine",
+    "notSetUp": "Not set up",
+    "unread": "Could not be read",
+    "problems_one": "{{count}} problem",
+    "problems_other": "{{count}} problems"
+  },
   "levels": {
     "works": "Works",
     "attention": "Needs attention",
@@ -30,14 +62,6 @@
   "notFixed": "The fix did not finish. What it said:",
   "failed": "The fix could not be started.",
   "said": "What the command said",
-  "notSetUp": "This project is not set up yet.",
-  "setUp": "Set it up",
-  "unread": "Its health could not be read. The other projects are not affected.",
-  "open": "Open the project",
-  "computer": {
-    "title": "This computer's agents",
-    "intro": "What is found about the agents on this computer is the same for every project, so it shows once here."
-  },
   "none": "No project is on your list yet.",
   "reading": "Still checking {{names}}…",
   "refresh": "Check again",
