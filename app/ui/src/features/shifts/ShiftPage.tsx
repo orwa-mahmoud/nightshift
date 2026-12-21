@@ -292,7 +292,7 @@ export const ShiftPage = () => {
               <WaitingChanges shift={data} projectId={projectId} />
               <CarriedWork projectId={projectId} carried={data.carried} />
               {/* A shift no agent has worked has nothing to review until something is parked on it. */}
-              {!(neverWorked(data) && data.review.findings.length === 0) && <ShiftReviewCard shift={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ shiftId, kind }); }} />}
+              {!(neverWorked(data) && data.review.findings.length === 0) && <ShiftReviewCard projectId={projectId} shift={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ shiftId, kind }); }} />}
               <ShiftActions shift={data} projectId={projectId} work={work} />
               <PauseHistory history={data.history} />
             </aside>

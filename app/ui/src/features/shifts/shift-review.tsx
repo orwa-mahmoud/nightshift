@@ -14,6 +14,7 @@ import { StateView } from "@shared/ui/StateView";
 import { IconAlertTriangle, IconChevronRight, IconCircleCheck, IconCircleX, IconGavel, IconListNumbers, IconReceipt } from "@tabler/icons-react";
 import { type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
+import { AcceptItems } from "./AcceptItems";
 import { ITEM_COLOURS } from "./shift-overview";
 import { receiptLabel } from "./shift-records";
 import { ShiftDecisionCards, type ShiftDecisions, waitingIn } from "./shift-decisions";
@@ -118,7 +119,7 @@ const FindingTile = ({ kind, count, onOpen }: Readonly<{ kind: FindingKind; coun
 };
 
 /** How the shift's finished items stand with the person: comments still open, and how many were reviewed, sent back or wait. */
-const ReviewCounts = ({ shift }: Readonly<{ shift: ShiftDetail }>) => {
+const ReviewCounts = ({ projectId, shift }: Readonly<{ projectId: string; shift: ShiftDetail }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   // Only a finished item is reviewed; one still open waits for the shift, not for the person.
   const finished = new Set(shift.items.filter((item) => item.state === ITEM_STATES.ticked).map((item) => item.id));
@@ -142,6 +143,7 @@ const ReviewCounts = ({ shift }: Readonly<{ shift: ShiftDetail }>) => {
       <Badge variant="light" color="gray" data-count="waiting">
         {t("itemReview.counts.waiting", { count: count(REVIEW_STANDINGS.waiting) })}
       </Badge>
+      <AcceptItems projectId={projectId} shift={shift} />
     </Group>
   );
 };
@@ -203,7 +205,7 @@ export const FindingsDialog = ({ kind, onClose, shift, projectId, decisions, onO
  * tiles that each open the list of theirs, and the receipts to read first. While the shift
  * runs it is its progress; once it has ended it is the morning review.
  */
-export const ShiftReviewCard = ({ shift, onOpenReceipt, onList }: Readonly<{ shift: ShiftDetail; onOpenReceipt: (receiptId: string) => void; onList: (kind: FindingKind) => void }>) => {
+export const ShiftReviewCard = ({ projectId, shift, onOpenReceipt, onList }: Readonly<{ projectId: string; shift: ShiftDetail; onOpenReceipt: (receiptId: string) => void; onList: (kind: FindingKind) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const left = shift.gone !== undefined && shift.role !== AGENT_ROLES.coordinator;
   const running = shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.armed && !left;
@@ -211,7 +213,7 @@ export const ShiftReviewCard = ({ shift, onOpenReceipt, onList }: Readonly<{ shi
   return (
     <Section title={t(running ? "review.progress" : "review.morning")}>
       <div data-testid="shift-review" data-mode={running ? "progress" : "morning"}>
-        <ReviewCounts shift={shift} />
+        <ReviewCounts projectId={projectId} shift={shift} />
         <Stack gap="md">
           <div className={review.tiles}>
             {FINDING_ORDER.map((kind) => (

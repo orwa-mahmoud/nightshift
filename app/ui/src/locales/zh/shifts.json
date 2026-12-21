@@ -649,5 +649,12 @@
     "chosen": "归档所选",
     "allFinished": "归档所有已完成的",
     "pick": "选择"
+  },
+  "acceptItems": {
+    "label": "全部接受",
+    "title": "接受已完成的条目",
+    "doubtful": "请先查看这些",
+    "clear": "其余",
+    "confirm": "接受（{{number}}）"
   }
 }

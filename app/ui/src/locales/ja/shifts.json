@@ -649,5 +649,12 @@
     "chosen": "選択したものをアーカイブ",
     "allFinished": "完了したものをすべてアーカイブ",
     "pick": "選択"
+  },
+  "acceptItems": {
+    "label": "すべて承認",
+    "title": "完了した項目を承認",
+    "doubtful": "先に確認してください",
+    "clear": "残り",
+    "confirm": "承認 ({{number}})"
   }
 }
