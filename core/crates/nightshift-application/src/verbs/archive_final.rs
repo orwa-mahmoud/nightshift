@@ -151,9 +151,11 @@ impl Whole<'_> {
     /// The exit status, with why it stays said: a file of it is open, or something is left.
     fn move_live(&self) -> Result<(), u8> {
         if let Some(held) = self.held() {
-            // Nothing of this filing has begun, so no unfinished one is left to settle.
-            if !self.filed.exists() {
-                archive_journal::close(self.site, self.run);
+            // Nothing of this filing has begun, so no name is kept in the archive and no
+            // unfinished filing is left to settle.
+            match shift_folder::give_up_name(&self.filed) {
+                Ok(()) => archive_journal::close(self.site, self.run),
+                Err(e) => eprintln!("{VERB}: {} was not given up: {e}", self.filed.display()),
             }
             return Err(self.blocked(&held));
         }

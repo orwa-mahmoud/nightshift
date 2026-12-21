@@ -455,6 +455,10 @@ fn a_shift_with_a_file_open_elsewhere_stays_whole_until_it_is_closed() {
     assert!(out.contains("held-by"), "{out}");
     assert_eq!(read(&f, "shifts/night/inbox/snag-log.md"), SNAGS);
     assert!(!there(&f, "archive/night"), "nothing moved");
+    assert!(
+        !there(&f, "runtime/filing-night.journal"),
+        "no filing is left to finish"
+    );
     drop(open);
     let (out, code) = archive(&f);
     assert_eq!(code, 0, "{out}");
