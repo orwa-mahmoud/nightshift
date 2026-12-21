@@ -302,7 +302,9 @@ unless new evidence shows the behaviour changed, and then that evidence is linke
 matching open entry stays linked and open. A duplicate is not a new owner decision and needs no
 fresh disposition. Append dispositions after acting. Each entry is one `- ` bullet,
 `finding · evidence · disposition · date`: write `fixed in <commit>`, or one of the other dispositions
-followed by its reason. An entry with none is open and waits for the owner; text that is not a bullet
+followed by its reason. One that went on as a draft or into a plan is closed too, with a link to it:
+`ns snag draft <id>` makes the draft and writes the link, and `ns snag close <id> --as answered --note "moved
+to the plan <name>, item <id>"` links the item. An entry with none is open and waits for the owner; text that is not a bullet
 is no entry. A closed decision is filed with the shift, never deleted.
 A `Filed:` pointer (label: id; target: relative path) is navigation, not an entry: follow that pointer and search the
 linked file by topic or identifier; do not open every archive. Historical decisions are evidence,
