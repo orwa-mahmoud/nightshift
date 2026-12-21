@@ -1,5 +1,7 @@
 //! Migrating settings: fields renamed or retired in the rules and the shift policies.
 
+use std::path::Path;
+
 use nightshift_domain::migrate::carried;
 
 use super::place::{is_shift_record, samples};
@@ -158,8 +160,9 @@ impl Plan<'_> {
             }
             let now = carried(map, rel);
             let is = |name: &str| is_shift_record(rel, &archive, name);
-            let member = inside_of(rel, MEMBERS)
-                .is_some_and(|name| !name.contains('/') && name.ends_with(".json"));
+            let member = rel.rsplit_once('/').is_some_and(|(dir, name)| {
+                dir == MEMBERS && Path::new(name).extension().is_some_and(|x| x == "json")
+            });
             if member || RULES_COPIES.iter().any(|name| is(name)) && now != project {
                 copies.push((rel.to_owned(), now, "rules"));
             } else if is(POLICY_COPY) {
