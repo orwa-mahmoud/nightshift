@@ -13,9 +13,10 @@ ns catalog — shape a catalog's own folders: the team's in the project, or your
 
   every form: [--catalog NAME] [--for team|me] [--project DIR] [--plugin-root DIR]
 
-NAME is shifts (the default), evidence, gates, edge-cases, receipts, priorities or tags. --for team (the default) writes the
-project's folder, .nightshift/catalogs/<catalog>/, which travels through Git; --for me writes
-your user folder, which every project of yours reads. The shipped catalog and the folders the
+NAME is shifts (the default), evidence, gates, edge-cases, receipts, plan-items, plan-contracts,
+morning-reports, priorities or tags. --for team (the default) writes the project's folder,
+.nightshift/catalogs/<catalog>/, which travels through Git; --for me writes your user folder,
+which every project of yours reads. The shipped catalog and the folders the
 rules file names are never written.
 
 folder  makes the folder KEY; a title writes the README.md that names its group.

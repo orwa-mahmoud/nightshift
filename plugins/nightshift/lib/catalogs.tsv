@@ -21,5 +21,8 @@ evidence	skills/nightshift/references/evidence/kinds	skills/nightshift/reference
 gates	skills/nightshift/references/compose/gates	skills/nightshift/references/templates/gates-stack.md	match	match	gates-stacks	gates/stacks	gates.stacksPaths	gates.stackTemplatePath
 edge-cases	skills/nightshift/references/plan/edge-cases	skills/nightshift/references/templates/edge-case-pack.md	alpha	-	edge-case-packs	edge-cases/packs	edgeCases.packsPaths	edgeCases.packTemplatePath
 receipts	skills/nightshift/references/receipts/templates	skills/nightshift/references/templates/receipt-template.md	alpha	-	-	-	-	-
+plan-items	skills/nightshift/references/plan/items	skills/nightshift/references/templates/plan-item.md	alpha	-	-	-	-	-
+plan-contracts	skills/nightshift/references/plan/contracts	skills/nightshift/references/templates/plan-contract.md	alpha	-	-	-	-	-
+morning-reports	skills/nightshift/references/receipts/morning-reports	skills/nightshift/references/templates/morning-report.md	alpha	-	-	-	-	-
 priorities	skills/nightshift/references/labels/priorities	skills/nightshift/references/templates/label.md	listed	label	-	-	-	-
 tags	skills/nightshift/references/labels/tags	skills/nightshift/references/templates/label.md	listed	label	-	-	-	-

@@ -50,8 +50,9 @@ const KindRail = ({ catalogs, name, onName }: Readonly<{ catalogs: readonly Cata
 
 /**
  * Every catalog a shift draws on, in one place for every project: ready work, what to collect, the
- * checks to pass, the cases worth a test and the shapes receipts take. It shows what Nightshift
- * ships and the person's own entries; a project takes from it when its plan is made.
+ * checks to pass, the cases worth a test, the shapes receipts and plan items take, the contracts a
+ * plan carries and what a morning report shows. It shows what Nightshift ships and the person's own
+ * entries; a project takes from it when its plan is made.
  */
 export const CatalogsPage = () => {
   const { t } = useTranslation(NAMESPACES.catalogs);

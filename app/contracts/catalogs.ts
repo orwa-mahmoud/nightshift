@@ -1,8 +1,8 @@
 /**
- * The catalogs: shifts, evidence, gates, edge cases and receipt templates, each a tree of Markdown
- * entries. Every project reads the shipped entries and the person's own; a project may add its
- * team's, kept in its repository. The app reads them here and changes them only through
- * `ns catalog`.
+ * The catalogs: shifts, evidence, gates, edge cases, receipt templates, plan items, plan contracts,
+ * morning reports, priorities and tags, each a tree of Markdown entries. Every project reads the
+ * shipped entries and the person's own; a project may add its team's, kept in its repository. The
+ * app reads them here and changes them only through `ns catalog`.
  */
 
 export const CATALOGS_PATHS = {
