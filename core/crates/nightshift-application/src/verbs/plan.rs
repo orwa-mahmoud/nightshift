@@ -13,7 +13,7 @@ use nightshift_infra::plans::{self, Waiting};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{drafts, ids, trail, write};
+use nightshift_infra::{drafts, ids, plan_choice, trail, write};
 
 const USAGE: &str = include_str!("../../usage/plan.txt");
 const LOCK_TRIES: u32 = 20;
@@ -203,6 +203,12 @@ fn duplicate(site: &Site, plan: &Waiting, name: &str) -> Result<String, Refusal>
     let source = plan.identity(site).map(|i| i.id);
     let made = plans::create(site, &key, &text, source)
         .map_err(|e| (1, format!("the copy was not written: {e}")))?;
+    // Its settings, and the contract and item template it took, go with it.
+    let rules = |key: &str| plan_choice::rules_file(site, key);
+    if let (Some(from), Some(to)) = (rules(&plan.key).filter(|f| f.is_file()), rules(&made.key)) {
+        fs::copy(from, to)
+            .map_err(|e| (1, format!("the copy's settings were not written: {e}")))?;
+    }
     Ok(format!("duplicated {}", shown(site, &made)))
 }
 

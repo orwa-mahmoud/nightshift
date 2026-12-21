@@ -100,6 +100,7 @@ describe("the settings screen", () => {
   it("says why a comment kind could not be saved, beside it", async () => {
     refuse = true;
     start();
+    await userEvent.click(await screen.findByRole("button", { name: "Shifts" }));
     await userEvent.click(await screen.findByRole("combobox", { name: "New comments on a receipt start as" }));
     await userEvent.click(await screen.findByRole("option", { name: /^A question/ }));
     expect(await screen.findByText(/does not accept the value/)).toBeInTheDocument();

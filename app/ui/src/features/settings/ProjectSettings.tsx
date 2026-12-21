@@ -34,7 +34,7 @@ export const ProjectSettings = ({ title, noProject, children }: ProjectSettingsP
         </Text>
       ) : (
         <Stack gap="md">
-          <SettingRow label={t("askOwner.project.label")} hint={t("askOwner.project.hint")}>
+          <SettingRow label={t("askOwner.project.label")} hint={t("askOwner.project.hint")} heads>
             {(labelId) => (
               <Select aria-labelledby={labelId} value={projectId} onChange={setChosen} allowDeselect={false} data={listed.map((project) => ({ value: project.id, label: project.name }))} />
             )}

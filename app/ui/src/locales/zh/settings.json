@@ -187,7 +187,12 @@
     "offered": "可供新的选择",
     "showLabel": "在列表中显示 {{model}}",
     "offerLabel": "让 {{model}} 可供新的选择",
-    "unreported": "{{agent}} 不再列出"
+    "unreported": "{{agent}} 不再列出",
+    "search": "查找模型",
+    "off": "不在选择列表中显示",
+    "notFound": "没有匹配的模型。",
+    "preset": "默认 {{model}}",
+    "count_other": "{{count}} 个模型"
   },
   "tour": {
     "title": "导览",
@@ -223,7 +228,8 @@
     "plain": {
       "label": "简洁视图",
       "hint": "只显示正在工作的智能体和模型，例如 Claude Code 及其模型。角色的名称、标记和职责会隐藏。"
-    }
+    },
+    "make": "创建与选择"
   },
   "more": {
     "title": "更多页面",
@@ -253,5 +259,40 @@
     "writes": "每次更改之前",
     "destructive": "仅在无法撤销的操作，或开始、停止班次之前",
     "never": "从不：智能体进行任何更改都不询问"
+  },
+  "groups": {
+    "label": "设置分组",
+    "look": {
+      "name": "外观与语言",
+      "about": "颜色、文字大小、语言、背景和菜单位置。"
+    },
+    "models": {
+      "name": "模型",
+      "about": "每个选择列表显示哪些模型，以及它们的顺序。"
+    },
+    "shifts": {
+      "name": "班次",
+      "about": "班次如何向你提问，以及之后如何处理它的工作。"
+    },
+    "chat": {
+      "name": "对话",
+      "about": "与你对话的智能体可以做什么，以及给它读多少内容。"
+    },
+    "characters": {
+      "name": "角色与技能",
+      "about": "为智能体设定名字、工作方式和技能。"
+    },
+    "voice": {
+      "name": "语音",
+      "about": "口述消息，并朗读回答。"
+    },
+    "app": {
+      "name": "应用",
+      "about": "更新、导览，以及不常用的页面。"
+    }
+  },
+  "search": {
+    "label": "查找设置",
+    "none": "没有匹配的设置。"
   }
 }

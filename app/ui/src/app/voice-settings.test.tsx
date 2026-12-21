@@ -24,7 +24,7 @@ const VOICES = [
 
 const start = () => {
   const catalog = new ActionCatalog();
-  const router = createMemoryRouter([{ element: <Frame />, children: [{ path: "/settings", element: <SettingsPage /> }] }], { initialEntries: ["/settings"] });
+  const router = createMemoryRouter([{ element: <Frame />, children: [{ path: "/settings", element: <SettingsPage /> }] }], { initialEntries: ["/settings?section=voice"] });
   renderWithProviders(
     <VoiceEnginesProvider engines={fakeVoiceEngine({ voices: VOICES }).engines}>
       <RouterProvider router={router} />

@@ -2,18 +2,22 @@ import type { AgentConnection, AgentInfo, AgentModel } from "@contracts/agents";
 import type { ModelPreferences, ModelPreferencesPatch, ModelRole } from "@contracts/settings";
 import { MODEL_ROLES, modelConnectionKey } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Badge, Button, Group, Paper, Select, Stack, Switch, Text } from "@mantine/core";
+import { ActionIcon, Badge, Button, Group, Paper, Select, Stack, Switch, Text, TextInput, UnstyledButton } from "@mantine/core";
 import { isUnreported, MODEL_STANDINGS, type ModelStanding, moved, ordered, type PickContext, standingOf, toggled } from "@shared/agents/model-choices";
+import { familiesOf } from "@shared/agents/model-families";
 import { isSetUp, modelLabel, useAgents, useConnectionName } from "@shared/agents/use-agents";
 import { useProjects } from "@shared/projects/use-projects";
 import { useModelPreferences, useUpdateSettings } from "@shared/settings/use-settings";
 import { Section } from "@shared/ui/Section";
-import { IconArrowDown, IconArrowUp, IconGripVertical } from "@tabler/icons-react";
+import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconGripVertical } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useFound } from "./search";
 import { SaveProblem } from "./SettingInputs";
 
 const ICON = 14;
+/** A list longer than this can be searched. */
+const SEARCHED_FROM = 8;
 const ALL = "all";
 const ROLE_PREFIX = "role:";
 const PROJECT_PREFIX = "project:";
@@ -65,6 +69,12 @@ interface ConnectionProps {
   readonly save: (patch: ModelPreferencesPatch) => void;
 }
 
+/** A model with its place in the whole order. */
+interface Listed {
+  readonly model: AgentModel;
+  readonly index: number;
+}
+
 /** One connection's models: dragged or stepped into order, each shown or hidden, offered or turned off. */
 const ConnectionModels = ({ agent, connection, preferences, scope, save }: Readonly<ConnectionProps>) => {
   const { t } = useTranslation(NAMESPACES.settings);
@@ -74,12 +84,16 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
   const models = ordered(connection.models, preferences, key, context);
   const ids = models.map((model) => model.id);
   const [dragged, setDragged] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const preset = connection.models.find((model) => model.default);
   const choices = preferences.connections[key] ?? { order: [], hidden: [], disabled: [] };
   const place = (id: string, to: number) => {
     const next = moved(ids, id, to);
     if (next.join("\n") !== ids.join("\n")) save(orderPatch(scope, key, next));
   };
-  const row = (model: AgentModel, index: number) => {
+  /** One model among `beside`, the ones it is listed with: a step goes past the next of those, whatever is listed apart. */
+  const row = ({ model, index }: Listed, at: number, beside: readonly Listed[]) => {
     const name = modelLabel(model);
     const standing = standingOf(preferences, key, model.id);
     return (
@@ -121,10 +135,10 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
             {t("models.unreported", { agent: agent.title })}
           </Badge>
         )}
-        <ActionIcon variant="subtle" color="gray" size="sm" disabled={index === 0} aria-label={t("models.up", { model: name })} onClick={() => { place(model.id, index - 1); }}>
+        <ActionIcon variant="subtle" color="gray" size="sm" disabled={at === 0} aria-label={t("models.up", { model: name })} onClick={() => { place(model.id, beside[at - 1]?.index ?? index); }}>
           <IconArrowUp size={ICON} />
         </ActionIcon>
-        <ActionIcon variant="subtle" color="gray" size="sm" disabled={index === ids.length - 1} aria-label={t("models.down", { model: name })} onClick={() => { place(model.id, index + 1); }}>
+        <ActionIcon variant="subtle" color="gray" size="sm" disabled={at === beside.length - 1} aria-label={t("models.down", { model: name })} onClick={() => { place(model.id, beside[at + 1]?.index ?? index); }}>
           <IconArrowDown size={ICON} />
         </ActionIcon>
         <Switch
@@ -144,13 +158,25 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
       </Group>
     );
   };
+  const wanted = search.trim().toLocaleLowerCase();
+  const listed = models.map((model, index) => ({ model, index })).filter(({ model }) => `${modelLabel(model)} ${model.id}`.toLocaleLowerCase().includes(wanted));
+  const inUse = ({ model }: Listed): boolean => standingOf(preferences, key, model.id) === MODEL_STANDINGS.shown;
+  const Chevron = open ? IconChevronDown : IconChevronRight;
   return (
     <Paper withBorder radius="md" p="sm" data-testid="model-connection" data-connection={key}>
       <Stack gap="xs">
         <Group justify="space-between" gap="xs" wrap="wrap">
-          <Text size="sm" fw={600}>
-            {t("models.connection", { agent: agent.title, connection: connectionName(connection) })}
-          </Text>
+          <UnstyledButton aria-expanded={open} onClick={() => { setOpen(!open); }}>
+            <Group gap="xs" wrap="nowrap">
+              <Chevron size={16} aria-hidden />
+              <Text size="sm" fw={600}>
+                {t("models.connection", { agent: agent.title, connection: connectionName(connection) })}
+              </Text>
+              <Text size="xs" c="dimmed">
+                {[t("models.count", { count: familiesOf(models).length }), ...(preset === undefined ? [] : [t("models.preset", { model: modelLabel(preset) })])].join(" · ")}
+              </Text>
+            </Group>
+          </UnstyledButton>
           {scope.kind !== "all" &&
             (hasOwnOrder(preferences, scope, key) ? (
               <Group gap="xs">
@@ -167,12 +193,28 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
               </Text>
             ))}
         </Group>
-        {models.length === 0 ? (
-          <Text size="sm" c="dimmed">
-            {t("models.none")}
-          </Text>
-        ) : (
-          models.map((model, index) => row(model, index))
+        {open && (
+          <Stack gap="xs">
+            {models.length > SEARCHED_FROM && <TextInput size="xs" aria-label={t("models.search")} placeholder={t("models.search")} value={search} onChange={(event) => { setSearch(event.currentTarget.value); }} />}
+            {models.length === 0 && (
+              <Text size="sm" c="dimmed">
+                {t("models.none")}
+              </Text>
+            )}
+            {/* The ones every picker lists come first, then the ones a person took off it. */}
+            {listed.filter(inUse).map(row)}
+            {listed.some((each) => !inUse(each)) && (
+              <Text size="xs" c="dimmed" mt="xs">
+                {t("models.off")}
+              </Text>
+            )}
+            {listed.filter((each) => !inUse(each)).map(row)}
+            {models.length > 0 && listed.length === 0 && (
+              <Text size="sm" c="dimmed">
+                {t("models.notFound")}
+              </Text>
+            )}
+          </Stack>
         )}
       </Stack>
     </Paper>
@@ -200,9 +242,11 @@ export const ModelsSection = () => {
   ];
   // An order kept for a role or a project names the connection's models as they stand; the general order is never touched by it.
   const save = (patch: ModelPreferencesPatch) => { update.mutate({ models: patch }); };
+  const found = useFound(t("models.title"), t("models.intro"), ...installed.map((agent) => agent.title), ...installed.flatMap((agent) => agent.connections.flatMap((connection) => connection.models.map(modelLabel))));
+  if (!found) return null;
   return (
     <Section title={t("models.title")}>
-      <Stack gap="sm" data-testid="models-section">
+      <Stack gap="sm" data-testid="models-section" data-setting>
         <Text size="sm" c="dimmed">
           {t("models.intro")}
         </Text>

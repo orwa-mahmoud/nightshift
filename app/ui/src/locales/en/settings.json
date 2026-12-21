@@ -187,7 +187,13 @@
     "offered": "Available for new choices",
     "showLabel": "Show {{model}} in lists",
     "offerLabel": "Make {{model}} available for new choices",
-    "unreported": "No longer listed by {{agent}}"
+    "unreported": "No longer listed by {{agent}}",
+    "search": "Find a model",
+    "off": "Not listed in pickers",
+    "notFound": "No model matches.",
+    "preset": "default {{model}}",
+    "count_one": "{{count}} model",
+    "count_other": "{{count}} models"
   },
   "tour": {
     "title": "Tour",
@@ -223,7 +229,8 @@
     "plain": {
       "label": "Plain view",
       "hint": "Shows only which agent and model is at work, such as Claude Code with its model. Character names, marks and roles are hidden."
-    }
+    },
+    "make": "Make and choose them"
   },
   "more": {
     "title": "More pages",
@@ -253,5 +260,40 @@
     "writes": "Before every change",
     "destructive": "Only before something that cannot be undone, or that starts or stops a shift",
     "never": "Never: agents make every change without asking"
+  },
+  "groups": {
+    "label": "Settings groups",
+    "look": {
+      "name": "Look and language",
+      "about": "Colours, text size, language, background and where the menu sits."
+    },
+    "models": {
+      "name": "Models",
+      "about": "Which models every picker lists, and in which order."
+    },
+    "shifts": {
+      "name": "Shifts",
+      "about": "How a shift asks you, and what happens to its work afterwards."
+    },
+    "chat": {
+      "name": "Conversations",
+      "about": "What an agent you talk to may do, and how much it is given to read."
+    },
+    "characters": {
+      "name": "Characters and skills",
+      "about": "Give an agent a name, a way of working, and skills."
+    },
+    "voice": {
+      "name": "Voice",
+      "about": "Dictate your messages and have the answers read aloud."
+    },
+    "app": {
+      "name": "The app",
+      "about": "Updates, the tour, and pages you seldom need."
+    }
+  },
+  "search": {
+    "label": "Find a setting",
+    "none": "No setting matches."
   }
 }
