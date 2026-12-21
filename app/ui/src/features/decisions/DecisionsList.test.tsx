@@ -146,7 +146,7 @@ describe("the decisions list", () => {
       sent.push({ url: request.url, body: request.body });
       return Response.json({ decision: DISMISSED });
     });
-    open("/decisions", <><DecisionActions beside={() => undefined} /><DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} /></>);
+    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     const notices = await screen.findByTestId("decision-notices");
     await userEvent.click(within(notices).getByRole("button", { name: /Notices/ }));
     expect(within(notices).getAllByTestId("decision-notice")).toHaveLength(1);
