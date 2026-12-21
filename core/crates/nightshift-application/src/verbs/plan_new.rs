@@ -34,6 +34,7 @@ pub fn run(args: &[String]) -> u8 {
     let picks = Picks {
         contract: asked.contract.clone(),
         item_template: asked.item_template.clone(),
+        profile: asked.profile.clone(),
     };
     match start_with(&site, &source, &picks) {
         Ok(started) => {
@@ -49,7 +50,7 @@ pub fn run(args: &[String]) -> u8 {
 
 /// What `ns plan-new` is asked: the project, the plan's name, and the shift whose open items it
 /// starts from, with whether `--from-shift` was given at all; for a new plan, the plan contract
-/// and plan item template it takes, by their catalog keys.
+/// and plan item template it takes, by their catalog keys; and the profile it chooses.
 struct Asked {
     project: String,
     name: String,
@@ -57,6 +58,7 @@ struct Asked {
     from_set: bool,
     contract: Option<String>,
     item_template: Option<String>,
+    profile: Option<String>,
 }
 
 /// What the arguments ask; the exit status when they ask for the usage or are not ones the verb
@@ -69,12 +71,14 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
         from_set: false,
         contract: None,
         item_template: None,
+        profile: None,
     };
     let mut i = 0;
     while i < args.len() {
         let arg = args[i].as_str();
         match arg {
-            "--project" | "--name" | "--from-shift" | "--contract" | "--item-template" => {
+            "--project" | "--name" | "--from-shift" | "--contract" | "--item-template"
+            | "--profile" => {
                 let Some(value) = args.get(i + 1) else {
                     return Err(fail(&format!("{arg} needs a value"), 1));
                 };
@@ -83,6 +87,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
                     "--name" => value.clone_into(&mut asked.name),
                     "--contract" => asked.contract = Some(value.trim().to_owned()),
                     "--item-template" => asked.item_template = Some(value.trim().to_owned()),
+                    "--profile" => asked.profile = Some(value.trim().to_owned()),
                     _ => {
                         asked.from_set = true;
                         value.clone_into(&mut asked.from_run);

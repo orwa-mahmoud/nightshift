@@ -443,10 +443,12 @@
     "choose": {
       "title": "新建计划",
       "hint": "选择计划的起点。正在使用的已预先选好。",
+      "profile": "配置方案",
       "contract": "计划约定",
       "items": "计划条目模板"
     },
-    "picks": "请用计划约定 {{contract}} 和计划条目模板 {{itemTemplate}} 开始：把它们作为 --contract 和 --item-template 传给 ns plan-new。"
+    "picks": "请用计划约定 {{contract}} 和计划条目模板 {{itemTemplate}} 开始：把它们作为 --contract 和 --item-template 传给 ns plan-new。",
+    "pickedProfile": "并使用配置方案 {{profile}}：把它作为 --profile 传给 ns plan-new。"
   },
   "pick": {
     "placeholder": "选择一个计划，或输入新计划的名称",

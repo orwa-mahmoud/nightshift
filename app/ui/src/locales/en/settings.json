@@ -253,5 +253,17 @@
     "writes": "Before every change",
     "destructive": "Only before something that cannot be undone, or that starts or stops a shift",
     "never": "Never: agents make every change without asking"
+  },
+  "profiles": {
+    "title": "Profiles",
+    "hint": "A profile names one plan item, plan contract, receipt template and morning report, and the permissions a shift runs with. It holds no text of its own, so a change to a template reaches every profile that names it. A project uses the profile chosen for it; a plan can choose another when it is made. With none chosen, the recommended entries and the project's own permissions are in use.",
+    "permissions": "Permissions",
+    "projects": "Projects that use it",
+    "noProjects": "No project is set up yet.",
+    "shipped": "Comes with Nightshift. Copy it to change what it picks.",
+    "newName": "New profile",
+    "copyOf": "Copy of",
+    "make": "Make it",
+    "taken": "A profile with this name is already there."
   }
 }

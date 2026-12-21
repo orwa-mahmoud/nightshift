@@ -97,6 +97,7 @@ pub mod policy_write;
 pub mod preflight_needs;
 pub mod prefs;
 pub mod process;
+pub mod profile;
 pub mod progress;
 pub mod projects;
 pub mod prompt;

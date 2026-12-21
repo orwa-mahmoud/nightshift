@@ -346,6 +346,27 @@ fn bullet<'a>(block: &'a str, field: &str) -> Option<&'a str> {
     })
 }
 
+/// The receipt template an item that names none follows, and whose it is: the owner's
+/// `receipts.templatePath`, else the receipt the profile in force picks; empty when neither names
+/// one, so the shipped sections are written.
+fn shift_receipt_template(site: &Site) -> (String, &'static str) {
+    let owner = receipts(site, "templatePath");
+    if !owner.is_empty() {
+        return (owner, "the owner's template");
+    }
+    crate::profile::project_pick(site, "receipts", "ns pulse")
+        .and_then(|key| crate::catalog::entry_in_force(site, "receipts", &key))
+        .map_or_else(
+            || (String::new(), "the owner's template"),
+            |file| {
+                (
+                    file.to_string_lossy().into_owned(),
+                    "the profile's receipt template",
+                )
+            },
+        )
+}
+
 /// The approach clause on an item-start notice: the sections to write, or the template to follow
 /// (the item's own `- Receipt: <key>` entry of the receipts catalog, else the owner's), and where
 /// large evidence goes when the item or the shift asks for evidence.
@@ -386,9 +407,9 @@ fn receipt_sections(site: &Site, label: &str) -> String {
                 out,
                 "the item names the receipt template {key}, which the receipts catalog does not hold, so "
             );
-            (receipts(site, "templatePath"), "the owner's template")
+            shift_receipt_template(site)
         }
-        None => (receipts(site, "templatePath"), "the owner's template"),
+        None => shift_receipt_template(site),
     };
     if template.is_empty() {
         if folder.is_empty() {

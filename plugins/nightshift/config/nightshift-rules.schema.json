@@ -779,8 +779,12 @@
     "plan": {
       "type": "object",
       "additionalProperties": false,
-      "description": "A plan's own rules file only: the catalog entries the plan started from. Start moves the file with the plan, so the shift's own rules keep them.",
+      "description": "The catalog entries a plan takes. In the project's rules, profile alone: the profile every plan and shift of the project takes unless it chooses its own. In a plan's own rules file, the entries the plan started from and the profile it chose; Start moves the file with the plan, so the shift's own rules keep them.",
       "properties": {
+        "profile": {
+          "type": "string",
+          "description": "The key of the profiles entry in force: the plan item and plan contract a new plan is offered first, the receipt template and morning report the shift writes, and the permissions it lays over the elevation policies of this file. Without one, each catalog's recommended entry is in use and this file alone gives the permissions."
+        },
         "contract": {
           "type": "string",
           "description": "The key of the plan-contracts entry whose sections the plan holds above its items."

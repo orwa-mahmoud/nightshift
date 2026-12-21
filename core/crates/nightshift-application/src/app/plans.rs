@@ -322,6 +322,40 @@ pub fn agent_defaults(project: &Path) -> Result<[records::RoleSeat; 3], PlansErr
     Ok(records::role_defaults(text(&rules)?.as_deref()))
 }
 
+/// The profiles a new plan can choose, each with the plan contract and plan item template it picks,
+/// the project's marked as in use (the recommended one when the project chooses none).
+fn profile_offers(site: &Site) -> Vec<Value> {
+    use nightshift_infra::catalog::{PLAN_CONTRACTS, PLAN_ITEMS};
+    use nightshift_infra::profile;
+    let Some(root) = nightshift_infra::plugin::root() else {
+        return Vec::new();
+    };
+    let in_use = profile::of_project(site).unwrap_or_else(|| profile::RECOMMENDED.to_owned());
+    nightshift_infra::catalog::index("ns ui", &root, Some(site), profile::PROFILES)
+        .into_iter()
+        .map(|entry| {
+            let picked = std::fs::read_to_string(&entry.file).map_or_else(
+                |e| {
+                    eprintln!(
+                        "ns ui: the profile {} could not be read from {}: {e}",
+                        entry.key,
+                        entry.file.display()
+                    );
+                    nightshift_domain::profile::Profile::default()
+                },
+                |text| nightshift_domain::profile::read(&text),
+            );
+            serde_json::json!({
+                "key": entry.key,
+                "title": entry.title,
+                "inUse": entry.key == in_use,
+                "contract": picked.pick(PLAN_CONTRACTS),
+                "itemTemplate": picked.pick(PLAN_ITEMS),
+            })
+        })
+        .collect()
+}
+
 /// What a new plan can start from: each plan contract, as the plan takes it, and each plan item
 /// template, by key and title, the one in use marked.
 ///
@@ -352,6 +386,7 @@ pub fn templates(project: &Path) -> Result<Value, PlansError> {
     Ok(serde_json::json!({
         "contracts": listed(PLAN_CONTRACTS, true)?,
         "items": listed(PLAN_ITEMS, false)?,
+        "profiles": profile_offers(&site),
     }))
 }
 
@@ -423,7 +458,7 @@ pub fn set_agent_defaults(
 /// # Errors
 /// The request is not one, no plugin, or the verb refused.
 pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
-    let f = object(body, &["name", "contract", "itemTemplate"])?;
+    let f = object(body, &["name", "contract", "itemTemplate", "profile"])?;
     let name = line(f.get("name").ok_or(PlansError::Invalid)?)?
         .trim()
         .to_owned();
@@ -435,6 +470,7 @@ pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
     for (field, flag) in [
         ("contract", "--contract"),
         ("itemTemplate", "--item-template"),
+        ("profile", "--profile"),
     ] {
         match f.get(field) {
             None | Some(Value::Null) => {}
@@ -880,7 +916,7 @@ pub fn ask_owner(
 }
 
 /// What a shift's log says of a setting changed on a screen.
-const IN_THE_APP: &str = "changed in the app";
+pub(crate) const IN_THE_APP: &str = "changed in the app";
 
 /// Whether merged Builder worktrees are removed by themselves, and who says so, for the project or
 /// the run named, after the change `body` asks for, when it asks for one: `autoRemoveMerged`, true

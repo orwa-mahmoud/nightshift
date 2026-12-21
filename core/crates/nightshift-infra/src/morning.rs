@@ -10,7 +10,7 @@ use std::process::{Command, Stdio};
 
 use nightshift_domain::morning_read::{
     building, collapse_repeats, gate_commands, log_lines, order_review, parked, review, scrub,
-    snags, LogLines, Owner, Parked, Signaled,
+    snags, LogLines, Owner, Parked, Signaled, SECTIONS,
 };
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::{self, count_boxes, item_id_for, ItemState};
@@ -969,6 +969,23 @@ impl Page<'_> {
         }
     }
 
+    /// The sections of the morning report the profile in force picks, in its order; `None` when
+    /// no profile is chosen, or its report names no section this page renders.
+    fn profile_sections(&self) -> Option<Vec<String>> {
+        let key = crate::profile::project_pick(self.site, "morning-reports", "ns morning-receipt")?;
+        let file = crate::catalog::entry_in_force(self.site, "morning-reports", &key)?;
+        let text = fs::read_to_string(&file)
+            .inspect_err(|e| {
+                eprintln!(
+                    "ns morning-receipt: the morning report {key} could not be read from {}: {e}",
+                    file.display()
+                );
+            })
+            .ok()?;
+        let named = nightshift_domain::morning_read::report_sections(&text);
+        (!named.is_empty()).then_some(named)
+    }
+
     fn sections(&self) -> Vec<String> {
         let chosen = prefs::pref(self.site, "handoff", "sections");
         if !chosen.is_empty() && chosen != "[]" {
@@ -983,11 +1000,16 @@ impl Page<'_> {
                 .filter(|s| !s.is_empty())
                 .collect();
         }
+        if matches!(self.view.as_str(), "" | "artifact") {
+            if let Some(chosen) = self.profile_sections() {
+                return chosen;
+            }
+        }
         let names = match self.view.as_str() {
             "reviewer" => "review baseline changed architecture",
             "release" => "shift changed",
             "artifact" => "shift usage items review interruptions parked snags unsupported next",
-            _ => "shift usage items review interruptions parked snags baseline changed architecture unsupported next",
+            _ => return SECTIONS.iter().map(|s| (*s).to_owned()).collect(),
         };
         names.split(' ').map(str::to_owned).collect()
     }

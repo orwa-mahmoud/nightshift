@@ -104,6 +104,7 @@ impl Category {
                 "catalog-plan-items",
                 "catalog-plan-contracts",
                 "catalog-morning-reports",
+                "catalog-profiles",
                 "catalog-priorities",
                 "catalog-tags",
             ],

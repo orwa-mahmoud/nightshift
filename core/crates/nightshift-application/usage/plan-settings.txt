@@ -1,7 +1,8 @@
-ns plan-settings — how a waiting plan's shift works: its questions, checks and length.
+ns plan-settings — how a waiting plan's shift works: its questions, checks, length and profile.
 
   ns plan-settings --project DIR --plan NAME
   ns plan-settings --project DIR --plan NAME [--questions WORDS] [--checks WORDS] [--length WORDS]
+                   [--profile KEY]
 
 Keeps the settings in the plan's own rules.json, beside its punch-list.md, and never in the plan's
 text: a plan holds only its contract's own words. Start moves the file with the plan, so it is the
@@ -14,8 +15,13 @@ item`, `after every N items` or `every N minutes`. --length is `N hours` or `no 
 `project` takes the plan's own choice off, so the project's rules answer for it again. A plan
 written before these were kept beside it loses the lines its text said them in.
 
+--profile names an entry of the profiles catalog: the shift takes that profile's receipt, morning
+report and permissions in place of the project's (`plan.profile` in the project's rules). The plan
+keeps the contract and item template it was made with. `project` follows the project's again.
+
 While a shift works, its settings in force are told to the agent with each item and whenever one
 changes; that shift's settings change with the set-rule and extend verbs, not with this one.
 
-Prints one line a setting, `Name: words`, or `Name: the project's` where the plan chose none.
+Prints one line a setting, `Name: words`, or `Name: the project's` where the plan chose none, then
+`Profile: KEY` the same way.
 Exit: 0 printed · 1 usage · 2 refused

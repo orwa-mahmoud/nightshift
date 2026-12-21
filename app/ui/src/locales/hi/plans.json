@@ -444,10 +444,12 @@
     "choose": {
       "title": "नई योजना शुरू करें",
       "hint": "चुनें कि योजना किससे शुरू हो। जो उपयोग में हैं, वे पहले से चुने हुए हैं।",
+      "profile": "प्रोफ़ाइल",
       "contract": "योजना का अनुबंध",
       "items": "योजना के आइटम का टेम्पलेट"
     },
-    "picks": "इसे योजना के अनुबंध {{contract}} और योजना के आइटम के टेम्पलेट {{itemTemplate}} से शुरू करें: इन्हें ns plan-new को --contract और --item-template के रूप में दें।"
+    "picks": "इसे योजना के अनुबंध {{contract}} और योजना के आइटम के टेम्पलेट {{itemTemplate}} से शुरू करें: इन्हें ns plan-new को --contract और --item-template के रूप में दें।",
+    "pickedProfile": "प्रोफ़ाइल {{profile}} के साथ: इसे ns plan-new को --profile के रूप में दें।"
   },
   "pick": {
     "placeholder": "योजना चुनें या नई का नाम लिखें",

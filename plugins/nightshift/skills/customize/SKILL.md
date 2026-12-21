@@ -37,6 +37,7 @@ If `$NS/` does not exist yet, run the Setup skill first, then come back.
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" catalog-index --catalog plan-items
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" catalog-index --catalog plan-contracts
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" catalog-index --catalog morning-reports
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" catalog-index --catalog profiles
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" catalog-index --catalog priorities
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" catalog-index --catalog tags
 ```
@@ -125,6 +126,13 @@ With no shift armed, write through the existing commands, and nothing else:
   a `null` part leaves that file alone. Show the owner the resulting changes first, write them only
   after a yes and never while a shift is armed, keep a copy of the rules file and every other value
   byte for byte, and confirm `ns shift-policy resolve` still reads it.
+- **The profile a project uses** — an entry of the profiles catalog names the plan item, plan
+  contract, receipt template and morning report the project takes, and its permissions (`allow`,
+  `deny`, or `project` for the rules' own). Choose one for the project with
+  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" set-rule plan.profile <key> --scope project`, or `--unset`
+  to go back to the recommended entries and the rules' permissions; a waiting plan takes its own
+  with `ns plan-settings --plan <name> --profile <key>`. Make or change one as any catalog entry,
+  below.
 - **A new catalog entry or template** — `ns catalog new --catalog <catalog> --key <key>` starts
   the entry from the template in force in the project's folder (`ns path catalog-<catalog>`), and
   with `--for me` in the user folder for every project. The key is the entry's path below that

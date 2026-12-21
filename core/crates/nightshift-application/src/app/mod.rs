@@ -29,6 +29,7 @@ pub mod plan_agents;
 pub mod plan_edits;
 pub mod plans;
 pub mod plugin;
+pub mod profiles;
 pub mod projects;
 pub mod records;
 pub mod retention;

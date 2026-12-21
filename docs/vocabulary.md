@@ -109,6 +109,7 @@ Names of products, agents' programs, models, commands and paths stay as they are
 | delegation | التفويض | 委托 | 委任 | प्रतिनिधि अधिकार | поручение |
 | token | الرمز | 词元 | トークン | टोकन | токен |
 | effort | الجهد | 推理强度 | 推論強度 | प्रयास का स्तर | глубина рассуждений |
+| profile, permission | الملف التعريفي، الصلاحية | 配置方案、权限 | プロファイル、権限 | प्रोफ़ाइल, अनुमति | профиль, разрешение |
 
 ---
 

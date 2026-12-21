@@ -299,11 +299,14 @@ impl Started {
 /// Why a plan was not started: the exit status `plan-new` gives and its message.
 pub type Refusal = (u8, String);
 
-/// The catalog entries a new plan from the template asks for; one left out is the one in use.
+/// The catalog entries a new plan from the template asks for, one left out the pick of the profile
+/// it names, else the one in use; and the profile it chooses for itself, which a plan from a shift
+/// may name too.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Picks {
     pub contract: Option<String>,
     pub item_template: Option<String>,
+    pub profile: Option<String>,
 }
 
 /// Where a new plan comes from.
@@ -429,8 +432,16 @@ pub fn start_with(site: &Site, source: &Source<'_>, picks: &Picks) -> Result<Sta
             contract,
             item_template,
             ..
-        } => crate::plan_choice::record_picks(site, &key, &contract.0, item_template.as_deref()),
-        Origin::List(list, _) => carry_rules(site, list, &key),
+        } => crate::plan_choice::record_picks(
+            site,
+            &key,
+            Some(&contract.0),
+            item_template.as_deref(),
+            picks.profile.as_deref(),
+        ),
+        Origin::List(list, _) => carry_rules(site, list, &key).and_then(|()| {
+            crate::plan_choice::record_picks(site, &key, None, None, picks.profile.as_deref())
+        }),
     };
     if let Err(why) = kept {
         if let Err(e) = fs::remove_dir_all(&w.dir) {
@@ -452,11 +463,12 @@ pub fn start_with(site: &Site, source: &Source<'_>, picks: &Picks) -> Result<Sta
 /// The shift cannot give its list, or there is no shipped template.
 fn origin_of(site: &Site, source: &Source<'_>, picks: &Picks) -> Result<(Origin, String), Refusal> {
     match source {
-        Source::Run(_) if *picks != Picks::default() => Err(refused(
+        Source::Run(_) if picks.contract.is_some() || picks.item_template.is_some() => Err(refused(
             1,
             "a plan from a shift keeps that shift's contract; name a contract or a plan item template only for a new plan",
         )),
         Source::Run(run) => {
+            chosen_profile(site, picks)?;
             let (list, name, from) = from_shift(site, run)?;
             Ok((Origin::List(list, from), name))
         }
@@ -469,9 +481,23 @@ fn origin_of(site: &Site, source: &Source<'_>, picks: &Picks) -> Result<(Origin,
                     &format!("no shipped punch-list template at {}", template.display()),
                 ));
             }
-            let contract = crate::plan_choice::contract(site, picks.contract.as_deref())
+            let profile = chosen_profile(site, picks)?;
+            let of_profile = |catalog: &str| {
+                profile
+                    .as_ref()
+                    .and_then(|p| p.pick(catalog).map(str::to_owned))
+            };
+            let contract_key = picks
+                .contract
+                .clone()
+                .or_else(|| of_profile(crate::catalog::PLAN_CONTRACTS));
+            let contract = crate::plan_choice::contract(site, contract_key.as_deref())
                 .map_err(|why| refused(1, &why))?;
-            let item_template = match &picks.item_template {
+            let item_key = picks
+                .item_template
+                .clone()
+                .or_else(|| of_profile(crate::catalog::PLAN_ITEMS));
+            let item_template = match &item_key {
                 Some(key) => Some(
                     crate::plan_choice::pick(site, crate::catalog::PLAN_ITEMS, Some(key))
                         .map_err(|why| refused(1, &why))?
@@ -491,6 +517,20 @@ fn origin_of(site: &Site, source: &Source<'_>, picks: &Picks) -> Result<(Origin,
             ))
         }
     }
+}
+
+/// The profile the new plan names, read so a key the catalog does not hold is refused before
+/// anything is written; `None` when it names none.
+fn chosen_profile(
+    site: &Site,
+    picks: &Picks,
+) -> Result<Option<nightshift_domain::profile::Profile>, Refusal> {
+    picks
+        .profile
+        .as_deref()
+        .map(|key| crate::profile::read(site, key).map(|(_, p)| p))
+        .transpose()
+        .map_err(|why| refused(1, &why))
 }
 
 /// The new plan `name`, to be kept in `dir`: a shift list's contract and open items, or the
