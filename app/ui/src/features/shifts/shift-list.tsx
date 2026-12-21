@@ -70,7 +70,7 @@ export const shiftColumns = (t: Words, format: Format, own: ColumnInput<ShiftSum
 ];
 
 /** One shift's card: its name and standing, its items done, what `children` says of it now, its time and tokens, and the models that worked it. `pick` sits beside its standing, for a list that chooses shifts. */
-export const ShiftCard = ({ shift, children, pick }: Readonly<{ shift: ShiftSummary; children: ReactNode; pick?: ReactNode }>) => {
+export const ShiftCard = ({ shift, children, pick, actions }: Readonly<{ shift: ShiftSummary; children: ReactNode; pick?: ReactNode; /** What can be done with it, under everything it says. */ actions?: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   return (
@@ -94,6 +94,7 @@ export const ShiftCard = ({ shift, children, pick }: Readonly<{ shift: ShiftSumm
           : t("timeAndTokens", { time: format.duration(shift.time.workingSeconds), tokens: format.compact(tokensOf(shift)) })}
       </Text>
       <ShiftModels shift={shift} />
+      {actions}
     </Stack>
   );
 };

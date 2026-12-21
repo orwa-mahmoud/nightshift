@@ -108,9 +108,8 @@ export const ShiftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const openShift = useCallback((shift: ShiftSummary) => void navigate(fillPath(SHIFTS_PAGE_PATHS.shift, { projectId, shiftId: shift.id })), [navigate, projectId]);
   const shiftCard = useCallback(
     (shift: ShiftSummary) => (
-      <ShiftCard shift={shift} pick={pick(shift)}>
+      <ShiftCard shift={shift} pick={pick(shift)} actions={archiveOne(shift)}>
         <NowLine shift={shift} work={works.get(shift.id)} />
-        {archiveOne(shift)}
       </ShiftCard>
     ),
     [works, pick, archiveOne],

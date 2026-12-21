@@ -285,7 +285,7 @@ export const CharactersPage = () => {
           ) : (
             <CatalogTable<Character> tableId="characters" label={t("list.label")} rows={rows} rowKey={(character) => character.id} columns={columns} card={card} />
           )}
-          <Choices response={response} changes={changes} />
+          {rows.length > 0 && <Choices response={response} changes={changes} />}
           <SkillLibrary />
           <Dialog opened={editing !== null} onClose={() => { setEditing(null); }} title={editing?.kind === "change" ? t("actions.editOf", { name: editing.character.name }) : t("new.title")} size="lg">
             {editing !== null && (

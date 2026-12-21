@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import classes from "./catalogs.module.css";
 import type { Ask } from "./ChangeDialog";
 import { SourceBadge, useFactWords, withoutEnding } from "./EntryView";
-import { kindColour, kindIcon, ownColour, typicalHours } from "./kinds";
+import { COLOUR_FACT, kindColour, kindIcon, ownColour, typicalHours } from "./kinds";
 import type { FolderNode } from "./tree";
 import { entriesUnder } from "./tree";
 
@@ -68,7 +68,8 @@ const EntryCard = ({ catalog, entry, place, onOpen, onAsk, onMove }: Readonly<{ 
         </Text>
       )}
       <Group gap={6} wrap="wrap" className={classes.cardFoot}>
-        {entry.facts.map((fact) => (
+        {/* The card wears its colour, so it does not name it too. */}
+        {entry.facts.filter((fact) => fact.name !== COLOUR_FACT).map((fact) => (
           <Badge key={fact.name} size="sm" variant="light" color="gray" tt="none">
             {words.value(fact.value)}
           </Badge>
@@ -194,6 +195,9 @@ const FolderSection = ({ catalog, node, depth, sort, folded, onToggle, onOpen, o
   );
 };
 
+/** Whether a folder that ships with Nightshift holds one entry and nothing else: its card says all there is, so it needs no section of its own. */
+const standsAlone = (node: FolderNode): boolean => node.entries.length === 1 && node.folders.length === 0 && node.group !== null && node.group.hiddenFor.length === 0 && folderScope(node.group.heldBy) === null;
+
 /** What a folder holds: its entries as cards, then its own folders as sections. */
 export const FolderBody = ({ node, ...rest }: Readonly<FolderProps>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
@@ -204,10 +208,11 @@ export const FolderBody = ({ node, ...rest }: Readonly<FolderProps>) => {
       </Text>
     );
   }
+  const cards = [...node.entries, ...node.folders.filter(standsAlone).flatMap((child) => child.entries)];
   return (
     <Stack gap="md">
-      {node.entries.length > 0 && <CardGrid catalog={rest.catalog} entries={node.entries} sort={rest.sort} onOpen={rest.onOpen} onAsk={rest.onAsk} onMove={rest.onMove} />}
-      {node.folders.map((child) => (
+      {cards.length > 0 && <CardGrid catalog={rest.catalog} entries={cards} sort={rest.sort} onOpen={rest.onOpen} onAsk={rest.onAsk} onMove={rest.onMove} />}
+      {node.folders.filter((child) => !standsAlone(child)).map((child) => (
         <FolderSection key={child.key} {...rest} node={child} depth={rest.depth + 1} />
       ))}
     </Stack>

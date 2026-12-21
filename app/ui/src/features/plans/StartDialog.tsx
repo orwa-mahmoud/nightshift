@@ -90,15 +90,7 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
       <QueryState isPending={options.isPending} error={options.error} hasData={data !== undefined} onRetry={() => void options.refetch()} failureMessage={t("start.optionsFailed")}>
         {data !== undefined && (
           <Stack gap="sm" data-testid="start-dialog">
-            {hasBranches && <BranchChoice options={data} draft={branch} problem={branchProblem} onChange={setBranch} />}
-            <Select
-              label={t("start.settings")}
-              data={[{ value: NO_SETTINGS, label: t("start.noSettings") }, ...data.settings.map((name) => ({ value: name, label: name }))]}
-              value={settings}
-              onChange={(value) => { setSettings(value ?? NO_SETTINGS); }}
-              allowDeselect={false}
-              comboboxProps={{ withinPortal: false }}
-            />
+            {/* Who runs it comes first: it is the one choice the start waits for. */}
             <Select
               label={t("start.host")}
               description={hostHint()}
@@ -114,6 +106,15 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, onPick
               <PlanProblems misread={working.data?.misread ?? []} onPick={onPick} />
             </PlanInHandProvider>
             {working.error !== null && <StateView state={{ kind: "failed", message: t("agents.unreadable"), onRetry: () => void working.refetch() }} />}
+            {hasBranches && <BranchChoice options={data} draft={branch} problem={branchProblem} onChange={setBranch} />}
+            <Select
+              label={t("start.settings")}
+              data={[{ value: NO_SETTINGS, label: t("start.noSettings") }, ...data.settings.map((name) => ({ value: name, label: name }))]}
+              value={settings}
+              onChange={(value) => { setSettings(value ?? NO_SETTINGS); }}
+              allowDeselect={false}
+              comboboxProps={{ withinPortal: false }}
+            />
             {plan.shift !== null && <ShiftSettings projectId={projectId} planKey={plan.key} shift={plan.shift} />}
             <AgentChecks projectId={projectId} plan={plan} all />
             {data.planRoomOpen && (
