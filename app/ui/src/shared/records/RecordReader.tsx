@@ -38,6 +38,10 @@ interface Props {
   readonly surface?: ReaderSurface | undefined;
   /** Where the focus goes on closing when the control that opened the reader has left the page. */
   readonly focusInstead?: (() => HTMLElement | null) | undefined;
+  /** What stands above every record while they fill the screen, such as how many are left. */
+  readonly above?: ReactNode;
+  /** Where the open record is in the list, in words; left out, its place and how many there are. */
+  readonly place?: string | undefined;
 }
 
 const TYPING = new Set(["INPUT", "TEXTAREA", "SELECT"]);
@@ -59,7 +63,7 @@ const StepButton = ({ to, label, className, onOpen, children }: Readonly<{ to: R
  * an arrow at each side and the left and right keys slide to the record before and after it in the
  * list it came from, the place reads "3 of 12", and Escape returns to the page. "Open the file" is one click away in every view.
  */
-export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = READER_SURFACES.full, focusInstead }: Readonly<Props>) => {
+export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = READER_SURFACES.full, focusInstead, above, place }: Readonly<Props>) => {
   const { t } = useTranslation();
   const { dir } = useDirection();
   const [widened, setWidened] = useState(false);
@@ -168,7 +172,7 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
               <Modal.Title style={{ minWidth: 0 }}>{heading}</Modal.Title>
               <Group gap="xs" wrap="nowrap" style={{ flex: "none" }}>
                 <Text size="sm" c="dimmed" style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }} aria-live="polite" data-testid="record-place">
-                  {index < 0 ? "" : t("record.place", { position: index + 1, total: entries.length })}
+                  {place ?? (index < 0 ? "" : t("record.place", { position: index + 1, total: entries.length }))}
                 </Text>
                 {actions}
               </Group>
@@ -185,6 +189,7 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
             </>
           )}
           <Modal.Body>
+            {above !== undefined && <div className={classes.above}>{above}</div>}
             <div key={openKey} className={classNames(classes.page, classes.slide)} data-from={from}>
               {body}
             </div>

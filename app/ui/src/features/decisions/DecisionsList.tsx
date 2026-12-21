@@ -25,6 +25,7 @@ import { BulkAnswerBar } from "./BulkAnswer";
 import { EVERY_DECISION_QUERY, NOTICES_QUERY, useDecisionsOf, useProjectDecisions } from "./queries";
 import { DecisionFilterBar, type FilterOptions } from "./DecisionFilterBar";
 import { Notices } from "./Notices";
+import { OneByOne } from "./OneByOne";
 import styles from "./decisions.module.css";
 import { ALL_STATES, FILTER_PARAMS, type Group as Grouping, useDecisionFilters } from "./filters";
 import { enumOf } from "@shared/catalog/arguments";
@@ -233,6 +234,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
       </QueryState>
       {noticed.decisions.length > 0 && <Notices notices={noticed.decisions} showProject={showProject} />}
       <DecisionReader decisions={shown} {...opened} onOpen={onOpen} />
+      <OneByOne projectId={projectId ?? ""} found={every} />
     </Stack>
   );
 };

@@ -10,8 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
 import { stubFetch } from "../../../test/fetch-stub";
 import { DecisionActions, WALK_ACTIONS } from "./DecisionActions";
-import { OneByOnePage } from "./OneByOnePage";
-import { DECISIONS_PAGE_PATHS, oneByOnePath } from "./paths";
+import { DecisionsList } from "./DecisionsList";
+import { DECISIONS_PAGE_PATHS, ONE_BY_ONE, oneByOnePath } from "./paths";
 
 const decision = (id: string, title: string, priority: string | null): Decision => ({
   id, title, priority, kind: "decision", status: "open", state: DECISION_STATES.open, shift: "dusk", item: "n2co", by: "", created: "2026-12-15 20:00 (UTC+04:00)", answered: "", answeredAt: "", answer: "",
@@ -46,7 +46,7 @@ const open = (path: string) => {
   const catalog = new ActionCatalog();
   catalog.setAuthority(() => Promise.resolve({ authority: AUTHORITY.run, delegation: null, reason: "allowed" }));
   const frame = (element: React.ReactNode) => <><DecisionActions beside={() => undefined} />{element}</>;
-  const router = createMemoryRouter([{ path: "/", element: frame(<p>Home</p>) }, { path: DECISIONS_PAGE_PATHS.oneByOne, element: frame(<OneByOnePage />) }], { initialEntries: [path] });
+  const router = createMemoryRouter([{ path: "/", element: frame(<p>Home</p>) }, { path: DECISIONS_PAGE_PATHS.all, element: frame(<DecisionsList tableId="all" showProject />) }, { path: "/projects/:projectId", element: frame(<DecisionsList tableId="p1" projectId="p1" showProject={false} />) }], { initialEntries: [path] });
   renderWithProviders(<RouterProvider router={router} />, { catalog });
   let calls = 0;
   const say = async (key: string, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
@@ -84,7 +84,7 @@ describe("going through decisions one by one", () => {
     await press("Approve");
     await question("Buoy");
     expect(screen.getByTestId("one-by-one-saved")).toHaveTextContent("ApprovedBell");
-    await press("Skip for now");
+    await press("Next record");
     await question("Lamp");
     await press("Approve");
     await question("Rope");
@@ -99,7 +99,8 @@ describe("going through decisions one by one", () => {
   it("keeps up with a conversation from any page: what is said is filled in, saved, and the next one is told", async () => {
     const { router, say } = open("/");
     const first = await say(WALK_ACTIONS.start, { projectId: "" });
-    expect(router.state.location.pathname).toBe(DECISIONS_PAGE_PATHS.oneByOne);
+    expect(router.state.location.pathname).toBe(DECISIONS_PAGE_PATHS.all);
+    expect(router.state.location.search).toContain(ONE_BY_ONE);
     expect(first).toMatchObject({ position: 1, of: 4, stillOpen: 4, onThePage: { decisionId: "b2", folder: "/work/harbor", priorities: ["High", "Low"] } });
     await question("Bell");
     await say(WALK_ACTIONS.fill, { decisionId: "b2", answer: "reject", note: "it rings twice" });
@@ -133,7 +134,7 @@ describe("going through decisions one by one", () => {
     const late = await catalog.execute({ key: "decision.answer", args: { projectId: "p1", decisionId: "b2", answer: "approve" }, idempotencyKey: "late" }, AGENT);
     expect(late).toMatchObject({ status: RECEIPT_STATUSES.failed, code: "decision-answered" });
     expect(await say(WALK_ACTIONS.step, { to: "here" })).toMatchObject({ onThePage: { decisionId: "b2", state: "rejected", answered: { said: "by hand" } } });
-    await press("Next");
+    await press("Next record");
     await question("Lamp");
     expect(answers).toEqual([]);
   });
@@ -143,7 +144,7 @@ describe("going through decisions one by one", () => {
     await question("Bell");
     await userEvent.type(screen.getByLabelText("Note (optional)"), "half said");
     expect(await first.say(WALK_ACTIONS.step, { to: "here" })).toMatchObject({ onThePage: { form: { note: "half said" } } });
-    await press("Stop");
+    await first.say(WALK_ACTIONS.step, { to: "stop" });
     expect(await screen.findByTestId("one-by-one-summary")).toHaveTextContent("4 still open");
     await press("Go on");
     await question("Bell");

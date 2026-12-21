@@ -5,6 +5,13 @@
   padding: var(--mantine-spacing-lg);
 }
 
+/* What stands above the record keeps the record's own width. */
+.above {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg) 0;
+}
+
 .step {
   position: fixed;
   top: 50%;
@@ -61,6 +68,7 @@
 
 /* Where the page is as wide as the record, the arrows are smaller and the record keeps clear of them. */
 @media (max-width: 1300px) {
+  .above,
   .page {
     padding-inline: 72px;
   }
@@ -80,6 +88,7 @@
 }
 
 @media (max-width: 640px) {
+  .above,
   .page {
     padding-inline: var(--mantine-spacing-sm);
   }
