@@ -50,8 +50,15 @@ describe("a paused shift", () => {
 
   it("starts a shift whose agent never came up", async () => {
     const sent = open(() => Response.json({ shiftId: "day" }));
-    renderWithProviders(<PausedShift projectId="p1" shift={{ ...paused, state: SHIFT_STATES.notArmed, pause: null, open: 2 }} />);
+    renderWithProviders(<PausedShift projectId="p1" shift={{ ...paused, state: SHIFT_STATES.notArmed, pause: null, open: 2, ticked: 0 }} />);
     await userEvent.click(await screen.findByRole("button", { name: "Start the shift" }));
+    await vi.waitFor(() => { expect(sent).toEqual([{}]); });
+  });
+
+  it("goes on with a shift that was reset after some of its items were done", async () => {
+    const sent = open(() => Response.json({ shiftId: "day" }));
+    renderWithProviders(<PausedShift projectId="p1" shift={{ ...paused, state: SHIFT_STATES.notArmed, pause: null, open: 1, ticked: 1 }} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Resume" }));
     await vi.waitFor(() => { expect(sent).toEqual([{}]); });
   });
 

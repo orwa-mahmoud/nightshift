@@ -11,13 +11,25 @@ export const GONE = "gone";
 /** How a shift stands, as a person reads it. */
 export type Standing = ShiftState | typeof UNFINISHED | typeof GONE;
 
-export const standingOf = (shift: Pick<ShiftSummary, "place" | "state" | "gone">): Standing => {
+/** What says how a shift stands: where it is, its state and its role. */
+type Stood = Pick<ShiftSummary, "place" | "state" | "role">;
+/** The same, with how much of its list is done. */
+type Counted = Stood & Pick<ShiftSummary, "open" | "ticked">;
+
+const isIdle = (shift: Counted): boolean =>
+  shift.role === AGENT_ROLES.coordinator && shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.notArmed && shift.open > 0;
+
+/** Whether a shift was worked and nothing runs it any more, as after a reset: Resume goes on with it as with a paused one. */
+export const isSetBack = (shift: Counted): boolean => isIdle(shift) && shift.ticked > 0;
+
+export const standingOf = (shift: Counted & Pick<ShiftSummary, "gone">): Standing => {
   if (shift.gone !== undefined) return GONE;
+  if (isSetBack(shift)) return SHIFT_STATES.stopped;
   return shift.place === SHIFT_PLACES.filed && shift.state === SHIFT_STATES.stopped ? UNFINISHED : shift.state;
 };
 
 /** The words key of a standing: an agent works, ends, is stopped or left for a reason, while a shift runs, pauses or finishes. */
-export const standingKey = (shift: Pick<ShiftSummary, "place" | "state" | "role" | "gone">): `state.${Standing}` | `agentState.${ShiftState}` | `floor.left.${LeaveReason}` => {
+export const standingKey = (shift: Counted & Pick<ShiftSummary, "gone">): `state.${Standing}` | `agentState.${ShiftState}` | `floor.left.${LeaveReason}` => {
   if (shift.role === AGENT_ROLES.coordinator) return `state.${standingOf(shift)}`;
   return shift.gone === undefined ? `agentState.${shift.state}` : `floor.left.${shift.gone}`;
 };
@@ -31,12 +43,8 @@ export const STANDING_COLOURS: Readonly<Record<Standing, string>> = {
   [GONE]: "red",
 };
 
-/** What says how a shift stands: where it is, its state and its role. */
-type Stood = Pick<ShiftSummary, "place" | "state" | "role">;
-
 /** Whether a shift never started and has items to do, as after a start whose agent did not come up. */
-export const isUnstarted = (shift: Pick<ShiftSummary, "place" | "state" | "role" | "open">): boolean =>
-  shift.role === AGENT_ROLES.coordinator && shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.notArmed && shift.open > 0;
+export const isUnstarted = (shift: Counted): boolean => isIdle(shift) && shift.ticked === 0;
 
 /** Whether a shift is paused: it left its work with items to do, and Resume goes on with it. */
 export const isPaused = (shift: Stood): boolean =>
