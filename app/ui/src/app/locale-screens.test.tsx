@@ -103,7 +103,7 @@ const payload = (url: string, language: string): unknown => {
   if (path.endsWith("/drafts")) return { drafts: [], orders: [], ordersPath: "" };
   if (path.endsWith("/findings")) return { findings: [] };
   if (path.endsWith("/labels")) return { priorities: [], tags: [] };
-  if (path.endsWith("/contract-templates")) return { templates: [] };
+  if (path.endsWith("/contract-templates")) return { contracts: [], items: [] };
   if (path.endsWith("/agent-defaults")) return { agents: { coordinator: SEAT, builder: SEAT, reviewer: SEAT } };
   if (path === "/api/schedules") return { schedules: [], problems: [], runsOnlyWhileAppIsOpen: true };
   if (path.endsWith("/chat/sessions/s1")) {

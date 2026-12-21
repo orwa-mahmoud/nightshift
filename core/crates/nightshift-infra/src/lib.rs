@@ -87,6 +87,7 @@ pub mod own_work;
 pub mod owner_request;
 pub mod ownership;
 pub mod paths;
+pub mod plan_choice;
 pub mod plan_record;
 pub mod plan_room;
 pub mod plans;

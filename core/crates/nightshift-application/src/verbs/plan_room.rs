@@ -119,9 +119,25 @@ fn record(site: &Site) {
         for (key, name, open) in plans {
             println!("plan file: {key} · {name} · {open} open");
         }
+        offers(site);
     }
     for line in plan_room::review(site) {
         println!("{line}");
+    }
+}
+
+/// What a new plan can start from: one line for each plan contract and each plan item template, the
+/// one in use marked, so a catalog with more than one entry is asked about.
+fn offers(site: &Site) {
+    use nightshift_infra::catalog::{PLAN_CONTRACTS, PLAN_ITEMS};
+    for (catalog, what) in [
+        (PLAN_CONTRACTS, "plan contract"),
+        (PLAN_ITEMS, "plan item template"),
+    ] {
+        for offer in nightshift_infra::plan_choice::offers(site, catalog) {
+            let mark = if offer.chosen { " · in use" } else { "" };
+            println!("{what}: {} · {}{mark}", offer.key, offer.title);
+        }
     }
 }
 

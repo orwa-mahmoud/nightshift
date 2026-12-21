@@ -1,12 +1,13 @@
 //! What the post-tool pulse does for every host: the liveness pulse, the item marks, and the
-//! notices it passes to the model (the owner's messages, unanswered phone questions, the receipt
-//! lines, a budget just spent, a standing stop-work order). Silent when there is nothing to say,
+//! notices it passes to the model (the owner's messages, unanswered phone questions, the settings
+//! in force, the receipt lines, a budget just spent, a standing stop-work order). Silent when there is nothing to say,
 //! and never fatal: a tool call never fails because the pulse could not write.
 
 mod cadence;
 pub mod checks;
 mod gone;
 mod owner;
+pub mod settings;
 mod spending;
 
 use cadence::{previous_get, report_due};
@@ -649,6 +650,11 @@ fn notices(site: &Site) -> String {
     } else {
         String::new()
     };
+    let settings_part = if armed(site) && !exists(site.path("stop")) {
+        settings::notice(site, agent)
+    } else {
+        String::new()
+    };
     let gone_part = if armed(site) && !agent && !exists(site.path("stop")) {
         gone::notice(site)
     } else {
@@ -674,6 +680,7 @@ fn notices(site: &Site) -> String {
         ask,
         comments,
         verdicts,
+        settings_part,
         receipts_part,
         checks_part,
         budget_part,

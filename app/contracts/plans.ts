@@ -446,14 +446,26 @@ export interface PlanResponse {
   readonly plan: Plan;
 }
 
-export interface ContractTemplate {
-  readonly id: "punch-list";
-  readonly source: "shipped";
+/** One entry a new plan can start from, by its catalog key: a plan contract, as the plan takes it, or a plan item template. */
+export interface PlanTemplate {
+  readonly key: string;
+  readonly title: string;
   readonly text: string;
+  /** The entry in use, the one a person is offered first. */
+  readonly inUse: boolean;
 }
 
+/** What a new plan can start from. A catalog with one entry gives it without asking; with more, the person picks. */
 export interface TemplatesResponse {
-  readonly templates: readonly ContractTemplate[];
+  readonly contracts: readonly PlanTemplate[];
+  readonly items: readonly PlanTemplate[];
+}
+
+/** A new plan: its name, and the plan contract and plan item template it takes by key; one left out is the one in use. */
+export interface NewPlan {
+  readonly name: string;
+  readonly contract?: string;
+  readonly itemTemplate?: string;
 }
 
 /** How a decision stands, from its record's status. An answer in words this version does not know is `answered`. */

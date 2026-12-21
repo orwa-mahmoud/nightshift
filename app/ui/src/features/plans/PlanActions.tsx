@@ -8,7 +8,7 @@ import { EFFORT_SUPPORT } from "@contracts/agents";
 import { MODEL_ROLES } from "@contracts/settings";
 import { QUERY_KEYS } from "@core/constants";
 import { ApiError } from "@shared/api/client";
-import { isRecord, projectIdField, requiredTextArgument, textArgument, textListArgument } from "@shared/catalog/arguments";
+import { isRecord, nullableTextArgument, projectIdField, requiredTextArgument, textArgument, textListArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useQueryClient } from "@tanstack/react-query";
 import { standingOf, useAgents, useCanWork, useModelChoices } from "@shared/agents/use-agents";
@@ -164,13 +164,29 @@ export const PlanActions = () => {
       descriptor: {
         key: PLAN_ACTIONS.create,
         kind: ACTION_KINDS.write,
-        description: "Start a new plan with a name, on the project's contract and with no items yet.",
+        description: "Start a new plan with a name and no items yet, on a plan contract and a plan item template from the catalogs; each left out is the one in use.",
         projectArgument: "projectId",
-        arguments: { type: "object", properties: { projectId: projectIdField(), name: { type: "string", description: "What the plan is about, in a few words." } }, required: ["projectId", "name"], additionalProperties: false },
+        arguments: {
+          type: "object",
+          properties: {
+            projectId: projectIdField(),
+            name: { type: "string", description: "What the plan is about, in a few words." },
+            contract: { type: "string", description: "The key of the plan contract it takes, from the plan-contracts catalog." },
+            itemTemplate: { type: "string", description: "The key of the plan item template its items take, from the plan-items catalog." },
+          },
+          required: ["projectId", "name"],
+          additionalProperties: false,
+        },
       },
       run: async (args) => {
         const projectId = requiredTextArgument(args, "projectId");
-        const { plan } = await createPlan(projectId, requiredTextArgument(args, "name").trim());
+        const contract = nullableTextArgument(args.contract, "contract");
+        const itemTemplate = nullableTextArgument(args.itemTemplate, "itemTemplate");
+        const { plan } = await createPlan(projectId, {
+          name: requiredTextArgument(args, "name").trim(),
+          ...(contract === null ? {} : { contract }),
+          ...(itemTemplate === null ? {} : { itemTemplate }),
+        });
         await changed(projectId, plan.key);
         return toldOf(projectId, plan);
       },

@@ -144,6 +144,13 @@ fn write(site: &Site, key: &str, body: Option<&str>) -> Result<Line, Refusal> {
     Ok(format!("wrote {rel}"))
 }
 
+/// Whether the file `key` names is there already, so scaffolding keeps it and reads nothing to
+/// write it.
+fn kept(site: &Site, key: &str) -> bool {
+    site.path(key)
+        .is_some_and(|dest| fs::symlink_metadata(dest).is_ok())
+}
+
 /// Write the named keys, or what every shift uses. Returns one line per file.
 ///
 /// # Errors
@@ -158,7 +165,15 @@ pub fn scaffold(site: &Site, keys: &[String]) -> Result<Vec<Line>, Refusal> {
             .find(|(k, _, _)| k == key)
             .map(|(_, _, t)| *t)
             .ok_or_else(|| (2, format!("scaffold: no template for {key}")))?;
-        lines.push(write(site, key, Some(template))?);
+        if key == "punch-list" && !kept(site, key) {
+            // A shift's punch list carries the plan contract in use, as a new plan does.
+            let (_, contract) = crate::plan_choice::contract(site, None)
+                .map_err(|why| (2, format!("scaffold: {why}")))?;
+            let filled = nightshift_domain::plan::with_contract(template, &contract);
+            lines.push(write(site, key, Some(&filled))?);
+        } else {
+            lines.push(write(site, key, Some(template))?);
+        }
     }
     if keys.iter().any(|k| k == "punch-list") {
         lines.push(write(site, "shift-log", None)?);

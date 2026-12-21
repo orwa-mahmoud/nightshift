@@ -101,6 +101,7 @@ mod rules_notice;
 mod rules_read;
 mod scaffold;
 mod schedule;
+mod settings_in_force;
 mod setup_project;
 mod share;
 mod shared_app;

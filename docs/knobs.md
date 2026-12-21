@@ -174,9 +174,9 @@ workspace portable between Claude Code, Codex, Cursor, and Antigravity.
 When a rules file lacks one of these keys, Setup offers to add it and adds nothing without your
 yes.
 
-Allowing the tool removes the mechanical denial. The scaffolded punch-list contract,
-`clockOutMessage`, and `freshRevivalPrompt` still say “park, don't ask”; owners who want an
-interactive shift must change those instructions before arming it too.
+Allowing the tool removes the mechanical denial. `clockOutMessage` and `freshRevivalPrompt` still
+say “park, don't ask”; owners who want an interactive shift must change those instructions before
+arming it too. The plan contract leaves it to the Questions setting the agent is told.
 
 Any other observable tool can use the same map:
 
@@ -452,28 +452,51 @@ the default in the table.
 A new workspace verifies nothing, because the gates a new owner has not written yet should not fail
 a shift. Set a profile once you have commands worth running.
 
-A plan can say how its own shift works, under a `## Shift` heading above its items. Start writes what it
-says into that shift's own rules file, so the project's rules and other shifts stay as they are:
+A plan keeps how its own shift works in its own `rules.json`, beside its `punch-list.md`, never in the
+plan's text. The app's plan page and Start window write it, and so does `ns plan-settings`:
+
+```bash
+ns plan-settings --plan "Night work" --checks "after every 3 items" \
+  --questions "ask, wait 10 minutes, then use the default" --length "5 hours"
+```
+
+`--checks` is `never`, `once, at the end`, `after each item`, `after every N items` or `every N
+minutes`. `--questions` is `use the default and go on`, or `ask, wait N minutes, then` one of `use
+the default`, `leave it open and go on` and `keep waiting`. `--length` is `no limit` or a number of
+hours, after which the shift starts nothing new. `project` takes the plan's own choice off. A setting
+the plan leaves out keeps the project's. Start moves the file with the plan, so it is that shift's own
+rules file and the project's rules and other shifts stay as they are; the length becomes the shift's
+deadline. The same file records the plan contract and plan item template the plan started from:
+
+```json
+{
+  "plan": { "contract": "recommended", "itemTemplate": "recommended" },
+  "shift": { "verificationProfile": "custom", "verificationEvery": "3 items", "hours": 5 },
+  "askOwner": { "mode": "ask", "waitMinutes": 10, "onTimeout": "default" }
+}
+```
+
+While the shift works, the agent is told the settings in force, read from the rules and the deadline
+at that moment: with each item, as `ns punch-list next` prints them, when its work on the shift
+begins, and as soon as one changes, such as a deadline moved with `ns extend`. The shift log records
+the settings at the start and each change, with its time.
+
+Who works the shift is the plan's own text, under a `## Shift` heading above its items:
 
 ```text
 ## Shift
 
-- Checks: after every 3 items
-- Questions: ask, wait 10 minutes, then use the default
-- Length: 5 hours
 - Main: claude model opus effort high
 - Builders: at most 3 at once: 2 × cursor model grok; 1 × codex
 ```
 
-`Checks` is `never`, `once, at the end`, `after each item`, `after every N items` or `every N
-minutes`. `Questions` is `use the default and go on`, or `ask, wait N minutes, then` one of `use the
-default`, `leave it open and go on` and `keep waiting`. `Length` is `no limit` or a number of hours,
-after which the shift starts nothing new. `Main` is the Coordinator: the agent the shift starts on when the
-command names none. `Builders` is how many may work at the same time and, after the colon, which agents they
-are; `none` works alone. `- Commits: coordinator` leaves Builders' edits for the Coordinator to commit once
-they are reviewed. An item's own `Touches:` line names the files it changes, so items that share none can be
-worked side by side. A line left out keeps the project's setting. The app's plan
-page and Start window write the same lines.
+`Main` is the Coordinator: the agent the shift starts on when the command names none. `Builders` is
+how many may work at the same time and, after the colon, which agents they are; `none` works alone.
+`- Commits: coordinator` leaves Builders' edits for the Coordinator to commit once they are reviewed.
+An item's own `Touches:` line names the files it changes, so items that share none can be worked side
+by side. A plan written before its settings were kept beside it may still say `Checks:`,
+`Questions:` and `Length:` there: Start reads them, and the first change from the app or
+`ns plan-settings` moves them into the plan's own rules.
 
 `baselineGates`, at the top level of `rules.json`, defaults to `false`. Set it to `true` and Start
 runs each `## Gates` command once in the work target before arming: a green gate is reported, and a

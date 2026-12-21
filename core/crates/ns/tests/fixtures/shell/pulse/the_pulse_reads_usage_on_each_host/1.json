@@ -6,7 +6,7 @@
     "pulse"
   ],
   "stdout": {
-    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"receipts: item 1. Done one. is ticked — write its closing paragraph in .nightshift/shifts/night/receipts/01-done-one-aa11.md now, before starting the next item.\\nreceipts: item 2. Open two. started — open .nightshift/shifts/night/receipts/02-open-two-bb22.md with one paragraph on the approach; sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Evidence · Check it yourself · Outputs · Parked decisions and snags; short evidence inline, large files in .nightshift/shifts/night/receipts/02-open-two-bb22/ linked relatively, and evidence that could not be produced written as `unavailable — <reason>`; if this item changes a database, write database.md in its receipt folder under .nightshift/shifts/night/receipts and add a Database changes section after Verification, as the database-changes guide of the nightshift skill says; Nightshift draws the diagrams from that file; the contract allows Builders: before you start it, hand any open item that touches other files and needs nothing from this one to a Builder with `ns start-agent --item <id> --host <host>`, then merge, gate and tick it as the Agents section of the nightshift skill says; order: this item says \\\"After items 1 and 3.\\\" — item 3 is still open.\\nreceipts: progress update due for 2. Open two. — refresh the progress paragraph in .nightshift/shifts/night/receipts/02-open-two-bb22.md: where it stands, what is left.\"}}\n"
+    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"settings: in force for this shift — Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done. `ns punch-list next` gives them with each item, and a notice like this one says when one changes.\\nreceipts: item 1. Done one. is ticked — write its closing paragraph in .nightshift/shifts/night/receipts/01-done-one-aa11.md now, before starting the next item.\\nreceipts: item 2. Open two. started — open .nightshift/shifts/night/receipts/02-open-two-bb22.md with one paragraph on the approach; sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Evidence · Check it yourself · Outputs · Parked decisions and snags; short evidence inline, large files in .nightshift/shifts/night/receipts/02-open-two-bb22/ linked relatively, and evidence that could not be produced written as `unavailable — <reason>`; if this item changes a database, write database.md in its receipt folder under .nightshift/shifts/night/receipts and add a Database changes section after Verification, as the database-changes guide of the nightshift skill says; Nightshift draws the diagrams from that file; the contract allows Builders: before you start it, hand any open item that touches other files and needs nothing from this one to a Builder with `ns start-agent --item <id> --host <host>`, then merge, gate and tick it as the Agents section of the nightshift skill says; order: this item says \\\"After items 1 and 3.\\\" — item 3 is still open.\\nreceipts: progress update due for 2. Open two. — refresh the progress paragraph in .nightshift/shifts/night/receipts/02-open-two-bb22.md: where it stands, what is left.\"}}\n"
   },
   "stderr": {
     "text": ""
@@ -69,7 +69,23 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-14 03:30:00 (UTC+04:00) · item 2 started\n"
+        "text": "2026-12-14 03:30:00 (UTC+04:00) · item 2 started\n2026-12-14 03:30:00 (UTC+04:00) · settings in force: Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/.shift-log-own",
+      "bytes": {
+        "text": "e269fc827a36decc\nfeb0692b48485aa4\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/usage/settings-told",
+      "bytes": {
+        "text": "Questions: use the default and go on\nChecks: never\nLength: no limit, the shift ends when every item is done\n"
       },
       "keptTime": false
     }

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH, ERROR_CODES } from "../contracts/api.js";
 import { CHARACTER_PATHS, type CharacterResponse } from "../contracts/characters.js";
 import { ASK_OWNER_SHIFT, PLAN_LACKS, PLAN_PLACES } from "../contracts/plans.js";
-import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, PlanAgentsResponse, AgentDefaults, WorktreeSettings } from "../contracts/plans.js";
+import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, PlanAgentsResponse, AgentDefaults, TemplatesResponse, WorktreeSettings } from "../contracts/plans.js";
 import type { ShiftsResponse } from "../contracts/shifts.js";
 import { SKILL_PATHS } from "../contracts/skills.js";
 import { fakeAgentPath, nsCommand, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
@@ -281,9 +281,11 @@ describe("plans and decisions", () => {
     expect(decisions.decisions.find((decision) => decision.id === "k7qm")?.receipt).toBe("archive/export-notes/receipts/02-keep-the-column-heading-n2co.md");
     const workers = (await (await call("GET", `/api/projects/${harborId}/agent-defaults`)).json()) as { agents: AgentDefaults };
     expect(workers.agents.builder).toEqual({ host: "", model: "", effort: "" });
-    const templates = (await (await call("GET", `/api/projects/${harborId}/contract-templates`)).json()) as { templates: { id: string; text: string }[] };
-    expect(templates.templates.map((entry) => entry.id)).toEqual(["punch-list"]);
-    expect(templates.templates[0]?.text.startsWith("# Punch List")).toBe(true);
+    const templates = (await (await call("GET", `/api/projects/${harborId}/contract-templates`)).json()) as TemplatesResponse;
+    expect(templates.contracts.map((entry) => [entry.key, entry.inUse])).toEqual([["recommended", true]]);
+    expect(templates.contracts[0]?.text.startsWith("## Never idle")).toBe(true);
+    expect(templates.contracts[0]?.text).not.toContain("When to use");
+    expect(templates.items.map((entry) => entry.key)).toEqual(["recommended"]);
     const missing = await call("GET", `/api/projects/${harborId}/plans/no-such-plan`);
     expect(missing.status).toBe(404);
     expect(await missing.json()).toEqual({ error: ERROR_CODES.notFound });
@@ -331,6 +333,59 @@ describe("plans and decisions", () => {
     const decisionPath = ".nightshift/inbox/decisions/keep-the-name-k7qm.md";
     expect(normalize(await readFile(join(project, decisionPath), "utf8"))).toBe(normalize(await readFile(join(direct, decisionPath), "utf8")));
 
+  });
+
+  it("starts a plan on the contract picked, and keeps how its shift works beside it, never in its text, as ns does", async () => {
+    const strict = "# Strict — every item reviewed\n\n## When to use\n\nShifts that ship.\n\n## Reviews\n\n- Review each item before its tick.\n";
+    for (const folder of [project, direct]) {
+      const own = join(folder, ".nightshift/catalogs/plan-contracts/strict.md");
+      await mkdir(dirname(own), { recursive: true });
+      await writeFile(own, strict);
+    }
+    const templates = (await (await call("GET", `/api/projects/${projectId}/contract-templates`)).json()) as TemplatesResponse;
+    expect(templates.contracts.map((entry) => [entry.key, entry.inUse])).toEqual([["recommended", true], ["strict", false]]);
+    expect(templates.contracts[1]?.text).toBe("## Reviews\n\n- Review each item before its tick.\n");
+
+    expect((await call("POST", `/api/projects/${projectId}/plans`, { name: "Delta", contract: "strict" })).status).toBe(200);
+    await ns("plan-new", direct, ["--name", "Delta", "--contract", "strict"]);
+    const list = ".nightshift/plans/delta/punch-list.md";
+    const rules = ".nightshift/plans/delta/rules.json";
+    const text = await readFile(join(project, list), "utf8");
+    expect(text).toContain("## Reviews\n\n- Review each item before its tick.\n\n## Gates");
+    expect(text).not.toContain("Never idle");
+    expect(text).toBe(await readFile(join(direct, list), "utf8"));
+    expect(JSON.parse(await readFile(join(project, rules), "utf8"))).toEqual({ plan: { contract: "strict", itemTemplate: "recommended" } });
+    const unknown = await call("POST", `/api/projects/${projectId}/plans`, { name: "Epsilon", contract: "lenient" });
+    expect(unknown.status).toBe(409);
+    expect(await unknown.text()).toContain("recommended, strict");
+
+    const edits = `/api/projects/${projectId}/plans/delta/edits`;
+    expect((await call("POST", edits, { op: "shift", checks: { kind: "items", count: 3 } })).status).toBe(200);
+    expect((await call("POST", edits, { op: "shift", questions: { ask: true, minutes: 15, onTimeout: "defer" }, hours: 5 })).status).toBe(200);
+    await ns("plan-settings", direct, ["--plan", "Delta", "--checks", "after every 3 items", "--questions", "ask, wait 15 minutes, then leave it open and go on", "--length", "5 hours"]);
+    expect(await readFile(join(project, list), "utf8")).toBe(text);
+    expect(JSON.parse(await readFile(join(project, rules), "utf8"))).toEqual({
+      plan: { contract: "strict", itemTemplate: "recommended" },
+      shift: { verificationProfile: "custom", verificationEvery: "3 items", hours: 5 },
+      askOwner: { mode: "ask", waitMinutes: 15, onTimeout: "defer" },
+    });
+    expect(await readFile(join(project, rules), "utf8")).toBe(await readFile(join(direct, rules), "utf8"));
+    const { plan } = (await (await call("GET", `/api/projects/${projectId}/plans/delta`)).json()) as { plan: Plan };
+    expect(plan.shift).toEqual({
+      checks: { value: { kind: "items", count: 3 }, source: "plan" },
+      questions: { value: { ask: true, minutes: 15, onTimeout: "defer" }, source: "plan" },
+      hours: { value: 5, source: "plan" },
+    });
+
+    // A plan written earlier says them in lines of its own: they are read, and leave its text once it is changed.
+    const alpha = join(project, ".nightshift/plans/alpha/punch-list.md");
+    const older = ALPHA.replace("## Items", "## Shift\n\n- Checks: never\n- Length: 2 hours\n\n## Items");
+    await writeFile(alpha, older);
+    const before = (await (await call("GET", `/api/projects/${projectId}/plans/alpha`)).json()) as { plan: Plan };
+    expect(before.plan.shift?.hours).toEqual({ value: 2, source: "plan" });
+    expect((await call("POST", `/api/projects/${projectId}/plans/alpha/edits`, { op: "shift", hours: 4 })).status).toBe(200);
+    expect(await readFile(alpha, "utf8")).toBe(ALPHA);
+    expect(JSON.parse(await readFile(join(project, ".nightshift/plans/alpha/rules.json"), "utf8"))).toEqual({ shift: { verificationProfile: "fast", verificationEvery: "", hours: 4 } });
   });
 
   it("reads every plain way of saying how an item is checked, after a save and a reopen, without asking for one", async () => {

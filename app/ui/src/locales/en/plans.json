@@ -77,8 +77,9 @@
   },
   "saved": "Saved",
   "templates": {
-    "punch-list": "Contract template for a new plan",
-    "failed": "The contract template could not be read."
+    "contract": "Plan contract: {{title}}",
+    "inUse": "Plan contract in use: {{title}}",
+    "failed": "The plan contracts could not be read."
   },
   "openOfTotal": "{{open}} open of {{total}} items",
   "gates": {
@@ -439,7 +440,14 @@
   "new": {
     "label": "New plan",
     "message": "Open the plan room for this project with the plan skill. Ask me first what I want to build, then shape the plan with me.",
-    "needsAgent": "Install an agent with the Nightshift plugin to make a plan."
+    "needsAgent": "Install an agent with the Nightshift plugin to make a plan.",
+    "choose": {
+      "title": "Start a new plan",
+      "hint": "Choose what the plan starts from. The ones in use are already chosen.",
+      "contract": "Plan contract",
+      "items": "Plan item template"
+    },
+    "picks": "Start it with the plan contract {{contract}} and the plan item template {{itemTemplate}}: pass them to ns plan-new as --contract and --item-template."
   },
   "pick": {
     "placeholder": "Pick a plan, or name a new one",

@@ -12,8 +12,7 @@ use crate::clock::{epoch_now, local_time, Precision};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 
-/// The minutes a shift waits for an answer when no rule says.
-pub const DEFAULT_WAIT_MINUTES: u64 = 10;
+pub use nightshift_domain::shift_choices::DEFAULT_WAIT_MINUTES;
 
 /// One `askOwner` value of the rules in force for the site's shift.
 fn rule(site: &Site, key: &str) -> Option<String> {

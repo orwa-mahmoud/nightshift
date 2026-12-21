@@ -299,6 +299,13 @@ impl Started {
 /// Why a plan was not started: the exit status `plan-new` gives and its message.
 pub type Refusal = (u8, String);
 
+/// The catalog entries a new plan from the template asks for; one left out is the one in use.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Picks {
+    pub contract: Option<String>,
+    pub item_template: Option<String>,
+}
+
 /// Where a new plan comes from.
 pub enum Source<'a> {
     /// The shipped template, under this name.
@@ -307,10 +314,16 @@ pub enum Source<'a> {
     Run(&'a str),
 }
 
-/// The file a new plan's text comes from, and the identity of the work it came from.
+/// The file a new plan's text comes from, and the identity of the work it came from; from the
+/// template, the contract and the plan item template it takes, by their keys, and the contract's
+/// text.
 enum Origin {
     List(PathBuf, Option<String>),
-    Template(PathBuf),
+    Template {
+        file: PathBuf,
+        contract: (String, String),
+        item_template: Option<String>,
+    },
 }
 
 fn refused(code: u8, message: &str) -> Refusal {
@@ -356,20 +369,30 @@ fn from_shift(site: &Site, run: &str) -> Result<(PathBuf, String, Option<String>
     Ok((list, name, source))
 }
 
-/// Start a plan in a folder of its own; one already under its name is kept as it is, with the
-/// shift's list untouched.
+/// Start a plan in a folder of its own, on the catalog entries in use; one already under its name
+/// is kept as it is, with the shift's list untouched.
 ///
 /// # Errors
-/// The refusal `plan-new` gives: no plan folders, no shift or an armed one, no template, no name
-/// to file by, a folder or file that is not plain, or a write that failed.
+/// As [`start_with`].
 pub fn start(site: &Site, source: &Source<'_>) -> Result<Started, Refusal> {
+    start_with(site, source, &Picks::default())
+}
+
+/// Start a plan in a folder of its own; from the template, on the catalog entries `picks` names.
+/// One already under its name is kept as it is, with the shift's list untouched.
+///
+/// # Errors
+/// The refusal `plan-new` gives: no plan folders, no shift or an armed one, no template, a catalog
+/// entry it does not hold, no name to file by, a folder or file that is not plain, or a write that
+/// failed.
+pub fn start_with(site: &Site, source: &Source<'_>, picks: &Picks) -> Result<Started, Refusal> {
     let root = root(site).ok_or_else(|| {
         refused(
             2,
             "this project keeps its plans in an older layout; preview the move with ns migrate-state, then make it with --apply",
         )
     })?;
-    let (origin, name) = origin_of(site, source)?;
+    let (origin, name) = origin_of(site, source, picks)?;
     let key = slug(&name);
     if key.is_empty() {
         return Err(refused(
@@ -397,10 +420,24 @@ pub fn start(site: &Site, source: &Source<'_>) -> Result<Started, Refusal> {
         .map_err(|_| refused(1, &format!("could not read the text for {folder}/{key}")))?;
     let came_from = match &origin {
         Origin::List(_, from) => from.clone(),
-        Origin::Template(_) => None,
+        Origin::Template { .. } => None,
     };
     let w = create(site, &key, &text, came_from)
         .map_err(|e| refused(1, &format!("could not write {folder}/{key}: {e}")))?;
+    let kept = match &origin {
+        Origin::Template {
+            contract,
+            item_template,
+            ..
+        } => crate::plan_choice::record_picks(site, &key, &contract.0, item_template.as_deref()),
+        Origin::List(list, _) => carry_rules(site, list, &key),
+    };
+    if let Err(why) = kept {
+        if let Err(e) = fs::remove_dir_all(&w.dir) {
+            eprintln!("plan-new: could not remove {}: {e}", w.dir.display());
+        }
+        return Err(refused(1, &why));
+    }
     if let (Origin::List(list, _), Source::Run(run)) = (origin, source) {
         let before = fs::read_to_string(&list).unwrap_or_default();
         take_items(site, &list, &w)?;
@@ -413,8 +450,12 @@ pub fn start(site: &Site, source: &Source<'_>) -> Result<Started, Refusal> {
 ///
 /// # Errors
 /// The shift cannot give its list, or there is no shipped template.
-fn origin_of(site: &Site, source: &Source<'_>) -> Result<(Origin, String), Refusal> {
+fn origin_of(site: &Site, source: &Source<'_>, picks: &Picks) -> Result<(Origin, String), Refusal> {
     match source {
+        Source::Run(_) if *picks != Picks::default() => Err(refused(
+            1,
+            "a plan from a shift keeps that shift's contract; name a contract or a plan item template only for a new plan",
+        )),
         Source::Run(run) => {
             let (list, name, from) = from_shift(site, run)?;
             Ok((Origin::List(list, from), name))
@@ -428,7 +469,26 @@ fn origin_of(site: &Site, source: &Source<'_>) -> Result<(Origin, String), Refus
                     &format!("no shipped punch-list template at {}", template.display()),
                 ));
             }
-            Ok((Origin::Template(template), (*name).to_owned()))
+            let contract = crate::plan_choice::contract(site, picks.contract.as_deref())
+                .map_err(|why| refused(1, &why))?;
+            let item_template = match &picks.item_template {
+                Some(key) => Some(
+                    crate::plan_choice::pick(site, crate::catalog::PLAN_ITEMS, Some(key))
+                        .map_err(|why| refused(1, &why))?
+                        .key,
+                ),
+                None => crate::plan_choice::pick(site, crate::catalog::PLAN_ITEMS, None)
+                    .ok()
+                    .map(|o| o.key),
+            };
+            Ok((
+                Origin::Template {
+                    file: template,
+                    contract,
+                    item_template,
+                },
+                (*name).to_owned(),
+            ))
         }
     }
 }
@@ -444,13 +504,39 @@ fn plan_text(site: &Site, origin: &Origin, name: &str, dir: &Path) -> io::Result
                 None => open,
             }
         }),
-        Origin::Template(template) => fs::read_to_string(template).map(|t| {
+        Origin::Template { file, contract, .. } => fs::read_to_string(file).map(|t| {
             plan::new_from_template(
                 name,
-                &plan::owner_template(&t, &site.workspace().display().to_string(), None),
+                &plan::owner_template(
+                    &plan::with_contract(&t, &contract.1),
+                    &site.workspace().display().to_string(),
+                    None,
+                ),
             )
         }),
     }
+}
+
+/// The new plan `key` from the shift whose punch list is `list` keeps that shift's own rules: the
+/// catalog entries it started from and the settings it chose.
+fn carry_rules(site: &Site, list: &Path, key: &str) -> Result<(), String> {
+    let Some(from) = list.parent().and_then(|dir| {
+        let rules = site.table().path_at(
+            nightshift_domain::layout::layout_version(site.state()),
+            "rules",
+        )?;
+        Some(dir.join(rules))
+    }) else {
+        return Ok(());
+    };
+    let rules = crate::plan_choice::read_rules(&from)?;
+    if rules.is_empty() {
+        return Ok(());
+    }
+    let to = crate::plan_choice::rules_file(site, key)
+        .ok_or("this layout keeps no rules beside a plan")?;
+    crate::plan_choice::write_rules(&to, &rules)
+        .map_err(|e| format!("{} was not written: {e}", to.display()))
 }
 
 /// The plan `w` exists: its open items taken out of the shift's `list`. If that fails, the plan

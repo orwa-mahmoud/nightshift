@@ -20,8 +20,77 @@ pub fn owner_template(text: &str, workspace: &str, shift: Option<&str>) -> Strin
         .fold(String::new(), |out, line| out + &line + "\n")
 }
 
-/// A new plan from the filled template: its title, the shipped contract and gates (everything
-/// after the template's title line and before `## Items`), then an empty `## Items`.
+/// The heading of a catalog entry's section that says when to use it: what the entry is for, not
+/// part of what it gives.
+const WHEN_TO_USE: &str = "When to use";
+
+/// What a plan-contracts catalog entry gives a plan: its sections, without the entry's title and
+/// its `## When to use` section.
+#[must_use]
+pub fn contract_text(entry: &str) -> String {
+    let mut out = String::new();
+    let mut skipping = false;
+    for (at, raw) in entry.split_terminator('\n').enumerate() {
+        let line = raw.strip_suffix('\r').unwrap_or(raw);
+        if at == 0 && line.starts_with("# ") {
+            continue;
+        }
+        if let Some(heading) = line.strip_prefix("## ") {
+            skipping = heading.trim().eq_ignore_ascii_case(WHEN_TO_USE);
+        }
+        if !skipping {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    let body = out.trim_matches('\n');
+    if body.is_empty() {
+        String::new()
+    } else {
+        format!("{body}\n")
+    }
+}
+
+/// `template` with `contract` written above its `## Gates` heading, or above `## Items` when it
+/// has no gates, or at its end when it has neither.
+#[must_use]
+pub fn with_contract(template: &str, contract: &str) -> String {
+    let contract = contract.trim_matches('\n');
+    if contract.is_empty() {
+        return template.to_owned();
+    }
+    let lines: Vec<&str> = template.split_terminator('\n').collect();
+    let heading = |name: &str| {
+        lines.iter().position(|raw| {
+            raw.strip_suffix('\r')
+                .unwrap_or(raw)
+                .strip_prefix(name)
+                .is_some_and(|rest| rest.chars().all(char::is_whitespace))
+        })
+    };
+    let at = heading("## Gates")
+        .or_else(|| heading("## Items"))
+        .unwrap_or(lines.len());
+    let before = lines[..at].join("\n");
+    let before = before.trim_end_matches('\n');
+    let after = lines[at..].join("\n");
+    let mut out = String::new();
+    if !before.is_empty() {
+        out.push_str(before);
+        out.push_str("\n\n");
+    }
+    out.push_str(contract);
+    out.push('\n');
+    if !after.is_empty() {
+        out.push('\n');
+        out.push_str(&after);
+        out.push('\n');
+    }
+    out
+}
+
+/// A new plan from the filled template: its title, the contract and gates (everything after the
+/// template's title line and before `## Items`), then an empty `## Items`.
 #[must_use]
 pub fn new_from_template(name: &str, filled: &str) -> String {
     let mut out = format!("# Punch List — {name}\n");
@@ -280,4 +349,44 @@ fn item_mark(line: &str) -> Option<u8> {
         && b[4] == b']'
         && matches!(b[3], b' ' | b'x' | b'X' | b'-'))
     .then(|| b[3])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ENTRY: &str = "# Strict — every item reviewed\n\n## When to use\n\nShifts that ship.\n\n## Rules\n\n- Review each item.\n\n## Site discipline\n\n- Push nothing.\n";
+
+    #[test]
+    fn a_contract_entry_gives_its_sections_without_its_title_or_when_to_use() {
+        assert_eq!(
+            contract_text(ENTRY),
+            "## Rules\n\n- Review each item.\n\n## Site discipline\n\n- Push nothing.\n"
+        );
+        assert_eq!(contract_text("# Empty\n\n## When to use\n\nNever.\n"), "");
+    }
+
+    #[test]
+    fn the_contract_goes_above_the_gates_and_the_plan_keeps_it() {
+        let template = "# Punch List\n\n> The enforced to-do.\n\n## Gates\n\n_None configured._\n\n## Items\n\n<!-- empty -->\n";
+        let filled = with_contract(template, &contract_text(ENTRY));
+        assert_eq!(
+            filled,
+            "# Punch List\n\n> The enforced to-do.\n\n## Rules\n\n- Review each item.\n\n## Site discipline\n\n- Push nothing.\n\n## Gates\n\n_None configured._\n\n## Items\n\n<!-- empty -->\n"
+        );
+        let plan = new_from_template("Night work", &filled);
+        assert!(plan.starts_with("# Punch List — Night work\n"));
+        assert!(plan.contains("## Rules\n\n- Review each item.\n"));
+        assert!(plan.ends_with("_None configured._\n\n## Items\n\n"));
+    }
+
+    #[test]
+    fn a_template_without_gates_takes_the_contract_above_its_items() {
+        assert_eq!(
+            with_contract("# P\n\n## Items\n", "## Rules\n\n- One.\n"),
+            "# P\n\n## Rules\n\n- One.\n\n## Items\n"
+        );
+        assert_eq!(with_contract("# P\n", "## Rules\n"), "# P\n\n## Rules\n");
+        assert_eq!(with_contract("# P\n\n## Items\n", ""), "# P\n\n## Items\n");
+    }
 }

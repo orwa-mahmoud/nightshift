@@ -6,7 +6,10 @@ ns punch-list — the gates block and one item, printed exactly as the owner wro
 
 The `## Gates` block may legitimately change mid-shift, so an item needs it fresh — and reading
 the whole punch list to see one block is thousands of tokens per item on a long list. This prints
-the two things an item actually needs and nothing else.
+the two things an item actually needs and nothing else. While the shift is at work, a
+`settings in force:` block follows the gates: what happens to a question only the owner can
+answer, when the checks run, and when the shift ends, as they stand at that moment. The punch list
+never holds them.
 
 It is a reader and only a reader. Nothing here rewrites, reorders, renumbers or summarises an
 item: what comes out is the file's own text, byte for byte, so a model working from it is
