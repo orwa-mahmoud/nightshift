@@ -475,6 +475,16 @@ pub fn watchman_of(project: &Path, shift: &Shift) -> Option<(String, u64)> {
     Some((host, minutes.parse().ok()?))
 }
 
+/// Whether the runtime state of a live `shift` is damaged, so that only Reset takes it further.
+#[must_use]
+pub fn damaged(project: &Path, shift: &Shift) -> bool {
+    shift.role == Role::Shift
+        && !shift.live_name.is_empty()
+        && Site::open(project, None).is_ok_and(|s| {
+            nightshift_infra::stuck_state::damaged(&s.for_shift(&shift.live_name))
+        })
+}
+
 /// Since when the running `shift` is at work in the background because the watchman brought its
 /// stopped conversation back; `None` when it is not.
 #[must_use]

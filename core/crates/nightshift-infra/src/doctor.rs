@@ -105,6 +105,8 @@ struct Report {
     /// The part of the project the lines being added are about.
     area: &'static str,
     findings: Vec<Finding>,
+    /// The shift the report is about, by the name a command takes.
+    shift: Option<String>,
 }
 
 impl Report {
@@ -174,6 +176,12 @@ impl Report {
     fn fix(&mut self, command: &[&str]) {
         if let Some(last) = self.findings.last_mut().filter(|f| f.level != Level::Works) {
             last.fix = Some(command.iter().map(|w| (*w).to_owned()).collect());
+        }
+    }
+    /// Reset, for a warning about runtime state nothing else can set right.
+    fn reset(&mut self) {
+        if let Some(shift) = self.shift.clone() {
+            self.fix(&["reset-shift", "--shift", &shift]);
         }
     }
     /// The choice about `shift` that `command` makes, for what the last warning leaves to the owner.
@@ -346,6 +354,7 @@ pub fn report(site: &Site, origin: &Origin) -> String {
 #[must_use]
 pub fn examine(site: &Site, origin: &Origin) -> (String, Vec<Finding>) {
     let mut r = link(origin);
+    r.shift = site.selected_shift();
     let ns = site.state().root().to_path_buf();
     r.area = "records";
     tracked(&mut r, &ns);

@@ -20,6 +20,7 @@ pub(super) fn session(r: &mut Report, site: &Site, seen: &mut Seen) {
             "sessionUnusable",
             "shift-session path is not a usable file"
         ));
+        r.reset();
         return;
     }
     if !file.is_file() {
@@ -154,6 +155,7 @@ pub(super) fn lease_lines(r: &mut Report, site: &Site, origin: &Origin, seen: &m
                 command = stop
             ),
         );
+        r.reset();
         return;
     };
     seen.lease_state = "valid";
@@ -216,6 +218,7 @@ fn lease_holder(r: &mut Report, l: &lease::Lease, seen: &Seen, stop: &str) {
                 command = stop
             ),
         );
+        r.reset();
     }
 }
 
@@ -263,6 +266,7 @@ fn recovery_lines(
             r.fact(worker_alive());
             r.act(Act::Confirm, wait());
         } else {
+            r.reset();
             r.fact(said!(
                 "recoveryUnconfirmed",
                 "recovery worker is not confirmed alive after a failed clock-out; run {command}, then Start",

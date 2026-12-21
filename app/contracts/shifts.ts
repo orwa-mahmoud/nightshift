@@ -548,6 +548,8 @@ export interface ShiftDetail extends ShiftSummary {
   readonly branch?: ShiftBranch;
   /** Since when the watchman's session works it in the background, as an ISO time; left out when its conversation works it or nobody does. */
   readonly broughtBack?: string;
+  /** True when its runtime state is damaged, so that only Reset takes it further. */
+  readonly damaged?: true;
   /** When a running shift stops, as an ISO time; left out for one with no deadline, and for any other shift. */
   readonly deadline?: string;
   readonly items: readonly ShiftItem[];

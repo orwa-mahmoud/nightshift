@@ -34,6 +34,7 @@ import { castOf } from "./floor/cast";
 import { useCastSeats } from "./floor/characters";
 import { BroughtBack } from "./BroughtBack";
 import { Deadline } from "./Deadline";
+import { DamagedShift } from "./DamagedShift";
 import { DesertedShift } from "./DesertedShift";
 import { FloorButton } from "./FloorButton";
 import { ArchiveShift } from "./ArchiveShift";
@@ -287,6 +288,7 @@ export const ShiftPage = () => {
           <ShiftHero shift={data} pace={pace} work={work} cast={cast} />
           <div className={layout.split}>
             <aside className={layout.aside}>
+              <DamagedShift projectId={projectId} shift={data} />
               <DesertedShift shift={data} />
               {data.watch === SHIFT_WATCH.unwatched && data.gone === undefined && <Unwatched projectId={projectId} shiftId={data.id} />}
               <PausedShift projectId={projectId} shift={data} />

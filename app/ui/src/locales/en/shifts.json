@@ -688,5 +688,12 @@
     "title": "At work in the background",
     "since": "Its conversation stopped, and the watchman brought it back {{when}}. The agent's own window may still show where it stopped.",
     "writing": "Write in that conversation and the background session ends, so the shift is yours again."
+  },
+  "reset": {
+    "label": "Reset",
+    "damaged": "Its runtime state is damaged",
+    "about": "Nightshift cannot tell who works on it, or cannot finish stopping it, so it can neither go on nor end.",
+    "title": "Reset this shift?",
+    "body": "It stops, and its deadline and temporary markers are removed. Its items, receipts, decisions and work stay, and starting it again goes on where it was."
   }
 }

@@ -375,6 +375,9 @@ fn one(project_id: &str, shift_id: &str) -> Answer {
         if let Some(watch) = shift_actions::watch_state(&project, &shift) {
             body["watch"] = json!(watch);
         }
+        if shift_actions::damaged(&project, &shift) {
+            body["damaged"] = json!(true);
+        }
         if let Some(at) = shift_actions::brought_back(&project, &shift) {
             body["broughtBack"] = json!(utc_text(at));
         }

@@ -33,19 +33,23 @@ pub(super) fn markers(r: &mut Report, site: &Site, seen: &mut Seen) -> Markers {
     };
     if ended_link {
         r.warn(unusable("ended"));
+        r.reset();
     }
     let (session_end, se_link) = marker("session-end");
     if se_link {
         r.warn(unusable("session-end"));
+        r.reset();
     }
     let (pulse, pulse_link) = marker("pulse");
     if pulse_link {
         r.warn(unusable("shift-pulse"));
+        r.reset();
     }
     let stall_path = site.path("stall").unwrap_or_default();
     let mut stall = String::new();
     if is_link(&stall_path) {
         r.warn(unusable("stall"));
+        r.reset();
     } else if stall_path.is_file() {
         stall = status::stall_attempts(site);
         for why in progress::unread(site) {
@@ -283,6 +287,7 @@ fn deadline_file(r: &mut Report, site: &Site) -> String {
             "{marker} path is not a usable file",
             marker = "deadline"
         ));
+        r.reset();
         return String::new();
     }
     if !path.is_file() {
@@ -299,6 +304,7 @@ fn deadline_file(r: &mut Report, site: &Site) -> String {
             "deadlineNotEpoch",
             "deadline is not a UNIX epoch — watchmen compare integer seconds"
         ));
+        r.reset();
         return String::new();
     }
     // While an extension is being written, both places already hold the new deadline.

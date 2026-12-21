@@ -9,6 +9,7 @@ import type { PlacedFinding } from "./health";
 import { commandOf, countsOf, findingsOf, LEVEL_COLOURS } from "./health";
 import { OwnerChoice } from "./OwnerChoice";
 import { InlineText } from "@shared/markdown/InlineText";
+import { RESET_VERB, ResetShift } from "@shared/shifts/ResetShift";
 import { adviceText, foundText } from "./wording";
 
 /** Three lines of small text; a longer "what to do" folds to them, the rest one click away. */
@@ -49,7 +50,8 @@ const FindingRow = ({ projectId, placed, onFix, fixing }: Readonly<{ projectId: 
           </Spoiler>
         )}
         {finding.choices.length > 0 && <OwnerChoice projectId={projectId} finding={finding} onFix={onFix} fixing={fixing} />}
-        {finding.fix !== null && (
+        {finding.fix !== null && finding.fix[0] === RESET_VERB && <ResetShift projectId={projectId} shift={finding.fix.at(-1) ?? ""} />}
+        {finding.fix !== null && finding.fix[0] !== RESET_VERB && (
           <Group gap="xs" wrap="wrap" align="center">
             <Button size="compact-sm" loading={fixing} onClick={() => { if (finding.fix !== null) onFix(finding.fix); }}>
               {t("fix")}
