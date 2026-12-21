@@ -38,7 +38,7 @@
   },
   "notRecorded": "not recorded",
   "modelNotRecorded": "Model not recorded",
-  "teammatesLater": "By teammate appears once a second person files a shift",
+  "teammatesLater": "By teammate appears once a second person starts a shift",
   "filters": {
     "period": "Period",
     "periods": {
@@ -55,7 +55,13 @@
     "noModel": "No model by that name",
     "clear": "Clear filters",
     "empty": "No usage recorded for this filter.",
-    "reversed": "Pick a first day on or before the last day."
+    "reversed": "Pick a first day on or before the last day.",
+    "project": "Project",
+    "allProjects": "All projects",
+    "noProject": "No project by that name",
+    "teammate": "Teammate",
+    "allTeammates": "All teammates",
+    "noTeammate": "Nobody by that name"
   },
   "entry": {
     "version": "Version {{version}}",

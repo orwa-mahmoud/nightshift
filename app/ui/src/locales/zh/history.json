@@ -38,7 +38,7 @@
   },
   "notRecorded": "未记录",
   "modelNotRecorded": "未记录模型",
-  "teammatesLater": "第二位成员归档班次后，这里会按团队成员显示",
+  "teammatesLater": "第二位成员开始班次后，这里会按团队成员显示",
   "filters": {
     "period": "时间段",
     "periods": {
@@ -55,7 +55,13 @@
     "noModel": "没有这个名称的模型",
     "clear": "清除筛选条件",
     "empty": "此筛选条件下没有记录的用量。",
-    "reversed": "请选择不晚于结束日期的开始日期。"
+    "reversed": "请选择不晚于结束日期的开始日期。",
+    "project": "项目",
+    "allProjects": "所有项目",
+    "noProject": "没有这个名称的项目",
+    "teammate": "团队成员",
+    "allTeammates": "所有团队成员",
+    "noTeammate": "没有这个名字的人"
   },
   "entry": {
     "version": "版本 {{version}}",

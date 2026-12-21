@@ -75,6 +75,8 @@ export const usageQuery = (filter: UsageFilter): string => {
   if (filter.from !== undefined) params.set(USAGE_QUERY.from, String(filter.from));
   if (filter.to !== undefined) params.set(USAGE_QUERY.to, String(filter.to));
   for (const model of filter.models ?? []) params.append(USAGE_QUERY.model, model);
+  for (const project of filter.projects ?? []) params.append(USAGE_QUERY.project, project);
+  for (const teammate of filter.teammates ?? []) params.append(USAGE_QUERY.teammate, teammate);
   const query = params.toString();
   return query === "" ? "" : `?${query}`;
 };

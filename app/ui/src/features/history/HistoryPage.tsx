@@ -19,7 +19,7 @@ import { byWorkingTime, modelEntries, type UsageEntry } from "./usage-views";
 
 const VIEWS = { projects: "projects", models: "models", teammates: "teammates" } as const;
 type View = (typeof VIEWS)[keyof typeof VIEWS];
-/** Teammates only tell something apart once more than one person has filed a shift. */
+/** Teammates only tell something apart once more than one person has started a shift. */
 const TEAMMATES_FROM = 2;
 
 const entriesOf = (view: View, data: UsageOverview): readonly UsageEntry[] => {
@@ -31,27 +31,37 @@ const entriesOf = (view: View, data: UsageOverview): readonly UsageEntry[] => {
 };
 
 /**
- * The usage the filter asks for. The period alone names the models to pick from; a chosen model
- * then narrows it to every spelling the records use for that model.
+ * The usage the filter asks for. The period alone names the models, projects and teammates to pick
+ * from; the chosen ones then narrow it together, a model by every spelling the records use for it.
  */
 const useFilteredUsage = () => {
   const filter = useUsageFilterState();
-  const { period, from, to, model } = filter.state;
+  const { period, from, to, model, project, teammate } = filter.state;
   const bounds = useMemo(() => periodBounds(period, new Date(), { from, to }), [period, from, to]);
   const inPeriod = useUsage(bounds);
   const choices = useMemo(() => modelChoices(inPeriod.data?.models ?? []), [inPeriod.data]);
   const chosen = choices.find((choice) => choice.name === model);
-  const onModel = useUsage(bounds !== undefined && chosen !== undefined ? { ...bounds, models: chosen.models } : undefined);
-  return { filter, choices, reversed: period === PERIODS.custom && bounds === undefined, usage: chosen === undefined ? inPeriod : onModel };
+  const projects = inPeriod.data?.projects ?? [];
+  const people = inPeriod.data?.teammates ?? [];
+  const teammates = people.length >= TEAMMATES_FROM ? people : [];
+  // One the period does not hold, as from an older link, narrows nothing.
+  const narrowed = {
+    ...(chosen === undefined ? {} : { models: chosen.models }),
+    ...(projects.some(({ projectId }) => projectId === project) && project !== null ? { projects: [project] } : {}),
+    ...(teammate !== null && teammates.includes(teammate) ? { teammates: [teammate] } : {}),
+  };
+  const any = Object.keys(narrowed).length > 0;
+  const chosenOnly = useUsage(bounds !== undefined && any ? { ...bounds, ...narrowed } : undefined);
+  return { filter, choices, projects, teammates, reversed: period === PERIODS.custom && bounds === undefined, usage: any ? chosenOnly : inPeriod };
 };
 
-/** Usage across every project: the totals, then one view at a time by project, model or teammate, for the period and model chosen. */
+/** Usage across every project: the totals, then one view at a time by project, model or teammate, for the period, project, teammate and model chosen. */
 export const HistoryPage = () => {
   const { t } = useTranslation(NAMESPACES.history);
   const format = useFormat();
-  const { filter, choices, reversed, usage } = useFilteredUsage();
+  const { filter, choices, projects, teammates: people, reversed, usage } = useFilteredUsage();
   const data = usage.data;
-  const teammates = (data?.byTeammate.length ?? 0) >= TEAMMATES_FROM;
+  const teammates = people.length > 0;
   const views: View[] = teammates ? [VIEWS.projects, VIEWS.models, VIEWS.teammates] : [VIEWS.projects, VIEWS.models];
   const [view, show] = useViewParam("by", views);
   const icons = { [VIEWS.projects]: <IconStack2 size={16} />, [VIEWS.models]: <IconSparkles size={16} />, [VIEWS.teammates]: <IconUsers size={16} /> };
@@ -61,7 +71,7 @@ export const HistoryPage = () => {
     <>
       <PageHeading name={t("title")} />
       <InPageBar slot="tools">
-        <UsageFilters filter={filter} choices={choices} reversed={reversed} />
+        <UsageFilters filter={filter} choices={choices} projects={projects} teammates={people} reversed={reversed} />
       </InPageBar>
       <InPageBar slot="sections">
         <ViewSwitch inBar label={t("title")} value={view} onChange={show} options={views.map((value) => ({ value, label: t(`views.${value}`), icon: icons[value] }))} />

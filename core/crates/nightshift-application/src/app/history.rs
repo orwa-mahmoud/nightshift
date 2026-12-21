@@ -14,6 +14,7 @@ use nightshift_domain::layout::{
 use nightshift_domain::naming::slug;
 use nightshift_domain::session_spend;
 use nightshift_domain::usage_rollup::{self, Filter, Overview, Place, Placed};
+use nightshift_infra::plan_record;
 
 use nightshift_infra::shift_folder::CLAIM;
 
@@ -66,13 +67,18 @@ fn kept<T: Default>(what: &str, read: Result<T, RecordError>) -> T {
     })
 }
 
-/// A teammate's name from a shift's member settings: one word on its first line.
-fn member_name(text: &str) -> Option<String> {
-    let line = text.lines().next().unwrap_or("").trim();
-    (!line.is_empty()
-        && line.chars().count() <= 200
-        && !line.contains(|c: char| c.is_whitespace() || c == '/' || c == '\\'))
-    .then(|| line.to_owned())
+/// The person who last started the shift whose folder is `dir`, by the Git user name its record
+/// keeps; `None` when no name was recorded.
+fn started_by(table: &nightshift_domain::layout::LayoutTable, dir: &Path) -> Option<String> {
+    let record = kept(
+        "a shift's record",
+        in_folder(table, dir, "shift-plan-record").map(Some),
+    )?;
+    plan_record::lines(&record)
+        .into_iter()
+        .rev()
+        .find(|(action, name, _)| action == "started" && name != "unknown")
+        .map(|(_, name, _)| name)
 }
 
 /// The session lines of the receipt file `name`: its ledger once the shift keeps one, which the
@@ -123,16 +129,13 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
         // A shift part of which is filed already has the same sessions in both places.
         let mut counted = HashSet::new();
         for (name, dir, filed) in dirs {
-            let member = kept(
-                "member settings",
-                head(&in_folder(&table, &dir, "member-settings")?),
-            );
+            let teammate = started_by(&table, &dir);
             let at = Place {
                 project_id: project.id.clone(),
                 project_name: project.name.clone(),
                 shift: name,
                 filed,
-                teammate: member.as_deref().and_then(member_name),
+                teammate,
             };
             let mut lines = session_lines(&table, &dir);
             lines.retain(|line| !counted.contains(&(at.shift.clone(), line.clone())));

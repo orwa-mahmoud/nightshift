@@ -40,7 +40,7 @@ const word = (language: string, namespace: string, key: string): string => {
 };
 
 const TOTALS = { workingSeconds: null, pausedSeconds: null, pauses: [], input: null, cacheWrite: null, cacheRead: null, output: null, reasoning: null };
-const USAGE = { total: TOTALS, byProject: [{ projectId: "p1", name: "harbor", totals: TOTALS }], byShift: [], byModel: [], byTeammate: [], models: [] };
+const USAGE = { total: TOTALS, byProject: [{ projectId: "p1", name: "harbor", totals: TOTALS }], byShift: [], byModel: [], byTeammate: [], models: [], projects: [], teammates: [] };
 const SEAT = { host: "claude", model: "", effort: "" };
 const SHIFT: ShiftDetail = {
   id: "tidy-logs",

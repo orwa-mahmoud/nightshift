@@ -48,6 +48,8 @@ fn overview_json(o: &Overview) -> Value {
         "byModel": o.by_model.iter().map(|(m, host, t)| json!({ "model": m, "host": host, "totals": totals_json(t) })).collect::<Vec<_>>(),
         "byTeammate": o.by_teammate.iter().map(|(who, t)| json!({ "teammate": who, "totals": totals_json(t) })).collect::<Vec<_>>(),
         "models": o.models,
+        "projects": o.projects.iter().map(|(id, name)| json!({ "projectId": id, "name": name })).collect::<Vec<_>>(),
+        "teammates": o.teammates,
     })
 }
 
@@ -106,11 +108,20 @@ fn filter_of(url: &str) -> Result<Filter, String> {
             filter.from = Some(epoch(k)?);
         } else if k == value("USAGE_QUERY", "to") {
             filter.to = Some(epoch(k)?);
-        } else if k == value("USAGE_QUERY", "model") {
+        } else {
+            let list = if k == value("USAGE_QUERY", "model") {
+                &mut filter.models
+            } else if k == value("USAGE_QUERY", "project") {
+                &mut filter.projects
+            } else if k == value("USAGE_QUERY", "teammate") {
+                &mut filter.teammates
+            } else {
+                continue;
+            };
             if v.is_empty() {
                 return Err(format!("{k} cannot be empty"));
             }
-            filter.models.push(v);
+            list.push(v);
         }
     }
     if let (Some(from), Some(to)) = (filter.from, filter.to) {

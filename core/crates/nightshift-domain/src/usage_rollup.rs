@@ -98,6 +98,18 @@ pub struct Place {
     pub teammate: Option<String>,
 }
 
+/// What Claude Code names in place of a model on a message it wrote itself, where no model ran.
+const NO_MODEL: &str = "<synthetic>";
+
+/// The model a session line names, without the messages no model wrote; `None` when none is left.
+fn real_model(named: &str) -> Option<String> {
+    let models: Vec<&str> = named
+        .split('+')
+        .filter(|m| !m.is_empty() && *m != NO_MODEL)
+        .collect();
+    (!models.is_empty()).then(|| models.join("+"))
+}
+
 /// The session in its place. A line may name the agent it was: its sessions are its shift's.
 #[must_use]
 pub fn place(s: &Spend, at: &Place) -> Placed {
@@ -108,7 +120,7 @@ pub fn place(s: &Spend, at: &Place) -> Placed {
         filed: at.filed,
         teammate: at.teammate.clone(),
         host: s.host.clone(),
-        model: s.model.clone(),
+        model: s.model.as_deref().and_then(real_model),
         started_at: s.started_at,
         totals: Totals::of(s),
     }
@@ -135,8 +147,11 @@ pub struct Overview {
     pub by_model: Vec<(String, Option<String>, Totals)>,
     /// By teammate, the sessions no teammate ran last.
     pub by_teammate: Vec<(Option<String>, Totals)>,
-    /// Every model the sessions name, before a model filter narrows them.
+    /// Every model, project `(id, name)` and teammate of the period's sessions, before those filters
+    /// narrow them.
     pub models: Vec<String>,
+    pub projects: Vec<(String, String)>,
+    pub teammates: Vec<String>,
 }
 
 /// The sessions added up. A session with no model counts in the totals and stays out of the
@@ -145,6 +160,8 @@ pub struct Overview {
 pub fn roll_up(sessions: &[Placed]) -> Overview {
     let mut o = Overview {
         models: models_of(sessions),
+        projects: projects_of(sessions),
+        teammates: teammates_of(sessions),
         ..Overview::default()
     };
     let mut unassigned: Option<Totals> = None;
@@ -246,13 +263,35 @@ pub fn models_of(sessions: &[Placed]) -> Vec<String> {
     models
 }
 
+/// The projects the sessions belong to, `(id, name)`, once each, in name order.
+fn projects_of(sessions: &[Placed]) -> Vec<(String, String)> {
+    let mut projects: Vec<(String, String)> = sessions
+        .iter()
+        .map(|s| (s.project_id.clone(), s.project_name.clone()))
+        .collect();
+    projects.sort_by(|a, b| by_text(&a.1, &b.1).then_with(|| by_text(&a.0, &b.0)));
+    projects.dedup_by(|a, b| a.0 == b.0);
+    projects
+}
+
+/// The people who started the sessions' shifts, once each, in name order.
+fn teammates_of(sessions: &[Placed]) -> Vec<String> {
+    let mut teammates: Vec<String> = sessions.iter().filter_map(|s| s.teammate.clone()).collect();
+    teammates.sort_by(|a, b| by_text(a, b));
+    teammates.dedup();
+    teammates
+}
+
 /// Which sessions a view counts: those that started from `from` up to, not including, `to`, on
-/// one of `models`. A bound or list left out narrows nothing.
+/// one of `models`, in one of `projects` (by id), of a shift one of `teammates` started. A bound or
+/// list left out narrows nothing.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Filter {
     pub from: Option<u64>,
     pub to: Option<u64>,
     pub models: Vec<String>,
+    pub projects: Vec<String>,
+    pub teammates: Vec<String>,
 }
 
 fn in_period(s: &Placed, f: &Filter) -> bool {
@@ -263,12 +302,18 @@ fn in_period(s: &Placed, f: &Filter) -> bool {
         .is_some_and(|at| f.from.is_none_or(|from| at >= from) && f.to.is_none_or(|to| at < to))
 }
 
-fn on_model(s: &Placed, f: &Filter) -> bool {
-    f.models.is_empty() || s.model.as_ref().is_some_and(|m| f.models.contains(m))
+/// Whether the filter keeps the session's model, project and teammate.
+fn wanted(s: &Placed, f: &Filter) -> bool {
+    let named = |list: &[String], value: Option<&String>| {
+        list.is_empty() || value.is_some_and(|v| list.contains(v))
+    };
+    named(&f.models, s.model.as_ref())
+        && named(&f.projects, Some(&s.project_id))
+        && named(&f.teammates, s.teammate.as_ref())
 }
 
-/// The usage of the sessions `filter` keeps; the model list is the period's, so a model filter
-/// never hides the other models to choose from.
+/// The usage of the sessions `filter` keeps; the lists of models, projects and teammates are the
+/// period's, so a filter never hides the others to choose from.
 #[must_use]
 pub fn roll_up_filtered(sessions: &[Placed], filter: &Filter) -> Overview {
     let period: Vec<Placed> = sessions
@@ -278,11 +323,13 @@ pub fn roll_up_filtered(sessions: &[Placed], filter: &Filter) -> Overview {
         .collect();
     let kept: Vec<Placed> = period
         .iter()
-        .filter(|s| on_model(s, filter))
+        .filter(|s| wanted(s, filter))
         .cloned()
         .collect();
     Overview {
         models: models_of(&period),
+        projects: projects_of(&period),
+        teammates: teammates_of(&period),
         ..roll_up(&kept)
     }
 }
@@ -334,5 +381,33 @@ mod tests {
         assert_eq!(only.total.working_seconds, Some(1000));
         assert_eq!(only.models, ["gpt", "haiku"]);
         assert_eq!(only.by_model.len(), 1);
+        let hers = roll_up_filtered(
+            &[
+                session("a 1796148000 1796149800 1800 500 200 ticked host=claude/haiku", "x", Some("mina")),
+                session("b 1796150000 1796151000 1000 - 100 ticked host=codex/gpt", "y", Some("jules")),
+            ],
+            &Filter {
+                teammates: vec!["mina".into()],
+                projects: vec!["p".into()],
+                ..Filter::default()
+            },
+        );
+        assert_eq!(hers.total.working_seconds, Some(1800));
+        assert_eq!(hers.teammates, ["jules", "mina"]);
+    }
+
+    #[test]
+    fn a_message_no_model_wrote_names_no_model() {
+        let of = |model: &str| {
+            session(
+                &format!("a 1796148000 1796149800 1800 500 200 ticked host=claude/{model}"),
+                "x",
+                None,
+            )
+            .model
+        };
+        assert_eq!(of("<synthetic>"), None);
+        assert_eq!(of("<synthetic>+haiku").as_deref(), Some("haiku"));
+        assert_eq!(of("opus+haiku").as_deref(), Some("opus+haiku"));
     }
 }
