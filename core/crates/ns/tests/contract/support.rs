@@ -774,8 +774,8 @@ pub fn compare_writes_env(
     native
         .arg(verb)
         .args(args(&native_fixture.project))
-        // Another test of this process may name a plugin copy for its own calls.
-        .env_remove("NIGHTSHIFT_PLUGIN_ROOT")
+        // This checkout's plugin, whatever copy another test of this process names for itself.
+        .env("NIGHTSHIFT_PLUGIN_ROOT", repo().join("plugins/nightshift"))
         .envs(env(&native_fixture.project));
     let scrub = |(out, err, code): (String, String, i32), project: &Path| {
         let p = project.to_string_lossy();
