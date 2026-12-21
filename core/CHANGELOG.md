@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.3.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.2.2...core-v0.3.0) (2026-12-21)
+
+
+### Features
+
+* add plan items, plan contracts and morning reports to the catalogs ([8f8d009](https://github.com/orwa-mahmoud/nightshift/commit/8f8d0092026f3141b59c77ed86fee014174de8b7))
+* add profiles that pick from the catalogs ([c4c188e](https://github.com/orwa-mahmoud/nightshift/commit/c4c188efeb46775e27ca848dc57b34e6da5c9b4c))
+* **app:** archive finished and paused shifts from the app ([2418068](https://github.com/orwa-mahmoud/nightshift/commit/2418068930a3d03b68380730d2401074e101a025))
+* change the answer to a decision ([52bc895](https://github.com/orwa-mahmoud/nightshift/commit/52bc895b169ee4409e7f70e0b1bbfda333d7367b))
+* choose a profile on the settings screen, for a project, a plan or a shift ([d63337d](https://github.com/orwa-mahmoud/nightshift/commit/d63337d88d45cd108907d34e76f107dc5027020f))
+* dismiss notices, and keep filed ones off the Decisions page ([587bb23](https://github.com/orwa-mahmoud/nightshift/commit/587bb23b379af55857cc5b57aa45079c24e0f8fe))
+* give every shift its own settings, starting from the project's ([a76e6a6](https://github.com/orwa-mahmoud/nightshift/commit/a76e6a659f624a54ed9b549001fb3a4051c92058))
+* group the settings, with a menu and a search ([621b6bb](https://github.com/orwa-mahmoud/nightshift/commit/621b6bbb251c2afea87fc0da519a8276cf56a4a9))
+* hand a shift back to the person who writes while it works in the background ([252f7e1](https://github.com/orwa-mahmoud/nightshift/commit/252f7e1a23d710b965740c493ac6c512bf96c923))
+* import GitHub issues as drafts, and save a support file ([b5b840d](https://github.com/orwa-mahmoud/nightshift/commit/b5b840da42bc89cd766e73d9b7f55b9ea831057f))
+* keep the plan's settings out of its contract and tell the agent the ones in force ([162ba58](https://github.com/orwa-mahmoud/nightshift/commit/162ba58383cd628b2ff78ff81a2f2f13d0697bc7))
+* list every run of your schedules, and edit a schedule ([ac9838c](https://github.com/orwa-mahmoud/nightshift/commit/ac9838c4584caab5c6d5337ab9dbd2984d15b677))
+* make the main Health page about Nightshift itself ([b62dbd1](https://github.com/orwa-mahmoud/nightshift/commit/b62dbd1267b0f40578da888435a5ad78e417b93d))
+* migrate an older project from the app ([ce668bc](https://github.com/orwa-mahmoud/nightshift/commit/ce668bcd071bb8649f835c3f64853c4d2b75c257))
+* name a team's own folders for every catalog in the rules file ([30639a5](https://github.com/orwa-mahmoud/nightshift/commit/30639a5d313e8b753d1a3d1bab2a54b9e467a68a))
+* put what a person comes for first on the catalog, shift and plan pages ([277c223](https://github.com/orwa-mahmoud/nightshift/commit/277c2237393bbd86fbca767e0243c11b84ae4df9))
+* remove leftover worktrees from the Health page ([10aeddf](https://github.com/orwa-mahmoud/nightshift/commit/10aeddff14cc75463dbd7b8c524ea51a13767aec))
+* rename and delete conversations and planning councils ([f3ebcb0](https://github.com/orwa-mahmoud/nightshift/commit/f3ebcb030f07083e69128e7f1879e2d0f9b988d4))
+* rename, duplicate and delete a waiting plan, and send its items to another ([03b6b9c](https://github.com/orwa-mahmoud/nightshift/commit/03b6b9cd1bf1e67f16fdd568fadbf0bfa0b8b4f1))
+* reset a shift whose runtime state is damaged ([ace1627](https://github.com/orwa-mahmoud/nightshift/commit/ace16279c706999e355a8e75070e8212d59f7e49))
+* ship a plain plan item, with no Verify and no Commit line ([e4892ca](https://github.com/orwa-mahmoud/nightshift/commit/e4892ca6f689f9962a34837d751ca0e2ccc88f8c))
+* show a running shift's deadline and end it later from its page ([4dedf89](https://github.com/orwa-mahmoud/nightshift/commit/4dedf89895f8a9e280b63b4763ed8ec0aa273c7c))
+* show Health findings in the app's language ([4c93ce2](https://github.com/orwa-mahmoud/nightshift/commit/4c93ce263a287a647d08fb9152b179a48886ca6d))
+* sign an agent in from the app ([fca80bc](https://github.com/orwa-mahmoud/nightshift/commit/fca80bca3a0a94edfbe48bdfad2c93e0b1aa5e16))
+
+
+### Bug Fixes
+
+* a finding that became a draft or a plan item leaves the open findings ([71e1a9f](https://github.com/orwa-mahmoud/nightshift/commit/71e1a9f04cb2b81efe3dfaaa3b592b750a456643))
+* archive a shift whole when a file in it is briefly in use ([cae278c](https://github.com/orwa-mahmoud/nightshift/commit/cae278c9054a5353c9858d54ade440b52d5d4fe2))
+* count an agent that finishes at once as started ([c032d1d](https://github.com/orwa-mahmoud/nightshift/commit/c032d1df259b515bf4f786aa6a6a2b11f494c5ea))
+* count the people who started shifts as teammates ([c1a03ff](https://github.com/orwa-mahmoud/nightshift/commit/c1a03ff620228011c7ae5989ea25024d8002bcd7))
+* hold the Builder limit when two start at once ([c3d940f](https://github.com/orwa-mahmoud/nightshift/commit/c3d940f98fccf115b99549e4b785324fa236d9b6))
+* migrate the saved settings files, and say when a record cannot be read ([dc88e97](https://github.com/orwa-mahmoud/nightshift/commit/dc88e97c2c0a769791febb702a1ae98a5faba249))
+* wait for a sign-in instead of starting a signed-out agent again and again ([4e21f51](https://github.com/orwa-mahmoud/nightshift/commit/4e21f51547484b40373c9e34666a759173142820))
+
 ## [0.2.2](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.2.1...core-v0.2.2) (2026-12-20)
 
 
