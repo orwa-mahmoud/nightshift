@@ -17,6 +17,7 @@ use nightshift_domain::watch_reason;
 use crate::clock::epoch_now;
 use crate::policy_view::{settings, table_line};
 use crate::records::first_line;
+use crate::said::{said, Said};
 use crate::shift_page::{parking_entries, REVIEW_DISPOSITIONS};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder, version_text};
@@ -131,6 +132,12 @@ pub fn evidence_counts(site: &Site) -> String {
 /// `worker alive but idle for N min — evidence` while an idle worker is on record.
 #[must_use]
 pub fn idle_sentence(site: &Site) -> Option<String> {
+    idle_said(site).map(|said| said.text)
+}
+
+/// What `idle_sentence` says, with the words a page puts it in.
+#[must_use]
+pub fn idle_said(site: &Site) -> Option<Said> {
     let text = plain_text(site.path("idle-watch"))?;
     let field = |key: &str| {
         text.lines()
@@ -155,7 +162,14 @@ pub fn idle_sentence(site: &Site) -> Option<String> {
         return None;
     }
     let mins = (epoch_now() - since.parse::<i64>().ok()?) / 60;
-    (mins >= 0).then(|| format!("worker alive but idle for {mins} min — {evidence}"))
+    (mins >= 0).then(|| {
+        said!(
+            "workerIdle",
+            "worker alive but idle for {count} min — {evidence}",
+            count = mins,
+            evidence = evidence
+        )
+    })
 }
 
 /// The watchman's script, from its pid file or the process's own command line.
@@ -183,7 +197,7 @@ fn watchman_script(file: &Path, pid: &str) -> String {
 
 /// The warning for a live watchman whose script was removed with its install.
 #[must_use]
-pub fn removed_install(site: &Site, file: &Path, pid: &str) -> Option<String> {
+pub fn removed_install(site: &Site, file: &Path, pid: &str) -> Option<Said> {
     let script = watchman_script(file, pid);
     if script.is_empty() || fs::symlink_metadata(&script).is_ok() {
         return None;
@@ -197,18 +211,24 @@ pub fn removed_install(site: &Site, file: &Path, pid: &str) -> Option<String> {
         crate::hosts::legacy_default().clone_into(&mut host);
     }
     let ws = site.workspace();
-    Some(match installs::current(&host) {
-        Some(current) => format!(
-            "watchman running from a removed install (version {version}); current install is {} ({}). Replace it: kill {pid}; {}",
-            plugin::version(&current, Some(&host)),
-            current.display(),
-            installs::watchman_start_command(&host, ws, Some(&current))
-        ),
-        None => format!(
-            "watchman running from a removed install (version {version}); current install is none. Replace it: kill {pid}; {}",
-            installs::watchman_start_command(&host, ws, None)
-        ),
-    })
+    let Some(current) = installs::current(&host) else {
+        return Some(said!(
+            "watchmanFromRemovedNone",
+            "watchman running from a removed install (version {version}); current install is none. Replace it: kill {pid}; {command}",
+            version = version,
+            pid = pid,
+            command = installs::watchman_start_command(&host, ws, None)
+        ));
+    };
+    Some(said!(
+        "watchmanFromRemoved",
+        "watchman running from a removed install (version {version}); current install is {installed} ({path}). Replace it: kill {pid}; {command}",
+        version = version,
+        installed = plugin::version(&current, Some(&host)),
+        path = current.display(),
+        pid = pid,
+        command = installs::watchman_start_command(&host, ws, Some(&current))
+    ))
 }
 
 /// The watch-reason fact: the code and what it means, noting a watchman no longer running.
@@ -235,6 +255,12 @@ fn watch_reason_fact(site: &Site, watching: bool) -> String {
 /// The recovery-stuck warning, when the watchman recorded one.
 #[must_use]
 pub fn stuck_sentence(site: &Site) -> Option<String> {
+    stuck_said(site).map(|said| said.text)
+}
+
+/// What `stuck_sentence` says, with the words a page puts it in.
+#[must_use]
+pub fn stuck_said(site: &Site) -> Option<Said> {
     let file = site.path("watch-reason");
     let code: String = line_of(file.clone(), 0)
         .chars()
@@ -243,9 +269,11 @@ pub fn stuck_sentence(site: &Site) -> Option<String> {
     if code != "recovery-stuck" {
         return None;
     }
-    let sentence = recovery::refusal(&line_of(file, 1))?;
-    Some(format!(
-        "unattended revival and watchman clock-out are stuck: {sentence}"
+    let why = recovery::refusal_said(&line_of(file, 1))?;
+    Some(said!(
+        "recoveryStuck",
+        "unattended revival and watchman clock-out are stuck: {why}",
+        why = why
     ))
 }
 
@@ -549,7 +577,7 @@ fn shift_control(out: &mut String, site: &Site) {
     fact(out, "watchman", &state);
     let uncovered = matches!(watching, Watching::Stale(_) | Watching::None);
     let mut warnings = match watching {
-        Watching::Removed(_, sentence) => vec![sentence],
+        Watching::Removed(_, sentence) => vec![sentence.text],
         _ => Vec::new(),
     };
     warnings.extend(stuck_sentence(site));

@@ -42,7 +42,7 @@ mod provision;
 mod punch_list;
 mod recall;
 mod release_worktrees;
-mod repair;
+pub(crate) mod repair;
 mod repair_leftovers;
 mod repair_older;
 pub(crate) mod replaced;

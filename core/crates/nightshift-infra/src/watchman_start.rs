@@ -27,7 +27,7 @@ pub enum Watching {
     /// The watchman `pid` watches it.
     Alive(String),
     /// The watchman `pid` runs, from a plugin copy that was removed: the sentence says so.
-    Removed(String, String),
+    Removed(String, crate::said::Said),
     /// The pid file names `pid`, which is no watchman's any more.
     Stale(String),
     /// The pid file's place holds something else.

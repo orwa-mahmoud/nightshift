@@ -224,6 +224,7 @@ impl Main<'_> {
                 ));
                 let gaps = nightshift_infra::host_checks::owner_ping_gaps(host, &self.host_root);
                 if !gaps.is_empty() {
+                    let gaps: Vec<String> = gaps.into_iter().map(|g| g.text).collect();
                     v.warn(&format!("ask-owner-phone {} - Customize offers the fix", gaps.join("; ")));
                 }
             }

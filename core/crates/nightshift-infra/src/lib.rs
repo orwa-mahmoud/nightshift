@@ -124,6 +124,7 @@ pub mod room;
 pub mod rule_change;
 pub mod rules_check;
 pub mod rules_loader;
+pub mod said;
 pub mod scaffold;
 pub mod schedule_starts;
 pub mod scratch;

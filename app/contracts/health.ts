@@ -96,13 +96,35 @@ export const HEALTH_AREAS = {
 } as const;
 export type HealthArea = (typeof HEALTH_AREAS)[keyof typeof HEALTH_AREAS];
 
+/**
+ * What a page words one of Doctor's sentences from in its own language: a stable key and the values
+ * the sentence names. A value is text that stays as it is (a shift, a path, a version, a command),
+ * a phrase worded the same way, or a list of phrases.
+ */
+export interface HealthWords {
+  readonly key: string;
+  readonly values: Readonly<Record<string, HealthValue>>;
+}
+
+/** Phrases a page joins with its own "and", or its own "or" when `or` is set. */
+export interface HealthList {
+  readonly all: readonly HealthValue[];
+  readonly or: boolean;
+}
+
+export type HealthValue = string | HealthWords | HealthList;
+
 export interface HealthFinding {
   readonly level: HealthLevel;
   readonly area: HealthArea;
-  /** What Doctor found, in its own words. */
+  /** What Doctor found, in its own English words. */
   readonly text: string;
-  /** What to do about it, when something is. */
+  /** What a page words `text` from. */
+  readonly words: HealthWords;
+  /** What to do about it, when something is, in Doctor's English. */
   readonly action: string | null;
+  /** What a page words `action` from. */
+  readonly advice: HealthWords | null;
   /** The `ns` command's arguments that make the fix, when one does; the project is added by the server. */
   readonly fix: readonly string[] | null;
   /** What only the person can decide: one choice for each shift the record may be of. Doing nothing leaves it as it is. */
@@ -150,9 +172,14 @@ export interface RepairRequest {
   readonly fix: readonly string[];
 }
 
+/** How a repair ended: it did what it does, it would not run, only the person can choose, something it was to move is still where it was, or it could not run. */
+export const REPAIR_OUTCOMES = { done: "done", refused: "refused", choose: "choose", incomplete: "incomplete", failed: "failed" } as const;
+export type RepairOutcome = (typeof REPAIR_OUTCOMES)[keyof typeof REPAIR_OUTCOMES];
+
 /** What the repair said, and the project's findings after it. */
 export interface RepairResponse {
   readonly done: boolean;
+  readonly outcome: RepairOutcome;
   /** The command's own lines. */
   readonly said: string;
   readonly health: ProjectHealth;

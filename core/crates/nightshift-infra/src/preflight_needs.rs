@@ -4,7 +4,7 @@
 
 use std::fs;
 
-use nightshift_domain::preflight_needs::{items_section, report, Needs, Scan};
+use nightshift_domain::preflight_needs::{items_section, report, tally, Needs, Scan, Tally};
 use nightshift_domain::resolve::CATEGORIES;
 
 use crate::elevation::{matches, patterns};
@@ -42,6 +42,12 @@ impl Assessment {
             &self.pattern_errors,
             as_json,
         )
+    }
+
+    /// How many open items there are, how many have a gap, and each gap.
+    #[must_use]
+    pub fn tally(&self) -> Tally {
+        tally(&self.scan, &self.needs, &|c| self.verdict(c))
     }
 
     /// Every gap, `(category, item title)`, in item order then category order.

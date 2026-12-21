@@ -236,14 +236,45 @@ impl Transaction {
     }
 }
 
-/// The diagnosis line for a transaction on disk; `None` when there is none.
+/// What an install record on disk says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Diagnosis {
+    /// It does not read; the field that does not.
+    Malformed(String),
+    /// It reads, at `stage` for `capability`, and its baseline proves the files it changed or not.
+    Read {
+        stage: String,
+        capability: String,
+        provable: bool,
+    },
+}
+
+impl Diagnosis {
+    /// The diagnosis line: its kind, a tab, and the sentence.
+    #[must_use]
+    pub fn line(&self) -> String {
+        match self {
+            Self::Malformed(field) => {
+                format!("malformed\tprovision-transaction.json is malformed ({field})")
+            }
+            Self::Read {
+                stage,
+                capability,
+                provable,
+            } => {
+                let state = if *provable { "provable" } else { "unprovable" };
+                format!("{state}\tprovision transaction stage={stage} capability={capability} baseline={state}")
+            }
+        }
+    }
+}
+
+/// What the install record on disk says; `None` when there is none.
 #[must_use]
-pub fn diagnose(site: &Site) -> Option<String> {
+pub fn diagnosis(site: &Site) -> Option<Diagnosis> {
     let tx = site.path("provision-transaction")?;
-    let malformed =
-        |field: &str| format!("malformed\tprovision-transaction.json is malformed ({field})");
     if fs::symlink_metadata(&tx).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Some(malformed("document"));
+        return Some(Diagnosis::Malformed("document".to_owned()));
     }
     if !tx.is_file() {
         return None;
@@ -251,21 +282,23 @@ pub fn diagnose(site: &Site) -> Option<String> {
     let target =
         crate::work_target::work_target(site).unwrap_or_else(|_| site.workspace().to_path_buf());
     let text = fs::read_to_string(&tx).unwrap_or_default();
-    match read(&text, &target) {
-        Err(field) => Some(malformed(&field)),
+    Some(match read(&text, &target) {
+        Err(field) => Diagnosis::Malformed(field),
         Ok(t) => {
             let store = site.path("provision-baseline").unwrap_or_default();
-            let state = if t.provable(&store) {
-                "provable"
-            } else {
-                "unprovable"
-            };
-            Some(format!(
-                "{state}\tprovision transaction stage={} capability={} baseline={state}",
-                t.stage, t.capability
-            ))
+            Diagnosis::Read {
+                provable: t.provable(&store),
+                stage: t.stage.clone(),
+                capability: t.capability.clone(),
+            }
         }
-    }
+    })
+}
+
+/// The diagnosis line for a transaction on disk; `None` when there is none.
+#[must_use]
+pub fn diagnose(site: &Site) -> Option<String> {
+    diagnosis(site).map(|d| d.line())
 }
 
 /// How a settled transaction ended, as the one line of JSON every host prints, and its exit status.

@@ -12,7 +12,7 @@ use nightshift_domain::punch::shift_name;
 
 use super::join::joined;
 use super::shifts::record_in;
-use super::{everything, named, read, records, shifts, text_at, Older, Owner, ShiftAt, TEAM_HOLDS};
+use super::{everything, named, read, records, shifts, text_at, Older, Owner, ShiftAt};
 use crate::archive_files::leave_pointer;
 use crate::filing_links::link_on_the_way;
 use crate::revise::{revise, Attempt, Revised};
@@ -50,7 +50,9 @@ pub fn settle(site: &Site, only: Option<&str>) -> Result<Settled, String> {
         };
         match file(site, &older, shift) {
             Ok(line) => done.lines.push(line),
-            Err(why) => done.left.push(format!("{} stays: {why}", older.called())),
+            Err(why) => done
+                .left
+                .push(format!("{} stays: {why}", older.called().text)),
         }
     }
     Ok(done)
@@ -71,7 +73,7 @@ pub fn choose(site: &Site, name: &str, shift: &str) -> Result<String, String> {
     })?;
     match &older.owner {
         Owner::Plan(plan) => return Err(format!("{name} belongs to the waiting plan {plan}")),
-        Owner::Team => return Err(format!("{name} stays: {TEAM_HOLDS}")),
+        Owner::Team => return Err(format!("{name} stays: {}", super::team_holds().text)),
         _ => {}
     }
     let known = shifts(site);
@@ -101,7 +103,7 @@ fn file(site: &Site, older: &Older, shift: &ShiftAt) -> Result<String, String> {
     }
     let to = place_in(site, older, shift)?;
     let (from_path, to_path) = (root.join(&older.file), root.join(&to));
-    let said = format!("{} is filed in {to}", older.called());
+    let said = format!("{} is filed in {to}", older.called().text);
     if older.is_record() {
         join_record(older, shift, (&from_path, &to_path), site)?;
         trail::refresh_held(site, &[(older.file.clone(), to)]).map_err(|e| {
