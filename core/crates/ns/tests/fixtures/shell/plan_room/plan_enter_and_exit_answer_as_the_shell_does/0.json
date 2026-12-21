@@ -25,14 +25,21 @@
       "root": 0,
       "path": ".nightshift/runtime/plan-room",
       "bytes": {
-        "text": "\nclaude\n1797716124\n"
+        "text": "\nclaude\n1797878210\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/.shift-log-own",
+      "bytes": {
+        "text": "6fe2524ca41eb798\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 01:35:24 (UTC+04:00) · plan room opened (claude)\n"
+        "text": "2026-12-12 22:36:50 (UTC+04:00) · plan room opened (claude)\n"
       }
     }
   ]

@@ -21,3 +21,4 @@
 - [Receipts](receipts/README.md)
 - [Parking lot](inbox/parking-lot.md)
 - [Snag log](inbox/snag-log.md)
+- [Plan record](plan-record.md)

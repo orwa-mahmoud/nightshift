@@ -31,7 +31,11 @@ const Opened = () => {
 };
 
 describe("the sessions list", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  // A list keeps what was searched in it in the address.
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+    vi.unstubAllGlobals();
+  });
 
   it("names each conversation's agent and model as the pickers do", async () => {
     const cursor = agentOf("cursor", [], {
@@ -80,6 +84,8 @@ describe("the sessions list", () => {
     const sent: { url: string; method: string; body: unknown }[] = [];
     stubFetch(({ url, method, body }) => {
       if (method === "GET" && url === "/api/chat/sessions") return Response.json({ hosts: ["cursor"], sessions });
+      if (url === "/api/agents") return Response.json(overviewOf(["cursor"]));
+      if (url === "/api/agents/cursor") return Response.json(agentOf("cursor"));
       if (method === "GET") return new Response(null, { status: 404 });
       sent.push({ url, method, body });
       const id = url.split("/").at(-1);

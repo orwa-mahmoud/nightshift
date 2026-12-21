@@ -379,9 +379,12 @@ fn merged_by_hand(f: &Fixture, wt: &Path) {
 #[test]
 fn the_owner_takes_one_away_though_the_setting_is_off_and_never_one_not_merged() {
     let f = shift("cleanup-chosen", ONE);
-    f.file(
-        "rules.json",
-        "{\"shift\": {\"autoRemoveMergedWorktrees\": false}}\n",
+    // The choice the shift froze as it began.
+    edit(
+        &f.project
+            .join(".nightshift/shifts/night/runtime/shift-policy.json"),
+        "\"autoRemoveMergedWorktrees\": true",
+        "\"autoRemoveMergedWorktrees\": false",
     );
     let wt = built(&f);
     let path = wt.display().to_string();

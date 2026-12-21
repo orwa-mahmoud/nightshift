@@ -19,9 +19,16 @@
     },
     {
       "root": 0,
+      "path": ".nightshift/shifts/night/runtime/.shift-log-own",
+      "bytes": {
+        "text": "f22f976e2d394ec2\n"
+      }
+    },
+    {
+      "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 01:35:25 (UTC+04:00) · plan room closed by the owner: ran plan-exit in a terminal (conversation conv-9)\n"
+        "text": "2026-12-12 22:36:51 (UTC+04:00) · plan room closed by the owner: ran plan-exit in a terminal (conversation conv-9)\n"
       }
     },
     {

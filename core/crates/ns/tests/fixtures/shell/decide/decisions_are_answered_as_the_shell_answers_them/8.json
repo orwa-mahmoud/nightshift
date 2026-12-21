@@ -28,7 +28,7 @@
       "root": 0,
       "path": ".nightshift/inbox/decisions/carried-ww77.md",
       "bytes": {
-        "text": "---\nkind: decision\nstatus: approved\ncreated: 2026-12-02 10:00 (UTC+04:00)\nby: Ana\nanswered: 2026-12-12 01:48 (UTC+04:00)\n---\n# A carried choice\n\n<!-- nightshift:nav -->\n[Index](../../decisions.md)\n<!-- /nightshift:nav -->\n\n\n## Answer\n\napproved by Ana\n"
+        "text": "---\nkind: decision\nstatus: approved\ncreated: 2026-12-02 10:00 (UTC+04:00)\nby: Ana\nanswered: 2026-12-12 22:37 (UTC+04:00)\n---\n# A carried choice\n\n<!-- nightshift:nav -->\n[Index](../../decisions.md)\n<!-- /nightshift:nav -->\n\n\n## Answer\n\napproved by Ana\n"
       }
     }
   ]

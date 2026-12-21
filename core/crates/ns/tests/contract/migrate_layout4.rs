@@ -713,7 +713,7 @@ fn the_starts_of_a_schedule_move_with_their_records_unchanged() {
     assert_eq!(read(&f, "schedules/starts/abcd/r123.md"), start);
     assert!(!there(&f, "schedules/runs"));
     let (out, err, _) = ns(&f, &["schedule", "show", "--start", "r123"]);
-    assert!(out.starts_with("start r123\n"), "{out}{err}");
+    assert!(out.starts_with("run r123\n"), "{out}{err}");
 }
 
 /// What a run of the command lists, its verdict line left out.
