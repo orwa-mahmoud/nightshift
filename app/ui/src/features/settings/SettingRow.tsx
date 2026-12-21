@@ -1,5 +1,6 @@
 import { classNames } from "@core/class-names";
 import { useId, type ReactNode, type Ref } from "react";
+import { useFound } from "./search";
 import classes from "./settings.module.css";
 
 interface Props {
@@ -16,8 +17,9 @@ interface Props {
 /** One setting: its name and a line about it, then its control. */
 export const SettingRow = ({ label, hint, alignTop = false, labelRef, children }: Readonly<Props>) => {
   const labelId = useId();
+  if (!useFound(label, hint)) return null;
   return (
-    <div className={classNames(classes.row, alignTop ? classes.top : undefined)}>
+    <div data-setting className={classNames(classes.row, alignTop ? classes.top : undefined)}>
       <div>
         <p ref={labelRef} id={labelId} className={classes.label}>
           {label}

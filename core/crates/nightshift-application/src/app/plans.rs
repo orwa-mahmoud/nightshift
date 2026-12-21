@@ -14,6 +14,7 @@ use nightshift_domain::worker_seats::Role;
 use nightshift_infra::owner_request;
 use nightshift_infra::record_index::{self, Index, Query, Stamp};
 use nightshift_infra::rule_change::{self, Scope, StatedBy};
+use nightshift_infra::settings_view;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::work_target;
@@ -31,14 +32,15 @@ const SKIPPED: [&str; 4] = [
     nightshift_domain::layout::AGENTS_FOLDER,
     ".git",
 ];
-/// The answers `ns decide` takes.
-const ANSWERS: [&str; 6] = [
+/// The answers `ns decide` takes; `dismiss` is for a notice alone.
+const ANSWERS: [&str; 7] = [
     "approve",
     "reject",
     "answer",
     "follow-up",
     "later",
     "ignore",
+    "dismiss",
 ];
 /// The exit status `ns decide` gives an answer that lost to an earlier one.
 const DECIDE_ANSWERED: i32 = 3;
@@ -321,19 +323,72 @@ pub fn agent_defaults(project: &Path) -> Result<[records::RoleSeat; 3], PlansErr
     Ok(records::role_defaults(text(&rules)?.as_deref()))
 }
 
-/// The shipped punch-list template of the installed plugin; `None` without one.
+/// The profiles a new plan can choose, each with the plan contract and plan item template it picks,
+/// the project's marked as in use (the recommended one when the project chooses none).
+fn profile_offers(site: &Site) -> Vec<Value> {
+    use nightshift_infra::catalog::{PLAN_CONTRACTS, PLAN_ITEMS};
+    use nightshift_infra::profile;
+    let Some(root) = nightshift_infra::plugin::root() else {
+        return Vec::new();
+    };
+    let in_use = profile::of_project(site).unwrap_or_else(|| profile::RECOMMENDED.to_owned());
+    nightshift_infra::catalog::index("ns ui", &root, Some(site), profile::PROFILES)
+        .into_iter()
+        .map(|entry| {
+            let picked = std::fs::read_to_string(&entry.file).map_or_else(
+                |e| {
+                    eprintln!(
+                        "ns ui: the profile {} could not be read from {}: {e}",
+                        entry.key,
+                        entry.file.display()
+                    );
+                    nightshift_domain::profile::Profile::default()
+                },
+                |text| nightshift_domain::profile::read(&text),
+            );
+            serde_json::json!({
+                "key": entry.key,
+                "title": entry.title,
+                "inUse": entry.key == in_use,
+                "contract": picked.pick(PLAN_CONTRACTS),
+                "itemTemplate": picked.pick(PLAN_ITEMS),
+            })
+        })
+        .collect()
+}
+
+/// What a new plan can start from: each plan contract, as the plan takes it, and each plan item
+/// template, by key and title, the one in use marked.
 ///
 /// # Errors
-/// The template is there but cannot be read.
-pub fn template() -> Result<Option<String>, PlansError> {
-    let Some(installed) = super::plugin::locate() else {
-        return Ok(None);
+/// The layout table cannot be read, or an entry's file cannot.
+pub fn templates(project: &Path) -> Result<Value, PlansError> {
+    use nightshift_infra::catalog::{PLAN_CONTRACTS, PLAN_ITEMS};
+    let site = site(project)?;
+    let listed = |catalog: &str, as_planned: bool| -> Result<Vec<Value>, PlansError> {
+        nightshift_infra::plan_choice::offers(&site, catalog)
+            .into_iter()
+            .map(|offer| {
+                let entry = text(&offer.file)?.unwrap_or_default();
+                let shown = if as_planned {
+                    nightshift_domain::plan::contract_text(&entry)
+                } else {
+                    entry
+                };
+                Ok(serde_json::json!({
+                    "key": offer.key,
+                    "title": offer.title,
+                    "text": shown,
+                    "inUse": offer.chosen,
+                }))
+            })
+            .collect()
     };
-    Ok(text(
-        &installed
-            .root
-            .join(nightshift_infra::plugin::PUNCH_LIST_TEMPLATE),
-    )?)
+    Ok(serde_json::json!({
+        "contracts": listed(PLAN_CONTRACTS, true)?,
+        "items": listed(PLAN_ITEMS, false)?,
+        "profiles": profile_offers(&site),
+    }))
 }
 
 pub(super) fn object<'a>(
@@ -398,22 +453,115 @@ pub fn set_agent_defaults(
     agent_defaults(project)
 }
 
-/// Start a plan named `name` from the shipped template.
+/// Whether the project's catalog holds the entry at `key` that a new plan names in `field`; the
+/// refusal says which keys it does hold.
+fn in_catalog(site: &nightshift_infra::site::Site, field: &str, key: &str) -> Result<(), String> {
+    use nightshift_infra::{catalog, plan_choice, profile};
+    let of = |catalog: &str| plan_choice::pick(site, catalog, Some(key)).map(|_| ());
+    match field {
+        "contract" => of(catalog::PLAN_CONTRACTS),
+        "itemTemplate" => of(catalog::PLAN_ITEMS),
+        _ => profile::read(site, key).map(|_| ()),
+    }
+}
+
+/// Start a plan named `name` from the template, on the plan contract and plan item template the
+/// request names by their keys, each left out the one in use.
 ///
 /// # Errors
 /// The request is not one, no plugin, or the verb refused.
 pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
-    let f = object(body, &["name"])?;
+    let f = object(body, &["name", "contract", "itemTemplate", "profile"])?;
     let name = line(f.get("name").ok_or(PlansError::Invalid)?)?
         .trim()
         .to_owned();
     if name.is_empty() {
         return Err(PlansError::Invalid);
     }
+    let site = site(project)?;
     let mut args = base("plan-new", project);
     args.extend(["--name".to_owned(), name.clone()]);
+    for (field, flag) in [
+        ("contract", "--contract"),
+        ("itemTemplate", "--item-template"),
+        ("profile", "--profile"),
+    ] {
+        match f.get(field) {
+            None | Some(Value::Null) => {}
+            Some(v) => {
+                let key = line(v)?;
+                in_catalog(&site, field, &key).map_err(|why| PlansError::Refused(Some(why)))?;
+                args.extend([flag.to_owned(), key]);
+            }
+        }
+    }
     run(project, &args)?;
     plan(project, &slug(&name)).map_err(|_| PlansError::Refused(None))
+}
+
+/// What was done with a whole plan, or with where one of its items is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Managed {
+    /// The plan is under this key now, or a second one is.
+    Under(String),
+    /// It is gone, and these drafts hold its open items.
+    Deleted(Vec<String>),
+    /// The item is in the plan with this key.
+    Item(String),
+}
+
+/// Rename, duplicate or delete the waiting plan `key`, or move or copy one of its items into
+/// another plan, by `ns plan` and `ns plan-item`.
+///
+/// # Errors
+/// The request is not one, no plugin, or the verb refused.
+pub fn manage(project: &Path, key: &str, body: &Value) -> Result<Managed, PlansError> {
+    let f = object(body, &["op", "name", "keepItems", "item", "to", "copy"])?;
+    let word = |name: &str| {
+        f.get(name)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|w| !w.is_empty() && !w.contains(['\n', '\r']))
+            .map(str::to_owned)
+            .ok_or(PlansError::Invalid)
+    };
+    let flag = |name: &str| f.get(name).and_then(Value::as_bool).unwrap_or(false);
+    let said = |args: &[String]| verbs::run_accepted(project, args, &[], |c| c == 0);
+    let op = word("op")?;
+    match op.as_str() {
+        "rename" | "duplicate" => {
+            let name = word("name")?;
+            let mut args = base("plan", project);
+            args.extend([op, key.to_owned(), "--to".to_owned(), name.clone()]);
+            said(&args)?;
+            Ok(Managed::Under(slug(&name)))
+        }
+        "delete" => {
+            let mut args = base("plan", project);
+            args.extend([op, key.to_owned()]);
+            if flag("keepItems") {
+                args.push("--drafts".to_owned());
+            }
+            let kept = said(&args)?
+                .lines()
+                .filter_map(|l| l.strip_prefix("draft ")?.split(' ').next())
+                .map(str::to_owned)
+                .collect();
+            Ok(Managed::Deleted(kept))
+        }
+        "item" => {
+            let to = word("to")?;
+            let mut args = base("plan-item", project);
+            args.extend([word("item")?, "--from".to_owned(), key.to_owned()]);
+            args.extend(["--to".to_owned(), to.clone()]);
+            if flag("copy") {
+                args.push("--copy".to_owned());
+            }
+            said(&args)?;
+            Ok(Managed::Item(slug(&to)))
+        }
+        _ => Err(PlansError::Invalid),
+    }
 }
 
 /// What one line says of its agent, from its JSON form, in the words the line holds.
@@ -786,7 +934,7 @@ pub fn ask_owner(
 }
 
 /// What a shift's log says of a setting changed on a screen.
-const IN_THE_APP: &str = "changed in the app";
+pub(crate) const IN_THE_APP: &str = "changed in the app";
 
 /// Whether merged Builder worktrees are removed by themselves, and who says so, for the project or
 /// the run named, after the change `body` asks for, when it asks for one: `autoRemoveMerged`, true
@@ -828,4 +976,41 @@ pub fn worktrees(
     let by = rule_change::stated_by(&site, &rule).map_err(PlansError::Unreadable)?;
     let on = worktree_cleanup::enabled(&site).map_err(PlansError::Unreadable)?;
     Ok((on, by))
+}
+
+/// Every setting of the project, of one waiting plan or of one shift, after the change `body` asks
+/// for, when it asks for one: `name`, the setting's full name, and either `value`, its new value,
+/// or `reset` true, which takes the place's own value off so the next one answers.
+///
+/// # Errors
+/// The request is not one, the plan is not there, the change was refused, or the rules cannot be
+/// read.
+pub fn settings(
+    project: &Path,
+    place: &settings_view::Place,
+    body: Option<&Value>,
+) -> Result<Vec<settings_view::Row>, PlansError> {
+    let workspace = workspace_root(project).map_err(|_| PlansError::NotFound)?;
+    let site = Site::open(&workspace, None).map_err(|e| PlansError::Unreadable(e.to_string()))?;
+    if let settings_view::Place::Plan(key) = place {
+        if nightshift_infra::plans::find(&site, key).is_none() {
+            return Err(PlansError::NotFound);
+        }
+    }
+    if let Some(body) = body {
+        let f = object(body, &["name", "value", "reset"])?;
+        let name = f
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|n| !n.trim().is_empty())
+            .ok_or(PlansError::Invalid)?;
+        let value = match (f.get("reset"), f.get("value")) {
+            (Some(Value::Bool(true)), None) => None,
+            (None | Some(Value::Bool(false)), Some(value)) => Some(value),
+            _ => return Err(PlansError::Invalid),
+        };
+        settings_view::change(&site, place, name.trim(), value, IN_THE_APP)
+            .map_err(|why| PlansError::Refused(Some(why)))?;
+    }
+    settings_view::view(&site, place).map_err(PlansError::Unreadable)
 }

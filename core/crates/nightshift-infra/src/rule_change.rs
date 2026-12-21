@@ -66,7 +66,8 @@ pub fn shown(value: Option<&Value>) -> String {
 }
 
 /// The value of `rule` when no file states it, where the settings name one.
-fn built_in(rule: &Rule) -> Option<Value> {
+#[must_use]
+pub fn built_in(rule: &Rule) -> Option<Value> {
     let name = rule.name();
     // Of a category only the policy has a value there; its pattern is the guard's own.
     if name.starts_with("elevation.") && !name.ends_with(".policy") {
@@ -98,7 +99,11 @@ pub fn live_shifts(site: &Site) -> Vec<Site> {
         .collect()
 }
 
-fn document(file: &Path) -> Result<Map<String, Value>, String> {
+/// What the rules file at `file` holds.
+///
+/// # Errors
+/// It cannot be read, or is no JSON object.
+pub fn document(file: &Path) -> Result<Map<String, Value>, String> {
     let text =
         fs::read_to_string(file).map_err(|e| format!("{} cannot be read: {e}", file.display()))?;
     serde_json::from_str(&text).map_err(|e| format!("{} cannot be read: {e}", file.display()))
@@ -183,7 +188,11 @@ fn target(site: &Site, scope: Scope) -> Result<PathBuf, String> {
     }
 }
 
-fn schema() -> Result<Value, String> {
+/// The rules schema the plugin ships.
+///
+/// # Errors
+/// It cannot be read.
+pub fn schema() -> Result<Value, String> {
     serde_json::from_str(SCHEMA).map_err(|e| format!("the rules schema cannot be read: {e}"))
 }
 

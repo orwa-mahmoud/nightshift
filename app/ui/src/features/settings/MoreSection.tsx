@@ -6,13 +6,15 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { SettingRow } from "./SettingRow";
 
-/** The pages a person seldom needs, each with what it is for. */
-export const MoreSection = () => {
+type MorePage = (typeof MORE_PAGES)[number]["id"];
+
+/** Pages of their own that Settings leads to, each with what it is for. */
+export const MoreSection = ({ title, pages }: Readonly<{ title: string; pages: readonly MorePage[] }>) => {
   const { t } = useTranslation(NAMESPACES.settings);
   const { t: tCommon } = useTranslation();
   return (
-    <Section title={t("more.title")}>
-      {MORE_PAGES.map(({ id, path, icon: Icon, labelKey }) => (
+    <Section title={title}>
+      {MORE_PAGES.filter(({ id }) => pages.includes(id)).map(({ id, path, icon: Icon, labelKey }) => (
         <SettingRow key={id} label={tCommon(`nav.${labelKey}`)} hint={t(`more.pages.${id}`)}>
           {(labelId) => (
             <Group justify="flex-end">

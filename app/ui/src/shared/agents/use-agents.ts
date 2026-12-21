@@ -1,8 +1,9 @@
 import type { AgentConnection, AgentInfo, AgentModel, AgentsOverview } from "@contracts/agents";
-import { AGENT_PATHS, CONNECTION_KINDS, CONNECTIONS, SIGN_IN_STATES, seatOf, seatText, TRY_ANSWERS } from "@contracts/agents";
+import { AGENT_PATHS, CONNECTION_KINDS, CONNECTIONS, SIGN_IN_RUNS, SIGN_IN_STATES, seatOf, seatText, TRY_ANSWERS } from "@contracts/agents";
 import type { ModelRole } from "@contracts/settings";
 import { modelConnectionKey } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { SECOND_MS } from "@core/time";
 import { type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { getJson } from "../api/client";
@@ -38,12 +39,15 @@ export const useAgentTitle = (): ((host: string) => string) => {
   return (host) => overview.data?.titles[host] ?? host;
 };
 
+/** How often an agent whose sign-in is open in the browser is asked again. */
+const SIGNING_IN_POLL_MS = 2 * SECOND_MS;
+
 /** Every agent, each read on its own, so a slow CLI holds back only its own row. */
 export const useAgents = (how: AgentReading = {}) => {
   const overview = useAgentsOverview(how);
   const hosts = overview.data?.hosts ?? [];
   const queries = useQueries({
-    queries: hosts.map((host) => ({ queryKey: QUERY_KEYS.agent(host), queryFn: ({ signal }) => getJson<AgentInfo>(AGENT_PATHS.agent(host), signal), ...reading(how) })),
+    queries: hosts.map((host) => ({ queryKey: QUERY_KEYS.agent(host), queryFn: ({ signal }) => getJson<AgentInfo>(AGENT_PATHS.agent(host), signal), refetchInterval: ({ state }: { readonly state: { readonly data: AgentInfo | undefined } }) => (state.data?.signingIn.state === SIGN_IN_RUNS.running ? SIGNING_IN_POLL_MS : false), ...reading(how) })),
   });
   // useQueries answers one query per host, in the hosts' order.
   const entries: AgentEntry[] = hosts.flatMap((host, index) => {

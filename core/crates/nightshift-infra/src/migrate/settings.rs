@@ -1,5 +1,7 @@
 //! Migrating settings: fields renamed or retired in the rules and the shift policies.
 
+use std::path::Path;
+
 use nightshift_domain::migrate::carried;
 
 use super::place::{is_shift_record, samples};
@@ -17,6 +19,8 @@ const RULES_COPIES: [&str; 5] = [
     super::layout4::OLD_SHIFT_RULES,
     crate::rules_loader::LAST_SHIFT,
 ];
+/// The folder of the settings a shift can be started with, one file each.
+const MEMBERS: &str = "settings";
 /// The file name of a shift's saved policy.
 const POLICY_COPY: &str = "shift-policy.json";
 
@@ -139,8 +143,8 @@ impl Plan<'_> {
             .is_some_and(nightshift_domain::layout::is_per_shift)
     }
 
-    /// Every copy of the settings a shift keeps, live or filed, in the folder the moves of `map`
-    /// give it: its own rules and the last copies the rules reader kept, and its saved policy,
+    /// The settings a shift can be started with, and every copy of the settings one keeps, live or
+    /// filed, in the folder the moves of `map` give it: its own rules and the last copies the rules reader kept, and its saved policy,
     /// each with the earlier names of its settings renamed and the retired ones removed as the
     /// project's own files are. A group in `kept` stays as filed, its settings included, and a
     /// file of one of these names anywhere else is no shift's settings.
@@ -156,7 +160,10 @@ impl Plan<'_> {
             }
             let now = carried(map, rel);
             let is = |name: &str| is_shift_record(rel, &archive, name);
-            if RULES_COPIES.iter().any(|name| is(name)) && now != project {
+            let member = rel.rsplit_once('/').is_some_and(|(dir, name)| {
+                dir == MEMBERS && Path::new(name).extension().is_some_and(|x| x == "json")
+            });
+            if member || RULES_COPIES.iter().any(|name| is(name)) && now != project {
                 copies.push((rel.to_owned(), now, "rules"));
             } else if is(POLICY_COPY) {
                 copies.push((rel.to_owned(), now, "shift-policy"));

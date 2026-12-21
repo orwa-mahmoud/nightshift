@@ -52,6 +52,7 @@ export const agentOf = (host: string, models: readonly string[] = [], overrides:
   installed: true,
   version: "1.0.0",
   signedIn: "yes",
+  signedInUntil: null,
   listsModels: true,
   connection: "subscription",
   defaultConnection: "sign-in",
@@ -63,6 +64,7 @@ export const agentOf = (host: string, models: readonly string[] = [], overrides:
   lastTry: null,
   takesApiKey: true,
   signInCommand: `${host} login`,
+  signingIn: { startable: true, state: "idle", said: null },
   guideUrl: `https://example.test/${host}`,
   ...overrides,
 });

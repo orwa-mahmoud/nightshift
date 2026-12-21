@@ -25,6 +25,7 @@ import { BulkAnswerBar } from "./BulkAnswer";
 import { EVERY_DECISION_QUERY, NOTICES_QUERY, useDecisionsOf, useProjectDecisions } from "./queries";
 import { DecisionFilterBar, type FilterOptions } from "./DecisionFilterBar";
 import { Notices } from "./Notices";
+import { OneByOne } from "./OneByOne";
 import styles from "./decisions.module.css";
 import { ALL_STATES, FILTER_PARAMS, type Group as Grouping, useDecisionFilters } from "./filters";
 import { enumOf } from "@shared/catalog/arguments";
@@ -79,6 +80,8 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
   const found = useProjectDecisions(projectId, filters);
   const every = useDecisionsOf(projectId, EVERY_DECISION_QUERY);
   const noticed = useDecisionsOf(projectId, NOTICES_QUERY);
+  // One dismissed, or filed with its shift, is read on the shift's own page.
+  const notices = noticed.decisions.filter((notice) => notice.state === DECISION_STATES.open && !notice.archived);
   const { opened, openCard, openFull, onOpen } = useOpenedDecision();
 
   const labels = useLabelsOf(found.projects.map((project) => project.id));
@@ -231,8 +234,9 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
         ))
       )}
       </QueryState>
-      {noticed.decisions.length > 0 && <Notices notices={noticed.decisions} showProject={showProject} />}
+      {notices.length > 0 && <Notices notices={notices} showProject={showProject} />}
       <DecisionReader decisions={shown} {...opened} onOpen={onOpen} />
+      <OneByOne projectId={projectId ?? ""} found={every} />
     </Stack>
   );
 };

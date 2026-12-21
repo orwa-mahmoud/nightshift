@@ -9,7 +9,7 @@
     "where": "所属范围",
     "kind": "内容",
     "repeats": "重复",
-    "next": "下次开始",
+    "next": "下次运行",
     "state": "状态",
     "agent": "智能体"
   },
@@ -41,9 +41,9 @@
     "apply": "应用"
   },
   "starts": {
-    "title": "最近的开始记录",
-    "none": "还没有开始过。",
-    "started": "开始",
+    "title": "最近的运行",
+    "none": "还没有运行过。",
+    "started": "时间",
     "outcome": "结束",
     "took": "用时",
     "tokens": "词元",
@@ -65,8 +65,9 @@
     "resume": "恢复",
     "remove": "移除",
     "removeTitle": "移除 {{name}}？",
-    "removeBody": "定时任务及其开始记录会被删除。此操作无法撤销。",
-    "started": "已开始。"
+    "removeBody": "定时任务及其运行记录会被删除。此操作无法撤销。",
+    "started": "已开始。",
+    "edit": "编辑"
   },
   "form": {
     "title": "添加定时任务",
@@ -108,7 +109,7 @@
     "effortNone": "{{agent}} 在这里不能设置推理强度：每个模型都按自己的级别运行，请留空。",
     "effortInModel": "{{agent}} 的推理强度包含在模型 ID 中，因此需要先选择模型。",
     "overlap": "上一次仍在运行时",
-    "overlapSkip": "跳过这次开始",
+    "overlapSkip": "跳过这次运行",
     "overlapQueue": "等它结束后再运行",
     "missed": "错过时间时",
     "missedRun": "应用打开时运行一次",
@@ -120,7 +121,10 @@
     "accessHint": {
       "project": "智能体在项目及其 Git 历史中工作：编辑、测试并提交，从不停下来询问。项目之外的一切操作，包括访问网络（安装、推送），都会被拒绝并记录。",
       "full": "智能体不受沙箱限制：它可以访问你的账户能访问的一切，包括网络，并且从不停下来询问。"
-    }
+    },
+    "changeTitle": "修改 {{name}}",
+    "saveChanges": "保存更改",
+    "whereStays": "定时任务不能更换所属位置。如需移动，请在那里添加后再移除这个。"
   },
   "weekdays": {
     "sun": "周日",
@@ -134,5 +138,14 @@
   "access": {
     "project": "仅限项目内",
     "full": "完全访问"
+  },
+  "tabs": {
+    "schedules": "定时任务",
+    "runs": "运行记录"
+  },
+  "runs": {
+    "all": "所有运行记录",
+    "empty": "还没有定时任务运行过。",
+    "unread": "无法读取这些定时任务的运行记录：{{names}}"
   }
 }

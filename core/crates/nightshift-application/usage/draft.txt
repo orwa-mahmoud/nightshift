@@ -13,7 +13,7 @@ ns draft — known work for a later shift, one file each.
   every form: [--project DIR]
 
 A draft is worked out enough to become a plan's item: its body holds the lines the item would
-have, its Verify line among them. An idea is not worked out yet and needs none. Each is one file
+have. An idea is not worked out yet and needs none. Each is one file
 in .nightshift/staging/drafts/, named by its title and an id; .nightshift/staging/drafting-table.md
 is the page built from them, and a box or a bullet typed below its line becomes a file too.
 

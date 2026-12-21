@@ -1,7 +1,8 @@
-import type { ProjectHealth } from "@contracts/health";
-import { HEALTH_LEVELS } from "@contracts/health";
+import type { ProjectHealth, RepairResponse } from "@contracts/health";
+import { HEALTH_LEVELS, REPAIR_OUTCOMES } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Button, Code, Group, Paper, Spoiler, Stack, Text } from "@mantine/core";
+import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRepair } from "./api";
@@ -9,6 +10,8 @@ import type { PlacedFinding } from "./health";
 import { commandOf, countsOf, findingsOf, LEVEL_COLOURS } from "./health";
 import { OwnerChoice } from "./OwnerChoice";
 import { InlineText } from "@shared/markdown/InlineText";
+import { RESET_VERB, ResetShift } from "@shared/shifts/ResetShift";
+import { adviceText, foundText } from "./wording";
 
 /** Three lines of small text; a longer "what to do" folds to them, the rest one click away. */
 const LONG_TEXT_HEIGHT = 66;
@@ -16,9 +19,11 @@ const LONG_TEXT_HEIGHT = 66;
 
 /** One finding: how it stands, what was found, what to do, and the button or the command that does it. */
 const FindingRow = ({ projectId, placed, onFix, fixing }: Readonly<{ projectId: string; placed: PlacedFinding; onFix: (fix: readonly string[]) => void; fixing: boolean }>) => {
-  const { t } = useTranslation(NAMESPACES.health);
+  const { t, i18n } = useTranslation(NAMESPACES.health);
   const { t: tCommon } = useTranslation(NAMESPACES.common);
   const { finding, shift } = placed;
+  const wording = { i18n, ns: NAMESPACES.health };
+  const advice = adviceText(wording, finding);
   return (
     <Paper withBorder radius="md" p="sm" data-testid="health-finding" data-level={finding.level} data-area={finding.area}>
       <Stack gap={6}>
@@ -36,17 +41,18 @@ const FindingRow = ({ projectId, placed, onFix, fixing }: Readonly<{ projectId: 
           )}
         </Group>
         <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-          <InlineText text={finding.text} />
+          <InlineText text={foundText(wording, finding)} />
         </Text>
-        {finding.action !== null && (
+        {advice !== null && (
           <Spoiler maxHeight={LONG_TEXT_HEIGHT} showLabel={tCommon("longText.more")} hideLabel={tCommon("longText.less")} styles={{ control: { fontSize: "var(--mantine-font-size-xs)" } }}>
             <Text size="sm" c="dimmed" style={{ overflowWrap: "anywhere" }}>
-              {t("whatToDo")}: {finding.action}
+              {t("whatToDo")}: <InlineText text={advice} />
             </Text>
           </Spoiler>
         )}
         {finding.choices.length > 0 && <OwnerChoice projectId={projectId} finding={finding} onFix={onFix} fixing={fixing} />}
-        {finding.fix !== null && (
+        {finding.fix !== null && finding.fix[0] === RESET_VERB && <ResetShift projectId={projectId} shift={finding.fix.at(-1) ?? ""} />}
+        {finding.fix !== null && finding.fix[0] !== RESET_VERB && (
           <Group gap="xs" wrap="wrap" align="center">
             <Button size="compact-sm" loading={fixing} onClick={() => { if (finding.fix !== null) onFix(finding.fix); }}>
               {t("fix")}
@@ -62,6 +68,12 @@ const FindingRow = ({ projectId, placed, onFix, fixing }: Readonly<{ projectId: 
       </Stack>
     </Paper>
   );
+};
+
+/** How a repair went, or which program keeps its file open. */
+const repairText = ({ heldBy, outcome }: RepairResponse, t: TFunction<typeof NAMESPACES.health>): string => {
+  if (heldBy === null) return t(`repaired.${outcome}`);
+  return heldBy === "" ? t("heldOpen") : t("heldOpenIn", { program: heldBy });
 };
 
 /**
@@ -95,9 +107,9 @@ export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
         </Alert>
       )}
       {repair.data !== undefined && (
-        <Alert color={repair.data.done ? "teal" : "orange"} variant="light" role="status" data-testid="health-repair" data-done={repair.data.done}>
-          <Text size="sm">{repair.data.done ? t("fixed") : t("notFixed")}</Text>
-          {repair.data.said !== "" && (
+        <Alert color={repair.data.outcome === REPAIR_OUTCOMES.done ? "teal" : "orange"} variant="light" role="status" data-testid="health-repair" data-done={repair.data.done} data-outcome={repair.data.outcome}>
+          <Text size="sm">{repairText(repair.data, t)}</Text>
+          {repair.data.heldBy === null && repair.data.said !== "" && (
             <Code block dir="ltr" mt="xs" aria-label={t("said")}>
               {repair.data.said}
             </Code>

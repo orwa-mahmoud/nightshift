@@ -1,8 +1,8 @@
 /**
- * The catalogs: shifts, evidence, gates, edge cases and receipt templates, each a tree of Markdown
- * entries. Every project reads the shipped entries and the person's own; a project may add its
- * team's, kept in its repository. The app reads them here and changes them only through
- * `ns catalog`.
+ * The catalogs: shifts, evidence, gates, edge cases, receipt templates, plan items, plan contracts,
+ * morning reports, profiles, priorities and tags, each a tree of Markdown entries. Every project reads the
+ * shipped entries and the person's own; a project may add its team's, kept in its repository. The
+ * app reads them here and changes them only through `ns catalog`.
  */
 
 export const CATALOGS_PATHS = {
@@ -18,6 +18,10 @@ export const CATALOGS_PATHS = {
   commonEntry: "/api/catalogs/:catalog/entry",
   /** POST a `CatalogChange` to the person's own catalog. */
   commonChanges: "/api/catalogs/:catalog/changes",
+  /** GET: every project with the profile its rules choose, a `ProfileUsesResponse`. */
+  profileUses: "/api/profiles/uses",
+  /** POST a `ProfileChoice`: the profile the project's rules choose (`plan.profile`). */
+  projectProfile: "/api/projects/:projectId/profile",
 } as const;
 
 /** The query parameter that names an entry. */
@@ -66,7 +70,7 @@ export const CATALOG_REFUSALS = {
 } as const;
 export type CatalogRefusal = (typeof CATALOG_REFUSALS)[keyof typeof CATALOG_REFUSALS];
 
-/** A fact the code reads from an entry beyond its heading: a shift's ending, a gate's match, an evidence check's files, min and type, a label's color. */
+/** A fact the code reads from an entry beyond its heading: a shift's ending, a gate's match, an evidence check's files, min and type, a label's color, a profile's picks and permissions. */
 export interface CatalogFact {
   readonly name: string;
   readonly value: string;
@@ -177,4 +181,41 @@ export interface CatalogRefusedBody {
   readonly reason?: CatalogRefusal;
   readonly detail?: string;
   readonly problems?: readonly CatalogProblem[];
+}
+
+/** The catalog of profiles, and the profile Nightshift ships. */
+export const PROFILES_CATALOG = "profiles" as const;
+export const RECOMMENDED_PROFILE = "recommended" as const;
+
+/** What a profile picks, by the facts its entry holds: one entry of each of these catalogs. */
+export const PROFILE_PICKS = [
+  { fact: "planItem", catalog: "plan-items" },
+  { fact: "planContract", catalog: "plan-contracts" },
+  { fact: "receipt", catalog: "receipts" },
+  { fact: "morningReport", catalog: "morning-reports" },
+] as const;
+export type ProfilePickFact = (typeof PROFILE_PICKS)[number]["fact"];
+
+/** The permissions a profile sets, one fact per elevation category. */
+export const PROFILE_PERMISSIONS = ["sudo", "containers", "global-packages", "daemons", "external-services"] as const;
+export type ProfilePermissionFact = (typeof PROFILE_PERMISSIONS)[number];
+
+/** What a profile says of a permission: allowed, denied, or the project's own rule. */
+export const PERMISSION_WORDS = { allow: "allow", deny: "deny", project: "project" } as const;
+export type PermissionWord = (typeof PERMISSION_WORDS)[keyof typeof PERMISSION_WORDS];
+
+/** One project and the profile its rules choose; null for none, so the recommended entries and its own permissions are in use. */
+export interface ProfileUse {
+  readonly id: string;
+  readonly name: string;
+  readonly profile: string | null;
+}
+
+export interface ProfileUsesResponse {
+  readonly projects: readonly ProfileUse[];
+}
+
+/** The profile a project chooses, by its key; null for none. */
+export interface ProfileChoice {
+  readonly profile: string | null;
 }

@@ -314,7 +314,7 @@ fn find_in(dir: &Path, id: &str) -> Option<PathBuf> {
 /// The folder the schedules in `dir` record their starts in.
 fn starts_in(dir: &Path) -> Out<PathBuf> {
     schedule_starts::folder(dir)
-        .map_err(|e| format!("cannot open the starts kept in {}: {e}", dir.display()))
+        .map_err(|e| format!("cannot open the runs kept in {}: {e}", dir.display()))
 }
 
 fn start_taken(starts: &Path, id: &str) -> bool {
@@ -495,7 +495,7 @@ impl Ctx {
             "show" => self.show_schedule(),
             "change" if start => self.change_start(),
             "change" if f.start_fields() => {
-                Err("pass --start to change the record of a start".into())
+                Err("pass --start to change the record of a run".into())
             }
             "change" => self.change_schedule(),
             "pause" | "resume" if start => Err(format!("{} does not take --start", f.cmd)),
@@ -601,11 +601,11 @@ impl Ctx {
         }
         let starts = starts_in(hit.file.parent().unwrap_or(Path::new(".")))?.join(&id);
         if starts.is_symlink() {
-            return Err(format!("the starts of {id} are a link; not removing"));
+            return Err(format!("the runs of {id} are a link; not removing"));
         }
         if starts.is_dir() {
             fs::remove_dir_all(&starts)
-                .map_err(|e| format!("cannot remove the starts of {id}: {e}"))?;
+                .map_err(|e| format!("cannot remove the runs of {id}: {e}"))?;
         }
         fs::remove_file(&hit.file).map_err(|_| format!("cannot remove schedule {id}"))?;
         Ok(format!("removed schedule {id}\n"))
@@ -613,10 +613,10 @@ impl Ctx {
 
     fn list(&mut self) -> Out<String> {
         if self.flags.seen("start") {
-            return Err("list does not take --start; pass --schedule to list its starts".into());
+            return Err("list does not take --start; pass --schedule to list its runs".into());
         }
         if !self.flags.pos.is_empty() {
-            return Err("list takes no positional id; pass --schedule to list its starts".into());
+            return Err("list takes no positional id; pass --schedule to list its runs".into());
         }
         let scope = if self.flags.seen("scope") {
             self.flags.trimmed("scope")
@@ -675,7 +675,7 @@ impl Ctx {
             }
             if hit.is_some() {
                 return Err(format!(
-                    "start {id} matches more than one schedule; pass --schedule"
+                    "run {id} matches more than one schedule; pass --schedule"
                 ));
             }
             *hit = Some((Hit { scope, file: f }, base.to_path_buf()));
@@ -696,7 +696,7 @@ impl Ctx {
                 Self::scan_starts("person", &person_dir()?, id, of, &mut hit)?;
             }
         }
-        hit.ok_or_else(|| format!("no start {id}"))
+        hit.ok_or_else(|| format!("no run {id}"))
     }
 
     fn locked_start(&mut self, cmd: &str) -> Out<(String, Hit, PathBuf)> {
@@ -723,7 +723,7 @@ impl Ctx {
     fn add_start(&mut self) -> Out<String> {
         let of = self.flags.trimmed("schedule");
         if of.is_empty() {
-            return Err("add of a start needs --schedule".into());
+            return Err("add of a run needs --schedule".into());
         }
         if !self.flags.pos.is_empty() {
             return Err("add takes no positional id; pass --id".into());
@@ -751,16 +751,16 @@ impl Ctx {
                 return Err("--id must be a letter and three letters or digits".into());
             }
             if start_taken(&starts_in(&dir)?, &id) {
-                return Err(format!("start {id} already exists"));
+                return Err(format!("run {id} already exists"));
             }
             id
         } else {
-            Self::new_id(&starts_in(&dir)?, start_taken).ok_or("could not give the start an id")?
+            Self::new_id(&starts_in(&dir)?, start_taken).ok_or("could not give the run an id")?
         };
         r.set("id", id.clone());
         let file = r.save(&dir)?;
         Ok(format!(
-            "added start {id}\n{}",
+            "added run {id}\n{}",
             Start::load(&file).print(&file)
         ))
     }
@@ -771,12 +771,12 @@ impl Ctx {
         let old = r.get("schedule").to_owned();
         r.apply(&self.flags)?;
         if r.get("schedule") != old {
-            return Err(format!("a start stays on schedule {old}"));
+            return Err(format!("a run stays on schedule {old}"));
         }
         r.validate()?;
         let file = r.save(&dir)?;
         Ok(format!(
-            "updated start {}\n{}",
+            "updated run {}\n{}",
             r.get("id"),
             Start::load(&file).print(&file)
         ))
@@ -785,7 +785,7 @@ impl Ctx {
     fn list_starts(&mut self, scope: &str) -> Out<String> {
         let of = self.flags.trimmed("schedule");
         if of.is_empty() {
-            return Err("list of starts needs --schedule".into());
+            return Err("list of runs needs --schedule".into());
         }
         let scope = match scope {
             "all" | "" => "",
@@ -820,8 +820,8 @@ impl Ctx {
         if hit.file.is_symlink() {
             return Err(format!("refusing to remove a link: {}", hit.file.display()));
         }
-        fs::remove_file(&hit.file).map_err(|_| format!("cannot remove start {id}"))?;
-        Ok(format!("removed start {id}\n"))
+        fs::remove_file(&hit.file).map_err(|_| format!("cannot remove run {id}"))?;
+        Ok(format!("removed run {id}\n"))
     }
 }
 

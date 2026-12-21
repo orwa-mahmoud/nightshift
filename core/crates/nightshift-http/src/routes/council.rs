@@ -206,6 +206,12 @@ pub fn route(shared: &Shared, call: &Call) -> Option<Answer> {
                 .change(&id, &body(call))
                 .map_or_else(failed, |()| Answer::no_content()),
         ),
+        "DELETE" => Some(
+            shared
+                .councils
+                .delete(&id)
+                .map_or_else(failed, |()| Answer::no_content()),
+        ),
         _ => None,
     }
 }

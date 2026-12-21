@@ -1,5 +1,5 @@
 import type { ChatSessionSummary } from "@contracts/chat";
-import { screen } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useChatPanel } from "@shared/chat/panel";
 import { MemoryRouter } from "react-router";
@@ -31,7 +31,11 @@ const Opened = () => {
 };
 
 describe("the sessions list", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  // A list keeps what was searched in it in the address.
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+    vi.unstubAllGlobals();
+  });
 
   it("names each conversation's agent and model as the pickers do", async () => {
     const cursor = agentOf("cursor", [], {
@@ -73,5 +77,39 @@ describe("the sessions list", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "Search" }), "harbor");
     await userEvent.click(await screen.findByText("Ask about the harbor"));
     expect(screen.getByTestId("opened")).toHaveTextContent("s59");
+  });
+
+  it("renames one, and deletes the ones chosen, never one still answering", async () => {
+    let sessions: ChatSessionSummary[] = [SESSION, { ...SESSION, id: "s2", title: "Harbor plan", state: "idle" }, { ...SESSION, id: "s3", title: "At work", state: "working" }];
+    const sent: { url: string; method: string; body: unknown }[] = [];
+    stubFetch(({ url, method, body }) => {
+      if (method === "GET" && url === "/api/chat/sessions") return Response.json({ hosts: ["cursor"], sessions });
+      if (url === "/api/agents") return Response.json(overviewOf(["cursor"]));
+      if (url === "/api/agents/cursor") return Response.json(agentOf("cursor"));
+      if (method === "GET") return new Response(null, { status: 404 });
+      sent.push({ url, method, body });
+      const id = url.split("/").at(-1);
+      if (method === "DELETE") {
+        sessions = sessions.filter((session) => session.id !== id);
+        return new Response(null, { status: 204 });
+      }
+      return Response.json({ ...SESSION, title: "Models" });
+    });
+    renderWithProviders(<MemoryRouter><SessionsPage /></MemoryRouter>);
+    await userEvent.click(await screen.findByRole("button", { name: `More for ${SESSION.title}` }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
+    const name = await screen.findByRole("textbox", { name: "Name" });
+    await userEvent.clear(name);
+    await userEvent.type(name, "Models");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(sent).toEqual([{ url: "/api/chat/sessions/s1", method: "PATCH", body: { title: "Models" } }]); });
+
+    expect(screen.getByRole("checkbox", { name: "Choose At work" })).toBeDisabled();
+    for (const title of [SESSION.title, "Harbor plan"]) await userEvent.click(screen.getByRole("checkbox", { name: `Choose ${title}` }));
+    await userEvent.click(within(screen.getByTestId("picked")).getByRole("button", { name: "Delete" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Delete 2 conversations?" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Delete" }));
+    await waitFor(() => { expect(sent.slice(1).map(({ url, method }) => `${method} ${url}`)).toEqual(["DELETE /api/chat/sessions/s1", "DELETE /api/chat/sessions/s2"]); });
+    await waitFor(() => { expect(screen.queryByText("Harbor plan")).toBeNull(); });
   });
 });

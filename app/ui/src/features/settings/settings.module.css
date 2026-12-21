@@ -70,9 +70,80 @@
   background: var(--mantine-color-body);
 }
 
-/* The settings in one column, as wide as the rows read well. */
+/* The groups' menu beside the group it shows. */
 .layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: var(--mantine-spacing-lg);
+  align-items: start;
   width: 100%;
   max-width: 1240px;
   margin-inline: auto;
+}
+
+@media (max-width: 62em) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.menu {
+  position: sticky;
+  top: var(--mantine-spacing-xl);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--mantine-spacing-xs);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-lg);
+  background: var(--surface-solid);
+}
+
+/* On a narrow window the menu is a row that wraps above the settings. */
+@media (max-width: 62em) {
+  .menu {
+    position: static;
+    flex-flow: row wrap;
+  }
+}
+
+.menuEntry {
+  display: flex;
+  gap: var(--mantine-spacing-sm);
+  align-items: center;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border-radius: var(--mantine-radius-md);
+  transition: background-color 150ms ease;
+}
+
+.menuEntry:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+.menuEntry[data-active="true"] {
+  background-color: var(--mantine-primary-color-light);
+}
+
+.groups,
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+}
+
+.groups {
+  gap: var(--mantine-spacing-xl);
+}
+
+/* While searching, a group or a panel with no setting that matches steps aside. */
+.groups[data-searching="true"] section:not(:has([data-setting])) {
+  display: none;
+}
+
+.nothing {
+  display: none;
+}
+
+.groups[data-searching="true"]:not(:has([data-setting])) .nothing {
+  display: block;
 }

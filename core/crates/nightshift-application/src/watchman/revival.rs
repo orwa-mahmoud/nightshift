@@ -1,6 +1,7 @@
 //! Bringing a shift back after its session stops: pausing for a limit, the ladder of fresh and
 //! resumed sessions, moving to the next coordinator, and telling the owner when nothing revives it.
 
+use nightshift_domain::leaving::Why;
 use nightshift_infra::prompt::Prompt;
 
 use super::{
@@ -149,14 +150,27 @@ pub(super) fn release_to(w: &Watch, host: &str) {
     }
 }
 
-/// How the retry ladder ended.
+/// What ended the climb of the retry ladder.
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub(super) enum End {
+    /// Every attempt failed, or the climb goes on.
+    #[default]
+    Spent,
+    Revived,
+    /// The shift no longer needs a revival, or somebody works it.
+    Aborted,
+    /// A usage limit holds the remaining attempts.
+    LimitHeld,
+    /// The host refused the launch because its CLI is signed out: no launch can take until it is not.
+    SignedOut,
+}
+
+/// The retry ladder: how far it was climbed, and how it ended.
 #[derive(Default)]
 pub(super) struct Ladder {
     attempt: usize,
     total: usize,
-    revived: bool,
-    aborted: bool,
-    limit_held: bool,
+    end: End,
 }
 
 /// Climb the retry ladder: one attempt per spacing and one last, held when the site no longer
@@ -198,7 +212,7 @@ pub(super) fn rung(
     match disarmed_or_blocked(w, h) {
         Some(Wake::Exit(code)) => return Err(code),
         Some(Wake::Next) => {
-            l.aborted = true;
+            l.end = End::Aborted;
             return Ok(false);
         }
         None => {}
@@ -208,7 +222,7 @@ pub(super) fn rung(
             w.log(&format!(
                 "watchman: {why} during retries — holding the remaining attempts"
             ));
-            l.aborted = true;
+            l.end = End::Aborted;
             return Ok(false);
         }
     }
@@ -226,13 +240,13 @@ pub(super) fn rung(
     }
     match h.spawn(w, l.attempt, l.total) {
         Spawned::Revived => {
-            l.revived = true;
+            l.end = End::Revived;
             coordinator::clear(&w.site);
             return Ok(false);
         }
         Spawned::Aborted => {
             w.log("watchman: session activity while the revival was prepared — holding the remaining attempts");
-            l.aborted = true;
+            l.end = End::Aborted;
             return Ok(false);
         }
         Spawned::Failed => {}
@@ -259,12 +273,17 @@ pub(super) fn after_failed_rung(
             return Err(code);
         }
     }
+    let said = nightshift_infra::worker::child_last_line(&w.site);
+    if Why::of_exit(1, &said) == Why::SignedOut {
+        l.end = End::SignedOut;
+        return Ok(false);
+    }
     if matches!(verdict, "idle" | "limited") {
         let host = shift_records::session_host(&w.site);
         if nightshift_infra::host_adapter::for_host(&host)
             .is_some_and(|a| a.limit_turn_ended(&w.limit_record(h), false))
         {
-            l.limit_held = true;
+            l.end = End::LimitHeld;
             return Ok(false);
         }
     }
@@ -283,6 +302,9 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
         w.note("idle-stuck", "");
         "stuck".clone_into(&mut pace.standby_prev);
         pace.down_notified = false;
+        return Wake::Next;
+    }
+    if pace.signed_out && still_signed_out(w) {
         return Wake::Next;
     }
     pace.standby_prev.clear();
@@ -322,13 +344,15 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
         Ok(l) => l,
         Err(code) => return Wake::Exit(code),
     };
-    if !l.revived && l.attempt > 0 {
+    if l.end != End::Revived && l.attempt > 0 {
         h.restore_lease(w);
     }
-    if l.aborted {
+    if l.end == End::Aborted {
         idle::note_busy(&w.site);
     }
-    if l.revived {
+    if l.end == End::SignedOut {
+        signed_out(w, h, pace);
+    } else if l.end == End::Revived {
         nightshift_infra::events::record(
             &w.site,
             &writer,
@@ -340,10 +364,45 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
             ),
         );
         revived(w, h, pace, verdict, sid.is_empty(), &l);
-    } else if !w.recovery_refused && !l.aborted {
-        failed_revival(w, h, pace, verdict, l.attempt, l.limit_held);
+    } else if !w.recovery_refused && l.end != End::Aborted {
+        failed_revival(w, h, pace, verdict, l.attempt, l.end == End::LimitHeld);
     }
     Wake::Next
+}
+
+/// Whether the agent's CLI still says it is signed out, which costs no launch to ask. One that
+/// cannot say, or says it is signed in, is tried again, less often each time it is refused.
+fn still_signed_out(w: &Watch) -> bool {
+    if nightshift_infra::hosts::sign_in_of(w.host) != "no" {
+        return false;
+    }
+    w.note("signed-out", "");
+    true
+}
+
+/// The agent's CLI is signed out, so no launch can take: say it once, in the shift log, to the
+/// owner's notify command and as a notice, then only ask the CLI until it is signed in again.
+fn signed_out(w: &Watch, h: &dyn WatchHost, pace: &mut Pace) {
+    // Whether an idle episode was open decides nothing: the session was never reached.
+    let _ = idle::after_revival(&w.site, false);
+    w.note("signed-out", "");
+    if pace.signed_out {
+        pace.back_off(w.interval_min);
+        return;
+    }
+    pace.signed_out = true;
+    let title = crate::host_registry::title(w.host);
+    let how = nightshift_infra::hosts::sign_in_command(w.host).map_or_else(
+        || "sign it in".to_owned(),
+        |command| format!("run `{command}`"),
+    );
+    let line = format!("{title} is signed out, so the shift waits: {how}, or press Sign in on the app's Agents page, and it goes on by itself");
+    w.log(&format!("watchman: {line}"));
+    watch::park_minute(&w.site, &line);
+    if !w.notify.is_empty() && !pace.down_notified {
+        pace.down_notified = true;
+        notify_down(w, h);
+    }
 }
 
 /// A revival took: forget the idle episode, record how, and leave the owner the notice.
@@ -358,6 +417,7 @@ pub(super) fn revived(
     // Whether an idle episode was open decides nothing once the revival took.
     let _ = idle::after_revival(&w.site, true);
     pace.down_notified = false;
+    pace.signed_out = false;
     pace.wait_min = w.interval_min;
     let code = if (w.agent_is_default && l.attempt >= l.total && l.total > 1) || unrecorded {
         "fresh-fallback"

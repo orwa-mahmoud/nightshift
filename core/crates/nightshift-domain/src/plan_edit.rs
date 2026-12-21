@@ -47,6 +47,11 @@ const TO_COME: [&str; 2] = ["tbd", "todo"];
 static KEPT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^- (?:Builder|Worker|Review|Fallback|Priority|Repositories):").expect("compiles")
 });
+/// A part a plan item template lists under its `Parts` heading, by its name in bold.
+static TEMPLATE_PART: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[-*] \*\*([^*]+?)\*\*").expect("compiles"));
+/// The heading a plan item template lists its parts under.
+const PARTS_HEADING: &str = "Parts";
 static LIST_ONLY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[ \t]*[-*] `[^`]+`[ \t]*$").expect("compiles"));
 /// What a plan says instead of its gates when it has none.
@@ -89,6 +94,15 @@ impl Field {
             Self::Verify => "Verify",
             Self::Evidence => "Evidence",
             Self::Commit => "Commit",
+        }
+    }
+
+    /// The field's name in the parts of an item the screens send and read.
+    fn key(self) -> &'static str {
+        match self {
+            Self::Verify => "verify",
+            Self::Evidence => "evidence",
+            Self::Commit => "commit",
         }
     }
 }
@@ -160,6 +174,26 @@ fn field_on(line: &str) -> Option<(Field, String)> {
         .zip(1..)
         .find_map(|(field, group)| c.get(group).map(|_| field))?;
     Some((field, c[4].to_owned()))
+}
+
+/// The parts of an item a form writes on lines of their own that the plan item `template` lists
+/// under its `Parts` heading, in its order, by the keys of [`Parts`]: `verify`, `evidence`,
+/// `commit`. A part named as an item writes its line (`Verify`, `Verification`, `How to verify`,
+/// `Evidence`, `Commit`) counts; title, what to build and any other part do not.
+#[must_use]
+pub fn template_fields(template: &str) -> Vec<&'static str> {
+    let listed = section_text(template, PARTS_HEADING).unwrap_or_default();
+    let mut out = Vec::new();
+    for line in listed.lines() {
+        let Some(name) = TEMPLATE_PART.captures(line).map(|c| c[1].trim().to_owned()) else {
+            continue;
+        };
+        let field = field_on(&format!("- {name}:")).map(|(field, _)| field.key());
+        if let Some(key) = field.filter(|key| !out.contains(key)) {
+            out.push(key);
+        }
+    }
+    out
 }
 
 /// Whether what a field says tells a person anything: a comment, a placeholder, a lone `by` or a
@@ -1057,8 +1091,6 @@ fn gates(text: &str, commands: &[String]) -> Result<String, Refused> {
 /// What a plan lacks, for a person to read; nothing here keeps it from starting.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Lack {
-    /// The open items that say no way to check them, by place.
-    Verify(Vec<usize>),
     /// The open items that name nothing that shows the work.
     Evidence(Vec<usize>),
     /// The contract names no command to run.
@@ -1107,10 +1139,6 @@ pub fn lacks(text: &str) -> Vec<Lack> {
             .map(|i| i.number)
             .collect()
     };
-    let unchecked = without(|p| p.verify);
-    if !unchecked.is_empty() {
-        out.push(Lack::Verify(unchecked));
-    }
     if crate::morning_read::gate_commands(text).is_empty() {
         out.push(Lack::Gates);
     }
@@ -1194,9 +1222,10 @@ mod tests {
 
     fn checked(line: &str) -> (String, Parts, bool) {
         let text = CHECKED.replace("LINE", line);
-        let lacking = lacks(&text).contains(&Lack::Verify(vec![1]));
         let item = plan_records::plan("", &text, None).items.remove(0);
-        (text, parts(&item.body), lacking)
+        let found = parts(&item.body);
+        let lacking = !found.verify.as_deref().is_some_and(tells);
+        (text, found, lacking)
     }
 
     #[test]
@@ -1417,6 +1446,15 @@ mod tests {
     }
 
     #[test]
+    fn a_template_offers_the_parts_it_lists_and_no_others() {
+        let plain = "# Plain\n\n## Parts\n\n- **Title** — the line.\n- **What to build** — the words.\n\n## Example\n\n- Verify: `npm test`\n";
+        assert_eq!(template_fields(plain), Vec::<&str>::new());
+        let more = "# More\n\n## When to use\n\n- **Commit** is not a part here.\n\n## Parts\n\n- **Title** — the line.\n- **Commit** — the subject.\n- **How to verify** — the commands.\n  - **Evidence** — under a part, not a part.\n- **Risk** — what could break.\n- **Verification** — again.\n";
+        assert_eq!(template_fields(more), ["commit", "verify"]);
+        assert_eq!(template_fields("no headings at all"), Vec::<&str>::new());
+    }
+
+    #[test]
     fn what_a_plan_lacks_is_named_until_it_is_there() {
         let late = PLAN.replace("After item 1.", "After items 3 and 9.");
         assert_eq!(
@@ -1430,7 +1468,6 @@ mod tests {
                     place: 2,
                     waits_for: 9
                 },
-                Lack::Verify(vec![2, 3]),
                 Lack::Gates,
                 Lack::Evidence(vec![1, 2, 3]),
             ]
@@ -1443,7 +1480,6 @@ mod tests {
                     id: id.into(),
                     title: None,
                     parts: Parts {
-                        verify: Some("look".to_owned()),
                         evidence: Some("a picture".to_owned()),
                         ..Parts::default()
                     },

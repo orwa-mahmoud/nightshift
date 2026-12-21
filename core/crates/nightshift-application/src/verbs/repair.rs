@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use super::archive_final::{Whole, INCOMPLETE};
+use super::archive_final::{Whole, HELD, INCOMPLETE};
 use super::repair_leftovers::{find, Kind, Leftover};
 use super::repair_older::{self, Older};
 use nightshift_domain::layout::UNNAMED_SHIFT;
@@ -22,6 +22,12 @@ use nightshift_infra::workspace::workspace_root;
 use nightshift_infra::{clock, drafts, lease, unfinished, write};
 
 const USAGE: &str = include_str!("../../usage/repair.txt");
+/// The exit status of a repair the arguments do not describe.
+const USAGE_EXIT: u8 = 1;
+/// The exit status of a repair that would not run: what it would not do, and how to put it right, were printed.
+pub(crate) const REFUSED: u8 = 2;
+/// The exit status of a repair the owner has to choose for: what to choose between was printed.
+pub(crate) const CHOOSE: u8 = 3;
 const PREFIX: &str = "repair";
 
 pub(super) enum Stop {
@@ -196,7 +202,8 @@ fn rerun(ws: &Path, site: &Site, j: &Journal) -> Rerun {
     if done.status.success() && archive_journal::of(site, &j.run).is_none() {
         return Rerun::Finished;
     }
-    if done.status.success() || done.status.code() == Some(i32::from(INCOMPLETE)) {
+    let left = [INCOMPLETE, HELD].map(|code| Some(i32::from(code)));
+    if done.status.success() || left.contains(&done.status.code()) {
         return Rerun::Incomplete(said);
     }
     Rerun::Failed(
@@ -868,13 +875,13 @@ pub fn run(args: &[String]) -> u8 {
             if !message.is_empty() {
                 eprintln!("{PREFIX}: {message}");
             }
-            1
+            USAGE_EXIT
         }
         Err(Stop::Refuse(what, repair)) => {
             println!("refuse {what}\nrepair {repair}");
-            2
+            REFUSED
         }
-        Err(Stop::Choose) => 3,
+        Err(Stop::Choose) => CHOOSE,
         Err(Stop::Incomplete) => INCOMPLETE,
     }
 }

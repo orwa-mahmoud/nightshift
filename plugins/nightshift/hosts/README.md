@@ -25,7 +25,7 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_BIN` | The CLI `ns hosts` looks up on PATH. Empty means this host has no CLI to probe. |
 | `NS_HOST_VERSION_ARGS` | Arguments that print the CLI's version and exit. |
 | `NS_HOST_AUTH_ARGS` | Arguments that print whether the CLI is signed in and exit. Empty means the CLI cannot say, and `ns hosts` reports sign-in as unknown. |
-| `NS_HOST_LOGIN_ARGS` | Arguments a person runs the CLI with to sign it in. Nightshift shows the command and never runs it. Empty means the CLI has no such command. |
+| `NS_HOST_LOGIN_ARGS` | Arguments that sign the CLI in: they open the browser, and end once the person is done there. The app runs them when the person presses Sign in, and shows the command. Empty means the CLI has no such command. |
 | `NS_HOST_MODELS_ARGS` | Arguments that list model ids and exit, without spending tokens. Empty means the CLI has no such list, and `ns hosts` reports the CLI's own default only. |
 | `NS_HOST_BIN_ALIASES` | Other names the same CLI is installed under. A command that starts with one takes the worker's model and effort flags too. |
 | `NS_HOST_MODEL_FLAG`, `NS_HOST_EFFORT_FLAG` | How the CLI spells a model and an effort: `--model` and `--effort` when unset. An effort flag in two words is a flag and the prefix its value is joined to (`-c model_reasoning_effort=`). |

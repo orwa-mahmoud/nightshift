@@ -34,6 +34,31 @@ use crate::{
 
 /// The record in a filed shift's folder that says whose it is.
 pub const CLAIM: &str = ".shift-id";
+
+/// Whether the archive folder `filed` already holds records, and not only the name a filing keeps
+/// for itself there.
+#[must_use]
+pub fn holds_records(filed: &Path) -> bool {
+    entries(filed).is_ok_and(|all| all.iter().any(|rel| rel != Path::new(CLAIM)))
+}
+
+/// Take away the archive folder `filed` that holds nothing but its claim: to make way for the
+/// shift's folder, which carries the claim, or because the filing did not begin. The site lock
+/// keeps any other filing from taking its name in between.
+///
+/// # Errors
+/// It holds something else, or it could not be removed.
+pub fn give_up_name(filed: &Path) -> io::Result<()> {
+    if !is_plain_folder(filed) {
+        return Ok(());
+    }
+    match fs::remove_file(filed.join(CLAIM)) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    fs::remove_dir(filed)
+}
+
 /// The key of the notes of what was copied into the archive while the shift was live.
 const COPIES: &str = "filed-copies";
 /// The file that keeps a filed shift's private records out of Git.
@@ -581,7 +606,7 @@ impl Filing<'_> {
             .site
             .path("moves")
             .ok_or_else(|| failed("this layout keeps no journal for a move".into()))?;
-        self.make_way()
+        give_up_name(self.filed)
             .and_then(|()| folder_move::move_folder(self.live, self.filed, &journals))
             .map(|_| ())
             .map_err(|e| {
@@ -592,19 +617,6 @@ impl Filing<'_> {
                     Err(claim) => failed(format!("{e}, and its name there was not kept: {claim}")),
                 }
             })
-    }
-
-    /// The claimed folder makes way for the one that carries the claim. The site lock keeps any
-    /// other filing from taking its name in between.
-    fn make_way(&self) -> io::Result<()> {
-        if !is_plain_folder(self.filed) {
-            return Ok(());
-        }
-        match fs::remove_file(self.filed.join(CLAIM)) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-            _ => {}
-        }
-        fs::remove_dir(self.filed)
     }
 
     /// How the file `rel` stands on the two sides.

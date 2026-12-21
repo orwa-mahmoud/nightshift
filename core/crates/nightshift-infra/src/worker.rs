@@ -569,6 +569,22 @@ fn write_records(
     fs::write(&agent, text)
 }
 
+/// Whether the worker's `result` record holds its end.
+fn recorded_end(result: &Path) -> bool {
+    fs::read_to_string(result).is_ok_and(|text| text.lines().any(|l| l.starts_with("ended=")))
+}
+
+/// Whether the shift's records say it ended.
+fn has_ended(site: &Site) -> bool {
+    site.path("ended").is_some_and(|e| e.is_file())
+}
+
+/// Whether the worker holding `nonce` closed its shift: an agent writes its end, lets the lease go,
+/// and only then exits. A lease another worker took is not its own to close.
+fn clocked_out(site: &Site, nonce: &str) -> bool {
+    has_ended(site) && lease::load(site).is_none_or(|l| l.nonce == nonce)
+}
+
 fn started(site: &Site, spec: &Spec) -> Result<u32, Refused> {
     let Line {
         argv,
@@ -618,6 +634,7 @@ fn started(site: &Site, spec: &Spec) -> Result<u32, Refused> {
         run.clone(),
         nonce.clone(),
     ];
+    let ended_before = has_ended(site);
     let input = input
         .map(|text| prompt::keep(site, &text))
         .transpose()
@@ -642,11 +659,8 @@ fn started(site: &Site, spec: &Spec) -> Result<u32, Refused> {
     // The pid goes on the lease at once: reading the process's start time can take longer than a
     // quick worker runs, and its end is judged by the pid the lease names.
     let attached = attach("").and_then(|()| attach(&process::start_time(&pid_text)));
-    // A worker that already recorded its end ran: the agent let the lease go as it closed.
-    let finished = || {
-        fs::read_to_string(&result).is_ok_and(|text| text.lines().any(|l| l.starts_with("ended=")))
-    };
-    if attached.is_err() && !finished() {
+    if attached.is_err() && !(recorded_end(&result) || (!ended_before && clocked_out(site, &nonce)))
+    {
         // Nobody knows of a process the lease does not name, so it must not live on.
         if !process::end_group(pid, process::Signal::Kill) {
             eprintln!("ns: the worker {pid} could not be ended");
@@ -1037,6 +1051,22 @@ pub fn child_last_line(site: &Site) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_worker_that_closed_its_shift_ran_unless_another_took_its_lease() {
+        let root = std::env::temp_dir().join(format!("ns-worker-ended-{}", std::process::id()));
+        fs::create_dir_all(root.join(".nightshift/shifts/night/runtime")).expect("a folder");
+        fs::write(root.join(".nightshift/state-version"), "4\n").expect("written");
+        let site = Site::open(&root, Some("night".to_owned())).expect("the site opens");
+        let (_, nonce) = lease::takeover(&site, "", "claude").expect("the lease");
+        assert!(!clocked_out(&site, &nonce), "it is still at work");
+        fs::write(site.path("ended").expect("its path"), "").expect("written");
+        lease::release(&site).expect("let go");
+        assert!(clocked_out(&site, &nonce));
+        lease::takeover(&site, "", "claude").expect("another's lease");
+        assert!(!clocked_out(&site, &nonce), "another worker holds it");
+        fs::remove_dir_all(&root).expect("removed");
+    }
 
     #[test]
     fn a_cli_that_ended_on_a_json_error_is_told_in_that_error() {

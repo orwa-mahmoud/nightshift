@@ -14,7 +14,23 @@
     "missing": "文件夹缺失",
     "not-set-up": "尚未设置"
   },
-  "older": "这个项目由较早版本的 Nightshift 设置。请先停止其中正在运行的班次，然后在它的文件夹中运行：",
+  "older": "这个项目由较早版本的 Nightshift 设置。迁移后即可在这里打开。",
+  "migrate": {
+    "label": "迁移",
+    "title": "迁移 {{name}}？",
+    "atWork": "班次 {{name}} 正在运行。请先停止它；在此之前不会有任何更改。",
+    "atWorkUnnamed": "有班次正在运行。请先停止它；在此之前不会有任何更改。",
+    "changes": "将会有以下更改。不会删除任何内容。",
+    "moves": "移动到新位置的记录：{{number}}",
+    "settings": "使用新名称的设置：{{number}}",
+    "links": "重新写入以保持可用的链接：{{number}}",
+    "shared": "如果团队通过 Git 共享这些记录，请由一人迁移并提交，其他人拉取后再各自迁移。",
+    "blocked": "有问题阻止了迁移。列表中说明了需要修正的内容。",
+    "show": "显示完整列表",
+    "hide": "隐藏完整列表",
+    "again": "再次检查",
+    "notNow": "暂不"
+  },
   "plugin": {
     "installed": "找到 Nightshift {{version}}",
     "installedNoVersion": "找到 Nightshift",
@@ -113,9 +129,10 @@
     "deserted": "无人工作：{{shift}} · 已完成 {{done}}/{{total}}",
     "decisions_other": "{{count}} 个决定等待你处理",
     "findings_other": "{{count}} 个未关闭的发现项",
-    "plans_other": "{{count}} 个计划可以开始",
+    "plans_other": "{{count}} 个已计划的班次等待开始",
     "drafts_other": "{{count}} 份草稿等待处理",
     "nothing": "这里还没有内容",
-    "unreadable": "无法读取它的记录。请查看“健康状况”"
+    "unreadable": "无法读取它的记录。请查看“健康状况”",
+    "idle": "没有等待处理的内容"
   }
 }

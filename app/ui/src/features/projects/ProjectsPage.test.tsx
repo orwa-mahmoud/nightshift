@@ -212,7 +212,7 @@ describe("the projects screen", () => {
     await waitFor(() => { expect(now).toHaveTextContent("Harbor lights is running · 2 of 5 done"); });
     expect(screen.getByRole("link", { name: "3 decisions wait for you" })).toHaveAttribute("href", "/projects/p1?tab=decisions");
     expect(screen.getByRole("link", { name: "1 open finding" })).toHaveAttribute("href", "/projects/p1?tab=findings");
-    expect(screen.getByRole("link", { name: "1 plan ready to start" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "1 planned shift waiting" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "4 drafts waiting" })).toHaveAttribute("href", "/projects/p1?tab=drafts");
   });
 

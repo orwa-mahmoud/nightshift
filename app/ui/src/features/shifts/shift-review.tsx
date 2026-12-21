@@ -14,6 +14,7 @@ import { StateView } from "@shared/ui/StateView";
 import { IconAlertTriangle, IconChevronRight, IconCircleCheck, IconCircleX, IconGavel, IconListNumbers, IconReceipt } from "@tabler/icons-react";
 import { type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
+import { AcceptItems } from "./AcceptItems";
 import { ITEM_COLOURS } from "./shift-overview";
 import { receiptLabel } from "./shift-records";
 import { ShiftDecisionCards, type ShiftDecisions, waitingIn } from "./shift-decisions";
@@ -87,7 +88,7 @@ const FindingCard = ({ shift, finding, onOpenReceipt }: Readonly<{ shift: ShiftD
   );
 };
 
-/** One group of the summary as a tile: its kind, how many it holds, and what a press lists. An empty one says so and opens nothing. */
+/** One group of the summary as a tile: its kind, how many it holds, and what a press lists. An empty one is only its name and a zero, and opens nothing. */
 const FindingTile = ({ kind, count, onOpen }: Readonly<{ kind: FindingKind; count: number; onOpen: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const empty = count === 0;
@@ -109,16 +110,21 @@ const FindingTile = ({ kind, count, onOpen }: Readonly<{ kind: FindingKind; coun
       </span>
       <span className={review.tileCount} data-part="count">{count}</span>
       <span className={review.tileLabel}>{t(`review.kinds.${kind}`)}</span>
-      <span className={review.tileOpens}>
-        {empty ? t("review.nothing") : opens}
-        {!empty && <IconChevronRight size={14} aria-hidden className={review.tileChevron} />}
-      </span>
+      {!empty && (
+        <span className={review.tileOpens}>
+          {opens}
+          <IconChevronRight size={14} aria-hidden className={review.tileChevron} />
+        </span>
+      )}
     </UnstyledButton>
   );
 };
 
+/** The words of each count, by the name its badge carries. */
+const COUNT_WORDS = { reviewed: "reviewed", "sent-back": "sentBack", waiting: "waiting" } as const;
+
 /** How the shift's finished items stand with the person: comments still open, and how many were reviewed, sent back or wait. */
-const ReviewCounts = ({ shift }: Readonly<{ shift: ShiftDetail }>) => {
+const ReviewCounts = ({ projectId, shift }: Readonly<{ projectId: string; shift: ShiftDetail }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   // Only a finished item is reviewed; one still open waits for the shift, not for the person.
   const finished = new Set(shift.items.filter((item) => item.state === ITEM_STATES.ticked).map((item) => item.id));
@@ -126,6 +132,11 @@ const ReviewCounts = ({ shift }: Readonly<{ shift: ShiftDetail }>) => {
   if (of.length === 0) return null;
   const count = (standing: string) => of.filter((review) => review.standing === standing).length;
   const open = shift.reviews.reduce((sum, review) => sum + review.open, 0);
+  const counts = [
+    { key: "reviewed", color: "teal", number: count(REVIEW_STANDINGS.reviewed) },
+    { key: "sent-back", color: "orange", number: count(REVIEW_STANDINGS.sentBack) },
+    { key: "waiting", color: "gray", number: count(REVIEW_STANDINGS.waiting) },
+  ] as const;
   return (
     <Group gap="xs" mb="sm" data-testid="review-counts">
       {open > 0 && (
@@ -133,15 +144,12 @@ const ReviewCounts = ({ shift }: Readonly<{ shift: ShiftDetail }>) => {
           {t("itemReview.counts.open", { count: open })}
         </Badge>
       )}
-      <Badge variant="light" color="teal" data-count="reviewed">
-        {t("itemReview.counts.reviewed", { count: count(REVIEW_STANDINGS.reviewed) })}
-      </Badge>
-      <Badge variant="light" color="orange" data-count="sent-back">
-        {t("itemReview.counts.sentBack", { count: count(REVIEW_STANDINGS.sentBack) })}
-      </Badge>
-      <Badge variant="light" color="gray" data-count="waiting">
-        {t("itemReview.counts.waiting", { count: count(REVIEW_STANDINGS.waiting) })}
-      </Badge>
+      {counts.filter(({ number }) => number > 0).map(({ key, color, number }) => (
+        <Badge key={key} variant="light" color={color} data-count={key}>
+          {t(`itemReview.counts.${COUNT_WORDS[key]}`, { count: number })}
+        </Badge>
+      ))}
+      <AcceptItems projectId={projectId} shift={shift} />
     </Group>
   );
 };
@@ -203,19 +211,21 @@ export const FindingsDialog = ({ kind, onClose, shift, projectId, decisions, onO
  * tiles that each open the list of theirs, and the receipts to read first. While the shift
  * runs it is its progress; once it has ended it is the morning review.
  */
-export const ShiftReviewCard = ({ shift, onOpenReceipt, onList }: Readonly<{ shift: ShiftDetail; onOpenReceipt: (receiptId: string) => void; onList: (kind: FindingKind) => void }>) => {
+export const ShiftReviewCard = ({ projectId, shift, onOpenReceipt, onList }: Readonly<{ projectId: string; shift: ShiftDetail; onOpenReceipt: (receiptId: string) => void; onList: (kind: FindingKind) => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const left = shift.gone !== undefined && shift.role !== AGENT_ROLES.coordinator;
   const running = shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.armed && !left;
+  // What holds something comes before the empty ones, each in the order a person needs them.
+  const tiles = FINDING_ORDER.map((kind) => ({ kind, count: shift.review.findings.filter((finding) => finding.kind === kind).length })).sort((left, right) => Number(left.count === 0) - Number(right.count === 0));
   const first = shift.review.first.map((id) => shift.receipts.find((receipt) => receipt.id === id)).filter((receipt) => receipt !== undefined);
   return (
     <Section title={t(running ? "review.progress" : "review.morning")}>
       <div data-testid="shift-review" data-mode={running ? "progress" : "morning"}>
-        <ReviewCounts shift={shift} />
+        <ReviewCounts projectId={projectId} shift={shift} />
         <Stack gap="md">
           <div className={review.tiles}>
-            {FINDING_ORDER.map((kind) => (
-              <FindingTile key={kind} kind={kind} count={shift.review.findings.filter((finding) => finding.kind === kind).length} onOpen={() => { onList(kind); }} />
+            {tiles.map(({ kind, count }) => (
+              <FindingTile key={kind} kind={kind} count={count} onOpen={() => { onList(kind); }} />
             ))}
           </div>
           <Stack gap="xs" data-testid="review-first">

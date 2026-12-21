@@ -46,4 +46,8 @@ Archive-only. Hooks, start, status, Doctor, and recovery must never invoke this.
   --carry-forward file a paused shift for good, carrying its open work to the project. Not asked
                   here: the owner was asked already.
 
-Exit: 0 filed or nothing to file · 1 usage · 2 refused · 4 incomplete, with the command that goes on
+A shift with a file open in another program is waited for a moment where the system will not move it, on
+Windows, and then left whole where it is, with the file and the program named.
+
+Exit: 0 filed or nothing to file · 1 usage · 2 refused · 4 incomplete, with the command that goes on ·
+5 a file is open in another program, and nothing moved

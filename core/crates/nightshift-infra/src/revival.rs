@@ -74,6 +74,8 @@ pub enum Child {
     Exited(i32),
     /// The lease could not be taken, so nothing was started beside an unfenced session.
     LeaseRefused,
+    /// A person wrote in the conversation meanwhile, and the shift is theirs.
+    HandedOver,
     /// The program could not be started; the shift log says why.
     NotStarted,
 }
@@ -185,6 +187,9 @@ pub fn run_child(site: &Site, r: &Revival<'_>) -> Child {
         lease::attach_process(site, r.host, &nonce, generation, &pid, &start),
     );
     let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(-1);
+    if lease::load(site).is_some_and(|l| l.nonce != nonce) {
+        return Child::HandedOver;
+    }
     if cli_worker {
         crate::host_adapter::worker_usage_record(site);
     } else if code == 0 {

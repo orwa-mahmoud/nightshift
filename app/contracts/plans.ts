@@ -140,6 +140,8 @@ export interface Plan {
   readonly sections: readonly PlanSection[];
   /** What the plan lacks, the gravest first: a list to read, never a block on its start. */
   readonly lacks: readonly PlanLack[];
+  /** The parts of an item on lines of their own that the plan item template in use lists, in its order; the item form offers these. */
+  readonly itemFields: readonly ItemField[];
   /** How its shift would work; null when the plan's file could not be read whole. */
   readonly shift: PlanShift | null;
   readonly team: PlanTeam;
@@ -340,6 +342,10 @@ export interface PlanShift {
   readonly questions: ShiftChoice<ShiftQuestions>;
   /** Whole hours the shift may last; 0 is no limit. */
   readonly hours: ShiftChoice<number>;
+  /** Whether the agent commits its work; how many commits is its to decide unless the contract says. */
+  readonly commit: ShiftChoice<boolean>;
+  /** Whether the agent pushes what it commits. */
+  readonly push: ShiftChoice<boolean>;
 }
 
 export interface PlanSection {
@@ -349,8 +355,8 @@ export interface PlanSection {
   readonly revision: string;
 }
 
-/** What can lack: how items are checked, what shows them, a gate, and an item that waits for one that is not there or comes after it. */
-export const PLAN_LACKS = { verify: "verify", evidence: "evidence", gates: "gates", missing: "missing", later: "later" } as const;
+/** What can lack: what shows the items, a gate, and an item that waits for one that is not there or comes after it. */
+export const PLAN_LACKS = { evidence: "evidence", gates: "gates", missing: "missing", later: "later" } as const;
 export interface PlanLack {
   readonly kind: (typeof PLAN_LACKS)[keyof typeof PLAN_LACKS];
   /** The items it is about, by place; none for the gates. */
@@ -358,6 +364,10 @@ export interface PlanLack {
   /** The number of the item that is waited for. */
   readonly waitsFor?: number;
 }
+
+/** The parts of an item a line of its own holds, as the item form writes them. */
+export const ITEM_FIELDS = ["verify", "evidence", "commit"] as const;
+export type ItemField = (typeof ITEM_FIELDS)[number];
 
 /** An item's parts as an edit writes them: one left out stays, an empty one is taken off. */
 export interface PlanItemParts {
@@ -379,7 +389,7 @@ export type PlanEdit =
   | { readonly op: "remove"; readonly item: PlanItemRef; readonly revision?: string }
   | { readonly op: "gates"; readonly commands: readonly string[]; readonly revision?: string }
   | { readonly op: "section"; readonly heading: string; readonly text: string; readonly revision?: string }
-  | { readonly op: "shift"; readonly checks?: ShiftChecks; readonly questions?: ShiftQuestions; readonly hours?: number }
+  | { readonly op: "shift"; readonly checks?: ShiftChecks; readonly questions?: ShiftQuestions; readonly hours?: number; readonly commit?: boolean; readonly push?: boolean }
   | { readonly op: "touches"; readonly item: PlanItemRef; readonly files: readonly string[]; readonly revision?: string }
   | PlanAgentEdit
   /** Null leaves it to what every shift starts with. */
@@ -440,14 +450,38 @@ export interface PlanResponse {
   readonly plan: Plan;
 }
 
-export interface ContractTemplate {
-  readonly id: "punch-list";
-  readonly source: "shipped";
+/** One entry a new plan can start from, by its catalog key: a plan contract, as the plan takes it, or a plan item template. */
+export interface PlanTemplate {
+  readonly key: string;
+  readonly title: string;
   readonly text: string;
+  /** The entry in use, the one a person is offered first. */
+  readonly inUse: boolean;
 }
 
+/** A profile a new plan can choose, with the plan contract and plan item template it picks; null where it picks none. */
+export interface PlanProfile {
+  readonly key: string;
+  readonly title: string;
+  /** The project's profile, or the recommended one when the project chooses none. */
+  readonly inUse: boolean;
+  readonly contract: string | null;
+  readonly itemTemplate: string | null;
+}
+
+/** What a new plan can start from. A catalog with one entry gives it without asking; with more, the person picks. */
 export interface TemplatesResponse {
-  readonly templates: readonly ContractTemplate[];
+  readonly contracts: readonly PlanTemplate[];
+  readonly items: readonly PlanTemplate[];
+  readonly profiles: readonly PlanProfile[];
+}
+
+/** A new plan: its name, the plan contract and plan item template it takes by key, and the profile it chooses; one left out is the one in use. */
+export interface NewPlan {
+  readonly name: string;
+  readonly contract?: string;
+  readonly itemTemplate?: string;
+  readonly profile?: string;
 }
 
 /** How a decision stands, from its record's status. An answer in words this version does not know is `answered`. */
@@ -585,6 +619,50 @@ export interface WorktreeChange {
 /** The query parameter that names the shift whose settings are asked for; without it, the project's. */
 export const ASK_OWNER_SHIFT = "shift";
 
+/** The query parameter that names the waiting plan whose settings are asked for. */
+export const SETTINGS_PLAN = "plan";
+
+/** How a setting's value is given: a switch, a whole number, one of its choices, words, or a list or block written as JSON. */
+export const RULE_SETTING_KINDS = ["switch", "number", "choice", "text", "json"] as const;
+export type RuleSettingKind = (typeof RULE_SETTING_KINDS)[number];
+
+/** Whose value a setting has: the plan's or the shift's own, the project's rules, or the value Nightshift ships with. */
+export const RULE_SETTING_SOURCES = ["own", "project", "built-in"] as const;
+export type RuleSettingSource = (typeof RULE_SETTING_SOURCES)[number];
+
+/** One setting of the rules file, for the project, a waiting plan or a shift. */
+export interface RuleSetting {
+  /** Its full name, as `ns set-rule` takes it, such as `shift.commit`. */
+  readonly name: string;
+  readonly kind: RuleSettingKind;
+  /** For a choice, the words it takes. */
+  readonly choices: readonly string[];
+  /** For a number, the least it takes; null when it names none. */
+  readonly minimum: number | null;
+  /** For a number, whether it may be left empty. */
+  readonly nullable: boolean;
+  /** What the rules schema says of it. */
+  readonly description: string;
+  /** The value in force there; null when nothing says one. */
+  readonly value: unknown;
+  readonly source: RuleSettingSource;
+  /** What the project's rules say of it; null when they say nothing. */
+  readonly project: unknown;
+  /** The value Nightshift ships with; null when it has none. */
+  readonly builtIn: unknown;
+  /** A plan's or a shift's own value that is not the project's. */
+  readonly differs: boolean;
+  /** False for what is changed elsewhere: a running shift's length is its deadline. */
+  readonly changeable: boolean;
+}
+
+export interface RuleSettingsResponse {
+  readonly settings: readonly RuleSetting[];
+}
+
+/** A change to one setting: its new value, JSON null included where it takes one, or `reset`, which takes the place's own value off so the project's, or for the project the built-in one, answers. */
+export type RuleSettingChange = { readonly name: string; readonly value: unknown } | { readonly name: string; readonly reset: true };
+
 /** The body of the answer when another answer to the decision took effect first. */
 export interface DecisionAnsweredBody {
   readonly error: "decision-answered";
@@ -646,6 +724,22 @@ export interface StartOptions {
 /** Who an item names, as a change sends it: each line whole, and a null clears it. */
 export type ItemAssignment = PlanRoles;
 
+/** What is done with a whole waiting plan, or with where one of its items is. */
+export type PlanManageRequest =
+  /** Its identity, record and links stay with it. */
+  | { readonly op: "rename" | "duplicate"; readonly name: string }
+  /** `keepItems` makes a draft of each open item first. */
+  | { readonly op: "delete"; readonly keepItems: boolean }
+  /** `item` by its id; `to` is a plan's name, started when it is not there. */
+  | { readonly op: "item"; readonly item: string; readonly to: string; readonly copy: boolean };
+
+export interface PlanManaged {
+  /** The plan it is now, the copy, or the plan the item is in; null for one that was deleted. */
+  readonly planKey: string | null;
+  /** The ids of the drafts made of a deleted plan's items. */
+  readonly drafts: readonly string[];
+}
+
 export const PLAN_PATHS = {
   plans: "/api/projects/:projectId/plans",
   plan: "/api/projects/:projectId/plans/:planKey",
@@ -658,11 +752,15 @@ export const PLAN_PATHS = {
   askOwner: "/api/projects/:projectId/ask-owner",
   /** Whether merged Builder worktrees are removed by themselves; `?shift=` names one shift. */
   worktrees: "/api/projects/:projectId/worktrees",
+  /** GET a `RuleSettingsResponse` of every setting; POST a `RuleSettingChange`. `?plan=` names a waiting plan, `?shift=` a shift; without either, the project's. */
+  settings: "/api/projects/:projectId/settings",
   /** The agent each role takes when nothing names one; POST a role with its seat to change it. */
   agentDefaults: "/api/projects/:projectId/agent-defaults",
   assignment: "/api/projects/:projectId/plans/:planKey/items/:itemId/assignment",
   /** POST a `PlanEdit`. */
   planEdit: "/api/projects/:projectId/plans/:planKey/edits",
+  /** POST a `PlanManageRequest`; answers a `PlanManaged`. */
+  manage: "/api/projects/:projectId/plans/:planKey/manage",
   /** GET who could work on what; POST a `PlanWorkChange`. */
   planWork: "/api/projects/:projectId/plans/:planKey/work",
   /** GET a `PlanAgentsResponse`, with a `PLAN_AGENTS_QUERY`: who each agent of the plan would work as, and what stands in its way. */

@@ -36,7 +36,9 @@ const DECISION: Decision = {
 const SECOND: Decision = { ...DECISION, id: "k2aa", title: "Keep the scheduled check", text: "Run it nightly?\n\n**Default:** keep the schedule.\n**Rollback:** turn the schedule off." };
 const APPROVED: Decision = { ...DECISION, id: "a1pp", title: "Ship the export", status: "approved", state: DECISION_STATES.approved, shift: "tidy-logs", by: "Mina", answered: "2026-11-19 09:00 (UTC+04:00) — ship it tonight", answeredAt: "2026-11-19 09:00 (UTC+04:00)", answer: "ship it tonight" };
 const IGNORED: Decision = { ...DECISION, id: "i9gn", title: "Rename the folder", status: "ignored", state: DECISION_STATES.ignored, shift: "tidy-logs", by: "Sam", answered: "", answeredAt: "", answer: "" };
-const NOTICE: Decision = { ...DECISION, id: "n0tc", title: "[notice] the shift was revived", status: "ignored", state: DECISION_STATES.ignored, notice: true };
+const NOTICE: Decision = { ...DECISION, id: "n0tc", title: "[notice] the shift was revived", status: "", state: DECISION_STATES.open, notice: true };
+const DISMISSED: Decision = { ...NOTICE, id: "n1ds", status: "ignored", state: DECISION_STATES.ignored };
+const FILED: Decision = { ...NOTICE, id: "n2fl", archived: true };
 
 const PROJECTS: ProjectsResponse = {
   listPath: "/list",
@@ -135,6 +137,21 @@ describe("the decisions list", () => {
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Approve/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("No Git user name.");
     expect(titles()).toHaveLength(2);
+  });
+
+  it("lists only the notices nobody dismissed and no archive took, and dismisses one", async () => {
+    const sent: unknown[] = [];
+    stubFetch((request) => {
+      if (request.method !== "POST") return serve([DECISION, NOTICE, DISMISSED, FILED])(request);
+      sent.push({ url: request.url, body: request.body });
+      return Response.json({ decision: DISMISSED });
+    });
+    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    const notices = await screen.findByTestId("decision-notices");
+    await userEvent.click(within(notices).getByRole("button", { name: /Notices/ }));
+    expect(within(notices).getAllByTestId("decision-notice")).toHaveLength(1);
+    await userEvent.click(await within(notices).findByRole("button", { name: "Dismiss" }));
+    await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/n0tc", body: { answer: "dismiss" } }]); });
   });
 
   it("shows the open decisions first, every state on one click, and keeps the choice in the address", async () => {

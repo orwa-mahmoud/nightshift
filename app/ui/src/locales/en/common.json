@@ -25,6 +25,7 @@
     "plugin-missing": "The Nightshift plugin is not installed yet. Install it in your agent, then try again.",
     "ns-refused": "Nightshift refused that change.",
     "shift-action-failed": "Nightshift did not do that. The reason is in the terminal where the app runs.",
+    "shift-file-open": "Not archived: a file in this shift is open in another program. Nothing was moved. Close it and click Archive again.",
     "folder-untrusted": "The agent works only in folders you trust, and this project's folder is not trusted yet. Trust it when you start the plan.",
     "plan-room-open": "This project's plan room is open, and a shift never starts while it is. Leave the plan room, then start the plan again.",
     "decision-answered": "Another answer to this decision took effect first.",
@@ -35,8 +36,15 @@
     "attachments-refused": "The message was not sent because an attachment cannot go with it. Each one at fault is marked: remove it, or put the file back and send again.",
     "update-failed": "The new screens could not be installed, so you keep the ones you have. The reason is in the terminal where the app runs.",
     "invalid-branch": "That branch name cannot be used, so nothing started. Choose another, or let the agent decide.",
-    "plan-not-saved": "The plan was not saved, because its file could not be written. Check that the project's folder can be written to and has room, then try again."
+    "plan-not-saved": "The plan was not saved, because its file could not be written. Check that the project's folder can be written to and has room, then try again.",
+    "conversation-answering": "This conversation is still answering. Stop it, then delete it.",
+    "conversation-in-council": "This conversation belongs to a planning council. Delete the council from its plan.",
+    "github-command-missing": "GitHub's gh command is not installed. Install it from cli.github.com, sign in with gh auth login, and try again.",
+    "github-signed-out": "GitHub's gh command is signed out. Run gh auth login in a terminal, then try again.",
+    "github-failed": "GitHub did not answer that. Check the connection and that you can open the repository, then try again.",
+    "backHome": "Back to projects"
   },
+  "fileOpenIn": "Not archived: a file in this shift is open in {{program}}. Nothing was moved. Close it and click Archive again.",
   "tableTools": {
     "search": "Search",
     "sort": "Sort",
@@ -56,7 +64,8 @@
     "close": "Close",
     "save": "Save",
     "remove": "Remove",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "back": "Back"
   },
   "states": {
     "loading": "Loading…",
@@ -99,7 +108,8 @@
       "findings": "Findings",
       "history": "History",
       "health": "Health",
-      "archive": "Archive"
+      "archive": "Archive",
+      "settings": "Settings"
     },
     "missing": "That project is not in your project list."
   },
@@ -188,6 +198,7 @@
     "notSet": "Not set",
     "set": "Set the priority",
     "change": "Priority: {{name}}. Change it",
-    "none": "No priority"
+    "none": "No priority",
+    "noPriority": "No priority"
   }
 }

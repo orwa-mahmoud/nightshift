@@ -120,7 +120,7 @@ const applied = (change: BoardChange): BoardDetail => {
 
 const start = () => {
   const catalog = new ActionCatalog();
-  const router = createMemoryRouter([{ path: "/projects/:projectId/plans/:planKey", element: <PlanPage /> }], { initialEntries: ["/projects/p1/plans/alpha"] });
+  const router = createMemoryRouter([{ path: "/projects/:projectId/plans/:planKey", element: <PlanPage /> }], { initialEntries: ["/projects/p1/plans/alpha?part=council"] });
   renderWithProviders(<RouterProvider router={router} />, { catalog });
   return { catalog };
 };

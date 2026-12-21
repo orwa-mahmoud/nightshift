@@ -6,6 +6,10 @@
     "gates": "门禁",
     "edge-cases": "边界情况",
     "receipts": "回执模板",
+    "plan-items": "计划条目",
+    "plan-contracts": "计划约定",
+    "morning-reports": "晨间报告",
+    "profiles": "配置方案",
     "priorities": "优先级",
     "tags": "标签"
   },
@@ -15,6 +19,10 @@
     "gates": "各类项目必须通过的检查。",
     "edge-cases": "值得测试的情况，按工作类型分组。",
     "receipts": "条目回执可以采用的格式，其中一种是当前使用的格式。",
+    "plan-items": "计划条目可以采用的格式：每项工作需要填写的部分。",
+    "plan-contracts": "计划在条目之上规定的规则，智能体在整个班次中遵守。",
+    "morning-reports": "班次结束时的报告显示哪些内容，逐节列出。",
+    "profiles": "命名的一组选择：计划条目、计划约定、回执和晨间报告各一个，以及权限。项目或计划可以选用一个。",
     "priorities": "事情有多重要，最紧急的排在最前。每个决定和草稿可以设置一个。",
     "tags": "事情与什么有关。一个决定或草稿可以有多个标签。"
   },
@@ -55,24 +63,35 @@
     "later": "将“{{title}}”后移"
   },
   "facts": {
-    "title": "Nightshift 读取的内容",
     "ending": "结束方式",
     "match": "匹配方式",
     "files": "它收集的文件",
     "min": "最少",
     "type": "文件种类",
-    "color": "颜色"
+    "color": "颜色",
+    "planItem": "计划条目",
+    "planContract": "计划约定",
+    "receipt": "回执模板",
+    "morningReport": "晨间报告",
+    "sudo": "管理员命令（sudo）",
+    "containers": "容器",
+    "global-packages": "全局软件包",
+    "daemons": "后台服务",
+    "external-services": "登录外部服务"
   },
   "factValues": {
-    "finite": "有限：条目完成即结束",
-    "open-ended": "开放：运行到时间用完为止",
+    "finite": "事项完成即结束",
+    "open-ended": "一直运行到时间结束",
     "stack": "技术栈，根据其文件识别",
     "plugin": "插件自己的检查",
     "fallback": "没有其他匹配时的后备选项",
     "image": "图片",
     "text": "文本",
     "json": "JSON 文件",
-    "any": "任何文件"
+    "any": "任何文件",
+    "allow": "允许",
+    "deny": "禁止",
+    "project": "随项目"
   },
   "problems": {
     "title_other": "{{count}} 个条目有错误，没有列入目录",
@@ -107,8 +126,9 @@
     "use": "放入计划",
     "hunt": "用它开始 Hunt",
     "failed": "无法读取这个条目。",
-    "preview": "放入计划后的样子",
-    "receiptUse": "要让每份回执都采用这种形式，请把它的文件写入项目的 rules.json："
+    "preview": "它在计划中的事项",
+    "receiptUse": "要让每份回执都采用这种形式，请把它的文件写入项目的 rules.json：",
+    "more": "{{title}} 的更多操作"
   },
   "form": {
     "title": "标题",

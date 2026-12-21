@@ -138,6 +138,7 @@ describe("a session about a shift", () => {
       if (url === "/api/chat/sessions") return json({ hosts: ["claude"], sessions: [] });
       if (url === "/api/agents") return json(OVERVIEW);
       if (url === "/api/agents/claude") return json(CLAUDE);
+      if (url === "/api/agents/codex") return json(agentOf("codex"));
       if (url === "/api/settings") return json({ settings: { voice: DEFAULT_VOICE, showToolCalls: true }, hasOwnBackground: false });
       if (url === "/api/projects/p1/shifts") return json({ shifts: [shift("export-notes", "Export notes"), shift("tidy-logs", "Tidy logs"), { ...shift("old", "Old"), state: "ended" }] });
       return json(DETAIL);

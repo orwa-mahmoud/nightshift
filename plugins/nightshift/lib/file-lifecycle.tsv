@@ -25,7 +25,11 @@ capabilities	derived	model	rebuilt from the work target's manifests	work-target	
 catalog-edge-cases	personal	owner	the owner's own folder	-	kept
 catalog-evidence	personal	owner	the owner's own folder	-	kept
 catalog-gates	personal	owner	the owner's own folder	-	kept
+catalog-morning-reports	personal	owner	the owner's own folder	-	kept
+catalog-plan-contracts	personal	owner	the owner's own folder	-	kept
+catalog-plan-items	personal	owner	the owner's own folder	-	kept
 catalog-priorities	personal	owner	the owner's own folder	-	kept
+catalog-profiles	personal	owner	the owner's own folder	-	kept
 catalog-receipts	personal	owner	the owner's own folder	-	kept
 catalog-shifts	personal	owner	the owner's own folder	-	kept
 catalog-tags	personal	owner	the owner's own folder	-	kept
@@ -80,6 +84,7 @@ plan-identity	historical	core	moves with the plan into its shift	-	kept
 plan-list	personal	owner	the plan's own folder	-	kept
 plan-record	historical	core	filed with the plan	-	kept
 plan-records	historical	core	kept with the plans	-	kept
+plan-rules	personal	owner	moves with the plan into its shift	-	kept
 plan-room	operational	core	the plan room closes	-	kept
 plan-threads	historical	model	moves with the plan into its shift	-	kept
 plans	personal	owner	the owner's own folder	-	kept

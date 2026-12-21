@@ -25,6 +25,7 @@
     "plugin-missing": "尚未安装 Nightshift 插件。请先在智能体中安装，然后重试。",
     "ns-refused": "Nightshift 拒绝了该更改。",
     "shift-action-failed": "Nightshift 没有执行。原因见运行应用的终端。",
+    "shift-file-open": "未归档：此班次有文件正在其他程序中打开。没有移动任何内容。请关闭该文件，然后再次点击“归档”。",
     "folder-untrusted": "智能体只在你信任的文件夹中工作，而这个项目的文件夹还没有被信任。请在开始计划时信任它。",
     "plan-room-open": "这个项目的计划室还开着，此时无法开始班次。请先离开计划室，再开始计划。",
     "decision-answered": "这个决定已先采用了另一个回答。",
@@ -35,8 +36,15 @@
     "attachments-refused": "消息没有发出，因为有附件无法随它发送。有问题的附件都已标出：请移除它，或把文件放回原处后重新发送。",
     "update-failed": "无法安装新界面，因此保留现有界面。原因见运行应用的终端。",
     "invalid-branch": "这个分支名称不可用，因此什么都没有开始。请另选一个，或让智能体决定。",
-    "plan-not-saved": "计划未保存，因为无法写入其文件。请确认项目文件夹可写且有空间，然后重试。"
+    "plan-not-saved": "计划未保存，因为无法写入其文件。请确认项目文件夹可写且有空间，然后重试。",
+    "conversation-answering": "此对话仍在回答中。请先停止，然后再删除。",
+    "conversation-in-council": "此对话属于一个规划评议会。请在其计划页面中删除该评议会。",
+    "github-command-missing": "未安装 GitHub 的 gh 命令。请从 cli.github.com 安装，用 gh auth login 登录，然后重试。",
+    "github-signed-out": "GitHub 的 gh 命令未登录。请在终端运行 gh auth login，然后重试。",
+    "github-failed": "GitHub 没有给出回应。请检查网络连接以及你是否能打开该仓库，然后重试。",
+    "backHome": "返回项目"
   },
+  "fileOpenIn": "未归档：此班次有文件正在 {{program}} 中打开。没有移动任何内容。请关闭该文件，然后再次点击“归档”。",
   "tableTools": {
     "search": "搜索",
     "sort": "排序",
@@ -56,7 +64,8 @@
     "close": "关闭",
     "save": "保存",
     "remove": "移除",
-    "cancel": "取消"
+    "cancel": "取消",
+    "back": "返回"
   },
   "states": {
     "loading": "正在加载…",
@@ -99,7 +108,8 @@
       "findings": "发现项",
       "history": "历史",
       "health": "健康状况",
-      "archive": "归档"
+      "archive": "归档",
+      "settings": "设置"
     },
     "missing": "这个项目不在你的项目列表里。"
   },
@@ -188,6 +198,7 @@
     "notSet": "未设置",
     "set": "设置优先级",
     "change": "优先级：{{name}}。更改",
-    "none": "无优先级"
+    "none": "无优先级",
+    "noPriority": "无优先级"
   }
 }

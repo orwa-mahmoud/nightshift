@@ -33,12 +33,19 @@ If `$NS/` does not exist yet, run the Setup skill first, then come back.
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" catalog-index --catalog evidence
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" catalog-index --catalog gates
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" catalog-index --catalog edge-cases
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" catalog-index --catalog receipts
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" catalog-index --catalog plan-items
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" catalog-index --catalog plan-contracts
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" catalog-index --catalog morning-reports
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" catalog-index --catalog profiles
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" catalog-index --catalog priorities
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" catalog-index --catalog tags
 ```
 
 The resolved table gives every setting with its value and where it came from (`built-in`,
 `rules`, or tonight's policy). The shipped value of each is in
 `$NIGHTSHIFT_PLUGIN_ROOT/config/nightshift-rules-template.json`, and the
-schema beside it (`nightshift-rules.schema.json`) says what each one means. The four catalog
+schema beside it (`nightshift-rules.schema.json`) says what each one means. The catalog
 listings name each entry's source; an entry whose source is not `plugin` is the owner's.
 
 ## 2. Show one screen
@@ -82,8 +89,8 @@ line of meaning. Nothing is asked line by line.
   file changed), gone (the plugin no longer ships it), unmarked or missing. For a behind template,
   offer to show the plugin's current file beside the owner's; what to take from it is the owner's
   call, and the owner's file is changed only on their word.
-- **Catalogs** — for each of shifts, evidence entries, gate stacks, edge-case packs, priorities and
-  tags: the owner's entries and what each replaces, `catalogs.<catalog>.paths`, and the template in force
+- **Catalogs** — for each of shifts, evidence entries, gate stacks, edge-case packs, receipt
+  templates, plan items, plan contracts, morning reports, priorities and tags: the owner's entries and what each replaces, `catalogs.<catalog>.paths`, and the template in force
   (`ns catalog-index --catalog <catalog> --template`).
 - **Hosts and models** — `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" hosts`: every supported host,
   whether its CLI is installed, its version, whether it is signed in where the CLI can say so,
@@ -119,6 +126,13 @@ With no shift armed, write through the existing commands, and nothing else:
   a `null` part leaves that file alone. Show the owner the resulting changes first, write them only
   after a yes and never while a shift is armed, keep a copy of the rules file and every other value
   byte for byte, and confirm `ns shift-policy resolve` still reads it.
+- **The profile a project uses** — an entry of the profiles catalog names the plan item, plan
+  contract, receipt template and morning report the project takes, and its permissions (`allow`,
+  `deny`, or `project` for the rules' own). Choose one for the project with
+  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" set-rule plan.profile <key> --scope project`, or `--unset`
+  to go back to the recommended entries and the rules' permissions; a waiting plan takes its own
+  with `ns plan-settings --plan <name> --profile <key>`. Make or change one as any catalog entry,
+  below.
 - **A new catalog entry or template** — `ns catalog new --catalog <catalog> --key <key>` starts
   the entry from the template in force in the project's folder (`ns path catalog-<catalog>`), and
   with `--for me` in the user folder for every project. The key is the entry's path below that

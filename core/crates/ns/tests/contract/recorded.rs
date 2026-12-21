@@ -313,13 +313,19 @@ fn args_of(cmd: &Command, tokens: &Tokens) -> Vec<String> {
 /// written as the call's fixture: the way an expected answer is brought up to a change the core
 /// makes on purpose, to be read in the fixture's diff before it is kept.
 pub fn shell(cmd: &mut Command) -> Ran {
+    shell_with_input(cmd, None)
+}
+
+/// [`shell`] for a call that reads `stdin`, such as a hook reading its event: a re-recorded call
+/// is handed the same input.
+pub fn shell_with_input(cmd: &mut Command, stdin: Option<&[u8]>) -> Ran {
     crate::support::git_identity();
     let file = fixture_file();
     let roots = roots(cmd);
     let tokens = Tokens::new(&roots);
     let args = args_of(cmd, &tokens);
     if std::env::var_os("NIGHTSHIFT_RERECORD").is_some() {
-        if let Some(ran) = rerecord(cmd, &file, &roots, &tokens, &args) {
+        if let Some(ran) = rerecord(cmd, stdin, &file, &roots, &tokens, &args) {
             return ran;
         }
     }
@@ -432,17 +438,23 @@ fn bytes_value(bytes: &[u8], tokens: &Tokens) -> Value {
     }
 }
 
-/// The core's verb, with the script call's arguments, environment and folder.
+/// The core's verb, with the script call's arguments, environment and folder: a runtime script's
+/// own verb, and `ns hook` for the plugin's hook script, run as the plugin it ships in.
 fn native_call(cmd: &Command) -> Option<Command> {
     let mut given = cmd.get_args();
     let script = given.next()?.to_string_lossy().into_owned();
-    let verb = script
-        .strip_suffix(".sh")?
-        .rsplit_once("/runtime/")?
-        .1
-        .to_owned();
     let mut native = Command::new(env!("CARGO_BIN_EXE_ns"));
-    native.arg(&verb).args(given);
+    if let Some(plugin) = script.strip_suffix("/hooks/run.sh") {
+        native.arg("hook").env("NIGHTSHIFT_PLUGIN_ROOT", plugin);
+    } else {
+        let verb = script
+            .strip_suffix(".sh")?
+            .rsplit_once("/runtime/")?
+            .1
+            .to_owned();
+        native.arg(&verb);
+    }
+    native.args(given);
     for (k, v) in cmd.get_envs() {
         match v {
             Some(v) => native.env(k, v),
@@ -499,17 +511,34 @@ fn root_changes(
 /// every change it made under the call's folders as the fixture `file`, and answer with it.
 fn rerecord(
     cmd: &Command,
+    stdin: Option<&[u8]>,
     file: &Path,
     roots: &[PathBuf],
     tokens: &Tokens,
     args: &[String],
 ) -> Option<Ran> {
+    use std::io::Write as _;
     let mut native = native_call(cmd)?;
     let before: Vec<_> = roots.iter().map(|r| snapshot(r)).collect();
-    let out = native
-        .stdin(std::process::Stdio::null())
-        .output()
+    let mut child = native
+        .stdin(if stdin.is_some() {
+            std::process::Stdio::piped()
+        } else {
+            std::process::Stdio::null()
+        })
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
         .expect("the core runs");
+    if let Some(input) = stdin {
+        child
+            .stdin
+            .take()
+            .expect("stdin is piped")
+            .write_all(input)
+            .expect("the input is written");
+    }
+    let out = child.wait_with_output().expect("the core ends");
     let mut changes = Vec::new();
     for (i, root) in roots.iter().enumerate() {
         changes.extend(root_changes(i, &before[i], root, tokens));

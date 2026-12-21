@@ -258,10 +258,23 @@ static READINGS: LazyLock<Readings> = LazyLock::new(Readings::default);
 
 /// Drops every agent's last reading, after a change that the next reading must show.
 pub fn forget_answers() {
+    host_registry::forget_models();
     READINGS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .clear();
+}
+
+/// The one place `host`'s CLI is read or tried from, so the app never runs two of them at once on
+/// one saved sign-in.
+fn slot(host: &str) -> Arc<Mutex<Option<(Instant, Value)>>> {
+    Arc::clone(
+        READINGS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(host.to_owned())
+            .or_default(),
+    )
 }
 
 /// One agent: its CLI, its connections and their models, what it offers, and its plugin. Callers
@@ -271,17 +284,17 @@ pub fn forget_answers() {
 /// No such agent, or a configuration that cannot be read.
 pub fn agent(host: &str) -> Result<Value, AgentError> {
     let arrived = Instant::now();
-    let slot = Arc::clone(
-        READINGS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(host.to_owned())
-            .or_default(),
-    );
+    let slot = slot(host);
     let mut last = slot.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some((finished, answer)) = last.as_ref() {
         if *finished > arrived {
             return Ok(answer.clone());
+        }
+        // While its sign-in is open in the browser only that can change, and its CLI is left alone.
+        if super::agent_sign_in::running(host) {
+            let mut answer = answer.clone();
+            answer["signingIn"] = super::agent_sign_in::standing(host);
+            return Ok(answer);
         }
     }
     let answer = read_agent(host)?;
@@ -323,7 +336,8 @@ fn read_agent(host: &str) -> Result<Value, AgentError> {
     agent["triable"] = json!(hosts::field(host, "ASK_ARGS").is_some_and(|a| !a.is_empty()));
     agent["lastTry"] = last_try(host);
     agent["takesApiKey"] = json!(key_variable(host).is_some());
-    agent["signInCommand"] = json!(sign_in_command(host));
+    agent["signInCommand"] = json!(hosts::sign_in_command(host));
+    agent["signingIn"] = super::agent_sign_in::standing(host);
     agent["guideUrl"] = json!(hosts::field(host, "GUIDE_URL").unwrap_or_default());
     Ok(agent)
 }
@@ -386,7 +400,11 @@ pub fn try_agent(host: &str, body: &Value) -> Result<Value, AgentError> {
     for name in super::connectors::session_marks() {
         command.env_remove(name);
     }
-    let (printed, exit) = hosts::captured(command, &cli, true, TRY_LIMIT);
+    let (printed, exit) = {
+        let slot = slot(host);
+        let _alone = slot.lock().unwrap_or_else(PoisonError::into_inner);
+        hosts::captured(command, &cli, true, TRY_LIMIT)
+    };
     if let Err(e) = std::fs::remove_dir_all(&folder) {
         eprintln!("ns ui: {} was not removed: {e}", folder.display());
     }
@@ -412,15 +430,28 @@ pub fn try_agent(host: &str, body: &Value) -> Result<Value, AgentError> {
     agent(host)
 }
 
-/// What a person runs in a terminal to sign `host`'s CLI in: its sign-in command, or the CLI by
-/// itself when that is what asks for the sign-in. `None` for a host with no CLI.
-fn sign_in_command(host: &str) -> Option<String> {
-    let set = |name| hosts::field(host, name).filter(|v| !v.is_empty());
-    let cli = set("BIN")?;
-    Some(match set("LOGIN_ARGS") {
-        Some(arguments) => format!("{cli} {arguments}"),
-        None => cli,
+/// Start `host`'s own sign-in, which opens the browser, and answer with the agent as it stands:
+/// its next readings say when the sign-in has ended. Runs only on the person's own click.
+///
+/// # Errors
+/// No such agent, a CLI with no sign-in command, or one that could not start.
+pub fn sign_in(host: &str) -> Result<Value, AgentError> {
+    let host = known(host)?;
+    super::agent_sign_in::start(host, |host| {
+        // What it answered before it was signed in says nothing now.
+        TRIED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(host);
+        forget_answers();
     })
+    .map_err(|why| {
+        AgentError::Invalid(
+            refusal("fields"),
+            format!("{}: {why}", host_registry::title(host)),
+        )
+    })?;
+    agent(host)
 }
 
 /// Install the plugin into `host` with its own commands, or update the copy it has.

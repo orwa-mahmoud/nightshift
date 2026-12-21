@@ -55,13 +55,13 @@ const STEPS: Readonly<Record<Fix, Readonly<Record<string, readonly Step[] | unde
 export const hasSteps = (fix: Fix, host: string): boolean => STEPS[fix][host] !== undefined;
 
 /** The numbered steps that set one thing right in an agent, with what to type; `hint` stands in for an agent the app knows no steps of. */
-export const FixSteps = ({ fix, host, hint = null }: Readonly<{ fix: Fix; host: string; hint?: string | null }>) => {
+export const FixSteps = ({ fix, host, hint = null, titled = true }: Readonly<{ fix: Fix; host: string; hint?: string | null; /** False where what holds the steps already names them. */ titled?: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const steps = STEPS[fix][host];
   if (steps === undefined) return hint === null ? null : <Text size="sm" c="dimmed">{hint}</Text>;
   return (
     <Stack gap={4} data-testid="fix-steps">
-      <Text size="sm" fw={600}>{t(`fix.title.${fix}`)}</Text>
+      {titled && <Text size="sm" fw={600}>{t(`fix.title.${fix}`)}</Text>}
       <List type="ordered" size="sm" spacing={4}>
         {steps.map(({ key, type }) => (
           <List.Item key={key}>

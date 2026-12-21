@@ -151,6 +151,31 @@ mod tests {
     }
 
     #[test]
+    fn one_that_went_on_as_a_draft_or_into_a_plan_is_not_open() {
+        for gone in [
+            "- Slow page · seen once · owner: fix it; moved to draft nqcw · 2026-12-20",
+            "- Slow page · seen once · moved to the plan Quality week, item ab12",
+            "- Slow page · kept for later as a draft",
+            "- Slow page · Now [draft nqcw](../staging/drafts/slow-nqcw.md)",
+        ] {
+            assert!(
+                open("night", &format!("---\n\n{gone}\n")).is_empty(),
+                "{gone}"
+            );
+        }
+        for stays in [
+            "- A draft moved to the plan page loses its title · seen once",
+            "- Slow page · the button moved to the left",
+        ] {
+            assert_eq!(
+                open("night", &format!("---\n\n{stays}\n")).len(),
+                1,
+                "{stays}"
+            );
+        }
+    }
+
+    #[test]
     fn closing_one_changes_its_bullet_and_nothing_else() {
         let lamp = &open("night", LOG)[0];
         let next = closed("night", LOG, &lamp.id, "ignored: sold · 2026-12-16").unwrap();

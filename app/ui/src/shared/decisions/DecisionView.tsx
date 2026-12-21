@@ -1,5 +1,5 @@
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Badge, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Anchor, Badge, Button, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { Blocks, Inlines } from "@shared/markdown/Blocks";
 import type { Block, Inline } from "@shared/markdown/parse";
@@ -8,10 +8,11 @@ import { recordLinks } from "@shared/records/paths";
 import { Fact, RecordPart } from "@shared/records/RecordPart";
 import type { RecordEntry, ReaderSurface } from "@shared/records/RecordReader";
 import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
-import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { IconPencil } from "@tabler/icons-react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { DECISION_STATES } from "@contracts/plans";
+import { DECISION_STATES, type DecisionState } from "@contracts/plans";
 import classes from "./decision-view.module.css";
 import { type Answer, AnswerForm, type AnswerFormState, decisionKey, type ProjectDecision, STATE_COLOURS } from "./answer";
 import { wentTo } from "./went-to";
@@ -21,11 +22,74 @@ const OPTION = /^\*\*([^*:\n]+):\*\*(.*)$/;
 
 const ANSWER_HEADING = "\n## Answer\n";
 
-/** What was asked, without the last answer under it, which the card shows as its answer. */
-const askedIn = (text: string): string => {
-  const whole = `\n${text.replaceAll("\r\n", "\n")}`;
-  const at = whole.lastIndexOf(ANSWER_HEADING);
-  return at < 0 ? whole.slice(1) : whole.slice(1, at);
+/** A record's parts: what was asked, and each answer under it, the first given first. */
+const partsOf = (text: string): readonly string[] => `\n${text.replaceAll("\r\n", "\n")}`.split(ANSWER_HEADING);
+
+/** What was asked, without the answers under it. */
+const askedIn = (text: string): string => (partsOf(text)[0] ?? "").slice(1);
+
+/** The answers a later one took the place of, the latest first. */
+const earlierAnswersIn = (text: string): readonly string[] => partsOf(text).slice(1, -1).map((said) => said.trim()).reverse();
+
+/** The answer that leaves a decision in each state, for a form that changes it. */
+const ANSWER_OF: Readonly<Partial<Record<DecisionState, Answer>>> = {
+  [DECISION_STATES.approved]: "approve",
+  [DECISION_STATES.rejected]: "reject",
+  [DECISION_STATES.answered]: "answer",
+  [DECISION_STATES.later]: "later",
+  [DECISION_STATES.followUp]: "follow-up",
+  [DECISION_STATES.ignored]: "ignore",
+};
+
+/** What an answered decision holds: its answer, a way to change it, and the answers before it. */
+const Answered = ({ decision, onAnswered }: Readonly<{ decision: ProjectDecision; onAnswered: () => void }>) => {
+  const { t } = useTranslation(NAMESPACES.decisions);
+  const format = useFormat();
+  const [changing, setChanging] = useState(false);
+  const links = useMemo(() => recordLinks(decision.projectId, decision.path), [decision.projectId, decision.path]);
+  const earlier = useMemo(() => earlierAnswersIn(decision.text), [decision.text]);
+  const went = wentTo(decision);
+  return (
+    <Stack gap="sm">
+      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+        <Fact label={t("columns.status")}>{t(`state.${decision.state}`)}</Fact>
+        {decision.by !== "" && <Fact label={t("card.by")}>{decision.by}</Fact>}
+        <Fact label={t("card.answered")}>{decision.answeredAt === "" ? t("card.answeredUnknown") : format.dateTime(decision.answeredAt)}</Fact>
+        {decision.answer !== "" && <Fact label={t("card.said")}>{decision.answer}</Fact>}
+        {went !== null && (
+          <Fact label={t(`card.went.${went.kind}`)}>
+            <Anchor component={Link} to={went.link} size="sm">
+              <bdi>{went.title}</bdi>
+            </Anchor>
+          </Fact>
+        )}
+      </SimpleGrid>
+      {!decision.notice && !decision.archived && !changing && (
+        <Button variant="default" size="xs" style={{ alignSelf: "flex-start" }} leftSection={<IconPencil size={14} />} onClick={() => { setChanging(true); }}>
+          {t("change.label")}
+        </Button>
+      )}
+      {changing && (
+        <Stack gap="sm" data-testid="decision-change">
+          <Text size="sm">{went === null ? t("change.about") : t(`change.stays.${went.kind}`, { title: went.title })}</Text>
+          <AnswerForm decision={decision} change initial={ANSWER_OF[decision.state]} onAnswered={() => { setChanging(false); onAnswered(); }} />
+          <Button variant="subtle" color="gray" size="xs" style={{ alignSelf: "flex-start" }} onClick={() => { setChanging(false); }}>
+            {t("change.cancel")}
+          </Button>
+        </Stack>
+      )}
+      {earlier.length > 0 && (
+        <Stack gap="xs" data-testid="earlier-answers">
+          <Text size="xs" c="dimmed">{t("change.earlier")}</Text>
+          {earlier.map((said, index) => (
+            <Paper key={`${String(earlier.length - index)}-${said}`} withBorder radius="md" p="sm">
+              <Blocks blocks={parseBlocks(said)} context={links} />
+            </Paper>
+          ))}
+        </Stack>
+      )}
+    </Stack>
+  );
 };
 
 /** A decision's text taken apart: the question, and each option it names. */
@@ -54,6 +118,9 @@ export const defaultOf = (text: string): readonly Inline[] | null => {
   return written === undefined ? null : parseInline(written.trim());
 };
 
+/** The start of what was asked, in one run of plain words; empty when the record holds only its title. */
+export const askedStart = (text: string): string => parseBlocks(askedIn(text)).flatMap((block) => (block.kind === "paragraph" ? [plainText(block.inline)] : [])).join(" ");
+
 /**
  * One decision as a card: where it was parked and when, its question, each option it names, and
  * its answer. Its title is the question, so it leads the card; the reader's heading stays short. An open one carries the controls that answer it.
@@ -64,7 +131,6 @@ export const DecisionView = ({ decision, onAnswered, initial, form }: Readonly<{
   const parts = useMemo(() => decisionParts(askedIn(decision.text)), [decision.text]);
   const links = useMemo(() => recordLinks(decision.projectId, decision.path), [decision.projectId, decision.path]);
   const open = decision.state === DECISION_STATES.open && !decision.notice;
-  const went = wentTo(decision);
   return (
     <Stack gap="md" data-testid="decision-view">
       <section className={classes.ask} data-part="question" aria-label={t("card.question")}>
@@ -102,19 +168,7 @@ export const DecisionView = ({ decision, onAnswered, initial, form }: Readonly<{
         {open ? (
           <AnswerForm key={decisionKey(decision)} decision={decision} onAnswered={onAnswered} initial={initial} form={form} />
         ) : (
-          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-            <Fact label={t("columns.status")}>{t(`state.${decision.state}`)}</Fact>
-            {decision.by !== "" && <Fact label={t("card.by")}>{decision.by}</Fact>}
-            <Fact label={t("card.answered")}>{decision.answeredAt === "" ? t("card.answeredUnknown") : format.dateTime(decision.answeredAt)}</Fact>
-            {decision.answer !== "" && <Fact label={t("card.said")}>{decision.answer}</Fact>}
-            {went !== null && (
-              <Fact label={t(`card.went.${went.kind}`)}>
-                <Anchor component={Link} to={went.link} size="sm">
-                  <bdi>{went.title}</bdi>
-                </Anchor>
-              </Fact>
-            )}
-          </SimpleGrid>
+          <Answered key={decisionKey(decision)} decision={decision} onAnswered={onAnswered} />
         )}
       </RecordPart>
     </Stack>

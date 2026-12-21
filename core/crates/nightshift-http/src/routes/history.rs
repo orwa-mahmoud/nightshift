@@ -48,6 +48,8 @@ fn overview_json(o: &Overview) -> Value {
         "byModel": o.by_model.iter().map(|(m, host, t)| json!({ "model": m, "host": host, "totals": totals_json(t) })).collect::<Vec<_>>(),
         "byTeammate": o.by_teammate.iter().map(|(who, t)| json!({ "teammate": who, "totals": totals_json(t) })).collect::<Vec<_>>(),
         "models": o.models,
+        "projects": o.projects.iter().map(|(id, name)| json!({ "projectId": id, "name": name })).collect::<Vec<_>>(),
+        "teammates": o.teammates,
     })
 }
 
@@ -90,6 +92,19 @@ fn summary_json(s: &Summarized) -> Value {
     })
 }
 
+/// The list of `filter` that the query's word `k` adds to; `None` for a word it does not know.
+fn list_of<'a>(filter: &'a mut Filter, k: &str) -> Option<&'a mut Vec<String>> {
+    if k == value("USAGE_QUERY", "model") {
+        Some(&mut filter.models)
+    } else if k == value("USAGE_QUERY", "project") {
+        Some(&mut filter.projects)
+    } else if k == value("USAGE_QUERY", "teammate") {
+        Some(&mut filter.teammates)
+    } else {
+        None
+    }
+}
+
 /// The filter a usage request asks for, or what is wrong with it.
 fn filter_of(url: &str) -> Result<Filter, String> {
     let query = url.split_once('?').map_or("", |(_, q)| q);
@@ -106,11 +121,11 @@ fn filter_of(url: &str) -> Result<Filter, String> {
             filter.from = Some(epoch(k)?);
         } else if k == value("USAGE_QUERY", "to") {
             filter.to = Some(epoch(k)?);
-        } else if k == value("USAGE_QUERY", "model") {
+        } else if let Some(list) = list_of(&mut filter, k) {
             if v.is_empty() {
                 return Err(format!("{k} cannot be empty"));
             }
-            filter.models.push(v);
+            list.push(v);
         }
     }
     if let (Some(from), Some(to)) = (filter.from, filter.to) {

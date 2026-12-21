@@ -1,13 +1,16 @@
 import type { AgentInfo } from "@contracts/agents";
-import { CONNECTIONS, HOOK_STATES, PLUGIN_COMPATIBLE_FROM, PLUGIN_STATES, SIGN_IN_STATES } from "@contracts/agents";
+import { HOOK_STATES, PLUGIN_COMPATIBLE_FROM, PLUGIN_STATES, SIGN_IN_STATES } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Badge, Button, Code, Group, Stack, Text } from "@mantine/core";
+import { DAY_MS } from "@core/time";
+import { Anchor, Badge, Button, Group, Stack, Text } from "@mantine/core";
 import { FixSteps, FIXES, hasSteps } from "@shared/agents/FixSteps";
 import { Dialog } from "@shared/ui/Dialog";
+import { SignInAgent } from "@shared/agents/SignInAgent";
 import { TryAgent } from "@shared/agents/TryAgent";
 import { type AgentEntry, useAgentTitle } from "@shared/agents/use-agents";
 import { useClick } from "@shared/catalog/use-click";
 import { UPDATE_ACTIONS, useUpdates } from "@shared/updates/use-updates";
+import { useFormat } from "@shared/format";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { type ReactNode, useState } from "react";
@@ -114,9 +117,16 @@ const Fact = ({ label, children }: Readonly<{ label: string; children: ReactNode
   </Group>
 );
 
+/** How long before a sign-in ends the page asks for a new one: a shift may run unattended for days. */
+const ENDS_SOON_DAYS = 5;
+
+const endsSoon = (until: string): boolean => Date.parse(until) - Date.now() < ENDS_SOON_DAYS * DAY_MS;
+
 /** The command line, the sign-in, Nightshift in the agent and its hooks: four facts, each found on its own. */
 const StatusSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
+  const format = useFormat();
+  const until = agent.signedIn === SIGN_IN_STATES.yes ? agent.signedInUntil : null;
   return (
     <Stack gap={6} data-testid="agent-status">
       <Fact label={t("status.cli")}>
@@ -125,10 +135,17 @@ const StatusSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
       </Fact>
       {agent.installed && (
         <Fact label={t("status.signIn")}>
+          {until !== null && <Text size="xs" c={endsSoon(until) ? "orange" : "dimmed"} data-testid="sign-in-until">{t("status.signedInUntil", { date: format.dateTime(until) })}</Text>}
           <Badge variant="light" color={SIGN_IN_COLORS[agent.signedIn]} data-testid="agent-sign-in">{t(`status.signedIn.${agent.signedIn}`)}</Badge>
         </Fact>
       )}
       {agent.installed && <TryAgent agent={agent} />}
+      {until !== null && endsSoon(until) && (
+        <>
+          <Text size="sm">{t("status.endsSoon")}</Text>
+          <SignInAgent agent={agent} />
+        </>
+      )}
       <Fact label={t("status.runtime")}>
         <PluginState agent={agent} />
       </Fact>
@@ -172,13 +189,11 @@ const OffersSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
 const AgentDetails = ({ agent, keychainAvailable, focusKey }: Readonly<{ agent: AgentInfo; keychainAvailable: boolean; focusKey: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const name = agent.title;
-  const needsSignIn = agent.installed && agent.signedIn === SIGN_IN_STATES.no && agent.connection === CONNECTIONS.none;
   return (
     <Stack gap="lg">
-      {(!agent.installed || needsSignIn) && (
+      {!agent.installed && (
         <Section title={t("steps.title")}>
-          <Text size="sm">{agent.installed ? t("steps.signIn", { agent: name }) : t("steps.install", { agent: name })}</Text>
-          {needsSignIn && agent.signInCommand !== null && <Code block dir="ltr">{agent.signInCommand}</Code>}
+          <Text size="sm">{t("steps.install", { agent: name })}</Text>
           <Anchor href={agent.guideUrl} target="_blank" rel="noreferrer" size="sm">
             {t("steps.guide", { agent: name })}
           </Anchor>

@@ -5,8 +5,10 @@
   "project": "終了したシフトからの引き継ぎ",
   "found": "{{when}}に発見",
   "kept": "下書きとして保存し、元のログとリンクしました。",
+  "keptMany": "{{number}} 件の指摘を下書きとして残しました。それぞれ元の記録にリンクしています。",
   "seeDrafts": "下書きを見る",
   "columns": {
+    "pick": "選択",
     "finding": "指摘",
     "evidence": "見つかった内容",
     "shift": "シフトと項目",
@@ -22,7 +24,9 @@
     "commit": "直したコミット",
     "why": "理由",
     "optional": "任意",
-    "do": "閉じる"
+    "do": "閉じる",
+    "titleMany": "{{number}} 件の指摘を閉じる",
+    "doMany": "{{number}} 件をすべて閉じる"
   },
   "disposition": {
     "fixed": "修正済み",
@@ -37,5 +41,10 @@
     "answered": "疑問には回答があります。",
     "rejected-because": "意図どおりの動作です。",
     "accepted-tradeoff": "承知のうえで受け入れるコストです。"
+  },
+  "pick": {
+    "one": "{{title}}を選択",
+    "count": "{{number}} 件を選択中",
+    "clear": "解除"
   }
 }

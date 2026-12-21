@@ -11,12 +11,12 @@ import { useCatalogs } from "./api";
 import { CatalogBrowser } from "./CatalogBrowser";
 import classes from "./catalogs.module.css";
 import { kindColour, kindIcon } from "./kinds";
-import { CATALOG_NAMES, isCatalogName, useCatalogTitle } from "./words";
+import { CATALOG_NAMES, useCatalogTitle } from "./words";
 
 /** How many entries of a catalog show without the hidden ones. */
 const shownCount = (catalog: Catalog): number => catalog.entries.filter((entry) => entry.hiddenFor.length === 0).length;
 
-/** The kinds of catalog, each a press that shows it, with how many entries it holds and what it is for. */
+/** The kinds of catalog, each a press that shows it, with how many entries it holds. */
 const KindRail = ({ catalogs, name, onName }: Readonly<{ catalogs: readonly Catalog[]; name: string; onName: (name: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const titleOf = useCatalogTitle();
@@ -24,7 +24,6 @@ const KindRail = ({ catalogs, name, onName }: Readonly<{ catalogs: readonly Cata
     <nav className={classes.rail} aria-label={t("page.kinds")} data-testid="catalog-kinds">
       {catalogs.map((catalog) => {
         const KindIcon = kindIcon(catalog.name);
-        const known = isCatalogName(catalog.name);
         return (
           <UnstyledButton key={catalog.name} className={classes.kind} data-active={catalog.name === name} aria-current={catalog.name === name ? "page" : undefined} onClick={() => { onName(catalog.name); }} data-testid="catalog-kind" data-catalog={catalog.name}>
             <ThemeIcon size={30} radius="md" variant="light" color={kindColour(catalog.name)} aria-hidden>
@@ -36,11 +35,6 @@ const KindRail = ({ catalogs, name, onName }: Readonly<{ catalogs: readonly Cata
             <Badge size="sm" variant="light" color="gray">
               {shownCount(catalog)}
             </Badge>
-            {known && (
-              <Text size="xs" c="dimmed" className={classes.kindAbout}>
-                {t(`about.${catalog.name}`)}
-              </Text>
-            )}
           </UnstyledButton>
         );
       })}
@@ -50,8 +44,9 @@ const KindRail = ({ catalogs, name, onName }: Readonly<{ catalogs: readonly Cata
 
 /**
  * Every catalog a shift draws on, in one place for every project: ready work, what to collect, the
- * checks to pass, the cases worth a test and the shapes receipts take. It shows what Nightshift
- * ships and the person's own entries; a project takes from it when its plan is made.
+ * checks to pass, the cases worth a test, the shapes receipts and plan items take, the contracts a
+ * plan carries and what a morning report shows. It shows what Nightshift ships and the person's own
+ * entries; a project takes from it when its plan is made.
  */
 export const CatalogsPage = () => {
   const { t } = useTranslation(NAMESPACES.catalogs);

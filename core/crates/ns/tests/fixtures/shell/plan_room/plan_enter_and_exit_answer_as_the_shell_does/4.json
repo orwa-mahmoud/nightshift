@@ -6,7 +6,7 @@
     "<root0.c>"
   ],
   "stdout": {
-    "text": "plan room open: run : nightshift-plan-probe as the next tool call to bind it to this conversation\nplan goes in .nightshift/plans/\nplan folder .nightshift/plans/<name>/ from the first planning session: start it with ns plan-new --name <working title>, keep the discussion in its discussion.md and its decision threads in its decisions/, one file each\nopen plan: none\nplan file: none\nreview none\n"
+    "text": "plan room open: run : nightshift-plan-probe as the next tool call to bind it to this conversation\nplan goes in .nightshift/plans/\nplan folder .nightshift/plans/<name>/ from the first planning session: start it with ns plan-new --name <working title>, keep the discussion in its discussion.md and its decision threads in its decisions/, one file each\nopen plan: none\nplan file: none\nplan contract: recommended · Recommended · in use\nplan item template: recommended · Recommended · in use\nreview none\n"
   },
   "stderr": {
     "text": ""
@@ -33,14 +33,21 @@
       "root": 0,
       "path": ".nightshift/runtime/plan-room",
       "bytes": {
-        "text": "\nclaude\n1797716125\n"
+        "text": "\nclaude\n1797879243\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/.shift-log-own",
+      "bytes": {
+        "text": "d73dcebc81341ac7\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 01:35:25 (UTC+04:00) · plan room opened (claude)\n"
+        "text": "2026-12-12 22:54:03 (UTC+04:00) · plan room opened (claude)\n"
       }
     }
   ]

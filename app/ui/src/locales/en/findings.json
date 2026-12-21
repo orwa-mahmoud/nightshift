@@ -5,8 +5,10 @@
   "project": "Carried over from a finished shift",
   "found": "Found {{when}}",
   "kept": "Kept as a draft, linked to its log.",
+  "keptMany": "{{number}} findings kept as drafts, each linked to its log.",
   "seeDrafts": "See the drafts",
   "columns": {
+    "pick": "Choose",
     "finding": "Finding",
     "evidence": "What was seen",
     "shift": "Shift and item",
@@ -22,7 +24,9 @@
     "commit": "Commit that fixed it",
     "why": "Why",
     "optional": "Optional",
-    "do": "Close it"
+    "do": "Close it",
+    "titleMany": "Close {{number}} findings",
+    "doMany": "Close all {{number}}"
   },
   "disposition": {
     "fixed": "Fixed",
@@ -37,5 +41,10 @@
     "answered": "The question it raised has its answer.",
     "rejected-because": "It is meant to work this way.",
     "accepted-tradeoff": "It is a known cost worth paying."
+  },
+  "pick": {
+    "one": "Choose {{title}}",
+    "count": "{{number}} chosen",
+    "clear": "Clear"
   }
 }

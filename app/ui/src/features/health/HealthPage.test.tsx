@@ -1,18 +1,35 @@
 import type { HealthFinding, ProjectHealth } from "@contracts/health";
-import { HEALTH_AREAS, HEALTH_LEVELS, HEALTH_STATES } from "@contracts/health";
+import { HEALTH_AREAS, HEALTH_LEVELS, HEALTH_STATES, REPAIR_OUTCOMES, type RepairResponse } from "@contracts/health";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
+import { agentOf, overviewOf } from "../../../test/agents";
 import { renderWithProviders } from "../../../test/render";
+import { UP_TO_DATE } from "../../../test/updates";
 import { commandOf, countsOf, findingsOf, worstOf } from "./health";
 import { HealthPage } from "./HealthPage";
 import { HealthPanel } from "./HealthPanel";
 
-const finding = (over: Partial<HealthFinding>): HealthFinding => ({ level: HEALTH_LEVELS.works, area: HEALTH_AREAS.shifts, text: "shift is armed", action: null, fix: null, choices: [], ...over });
+const finding = (over: Partial<HealthFinding>): HealthFinding => ({ level: HEALTH_LEVELS.works, area: HEALTH_AREAS.shifts, text: "shift is armed", words: { key: "armed", values: {} }, action: null, advice: null, fix: null, choices: [], ...over });
 
-const HOOK = finding({ level: HEALTH_LEVELS.broken, area: HEALTH_AREAS.hooks, text: "Claude Code has no Nightshift plugin installed, so nothing guards or records a shift it runs", action: "install the Nightshift plugin into Claude Code with ns repair hooks --host claude", fix: ["repair", "hooks", "--host", "claude"] });
-const INBOX = finding({ level: HEALTH_LEVELS.attention, area: HEALTH_AREAS.records, text: "inbox/parking-lot.md line 4 is not a `- ` bullet, so Archive never files it", action: "rewrite each inbox entry Doctor names as one `- ` bullet" });
+const HOOK = finding({
+  level: HEALTH_LEVELS.broken,
+  area: HEALTH_AREAS.hooks,
+  text: "Claude Code has no Nightshift plugin installed, so nothing guards or records a shift it runs",
+  words: { key: "pluginAbsent", values: { agent: "Claude Code" } },
+  action: "install the Nightshift plugin into Claude Code, or update the copy it has, with ns repair hooks --host claude",
+  advice: { key: "installPlugin", values: { agent: "Claude Code", host: "claude" } },
+  fix: ["repair", "hooks", "--host", "claude"],
+});
+const INBOX = finding({
+  level: HEALTH_LEVELS.attention,
+  area: HEALTH_AREAS.records,
+  text: "inbox/parking-lot.md line 4 is not a `- ` bullet, so Archive never files it: a note",
+  words: { key: "inboxStray", values: { path: "inbox/parking-lot.md", line: "4", text: "a note" } },
+  action: "rewrite each inbox entry Doctor names as one `- ` bullet, keeping its text; Doctor does not edit the inbox",
+  advice: { key: "inboxStray", values: {} },
+});
 
 const HARBOR: ProjectHealth = {
   projectId: "p1",
@@ -21,15 +38,15 @@ const HARBOR: ProjectHealth = {
   // The hooks finding is about the computer, so each shift's report repeats it.
   reports: [
     { shift: "night", findings: [finding({}), INBOX, HOOK] },
-    { shift: "day", findings: [finding({ text: "deadline=none", area: HEALTH_AREAS.deadline }), HOOK] },
+    { shift: "day", findings: [finding({ text: "deadline=none", words: { key: "noDeadline", values: {} }, area: HEALTH_AREAS.deadline }), HOOK] },
   ],
   detail: null,
 };
-const FIXED: ProjectHealth = { ...HARBOR, reports: HARBOR.reports.map((report) => ({ ...report, findings: report.findings.map((one) => (one === HOOK ? finding({ area: HEALTH_AREAS.hooks, text: "Claude Code's Nightshift hooks are loaded" }) : one)) })) };
+const FIXED: ProjectHealth = { ...HARBOR, reports: HARBOR.reports.map((report) => ({ ...report, findings: report.findings.map((one) => (one === HOOK ? finding({ area: HEALTH_AREAS.hooks, text: "Claude Code's Nightshift hooks are loaded", words: { key: "hooksOn", values: { agent: "Claude Code" } } }) : one)) })) };
 const BARE: ProjectHealth = { projectId: "p2", name: "bare", state: HEALTH_STATES.notSetUp, reports: [], detail: null };
 const LOST: ProjectHealth = { projectId: "p3", name: "lost", state: HEALTH_STATES.failed, reports: [], detail: "the layout table cannot be read" };
 
-const serve = (repair: { done: boolean; said: string; health: ProjectHealth } = { done: true, said: "ok hooks the plugin is installed for claude; its hooks read on", health: FIXED }) => {
+const serve = (repair: RepairResponse = { done: true, outcome: REPAIR_OUTCOMES.done, said: "ok hooks the plugin is installed for claude; its hooks read on", heldBy: null, health: FIXED }) => {
   const sent: { url: string; body: unknown }[] = [];
   // The project's health as the server holds it: what a repair leaves is what the next read finds.
   let harbor = HARBOR;
@@ -62,35 +79,30 @@ describe("the Health page", () => {
     expect(commandOf(["repair", "record", "--file", ".nightshift/shifts/a shift/x.md"])).toBe("ns repair record --file '.nightshift/shifts/a shift/x.md'");
   });
 
-  it("shows every project: its findings as works, needs attention or broken, one not set up, and one that could not be read", async () => {
-    serve();
+  it("says how Nightshift and its agents stand, then one line for each project, the troubled first", async () => {
+    const claude = agentOf("claude", [], { title: "Claude Code" });
+    const agents = { claude, codex: agentOf("codex", [], { title: "Codex", signedIn: "no", connection: "none" }), cursor: agentOf("cursor", [], { title: "Cursor", installed: false }) };
+    stubFetch(({ url }) => {
+      if (url === "/api/projects") return Response.json({ listPath: "/list", projects: [BARE, HARBOR, LOST].map(({ projectId, name }) => ({ id: projectId, name, path: `/work/${name}`, state: "ready" })) });
+      for (const health of [HARBOR, BARE, LOST]) if (url === `/api/projects/${health.projectId}/health`) return Response.json(health);
+      if (url === "/api/agents") return Response.json(overviewOf(Object.keys(agents)));
+      if (url === "/api/updates") return Response.json(UP_TO_DATE);
+      for (const [host, agent] of Object.entries(agents)) if (url === `/api/agents/${host}`) return Response.json(agent);
+      return new Response(null, { status: 404 });
+    });
     renderWithProviders(
       <MemoryRouter>
         <HealthPage />
       </MemoryRouter>,
     );
     await waitFor(() => { expect(screen.getAllByTestId("health-project")).toHaveLength(3); });
-    const projects = screen.getAllByTestId("health-project");
-    expect(projects.map((project) => [project.getAttribute("data-project"), project.getAttribute("data-state")])).toEqual([["p1", "read"], ["p2", "not-set-up"], ["p3", "failed"]]);
-    // What is found about the computer's agents shows once, above the projects, with its fix.
-    const computer = within(screen.getByTestId("health-computer"));
-    expect(computer.getAllByTestId("health-finding")).toHaveLength(1);
-    expect(computer.getByText(/has no Nightshift plugin installed/)).toBeInTheDocument();
-    expect(computer.getByTestId("health-command")).toHaveTextContent("ns repair hooks --host claude");
-    const harbor = within(projects[0] ?? document.body);
-    expect(harbor.getByTestId("health-worst")).toHaveTextContent("Needs attention");
-    expect(harbor.getByTestId("health-counts")).toHaveTextContent("0 broken · 1 need attention · 2 work");
-    // What works is counted, and shown on request.
-    expect(harbor.getAllByTestId("health-finding").map((row) => row.getAttribute("data-level"))).toEqual(["attention"]);
-    fireEvent.click(harbor.getByRole("button", { name: "Show what works (2)" }));
-    expect(harbor.getAllByTestId("health-finding")).toHaveLength(3);
-    // A finding with no command shows what to do, and no button.
-    const inbox = within(harbor.getAllByTestId("health-finding")[0] ?? document.body);
-    expect(inbox.getByText(/What to do: rewrite each inbox entry/)).toBeInTheDocument();
-    expect(inbox.queryByRole("button", { name: "Fix it" })).toBeNull();
-    expect(within(projects[1] ?? document.body).getByText("This project is not set up yet.")).toBeInTheDocument();
-    // One project that cannot be read leaves the others on the page.
-    expect(within(projects[2] ?? document.body).getByText("Its health could not be read. The other projects are not affected.")).toBeInTheDocument();
+    // Harbor's own finding counts; the one about the computer's hooks is not the project's.
+    expect(screen.getAllByTestId("health-project").map((line) => [line.getAttribute("data-project"), line.getAttribute("data-problems")])).toEqual([["p3", "0"], ["p1", "1"], ["p2", "0"]]);
+    expect(screen.getByRole("link", { name: "harbor" })).toHaveAttribute("href", "/projects/p1?tab=health");
+    expect(screen.queryByTestId("health-finding")).toBeNull();
+    await waitFor(() => { expect(screen.getAllByTestId("health-agent").map((row) => [row.getAttribute("data-host"), row.getAttribute("data-problems")])).toEqual([["claude", ""], ["codex", "signedOut"]]); });
+    expect(await screen.findByRole("button", { name: /Sign in to codex/i })).toBeInTheDocument();
+    expect(screen.getByText("Not installed: cursor")).toBeInTheDocument();
   });
 
   it("runs a broken hook's fix from its button, shows the command it runs, and then the findings as they stand", async () => {
@@ -101,7 +113,7 @@ describe("the Health page", () => {
       </MemoryRouter>,
     );
     const hook = within((await screen.findAllByTestId("health-finding"))[0] ?? document.body);
-    expect(hook.getByText(/has no Nightshift plugin installed/)).toBeInTheDocument();
+    expect(hook.getByText(/has no Nightshift plugin, so nothing guards/)).toBeInTheDocument();
     expect(hook.getByTestId("health-command")).toHaveTextContent("ns repair hooks --host claude");
     expect(sent).toEqual([]);
     fireEvent.click(hook.getByRole("button", { name: "Fix it" }));
@@ -116,14 +128,14 @@ describe("the Health page", () => {
 
   it("gives a record that may be of several shifts one button each, and leaves it when the person says so", async () => {
     const choices = ["night", "day"].map((shift) => ({ shift: `archive/${shift}`, fix: ["repair", "archive", "--file", "staging/records/x.md", "--shift", `archive/${shift}`] }));
-    const unsure = finding({ level: HEALTH_LEVELS.attention, area: HEALTH_AREAS.records, text: "staging/records/x.md is yours to decide", choices });
+    const unsure = finding({ level: HEALTH_LEVELS.attention, area: HEALTH_AREAS.records, text: "staging/records/x.md is yours to decide", words: { key: "olderUnsure", values: { record: { key: "olderRecord", values: { file: "staging/records/x.md" } }, why: { key: "stillOpen", values: {} }, choices: { all: [], or: false } } }, choices });
     // The record is the project's, so each shift's report repeats it.
     const health: ProjectHealth = { ...HARBOR, reports: ["night", "day"].map((shift) => ({ shift, findings: [unsure] })) };
     const sent: { url: string; body: unknown }[] = [];
     stubFetch(({ method, url, body }) => {
       if (method === "POST") {
         sent.push({ url, body });
-        return Response.json({ done: true, said: "ok archive filed", health });
+        return Response.json({ done: true, outcome: REPAIR_OUTCOMES.done, heldBy: null, said: "ok archive filed", health });
       }
       return url === "/api/projects/p1/health" ? Response.json(health) : new Response(null, { status: 404 });
     });
@@ -140,8 +152,21 @@ describe("the Health page", () => {
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/repairs", body: { fix: choices[1]?.fix } }]); });
   });
 
+  it("says in the app's words that an open file kept a shift from the archive, and which program has it", async () => {
+    serve({ done: false, outcome: REPAIR_OUTCOMES.failed, said: "held-by Word\narchive-receipts: not archived", heldBy: "Word", health: HARBOR });
+    renderWithProviders(
+      <MemoryRouter>
+        <HealthPanel projectId="p1" />
+      </MemoryRouter>,
+    );
+    fireEvent.click(within((await screen.findAllByTestId("health-finding"))[0] ?? document.body).getByRole("button", { name: "Fix it" }));
+    const said = await screen.findByTestId("health-repair");
+    expect(said).toHaveTextContent("is open in Word");
+    expect(said).not.toHaveTextContent("held-by");
+  });
+
   it("says what a fix that did not finish said, and keeps the findings", async () => {
-    serve({ done: false, said: "refuse archive of night is not resumed: its shift is armed", health: HARBOR });
+    serve({ done: false, outcome: REPAIR_OUTCOMES.refused, heldBy: null, said: "refuse archive of night is not resumed: its shift is armed", health: HARBOR });
     renderWithProviders(
       <MemoryRouter>
         <HealthPanel projectId="p1" />
@@ -150,7 +175,7 @@ describe("the Health page", () => {
     fireEvent.click(within((await screen.findAllByTestId("health-finding"))[0] ?? document.body).getByRole("button", { name: "Fix it" }));
     const said = await screen.findByTestId("health-repair");
     expect(said).toHaveAttribute("data-done", "false");
-    expect(said).toHaveTextContent("The fix did not finish. What it said:refuse archive of night is not resumed: its shift is armed");
+    expect(said).toHaveTextContent("The fix would not run. What it said:refuse archive of night is not resumed: its shift is armed");
     expect(screen.getAllByTestId("health-finding")).toHaveLength(2);
   });
 });

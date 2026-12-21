@@ -40,9 +40,11 @@ const serve = (start: ModelPreferences) => {
 const NONE: ModelPreferences = { connections: {}, roles: {}, projects: {} };
 
 const connection = async (key: string) => {
-  await screen.findAllByTestId("model-row");
-  const found = screen.getAllByTestId("model-connection").find((block) => block.getAttribute("data-connection") === key);
+  const found = (await screen.findAllByTestId("model-connection")).find((block) => block.getAttribute("data-connection") === key);
   if (found === undefined) throw new Error(`no connection ${key} on the page`);
+  // A connection's models stay folded under one line until they are asked for.
+  const line = within(found).queryByRole("button", { expanded: false });
+  if (line !== null) fireEvent.click(line);
   return found;
 };
 const rows = (block: HTMLElement) => within(block).getAllByTestId("model-row").map((row) => row.getAttribute("data-model"));
@@ -92,8 +94,9 @@ describe("the models in Settings", () => {
     await waitFor(() => { expect(sent[0]).toEqual({ models: { connections: { "claude/sign-in": { hidden: ["haiku"] } } } }); });
     fireEvent.click(within(signIn).getByRole("switch", { name: "Make opus available for new choices" }));
     await waitFor(() => { expect(sent[1]).toEqual({ models: { connections: { "claude/sign-in": { disabled: ["opus"] } } } }); });
-    await waitFor(() => { expect(within(signIn).getAllByTestId("model-row").map((row) => row.getAttribute("data-standing"))).toEqual(["disabled", "shown", "hidden", "shown"]); });
-    expect(rows(signIn)).toEqual(["opus", "sonnet", "haiku", "retired"]);
+    await waitFor(() => { expect(within(signIn).getAllByTestId("model-row").map((row) => row.getAttribute("data-standing"))).toEqual(["shown", "shown", "disabled", "hidden"]); });
+    // What the pickers list comes first, each part in the person's order.
+    expect(rows(signIn)).toEqual(["sonnet", "retired", "opus", "haiku"]);
     // Turning it back on puts it back, in its place.
     fireEvent.click(within(signIn).getByRole("switch", { name: "Show haiku in lists" }));
     await waitFor(() => { expect(sent[2]).toEqual({ models: { connections: { "claude/sign-in": { hidden: [] } } } }); });

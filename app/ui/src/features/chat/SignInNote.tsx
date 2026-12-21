@@ -1,6 +1,7 @@
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Code, Stack, Text } from "@mantine/core";
+import { Anchor, Stack, Text } from "@mantine/core";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
+import { SignInAgent } from "@shared/agents/SignInAgent";
 import { connectionOf, useAgents, useAgentTitle } from "@shared/agents/use-agents";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -22,10 +23,10 @@ export const SignInNote = ({ host, connection }: Readonly<{ host: string; connec
           {t("thread.signIn.openAgents")}
         </Anchor>
       )}
-      {!usesKey && command !== null && (
+      {!usesKey && info !== undefined && command !== null && (
         <>
-          <Text size="sm">{t("thread.signIn.run")}</Text>
-          <Code block dir="ltr">{command}</Code>
+          <SignInAgent agent={info} />
+          <Text size="sm">{t("thread.signIn.then")}</Text>
         </>
       )}
       {!usesKey && command === null && info !== undefined && (

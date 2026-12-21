@@ -1,6 +1,6 @@
 import type { RetentionApplied, RetentionCandidate, RetentionExported, RetentionPreview } from "@contracts/health";
 import { ActionCatalog } from "@shared/catalog/catalog";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -128,9 +128,10 @@ describe("Retention", () => {
   it("previews storage, policies with their precedence, and every candidate without applying anything, and holds an agent's apply for approval", async () => {
     const catalog = start();
     const candidates = await screen.findAllByTestId("retention-candidate");
-    expect(screen.getAllByTestId("retention-storage-row").map((row) => row.textContent)).toEqual(["Filed shifts312400 kB", "Runtime logs112 kB"]);
+    fireEvent.click(screen.getByRole("button", { name: "Rules, and what is kept" }));
+    expect(screen.getAllByTestId("retention-storage-row").map((row) => row.textContent)).toEqual(["Archived shifts312400 kB", "Runtime logs112 kB"]);
     expect(screen.getAllByTestId("retention-policy").map((row) => row.textContent)).toEqual([
-      "archiveDaysFiled shifts*Age: no limit · Size: no limit · Count: no limit",
+      "archiveDaysArchived shifts*Age: no limit · Size: no limit · Count: no limit",
       "policies[0]Evidenceshifts/*Age: 30 days · Size: no limit · Count: no limit",
     ]);
     const shift = within(candidates[0] ?? document.body);
@@ -197,8 +198,9 @@ describe("Retention", () => {
   it("shows a candidate exported before removal as recoverable", async () => {
     start();
     const before = await screen.findAllByTestId("retention-recoverable");
+    await userEvent.click(screen.getByRole("button", { name: "Export and restore" }));
     expect(before.map((badge) => badge.textContent)).toEqual(["Not exported: removal cannot be undone", "Not exported: removal cannot be undone"]);
-    await userEvent.type(screen.getByRole("textbox", { name: "Folder for the archive" }), "/backups");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Folder for the archive" }), "/backups");
     await userEvent.click(screen.getByRole("button", { name: "Export" }));
     await waitFor(() => { expect(posts).toEqual([{ url: `${BASE}/export`, body: { dir: "/backups" } }]); });
     expect(await screen.findByTestId("retention-exported")).toHaveTextContent("Exported and verified 10 files./backups/harbor-retention.tar.gz");

@@ -6,6 +6,7 @@
 //! shift's own folder. A name, a topic, an age or a plan that is no longer there proves nothing:
 //! such a match is shown for the owner to decide, as is a discussion nobody closed.
 
+use crate::said::{said, Listed, Said};
 mod join;
 mod read;
 pub mod settle;
@@ -29,8 +30,13 @@ pub use shifts::{shifts, ShiftAt};
 /// How many digits of its text's digest name an entry of the notebook.
 const ENTRY_DIGITS: usize = 8;
 
-/// Why a record the project's repository tracks is nobody's to file.
-const TEAM_HOLDS: &str = "the project's repository holds it, so it is the team's, and only an edit made and committed there takes it out";
+/// Why a record the project's repository holds stays where it is.
+fn team_holds() -> Said {
+    said!(
+        "teamHolds",
+        "the project's repository holds it, so it is the team's, and only an edit made and committed there takes it out"
+    )
+}
 
 /// Where an older planning record is kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,9 +59,9 @@ pub enum Owner {
     /// Everyone who shares the project's repository, which holds it.
     Team,
     /// It may be of one of these shifts, or of none, for the reason given.
-    Unsure { why: String, shifts: Vec<String> },
+    Unsure { why: Said, shifts: Vec<String> },
     /// Nothing that has started, with why.
-    Open(String),
+    Open(Said),
 }
 
 /// One older planning record and what it belongs to.
@@ -257,10 +263,16 @@ impl Older {
     }
 
     /// The record as a message names it.
-    fn called(&self) -> String {
+    fn called(&self) -> Said {
         match &self.place {
-            Place::Record => self.file.clone(),
-            Place::Entry { line, topic } => format!("{} line {line} \"{topic}\"", self.file),
+            Place::Record => said!("olderRecord", "{file}", file = self.file),
+            Place::Entry { line, topic } => said!(
+                "olderEntry",
+                "{file} line {line} \"{topic}\"",
+                file = self.file,
+                line = line,
+                topic = topic
+            ),
         }
     }
 
@@ -274,35 +286,63 @@ impl Older {
     /// gives a shift's folder the name it has when the command is run.
     #[must_use]
     pub fn said(&self, now: &dyn Fn(&str) -> String) -> String {
+        self.worded(now).text
+    }
+
+    /// What `said` says, with the words a page puts it in.
+    #[must_use]
+    pub fn worded(&self, now: &dyn Fn(&str) -> String) -> Said {
         let called = self.called();
         match &self.owner {
-            Owner::Shift(dir) => {
-                let name = now(dir);
-                format!("{called} belongs to the shift in {name}; ns repair archive --shift '{name}' files it there")
-            }
-            Owner::AtWork(dir) => format!(
-                "{called} stays: the shift in {} still has work to do",
-                now(dir)
+            Owner::Shift(dir) => said!(
+                "olderOfShift",
+                "{record} belongs to the shift in {shift}; ns repair archive --shift '{shift}' files it there",
+                record = called,
+                shift = now(dir)
             ),
-            Owner::Plan(plan) => format!("{called} stays: it belongs to the waiting plan {plan}"),
-            Owner::Team => {
-                format!("{called} stays: {TEAM_HOLDS}")
-            }
-            Owner::Open(why) => format!("{called} stays: {why}"),
+            Owner::AtWork(dir) => said!(
+                "olderAtWork",
+                "{record} stays: the shift in {shift} still has work to do",
+                record = called,
+                shift = now(dir)
+            ),
+            Owner::Plan(plan) => said!(
+                "olderOfPlan",
+                "{record} stays: it belongs to the waiting plan {plan}",
+                record = called,
+                plan = plan
+            ),
+            Owner::Team => said!(
+                "olderStays",
+                "{record} stays: {why}",
+                record = called,
+                why = team_holds()
+            ),
+            Owner::Open(why) => said!(
+                "olderStays",
+                "{record} stays: {why}",
+                record = called,
+                why = why
+            ),
             Owner::Unsure { why, shifts } => {
-                let file: Vec<String> = shifts
+                let all = shifts
                     .iter()
                     .map(|dir| {
-                        let name = now(dir);
-                        format!(
-                            "{} adds it to the shift in {name} and removes it from here",
-                            self.command(&name)
+                        let shift = now(dir);
+                        said!(
+                            "olderFileWith",
+                            "{command} adds it to the shift in {shift} and removes it from here",
+                            command = self.command(&shift),
+                            shift = shift
                         )
                     })
                     .collect();
-                format!(
-                    "{called} is yours to decide: {why}. {}; doing nothing leaves it as it is",
-                    file.join("; ")
+                said!(
+                    "olderUnsure",
+                    "{record} is yours to decide: {why}. {choices}; doing nothing leaves it as it is",
+                    record = called,
+                    why = why,
+                    choices = Listed::and(all, "; ")
                 )
             }
         }

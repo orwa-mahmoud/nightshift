@@ -19,6 +19,8 @@ const TITLES: Readonly<Record<string, (client: QueryClient, projectId: string, a
   decisionId: async (client, projectId) => (await client.query(decisionsQuery(projectId))).decisions.map((decision) => [decision.id, decision.title]),
   draftId: async (_client, projectId) => (await getJson<DraftsResponse>(fillPath(DRAFT_PATHS.drafts, { projectId }))).drafts.map((draft) => [draft.id, draft.title]),
   drafts: async (client, projectId) => (await TITLES.draftId?.(client, projectId, {})) ?? [],
+  draftIds: async (client, projectId) => (await TITLES.draftId?.(client, projectId, {})) ?? [],
+  findingIds: async (client, projectId) => (await TITLES.findingId?.(client, projectId, {})) ?? [],
   findingId: async (_client, projectId) => (await getJson<FindingsResponse>(fillPath(FINDING_PATHS.findings, { projectId }))).findings.map((finding) => [finding.id, finding.title]),
   planKey: async (_client, projectId) => (await getJson<PlansResponse>(fillPath(PLAN_PATHS.plans, { projectId }))).plans.map((plan) => [plan.key, plan.name]),
   item: async (_client, projectId, args) =>

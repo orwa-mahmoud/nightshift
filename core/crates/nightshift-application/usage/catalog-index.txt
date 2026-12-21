@@ -4,8 +4,9 @@ ns catalog-index — what a catalog holds, one line per entry.
                    [--groups | --template | --check-draft FILE | --path KEY | --resolve KEY]
 
 NAME is a row of lib/catalogs.tsv: shifts (the default), evidence, gates, edge-cases,
-receipts, priorities, or tags. Every catalog reads the shipped entries, the user folder, the folders the rules file names, then the
-project folder; an entry in a later source replaces the same key from an earlier one.
+receipts, plan-items, plan-contracts, morning-reports, profiles, priorities, or tags. Every catalog reads
+the shipped entries, the user folder, the folders the rules file names, then the project folder;
+an entry in a later source replaces the same key from an earlier one.
 
 Each of those folders is a tree. An entry is NAME.md, or a folder NAME/ holding general.md with
 one more file per concern beside it; a folder's README.md names its group. An entry's key is its

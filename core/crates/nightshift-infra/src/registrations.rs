@@ -11,10 +11,39 @@ use std::time::Duration;
 use nightshift_domain::replaced::{self, Simple};
 use regex::Regex;
 
-/// One command a scheduler holds, and where it is kept, as a person finds it again.
+/// Where a scheduler keeps a command, as a person finds it again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Kept {
+    /// A launchd agent's file.
+    Launchd(PathBuf),
+    /// One crontab line.
+    Crontab(String),
+    /// A crontab line and the variable line above it that it takes.
+    CrontabPair { above: String, line: String },
+    /// A user systemd unit's file.
+    Systemd(PathBuf),
+    /// A Task Scheduler task, by name.
+    Task(String),
+}
+
+impl std::fmt::Display for Kept {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Launchd(file) => write!(f, "the launchd agent {}", file.display()),
+            Self::Crontab(line) => write!(f, "the crontab line `{line}`"),
+            Self::CrontabPair { above, line } => {
+                write!(f, "the crontab lines `{above}` and `{line}`")
+            }
+            Self::Systemd(file) => write!(f, "the systemd unit {}", file.display()),
+            Self::Task(name) => write!(f, "the scheduled task {name}"),
+        }
+    }
+}
+
+/// One command a scheduler holds, and where it is kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Registration {
-    pub kept: String,
+    pub kept: Kept,
     pub commands: Vec<Simple>,
 }
 
@@ -142,7 +171,7 @@ fn launchd() -> Read {
     for file in files(&home.join("Library/LaunchAgents"), "plist") {
         match plist_text(&file) {
             Ok(text) => found.push(Registration {
-                kept: format!("the launchd agent {}", file.display()),
+                kept: Kept::Launchd(file.clone()),
                 commands: plist_commands(&text),
             }),
             Err(why) => problems.push(format!("{} cannot be read: {why}", file.display())),
@@ -237,7 +266,10 @@ fn crontab(text: &str) -> Vec<Registration> {
             let with: Vec<Simple> = variable.iter().chain(&entry.commands).cloned().collect();
             if replaced::in_commands(&with) != replaced::in_commands(&entry.commands) {
                 entry = Registration {
-                    kept: format!("the crontab lines `{above}` and `{line}`"),
+                    kept: Kept::CrontabPair {
+                        above: (*above).to_owned(),
+                        line: line.to_owned(),
+                    },
                     commands: with,
                 };
             }
@@ -269,7 +301,7 @@ fn cron_line(line: &str) -> Option<Registration> {
         rest = rest.split_once(char::is_whitespace)?.1.trim_start();
     }
     Some(Registration {
-        kept: format!("the crontab line `{line}`"),
+        kept: Kept::Crontab(line.to_owned()),
         commands: replaced::commands(&cron_command(rest)),
     })
 }
@@ -295,7 +327,7 @@ fn systemd() -> Read {
     for file in files(&systemd_folder(), "service") {
         match fs::read_to_string(&file) {
             Ok(text) => found.push(Registration {
-                kept: format!("the systemd unit {}", file.display()),
+                kept: Kept::Systemd(file.clone()),
                 commands: unit_commands(&text),
             }),
             Err(e) => problems.push(format!("{} cannot be read: {e}", file.display())),
@@ -419,7 +451,7 @@ fn task_scheduler() -> Read {
 fn task_line(line: &str) -> Option<Registration> {
     let (name, action) = line.trim_end().split_once('\t')?;
     Some(Registration {
-        kept: format!("the scheduled task {name}"),
+        kept: Kept::Task(name.to_owned()),
         commands: replaced::commands(&replaced::decoded(action)?),
     })
 }
@@ -462,14 +494,14 @@ mod tests {
                 .collect::<Vec<u8>>(),
         );
         let task = task_line(&format!("Nightly\t{action}\r")).expect("a task");
-        assert_eq!(task.kept, "the scheduled task Nightly");
+        assert_eq!(task.kept.to_string(), "the scheduled task Nightly");
         assert!(words(&task.commands).ends_with("C:\\ns\\ns.ps1 start-run"));
     }
 
     #[test]
     fn a_registration_is_a_projects_own_only_when_it_names_its_folder() {
         let held = |line: &str| Registration {
-            kept: String::new(),
+            kept: super::Kept::Task(String::new()),
             commands: nightshift_domain::replaced::commands(line),
         };
         // A whole path names its drive on Windows.
@@ -489,7 +521,7 @@ mod tests {
     fn a_crontab_is_read_as_cron_reads_it() {
         use super::crontab;
         let held = crontab("MAILTO = \"a b c d e f\"\n0 1 * * * claude -p first\nNIGHTSHIFT_RUN=night\n0 2 * * * cd '/w/50\\%' && claude -p go\n0 3 * * * NIGHTSHIFT_SHIFT=night claude -p go\n0 4 * * * mail me%ns start-run\n");
-        let kept: Vec<&str> = held.iter().map(|r| r.kept.as_str()).collect();
+        let kept: Vec<String> = held.iter().map(|r| r.kept.to_string()).collect();
         assert_eq!(held.len(), 4, "{kept:?}");
         assert!(
             kept[1].contains("`NIGHTSHIFT_RUN=night` and `0 2"),
@@ -503,7 +535,7 @@ mod tests {
     #[test]
     fn a_unit_is_read_as_systemd_reads_it() {
         let held = Registration {
-            kept: String::new(),
+            kept: super::Kept::Task(String::new()),
             commands: unit_commands("[Service]\nExecStart=-/bin/sh -c \"echo $$HOME 5%% \\\n# a comment\n  && ns start-run >> out/log\"\nWorkingDirectory=/w/a b\nStandardOutput=append:/w/a b/run/log\n"),
         };
         assert!(words(&held.commands).contains("echo $HOME 5% ; ns start-run"));

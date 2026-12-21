@@ -79,6 +79,3 @@ export const moved = (ids: readonly string[], id: string, to: number): string[] 
   const at = Math.max(0, Math.min(to, rest.length));
   return [...rest.slice(0, at), id, ...rest.slice(at)];
 };
-
-/** `ids` with `id` in or out. */
-export const toggled = (ids: readonly string[], id: string, on: boolean): string[] => (on ? [...ids.filter((candidate) => candidate !== id), id] : ids.filter((candidate) => candidate !== id));

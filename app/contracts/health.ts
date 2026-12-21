@@ -10,6 +10,10 @@ export const HEALTH_PATHS = {
   project: "/api/projects/:projectId/health",
   /** POST a `RepairRequest`: run the fix one of the project's findings names. */
   repairs: "/api/projects/:projectId/repairs",
+  /** GET the worktrees the project's shifts left; POST `{ path }` to remove one whose work is merged. */
+  worktrees: "/api/projects/:projectId/worktrees-left",
+  /** POST: save a support file in the project; answers a `SupportFile`. It is sent nowhere. */
+  support: "/api/projects/:projectId/support-file",
   /** GET: what Cleaner would take, `?shift=` for one shift; POST a `CleanRequest`: take it. */
   clean: "/api/projects/:projectId/maintenance/clean",
   /** GET: every Cleaner pass the project's shifts recorded, newest first. */
@@ -96,13 +100,35 @@ export const HEALTH_AREAS = {
 } as const;
 export type HealthArea = (typeof HEALTH_AREAS)[keyof typeof HEALTH_AREAS];
 
+/**
+ * What a page words one of Doctor's sentences from in its own language: a stable key and the values
+ * the sentence names. A value is text that stays as it is (a shift, a path, a version, a command),
+ * a phrase worded the same way, or a list of phrases.
+ */
+export interface HealthWords {
+  readonly key: string;
+  readonly values: Readonly<Record<string, HealthValue>>;
+}
+
+/** Phrases a page joins with its own "and", or its own "or" when `or` is set. */
+export interface HealthList {
+  readonly all: readonly HealthValue[];
+  readonly or: boolean;
+}
+
+export type HealthValue = string | HealthWords | HealthList;
+
 export interface HealthFinding {
   readonly level: HealthLevel;
   readonly area: HealthArea;
-  /** What Doctor found, in its own words. */
+  /** What Doctor found, in its own English words. */
   readonly text: string;
-  /** What to do about it, when something is. */
+  /** What a page words `text` from. */
+  readonly words: HealthWords;
+  /** What to do about it, when something is, in Doctor's English. */
   readonly action: string | null;
+  /** What a page words `action` from. */
+  readonly advice: HealthWords | null;
   /** The `ns` command's arguments that make the fix, when one does; the project is added by the server. */
   readonly fix: readonly string[] | null;
   /** What only the person can decide: one choice for each shift the record may be of. Doing nothing leaves it as it is. */
@@ -145,16 +171,55 @@ export interface HealthResponse {
   readonly projects: readonly ProjectHealth[];
 }
 
+/** Why a worktree stays: somebody works in it, its work is not merged, its competition took another's, its item is not reviewed, checked or ticked yet, it holds changes, files that exist nowhere else, a lock, another branch, or it could not be looked at. */
+export const WORKTREE_STAYS = ["inUse", "notMerged", "notTaken", "notChecked", "changes", "onlyThere", "locked", "otherBranch", "unknown"] as const;
+export type WorktreeStays = (typeof WORKTREE_STAYS)[number];
+
+/** A worktree a shift of the project has. */
+export interface LeftWorktree {
+  readonly path: string;
+  readonly branch: string;
+  /** The title of the shift it was made for. */
+  readonly shift: string;
+  /** Null when its work is merged and nothing in it would be lost, so it can be removed. */
+  readonly stays: WorktreeStays | null;
+  /** The files it stays for, relative to it. */
+  readonly files: readonly string[];
+}
+
+export interface LeftWorktreesResponse {
+  readonly worktrees: readonly LeftWorktree[];
+}
+
+/** Whether the worktree went, the command's own words, and the ones there are now. */
+export interface WorktreeRemoval extends LeftWorktreesResponse {
+  readonly removed: boolean;
+  readonly said: string;
+}
+
+/** A support file that was saved. */
+export interface SupportFile {
+  /** Where it is, relative to the project. */
+  readonly path: string;
+}
+
 /** The fix to run: the arguments one of the project's current findings names, exactly. */
 export interface RepairRequest {
   readonly fix: readonly string[];
 }
 
+/** How a repair ended: it did what it does, it would not run, only the person can choose, something it was to move is still where it was, or it could not run. */
+export const REPAIR_OUTCOMES = { done: "done", refused: "refused", choose: "choose", incomplete: "incomplete", failed: "failed" } as const;
+export type RepairOutcome = (typeof REPAIR_OUTCOMES)[keyof typeof REPAIR_OUTCOMES];
+
 /** What the repair said, and the project's findings after it. */
 export interface RepairResponse {
   readonly done: boolean;
+  readonly outcome: RepairOutcome;
   /** The command's own lines. */
   readonly said: string;
+  /** The program that kept a shift from moving to the archive, empty when it is not known; null when none did. */
+  readonly heldBy: string | null;
   readonly health: ProjectHealth;
 }
 

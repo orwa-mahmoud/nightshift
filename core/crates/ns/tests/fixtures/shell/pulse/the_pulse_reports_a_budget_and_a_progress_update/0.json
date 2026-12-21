@@ -6,7 +6,7 @@
     "pulse"
   ],
   "stdout": {
-    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"receipts: progress update due for 1. Open one. — refresh the progress paragraph in .nightshift/shifts/night/receipts/01-open-one-aa11.md: where it stands, what is left.\\nbudget: 1. Open one. has reached its hard budget (2h 0m; spent 26968h 28m / 0 tokens). From the next tool call only wrap-up is allowed: commit the work in progress (git add, then git commit -m \\\"wip: ...\\\"), write the item's receipt, then close 1. Open one. as stopped: change its box to `- [-]` and add a `Stopped:` sub-bullet naming the limit, what was spent and the commit. Never tick it. Then move to the next item.\"}}\n"
+    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"settings: in force for this shift — Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done; Commit: commit your work, as many commits as you judge unless the contract says; Push: do not push, except where an item says to. `ns punch-list next` gives them with each item, and a notice like this one says when one changes.\\nreceipts: progress update due for 1. Open one. — refresh the progress paragraph in .nightshift/shifts/night/receipts/01-open-one-aa11.md: where it stands, what is left.\\nbudget: 1. Open one. has reached its hard budget (2h 0m; spent 27187h 56m / 0 tokens). From the next tool call only wrap-up is allowed: commit the work in progress (git add, then git commit -m \\\"wip: ...\\\"), write the item's receipt, then close 1. Open one. as stopped: change its box to `- [-]` and add a `Stopped:` sub-bullet naming the limit, what was spent and the commit. Never tick it. Then move to the next item.\"}}\n"
   },
   "stderr": {
     "text": ""
@@ -53,7 +53,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 18:41:51 (UTC+04:00) · budget · 1. Open one. · hard limit reached (2h 0m; spent 26968h 28m / 0 tokens)\n"
+        "text": "2026-12-12 18:41:51 (UTC+04:00) · budget · 1. Open one. · hard limit reached (2h 0m; spent 26968h 28m / 0 tokens)\n2026-12-12 18:41:51 (UTC+04:00) · settings in force: Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done; Commit: commit your work, as many commits as you judge unless the contract says; Push: do not push, except where an item says to\n"
       },
       "keptTime": false
     },
@@ -62,6 +62,22 @@
       "path": ".nightshift/shifts/night/runtime/usage/previous-ticked",
       "bytes": {
         "text": ""
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/.shift-log-own",
+      "bytes": {
+        "text": "b038d9a84a2fcaf7\nfeb0692b48485aa4\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/usage/settings-told",
+      "bytes": {
+        "text": "Questions: use the default and go on\nChecks: never\nLength: no limit, the shift ends when every item is done\nCommit: commit your work, as many commits as you judge unless the contract says\nPush: do not push, except where an item says to\n"
       },
       "keptTime": false
     }

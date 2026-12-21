@@ -38,7 +38,7 @@
   },
   "notRecorded": "記録なし",
   "modelNotRecorded": "モデルの記録なし",
-  "teammatesLater": "2 人目がシフトをアーカイブすると、チームメンバー別に表示できます",
+  "teammatesLater": "2 人目がシフトを開始すると、チームメンバー別に表示できます",
   "filters": {
     "period": "期間",
     "periods": {
@@ -55,7 +55,13 @@
     "noModel": "その名前のモデルはありません",
     "clear": "絞り込みを解除",
     "empty": "この絞り込みでは使用量の記録がありません。",
-    "reversed": "開始日は終了日と同じか、それより前の日を選んでください。"
+    "reversed": "開始日は終了日と同じか、それより前の日を選んでください。",
+    "project": "プロジェクト",
+    "allProjects": "すべてのプロジェクト",
+    "noProject": "その名前のプロジェクトはありません",
+    "teammate": "チームメンバー",
+    "allTeammates": "すべてのチームメンバー",
+    "noTeammate": "その名前の人はいません"
   },
   "entry": {
     "version": "バージョン {{version}}",

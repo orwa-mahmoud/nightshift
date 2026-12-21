@@ -3,7 +3,7 @@ import type { CleanHistoryEntry, CleanPass } from "@contracts/health";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { AGENT_ROLES } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Badge, Button, Code, Group, Select, Spoiler, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Button, Group, Select, Spoiler, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useProjectShifts } from "@shared/decisions/ask-owner";
 import { useFormat } from "@shared/format";
@@ -16,6 +16,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { applyClean, previewClean, useCleanHistory, useCleanPreview } from "./api";
 import { bytesOf, pathInProject } from "./clean";
+import { LeftWorktrees } from "./LeftWorktrees";
 import { Part, PathText, Row } from "./parts";
 import { Retention } from "./Retention";
 import { useClick } from "@shared/catalog/use-click";
@@ -39,7 +40,7 @@ const byReason = (skipped: CleanPass["skipped"]): Map<string, CleanPass["skipped
 /** About three paths; a reason shared by more files folds its list to them. */
 const SKIPPED_FOLD = 72;
 
-/** What Cleaner found: what it would take, what it leaves and why, the worktrees to review, and what it never takes. */
+/** What Cleaner found: what it would take, what it leaves and why, and what it never takes. */
 const PassView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectPath: string | null }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const { t: tCommon } = useTranslation(NAMESPACES.common);
@@ -96,21 +97,6 @@ const PassView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectPath
                   ))}
                 </Stack>
               </Spoiler>
-            </Row>
-          ))}
-        </Part>
-      )}
-      {pass.worktrees.length > 0 && (
-        <Part title={t("maintenance.worktrees")}>
-          {pass.worktrees.map((worktree) => (
-            <Row key={worktree.path} testId="clean-worktree">
-              <PathText path={where(worktree.path)} />
-              <Text size="sm">
-                {t("maintenance.branch")}: <Code dir="ltr">{worktree.branch}</Code> · {t("maintenance.changes", { count: worktree.changes })}
-              </Text>
-              <Text size="xs" c="orange">
-                {t("maintenance.reviewIt")}
-              </Text>
             </Row>
           ))}
         </Part>
@@ -281,9 +267,11 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
             <Button variant="default" loading={preview.isFetching} onClick={() => void preview.refetch()}>
               {t("refresh")}
             </Button>
-            <Button color="red" loading={busy === CLEAN_KEY} disabled={candidates.length === 0} onClick={() => { setConfirming(true); }}>
-              {t("maintenance.apply")}
-            </Button>
+            {candidates.length > 0 && (
+              <Button color="red" loading={busy === CLEAN_KEY} onClick={() => { setConfirming(true); }}>
+                {t("maintenance.apply")}
+              </Button>
+            )}
           </Group>
           {error !== null && <StateView state={{ kind: "failed", message: error }} />}
           {applied !== null && <AppliedView pass={applied} projectPath={projectPath} />}
@@ -301,6 +289,7 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
         </Stack>
         <ConfirmDialog opened={confirming} title={t("maintenance.confirmTitle", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })} body={t("maintenance.confirmBody")} action={t("maintenance.confirm")} onClose={() => { setConfirming(false); }} onConfirm={apply} />
       </Section>
+      <LeftWorktrees projectId={projectId} where={(path) => pathInProject(projectPath, path)} />
       <Retention projectId={projectId} where={(path) => pathInProject(projectPath, path)} />
     </>
   );

@@ -14,6 +14,8 @@
   "noticesHint": "Information from the watchman. Nothing waits on these.",
   "noticesAll": "Show all {{count}}",
   "noticesFewer": "Show fewer",
+  "noticeDismiss": "Dismiss",
+  "noticesDismissAll": "Dismiss all",
   "answer": {
     "label": "Answer",
     "approve": "Approve the default",
@@ -154,13 +156,9 @@
     "title": "One by one",
     "place": "{{at}} of {{of}}",
     "left": "{{number}} left",
-    "back": "Back",
-    "skip": "Skip for now",
-    "next": "Next",
     "rest": "Do the rest later",
     "restAsk": "Put {{number}} into drafts? Their defaults stay for now.",
     "restDo": "Put {{number}} off",
-    "stop": "Stop",
     "allDone": "Everything here is answered",
     "stopped": "{{number}} still open",
     "decided": "Decided",
@@ -170,5 +168,15 @@
     "goOn": "Go on",
     "openPlan": "Open {{name}}",
     "list": "See all decisions"
+  },
+  "change": {
+    "label": "Change the answer",
+    "about": "Your new answer takes the place of this one. The earlier answer stays below.",
+    "stays": {
+      "plan": "It is already in the plan \"{{title}}\". That item stays there whatever you answer now; remove it from the plan if you no longer want it.",
+      "draft": "It already made the draft \"{{title}}\". The draft stays whatever you answer now; drop it if you no longer want it."
+    },
+    "cancel": "Keep the answer",
+    "earlier": "Earlier answers"
   }
 }

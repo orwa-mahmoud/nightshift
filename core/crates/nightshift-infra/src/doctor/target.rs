@@ -5,6 +5,7 @@ use super::{
     command, fs, is_plain_file, is_plain_folder, project_hooks, receipts, repositories,
     shift_records, status, work_target, Act, Origin, Path, PathBuf, Report, Seen, Site, WorkMode,
 };
+use crate::said::said;
 use nightshift_domain::repositories::names;
 
 /// The archives that were cut short and the primary records of the shift that cannot be read as
@@ -12,24 +13,26 @@ use nightshift_domain::repositories::names;
 pub(super) fn damaged(r: &mut Report, site: &Site, origin: &Origin) {
     for j in crate::archive_journal::all(site) {
         let named = if j.run.is_empty() {
-            "the shift".to_owned()
+            said!("theShift", "the shift")
         } else {
-            j.run.clone()
+            said!("shiftNamed", "{shift}", shift = j.run)
         };
-        r.warn(format!(
-            "an archive of {named} to {} was started and did not finish",
-            j.dest
+        r.warn(said!(
+            "archiveUnfinished",
+            "an archive of {shift} to {path} was started and did not finish",
+            shift = named,
+            path = j.dest
         ));
-        let run_flag = if j.run.is_empty() {
-            String::new()
-        } else {
-            format!(" --shift {}", j.run)
-        };
+        let mut finish = command("repair archive");
+        if !j.run.is_empty() {
+            finish = format!("{finish} --shift {}", j.run);
+        }
         r.act(
             Act::Confirm,
-            format!(
-                "finish it as the same archive with {}{run_flag}; it compares both sides first, and deletes nothing an archive would not",
-                command("repair archive")
+            said!(
+                "archiveUnfinished",
+                "finish it as the same archive with {command}; it compares both sides first, and deletes nothing an archive would not",
+                command = finish
             ),
         );
         let mut fix = vec!["repair", "archive"];
@@ -66,12 +69,17 @@ pub(super) fn damaged(r: &mut Report, site: &Site, origin: &Origin) {
             .unwrap_or(file)
             .to_string_lossy()
             .replace('\\', "/");
-        r.broken(format!("{shown} cannot be read as text"));
+        r.broken(said!(
+            "recordNotText",
+            "{path} cannot be read as text",
+            path = shown
+        ));
         r.act(
             Act::Confirm,
-            format!(
-                "keep its bytes and put it back from a surviving copy with {} --file {shown}; nothing is put back when the copies disagree",
-                command("repair record")
+            said!(
+                "recordNotText",
+                "keep its bytes and put it back from a surviving copy with {command}; nothing is put back when the copies disagree",
+                command = format!("{} --file {shown}", command("repair record"))
             ),
         );
         r.fix(&["repair", "record", "--file", &shown]);
@@ -102,7 +110,11 @@ pub(super) fn tracked(r: &mut Report, ns: &Path) {
         .output()
         .map_or_default(|o| String::from_utf8_lossy(&o.stdout).into_owned());
     for file in out.lines().filter(|l| !l.is_empty()) {
-        r.warn(format!("Git tracks .nightshift/{file}, which .nightshift/.gitignore keeps private; untrack it with git rm --cached"));
+        r.warn(said!(
+            "trackedPrivate",
+            "Git tracks .nightshift/{path}, which .nightshift/.gitignore keeps private; untrack it with git rm --cached",
+            path = file
+        ));
     }
 }
 
@@ -112,7 +124,10 @@ pub(super) fn work(r: &mut Report, site: &Site, origin: &Origin, seen: &mut Seen
     let unusable = if let Some(mode) = work_target::work_mode(site) {
         work_mode_lines(r, site, mode)
     } else {
-        r.broken("work mode is malformed; treating the site as unusable until Setup rewrites it");
+        r.broken(said!(
+            "workModeMalformed",
+            "work mode is malformed; treating the site as unusable until Setup rewrites it"
+        ));
         false
     };
     duplicate_copies(r, site);
@@ -124,16 +139,29 @@ pub(super) fn work(r: &mut Report, site: &Site, origin: &Origin, seen: &mut Seen
 /// The work mode, whether Setup would propose another, and an artifact shift's receipts. Returns
 /// whether the artifact receipts path is unusable.
 pub(super) fn work_mode_lines(r: &mut Report, site: &Site, mode: WorkMode) -> bool {
-    r.fact(format!("work mode {}", mode.as_str()));
+    r.fact(said!(
+        "workMode",
+        "work mode {mode}",
+        mode = super::keyed(
+            format!("workMode.{}", mode.as_str()),
+            mode.as_str().to_owned()
+        )
+    ));
     let unset = site
         .path("work-mode")
         .and_then(|p| fs::metadata(p).ok())
         .is_none_or(|m| m.len() == 0);
     if unset && crate::work_mode::propose(site.workspace()).ok() == Some(WorkMode::Artifact) {
-        r.warn("work mode is unset; Setup would propose artifact");
+        r.warn(said!(
+            "workModeUnset",
+            "work mode is unset; Setup would propose artifact"
+        ));
         r.act(
             Act::Confirm,
-            "persist the proposed artifact mode with Setup; Doctor does not write work-mode",
+            said!(
+                "workModeUnset",
+                "persist the proposed artifact mode with Setup; Doctor does not write work-mode"
+            ),
         );
     }
     match mode {
@@ -147,15 +175,24 @@ pub(super) fn work_mode_lines(r: &mut Report, site: &Site, mode: WorkMode) -> bo
 /// The repositories a workspace works on, or what is wrong with the choice on record.
 fn chosen_repositories(r: &mut Report, site: &Site) {
     match repositories::selected(site) {
-        Ok(chosen) => r.fact(format!("repositories {}", names(&chosen))),
+        Ok(chosen) => r.fact(said!(
+            "repositories",
+            "repositories {names}",
+            names = names(&chosen)
+        )),
         Err(wrong) => {
             for why in wrong {
-                r.broken(format!(
-                    "the workspace's repositories cannot be used: {why}"
+                r.broken(said!(
+                    "repositoriesUnusable",
+                    "the workspace's repositories cannot be used: {why}",
+                    why = why
                 ));
                 r.act(
                     Act::Confirm,
-                    "put the repository back, or choose the repositories again with Setup; Doctor does not change the choice",
+                    said!(
+                        "repositoriesUnusable",
+                        "put the repository back, or choose the repositories again with Setup; Doctor does not change the choice"
+                    ),
                 );
             }
         }
@@ -172,13 +209,17 @@ fn unused_repositories(r: &mut Report, site: &Site) {
     if crate::work_mode::propose(site.workspace()).ok() != Some(WorkMode::Workspace) {
         return;
     }
-    r.warn(format!(
-        "work mode is artifact and this folder holds several Git repositories ({}); a shift writes files here and commits in none of them",
-        names(&repositories::offered(site.workspace()))
+    r.warn(said!(
+        "artifactOverRepositories",
+        "work mode is artifact and this folder holds several Git repositories ({names}); a shift writes files here and commits in none of them",
+        names = names(&repositories::offered(site.workspace()))
     ));
     r.act(
         Act::Confirm,
-        "to work in the repositories, run Setup again and choose workspace mode with the ones to work on, or repository mode with one; to keep writing files only, leave it as it is",
+        said!(
+            "artifactOverRepositories",
+            "to work in the repositories, run Setup again and choose workspace mode with the ones to work on, or repository mode with one; to keep writing files only, leave it as it is"
+        ),
     );
 }
 
@@ -187,16 +228,33 @@ fn unused_repositories(r: &mut Report, site: &Site) {
 pub(super) fn artifact_receipts(r: &mut Report, site: &Site) -> bool {
     let dir = receipts::dir(site);
     let usable = is_plain_folder(&dir);
-    r.fact(format!("artifact receipts {}", status::receipt_count(site)));
+    r.fact(said!(
+        "artifactReceipts",
+        "artifact receipts {count}",
+        count = status::receipt_count(site)
+    ));
     if let Some(latest) = usable.then(|| status::latest_receipt_path(&dir)).flatten() {
         let name = latest.rsplit('/').next().unwrap_or_default().to_owned();
-        r.fact(format!("latest artifact receipt {name}"));
+        r.fact(said!(
+            "latestReceipt",
+            "latest artifact receipt {name}",
+            name = name
+        ));
     }
     if fs::symlink_metadata(&dir).is_err() || usable {
         return false;
     }
-    r.broken("artifact receipts path is not a usable directory");
-    r.act(Act::Confirm, "replace the unusable receipts path with a real directory so receipts can land; Doctor does not rewrite it");
+    r.broken(said!(
+        "receiptsUnusable",
+        "artifact receipts path is not a usable directory"
+    ));
+    r.act(
+        Act::Confirm,
+        said!(
+            "receiptsUnusable",
+            "replace the unusable receipts path with a real directory so receipts can land; Doctor does not rewrite it"
+        ),
+    );
     true
 }
 
@@ -209,10 +267,12 @@ pub(super) fn duplicate_copies(r: &mut Report, site: &Site) {
                 .iter()
                 .map(|(root, v)| format!("{root} ({v})"))
                 .collect();
-            r.warn(format!(
-                "{} Nightshift copies answered one {host} session: {} - disable the extra copy in this host's plugin settings and leave copies installed by another host enabled",
-                copies.len(),
-                named.join(" and ")
+            r.warn(said!(
+                "duplicateCopies",
+                "{count} Nightshift copies answered one {host} session: {copies} - disable the extra copy in this host's plugin settings and leave copies installed by another host enabled",
+                count = copies.len(),
+                host = host,
+                copies = named.join(" and ")
             ));
         }
     }
@@ -234,28 +294,40 @@ pub(super) fn target_lines(r: &mut Report, site: &Site, seen: &mut Seen) {
     match work_target::work_target(site) {
         Ok(t) => {
             seen.target = t.display().to_string();
-            r.fact(format!("work target {}", seen.target));
+            r.fact(said!(
+                "workTarget",
+                "work target {path}",
+                path = seen.target
+            ));
         }
         Err(e) => {
             seen.target = site.workspace().display().to_string();
             match e {
                 work_target::TargetError::Scratch => {
-                    r.warn("work target is a disposable scratch workspace");
+                    r.warn(said!(
+                        "targetScratch",
+                        "work target is a disposable scratch workspace"
+                    ));
                 }
                 work_target::TargetError::Ambiguous => {
-                    r.warn(format!(
-                        "work target is ambiguous: this folder holds several Git checkouts ({}) and none is chosen",
-                        child_checkouts(site)
+                    r.warn(said!(
+                        "targetAmbiguous",
+                        "work target is ambiguous: this folder holds several Git checkouts ({names}) and none is chosen",
+                        names = child_checkouts(site)
                     ));
                     r.act(
                         Act::Confirm,
-                        "run Setup and choose one repository as the work target, or workspace mode with the ones to work on; Doctor does not choose",
+                        said!(
+                            "targetAmbiguous",
+                            "run Setup and choose one repository as the work target, or workspace mode with the ones to work on; Doctor does not choose"
+                        ),
                     );
                 }
                 work_target::TargetError::Unresolved => {
-                    r.warn(
-                        "work target could not be resolved; treating workspace as the code root",
-                    );
+                    r.warn(said!(
+                        "targetUnresolved",
+                        "work target could not be resolved; treating workspace as the code root"
+                    ));
                 }
             }
         }

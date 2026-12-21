@@ -161,6 +161,7 @@ describe("a plan's view", () => {
     start();
     const gates = await screen.findByTestId("plan-gates");
     expect(within(gates).getAllByTestId("plan-gate").map((gate) => [gate.textContent, gate.closest("[data-category]")?.getAttribute("data-category")])).toEqual([["npm run lint", "formatLint"], ["npm test", "tests"]]);
+    await userEvent.click(await screen.findByRole("radio", { name: "Contract" }));
     const contract = screen.getByTestId("plan-contract");
     expect(within(contract).getAllByRole("button").map((button) => button.textContent)).toEqual(["Opening", "Plan"]);
     await userEvent.click(within(contract).getByRole("button", { name: "Plan" }));

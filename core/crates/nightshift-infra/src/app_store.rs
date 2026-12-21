@@ -387,6 +387,44 @@ impl AppStore {
             .map_err(failed(&self.file, "keep a conversation"))
     }
 
+    /// Forget a conversation: its record, its history, its events, its waiting messages, its
+    /// attachments' records and the character chosen for it, all or none. The attachments' files
+    /// are the caller's to remove.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn remove_session(&self, id: &str) -> Result<(), String> {
+        self.back_up()?;
+        let write = failed(&self.file, "forget a conversation");
+        let tx = self.conn.unchecked_transaction().map_err(&write)?;
+        for table in [
+            "transcripts",
+            "chat_events",
+            "chat_queue",
+            "chat_queue_meta",
+            "chat_queue_attachments",
+            "chat_attachments",
+        ] {
+            tx.execute(&format!("DELETE FROM {table} WHERE session = ?1"), [id])
+                .map_err(&write)?;
+        }
+        tx.execute("DELETE FROM sessions WHERE id = ?1", [id])
+            .map_err(&write)?;
+        tx.commit().map_err(&write)
+    }
+
+    /// Forget a planning council. Its participants' conversations are the caller's to remove.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn remove_council(&self, id: &str) -> Result<(), String> {
+        self.back_up()?;
+        self.conn
+            .execute("DELETE FROM councils WHERE id = ?1", [id])
+            .map(|_| ())
+            .map_err(failed(&self.file, "forget a planning council"))
+    }
+
     /// Add `text` to the end of a conversation's history.
     ///
     /// # Errors

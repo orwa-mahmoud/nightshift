@@ -4,8 +4,9 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-use nightshift_application::app::contract::{path_match, value};
+use nightshift_application::app::contract::{error, path_match, status, value};
 use nightshift_application::app::drafts::{self, Listed, Waiting};
+use nightshift_application::app::issues::{self, Issue, IssuesError};
 use nightshift_application::app::plans::PlansError;
 use nightshift_infra::labels::Labels;
 
@@ -57,6 +58,60 @@ fn all(what: &str, found: Result<Waiting, PlansError>) -> Answer {
     found.map_or_else(|e| failed(what, e), |w| ok(&waiting_json(&w)))
 }
 
+fn issue_json(issue: &Issue) -> Value {
+    json!({
+        "url": issue.url, "repository": issue.repository, "number": issue.number,
+        "title": issue.title, "body": issue.body, "labels": issue.labels, "open": issue.open,
+        "already": issue.already,
+    })
+}
+
+/// Why GitHub's issues could not be read, in a code the app words.
+fn issues_failed(what: &str, e: IssuesError) -> Answer {
+    match e {
+        IssuesError::NoCommand => {
+            Answer::error(status("conflict"), error("githubCommandMissing"), None)
+        }
+        IssuesError::SignedOut => Answer::error(status("conflict"), error("githubSignedOut"), None),
+        IssuesError::Failed(why) => {
+            Answer::error(status("conflict"), error("githubFailed"), Some(&why))
+        }
+        IssuesError::Plans(e) => failed(what, e),
+    }
+}
+
+/// The project's open issues to pick from, the named ones read, or the chosen ones brought in.
+fn issues_route(call: &Call, p: &Path, bring_in: bool) -> Answer {
+    if call.method == "GET" {
+        return issues::open(p).map_or_else(
+            |e| issues_failed("reading the open issues", e),
+            |found| {
+                let (repository, all) = found.map_or((None, Vec::new()), |(r, all)| (Some(r), all));
+                ok(&json!({
+                    "repository": repository,
+                    "issues": all.iter().map(issue_json).collect::<Vec<_>>(),
+                }))
+            },
+        );
+    }
+    with_body(call, |b| {
+        if bring_in {
+            return issues::bring_in(p, &b).map_or_else(
+                |e| issues_failed("bringing issues in", e),
+                |titles| ok(&json!({ "titles": titles })),
+            );
+        }
+        issues::read(p, &b).map_or_else(
+            |e| issues_failed("reading issues", e),
+            |all| {
+                ok(&json!({ "issues": all.iter().map(|n| json!({
+                    "said": n.said, "issue": n.issue.as_ref().map(issue_json),
+                })).collect::<Vec<_>>() }))
+            },
+        )
+    })
+}
+
 /// The answer when `call` is a drafts route; `None` when it is not one.
 #[must_use]
 pub fn route(call: &Call) -> Option<Answer> {
@@ -80,8 +135,14 @@ pub fn route(call: &Call) -> Option<Answer> {
             )
         }));
     }
+    if let Some(h) = at("issues").filter(|_| get || post) {
+        return Some(with(&h[0], &|p| issues_route(call, p, false)));
+    }
     if !post {
         return None;
+    }
+    if let Some(h) = at("bringIn") {
+        return Some(with(&h[0], &|p| issues_route(call, p, true)));
     }
     if let Some(h) = at("drafts") {
         return Some(with(&h[0], &|p| {

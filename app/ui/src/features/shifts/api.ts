@@ -37,6 +37,10 @@ export const messageShift = (projectId: string, shiftId: string, text: string) =
 export const askToExtend = (projectId: string, shiftId: string, request: ExtendRequest) =>
   sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.extend, { projectId, shiftId }), "POST", request);
 
+/** Moves the deadline later at the person's own click. */
+export const extendShift = (projectId: string, shiftId: string, request: ExtendRequest) =>
+  sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.extend, { projectId, shiftId }), "POST", request, undefined, PERSON_CLICK);
+
 /** Puts one rule's change to the person, who accepts it on the shift's page. */
 export const askToChangeRule = (projectId: string, shiftId: string, request: RuleChangeRequest) =>
   sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.rule, { projectId, shiftId }), "POST", request);

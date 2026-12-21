@@ -1,6 +1,7 @@
 //! Whether the plugin, its core and the app's screens belong together, and which hosts have an
 //! older copy. Nothing is asked over the network: what is published is the app's last answer.
 
+use crate::said::said;
 use nightshift_domain::screens::{choose, Origin as Place, Pin, Screens};
 
 use super::{command, Act, Origin, Report};
@@ -20,27 +21,35 @@ fn core(r: &mut Report, origin: &Origin, root: &std::path::Path) {
     let stored = core_release::store().and_then(|s| core_release::installed_in(root, &s));
     match core_release::read(root) {
         Ok(named) if named.version != origin.core && stored.is_some() => {
-            r.warn(format!(
-                "plugin {version} names core {} and core {} answered",
-                named.version, origin.core
+            r.warn(said!(
+                "coreMismatch",
+                "plugin {version} names core {named} and core {core} answered",
+                version = version,
+                named = named.version,
+                core = origin.core
             ));
             r.act(
                 Act::Confirm,
-                format!(
-                    "start a new session, so it runs through {}",
-                    command("doctor")
+                said!(
+                    "coreMismatch",
+                    "start a new session, so it runs through {command}",
+                    command = command("doctor")
                 ),
             );
         }
-        Ok(named) if named.version == origin.core => r.fine(format!(
-            "Nightshift {version} runs the core it names, {}",
-            origin.core
+        Ok(named) if named.version == origin.core => r.fine(said!(
+            "coreNamed",
+            "Nightshift {version} runs the core it names, {core}",
+            version = version,
+            core = origin.core
         )),
-        Ok(_) => r.fine(format!(
-            "Nightshift {version} runs the core built beside it, {}",
-            origin.core
+        Ok(_) => r.fine(said!(
+            "coreBeside",
+            "Nightshift {version} runs the core built beside it, {core}",
+            version = version,
+            core = origin.core
         )),
-        Err(e) => r.warn(e),
+        Err(e) => r.warn(said!("coreUnreadable", "{why}", why = e)),
     }
 }
 
@@ -51,38 +60,45 @@ fn screens(r: &mut Report, origin: &Origin) {
         .map_or(Ok(Vec::new()), screens_store::stored)
     {
         Ok(sets) => sets,
-        Err(e) => return r.warn(e),
+        Err(e) => return r.warn(said!("screensUnreadable", "{why}", why = e)),
     };
     sets.extend(plugin::root().as_deref().and_then(screens_store::shipped));
     let pinned = match store.as_deref().map_or(Ok(None), screens_store::pinned) {
         Ok(pinned) => pinned,
-        Err(e) => return r.warn(e),
+        Err(e) => return r.warn(said!("screensPinUnreadable", "{why}", why = e)),
     };
     let candidates: Vec<Screens> = sets.iter().map(screens_store::Installed::screens).collect();
     let choice = choose(&candidates, &origin.contract, pinned.as_deref());
     match choice.served.map(|i| &candidates[i]) {
-        Some(kept) if choice.fits => r.fine(format!(
-            "the app's screens {} fit this core",
-            kept.version
+        Some(kept) if choice.fits => r.fine(said!(
+            "screensFit",
+            "the app's screens {version} fit this core",
+            version = kept.version
         )),
         Some(kept) if choice.pin == Pin::Served => {
-            r.warn(format!(
-                "the app's screens {} are pinned and were built for another core",
-                kept.version
+            r.warn(said!(
+                "screensPinned",
+                "the app's screens {version} are pinned and were built for another core",
+                version = kept.version
             ));
             r.act(
                 Act::Confirm,
-                format!(
-                    "serve the newest that fit: {}",
-                    command("install-ui --unpin")
+                said!(
+                    "screensPinned",
+                    "serve the newest that fit: {command}",
+                    command = command("install-ui --unpin")
                 ),
             );
         }
-        Some(kept) if kept.origin == Place::Shipped => r.fine(format!(
-            "the app's screens {} were built for another core; ns ui fetches ones that fit when it starts",
-            kept.version
+        Some(kept) if kept.origin == Place::Shipped => r.fine(said!(
+            "screensForOtherCore",
+            "the app's screens {version} were built for another core; ns ui fetches ones that fit when it starts",
+            version = kept.version
         )),
-        _ => r.fine("the app's screens are not installed; ns ui fetches them when it starts"),
+        _ => r.fine(said!(
+            "screensMissing",
+            "the app's screens are not installed; ns ui fetches them when it starts"
+        )),
     }
 }
 
@@ -90,7 +106,7 @@ fn copies(r: &mut Report) {
     let published = match updates::kept() {
         Ok(kept) => kept.and_then(|k| k.plugin),
         Err(e) => {
-            r.warn(e);
+            r.warn(said!("updatesUnreadable", "{why}", why = e));
             None
         }
     };
@@ -98,17 +114,21 @@ fn copies(r: &mut Report) {
         let title = hosts::field(copy.host, "TITLE")
             .filter(|t| !t.is_empty())
             .unwrap_or_else(|| copy.host.to_owned());
-        r.warn(format!(
-            "{title} has Nightshift {}, and {} is out",
-            copy.version, copy.newest
+        r.warn(said!(
+            "pluginBehind",
+            "{agent} has Nightshift {version}, and {newest} is out",
+            agent = title,
+            version = copy.version,
+            newest = copy.newest
         ));
         if hosts::field(copy.host, "PLUGIN_UPDATE").is_some_and(|c| !c.is_empty()) {
             r.act(
                 Act::Confirm,
-                format!(
-                    "update it with {} --host {}",
-                    command("repair hooks"),
-                    copy.host
+                said!(
+                    "pluginBehind",
+                    "update it with {command} --host {host}",
+                    command = command("repair hooks"),
+                    host = copy.host
                 ),
             );
             r.fix(&["repair", "hooks", "--host", copy.host]);
@@ -117,9 +137,16 @@ fn copies(r: &mut Report) {
                 Act::Confirm,
                 hosts::field(copy.host, "PLUGIN_UPDATE_STEPS")
                     .filter(|steps| !steps.is_empty())
-                    .unwrap_or_else(|| {
-                        format!("update Nightshift in {title}'s own plugin settings")
-                    }),
+                    .map_or_else(
+                        || {
+                            said!(
+                                "updateByHand",
+                                "update Nightshift in {agent}'s own plugin settings",
+                                agent = title
+                            )
+                        },
+                        |steps| super::host_said("updateSteps", copy.host, steps),
+                    ),
             );
         }
     }

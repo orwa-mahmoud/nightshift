@@ -72,12 +72,14 @@
     "hooksUnknown": "The app cannot tell whether they run in {{agent}}. Without them the watchman will not run, so nothing starts the shift again if its session ends.",
     "hooksAgents": "Open the Agents page",
     "hooksAgain": "Check again",
-    "hooksInstall": "Set it up on the Agents page"
+    "hooksInstall": "Set it up on the Agents page",
+    "schedule": "Schedule"
   },
   "saved": "Saved",
   "templates": {
-    "punch-list": "Contract template for a new plan",
-    "failed": "The contract template could not be read."
+    "contract": "Plan contract: {{title}}",
+    "inUse": "Plan contract in use: {{title}}",
+    "failed": "The plan contracts could not be read."
   },
   "openOfTotal": "{{open}} open of {{total}} items",
   "gates": {
@@ -250,6 +252,15 @@
     "problems": {
       "busy": "A round is going on in this council. Wait for it to end, or stop it.",
       "refused": "The council refused that: {{detail}}"
+    },
+    "delete": {
+      "label": "Delete",
+      "pick": "Choose {{title}}",
+      "one": "Delete {{title}}",
+      "chosen": "Delete chosen ({{number}})",
+      "title": "Delete \"{{title}}\"?",
+      "titleMany": "Delete {{number}} councils?",
+      "body": "The council and its participants' conversations go. The plan stays, with everything decided on it. This cannot be undone."
     }
   },
   "board": {
@@ -395,7 +406,6 @@
     "launch": {
       "label": "Approval and launch",
       "hint": "Approving a revision launches nothing. Dispatch it from here, start it by hand from the top of the page, schedule it, or keep it for later.",
-      "schedule": "Schedule this plan",
       "notApproved": "No revision of the plan is approved for launch.",
       "approved": "Revision {{revision}} approved for launch, {{at}}.",
       "movedTitle": "The plan changed since its approval",
@@ -430,7 +440,16 @@
   "new": {
     "label": "New plan",
     "message": "Open the plan room for this project with the plan skill. Ask me first what I want to build, then shape the plan with me.",
-    "needsAgent": "Install an agent with the Nightshift plugin to make a plan."
+    "needsAgent": "Install an agent with the Nightshift plugin to make a plan.",
+    "choose": {
+      "title": "Start a new plan",
+      "hint": "Choose what the plan starts from. The ones in use are already chosen.",
+      "profile": "Profile",
+      "contract": "Plan contract",
+      "items": "Plan item template"
+    },
+    "picks": "Start it with the plan contract {{contract}} and the plan item template {{itemTemplate}}: pass them to ns plan-new as --contract and --item-template.",
+    "pickedProfile": "With the profile {{profile}}: pass it to ns plan-new as --profile."
   },
   "pick": {
     "placeholder": "Pick a plan, or name a new one",
@@ -471,13 +490,11 @@
     "label": "Plan recommendations",
     "note": "These recommendations are optional and do not prevent you from starting the plan.",
     "item": "Item {{item}}",
-    "verify": "Describe how the agent should verify that the work is correct.",
     "evidence": "Specify what the agent should capture as proof, such as screenshots, test results, or logs.",
     "gates": "No command checks the work as a whole.",
     "addGates": "Add checks",
     "missing": "Item {{item}} waits for item {{other}}, which is not in the plan.",
     "later": "Item {{item}} waits for item {{other}}, which comes after it.",
-    "verifyHeading": "Missing verification instructions",
     "evidenceHeading": "Missing evidence requirements"
   },
   "shift": {
@@ -532,6 +549,20 @@
       "says": {
         "none": "It ends when every item is done.",
         "some": "It starts nothing new after {{number}} hours, and finishes what is in hand."
+      }
+    },
+    "commit": {
+      "label": "Commit the work",
+      "says": {
+        "on": "The agent commits its work; how many commits is its call, unless the contract says.",
+        "off": "The agent leaves every change uncommitted for you to review."
+      }
+    },
+    "push": {
+      "label": "Push the commits",
+      "says": {
+        "on": "The agent pushes what it commits, never with force.",
+        "off": "Nothing is pushed, except where an item says to."
       }
     }
   },
@@ -785,5 +816,754 @@
     "unknown": "Not among this project's repositories: {{names}}. Choose again before you start.",
     "notHere": "{{name}} (not in this project)",
     "last": "An item works in one repository at least. Tick another before you untick this one."
+  },
+  "manage": {
+    "name": "Name",
+    "copyOf": "Copy of {{name}}",
+    "rename": {
+      "label": "Rename",
+      "title": "Rename this plan",
+      "about": "Its record, its discussion and the links to it stay with it."
+    },
+    "duplicate": {
+      "label": "Duplicate",
+      "title": "Duplicate this plan",
+      "about": "The copy has the same contract, checks and items. The record and the discussion stay with the first."
+    },
+    "delete": {
+      "label": "Delete",
+      "title": "Delete \"{{name}}\"?",
+      "about": "The plan goes with its record and its discussion. This cannot be undone.",
+      "open": "Its open items ({{number}}):",
+      "keep": "Keep these items as drafts"
+    },
+    "item": {
+      "move": "Move to another plan",
+      "copy": "Copy to another plan",
+      "plan": "Plan",
+      "doMove": "Move it",
+      "doCopy": "Copy it"
+    }
+  },
+  "views": {
+    "items": "Items",
+    "team": "Who works",
+    "settings": "Checks and settings",
+    "contract": "Contract",
+    "council": "Plan together"
+  },
+  "rules": {
+    "label": "Every setting",
+    "intro": {
+      "project": "The project's rules, which every plan and shift starts from. A change here reaches each plan and shift that has no value of its own.",
+      "plan": "This plan's shift starts from the project's settings. A change here holds for this plan's shift alone, and goes with it when it starts.",
+      "shift": "This shift started from the project's settings. A change here holds for this shift alone, from its next step on."
+    },
+    "search": "Find a setting",
+    "onlyDiffering": "Only what differs from the project ({{number}})",
+    "noneDiffer": "Nothing differs from the project.",
+    "noMatch": "No setting matches.",
+    "general": "General",
+    "count": "Settings: {{number}}",
+    "differingCount": "Differs: {{number}}",
+    "source": {
+      "project": {
+        "own": "Set for the project",
+        "project": "Set for the project",
+        "built-in": "Built-in value"
+      },
+      "plan": {
+        "own": "Set on this plan",
+        "project": "The project's",
+        "built-in": "Built-in value"
+      },
+      "shift": {
+        "own": "Set for this shift",
+        "project": "The project's",
+        "built-in": "Built-in value"
+      }
+    },
+    "differs": "Differs from the project",
+    "projectSays": "The project's: {{value}}",
+    "defaultSays": "Built-in: {{value}}",
+    "useProject": "Use the project's",
+    "useDefault": "Use the built-in value",
+    "deadlineElsewhere": "A running shift's length is its deadline; change it where the shift's deadline is shown.",
+    "none": "not set",
+    "empty": "empty",
+    "on": "on",
+    "off": "off",
+    "notJson": "This is not valid JSON.",
+    "save": "Save",
+    "set": {
+      "shift": {
+        "execution": {
+          "name": "Review before it starts",
+          "hint": "Show a composed shift for review first, or start it directly."
+        },
+        "verificationProfile": {
+          "name": "When the checks run",
+          "hint": "Never, once at the end, before every item is done, or on your own cadence."
+        },
+        "verificationEvery": {
+          "name": "Your own cadence for checks",
+          "hint": "For example \"3 items\" or \"45 minutes\". Used with your own cadence."
+        },
+        "hours": {
+          "name": "Length in hours",
+          "hint": "How long a composed shift may last. Empty asks when it is composed."
+        },
+        "itemBudget": {
+          "name": "Budget for each item",
+          "hint": "Used when an item names none, for example \"soft 30m, hard 45m\"."
+        },
+        "commit": {
+          "name": "Commit the work",
+          "hint": "On: the agent commits as it goes. Off: every change is left for you to review."
+        },
+        "push": {
+          "name": "Push the commits",
+          "hint": "On: commits are pushed as they are made, never with force. Off: only where an item says so."
+        },
+        "toolingPolicy": {
+          "name": "Missing tools",
+          "hint": "What the agent does when the project lacks a tool it needs."
+        },
+        "isolation": {
+          "name": "Where a shift works",
+          "hint": "In a folder of its own, so your files are not touched, or in your own checkout."
+        },
+        "prepare": {
+          "name": "Command that prepares the folder",
+          "hint": "Runs once before the first item, for example an install."
+        },
+        "prepareBuilder": {
+          "name": "Command that prepares a Builder's folder",
+          "hint": "Runs in each Builder's folder instead, for example to make its own database."
+        },
+        "teardown": {
+          "name": "Command that cleans up",
+          "hint": "Takes away what the two commands above made."
+        },
+        "copyIn": {
+          "name": "Private files to copy in",
+          "hint": "Ignored files the work needs, for example .env.test."
+        },
+        "worktreeRoot": {
+          "name": "Folder that holds them",
+          "hint": "Where the shifts' own folders are made."
+        },
+        "autoRemoveMergedWorktrees": {
+          "name": "Remove merged folders",
+          "hint": "Removes a Builder's folder once its work is merged and checked. Its branch stays."
+        }
+      },
+      "baselineGates": {
+        "name": "Run the checks before starting",
+        "hint": "Notes which checks already failed before the shift changed anything."
+      },
+      "askOwner": {
+        "mode": {
+          "name": "When only you can decide",
+          "hint": "Use the default and go on, or ask you in the app and wait."
+        },
+        "waitMinutes": {
+          "name": "Minutes to wait for your answer",
+          "hint": "How long a question waits for you."
+        },
+        "onTimeout": {
+          "name": "If you do not answer in time",
+          "hint": "Use the default, leave it open and do other work, or keep waiting."
+        },
+        "enabled": {
+          "name": "Ask me on my phone",
+          "hint": "The shift asks about big decisions on your phone too."
+        }
+      },
+      "toolDeny": {
+        "AskUserQuestion": {
+          "name": "Questions in Claude Code",
+          "hint": "Empty lets it ask you during a shift. Otherwise this text is its answer."
+        },
+        "request_user_input": {
+          "name": "Questions in Codex",
+          "hint": "Empty lets it ask you during a shift. Otherwise this text is its answer."
+        },
+        "AskQuestion": {
+          "name": "Questions in Cursor",
+          "hint": "Empty lets it ask you during a shift. Otherwise this text is its answer."
+        },
+        "ask_question": {
+          "name": "Questions in Antigravity",
+          "hint": "Empty lets it ask you during a shift. Otherwise this text is its answer."
+        }
+      },
+      "watchMinutes": {
+        "name": "Minutes between the watchman's looks",
+        "hint": "0 turns the watchman off."
+      },
+      "idleWindowMinutes": {
+        "name": "Minutes of silence before a restart",
+        "hint": "How long a working agent may be quiet before it is started again."
+      },
+      "watchRetrySeconds": {
+        "name": "Seconds between restarts",
+        "hint": "For example \"30 120\": a second try after 30 seconds, a third after 120."
+      },
+      "watchAgent": {
+        "name": "Your own restart command",
+        "hint": "Runs as written instead of the agent's own way to continue."
+      },
+      "watchAfterUsageLimit": {
+        "name": "Go on after a usage limit",
+        "hint": "Waits for the limit to reset, then continues."
+      },
+      "watchLimitMaxWaitHours": {
+        "name": "Longest wait for a reset, in hours",
+        "hint": "A reset further away than this is left to you."
+      },
+      "longUnitWarnMinutes": {
+        "name": "Warn about long work, in minutes",
+        "hint": "Notes work that has gone on this long. 0 never warns."
+      },
+      "stallMax": {
+        "name": "End a stuck shift after",
+        "hint": "Attempts to stop without progress before the shift ends. 0 never ends it."
+      },
+      "stallWarnEvery": {
+        "name": "Warn about a stuck shift every",
+        "hint": "Attempts between two warnings in the shift log. 0 never warns."
+      },
+      "loopGuard": {
+        "warnAt": {
+          "name": "Warn about a repeated failure after",
+          "hint": "The same failure this many times in a row. 0 never warns."
+        },
+        "stopAt": {
+          "name": "Refuse a repeated failure after",
+          "hint": "The same failure this many times in a row. 0 never refuses."
+        }
+      },
+      "recovery": {
+        "launchScope": {
+          "name": "Permissions after a restart",
+          "hint": "Which permissions a restarted agent runs with."
+        },
+        "cursorFlags": {
+          "name": "Cursor's permission flags",
+          "hint": "Replaces the flags Cursor was started with."
+        }
+      },
+      "revivalPrompt": {
+        "name": "What a restarted agent is told",
+        "hint": "The message a continued conversation gets."
+      },
+      "freshRevivalPrompt": {
+        "name": "What a new agent is told",
+        "hint": "The message when the conversation could not be continued."
+      },
+      "clockOutMessage": {
+        "name": "What an agent that stops early is told",
+        "hint": "The message while items are still open."
+      },
+      "clockOutReminderMode": {
+        "name": "How often that message is sent in full",
+        "hint": "Every time, or only when something changed."
+      },
+      "clockOutReminder": {
+        "name": "Its short form",
+        "hint": "One line sent when nothing changed."
+      },
+      "clockOutReminderLimit": {
+        "name": "Short lines in a row",
+        "hint": "After this many the full message is sent again."
+      },
+      "forbiddenCommands": {
+        "name": "Commands it may not run",
+        "hint": "A pattern. Empty allows every command."
+      },
+      "neverCommitPatterns": {
+        "name": "Text it may not commit",
+        "hint": "A pattern looked for in every commit. Empty allows everything."
+      },
+      "expectedEmail": {
+        "name": "The only commit address",
+        "hint": "Commits under any other address are refused. Empty allows any."
+      },
+      "protectedDirs": {
+        "name": "Folders Git never touches",
+        "hint": "Folder names the agent may not add or commit."
+      },
+      "planRoom": {
+        "blockedTools": {
+          "name": "Tools closed while planning",
+          "hint": "Tool names, * matches anything."
+        },
+        "blockedCommands": {
+          "name": "Commands closed while planning",
+          "hint": "A pattern. Empty closes none."
+        }
+      },
+      "signing": {
+        "require": {
+          "name": "Actions that need a signature",
+          "hint": "Refused when they are not signed."
+        },
+        "warn": {
+          "name": "Warn about unsigned actions",
+          "hint": "Notes each one without refusing it."
+        }
+      },
+      "receipts": {
+        "enabled": {
+          "name": "Write receipts",
+          "hint": "One page for each item: what was done, why, and how to check it."
+        },
+        "progressMode": {
+          "name": "When a running item is updated",
+          "hint": "Only at the end, by time, by tokens, or whichever comes first."
+        },
+        "progressMinutes": {
+          "name": "Minutes between updates",
+          "hint": "Used when updates go by time."
+        },
+        "progressTokens": {
+          "name": "Tokens between updates",
+          "hint": "Used when updates go by tokens."
+        },
+        "usage": {
+          "name": "Record what each item cost",
+          "hint": "The tokens, where the agent reports them."
+        },
+        "duration": {
+          "name": "Record how long each item took",
+          "hint": "From Nightshift's own clock."
+        },
+        "templatePath": {
+          "name": "Receipt template",
+          "hint": "A Markdown file in the project. Empty uses the built-in one."
+        },
+        "evidence": {
+          "default": {
+            "name": "Evidence every item brings",
+            "hint": "Used when an item asks for none itself. Empty asks for none."
+          },
+          "check": {
+            "name": "When evidence is missing",
+            "hint": "Do nothing, note it, or keep the item open."
+          },
+          "review": {
+            "name": "The agent looks at its evidence",
+            "hint": "It opens what it made, compares it with the item and fixes what is wrong."
+          },
+          "unavailable": {
+            "name": "When evidence cannot be made",
+            "hint": "Stop the item, park a decision, or note why."
+          },
+          "fileMap": {
+            "name": "Map of changed files",
+            "hint": "Each receipt shows the files it changed as a tree."
+          },
+          "architecture": {
+            "name": "Diagram of the parts",
+            "hint": "One diagram of the parts the shift touched, kept up to date."
+          }
+        }
+      },
+      "receiptsAutoCommit": {
+        "name": "Commit the receipts",
+        "hint": "For a receipts folder with a Git history of its own."
+      },
+      "handoff": {
+        "enabled": {
+          "name": "Write the morning page",
+          "hint": "One page at the end that sums the shift up."
+        },
+        "view": {
+          "name": "Who the page is for",
+          "hint": "You, a reviewer, a release, or work without code."
+        },
+        "language": {
+          "name": "Language of the page",
+          "hint": "auto follows the conversation that ran the shift."
+        },
+        "detail": {
+          "name": "How much it says",
+          "hint": "Short, or with longer explanations."
+        },
+        "sections": {
+          "name": "Its sections",
+          "hint": "Which sections, in which order. Empty uses the built-in order."
+        },
+        "templatePath": {
+          "name": "Page template",
+          "hint": "A Markdown file in the project. Empty uses the built-in one."
+        }
+      },
+      "notifyCommand": {
+        "name": "Command when a shift ends",
+        "hint": "Runs at the end, and when the shift cannot go on by itself."
+      },
+      "archive": {
+        "automatic": {
+          "name": "Archive finished shifts",
+          "hint": "Moves a shift to the Archive as soon as it ends."
+        },
+        "root": {
+          "name": "Archive folder",
+          "hint": "Inside .nightshift."
+        },
+        "layout": {
+          "name": "Names of archived shifts",
+          "hint": "By name, by date, by both, or by id."
+        },
+        "templatePath": {
+          "name": "Archive summary template",
+          "hint": "A Markdown file in the project. Empty uses the built-in one."
+        },
+        "historyTemplatePath": {
+          "name": "What history cleanup keeps",
+          "hint": "A Markdown file that says it. Empty uses the built-in one."
+        }
+      },
+      "shifts": {
+        "layout": {
+          "name": "Names of shift folders",
+          "hint": "By name, by date, by both, or by id."
+        }
+      },
+      "retention": {
+        "runtimeLogDays": {
+          "name": "Days to keep schedule logs",
+          "hint": "0 keeps them."
+        },
+        "archiveDays": {
+          "name": "Days to keep archived shifts",
+          "hint": "0 keeps them."
+        },
+        "policies": {
+          "name": "More limits",
+          "hint": "By category, age, size or count."
+        },
+        "exclude": {
+          "name": "Never looked at",
+          "hint": "Path patterns inside .nightshift."
+        },
+        "pin": {
+          "name": "Always kept",
+          "hint": "Path patterns inside .nightshift."
+        }
+      },
+      "agents": {
+        "custom": {
+          "name": "Agents you added",
+          "hint": "Command lines of your own, each under a name a plan can use."
+        },
+        "fallbackAfter": {
+          "name": "Failed starts before the next agent",
+          "hint": "0 never moves on because of failed starts."
+        },
+        "cooldownMinutes": {
+          "name": "Minutes before trying it again",
+          "hint": "How long an agent that kept failing is left alone."
+        },
+        "coordinator": {
+          "host": {
+            "name": "Coordinator: agent",
+            "hint": "The agent this role uses."
+          },
+          "model": {
+            "name": "Coordinator: model",
+            "hint": "The model this role uses."
+          },
+          "effort": {
+            "name": "Coordinator: effort",
+            "hint": "How hard it thinks, in the agent's own word."
+          },
+          "fallback": {
+            "name": "Coordinator: who takes over",
+            "hint": "Tried in order when the first cannot go on."
+          },
+          "waitMinutes": {
+            "name": "Coordinator: minutes before it moves on",
+            "hint": "How long to wait for a usage limit before the next one takes over."
+          }
+        },
+        "builder": {
+          "host": {
+            "name": "Builder: agent",
+            "hint": "The agent this role uses."
+          },
+          "model": {
+            "name": "Builder: model",
+            "hint": "The model this role uses."
+          },
+          "effort": {
+            "name": "Builder: effort",
+            "hint": "How hard it thinks, in the agent's own word."
+          },
+          "fallback": {
+            "name": "Builder: who takes over",
+            "hint": "Tried in order when the first cannot go on."
+          }
+        },
+        "reviewer": {
+          "host": {
+            "name": "Reviewer: agent",
+            "hint": "The agent this role uses."
+          },
+          "model": {
+            "name": "Reviewer: model",
+            "hint": "The model this role uses."
+          },
+          "effort": {
+            "name": "Reviewer: effort",
+            "hint": "How hard it thinks, in the agent's own word."
+          },
+          "fallback": {
+            "name": "Reviewer: who takes over",
+            "hint": "Tried in order when the first cannot go on."
+          }
+        }
+      },
+      "schedule": {
+        "codexAccess": {
+          "name": "Codex's access on a schedule",
+          "hint": "Inside the project only, or everything."
+        },
+        "accessNote": {
+          "name": "Note for scheduled runs",
+          "hint": "What you are told when a schedule runs inside the project only."
+        }
+      },
+      "elevation": {
+        "sudo": {
+          "policy": {
+            "name": "Administrator commands",
+            "hint": "Whether the agent may use them during a shift."
+          },
+          "pattern": {
+            "name": "Administrator commands: its commands",
+            "hint": "Which commands count as these."
+          }
+        },
+        "containers": {
+          "policy": {
+            "name": "Containers",
+            "hint": "Whether the agent may use them during a shift."
+          },
+          "pattern": {
+            "name": "Containers: its commands",
+            "hint": "Which commands count as these."
+          }
+        },
+        "global-packages": {
+          "policy": {
+            "name": "Global packages",
+            "hint": "Whether the agent may use them during a shift."
+          },
+          "pattern": {
+            "name": "Global packages: its commands",
+            "hint": "Which commands count as these."
+          }
+        },
+        "daemons": {
+          "policy": {
+            "name": "Background services",
+            "hint": "Whether the agent may use them during a shift."
+          },
+          "pattern": {
+            "name": "Background services: its commands",
+            "hint": "Which commands count as these."
+          }
+        },
+        "external-services": {
+          "policy": {
+            "name": "External services",
+            "hint": "Whether the agent may use them during a shift."
+          },
+          "pattern": {
+            "name": "External services: its commands",
+            "hint": "Which commands count as these."
+          }
+        }
+      },
+      "catalogs": {
+        "shifts": {
+          "paths": {
+            "name": "Shifts: more folders",
+            "hint": "Folders of your own entries."
+          },
+          "template": {
+            "name": "Shifts: template for a new entry",
+            "hint": "A Markdown file. Empty uses the built-in one."
+          }
+        },
+        "evidence": {
+          "paths": {
+            "name": "Evidence: more folders",
+            "hint": "Folders of your own entries."
+          },
+          "template": {
+            "name": "Evidence: template for a new entry",
+            "hint": "A Markdown file. Empty uses the built-in one."
+          }
+        },
+        "gates": {
+          "paths": {
+            "name": "Gates: more folders",
+            "hint": "Folders of your own entries."
+          },
+          "template": {
+            "name": "Gates: template for a new entry",
+            "hint": "A Markdown file. Empty uses the built-in one."
+          }
+        },
+        "receipts": {
+          "paths": {
+            "name": "Receipts: more folders",
+            "hint": "Folders of your own entries."
+          },
+          "template": {
+            "name": "Receipts: template for a new entry",
+            "hint": "A Markdown file. Empty uses the built-in one."
+          }
+        },
+        "edge-cases": {
+          "paths": {
+            "name": "Edge cases: more folders",
+            "hint": "Folders of your own entries."
+          },
+          "template": {
+            "name": "Edge cases: template for a new entry",
+            "hint": "A Markdown file. Empty uses the built-in one."
+          }
+        },
+        "plan-items": {
+          "paths": {
+            "name": "Plan items: more folders",
+            "hint": "Folders of your own entries."
+          },
+          "template": {
+            "name": "Plan items: template for a new entry",
+            "hint": "A Markdown file. Empty uses the built-in one."
+          }
+        },
+        "plan-contracts": {
+          "paths": {
+            "name": "Plan contracts: more folders",
+            "hint": "Folders of your own entries."
+          },
+          "template": {
+            "name": "Plan contracts: template for a new entry",
+            "hint": "A Markdown file. Empty uses the built-in one."
+          }
+        },
+        "morning-reports": {
+          "paths": {
+            "name": "Morning reports: more folders",
+            "hint": "Folders of your own entries."
+          },
+          "template": {
+            "name": "Morning reports: template for a new entry",
+            "hint": "A Markdown file. Empty uses the built-in one."
+          }
+        },
+        "profiles": {
+          "paths": {
+            "name": "Profiles: more folders",
+            "hint": "Folders of your own entries."
+          },
+          "template": {
+            "name": "Profiles: template for a new entry",
+            "hint": "A Markdown file. Empty uses the built-in one."
+          }
+        },
+        "priorities": {
+          "paths": {
+            "name": "Priorities: more folders",
+            "hint": "Folders of your own entries."
+          },
+          "template": {
+            "name": "Priorities: template for a new entry",
+            "hint": "A Markdown file. Empty uses the built-in one."
+          }
+        },
+        "tags": {
+          "paths": {
+            "name": "Tags: more folders",
+            "hint": "Folders of your own entries."
+          },
+          "template": {
+            "name": "Tags: template for a new entry",
+            "hint": "A Markdown file. Empty uses the built-in one."
+          }
+        }
+      },
+      "plan": {
+        "profile": {
+          "name": "Profile",
+          "hint": "The plan item, contract, receipt, morning report and permissions chosen together."
+        }
+      }
+    },
+    "groups": {
+      "shift": "How a shift works",
+      "questions": "Questions for you",
+      "place": "Where it works",
+      "watch": "When the agent stops",
+      "guards": "What it may not do",
+      "records": "Receipts and reports",
+      "archive": "Archive and history",
+      "agents": "Agents and schedules",
+      "catalogs": "Catalogs"
+    },
+    "choices": {
+      "fast": "Never",
+      "balanced": "Once at the end",
+      "strict": "Before every item is done",
+      "custom": "Your own cadence",
+      "none": "Your own checkout",
+      "worktree": "A folder of its own",
+      "default": "Use the default",
+      "ask": "Ask me",
+      "defer": "Leave it open",
+      "wait": "Keep waiting",
+      "deny": "No",
+      "allow": "Yes",
+      "off": "Off",
+      "on": "On",
+      "concise": "Short",
+      "detailed": "Longer",
+      "owner": "You",
+      "reviewer": "A reviewer",
+      "release": "A release",
+      "artifact": "Work without code",
+      "date": "By date",
+      "shift": "By id",
+      "name": "By name",
+      "time": "By time",
+      "tokens": "By tokens",
+      "either": "Whichever comes first",
+      "report": "Note it",
+      "block": "Keep the item open",
+      "hold": "Stop the item",
+      "park": "Park a decision",
+      "note": "Note why",
+      "project": "Inside the project",
+      "full": "Everything",
+      "review-first": "Show it first",
+      "run-direct": "Start it directly",
+      "existing-tools": "Use what is there",
+      "review-missing": "Tell me",
+      "auto-add": "Add it",
+      "when-available": "When the agent reports it",
+      "completion-only": "At the end",
+      "date-name": "By date and name",
+      "changed-only": "Only when something changed",
+      "inherit-recorded-scope": "As it was started",
+      "host-grant": "As the agent grants",
+      "host-default": "The agent's own"
+    }
   }
 }

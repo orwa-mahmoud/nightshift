@@ -14,7 +14,7 @@ import { enumOf, optionalWholeNumberArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
-import { IconArrowsMaximize, IconChecklist, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTimelineEvent } from "@tabler/icons-react";
+import { IconAdjustments, IconArrowsMaximize, IconChecklist, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTimelineEvent } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { StateView } from "@shared/ui/StateView";
@@ -32,9 +32,12 @@ import { CarriedWork } from "./CarriedWork";
 import { Competitions } from "./Competitions";
 import { castOf } from "./floor/cast";
 import { useCastSeats } from "./floor/characters";
+import { BroughtBack } from "./BroughtBack";
+import { Deadline } from "./Deadline";
+import { DamagedShift } from "./DamagedShift";
 import { DesertedShift } from "./DesertedShift";
-import { FileShift } from "./FileShift";
 import { FloorButton } from "./FloorButton";
+import { ArchiveShift } from "./ArchiveShift";
 import { PausedShift } from "./PausedShift";
 import { PauseHistory } from "./PauseHistory";
 import { AgentLine } from "./AgentLine";
@@ -44,7 +47,7 @@ import { ItemCards, Moments, ShiftHero, ShiftMeta } from "./shift-overview";
 import { ShiftActions } from "./shift-panels";
 import { evidenceGroups, LOG_RECORDS, type LogRecord, LogReader, receiptLabel, receiptOrder, ReceiptReader, Snags } from "./shift-records";
 import { FindingsDialog, ShiftReviewCard } from "./shift-review";
-import { ShiftDecisionCards, useShiftDecisions } from "./shift-decisions";
+import { ShiftDecisionCards, ShiftNotices, useShiftDecisions } from "./shift-decisions";
 import { PathText } from "@shared/ui/PathText";
 import { DecisionReader } from "@shared/decisions/DecisionView";
 import { useOpenedDecision } from "@shared/decisions/use-opened-decision";
@@ -56,6 +59,7 @@ import { OpenFileLink } from "@shared/records/RecordReader";
 import { ShiftLogView } from "@shared/records/ShiftLogView";
 import { Unwatched } from "@shared/shifts/Unwatched";
 import { Section } from "@shared/ui/Section";
+import { RuleSettings } from "@shared/settings/RuleSettings";
 import layout from "./shift-layout.module.css";
 
 /** How much of a patch an agent reads back from shift.diff at a time when it names no length, so a large change does not flood its context; it reads on from `next`. */
@@ -66,7 +70,7 @@ const NO_SEATS: TimelineResponse["seats"] = [];
 /** The shift's timeline the plugin draws in the shift's receipts folder. */
 const TIMELINE_IMAGE = "timeline.svg";
 
-const SECTIONS = { items: "items", timeline: "timeline", decisions: "decisions", receipts: "receipts", gates: "gates", changes: "changes", log: "log" } as const;
+const SECTIONS = { items: "items", timeline: "timeline", decisions: "decisions", receipts: "receipts", gates: "gates", changes: "changes", log: "log", settings: "settings" } as const;
 type ShiftSection = (typeof SECTIONS)[keyof typeof SECTIONS];
 const SECTION_ICONS: Readonly<Record<ShiftSection, ReactNode>> = {
   [SECTIONS.items]: <IconLayoutGrid size={16} />,
@@ -76,6 +80,7 @@ const SECTION_ICONS: Readonly<Record<ShiftSection, ReactNode>> = {
   [SECTIONS.gates]: <IconChecklist size={16} />,
   [SECTIONS.changes]: <IconGitCompare size={16} />,
   [SECTIONS.log]: <IconFileText size={16} />,
+  [SECTIONS.settings]: <IconAdjustments size={16} />,
 };
 
 /** What the shift changed on its branch, read from Git when the person or an agent asks for it. */
@@ -150,7 +155,9 @@ export const ShiftPage = () => {
   const decisionCounts = timeline.data?.decisions;
   // An agent has the one item its shift gave it, and no list of its own.
   const ofAgent = shift.data !== undefined && shift.data.parentId !== null;
-  const sections = useMemo(() => Object.values(SECTIONS).filter((each) => !(ofAgent && each === SECTIONS.items)), [ofAgent]);
+  // An agent works under its shift's settings, and a filed shift keeps the ones it had: neither has settings of its own to change.
+  const filed = shift.data !== undefined && shift.data.archive !== null;
+  const sections = useMemo(() => Object.values(SECTIONS).filter((each) => !(ofAgent && each === SECTIONS.items) && !((ofAgent || filed) && each === SECTIONS.settings)), [ofAgent, filed]);
   const [section, show] = useViewParam<ShiftSection>("section", sections);
   // What is open belongs to the shift it was opened in: another shift starts with nothing open.
   const [opened, setOpened] = useState<{ readonly shiftId: string; readonly receiptId: string | null; readonly log: LogRecord | null }>({ shiftId, receiptId: null, log: null });
@@ -259,6 +266,7 @@ export const ShiftPage = () => {
     [SECTIONS.gates]: t("sections.gates"),
     [SECTIONS.changes]: t("sections.changes"),
     [SECTIONS.log]: t("sections.log"),
+    [SECTIONS.settings]: t("sections.settings"),
   };
   const fullView = (label: string, open: () => void) => (
     <Tooltip label={tCommon("record.full")}>
@@ -285,15 +293,19 @@ export const ShiftPage = () => {
           <ShiftHero shift={data} pace={pace} work={work} cast={cast} />
           <div className={layout.split}>
             <aside className={layout.aside}>
+              <DamagedShift projectId={projectId} shift={data} />
               <DesertedShift shift={data} />
               {data.watch === SHIFT_WATCH.unwatched && data.gone === undefined && <Unwatched projectId={projectId} shiftId={data.id} />}
               <PausedShift projectId={projectId} shift={data} />
-              <FileShift projectId={projectId} shift={data} />
+              <BroughtBack shift={data} />
+              <Deadline shift={data} />
               <WaitingChanges shift={data} projectId={projectId} />
-              <CarriedWork projectId={projectId} carried={data.carried} />
-              {/* A shift no agent has worked has nothing to review until something is parked on it. */}
-              {!(neverWorked(data) && data.review.findings.length === 0) && <ShiftReviewCard shift={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ shiftId, kind }); }} />}
+              {/* What a person can say to a running shift stands before what it has done so far. */}
               <ShiftActions shift={data} projectId={projectId} work={work} />
+              {/* A shift no agent has worked has nothing to review until something is parked on it. */}
+              {!(neverWorked(data) && data.review.findings.length === 0) && <ShiftReviewCard projectId={projectId} shift={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ shiftId, kind }); }} />}
+              <CarriedWork projectId={projectId} carried={data.carried} />
+              <ArchiveShift projectId={projectId} shift={data} />
               <PauseHistory history={data.history} />
             </aside>
             <Stack gap="lg" className={layout.main}>
@@ -308,7 +320,10 @@ export const ShiftPage = () => {
               )}
               {section === SECTIONS.decisions && (
                 <QueryState isPending={timeline.isPending} error={timeline.error} hasData={timeline.data !== undefined} onRetry={() => void timeline.refetch()}>
-                  <ShiftDecisionCards shift={data} projectId={projectId} found={decisions} empty={t("noDecisions")} onOpen={openCard} onFull={openFull} />
+                  <Stack gap="lg">
+                    <ShiftDecisionCards shift={data} projectId={projectId} found={decisions} empty={t("noDecisions")} onOpen={openCard} onFull={openFull} />
+                    <ShiftNotices projectId={projectId} shift={data} />
+                  </Stack>
                 </QueryState>
               )}
               {section === SECTIONS.receipts && (
@@ -355,6 +370,11 @@ export const ShiftPage = () => {
               {section === SECTIONS.changes && (
                 <Section title={t("sections.changes")}>
                   <Changes projectId={projectId} shiftId={shiftId} />
+                </Section>
+              )}
+              {section === SECTIONS.settings && (
+                <Section title={t("sections.settings")}>
+                  <RuleSettings projectId={projectId} place={{ kind: "shift", shiftId: data.id }} />
                 </Section>
               )}
               {section === SECTIONS.log && (

@@ -1,8 +1,9 @@
+import { toggled } from "@core/lists";
 import type { ModelPreferences } from "@contracts/settings";
 import { MODEL_ROLES, NO_MODEL_PREFERENCES } from "@contracts/settings";
 import { describe, expect, it } from "vitest";
 import { agentOf, connectionOf, modelOf } from "../../../test/agents";
-import { CHOSEN_FLAGS, flagOf, MODEL_STANDINGS, moved, ordered, pickable, standingOf, toggled } from "./model-choices";
+import { CHOSEN_FLAGS, flagOf, MODEL_STANDINGS, moved, ordered, pickable, standingOf } from "./model-choices";
 
 const MODELS = ["opus", "sonnet", "haiku", "fable"].map((id) => modelOf(id));
 const KEY = "claude/sign-in";

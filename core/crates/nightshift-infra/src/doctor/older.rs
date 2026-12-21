@@ -1,6 +1,7 @@
 //! What Doctor says about the planning records an earlier layout kept outside a plan's folder: what
 //! each belongs to, the command that files one with its shift, and what the owner can decide.
 
+use crate::said::said;
 use nightshift_domain::state_kind::StateKind;
 
 use super::{command, kind, Act, Report, Site};
@@ -10,27 +11,33 @@ pub(super) fn older_records(r: &mut Report, site: &Site) {
     let older = match older_records::read(site) {
         Ok(older) => older,
         Err(why) => {
-            r.warn(format!(
-                "older planning records cannot be told apart: {why}"
+            r.warn(said!(
+                "olderUnreadable",
+                "older planning records cannot be told apart: {why}",
+                why = why
             ));
             r.act(
                 Act::Confirm,
-                "put right what it names, then run Doctor again",
+                said!(
+                    "olderUnreadable",
+                    "put right what it names, then run Doctor again"
+                ),
             );
             return;
         }
     };
     let current = kind(site.workspace()) == StateKind::Current;
     for one in older {
-        let said = one.said(&str::to_owned);
+        let said = one.worded(&str::to_owned);
         match &one.owner {
             Owner::Shift(_) | Owner::Unsure { .. } if !current => {
                 r.warn(said);
                 r.act(
                     Act::Confirm,
-                    format!(
-                        "move the state files into the current layout with {} first; it names the folder of each shift",
-                        command("migrate-state")
+                    said!(
+                        "migrateFirst",
+                        "move the state files into the current layout with {command} first; it names the folder of each shift",
+                        command = command("migrate-state")
                     ),
                 );
             }
@@ -38,16 +45,24 @@ pub(super) fn older_records(r: &mut Report, site: &Site) {
                 r.warn(said);
                 r.act(
                     Act::Confirm,
-                    format!(
-                        "file it with its shift: {} --shift '{dir}'",
-                        command("repair archive")
+                    said!(
+                        "fileWithShift",
+                        "file it with its shift: {command} --shift '{shift}'",
+                        command = command("repair archive"),
+                        shift = dir
                     ),
                 );
                 r.fix(&["repair", "archive", "--shift", dir]);
             }
             Owner::Unsure { shifts, .. } => {
                 r.warn(said);
-                r.act(Act::Confirm, "file it with the shift it is of, or leave it; Nightshift files no record it is not sure of");
+                r.act(
+                    Act::Confirm,
+                    said!(
+                        "fileOrLeave",
+                        "file it with the shift it is of, or leave it; Nightshift files no record it is not sure of"
+                    ),
+                );
                 let name = one.name();
                 for dir in shifts {
                     r.choice(dir, &["repair", "archive", "--file", &name, "--shift", dir]);

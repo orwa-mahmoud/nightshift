@@ -17,8 +17,10 @@ import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { InPageBar, PageAction, PageHeading } from "@shared/ui/PageActions";
 import { FORMER_CATALOGS_TAB, isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, projectSetUpPath, PROJECTS_LIST_PATH, type ProjectTab } from "@shared/project-tabs";
-import { IconArchive, IconBug, IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus, IconNotes } from "@tabler/icons-react";
+import { IconAdjustments, IconArchive, IconBug, IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus, IconNotes } from "@tabler/icons-react";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
+import { Section } from "@shared/ui/Section";
+import { RuleSettings } from "@shared/settings/RuleSettings";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import type { ReactNode } from "react";
@@ -37,9 +39,10 @@ const TAB_ICONS: Readonly<Record<ProjectTab, ReactNode>> = {
   archive: <IconArchive size={16} />,
   history: <IconHistory size={16} />,
   health: <IconStethoscope size={16} />,
+  settings: <IconAdjustments size={16} />,
 };
 
-/** One project: its shifts, plans, drafts, decisions, open findings, archive, history and health, one view at a time; its catalogs have a page of their own. */
+/** One project: its shifts, plans, drafts, decisions, open findings, archive, history, health and settings, one view at a time; its catalogs have a page of their own. */
 export const ProjectPage = () => {
   const { t } = useTranslation();
   const { projectId = "" } = useParams();
@@ -103,7 +106,7 @@ export const ProjectPage = () => {
     return (
       <Stack gap="lg">
         {heading}
-        <OlderProject />
+        <OlderProject project={project} />
       </Stack>
     );
   }
@@ -154,6 +157,11 @@ export const ProjectPage = () => {
           )}
           {tab === "history" && <HistoryPanel projectId={projectId} />}
           {tab === "health" && <HealthPanel projectId={projectId} />}
+          {tab === "settings" && (
+            <Section title={t("project.tabs.settings")}>
+              <RuleSettings projectId={projectId} place={{ kind: "project" }} />
+            </Section>
+          )}
         </Stack>
       )}
     </QueryState>

@@ -7,6 +7,7 @@ import type {
   ChatAttachment,
   ChatSessionSummary,
   MessageAccepted,
+  RenameSessionRequest,
   RewindRequest,
   RewindResponse,
   SendMessageRequest,
@@ -64,6 +65,11 @@ export const refusedAttachments = (cause: unknown): readonly ChatAttachment[] | 
 export const answerAsk = (sessionId: string, answer: AnswerRequest) => sendJson<undefined>(CHAT_PATHS.answers(sessionId), "POST", answer);
 
 export const changeSession = (sessionId: string, change: ChangeSessionRequest) => sendJson<ChatSessionSummary>(CHAT_PATHS.session(sessionId), "PATCH", change);
+
+export const renameSession = (sessionId: string, title: string) => sendJson<ChatSessionSummary>(CHAT_PATHS.session(sessionId), "PATCH", { title } satisfies RenameSessionRequest);
+
+/** Deletes the app's copy of a conversation. */
+export const deleteSession = (sessionId: string) => sendJson<undefined>(CHAT_PATHS.session(sessionId), "DELETE");
 
 export const stopSession = (sessionId: string) => sendJson<undefined>(CHAT_PATHS.stop(sessionId), "POST");
 

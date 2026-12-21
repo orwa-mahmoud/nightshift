@@ -56,7 +56,7 @@ describe("the catalogs page", () => {
 
   it("shows each catalog as a tree from its three sources, with a broken entry's problem and line", async () => {
     const all = (await (await send(`/api/projects/${projectId}/catalogs`)).json()) as CatalogsResponse;
-    expect(all.catalogs.map((catalog) => catalog.name)).toEqual(["shifts", "evidence", "gates", "edge-cases", "receipts", "priorities", "tags"]);
+    expect(all.catalogs.map((catalog) => catalog.name)).toEqual(["shifts", "evidence", "gates", "edge-cases", "receipts", "plan-items", "plan-contracts", "morning-reports", "profiles", "priorities", "tags"]);
     for (const catalog of all.catalogs) expect(catalog.entries.some((entry) => entry.source === CATALOG_SOURCES.shipped)).toBe(true);
     const gates = await catalogOf("gates");
     const sources = new Set(gates.entries.map((entry) => entry.source));

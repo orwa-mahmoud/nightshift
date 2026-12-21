@@ -1,5 +1,6 @@
 //! The rules file as Doctor reads it: each knob it reports, and the settings it finds wrong.
 
+use crate::said::said;
 use std::fs;
 use std::path::Path;
 
@@ -7,7 +8,7 @@ use nightshift_domain::resolve::GROUP_KEYS;
 use nightshift_domain::rules::{Kind, Row};
 use nightshift_domain::state_kind::StateKind;
 
-use super::{is_link, Act, Origin, Report};
+use super::{is_link, Act, Listed, Origin, Report, Said};
 use crate::rules_loader::{ingest, Rules};
 use crate::site::Site;
 use crate::state_dir::kind;
@@ -40,87 +41,147 @@ fn group_value(rows: &[Row], c: &str, rest: &str) -> Option<String> {
 /// catalog settings, and settings an earlier version kept elsewhere.
 pub(super) fn rules(r: &mut Report, site: &Site, origin: &Origin) {
     let file = site.path("rules").unwrap_or_default();
-    if !file.is_file() {
-        r.broken("rules.json is missing — watchman will refuse to arm");
-        r.act(
-            Act::Confirm,
-            "re-run setup and accept the shipped rules template",
-        );
+    let Some(rows) = readable(r, site, &file) else {
         return;
-    }
-    let rows = match ingest(&file) {
-        Ok(rows) => rows,
-        Err(_) if kind(site.workspace()) == StateKind::Legacy => {
-            // The move rewrites them, and is offered already: they are not for the owner to mend.
-            r.fact(
-                "rules.json holds an earlier version's settings; the migration carries them over",
-            );
-            return;
-        }
-        Err(why) => {
-            if why.is_empty() {
-                r.broken("rules.json is unreadable or not a JSON object");
-            } else {
-                r.broken(format!(
-                    "rules.json is unreadable or not a JSON object ({why})"
-                ));
-            }
-            r.act(
-                Act::Confirm,
-                format!(
-                    "fix {} or re-run setup — never half-apply a broken file",
-                    file.display()
-                ),
-            );
-            r.say(
-                format!("The project's settings cannot be read, so no shift can start: {} is not valid JSON.", site.name("rules")),
-                "Correct the file by hand, or run Nightshift's setup again for this project.",
-            );
-            return;
-        }
     };
-    r.fact("rules.json is a JSON object");
+    r.fact(said!("rulesRead", "rules.json is a JSON object"));
     let wm = rules_check::rule(site, "watchMinutes", None);
     if !wm.is_empty() && wm.bytes().all(|b| b.is_ascii_digit()) {
-        r.fact(format!("watchMinutes {wm}"));
+        r.fact(said!("watchMinutes", "watchMinutes {count}", count = wm));
     } else {
-        r.warn("watchMinutes missing or not a whole number");
+        r.warn(said!(
+            "watchMinutesWrong",
+            "watchMinutes missing or not a whole number"
+        ));
         r.act(
             Act::Confirm,
-            "restore watchMinutes from the shipped template (10, or 0 to disarm)",
+            said!(
+                "watchMinutesWrong",
+                "restore watchMinutes from the shipped template (10, or 0 to disarm)"
+            ),
         );
     }
     ask_owner_lines(r, site, origin);
     loop_guard_lines(r, site);
     coordinator_lines(r, site);
     watch_settings(r, site);
+    question_tools(r, &file);
+    evidence_settings(r, &rows, &file);
+    legacy_catalogs(r, site, &rows, &file);
+}
+
+/// The rules file's rows, or what keeps them from being read.
+fn readable(r: &mut Report, site: &Site, file: &Path) -> Option<Vec<Row>> {
+    if !file.is_file() {
+        r.broken(said!(
+            "rulesMissing",
+            "rules.json is missing — watchman will refuse to arm"
+        ));
+        r.act(
+            Act::Confirm,
+            said!(
+                "rulesMissing",
+                "re-run setup and accept the shipped rules template"
+            ),
+        );
+        return None;
+    }
+    match ingest(file) {
+        Ok(rows) => Some(rows),
+        Err(_) if kind(site.workspace()) == StateKind::Legacy => {
+            // The move rewrites them, and is offered already: they are not for the owner to mend.
+            r.fact(said!(
+                "rulesEarlier",
+                "rules.json holds an earlier version's settings; the migration carries them over"
+            ));
+            None
+        }
+        Err(why) => {
+            if why.is_empty() {
+                r.broken(said!(
+                    "rulesUnreadable",
+                    "rules.json is unreadable or not a JSON object"
+                ));
+            } else {
+                r.broken(said!(
+                    "rulesUnreadableWhy",
+                    "rules.json is unreadable or not a JSON object ({why})",
+                    why = why
+                ));
+            }
+            r.act(
+                Act::Confirm,
+                said!(
+                    "rulesUnreadable",
+                    "fix {path} or re-run setup — never half-apply a broken file",
+                    path = file.display()
+                ),
+            );
+            r.say(
+                said!(
+                    "settingsUnreadable",
+                    "The project's settings cannot be read, so no shift can start: {path} is not valid JSON.",
+                    path = site.name("rules")
+                ),
+                Some(said!(
+                    "settingsUnreadable",
+                    "Correct the file by hand, or run Nightshift's setup again for this project."
+                )),
+            );
+            None
+        }
+    }
+}
+
+/// Whether each question tool has an explicit policy.
+fn question_tools(r: &mut Report, file: &Path) {
     for tool in ["AskUserQuestion", "request_user_input", "AskQuestion"] {
-        match rules_check::tool_state(&file, tool) {
-            "allow" => r.fact(format!(
-                "toolDeny.{tool} explicitly allows the question tool"
+        match rules_check::tool_state(file, tool) {
+            "allow" => r.fact(said!(
+                "questionToolAllowed",
+                "toolDeny.{tool} explicitly allows the question tool",
+                tool = tool
             )),
-            "deny" => r.fact(format!(
-                "toolDeny.{tool} explicitly denies the question tool"
+            "deny" => r.fact(said!(
+                "questionToolDenied",
+                "toolDeny.{tool} explicitly denies the question tool",
+                tool = tool
             )),
             state => {
-                r.warn(format!(
-                    "toolDeny.{tool} is {state} — question behavior has no explicit policy"
+                r.warn(said!(
+                    "questionToolUnset",
+                    "toolDeny.{tool} is {state} — question behavior has no explicit policy",
+                    tool = tool,
+                    state = state
                 ));
-                r.act(Act::Confirm, format!("re-run setup and review the shipped {tool} entry (non-empty denies; empty allows)"));
+                r.act(
+                    Act::Confirm,
+                    said!(
+                        "questionToolUnset",
+                        "re-run setup and review the shipped {tool} entry (non-empty denies; empty allows)",
+                        tool = tool
+                    ),
+                );
             }
         }
     }
-    evidence_settings(r, &rows, &file);
-    legacy_catalogs(r, site, &rows, &file);
 }
 
 /// The revival settings the watchman refuses to arm without.
 fn watch_settings(r: &mut Report, site: &Site) {
     for key in rules_check::empty_watch_settings(site) {
-        r.warn(format!("{key} is empty — watchman will refuse to arm"));
+        r.warn(said!(
+            "watchSettingEmpty",
+            "{setting} is empty — watchman will refuse to arm",
+            setting = key
+        ));
         r.act(
             Act::Confirm,
-            format!("restore {key} from the shipped template"),
+            said!(
+                "watchSettingEmpty",
+                "restore {setting} from the shipped template",
+                setting = key
+            ),
         );
     }
 }
@@ -129,16 +190,20 @@ fn watch_settings(r: &mut Report, site: &Site) {
 /// A shift on the owner's own selection with nothing cooling adds no line.
 fn coordinator_lines(r: &mut Report, site: &Site) {
     if let Some(entry) = crate::coordinator::entry_in_use(site) {
-        r.fact(format!(
-            "coordinator runs on fallback entry {} of agents.coordinator.fallback",
-            entry + 1
+        r.fact(said!(
+            "coordinatorFallback",
+            "coordinator runs on fallback entry {count} of agents.coordinator.fallback",
+            count = entry + 1
         ));
     }
     for (key, until) in crate::coordinator::cooled(site) {
         let when = crate::clock::local_time(until, crate::clock::Precision::Minute)
             .unwrap_or_else(|| until.to_string());
-        r.fact(format!(
-            "coordinator destination {key} kept failing and is left alone until {when}"
+        r.fact(said!(
+            "coordinatorCooling",
+            "coordinator destination {destination} kept failing and is left alone until {time}",
+            destination = key,
+            time = when
         ));
     }
 }
@@ -159,15 +224,16 @@ fn loop_guard_lines(r: &mut Report, site: &Site) {
     {
         let word = |n: u32| {
             if n == 0 {
-                "off".to_owned()
+                said!("loopGuardOff", "off")
             } else {
-                format!("at {n}")
+                said!("loopGuardAt", "at {count}", count = n)
             }
         };
-        r.fact(format!(
-            "loopGuard warns {}, refuses once {}",
-            word(warn),
-            word(stop)
+        r.fact(said!(
+            "loopGuard",
+            "loopGuard warns {warn}, refuses once {stop}",
+            warn = word(warn),
+            stop = word(stop)
         ));
     }
     let session = site.path("session").unwrap_or_default();
@@ -177,16 +243,25 @@ fn loop_guard_lines(r: &mut Report, site: &Site) {
     let host = shift_records::session_host(site);
     let title = hosts::field(&host, "TITLE").unwrap_or_default();
     for gap in crate::loop_guard::gaps(&host) {
-        r.fact(format!("loopGuard ({title}): {gap}"));
+        r.fact(said!(
+            "loopGuardGap",
+            "loopGuard ({agent}): {gap}",
+            agent = title,
+            gap = gap
+        ));
     }
 }
 
 fn ask_owner_lines(r: &mut Report, site: &Site, origin: &Origin) {
     if !ask_owner::enabled(site) {
-        r.fact("askOwner off");
+        r.fact(said!("askOwnerOff", "askOwner off"));
         return;
     }
-    r.fact(format!("askOwner on (wait {} min)", ask_owner::wait(site)));
+    r.fact(said!(
+        "askOwnerOn",
+        "askOwner on (wait {count} min)",
+        count = ask_owner::wait(site)
+    ));
     let mut names: Vec<String> = hosts::names().into_iter().map(str::to_owned).collect();
     let session = site.path("session").unwrap_or_default();
     if session.is_file() && !is_link(&session) {
@@ -197,48 +272,67 @@ fn ask_owner_lines(r: &mut Report, site: &Site, origin: &Origin) {
         let title = hosts::field(h, "TITLE").unwrap_or_default();
         let gaps = host_checks::owner_ping_gaps(h, &origin.host);
         if gaps.is_empty() {
-            r.fact(format!("askOwner phone ({title}): Remote Control at startup and push notifications are set"));
+            r.fact(said!(
+                "askOwnerPhoneSet",
+                "askOwner phone ({agent}): Remote Control at startup and push notifications are set",
+                agent = title
+            ));
         }
         for gap in gaps {
-            r.fact(format!("askOwner phone ({title}): {gap}"));
+            r.fact(said!(
+                "askOwnerPhoneGap",
+                "askOwner phone ({agent}): {gap}",
+                agent = title,
+                gap = gap
+            ));
         }
     }
 }
 
 /// What an evidence or catalog setting must be: `(accepted, what it must be, what to set)`.
-fn evidence_rule(name: &str, val: &str) -> Option<(bool, &'static str, &'static str)> {
+fn evidence_rule(name: &str, val: &str) -> Option<(bool, Said, Said)> {
+    let either = |words: &[&str]| {
+        let all = words
+            .iter()
+            .map(|w| said!("settingWord", "{word}", word = format!("\"{w}\"")))
+            .collect();
+        said!("settingOneOf", "{words}", words = Listed::or(all))
+    };
     Some(match name {
         "receipts.evidence.fileMap"
         | "receipts.evidence.architecture"
         | "receipts.evidence.review" => (
             matches!(val, "\"off\"" | "\"on\""),
-            "must be off or on",
-            "\"off\" or \"on\"",
+            said!("mustBeOnOff", "must be off or on"),
+            either(&["off", "on"]),
         ),
         "receipts.evidence.default" => (
             val.starts_with('"'),
-            "must be text",
-            "the evidence every item should carry, or \"\",",
+            said!("mustBeText", "must be text"),
+            said!(
+                "setDefaultEvidence",
+                "the evidence every item should carry, or \"\","
+            ),
         ),
         "receipts.evidence.check" => (
             matches!(val, "\"off\"" | "\"report\"" | "\"block\""),
-            "must be off, report, or block",
-            "\"off\", \"report\", or \"block\"",
+            said!("mustBeCheck", "must be off, report, or block"),
+            either(&["off", "report", "block"]),
         ),
         "receipts.evidence.unavailable" => (
             matches!(val, "\"\"" | "\"hold\"" | "\"park\"" | "\"note\""),
-            "must be hold, park, note, or empty",
-            "\"hold\", \"park\", \"note\", or \"\"",
+            said!("mustBeUnavailable", "must be hold, park, note, or empty"),
+            either(&["hold", "park", "note", ""]),
         ),
         n if n.starts_with("catalogs.") && n.rsplit('.').next() == Some("template") => (
             val.starts_with('"'),
-            "must be text",
-            "a template path, or \"\",",
+            said!("mustBeText", "must be text"),
+            said!("setTemplate", "a template path, or \"\","),
         ),
         n if n.starts_with("catalogs.") && n.rsplit('.').next() == Some("paths") => (
             val.starts_with('['),
-            "must be a list of folders",
-            "a list of folders, or [],",
+            said!("mustBeFolders", "must be a list of folders"),
+            said!("setFolders", "a list of folders, or [],"),
         ),
         _ => return None,
     })
@@ -254,10 +348,22 @@ fn evidence_settings(r: &mut Report, rows: &[Row], file: &Path) {
             continue;
         };
         if !ok {
-            r.warn(format!("rules.json {name} is {val}; it {must}"));
+            r.warn(said!(
+                "settingWrong",
+                "rules.json {setting} is {value}; it {must}",
+                setting = name,
+                value = val,
+                must = must
+            ));
             r.act(
                 Act::Confirm,
-                format!("set {name} to {fix} in {}", file.display()),
+                said!(
+                    "settingWrong",
+                    "set {setting} to {fix} in {path}",
+                    setting = name,
+                    fix = fix,
+                    path = file.display()
+                ),
             );
         }
     }
@@ -280,14 +386,21 @@ fn legacy_catalogs(r: &mut Report, site: &Site, rows: &[Row], file: &Path) {
             if matches!(val.as_str(), "" | "null" | "[]" | "\"\"") {
                 continue;
             }
-            r.warn(format!(
-                "rules.json {legacy} is read as catalogs.{name}.{field}"
+            let now = format!("catalogs.{name}.{field}");
+            r.warn(said!(
+                "settingMoved",
+                "rules.json {setting} is read as {now}",
+                setting = legacy,
+                now = now
             ));
             r.act(
                 Act::Confirm,
-                format!(
-                    "move {legacy} to catalogs.{name}.{field} in {}",
-                    file.display()
+                said!(
+                    "settingMoved",
+                    "move {setting} to {now} in {path}",
+                    setting = legacy,
+                    now = now,
+                    path = file.display()
                 ),
             );
         }
@@ -304,15 +417,19 @@ fn legacy_catalogs(r: &mut Report, site: &Site, rows: &[Row], file: &Path) {
             })
         });
         if has_md {
-            r.warn(format!(
-                "{} is read as the {name} catalog's project folder",
-                dir.display()
+            r.warn(said!(
+                "catalogFolderMoved",
+                "{path} is read as the {catalog} catalog's project folder",
+                path = dir.display(),
+                catalog = name
             ));
             r.act(
                 Act::Confirm,
-                format!(
-                    "move its entries to {}",
-                    site.path(&format!("catalog-{name}"))
+                said!(
+                    "catalogFolderMoved",
+                    "move its entries to {path}",
+                    path = site
+                        .path(&format!("catalog-{name}"))
                         .unwrap_or_default()
                         .display()
                 ),

@@ -52,7 +52,7 @@ describe("writing a plan on its page", () => {
       key: "evening", name: "Evening", path: null, contract: "# Evening\n\n## Gates\n\n_None configured._\n", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS,
       items: [item(1, "la1p", "Light the lamp.", { what: "- Make it shine." }), item(2, "be2l", "Ring the bell.", { builder: { host: "codex" } })],
       sections: [{ heading: "Gates", text: "_None configured._", revision: "g1" }],
-      lacks: [{ kind: "missing", items: [2], waitsFor: 9 }, { kind: "verify", items: [1, 2] }, { kind: "gates", items: [] }],
+      lacks: [{ kind: "missing", items: [2], waitsFor: 9 }, { kind: "evidence", items: [1, 2] }, { kind: "gates", items: [] }],
     };
     stubFetch(({ url, method, body }) => {
       if (method === "POST" && url.endsWith("/edits")) return edited(body as PlanEdit);
@@ -76,15 +76,38 @@ describe("writing a plan on its page", () => {
     expect(await within(lacks).findByTestId("asks-first")).toHaveTextContent("/home/mina/.codex/config.toml");
     await waitFor(() => { expect(within(lacks).getByTestId("try-agent")).toHaveAttribute("data-standing", "signed-out"); });
     expect(lacks).toHaveTextContent("Item 2 waits for item 9, which is not in the plan.");
-    const checks = within(lacks).getAllByTestId("plan-lack").find((row) => row.textContent.includes("Missing verification instructions"));
-    if (checks === undefined) throw new Error("no row about checks");
-    await userEvent.click(within(checks).getByRole("button", { name: "Item 1" }));
-    const how = await field("How it is checked");
-    expect(how).toHaveFocus();
-    await userEvent.type(how, "it shines");
+    expect(lacks).not.toHaveTextContent("verif");
+    const shows = within(lacks).getAllByTestId("plan-lack").find((row) => row.textContent.includes("Missing evidence requirements"));
+    if (shows === undefined) throw new Error("no row about evidence");
+    await userEvent.click(within(shows).getByRole("button", { name: "Item 1" }));
+    const what = await field("What shows it");
+    expect(what).toHaveFocus();
+    await userEvent.type(what, "a picture");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => { expect(edits).toEqual([{ op: "change", item: "la1p", verify: "it shines", revision: "r1" }]); });
+    await waitFor(() => { expect(edits).toEqual([{ op: "change", item: "la1p", evidence: "a picture", revision: "r1" }]); });
     await waitFor(() => { expect(screen.queryByTestId("plan-item-editor")).toBeNull(); });
+  });
+
+  it("offers the parts of the plan item template in use, and keeps the ones an item already holds", async () => {
+    const offered = () => ["What to build", "How it is checked", "What shows it", "Commit message"].filter((name) => within(screen.getByTestId("plan-item-editor")).queryByRole("textbox", { name }) !== null);
+    plan = { ...plan, items: [item(1, "la1p", "Light the lamp.", { what: "- Make it shine.", commit: "feat: light" })] };
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Add an item" }));
+    await field("Title");
+    expect(offered()).toEqual(["What to build"]);
+    await userEvent.click(within(screen.getByTestId("plan-item-editor")).getByRole("button", { name: "Cancel" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Edit the item: Light the lamp." }));
+    await field("Title");
+    expect(offered()).toEqual(["What to build", "Commit message"]);
+  });
+
+  it("offers the parts the owner's own template lists, in its order", async () => {
+    plan = { ...plan, itemFields: ["commit", "verify"] };
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Add an item" }));
+    await field("Title");
+    const boxes = within(screen.getByTestId("plan-item-editor")).getAllByRole("textbox");
+    expect(boxes.slice(1)).toEqual([await field("What to build"), await field("Commit message"), await field("How it is checked")]);
   });
 
   it("shows both when the item changed in an editor meanwhile, and writes over it only when the person says so", async () => {
@@ -109,8 +132,9 @@ describe("writing a plan on its page", () => {
   });
 
   it("sets how the run works on the plan, each choice saying where it comes from and what it does", async () => {
-    plan = { ...plan, shift: { checks: { value: { kind: "never", count: null }, source: "built-in" }, questions: { value: { ask: true, minutes: 10, onTimeout: "defer" }, source: "project" }, hours: { value: 5, source: "plan" } } };
+    plan = { ...plan, shift: { checks: { value: { kind: "never", count: null }, source: "built-in" }, questions: { value: { ask: true, minutes: 10, onTimeout: "defer" }, source: "project" }, hours: { value: 5, source: "plan" }, commit: { value: true, source: "built-in" }, push: { value: false, source: "built-in" } } };
     start();
+    await userEvent.click(await screen.findByRole("radio", { name: "Checks and settings" }));
     const settings = await screen.findByTestId("shift-settings");
     expect(settings).toHaveTextContent("No check runs. The built-in value.");
     expect(settings).toHaveTextContent("It asks you, waits 10 minutes, then goes on with other work. The project's setting.");

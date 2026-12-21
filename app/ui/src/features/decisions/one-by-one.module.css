@@ -1,9 +1,3 @@
-.page {
-  width: 100%;
-  max-width: 760px;
-  margin-inline: auto;
-}
-
 .came {
   min-width: 0;
 }
@@ -19,14 +13,6 @@
   color: var(--mantine-color-teal-text);
 }
 
-.card {
-  animation: arrive 260ms ease-out;
-}
-
-:global([dir="rtl"]) .way {
-  transform: scaleX(-1);
-}
-
 @keyframes arrive {
   from {
     opacity: 0;
@@ -35,8 +21,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .saved,
-  .card {
+  .saved {
     animation: none;
   }
 }

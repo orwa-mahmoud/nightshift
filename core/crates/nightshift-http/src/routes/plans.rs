@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use nightshift_application::app::contract::{error, path_match, status, text, value};
-use nightshift_application::app::plans::{self, PlansError};
+use nightshift_application::app::plans::{self, Managed, PlansError};
 use nightshift_application::app::{plan_agents, plan_edits};
 use nightshift_application::app::{projects, who_works};
 use nightshift_domain::assignment_places::{self, Assigned, Written};
@@ -17,13 +17,10 @@ use nightshift_domain::worker_choice::name_ok;
 use nightshift_infra::cast;
 use nightshift_infra::record_index::{Query, Sort};
 use nightshift_infra::rule_change::StatedBy;
+use nightshift_infra::settings_view::Place;
 
 use super::{internal, item_state, Call};
 use crate::Answer;
-
-/// The one contract template there is, and where it comes from, as the contract types them.
-const TEMPLATE_ID: &str = "punch-list";
-const TEMPLATE_SOURCE: &str = "shipped";
 
 pub(super) fn failed(what: &str, e: PlansError) -> Answer {
     let (code, key) = match e {
@@ -152,6 +149,7 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
         "path": plans::plan_path(project, &p.key).ok(),
         "sections": extras.as_ref().map_or_else(|| json!([]), |e| e.sections.clone()),
         "lacks": extras.as_ref().map_or_else(|| json!([]), |e| e.lacks.clone()),
+        "itemFields": extras.as_ref().map_or_else(Vec::new, |e| e.item_fields.clone()),
         "shift": extras.as_ref().map(|e| e.shift.clone()),
         "team": extras.as_ref().map_or_else(|| json!({ "coordinator": null, "builders": null, "commits": { "value": "builders", "source": "built-in" } }), |e| e.team.clone()),
         "name": p.name,
@@ -341,13 +339,64 @@ fn ask_owner(call: &Call, p: &Path) -> Answer {
     )
 }
 
+/// Every setting of the project, of the waiting plan `?plan=` names, or of the shift `?shift=`
+/// names: read with GET, one changed with POST.
+fn settings(call: &Call, p: &Path) -> Answer {
+    let (shift, change) = match setting_call(call, p) {
+        Ok(asked) => asked,
+        Err(a) => return a,
+    };
+    let plan = nightshift_domain::url_text::query_value(call.url, text("SETTINGS_PLAN"));
+    let place = match (shift, plan) {
+        (Some(shift), None) => Place::Shift(shift),
+        (None, Some(plan)) => Place::Plan(plan),
+        (None, None) => Place::Project,
+        (Some(_), Some(_)) => {
+            return Answer::error(
+                status("badRequest"),
+                error("invalidRequest"),
+                Some("name a plan or a shift, not both"),
+            )
+        }
+    };
+    plans::settings(p, &place, change.as_ref()).map_or_else(
+        |e| failed("reading or changing the settings", e),
+        |rows| {
+            let all: Vec<Value> = rows
+                .iter()
+                .map(|r| {
+                    json!({
+                        "name": r.leaf.name,
+                        "kind": r.leaf.kind.key(),
+                        "choices": r.leaf.choices,
+                        "minimum": r.leaf.minimum,
+                        "nullable": r.leaf.nullable,
+                        "description": r.leaf.description,
+                        "value": r.value,
+                        "source": r.source.key(),
+                        "project": r.project,
+                        "builtIn": r.built_in,
+                        "differs": r.differs(),
+                        "changeable": r.changeable,
+                    })
+                })
+                .collect();
+            ok(&json!({ "settings": all }))
+        },
+    )
+}
+
+/// What `work` answers for the project `id`, or that there is no such project.
+fn with(id: &str, work: &dyn Fn(PathBuf) -> Answer) -> Answer {
+    match project(id) {
+        Ok(p) => work(p),
+        Err(a) => a,
+    }
+}
+
 fn answer_for(call: &Call, path: &str) -> Option<Answer> {
     let at = |key: &str| path_match(value("PLAN_PATHS", key), path);
     let (get, post) = (call.method == "GET", call.method == "POST");
-    let with = |id: &str, work: &dyn Fn(PathBuf) -> Answer| match project(id) {
-        Ok(p) => work(p),
-        Err(a) => a,
-    };
     if let Some(h) = at("plans") {
         return Some(with(&h[0], &|p| plans_answer(call, &p)));
     }
@@ -360,7 +409,7 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
         }));
     }
     if let (true, Some(h)) = (get, at("templates")) {
-        return Some(with(&h[0], &|_| templates_answer()));
+        return Some(with(&h[0], &|p| templates_answer(&p)));
     }
     if let (true, Some(h)) = (get, at("decisions")) {
         return Some(with(&h[0], &|p| decisions_answer(call, &p)));
@@ -391,9 +440,19 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
     if let Some(h) = at("worktrees") {
         return Some(with(&h[0], &|p| worktrees(call, &p)));
     }
+    if let Some(h) = at("settings") {
+        return Some(with(&h[0], &|p| settings(call, &p)));
+    }
     if let Some(h) = at("agentDefaults") {
         return Some(with(&h[0], &|p| agent_defaults_answer(call, &p)));
     }
+    work_route(call, path)
+}
+
+/// The answer of a route about who works a plan, or that changes what the plan says.
+fn work_route(call: &Call, path: &str) -> Option<Answer> {
+    let at = |key: &str| path_match(value("PLAN_PATHS", key), path);
+    let (get, post) = (call.method == "GET", call.method == "POST");
     if let Some(h) = at("planWork") {
         return Some(with(&h[0], &|p| work_answer(call, &p, &h[0], &h[1])));
     }
@@ -483,15 +542,33 @@ fn plans_answer(call: &Call, p: &Path) -> Answer {
     }
 }
 
-/// The contract template a plan starts from, when there is one.
-fn templates_answer() -> Answer {
-    match plans::template() {
-        Ok(Some(text)) => ok(
-            &json!({ "templates": [{ "id": TEMPLATE_ID, "source": TEMPLATE_SOURCE, "text": text }] }),
-        ),
-        Ok(None) => ok(&json!({ "templates": [] })),
-        Err(e) => failed("reading the contract template", e),
-    }
+/// Rename, duplicate or delete a plan, or move one of its items: the councils and the proposal
+/// board the app keeps for a renamed plan go with it.
+pub fn manage_route(shared: &super::Shared, call: &Call) -> Option<Answer> {
+    let holes = path_match(value("PLAN_PATHS", "manage"), crate::path_of(call.url))
+        .filter(|_| call.method == "POST")?;
+    let (id, key) = (&holes[0], &holes[1]);
+    let p = match project(id) {
+        Ok(p) => p,
+        Err(a) => return Some(a),
+    };
+    Some(with_body(call, |b| match plans::manage(&p, key, &b) {
+        Ok(Managed::Under(now)) => {
+            if b["op"] == "rename" && now != *key {
+                shared.councils.plan_renamed(id, key, &now);
+                shared.boards.plan_renamed(id, key, &now);
+            }
+            ok(&json!({ "planKey": now, "drafts": [] }))
+        }
+        Ok(Managed::Deleted(drafts)) => ok(&json!({ "planKey": null, "drafts": drafts })),
+        Ok(Managed::Item(plan)) => ok(&json!({ "planKey": plan, "drafts": [] })),
+        Err(e) => failed("changing a plan", e),
+    }))
+}
+
+/// What a new plan can start from: the plan contracts and plan item templates.
+fn templates_answer(p: &Path) -> Answer {
+    plans::templates(p).map_or_else(|e| failed("reading the plan templates", e), |all| ok(&all))
 }
 
 /// The project's decisions the request's query asks for.

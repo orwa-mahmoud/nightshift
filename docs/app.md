@@ -36,9 +36,19 @@ only while no other app does.
 ## Where things are
 
 A project opens on its own pages: **Plans** holds the work that waits for Start, **Shifts** every shift that
-is not filed yet, paused and finished ones included, **Archive** every filed shift, and **History** what
+is not archived yet, paused and finished ones included, **Archive** every archived shift, and **History** what
 the summarized ones delivered, with time and tokens by shift and by model. A shift's page has its
 items, receipts, decisions, messages, log and timeline, and **Stop the shift**.
+
+**History** in the main menu adds up working time and tokens across every project, by project, by model and,
+once two people have started shifts, by teammate. The period, project, teammate and model filters narrow all
+of it together.
+
+**Archive**, on a finished or paused shift's page, card or table row, moves it whole to the Archive. Its
+unfinished items become drafts, and its open decisions and findings go to the project's own lists; the
+dialog counts each before anything moves. Choose several shifts in **Shifts**, or use **Archive all
+finished**. A shift at work shows the button disabled until it is stopped. The command is
+`ns archive-receipts --carry-forward`.
 
 When an agent asks for a longer shift or another rule, its page shows the change with **Accept** and
 **Decline**. Nothing changes until you accept. [Which messages count](shift-lifecycle.md#which-messages-count)

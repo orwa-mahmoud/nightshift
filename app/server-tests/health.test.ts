@@ -3,14 +3,19 @@ import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { HEALTH_AREAS, HEALTH_LEVELS, HEALTH_PATHS, HEALTH_STATES } from "../contracts/health.js";
-import type { HealthFinding, HealthResponse, ProjectHealth, RepairResponse } from "../contracts/health.js";
+import { HEALTH_AREAS, HEALTH_LEVELS, HEALTH_PATHS, HEALTH_STATES, REPAIR_OUTCOMES } from "../contracts/health.js";
+import type { HealthFinding, HealthResponse, HealthWords, ProjectHealth, RepairResponse } from "../contracts/health.js";
 import { PROJECT_PATHS, PROJECT_STATES } from "../contracts/projects.js";
 import type { SetupResponse } from "../contracts/projects.js";
 import { call, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, systemPath, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const run = promisify(execFile);
 const exists = (path: string): Promise<boolean> => access(path).then(() => true, () => false);
+
+/** The app's English words for Doctor's sentences, by where each is said. */
+const WORDS = (JSON.parse(await readFile(new URL("../ui/src/locales/en/health.json", import.meta.url), "utf8")) as { doctor: Record<"found" | "advice", Record<string, unknown>> }).doctor;
+const worded = (place: "found" | "advice", words: HealthWords): boolean =>
+  typeof words.key.split(".").reduce<unknown>((node, part) => (typeof node === "object" && node !== null ? (node as Record<string, unknown>)[part] : undefined), WORDS[place]) === "string";
 
 const DONE = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n";
 
@@ -63,6 +68,11 @@ describe("the projects' health over HTTP", () => {
     expect(cut).toMatchObject({ level: HEALTH_LEVELS.attention, area: HEALTH_AREAS.records, fix: ["repair", "archive", "--shift", "night"] });
     // The action spells the command as the person's system runs it: through PowerShell on Windows.
     expect(cut?.action).toContain("repair archive --shift night");
+    // Beside its English, each sentence carries the key and values the app words it from, in the place the app looks.
+    expect(cut?.words).toEqual({ key: "archiveUnfinished", values: { shift: { key: "shiftNamed", values: { shift: "night" } }, path: "archive/2026-12-12-night" } });
+    expect(cut?.advice?.key).toBe("archiveUnfinished");
+    expect(findings.filter((finding) => !worded("found", finding.words)).map((finding) => finding.words.key)).toEqual([]);
+    expect(findings.filter((finding) => finding.advice !== null && !worded("advice", finding.advice)).map((finding) => finding.advice?.key)).toEqual([]);
     // Reading changes nothing.
     expect(await exists(join(ended, ".nightshift/runtime/filing-night.journal"))).toBe(true);
     expect(await exists(join(ended, ".nightshift/shifts/night/receipts/01-one-aa11.md"))).toBe(true);
@@ -83,6 +93,7 @@ describe("the projects' health over HTTP", () => {
     expect(repaired.status).toBe(200);
     const body = (await repaired.json()) as RepairResponse;
     expect(body.done).toBe(true);
+    expect(body.outcome).toBe(REPAIR_OUTCOMES.done);
     expect(body.said).toContain("ok archive of night is complete");
     // The finding is gone, the note is cleared, and the record is in the archive, once.
     expect(findingsOf(body.health).some((finding) => finding.text.includes("did not finish"))).toBe(false);

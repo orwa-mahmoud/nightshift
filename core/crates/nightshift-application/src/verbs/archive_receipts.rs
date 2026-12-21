@@ -16,7 +16,9 @@ use nightshift_infra::checkouts;
 use nightshift_infra::filed_copies::Copies;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{self, is_plain_file, is_plain_folder};
-use nightshift_infra::worktree_cleanup::{enabled, sweep, Fate, Swept, When, BUSY, SETTING};
+use nightshift_infra::worktree_cleanup::{
+    enabled, sweep, Fate, Looked, Swept, When, BUSY, SETTING,
+};
 use nightshift_infra::worktree_release::{release, Released};
 use nightshift_infra::{
     archive, control, decision_pages, drafts, gate_usage, lock, prefs, receipts, receipts_index,
@@ -224,6 +226,26 @@ struct Target {
     group: PathBuf,
 }
 
+/// The id a filing of the shift files it under: the one a filing already begun took, else the one
+/// its end record names when it is filed whole or its policy names none, else its policy's.
+pub(crate) fn filing_id(
+    site: &Site,
+    rotate: bool,
+    begun: Option<&archive_journal::Journal>,
+) -> String {
+    let policy_id = work_target::policy_shift_id(site).unwrap_or_default();
+    let ended_id = ended_field(site, "shiftId");
+    if let Some(begun) = begun {
+        begun.shift_id.clone()
+    } else if (rotate && !ended_id.is_empty())
+        || ((policy_id.is_empty() || policy_id == "unknown") && !ended_id.is_empty())
+    {
+        ended_id
+    } else {
+        policy_id
+    }
+}
+
 fn target(
     site: &Site,
     date: &str,
@@ -234,16 +256,7 @@ fn target(
         return Err(fail("archive.root must name a directory inside .nightshift/ — an absolute path, a path with .., or a symlink is not supported", 2));
     };
     let policy_id = work_target::policy_shift_id(site).unwrap_or_default();
-    let ended_id = ended_field(site, "shiftId");
-    let shift_id = if let Some(begun) = begun {
-        begun.shift_id.clone()
-    } else if (rotate && !ended_id.is_empty())
-        || ((policy_id.is_empty() || policy_id == "unknown") && !ended_id.is_empty())
-    {
-        ended_id
-    } else {
-        policy_id.clone()
-    };
+    let shift_id = filing_id(site, rotate, begun);
     let group = destination(site, date, &shift_id, (rotate, begun))?;
     let dest = group.join(filed(site, "receipts"));
     let src = receipts::dir(site);
@@ -460,18 +473,38 @@ pub(super) fn release_agents(site: &Site, run_dir: &Path) {
             return;
         }
         Err(why) => {
-            eprintln!("{VERB}: kept the Builders' worktrees: {why}");
+            eprintln!("{VERB}: the Builders' worktrees were not looked at: {why}");
             return;
         }
     };
     looked.sort_by(|a, b| (&a.agent, &a.repository).cmp(&(&b.agent, &b.repository)));
-    for one in &looked {
-        if matches!(one.fate, Fate::Removed | Fate::Gone) {
+    say_looked(&looked);
+    release_readers(site, run_dir);
+}
+
+/// Name each Builder's worktree that was looked at, with what became of it.
+fn say_looked(looked: &[Looked]) {
+    // One thing that cannot be read keeps every worktree from being looked at: it is said once.
+    let mut unread: Vec<(&str, usize)> = Vec::new();
+    for one in looked {
+        if let Fate::Unread(why) = &one.fate {
+            match unread.iter_mut().find(|(said, _)| said == why) {
+                Some((_, times)) => *times += 1,
+                None => unread.push((why, 1)),
+            }
+        } else if matches!(one.fate, Fate::Removed | Fate::Gone) {
             println!("{VERB}: {one}");
         } else {
             eprintln!("{VERB}: {one}");
         }
     }
+    for (why, times) in unread {
+        eprintln!("{VERB}: {times} Builders' worktrees were not looked at: {why}");
+    }
+}
+
+/// The worktrees an earlier release gave the Reviewers and Judges of the shift filed at `run_dir`.
+fn release_readers(site: &Site, run_dir: &Path) {
     let agents = run_dir.join(nightshift_domain::layout::AGENTS_FOLDER);
     if !is_plain_folder(&agents) {
         return;
@@ -486,7 +519,6 @@ pub(super) fn release_agents(site: &Site, run_dir: &Path) {
     dirs.sort();
     for dir in dirs {
         let name = dir.file_name().map_or_default(|n| n.to_string_lossy());
-        // Earlier releases gave a Reviewer and a Judge a worktree too.
         let reader = match agent_dir_parts(&name) {
             Some((AgentRole::Review(_), _)) => "Reviewer",
             Some((AgentRole::Judge(_), _)) => "Judge",
@@ -501,7 +533,7 @@ pub(super) fn release_agents(site: &Site, run_dir: &Path) {
                     records::field(&record, "path").unwrap_or_default()
                 ),
                 Err(why) => eprintln!(
-                    "{VERB}: kept the {reader} worktree {}: {why}",
+                    "{VERB}: the {reader} worktree {} was not looked at: {why}",
                     records::field(&record, "path").unwrap_or_default()
                 ),
             }

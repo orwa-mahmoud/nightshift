@@ -46,11 +46,14 @@ export interface ProjectDecision extends Decision {
 
 export const decisionKey = (decision: ProjectDecision): string => `${decision.projectId}-${decision.id}`;
 
-/** Answers a decision nobody answered yet: one answered since, in another window or by a conversation, keeps that answer and this one is refused. */
-export const answerDecision = (projectId: string, decisionId: string, answer: Answer, note: string, plan: string) =>
+/**
+ * Answers a decision nobody answered yet: one answered since, in another window or by a conversation, keeps that answer and this one is refused.
+ * With `change` it takes the place of the answer the decision has, which stays in its record.
+ */
+export const answerDecision = (projectId: string, decisionId: string, answer: Answer, note: string, plan: string, change = false) =>
   sendJson<DecisionResponse>(fillPath(PLAN_PATHS.decision, { projectId, decisionId }), "POST", {
     answer,
-    submission: crypto.randomUUID(),
+    ...(change ? {} : { submission: crypto.randomUUID() }),
     ...(note === "" ? {} : { note }),
     ...(answer === "follow-up" ? { plan } : {}),
   });
@@ -81,9 +84,9 @@ export interface AnswerFormState {
 /**
  * The controls that answer an open decision: the answers, each saying what it does, the note
  * (for a rejection, the reason the shift reads), and the plan a follow-up joins or starts. `initial` is the
- * answer chosen when the form opens; with `form`, what it holds is kept outside it, where a conversation fills it too.
+ * answer chosen when the form opens; `change` gives an answered decision another one; with `form`, what it holds is kept outside it, where a conversation fills it too.
  */
-export const AnswerForm = ({ decision, onAnswered, initial = "approve", form }: Readonly<{ decision: ProjectDecision; onAnswered: () => void; initial?: Answer | undefined; form?: AnswerFormState | undefined }>) => {
+export const AnswerForm = ({ decision, onAnswered, initial = "approve", change = false, form }: Readonly<{ decision: ProjectDecision; onAnswered: () => void; initial?: Answer | undefined; change?: boolean; form?: AnswerFormState | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
   const catalog = useCatalog();
@@ -97,7 +100,7 @@ export const AnswerForm = ({ decision, onAnswered, initial = "approve", form }: 
   const hints = useId();
   const followUp = answer === "follow-up";
   const submission = useMutation({
-    mutationFn: () => catalog.execute(clickCall(ANSWER_ACTION, { projectId: decision.projectId, decisionId: decision.id, answer, note, plan: followUp ? plan.trim() : "", ...(fields.priority === null ? {} : { priority: fields.priority }) })),
+    mutationFn: () => catalog.execute(clickCall(ANSWER_ACTION, { projectId: decision.projectId, decisionId: decision.id, answer, note, plan: followUp ? plan.trim() : "", ...(change ? { change } : {}), ...(fields.priority === null ? {} : { priority: fields.priority }) })),
     // Told by the save itself, not the form: a list that keeps its answered decisions swaps the form for the answer first.
     onSuccess: (receipt) => { if (receipt.status === RECEIPT_STATUSES.executed) onAnswered(); },
     onError: (error) => { reportError(error, ANSWER_ACTION); },

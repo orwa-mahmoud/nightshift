@@ -3,9 +3,8 @@ import { PROJECT_PATHS } from "@contracts/projects";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Anchor, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { getJson } from "@shared/api/client";
-import { useFormat } from "@shared/format";
 import { projectTabPath } from "@shared/project-tabs";
-import { IconAlertTriangle, IconBug, IconClipboardList, IconGavel, IconHistory, IconNotes, IconPlayerPlay, IconUserOff } from "@tabler/icons-react";
+import { IconAlertTriangle, IconBug, IconClipboardList, IconGavel, IconNotes, IconPlayerPlay, IconUserOff } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -25,33 +24,30 @@ export const useProjectsNow = () => {
   return { of, unreadable, pending: overview.isPending };
 };
 
-/** One thing a project has going on: an icon, then a link to it. Its row or card opens the project, so a press here stays the link's own. */
-const Line = ({ icon, to, strong = false, children }: Readonly<{ icon: ReactNode; to: string; strong?: boolean; children: ReactNode }>) => (
+/** One thing a project has going on: an icon, then what it is. With `to`, a link to that part of the project, whose press stays its own; without, a press opens the project, as anywhere on its row or card. */
+const Line = ({ icon, to, strong = false, children }: Readonly<{ icon: ReactNode; to?: string; strong?: boolean; children: ReactNode }>) => (
   <Group gap={6} wrap="nowrap" {...(strong ? {} : { c: "dimmed" })}>
     {icon}
-    <Anchor component={Link} to={to} size="xs" c="inherit" fw={strong ? 600 : 400} truncate onClick={(event) => { event.stopPropagation(); }}>
-      {children}
-    </Anchor>
+    {to === undefined ? (
+      <Text size="xs" fw={strong ? 600 : 400} truncate>
+        {children}
+      </Text>
+    ) : (
+      <Anchor component={Link} to={to} size="xs" c="inherit" fw={strong ? 600 : 400} truncate onClick={(event) => { event.stopPropagation(); }}>
+        {children}
+      </Anchor>
+    )}
   </Group>
 );
 
-/** The shifts running in a project, or when its last one worked. */
+/** The shifts running in a project. */
 export const ProjectShifts = ({ now }: Readonly<{ now: ProjectOverview }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
-  const format = useFormat();
-  if (now.running.length > 0) {
-    return now.running.map((shift) => (
-      <Line key={shift.link} strong icon={shift.nobodyAtWork ? <IconUserOff size={ICON} color="var(--mantine-color-red-6)" style={{ flex: "none" }} /> : <IconPlayerPlay size={ICON} color="var(--mantine-color-teal-6)" style={{ flex: "none" }} />} to={shift.link}>
-        {t(shift.nobodyAtWork ? "now.deserted" : "now.running", { shift: shift.shift, done: shift.itemsDone, total: shift.items })}
-      </Line>
-    ));
-  }
-  if (now.lastShift === null) return null;
-  return (
-    <Line icon={<IconHistory size={ICON} style={{ flex: "none" }} />} to={now.lastShift.link}>
-      {[now.lastShift.lastActivityAt === null ? null : format.dateTime(now.lastShift.lastActivityAt), now.lastShift.shift].filter((part) => part !== null).join(" · ")}
+  return now.running.map((shift) => (
+    <Line key={shift.link} strong icon={shift.nobodyAtWork ? <IconUserOff size={ICON} color="var(--mantine-color-red-6)" style={{ flex: "none" }} /> : <IconPlayerPlay size={ICON} color="var(--mantine-color-teal-6)" style={{ flex: "none" }} />}>
+      {t(shift.nobodyAtWork ? "now.deserted" : "now.running", { shift: shift.shift, done: shift.itemsDone, total: shift.items })}
     </Line>
-  );
+  ));
 };
 
 /** The decisions a project has waiting. */
@@ -76,7 +72,7 @@ export const ProjectFindings = ({ now }: Readonly<{ now: ProjectOverview }>) => 
   );
 };
 
-/** The plans a project has ready to start. */
+/** The shifts a project has planned and not started. */
 export const ProjectPlans = ({ now }: Readonly<{ now: ProjectOverview }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   if (now.plansWaiting.length === 0) return null;
@@ -120,17 +116,17 @@ export const ProjectNow = ({ projectId }: Readonly<{ projectId: string }>) => {
       </Stack>
     );
   }
-  const quiet = now.running.length === 0 && now.lastShift === null && now.openDecisions.total === 0 && now.openFindings.total === 0 && now.plansWaiting.length === 0 && waitingDrafts(now) === 0;
+  const quiet = now.running.length === 0 && now.openDecisions.total === 0 && now.openFindings.total === 0 && now.plansWaiting.length === 0 && waitingDrafts(now) === 0;
   return (
     <Stack gap={4} data-testid="project-now">
       <ProjectShifts now={now} />
+      <ProjectPlans now={now} />
       <ProjectDecisions now={now} />
       <ProjectFindings now={now} />
-      <ProjectPlans now={now} />
       <ProjectDrafts now={now} />
       {quiet && (
         <Text size="xs" c="dimmed">
-          {t("now.nothing")}
+          {t(now.lastShift === null ? "now.nothing" : "now.idle")}
         </Text>
       )}
     </Stack>

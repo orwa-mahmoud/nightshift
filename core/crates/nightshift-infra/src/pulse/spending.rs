@@ -139,7 +139,7 @@ pub(super) fn budget_check(site: &Site) -> Option<String> {
         eprintln!("nightshift: the shift log was not written: {e}");
     }
     Some(if level == "soft" {
-        format!("budget: {label} has reached its soft budget ({limit}; spent {words}). Start finishing it now: complete the change in hand, run its Verify, write the receipt and tick it.")
+        format!("budget: {label} has reached its soft budget ({limit}; spent {words}). Start finishing it now: complete the change in hand, run its checks, write the receipt and tick it.")
     } else {
         format!("budget: {label} has reached its hard budget ({limit}; spent {words}). From the next tool call only wrap-up is allowed: commit the work in progress (git add, then git commit -m \"wip: ...\"), write the item's receipt, then close {label} as stopped: change its box to `- [-]` and add a `Stopped:` sub-bullet naming the limit, what was spent and the commit. Never tick it. Then move to the next item.")
     })

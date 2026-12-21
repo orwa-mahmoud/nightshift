@@ -66,6 +66,13 @@ export const stepped = (walk: Walk, step: Step, decisions: readonly ProjectDecis
   return { ...passed, at: nextOpen(passed, decisions, walk.at), last: null };
 };
 
+/** The walk at `to`, as an arrow opens it, or at its end when null. One left open on the way forward counts as passed over. */
+export const movedTo = (walk: Walk, to: string | null): Walk => {
+  const place = (key: string | null): number => (key === null ? walk.order.length : walk.order.indexOf(key));
+  const forward = walk.at !== null && place(to) > place(walk.at);
+  return { ...walk, at: to, last: null, skipped: forward ? [...new Set([...walk.skipped, walk.at])] : walk.skipped };
+};
+
 /** The walk after `key` was answered: its result kept on the page, and the next one opened when it was the one shown. */
 export const answeredIn = (walk: Walk, key: string, decisions: readonly ProjectDecision[]): Walk => {
   const forms = Object.fromEntries(Object.entries(walk.forms).filter(([of]) => of !== key));

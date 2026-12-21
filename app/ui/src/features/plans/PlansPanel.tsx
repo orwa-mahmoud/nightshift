@@ -21,6 +21,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { useContractTemplates } from "./api";
+import { asksForPicks, NewPlanDialog, type PlanPicks } from "./NewPlanDialog";
 import { AssignedAgents, assignedInAll } from "./assignments/AssignedAgents";
 import { PLANS_PAGE_PATHS } from "./paths";
 import { enumOf, projectIdField } from "@shared/catalog/arguments";
@@ -95,6 +96,21 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t: tCommon } = useTranslation();
   const plans = usePlans(projectId);
   const { start, failure } = useProjectSession(projectId, SESSION_PURPOSES.plan, t("new.needsAgent"));
+  const templates = useContractTemplates(projectId);
+  const [choosing, setChoosing] = useState(false);
+  const contracts = templates.data?.contracts ?? [];
+  const itemTemplates = templates.data?.items ?? [];
+  const profiles = templates.data?.profiles ?? [];
+  // Entering planning asks which plan contract and plan item template only when a catalog offers more than one.
+  const newPlan = useCallback(() => {
+    if (asksForPicks(contracts, itemTemplates, profiles)) setChoosing(true);
+    else start.mutate(t("new.message"));
+  }, [contracts, itemTemplates, profiles, start, t]);
+  const startWith = useCallback((picks: PlanPicks) => {
+    setChoosing(false);
+    const profile = picks.profile === null ? "" : ` ${t("new.pickedProfile", { profile: picks.profile })}`;
+    start.mutate(`${t("new.message")} ${t("new.picks", { contract: picks.contract, itemTemplate: picks.itemTemplate })}${profile}`);
+  }, [start, t]);
   const navigate = useNavigate();
   const keys = (plans.data?.plans ?? []).map((plan) => plan.key);
   const openPlan = useCallback((plan: Plan) => void navigate(fillPath(PLANS_PAGE_PATHS.plan, { projectId, planKey: plan.key })), [navigate, projectId]);
@@ -147,7 +163,8 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
 
   return (
     <Stack gap="md">
-      <PagePrimary label={t("new.label")} loading={start.isPending} onClick={() => { start.mutate(t("new.message")); }} />
+      <PagePrimary label={t("new.label")} loading={start.isPending || templates.isPending} onClick={newPlan} />
+      {choosing && <NewPlanDialog opened onClose={() => { setChoosing(false); }} contracts={contracts} items={itemTemplates} profiles={profiles} onStart={startWith} busy={start.isPending} />}
       {failure !== null && (
         <Alert color="red" variant="light" role="alert">
           {failure}
@@ -155,7 +172,7 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       )}
       <QueryState isPending={plans.isPending} error={plans.error} hasData={plans.data !== undefined} onRetry={() => void plans.refetch()}>
         {plans.data?.plans.length === 0 ? (
-          <StateView state={{ kind: "empty", message: t("empty"), action: { label: t("new.label"), onClick: () => { start.mutate(t("new.message")); } } }} />
+          <StateView state={{ kind: "empty", message: t("empty"), action: { label: t("new.label"), onClick: newPlan } }} />
         ) : (
           <CatalogTable<Plan>
             tableId={`plans-${projectId}`}
@@ -169,16 +186,15 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         )}
       </QueryState>
       <RecordReader projectId={projectId} entries={planEntries} openKey={reading} onOpen={setReading} />
-      <ContractTemplates projectId={projectId} />
+      <ContractTemplates templates={templates} />
     </Stack>
   );
 };
 
-/** The contract a new plan starts from, as the installed plugin ships it. */
-const ContractTemplates = ({ projectId }: Readonly<{ projectId: string }>) => {
+/** The plan contracts a new plan can start from, as a plan takes each, the one in use first. */
+const ContractTemplates = ({ templates }: Readonly<{ templates: ReturnType<typeof useContractTemplates> }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const templates = useContractTemplates(projectId);
-  const list = templates.data?.templates ?? [];
+  const list = [...(templates.data?.contracts ?? [])].sort((a, b) => Number(b.inUse) - Number(a.inUse));
   return (
     <QueryState
       isPending={templates.isPending}
@@ -191,8 +207,8 @@ const ContractTemplates = ({ projectId }: Readonly<{ projectId: string }>) => {
       {list.length > 0 && (
         <Accordion variant="separated">
           {list.map((template) => (
-            <Accordion.Item key={template.id} value={template.id}>
-              <Accordion.Control>{t(`templates.${template.id}`)}</Accordion.Control>
+            <Accordion.Item key={template.key} value={template.key}>
+              <Accordion.Control>{t(template.inUse ? "templates.inUse" : "templates.contract", { title: template.title })}</Accordion.Control>
               <Accordion.Panel>
                 <ScrollArea.Autosize mah={360}>
                   <Blocks blocks={parseBlocks(template.text)} />

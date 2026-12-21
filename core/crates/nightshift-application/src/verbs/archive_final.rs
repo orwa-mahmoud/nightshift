@@ -10,6 +10,7 @@ use nightshift_infra::archive_journal;
 use nightshift_infra::carry_forward::{asked_in, Shift, Unfiled};
 use nightshift_infra::filing_links::place;
 use nightshift_infra::folder_move::{self, Recovered};
+use nightshift_infra::open_files::{self, Held};
 use nightshift_infra::revise::{revise, Revised};
 use nightshift_infra::shift_folder::{self, Filing};
 use nightshift_infra::site::Site;
@@ -22,8 +23,35 @@ use super::archive_receipts::{release_agents, release_shift_worktree, VERB};
 /// filing can be finished.
 pub(crate) const INCOMPLETE: u8 = 4;
 
+/// The exit status of a filing that moved nothing, because another program holds a file of the
+/// shift open.
+pub(crate) const HELD: u8 = 5;
+
+/// How the output of such a filing names that program; nothing follows when the system cannot tell.
+pub(crate) const HELD_BY: &str = "held-by ";
+
+/// The program `said` names as holding a file of the shift open, empty when it is not known; `None`
+/// when no filing was held up.
+#[must_use]
+pub(crate) fn held_by(said: &str) -> Option<String> {
+    said.lines()
+        .find_map(|l| l.strip_prefix(HELD_BY.trim_end()))
+        .map(|program| program.trim().to_owned())
+}
+
 /// How often work written while the shift is filed is carried before what is still left is named.
 const PASSES: u8 = 3;
+
+/// What the records of the shift `run`, filed under `shift_id`, are told apart by in the project:
+/// that id, or for a shift with none, the identity of its plan, or its folder's name.
+pub(crate) fn source_of(site: &Site, shift_id: &str, run: &str) -> String {
+    if !shift_id.is_empty() && shift_id != "unknown" {
+        return shift_id.to_owned();
+    }
+    site.path("shift-identity")
+        .and_then(|f| plans::identity_at(&f))
+        .map_or_else(|| run.to_owned(), |i| i.id)
+}
 
 /// One shift to file whole.
 pub(super) struct Whole<'a> {
@@ -43,13 +71,7 @@ impl Whole<'_> {
     /// What the shift's records are told apart by in the project: its id, or for a shift with
     /// none, the identity of its plan, or its folder's name.
     fn source(&self) -> String {
-        if !self.shift_id.is_empty() && self.shift_id != "unknown" {
-            return self.shift_id.to_owned();
-        }
-        self.site
-            .path("shift-identity")
-            .and_then(|f| plans::identity_at(&f))
-            .map_or_else(|| self.run.to_owned(), |i| i.id)
+        source_of(self.site, self.shift_id, self.run)
     }
 
     /// The id the filed folder is claimed by.
@@ -101,9 +123,8 @@ impl Whole<'_> {
     pub(super) fn file(&self) -> u8 {
         for _ in 0..PASSES {
             if is_plain_folder(&self.live) {
-                let left = self.carry_and_move();
-                if !left.is_empty() {
-                    return self.incomplete(&left);
+                if let Err(code) = self.move_live() {
+                    return code;
                 }
             }
             let left = self.settle();
@@ -122,6 +143,55 @@ impl Whole<'_> {
             self.live.display().to_string(),
             "something writes to it again each time it is filed",
         )])
+    }
+
+    /// Take the shift's folder from where it is live into the archive.
+    ///
+    /// # Errors
+    /// The exit status, with why it stays said: a file of it is open, or something is left.
+    fn move_live(&self) -> Result<(), u8> {
+        if let Some(held) = self.held() {
+            // Nothing of this filing has begun, so no name is kept in the archive and no
+            // unfinished filing is left to settle.
+            match shift_folder::give_up_name(&self.filed) {
+                Ok(()) => archive_journal::close(self.site, self.run),
+                Err(e) => eprintln!("{VERB}: {} was not given up: {e}", self.filed.display()),
+            }
+            return Err(self.blocked(&held));
+        }
+        let left = self.carry_and_move();
+        if left.is_empty() {
+            return Ok(());
+        }
+        let Some(held) = self.held() else {
+            return Err(self.incomplete(&left));
+        };
+        for u in &left {
+            eprintln!("  {u}");
+        }
+        Err(self.blocked(&held))
+    }
+
+    /// The file that keeps the shift's folder from moving whole. A filing that has begun to move
+    /// records goes on record by record, and names each that waits.
+    fn held(&self) -> Option<Held> {
+        if shift_folder::holds_records(&self.filed) {
+            return None;
+        }
+        open_files::held_in(&self.live)
+    }
+
+    /// Nothing of the shift moved: say which file is open, and in which program.
+    fn blocked(&self, held: &Held) -> u8 {
+        let by = held.by.as_deref();
+        println!("{HELD_BY}{}", by.unwrap_or_default());
+        eprintln!(
+            "{VERB}: not archived: a file of {} is open in {}: {}. Nothing was moved. Close it, then archive the shift again.",
+            self.run,
+            by.unwrap_or("another program"),
+            held.file.display()
+        );
+        HELD
     }
 
     /// File the planning records an earlier layout kept outside the shift's folder with it. One that

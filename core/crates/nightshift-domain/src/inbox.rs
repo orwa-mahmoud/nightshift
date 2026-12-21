@@ -14,6 +14,14 @@ static POINTER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(- )?(Filed|Carried forward):").expect("compiles"));
 static JOIN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[ \t]*\r?\n[ \t]*").expect("compiles"));
+/// An entry's words that it went on as a draft or into a plan, at the start of a clause: "moved to
+/// draft nqcw", "kept for later as a draft", "added to the plan [Quality](…)".
+static MOVED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?: · |; )(?:it )?(?:(?:is|was) )?(?:now|(?:moved|kept|added|turned|put|staged|carried|became|made|filed)(?: for later)?)(?: (?:to|in|into|as|on))?(?: (?:a|the))?(?: new)? \[?(?:drafts?|plan)\b",
+    )
+    .expect("compiles")
+});
 
 /// One piece of the file, in order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,15 +148,16 @@ impl Reader {
     }
 }
 
-/// Whether an entry carries one of the dispositions (a `|` alternation), after a ` · `; `*`
-/// counts every entry with text.
+/// Whether an entry carries one of the dispositions (a `|` alternation), after a ` · `, or says it
+/// went on as a draft or into a plan, which now holds it; `*` counts every entry with text.
 #[must_use]
 pub fn handled(entry: &str, dispositions: &str) -> bool {
     if dispositions == "*" {
         return entry.chars().any(|c| !c.is_whitespace());
     }
     let joined = JOIN.replace_all(entry, " ").to_lowercase();
-    Regex::new(&format!(" · ({dispositions})")).is_ok_and(|re| re.is_match(&joined))
+    MOVED.is_match(&joined)
+        || Regex::new(&format!(" · ({dispositions})")).is_ok_and(|re| re.is_match(&joined))
 }
 
 /// An entry's key: its first line without the leading `- `, cut at the first ` · `, trimmed.

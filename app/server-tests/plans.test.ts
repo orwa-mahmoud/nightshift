@@ -1,13 +1,13 @@
 import { execFile } from "node:child_process";
 import { chmod, cp, mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH, ERROR_CODES } from "../contracts/api.js";
 import { CHARACTER_PATHS, type CharacterResponse } from "../contracts/characters.js";
 import { ASK_OWNER_SHIFT, PLAN_LACKS, PLAN_PLACES } from "../contracts/plans.js";
-import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, PlanAgentsResponse, AgentDefaults, WorktreeSettings } from "../contracts/plans.js";
+import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, PlanAgentsResponse, AgentDefaults, RuleSettingsResponse, TemplatesResponse, WorktreeSettings } from "../contracts/plans.js";
 import type { ShiftsResponse } from "../contracts/shifts.js";
 import { SKILL_PATHS } from "../contracts/skills.js";
 import { fakeAgentPath, nsCommand, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
@@ -281,9 +281,11 @@ describe("plans and decisions", () => {
     expect(decisions.decisions.find((decision) => decision.id === "k7qm")?.receipt).toBe("archive/export-notes/receipts/02-keep-the-column-heading-n2co.md");
     const workers = (await (await call("GET", `/api/projects/${harborId}/agent-defaults`)).json()) as { agents: AgentDefaults };
     expect(workers.agents.builder).toEqual({ host: "", model: "", effort: "" });
-    const templates = (await (await call("GET", `/api/projects/${harborId}/contract-templates`)).json()) as { templates: { id: string; text: string }[] };
-    expect(templates.templates.map((entry) => entry.id)).toEqual(["punch-list"]);
-    expect(templates.templates[0]?.text.startsWith("# Punch List")).toBe(true);
+    const templates = (await (await call("GET", `/api/projects/${harborId}/contract-templates`)).json()) as TemplatesResponse;
+    expect(templates.contracts.map((entry) => [entry.key, entry.inUse])).toEqual([["recommended", true]]);
+    expect(templates.contracts[0]?.text.startsWith("## Never idle")).toBe(true);
+    expect(templates.contracts[0]?.text).not.toContain("When to use");
+    expect(templates.items.map((entry) => entry.key)).toEqual(["recommended"]);
     const missing = await call("GET", `/api/projects/${harborId}/plans/no-such-plan`);
     expect(missing.status).toBe(404);
     expect(await missing.json()).toEqual({ error: ERROR_CODES.notFound });
@@ -333,25 +335,110 @@ describe("plans and decisions", () => {
 
   });
 
-  it("reads every plain way of saying how an item is checked, after a save and a reopen, and keeps the other warnings", async () => {
+  it("starts a plan on the contract picked, and keeps how its shift works beside it, never in its text, as ns does", async () => {
+    const strict = "# Strict — every item reviewed\n\n## When to use\n\nShifts that ship.\n\n## Reviews\n\n- Review each item before its tick.\n";
+    for (const folder of [project, direct]) {
+      const own = join(folder, ".nightshift/catalogs/plan-contracts/strict.md");
+      await mkdir(dirname(own), { recursive: true });
+      await writeFile(own, strict);
+    }
+    const templates = (await (await call("GET", `/api/projects/${projectId}/contract-templates`)).json()) as TemplatesResponse;
+    expect(templates.contracts.map((entry) => [entry.key, entry.inUse])).toEqual([["recommended", true], ["strict", false]]);
+    expect(templates.contracts[1]?.text).toBe("## Reviews\n\n- Review each item before its tick.\n");
+
+    expect((await call("POST", `/api/projects/${projectId}/plans`, { name: "Delta", contract: "strict" })).status).toBe(200);
+    await ns("plan-new", direct, ["--name", "Delta", "--contract", "strict"]);
+    const list = ".nightshift/plans/delta/punch-list.md";
+    const rules = ".nightshift/plans/delta/rules.json";
+    const text = await readFile(join(project, list), "utf8");
+    expect(text).toContain("## Reviews\n\n- Review each item before its tick.\n\n## Gates");
+    expect(text).not.toContain("Never idle");
+    expect(text).toBe(await readFile(join(direct, list), "utf8"));
+    expect(JSON.parse(await readFile(join(project, rules), "utf8"))).toEqual({ plan: { contract: "strict", itemTemplate: "recommended" } });
+    const unknown = await call("POST", `/api/projects/${projectId}/plans`, { name: "Epsilon", contract: "lenient" });
+    expect(unknown.status).toBe(409);
+    expect(await unknown.text()).toContain("recommended, strict");
+
+    const edits = `/api/projects/${projectId}/plans/delta/edits`;
+    expect((await call("POST", edits, { op: "shift", checks: { kind: "items", count: 3 } })).status).toBe(200);
+    expect((await call("POST", edits, { op: "shift", questions: { ask: true, minutes: 15, onTimeout: "defer" }, hours: 5 })).status).toBe(200);
+    await ns("plan-settings", direct, ["--plan", "Delta", "--checks", "after every 3 items", "--questions", "ask, wait 15 minutes, then leave it open and go on", "--length", "5 hours"]);
+    expect(await readFile(join(project, list), "utf8")).toBe(text);
+    expect(JSON.parse(await readFile(join(project, rules), "utf8"))).toEqual({
+      plan: { contract: "strict", itemTemplate: "recommended" },
+      shift: { verificationProfile: "custom", verificationEvery: "3 items", hours: 5 },
+      askOwner: { mode: "ask", waitMinutes: 15, onTimeout: "defer" },
+    });
+    expect(await readFile(join(project, rules), "utf8")).toBe(await readFile(join(direct, rules), "utf8"));
+    const { plan } = (await (await call("GET", `/api/projects/${projectId}/plans/delta`)).json()) as { plan: Plan };
+    expect(plan.shift).toEqual({
+      checks: { value: { kind: "items", count: 3 }, source: "plan" },
+      questions: { value: { ask: true, minutes: 15, onTimeout: "defer" }, source: "plan" },
+      hours: { value: 5, source: "plan" },
+      commit: { value: true, source: "built-in" },
+      push: { value: false, source: "built-in" },
+    });
+
+    // Every setting of the plan starts from the project's; one of its own holds for it alone and says it differs.
+    const settingsOf = async (query: string) => {
+      const answer = await call("GET", `/api/projects/${projectId}/settings${query}`);
+      expect(answer.status).toBe(200);
+      const { settings } = (await answer.json()) as RuleSettingsResponse;
+      return (name: string) => settings.find((setting) => setting.name === name);
+    };
+    expect((await call("POST", edits, { op: "shift", commit: false })).status).toBe(200);
+    const ofPlan = await settingsOf("?plan=delta");
+    expect(ofPlan("shift.commit")).toMatchObject({ kind: "switch", value: false, source: "own", project: null, builtIn: true, differs: true });
+    expect(ofPlan("shift.push")).toMatchObject({ value: false, source: "built-in", differs: false });
+    expect(ofPlan("plan.contract")).toBeUndefined();
+    const projectSettings = `/api/projects/${projectId}/settings`;
+    expect((await call("POST", projectSettings, { name: "shift.push", value: true })).status).toBe(200);
+    expect((await settingsOf("?plan=delta"))("shift.push")).toMatchObject({ value: true, source: "project" });
+    expect((await settingsOf(""))("shift.push")).toMatchObject({ value: true, source: "project", builtIn: false });
+    expect((await call("POST", `${projectSettings}?plan=delta`, { name: "shift.commit", reset: true })).status).toBe(200);
+    expect((await settingsOf("?plan=delta"))("shift.commit")).toMatchObject({ value: true, source: "built-in", differs: false });
+    expect((await call("POST", `${projectSettings}?plan=delta`, { name: "shift.isolation", value: "sideways" })).status).toBe(409);
+    expect((await call("POST", projectSettings, { name: "shift.push", reset: true })).status).toBe(200);
+
+    // A plan written earlier says them in lines of its own: they are read, and leave its text once it is changed.
+    const alpha = join(project, ".nightshift/plans/alpha/punch-list.md");
+    const older = ALPHA.replace("## Items", "## Shift\n\n- Checks: never\n- Length: 2 hours\n\n## Items");
+    await writeFile(alpha, older);
+    const before = (await (await call("GET", `/api/projects/${projectId}/plans/alpha`)).json()) as { plan: Plan };
+    expect(before.plan.shift?.hours).toEqual({ value: 2, source: "plan" });
+    expect((await call("POST", `/api/projects/${projectId}/plans/alpha/edits`, { op: "shift", hours: 4 })).status).toBe(200);
+    expect(await readFile(alpha, "utf8")).toBe(ALPHA);
+    expect(JSON.parse(await readFile(join(project, ".nightshift/plans/alpha/rules.json"), "utf8"))).toEqual({ shift: { verificationProfile: "fast", verificationEvery: "", hours: 4 } });
+  });
+
+  it("reads every plain way of saying how an item is checked, after a save and a reopen, without asking for one", async () => {
     const path = `/api/projects/${projectId}/plans/alpha`;
     const file = join(project, ".nightshift/plans/alpha/punch-list.md");
-    const uncheckedItems = async () => {
+    const checks = async () => {
       const { plan } = (await (await call("GET", path)).json()) as { plan: Plan };
-      expect(plan.lacks.map((lack) => lack.kind)).toContain(PLAN_LACKS.evidence);
-      return plan.lacks.find((lack) => lack.kind === PLAN_LACKS.verify)?.items ?? [];
+      expect(plan.lacks.map((lack) => lack.kind)).toEqual([PLAN_LACKS.gates, PLAN_LACKS.evidence]);
+      return plan.items.map((item) => item.verify);
     };
     await writeFile(file, ALPHA.replace("- Verify: stays", "- Verify by reading it twice").replace("- Verify: the move", "- Verify the move."));
-    expect(await uncheckedItems()).toEqual([2]);
+    expect(await checks()).toEqual(["by reading it twice", null]);
     const save = async (verify: string) => {
       const { plan } = (await (await call("GET", path)).json()) as { plan: Plan };
       expect((await call("POST", `${path}/edits`, { op: "change", item: "bb22", verify, revision: plan.items[1]?.revision })).status).toBe(200);
-      return uncheckedItems();
+      return checks();
     };
-    expect(await save("<!-- how -->")).toEqual([2]);
-    expect(await save("by looking at the pier")).toEqual([]);
-    expect(await save("the pier is in place")).toEqual([]);
+    expect(await save("by looking at the pier")).toEqual(["by reading it twice", "by looking at the pier"]);
+    expect(await save("the pier is in place")).toEqual(["by reading it twice", "the pier is in place"]);
     expect(await readFile(file, "utf8")).toBe(ALPHA.replace("- Verify: stays", "- Verify by reading it twice").replace("- Verify: the move", "- Verify the move.\n  - Verify: the pier is in place"));
+  });
+
+  it("offers the parts the plan item template in use lists, and the owner's own template replaces the shipped one", async () => {
+    const path = `/api/projects/${projectId}/plans/alpha`;
+    const fields = async () => (((await (await call("GET", path)).json()) as { plan: Plan }).plan.itemFields);
+    expect(await fields()).toEqual([]);
+    const own = join(project, ".nightshift/catalogs/plan-items/recommended.md");
+    await mkdir(dirname(own), { recursive: true });
+    await writeFile(own, "# Ours\n\n## Parts\n\n- **Title** — the line.\n- **What to build** — the words.\n- **Verify** — the commands.\n- **Commit** — the subject.\n");
+    expect(await fields()).toEqual(["verify", "commit"]);
   });
 
   it("keeps the files a suggestion names on an item that another worker is chosen for", async () => {

@@ -6,6 +6,10 @@
     "gates": "Gates",
     "edge-cases": "Edge cases",
     "receipts": "Receipt templates",
+    "plan-items": "Plan items",
+    "plan-contracts": "Plan contracts",
+    "morning-reports": "Morning reports",
+    "profiles": "Profiles",
     "priorities": "Priorities",
     "tags": "Tags"
   },
@@ -15,6 +19,10 @@
     "gates": "The checks that must pass, for each kind of project.",
     "edge-cases": "Situations worth a test, grouped by the kind of work.",
     "receipts": "The shapes an item's receipt can take; one of them is the shape in force.",
+    "plan-items": "The shapes an item of a plan can take: the parts a person fills in for each piece of work.",
+    "plan-contracts": "The rules a plan sets above its items, which the agent keeps for the whole shift.",
+    "morning-reports": "What the report at the end of a shift shows, section by section.",
+    "profiles": "Named sets of choices: one plan item, plan contract, receipt and morning report each, and the permissions. A project or a plan chooses one.",
     "priorities": "How much something matters, most urgent first. Every decision and draft can carry one.",
     "tags": "What something is about. A decision or a draft can carry several."
   },
@@ -56,24 +64,35 @@
     "later": "Move {{title}} later"
   },
   "facts": {
-    "title": "What Nightshift reads from it",
     "ending": "Ending",
     "match": "Matched as",
     "files": "Files it collects",
     "min": "At least",
     "type": "Kind of file",
-    "color": "Colour"
+    "color": "Colour",
+    "planItem": "Plan item",
+    "planContract": "Plan contract",
+    "receipt": "Receipt template",
+    "morningReport": "Morning report",
+    "sudo": "Administrator commands (sudo)",
+    "containers": "Containers",
+    "global-packages": "Global packages",
+    "daemons": "Background services",
+    "external-services": "Sign-ins to outside services"
   },
   "factValues": {
-    "finite": "Finite: ends when its item is done",
-    "open-ended": "Open-ended: runs until the time is up",
+    "finite": "Ends when its item is done",
+    "open-ended": "Runs until the time is up",
     "stack": "A stack, found by its files",
     "plugin": "A plugin's own checks",
     "fallback": "The fallback when nothing else matches",
     "image": "Images",
     "text": "Text",
     "json": "JSON",
-    "any": "Any file"
+    "any": "Any file",
+    "allow": "Allowed",
+    "deny": "Denied",
+    "project": "Project's"
   },
   "problems": {
     "title_one": "{{count}} entry is broken and is not in the catalog",
@@ -109,8 +128,9 @@
     "use": "Put into a plan",
     "hunt": "Start a hunt from it",
     "failed": "The entry could not be read.",
-    "preview": "How it lands in a plan",
-    "receiptUse": "To make this the shape every receipt takes, put its file in the project's rules.json:"
+    "preview": "Its item in a plan",
+    "receiptUse": "To make this the shape every receipt takes, put its file in the project's rules.json:",
+    "more": "More for {{title}}"
   },
   "form": {
     "title": "Title",

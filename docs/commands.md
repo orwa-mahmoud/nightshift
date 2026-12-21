@@ -70,8 +70,11 @@ Where your shell exports a variable another agent is known by, such as `CODEX_HO
 | `ns set-rule <rule> <value>\|--unset --scope shift\|project [--shift <name>]` | Sets one rule for this shift, or for the project. While a shift is armed, only at your request. |
 | `ns reset-shift [--shift <name>]` | Drops the runtime markers, the deadline and a leftover STOP. Keeps the punch list, the history, and what open items have already spent. |
 | `ns purge-workspace --confirm-path <path to .nightshift>` | Resets, then deletes this project's `.nightshift/`. Does not uninstall the plugin. |
-| `ns plan-new --name <name>` | Starts a plan file from the shipped contract with no checks. Keeps a plan that already has the name. |
+| `ns plan-new --name <name> [--contract <key>] [--item-template <key>] [--profile <key>]` | Starts a plan file on a contract from the plan-contracts catalog, with no checks; its items take a plan item template from the plan-items catalog. Each left out is the pick of the profile the plan names, else the one in use. `--profile` names the plan's own profile from the profiles catalog. Keeps a plan that already has the name. |
+| `ns plan-settings --plan <name> [--questions <words>] [--checks <words>] [--length <words>] [--profile <key>]` | Prints, or sets, how a waiting plan's shift works: what happens to a question only you can answer, when its checks run, how long it lasts, and the profile its receipt, morning report and permissions come from. Kept in the plan's own `rules.json`, never in its text; `project` takes the plan's own choice off. |
 | `ns plan-item <id> --from <plan> --to <plan> [--copy]` | Moves one item from one plan into another. The id is the `<!-- id: ... -->` comment on the item's line, and the block is that line and the lines under it, up to the next top-level box or heading. It lands at the end of the target plan's `## Items`. A target plan that does not exist is created the same way `plan-new` starts one. `--copy` leaves the source and gives the new block a fresh id. A ticked item stays until it is unticked. A name that is a live shift's punch list stays until that shift is stopped. Prints `moved <id> <path>` or `copied <id> <new-id> <path>`. |
+| `ns plan rename\|duplicate <plan> --to <name>` | Renames a waiting plan, which keeps its identity, its record, its links and the schedules that start it, or makes a second one with the same contract, checks and items. |
+| `ns plan delete <plan> [--drafts]` | Deletes a waiting plan with its record. `--drafts` first keeps each open item as a draft. Refused while a schedule starts it. |
 | `ns plan-exit` | Leaves the plan room. |
 | `ns plan-record --plan <name> [--action proposed\|approved\|reviewed] [--by <name>]` | Prints who proposed, approved, started and reviewed a plan, and at which revision; with `--action`, adds one line under your name at the plan's current revision. The record gates nothing. |
 | `ns decide <id> approve\|reject\|answer\|follow-up\|later\|ignore [--by <name>] [--note <text>] [--plan <name>] [--submission <id>]` | Records an answer on one parked decision and rebuilds the pages that list it. `answer` gives an answer in words. `follow-up` adds one open item to the named plan, creating the plan when it is missing, and links the item and the decision to each other. With `--submission`, the first answer is the answer and the same submission sent again changes nothing. `later` puts the question into a draft and leaves the default in force. |
@@ -261,10 +264,10 @@ Markdown record. They start nothing and register nothing. `--at`, `--list`, `--r
 `--preflight` are unchanged, and on Windows `ns.ps1 schedule` takes the same verbs and flags.
 
 A project schedule is one file in that project's `.nightshift/schedules/`. A person-wide schedule
-is one file in the per-user Nightshift folder, under `schedules/`. Each start is a file under
+is one file in the per-user Nightshift folder, under `schedules/`. Each run is a file under
 `schedules/starts/<schedule-id>/`, with when it started and ended, how it ended, and the time and
-tokens it used. A plan's start names the shift it began, a prompt's the conversation. A missed time
-is a start whose outcome is `missed`.
+tokens it used. A plan's run names the shift it began, a prompt's the conversation. A missed time
+is a run whose outcome is `missed`.
 
 ```text
 ns schedule add --name Morning --cadence daily --time 04:05 --prompt "Review open pull requests"
@@ -276,7 +279,7 @@ ns schedule pause ID --until 2026-12-31
 ns schedule resume ID
 ns schedule add --schedule ID --outcome missed --started 2026-12-06T00:00:00Z
 ns schedule list --schedule ID
-ns schedule show --start START-ID
+ns schedule show --start RUN-ID
 ns schedule remove ID
 ```
 

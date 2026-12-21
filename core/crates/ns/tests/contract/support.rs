@@ -630,7 +630,7 @@ pub fn execute(mut command: Command, stdin: Option<&[u8]>) -> (String, String, i
         let out = child.wait_with_output().expect("the command ends");
         crate::recorded::Ran::new(out.stdout, out.stderr, out.status.code().unwrap_or(-1))
     } else {
-        crate::recorded::shell(&mut command)
+        crate::recorded::shell_with_input(&mut command, stdin)
     };
     (
         dated(&spelled(&ran.stdout_text())),
@@ -774,6 +774,8 @@ pub fn compare_writes_env(
     native
         .arg(verb)
         .args(args(&native_fixture.project))
+        // This checkout's plugin, whatever copy another test of this process names for itself.
+        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root())
         .envs(env(&native_fixture.project));
     let scrub = |(out, err, code): (String, String, i32), project: &Path| {
         let p = project.to_string_lossy();
@@ -847,7 +849,7 @@ pub fn native_hook(fixture: &Fixture, call: &HookCall<'_>) -> (String, String, i
     let mut native = Command::new(env!("CARGO_BIN_EXE_ns"));
     native
         .args(["hook", call.host, call.hook])
-        .env("NIGHTSHIFT_PLUGIN_ROOT", repo().join("plugins/nightshift"));
+        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root());
     hook_command(native, fixture, call)
 }
 
@@ -971,7 +973,7 @@ pub fn native_watchman(fixture: &Fixture, call: &WatchCall<'_>) -> (String, Stri
     let mut native = Command::new(env!("CARGO_BIN_EXE_ns"));
     native
         .args(["watchman", "--host", call.host])
-        .env("NIGHTSHIFT_PLUGIN_ROOT", repo().join("plugins/nightshift"));
+        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root());
     watch_command(native, fixture, call)
 }
 

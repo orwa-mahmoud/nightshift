@@ -6,7 +6,7 @@
     "<root0.c>"
   ],
   "stdout": {
-    "text": "plan room already open, bound to conversation conv-9\nplan folder .nightshift/plans/<name>/ from the first planning session: start it with ns plan-new --name <working title>, keep the discussion in its discussion.md and its decision threads in its decisions/, one file each\nopen plan: none\nopen thread: flags.md · - Keep the old one?\nplan file: b-plan · b-plan · 1 open\nplan file: fast-start · Fast start · 2 open\nreview morning .nightshift/shifts/night/receipts/morning-2026-12-12.md\nreview receipts .nightshift/shifts/night/receipts/README.md\nreview parked **Pick a name**\nreview snag one snag\nreview open **1. Open one.**\nreview stopped **2. Stopped.**\n"
+    "text": "plan room already open, bound to conversation conv-9\nplan folder .nightshift/plans/<name>/ from the first planning session: start it with ns plan-new --name <working title>, keep the discussion in its discussion.md and its decision threads in its decisions/, one file each\nopen plan: none\nopen thread: flags.md · - Keep the old one?\nplan file: b-plan · b-plan · 1 open\nplan file: fast-start · Fast start · 2 open\nplan contract: recommended · Recommended · in use\nplan item template: recommended · Recommended · in use\nreview morning .nightshift/shifts/night/receipts/morning-2026-12-12.md\nreview receipts .nightshift/shifts/night/receipts/README.md\nreview parked **Pick a name**\nreview snag one snag\nreview open **1. Open one.**\nreview stopped **2. Stopped.**\n"
   },
   "stderr": {
     "text": ""

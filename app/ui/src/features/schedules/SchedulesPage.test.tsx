@@ -1,7 +1,7 @@
 import type { ProjectsResponse } from "@contracts/projects";
 import type { ScheduleStart, ScheduleSummary, SchedulesResponse } from "@contracts/schedules";
 import { ActionCatalog } from "@shared/catalog/catalog";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,6 +24,7 @@ const summary = (overrides: Partial<ScheduleSummary> & Pick<ScheduleSummary, "id
   nextDue: "2026-12-07T03:00:00.000Z",
   running: false,
   file: `${overrides.id}.md`,
+  fields: { every: null, time: "07:00", weekdays: ["mon", "thu"], monthday: null, date: null, timezone: null, prompt: "Tidy up.", plan: null, skill: null, context: null, overlap: "skip", missed: "run", limit: 30 },
   ...overrides,
 });
 
@@ -70,6 +71,7 @@ describe("the schedules screen", () => {
         posts.push({ url, body });
         return json({ schedules: SCHEDULES.schedules });
       }
+      if (url === "/api/schedules/runs") return json({ runs: STARTS.toReversed().map((run) => ({ ...run, schedule: { id: "iqm2", name: "Tidy twice a week", scope: "project", projectId: "p1" } })), unread: [] });
       if (url === "/api/projects") return json(PROJECTS);
       if (url === "/api/projects/p1/plans") return json({ plans: [{ key: "k1", path: null, name: "inspection", contract: "", gates: [], items: [] }] });
       return json(SCHEDULES);
@@ -96,6 +98,27 @@ describe("the schedules screen", () => {
     const outcomes = await screen.findAllByTestId("shift-outcome");
     expect(outcomes.map((badge) => badge.textContent)).toEqual(["Done", "Missed"]);
     expect(screen.getByRole("link", { name: "Shift tidy-logs" })).toHaveAttribute("href", "/projects/p1/shifts/tidy-logs");
+  });
+
+  it("lists every schedule's runs in a view of their own, and opens the schedule one was", async () => {
+    start();
+    await userEvent.click(await screen.findByRole("radio", { name: "Runs" }));
+    expect((await screen.findAllByTestId("shift-outcome")).map((badge) => badge.textContent)).toEqual(["Done", "Missed"]);
+    await userEvent.click(screen.getAllByRole("cell", { name: "Tidy twice a week" })[0] ?? document.body);
+    expect(await screen.findByRole("button", { name: "Run now" })).toBeInTheDocument();
+  });
+
+  it("changes a schedule in the form it was made with, and takes off what was emptied", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Tidy twice a week"));
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    expect(await screen.findByLabelText("Prompt")).toHaveValue("Tidy up.");
+    await userEvent.click(screen.getByRole("button", { name: "More options" }));
+    await userEvent.clear(await screen.findByLabelText("Model", { selector: "input" }));
+    fireEvent.change(screen.getByLabelText("At"), { target: { value: "08:30" } });
+    await userEvent.click(screen.getByRole("button", { name: "Save the changes" }));
+    await waitFor(() => { expect(posts).toHaveLength(1); });
+    expect(posts[0]).toMatchObject({ url: "/api/schedules/change", body: { target: { scope: "project", projectId: "p1" }, id: "iqm2", fields: { time: "08:30", weekdays: ["mon", "thu"], model: "", host: "codex", missed: "run", limit: 30 } } });
   });
 
   it("adds a schedule from the short form", async () => {

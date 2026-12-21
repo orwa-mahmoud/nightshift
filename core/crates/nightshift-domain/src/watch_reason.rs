@@ -55,6 +55,7 @@ pub const REASONS: &[(&str, &str)] = &[
     ),
     ("api-error", "session stopped on an API error - reviving"),
     ("usage-limit", "waiting for the usage limit to reset"),
+    ("signed-out", "waiting for the agent to be signed in again"),
     ("idle-after-limit", "conversation idle after a usage limit"),
     (
         "install-pending",

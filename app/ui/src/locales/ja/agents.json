@@ -26,7 +26,7 @@
     "custom": "独自の接続"
   },
   "plugin": {
-    "current": "{{version}}",
+    "current": "Nightshift {{version}}",
     "currentNoVersion": "インストール済み",
     "old": "{{min}} 以降への更新が必要",
     "missing": "Nightshift なし",
@@ -50,7 +50,6 @@
   "steps": {
     "title": "手順",
     "install": "このコンピューターに {{agent}} はインストールされていません。",
-    "signIn": "{{agent}} にサインインしていません。{{agent}} のコマンドでサインインするか、下で API キーを設定してください。",
     "guide": "{{agent}} の手順を開く"
   },
   "key": {
@@ -100,7 +99,9 @@
       "on": "動作中",
       "off": "動作していない",
       "unknown": "不明"
-    }
+    },
+    "signedInUntil": "{{date}} まで",
+    "endsSoon": "このサインインはまもなく切れます。エージェントを使っても延びません。シフトが止まらないよう、もう一度サインインしてください。"
   },
   "offers": {
     "title": "できること",
@@ -176,7 +177,7 @@
   "try": {
     "answered": "{{agent}} が応答しました。使えます。",
     "action": "試す",
-    "again": "もう一度試す",
+    "again": "もう一度確認",
     "all": "この計画のエージェントをすべて試す",
     "standing": {
       "ready": "{{agent}} はサインイン済みです。",
@@ -213,5 +214,13 @@
       "cursorRestart": "Cursor を再起動します。起動時に新しいバージョンがダウンロードされます。",
       "cursorAgain": "古いバージョンのままの場合は、Customize でマーケットプレイスを削除し、もう一度インポートします。"
     }
+  },
+  "signIn": {
+    "action": "{{agent}} にサインイン",
+    "running": "ブラウザで完了してください。ここは自動で更新されます。",
+    "failed": "サインインは完了しませんでした。",
+    "terminal": "または、ターミナルで実行します:",
+    "copy": "コピー",
+    "copied": "コピーしました"
   }
 }

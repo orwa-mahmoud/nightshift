@@ -11,7 +11,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "decide: the answer is approve, reject, answer, follow-up, later, ignore, wait or label\n"
+    "text": "decide: the answer is approve, reject, answer, follow-up, later, ignore, wait or label, and dismiss for a notice\n"
   },
   "code": 2,
   "changes": []

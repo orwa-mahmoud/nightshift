@@ -12,6 +12,17 @@ import type { ProjectDecision } from "./answer";
 export const decisionsQuery = (projectId: string) =>
   queryOptions({ queryKey: QUERY_KEYS.decisions(projectId), queryFn: ({ signal }) => getJson<DecisionsResponse>(fillPath(PLAN_PATHS.decisions, { projectId }), signal) });
 
+/** The notices kept with one shift's own records, dismissed ones included, newest first. `folder` is the shift's folder under `.nightshift/`. */
+export const useShiftNotices = (projectId: string, folder: string): readonly ProjectDecision[] => {
+  const projects = useProjects();
+  const name = projectById(projects.data, projectId)?.name ?? "";
+  const decisions = useQuery(decisionsQuery(projectId));
+  return useMemo(
+    () => (decisions.data?.decisions ?? []).filter((decision) => decision.notice && decision.path.includes(`/${folder}/`)).map((decision) => ({ ...decision, projectId, projectName: name })).sort((left, right) => right.created.localeCompare(left.created)),
+    [decisions.data, projectId, name, folder],
+  );
+};
+
 /**
  * Every decision of one project that is a question, never a notice, open or answered, each with the
  * project it belongs to. A shift names decisions answered since, and each still opens its own record.

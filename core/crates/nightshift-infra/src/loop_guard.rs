@@ -15,6 +15,7 @@ use serde_json::Value;
 
 use crate::hook_io::field;
 use crate::hosts;
+use crate::said::{said, Said};
 use crate::site::Site;
 
 const BLOCK: &str = "loopGuard";
@@ -229,23 +230,32 @@ pub fn refuse(site: &Site, host: &str, session: &str, payload: &str) -> Option<S
 
 /// What the host's events leave the guard unable to see, for Doctor; empty for a host with no gap.
 #[must_use]
-pub fn gaps(host: &str) -> Vec<String> {
+pub fn gaps(host: &str) -> Vec<Said> {
     let has = |name: &str| hosts::field(host, name).is_some_and(|v| !v.is_empty());
     let mut out = Vec::new();
     if !has("FAILED_EVENTS") && !has("IN_EXIT") {
-        out.push(
+        out.push(said!(
+            "loopGuardNoResult",
             "the host reports no result for a tool call, so repeated failures are not counted"
-                .to_owned(),
-        );
+        ));
     } else if !has("FAILED_EVENTS") {
-        out.push("the host sends no event for a failed call, so a failure is counted only where the payload carries an exit status".to_owned());
+        out.push(said!(
+            "loopGuardNoFailure",
+            "the host sends no event for a failed call, so a failure is counted only where the payload carries an exit status"
+        ));
     }
     if has("FAILED_EVENTS") || has("IN_EXIT") {
         if !has("IN_CALL") {
-            out.push("the host gives a call no id, so an event sent twice counts twice".to_owned());
+            out.push(said!(
+                "loopGuardNoCallId",
+                "the host gives a call no id, so an event sent twice counts twice"
+            ));
         }
         if !has("IN_DURATION") {
-            out.push("the host does not say how long a call took, so calls that overlap are counted in the order they end".to_owned());
+            out.push(said!(
+                "loopGuardNoDuration",
+                "the host does not say how long a call took, so calls that overlap are counted in the order they end"
+            ));
         }
     }
     out

@@ -46,7 +46,7 @@ const SHIFT = {
   openItemId: null,
   tokens: { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 },
   models: [],
-  time: { workingSeconds: 0, pausedSeconds: 0 }, itemTitles: [], pause: null, carried: [],
+  time: { workingSeconds: 0, pausedSeconds: 0 }, itemTitles: [], pause: null, leaves: null, carried: [],
   items: SUBAGENT_ITEMS,
   receipts: [],
   evidence: [],

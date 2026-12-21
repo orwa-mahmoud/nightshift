@@ -14,6 +14,8 @@
   "noticesHint": "来自看守的信息，不需要你处理。",
   "noticesAll": "显示全部 {{count}} 条",
   "noticesFewer": "收起",
+  "noticeDismiss": "关闭",
+  "noticesDismissAll": "全部关闭",
   "answer": {
     "label": "回答",
     "approve": "批准默认选择",
@@ -154,13 +156,9 @@
     "title": "逐个处理",
     "place": "第 {{at}} 个，共 {{of}} 个",
     "left": "还剩 {{number}} 个",
-    "back": "上一个",
-    "skip": "暂时跳过",
-    "next": "下一个",
     "rest": "其余稍后处理",
     "restAsk": "将 {{number}} 个放入草稿？默认选择暂时保留。",
     "restDo": "推迟 {{number}} 个",
-    "stop": "停止",
     "allDone": "这里的决定都已回答",
     "stopped": "还有 {{number}} 个未决",
     "decided": "已决定",
@@ -170,5 +168,15 @@
     "goOn": "继续",
     "openPlan": "打开 {{name}}",
     "list": "查看所有决定"
+  },
+  "change": {
+    "label": "更改答复",
+    "about": "新的答复会取代当前答复。之前的答复会保留在下方。",
+    "stays": {
+      "plan": "它已在计划“{{title}}”中。无论现在如何答复，该条目都会保留；如不再需要，请从计划中移除。",
+      "draft": "它已生成草稿“{{title}}”。无论现在如何答复，草稿都会保留；如不再需要，请将其放弃。"
+    },
+    "cancel": "保留答复",
+    "earlier": "之前的答复"
   }
 }

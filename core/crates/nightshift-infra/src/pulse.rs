@@ -1,12 +1,13 @@
 //! What the post-tool pulse does for every host: the liveness pulse, the item marks, and the
-//! notices it passes to the model (the owner's messages, unanswered phone questions, the receipt
-//! lines, a budget just spent, a standing stop-work order). Silent when there is nothing to say,
+//! notices it passes to the model (the owner's messages, unanswered phone questions, the settings
+//! in force, the receipt lines, a budget just spent, a standing stop-work order). Silent when there is nothing to say,
 //! and never fatal: a tool call never fails because the pulse could not write.
 
 mod cadence;
 pub mod checks;
 mod gone;
 mod owner;
+pub mod settings;
 mod spending;
 
 use cadence::{previous_get, report_due};
@@ -345,15 +346,25 @@ fn bullet<'a>(block: &'a str, field: &str) -> Option<&'a str> {
     })
 }
 
-/// The file of the entry `key` of the catalog `name` this site reads; `None` when it holds none.
-fn entry_file(site: &Site, name: &str, key: &str) -> Option<String> {
-    let root = crate::plugin::root()?;
-    crate::catalog::survey(&root, Some(site), name)
-        .tree
-        .entries
-        .into_iter()
-        .find(|entry| entry.key == key)
-        .map(|entry| entry.file.to_string_lossy().into_owned())
+/// The receipt template an item that names none follows, and whose it is: the owner's
+/// `receipts.templatePath`, else the receipt the profile in force picks; empty when neither names
+/// one, so the shipped sections are written.
+fn shift_receipt_template(site: &Site) -> (String, &'static str) {
+    let owner = receipts(site, "templatePath");
+    if !owner.is_empty() {
+        return (owner, "the owner's template");
+    }
+    crate::profile::project_pick(site, "receipts", "ns pulse")
+        .and_then(|key| crate::catalog::entry_in_force(site, "receipts", &key))
+        .map_or_else(
+            || (String::new(), "the owner's template"),
+            |file| {
+                (
+                    file.to_string_lossy().into_owned(),
+                    "the profile's receipt template",
+                )
+            },
+        )
 }
 
 /// The approach clause on an item-start notice: the sections to write, or the template to follow
@@ -383,16 +394,22 @@ fn receipt_sections(site: &Site, label: &str) -> String {
         .and_then(|b| bullet(b, "Receipt"))
         .filter(|key| !key.is_empty());
     let mut out = String::new();
-    let (template, whose) = match named.map(|key| (key, entry_file(site, "receipts", key))) {
+    let (template, whose) = match named.map(|key| {
+        (
+            key,
+            crate::catalog::entry_in_force(site, "receipts", key)
+                .map(|f| f.to_string_lossy().into_owned()),
+        )
+    }) {
         Some((_, Some(file))) => (file, "the item's receipt template"),
         Some((key, None)) => {
             nightshift_domain::put!(
                 out,
                 "the item names the receipt template {key}, which the receipts catalog does not hold, so "
             );
-            (receipts(site, "templatePath"), "the owner's template")
+            shift_receipt_template(site)
         }
-        None => (receipts(site, "templatePath"), "the owner's template"),
+        None => shift_receipt_template(site),
     };
     if template.is_empty() {
         if folder.is_empty() {
@@ -654,6 +671,11 @@ fn notices(site: &Site) -> String {
     } else {
         String::new()
     };
+    let settings_part = if armed(site) && !exists(site.path("stop")) {
+        settings::notice(site, agent)
+    } else {
+        String::new()
+    };
     let gone_part = if armed(site) && !agent && !exists(site.path("stop")) {
         gone::notice(site)
     } else {
@@ -679,6 +701,7 @@ fn notices(site: &Site) -> String {
         ask,
         comments,
         verdicts,
+        settings_part,
         receipts_part,
         checks_part,
         budget_part,

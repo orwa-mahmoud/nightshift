@@ -99,46 +99,6 @@
     "hint": "Puts the colours, text size, corners, spacing, contrast and motion back as they first were. Your theme, language, background and dock stay.",
     "action": "Restore"
   },
-  "askOwner": {
-    "title": "When a shift needs a decision from you",
-    "noProject": "Add a project first. You can then choose here how its shifts ask you for decisions.",
-    "project": {
-      "label": "Project",
-      "hint": "The choices below apply to every shift of this project, except a shift that has its own. They are saved in the project's rules file."
-    },
-    "shift": "Shift: {{name}}",
-    "useProject": "Use the project's setting",
-    "source": {
-      "shift": "Set for this shift only.",
-      "rules": "Uses the project's setting.",
-      "built-in": "Neither the shift nor the project sets this, so Nightshift's own default applies."
-    },
-    "mode": {
-      "label": "When a decision comes up",
-      "hint": "Every decision comes with a default answer. The shift can go ahead with it and leave the decision for you to review later, or show it in the app and wait a while for your answer.",
-      "default": "Use the default answer",
-      "ask": "Ask me right away"
-    },
-    "wait": {
-      "label": "Minutes to wait for your answer",
-      "hint": "Used when the shift asks you. It works on other items meanwhile."
-    },
-    "onTimeout": {
-      "label": "If you do not answer in time",
-      "hint": "What the shift does once the wait is over. You can still answer later.",
-      "default": "Use the default answer and carry on",
-      "defer": "Leave it open and do other work",
-      "wait": "Keep waiting for my answer"
-    }
-  },
-  "worktrees": {
-    "title": "Builders' worktrees",
-    "noProject": "Add a project first. You can then choose here what happens to its Builders' worktrees.",
-    "autoRemoveMerged": {
-      "label": "Automatically remove merged Builder worktrees",
-      "hint": "A Builder works on its item in a Git worktree, a folder of its own. With this on, that folder is removed once the item is done, its work is reviewed, merged in every repository and checked, and no agent uses it. Branches, commits, receipts, reviews and votes are kept, and so is a worktree that holds anything not committed. With this off, every Builder's worktree stays, also when the shift is archived."
-    }
-  },
   "review": {
     "title": "Reviewing a shift's work",
     "commentKind": {
@@ -187,7 +147,13 @@
     "offered": "Available for new choices",
     "showLabel": "Show {{model}} in lists",
     "offerLabel": "Make {{model}} available for new choices",
-    "unreported": "No longer listed by {{agent}}"
+    "unreported": "No longer listed by {{agent}}",
+    "search": "Find a model",
+    "off": "Not listed in pickers",
+    "notFound": "No model matches.",
+    "preset": "default {{model}}",
+    "count_one": "{{count}} model",
+    "count_other": "{{count}} models"
   },
   "tour": {
     "title": "Tour",
@@ -223,7 +189,8 @@
     "plain": {
       "label": "Plain view",
       "hint": "Shows only which agent and model is at work, such as Claude Code with its model. Character names, marks and roles are hidden."
-    }
+    },
+    "make": "Make and choose them"
   },
   "more": {
     "title": "More pages",
@@ -253,5 +220,62 @@
     "writes": "Before every change",
     "destructive": "Only before something that cannot be undone, or that starts or stops a shift",
     "never": "Never: agents make every change without asking"
+  },
+  "groups": {
+    "label": "Settings groups",
+    "look": {
+      "name": "Look and language",
+      "about": "Colours, text size, language, background and where the menu sits."
+    },
+    "profiles": {
+      "name": "Profiles",
+      "about": "One choice of plan item, contract, receipt, morning report and permissions, for a project or a plan."
+    },
+    "models": {
+      "name": "Models",
+      "about": "Which models every picker lists, and in which order."
+    },
+    "shifts": {
+      "name": "Shifts",
+      "about": "How a shift asks you, and what happens to its work afterwards."
+    },
+    "chat": {
+      "name": "Conversations",
+      "about": "What an agent you talk to may do, and how much it is given to read."
+    },
+    "characters": {
+      "name": "Characters and skills",
+      "about": "Give an agent a name, a way of working, and skills."
+    },
+    "voice": {
+      "name": "Voice",
+      "about": "Dictate your messages and have the answers read aloud."
+    },
+    "app": {
+      "name": "The app",
+      "about": "Updates, the tour, and pages you seldom need."
+    }
+  },
+  "search": {
+    "label": "Find a setting",
+    "none": "No setting matches."
+  },
+  "profiles": {
+    "title": "Profiles",
+    "hint": "A profile names one plan item, plan contract, receipt template and morning report, and the permissions a shift runs with. It holds no text of its own, so a change to a template reaches every profile that names it. A project uses the profile chosen for it; a plan can choose another when it is made. With none chosen, the recommended entries and the project's own permissions are in use.",
+    "permissions": "Permissions",
+    "projects": "Projects that use it",
+    "noProjects": "No project is set up yet.",
+    "shipped": "Comes with Nightshift. Copy it to change what it picks.",
+    "newName": "New profile",
+    "copyOf": "Copy of",
+    "make": "Make it",
+    "taken": "A profile with this name is already there.",
+    "permissionsOfProject": "The project's own"
+  },
+  "project": {
+    "title": "What a project's shifts start from",
+    "pick": "Project",
+    "none": "Add a project first."
   }
 }

@@ -16,7 +16,7 @@ import { parseInline } from "../markdown/parse";
 import { CardTitle } from "../table/CardTitle";
 import { ANSWER_COLOURS, type Answer, type ProjectDecision, STATE_COLOURS } from "./answer";
 import { DecisionLabels } from "./DecisionLabels";
-import { decisionTitle, defaultOf } from "./DecisionView";
+import { askedStart, decisionTitle, defaultOf } from "./DecisionView";
 
 /** The answers a card sends in one click; a rejection asks why and a follow-up names a plan, so both open the decision. */
 type QuickAnswer = Extract<Answer, "approve" | "later" | "ignore">;
@@ -138,6 +138,7 @@ export const DecisionCard = ({
   const { t } = useTranslation(NAMESPACES.decisions);
   const format = useFormat();
   const applied = defaultOf(decision.text);
+  const asked = askedStart(decision.text);
   const open = decision.state === DECISION_STATES.open;
   return (
     <Stack gap="xs" data-testid="decision-card" data-state={decision.state}>
@@ -158,6 +159,12 @@ export const DecisionCard = ({
       <Text size="xs" c="dimmed" lineClamp={2}>
         {about ?? [showProject ? decision.projectName : null, decision.shift === "" ? null : decision.shift, decision.item === "" ? null : decision.item].filter((part) => part !== null).join(" · ")}
       </Text>
+      {/* Enough of the question to answer from the card, when no default says it in one line. */}
+      {applied === null && asked !== "" && (
+        <Text size="sm" lineClamp={3} data-testid="decision-asked">
+          {asked}
+        </Text>
+      )}
       {applied !== null && (
         <Text size="sm" lineClamp={3} data-testid="decision-default">
           <Text span fw={600}>{t("card.default")}</Text> <Inlines inline={applied} />

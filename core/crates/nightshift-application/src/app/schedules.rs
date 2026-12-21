@@ -30,8 +30,6 @@ use super::verbs::{self, VerbError};
 
 /// How often the timer looks at what is due.
 const TICK: Duration = Duration::from_secs(1);
-/// The line `ns schedule add` prints once it recorded a start.
-const ADDED_START: &str = "added start ";
 /// The longest id a schedule has.
 const ID_MAX: usize = 16;
 /// What a schedule's launch needs of its agent, for the words that say so.
@@ -138,6 +136,14 @@ fn listing() -> (Vec<Schedule>, Vec<(String, String)>) {
     (schedules, problems)
 }
 
+/// The starts recorded of the schedule `s`, newest first.
+///
+/// # Errors
+/// Their folder is there but cannot be read.
+pub fn starts_of(s: &Schedule) -> Result<Vec<Start>, ScheduleError> {
+    starts(&Place::of(s), &s.id)
+}
+
 /// The starts recorded of one schedule, newest first.
 ///
 /// # Errors
@@ -146,7 +152,7 @@ pub fn starts(place: &Place, id: &str) -> Result<Vec<Start>, ScheduleError> {
     let schedules = place.folder()?;
     let dir = nightshift_infra::schedule_starts::folder(&schedules)
         .map_err(|e| {
-            ScheduleError::Unreadable(format!("the starts in {}: {e}", schedules.display()))
+            ScheduleError::Unreadable(format!("the runs in {}: {e}", schedules.display()))
         })?
         .join(id);
     let outcomes = values("START_OUTCOMES");
@@ -213,13 +219,15 @@ fn add_start(
     let out = ns(&Place::of(s), &args)?;
     out.lines()
         .find_map(|l| {
-            l.strip_prefix(ADDED_START)
+            // An installed plugin of an earlier version names it `added start <id>`.
+            l.strip_prefix("added run ")
+                .or_else(|| l.strip_prefix("added start "))
                 .and_then(|r| r.split_whitespace().next())
                 .map(str::to_owned)
         })
         .ok_or_else(|| {
             ScheduleError::Refused(format!(
-                "ns schedule add did not name the new start of {}",
+                "ns schedule add did not name the new run of {}",
                 s.id
             ))
         })
@@ -410,12 +418,12 @@ impl Scheduler {
                 .collect::<Vec<_>>()
         });
         for start in open.unwrap_or_else(|e| {
-            eprintln!("ns ui: reading the starts of {} failed: {e:?}", s.file);
+            eprintln!("ns ui: reading the runs of {} failed: {e:?}", s.file);
             Vec::new()
         }) {
             match finish_start(s, &start, now(), "stopped") {
-                Ok(()) => eprintln!("ns ui: the start {start} of {} was left open when the app last stopped; it is recorded as stopped", s.id),
-                Err(e) => eprintln!("ns ui: closing the start {start} of {} failed: {e:?}", s.id),
+                Ok(()) => eprintln!("ns ui: the run {start} of {} was left open when the app last stopped; it is recorded as stopped", s.id),
+                Err(e) => eprintln!("ns ui: closing the run {start} of {} failed: {e:?}", s.id),
             }
         }
     }
@@ -442,7 +450,7 @@ impl Scheduler {
         }
         if let Err(e) = add_missed(s, first, last) {
             eprintln!(
-                "ns ui: recording the missed starts of {} from {first} to {last} failed: {e:?}",
+                "ns ui: recording the missed runs of {} from {first} to {last} failed: {e:?}",
                 s.id
             );
         }
@@ -649,7 +657,7 @@ impl Scheduler {
         }
         drop(inner);
         if let Err(e) = add_start(s, started, Some("skipped"), None, None) {
-            eprintln!("ns ui: recording a skipped start of {} failed: {e:?}", s.id);
+            eprintln!("ns ui: recording a skipped run of {} failed: {e:?}", s.id);
         }
         true
     }
@@ -662,10 +670,7 @@ impl Scheduler {
             Err(e) => {
                 eprintln!("ns ui: the scheduled prompt {} did not start: {e}", s.id);
                 if let Err(e) = add_start(s, started, Some("failed"), None, None) {
-                    eprintln!(
-                        "ns ui: recording the failed start of {} failed: {e:?}",
-                        s.id
-                    );
+                    eprintln!("ns ui: recording the failed run of {} failed: {e:?}", s.id);
                 }
                 return None;
             }
@@ -674,7 +679,7 @@ impl Scheduler {
             Ok(id) => Some((id, prompt)),
             Err(e) => {
                 eprintln!(
-                    "ns ui: recording the start of the prompt {} failed, so it is stopped: {e:?}",
+                    "ns ui: recording the run of the prompt {} failed, so it is stopped: {e:?}",
                     s.id
                 );
                 (prompt.stop)();
@@ -726,7 +731,7 @@ impl Scheduler {
         let Some(project) = &s.project_path else {
             eprintln!("ns ui: the cleanup schedule {} names no project", s.id);
             if let Err(e) = add_start(s, started, Some("failed"), None, None) {
-                eprintln!("ns ui: recording the start of {} failed: {e:?}", s.id);
+                eprintln!("ns ui: recording the run of {} failed: {e:?}", s.id);
             }
             return;
         };
@@ -743,7 +748,7 @@ impl Scheduler {
         };
         let recorded = add_start(s, started, Some(outcome), None, None);
         if let Err(e) = recorded {
-            eprintln!("ns ui: recording the start of {} failed: {e:?}", s.id);
+            eprintln!("ns ui: recording the run of {} failed: {e:?}", s.id);
         }
     }
 
@@ -781,7 +786,7 @@ impl Scheduler {
             }
         };
         if let Err(e) = recorded {
-            eprintln!("ns ui: recording the start of {} failed: {e:?}", s.id);
+            eprintln!("ns ui: recording the run of {} failed: {e:?}", s.id);
         }
     }
 }

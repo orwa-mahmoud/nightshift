@@ -6,7 +6,7 @@
     "pulse"
   ],
   "stdout": {
-    "text": ""
+    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"settings: in force for this shift — Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done; Commit: commit your work, as many commits as you judge unless the contract says; Push: do not push, except where an item says to. `ns punch-list next` gives them with each item, and a notice like this one says when one changes.\"}}\n"
   },
   "stderr": {
     "text": ""
@@ -114,6 +114,30 @@
       "path": ".nightshift/shifts/night/runtime/usage/window",
       "bytes": {
         "text": "1797086512\t76b4783f3045893b\t\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/.shift-log-own",
+      "bytes": {
+        "text": "feb0692b48485aa4\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/shift-log.md",
+      "bytes": {
+        "text": "2026-12-12 22:09:52 (UTC+04:00) · settings in force: Questions: use the default and go on; Checks: never; Length: no limit, the shift ends when every item is done; Commit: commit your work, as many commits as you judge unless the contract says; Push: do not push, except where an item says to\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/usage/settings-told",
+      "bytes": {
+        "text": "Questions: use the default and go on\nChecks: never\nLength: no limit, the shift ends when every item is done\nCommit: commit your work, as many commits as you judge unless the contract says\nPush: do not push, except where an item says to\n"
       },
       "keptTime": false
     }

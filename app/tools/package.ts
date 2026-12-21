@@ -236,6 +236,7 @@ const packagePlugin = (out: string, cores: readonly Core[], manifest: string, sc
     repository: app.repository,
     type: "module",
     bin: { [AGENTS_PACKAGE]: "bin/nightshift.mjs" },
+    scripts: { start: "node bin/nightshift.mjs" },
     files: ["bin", "plugin"],
     engines: app.engines,
     // The newest screens published for the contract the pinned core speaks.

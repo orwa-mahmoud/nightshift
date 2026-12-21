@@ -1,15 +1,17 @@
-import { fillPath } from "@shared/api/paths";
+import { projectTabPath } from "@shared/project-tabs";
 
 export const DECISIONS_PAGE_PATHS = {
   all: "/decisions",
-  /** The open decisions one after another, beside a conversation or on their own. */
-  oneByOne: "/decisions/one-by-one",
 } as const;
 
-export const ONE_BY_ONE_PROJECT = "project";
+/** While the address holds it, the decisions of that list are gone through one by one, filling the screen. */
+export const ONE_BY_ONE = "one-by-one";
+
+/** Where the decisions of one project are listed, or every project's when it names none. */
+export const decisionsPath = (projectId: string): string => (projectId === "" ? DECISIONS_PAGE_PATHS.all : projectTabPath(projectId, "decisions"));
 
 /** Going through one project's decisions one by one, or every project's when it names none. */
 export const oneByOnePath = (projectId: string): string => {
-  const path = fillPath(DECISIONS_PAGE_PATHS.oneByOne, {});
-  return projectId === "" ? path : `${path}?${new URLSearchParams({ [ONE_BY_ONE_PROJECT]: projectId }).toString()}`;
+  const path = decisionsPath(projectId);
+  return `${path}${path.includes("?") ? "&" : "?"}${new URLSearchParams({ [ONE_BY_ONE]: "on" }).toString()}`;
 };

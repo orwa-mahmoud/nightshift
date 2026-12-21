@@ -17,7 +17,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { resumeShift } from "./api";
-import { isPaused, isUnstarted, standingKey } from "./standing";
+import { isPaused, isSetBack, isUnstarted, standingKey } from "./standing";
 
 /** Since when a shift is paused and why, in one line for a list. */
 export const PauseLine = ({ pause }: Readonly<{ pause: ShiftPause | null }>) => {
@@ -44,7 +44,7 @@ export const PausedShift = ({ projectId, shift }: Readonly<{ projectId: string; 
   const choices = useModelChoices({ connections: true, needs: "shift", role: MODEL_ROLES.coordinator, projectId });
   const [seat, setSeat] = useState(SAME_AGENT);
   const unstarted = isUnstarted(shift);
-  const startable = isPaused(shift) || unstarted;
+  const startable = isPaused(shift) || isSetBack(shift) || unstarted;
   useAction(
     () => ({
       descriptor: {

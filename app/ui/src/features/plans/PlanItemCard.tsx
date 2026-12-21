@@ -2,7 +2,7 @@ import type { PlanItem, WorkSuggestion } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { classNames } from "@core/class-names";
 import { ActionIcon, Badge, Group, Menu, Paper, Spoiler, Stack, Text, Tooltip } from "@mantine/core";
-import { IconArrowDown, IconArrowUp, IconDots, IconPencil, IconTrash } from "@tabler/icons-react";
+import { IconArrowDown, IconArrowRight, IconArrowUp, IconCopy, IconDots, IconPencil, IconTrash } from "@tabler/icons-react";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { StateView } from "@shared/ui/StateView";
@@ -18,6 +18,7 @@ import { parseBlocks } from "@shared/markdown/parse";
 import { InlineText } from "@shared/markdown/InlineText";
 
 import { ItemEditor, type ItemPart } from "./ItemEditor";
+import { ItemToPlan } from "./ManagePlan";
 import { ItemSuggestion } from "./ItemSuggestion";
 import { usePlanInHand } from "./assignments/context";
 import { ItemAgents } from "./assignments/ItemAgents";
@@ -48,6 +49,8 @@ export const PlanItemCard = ({ item, picked, suggestion }: Readonly<{ item: Plan
   const links = useMemo(() => recordLinks(projectId, plan.path), [projectId, plan.path]);
   const [editing, setEditing] = useState<ItemPart | "title" | null>(null);
   const [removing, setRemoving] = useState(false);
+  /** The item on its way to another plan. */
+  const [sending, setSending] = useState<"move" | "copy" | null>(null);
   const moving = useActionClick(PLAN_ACTIONS.move);
   const taking = useActionClick(PLAN_ACTIONS.remove);
   const card = useRef<HTMLDivElement>(null);
@@ -85,14 +88,17 @@ export const PlanItemCard = ({ item, picked, suggestion }: Readonly<{ item: Plan
               <Menu.Dropdown>
                 <Menu.Item leftSection={<IconArrowUp size={14} />} disabled={item.number === 1} onClick={() => { move(item.number - 1); }}>{t("edit.up")}</Menu.Item>
                 <Menu.Item leftSection={<IconArrowDown size={14} />} disabled={item.number === count} onClick={() => { move(item.number + 1); }}>{t("edit.down")}</Menu.Item>
+                <Menu.Item leftSection={<IconArrowRight size={14} />} disabled={item.id === null} onClick={() => { setSending("move"); }}>{t("manage.item.move")}</Menu.Item>
+                <Menu.Item leftSection={<IconCopy size={14} />} disabled={item.id === null} onClick={() => { setSending("copy"); }}>{t("manage.item.copy")}</Menu.Item>
                 <Menu.Item leftSection={<IconTrash size={14} />} color="red" onClick={() => { setRemoving(true); }}>{t("edit.remove")}</Menu.Item>
               </Menu.Dropdown>
             </Menu>
           </Group>
         </Group>
         <ConfirmDialog opened={removing} title={t("edit.removeTitle")} body={item.title} action={t("edit.remove")} onClose={() => { setRemoving(false); }} onConfirm={() => { taking.send({ ...named, revision: item.revision }); }} />
+        {sending !== null && item.id !== null && <ItemToPlan projectId={projectId} planKey={planKey} item={{ ...item, id: item.id }} copy={sending === "copy"} onClose={() => { setSending(null); }} />}
         {moveProblem !== null && <StateView state={{ kind: "failed", message: moveProblem }} />}
-        {editing !== null && <ItemEditor projectId={projectId} planKey={planKey} item={item} focus={editing} onClose={() => { setEditing(null); }} />}
+        {editing !== null && <ItemEditor projectId={projectId} planKey={planKey} item={item} fields={plan.itemFields} focus={editing} onClose={() => { setEditing(null); }} />}
         <LabelBadges labels={labels} priority={item.priority} tags={[]} />
         {editing === null && blocks.length > 0 && (
           <Spoiler maxHeight={BODY_FOLD} showLabel={tCommon("longText.more")} hideLabel={tCommon("longText.less")}>

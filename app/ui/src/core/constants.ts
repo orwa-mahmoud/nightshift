@@ -32,13 +32,15 @@ export const QUERY_KEYS = {
   startOptions: (projectId: string, planKey: string) => ["start-options", projectId, planKey] as const,
   decisions: (projectId: string) => ["decisions", projectId] as const,
   askOwnerOf: (projectId: string) => ["ask-owner", projectId] as const,
-  askOwner: (projectId: string, shiftId: string | null) => ["ask-owner", projectId, shiftId ?? ""] as const,
   worktreesOf: (projectId: string) => ["worktrees", projectId] as const,
-  worktrees: (projectId: string, shiftId: string | null) => ["worktrees", projectId, shiftId ?? ""] as const,
+  /** Every setting of a project, a waiting plan or a shift. */
+  ruleSettingsOf: (projectId: string) => ["rule-settings", projectId] as const,
+  ruleSettings: (projectId: string, place: string) => ["rule-settings", projectId, place] as const,
   history: (projectId: string) => ["history", projectId] as const,
   /** The records the project's condensed history stands for, checked against its summaries. */
   originals: (projectId: string) => ["history", projectId, "originals"] as const,
   health: ["health"],
+  leftWorktrees: (projectId: string) => ["health", "worktrees", projectId] as const,
   projectHealth: (projectId: string) => ["health", projectId] as const,
   cleanPreview: (projectId: string, shift: string | null) => ["health", projectId, "clean", shift ?? ""] as const,
   cleanHistory: (projectId: string) => ["health", projectId, "clean-history"] as const,
@@ -47,6 +49,8 @@ export const QUERY_KEYS = {
   allCatalogs: ["catalogs"],
   catalogs: (place: string) => ["catalogs", place] as const,
   catalogEntry: (place: string, catalog: string, key: string) => ["catalogs", place, catalog, key] as const,
+  /** Under the catalogs, so a change to any catalog reads again which profile each project uses. */
+  profileUses: ["catalogs", "profile-uses"] as const,
   usage: ["usage"],
   schedules: ["schedules"],
   shiftDiff: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "diff"] as const,

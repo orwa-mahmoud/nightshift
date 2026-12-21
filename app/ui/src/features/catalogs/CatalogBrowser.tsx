@@ -3,7 +3,7 @@ import { CATALOG_ACTIONS, CATALOG_SOURCES } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
 import { Chip, Group, Menu, Stack, Switch, Text, Title } from "@mantine/core";
 import type { RecordEntry } from "@shared/records/RecordReader";
-import { RecordReader } from "@shared/records/RecordReader";
+import { RecordReader, READER_SURFACES } from "@shared/records/RecordReader";
 import { FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
 import { InPageBar, PrimaryButton } from "@shared/ui/PageActions";
 import { StateView } from "@shared/ui/StateView";
@@ -17,7 +17,7 @@ import { EntryView } from "./EntryView";
 import { Refusal } from "./Refusal";
 import type { CatalogPlace, TreeFilter } from "./tree";
 import { buildTree, DEFAULT_SCOPE, entriesUnder, parentOf, scopesFor } from "./tree";
-import { useCatalogTitle } from "./words";
+import { isCatalogName, useCatalogTitle } from "./words";
 import { useCatalogActions } from "./use-catalog-actions";
 import { CardGrid, FolderBody, type MoveEntry, Problems, type Sort, SORTS } from "./CatalogTree";
 
@@ -186,6 +186,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
         catalog !== undefined &&
         root !== null && (
           <Stack gap="lg" data-testid="catalog-tree" data-catalog={catalog.name}>
+            {isCatalogName(catalog.name) && <Text size="sm">{t(`about.${catalog.name}`)}</Text>}
             <Problems problems={catalog.problems} onOpen={(key) => { setOpen({ catalog: catalog.name, key }); }} />
             {root.entries.length === 0 && root.folders.length === 0 ? (
               <StateView state={{ kind: "empty", message: t("filter.none") }} />
@@ -207,7 +208,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
           </Stack>
         )
       )}
-      <RecordReader projectId={place} entries={reading} openKey={open?.key ?? null} onOpen={openInCatalog} />
+      <RecordReader projectId={place} entries={reading} openKey={open?.key ?? null} onOpen={openInCatalog} surface={READER_SURFACES.dialog} />
       {ask !== null && askCatalog !== undefined && <ChangeDialog place={place} catalog={askCatalog} ask={ask.ask} onClose={() => { setAsk(null); }} onDone={done} />}
     </Stack>
   );

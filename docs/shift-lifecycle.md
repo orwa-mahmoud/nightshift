@@ -98,9 +98,11 @@ ns start-shift --shift night-work
 
 ## Deadlines
 
-A shift ends when its list is done, and a deadline is optional: `- Length: 5 hours` in the plan, hours
-named to Hunt, or `--hours 5` or `--until 2026-12-20T18:00` on `ns start-shift`. Open-ended work needs one. At the
-deadline the agent finishes the unit in hand and starts nothing new.
+A shift ends when its list is done, and a deadline is optional: a length the plan chose (on its page in
+the app, or `ns plan-settings --length "5 hours"`), hours named to Hunt, or `--hours 5` or
+`--until 2026-12-20T18:00` on `ns start-shift`. Open-ended work needs one. At the deadline the agent
+finishes the unit in hand and starts nothing new. The agent is told the end time with each item, and
+again as soon as it moves.
 
 A deadline that passes while the shift is paused is named and dropped: the shift goes on without one.
 `ns start-shift --shift night-work --hours 4` gives it a new one, counted from now.

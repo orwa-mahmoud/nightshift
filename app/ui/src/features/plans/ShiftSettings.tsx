@@ -1,7 +1,7 @@
 import type { Plan, PlanShift, ShiftChecks, ShiftQuestions } from "@contracts/plans";
 import { ASK_TIMEOUTS, CHECK_TIMES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { Select, Stack } from "@mantine/core";
+import { Select, Stack, Switch } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { useShiftLines } from "@shared/records/shift-lines";
 import { StateView } from "@shared/ui/StateView";
@@ -19,14 +19,14 @@ const NO_LIMIT = 0;
 
 /**
  * How the plan's shift will work: when its checks run, what happens to a question only the person can
- * answer, and how long it may last. Each shows today's value, where it comes from and what it does,
+ * answer, how long it may last, and whether its work is committed and pushed. Each shows today's value, where it comes from and what it does,
  * and is written on the plan as it is chosen. It reaches that shift alone.
  */
 export const ShiftSettings = ({ projectId, planKey, shift }: Readonly<{ projectId: string; planKey: Plan["key"]; shift: PlanShift }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const lines = useShiftLines();
   const saving = useActionClick(PLAN_ACTIONS.shift);
-  const set = (change: Readonly<{ checks?: ShiftChecks; questions?: ShiftQuestions; hours?: number }>) => { saving.send({ projectId, planKey, ...change }); };
+  const set = (change: Readonly<{ checks?: ShiftChecks; questions?: ShiftQuestions; hours?: number; commit?: boolean; push?: boolean }>) => { saving.send({ projectId, planKey, ...change }); };
   const checks = shift.checks.value;
   const questions = shift.questions.value;
   const hours = shift.hours.value;
@@ -62,6 +62,12 @@ export const ShiftSettings = ({ projectId, planKey, shift }: Readonly<{ projectI
           comboboxProps={{ withinPortal: false }}
         />
         {hours !== NO_LIMIT && <Count label={t("shift.hours.count")} value={hours} unit={t("shift.units.hours")} onSave={(next) => { set({ hours: next }); }} />}
+      </SettingRow>
+      <SettingRow label={t("shift.commit.label")} choice={shift.commit} says={t(shift.commit.value ? "shift.commit.says.on" : "shift.commit.says.off")}>
+        <Switch aria-label={t("shift.commit.label")} checked={shift.commit.value} disabled={saving.pending} onChange={(event) => { set({ commit: event.currentTarget.checked }); }} />
+      </SettingRow>
+      <SettingRow label={t("shift.push.label")} choice={shift.push} says={t(shift.push.value ? "shift.push.says.on" : "shift.push.says.off")}>
+        <Switch aria-label={t("shift.push.label")} checked={shift.push.value} disabled={saving.pending} onChange={(event) => { set({ push: event.currentTarget.checked }); }} />
       </SettingRow>
       {saving.problem !== null && <StateView state={{ kind: "failed", message: saving.problem }} />}
     </Stack>

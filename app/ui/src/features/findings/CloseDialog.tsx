@@ -9,26 +9,30 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FINDING_ACTIONS } from "./FindingActions";
 
-/** Closes a finding: what became of it, each choice saying what it means, and the commit or the reason the log keeps. */
-export const CloseDialog = ({ projectId, finding, onClose }: Readonly<{ projectId: string; finding: OpenFinding; onClose: () => void }>) => {
+/** Closes one finding or several together: what became of them, each choice saying what it means, and the commit or the reason the log keeps. */
+export const CloseDialog = ({ projectId, findings, onClose }: Readonly<{ projectId: string; findings: readonly OpenFinding[]; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.findings);
   const { t: tCommon } = useTranslation();
   const [as, setAs] = useState<FindingDisposition>("fixed");
   const [note, setNote] = useState("");
-  const closing = useActionClick(FINDING_ACTIONS.close, onClose);
+  const closing = useActionClick(FINDING_ACTIONS.closeMany, onClose);
   const missing = as !== "ignored" && note.trim() === "";
   return (
-    <Dialog opened onClose={onClose} title={t("close.title")} radius="lg">
+    <Dialog opened onClose={onClose} title={findings.length === 1 ? t("close.title") : t("close.titleMany", { number: findings.length })} radius="lg">
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          closing.send({ projectId, findingId: finding.id, as, note: note.trim() });
+          closing.send({ projectId, findingIds: findings.map((finding) => finding.id), as, note: note.trim() });
         }}
       >
         <Stack gap="md" data-testid="close-finding">
-          <Text size="sm" fw={600}>
-            <InlineText text={finding.title} />
-          </Text>
+          <Stack gap={4} mah={160} style={{ overflow: "auto" }}>
+            {findings.map((finding) => (
+              <Text key={finding.id} size="sm" fw={600}>
+                <InlineText text={finding.title} />
+              </Text>
+            ))}
+          </Stack>
           <Radio.Group label={t("close.as")} value={as} onChange={(value) => { setAs(FINDING_DISPOSITIONS.find((each) => each === value) ?? "fixed"); }}>
             <Stack gap="xs" mt={6}>
               {FINDING_DISPOSITIONS.map((value) => (
@@ -47,7 +51,7 @@ export const CloseDialog = ({ projectId, finding, onClose }: Readonly<{ projectI
               {tCommon("actions.cancel")}
             </Button>
             <Button type="submit" loading={closing.pending} disabled={missing}>
-              {t("close.do")}
+              {findings.length === 1 ? t("close.do") : t("close.doMany", { number: findings.length })}
             </Button>
           </Group>
         </Stack>

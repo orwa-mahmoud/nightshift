@@ -131,6 +131,49 @@ fn on_a_branch(record: &Path, checkout: &Path) -> Result<(), Keep> {
     })
 }
 
+/// Whether the owner's checkout `co` holds everything on `branch`.
+fn in_checkout(co: &Path, branch: &str) -> Result<(), Keep> {
+    if succeeds(co, &["merge-base", "--is-ancestor", branch, "HEAD"]) {
+        return Ok(());
+    }
+    Err(Keep::NotMerged {
+        commit: branch.to_owned(),
+        into: co.display().to_string(),
+    })
+}
+
+/// What the worktree of `record` holds, looked at in `folder`, when nothing in it would be lost.
+fn looked_through(record: &Path, co: &Path, folder: &Path) -> Result<Held, Keep> {
+    if let Some(command) = unfinished(folder).map_err(Keep::Unreadable)? {
+        return Err(Keep::Unfinished(command.to_owned()));
+    }
+    on_a_branch(record, co)?;
+    worktree_contents::read(folder, co, &known(record))
+}
+
+/// Whether [`release`] would take the worktree away that `record` names, changing nothing.
+///
+/// # Errors
+/// Why it would stay.
+pub fn may_go(workspace: &Path, record: &Path) -> Result<(), Keep> {
+    let said = |name| field(record, name).ok_or(Keep::NotRecorded);
+    let (path, branch, checkout) = (said("path")?, said("branch")?, said("checkout")?);
+    let (home, co) = (Path::new(&path), Path::new(&checkout));
+    if !belongs(workspace, home, co) {
+        return Err(Keep::Elsewhere);
+    }
+    let now = place(record, home);
+    if let Some(why) = out_of_reach(&now) {
+        return Err(Keep::Unreachable(why));
+    }
+    if toplevel(&now).is_none() {
+        return Err(Keep::NotAWorktree);
+    }
+    in_checkout(co, &branch)?;
+    looked_through(record, co, &now)?;
+    worktree_contents::vacant(&now)
+}
+
 /// Release the worktree `record` names, when it belongs to `workspace`. `kind` (shift, agent or
 /// reviewer) is how the line names it. A folder that Git lists no more clears the record.
 #[must_use]
@@ -188,23 +231,13 @@ pub fn release(workspace: &Path, record: &Path, kind: &str) -> Released {
     if toplevel(&now).is_none() {
         return Released::Untouched;
     }
-    if !succeeds(co, &["merge-base", "--is-ancestor", &branch, "HEAD"]) {
-        let merged = Keep::NotMerged {
-            commit: branch.clone(),
-            into: checkout.clone(),
-        };
+    if let Err(merged) = in_checkout(co, &branch) {
         return kept(
             &format!("branch {branch} is not merged into {checkout}"),
             &merged.next(&at),
         );
     }
-    let look = |folder: &Path| -> Result<Held, Keep> {
-        if let Some(command) = unfinished(folder).map_err(Keep::Unreadable)? {
-            return Err(Keep::Unfinished(command.to_owned()));
-        }
-        on_a_branch(record, co)?;
-        worktree_contents::read(folder, co, &known(record))
-    };
+    let look = |folder: &Path| looked_through(record, co, folder);
     let taken = look(&now)
         .and_then(|_| worktree_contents::vacant(&now))
         .map_err(|why| {

@@ -113,7 +113,8 @@ pub fn starter_lines() -> String {
 /// Whether an agent is at work, or a start of it is under way.
 #[must_use]
 pub fn busy(site: &Site, agent: &str) -> bool {
-    running(site, agent) || starting(site, agent)
+    // In this order: a start that completes between the two questions is at work by the second.
+    starting(site, agent) || running(site, agent)
 }
 
 /// Whether another process is starting the agent now: its record is written before its worker runs.

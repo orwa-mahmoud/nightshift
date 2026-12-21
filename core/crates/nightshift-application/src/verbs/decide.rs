@@ -4,7 +4,7 @@
 //! answer is the answer: the same submission sent again changes nothing, and any other is told who
 //! answered. An answer that comes after a live card's default shipped is recorded as a follow-up,
 //! and an answer to a live card reaches the shift as a message. `wait` returns once the decision
-//! is answered.
+//! is answered. `dismiss` puts a notice aside, which asks nothing and takes no answer.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -131,17 +131,21 @@ pub fn run(args: &[String]) -> u8 {
     if c.id.is_empty() {
         return usage_error("an id is required");
     }
-    if c.answer == "wait" {
-        return wait(&c);
+    match c.answer.as_str() {
+        "wait" => wait(&c),
+        "label" => label(&c),
+        "dismiss" => dismiss(&c),
+        _ => give(&c),
     }
-    if c.answer == "label" {
-        return label(&c);
-    }
-    let status = match asked(&c) {
+}
+
+/// Give the decision the answer asked for, and tell the shift that waits for it.
+fn give(c: &Call) -> u8 {
+    let status = match asked(c) {
         Ok(status) => status,
         Err(code) => return code,
     };
-    let (site, ns, by) = match resolve(&c) {
+    let (site, ns, by) = match resolve(c) {
         Ok(found) => found,
         Err(code) => return code,
     };
@@ -158,7 +162,7 @@ pub fn run(args: &[String]) -> u8 {
         );
     };
     let text = fs::read_to_string(&file).unwrap_or_default();
-    if let Some(code) = settled(&text, &c) {
+    if let Some(code) = settled(&text, c) {
         return code;
     }
     if status == ask::PUT_OFF && put_off(&site, &text, &c.id).is_some() {
@@ -174,7 +178,7 @@ pub fn run(args: &[String]) -> u8 {
     // Put off, the default simply stands: there is nothing for the shift to rework.
     let late = status != ask::PUT_OFF && card.is_some_and(|card| card.default_shipped(epoch_now()));
     let title = title_of(&text, &c.id);
-    let link = match taken_up(&c, &site, &file, &text) {
+    let link = match taken_up(c, &site, &file, &text) {
         Ok(link) => link,
         Err(code) => return code,
     };
@@ -194,7 +198,12 @@ pub fn run(args: &[String]) -> u8 {
     }
     drop(held);
     let pages_site = pages_site(site, &ns, &file);
-    if card.is_some() && !c.submission.is_empty() {
+    // An agent that read the first answer hears of the one that takes its place.
+    let changed = !decision::State::of(&record::get(&text, "status")).is_open()
+        && pages_site
+            .path("armed")
+            .is_some_and(|marker| marker.is_file());
+    if changed || card.is_some() && !c.submission.is_empty() {
         let message = ask::answer_message(&title, &c.id, status, &c.note, late);
         tell_shift(&pages_site, &message);
     }
@@ -227,6 +236,53 @@ fn title_of(text: &str, id: &str) -> String {
     Some(decision::shown_title(text))
         .filter(|t| !t.is_empty())
         .unwrap_or_else(|| id.to_owned())
+}
+
+/// Put a notice aside: its record stays, and no list shows it as open again. A second time changes
+/// nothing. A question is refused, since a dismissal would leave it without an answer.
+fn dismiss(c: &Call) -> u8 {
+    let (site, ns, by) = match resolve(c) {
+        Ok(found) => found,
+        Err(code) => return code,
+    };
+    let Some(held) = site
+        .path("lock")
+        .and_then(|lock| PidLock::acquire(&lock, 10))
+    else {
+        return refuse("the lock is busy", "wait, then run ns decide again");
+    };
+    let Some(file) = find_notice(&ns, &c.id) else {
+        return refuse(
+            &format!("no notice {}", c.id),
+            "a decision is answered: approve, reject, answer, follow-up, later or ignore",
+        );
+    };
+    let text = fs::read_to_string(&file).unwrap_or_default();
+    if decision::State::of(&record::get(&text, "status")).is_open() {
+        let given = [
+            ("status", "ignored".to_owned()),
+            ("by", by.clone()),
+            ("answered", local_now(Precision::Minute)),
+        ];
+        let set = given
+            .iter()
+            .try_fold(text, |text, (key, value)| record::set(&text, key, value));
+        if set.is_none_or(|text| write::replace(&file, &text).is_err()) {
+            return refuse(
+                &format!("notice {} was not updated", c.id),
+                "check that .nightshift/ is writable, then run this again",
+            );
+        }
+    }
+    drop(held);
+    if !listed(&pages_site(site, &ns, &file), false) {
+        return refuse(
+            "the notice is dismissed, but the pages that list it were not rewritten",
+            "run ns pages",
+        );
+    }
+    println!("ok dismiss {} by {by}", c.id);
+    0
 }
 
 /// Set the decision's priority or its tags, answered or not; an empty value takes them off.
@@ -383,7 +439,7 @@ fn pages_site(site: Site, ns: &Path, file: &Path) -> Site {
 fn asked(c: &Call) -> Result<&'static str, u8> {
     let Some(status) = status_of(&c.answer) else {
         return Err(usage_error(
-            "the answer is approve, reject, answer, follow-up, later, ignore, wait or label",
+            "the answer is approve, reject, answer, follow-up, later, ignore, wait or label, and dismiss for a notice",
         ));
     };
     if c.answer == "answer" && c.note.trim().is_empty() {
@@ -479,6 +535,17 @@ fn id_of(file: &Path) -> Option<String> {
         return Some(header);
     }
     decision::file_id(&file.file_name()?.to_string_lossy())
+}
+
+/// The live notice whose file name ends with `id`.
+fn find_notice(ns: &Path, id: &str) -> Option<PathBuf> {
+    decision_files(ns).into_iter().find(|f| {
+        f.file_name()
+            .and_then(|n| decision::file_id(&n.to_string_lossy()))
+            .as_deref()
+            == Some(id)
+            && fs::read_to_string(f).is_ok_and(|text| decision::is_notice(&text))
+    })
 }
 
 fn decision_files(ns: &Path) -> Vec<PathBuf> {

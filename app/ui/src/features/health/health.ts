@@ -1,5 +1,5 @@
 import type { HealthFinding, HealthLevel, ProjectHealth } from "@contracts/health";
-import { HEALTH_AREAS, HEALTH_LEVELS } from "@contracts/health";
+import { HEALTH_AREAS, HEALTH_LEVELS, HEALTH_STATES } from "@contracts/health";
 import { projectIdField } from "@shared/catalog/arguments";
 
 /** A finding with the shift its report is about. */
@@ -34,17 +34,8 @@ export const findingsOf = (health: ProjectHealth): readonly PlacedFinding[] => {
   return LEVEL_ORDER.flatMap((level) => once.filter(({ finding }) => finding.level === level));
 };
 
-/**
- * The findings about the computer, which every project's report repeats, split from each project's
- * own: the page shows them once, as one report of the first project read, so a fix runs there.
- */
-export const splitComputer = (projects: readonly ProjectHealth[]): { readonly computer: ProjectHealth | null; readonly projects: readonly ProjectHealth[] } => {
-  const own = projects.map((health) => ({ ...health, reports: health.reports.map((report) => ({ ...report, findings: report.findings.filter((finding) => !aboutComputer(finding)) })) }));
-  const first = projects.find((health) => health.reports.some((report) => report.findings.some(aboutComputer)));
-  if (first === undefined) return { computer: null, projects: own };
-  const findings = projects.flatMap((health) => health.reports.flatMap((report) => report.findings.filter(aboutComputer)));
-  return { computer: { ...first, reports: [{ shift: null, findings }] }, projects: own };
-};
+/** A project's report without what is about the computer, which the main Health page says once, for every project. */
+export const ownFindings = (health: ProjectHealth): ProjectHealth => ({ ...health, reports: health.reports.map((report) => ({ ...report, findings: report.findings.filter((finding) => !aboutComputer(finding)) })) });
 
 /** How many findings a project has at each level. */
 export const countsOf = (health: ProjectHealth): Readonly<Record<HealthLevel, number>> => {
@@ -60,6 +51,22 @@ export const worstOf = (health: ProjectHealth): HealthLevel => {
   return counts.attention > 0 ? HEALTH_LEVELS.attention : HEALTH_LEVELS.works;
 };
 
+
+/** How many of a project's findings ask for something. */
+export const problemsIn = (health: ProjectHealth): number => {
+  const counts = countsOf(health);
+  return counts.broken + counts.attention;
+};
+
+/** The projects with the most to put right first: those that could not be read, then by what is broken and what needs attention, then by name. */
+export const troubledFirst = (projects: readonly ProjectHealth[]): readonly ProjectHealth[] => {
+  const weight = (health: ProjectHealth): readonly number[] => [health.state === HEALTH_STATES.failed ? 1 : 0, countsOf(health).broken, countsOf(health).attention];
+  return projects.toSorted((left, right) => {
+    const other = weight(right);
+    const difference = weight(left).map((mine, at) => (other[at] ?? 0) - mine).find((each) => each !== 0);
+    return difference ?? left.name.localeCompare(right.name);
+  });
+};
 
 /** A single quote inside a single-quoted shell word: close the quote, an escaped quote, open it again. */
 const QUOTED_QUOTE = String.raw`'\''`;

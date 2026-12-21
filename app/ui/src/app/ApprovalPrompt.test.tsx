@@ -12,7 +12,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { overviewOf } from "../../test/agents";
+import { agentOf, overviewOf } from "../../test/agents";
 import { stubFetch } from "../../test/fetch-stub";
 import { renderWithProviders } from "../../test/render";
 import { emptyShift } from "../../test/shift";
@@ -90,6 +90,7 @@ describe("asking before an agent's change", () => {
       if (url.endsWith("/shifts/night/timeline")) return Response.json(AT_WORK);
       if (url === "/api/chat/sessions") return Response.json({ hosts: [], sessions: [{ id: "s1", title: "Evening round", host: "claude" }] });
       if (url === "/api/agents") return Response.json(overviewOf(["claude"]));
+      if (url === "/api/agents/claude") return Response.json(agentOf("claude"));
       if (url.includes("/decisions")) return Response.json({ decisions: [{ id: "a1", title: "Allow everything from now on" }] });
       return Response.json({});
     });

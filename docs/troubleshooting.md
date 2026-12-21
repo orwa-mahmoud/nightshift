@@ -276,6 +276,7 @@ Stand-down is success when the night already reached a declared ending. Matching
 | `watchMinutes missing` / `cannot arm` | both | Unreadable rules. See §4. |
 | `all N attempts failed` | Claude Code | Revival failed; the next knock comes at the interval. |
 | `backing off, knocking again in Mm` | Claude Code | The last error named a limit. The wait doubles, up to an hour; a pulse or a revival puts it back to the interval. |
+| `is signed out, so the shift waits` | all | The agent's CLI is signed out. The watchman says it once and only asks the CLI until it is signed in, then goes on. |
 | `the armed marker is gone` | both | `.shift-armed` is no longer there. Nothing is armed, so nothing is watched. Start re-arms. |
 | `the watchman pidfile is gone` / `another watchman owns this site` | Claude Code | `.nightshift/shifts/night-work/runtime/.watchman` was removed or claimed by another loop. |
 | `resumed session returned` / `revival returned` | both | Revival succeeded. |
@@ -286,6 +287,12 @@ brings it back. If the wrong-host watchman stood down, leave it — the recorded
 the one that should be running. If you pressed Esc and wanted the night to continue, resume that
 session yourself; the watchman will not.
 
+**Claude Code signs out.** Its sign-in ends on a fixed date, and using it does not move that date. The Agents
+page shows the date and asks for a new sign-in in its last days. For a computer that works unattended for
+longer, `claude setup-token` prints a token that lasts a year. Add a connection to Claude Code on the Agents
+page, with `CLAUDE_CODE_OAUTH_TOKEN` as the variable its key travels in, and save the token as its key: the
+app keeps it in the system keychain.
+
 To report a revival that should have fired and did not, file a
 [Failed shift](https://github.com/orwa-mahmoud/nightshift/issues/new?template=failed_shift.yml)
 with sanitized markers only.
@@ -295,8 +302,8 @@ with sanitized markers only.
 **Check.** An already-open Claude Code or Codex conversation panel may not reload turns appended by
 a headless resume. The unchanged error screen therefore does not prove recovery failed, and the
 owner does not need to watch the recovery. The headless session continues against the punch list; if
-you want confirmation, inspect `shift-log.md` for the watchman's revival attempt rather than
-sending another prompt from that panel. If the stale process later reports that the shift continued
+you want confirmation, see the shift's page in the app, or `shift-log.md` for the watchman's
+revival attempt. If the stale process later reports that the shift continued
 in a recovered process, the process lease is working: its tool call was rejected before execution.
 
 **Repair.** Close and reopen the recorded conversation from the IDE's conversation history. When a
@@ -306,10 +313,9 @@ happen until the revived session finishes. `shift-log.md` provides an optional l
 `resume attempt` entry. Codex records its recovery in the shift log; reopen the durable thread from
 history only when you want to inspect or interact with it.
 
-Do not continue in the stale panel while the headless process may still be active. The lease fences
-observable shift tools there, but it cannot refresh the display. Other conversations in the same
-project remain ordinary and can work normally; only a second Start is refused while this shift is
-active.
+To take over from the stale panel, write in it: the shift is handed to that conversation and the
+background session ends. Its answer starts by saying so. Other conversations in the same
+project remain ordinary and can work normally; only a second Start is refused while this shift is active.
 
 If Doctor says the lease is malformed, or work was already interleaved before the fence took
 effect, run Stop (`/nightshift:stop`) from a separate conversation, or use `ns stop-shift` from a

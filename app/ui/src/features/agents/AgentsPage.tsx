@@ -67,13 +67,9 @@ const AgentCard = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
   const title = useAgentTitle();
   return (
     <Stack gap="xs" data-testid="agent-card">
-      <Group justify="space-between" wrap="nowrap">
-        <Group gap={8} wrap="nowrap">
-          <IconRobot size={18} color="var(--mantine-primary-color-filled)" />
-          <CardTitle fw={600}>{title(entry.host)}</CardTitle>
-        </Group>
-        {/* An agent that is not on the computer has no Nightshift to speak of. */}
-        <AgentCell entry={entry}>{(agent) => (agent.installed ? <PluginState agent={agent} /> : null)}</AgentCell>
+      <Group gap={8} wrap="nowrap">
+        <IconRobot size={18} color="var(--mantine-primary-color-filled)" style={{ flex: "none" }} />
+        <CardTitle fw={600}>{title(entry.host)}</CardTitle>
       </Group>
       {entry.query.isError ? (
         <AgentFailure entry={entry} />
@@ -82,6 +78,8 @@ const AgentCard = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
           <AgentCell entry={entry}>{(agent) => installedText(t, agent)}</AgentCell>
         </Text>
       )}
+      {/* An agent that is not on the computer has no Nightshift to speak of. */}
+      <AgentCell entry={entry}>{(agent) => (agent.installed ? <PluginState agent={agent} /> : null)}</AgentCell>
       <Group justify="space-between">
         <AgentCell entry={entry}>
           {(agent) => (

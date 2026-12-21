@@ -2,7 +2,8 @@ import type { ColumnInput } from "@adapttable/mantine";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import type { OpenFinding } from "@contracts/findings";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Anchor, Button, Group, Stack, Text } from "@mantine/core";
+import { toggled } from "@core/lists";
+import { Alert, Anchor, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { useNamedRecord } from "@shared/delegation/use-named-record";
 import { useFormat } from "@shared/format";
@@ -55,9 +56,12 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
   const query = useFindings(projectId);
   const findings = useMemo(() => query.data?.findings ?? [], [query.data]);
   const [openKey, setOpenKey] = useState<string | null>(null);
-  const [closing, setClosing] = useState<OpenFinding | null>(null);
-  const [kept, setKept] = useState<string | null>(null);
-  const keeping = useActionClick(FINDING_ACTIONS.keep);
+  const [closing, setClosing] = useState<readonly OpenFinding[]>([]);
+  const [chosen, setChosen] = useState<readonly string[]>([]);
+  const picked = chosen.flatMap((id) => findings.find((finding) => finding.id === id) ?? []);
+  /** How many were just kept for later; zero says nothing. */
+  const [kept, setKept] = useState(0);
+  const keeping = useActionClick(FINDING_ACTIONS.keepMany);
   useNamedRecord((kind, id) => {
     if (kind !== DESTINATION_KINDS.finding || !findings.some((finding) => finding.id === id)) return false;
     setOpenKey(id);
@@ -65,28 +69,41 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
   });
 
   const { send, pending, sent } = keeping;
+  const keep = useCallback(
+    (ids: readonly string[]) => {
+      setKept(0);
+      send({ projectId, findingIds: ids }, { onSuccess: (receipt) => { if (receipt.status === "executed") setKept(ids.length); } });
+    },
+    [projectId, send],
+  );
+  /** The one whose own button is keeping it; null while several are kept together. */
+  const keepingIds = pending && Array.isArray(sent?.findingIds) ? (sent.findingIds as readonly string[]) : [];
+  const keepingOne = keepingIds.length === 1 ? keepingIds[0] : null;
+  const pick = useCallback(
+    (finding: OpenFinding) => (
+      <Checkbox size="sm" aria-label={t("pick.one", { title: finding.title })} checked={chosen.includes(finding.id)} onClick={(event) => { event.stopPropagation(); }} onChange={(event) => { const on = event.currentTarget.checked; setChosen((now) => toggled(now, finding.id, on)); }} />
+    ),
+    [chosen, t],
+  );
   const actions = useCallback(
     (finding: OpenFinding) => (
       <Group gap={6} wrap="nowrap" onClick={(event) => { event.stopPropagation(); }}>
-        <Button size="xs" variant="light" color="teal" leftSection={<IconCheck size={14} />} onClick={() => { setClosing(finding); }}>
+        <Button size="xs" variant="light" color="teal" leftSection={<IconCheck size={14} />} onClick={() => { setClosing([finding]); }}>
           {t("actions.close")}
         </Button>
         <Button
           size="xs"
           variant="light"
           leftSection={<IconClockPause size={14} />}
-          loading={pending && sent?.findingId === finding.id}
+          loading={keepingOne === finding.id}
           disabled={pending}
-          onClick={() => {
-            setKept(null);
-            send({ projectId, findingId: finding.id }, { onSuccess: (receipt) => { if (receipt.status === "executed") setKept(finding.title); } });
-          }}
+          onClick={() => { keep([finding.id]); }}
         >
           {t("actions.keep")}
         </Button>
       </Group>
     ),
-    [pending, projectId, send, sent, t],
+    [keep, keepingOne, pending, t],
   );
   const day = useCallback((finding: OpenFinding) => (finding.day === "" ? "" : format.calendarDate(finding.day)), [format]);
 
@@ -95,9 +112,10 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
       <Stack gap="xs" data-testid="finding-card">
         <Group gap={8} wrap="nowrap" align="flex-start">
           <IconBug size={18} color="var(--mantine-color-orange-6)" style={{ flex: "none", marginTop: 2 }} />
-          <CardTitle fw={600} lineClamp={4}>
+          <CardTitle fw={600} lineClamp={4} style={{ flex: 1, minWidth: 0 }}>
             <InlineText text={finding.title} />
           </CardTitle>
+          {pick(finding)}
         </Group>
         {finding.evidence !== "" && (
           <Text size="sm" c="dimmed" lineClamp={3}>
@@ -113,18 +131,19 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
         {actions(finding)}
       </Stack>
     ),
-    [actions, day, projectId, t],
+    [actions, day, pick, projectId, t],
   );
 
   const columns = useMemo<ColumnInput<OpenFinding>[]>(
     () => [
+      { key: "pick", header: t("columns.pick"), accessor: pick },
       { key: "title", header: t("columns.finding"), sortable: true, accessor: titleCell },
       { key: "evidence", header: t("columns.evidence"), accessor: evidenceCell },
       { key: "shift", header: t("columns.shift"), sortable: true, accessor: placeCell(projectId) },
       { key: "day", header: t("columns.day"), sortable: true, accessor: lineCell(day) },
       { key: "actions", header: tCommon("columns.actions"), accessor: actions },
     ],
-    [actions, day, projectId, t, tCommon],
+    [actions, day, pick, projectId, t, tCommon],
   );
 
   const entries = useMemo<readonly RecordEntry[]>(
@@ -146,12 +165,28 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
 
   return (
     <Stack gap="md">
-      <Text size="sm" c="dimmed">
-        {t("about")}
-      </Text>
-      {kept !== null && (
-        <Alert color="teal" variant="light" role="status" withCloseButton onClose={() => { setKept(null); }}>
-          {t("kept")}{" "}
+      <Group justify="space-between" gap="xs" mih={32}>
+        <Text size="sm" c="dimmed">
+          {t("about")}
+        </Text>
+        {picked.length > 0 && (
+          <Group gap="xs" data-testid="picked">
+            <Text size="sm">{t("pick.count", { number: picked.length })}</Text>
+            <Button size="compact-sm" variant="subtle" onClick={() => { setChosen([]); }}>
+              {t("pick.clear")}
+            </Button>
+            <Button size="compact-sm" variant="light" leftSection={<IconClockPause size={14} />} loading={pending} onClick={() => { keep(picked.map((finding) => finding.id)); }}>
+              {t("actions.keep")}
+            </Button>
+            <Button size="compact-sm" color="teal" leftSection={<IconCheck size={14} />} onClick={() => { setClosing(picked); }}>
+              {t("actions.close")}
+            </Button>
+          </Group>
+        )}
+      </Group>
+      {kept > 0 && (
+        <Alert color="teal" variant="light" role="status" withCloseButton onClose={() => { setKept(0); }}>
+          {kept === 1 ? t("kept") : t("keptMany", { number: kept })}{" "}
           <Anchor component={Link} to={projectTabPath(projectId, "drafts")} size="sm">
             {t("seeDrafts")}
           </Anchor>
@@ -170,7 +205,7 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
         )}
       </QueryState>
       <RecordReader projectId={projectId} entries={entries} openKey={openKey} onOpen={setOpenKey} surface={READER_SURFACES.dialog} />
-      {closing !== null && <CloseDialog projectId={projectId} finding={closing} onClose={() => { setClosing(null); }} />}
+      {closing.length > 0 && <CloseDialog projectId={projectId} findings={closing} onClose={() => { setClosing([]); }} />}
     </Stack>
   );
 };

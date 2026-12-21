@@ -70,6 +70,19 @@ describe("a project's open findings", () => {
     await waitFor(() => { expect(screen.queryByText(DOOR.title)).toBeNull(); });
   });
 
+  it("closes the ones chosen together, for one reason", async () => {
+    show();
+    await card(LAMP.title);
+    for (const finding of [LAMP, DOOR]) await userEvent.click(screen.getByRole("checkbox", { name: `Choose ${finding.title}` }));
+    await userEvent.click(within(screen.getByTestId("picked")).getByRole("button", { name: "Close" }));
+    const dialog = within(await screen.findByTestId("close-finding"));
+    await userEvent.click(dialog.getByRole("radio", { name: "Fixed" }));
+    await userEvent.type(dialog.getByRole("textbox"), "abc1234");
+    await userEvent.click(dialog.getByRole("button", { name: "Close all 2" }));
+    await waitFor(() => { expect(sent).toEqual(["25e6eff9", "0aa1bb2c"].map((id) => ({ url: `/api/projects/p1/findings/${id}/close`, body: { as: "fixed", note: "abc1234" } }))); });
+    expect(await screen.findByText("No finding is open.")).toBeInTheDocument();
+  });
+
   it("opens the finding a link names", async () => {
     show("/?highlight=finding%3A25e6eff9");
     expect(await screen.findByTestId("finding-view")).toHaveTextContent("seen twice in the hall");

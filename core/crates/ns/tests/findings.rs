@@ -139,6 +139,22 @@ fn only_the_open_findings_show_and_closing_one_writes_its_disposition() {
 }
 
 #[test]
+fn a_finding_closed_into_a_plan_links_the_item_that_holds_it() {
+    let place = Place::new("into-a-plan");
+    let id = place.open()[1][0].clone();
+    let note = "moved to the plan night, item bb22";
+    let (code, out) = place.ns(&["snag", "close", &id, "--as", "answered", "--note", note]);
+    assert_eq!(code, 0, "{out}");
+    let log = place.read("shifts/night/inbox/snag-log.md");
+    assert!(
+        log.contains(
+            "· answered: moved to the plan night, [item bb22](../punch-list.md#bb22) · 20"
+        ),
+        "{log}"
+    );
+}
+
+#[test]
 fn a_finding_kept_twice_is_one_draft_linked_both_ways() {
     let place = Place::new("draft");
     let id = place.open()[0][0].clone();

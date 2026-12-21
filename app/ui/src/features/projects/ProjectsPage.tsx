@@ -87,7 +87,7 @@ const NextStep = ({ project, click, onSetUp }: Readonly<{ project: ProjectSummar
       </Button>
     );
   }
-  if (project.state === PROJECT_STATES.older) return <OlderProject />;
+  if (project.state === PROJECT_STATES.older) return <OlderProject project={project} />;
   if (project.state !== PROJECT_STATES.missing) return null;
   return (
     <Button size="compact-xs" variant="subtle" color="red" title={t("removeHint")} onClick={(event) => {

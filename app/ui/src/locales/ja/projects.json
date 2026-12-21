@@ -14,7 +14,23 @@
     "missing": "フォルダーが見つかりません",
     "not-set-up": "未セットアップ"
   },
-  "older": "このプロジェクトは以前のバージョンの Nightshift でセットアップされています。実行中のシフトを停止してから、プロジェクトのフォルダーで次を実行してください:",
+  "older": "このプロジェクトは以前のバージョンの Nightshift でセットアップされています。ここで開くには移行してください。",
+  "migrate": {
+    "label": "移行",
+    "title": "{{name}} を移行しますか？",
+    "atWork": "シフト「{{name}}」が実行中です。先に停止してください。それまで何も変わりません。",
+    "atWorkUnnamed": "シフトが実行中です。先に停止してください。それまで何も変わりません。",
+    "changes": "次の内容が変わります。何も削除されません。",
+    "moves": "新しい場所へ移動する記録: {{number}}",
+    "settings": "新しい名前になる設定: {{number}}",
+    "links": "開けるように書き直すリンク: {{number}}",
+    "shared": "チームで記録を Git で共有している場合は、1 人が移行してコミットし、ほかの人はプルしてから移行してください。",
+    "blocked": "移行を妨げているものがあります。直すべき点は一覧にあります。",
+    "show": "一覧をすべて表示",
+    "hide": "一覧を隠す",
+    "again": "もう一度確認",
+    "notNow": "後で"
+  },
   "plugin": {
     "installed": "Nightshift {{version}} が見つかりました",
     "installedNoVersion": "Nightshift が見つかりました",
@@ -113,9 +129,10 @@
     "deserted": "作業者なし：{{shift}} · {{total}} 件中 {{done}} 件完了",
     "decisions_other": "回答待ちの判断 {{count}} 件",
     "findings_other": "未解決の指摘 {{count}} 件",
-    "plans_other": "開始できる計画 {{count}} 件",
+    "plans_other": "開始待ちのシフト {{count}} 件",
     "drafts_other": "待機中の下書き {{count}} 件",
     "nothing": "まだ何もありません",
-    "unreadable": "記録を読み取れませんでした。「健全性」を確認してください"
+    "unreadable": "記録を読み取れませんでした。「健全性」を確認してください",
+    "idle": "待っているものはありません"
   }
 }

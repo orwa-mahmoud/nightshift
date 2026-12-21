@@ -4,6 +4,7 @@ import { DESTINATION_KINDS } from "@contracts/delegation";
 import type { Draft, DraftsResponse, DraftState, LabelsResponse } from "@contracts/drafts";
 import { DRAFT_KINDS, DRAFT_STATES } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
+import { toggled } from "@core/lists";
 import type { ColumnInput } from "@adapttable/mantine";
 import { ActionIcon, Alert, Button, Checkbox, Chip, Group, Menu, Stack, Text, Tooltip } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
@@ -21,10 +22,10 @@ import { CardTitle } from "@shared/table/CardTitle";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { lineCell, wordsCell } from "@shared/table/cells";
 import { FilterPopover, ShapeTools } from "@shared/table/TableTools";
-import { InPageBar, PagePrimary } from "@shared/ui/PageActions";
+import { InPageBar, PageAction, PagePrimary } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
-import { IconArchive, IconArrowBackUp, IconBulb, IconClipboardPlus, IconDots, IconFileDescription, IconMessagePlus, IconPencil } from "@tabler/icons-react";
+import { IconArchive, IconArrowBackUp, IconBrandGithub, IconBulb, IconClipboardPlus, IconDots, IconFileDescription, IconMessagePlus, IconPencil } from "@tabler/icons-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
@@ -32,6 +33,7 @@ import { useDrafts } from "./api";
 import { DraftEditor } from "./DraftEditor";
 import { DraftBadges, DraftView, waitsFor } from "./DraftView";
 import { DropDialog } from "./DropDialog";
+import { ImportIssues } from "./ImportIssues";
 import { Orders } from "./Orders";
 import { ToPlanDialog } from "./ToPlanDialog";
 import { DRAFT_ACTIONS } from "./DraftActions";
@@ -49,8 +51,8 @@ const NOTHING: DraftsResponse = { drafts: [], orders: [], ordersPath: "" };
 const titleCell = wordsCell((draft: Draft) => draft.title, 220);
 const badgesCell = (labels: LabelsResponse, rankOf: (draft: Draft) => ((priority: string) => void) | undefined) => (draft: Draft) => <DraftBadges draft={draft} labels={labels} onPriority={rankOf(draft)} />;
 
-/** What is open over the list: a draft being written or changed, drafts on their way to a plan, or one being dropped. */
-type Over = { readonly kind: "edit"; readonly draft: Draft | null } | { readonly kind: "plan"; readonly drafts: readonly Draft[] } | { readonly kind: "drop"; readonly draft: Draft };
+/** What is open over the list: a draft being written or changed, or drafts on their way to a plan or out of the list. */
+type Over = { readonly kind: "edit"; readonly draft: Draft | null } | { readonly kind: "plan"; readonly drafts: readonly Draft[] } | { readonly kind: "drop"; readonly drafts: readonly Draft[] };
 
 /** A project's drafts and ideas: what is known and waits for a later shift, each one read, ranked, changed, planned or dropped. Hunt's timed orders sit below. */
 export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
@@ -84,6 +86,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   };
   const shown = useMemo(() => every.filter((draft) => (state === ALL_STATES || draft.state === state) && matchesLabels(draft, filter)), [every, filter, state]);
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
   const [over, setOver] = useState<Over | null>(null);
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const picked = chosen.flatMap((id) => every.find((draft) => draft.id === id && draft.state === DRAFT_STATES.open) ?? []);
@@ -123,7 +126,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
     [ids.join("|"), state],
   );
 
-  const choose = useCallback((id: string, on: boolean) => { setChosen((now) => (on ? [...now, id] : now.filter((each) => each !== id))); }, []);
+  const choose = useCallback((id: string, on: boolean) => { setChosen((now) => toggled(now, id, on)); }, []);
   const workOut = useCallback((draft: Draft) => { start.mutate(t("workOut.message", { title: draft.title, id: draft.id, path: draft.path })); }, [start, t]);
 
   /** What can be done with a draft where it is listed or read. */
@@ -161,7 +164,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
               <Menu.Item leftSection={<second.icon size={16} />} onClick={second.run}>
                 {second.label}
               </Menu.Item>
-              <Menu.Item leftSection={<IconArchive size={16} />} onClick={() => { setOver({ kind: "drop", draft }); }}>
+              <Menu.Item leftSection={<IconArchive size={16} />} onClick={() => { setOver({ kind: "drop", drafts: [draft] }); }}>
                 {t("actions.drop")}
               </Menu.Item>
             </Menu.Dropdown>
@@ -241,6 +244,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   return (
     <Stack gap="md">
       <PagePrimary label={t("new")} onClick={write} />
+      <PageAction label={t("issues.title")} icon={<IconBrandGithub size={16} />} onClick={() => { setImporting(true); }} />
       <InPageBar slot="tools">
         <ShapeTools>
           <FilterPopover active={filter.priorities.length + filter.tags.length > 0}>
@@ -267,6 +271,9 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
             <Button size="compact-sm" variant="subtle" onClick={() => { setChosen([]); }}>
               {t("pick.clear")}
             </Button>
+            <Button size="compact-sm" variant="light" leftSection={<IconArchive size={14} />} onClick={() => { setOver({ kind: "drop", drafts: picked }); }}>
+              {t("actions.drop")}
+            </Button>
             <Button size="compact-sm" leftSection={<IconClipboardPlus size={14} />} onClick={() => { setOver({ kind: "plan", drafts: picked }); }}>
               {t("actions.toPlan")}
             </Button>
@@ -287,9 +294,10 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         <Orders projectId={projectId} orders={orders} path={ordersPath} />
       </QueryState>
       <RecordReader projectId={projectId} entries={entries} openKey={openKey} onOpen={setOpenKey} surface={READER_SURFACES.dialog} />
+      {importing && <ImportIssues projectId={projectId} onClose={() => { setImporting(false); }} />}
       {over?.kind === "edit" && <DraftEditor projectId={projectId} draft={over.draft} drafts={every} labels={labels} onClose={close} />}
       {over?.kind === "plan" && <ToPlanDialog projectId={projectId} chosen={over.drafts} drafts={every} onClose={close} onDone={() => { setChosen([]); }} />}
-      {over?.kind === "drop" && <DropDialog projectId={projectId} draft={over.draft} onClose={close} />}
+      {over?.kind === "drop" && <DropDialog projectId={projectId} drafts={over.drafts} onClose={close} />}
     </Stack>
   );
 };

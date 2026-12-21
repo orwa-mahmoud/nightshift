@@ -4,7 +4,7 @@ import { NAMESPACES } from "@core/constants";
 import { Button, Group, Stack, Text } from "@mantine/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AssignedAgents } from "./AssignedAgents";
+import { AssignedAgents, assignedInAll } from "./AssignedAgents";
 import { AssignmentRow, AssignmentSummary } from "./AssignmentRow";
 import { Competition } from "./Competition";
 import { usePlanInHand } from "./context";
@@ -47,31 +47,35 @@ export const ItemAgents = ({ item, openAsk }: Readonly<{ item: PlanItem; /** Gro
     setAnswered(openAsk);
     if (openAsk !== undefined) setChanging(true);
   }
+  const atAGlance = changing ? null : (
+    <Group gap="lg" style={{ rowGap: 6 }} data-testid="plan-item-roles">
+      {places.map((line) => (
+        <Group key={JSON.stringify(line)} gap={6} data-place={line.place}>
+          <Text size="xs" c="dimmed">{words.role(line)}:</Text>
+          <AssignmentSummary line={line} said={said(line)} />
+        </Group>
+      ))}
+      {item.competition !== null && (
+        <Group gap={6}>
+          <Text size="xs" c="dimmed">{t("competition.strategy.label")}:</Text>
+          {item.competition.strategy !== null && <Text size="sm">{t(`competition.strategy.${item.competition.strategy}.name`)}</Text>}
+          {item.competition.unworkable !== null && <Text size="sm" c="orange" role="status">{t(`competition.unworkable.${item.competition.unworkable.kind}`, { words: item.competition.unworkable.words ?? "" })}</Text>}
+        </Group>
+      )}
+    </Group>
+  );
   return (
     <Stack gap="sm" data-testid="item-agents">
       <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm">
-        {item.state === ITEM_STATES.open ? <AssignedAgents assigned={item.assigned} /> : <span />}
+        <Stack gap={6} miw={0}>
+          {/* One agent is named below; several are counted by role first. */}
+          {item.state === ITEM_STATES.open && assignedInAll(item.assigned) > 1 && <AssignedAgents assigned={item.assigned} />}
+          {atAGlance}
+        </Stack>
         <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-expanded={changing} aria-label={`${changing ? tCommon("actions.close") : t("changeRoles")}: ${t("agents.of", { title: item.title })}`} onClick={() => { setChanging(!changing); }}>
           {changing ? tCommon("actions.close") : t("changeRoles")}
         </Button>
       </Group>
-      {!changing && (
-        <Group gap="lg" style={{ rowGap: 6 }} data-testid="plan-item-roles">
-          {places.map((line) => (
-            <Group key={JSON.stringify(line)} gap={6} data-place={line.place}>
-              <Text size="xs" c="dimmed">{words.role(line)}:</Text>
-              <AssignmentSummary line={line} said={said(line)} />
-            </Group>
-          ))}
-          {item.competition !== null && (
-            <Group gap={6}>
-              <Text size="xs" c="dimmed">{t("competition.strategy.label")}:</Text>
-              {item.competition.strategy !== null && <Text size="sm">{t(`competition.strategy.${item.competition.strategy}.name`)}</Text>}
-              {item.competition.unworkable !== null && <Text size="sm" c="orange" role="status">{t(`competition.unworkable.${item.competition.unworkable.kind}`, { words: item.competition.unworkable.words ?? "" })}</Text>}
-            </Group>
-          )}
-        </Group>
-      )}
       {changing && (
         <Stack gap="md">
           <Stack gap="xs">

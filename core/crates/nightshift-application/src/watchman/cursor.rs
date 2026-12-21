@@ -249,9 +249,13 @@ impl Cursor {
                 self.worker
             ));
             let prompt = w.prompt_resume.clone();
-            if self.launch_worker(w, &prompt) == Child::LeaseRefused {
-                w.log("watchman: process lease transfer failed — not spawning beside an unfenced session");
-                break;
+            match self.launch_worker(w, &prompt) {
+                Child::LeaseRefused => {
+                    w.log("watchman: process lease transfer failed — not spawning beside an unfenced session");
+                    break;
+                }
+                Child::HandedOver => break,
+                Child::Exited(_) | Child::NotStarted => {}
             }
         }
     }
@@ -478,12 +482,19 @@ impl WatchHost for Cursor {
         if w.agent_is_default {
             w.log(&format!("watchman: reviving under launch scope {scope}"));
         }
-        if self.launch_worker(w, &prompt) == Child::LeaseRefused {
-            w.log(
-                "watchman: process lease transfer failed — not spawning beside an unfenced session",
-            );
-            self.forget_fresh_worker(w);
-            return Spawned::Failed;
+        match self.launch_worker(w, &prompt) {
+            Child::LeaseRefused => {
+                w.log(
+                    "watchman: process lease transfer failed — not spawning beside an unfenced session",
+                );
+                self.forget_fresh_worker(w);
+                return Spawned::Failed;
+            }
+            Child::HandedOver => {
+                self.forget_fresh_worker(w);
+                return Spawned::Aborted;
+            }
+            Child::Exited(_) | Child::NotStarted => {}
         }
         if !watch::revival_proved(&w.site, w.interval_min, &before, false) {
             w.log("watchman: revival child returned without moving the shift — not counting it as a resume");

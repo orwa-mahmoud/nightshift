@@ -57,6 +57,24 @@ describe("a decision open in its dialog", () => {
   });
 });
 
+describe("an answered decision", () => {
+  it("shows the answers a later one replaced, and offers another one that names the draft it leaves in place", () => {
+    const answered: ProjectDecision = {
+      ...DECISION,
+      status: "later",
+      state: DECISION_STATES.later,
+      path: "runs/word-tools/inbox/decisions/show-a-tie-e2e4.md",
+      text: "Show a tie?\n\n## Answer\n\nrejected by mina\n\nToo wide.\n\n## Answer\n\nlater by mina\n\nPut off into the draft [Ties](../../../../staging/drafts/ties-ab12.md).",
+    };
+    renderWithProviders(<MemoryRouter><DecisionView decision={answered} onAnswered={() => undefined} /></MemoryRouter>);
+    expect(screen.getByTestId("decision-text")).toHaveTextContent(/^Show a tie\?$/);
+    expect(screen.getByTestId("earlier-answers")).toHaveTextContent("Too wide.");
+    fireEvent.click(screen.getByRole("button", { name: "Change the answer" }));
+    expect(screen.getByTestId("decision-change")).toHaveTextContent('It already made the draft "Ties".');
+    expect(within(screen.getByTestId("decision-change")).getByRole("button", { name: "Do later", pressed: true })).toBeInTheDocument();
+  });
+});
+
 describe("a decision sent to a plan as a follow-up", () => {
   it("opens the plan its answer put the question in", () => {
     const followUp: ProjectDecision = {

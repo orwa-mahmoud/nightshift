@@ -95,6 +95,15 @@ It installs the core for your computer, checked against the SHA-256 the plugin p
 Nightshift's app; close the app if you only use the plugin. Until the core is installed, the
 plugin's commands say so and its hooks stay out of the way.
 
+To keep the app in a folder of your own, install it there, then start it whenever you want:
+
+```sh
+npm install nightshift-agents
+npx nightshift-agents
+```
+
+`npm start` starts it too, from the package's own folder, `node_modules/nightshift-agents`.
+
 [Installation and host support](docs/install.md#install)
 
 ## Your first shift

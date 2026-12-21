@@ -30,7 +30,7 @@ const SHIFT: ShiftDetail = {
   openItemId: "r0un",
   tokens: { input: 500, cacheWrite: 0, cacheRead: 0, output: 200, reasoning: 0 },
   models: [{ host: "claude", model: "claude-haiku" }],
-  time: { workingSeconds: 1800, pausedSeconds: 0 }, itemTitles: [], pause: null, carried: [],
+  time: { workingSeconds: 1800, pausedSeconds: 0 }, itemTitles: [], pause: null, leaves: null, carried: [],
   items: [
     { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: "01-drop-empty-log-lines-t1dy", criteria: [], builder: null },
     { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, receiptId: null, criteria: [], builder: { host: "codex", model: "gpt-6.2-sol", effort: "low" } },

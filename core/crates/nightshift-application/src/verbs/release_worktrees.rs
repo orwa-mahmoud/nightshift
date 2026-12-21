@@ -13,6 +13,8 @@ struct Opts {
     project: PathBuf,
     shift: Option<String>,
     when: When,
+    /// The one worktree the owner chose.
+    worktree: Option<PathBuf>,
 }
 
 fn usage_error(message: &str) -> u8 {
@@ -25,6 +27,7 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
         project: super::host_project(),
         shift: None,
         when: When::Working,
+        worktree: None,
     };
     let mut rest = args.iter();
     while let Some(flag) = rest.next() {
@@ -34,13 +37,15 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
                 return Err(2);
             }
             "--check" => o.when = When::Asked,
-            "--project" | "--shift" => {
+            "--project" | "--shift" | "--worktree" => {
                 let value = rest
                     .next()
                     .cloned()
                     .ok_or_else(|| usage_error(&format!("{flag} needs a value")))?;
                 if flag == "--shift" {
                     o.shift = Some(value);
+                } else if flag == "--worktree" {
+                    o.worktree = Some(value.into());
                 } else {
                     o.project = value.into();
                 }
@@ -54,6 +59,11 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
 fn release(o: Opts) -> Result<bool, String> {
     let workspace = workspace_root(&o.project)
         .map_err(|_| format!("no workspace at {}", o.project.display()))?;
+    if let Some(path) = &o.worktree {
+        let (gone, line) = crate::left_worktrees::remove(&workspace, path)?;
+        println!("{} {line}", if gone { "ok" } else { "warn" });
+        return Ok(gone);
+    }
     let site = Site::choose(&workspace, o.shift)?;
     let site = nightshift_infra::rule_change::of_shift(&site);
     let looked = match sweep(&site, o.when)? {

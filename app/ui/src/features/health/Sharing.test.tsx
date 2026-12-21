@@ -2,7 +2,7 @@ import type { ProjectsResponse } from "@contracts/projects";
 import type { PromoteAnswer, Room, SharingChangeAnswer, SharingState } from "@contracts/sharing";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { PERSON_CLICK_HEADER } from "@contracts/delegation";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -115,9 +115,10 @@ describe("Sharing", () => {
     expect(screen.getByRole("combobox", { name: "Where Receipts lives" })).toHaveValue("personal");
     const note = screen.getByRole("combobox", { name: "Where .nightshift/plans/notes.md lives" });
     expect(note).toHaveValue("personal");
+    // The files of a category that all follow it stay folded until asked for.
+    for (const files of screen.getAllByRole("button", { name: /files? (or|and) folders?/, expanded: false })) fireEvent.click(files);
     const noteRow = within(note.closest("[data-testid='sharing-path']") ?? document.body);
     expect(noteRow.getByText("Ignored")).toBeInTheDocument();
-    expect(noteRow.getByText("Set on its own")).toBeInTheDocument();
     expect(screen.getAllByTestId("sharing-git").map((badge) => badge.textContent)).toEqual(["Tracked in Git", "Ignored", "Tracked in Git", "Not tracked"]);
     const link = within(screen.getByTestId("sharing-unfollowable"));
     expect(link.getByText(".nightshift/shifts/night/evidence/shot.png")).toBeInTheDocument();

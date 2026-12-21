@@ -404,6 +404,8 @@ struct Pace {
     wake: u64,
     standby_prev: String,
     down_notified: bool,
+    /// The last launch was refused because the agent's CLI is signed out.
+    signed_out: bool,
     limit_far_reset: Option<i64>,
     wait_min: u64,
     clock_wait_said: bool,
@@ -517,6 +519,7 @@ fn watch_loop(w: &mut Watch, h: &mut dyn WatchHost) -> u8 {
         wake: 0,
         standby_prev: String::new(),
         down_notified: false,
+        signed_out: false,
         limit_far_reset: None,
         wait_min: w.interval_min,
         clock_wait_said: false,
@@ -842,6 +845,7 @@ fn stand_by(w: &Watch, pace: &mut Pace, verdict: &str, detail: String) -> Wake {
         "alive" => {
             pace.standby_prev.clear();
             pace.down_notified = false;
+            pace.signed_out = false;
             pace.wait_min = w.interval_min;
         }
         "esc" => {

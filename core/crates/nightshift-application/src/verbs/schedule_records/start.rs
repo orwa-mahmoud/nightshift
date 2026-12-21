@@ -80,7 +80,7 @@ impl Start {
 
     pub(super) fn validate(&self) -> Out<()> {
         if !id_ok(self.get("schedule")) {
-            return Err("a start needs the schedule it belongs to".into());
+            return Err("a run needs the schedule it belongs to".into());
         }
         if !utc_ok(self.get("started")) {
             return Err("--started needs UTC, YYYY-MM-DDTHH:MM:SSZ".into());
@@ -129,7 +129,7 @@ impl Start {
 
     pub(super) fn print(&self, file: &Path) -> String {
         let mut out = format!(
-            "start {}\nfile: {}\nschedule: {}\nstarted: {}\n",
+            "run {}\nfile: {}\nschedule: {}\nstarted: {}\n",
             self.get("id"),
             file.display(),
             self.get("schedule"),

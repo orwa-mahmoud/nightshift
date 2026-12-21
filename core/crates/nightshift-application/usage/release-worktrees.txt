@@ -1,6 +1,7 @@
 ns release-worktrees — remove the Builders' worktrees a shift needs no more, and say why others stay.
 
   ns release-worktrees [--project DIR] [--shift NAME] [--check]
+  ns release-worktrees [--project DIR] --worktree PATH
 
 Nightshift does this by itself as items are ticked, when the shift ends and when it is archived.
 Run it to try again at once, after putting right what kept a worktree. --check says what would
@@ -17,6 +18,10 @@ Build output is looked through too. A source file, an environment file, a key, a
 another document, a script, a file in a folder named evidence, a file the agent wrote there with its
 editing tool, or a repository with commits or changes of its own keeps the worktree and is named,
 unless the same file is committed or in your checkout, or came with an installed package.
+
+--worktree takes away the one at PATH, of any shift, finished and archived ones too, when its work is
+merged and nothing in it would be lost, also with shift.autoRemoveMergedWorktrees set to false. Else it
+stays, with why, and the exit status is 1.
 
 A candidate its competition did not take stays for comparison, and is never offered for merging.
 

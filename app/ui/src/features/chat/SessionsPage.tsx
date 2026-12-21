@@ -1,22 +1,27 @@
 import { CardTitle } from "@shared/table/CardTitle";
 import type { ChatSessionSummary } from "@contracts/chat";
 import { SESSION_STATES } from "@contracts/chat";
-import { ACTION_KINDS } from "@contracts/catalog";
-import { NAMESPACES } from "@core/constants";
-import { Badge, Box, Group, Stack, Text } from "@mantine/core";
+import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
+import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { toggled } from "@core/lists";
+import { ActionIcon, Badge, Box, Button, Checkbox, Group, Menu, Stack, Text, TextInput } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
+import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
-import { IconMessagePlus } from "@tabler/icons-react";
+import { ConfirmDialog } from "@shared/ui/ConfirmButton";
+import { Dialog } from "@shared/ui/Dialog";
+import { IconDots, IconMessagePlus, IconPencil, IconTrash } from "@tabler/icons-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { TFunction } from "i18next";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router";
-import { useSessions } from "@shared/chat/api";
+import { deleteSession, renameSession, useSessions } from "@shared/chat/api";
 import { useAgents, useAgentTitle, useModelName } from "@shared/agents/use-agents";
 import { handBackToPanel, useChatPanel } from "@shared/chat/panel";
 import { openSessionWindow } from "./chat-panel";
@@ -25,9 +30,13 @@ import type { ChatPlace } from "./chat-place";
 import { ChatView } from "./ChatView";
 import { sessionPath, sessionWindowPath } from "./paths";
 import { SESSION_STATE_COLORS } from "./session-state";
-import { enumOf } from "@shared/catalog/arguments";
+import { enumOf, requiredTextArgument, textListArgument } from "@shared/catalog/arguments";
 import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
 
+const RENAME_KEY = "session.rename";
+const DELETE_KEY = "session.delete";
+/** The longest name a conversation takes. */
+const NAME_CHARS = 200;
 /** The key the router gives the page the app was opened on. */
 const FIRST_LOCATION = "default";
 
@@ -45,30 +54,77 @@ const seatText = (session: ChatSessionSummary, names: SeatNames): string =>
     .filter((part) => part !== null)
     .join(" · ");
 
+/** Whether its agent is answering, so it is stopped before it is deleted. */
+const isAnswering = (session: ChatSessionSummary): boolean => session.state === SESSION_STATES.working || session.state === SESSION_STATES.starting;
+
+/** What can be done with a conversation where it is listed. */
+interface SessionTools {
+  readonly chosen: readonly string[];
+  readonly choose: (id: string, on: boolean) => void;
+  readonly rename: (session: ChatSessionSummary) => void;
+  readonly remove: (session: ChatSessionSummary) => void;
+}
+
+/** Choosing a conversation for what is done with several; one still answering is stopped first. */
+const Pick = ({ session, tools }: Readonly<{ session: ChatSessionSummary; tools: SessionTools }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  return (
+    <Checkbox size="sm" aria-label={t("manage.pick", { title: session.title })} disabled={isAnswering(session)} checked={tools.chosen.includes(session.id)} onClick={(event) => { event.stopPropagation(); }} onChange={(event) => { tools.choose(session.id, event.currentTarget.checked); }} />
+  );
+};
+
+const More = ({ session, tools }: Readonly<{ session: ChatSessionSummary; tools: SessionTools }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  return (
+    <Box onClick={(event) => { event.stopPropagation(); }}>
+      <Menu position="bottom-end" withinPortal>
+        <Menu.Target>
+          <ActionIcon variant="subtle" color="gray" aria-label={t("manage.more", { title: session.title })}>
+            <IconDots size={16} />
+          </ActionIcon>
+        </Menu.Target>
+        <Menu.Dropdown>
+          <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => { tools.rename(session); }}>
+            {t("manage.rename")}
+          </Menu.Item>
+          <Menu.Item leftSection={<IconTrash size={16} />} color="red" disabled={isAnswering(session)} onClick={() => { tools.remove(session); }}>
+            {isAnswering(session) ? t("manage.stopFirst") : t("manage.delete")}
+          </Menu.Item>
+        </Menu.Dropdown>
+      </Menu>
+    </Box>
+  );
+};
+
 /** One conversation's card: what it is about, who it is with, where it stands and when it began. */
-const SessionCard = ({ session, names }: Readonly<{ session: ChatSessionSummary; names: SeatNames }>) => {
+const SessionCard = ({ session, names, tools }: Readonly<{ session: ChatSessionSummary; names: SeatNames; tools: SessionTools }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const format = useFormat();
   return (
     <Stack gap="xs" data-testid="session-card">
       <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <CardTitle fw={600} lineClamp={2}>
+        <CardTitle fw={600} lineClamp={2} style={{ flex: 1, minWidth: 0 }}>
           {session.title}
         </CardTitle>
-        <Badge color={SESSION_STATE_COLORS[session.state]}>{t(`state.${session.state}`)}</Badge>
+        <Pick session={session} tools={tools} />
       </Group>
+      <Badge variant="light" color={SESSION_STATE_COLORS[session.state]} style={{ alignSelf: "flex-start" }}>{t(`state.${session.state}`)}</Badge>
       <Text size="xs" c="dimmed">
         {seatText(session, names)}
       </Text>
-      <Text size="xs" c="dimmed">
-        {format.dateTime(session.createdAt)}
-      </Text>
+      <Group justify="space-between" wrap="nowrap">
+        <Text size="xs" c="dimmed">
+          {format.dateTime(session.createdAt)}
+        </Text>
+        <More session={session} tools={tools} />
+      </Group>
     </Stack>
   );
 };
 
 /** The sessions table's columns. */
-const sessionsColumnsOf = (t: TFunction<typeof NAMESPACES.chat>, format: ReturnType<typeof useFormat>, names: SeatNames): ColumnInput<ChatSessionSummary>[] => [
+const sessionsColumnsOf = (t: TFunction<typeof NAMESPACES.chat>, format: ReturnType<typeof useFormat>, names: SeatNames, tools: SessionTools): ColumnInput<ChatSessionSummary>[] => [
+  { key: "pick", header: t("manage.choose"), accessor: (session) => <Pick session={session} tools={tools} /> },
   { key: "title", header: t("columns.title"), sortable: true },
   {
     key: "host",
@@ -89,7 +145,34 @@ const sessionsColumnsOf = (t: TFunction<typeof NAMESPACES.chat>, format: ReturnT
     ),
   },
   { key: "createdAt", header: t("columns.started"), sortable: true, accessor: (session) => format.dateTime(session.createdAt) },
+  { key: "actions", header: t("manage.actions"), accessor: (session) => <More session={session} tools={tools} /> },
 ];
+
+/** The conversation's new name. */
+const RenameDialog = ({ session, onClose }: Readonly<{ session: ChatSessionSummary; onClose: () => void }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const { t: tCommon } = useTranslation();
+  const [title, setTitle] = useState(session.title);
+  const { click, busy, error } = useClick();
+  return (
+    <Dialog opened onClose={onClose} title={t("manage.renameTitle")}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void click(RENAME_KEY, { sessionId: session.id, title: title.trim() }).then((ran) => { if (ran) onClose(); });
+        }}
+      >
+        <Stack gap="md">
+          <TextInput label={t("manage.name")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} maxLength={NAME_CHARS} data-autofocus />
+          {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+          <Group justify="flex-end">
+            <Button type="submit" loading={busy !== null} disabled={title.trim() === ""}>{tCommon("actions.save")}</Button>
+          </Group>
+        </Stack>
+      </form>
+    </Dialog>
+  );
+};
 
 /** Every conversation kept in the person's app folder, newest first; one opens in the panel, beside the list. */
 export const SessionsPage = () => {
@@ -103,11 +186,80 @@ export const SessionsPage = () => {
   // The names change only when an agent or its models answer, so the columns are rebuilt then.
   const named = agents.map((each) => `${each.host}:${String(each.models.length)}`).join(",");
   const names = useMemo<SeatNames>(() => ({ hosts, agent, model }), [named, hosts.join(",")]);
-  const sessionsColumns = useMemo(() => sessionsColumnsOf(t, format, names), [t, format, names]);
-  const sessionCard = useCallback((session: ChatSessionSummary) => <SessionCard session={session} names={names} />, [names]);
+  const [chosen, setChosen] = useState<readonly string[]>([]);
+  const [renaming, setRenaming] = useState<ChatSessionSummary | null>(null);
+  const [removing, setRemoving] = useState<readonly ChatSessionSummary[]>([]);
+  const tools = useMemo<SessionTools>(() => ({
+    chosen,
+    choose: (id, on) => { setChosen((now) => toggled(now, id, on)); },
+    rename: setRenaming,
+    remove: (session) => { setRemoving([session]); },
+  }), [chosen]);
+  const sessionsColumns = useMemo(() => sessionsColumnsOf(t, format, names, tools), [t, format, names, tools]);
+  const sessionCard = useCallback((session: ChatSessionSummary) => <SessionCard session={session} names={names} tools={tools} />, [names, tools]);
+  const queryClient = useQueryClient();
+  const deleting = useClick();
   const panel = useChatPanel();
   const list = sessions.data?.sessions ?? [];
   const ids = list.map((session) => session.id);
+  const picked = list.filter((session) => chosen.includes(session.id) && !isAnswering(session));
+  const refresh = () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: RENAME_KEY,
+        kind: ACTION_KINDS.write,
+        description: "Rename a conversation kept in the app.",
+        arguments: {
+          type: "object",
+          properties: { sessionId: { type: "string", enum: enumOf(ids), description: "The conversation." }, title: { type: "string", description: "Its new name." } },
+          required: ["sessionId", "title"],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => ids.length > 0,
+      run: async (args) => {
+        const renamed = await renameSession(requiredTextArgument(args, "sessionId"), requiredTextArgument(args, "title"));
+        await refresh();
+        return { sessionId: renamed.id, title: renamed.title };
+      },
+    }),
+    [ids.join("|")],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: DELETE_KEY,
+        kind: ACTION_KINDS.destructive,
+        description: "Delete the app's copy of conversations, one or several, with the files sent in them. What the agent's own program kept stays, and so does every record of a shift. One still answering is stopped first.",
+        arguments: NO_ARGUMENTS,
+        jsonSchema: {
+          type: "object",
+          properties: { sessionIds: { type: "array", items: { type: "string", enum: enumOf(ids) }, minItems: 1, uniqueItems: true, description: "The conversations." } },
+          required: ["sessionIds"],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => ids.length > 0,
+      run: async (args) => {
+        const wanted = textListArgument(args.sessionIds, "sessionIds");
+        // What was deleted before a refusal stays deleted.
+        try {
+          for (const id of wanted) {
+            await deleteSession(id);
+            if (panel.target.sessionId === id) panel.close();
+          }
+        } finally {
+          setChosen([]);
+          await refresh();
+        }
+        return { deleted: wanted.length };
+      },
+    }),
+    [ids.join("|"), panel.target.sessionId, panel.close],
+  );
 
   useAction(
     () => ({
@@ -132,6 +284,14 @@ export const SessionsPage = () => {
     <Stack gap="md">
       <PageHeading name={t("sessions")} />
       <PagePrimary label={t("newAssistant")} icon={<IconMessagePlus size={16} />} onClick={() => { panel.open({ sessionId: null }); }} />
+      {picked.length > 0 && (
+        <Group gap="xs" justify="flex-end" data-testid="picked">
+          <Text size="sm">{t("manage.count", { number: picked.length })}</Text>
+          <Button size="compact-sm" variant="subtle" onClick={() => { setChosen([]); }}>{t("manage.clear")}</Button>
+          <Button size="compact-sm" variant="light" color="red" leftSection={<IconTrash size={14} />} loading={deleting.busy !== null} onClick={() => { setRemoving(picked); }}>{t("manage.delete")}</Button>
+        </Group>
+      )}
+      {deleting.error !== null && <StateView state={{ kind: "failed", message: deleting.error }} />}
       <QueryState isPending={sessions.isPending} error={sessions.error} hasData={sessions.data !== undefined} onRetry={() => void sessions.refetch()}>
         {list.length === 0 ? (
           <StateView state={{ kind: "empty", message: t("noSessions"), action: { label: t("newAssistant"), onClick: () => { panel.open({ sessionId: null }); } } }} />
@@ -148,6 +308,15 @@ export const SessionsPage = () => {
           />
         )}
       </QueryState>
+      {renaming !== null && <RenameDialog session={renaming} onClose={() => { setRenaming(null); }} />}
+      <ConfirmDialog
+        opened={removing.length > 0}
+        title={removing.length === 1 ? t("manage.deleteTitle", { title: removing[0]?.title ?? "" }) : t("manage.deleteTitleMany", { number: removing.length })}
+        body={t("manage.deleteBody")}
+        action={t("manage.delete")}
+        onClose={() => { setRemoving([]); }}
+        onConfirm={() => { deleting.call(DELETE_KEY, { sessionIds: removing.map((session) => session.id) }); }}
+      />
     </Stack>
   );
 };

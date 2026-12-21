@@ -36,23 +36,26 @@ export interface ModelUsage {
 }
 
 export interface TeammateUsage {
+  /** Who started the shifts, by the Git user name recorded then; null for the shifts with none. */
   readonly teammate: string | null;
   readonly totals: UsageTotals;
 }
 
 /**
  * Which sessions a usage view counts: those that started from `from` up to, not including, `to`
- * (epoch seconds), on any of `models` (the model names the records spell). Left out, a bound or the
- * model list does not narrow anything.
+ * (epoch seconds), on any of `models` (the model names the records spell), in any of `projects` (by
+ * id), of the shifts any of `teammates` started. Left out, a bound or a list does not narrow anything.
  */
 export interface UsageFilter {
   readonly from?: number;
   readonly to?: number;
   readonly models?: readonly string[];
+  readonly projects?: readonly string[];
+  readonly teammates?: readonly string[];
 }
 
-/** The query parameters that carry a usage filter; `model` repeats once per model. */
-export const USAGE_QUERY = { from: "from", to: "to", model: "model" } as const;
+/** The query parameters that carry a usage filter; `model`, `project` and `teammate` repeat once per value. */
+export const USAGE_QUERY = { from: "from", to: "to", model: "model", project: "project", teammate: "teammate" } as const;
 
 /** Time and tokens added up from the session lines the records carry. */
 export interface UsageOverview {
@@ -61,8 +64,10 @@ export interface UsageOverview {
   readonly byShift: readonly ShiftUsage[];
   readonly byModel: readonly ModelUsage[];
   readonly byTeammate: readonly TeammateUsage[];
-  /** Every model the sessions in the period name, before the model filter narrows them. */
+  /** Every model, project and teammate the sessions in the period name, before those filters narrow them. */
   readonly models: readonly string[];
+  readonly projects: readonly { readonly projectId: string; readonly name: string }[];
+  readonly teammates: readonly string[];
 }
 
 /** What one completed item of a shift came to, kept once the shift's own records may be gone. A field the summary leaves out is null. */

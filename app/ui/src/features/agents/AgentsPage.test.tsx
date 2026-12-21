@@ -10,6 +10,7 @@ import { renderWithProviders } from "../../../test/render";
 import { agentOf, connectionOf as connection, modelOf as model, overviewOf, pluginOf as plugin } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
 import { UpdateActions } from "@shared/updates/UpdateActions";
+import { AgentActions } from "./AgentActions";
 import { AgentsPage } from "./AgentsPage";
 
 const TITLES: Readonly<Record<string, string>> = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", antigravity: "Antigravity", chatty: "Chatty" };
@@ -75,6 +76,7 @@ const start = () => {
   renderWithProviders(
     <MemoryRouter>
       <UpdateActions />
+      <AgentActions />
       <AgentsPage />
     </MemoryRouter>,
     { catalog },
@@ -146,7 +148,8 @@ describe("the agents screen", () => {
     expect(screen.getByRole("link", { name: "Open Antigravity's steps" })).toHaveAttribute("href", "https://example.test/antigravity");
     await userEvent.keyboard("{Escape}");
     await userEvent.click(await screen.findByText("Cursor"));
-    expect(await screen.findByText(/Cursor is not signed in/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Sign in to Cursor" }));
+    await waitFor(() => { expect(calls).toEqual([{ method: "POST", url: "/api/agents/cursor/sign-in", body: {} }]); });
   });
 
   it("saves a typed key straight to the server, never through an action", async () => {
@@ -155,8 +158,9 @@ describe("the agents screen", () => {
     await userEvent.type(await screen.findByLabelText("API key for Cursor"), "  typed by hand  ");
     await userEvent.click(screen.getByRole("button", { name: "Save the key" }));
     await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/cursor/key", body: { key: "typed by hand" } }]); });
+    // Every action about an agent names it, or its seat, and none has a place for a key.
     for (const entry of catalog.list().filter((candidate) => candidate.key.startsWith("agent."))) {
-      expect(Object.keys(catalog.describe(entry.key)?.arguments.properties ?? {})).toEqual(["host"]);
+      expect(["host", "seat"]).toEqual(expect.arrayContaining(Object.keys(catalog.describe(entry.key)?.arguments.properties ?? {})));
     }
   });
 

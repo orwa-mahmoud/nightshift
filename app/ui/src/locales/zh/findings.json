@@ -5,8 +5,10 @@
   "project": "从已结束的班次转来",
   "found": "发现于 {{when}}",
   "kept": "已保存为草稿，并链接到原日志。",
+  "keptMany": "已将 {{number}} 个发现项保存为草稿，每个都链接到其日志。",
   "seeDrafts": "查看草稿",
   "columns": {
+    "pick": "选择",
     "finding": "发现项",
     "evidence": "看到了什么",
     "shift": "班次和条目",
@@ -22,7 +24,9 @@
     "commit": "修复它的提交",
     "why": "原因",
     "optional": "可选",
-    "do": "关闭发现项"
+    "do": "关闭发现项",
+    "titleMany": "关闭 {{number}} 个发现项",
+    "doMany": "全部关闭（{{number}}）"
   },
   "disposition": {
     "fixed": "已修复",
@@ -37,5 +41,10 @@
     "answered": "它引出的问题已有答案。",
     "rejected-because": "本来就应如此。",
     "accepted-tradeoff": "已知且值得付出的代价。"
+  },
+  "pick": {
+    "one": "选择{{title}}",
+    "count": "已选 {{number}} 项",
+    "clear": "清除选择"
   }
 }

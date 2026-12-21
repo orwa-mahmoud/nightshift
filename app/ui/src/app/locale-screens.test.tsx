@@ -40,7 +40,7 @@ const word = (language: string, namespace: string, key: string): string => {
 };
 
 const TOTALS = { workingSeconds: null, pausedSeconds: null, pauses: [], input: null, cacheWrite: null, cacheRead: null, output: null, reasoning: null };
-const USAGE = { total: TOTALS, byProject: [{ projectId: "p1", name: "harbor", totals: TOTALS }], byShift: [], byModel: [], byTeammate: [], models: [] };
+const USAGE = { total: TOTALS, byProject: [{ projectId: "p1", name: "harbor", totals: TOTALS }], byShift: [], byModel: [], byTeammate: [], models: [], projects: [], teammates: [] };
 const SEAT = { host: "claude", model: "", effort: "" };
 const SHIFT: ShiftDetail = {
   id: "tidy-logs",
@@ -59,7 +59,7 @@ const SHIFT: ShiftDetail = {
   openItemId: "r0un",
   tokens: { input: 500, cacheWrite: 0, cacheRead: 0, output: 200, reasoning: 0 },
   models: [{ host: "claude", model: "opus" }],
-  time: { workingSeconds: 1800, pausedSeconds: 0 }, itemTitles: [], pause: null, carried: [],
+  time: { workingSeconds: 1800, pausedSeconds: 0 }, itemTitles: [], pause: null, leaves: null, carried: [],
   items: [
     { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: null, criteria: [], builder: null },
     { number: 2, id: "r0un", title: "Leave a note.", state: ITEM_STATES.open, receiptId: null, criteria: [], builder: null },
@@ -103,7 +103,7 @@ const payload = (url: string, language: string): unknown => {
   if (path.endsWith("/drafts")) return { drafts: [], orders: [], ordersPath: "" };
   if (path.endsWith("/findings")) return { findings: [] };
   if (path.endsWith("/labels")) return { priorities: [], tags: [] };
-  if (path.endsWith("/contract-templates")) return { templates: [] };
+  if (path.endsWith("/contract-templates")) return { contracts: [], items: [] };
   if (path.endsWith("/agent-defaults")) return { agents: { coordinator: SEAT, builder: SEAT, reviewer: SEAT } };
   if (path === "/api/schedules") return { schedules: [], problems: [], runsOnlyWhileAppIsOpen: true };
   if (path.endsWith("/chat/sessions/s1")) {

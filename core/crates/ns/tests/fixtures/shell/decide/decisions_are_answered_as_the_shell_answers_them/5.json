@@ -28,7 +28,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/inbox/decisions/which-db-qq11.md",
       "bytes": {
-        "text": "---\nkind: decision\nrun: night\nstatus: rejected\ncreated: 2026-12-10 09:00 (UTC+04:00)\nby: Bo\nanswered: 2026-12-12 01:48 (UTC+04:00)\n---\n# Which database?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md)\n<!-- /nightshift:nav -->\n\nSome context.\n\n## Answer\n\napproved by Ana\n\n## Answer\n\nrejected by Bo\n"
+        "text": "---\nkind: decision\nrun: night\nstatus: rejected\ncreated: 2026-12-10 09:00 (UTC+04:00)\nby: Bo\nanswered: 2026-12-12 22:54 (UTC+04:00)\n---\n# Which database?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md)\n<!-- /nightshift:nav -->\n\nSome context.\n\n## Answer\n\napproved by Ana\n\n## Answer\n\nrejected by Bo\n"
       }
     },
     {

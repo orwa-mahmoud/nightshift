@@ -1,4 +1,4 @@
-import type { ScheduleFields, ScheduleStartsResponse, ScheduleSummary, ScheduleTarget, SchedulesResponse } from "@contracts/schedules";
+import type { ScheduleChange, ScheduleFields, ScheduleRunsResponse, ScheduleStartsResponse, ScheduleSummary, ScheduleTarget, SchedulesResponse } from "@contracts/schedules";
 import { SCHEDULE_PATHS, SCHEDULE_SCOPES } from "@contracts/schedules";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
@@ -24,6 +24,12 @@ export const useScheduleStarts = (schedule: ScheduleSummary | null) =>
         : sendJson<ScheduleStartsResponse>(SCHEDULE_PATHS.starts, "POST", { target: targetOf(schedule), id: schedule.id }),
     enabled: schedule !== null,
   });
+
+/** Every schedule's past runs. */
+export const useScheduleRuns = () => useQuery({ queryKey: [...QUERY_KEYS.schedules, "runs"], queryFn: ({ signal }) => getJson<ScheduleRunsResponse>(SCHEDULE_PATHS.runs, signal) });
+
+export const changeSchedule = (schedule: ScheduleSummary, fields: ScheduleChange) =>
+  sendJson<{ schedules: ScheduleSummary[] }>(SCHEDULE_PATHS.action("change"), "POST", { target: targetOf(schedule), id: schedule.id, fields });
 
 export const addSchedule = (target: ScheduleTarget, fields: ScheduleFields) => sendJson<{ schedules: ScheduleSummary[] }>(SCHEDULE_PATHS.schedules, "POST", { target, fields });
 

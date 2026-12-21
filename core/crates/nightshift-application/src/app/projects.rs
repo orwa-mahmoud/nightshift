@@ -159,6 +159,81 @@ fn setup_args(path: &str, body: &Value) -> Result<Vec<String>, String> {
     Ok(args)
 }
 
+/// What migrating an older project came to, or would.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Migrated {
+    /// The project's records are at their current places.
+    pub done: bool,
+    /// Nothing stands in the way of migrating.
+    pub able: bool,
+    /// The shifts at work, by name; one an early version kept has none.
+    pub at_work: Vec<String>,
+    /// How many records move, settings change and links are written again.
+    pub moves: usize,
+    pub settings: usize,
+    pub links: usize,
+    /// The command's own lines.
+    pub said: String,
+    pub project: Summary,
+}
+
+/// Preview the migration of the listed older project `id`, or with `apply` do it, by
+/// `ns migrate-state`.
+///
+/// # Errors
+/// No project has that id, it is no older one, its records cannot be read, or no plugin.
+pub fn migrate(id: &str, apply: bool) -> Result<Migrated, String> {
+    use nightshift_domain::migrate::Record;
+    let project = by_id(id)?.ok_or_else(|| format!("no project has the id {id}"))?;
+    if project.state != State::Older {
+        return Err(format!(
+            "{} is {}, so there is nothing to migrate",
+            project.name,
+            project.state.word()
+        ));
+    }
+    let root = Path::new(&project.path);
+    let site = nightshift_infra::site::Site::open(root, None)
+        .map_err(|e| format!("the records of {} cannot be read: {e}", project.name))?;
+    let at_work = nightshift_infra::migrate::at_work(&site);
+    let records = nightshift_infra::migrate::plan(&site)?.records;
+    let count = |of: fn(&Record) -> bool| records.iter().filter(|r| of(r)).count();
+    let mut args = vec![
+        "migrate-state".to_owned(),
+        "--project".to_owned(),
+        project.path.clone(),
+    ];
+    if apply {
+        args.push("--apply".to_owned());
+    }
+    let ran = verbs::run(root, &args, &[]).map_err(|e| match e {
+        verbs::VerbError::PluginMissing => {
+            "no Nightshift runtime is installed for the app".to_owned()
+        }
+        verbs::VerbError::Refused { stderr, .. } => stderr,
+    })?;
+    let able = ran.code == Some(0);
+    let said = format!("{}{}", ran.stdout, ran.stderr).trim().to_owned();
+    if apply && !able {
+        eprintln!("ns ui: migrating {} was not done: {said}", project.path);
+    }
+    Ok(Migrated {
+        done: apply && able,
+        able,
+        at_work,
+        moves: count(|r| matches!(r, Record::Move(..) | Record::Sort(..))),
+        settings: count(|r| {
+            matches!(
+                r,
+                Record::Rename(..) | Record::Drop(..) | Record::Retire(..)
+            )
+        }),
+        links: count(|r| matches!(r, Record::Link(..) | Record::Point(..) | Record::Path(..))),
+        said,
+        project: summary(&project.path),
+    })
+}
+
 /// Set the listed project `id` up with the choices `body` names, by `ns setup-project`, and
 /// answer whether it finished, the command's own lines, and the project as it stands after.
 ///

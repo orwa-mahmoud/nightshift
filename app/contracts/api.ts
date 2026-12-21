@@ -64,10 +64,19 @@ export const ERROR_CODES = {
   unsupportedImage: "unsupported-image",
   imageTooLarge: "image-too-large",
   invalidRequest: "invalid-request",
+  /** A conversation whose agent is answering is stopped before it is deleted. */
+  conversationAnswering: "conversation-answering",
+  /** A planning council's conversation goes with its council. */
+  conversationInCouncil: "conversation-in-council",
   noScreen: "no-screen",
   unknownProject: "unknown-project",
   pluginMissing: "plugin-missing",
   nsRefused: "ns-refused",
+  /** GitHub's `gh` command, which reads issues, is not installed. */
+  githubCommandMissing: "github-command-missing",
+  githubSignedOut: "github-signed-out",
+  /** GitHub answered something else; the detail carries its words. */
+  githubFailed: "github-failed",
   /** Someone else's answer to the decision took effect first; the body carries the decision as it stands. */
   decisionAnswered: "decision-answered",
   planChanged: "plan-changed",

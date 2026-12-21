@@ -125,9 +125,9 @@ pub fn repair(id: &str, body: &Value) -> Result<Value, HealthError> {
     }
     let mut args = asked;
     args.extend(["--project".to_owned(), p.path.clone()]);
-    let (done, said) = match verbs::run(Path::new(&p.path), &args, &[]) {
+    let (code, said) = match verbs::run(Path::new(&p.path), &args, &[]) {
         Ok(ran) => (
-            ran.code == Some(0),
+            ran.code,
             format!("{}{}", ran.stdout, ran.stderr)
                 .lines()
                 .filter(|l| !l.starts_with("workspace "))
@@ -135,12 +135,100 @@ pub fn repair(id: &str, body: &Value) -> Result<Value, HealthError> {
                 .join("\n"),
         ),
         Err(verbs::VerbError::PluginMissing) => (
-            false,
+            None,
             "no Nightshift runtime is installed for the app".to_owned(),
         ),
-        Err(verbs::VerbError::Refused { stderr, .. }) => (false, stderr),
+        Err(verbs::VerbError::Refused { stderr, .. }) => (None, stderr),
     };
-    Ok(json!({ "done": done, "said": said, "health": of(&p) }))
+    let held = crate::verbs::archive_final::held_by(&said);
+    let outcome = outcome(code);
+    Ok(json!({
+        "done": outcome == value("REPAIR_OUTCOMES", "done"),
+        "outcome": outcome,
+        "said": said,
+        "heldBy": held,
+        "health": of(&p),
+    }))
+}
+
+/// How a repair that exited with `code` ended, as the app words it.
+fn outcome(code: Option<i32>) -> &'static str {
+    use crate::verbs::{
+        archive_final::INCOMPLETE,
+        repair::{CHOOSE, REFUSED},
+    };
+    let key = match code {
+        Some(0) => "done",
+        Some(c) if c == i32::from(REFUSED) => "refused",
+        Some(c) if c == i32::from(CHOOSE) => "choose",
+        Some(c) if c == i32::from(INCOMPLETE) => "incomplete",
+        _ => "failed",
+    };
+    value("REPAIR_OUTCOMES", key)
+}
+
+/// Every worktree the project's shifts left: the ones that can go, and why each other one stays.
+///
+/// # Errors
+/// No such project, or its shifts cannot be read.
+pub fn worktrees(id: &str) -> Result<Value, HealthError> {
+    let p = project(id)?;
+    let all = crate::left_worktrees::all(Path::new(&p.path)).map_err(HealthError::Unreadable)?;
+    let keys = super::contract::list("WORKTREE_STAYS");
+    Ok(json!({ "worktrees": all.iter().map(|w| json!({
+        "path": w.path.display().to_string(), "branch": w.branch, "shift": w.shift,
+        "stays": w.stays.as_ref().map(|(why, _)| *why).filter(|why| keys.iter().any(|k| k == why)),
+        "files": w.stays.as_ref().map_or(&[][..], |(_, files)| files),
+    })).collect::<Vec<_>>() }))
+}
+
+/// Take away the worktree the body names, by `ns release-worktrees`, and answer whether it went,
+/// the command's own words and the worktrees as they stand then.
+///
+/// # Errors
+/// No such project, a body that names none, or its shifts cannot be read.
+pub fn remove_worktree(id: &str, body: &Value) -> Result<Value, HealthError> {
+    let p = project(id)?;
+    let path = body
+        .get("path")
+        .and_then(Value::as_str)
+        .filter(|w| !w.is_empty() && !w.contains('\n'))
+        .ok_or_else(|| HealthError::Invalid("path names the worktree".into()))?;
+    let args = [
+        "release-worktrees",
+        "--project",
+        &p.path,
+        "--worktree",
+        path,
+    ]
+    .map(str::to_owned);
+    let ran = verbs::run(Path::new(&p.path), &args, &[])
+        .map_err(|e| HealthError::Unreadable(format!("removing a worktree: {e:?}")))?;
+    let mut answer = worktrees(id)?;
+    answer["removed"] = json!(ran.code == Some(0));
+    answer["said"] = json!(format!("{}{}", ran.stdout, ran.stderr).trim());
+    Ok(answer)
+}
+
+/// Save a support file in the project, by `ns export-support`, and answer where it is.
+///
+/// # Errors
+/// No such project, or the verb refused.
+pub fn support_file(id: &str) -> Result<Value, HealthError> {
+    let p = project(id)?;
+    let args = [
+        "export-support".to_owned(),
+        "--project".to_owned(),
+        p.path.clone(),
+    ];
+    let said = verbs::run_accepted(Path::new(&p.path), &args, &[], |c| c == 0)
+        .map_err(|e| HealthError::Unreadable(format!("saving a support file: {e:?}")))?;
+    said.lines()
+        .find_map(|l| l.strip_prefix("Support bundle: "))
+        .map(
+            |file| json!({ "path": super::records::relative(Path::new(&p.path), Path::new(file)) }),
+        )
+        .ok_or_else(|| HealthError::Unreadable("ns export-support named no file".into()))
 }
 
 /// What Cleaner would take in a project, or in one shift of it, as `ns clean --json` prints it.

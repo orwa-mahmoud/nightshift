@@ -9,7 +9,7 @@
     "<root0.c>"
   ],
   "stdout": {
-    "text": "removed start r123\n"
+    "text": "removed run r123\n"
   },
   "stderr": {
     "text": ""

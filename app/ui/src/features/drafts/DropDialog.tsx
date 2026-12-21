@@ -7,19 +7,19 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DRAFT_ACTIONS } from "./DraftActions";
 
-/** Drops a draft, with the reason the person gives; its file stays, and it can come back. */
-export const DropDialog = ({ projectId, draft, onClose }: Readonly<{ projectId: string; draft: Draft; onClose: () => void }>) => {
+/** Drops one draft or several together, with the reason the person gives; the files stay, and each can come back. */
+export const DropDialog = ({ projectId, drafts, onClose }: Readonly<{ projectId: string; drafts: readonly Draft[]; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.drafts);
   const { t: tCommon } = useTranslation();
   const [reason, setReason] = useState("");
-  const dropping = useActionClick(DRAFT_ACTIONS.move, onClose);
+  const dropping = useActionClick(DRAFT_ACTIONS.dropMany, onClose);
   return (
-    <Dialog opened onClose={onClose} title={t("drop.title")} radius="lg">
+    <Dialog opened onClose={onClose} title={drafts.length === 1 ? t("drop.title") : t("drop.titleMany", { number: drafts.length })} radius="lg">
       <Stack gap="md">
-        <Text size="sm" fw={600}>
-          {draft.title}
-        </Text>
-        <Text size="sm">{t("drop.keeps")}</Text>
+        <Stack gap={4} mah={160} style={{ overflow: "auto" }}>
+          {drafts.map((draft) => <Text key={draft.id} size="sm" fw={600}>{draft.title}</Text>)}
+        </Stack>
+        <Text size="sm">{t(drafts.length === 1 ? "drop.keeps" : "drop.keepsMany")}</Text>
         <Textarea label={t("drop.reason")} value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} autosize minRows={1} data-autofocus />
         {dropping.problem !== null && (
           <Alert color="red" variant="light" role="alert">
@@ -30,7 +30,7 @@ export const DropDialog = ({ projectId, draft, onClose }: Readonly<{ projectId: 
           <Button variant="default" onClick={onClose} disabled={dropping.pending}>
             {tCommon("actions.cancel")}
           </Button>
-          <Button loading={dropping.pending} onClick={() => { dropping.send({ projectId, draftId: draft.id, move: "drop", reason: reason.replace(/\s+/g, " ").trim() }); }}>
+          <Button loading={dropping.pending} onClick={() => { dropping.send({ projectId, draftIds: drafts.map((draft) => draft.id), reason: reason.replace(/\s+/g, " ").trim() }); }}>
             {t("actions.drop")}
           </Button>
         </Group>

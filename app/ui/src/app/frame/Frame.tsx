@@ -18,6 +18,7 @@ import { AgentActions } from "@features/agents/AgentActions";
 import { DecisionActions } from "@features/decisions/DecisionActions";
 import { DraftActions } from "@features/drafts/DraftActions";
 import { FindingActions } from "@features/findings/FindingActions";
+import { ManagePlanActions } from "@features/plans/ManagePlanActions";
 import { PlanActions } from "@features/plans/PlanActions";
 import { RepresentativeActions } from "../RepresentativeActions";
 import { UpdateActions } from "@shared/updates/UpdateActions";
@@ -86,6 +87,7 @@ export const Frame = () => {
       <RepresentativeActions />
       <DecisionActions beside={beside} />
       <PlanActions />
+      <ManagePlanActions />
       <AgentActions />
       <DraftActions />
       <FindingActions />

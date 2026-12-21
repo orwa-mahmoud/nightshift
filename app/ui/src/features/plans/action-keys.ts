@@ -22,4 +22,8 @@ export const PLAN_ACTIONS = {
   atOnce: "plan.set-builders-at-once",
   commits: "plan.set-commits",
   agents: "plan.agents",
+  rename: "plan.rename",
+  duplicate: "plan.duplicate",
+  delete: "plan.delete",
+  itemToPlan: "plan.item-to-plan",
 } as const;

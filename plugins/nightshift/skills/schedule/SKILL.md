@@ -74,4 +74,4 @@ Say where the output of each start will land, as the command printed it, and men
 earlier version may call a command that is gone: Doctor names it, with what to write instead.
 
 For a cadence kept as a record of its own, `ns schedule add --plan "<name>"` (or `--prompt`, `--clean`) with
-its `--help`; `ns schedule list` shows them and their past starts.
+its `--help`; `ns schedule list` shows them and their past runs.

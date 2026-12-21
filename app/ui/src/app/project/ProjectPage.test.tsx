@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
@@ -8,16 +8,28 @@ import { ProjectPage } from "./ProjectPage";
 describe("a project an earlier version set up", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("shows the command that migrates it and asks for nothing of its records", async () => {
+  it("says what migrating it changes before it migrates, and names a shift at work", async () => {
     const asked: string[] = [];
-    stubFetch(({ url }) => {
+    const project = { id: "p1", name: "Harbor", path: "/work/harbor", state: "older" };
+    const sent: unknown[] = [];
+    let atWork = ["night"];
+    stubFetch(({ url, method, body }) => {
       asked.push(url);
-      return Response.json({ listPath: "/l", projects: [{ id: "p1", name: "Harbor", path: "/work/harbor", state: "older" }] });
+      if (method !== "POST") return Response.json({ listPath: "/l", projects: [project] });
+      sent.push(body);
+      return Response.json({ done: false, able: atWork.length === 0, atWork, moves: 12, settings: 0, links: 3, said: "  move  a -> b", project });
     });
     const router = createMemoryRouter([{ path: "/projects/:projectId", element: <ProjectPage /> }], { initialEntries: ["/projects/p1"] });
     renderWithProviders(<RouterProvider router={router} />);
-    expect(await screen.findByTestId("older-project")).toHaveTextContent("ns migrate-state --apply");
-    expect(screen.getByText("Harbor")).toBeInTheDocument();
+    fireEvent.click(within(await screen.findByTestId("older-project")).getByRole("button", { name: "Migrate" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByTestId("migrate-at-work")).toHaveTextContent("The shift night is at work.");
+    expect(within(dialog).getByRole("button", { name: "Migrate" })).toBeDisabled();
+    atWork = [];
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check again" }));
+    expect(await within(dialog).findByText("Records that move to their new places: 12")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Settings that take/)).toBeNull();
+    expect(sent).toEqual([{ projectId: "p1", apply: false }, { projectId: "p1", apply: false }]);
     expect(asked.filter((url) => url.startsWith("/api/projects/p1"))).toEqual([]);
   });
 });

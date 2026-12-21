@@ -129,6 +129,9 @@ impl Codex {
                 },
             },
         );
+        if child == Child::HandedOver {
+            return Spawned::Aborted;
+        }
         if child == Child::LeaseRefused {
             w.log(
                 "watchman: process lease transfer failed — not spawning beside an unfenced session",

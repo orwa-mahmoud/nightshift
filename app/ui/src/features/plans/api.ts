@@ -1,4 +1,4 @@
-import type { Assignment, ItemAssignment, PlanAgentsResponse, PlanEdit, PlanEditResponse, PlanResponse, PlanWorkChange, PlanWorkResponse, Seat, StartOptions, TemplatesResponse, SeatRole, AgentDefaultsResponse } from "@contracts/plans";
+import type { AgentDefaultsResponse, Assignment, ItemAssignment, NewPlan, PlanAgentsResponse, PlanEdit, PlanEditResponse, PlanManaged, PlanManageRequest, PlanResponse, PlanWorkChange, PlanWorkResponse, Seat, SeatRole, StartOptions, TemplatesResponse } from "@contracts/plans";
 import { type Seat as StartSeat, seatOf, seatText } from "@contracts/agents";
 import { PLAN_AGENTS_QUERY, PLAN_PATHS } from "@contracts/plans";
 import { SHIFT_PATHS, type BranchNameResponse, type ShiftActionReceipt, type StartShiftRequest } from "@contracts/shifts";
@@ -16,6 +16,9 @@ export const useContractTemplates = (projectId: string) =>
 export const useWorkers = (projectId: string) =>
   useQuery({ queryKey: QUERY_KEYS.workers(projectId), queryFn: ({ signal }) => getJson<AgentDefaultsResponse>(fillPath(PLAN_PATHS.agentDefaults, { projectId }), signal) });
 
+/** Renames, duplicates or deletes a plan, or moves or copies one of its items into another. */
+export const managePlan = (projectId: string, planKey: string, request: PlanManageRequest) => sendJson<PlanManaged>(fillPath(PLAN_PATHS.manage, { projectId, planKey }), "POST", request);
+
 /** Makes one edit to a waiting plan, from its page or a conversation. */
 export const editPlan = (projectId: string, planKey: string, edit: PlanEdit) => sendJson<PlanEditResponse>(fillPath(PLAN_PATHS.planEdit, { projectId, planKey }), "POST", edit);
 
@@ -27,7 +30,7 @@ export const readPlanWork = (projectId: string, planKey: string) => getJson<Plan
 
 export const changePlanWork = (projectId: string, planKey: string, change: PlanWorkChange) => sendJson<PlanWorkResponse>(fillPath(PLAN_PATHS.planWork, { projectId, planKey }), "POST", change);
 
-export const createPlan = (projectId: string, name: string) => sendJson<PlanResponse>(fillPath(PLAN_PATHS.plans, { projectId }), "POST", { name });
+export const createPlan = (projectId: string, plan: NewPlan) => sendJson<PlanResponse>(fillPath(PLAN_PATHS.plans, { projectId }), "POST", plan);
 
 export const readPlan = (projectId: string, planKey: string) => getJson<PlanResponse>(fillPath(PLAN_PATHS.plan, { projectId, planKey }));
 

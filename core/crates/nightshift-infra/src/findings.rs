@@ -4,6 +4,9 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 use nightshift_domain::draft::Draft;
 use nightshift_domain::finding::{self, Finding};
@@ -15,6 +18,10 @@ use crate::paths::relative;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::{trail, write};
+
+/// A draft or an item named by its id: "draft nqcw", "item id kw5b".
+static NAMED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\b(draft|item)(?: id)? ([a-z][a-z0-9]{3})\b").expect("compiles"));
 
 /// An open finding with its log.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,6 +98,44 @@ fn write_end(found: &Found, said: &str) -> Result<(), String> {
     write::replace(file, &next).map_err(|e| format!("writing {shown}: {e}"))
 }
 
+/// Where the draft or the item of a waiting plan or a live shift with this id is.
+fn place_of(site: &Site, id: &str) -> Option<String> {
+    if let Some(kept) = drafts::all(site).into_iter().find(|k| k.draft.id == id) {
+        return Some(kept.file.display().to_string());
+    }
+    let plans = crate::plans::waiting(site)
+        .into_iter()
+        .map(|w| w.list(site));
+    let shifts = crate::shifts::names(site)
+        .into_iter()
+        .filter_map(|run| site.for_shift(&run).path("punch-list"));
+    plans
+        .chain(shifts)
+        .find(|list| {
+            fs::read_to_string(list)
+                .is_ok_and(|text| punch::items(&text).iter().any(|i| i.id == id))
+        })
+        .map(|list| format!("{}#{id}", list.display()))
+}
+
+/// `why`, read in the folder `here`, with each draft and plan item it names by id linked.
+fn linked(site: &Site, why: &str, here: &Path) -> String {
+    NAMED
+        .replace_all(why, |found: &regex::Captures| {
+            let (kind, id) = (&found[1], &found[2]);
+            place_of(site, id).map_or_else(
+                || found[0].to_owned(),
+                |to| {
+                    format!(
+                        "[{kind} {id}]({})",
+                        relative(&here.display().to_string(), &to)
+                    )
+                },
+            )
+        })
+        .into_owned()
+}
+
 /// Close the finding `id` with one of the log's dispositions and why.
 ///
 /// # Errors
@@ -98,7 +143,12 @@ fn write_end(found: &Found, said: &str) -> Result<(), String> {
 pub fn close(site: &Site, id: &str, disposition: &str, why: &str) -> Result<(), String> {
     let _held = drafts::hold(site)?;
     let found = one(site, id)?;
-    let said = match (disposition, why) {
+    let why = &linked(
+        site,
+        why,
+        found.file.parent().unwrap_or_else(|| Path::new("")),
+    );
+    let said = match (disposition, why.as_str()) {
         (_, "") => disposition.to_owned(),
         ("fixed", why) => format!("fixed in {why}"),
         (_, why) => format!("{disposition}: {why}"),

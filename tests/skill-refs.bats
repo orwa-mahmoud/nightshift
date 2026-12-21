@@ -564,7 +564,6 @@ documented_pages() {
   grep -qF 'If no shift is armed, run Start first' "$m"
   grep -qF 'in full' "$m"
   grep -qF 'when the shift starts and before the first item' "$m"
-  grep -qF 'as the punch-list contract says' "$m"
   ! grep -qF "owner's commit setting" "$m" || false
   grep -qF 'happens only' "$m"
   grep -qF 'when the punch list has no open item, and only through Start' "$m"

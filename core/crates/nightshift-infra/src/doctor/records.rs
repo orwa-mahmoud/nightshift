@@ -5,12 +5,23 @@ use super::{
     count_boxes, first_line, fs, inbox, is_plain_file, open_boxes_anywhere, policy_view, provision,
     shift_records, status, Act, PathBuf, Report, Seen, ShiftPolicy, Site, REVIEW_DISPOSITIONS,
 };
+use crate::said::said;
 
 /// The resolved policy lines, after the snapshot's own check.
 pub(super) fn policy(r: &mut Report, site: &Site) -> Vec<String> {
     if let ShiftPolicy::Malformed(why) = policy_view::shift_policy(site) {
-        r.warn(format!("shift-policy.json is malformed ({why}); the shift resolves to built-in defaults and rules only"));
-        r.act(Act::Confirm, "repair the named field in shift-policy.json, or delete the file so the next Start writes safe defaults");
+        r.warn(said!(
+            "policyMalformed",
+            "shift-policy.json is malformed ({why}); the shift resolves to built-in defaults and rules only",
+            why = why
+        ));
+        r.act(
+            Act::Confirm,
+            said!(
+                "policyMalformed",
+                "repair the named field in shift-policy.json, or delete the file so the next Start writes safe defaults"
+            ),
+        );
     }
     policy_view::settings(site)
         .0
@@ -27,23 +38,50 @@ pub(super) fn provisioning(r: &mut Report, site: &Site) {
     if fs::symlink_metadata(&tx).is_err() {
         return;
     }
-    let inspect = format!(
-        "inspect {} and {}/, restore by hand or run ns provision rollback after fixing the target, then Start again",
-        site.name("provision-transaction"),
-        site.name("provision-baseline")
-    );
-    match provision::diagnose(site).and_then(|l| {
-        l.split_once('\t')
-            .map(|(k, t)| (k.to_owned(), t.to_owned()))
-    }) {
-        Some((kind, text)) if kind == "provable" => r.fact(text),
-        Some((_, text)) => {
-            r.warn(format!("{text}; Start will refuse to arm"));
-            r.act(Act::Confirm, inspect);
+    let inspect = || {
+        said!(
+            "provisionInspect",
+            "inspect {record} and {baseline}/, restore by hand or run ns provision rollback after fixing the target, then Start again",
+            record = site.name("provision-transaction"),
+            baseline = site.name("provision-baseline")
+        )
+    };
+    match provision::diagnosis(site) {
+        Some(provision::Diagnosis::Read {
+            stage,
+            capability,
+            provable: true,
+        }) => r.fact(said!(
+            "provisionProvable",
+            "provision transaction stage={stage} capability={capability} baseline=provable",
+            stage = stage,
+            capability = capability
+        )),
+        Some(provision::Diagnosis::Read {
+            stage, capability, ..
+        }) => {
+            r.warn(said!(
+                "provisionUnprovable",
+                "provision transaction stage={stage} capability={capability} baseline=unprovable; Start will refuse to arm",
+                stage = stage,
+                capability = capability
+            ));
+            r.act(Act::Confirm, inspect());
+        }
+        Some(provision::Diagnosis::Malformed(field)) => {
+            r.warn(said!(
+                "provisionMalformed",
+                "provision-transaction.json is malformed ({field}); Start will refuse to arm",
+                field = field
+            ));
+            r.act(Act::Confirm, inspect());
         }
         None => {
-            r.broken("provision-transaction.json cannot be read; Start will refuse to arm");
-            r.act(Act::Confirm, inspect);
+            r.broken(said!(
+                "provisionUnreadable",
+                "provision-transaction.json cannot be read; Start will refuse to arm"
+            ));
+            r.act(Act::Confirm, inspect());
         }
     }
 }
@@ -65,17 +103,34 @@ pub(super) fn punch(
     if let Some(room) = site.path("plan-room").filter(|p| is_plain_file(p)) {
         let bound = first_line(&room).unwrap_or_default().replace('\r', "");
         if bound.is_empty() {
-            r.fact("plan room open, waiting for its conversation");
+            r.fact(said!(
+                "planRoomWaiting",
+                "plan room open, waiting for its conversation"
+            ));
         } else {
-            r.fact(format!("plan room open, bound to conversation {bound}"));
+            r.fact(said!(
+                "planRoomBound",
+                "plan room open, bound to conversation {conversation}",
+                conversation = bound
+            ));
         }
     }
     if link != "invalid" {
-        let needs = crate::preflight_needs::read(site, false);
-        let lines: Vec<&str> = needs.lines().collect();
-        if let (Some(first), Some(last)) = (lines.first(), lines.last()) {
-            r.fact(*first);
-            r.fact(*last);
+        let tally = crate::preflight_needs::assess(site).tally();
+        r.fact(said!(
+            "preflight",
+            "preflight: {count} open items, {gapped} with gaps",
+            count = tally.items,
+            gapped = tally.gapped
+        ));
+        if tally.gaps.is_empty() {
+            r.fact(said!("preflightNoGaps", "gaps: none"));
+        } else {
+            r.fact(said!(
+                "preflightGaps",
+                "gaps: {gaps}",
+                gaps = tally.gaps.join(", ")
+            ));
         }
     }
     receipt_lines(r, site, unusable);
@@ -93,10 +148,10 @@ pub(super) fn punch_counts(r: &mut Report, site: &Site, seen: &mut Seen) {
             && site.keeps_shifts()
             && nightshift_domain::layout::shifts(site.state()).is_empty()
         {
-            r.fact("no shift on the site");
+            r.fact(said!("noShift", "no shift on the site"));
             return;
         }
-        r.broken("punch-list.md is missing");
+        r.broken(said!("punchListMissing", "punch-list.md is missing"));
         return;
     }
     let text = plain(path);
@@ -104,14 +159,19 @@ pub(super) fn punch_counts(r: &mut Report, site: &Site, seen: &mut Seen) {
     seen.ticked = count_boxes(&text, 'x');
     let stopped = count_boxes(&text, '-');
     if stopped > 0 {
-        r.fact(format!(
-            "punch list open={} ticked={} stopped={stopped}",
-            seen.open, seen.ticked
+        r.fact(said!(
+            "punchListStopped",
+            "punch list open={open} ticked={ticked} stopped={stopped}",
+            open = seen.open,
+            ticked = seen.ticked,
+            stopped = stopped
         ));
     } else {
-        r.fact(format!(
-            "punch list open={} ticked={}",
-            seen.open, seen.ticked
+        r.fact(said!(
+            "punchList",
+            "punch list open={open} ticked={ticked}",
+            open = seen.open,
+            ticked = seen.ticked
         ));
     }
 }
@@ -119,22 +179,34 @@ pub(super) fn punch_counts(r: &mut Report, site: &Site, seen: &mut Seen) {
 /// The completion record, and the ticked items whose receipt has no text.
 pub(super) fn receipt_lines(r: &mut Report, site: &Site, unusable: bool) {
     if !shift_records::receipts_enabled(site) {
-        r.fact("completion record none; the owner disabled receipts");
+        r.fact(said!(
+            "receiptsOff",
+            "completion record none; the owner disabled receipts"
+        ));
         return;
     }
-    r.fact("completion record per-item receipt");
+    r.fact(said!("receiptsOn", "completion record per-item receipt"));
     if unusable {
         return;
     }
     let missing = status::missing_model_text(site);
     if missing > 0 {
-        r.fact(format!("receipts missing model text {missing}"));
-        r.warn(format!("{missing} ticked items have no receipt text; each item completes through its receipt file"));
+        r.fact(said!(
+            "receiptsMissingCount",
+            "receipts missing model text {count}",
+            count = missing
+        ));
+        r.warn(said!(
+            "receiptsMissing",
+            "{count} ticked items have no receipt text; each item completes through its receipt file",
+            count = missing
+        ));
         r.act(
             Act::Confirm,
-            format!(
-                "write the missing receipts under {}/; Doctor does not rewrite the punch list",
-                site.name("receipts")
+            said!(
+                "receiptsMissing",
+                "write the missing receipts under {path}/; Doctor does not rewrite the punch list",
+                path = site.name("receipts")
             ),
         );
     }
@@ -144,25 +216,40 @@ pub(super) fn receipt_lines(r: &mut Report, site: &Site, unusable: bool) {
 pub(super) fn staged_counts(r: &mut Report, site: &Site) -> (usize, usize, usize) {
     let orders = open_boxes_anywhere(&plain(site.path("work-orders")));
     if orders > 0 {
-        r.fact(format!("pending Hunt work orders={orders}"));
+        r.fact(said!(
+            "workOrders",
+            "pending Hunt work orders={count}",
+            count = orders
+        ));
     }
     let waiting = crate::drafts::waiting(site);
     let drafts = waiting.drafts;
     if drafts > 0 {
-        r.fact(format!("staged drafts={drafts}"));
+        r.fact(said!("drafts", "staged drafts={count}", count = drafts));
     }
     if waiting.ideas > 0 {
-        r.fact(format!("staged ideas={}", waiting.ideas));
+        r.fact(said!(
+            "ideas",
+            "staged ideas={count}",
+            count = waiting.ideas
+        ));
     }
     for (line, text) in crate::drafts::strays(site) {
-        r.fact(format!(
-            "{} line {line} is no draft and no idea, so it stays there as it is: {text}",
-            site.name("drafting-table")
+        r.fact(said!(
+            "draftingStray",
+            "{path} line {line} is no draft and no idea, so it stays there as it is: {text}",
+            path = site.name("drafting-table"),
+            line = line,
+            text = text
         ));
     }
     let plans = status::plan_count(site);
     if plans > 0 {
-        r.fact(format!("plans waiting={plans}"));
+        r.fact(said!(
+            "plansWaiting",
+            "plans waiting={count}",
+            count = plans
+        ));
     }
     (orders, drafts, plans)
 }
@@ -177,15 +264,24 @@ pub(super) fn inbox_lines(r: &mut Report, site: &Site) {
             .and_then(|p| fs::read_to_string(p).ok());
         let Some(text) = text else { continue };
         for (line, stray) in inbox::read(&text).strays() {
-            r.warn(format!(
-                "{} line {line} is not a `- ` bullet, so Archive never files it: {stray}",
-                site.name(key)
+            r.warn(said!(
+                "inboxStray",
+                "{path} line {line} is not a `- ` bullet, so Archive never files it: {text}",
+                path = site.name(key),
+                line = line,
+                text = stray
             ));
             strays += 1;
         }
     }
     if strays > 0 {
-        r.act(Act::Confirm, "rewrite each inbox entry Doctor names as one `- ` bullet, keeping its text; Doctor does not edit the inbox");
+        r.act(
+            Act::Confirm,
+            said!(
+                "inboxStray",
+                "rewrite each inbox entry Doctor names as one `- ` bullet, keeping its text; Doctor does not edit the inbox"
+            ),
+        );
     }
     if let Some(text) = site
         .path("snag-log")
@@ -193,10 +289,12 @@ pub(super) fn inbox_lines(r: &mut Report, site: &Site) {
         .and_then(|p| fs::read_to_string(p).ok())
     {
         for (line, first) in inbox::read(&text).open(REVIEW_DISPOSITIONS) {
-            r.fact(format!(
-                "{} line {line} has no disposition, so Archive keeps it live: {}",
-                site.name("snag-log"),
-                first.replace('\r', "")
+            r.fact(said!(
+                "snagOpen",
+                "{path} line {line} has no disposition, so Archive keeps it live: {text}",
+                path = site.name("snag-log"),
+                line = line,
+                text = first.replace('\r', "")
             ));
         }
     }

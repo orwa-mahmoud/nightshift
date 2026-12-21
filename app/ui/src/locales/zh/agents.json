@@ -26,7 +26,7 @@
     "custom": "自有连接"
   },
   "plugin": {
-    "current": "{{version}}",
+    "current": "Nightshift {{version}}",
     "currentNoVersion": "已安装",
     "old": "请更新到 {{min}} 或更高版本",
     "missing": "未装 Nightshift",
@@ -50,7 +50,6 @@
   "steps": {
     "title": "步骤",
     "install": "这台电脑上没有安装 {{agent}}。",
-    "signIn": "{{agent}} 尚未登录。用它自己的命令登录，或在下面提供 API 密钥。",
     "guide": "打开 {{agent}} 的步骤"
   },
   "key": {
@@ -100,7 +99,9 @@
       "on": "正在运行",
       "off": "未运行",
       "unknown": "未知"
-    }
+    },
+    "signedInUntil": "有效至 {{date}}",
+    "endsSoon": "此登录即将到期，使用智能体不会延长它。请重新登录，以免班次因此停下。"
   },
   "offers": {
     "title": "可用功能",
@@ -176,7 +177,7 @@
   "try": {
     "answered": "{{agent}} 已回应，可以使用。",
     "action": "试用",
-    "again": "重新试用",
+    "again": "重新检查",
     "all": "试用此计划的所有智能体",
     "standing": {
       "ready": "{{agent}} 已登录。",
@@ -213,5 +214,13 @@
       "cursorRestart": "重启 Cursor。它会在打开时下载新版本。",
       "cursorAgain": "如果仍是旧版本，请在 Customize 中删除该市场，然后重新导入。"
     }
+  },
+  "signIn": {
+    "action": "登录 {{agent}}",
+    "running": "请在浏览器中完成。这里会自动更新。",
+    "failed": "登录没有完成。",
+    "terminal": "或在终端中运行：",
+    "copy": "复制",
+    "copied": "已复制"
   }
 }

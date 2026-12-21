@@ -25,7 +25,7 @@ export const SHIFT_PATHS = {
   stop: "/api/projects/:projectId/shifts/:shiftId/stop",
   /** POST a `ResumeRequest`: go on with a paused shift in place. */
   resume: "/api/projects/:projectId/shifts/:shiftId/resume",
-  /** POST: file a paused shift for good, with what it leaves open carried to the project first. The answer's `shiftId` is the one it has in the Archive. */
+  /** POST: archive a finished or paused shift whole, with what it leaves open carried to the project first. The answer's `shiftId` is the one it has in the Archive. */
   file: "/api/projects/:projectId/shifts/:shiftId/file",
   /** POST an `ExtendRequest`: move a running shift's deadline later. The person's own click (`PERSON_CLICK_HEADER`) does it at once; any other call is answered `waiting`, and the person accepts it at `waitingChange`. */
   extend: "/api/projects/:projectId/shifts/:shiftId/extend",
@@ -147,6 +147,8 @@ export const SHIFT_ERROR_CODES = {
   invalidAction: "invalid-shift-action",
   pluginMissing: "plugin-missing",
   actionFailed: "shift-action-failed",
+  /** Archiving moved nothing: another program has a file of the shift open. The detail is its name, when the system tells. */
+  fileOpen: "shift-file-open",
   /** The project's plan room is open, and a shift never starts over it. */
   planRoomOpen: "plan-room-open",
   /** The agent works only in folders the person trusts, and nobody trusted this one yet; a start with `trustFolder` says they do. */
@@ -455,6 +457,15 @@ export interface ShiftSummary {
   readonly itemTitles: readonly string[];
   /** The pause a live shift stands in; null while it works, once it is done, and for an agent. */
   readonly pause: ShiftPause | null;
+  /** What archiving it carries to the project first, read the way archiving reads it; null for a shift that cannot be archived where it stands, and for one whose records cannot be read. */
+  readonly leaves: ShiftLeaves | null;
+}
+
+/** The open work of a shift that archiving carries to the project: unfinished items become drafts, open decisions and findings go to the project's own lists. */
+export interface ShiftLeaves {
+  readonly items: number;
+  readonly decisions: number;
+  readonly findings: number;
 }
 
 export interface ShiftChecking {
@@ -535,6 +546,12 @@ export interface ShiftDetail extends ShiftSummary {
   readonly watchman?: ShiftWatchman;
   /** Only on a shift that works on a branch of its own. */
   readonly branch?: ShiftBranch;
+  /** Since when the watchman's session works it in the background, as an ISO time; left out when its conversation works it or nobody does. */
+  readonly broughtBack?: string;
+  /** True when its runtime state is damaged, so that only Reset takes it further. */
+  readonly damaged?: true;
+  /** When a running shift stops, as an ISO time; left out for one with no deadline, and for any other shift. */
+  readonly deadline?: string;
   readonly items: readonly ShiftItem[];
   readonly receipts: readonly ReceiptLink[];
   readonly evidence: readonly EvidenceLink[];

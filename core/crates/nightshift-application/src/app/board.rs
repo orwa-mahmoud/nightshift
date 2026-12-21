@@ -242,6 +242,21 @@ impl Boards {
         Ok(board)
     }
 
+    /// The plan `from` of the project is called `to` now: its board goes with it.
+    pub fn plan_renamed(&self, project_id: &str, from: &str, to: &str) {
+        let _held = self.held();
+        let old = (project_id.to_owned(), from.to_owned());
+        // A plan nobody proposed a change to has no board to take along.
+        let Ok(board) = self.board(&old, false) else {
+            return;
+        };
+        if let Err(e) = self.keep(&(project_id.to_owned(), to.to_owned()), &board) {
+            eprintln!(
+                "ns ui: the proposal board of the plan {from} did not follow it to {to}: {e:?}"
+            );
+        }
+    }
+
     /// Keep the board as it stands and tell the screens it changed.
     fn keep(&self, key: &Key, board: &Board) -> Result<(), BoardError> {
         let record = board.to_json().to_string();

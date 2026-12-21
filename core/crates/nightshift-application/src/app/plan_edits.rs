@@ -7,7 +7,7 @@ use std::path::Path;
 use serde_json::{json, Map, Value};
 
 use nightshift_domain::agent_edit::{self, Line};
-use nightshift_domain::ask::OnTimeout;
+use nightshift_domain::ask::{Mode, OnTimeout};
 use nightshift_domain::assignment_places::written_json;
 use nightshift_domain::commit_policy::Commits;
 use nightshift_domain::competition::{Candidates, Pace, Plan as Competition};
@@ -16,11 +16,13 @@ use nightshift_domain::judging::Strategy;
 use nightshift_domain::plan_edit::{self, Edit, Lack, Parts, Refused};
 use nightshift_domain::plan_records::Plan;
 use nightshift_domain::punch;
-use nightshift_domain::shift_choices::{Checks, Choices, Questions};
+use nightshift_domain::shift_choices::{
+    Checks, Choices, Questions, COMMIT_RULE, DEFAULT_COMMIT, DEFAULT_PUSH, PUSH_RULE,
+};
 use nightshift_domain::team;
 use nightshift_domain::worker_choice::name_ok;
 use nightshift_domain::worker_seats::Role;
-use nightshift_infra::{cast, rules_loader};
+use nightshift_infra::{cast, plan_choice, rules_loader};
 
 use super::council::{NsPlans, PlanFiles, PlanText, Written};
 use super::plans::{self, PlansError};
@@ -99,11 +101,11 @@ fn item(f: &Map<String, Value>, plan: &Plan) -> Result<String, PlansError> {
         .ok_or_else(|| PlansError::Refused(Some("the plan has no such item".to_owned())))
 }
 
-/// The edit that writes how the shift works.
-fn shift_edit(f: &Map<String, Value>) -> Result<Edit, PlansError> {
+/// How the shift works, as the request says it: a choice left out or null stays as it is.
+fn shift_choices(f: &Map<String, Value>) -> Result<Choices, PlansError> {
     let read = |v: &Value| (!v.is_null()).then(|| v.clone());
     let refused = |why: String| PlansError::Refused(Some(why));
-    let choices = Choices {
+    Ok(Choices {
         checks: f
             .get("checks")
             .and_then(read)
@@ -120,8 +122,26 @@ fn shift_edit(f: &Map<String, Value>) -> Result<Edit, PlansError> {
             None | Some(Value::Null) => None,
             Some(v) => Some(v.as_u64().ok_or(PlansError::Invalid)?),
         },
-    };
-    Ok(choices.edit())
+        commit: switch(f, "commit")?,
+        push: switch(f, "push")?,
+    })
+}
+
+/// The switch `name` of a request: true or false, `None` when it is left out or null.
+fn switch(f: &Map<String, Value>, name: &str) -> Result<Option<bool>, PlansError> {
+    match f.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v.as_bool().map(Some).ok_or(PlansError::Invalid),
+    }
+}
+
+/// Keeps how the plan `key`'s shift works beside the plan, never in its text.
+fn keep_shift(project: &Path, key: &str, choices: &Choices) -> Result<(), PlansError> {
+    let site = site(project)?;
+    let folder = nightshift_infra::plans::find(&site, key).ok_or(PlansError::NotFound)?;
+    let text = read(project, key)?.text;
+    plan_choice::keep_settings(&site, &folder.key, &text, choices, &[])
+        .map_err(PlansError::Unreadable)
 }
 
 /// The judge, Coordinator and judging agents the request names; a part left out stays.
@@ -502,7 +522,9 @@ fn asked(
                 part,
             )
         }
-        "shift" => (shift_edit(f)?, None),
+        // The choices themselves are kept beside the plan; a plan written earlier loses the lines
+        // that said them.
+        "shift" => (Choices::lines_off(), None),
         "touches" => {
             let files = texts(f, "files")?;
             let id = item(f, plan)?;
@@ -521,20 +543,28 @@ fn asked(
     })
 }
 
-/// How the plan's shift would work: each choice with where it comes from, the plan itself, the
-/// project's rules or the default every shift starts with.
-fn shift_json(project: &Path, text: &str) -> Value {
-    let mine = Choices::of(text);
-    let rules = nightshift_infra::site::Site::open(project, None)
-        .ok()
-        .and_then(|site| {
-            rules_loader::load(
-                &site,
-                rules_loader::Strictness::Lenient,
-                &nightshift_infra::decisions::ParkNotice,
-            )
+/// How the plan's shift would work: each choice with where it comes from, the plan itself (its own
+/// rules beside it, or the lines a plan written earlier says it in), the project's rules or the
+/// default every shift starts with.
+fn shift_json(project: &Path, key: &str, text: &str) -> Value {
+    let site = nightshift_infra::site::Site::open(project, None).ok();
+    let kept = site.as_ref().and_then(|site| {
+        let folder = nightshift_infra::plans::find(site, key)?;
+        plan_choice::settings(site, &folder.key)
+            .map_err(|why| {
+                eprintln!("ns ui: the settings of the plan {key} could not be read: {why}");
+            })
             .ok()
-        });
+    });
+    let mine = kept.unwrap_or_default().or(Choices::of(text));
+    let rules = site.as_ref().and_then(|site| {
+        rules_loader::load(
+            site,
+            rules_loader::Strictness::Lenient,
+            &nightshift_infra::decisions::ParkNotice,
+        )
+        .ok()
+    });
     let said = |block: &str, key: &str| {
         rules
             .as_ref()
@@ -555,24 +585,30 @@ fn shift_json(project: &Path, text: &str) -> Value {
     });
     let mode = said("askOwner", "mode");
     let questions = mine.questions.unwrap_or_else(|| {
-        if mode.as_deref() == Some("ask") {
-            Questions::Ask {
-                minutes: said("askOwner", "waitMinutes")
-                    .and_then(|m| m.parse().ok())
-                    .unwrap_or(10),
-                then: said("askOwner", "onTimeout")
-                    .and_then(|w| OnTimeout::parse(&w))
-                    .unwrap_or(OnTimeout::Default),
-            }
-        } else {
-            Questions::Default
-        }
+        Questions::of_rules(
+            mode.as_deref().and_then(Mode::parse).unwrap_or_default(),
+            said("askOwner", "waitMinutes").and_then(|m| m.parse().ok()),
+            said("askOwner", "onTimeout").and_then(|w| OnTimeout::parse(&w)),
+        )
     });
     json!({
         "checks": { "value": checks.map(Checks::to_json), "source": from(mine.checks.is_some(), profile.is_some()) },
         "questions": { "value": questions.to_json(), "source": from(mine.questions.is_some(), mode.is_some()) },
         "hours": { "value": mine.hours.unwrap_or(0), "source": from(mine.hours.is_some(), false) },
+        "commit": switch_json(mine.commit, said("shift", COMMIT_RULE).as_deref(), DEFAULT_COMMIT),
+        "push": switch_json(mine.push, said("shift", PUSH_RULE).as_deref(), DEFAULT_PUSH),
     })
+}
+
+/// A switch of the plan's shift with where it comes from: the plan's own value, else the project's
+/// words for it, else the built-in.
+fn switch_json(mine: Option<bool>, project: Option<&str>, built_in: bool) -> Value {
+    let project = project.and_then(|w| w.parse::<bool>().ok());
+    match (mine, project) {
+        (Some(on), _) => json!({ "value": on, "source": "plan" }),
+        (None, Some(on)) => json!({ "value": on, "source": "project" }),
+        (None, None) => json!({ "value": built_in, "source": "built-in" }),
+    }
 }
 
 /// Refuses an edit made from words that have changed since: `part` is how they read now, and
@@ -664,9 +700,13 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
             "was",
             "to",
             "commits",
+            "push",
             "atOnce",
         ],
     )?;
+    if f.get("op").and_then(Value::as_str) == Some("shift") {
+        keep_shift(project, key, &shift_choices(f)?)?;
+    }
     for _ in 0..TRIES {
         // An item still without an id gets one the way Start gives it, so it can be named.
         let plan = plans::assign_ids(project, key)?;
@@ -701,7 +741,6 @@ pub fn lacks_json(text: &str) -> Value {
     plan_edit::lacks(text)
         .iter()
         .map(|lack| match lack {
-            Lack::Verify(items) => json!({ "kind": "verify", "items": items }),
             Lack::Evidence(items) => json!({ "kind": "evidence", "items": items }),
             Lack::Gates => json!({ "kind": "gates", "items": [] }),
             Lack::Missing { place, waits_for } => {
@@ -738,6 +777,9 @@ pub struct Extras {
     pub shift: Value,
     /// Who works it.
     pub team: Value,
+    /// The parts the plan item template in use lists that the item form writes on lines of their
+    /// own, by their keys.
+    pub item_fields: Vec<&'static str>,
     pub text: String,
 }
 
@@ -757,8 +799,33 @@ pub fn extras(project: &Path, key: &str) -> Result<Extras, PlansError> {
     Ok(Extras {
         sections,
         lacks: lacks_json(&now.text),
-        shift: shift_json(project, &now.text),
+        shift: shift_json(project, key, &now.text),
         team: team_json(project, &now.text)?,
+        item_fields: item_fields(project, key)?,
         text: now.text,
     })
+}
+
+/// The parts the plan item template of the plan `key` lists that the item form writes on lines of
+/// their own: the template the plan took, else the one in use. None when there is no template, or
+/// when it cannot be read, which is logged and leaves the rest of the plan's page as it is.
+///
+/// # Errors
+/// The layout table cannot be read.
+fn item_fields(project: &Path, key: &str) -> Result<Vec<&'static str>, PlansError> {
+    let site = site(project)?;
+    let folder = nightshift_infra::plans::find(&site, key).map(|w| w.key);
+    let Some(file) = plan_choice::item_template_file(&site, folder.as_deref()) else {
+        return Ok(Vec::new());
+    };
+    match std::fs::read_to_string(&file) {
+        Ok(text) => Ok(plan_edit::template_fields(&text)),
+        Err(e) => {
+            eprintln!(
+                "ns ui: the plan item template {} could not be read: {e:?}",
+                file.display()
+            );
+            Ok(Vec::new())
+        }
+    }
 }

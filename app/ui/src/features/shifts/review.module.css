@@ -55,6 +55,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--mantine-spacing-xs);
+  align-items: start;
 }
 
 .tile {
@@ -79,10 +80,17 @@
   transform: translateY(-1px);
 }
 
+/* Nothing to open: one quiet line, so the tiles that hold something stand out. */
 .tile[data-empty="true"] {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto;
   cursor: default;
-  border-style: dashed;
-  background: transparent;
+  border-color: transparent;
+  background: var(--mantine-color-default-hover);
+}
+
+.tile[data-empty="true"] .tileIcon {
+  display: none;
 }
 
 .tile:focus-visible {
@@ -108,11 +116,8 @@
   color: var(--tile-colour);
 }
 
-.tile[data-empty="true"] .tileIcon {
-  filter: grayscale(1);
-}
-
 .tile[data-empty="true"] .tileCount {
+  font-size: var(--mantine-font-size-md);
   color: var(--mantine-color-dimmed);
 }
 

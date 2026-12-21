@@ -12,9 +12,10 @@ import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { answerChange, askToChangeRule, askToExtend } from "./api";
+import { answerChange, askToChangeRule, askToExtend, extendShift } from "./api";
 
-const ACTIONS = { extend: "shift.extend", rule: "shift.rule", answer: "shift.change.answer" } as const;
+export const EXTEND_ACTION = "shift.extend";
+const ACTIONS = { extend: EXTEND_ACTION, rule: "shift.rule", answer: "shift.change.answer" } as const;
 const HOUR_S = 60 * MINUTE_S;
 const PERSON_ACCEPTS = "Changes nothing by itself: the person is asked on the shift's page and accepts or declines it there.";
 
@@ -76,8 +77,9 @@ export const WaitingChanges = ({ shift, projectId }: Readonly<{ shift: ShiftDeta
         },
       },
       isAvailable: () => live,
-      run: async (args) => {
-        const answer = await askToExtend(projectId, shift.id, extendRequest(args));
+      run: async (args, _signal, onBehalf) => {
+        const change = onBehalf.agent === null ? extendShift : askToExtend;
+        const answer = await change(projectId, shift.id, extendRequest(args));
         refresh();
         return answer;
       },

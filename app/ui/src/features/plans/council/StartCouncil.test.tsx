@@ -46,7 +46,7 @@ const start = () => {
       { path: "/projects/:projectId/plans/:planKey", element: <PlanPage /> },
       { path: "/projects/:projectId/plans/:planKey/councils/:councilId", element: <p>The council</p> },
     ],
-    { initialEntries: ["/projects/p1/plans/alpha"] },
+    { initialEntries: ["/projects/p1/plans/alpha?part=council"] },
   );
   renderWithProviders(<RouterProvider router={router} />, { catalog });
   return { catalog, router };

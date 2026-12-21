@@ -44,6 +44,7 @@ fn from_chat(e: ChatError) -> CouncilError {
     match e {
         ChatError::Unknown(id) => CouncilError::Unknown(id),
         ChatError::Invalid(why) => CouncilError::Invalid(why),
+        ChatError::Answering => CouncilError::Busy,
         other => CouncilError::Store(format!("{other:?}")),
     }
 }
@@ -726,6 +727,66 @@ impl Councils {
                 eprintln!("ns ui: a council participant's turn in {s} could not be stopped: {e:?}");
             }
         }
+        Ok(())
+    }
+
+    /// The plan `from` of the project is called `to` now: its councils go with it.
+    pub fn plan_renamed(&self, project_id: &str, from: &str, to: &str) {
+        let ids: Vec<String> = {
+            let mut all = self.lock();
+            all.values_mut()
+                .map(|l| &mut l.council)
+                .filter(|c| c.project_id == project_id && c.plan_key == from)
+                .map(|c| {
+                    to.clone_into(&mut c.plan_key);
+                    c.id.clone()
+                })
+                .collect()
+        };
+        for id in ids {
+            self.keep(&id);
+        }
+    }
+
+    /// Whether the conversation `session` is a participant's of some council.
+    #[must_use]
+    pub fn holds(&self, session: &str) -> bool {
+        self.lock()
+            .values()
+            .any(|l| l.council.members.iter().any(|m| m.session == session))
+    }
+
+    /// Delete the council and its participants' conversations. What was decided stays on the
+    /// plan's record, and so does every change to the plan.
+    ///
+    /// # Errors
+    /// No such council, a round is going on in it, or it could not be removed.
+    pub fn delete(&self, id: &str) -> Result<(), CouncilError> {
+        let (project, sessions) = self.with_council(id, |l| {
+            if l.busy || !l.answering.is_empty() {
+                return Err(CouncilError::Busy);
+            }
+            let sessions: Vec<String> = l
+                .council
+                .members
+                .iter()
+                .map(|m| m.session.clone())
+                .collect();
+            Ok((l.council.project_id.clone(), sessions))
+        })?;
+        for session in sessions {
+            match self.chat.delete(&session) {
+                // One deleted by an earlier attempt is gone already.
+                Ok(()) | Err(ChatError::Unknown(_)) => {}
+                Err(e) => return Err(from_chat(e)),
+            }
+        }
+        self.with_store(|store| store.remove_council(id))?;
+        self.lock().remove(id);
+        self.sink.publish(&json!({
+            "type": value("EVENT_TYPES", "councilChanged"),
+            "councilId": id, "projectId": project, "at": now(),
+        }));
         Ok(())
     }
 

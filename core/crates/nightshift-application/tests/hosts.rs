@@ -5372,7 +5372,7 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
     let (lacks, text) = (before.lacks, before.text);
     assert_eq!(
         lacks,
-        json!([{ "kind": "verify", "items": [1] }, { "kind": "gates", "items": [] }, { "kind": "evidence", "items": [1, 2] }])
+        json!([{ "kind": "gates", "items": [] }, { "kind": "evidence", "items": [1, 2] }])
     );
     let read_at =
         revision(&nightshift_domain::plan_edit::item_written(&text, &id).expect("it is there"));
@@ -5420,6 +5420,17 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
     );
     assert_eq!(shift()["hours"], json!({ "value": 3, "source": "plan" }));
     assert_eq!(shift()["questions"]["source"], "project");
+    // They are kept beside the plan, never in its text.
+    assert!(!std::fs::read_to_string(&file).unwrap().contains("Checks:"));
+    let kept: Value = serde_json::from_str(
+        &std::fs::read_to_string(project.join(".nightshift/plans/evening-work/rules.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        kept["shift"],
+        json!({ "verificationProfile": "custom", "verificationEvery": "2 items", "hours": 3 })
+    );
     made(json!({ "op": "remove", "item": id }));
     assert_eq!(
         plans::plan(&project, "evening-work").unwrap().items.len(),
