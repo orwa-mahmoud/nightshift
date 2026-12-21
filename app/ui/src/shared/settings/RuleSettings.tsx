@@ -46,8 +46,9 @@ const Typed = ({ setting, label, disabled, onSave }: Readonly<{ setting: RuleSet
     else setTyped(start);
   };
   const keys = (event: React.KeyboardEvent) => { if (event.key === "Enter") { event.preventDefault(); save(); } };
+  const least = setting.minimum === null ? {} : { min: setting.minimum };
   return setting.kind === "number" ? (
-    <NumberInput aria-label={label} size="xs" w={140} {...(setting.minimum === null ? {} : { min: setting.minimum })} allowDecimal={false} value={typed} onChange={(v) => { setTyped(String(v)); }} onBlur={save} onKeyDown={keys} disabled={disabled} />
+    <NumberInput aria-label={label} size="xs" w={140} {...least} allowDecimal={false} value={typed} onChange={(v) => { setTyped(String(v)); }} onBlur={save} onKeyDown={keys} disabled={disabled} />
   ) : (
     <TextInput aria-label={label} size="xs" w={260} value={typed} onChange={(event) => { setTyped(event.currentTarget.value); }} onBlur={save} onKeyDown={keys} disabled={disabled} />
   );
