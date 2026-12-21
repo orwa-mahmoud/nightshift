@@ -161,10 +161,10 @@
     "interrupted": "The agent stopped before it finished this reply.",
     "signIn": {
       "needed": "{{agent}} did not answer: it is not signed in, or its sign-in has expired.",
-      "run": "Run this in a terminal and sign in, then send your message again:",
       "guide": "See how to sign {{agent}} in, then send your message again",
       "keyRefused": "{{agent}} did not answer: its API key was refused. Save a valid key, then send your message again.",
-      "openAgents": "Open the agents page"
+      "openAgents": "Open the agents page",
+      "then": "Then send your message again."
     },
     "trust": {
       "needed": "{{agent}} did not answer: you have not told it to trust the folder {{folder}} yet.",

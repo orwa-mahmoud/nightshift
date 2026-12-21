@@ -131,8 +131,20 @@ export interface AgentInfo {
   readonly takesApiKey: boolean;
   /** What a person runs in a terminal to sign the agent in; null when it has no such command. */
   readonly signInCommand: string | null;
+  readonly signingIn: AgentSignIn;
   /** The agent's own install and sign-in steps, for a person to follow. */
   readonly guideUrl: string;
+}
+
+/** How a sign-in the person started from the app stands; `idle` when none was started, or it ended well. */
+export const SIGN_IN_RUNS = { idle: "idle", running: "running", failed: "failed" } as const;
+export type SignInRun = (typeof SIGN_IN_RUNS)[keyof typeof SIGN_IN_RUNS];
+export interface AgentSignIn {
+  /** Whether the app can start the agent's own sign-in; otherwise the person runs `signInCommand` in a terminal. */
+  readonly startable: boolean;
+  readonly state: SignInRun;
+  /** What the sign-in said when it did not finish; null when it said nothing. */
+  readonly said: string | null;
 }
 
 /** What one tiny request to an agent came back with. */
@@ -213,6 +225,8 @@ export const AGENT_PATHS = {
   key: (host: string) => `/api/agents/${encodeURIComponent(host)}/key`,
   /** POST a seat's connection, model and effort: one tiny request, on the person's yes; answers with the agent as it then stands. */
   try: (host: string) => `/api/agents/${encodeURIComponent(host)}/try`,
+  /** POST: start the agent's own sign-in, which opens the browser; answers at once with the agent, whose `signingIn` says how it goes. */
+  signIn: (host: string) => `/api/agents/${encodeURIComponent(host)}/sign-in`,
   plugin: (host: string) => `/api/agents/${encodeURIComponent(host)}/plugin`,
   defaultConnection: (host: string) => `/api/agents/${encodeURIComponent(host)}/default-connection`,
   connection: (host: string, connection: string) => `/api/agents/${encodeURIComponent(host)}/connections/${encodeURIComponent(connection)}`,

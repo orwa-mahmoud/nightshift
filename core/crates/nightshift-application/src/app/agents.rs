@@ -283,6 +283,12 @@ pub fn agent(host: &str) -> Result<Value, AgentError> {
         if *finished > arrived {
             return Ok(answer.clone());
         }
+        // While its sign-in is open in the browser only that can change, and its CLI is left alone.
+        if super::agent_sign_in::running(host) {
+            let mut answer = answer.clone();
+            answer["signingIn"] = super::agent_sign_in::standing(host);
+            return Ok(answer);
+        }
     }
     let answer = read_agent(host)?;
     *last = Some((Instant::now(), answer.clone()));
@@ -324,6 +330,7 @@ fn read_agent(host: &str) -> Result<Value, AgentError> {
     agent["lastTry"] = last_try(host);
     agent["takesApiKey"] = json!(key_variable(host).is_some());
     agent["signInCommand"] = json!(sign_in_command(host));
+    agent["signingIn"] = super::agent_sign_in::standing(host);
     agent["guideUrl"] = json!(hosts::field(host, "GUIDE_URL").unwrap_or_default());
     Ok(agent)
 }
@@ -409,6 +416,30 @@ pub fn try_agent(host: &str, body: &Value) -> Result<Value, AgentError> {
         .unwrap_or_else(PoisonError::into_inner)
         .insert(host.to_owned(), tried);
     forget_answers();
+    agent(host)
+}
+
+/// Start `host`'s own sign-in, which opens the browser, and answer with the agent as it stands:
+/// its next readings say when the sign-in has ended. Runs only on the person's own click.
+///
+/// # Errors
+/// No such agent, a CLI with no sign-in command, or one that could not start.
+pub fn sign_in(host: &str) -> Result<Value, AgentError> {
+    let host = known(host)?;
+    super::agent_sign_in::start(host, |host| {
+        // What it answered before it was signed in says nothing now.
+        TRIED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(host);
+        forget_answers();
+    })
+    .map_err(|why| {
+        AgentError::Invalid(
+            refusal("fields"),
+            format!("{}: {why}", host_registry::title(host)),
+        )
+    })?;
     agent(host)
 }
 

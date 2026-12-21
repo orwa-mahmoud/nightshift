@@ -1,7 +1,7 @@
 import type { AgentInfo } from "@contracts/agents";
-import { CONNECTIONS, HOOK_STATES, PLUGIN_COMPATIBLE_FROM, PLUGIN_STATES, SIGN_IN_STATES } from "@contracts/agents";
+import { HOOK_STATES, PLUGIN_COMPATIBLE_FROM, PLUGIN_STATES, SIGN_IN_STATES } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Badge, Button, Code, Group, Stack, Text } from "@mantine/core";
+import { Anchor, Badge, Button, Group, Stack, Text } from "@mantine/core";
 import { FixSteps, FIXES, hasSteps } from "@shared/agents/FixSteps";
 import { Dialog } from "@shared/ui/Dialog";
 import { TryAgent } from "@shared/agents/TryAgent";
@@ -172,13 +172,11 @@ const OffersSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
 const AgentDetails = ({ agent, keychainAvailable, focusKey }: Readonly<{ agent: AgentInfo; keychainAvailable: boolean; focusKey: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const name = agent.title;
-  const needsSignIn = agent.installed && agent.signedIn === SIGN_IN_STATES.no && agent.connection === CONNECTIONS.none;
   return (
     <Stack gap="lg">
-      {(!agent.installed || needsSignIn) && (
+      {!agent.installed && (
         <Section title={t("steps.title")}>
-          <Text size="sm">{agent.installed ? t("steps.signIn", { agent: name }) : t("steps.install", { agent: name })}</Text>
-          {needsSignIn && agent.signInCommand !== null && <Code block dir="ltr">{agent.signInCommand}</Code>}
+          <Text size="sm">{t("steps.install", { agent: name })}</Text>
           <Anchor href={agent.guideUrl} target="_blank" rel="noreferrer" size="sm">
             {t("steps.guide", { agent: name })}
           </Anchor>

@@ -146,7 +146,8 @@ describe("the agents screen", () => {
     expect(screen.getByRole("link", { name: "Open Antigravity's steps" })).toHaveAttribute("href", "https://example.test/antigravity");
     await userEvent.keyboard("{Escape}");
     await userEvent.click(await screen.findByText("Cursor"));
-    expect(await screen.findByText(/Cursor is not signed in/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Sign in to Cursor" }));
+    await waitFor(() => { expect(calls).toEqual([{ method: "POST", url: "/api/agents/cursor/sign-in", body: {} }]); });
   });
 
   it("saves a typed key straight to the server, never through an action", async () => {

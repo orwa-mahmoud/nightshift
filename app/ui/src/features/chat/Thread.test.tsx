@@ -160,7 +160,7 @@ describe("a conversation as it happened", () => {
       kept(3, { kind: "turn-end", isError: true, text: "Failed to authenticate: OAuth session expired" }),
     ];
     renderWithProviders(<MemoryRouter><Thread items={threadOf(refused)} host="claude" showTools /></MemoryRouter>);
-    expect(await screen.findByText("claude auth login")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Sign in to claude" })).toBeInTheDocument();
     expect(screen.queryByText(/OAuth session expired/)).toBeNull();
     // A later failure of another kind is still told.
     const later = threadOf([...refused, kept(4, { kind: "message", role: "user", text: "Again." }, 2), kept(5, { kind: "turn-end", isError: true, text: "overloaded" }, 2)]);

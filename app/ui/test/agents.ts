@@ -63,6 +63,7 @@ export const agentOf = (host: string, models: readonly string[] = [], overrides:
   lastTry: null,
   takesApiKey: true,
   signInCommand: `${host} login`,
+  signingIn: { startable: true, state: "idle", said: null },
   guideUrl: `https://example.test/${host}`,
   ...overrides,
 });

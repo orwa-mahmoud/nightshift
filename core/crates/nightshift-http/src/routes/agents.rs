@@ -153,6 +153,12 @@ fn routed(call: &Call) -> Option<Answer> {
         ));
     }
     if let (true, Some(h)) = (
+        call.method == "POST",
+        path_match(value("AGENT_PATHS", "signIn"), path),
+    ) {
+        return Some(answered("signing an agent in", agents::sign_in(&h[0])));
+    }
+    if let (true, Some(h)) = (
         call.method == "GET",
         path_match(value("AGENT_PATHS", "agent"), path),
     ) {

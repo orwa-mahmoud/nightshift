@@ -1,11 +1,12 @@
 import type { AgentInfo, Seat } from "@contracts/agents";
 import { seatText } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
-import { Button, Code, Group, Stack, Text } from "@mantine/core";
+import { Box, Button, Group, Stack, Text } from "@mantine/core";
 import { IconAlertCircle, IconCircleCheck, IconHelpCircle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useActionClick } from "../catalog/use-action-click";
 import { StateView } from "../ui/StateView";
+import { SignInAgent } from "./SignInAgent";
 import { TRY_AGENT } from "./try-agent";
 import { AGENT_STANDINGS, standingOf, useAgentTitle } from "./use-agents";
 
@@ -16,7 +17,7 @@ export const TryAgent = ({ agent, seat }: Readonly<{ agent: AgentInfo; /** The m
   const trying = useActionClick(TRY_AGENT);
   const standing = standingOf(agent);
   const ready = standing === AGENT_STANDINGS.ready;
-  const needsSignIn = standing === AGENT_STANDINGS.signedOut && agent.signInCommand !== null;
+  const needsSignIn = standing === AGENT_STANDINGS.signedOut;
   const unsure = standing === AGENT_STANDINGS.unknown;
   const icon = { size: 18, style: { flex: "none", marginTop: 2 }, "aria-hidden": true } as const;
   return (
@@ -29,7 +30,7 @@ export const TryAgent = ({ agent, seat }: Readonly<{ agent: AgentInfo; /** The m
           {t(ready && agent.lastTry !== null ? "try.answered" : `try.standing.${standing}`, { agent: title(agent.host) })}
         </Text>
         {agent.triable && standing !== AGENT_STANDINGS.missing && (
-          <Button size="compact-xs" variant="light" loading={trying.pending} onClick={() => { trying.send({ seat: seatText(seat ?? { host: agent.host }) }); }}>
+          <Button size="compact-xs" variant={needsSignIn ? "subtle" : "light"} loading={trying.pending} onClick={() => { trying.send({ seat: seatText(seat ?? { host: agent.host }) }); }}>
             {t(agent.lastTry === null ? "try.action" : "try.again")}
           </Button>
         )}
@@ -39,7 +40,7 @@ export const TryAgent = ({ agent, seat }: Readonly<{ agent: AgentInfo; /** The m
           {agent.lastTry.said}
         </Text>
       )}
-      {needsSignIn && <Code block dir="ltr" ms={30}>{agent.signInCommand}</Code>}
+      {needsSignIn && <Box ps={30}><SignInAgent agent={agent} /></Box>}
       {trying.problem !== null && <StateView state={{ kind: "failed", message: trying.problem }} />}
     </Stack>
   );

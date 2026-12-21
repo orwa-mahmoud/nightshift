@@ -1,6 +1,7 @@
 //! The operations the app calls: what each screen reads and each action it takes, as typed
 //! answers. The transport (the HTTP server) turns them into responses; nothing here knows it.
 
+mod agent_sign_in;
 pub mod agents;
 pub mod attestation;
 pub mod board;

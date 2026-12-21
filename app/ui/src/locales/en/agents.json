@@ -50,7 +50,6 @@
   "steps": {
     "title": "Steps",
     "install": "{{agent}} is not installed on this computer.",
-    "signIn": "{{agent}} is not signed in. Sign in with its own command, or give it an API key below.",
     "guide": "Open {{agent}}'s steps"
   },
   "key": {
@@ -177,7 +176,7 @@
   "try": {
     "answered": "{{agent}} answered. It is ready.",
     "action": "Try it",
-    "again": "Try again",
+    "again": "Check again",
     "all": "Try every agent this plan uses",
     "standing": {
       "ready": "{{agent}} is signed in.",
@@ -214,5 +213,13 @@
       "cursorRestart": "Restart Cursor. It downloads the new version as it opens.",
       "cursorAgain": "If the old version stays, remove the marketplace in Customize and import it again."
     }
+  },
+  "signIn": {
+    "action": "Sign in to {{agent}}",
+    "running": "Finish in the browser. This updates by itself.",
+    "failed": "The sign-in did not finish.",
+    "terminal": "Or run this in a terminal:",
+    "copy": "Copy",
+    "copied": "Copied"
   }
 }
