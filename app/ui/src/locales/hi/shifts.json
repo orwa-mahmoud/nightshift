@@ -39,7 +39,8 @@
     "log": "शिफ़्ट लॉग",
     "messages": "संदेश",
     "changes": "क्या बदला",
-    "gates": "गेट"
+    "gates": "गेट",
+    "settings": "सेटिंग"
   },
   "changes": {
     "range": "{{base}} के बाद {{branch}} में बदलाव",

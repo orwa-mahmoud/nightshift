@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH, ERROR_CODES } from "../contracts/api.js";
 import { CHARACTER_PATHS, type CharacterResponse } from "../contracts/characters.js";
 import { ASK_OWNER_SHIFT, PLAN_LACKS, PLAN_PLACES } from "../contracts/plans.js";
-import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, PlanAgentsResponse, AgentDefaults, TemplatesResponse, WorktreeSettings } from "../contracts/plans.js";
+import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, PlanAgentsResponse, AgentDefaults, RuleSettingsResponse, TemplatesResponse, WorktreeSettings } from "../contracts/plans.js";
 import type { ShiftsResponse } from "../contracts/shifts.js";
 import { SKILL_PATHS } from "../contracts/skills.js";
 import { fakeAgentPath, nsCommand, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
@@ -375,7 +375,30 @@ describe("plans and decisions", () => {
       checks: { value: { kind: "items", count: 3 }, source: "plan" },
       questions: { value: { ask: true, minutes: 15, onTimeout: "defer" }, source: "plan" },
       hours: { value: 5, source: "plan" },
+      commit: { value: true, source: "built-in" },
+      push: { value: false, source: "built-in" },
     });
+
+    // Every setting of the plan starts from the project's; one of its own holds for it alone and says it differs.
+    const settingsOf = async (query: string) => {
+      const answer = await call("GET", `/api/projects/${projectId}/settings${query}`);
+      expect(answer.status).toBe(200);
+      const { settings } = (await answer.json()) as RuleSettingsResponse;
+      return (name: string) => settings.find((setting) => setting.name === name);
+    };
+    expect((await call("POST", edits, { op: "shift", commit: false })).status).toBe(200);
+    const ofPlan = await settingsOf("?plan=delta");
+    expect(ofPlan("shift.commit")).toMatchObject({ kind: "switch", value: false, source: "own", project: null, builtIn: true, differs: true });
+    expect(ofPlan("shift.push")).toMatchObject({ value: false, source: "built-in", differs: false });
+    expect(ofPlan("plan.contract")).toBeUndefined();
+    const projectSettings = `/api/projects/${projectId}/settings`;
+    expect((await call("POST", projectSettings, { name: "shift.push", value: true })).status).toBe(200);
+    expect((await settingsOf("?plan=delta"))("shift.push")).toMatchObject({ value: true, source: "project" });
+    expect((await settingsOf(""))("shift.push")).toMatchObject({ value: true, source: "project", builtIn: false });
+    expect((await call("POST", `${projectSettings}?plan=delta`, { name: "shift.commit", reset: true })).status).toBe(200);
+    expect((await settingsOf("?plan=delta"))("shift.commit")).toMatchObject({ value: true, source: "built-in", differs: false });
+    expect((await call("POST", `${projectSettings}?plan=delta`, { name: "shift.isolation", value: "sideways" })).status).toBe(409);
+    expect((await call("POST", projectSettings, { name: "shift.push", reset: true })).status).toBe(200);
 
     // A plan written earlier says them in lines of its own: they are read, and leave its text once it is changed.
     const alpha = join(project, ".nightshift/plans/alpha/punch-list.md");

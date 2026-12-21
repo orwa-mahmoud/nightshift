@@ -367,6 +367,14 @@
           "type": "boolean",
           "description": "Remove a Builder's worktree by itself once its item is ticked, its work reviewed, merged in every repository and checked, and nobody uses it. Branches, commits, receipts, reviews and votes stay, and so does a worktree that holds anything not committed. false keeps every Builder's worktree, also when the shift is archived; what prepare made is still torn down. Absent means true."
         },
+        "commit": {
+          "type": "boolean",
+          "description": "Whether the agent commits its work. true commits it as the shift goes, and how many commits is the agent's to decide unless the punch-list contract says. false leaves every change uncommitted in the work tree for the person to review. Told to the agent as the Commit setting in force. Absent means true."
+        },
+        "push": {
+          "type": "boolean",
+          "description": "Whether the agent pushes what it commits. false keeps every commit local, and the agent pushes only where an item says to. true pushes the shift's commits to the branch's remote as they are made, and never with force. Told to the agent as the Push setting in force. Absent means false."
+        },
         "copyIn": {
           "type": "array",
           "items": {

@@ -133,6 +133,7 @@ pub mod schedule_starts;
 pub mod scratch;
 pub mod screens_fetch;
 pub mod screens_store;
+pub mod settings_view;
 pub mod setup;
 pub mod sharing;
 pub mod shift_branch;

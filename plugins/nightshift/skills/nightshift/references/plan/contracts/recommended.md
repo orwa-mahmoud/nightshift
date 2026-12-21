@@ -4,7 +4,8 @@
 
 Every shift that works while the owner is away. Its sections are the contract a plan carries above
 its items, and the agent keeps them for the whole shift. How the shift's questions, checks and
-length go is not part of it: those are settings, sent to the agent with each item.
+length go, and whether its work is committed and pushed, is not part of it: those are settings, sent
+to the agent with each item.
 
 ## Never idle; the owner's decisions are parked
 
@@ -32,7 +33,7 @@ length go is not part of it: those are settings, sent to the agent with each ite
 - **Quitting time** — past the end the Length setting in force names, the gate clocks the shift
   out. Start NOTHING new past the whistle, finish the unit in hand, then clock out.
 - **Orderly clock-out** — if a shift must end with work in hand, commit it as a `wip:` commit
-  (repository mode) or mark the item's receipt under `$SHIFT/receipts/` in progress (artifact mode),
+  (repository mode, when the Commit setting in force commits) or mark the item's receipt under `$SHIFT/receipts/` in progress (artifact mode),
   plus one handover line in `shift-log.md`, then stop.
 
 ## The standard — what "done" means
@@ -45,7 +46,9 @@ length go is not part of it: those are settings, sent to the agent with each ite
 - Run the checks, the commands of the `## Gates` block below, when the Checks setting in force
   says. A check that runs must be green.
 - No suppression — fix root causes. No lint disables without a written reason next to them.
-- One conventional commit per item in repository mode; one artifact receipt per item in artifact mode under `$SHIFT/receipts/`. Local only. Never fake a tick.
+- In repository mode, commit as the Commit setting in force says: conventional commits, as many
+  as the work calls for, or none, with every change left for the owner to review. One artifact
+  receipt per item in artifact mode under `$SHIFT/receipts/`. Never fake a tick.
 - Work alone, unless a line here names other agents.
 
 ## Site discipline
@@ -54,8 +57,8 @@ length go is not part of it: those are settings, sent to the agent with each ite
   either is ever altered, restore it, then tick only after the item is complete.
 - **History is append-only on shift** — no `reset --hard`, no `commit --amend`, no force
   operations. Catching up with the base branch is a merge. The night's receipts must survive to morning.
-- **Pushing is the owner's** — commit locally; the owner reviews and pushes. Push only where an
-  item explicitly says to.
+- **Pushing follows the Push setting in force** — without it, commits stay local and the owner
+  reviews and pushes; push only where an item explicitly says to. Never push with force.
 
 ## Immutable
 

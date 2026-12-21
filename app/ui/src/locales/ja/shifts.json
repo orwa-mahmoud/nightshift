@@ -39,7 +39,8 @@
     "log": "シフトログ",
     "messages": "メッセージ",
     "changes": "変わったこと",
-    "gates": "ゲート"
+    "gates": "ゲート",
+    "settings": "設定"
   },
   "changes": {
     "range": "{{base}} からの {{branch}} の変更",

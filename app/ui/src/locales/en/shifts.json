@@ -39,7 +39,8 @@
     "log": "Shift log",
     "messages": "Messages",
     "changes": "What changed",
-    "gates": "Gates"
+    "gates": "Gates",
+    "settings": "Settings"
   },
   "changes": {
     "range": "{{branch}} since {{base}}",

@@ -39,7 +39,8 @@
     "log": "班次日志",
     "messages": "消息",
     "changes": "更改了什么",
-    "gates": "门禁"
+    "gates": "门禁",
+    "settings": "设置"
   },
   "changes": {
     "range": "{{branch}}，自 {{base}} 起",

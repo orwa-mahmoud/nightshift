@@ -132,7 +132,7 @@ describe("writing a plan on its page", () => {
   });
 
   it("sets how the run works on the plan, each choice saying where it comes from and what it does", async () => {
-    plan = { ...plan, shift: { checks: { value: { kind: "never", count: null }, source: "built-in" }, questions: { value: { ask: true, minutes: 10, onTimeout: "defer" }, source: "project" }, hours: { value: 5, source: "plan" } } };
+    plan = { ...plan, shift: { checks: { value: { kind: "never", count: null }, source: "built-in" }, questions: { value: { ask: true, minutes: 10, onTimeout: "defer" }, source: "project" }, hours: { value: 5, source: "plan" }, commit: { value: true, source: "built-in" }, push: { value: false, source: "built-in" } } };
     start();
     await userEvent.click(await screen.findByRole("radio", { name: "Checks and settings" }));
     const settings = await screen.findByTestId("shift-settings");

@@ -186,6 +186,15 @@ const FROZEN: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// `on` as JSON.
+const fn json_bool(on: bool) -> &'static str {
+    if on {
+        "true"
+    } else {
+        "false"
+    }
+}
+
 /// A setting's value when nobody states it, as JSON; `None` for a name the view does not carry.
 #[must_use]
 pub fn builtin(name: &str) -> Option<&'static str> {
@@ -208,6 +217,8 @@ pub fn builtin(name: &str) -> Option<&'static str> {
         "archive.root" => "\"archive\"",
         "handoff.detail" => "\"concise\"",
         "handoff.enabled" | "receipts.enabled" | "shift.autoRemoveMergedWorktrees" => "true",
+        "shift.commit" => json_bool(crate::shift_choices::DEFAULT_COMMIT),
+        "shift.push" => json_bool(crate::shift_choices::DEFAULT_PUSH),
         "handoff.language" => "\"auto\"",
         "handoff.sections" | "shift.copyIn" => "[]",
         n if n.starts_with("catalogs.") && block_field("paths") => "[]",

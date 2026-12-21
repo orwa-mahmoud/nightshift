@@ -108,7 +108,8 @@
       "findings": "指摘",
       "history": "履歴",
       "health": "健全性",
-      "archive": "アーカイブ"
+      "archive": "アーカイブ",
+      "settings": "設定"
     },
     "missing": "そのプロジェクトはプロジェクト一覧にありません。"
   },

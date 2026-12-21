@@ -5,10 +5,11 @@ the three explicit question-tool entries default to parking so an unattended shi
 for the owner.
 
 The contract is yours too: the punch-list text above `## Items` and the rules file's
-`clockOutMessage` are your words. The shipped contract asks for one commit per item in a
-repository, and a receipt per item in a plain folder. Change it to batch commits, or to no commits
-at all: the gate releases on ticks, so a shift without commits still finishes (on Codex it then
-needs only the `workspace-write` sandbox).
+`clockOutMessage` are your words. Whether the agent commits and pushes its work is a setting,
+`shift.commit` and `shift.push`, not a sentence of the contract: by default it commits, as many
+commits as the work calls for unless your contract says, and pushes nothing. Turn `commit` off and
+every change stays uncommitted for you to review: the gate releases on ticks, so a shift without
+commits still finishes (on Codex it then needs only the `workspace-write` sandbox).
 
 **One file drives them all:** setup copies a ready template to `.nightshift/rules.json` —
 clean JSON, yours to edit: the tool-deny map, the guard patterns, the cadences, the watchman's
@@ -446,6 +447,8 @@ the default in the table.
 | `prepareBuilder` | `""` | One command run in each Builder's worktree in place of `prepare`. Both run with `NIGHTSHIFT_BUILDER_INDEX` (0 for the Coordinator, a number of its own for each Builder), `NIGHTSHIFT_ASSIGNMENT`, `NIGHTSHIFT_ITEM` and `NIGHTSHIFT_REPOSITORY`, so each can have its own ports, databases and caches, and may name what they made in the file `NIGHTSHIFT_RESOURCES` names, a line for each |
 | `teardown` | `""` | One command that takes away what the preparation made, in the same worktree with the same variables: when the work is integrated, when the shift ends, stops or is archived, and when a start fails part way |
 | `copyIn` | `[]` | Ignored files, relative to the work target, copied into a new shift worktree, such as `.env.test`. Nothing else ignored is copied |
+| `commit` | `true` | `true`: the agent commits its work, as many commits as it judges unless the contract says. `false` leaves every change uncommitted in the work tree for you to review |
+| `push` | `false` | `false` keeps every commit local; the agent pushes only where an item says to. `true` pushes the shift's commits to the branch's remote as they are made, never with force |
 | `autoRemoveMergedWorktrees` | `true` | `true` removes a Builder's worktree by itself once its item is ticked, its work is reviewed, merged in every repository and checked, and nobody uses it. `false` keeps every Builder's worktree, also at Archive. Branches, commits, receipts, reviews and votes stay either way, and `teardown` runs either way |
 | `worktreeRoot` | `.nightshift/worktrees` | The folder that holds shift worktrees, relative to the workspace |
 
@@ -457,13 +460,15 @@ plan's text. The app's plan page and Start window write it, and so does `ns plan
 
 ```bash
 ns plan-settings --plan "Night work" --checks "after every 3 items" \
-  --questions "ask, wait 10 minutes, then use the default" --length "5 hours"
+  --questions "ask, wait 10 minutes, then use the default" --length "5 hours" \
+  --commit "leave uncommitted" --push "do not push"
 ```
 
 `--checks` is `never`, `once, at the end`, `after each item`, `after every N items` or `every N
 minutes`. `--questions` is `use the default and go on`, or `ask, wait N minutes, then` one of `use
 the default`, `leave it open and go on` and `keep waiting`. `--length` is `no limit` or a number of
-hours, after which the shift starts nothing new. `project` takes the plan's own choice off. A setting
+hours, after which the shift starts nothing new. `--commit` is `commit` or `leave uncommitted`, and
+`--push` is `push` or `do not push`. `project` takes the plan's own choice off. A setting
 the plan leaves out keeps the project's. Start moves the file with the plan, so it is that shift's own
 rules file and the project's rules and other shifts stay as they are; the length becomes the shift's
 deadline. The same file records the plan contract and plan item template the plan started from:
@@ -476,8 +481,15 @@ deadline. The same file records the plan contract and plan item template the pla
 }
 ```
 
+Every setting of this page has a screen in the app: the project's under its Settings tab, a plan's
+in its Checks and settings part, and a shift's in its Settings section. Each lists every setting with
+its value, whose value it is and a way back to the project's or the built-in one; a plan or a shift
+starts from the project's settings, keeps a change for itself alone, and shows which ones differ. A
+running shift takes a change from its next step on; its length is its deadline, moved where the
+deadline is shown or with `ns extend`.
+
 While the shift works, the agent is told the settings in force, read from the rules and the deadline
-at that moment: with each item, as `ns punch-list next` prints them, when its work on the shift
+at that moment, Commit and Push among them: with each item, as `ns punch-list next` prints them, when its work on the shift
 begins, and as soon as one changes, such as a deadline moved with `ns extend`. The shift log records
 the settings at the start and each change, with its time.
 

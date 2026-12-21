@@ -547,6 +547,20 @@
         "none": "所有条目完成后结束。",
         "some": "{{number}} 小时后不再开始新工作，只完成手头的事。"
       }
+    },
+    "commit": {
+      "label": "提交工作",
+      "says": {
+        "on": "代理会提交它的工作；提交几次由它决定，除非合同另有规定。",
+        "off": "代理不提交任何更改，留给你审阅。"
+      }
+    },
+    "push": {
+      "label": "推送提交",
+      "says": {
+        "on": "代理会推送它提交的内容，绝不强制推送。",
+        "off": "不推送任何内容，除非某个事项要求推送。"
+      }
     }
   },
   "team": {
@@ -828,5 +842,49 @@
     "settings": "检查与设置",
     "contract": "约定",
     "council": "一起规划"
+  },
+  "rules": {
+    "label": "全部设置",
+    "intro": {
+      "project": "项目的规则，每个计划和班次都从这里开始。此处的更改会作用于所有没有自己取值的计划和班次。",
+      "plan": "此计划的班次从项目的设置开始。此处的更改只作用于此计划的班次，并在其开始时随之带入。",
+      "shift": "此班次从项目的设置开始。此处的更改只作用于此班次，从它的下一步开始生效。"
+    },
+    "search": "查找设置",
+    "onlyDiffering": "只看与项目不同的 ({{number}})",
+    "noneDiffer": "没有与项目不同的设置。",
+    "noMatch": "没有匹配的设置。",
+    "general": "常规",
+    "count": "设置：{{number}}",
+    "differingCount": "不同：{{number}}",
+    "source": {
+      "project": {
+        "own": "为项目设置",
+        "project": "为项目设置",
+        "built-in": "默认值"
+      },
+      "plan": {
+        "own": "在此计划中设置",
+        "project": "项目的设置",
+        "built-in": "默认值"
+      },
+      "shift": {
+        "own": "为此班次设置",
+        "project": "项目的设置",
+        "built-in": "默认值"
+      }
+    },
+    "differs": "与项目不同",
+    "projectSays": "项目的设置：{{value}}",
+    "defaultSays": "默认值：{{value}}",
+    "useProject": "改用项目的设置",
+    "useDefault": "改用默认值",
+    "deadlineElsewhere": "进行中班次的时长就是它的截止时间；请在显示班次截止时间的地方更改。",
+    "none": "未设置",
+    "empty": "空",
+    "on": "开",
+    "off": "关",
+    "notJson": "这不是有效的 JSON。",
+    "save": "保存"
   }
 }

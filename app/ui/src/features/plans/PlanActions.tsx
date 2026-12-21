@@ -233,7 +233,7 @@ export const PlanActions = () => {
     text: textArgument(args.text),
   }));
 
-  useEdit(PLAN_ACTIONS.shift, ACTION_KINDS.write, "Set how a waiting plan's shift works: when its checks run, what happens to a question only the person can answer, and how long it may last. One left out stays. It reaches that shift alone; say its effect in a line.", {
+  useEdit(PLAN_ACTIONS.shift, ACTION_KINDS.write, "Set how a waiting plan's shift works: when its checks run, what happens to a question only the person can answer, how long it may last, and whether its work is committed and pushed. One left out stays. It reaches that shift alone; say its effect in a line.", {
     checks: {
       type: "object",
       description: "When the gates' commands run. All but never also run them at the end.",
@@ -249,11 +249,15 @@ export const PlanActions = () => {
       additionalProperties: false,
     },
     hours: { type: "integer", minimum: 0, description: "The most whole hours it may last; 0 for no limit." },
+    commit: { type: "boolean", description: "true: the agent commits its work, as many commits as it judges unless the contract says. false: it leaves every change uncommitted for the person to review." },
+    push: { type: "boolean", description: "true: the agent pushes what it commits, never with force. false: it pushes nothing, except where an item says to." },
   }, [], (args) => ({
     op: "shift",
     ...(isRecord(args.checks) ? { checks: args.checks as unknown as ShiftChecks } : {}),
     ...(isRecord(args.questions) ? { questions: args.questions as unknown as ShiftQuestions } : {}),
     ...(args.hours === undefined ? {} : { hours: Number(args.hours) }),
+    ...(typeof args.commit === "boolean" ? { commit: args.commit } : {}),
+    ...(typeof args.push === "boolean" ? { push: args.push } : {}),
   }));
 
   useEdit(PLAN_ACTIONS.team, ACTION_KINDS.write, "Set who works a waiting plan's shift: its Coordinator, how many Builders may work at once, and who the Builders are. One left out stays, and null takes it off the plan. Only as the person asked; say it back in a line.", {

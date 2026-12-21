@@ -1,11 +1,13 @@
 //! The settings a shift works under: what happens to a question only the owner can answer, when
-//! its checks run, and when it ends. They are read from what is in force at the moment, never from
-//! the plan's text, told to the agent when its work on the shift begins and as soon as one
-//! changes, and kept in the shift log with when.
+//! its checks run, when it ends, and whether its work is committed and pushed. They are read from
+//! what is in force at the moment, never from the plan's text, told to the agent when its work on
+//! the shift begins and as soon as one changes, and kept in the shift log with when.
 
 use std::fs;
 
-use nightshift_domain::shift_choices::{InForce, Questions};
+use nightshift_domain::shift_choices::{
+    InForce, Questions, COMMIT_RULE, DEFAULT_COMMIT, DEFAULT_PUSH, PUSH_RULE,
+};
 
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
@@ -26,6 +28,25 @@ pub fn in_force(site: &Site) -> InForce {
         ),
         checks: super::checks::in_force(site, &text),
         until: deadline::in_force(site).map(deadline::spoken),
+        commit: shift_flag(site, COMMIT_RULE).unwrap_or(DEFAULT_COMMIT),
+        push: shift_flag(site, PUSH_RULE).unwrap_or(DEFAULT_PUSH),
+    }
+}
+
+/// What the rules in force for the site's shift say of the `shift` block's switch `key`; `None`
+/// where none says it.
+fn shift_flag(site: &Site, key: &str) -> Option<bool> {
+    site.path("rules").filter(|r| r.is_file())?;
+    let rules = crate::rules_loader::load(
+        site,
+        crate::rules_loader::Strictness::Lenient,
+        &crate::decisions::ParkNotice,
+    )
+    .ok()?;
+    match rules.get_in("shift", key)?.as_str() {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
     }
 }
 

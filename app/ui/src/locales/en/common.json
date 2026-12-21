@@ -108,7 +108,8 @@
       "findings": "Findings",
       "history": "History",
       "health": "Health",
-      "archive": "Archive"
+      "archive": "Archive",
+      "settings": "Settings"
     },
     "missing": "That project is not in your project list."
   },
