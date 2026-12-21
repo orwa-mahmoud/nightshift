@@ -1,6 +1,6 @@
 import type { RetentionApplied, RetentionCandidate, RetentionExported, RetentionPreview } from "@contracts/health";
 import { ActionCatalog } from "@shared/catalog/catalog";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -128,6 +128,7 @@ describe("Retention", () => {
   it("previews storage, policies with their precedence, and every candidate without applying anything, and holds an agent's apply for approval", async () => {
     const catalog = start();
     const candidates = await screen.findAllByTestId("retention-candidate");
+    fireEvent.click(screen.getByRole("button", { name: "Rules, and what is kept" }));
     expect(screen.getAllByTestId("retention-storage-row").map((row) => row.textContent)).toEqual(["Archived shifts312400 kB", "Runtime logs112 kB"]);
     expect(screen.getAllByTestId("retention-policy").map((row) => row.textContent)).toEqual([
       "archiveDaysArchived shifts*Age: no limit · Size: no limit · Count: no limit",
@@ -197,6 +198,7 @@ describe("Retention", () => {
   it("shows a candidate exported before removal as recoverable", async () => {
     start();
     const before = await screen.findAllByTestId("retention-recoverable");
+    await userEvent.click(screen.getByRole("button", { name: "Export and restore" }));
     expect(before.map((badge) => badge.textContent)).toEqual(["Not exported: removal cannot be undone", "Not exported: removal cannot be undone"]);
     await userEvent.type(screen.getByRole("textbox", { name: "Folder for the archive" }), "/backups");
     await userEvent.click(screen.getByRole("button", { name: "Export" }));

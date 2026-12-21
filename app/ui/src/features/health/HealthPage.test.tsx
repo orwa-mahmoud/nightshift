@@ -101,7 +101,7 @@ describe("the Health page", () => {
     expect(screen.getByRole("link", { name: "harbor" })).toHaveAttribute("href", "/projects/p1?tab=health");
     expect(screen.queryByTestId("health-finding")).toBeNull();
     await waitFor(() => { expect(screen.getAllByTestId("health-agent").map((row) => [row.getAttribute("data-host"), row.getAttribute("data-problems")])).toEqual([["claude", ""], ["codex", "signedOut"]]); });
-    expect(screen.getByRole("button", { name: "Sign in to Codex" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Sign in to codex/i })).toBeInTheDocument();
     expect(screen.getByText("Not installed: cursor")).toBeInTheDocument();
   });
 

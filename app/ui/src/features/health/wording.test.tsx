@@ -87,7 +87,7 @@ const health = (findings: readonly HealthFinding[]): ProjectHealth => ({ project
 const open = async (language: string, findings: readonly HealthFinding[]) => {
   await i18n.changeLanguage(language);
   stubFetch(({ url, method }) => {
-    if (method === "POST") return Response.json({ done: false, outcome: REPAIR_OUTCOMES.refused, said: "refuse record night/punch-list.md: no surviving copy", health: health(findings) });
+    if (method === "POST") return Response.json({ done: false, outcome: REPAIR_OUTCOMES.refused, heldBy: null, said: "refuse record night/punch-list.md: no surviving copy", health: health(findings) });
     return url === "/api/projects/p1/health" ? Response.json(health(findings)) : new Response(null, { status: 404 });
   });
   renderWithProviders(

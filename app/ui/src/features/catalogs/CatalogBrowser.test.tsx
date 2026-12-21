@@ -178,7 +178,7 @@ describe("the catalogs page", () => {
     const { read } = serve();
     await show();
     await openEntry("Go");
-    fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Full view" }));
     expect(await screen.findByTestId("record-full")).toBeInTheDocument();
     const place = () => Number(screen.getByTestId("record-place").textContent.split(" ")[0]);
     const at = place();

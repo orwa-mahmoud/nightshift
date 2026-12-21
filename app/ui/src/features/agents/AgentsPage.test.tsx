@@ -10,6 +10,7 @@ import { renderWithProviders } from "../../../test/render";
 import { agentOf, connectionOf as connection, modelOf as model, overviewOf, pluginOf as plugin } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
 import { UpdateActions } from "@shared/updates/UpdateActions";
+import { AgentActions } from "./AgentActions";
 import { AgentsPage } from "./AgentsPage";
 
 const TITLES: Readonly<Record<string, string>> = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", antigravity: "Antigravity", chatty: "Chatty" };
@@ -75,6 +76,7 @@ const start = () => {
   renderWithProviders(
     <MemoryRouter>
       <UpdateActions />
+      <AgentActions />
       <AgentsPage />
     </MemoryRouter>,
     { catalog },

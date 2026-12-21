@@ -104,7 +104,7 @@ describe("the schedules screen", () => {
     start();
     await userEvent.click(await screen.findByRole("radio", { name: "Runs" }));
     expect((await screen.findAllByTestId("shift-outcome")).map((badge) => badge.textContent)).toEqual(["Done", "Missed"]);
-    await userEvent.click(screen.getAllByText("Tidy twice a week")[0] ?? document.body);
+    await userEvent.click(screen.getAllByRole("cell", { name: "Tidy twice a week" })[0] ?? document.body);
     expect(await screen.findByRole("button", { name: "Run now" })).toBeInTheDocument();
   });
 
