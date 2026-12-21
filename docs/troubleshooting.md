@@ -302,8 +302,8 @@ with sanitized markers only.
 **Check.** An already-open Claude Code or Codex conversation panel may not reload turns appended by
 a headless resume. The unchanged error screen therefore does not prove recovery failed, and the
 owner does not need to watch the recovery. The headless session continues against the punch list; if
-you want confirmation, inspect `shift-log.md` for the watchman's revival attempt rather than
-sending another prompt from that panel. If the stale process later reports that the shift continued
+you want confirmation, see the shift's page in the app, or `shift-log.md` for the watchman's
+revival attempt. If the stale process later reports that the shift continued
 in a recovered process, the process lease is working: its tool call was rejected before execution.
 
 **Repair.** Close and reopen the recorded conversation from the IDE's conversation history. When a
@@ -313,10 +313,8 @@ happen until the revived session finishes. `shift-log.md` provides an optional l
 `resume attempt` entry. Codex records its recovery in the shift log; reopen the durable thread from
 history only when you want to inspect or interact with it.
 
-Do not continue in the stale panel while the headless process may still be active. The lease fences
-observable shift tools there, but it cannot refresh the display. Other conversations in the same
-project remain ordinary and can work normally; only a second Start is refused while this shift is
-active.
+To take over from the stale panel, write in it: the shift is handed to that conversation and the
+background session ends. Its answer starts by saying so.
 
 If Doctor says the lease is malformed, or work was already interleaved before the fence took
 effect, run Stop (`/nightshift:stop`) from a separate conversation, or use `ns stop-shift` from a

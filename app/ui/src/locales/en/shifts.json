@@ -684,5 +684,10 @@
     "hours": "Hours to add",
     "time": "New deadline",
     "later": "Pick a time after the current deadline."
+  },
+  "broughtBack": {
+    "title": "At work in the background",
+    "since": "Its conversation stopped, and the watchman brought it back {{when}}. The agent's own window may still show where it stopped.",
+    "writing": "Write in that conversation and the background session ends, so the shift is yours again."
   }
 }

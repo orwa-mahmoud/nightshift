@@ -32,6 +32,7 @@ import { CarriedWork } from "./CarriedWork";
 import { Competitions } from "./Competitions";
 import { castOf } from "./floor/cast";
 import { useCastSeats } from "./floor/characters";
+import { BroughtBack } from "./BroughtBack";
 import { Deadline } from "./Deadline";
 import { DesertedShift } from "./DesertedShift";
 import { FloorButton } from "./FloorButton";
@@ -290,6 +291,7 @@ export const ShiftPage = () => {
               {data.watch === SHIFT_WATCH.unwatched && data.gone === undefined && <Unwatched projectId={projectId} shiftId={data.id} />}
               <PausedShift projectId={projectId} shift={data} />
               <ArchiveShift projectId={projectId} shift={data} />
+              <BroughtBack shift={data} />
               <Deadline shift={data} />
               <WaitingChanges shift={data} projectId={projectId} />
               <CarriedWork projectId={projectId} carried={data.carried} />

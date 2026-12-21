@@ -475,6 +475,25 @@ pub fn watchman_of(project: &Path, shift: &Shift) -> Option<(String, u64)> {
     Some((host, minutes.parse().ok()?))
 }
 
+/// Since when the running `shift` is at work in the background because the watchman brought its
+/// stopped conversation back; `None` when it is not.
+#[must_use]
+pub fn brought_back(project: &Path, shift: &Shift) -> Option<i64> {
+    if shift.role != Role::Shift || shift.state != ShiftState::Armed {
+        return None;
+    }
+    let site = Site::open(project, None).ok()?.for_shift(&shift.live_name);
+    nightshift_infra::handover::in_background(&site)
+        .filter(nightshift_infra::handover::is_revival)?;
+    let since = std::fs::metadata(site.path("lease")?)
+        .and_then(|m| m.modified())
+        .ok()?;
+    since
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_secs()).ok())
+}
+
 /// Arm the watchman of the running `shift`, on the host that works it.
 ///
 /// # Errors

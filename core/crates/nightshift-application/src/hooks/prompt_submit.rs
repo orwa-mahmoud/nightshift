@@ -2,10 +2,12 @@
 //! is `nightshift:plan-exit` or `nightshift:start` (after `/` or `$`). While the room binds this
 //! conversation, every other owner message carries one line reminding the model that it is
 //! planning, not building. The owner's latest message is kept for an hour as the proof of a change of
-//! an armed shift they ask for. A prompt begins a turn, so no call of the last one is under way. On a host whose adapter knows conversations the shift moved away from,
+//! an armed shift they ask for. When a background process works the shift in this conversation, the
+//! message hands the shift to the person and ends that process. A prompt begins a turn, so no call of the last one is under way. On a host whose adapter knows conversations the shift moved away from,
 //! the first typed message there is turned back with a pointer, unless it asks the shift to stop.
 
 use nightshift_infra::open_calls::Over;
+use nightshift_infra::handover::{self, HandedOver};
 use nightshift_infra::{hook_io, plan_room, pulse, punch_file, state_dir, turn};
 
 use super::{plan_room_exit_word, plan_room_left_context, Hook};
@@ -15,6 +17,25 @@ fn reminder(site: &nightshift_infra::site::Site) -> String {
     format!(
         "nightshift: the plan room is open in this conversation. Explore, research and plan freely; write only the plan, into {}. Build nothing: no edits to the project and no commits. The owner leaves with /nightshift:plan-exit, or approves the plan and types /nightshift:start.",
         plan_room::place_name(site)
+    )
+}
+
+/// What the conversation is told when a person's message takes the shift back from the process that
+/// worked it in the background: the person first, then what that process left.
+fn handed_over(site: &nightshift_infra::site::Site, over: &HandedOver) -> String {
+    let what = if over.revived {
+        "the watchman had brought this conversation back in the background after it stopped, and it was at work on the shift"
+    } else {
+        "this shift was at work in the background, in this same conversation"
+    };
+    let now = if over.ended {
+        "That background session has ended, and the shift is yours again"
+    } else {
+        "The shift is yours again; that background session did not end, and its tools are refused"
+    };
+    format!(
+        "nightshift: {what} when this message was written. {now}. Begin your answer by telling the owner so in one line, in their language. What it did since is not in the view above: read the end of {}, the receipt of the item in hand and git status before you go on, and keep what it left.",
+        site.name("shift-log")
     )
 }
 
@@ -41,6 +62,13 @@ pub fn run(hook: &Hook) -> u8 {
     }
     if punch_file::count(&punch, ' ').unwrap_or(1) == 0 {
         return 0;
+    }
+    if let Some(over) = handover::to_person(&site, &super::caller(hook, &site)) {
+        Hook::say(&hook_io::context(
+            hook.host,
+            "UserPromptSubmit",
+            &handed_over(&site, &over),
+        ));
     }
     if pulse::holds(&site, session) {
         super::cut_calls(hook, &site, Over::Prompt);

@@ -437,10 +437,10 @@ watchman writes `claude --resume <session-id>` plus Cursor and VS Code deep link
 finishes. The recovered session needs no owner monitoring: it continues against the punch list, and
 `shift-log.md` records the `resume attempt` for optional inspection.
 
-Do not type **Continue** in the unchanged panel while a headless revival may be working. If the old
-process reaches an observable tool, the process lease rejects it before that tool runs. Reopening
-is required only to see or interact with the current transcript because the lease cannot refresh
-the host's UI. Claude live refresh is tracked in
+Writing in the unchanged panel takes the shift back: the message hands the shift to that conversation,
+the background session ends, and the agent starts by saying so and reading what that session left. The
+shift's page in the app says while a background session is at work, and since when. The panel still shows
+the old transcript until it is reopened, because the hand-over cannot refresh the host's UI. Claude live refresh is tracked in
 [anthropics/claude-code#82655](https://github.com/anthropics/claude-code/issues/82655).
 
 Codex has the same stale-window boundary: `codex exec resume` can append to the durable session

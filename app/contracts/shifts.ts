@@ -546,6 +546,8 @@ export interface ShiftDetail extends ShiftSummary {
   readonly watchman?: ShiftWatchman;
   /** Only on a shift that works on a branch of its own. */
   readonly branch?: ShiftBranch;
+  /** Since when the watchman's session works it in the background, as an ISO time; left out when its conversation works it or nobody does. */
+  readonly broughtBack?: string;
   /** When a running shift stops, as an ISO time; left out for one with no deadline, and for any other shift. */
   readonly deadline?: string;
   readonly items: readonly ShiftItem[];
