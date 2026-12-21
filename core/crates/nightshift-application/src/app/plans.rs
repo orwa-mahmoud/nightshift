@@ -31,14 +31,15 @@ const SKIPPED: [&str; 4] = [
     nightshift_domain::layout::AGENTS_FOLDER,
     ".git",
 ];
-/// The answers `ns decide` takes.
-const ANSWERS: [&str; 6] = [
+/// The answers `ns decide` takes; `dismiss` is for a notice alone.
+const ANSWERS: [&str; 7] = [
     "approve",
     "reject",
     "answer",
     "follow-up",
     "later",
     "ignore",
+    "dismiss",
 ];
 /// The exit status `ns decide` gives an answer that lost to an earlier one.
 const DECIDE_ANSWERED: i32 = 3;

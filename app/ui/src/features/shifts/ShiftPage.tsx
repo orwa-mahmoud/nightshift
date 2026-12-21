@@ -44,7 +44,7 @@ import { ItemCards, Moments, ShiftHero, ShiftMeta } from "./shift-overview";
 import { ShiftActions } from "./shift-panels";
 import { evidenceGroups, LOG_RECORDS, type LogRecord, LogReader, receiptLabel, receiptOrder, ReceiptReader, Snags } from "./shift-records";
 import { FindingsDialog, ShiftReviewCard } from "./shift-review";
-import { ShiftDecisionCards, useShiftDecisions } from "./shift-decisions";
+import { ShiftDecisionCards, ShiftNotices, useShiftDecisions } from "./shift-decisions";
 import { PathText } from "@shared/ui/PathText";
 import { DecisionReader } from "@shared/decisions/DecisionView";
 import { useOpenedDecision } from "@shared/decisions/use-opened-decision";
@@ -308,7 +308,10 @@ export const ShiftPage = () => {
               )}
               {section === SECTIONS.decisions && (
                 <QueryState isPending={timeline.isPending} error={timeline.error} hasData={timeline.data !== undefined} onRetry={() => void timeline.refetch()}>
-                  <ShiftDecisionCards shift={data} projectId={projectId} found={decisions} empty={t("noDecisions")} onOpen={openCard} onFull={openFull} />
+                  <Stack gap="lg">
+                    <ShiftDecisionCards shift={data} projectId={projectId} found={decisions} empty={t("noDecisions")} onOpen={openCard} onFull={openFull} />
+                    <ShiftNotices projectId={projectId} shift={data} />
+                  </Stack>
                 </QueryState>
               )}
               {section === SECTIONS.receipts && (

@@ -41,7 +41,3 @@
 .row + .row {
   border-top: 1px solid var(--mantine-color-default-border);
 }
-
-.message {
-  overflow-wrap: anywhere;
-}

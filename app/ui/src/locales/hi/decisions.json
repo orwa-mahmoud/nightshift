@@ -14,6 +14,8 @@
   "noticesHint": "पहरेदार की ओर से जानकारी। इन पर आपको कुछ नहीं करना है।",
   "noticesAll": "सभी {{count}} दिखाएँ",
   "noticesFewer": "कम दिखाएँ",
+  "noticeDismiss": "हटाएँ",
+  "noticesDismissAll": "सभी हटाएँ",
   "answer": {
     "label": "उत्तर",
     "approve": "डिफ़ॉल्ट स्वीकार करें",

@@ -2,6 +2,7 @@ ns decide — answer one parked decision.
 
   ns decide [--project DIR] <id> approve|reject|answer|follow-up|later|ignore [--by NAME] [--note TEXT] [--plan PLAN] [--submission ID]
   ns decide [--project DIR] <id> wait [--seconds N]
+  ns decide [--project DIR] <id> dismiss
   ns decide [--project DIR] <id> label [--priority NAME] [--tags NAME,NAME]
 
 Sets that decision's status, by and answered, and appends the note under a new
@@ -23,6 +24,9 @@ default shipped is recorded as a follow-up.
 
 wait returns once the decision is answered, printing the answer, or after N
 seconds (540 when not named), printing `ok waiting <id>`.
+
+dismiss puts a notice aside: it leaves the lists of what is open, and its record
+stays. A question is refused, since it needs an answer.
 
 label sets the decision's priority or its tags, answered or not, by the key or
 the name ns catalog-index --catalog priorities (or tags) lists; an empty value

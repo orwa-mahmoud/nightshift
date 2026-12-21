@@ -14,6 +14,8 @@
   "noticesHint": "معلومات من الحارس. لا شيء ينتظر ردًا عليها.",
   "noticesAll": "عرض الكل ({{count}})",
   "noticesFewer": "عرض أقل",
+  "noticeDismiss": "إخفاء",
+  "noticesDismissAll": "إخفاء الكل",
   "answer": {
     "label": "الإجابة",
     "approve": "الموافقة على الافتراضي",

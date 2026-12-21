@@ -1,35 +1,34 @@
 import { NAMESPACES } from "@core/constants";
 import { Badge, Button, Collapse, Group, Paper, Stack, Text, UnstyledButton } from "@mantine/core";
 import { decisionKey, type ProjectDecision } from "@shared/decisions/answer";
-import { useFormat } from "@shared/format";
-import { Inlines } from "@shared/markdown/Blocks";
-import { parseInline } from "@shared/markdown/parse";
+import { NoticeLine } from "@shared/decisions/NoticeLine";
+import { useActionClick } from "@shared/catalog/use-action-click";
 import { IconChevronDown, IconInfoCircle } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { NOTICE_DISMISS } from "./DecisionActions";
 import classes from "./notices.module.css";
 
 /** How many notices show before the rest are asked for. */
 const FIRST_SHOWN = 5;
 
-/** The tag and time a notice's title opens with, which the list shows as its own date. */
-const NOTICE_LEAD = /^\[notice\]\s*(?:\d{4}-\d{2}-\d{2}[^—]*—\s*)?/i;
-
-/** What a notice says, without the tag and time its title opens with. */
-export const noticeMessage = (title: string): string => {
-  const message = title.replace(NOTICE_LEAD, "");
-  return message.charAt(0).toLocaleUpperCase() + message.slice(1);
+/** The notices' ids, by the project each belongs to. */
+const byProject = (notices: readonly ProjectDecision[]): ReadonlyMap<string, readonly string[]> => {
+  const ids = new Map<string, string[]>();
+  for (const notice of notices) ids.set(notice.projectId, [...(ids.get(notice.projectId) ?? []), notice.id]);
+  return ids;
 };
 
 /**
  * The watchman's notices, apart from the decisions: folded away under their count, newest first
- * once opened, each with when it was written and where. Nothing waits on them.
+ * once opened, each with when it was written and where. Nothing waits on them, and each can be
+ * dismissed, or all of them; its record stays.
  */
 export const Notices = ({ notices, showProject }: Readonly<{ notices: readonly ProjectDecision[]; showProject: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
-  const format = useFormat();
   const [opened, setOpened] = useState(false);
   const [all, setAll] = useState(false);
+  const dismissing = useActionClick(NOTICE_DISMISS);
   const newest = useMemo(() => [...notices].sort((left, right) => right.created.localeCompare(left.created)), [notices]);
   const shown = all ? newest : newest.slice(0, FIRST_SHOWN);
   return (
@@ -52,22 +51,31 @@ export const Notices = ({ notices, showProject }: Readonly<{ notices: readonly P
       <Collapse expanded={opened}>
         <Stack gap={0} className={classes.list}>
           {shown.map((notice) => (
-            <div key={decisionKey(notice)} className={classes.row} data-testid="decision-notice">
-              <Text size="sm" className={classes.message}>
-                <Inlines inline={parseInline(noticeMessage(notice.title))} />
-              </Text>
-              <Text size="xs" c="dimmed">
-                {[notice.created === "" ? null : format.dateTime(notice.created), showProject ? notice.projectName : null, notice.shift === "" ? null : notice.shift].filter((part) => part !== null).join(" · ")}
-              </Text>
+            <div key={decisionKey(notice)} className={classes.row}>
+              <NoticeLine
+                notice={notice}
+                where={[showProject ? notice.projectName : "", notice.shift]}
+                action={
+                  <Button variant="subtle" size="compact-xs" style={{ flex: "none" }} disabled={dismissing.pending} onClick={() => { dismissing.send({ projectId: notice.projectId, noticeIds: [notice.id] }); }}>
+                    {t("noticeDismiss")}
+                  </Button>
+                }
+              />
             </div>
           ))}
-          {newest.length > FIRST_SHOWN && (
-            <Group justify="center" p="xs">
+          {dismissing.problem !== null && <Text size="xs" c="red" role="alert" px="md">{dismissing.problem}</Text>}
+          <Group justify="center" p="xs">
+            {newest.length > FIRST_SHOWN && (
               <Button variant="subtle" size="xs" onClick={() => { setAll(!all); }}>
                 {all ? t("noticesFewer") : t("noticesAll", { count: newest.length })}
               </Button>
-            </Group>
-          )}
+            )}
+            {newest.length > 1 && (
+              <Button variant="subtle" size="xs" loading={dismissing.pending} onClick={() => { for (const [projectId, noticeIds] of byProject(newest)) dismissing.send({ projectId, noticeIds }); }}>
+                {t("noticesDismissAll")}
+              </Button>
+            )}
+          </Group>
         </Stack>
       </Collapse>
     </Paper>

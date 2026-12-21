@@ -14,6 +14,8 @@
   "noticesHint": "来自看守的信息，不需要你处理。",
   "noticesAll": "显示全部 {{count}} 条",
   "noticesFewer": "收起",
+  "noticeDismiss": "关闭",
+  "noticesDismissAll": "全部关闭",
   "answer": {
     "label": "回答",
     "approve": "批准默认选择",

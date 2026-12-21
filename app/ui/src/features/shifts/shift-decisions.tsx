@@ -6,11 +6,13 @@ import { Group, Stack, Text } from "@mantine/core";
 import type { ProjectDecision } from "@shared/decisions/answer";
 import { decisionKey } from "@shared/decisions/answer";
 import { DecisionCard, type OpensDecision } from "@shared/decisions/DecisionCard";
-import { decisionsQuery, useProjectQuestions } from "@shared/decisions/use-open-decisions";
+import { NoticeLine } from "@shared/decisions/NoticeLine";
+import { decisionsQuery, useProjectQuestions, useShiftNotices } from "@shared/decisions/use-open-decisions";
 import { useLabels } from "@shared/labels/use-labels";
 import { Inlines } from "@shared/markdown/Blocks";
 import { parseInline, plainText } from "@shared/markdown/parse";
 import { CardGrid, ListCard } from "@shared/table/CardTitle";
+import { Section } from "@shared/ui/Section";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { IconGavel } from "@tabler/icons-react";
@@ -55,6 +57,20 @@ export const useShiftDecisions = (projectId: string, shift: ShiftDetail | undefi
     };
   }, [events, findings, questions, loaded]);
   return { decisions, missing, isPending: read.isPending, error: read.error, hasData: loaded, refetch: () => void read.refetch() };
+};
+
+/** What the watchman noted while the shift ran. Nothing waits on it; nothing shows when it noted nothing. */
+export const ShiftNotices = ({ projectId, shift }: Readonly<{ projectId: string; shift: ShiftDetail }>) => {
+  const { t } = useTranslation(NAMESPACES.decisions);
+  const notices = useShiftNotices(projectId, shift.archive ?? `shifts/${shift.id}`);
+  if (notices.length === 0) return null;
+  return (
+    <Section title={t("notices")}>
+      <Stack gap="sm">
+        {notices.map((notice) => <NoticeLine key={notice.id} notice={notice} where={[]} />)}
+      </Stack>
+    </Section>
+  );
 };
 
 /** The ids of the decisions a shift's summary says wait for an answer. */

@@ -21,6 +21,7 @@ import { toldOf } from "./told";
 import { answeredIn, begin, formOf, keepWalk, leftIn, type Step, stepped, STEPS, type Walk, walkNow } from "./walk";
 
 export const WALK_ACTIONS = { start: "decision.one-by-one", step: "decision.step", fill: "decision.fill", restLater: "decision.rest-later" } as const;
+export const NOTICE_DISMISS = "notice.dismiss";
 
 /** How long a conversation's answer stays filled in on the page before it is saved, so the person sees what is sent. */
 const SEEN_MS = 700;
@@ -106,6 +107,34 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
           // Also after a refusal: another answer may have taken effect first.
           await changed(projectId);
         }
+      },
+    }),
+    [client],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: NOTICE_DISMISS,
+        kind: ACTION_KINDS.write,
+        description: "Dismiss notices of a project: they leave the Decisions page, and their records stay. A notice is information; a decision is answered with decision.answer instead.",
+        projectArgument: "projectId",
+        arguments: NO_ARGUMENTS,
+        jsonSchema: {
+          type: "object",
+          properties: { projectId: projectIdField(), noticeIds: { type: "array", items: { type: "string" }, description: "The notices, by id." } },
+          required: ["projectId", "noticeIds"],
+          additionalProperties: false,
+        },
+      },
+      run: async (args) => {
+        const projectId = requiredTextArgument(args, "projectId");
+        try {
+          for (const decisionId of textListArgument(args.noticeIds, "noticeIds")) await sendJson<DecisionResponse>(fillPath(PLAN_PATHS.decision, { projectId, decisionId }), "POST", { answer: "dismiss" });
+        } finally {
+          await changed(projectId);
+        }
+        return { dismissed: true };
       },
     }),
     [client],

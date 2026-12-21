@@ -14,6 +14,8 @@
   "noticesHint": "Сведения от сторожа. Отвечать на них не нужно.",
   "noticesAll": "Показать все ({{count}})",
   "noticesFewer": "Показать меньше",
+  "noticeDismiss": "Скрыть",
+  "noticesDismissAll": "Скрыть все",
   "answer": {
     "label": "Ответ",
     "approve": "Одобрить ответ по умолчанию",

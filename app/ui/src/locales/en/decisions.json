@@ -14,6 +14,8 @@
   "noticesHint": "Information from the watchman. Nothing waits on these.",
   "noticesAll": "Show all {{count}}",
   "noticesFewer": "Show fewer",
+  "noticeDismiss": "Dismiss",
+  "noticesDismissAll": "Dismiss all",
   "answer": {
     "label": "Answer",
     "approve": "Approve the default",
