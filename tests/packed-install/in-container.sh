@@ -104,7 +104,7 @@ case "${1:-}" in
     cores="$(core_packages /app/node_modules)"
     [ "$cores" = "$core_package" ] || fail "npm installed the core packages [$cores], not only $core_package"
     ok "npm installs only $core_package beside the app and its screens"
-    scripts="$(node -e 'for (const p of process.argv.slice(1)) { const s = require(p + "/package.json").scripts ?? {}; if (Object.keys(s).length) console.log(p, Object.keys(s)); }' /app/node_modules/nightshift-agents /app/node_modules/nightshift-ui "/app/node_modules/$core_package")"
+    scripts="$(node -e 'for (const p of process.argv.slice(1)) { const s = require(p + "/package.json").scripts ?? {}; const run = ["preinstall", "install", "postinstall", "prepare"].filter((name) => name in s); if (run.length) console.log(p, run); }' /app/node_modules/nightshift-agents /app/node_modules/nightshift-ui "/app/node_modules/$core_package")"
     [ -z "$scripts" ] || fail "a package runs scripts at install" "$scripts"
     ok "no package runs a script at install"
 
