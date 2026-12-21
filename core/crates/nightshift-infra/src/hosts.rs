@@ -599,6 +599,37 @@ pub fn signed_in(text: &str, probed: bool) -> &'static str {
     }
 }
 
+/// The date a sign-in probe's JSON says the sign-in ends on.
+fn sign_in_ends(text: &str) -> Option<String> {
+    let (open, close) = (text.find('{')?, text.rfind('}')?);
+    let said: serde_json::Value = serde_json::from_str(text.get(open..=close)?).ok()?;
+    said["loginExpiresAt"].as_str().map(str::to_owned)
+}
+
+/// Whether `host`'s CLI is signed in, as its own probe says: `yes`, `no` or `unknown`. It starts no
+/// session and spends nothing.
+#[must_use]
+pub fn sign_in_of(host: &str) -> &'static str {
+    let get = |name| field(host, name).unwrap_or_default();
+    let (bin, args) = (get("BIN"), get("AUTH_ARGS"));
+    if bin.is_empty() || args.is_empty() {
+        return "unknown";
+    }
+    signed_in(&probe(&bin, &args, true), true)
+}
+
+/// What a person runs in a terminal to sign `host`'s CLI in: its sign-in command, or the CLI by
+/// itself when that is what asks for the sign-in. `None` for a host with no CLI.
+#[must_use]
+pub fn sign_in_command(host: &str) -> Option<String> {
+    let set = |name| field(host, name).filter(|v| !v.is_empty());
+    let cli = set("BIN")?;
+    Some(match set("LOGIN_ARGS") {
+        Some(arguments) => format!("{cli} {arguments}"),
+        None => cli,
+    })
+}
+
 /// A model or worker name Nightshift accepts: ASCII letters, digits and `._:+-` (brackets, `=`
 /// and commas aside), not starting with `-`, at most 120 characters.
 #[must_use]
@@ -660,14 +691,20 @@ pub struct Facts {
     pub version: Option<String>,
     /// `yes`, `no` or `unknown`.
     pub signed_in: &'static str,
+    /// When the sign-in ends, as the CLI gives it; `None` when it says no date.
+    pub signed_in_until: Option<String>,
     /// `None` when the host has no way to list models; an empty list when it listed none.
     pub listing: Option<Listing>,
 }
 
-/// Probe `host`'s CLI: its entry point, version, sign-in and models, with `env` added to the
-/// CLI's environment. `None` for a host that is not registered.
+/// How a caller lists a host's models: by asking its CLI, or from what it answered shortly before.
+pub type ListModels<'a> =
+    &'a dyn Fn(&dyn HostAdapter, &std::path::Path, &[(String, String)]) -> Option<Listing>;
+
+/// Probe `host`'s CLI: its entry point, version, sign-in and, through `list`, its models, with
+/// `env` added to the CLI's environment. `None` for a host that is not registered.
 #[must_use]
-pub fn facts(host: &str, env: &[(String, String)]) -> Option<Facts> {
+pub fn facts(host: &str, env: &[(String, String)], list: ListModels<'_>) -> Option<Facts> {
     let adapter = adapter(host)?;
     let get = |name| field(host, name).unwrap_or_default();
     let (bin, version_args, auth_args) = (get("BIN"), get("VERSION_ARGS"), get("AUTH_ARGS"));
@@ -679,6 +716,7 @@ pub fn facts(host: &str, env: &[(String, String)]) -> Option<Facts> {
         path: on_path(&bin),
         version: None,
         signed_in: "unknown",
+        signed_in_until: None,
         listing: None,
     };
     let Some(path) = facts.path.clone() else {
@@ -694,7 +732,8 @@ pub fn facts(host: &str, env: &[(String, String)]) -> Option<Facts> {
         String::new()
     };
     facts.signed_in = signed_in(&auth, probed);
-    facts.listing = adapter.list_models(&path, env);
+    facts.signed_in_until = sign_in_ends(&auth);
+    facts.listing = list(adapter, &path, env);
     Some(facts)
 }
 

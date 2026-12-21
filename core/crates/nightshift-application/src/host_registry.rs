@@ -3,8 +3,8 @@
 //! and never names a host; a host that did not register a capability does not offer it, and
 //! everything else about it still works.
 
-use std::collections::BTreeMap;
-use std::sync::{Arc, LazyLock, RwLock};
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock};
 
 use serde_json::{json, Value};
 
@@ -12,7 +12,8 @@ use nightshift_domain::agent_identity::{
     self as identity, Config, Connection, Kind, API_KEY, SIGN_IN,
 };
 use nightshift_domain::attachment::{ImageBy, Reach, Takes};
-use nightshift_infra::hosts::{self, Registration};
+use nightshift_infra::host_adapter::HostAdapter;
+use nightshift_infra::hosts::{self, Listing, Registration};
 use nightshift_infra::{agents_config, keychain};
 
 use crate::app::connectors::{self, Agent, Hooks, Launch, Spawner};
@@ -372,6 +373,50 @@ fn has_key(host: &str, connection: &Connection, keychain_ok: bool) -> Option<boo
     }
 }
 
+/// How long a model list stands before its CLI is asked again. Asking Claude Code opens a session on
+/// the person's sign-in, so a page that opens often must not ask each time.
+const LISTED_FOR: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+
+/// What a model list was asked with: the CLI and the environment, which holds a connection's key.
+type Asked = (std::path::PathBuf, Vec<(String, String)>);
+type Listed = HashMap<Asked, (std::time::Instant, Listing)>;
+static LISTED: LazyLock<Mutex<Listed>> = LazyLock::new(Mutex::default);
+
+/// Drops every model list kept, after a change to an agent that the next reading must show.
+pub fn forget_models() {
+    LISTED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clear();
+}
+
+/// The models `adapter` lists at `cli` with `env`, from the last half hour's answer when there is
+/// one. A list that came back empty is asked again.
+fn listed(
+    adapter: &dyn HostAdapter,
+    cli: &std::path::Path,
+    env: &[(String, String)],
+) -> Option<Listing> {
+    let asked = (cli.to_path_buf(), env.to_vec());
+    let kept = LISTED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&asked)
+        .filter(|(at, _)| at.elapsed() < LISTED_FOR)
+        .map(|(_, listing)| listing.clone());
+    if kept.is_some() {
+        return kept;
+    }
+    let listing = adapter.list_models(cli, env)?;
+    if !listing.models.is_empty() {
+        LISTED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(asked, (std::time::Instant::now(), listing.clone()));
+    }
+    Some(listing)
+}
+
 fn offers_json(host: &str) -> Value {
     let set = |name| hosts::field(host, name).is_some_and(|v| !v.is_empty());
     offers(host).map_or(Value::Null, |o| {
@@ -406,7 +451,7 @@ pub fn report(host: &str, config: &Config, keys: bool) -> Option<Value> {
         .iter()
         .find(|c| c.id == SIGN_IN)
         .map_or_default(&environment);
-    let facts = hosts::facts(host, &sign_in_env)?;
+    let facts = hosts::facts(host, &sign_in_env, &listed)?;
     let own_provider = hosts::field(host, "PROVIDER").filter(|p| !p.is_empty());
     let mut key_states = Vec::new();
     for connection in &mut all {
@@ -417,7 +462,7 @@ pub fn report(host: &str, config: &Config, keys: bool) -> Option<Value> {
             (Some(cli), false) => {
                 let env = environment(connection);
                 (!env.is_empty())
-                    .then(|| adapter.list_models(cli, &env))
+                    .then(|| listed(adapter, cli, &env))
                     .flatten()
             }
             (None, _) => None,
@@ -461,6 +506,7 @@ pub fn report(host: &str, config: &Config, keys: bool) -> Option<Value> {
         "installed": facts.path.is_some(),
         "version": facts.version,
         "signedIn": facts.signed_in,
+        "signedInUntil": facts.signed_in_until,
         "listsModels": facts.listing.is_some(),
         "defaultConnection": default,
         "connections": connections,

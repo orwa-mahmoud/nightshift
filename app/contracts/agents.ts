@@ -113,6 +113,8 @@ export interface AgentInfo {
   readonly installed: boolean;
   readonly version: string | null;
   readonly signedIn: SignInState;
+  /** When the sign-in ends, as the CLI gives it; null when it names no date. Using the agent does not move it. */
+  readonly signedInUntil: string | null;
   /** False when the agent has no way to list its models. */
   readonly listsModels: boolean;
   readonly connection: Connection;

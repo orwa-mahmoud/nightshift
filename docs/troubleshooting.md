@@ -276,6 +276,7 @@ Stand-down is success when the night already reached a declared ending. Matching
 | `watchMinutes missing` / `cannot arm` | both | Unreadable rules. See §4. |
 | `all N attempts failed` | Claude Code | Revival failed; the next knock comes at the interval. |
 | `backing off, knocking again in Mm` | Claude Code | The last error named a limit. The wait doubles, up to an hour; a pulse or a revival puts it back to the interval. |
+| `is signed out, so the shift waits` | all | The agent's CLI is signed out. The watchman says it once and only asks the CLI until it is signed in, then goes on. |
 | `the armed marker is gone` | both | `.shift-armed` is no longer there. Nothing is armed, so nothing is watched. Start re-arms. |
 | `the watchman pidfile is gone` / `another watchman owns this site` | Claude Code | `.nightshift/shifts/night-work/runtime/.watchman` was removed or claimed by another loop. |
 | `resumed session returned` / `revival returned` | both | Revival succeeded. |
@@ -285,6 +286,12 @@ re-run start. After a watchman stood down over a blocked session, your next mess
 brings it back. If the wrong-host watchman stood down, leave it — the recorded host's watchman is
 the one that should be running. If you pressed Esc and wanted the night to continue, resume that
 session yourself; the watchman will not.
+
+**Claude Code signs out.** Its sign-in ends on a fixed date, and using it does not move that date. The Agents
+page shows the date and asks for a new sign-in in its last days. For a computer that works unattended for
+longer, `claude setup-token` prints a token that lasts a year. Add a connection to Claude Code on the Agents
+page, with `CLAUDE_CODE_OAUTH_TOKEN` as the variable its key travels in, and save the token as its key: the
+app keeps it in the system keychain.
 
 To report a revival that should have fired and did not, file a
 [Failed shift](https://github.com/orwa-mahmoud/nightshift/issues/new?template=failed_shift.yml)

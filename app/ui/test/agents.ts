@@ -52,6 +52,7 @@ export const agentOf = (host: string, models: readonly string[] = [], overrides:
   installed: true,
   version: "1.0.0",
   signedIn: "yes",
+  signedInUntil: null,
   listsModels: true,
   connection: "subscription",
   defaultConnection: "sign-in",

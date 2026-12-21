@@ -1,6 +1,7 @@
 //! Bringing a shift back after its session stops: pausing for a limit, the ladder of fresh and
 //! resumed sessions, moving to the next coordinator, and telling the owner when nothing revives it.
 
+use nightshift_domain::leaving::Why;
 use nightshift_infra::prompt::Prompt;
 
 use super::{
@@ -157,6 +158,8 @@ pub(super) struct Ladder {
     revived: bool,
     aborted: bool,
     limit_held: bool,
+    /// The host refused the launch because its CLI is signed out: no launch can take until it is not.
+    signed_out: bool,
 }
 
 /// Climb the retry ladder: one attempt per spacing and one last, held when the site no longer
@@ -259,6 +262,11 @@ pub(super) fn after_failed_rung(
             return Err(code);
         }
     }
+    let said = nightshift_infra::worker::child_last_line(&w.site);
+    if Why::of_exit(1, &said) == Why::SignedOut {
+        l.signed_out = true;
+        return Ok(false);
+    }
     if matches!(verdict, "idle" | "limited") {
         let host = shift_records::session_host(&w.site);
         if nightshift_infra::host_adapter::for_host(&host)
@@ -283,6 +291,9 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
         w.note("idle-stuck", "");
         "stuck".clone_into(&mut pace.standby_prev);
         pace.down_notified = false;
+        return Wake::Next;
+    }
+    if pace.signed_out && still_signed_out(w) {
         return Wake::Next;
     }
     pace.standby_prev.clear();
@@ -328,7 +339,9 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
     if l.aborted {
         idle::note_busy(&w.site);
     }
-    if l.revived {
+    if l.signed_out {
+        signed_out(w, h, pace);
+    } else if l.revived {
         nightshift_infra::events::record(
             &w.site,
             &writer,
@@ -346,6 +359,39 @@ pub(super) fn revive(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace, verd
     Wake::Next
 }
 
+/// Whether the agent's CLI still says it is signed out, which costs no launch to ask. One that
+/// cannot say, or says it is signed in, is tried again, less often each time it is refused.
+fn still_signed_out(w: &Watch) -> bool {
+    if nightshift_infra::hosts::sign_in_of(w.host) != "no" {
+        return false;
+    }
+    w.note("signed-out", "");
+    true
+}
+
+/// The agent's CLI is signed out, so no launch can take: say it once, in the shift log, to the
+/// owner's notify command and as a notice, then only ask the CLI until it is signed in again.
+fn signed_out(w: &Watch, h: &dyn WatchHost, pace: &mut Pace) {
+    // Whether an idle episode was open decides nothing: the session was never reached.
+    let _ = idle::after_revival(&w.site, false);
+    w.note("signed-out", "");
+    if pace.signed_out {
+        pace.back_off(w.interval_min);
+        return;
+    }
+    pace.signed_out = true;
+    let title = crate::host_registry::title(w.host);
+    let how = nightshift_infra::hosts::sign_in_command(w.host)
+        .map_or_else(|| "sign it in".to_owned(), |command| format!("run `{command}`"));
+    let line = format!("{title} is signed out, so the shift waits: {how}, or press Sign in on the app's Agents page, and it goes on by itself");
+    w.log(&format!("watchman: {line}"));
+    watch::park_minute(&w.site, &line);
+    if !w.notify.is_empty() && !pace.down_notified {
+        pace.down_notified = true;
+        notify_down(w, h);
+    }
+}
+
 /// A revival took: forget the idle episode, record how, and leave the owner the notice.
 pub(super) fn revived(
     w: &Watch,
@@ -358,6 +404,7 @@ pub(super) fn revived(
     // Whether an idle episode was open decides nothing once the revival took.
     let _ = idle::after_revival(&w.site, true);
     pace.down_notified = false;
+    pace.signed_out = false;
     pace.wait_min = w.interval_min;
     let code = if (w.agent_is_default && l.attempt >= l.total && l.total > 1) || unrecorded {
         "fresh-fallback"
