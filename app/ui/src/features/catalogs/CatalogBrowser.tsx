@@ -17,7 +17,7 @@ import { EntryView } from "./EntryView";
 import { Refusal } from "./Refusal";
 import type { CatalogPlace, TreeFilter } from "./tree";
 import { buildTree, DEFAULT_SCOPE, entriesUnder, parentOf, scopesFor } from "./tree";
-import { useCatalogTitle } from "./words";
+import { isCatalogName, useCatalogTitle } from "./words";
 import { useCatalogActions } from "./use-catalog-actions";
 import { CardGrid, FolderBody, type MoveEntry, Problems, type Sort, SORTS } from "./CatalogTree";
 
@@ -186,6 +186,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
         catalog !== undefined &&
         root !== null && (
           <Stack gap="lg" data-testid="catalog-tree" data-catalog={catalog.name}>
+            {isCatalogName(catalog.name) && <Text size="sm">{t(`about.${catalog.name}`)}</Text>}
             <Problems problems={catalog.problems} onOpen={(key) => { setOpen({ catalog: catalog.name, key }); }} />
             {root.entries.length === 0 && root.folders.length === 0 ? (
               <StateView state={{ kind: "empty", message: t("filter.none") }} />

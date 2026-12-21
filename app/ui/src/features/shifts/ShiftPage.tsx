@@ -290,14 +290,15 @@ export const ShiftPage = () => {
               <DesertedShift shift={data} />
               {data.watch === SHIFT_WATCH.unwatched && data.gone === undefined && <Unwatched projectId={projectId} shiftId={data.id} />}
               <PausedShift projectId={projectId} shift={data} />
-              <ArchiveShift projectId={projectId} shift={data} />
               <BroughtBack shift={data} />
               <Deadline shift={data} />
               <WaitingChanges shift={data} projectId={projectId} />
-              <CarriedWork projectId={projectId} carried={data.carried} />
+              {/* What a person can say to a running shift stands before what it has done so far. */}
+              <ShiftActions shift={data} projectId={projectId} work={work} />
               {/* A shift no agent has worked has nothing to review until something is parked on it. */}
               {!(neverWorked(data) && data.review.findings.length === 0) && <ShiftReviewCard projectId={projectId} shift={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ shiftId, kind }); }} />}
-              <ShiftActions shift={data} projectId={projectId} work={work} />
+              <CarriedWork projectId={projectId} carried={data.carried} />
+              <ArchiveShift projectId={projectId} shift={data} />
               <PauseHistory history={data.history} />
             </aside>
             <Stack gap="lg" className={layout.main}>

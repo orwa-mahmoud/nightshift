@@ -1,5 +1,5 @@
 import type { LabelsResponse } from "@contracts/drafts";
-import { ActionIcon, Badge, Group, Menu, Tooltip, UnstyledButton } from "@mantine/core";
+import { Badge, Group, Menu, Tooltip, UnstyledButton } from "@mantine/core";
 import { IconCheck, IconFlag } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -46,9 +46,11 @@ export const LabelBadges = ({ labels, priority, tags, onPriority }: Readonly<{ l
         <PriorityMenu labels={labels} priority={priority} onPick={onPriority}>
           {badge === null ? (
             <Tooltip label={t("labels.set")} openDelay={300}>
-              <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t("labels.set")} onClick={(event) => { event.stopPropagation(); }}>
-                <IconFlag size={14} />
-              </ActionIcon>
+              <UnstyledButton aria-label={t("labels.set")} onClick={(event) => { event.stopPropagation(); }} style={{ lineHeight: 1 }}>
+                <Badge size="sm" variant="default" color="gray" leftSection={<IconFlag size={FLAG} />} style={{ cursor: "pointer" }}>
+                  {t("labels.noPriority")}
+                </Badge>
+              </UnstyledButton>
             </Tooltip>
           ) : (
             <UnstyledButton aria-label={t("labels.change", { name })} onClick={(event) => { event.stopPropagation(); }} style={{ lineHeight: 1 }}>

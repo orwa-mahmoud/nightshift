@@ -16,7 +16,7 @@ import { CATALOG_NAMES, isCatalogName, useCatalogTitle } from "./words";
 /** How many entries of a catalog show without the hidden ones. */
 const shownCount = (catalog: Catalog): number => catalog.entries.filter((entry) => entry.hiddenFor.length === 0).length;
 
-/** The kinds of catalog, each a press that shows it, with how many entries it holds and what it is for. */
+/** The kinds of catalog, each a press that shows it, with how many entries it holds. */
 const KindRail = ({ catalogs, name, onName }: Readonly<{ catalogs: readonly Catalog[]; name: string; onName: (name: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const titleOf = useCatalogTitle();
@@ -24,7 +24,6 @@ const KindRail = ({ catalogs, name, onName }: Readonly<{ catalogs: readonly Cata
     <nav className={classes.rail} aria-label={t("page.kinds")} data-testid="catalog-kinds">
       {catalogs.map((catalog) => {
         const KindIcon = kindIcon(catalog.name);
-        const known = isCatalogName(catalog.name);
         return (
           <UnstyledButton key={catalog.name} className={classes.kind} data-active={catalog.name === name} aria-current={catalog.name === name ? "page" : undefined} onClick={() => { onName(catalog.name); }} data-testid="catalog-kind" data-catalog={catalog.name}>
             <ThemeIcon size={30} radius="md" variant="light" color={kindColour(catalog.name)} aria-hidden>
@@ -36,11 +35,6 @@ const KindRail = ({ catalogs, name, onName }: Readonly<{ catalogs: readonly Cata
             <Badge size="sm" variant="light" color="gray">
               {shownCount(catalog)}
             </Badge>
-            {known && (
-              <Text size="xs" c="dimmed" className={classes.kindAbout}>
-                {t(`about.${catalog.name}`)}
-              </Text>
-            )}
           </UnstyledButton>
         );
       })}

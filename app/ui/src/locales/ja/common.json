@@ -41,7 +41,8 @@
     "conversation-in-council": "この会話は計画の評議会のものです。計画のページから評議会を削除してください。",
     "github-command-missing": "GitHub の gh コマンドがインストールされていません。cli.github.com からインストールし、gh auth login でサインインしてから、もう一度お試しください。",
     "github-signed-out": "GitHub の gh コマンドがサインアウトしています。ターミナルで gh auth login を実行してから、もう一度お試しください。",
-    "github-failed": "GitHub から応答がありませんでした。接続と、リポジトリを開けるかを確認してから、もう一度お試しください。"
+    "github-failed": "GitHub から応答がありませんでした。接続と、リポジトリを開けるかを確認してから、もう一度お試しください。",
+    "backHome": "プロジェクトに戻る"
   },
   "fileOpenIn": "アーカイブしていません: このシフトのファイルが {{program}} で開かれています。何も移動していません。閉じてから、もう一度「アーカイブ」を押してください。",
   "tableTools": {
@@ -196,6 +197,7 @@
     "notSet": "未設定",
     "set": "優先度を設定",
     "change": "優先度: {{name}}。変更する",
-    "none": "優先度なし"
+    "none": "優先度なし",
+    "noPriority": "優先度なし"
   }
 }

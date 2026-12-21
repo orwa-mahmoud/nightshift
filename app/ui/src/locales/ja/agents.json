@@ -26,7 +26,7 @@
     "custom": "独自の接続"
   },
   "plugin": {
-    "current": "{{version}}",
+    "current": "Nightshift {{version}}",
     "currentNoVersion": "インストール済み",
     "old": "{{min}} 以降への更新が必要",
     "missing": "Nightshift なし",

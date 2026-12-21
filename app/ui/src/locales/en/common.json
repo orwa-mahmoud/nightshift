@@ -41,7 +41,8 @@
     "conversation-in-council": "This conversation belongs to a planning council. Delete the council from its plan.",
     "github-command-missing": "GitHub's gh command is not installed. Install it from cli.github.com, sign in with gh auth login, and try again.",
     "github-signed-out": "GitHub's gh command is signed out. Run gh auth login in a terminal, then try again.",
-    "github-failed": "GitHub did not answer that. Check the connection and that you can open the repository, then try again."
+    "github-failed": "GitHub did not answer that. Check the connection and that you can open the repository, then try again.",
+    "backHome": "Back to projects"
   },
   "fileOpenIn": "Not archived: a file in this shift is open in {{program}}. Nothing was moved. Close it and click Archive again.",
   "tableTools": {
@@ -196,6 +197,7 @@
     "notSet": "Not set",
     "set": "Set the priority",
     "change": "Priority: {{name}}. Change it",
-    "none": "No priority"
+    "none": "No priority",
+    "noPriority": "No priority"
   }
 }

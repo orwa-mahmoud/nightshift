@@ -52,7 +52,8 @@ const EntryCard = ({ catalog, entry, place, onOpen, onAsk, onMove }: Readonly<{ 
             <UnstyledButton dir="auto" className={classes.cardTitle} onClick={(event) => { event.stopPropagation(); onOpen(catalog.name, entry.key); }} aria-label={t("card.open", { title: entry.title })}>
               <InlineText text={entry.title} />
             </UnstyledButton>
-            <SourceBadge entry={entry} />
+            {/* Most entries ship with Nightshift; a card says where one comes from only when it does not. */}
+            {entry.source !== CATALOG_SOURCES.shipped && <SourceBadge entry={entry} />}
           </Group>
           {entry.description !== "" && (
             <Text size="sm" c="dimmed" lineClamp={2} dir="auto">

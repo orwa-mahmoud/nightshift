@@ -26,7 +26,7 @@
     "custom": "Своё подключение"
   },
   "plugin": {
-    "current": "{{version}}",
+    "current": "Nightshift {{version}}",
     "currentNoVersion": "Установлен",
     "old": "Обновите до {{min}} или новее",
     "missing": "Без Nightshift",

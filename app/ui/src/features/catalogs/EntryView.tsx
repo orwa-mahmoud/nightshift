@@ -8,10 +8,10 @@ import { sendMessage, startSession } from "@shared/chat/api";
 import { useChatPanel } from "@shared/chat/panel";
 import { type BlockContext, Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
-import { Fact, RecordPart } from "@shared/records/RecordPart";
 import { withKeys } from "@shared/ui/keys";
+import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
-import { IconClipboardPlus, IconCopy, IconEye, IconEyeOff, IconFolderSymlink, IconPencil, IconPlus, IconSparkles, IconTrash, IconX } from "@tabler/icons-react";
+import { IconClipboardPlus, IconCopy, IconDots, IconEye, IconEyeOff, IconFolderSymlink, IconPencil, IconPlus, IconSparkles, IconTrash, IconX } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -61,39 +61,37 @@ const PROSE: BlockContext = { softBreaks: true };
 const KindMark = ({ name, entry }: Readonly<{ name: string; entry: CatalogEntry }>) => {
   const KindIcon = kindIcon(name);
   return (
-    <ThemeIcon size={26} radius="md" variant="light" color={ownColour(entry) ?? kindColour(name)} aria-hidden>
-      <KindIcon size={14} />
+    <ThemeIcon size={40} radius="md" variant="light" color={ownColour(entry) ?? kindColour(name)} aria-hidden>
+      <KindIcon size={20} />
     </ThemeIcon>
   );
 };
 
 /**
- * The entry's text read as a page: each section as its own part, under its own heading. A shift's
- * ready item shows as it lands in a plan, and a receipt template says how to put it in force.
+ * The entry's text read as one page, each section under its own heading. A shift's ready item shows
+ * as it lands in a plan, and a receipt template says how to put it in force.
  */
 const EntrySections = ({ catalog, text, location }: Readonly<{ catalog: Catalog; text: string; location: string }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const parts = splitSections(text);
   return (
-    <Stack gap="md" data-testid="entry-text">
+    <div className={classes.reading} data-testid="entry-text">
       {parts.intro.trim() !== "" && <Blocks blocks={parseBlocks(parts.intro)} context={PROSE} />}
       {parts.sections.map((section) => {
         const item = catalog.ready ? fencedBlock(section.body) : null;
         return (
-          <RecordPart key={section.heading} title={section.heading} part="section">
+          <section key={section.heading} className={classes.readingPart} data-part="section" aria-label={section.heading}>
+            <Text component="h3" fw={600} m={0}>
+              {item === null ? section.heading : t("entry.preview")}
+            </Text>
             {item === null ? (
               <Blocks blocks={parseBlocks(section.body)} context={PROSE} />
             ) : (
-              <Stack gap="xs">
-                <Text size="xs" c="dimmed" fw={600} tt="uppercase">
-                  {t("entry.preview")}
-                </Text>
-                <div className={classes.preview} data-testid="entry-preview">
-                  <Blocks blocks={parseBlocks(item)} context={PROSE} />
-                </div>
-              </Stack>
+              <div className={classes.preview} data-testid="entry-preview">
+                <Blocks blocks={parseBlocks(item)} context={PROSE} />
+              </div>
             )}
-          </RecordPart>
+          </section>
         );
       })}
       {catalog.name === "receipts" && (
@@ -104,7 +102,7 @@ const EntrySections = ({ catalog, text, location }: Readonly<{ catalog: Catalog;
           </Code>
         </Alert>
       )}
-    </Stack>
+    </div>
   );
 };
 
@@ -287,22 +285,30 @@ export const EntryView = ({ place, catalog, entryKey, onAsk }: Readonly<Props>) 
     <QueryState isPending={detail.isPending} error={detail.error} hasData={detail.data !== undefined} onRetry={() => void detail.refetch()} failureMessage={t("entry.failed")}>
       {entry !== undefined && detail.data !== undefined && (
         <Stack gap="md" data-testid="catalog-entry" data-key={entry.key}>
-          <Group gap="xs" wrap="wrap">
+          <Group gap="md" wrap="nowrap" align="flex-start">
             <KindMark name={catalog.name} entry={entry} />
-            <SourceBadge entry={entry} />
-            {entry.replaced.length > 0 && (
-              <Badge size="xs" variant="outline" color="gray">
-                {t("replaces", { sources: entry.replaced.map((source) => t(`sources.${source}`)).join(", ") })}
-              </Badge>
-            )}
-            {entry.hiddenFor.map((scope) => (
-              <Badge key={scope} size="xs" variant="outline" color="orange" data-testid="entry-hidden">
-                {t(`hiddenFor.${scope}`)}
-              </Badge>
-            ))}
-            <Code dir="ltr">{entry.key}</Code>
+            <Stack gap={6} miw={0}>
+              {entry.description !== "" && <Text size="md" dir="auto">{withoutEnding(entry)}</Text>}
+              <Group gap="xs" wrap="wrap">
+                <SourceBadge entry={entry} />
+                {entry.replaced.length > 0 && (
+                  <Badge size="xs" variant="outline" color="gray">
+                    {t("replaces", { sources: entry.replaced.map((source) => t(`sources.${source}`)).join(", ") })}
+                  </Badge>
+                )}
+                {entry.hiddenFor.map((scope) => (
+                  <Badge key={scope} size="xs" variant="outline" color="orange" data-testid="entry-hidden">
+                    {t(`hiddenFor.${scope}`)}
+                  </Badge>
+                ))}
+                {!editing && entry.facts.map((fact) => (
+                  <Text key={fact.name} size="sm" c="dimmed" data-testid="entry-fact" data-fact={fact.name}>
+                    {isFactChoice(fact.value) ? words.value(fact.value) : `${words.name(fact.name)}: ${fact.value}`}
+                  </Text>
+                ))}
+              </Group>
+            </Stack>
           </Group>
-          {entry.description !== "" && <Text size="md">{withoutEnding(entry)}</Text>}
           {broken && (
             <Alert color="orange" variant="light" role="alert" data-testid="entry-problems">
               <Text size="sm">{t("problems.inEntry")}</Text>
@@ -317,48 +323,55 @@ export const EntryView = ({ place, catalog, entryKey, onAsk }: Readonly<Props>) 
           )}
           {!editing && (
             <Group gap="xs" wrap="wrap" data-testid="entry-actions">
-              <Button size="compact-sm" variant="light" leftSection={<IconPencil size={ICON} />} onClick={() => { setEditing(true); }}>
-                {t("entry.edit")}
-              </Button>
-              {!broken && (
-                <Button size="compact-sm" variant="default" leftSection={<IconCopy size={ICON} />} onClick={() => { onAsk({ kind: "copy", entry }); }}>
-                  {t("entry.copy")}
-                </Button>
-              )}
-              {own !== null && (
-                <Button size="compact-sm" variant="default" leftSection={<IconFolderSymlink size={ICON} />} onClick={() => { onAsk({ kind: "moveEntry", entry, scope: own }); }}>
-                  {t("entry.move")}
-                </Button>
-              )}
-              {!broken && (
-                <Menu position="bottom-start" withinPortal>
-                  <Menu.Target>
-                    <Button size="compact-sm" variant="default" leftSection={entry.hiddenFor.length > 0 ? <IconEye size={ICON} /> : <IconEyeOff size={ICON} />} loading={send.isPending}>
-                      {t(entry.hiddenFor.length > 0 ? "entry.show" : "entry.hide")}
-                    </Button>
-                  </Menu.Target>
-                  <Menu.Dropdown>
-                    {scopesFor(place).map((scope) => (
-                      <Menu.Item key={scope} onClick={() => { toggleHidden(scope); }} data-testid={`entry-hide-${scope}`}>
-                        {t(entry.hiddenFor.includes(scope) ? "entry.show" : "entry.hide")}: {t(`scopes.${scope}`)}
-                      </Menu.Item>
-                    ))}
-                  </Menu.Dropdown>
-                </Menu>
-              )}
               {catalog.ready && !broken && (
                 <>
-                  <Button size="compact-sm" variant="default" leftSection={<IconClipboardPlus size={ICON} />} onClick={() => { onAsk({ kind: "use", entry }); }}>
+                  <Button size="sm" leftSection={<IconClipboardPlus size={ICON} />} onClick={() => { onAsk({ kind: "use", entry }); }}>
                     {t("entry.use")}
                   </Button>
-                  <Button size="compact-sm" variant="default" leftSection={<IconSparkles size={ICON} />} loading={hunt.isPending} onClick={() => { hunt.mutate(); }}>
+                  <Button size="sm" variant="light" leftSection={<IconSparkles size={ICON} />} loading={hunt.isPending} onClick={() => { hunt.mutate(); }}>
                     {t("entry.hunt")}
                   </Button>
                 </>
               )}
-              <Button size="compact-sm" variant="subtle" color="red" leftSection={<IconTrash size={ICON} />} onClick={() => { onAsk({ kind: "deleteEntry", entry }); }}>
-                {t("entry.delete")}
+              <Button size="sm" variant={catalog.ready && !broken ? "default" : "light"} leftSection={<IconPencil size={ICON} />} onClick={() => { setEditing(true); }}>
+                {t("entry.edit")}
               </Button>
+              {/* A broken entry has nothing to copy or hide, and one Nightshift ships cannot be moved or deleted. */}
+              {(!broken || own !== null) && (
+                <Menu position="bottom-end" withinPortal>
+                  <Menu.Target>
+                    <ActionIcon variant="default" size={36} aria-label={t("entry.more", { title: entry.title })} loading={send.isPending}>
+                      <IconDots size={16} />
+                    </ActionIcon>
+                  </Menu.Target>
+                  <Menu.Dropdown>
+                    {!broken && (
+                      <Menu.Item leftSection={<IconCopy size={ICON} />} onClick={() => { onAsk({ kind: "copy", entry }); }}>
+                        {t("entry.copy")}
+                      </Menu.Item>
+                    )}
+                    {own !== null && (
+                      <Menu.Item leftSection={<IconFolderSymlink size={ICON} />} onClick={() => { onAsk({ kind: "moveEntry", entry, scope: own }); }}>
+                        {t("entry.move")}
+                      </Menu.Item>
+                    )}
+                    {!broken && scopesFor(place).map((scope) => {
+                      const hidden = entry.hiddenFor.includes(scope);
+                      const HideIcon = hidden ? IconEye : IconEyeOff;
+                      return (
+                        <Menu.Item key={scope} leftSection={<HideIcon size={ICON} />} onClick={() => { toggleHidden(scope); }} data-testid={`entry-hide-${scope}`}>
+                          {t(hidden ? "entry.show" : "entry.hide")}: {t(`scopes.${scope}`)}
+                        </Menu.Item>
+                      );
+                    })}
+                    {own !== null && (
+                      <Menu.Item color="red" leftSection={<IconTrash size={ICON} />} onClick={() => { onAsk({ kind: "deleteEntry", entry }); }}>
+                        {t("entry.delete")}
+                      </Menu.Item>
+                    )}
+                  </Menu.Dropdown>
+                </Menu>
+              )}
             </Group>
           )}
           <Refusal error={send.error ?? hunt.error} />
@@ -371,23 +384,13 @@ export const EntryView = ({ place, catalog, entryKey, onAsk }: Readonly<Props>) 
             <EntryForm place={place} catalog={catalog} entry={entry} text={detail.data.text} onDone={() => { setEditing(false); void detail.refetch(); }} />
           ) : (
             <>
-              {entry.facts.length > 0 && (
-                <RecordPart title={t("facts.title")} part="facts">
-                  <Group gap="xl" wrap="wrap">
-                    {entry.facts.map((fact) => (
-                      <Fact key={fact.name} label={words.name(fact.name)}>
-                        {words.value(fact.value)}
-                      </Fact>
-                    ))}
-                  </Group>
-                </RecordPart>
-              )}
               <EntrySections catalog={catalog} text={splitHeading(detail.data.text).after} location={entry.location} />
-              <RecordPart title={t("entry.where")} part="where">
-                <Code dir="ltr" style={{ overflowWrap: "anywhere" }}>
-                  {entry.location}
-                </Code>
-              </RecordPart>
+              <Group gap="xs" wrap="nowrap" c="dimmed" data-part="where">
+                <Text size="xs" style={{ flex: "none" }}>
+                  {t("entry.where")}:
+                </Text>
+                <PathText path={entry.location} size="xs" />
+              </Group>
             </>
           )}
         </Stack>

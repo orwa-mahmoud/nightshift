@@ -43,11 +43,6 @@
   background-color: var(--mantine-primary-color-light);
 }
 
-.kindAbout {
-  grid-column: 2 / 4;
-  margin-top: -4px;
-}
-
 .toolbar {
   padding: var(--mantine-spacing-sm);
   border: 1px solid var(--mantine-color-default-border);
@@ -134,7 +129,7 @@
 }
 
 .folderToggle {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   border-radius: var(--mantine-radius-sm);
 }
@@ -144,12 +139,26 @@
   padding-inline-start: calc(16px + 16px + var(--mantine-spacing-xs) * 2);
 }
 
-/* The entry's own page: its parts, read as a page, and how its item lands in a plan. */
+/* The entry's own page: its parts read as one page, and how its item lands in a plan. */
+.reading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-lg);
+  padding-top: var(--mantine-spacing-md);
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.readingPart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+}
+
 .preview {
-  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
-  border: 1px dashed var(--mantine-primary-color-filled);
-  border-radius: var(--mantine-radius-md);
-  background: var(--mantine-primary-color-light);
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border-inline-start: 3px solid var(--mantine-primary-color-filled);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-default-hover);
 }
 
 .section {

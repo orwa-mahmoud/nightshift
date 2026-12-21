@@ -151,7 +151,7 @@ pub fn repair(id: &str, body: &Value) -> Result<Value, HealthError> {
 pub fn worktrees(id: &str) -> Result<Value, HealthError> {
     let p = project(id)?;
     let all = crate::left_worktrees::all(Path::new(&p.path)).map_err(HealthError::Unreadable)?;
-    let keys = super::contract::values("WORKTREE_STAYS");
+    let keys = super::contract::list("WORKTREE_STAYS");
     Ok(json!({ "worktrees": all.iter().map(|w| json!({
         "path": w.path.display().to_string(), "branch": w.branch, "shift": w.shift,
         "stays": w.stays.as_ref().map(|(why, _)| *why).filter(|why| keys.iter().any(|k| k == why)),

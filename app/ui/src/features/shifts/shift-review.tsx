@@ -88,7 +88,7 @@ const FindingCard = ({ shift, finding, onOpenReceipt }: Readonly<{ shift: ShiftD
   );
 };
 
-/** One group of the summary as a tile: its kind, how many it holds, and what a press lists. An empty one says so and opens nothing. */
+/** One group of the summary as a tile: its kind, how many it holds, and what a press lists. An empty one is only its name and a zero, and opens nothing. */
 const FindingTile = ({ kind, count, onOpen }: Readonly<{ kind: FindingKind; count: number; onOpen: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const empty = count === 0;
@@ -110,13 +110,18 @@ const FindingTile = ({ kind, count, onOpen }: Readonly<{ kind: FindingKind; coun
       </span>
       <span className={review.tileCount} data-part="count">{count}</span>
       <span className={review.tileLabel}>{t(`review.kinds.${kind}`)}</span>
-      <span className={review.tileOpens}>
-        {empty ? t("review.nothing") : opens}
-        {!empty && <IconChevronRight size={14} aria-hidden className={review.tileChevron} />}
-      </span>
+      {!empty && (
+        <span className={review.tileOpens}>
+          {opens}
+          <IconChevronRight size={14} aria-hidden className={review.tileChevron} />
+        </span>
+      )}
     </UnstyledButton>
   );
 };
+
+/** The words of each count, by the name its badge carries. */
+const COUNT_WORDS = { reviewed: "reviewed", "sent-back": "sentBack", waiting: "waiting" } as const;
 
 /** How the shift's finished items stand with the person: comments still open, and how many were reviewed, sent back or wait. */
 const ReviewCounts = ({ projectId, shift }: Readonly<{ projectId: string; shift: ShiftDetail }>) => {
@@ -127,6 +132,11 @@ const ReviewCounts = ({ projectId, shift }: Readonly<{ projectId: string; shift:
   if (of.length === 0) return null;
   const count = (standing: string) => of.filter((review) => review.standing === standing).length;
   const open = shift.reviews.reduce((sum, review) => sum + review.open, 0);
+  const counts = [
+    { key: "reviewed", color: "teal", number: count(REVIEW_STANDINGS.reviewed) },
+    { key: "sent-back", color: "orange", number: count(REVIEW_STANDINGS.sentBack) },
+    { key: "waiting", color: "gray", number: count(REVIEW_STANDINGS.waiting) },
+  ] as const;
   return (
     <Group gap="xs" mb="sm" data-testid="review-counts">
       {open > 0 && (
@@ -134,15 +144,11 @@ const ReviewCounts = ({ projectId, shift }: Readonly<{ projectId: string; shift:
           {t("itemReview.counts.open", { count: open })}
         </Badge>
       )}
-      <Badge variant="light" color="teal" data-count="reviewed">
-        {t("itemReview.counts.reviewed", { count: count(REVIEW_STANDINGS.reviewed) })}
-      </Badge>
-      <Badge variant="light" color="orange" data-count="sent-back">
-        {t("itemReview.counts.sentBack", { count: count(REVIEW_STANDINGS.sentBack) })}
-      </Badge>
-      <Badge variant="light" color="gray" data-count="waiting">
-        {t("itemReview.counts.waiting", { count: count(REVIEW_STANDINGS.waiting) })}
-      </Badge>
+      {counts.filter(({ number }) => number > 0).map(({ key, color, number }) => (
+        <Badge key={key} variant="light" color={color} data-count={key}>
+          {t(`itemReview.counts.${COUNT_WORDS[key]}`, { count: number })}
+        </Badge>
+      ))}
       <AcceptItems projectId={projectId} shift={shift} />
     </Group>
   );

@@ -61,7 +61,6 @@
     "later": "将“{{title}}”后移"
   },
   "facts": {
-    "title": "Nightshift 读取的内容",
     "ending": "结束方式",
     "match": "匹配方式",
     "files": "它收集的文件",
@@ -70,8 +69,8 @@
     "color": "颜色"
   },
   "factValues": {
-    "finite": "有限：条目完成即结束",
-    "open-ended": "开放：运行到时间用完为止",
+    "finite": "事项完成即结束",
+    "open-ended": "一直运行到时间结束",
     "stack": "技术栈，根据其文件识别",
     "plugin": "插件自己的检查",
     "fallback": "没有其他匹配时的后备选项",
@@ -113,8 +112,9 @@
     "use": "放入计划",
     "hunt": "用它开始 Hunt",
     "failed": "无法读取这个条目。",
-    "preview": "放入计划后的样子",
-    "receiptUse": "要让每份回执都采用这种形式，请把它的文件写入项目的 rules.json："
+    "preview": "它在计划中的事项",
+    "receiptUse": "要让每份回执都采用这种形式，请把它的文件写入项目的 rules.json：",
+    "more": "{{title}} 的更多操作"
   },
   "form": {
     "title": "标题",

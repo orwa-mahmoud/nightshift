@@ -162,9 +162,12 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
               <Text size="sm" c="dimmed">
                 {t("hero.ticked", { ticked: done, total })}
               </Text>
-              <Text size="sm" c="dimmed">
-                {t("hero.rest", { stopped: shift.stopped, open: shift.open })}
-              </Text>
+              {/* The figure above already says how many are open; a stopped one needs its own word. */}
+              {shift.stopped > 0 && (
+                <Text size="sm" c="dimmed">
+                  {t("hero.rest", { stopped: shift.stopped, open: shift.open })}
+                </Text>
+              )}
             </Stack>
           </Group>
         </Section>
@@ -305,7 +308,8 @@ const ItemCard = ({ item, work, chips, seconds, since, handovers, onOpen }: Read
           {working ? t("item.since", { time: format.time(since) }) : format.duration(seconds)}
         </Text>
       </Group>
-      {work.agents.length > 0 && <AgentsAtWork work={work} />}
+      {/* One agent is named by its chip; several are counted by role as well. */}
+      {work.agents.length > 1 && <AgentsAtWork work={work} />}
       {handovers.map((line) => (
         <Text key={line} size="xs" c="dimmed" data-testid="item-handover">
           {line}

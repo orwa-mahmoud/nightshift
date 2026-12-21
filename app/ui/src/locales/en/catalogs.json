@@ -62,7 +62,6 @@
     "later": "Move {{title}} later"
   },
   "facts": {
-    "title": "What Nightshift reads from it",
     "ending": "Ending",
     "match": "Matched as",
     "files": "Files it collects",
@@ -71,8 +70,8 @@
     "color": "Colour"
   },
   "factValues": {
-    "finite": "Finite: ends when its item is done",
-    "open-ended": "Open-ended: runs until the time is up",
+    "finite": "Ends when its item is done",
+    "open-ended": "Runs until the time is up",
     "stack": "A stack, found by its files",
     "plugin": "A plugin's own checks",
     "fallback": "The fallback when nothing else matches",
@@ -115,8 +114,9 @@
     "use": "Put into a plan",
     "hunt": "Start a hunt from it",
     "failed": "The entry could not be read.",
-    "preview": "How it lands in a plan",
-    "receiptUse": "To make this the shape every receipt takes, put its file in the project's rules.json:"
+    "preview": "Its item in a plan",
+    "receiptUse": "To make this the shape every receipt takes, put its file in the project's rules.json:",
+    "more": "More for {{title}}"
   },
   "form": {
     "title": "Title",

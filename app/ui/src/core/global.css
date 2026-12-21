@@ -18,7 +18,7 @@
 
   /* The app's surfaces: glass over the page, a nearly opaque one for reading matter, and their edge,
      shadow and lift. Every panel and card reads them from here. */
-  --surface-glass: color-mix(in srgb, var(--mantine-color-body) 72%, transparent);
+  --surface-glass: color-mix(in srgb, var(--mantine-color-body) 90%, transparent);
   --surface-card: color-mix(in srgb, var(--mantine-color-body) 92%, transparent);
   --surface-solid: color-mix(in srgb, var(--mantine-color-body) 96%, transparent);
   --surface-blur: blur(14px) saturate(140%);
@@ -44,7 +44,7 @@
 /* Dark: a panel is lighter than the page it sits on, its edge a faint light line, and its shadow
    deeper, since a soft shadow does not show on a dark page. */
 :root[data-mantine-color-scheme="dark"] {
-  --surface-glass: color-mix(in srgb, var(--mantine-color-dark-6) 80%, transparent);
+  --surface-glass: color-mix(in srgb, var(--mantine-color-dark-6) 92%, transparent);
   --surface-card: color-mix(in srgb, var(--mantine-color-dark-6) 92%, transparent);
   --surface-solid: color-mix(in srgb, var(--mantine-color-dark-6) 97%, transparent);
   --surface-border: 1px solid rgb(255 255 255 / 7%);

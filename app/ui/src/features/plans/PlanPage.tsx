@@ -15,7 +15,7 @@ import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { projectTabPath } from "@shared/project-tabs";
 import { schedulePlanPath } from "@shared/schedules/paths";
-import { PageAction, PageHeading } from "@shared/ui/PageActions";
+import { InPageBar, PageAction, PageHeading, PrimaryButton } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { Section } from "@shared/ui/Section";
 import { IconArrowsMaximize, IconCalendarTime, IconPlayerPlay, IconPlus } from "@tabler/icons-react";
@@ -261,18 +261,18 @@ export const PlanPage = () => {
             untrusted={start.code === SHIFT_ERROR_CODES.folderUntrusted}
             onStart={(args) => { void start.click("plan.start", args).then((ran) => { if (!ran) void plan.refetch(); else if (!startedUnwatched.current) openShifts(); }); }}
           />
-          <Group justify="space-between" align="center">
-            {plan.data.plan.path === null ? <span /> : <OpenFileLink projectId={projectId} path={plan.data.plan.path} />}
-            <Group gap="xs">
-              <Button component={Link} to={schedulePlanPath(projectId, plan.data.plan.name)} variant="default" leftSection={<IconCalendarTime size={16} />}>
+          <InPageBar slot="primary">
+            <Group gap="xs" wrap="nowrap">
+              <Button component={Link} to={schedulePlanPath(projectId, plan.data.plan.name)} size="sm" radius="xl" variant="default" leftSection={<IconCalendarTime size={16} />}>
                 {t("start.schedule")}
               </Button>
-              <Button leftSection={<IconPlayerPlay size={16} />} onClick={() => { setStarting(true); }}>
-                {t("start.label")}
-              </Button>
+              <PrimaryButton label={t("start.label")} icon={<IconPlayerPlay size={16} />} onClick={() => { setStarting(true); }} />
             </Group>
+          </InPageBar>
+          <Group gap="lg" align="center">
+            <AssignedAgents assigned={plan.data.plan.assigned} />
+            {plan.data.plan.path !== null && <OpenFileLink projectId={projectId} path={plan.data.plan.path} />}
           </Group>
-          <AssignedAgents assigned={plan.data.plan.assigned} />
           {assigned.error !== null && <StateView state={{ kind: "failed", message: t("agents.unreadable"), onRetry: () => void assigned.refetch() }} />}
           <ProblemsSection misread={assigned.data?.misread ?? []} onPick={pickLine} />
           <PlanLacks projectId={projectId} plan={plan.data.plan} onPick={pick} />

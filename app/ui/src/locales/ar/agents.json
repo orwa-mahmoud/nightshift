@@ -26,7 +26,7 @@
     "custom": "اتصال خاص"
   },
   "plugin": {
-    "current": "{{version}}",
+    "current": "Nightshift {{version}}",
     "currentNoVersion": "مثبّت",
     "old": "يلزم الإصدار {{min}} أو أحدث",
     "missing": "بلا Nightshift",

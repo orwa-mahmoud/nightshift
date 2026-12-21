@@ -26,7 +26,7 @@
     "custom": "अपना कनेक्शन"
   },
   "plugin": {
-    "current": "{{version}}",
+    "current": "Nightshift {{version}}",
     "currentNoVersion": "इंस्टॉल है",
     "old": "{{min}} या उससे नया संस्करण चाहिए",
     "missing": "Nightshift नहीं है",

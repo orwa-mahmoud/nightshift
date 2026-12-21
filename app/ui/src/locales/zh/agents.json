@@ -26,7 +26,7 @@
     "custom": "自有连接"
   },
   "plugin": {
-    "current": "{{version}}",
+    "current": "Nightshift {{version}}",
     "currentNoVersion": "已安装",
     "old": "请更新到 {{min}} 或更高版本",
     "missing": "未装 Nightshift",
