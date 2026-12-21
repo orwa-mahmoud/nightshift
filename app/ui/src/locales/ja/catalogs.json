@@ -73,7 +73,7 @@
     "planContract": "計画の契約",
     "receipt": "レシートのテンプレート",
     "morningReport": "朝のレポート",
-    "sudo": "Sudo",
+    "sudo": "管理者コマンド（sudo）",
     "containers": "コンテナ",
     "global-packages": "グローバルパッケージ",
     "daemons": "バックグラウンドサービス",

@@ -24,11 +24,11 @@ describe("NewPlanDialog", () => {
     expect(within(dialog).queryByRole("combobox", { name: "Plan item template" })).toBeNull();
 
     await userEvent.click(within(dialog).getByRole("button", { name: "New plan" }));
-    expect(onStart).toHaveBeenLastCalledWith({ contract: "recommended", itemTemplate: "recommended" });
+    expect(onStart).toHaveBeenLastCalledWith({ contract: "recommended", itemTemplate: "recommended", profile: null });
 
     await userEvent.click(within(dialog).getByRole("combobox", { name: "Plan contract" }));
     await userEvent.click(await screen.findByRole("option", { name: "Lenient — a quick pass" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "New plan" }));
-    expect(onStart).toHaveBeenLastCalledWith({ contract: "lenient", itemTemplate: "recommended" });
+    expect(onStart).toHaveBeenLastCalledWith({ contract: "lenient", itemTemplate: "recommended", profile: null });
   });
 });

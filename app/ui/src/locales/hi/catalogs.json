@@ -74,7 +74,7 @@
     "planContract": "योजना का अनुबंध",
     "receipt": "रसीद का टेम्पलेट",
     "morningReport": "सुबह की रिपोर्ट",
-    "sudo": "Sudo",
+    "sudo": "एडमिन कमांड (sudo)",
     "containers": "कंटेनर",
     "global-packages": "ग्लोबल पैकेज",
     "daemons": "बैकग्राउंड सेवाएँ",

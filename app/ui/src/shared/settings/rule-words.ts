@@ -10,6 +10,7 @@ export type RuleGroup = (typeof RULE_GROUPS)[number];
 const GROUP_OF: Readonly<Record<string, RuleGroup>> = {
   shift: "shift",
   baselineGates: "shift",
+  "plan.profile": "shift",
   askOwner: "questions",
   toolDeny: "questions",
   "shift.isolation": "place",

@@ -200,7 +200,7 @@ describe("Retention", () => {
     const before = await screen.findAllByTestId("retention-recoverable");
     await userEvent.click(screen.getByRole("button", { name: "Export and restore" }));
     expect(before.map((badge) => badge.textContent)).toEqual(["Not exported: removal cannot be undone", "Not exported: removal cannot be undone"]);
-    await userEvent.type(screen.getByRole("textbox", { name: "Folder for the archive" }), "/backups");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Folder for the archive" }), "/backups");
     await userEvent.click(screen.getByRole("button", { name: "Export" }));
     await waitFor(() => { expect(posts).toEqual([{ url: `${BASE}/export`, body: { dir: "/backups" } }]); });
     expect(await screen.findByTestId("retention-exported")).toHaveTextContent("Exported and verified 10 files./backups/harbor-retention.tar.gz");

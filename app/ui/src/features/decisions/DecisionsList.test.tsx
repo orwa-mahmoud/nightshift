@@ -150,7 +150,7 @@ describe("the decisions list", () => {
     const notices = await screen.findByTestId("decision-notices");
     await userEvent.click(within(notices).getByRole("button", { name: /Notices/ }));
     expect(within(notices).getAllByTestId("decision-notice")).toHaveLength(1);
-    await userEvent.click(within(notices).getByRole("button", { name: "Dismiss" }));
+    await userEvent.click(await within(notices).findByRole("button", { name: "Dismiss" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/n0tc", body: { answer: "dismiss" } }]); });
   });
 

@@ -8,7 +8,7 @@
     "codex"
   ],
   "stdout": {
-    "text": "plan room open: run : nightshift-plan-probe as the next tool call to bind it to this conversation\nplan goes in .nightshift/plans/\nplan folder .nightshift/plans/<name>/ from the first planning session: start it with ns plan-new --name <working title>, keep the discussion in its discussion.md and its decision threads in its decisions/, one file each\nopen plan: none\nopen thread: flags.md · - Keep the old one?\nplan file: b-plan · b-plan · 1 open\nplan file: fast-start · Fast start · 2 open\nreview morning .nightshift/shifts/night/receipts/morning-2026-12-12.md\nreview receipts .nightshift/shifts/night/receipts/README.md\nreview parked **Pick a name**\nreview snag one snag\nreview open **1. Open one.**\nreview stopped **2. Stopped.**\n"
+    "text": "plan room open: run : nightshift-plan-probe as the next tool call to bind it to this conversation\nplan goes in .nightshift/plans/\nplan folder .nightshift/plans/<name>/ from the first planning session: start it with ns plan-new --name <working title>, keep the discussion in its discussion.md and its decision threads in its decisions/, one file each\nopen plan: none\nopen thread: flags.md · - Keep the old one?\nplan file: b-plan · b-plan · 1 open\nplan file: fast-start · Fast start · 2 open\nplan contract: recommended · Recommended · in use\nplan item template: recommended · Recommended · in use\nreview morning .nightshift/shifts/night/receipts/morning-2026-12-12.md\nreview receipts .nightshift/shifts/night/receipts/README.md\nreview parked **Pick a name**\nreview snag one snag\nreview open **1. Open one.**\nreview stopped **2. Stopped.**\n"
   },
   "stderr": {
     "text": ""
@@ -27,21 +27,21 @@
       "root": 0,
       "path": ".nightshift/runtime/plan-room",
       "bytes": {
-        "text": "\ncodex\n1797878210\n"
+        "text": "\ncodex\n1797879242\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.shift-log-own",
       "bytes": {
-        "text": "1bd7c9d90b850381\n"
+        "text": "f8030efc616cc65e\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 22:36:50 (UTC+04:00) · plan room opened (codex)\n"
+        "text": "2026-12-12 22:54:02 (UTC+04:00) · plan room opened (codex)\n"
       }
     }
   ]

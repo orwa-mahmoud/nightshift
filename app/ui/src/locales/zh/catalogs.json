@@ -73,7 +73,7 @@
     "planContract": "计划约定",
     "receipt": "回执模板",
     "morningReport": "晨间报告",
-    "sudo": "Sudo",
+    "sudo": "管理员命令（sudo）",
     "containers": "容器",
     "global-packages": "全局软件包",
     "daemons": "后台服务",

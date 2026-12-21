@@ -76,7 +76,7 @@
     "planContract": "Договор плана",
     "receipt": "Шаблон квитанции",
     "morningReport": "Утренний отчёт",
-    "sudo": "Sudo",
+    "sudo": "Команды администратора (sudo)",
     "containers": "Контейнеры",
     "global-packages": "Глобальные пакеты",
     "daemons": "Фоновые службы",

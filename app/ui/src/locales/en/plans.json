@@ -1439,6 +1439,12 @@
             "hint": "A Markdown file. Empty uses the built-in one."
           }
         }
+      },
+      "plan": {
+        "profile": {
+          "name": "Profile",
+          "hint": "The plan item, contract, receipt, morning report and permissions chosen together."
+        }
       }
     },
     "groups": {

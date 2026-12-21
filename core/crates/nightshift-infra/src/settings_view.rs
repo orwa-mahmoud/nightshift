@@ -6,16 +6,19 @@
 
 use std::path::PathBuf;
 
-use nightshift_domain::rule_schema::{self, Leaf};
+use nightshift_domain::rule_schema::{self, Kind, Leaf};
 use serde_json::{Map, Value};
 
 use crate::rule_change::{self, Scope};
 use crate::site::Site;
-use crate::{plan_choice, plans, rules_loader};
+use crate::{plan_choice, plans, profile, rules_loader};
 
-/// The blocks of the rules file that record what a plan took from the catalogs: records the app
+/// What the rules file records of the entries a plan took from the catalogs: records the app
 /// writes, not settings a person chooses.
-const RECORDS: [&str; 1] = ["plan"];
+const RECORDS: [&str; 2] = ["plan.contract", "plan.itemTemplate"];
+
+/// The setting whose choices are the profiles the project's catalog holds.
+const PROFILE: &str = "plan.profile";
 
 /// The setting a running shift changes elsewhere: its length is its deadline, moved with
 /// `ns extend` or the shift page.
@@ -137,7 +140,14 @@ pub fn view(site: &Site, place: &Place) -> Result<Vec<Row>, String> {
         .map(|f| rule_change::document(f))
         .collect::<Result<Vec<_>, _>>()?;
     let mut rows = Vec::new();
-    for leaf in rule_schema::leaves(&schema, &RECORDS) {
+    for mut leaf in rule_schema::leaves(&schema, &[]) {
+        if RECORDS.contains(&leaf.name.as_str()) {
+            continue;
+        }
+        if leaf.name == PROFILE {
+            leaf.kind = Kind::Choice;
+            leaf.choices = profile::keys(&site);
+        }
         let Some(rule) = rule_schema::find(&schema, &leaf.name) else {
             continue;
         };
@@ -188,13 +198,15 @@ pub fn change(
     value: Option<&Value>,
     said: &str,
 ) -> Result<(), String> {
-    if RECORDS
-        .iter()
-        .any(|block| name.split('.').next() == Some(*block))
-    {
+    if RECORDS.contains(&name) {
         return Err(format!(
             "{name} records what the plan took; it is not a setting"
         ));
+    }
+    if name == PROFILE {
+        if let Some(key) = value.and_then(Value::as_str) {
+            profile::read(site, key)?;
+        }
     }
     let text = value.map(words);
     match place {

@@ -12,7 +12,7 @@
     "--copy"
   ],
   "stdout": {
-    "text": "copied cc33 y6hq .nightshift/plans/other/punch-list.md\n"
+    "text": "copied cc33 vpht .nightshift/plans/other/punch-list.md\n"
   },
   "stderr": {
     "text": ""
@@ -27,7 +27,7 @@
       "root": 0,
       "path": ".nightshift/plans/other/punch-list.md",
       "bytes": {
-        "text": "# Punch List — Other\n\n## Items\n\n- [ ] **1. Theirs.** <!-- id: dd44 -->\n\n- [ ] **3. Open two.** <!-- id: y6hq -->\n"
+        "text": "# Punch List — Other\n\n## Items\n\n- [ ] **1. Theirs.** <!-- id: dd44 -->\n\n- [ ] **3. Open two.** <!-- id: vpht -->\n"
       }
     }
   ]

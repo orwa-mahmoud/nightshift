@@ -74,7 +74,7 @@
     "planContract": "Plan contract",
     "receipt": "Receipt template",
     "morningReport": "Morning report",
-    "sudo": "Sudo",
+    "sudo": "Administrator commands (sudo)",
     "containers": "Containers",
     "global-packages": "Global packages",
     "daemons": "Background services",

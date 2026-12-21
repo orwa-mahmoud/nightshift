@@ -78,7 +78,7 @@
     "planContract": "عقد الخطة",
     "receipt": "قالب الإيصال",
     "morningReport": "تقرير الصباح",
-    "sudo": "Sudo",
+    "sudo": "أوامر المسؤول (sudo)",
     "containers": "الحاويات",
     "global-packages": "الحزم العامة",
     "daemons": "الخدمات الخلفية",
