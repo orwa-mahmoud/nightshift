@@ -113,9 +113,10 @@
     "deserted": "无人工作：{{shift}} · 已完成 {{done}}/{{total}}",
     "decisions_other": "{{count}} 个决定等待你处理",
     "findings_other": "{{count}} 个未关闭的发现项",
-    "plans_other": "{{count}} 个计划可以开始",
+    "plans_other": "{{count}} 个已计划的班次等待开始",
     "drafts_other": "{{count}} 份草稿等待处理",
     "nothing": "这里还没有内容",
-    "unreadable": "无法读取它的记录。请查看“健康状况”"
+    "unreadable": "无法读取它的记录。请查看“健康状况”",
+    "idle": "没有等待处理的内容"
   }
 }

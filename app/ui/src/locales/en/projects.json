@@ -115,11 +115,12 @@
     "decisions_other": "{{count}} decisions wait for you",
     "findings_one": "{{count}} open finding",
     "findings_other": "{{count}} open findings",
-    "plans_one": "{{count}} plan ready to start",
-    "plans_other": "{{count}} plans ready to start",
+    "plans_one": "{{count}} planned shift waiting",
+    "plans_other": "{{count}} planned shifts waiting",
     "drafts_one": "{{count}} draft waiting",
     "drafts_other": "{{count}} drafts waiting",
     "nothing": "Nothing here yet",
-    "unreadable": "Its records could not be read. See Health"
+    "unreadable": "Its records could not be read. See Health",
+    "idle": "Nothing is waiting"
   }
 }
