@@ -80,7 +80,7 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
         kind: ACTION_KINDS.write,
         description: "Answer a parked decision with what the person said, on any page. While going one by one it shows the result and opens the next.",
         projectArgument: "projectId",
-        arguments: { type: "object", properties: { projectId: projectIdField(), decisionId: DECISION, ...FIELDS }, required: ["projectId", "decisionId", "answer"], additionalProperties: false },
+        arguments: { type: "object", properties: { projectId: projectIdField(), decisionId: DECISION, ...FIELDS, change: { type: "boolean", description: "true gives an answered decision another answer; the earlier one stays in its record. Only when the person asks to change it." } }, required: ["projectId", "decisionId", "answer"], additionalProperties: false },
       },
       run: async (args, signal, onBehalf) => {
         const projectId = requiredTextArgument(args, "projectId");
@@ -96,7 +96,7 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
         }
         try {
           if (priority !== null) await setLabels(projectId, decisionId, { priority });
-          const result = await answerDecision(projectId, decisionId, fields.answer, fields.note, fields.plan);
+          const result = await answerDecision(projectId, decisionId, fields.answer, fields.note, fields.plan, args.change === true);
           const walk = walkNow();
           if (walk?.order.includes(key) !== true) return result;
           const decisions = await readDecisions(client, walk.projectId);

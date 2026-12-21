@@ -168,5 +168,15 @@
     "goOn": "Go on",
     "openPlan": "Open {{name}}",
     "list": "See all decisions"
+  },
+  "change": {
+    "label": "Change the answer",
+    "about": "Your new answer takes the place of this one. The earlier answer stays below.",
+    "stays": {
+      "plan": "It is already in the plan \"{{title}}\". That item stays there whatever you answer now; remove it from the plan if you no longer want it.",
+      "draft": "It already made the draft \"{{title}}\". The draft stays whatever you answer now; drop it if you no longer want it."
+    },
+    "cancel": "Keep the answer",
+    "earlier": "Earlier answers"
   }
 }

@@ -197,7 +197,10 @@ pub fn run(args: &[String]) -> u8 {
     }
     drop(held);
     let pages_site = pages_site(site, &ns, &file);
-    if card.is_some() && !c.submission.is_empty() {
+    // An agent that read the first answer hears of the one that takes its place.
+    let changed = !decision::State::of(&record::get(&text, "status")).is_open()
+        && pages_site.path("armed").is_some_and(|marker| marker.is_file());
+    if changed || card.is_some() && !c.submission.is_empty() {
         let message = ask::answer_message(&title, &c.id, status, &c.note, late);
         tell_shift(&pages_site, &message);
     }

@@ -8,7 +8,7 @@ ns decide — answer one parked decision.
 Sets that decision's status, by and answered, and appends the note under a new
 ## Answer. The name is --by, or the Git user name of the work target. An id that
 matches no decision is refused with the ids still open. Answering again appends
-another answer and leaves the earlier one in the file. answer gives an answer in
+another answer, leaves the earlier one in the file, and tells a shift at work. answer gives an answer in
 words and needs --note. follow-up adds one open item to the plan named with
 --plan, creating that plan when it is missing; the item carries the question and
 its default and links to the decision, and the answer links to the plan. later
