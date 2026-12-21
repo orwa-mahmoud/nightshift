@@ -103,7 +103,7 @@ export const ProjectPage = () => {
     return (
       <Stack gap="lg">
         {heading}
-        <OlderProject />
+        <OlderProject project={project} />
       </Stack>
     );
   }

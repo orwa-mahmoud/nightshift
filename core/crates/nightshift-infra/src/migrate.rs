@@ -938,6 +938,28 @@ pub struct Migration {
     steps: Steps,
 }
 
+/// The name of every shift marked at work, wherever its layout keeps it; empty for one a layout
+/// without shift folders keeps.
+#[must_use]
+pub fn at_work(site: &Site) -> Vec<String> {
+    let p = Plan::new(site);
+    let mut names: Vec<String> = p
+        .concrete_rows("armed")
+        .iter()
+        .filter(|marker| p.abs(marker).is_file())
+        .map(|marker| {
+            let mut folders = marker.split('/');
+            match (folders.next(), folders.next(), folders.next()) {
+                (Some(_), Some(name), Some(_)) => name.to_owned(),
+                _ => String::new(),
+            }
+        })
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
 /// The plan for `site`'s workspace. `Err` carries the refusal when there is no usable state folder.
 ///
 /// # Errors

@@ -169,6 +169,30 @@ fn setup_project(body: &[u8]) -> Answer {
     }
 }
 
+/// Preview an older project's migration, or do it.
+fn migrate_project(body: &[u8]) -> Answer {
+    let id = match text_field(body, "projectId") {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    if let Some(a) = needs_plugin() {
+        return a;
+    }
+    let apply = serde_json::from_slice::<Value>(body)
+        .is_ok_and(|v| v.get("apply").and_then(Value::as_bool) == Some(true));
+    match projects::migrate(&id, apply) {
+        Ok(m) => Answer::json(
+            status("ok"),
+            &json!({
+                "done": m.done, "able": m.able, "atWork": m.at_work, "moves": m.moves,
+                "settings": m.settings, "links": m.links, "said": m.said,
+                "project": summary_json(&m.project),
+            }),
+        ),
+        Err(e) => refused(&e),
+    }
+}
+
 fn found_projects() -> Answer {
     match projects::found() {
         Ok(all) => Answer::json(
@@ -318,6 +342,7 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
         ("POST", p) if p == value("PROJECT_PATHS", "add") => add_project(body),
         ("POST", p) if p == value("PROJECT_PATHS", "remove") => remove_project(body),
         ("POST", p) if p == value("PROJECT_PATHS", "setup") => setup_project(body),
+        ("POST", p) if p == value("PROJECT_PATHS", "migrate") => migrate_project(body),
         ("GET", p) if p == value("SETTINGS_PATHS", "settings") => {
             settings_answer("reading settings", settings::read())
         }

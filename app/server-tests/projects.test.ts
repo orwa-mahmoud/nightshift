@@ -1,7 +1,7 @@
 import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { AddProjectResponse, FolderListing, FoundProjectsResponse, ProjectsResponse } from "../contracts/projects.js";
+import type { AddProjectResponse, FolderListing, FoundProjectsResponse, MigrateResponse, ProjectsResponse } from "../contracts/projects.js";
 import { PROJECT_PATHS } from "../contracts/projects.js";
 import { call as callServer, pluginRoot, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
@@ -48,6 +48,26 @@ describe("adding projects from the app", () => {
     await Promise.all(names.map((name) => mkdir(join(crowded, name), { recursive: true })));
     const listing = (await (await call(`${PROJECT_PATHS.folders}?path=${encodeURIComponent(crowded)}`)).json()) as FolderListing;
     expect(listing.entries.map((entry) => entry.name)).toEqual(names);
+  });
+
+  it("previews an older project's migration, refuses it while a shift is at work, and then migrates it", async () => {
+    const state = join(root, "work", "older", ".nightshift");
+    const atWork = join(state, "runs", "night", "run", ".shift-armed");
+    await mkdir(join(state, "runs", "night", "run"), { recursive: true });
+    await writeFile(join(state, "state-version"), "3\n");
+    await writeFile(join(state, "rules.json"), "{}\n");
+    await writeFile(join(state, "runs", "night", "punch-list.md"), "# Punch List — Night\n\n## Items\n\n- [ ] **1. One.**\n");
+    await writeFile(atWork, "");
+    const added = (await (await call(PROJECT_PATHS.add, { path: join(root, "work", "older") })).json()) as AddProjectResponse;
+    expect(added.project.state).toBe("older");
+    const migrate = async (apply: boolean) => (await (await call(PROJECT_PATHS.migrate, { projectId: added.project.id, apply })).json()) as MigrateResponse;
+    expect(await migrate(true)).toMatchObject({ done: false, able: false, atWork: ["night"] });
+    await rm(atWork);
+    const preview = await migrate(false);
+    expect(preview).toMatchObject({ done: false, able: true, atWork: [], project: { state: "older" } });
+    expect(preview.moves).toBeGreaterThan(0);
+    expect(await migrate(true)).toMatchObject({ done: true, project: { state: "ready" } });
+    expect(await readFile(join(state, "shifts", "night", "punch-list.md"), "utf8")).toContain("**1. One.**");
   });
 
   it("finds the projects the agents worked in through ns projects, and drops one once it is on the list", async () => {

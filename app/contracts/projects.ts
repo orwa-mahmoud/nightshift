@@ -25,6 +25,8 @@ export const PROJECT_PATHS = {
   overview: "/api/projects/overview",
   /** POST a `SetupRequest`: set a listed project up by `ns setup-project`. */
   setup: "/api/projects/setup",
+  /** POST a `MigrateRequest`: preview the migration of an older project, or do it, by `ns migrate-state`. */
+  migrate: "/api/projects/migrate",
 } as const;
 
 /** One shift, as an overview names it. */
@@ -90,6 +92,28 @@ export interface SetupResponse {
   /** False when a step refused; `said` names it. */
   readonly done: boolean;
   /** The command's own lines. */
+  readonly said: string;
+  readonly project: ProjectSummary;
+}
+
+export interface MigrateRequest {
+  readonly projectId: string;
+  /** False previews and changes nothing. */
+  readonly apply: boolean;
+}
+
+/** What migrating an older project changes, or changed. */
+export interface MigrateResponse {
+  /** The project's records are at their current places. */
+  readonly done: boolean;
+  /** Nothing stands in the way of migrating. */
+  readonly able: boolean;
+  /** The shifts at work, which are stopped first; an empty name is the one shift an early version kept. */
+  readonly atWork: readonly string[];
+  readonly moves: number;
+  readonly settings: number;
+  readonly links: number;
+  /** The command's own lines: every change, or what stands in the way. */
   readonly said: string;
   readonly project: ProjectSummary;
 }

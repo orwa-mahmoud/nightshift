@@ -14,7 +14,23 @@
     "missing": "Folder missing",
     "not-set-up": "Not set up"
   },
-  "older": "An earlier version of Nightshift set this project up. Stop any shift at work in it, then run this in its folder:",
+  "older": "An earlier version of Nightshift set this project up. Migrate it to open it here.",
+  "migrate": {
+    "label": "Migrate",
+    "title": "Migrate {{name}}?",
+    "atWork": "The shift {{name}} is at work. Stop it first; nothing changes until then.",
+    "atWorkUnnamed": "A shift is at work. Stop it first; nothing changes until then.",
+    "changes": "This is what changes. Nothing is deleted.",
+    "moves": "Records that move to their new places: {{number}}",
+    "settings": "Settings that take their new names: {{number}}",
+    "links": "Links written again so they still open: {{number}}",
+    "shared": "If your team shares these records through Git, one person migrates and commits, and the others pull and then migrate too.",
+    "blocked": "Something stands in the way. The list says what to put right.",
+    "show": "Show the full list",
+    "hide": "Hide the full list",
+    "again": "Check again",
+    "notNow": "Not now"
+  },
   "plugin": {
     "installed": "Nightshift {{version}} found",
     "installedNoVersion": "Nightshift found",
