@@ -42,9 +42,28 @@ export interface ScheduleSummary {
   readonly nextDue: string | null;
   readonly running: boolean;
   readonly file: string;
+  readonly fields: ScheduleSet;
 }
 
-/** One time a schedule started its work. */
+/** The rest of what a schedule was set to, as the form that changes it opens with; null where nothing was set. */
+export interface ScheduleSet {
+  readonly every: number | null;
+  readonly time: string | null;
+  readonly weekdays: readonly string[];
+  readonly monthday: number | null;
+  readonly date: string | null;
+  readonly timezone: string | null;
+  readonly prompt: string | null;
+  readonly plan: string | null;
+  readonly skill: string | null;
+  readonly context: string | null;
+  readonly overlap: "skip" | "queue";
+  readonly missed: "run" | "skip";
+  /** The longest one run may take, in minutes. */
+  readonly limit: number | null;
+}
+
+/** One run of a schedule: one time it went off. */
 export interface ScheduleStart {
   readonly id: string;
   readonly started: string;
@@ -54,6 +73,21 @@ export interface ScheduleStart {
   readonly session: string | null;
   readonly shift: string | null;
 }
+
+/** A run beside the schedule it was a run of. */
+export interface ScheduleRun extends ScheduleStart {
+  readonly schedule: Pick<ScheduleSummary, "id" | "name" | "scope" | "projectId">;
+}
+
+export interface ScheduleRunsResponse {
+  /** Every schedule's runs, newest first. */
+  readonly runs: readonly ScheduleRun[];
+  /** The schedules whose runs could not be read, by name. */
+  readonly unread: readonly string[];
+}
+
+/** What a change sets on a schedule. A field left out stays; an empty text takes its value off. */
+export type ScheduleChange = Readonly<Record<string, string | number | readonly string[]>>;
 
 export interface ScheduleStartsResponse {
   /** Newest first. */
@@ -101,7 +135,9 @@ export interface ScheduleTarget {
 
 export const SCHEDULE_PATHS = {
   schedules: "/api/schedules",
-  /** The past starts of one schedule. */
+  /** The past runs of one schedule. */
   starts: "/api/schedules/starts",
+  /** GET: the past runs of every schedule. */
+  runs: "/api/schedules/runs",
   action: (verb: "change" | "pause" | "resume" | "remove" | "run") => `/api/schedules/${verb}`,
 } as const;

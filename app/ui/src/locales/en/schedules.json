@@ -9,7 +9,7 @@
     "where": "Belongs to",
     "kind": "Does",
     "repeats": "Repeats",
-    "next": "Next start",
+    "next": "Next run",
     "state": "State",
     "agent": "Runs on"
   },
@@ -41,9 +41,9 @@
     "apply": "Apply"
   },
   "starts": {
-    "title": "Last starts",
-    "none": "It has not started yet.",
-    "started": "Started",
+    "title": "Last runs",
+    "none": "It has not run yet.",
+    "started": "When",
     "outcome": "Ended",
     "took": "Took",
     "tokens": "Tokens",
@@ -65,8 +65,9 @@
     "resume": "Resume",
     "remove": "Remove",
     "removeTitle": "Remove {{name}}?",
-    "removeBody": "The schedule and the record of its starts are deleted. This cannot be undone.",
-    "started": "Started."
+    "removeBody": "The schedule and the record of its runs are deleted. This cannot be undone.",
+    "started": "Started.",
+    "edit": "Edit"
   },
   "form": {
     "title": "Add a schedule",
@@ -108,7 +109,7 @@
     "effortNone": "{{agent}} takes no effort here: it runs each model at its own level, so leave this empty.",
     "effortInModel": "{{agent}} carries the effort in the model's id, so an effort needs a model.",
     "overlap": "If it is still running",
-    "overlapSkip": "Skip the new start",
+    "overlapSkip": "Skip the new run",
     "overlapQueue": "Run it after",
     "missed": "If a time is missed",
     "missedRun": "Run once when the app opens",
@@ -120,7 +121,10 @@
     "accessHint": {
       "project": "The agent works in the project and its git history: it edits, tests and commits, and never stops to ask. Anything outside the project, network access included (installs, pushes), is refused and recorded instead.",
       "full": "The agent's sandbox is lifted: it can reach anything your account can, network included, and never stops to ask."
-    }
+    },
+    "changeTitle": "Change {{name}}",
+    "saveChanges": "Save the changes",
+    "whereStays": "A schedule stays where it belongs. To move it, add it there and remove this one."
   },
   "weekdays": {
     "sun": "Sun",
@@ -134,5 +138,14 @@
   "access": {
     "project": "Inside the project",
     "full": "Full access"
+  },
+  "tabs": {
+    "schedules": "Schedules",
+    "runs": "Runs"
+  },
+  "runs": {
+    "all": "All runs",
+    "empty": "No schedule has run yet.",
+    "unread": "The runs of these schedules could not be read: {{names}}"
   }
 }

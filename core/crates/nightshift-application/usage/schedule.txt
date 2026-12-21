@@ -23,7 +23,7 @@ installs it. It registers nothing itself.
   --preflight  check the site and both hosts; print a report; write nothing
                (no --at required). Exit 0 when the shared site is schedulable.
 
-Record verbs write and read Markdown schedule records, and the record of each start. --plan
+Record verbs write and read Markdown schedule records, and the record of each run. --plan
 schedules a plan's shift, --prompt a conversation with an agent, --clean a cleanup with none.
 They start nothing and register nothing. --at, --list, --remove and --preflight
 are unchanged.

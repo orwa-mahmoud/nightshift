@@ -13,7 +13,7 @@
     "<root0.c>"
   ],
   "stdout": {
-    "text": "updated start r123\nstart r123\nfile: <root0.c>/.nightshift/schedules/starts/abcd/r123.md\nschedule: abcd\nstarted: 2026-12-12T00:05:00Z\noutcome: done\nminutes: 42\ntokens: 1200\nnote: all green\n"
+    "text": "updated run r123\nrun r123\nfile: <root0.c>/.nightshift/schedules/starts/abcd/r123.md\nschedule: abcd\nstarted: 2026-12-12T00:05:00Z\noutcome: done\nminutes: 42\ntokens: 1200\nnote: all green\n"
   },
   "stderr": {
     "text": ""

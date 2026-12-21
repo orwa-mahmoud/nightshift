@@ -1,4 +1,4 @@
-import { CADENCES, SCHEDULE_ACCESS, SCHEDULE_SCOPES, WEEKDAYS, type Cadence, type ScheduleAccess, type ScheduleFields, type ScheduleSummary, type ScheduleTarget } from "@contracts/schedules";
+import { CADENCES, SCHEDULE_ACCESS, SCHEDULE_SCOPES, WEEKDAYS, type Cadence, type ScheduleAccess, type ScheduleChange, type ScheduleFields, type ScheduleSummary, type ScheduleTarget } from "@contracts/schedules";
 import type { AgentInfo, EffortSupport } from "@contracts/agents";
 import { EFFORT_SUPPORT, seatOf, seatText } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
@@ -13,6 +13,7 @@ import { useClick } from "@shared/catalog/use-click";
 import { usePlans } from "@shared/plans/use-plans";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { StateView } from "@shared/ui/StateView";
+import { scheduleKeyOf } from "./api";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -46,6 +47,21 @@ const fieldsOf = (args: Readonly<Record<string, unknown>>): Record<string, unkno
   if (weekdays !== undefined) fields.weekdays = weekdays.split(",").map((day) => day.trim());
   for (const name of ["overlap", "missed", "clean", "access"] as const) if (typeof args[name] === "string" && args[name] !== "") fields[name] = args[name];
   return fields;
+};
+
+/** The fields a `schedule.change` call sets: one left out stays, and an empty text takes its value off. */
+export const changesOf = (args: Readonly<Record<string, unknown>>): ScheduleChange => {
+  const changes: Record<string, string | number | readonly string[]> = {};
+  for (const name of [...TEXT_FIELDS, "overlap", "missed", "clean", "access", "cadence"] as const) {
+    const value = args[name];
+    if (typeof value === "string") changes[name] = value.trim();
+  }
+  for (const name of NUMBER_FIELDS) {
+    const value = args[name];
+    if (typeof value === "number" ? Number.isFinite(value) : value === "") changes[name] = value;
+  }
+  if (typeof args.weekdays === "string") changes.weekdays = args.weekdays.split(",").map((day) => day.trim()).filter((day) => day !== "");
+  return changes;
 };
 
 /** A `schedule.add` call's arguments as the server's target and fields. */
@@ -146,31 +162,35 @@ const whatIsMissing = ({ cleaning, kind, prompt, onProject, plan }: Readonly<{ c
   return !onProject || plan === null;
 };
 
-export const AddScheduleDialog = ({ opened, onClose, preset = null }: Readonly<{ opened: boolean; onClose: () => void; preset?: PlanPreset | null }>) => {
+/** The form a schedule is made with. With `schedule` it opens filled in with that one, and changes it. */
+export const ScheduleDialogForm = ({ opened, onClose, preset = null, schedule = null }: Readonly<{ opened: boolean; onClose: () => void; preset?: PlanPreset | null; schedule?: ScheduleSummary | null }>) => {
+  const set = schedule?.fields;
   const { t } = useTranslation(NAMESPACES.schedules);
   const projects = useProjects();
   const ready = readyProjects(projects.data);
   const { call, error, busy } = useClick();
   const [more, setMore] = useState(false);
-  const [name, setName] = useState("");
-  const [where, setWhere] = useState<string>(preset?.projectId ?? PERSON);
-  const [cadence, setCadence] = useState<Cadence>("daily");
-  const [every, setEvery] = useState<number | string>(30);
-  const [time, setTime] = useState("09:00");
-  const [weekdays, setWeekdays] = useState<string[]>(["mon"]);
-  const [monthday, setMonthday] = useState<number | string>(1);
-  const [date, setDate] = useState("");
-  const [kind, setKind] = useState<Kind>(preset === null ? "prompt" : "plan");
-  const [cleanMode, setCleanMode] = useState<CleanMode>("preview");
-  const [prompt, setPrompt] = useState("");
-  const [plan, setPlan] = useState<string | null>(preset?.plan ?? null);
-  const [extra, setExtra] = useState({ skill: "", context: "", host: "", model: "", effort: "", timezone: "" });
-  const [access, setAccess] = useState<ScheduleAccess>(SCHEDULE_ACCESS.project);
-  const [overlap, setOverlap] = useState<string>("");
-  const [missed, setMissed] = useState<string>("");
-  const [limit, setLimit] = useState<number | string>("");
+  const [name, setName] = useState(schedule?.name ?? "");
+  const [where, setWhere] = useState<string>(schedule?.projectId ?? preset?.projectId ?? PERSON);
+  const [cadence, setCadence] = useState<Cadence>(schedule?.cadence ?? "daily");
+  const [every, setEvery] = useState<number | string>(set?.every ?? 30);
+  const [time, setTime] = useState(set?.time ?? "09:00");
+  const [weekdays, setWeekdays] = useState<string[]>(set === undefined || set.weekdays.length === 0 ? ["mon"] : [...set.weekdays]);
+  const [monthday, setMonthday] = useState<number | string>(set?.monthday ?? 1);
+  const [date, setDate] = useState(set?.date ?? "");
+  const [kind, setKind] = useState<Kind>(schedule?.kind ?? (preset === null ? "prompt" : "plan"));
+  const [cleanMode, setCleanMode] = useState<CleanMode>(schedule?.clean ?? "preview");
+  const [prompt, setPrompt] = useState(set?.prompt ?? "");
+  const [plan, setPlan] = useState<string | null>(set?.plan ?? preset?.plan ?? null);
+  const [extra, setExtra] = useState({ skill: set?.skill ?? "", context: set?.context ?? "", host: schedule?.host ?? "", model: schedule?.model ?? "", effort: schedule?.effort ?? "", timezone: set?.timezone ?? "" });
+  const [access, setAccess] = useState<ScheduleAccess>(schedule?.access ?? SCHEDULE_ACCESS.project);
+  const [overlap, setOverlap] = useState<string>(set?.overlap ?? "");
+  const [missed, setMissed] = useState<string>(set?.missed ?? "");
+  const [limit, setLimit] = useState<number | string>(set?.limit ?? "");
   const plans = usePlans(where === PERSON ? null : where);
   const onProject = where !== PERSON;
+  /** The waiting plans, and the one already chosen, which may have been started since. */
+  const planNames = [...new Set([...(plans.data?.plans ?? []).map((candidate) => candidate.name), ...(plan === null ? [] : [plan])])];
   // Cleaner runs on a project; a schedule of the person's cannot be a cleanup.
   const cleaning = kind === "clean" && onProject;
   const usesTime = cadence !== "minutes" && cadence !== "hours";
@@ -198,11 +218,17 @@ export const AddScheduleDialog = ({ opened, onClose, preset = null }: Readonly<{
       missed,
       limit: number(limit),
     };
-    call("schedule.add", Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined)), onClose);
+    if (schedule === null) {
+      call("schedule.add", Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined)), onClose);
+      return;
+    }
+    // It stays where it belongs; every other field says what it is now, empty or not.
+    const changed = Object.fromEntries(Object.entries(args).filter(([key, value]) => key !== "projectId" && value !== undefined));
+    call("schedule.change", { ...changed, limit: number(limit) ?? "", schedule: scheduleKeyOf(schedule) }, onClose);
   };
 
   return (
-    <Dialog opened={opened} onClose={onClose} size="lg" title={t("form.title")}>
+    <Dialog opened={opened} onClose={onClose} size="lg" title={schedule === null ? t("form.title") : t("form.changeTitle", { name: schedule.name })}>
       <Stack gap="md">
         <TextInput label={t("form.name")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} required data-autofocus />
         <Select
@@ -214,6 +240,8 @@ export const AddScheduleDialog = ({ opened, onClose, preset = null }: Readonly<{
             if ((value ?? PERSON) === PERSON && kind === "clean") setKind("prompt");
           }}
           allowDeselect={false}
+          disabled={schedule !== null}
+          {...(schedule === null ? {} : { description: t("form.whereStays") })}
         />
         <Select
           label={t("form.repeats")}
@@ -265,7 +293,7 @@ export const AddScheduleDialog = ({ opened, onClose, preset = null }: Readonly<{
             </Text>
           </Field>
         ) : (
-          <PromptOrPlan kind={kind} once={cadence === "once"} prompt={prompt} onPrompt={setPrompt} plans={onProject ? (plans.data?.plans ?? []).map((candidate) => candidate.name) : null} plan={plan} onPlan={setPlan} />
+          <PromptOrPlan kind={kind} once={cadence === "once"} prompt={prompt} onPrompt={setPrompt} plans={onProject ? planNames : null} plan={plan} onPlan={setPlan} />
         )}
         {!cleaning && !(kind === "plan" && onProject) && (
           <Field label={t("form.access")}>
@@ -292,15 +320,15 @@ export const AddScheduleDialog = ({ opened, onClose, preset = null }: Readonly<{
             )}
             <TextInput label={t("form.timezone")} value={extra.timezone} onChange={(event) => { setExtra({ ...extra, timezone: event.currentTarget.value }); }} dir="ltr" />
             {!cleaning && <Textarea label={t("form.context")} value={extra.context} onChange={(event) => { setExtra({ ...extra, context: event.currentTarget.value }); }} autosize minRows={2} />}
-            <Select label={t("form.overlap")} data={OVERLAPS.map((value) => ({ value, label: t(value === "skip" ? "form.overlapSkip" : "form.overlapQueue") }))} value={overlap || null} onChange={(value) => { setOverlap(value ?? ""); }} clearable />
-            <Select label={t("form.missed")} data={MISSED.map((value) => ({ value, label: t(value === "run" ? "form.missedRun" : "form.missedSkip") }))} value={missed || null} onChange={(value) => { setMissed(value ?? ""); }} clearable />
+            <Select label={t("form.overlap")} data={OVERLAPS.map((value) => ({ value, label: t(value === "skip" ? "form.overlapSkip" : "form.overlapQueue") }))} value={overlap || null} onChange={(value) => { setOverlap(value ?? ""); }} clearable={schedule === null} />
+            <Select label={t("form.missed")} data={MISSED.map((value) => ({ value, label: t(value === "run" ? "form.missedRun" : "form.missedSkip") }))} value={missed || null} onChange={(value) => { setMissed(value ?? ""); }} clearable={schedule === null} />
             <NumberInput label={t("form.limit")} min={1} value={limit} onChange={setLimit} />
           </Stack>
         </Collapse>
         {error !== null && <StateView state={{ kind: "failed", message: error }} />}
         <Group justify="flex-end">
           <Button onClick={save} loading={busy !== null} disabled={name.trim() === "" || whatIsMissing({ cleaning, kind, prompt, onProject, plan })}>
-            {t("form.save")}
+            {t(schedule === null ? "form.save" : "form.saveChanges")}
           </Button>
         </Group>
       </Stack>

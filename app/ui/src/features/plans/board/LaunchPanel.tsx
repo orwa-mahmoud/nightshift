@@ -2,12 +2,10 @@ import type { BoardDetail } from "@contracts/board";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Anchor, Button, Group, Select, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
-import { usePlans } from "@shared/plans/use-plans";
 import { projectShiftPath } from "@shared/project-tabs";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { schedulePlanPath } from "@shared/schedules/paths";
 import { startSeatOfChoice } from "../api";
 
 import { BoardProblem } from "./BoardProblem";
@@ -26,7 +24,6 @@ export const LaunchPanel = ({ projectId, board, change, choices }: Readonly<{ pr
   const approve = usePendingCall("board.approve");
   const dispatch = usePendingCall("board.dispatch");
   const { approved, dispatched, planRevision } = board;
-  const planName = usePlans(projectId).data?.plans.find((plan) => plan.key === board.planKey)?.name ?? null;
   const moved = approved !== null && planRevision !== null && approved.revision !== planRevision;
   const send = () => {
     if (seat === null || planRevision === null) return;
@@ -36,11 +33,6 @@ export const LaunchPanel = ({ projectId, board, change, choices }: Readonly<{ pr
   return (
     <Stack gap="sm" data-testid="board-launch">
       <Text size="xs" c="dimmed">{t("board.launch.hint")}</Text>
-      {planName !== null && (
-        <Anchor component={Link} to={schedulePlanPath(projectId, planName)} size="sm" data-testid="board-schedule">
-          {t("board.launch.schedule")}
-        </Anchor>
-      )}
       {approved === null ? (
         <Text size="sm">{t("board.launch.notApproved")}</Text>
       ) : (

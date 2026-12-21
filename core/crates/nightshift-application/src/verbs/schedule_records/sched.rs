@@ -121,9 +121,9 @@ impl Sched {
         out.push_str(&print_line("context", &self.context));
         let starts = start_lines(file.parent().unwrap_or(Path::new(".")), self.get("id"))?;
         if starts.is_empty() {
-            out.push_str("starts: none\n");
+            out.push_str("runs: none\n");
         } else {
-            nightshift_domain::put!(out, "starts:\n{starts}\n");
+            nightshift_domain::put!(out, "runs:\n{starts}\n");
         }
         Ok(out)
     }

@@ -72,7 +72,8 @@
     "hooksUnknown": "The app cannot tell whether they run in {{agent}}. Without them the watchman will not run, so nothing starts the shift again if its session ends.",
     "hooksAgents": "Open the Agents page",
     "hooksAgain": "Check again",
-    "hooksInstall": "Set it up on the Agents page"
+    "hooksInstall": "Set it up on the Agents page",
+    "schedule": "Schedule"
   },
   "saved": "Saved",
   "templates": {
@@ -395,7 +396,6 @@
     "launch": {
       "label": "Approval and launch",
       "hint": "Approving a revision launches nothing. Dispatch it from here, start it by hand from the top of the page, schedule it, or keep it for later.",
-      "schedule": "Schedule this plan",
       "notApproved": "No revision of the plan is approved for launch.",
       "approved": "Revision {{revision}} approved for launch, {{at}}.",
       "movedTitle": "The plan changed since its approval",

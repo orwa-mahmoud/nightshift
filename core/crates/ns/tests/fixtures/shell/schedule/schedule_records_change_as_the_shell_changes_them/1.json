@@ -21,7 +21,7 @@
     "<root0.c>"
   ],
   "stdout": {
-    "text": "added schedule pqrs\nschedule pqrs\nfile: <root0.c>/xdg/nightshift/schedules/everywhere-pqrs.md\nscope: person\nname: Everywhere\nstatus: active\ncadence: hours\nevery: 6\nkind: prompt\noverlap: skip\nmissed: run\nprojects: a,b\ncreated: 2026-12-12 04:09 (UTC+04:00)\nwhen: every 6 hours\nprompt: tidy\nstarts: none\n"
+    "text": "added schedule pqrs\nschedule pqrs\nfile: <root0.c>/xdg/nightshift/schedules/everywhere-pqrs.md\nscope: person\nname: Everywhere\nstatus: active\ncadence: hours\nevery: 6\nkind: prompt\noverlap: skip\nmissed: run\nprojects: a,b\ncreated: 2026-12-12 04:09 (UTC+04:00)\nwhen: every 6 hours\nprompt: tidy\nruns: none\n"
   },
   "stderr": {
     "text": ""

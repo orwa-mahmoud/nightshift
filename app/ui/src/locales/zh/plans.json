@@ -72,7 +72,8 @@
     "hooksUnknown": "应用无法得知钩子是否在 {{agent}} 中运行。没有钩子，看守就不会运行，会话结束后不会有人再次启动班次。",
     "hooksAgents": "打开智能体页面",
     "hooksAgain": "重新检查",
-    "hooksInstall": "在智能体页面中设置"
+    "hooksInstall": "在智能体页面中设置",
+    "schedule": "定时"
   },
   "saved": "已保存",
   "templates": {
@@ -394,7 +395,6 @@
     "launch": {
       "label": "批准与启动",
       "hint": "批准修订版不会启动任何工作。你可以在这里派发、在页面顶部手动开始、设为定时任务，或留待以后。",
-      "schedule": "将这个计划设为定时任务",
       "notApproved": "还没有批准启动的计划修订版。",
       "approved": "修订版 {{revision}} 已于 {{at}} 批准启动。",
       "movedTitle": "计划在批准后有更改",

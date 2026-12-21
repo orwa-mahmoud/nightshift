@@ -14,16 +14,17 @@ import { ApiError } from "@shared/api/client";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { projectTabPath } from "@shared/project-tabs";
+import { schedulePlanPath } from "@shared/schedules/paths";
 import { PageAction, PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { Section } from "@shared/ui/Section";
-import { IconArrowsMaximize, IconPlayerPlay, IconPlus } from "@tabler/icons-react";
+import { IconArrowsMaximize, IconCalendarTime, IconPlayerPlay, IconPlus } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { choiceOfSeat, readStartOptions, seatOfChoice, setRoleDefault, startPlan, startSeatOfChoice, usePlan, usePlanAgents, usePlanWork, useWorkers } from "./api";
 import { PlanGates, PlanView } from "@shared/records/PlanView";
 import { OpenFileLink, READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
@@ -260,9 +261,14 @@ export const PlanPage = () => {
           />
           <Group justify="space-between" align="center">
             {plan.data.plan.path === null ? <span /> : <OpenFileLink projectId={projectId} path={plan.data.plan.path} />}
-            <Button leftSection={<IconPlayerPlay size={16} />} onClick={() => { setStarting(true); }}>
-              {t("start.label")}
-            </Button>
+            <Group gap="xs">
+              <Button component={Link} to={schedulePlanPath(projectId, plan.data.plan.name)} variant="default" leftSection={<IconCalendarTime size={16} />}>
+                {t("start.schedule")}
+              </Button>
+              <Button leftSection={<IconPlayerPlay size={16} />} onClick={() => { setStarting(true); }}>
+                {t("start.label")}
+              </Button>
+            </Group>
           </Group>
           <AssignedAgents assigned={plan.data.plan.assigned} />
           {assigned.error !== null && <StateView state={{ kind: "failed", message: t("agents.unreadable"), onRetry: () => void assigned.refetch() }} />}

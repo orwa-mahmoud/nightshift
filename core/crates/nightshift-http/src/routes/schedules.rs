@@ -5,6 +5,7 @@ use serde_json::{json, Map, Value};
 
 use nightshift_application::app::contract::{error, path_match, status, value};
 use nightshift_application::app::schedules::{self, ScheduleError, Summary};
+use nightshift_domain::scheduled::Start;
 
 use super::{internal, Call};
 use crate::{Answer, Shared};
@@ -43,7 +44,50 @@ fn summary_json(s: &Summary) -> Value {
         "nextDue": s.next_due,
         "running": s.running,
         "file": k.file,
+        // As they were set, for the form that changes them.
+        "fields": {
+            "every": k.every, "time": k.time, "weekdays": k.weekdays, "monthday": k.monthday, "date": k.date,
+            "timezone": k.timezone, "prompt": k.prompt, "plan": k.plan, "skill": k.skill, "context": k.context,
+            "overlap": if k.queue { "queue" } else { "skip" }, "missed": if k.run_missed { "run" } else { "skip" }, "limit": k.limit_minutes,
+        },
     })
+}
+
+/// One run as the contract shapes it.
+fn run_json(r: &Start) -> Value {
+    json!({
+        "id": r.id, "started": r.started, "ended": r.ended, "outcome": r.outcome,
+        "tokens": r.tokens, "session": r.session, "shift": r.shift,
+    })
+}
+
+/// Every run of every schedule, newest first, each with the schedule it was. One schedule whose
+/// runs cannot be read is named and leaves the others.
+fn every_run(shared: &Shared) -> Answer {
+    let mut runs: Vec<(String, Value)> = Vec::new();
+    let mut unread: Vec<String> = Vec::new();
+    for s in shared.scheduler.summaries() {
+        let k = &s.schedule;
+        match schedules::starts_of(k) {
+            Ok(starts) => runs.extend(starts.iter().map(|r| {
+                let mut run = run_json(r);
+                run["schedule"] = json!({
+                    "id": k.id, "name": k.name, "scope": k.scope,
+                    "projectId": k.project_path.as_deref().map(nightshift_domain::project::id),
+                });
+                (r.started.clone(), run)
+            })),
+            Err(e) => {
+                eprintln!("ns ui: the runs of the schedule {} cannot be read: {e:?}", k.name);
+                unread.push(k.name.clone());
+            }
+        }
+    }
+    runs.sort_by(|a, b| b.0.cmp(&a.0));
+    Answer::json(
+        status("ok"),
+        &json!({ "runs": runs.into_iter().map(|(_, run)| run).collect::<Vec<_>>(), "unread": unread }),
+    )
 }
 
 fn listed(shared: &Shared, code: u16) -> Answer {
@@ -96,6 +140,9 @@ pub fn route(shared: &Shared, call: &Call) -> Option<Answer> {
             }),
         ));
     }
+    if path == value("SCHEDULE_PATHS", "runs") && call.method == "GET" {
+        return Some(every_run(shared));
+    }
     if call.method != "POST" {
         return None;
     }
@@ -125,10 +172,7 @@ pub fn route(shared: &Shared, call: &Call) -> Option<Answer> {
             match schedules::id_of(b.get("id")).and_then(|id| schedules::starts(&place, &id)) {
                 Ok(starts) => Answer::json(
                     status("ok"),
-                    &json!({ "starts": starts.iter().map(|r| json!({
-                    "id": r.id, "started": r.started, "ended": r.ended, "outcome": r.outcome,
-                    "tokens": r.tokens, "session": r.session, "shift": r.shift,
-                })).collect::<Vec<_>>() }),
+                    &json!({ "starts": starts.iter().map(run_json).collect::<Vec<_>>() }),
                 ),
                 Err(e) => failed(e),
             }
