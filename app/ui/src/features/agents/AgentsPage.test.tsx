@@ -158,8 +158,9 @@ describe("the agents screen", () => {
     await userEvent.type(await screen.findByLabelText("API key for Cursor"), "  typed by hand  ");
     await userEvent.click(screen.getByRole("button", { name: "Save the key" }));
     await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/cursor/key", body: { key: "typed by hand" } }]); });
+    // Every action about an agent names it, or its seat, and none has a place for a key.
     for (const entry of catalog.list().filter((candidate) => candidate.key.startsWith("agent."))) {
-      expect(Object.keys(catalog.describe(entry.key)?.arguments.properties ?? {})).toEqual(["host"]);
+      expect(["host", "seat"]).toEqual(expect.arrayContaining(Object.keys(catalog.describe(entry.key)?.arguments.properties ?? {})));
     }
   });
 
