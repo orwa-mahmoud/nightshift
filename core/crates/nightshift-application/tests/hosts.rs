@@ -1105,6 +1105,9 @@ fn a_schedule_that_names_no_agent_runs_on_the_configured_default_or_the_agent_in
     let seat = schedules::seat_of(&unnamed(true, Some("high"))).expect("the default");
     assert_eq!(seat.text(), "codex/api-key model gpt-listed effort high");
     assert!(agents::set_schedule_default(Some("nobody")).is_err());
+    let refused = agents::set_schedule_default(Some("codex/elsewhere")).expect_err("no such one");
+    let why = format!("{refused:?}");
+    assert!(why.contains("sign-in") && why.contains("api-key"), "{why}");
 
     // With nothing configured and no agent installed, the shift says what to do.
     agents::set_schedule_default(None).expect("cleared");

@@ -83,6 +83,28 @@ pub fn default_connection(host: &str) -> String {
     if saved { API_KEY } else { SIGN_IN }.to_owned()
 }
 
+/// That `host` has no connection called `id`, and the ones it has.
+fn no_connection(host: &str, id: &str, have: &[Connection]) -> String {
+    let have: Vec<&str> = have.iter().map(|c| c.id.as_str()).collect();
+    format!(
+        "{} has no connection called {id}: its connections are {}",
+        host_registry::title(host),
+        have.join(", ")
+    )
+}
+
+/// The connection `id` of `host`, as `config` describes it.
+fn connection_named(host: &str, id: &str, config: &Config) -> Result<Connection, AgentError> {
+    let mut have = connections(host, config);
+    match have.iter().position(|c| c.id == id) {
+        Some(at) => Ok(have.swap_remove(at)),
+        None => Err(AgentError::Invalid(
+            refusal("unknownConnection"),
+            no_connection(host, id, &have),
+        )),
+    }
+}
+
 /// The environment a launch on `host` through `connection` starts with: that connection's
 /// settings and its key, and nothing of another connection. `None` is the host's default
 /// connection.
@@ -97,14 +119,7 @@ pub fn environment_for(
     let id = connection.map_or_else(|| default_connection(host), str::to_owned);
     let all = connections(host, &config);
     let Some(found) = all.iter().find(|c| c.id == id) else {
-        return Err(format!(
-            "{} has no connection called {id}: its connections are {}",
-            host_registry::title(host),
-            all.iter()
-                .map(|c| c.id.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        ));
+        return Err(no_connection(host, &id, &all));
     };
     let mut env = found.environment.clone();
     if let Some(variable) = &found.key_variable {
@@ -527,18 +542,7 @@ fn fetch_core(host: &str) -> Result<(), AgentError> {
 
 /// The connection `id` of `host`, when it takes a key.
 fn keyed(host: &str, id: &str) -> Result<Connection, AgentError> {
-    let found = connections(host, &config()?)
-        .into_iter()
-        .find(|c| c.id == id)
-        .ok_or_else(|| {
-            AgentError::Invalid(
-                refusal("unknownConnection"),
-                format!(
-                    "{} has no connection called {id}",
-                    host_registry::title(host)
-                ),
-            )
-        })?;
+    let found = connection_named(host, id, &config()?)?;
     if found.key_variable.is_none() {
         return Err(AgentError::Invalid(
             refusal("noKeyVariable"),
@@ -689,15 +693,7 @@ pub fn put_model(
         ));
     }
     change(host, |config| {
-        if !connections(host, config).iter().any(|c| c.id == connection) {
-            return Err(AgentError::Invalid(
-                refusal("unknownConnection"),
-                format!(
-                    "{} has no connection called {connection}",
-                    host_registry::title(host)
-                ),
-            ));
-        }
+        connection_named(host, connection, config)?;
         let models = &mut config.host_mut(host).connection_mut(connection).models;
         let at = models.iter().position(|(id, _)| id == model);
         let note = at
@@ -735,15 +731,7 @@ pub fn remove_model(host: &str, connection: &str, model: &str) -> Result<Value, 
 pub fn set_default_connection(host: &str, connection: Option<&str>) -> Result<Value, AgentError> {
     change(host, |config| {
         if let Some(id) = connection {
-            if !connections(host, config).iter().any(|c| c.id == id) {
-                return Err(AgentError::Invalid(
-                    refusal("unknownConnection"),
-                    format!(
-                        "{} has no connection called {id}",
-                        host_registry::title(host)
-                    ),
-                ));
-            }
+            connection_named(host, id, config)?;
         }
         config.host_mut(host).default_connection = connection.map(str::to_owned);
         Ok(())
@@ -753,8 +741,10 @@ pub fn set_default_connection(host: &str, connection: Option<&str>) -> Result<Va
 /// Choose what a schedule that names no agent runs on; `None` leaves it to the agents installed.
 ///
 /// # Errors
-/// A seat that is not one, an agent that is not registered, or a file that refuses.
+/// A seat that is not one, an agent that is not registered or a connection it does not have, or a
+/// file that refuses.
 pub fn set_schedule_default(seat: Option<&str>) -> Result<Value, AgentError> {
+    let mut config = config()?;
     let parsed = match seat.map(str::trim).filter(|s| !s.is_empty()) {
         None => None,
         Some(text) => {
@@ -764,10 +754,12 @@ pub fn set_schedule_default(seat: Option<&str>) -> Result<Value, AgentError> {
                 ))
             })?;
             known(&seat.host)?;
+            if let Some(connection) = &seat.connection {
+                connection_named(&seat.host, connection, &config)?;
+            }
             Some(seat)
         }
     };
-    let mut config = config()?;
     config.schedule_default = parsed;
     agents_config::write(&config).map_err(AgentError::Failed)?;
     Ok(overview())
