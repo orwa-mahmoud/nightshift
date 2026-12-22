@@ -147,6 +147,21 @@ describe("writing a plan on its page", () => {
     await waitFor(() => { expect(edits[1]).toEqual({ op: "shift", hours: 8 }); });
   });
 
+  it("says what a number takes when it cannot be saved, and never puts the old one back on its own", async () => {
+    plan = { ...plan, shift: { checks: { value: null, source: "built-in" }, questions: { value: { ask: false, minutes: null, onTimeout: "default" }, source: "built-in" }, hours: { value: 5, source: "plan" }, commit: { value: true, source: "built-in" }, push: { value: false, source: "built-in" } } };
+    start();
+    await userEvent.click(await screen.findByRole("radio", { name: "Checks and settings" }));
+    const settings = await screen.findByTestId("shift-settings");
+    const hours = within(settings).getByRole("textbox", { name: "Hours" });
+    await userEvent.clear(hours);
+    await userEvent.tab();
+    expect(await within(settings).findByText("Enter a whole number, 1 or more.")).toBeInTheDocument();
+    expect(hours).toHaveValue("");
+    expect(edits).toEqual([]);
+    await userEvent.type(hours, "8{Enter}");
+    await waitFor(() => { expect(edits).toEqual([{ op: "shift", hours: 8 }]); });
+  });
+
   it("adds, moves and removes items, and writes the gates one command a line", async () => {
     const { catalog } = start();
     await userEvent.click(await screen.findByRole("button", { name: "Add an item" }));

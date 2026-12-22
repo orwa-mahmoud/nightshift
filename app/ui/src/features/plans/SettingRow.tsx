@@ -1,17 +1,33 @@
 import type { ShiftChoice } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Group, NumberInput, Stack, Text } from "@mantine/core";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-/** A whole number that is saved when the person leaves the field or presses Enter. */
-export const Count = ({ label, value, unit, min = 1, onSave }: Readonly<{ label: string; value: number; unit: string; min?: number; onSave: (value: number) => void }>) => {
+/** A whole number that is saved when the person leaves the field or presses Enter. One that cannot be saved stays as it was typed, with what to type. */
+export const Count = ({ label, value, unit, min = 1, saving, onSave }: Readonly<{
+  label: string;
+  value: number;
+  unit: string;
+  min?: number;
+  /** A change is on its way. */
+  saving: boolean;
+  onSave: (value: number) => void;
+}>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
   const [typed, setTyped] = useState<number | string>(value);
-  useEffect(() => { setTyped(value); }, [value]);
+  const [refused, setRefused] = useState(false);
+  /** The number on its way, so leaving the field after Enter does not send it a second time. */
+  const sent = useRef<number | null>(null);
+  useEffect(() => { setTyped(value); setRefused(false); }, [value]);
+  useEffect(() => { if (!saving) sent.current = null; }, [saving]);
   const save = () => {
-    const next = Number(typed);
-    if (!Number.isInteger(next) || next < min) setTyped(value);
-    else if (next !== value) onSave(next);
+    const next = typed === "" ? Number.NaN : Number(typed);
+    const isRefused = !Number.isInteger(next) || next < min;
+    setRefused(isRefused);
+    if (isRefused || next === value || next === sent.current) return;
+    sent.current = next;
+    onSave(next);
   };
   return (
     <NumberInput
@@ -19,11 +35,13 @@ export const Count = ({ label, value, unit, min = 1, onSave }: Readonly<{ label:
       size="xs"
       w={120}
       min={min}
+      clampBehavior="none"
       allowDecimal={false}
       allowNegative={false}
       value={typed}
       suffix={` ${unit}`}
-      onChange={setTyped}
+      error={refused ? t("shift.countNeeded", { min }) : undefined}
+      onChange={(next) => { setTyped(next); setRefused(false); }}
       onBlur={save}
       onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); save(); } }}
     />

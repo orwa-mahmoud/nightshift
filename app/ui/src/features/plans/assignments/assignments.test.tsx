@@ -1,3 +1,4 @@
+import type { AgentModel } from "@contracts/agents";
 import type { Assignment, Plan, PlanAgent, PlanCompetition, PlanItem } from "@contracts/plans";
 import { ITEM_STATES } from "@contracts/plans";
 import { ActionCatalog } from "@shared/catalog/catalog";
@@ -6,7 +7,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { agentOf, overviewOf } from "../../../../test/agents";
+import { agentOf, connectionOf, modelOf, overviewOf } from "../../../../test/agents";
 import { characterOf, charactersOf } from "../../../../test/characters";
 import { NO_LABELS, stubFetch } from "../../../../test/fetch-stub";
 import { NO_PARTS, NO_ROLES, NO_WORK, NOTHING_LACKS, planAgent } from "../../../../test/plans";
@@ -27,6 +28,7 @@ let plan: Plan;
 let agents: readonly PlanAgent[];
 let askedAgents: readonly PlanAgent[];
 let posts: { path: string; body: unknown }[];
+let effortsOfClaude: AgentModel[];
 
 const start = () => {
   const catalog = new ActionCatalog();
@@ -54,6 +56,7 @@ describe("who works on an item of a plan", () => {
     posts = [];
     agents = [];
     askedAgents = [];
+    effortsOfClaude = [];
     plan = { key: "tides", name: "Tides", path: null, contract: "", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS, items: [item()] };
     stubFetch(({ url, method, body }) => {
       if (method === "POST") {
@@ -74,7 +77,7 @@ describe("who works on an item of a plan", () => {
       if (url.startsWith("/api/councils")) return Response.json({ councils: [] });
       if (url === "/api/projects") return Response.json({ listPath: "", projects: [] });
       if (url === "/api/agents") return Response.json(overviewOf(["claude", "codex"]));
-      if (url === "/api/agents/claude") return Response.json(agentOf("claude", ["opus", "haiku"]));
+      if (url === "/api/agents/claude") return Response.json(agentOf("claude", ["opus", "haiku"], effortsOfClaude.length === 0 ? {} : { connections: [connectionOf("sign-in", { models: effortsOfClaude })] }));
       if (url === "/api/agents/codex") return Response.json(agentOf("codex", ["gpt-5"]));
       if (url.endsWith("/agent-defaults")) return Response.json({ agents: { coordinator: { host: "" }, builder: { host: "" }, reviewer: { host: "" } } });
       if (url.endsWith("/labels")) return Response.json(NO_LABELS);
@@ -91,6 +94,20 @@ describe("who works on an item of a plan", () => {
     await waitFor(() => { expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["No character", "Ada"]); });
     await userEvent.click(screen.getByRole("option", { name: "Ada" }));
     await waitFor(() => { expect(written()).toEqual([{ op: "agent", item: "r1ad", at: "builder", was: { host: "claude", model: "haiku" }, to: { host: "claude", model: "haiku", character: ADA } }]); });
+  });
+
+  it("keeps the effort while the new model takes it, and drops it where it does not", async () => {
+    const withEfforts = (id: string, efforts: string[]) => modelOf(id, { efforts });
+    effortsOfClaude = [withEfforts("opus", ["low", "high"]), withEfforts("haiku", ["low"]), withEfforts("sonnet", ["low", "high"])];
+    const was = { host: "claude", model: "opus", effort: "high" };
+    plan = { ...plan, items: [item({ builder: was })] };
+    start();
+    const builder = await fieldsOf("Builder");
+    await choose(builder, "Agent and model of Builder", "claude · sonnet");
+    await waitFor(() => { expect(written()).toEqual([{ op: "agent", item: "r1ad", at: "builder", was, to: { host: "claude", model: "sonnet", effort: "high" } }]); });
+    await waitFor(() => { expect(within(builder).getByRole("combobox", { name: "Agent and model of Builder" })).toBeEnabled(); });
+    await choose(builder, "Agent and model of Builder", "claude · haiku");
+    await waitFor(() => { expect(written()[1]).toEqual({ op: "agent", item: "r1ad", at: "builder", was, to: { host: "claude", model: "haiku" } }); });
   });
 
   it("suggests the model a character prefers only where its agent offers it, and takes it on a click", async () => {

@@ -617,7 +617,8 @@
         "on": "The agent pushes what it commits, never with force.",
         "off": "Nothing is pushed, except where an item says to."
       }
-    }
+    },
+    "countNeeded": "Enter a whole number, {{min}} or more."
   },
   "team": {
     "label": "Who works on what",
@@ -645,7 +646,7 @@
       "count": "How many of entry {{number}}",
       "add": "Add a Builder",
       "any": "The Coordinator picks them.",
-      "named": "They take the items that name nobody. A fallback may still step in."
+      "named": "They take the items that name nobody. A stand-in may still step in."
     },
     "every": {
       "label": "For every item",
@@ -784,7 +785,9 @@
     "notWritten": "{{name}} was not changed.",
     "asCoordinator": "as the Coordinator",
     "troubled": "Something is in the way before a start",
-    "fallbackWhen": "They take over, in this order, when the Builder gets stuck, fails or runs out of usage."
+    "fallbackWhen": "They take over, in this order, when the Builder gets stuck, fails or runs out of usage.",
+    "noCharacters": "You have no characters yet. Make one on the Characters page.",
+    "charactersUnread": "Your characters could not be read. Try again in a moment."
   },
   "competition": {
     "label": "How it is built",

@@ -616,7 +616,8 @@
         "on": "代理会推送它提交的内容，绝不强制推送。",
         "off": "不推送任何内容，除非某个事项要求推送。"
       }
-    }
+    },
+    "countNeeded": "请输入一个整数，不小于 {{min}}。"
   },
   "team": {
     "label": "谁负责什么",
@@ -777,7 +778,9 @@
     "notWritten": "{{name}} 没有更改。",
     "asCoordinator": "与协调者相同",
     "troubled": "开始之前有问题需要解决",
-    "fallbackWhen": "构建者卡住、失败或用完用量时，按此顺序接手。"
+    "fallbackWhen": "构建者卡住、失败或用完用量时，按此顺序接手。",
+    "noCharacters": "你还没有角色。可以在角色页面创建。",
+    "charactersUnread": "无法读取你的角色。请稍后再试。"
   },
   "competition": {
     "label": "构建方式",

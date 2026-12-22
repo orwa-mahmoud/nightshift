@@ -16,6 +16,8 @@ const WAIT_MINUTES = 10;
 /** The select's value for a question that is never asked. */
 const GO_ON = "go-on";
 const NO_LIMIT = 0;
+/** The rule that waits as long as it takes, so it has no minutes to set. */
+const [, , NO_END] = ASK_TIMEOUTS;
 
 /**
  * How the plan's shift will work: when its checks run, what happens to a question only the person can
@@ -43,11 +45,11 @@ export const ShiftSettings = ({ projectId, planKey, shift }: Readonly<{ projectI
     <Stack gap="md" data-testid="shift-settings">
       <SettingRow label={t("shift.checks.label")} choice={shift.checks} says={lines.checks(checks)}>
         <Select aria-label={t("shift.checks.label")} size="xs" w={240} data={TIMES.map((time) => ({ value: time, label: t(`shift.checks.${time}`) }))} value={checks?.kind ?? null} placeholder={t("shift.checks.plan")} onChange={pickChecks} allowDeselect={false} disabled={saving.pending} />
-        {checks?.count != null && <Count label={t("shift.checks.count")} value={checks.count} unit={t(checks.kind === CHECK_TIMES.items ? "shift.units.items" : "shift.units.minutes")} onSave={(count) => { set({ checks: { kind: checks.kind, count } }); }} />}
+        {checks?.count != null && <Count label={t("shift.checks.count")} value={checks.count} unit={t(checks.kind === CHECK_TIMES.items ? "shift.units.items" : "shift.units.minutes")} saving={saving.pending} onSave={(count) => { set({ checks: { kind: checks.kind, count } }); }} />}
       </SettingRow>
       <SettingRow label={t("shift.questions.label")} choice={shift.questions} says={lines.questions(questions)}>
         <Select aria-label={t("shift.questions.label")} size="xs" w={240} data={[{ value: GO_ON, label: t("shift.questions.go-on") }, ...ASK_TIMEOUTS.map((rule) => ({ value: rule, label: t(`shift.questions.${rule}`) }))]} value={questions.ask ? questions.onTimeout : GO_ON} onChange={pickQuestions} allowDeselect={false} disabled={saving.pending} />
-        {questions.ask && <Count label={t("shift.questions.waitMinutes")} value={questions.minutes ?? WAIT_MINUTES} unit={t("shift.units.minutes")} onSave={(minutes) => { set({ questions: { ...questions, minutes } }); }} />}
+        {questions.ask && questions.onTimeout !== NO_END && <Count label={t("shift.questions.waitMinutes")} value={questions.minutes ?? WAIT_MINUTES} unit={t("shift.units.minutes")} saving={saving.pending} onSave={(minutes) => { set({ questions: { ...questions, minutes } }); }} />}
       </SettingRow>
       <SettingRow label={t("shift.hours.label")} choice={shift.hours} says={lines.hours(hours)}>
         <Select
@@ -60,7 +62,7 @@ export const ShiftSettings = ({ projectId, planKey, shift }: Readonly<{ projectI
           allowDeselect={false}
           disabled={saving.pending}
         />
-        {hours !== NO_LIMIT && <Count label={t("shift.hours.count")} value={hours} unit={t("shift.units.hours")} onSave={(next) => { set({ hours: next }); }} />}
+        {hours !== NO_LIMIT && <Count label={t("shift.hours.count")} value={hours} unit={t("shift.units.hours")} saving={saving.pending} onSave={(next) => { set({ hours: next }); }} />}
       </SettingRow>
       <SettingRow label={t("shift.commit.label")} choice={shift.commit} says={t(shift.commit.value ? "shift.commit.says.on" : "shift.commit.says.off")}>
         <Switch aria-label={t("shift.commit.label")} checked={shift.commit.value} disabled={saving.pending} onChange={(event) => { set({ commit: event.currentTarget.checked }); }} />

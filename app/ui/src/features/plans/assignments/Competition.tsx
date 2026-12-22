@@ -133,9 +133,9 @@ export const Competition = ({ item, openAsk }: Readonly<{ item: PlanItem; openAs
         />
         {competition !== null && (
           <>
-            <Count label={t("competition.count")} value={competition.count} unit={t("competition.candidates")} min={FIRST_CANDIDATES} onSave={(count) => { change({ count }); }} />
+            <Count label={t("competition.count")} value={competition.count} unit={t("competition.candidates")} min={FIRST_CANDIDATES} saving={saving.pending} onSave={(count) => { change({ count }); }} />
             <Select size="xs" w={200} label={t("competition.pace.label")} data={PACES.map((pace) => ({ value: pace, label: t(`competition.pace.${pace}`) }))} value={competition.pace} onChange={pickPace} allowDeselect={false} disabled={saving.pending} />
-            {competition.groupSize !== null && <Count label={t("competition.pace.size")} value={competition.groupSize} unit={t("competition.pace.atOnce")} onSave={(groupSize) => { change({ pace: COMPETITION_PACES.groups, groupSize }); }} />}
+            {competition.groupSize !== null && <Count label={t("competition.pace.size")} value={competition.groupSize} unit={t("competition.pace.atOnce")} saving={saving.pending} onSave={(groupSize) => { change({ pace: COMPETITION_PACES.groups, groupSize }); }} />}
           </>
         )}
       </Group>

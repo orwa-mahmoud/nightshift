@@ -71,7 +71,7 @@ export const TeamSettings = () => {
           clearable
           disabled={busy}
         />
-        {builders !== null && builders.atOnce > 0 && <Count label={t("team.builders.count")} value={builders.atOnce} unit={t("team.builders.atOnce")} onSave={setAtOnce} />}
+        {builders !== null && builders.atOnce > 0 && <Count label={t("team.builders.count")} value={builders.atOnce} unit={t("team.builders.atOnce")} saving={busy} onSave={setAtOnce} />}
       </SettingRow>
       {builders !== null && builders.atOnce > 0 && (
         <Stack gap="xs" ref={list} tabIndex={-1} role="group" aria-label={t("team.models.label")} data-testid="builder-seats">
@@ -85,6 +85,7 @@ export const TeamSettings = () => {
                   label={t("team.models.count", { number: entry })}
                   value={count}
                   unit="×"
+                  saving={busy}
                   onSave={(next) => { const said = seats[entry - 1]?.seat ?? null; counting.send({ projectId, planKey: plan.key, at: line.place, entry, was: said, to: said, count: next }); }}
                 />
               </AssignmentRow>
