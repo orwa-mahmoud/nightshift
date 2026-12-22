@@ -171,8 +171,7 @@ impl Plans {
 }
 
 fn resolve(a: &Args) -> Result<Plans, Die> {
-    let workspace = workspace_root(Path::new(&a.project))
-        .map_err(|_| die(1, format!("no workspace at {}", a.project)))?;
+    let workspace = workspace_root(Path::new(&a.project)).map_err(|e| die(1, e.to_string()))?;
     let ns = records_folder(&workspace);
     if !ns.is_dir() || ns.is_symlink() {
         return Err(die(1, format!("{} - run Setup first", no_records(&workspace))));

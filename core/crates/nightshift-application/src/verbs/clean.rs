@@ -647,7 +647,10 @@ pub fn run(args: &[String]) -> u8 {
     let Ok(host) = nightshift_infra::paths::resolved(&project) else {
         return fail(&format!("cannot cd to {}", project.display()), 1);
     };
-    let workspace = workspace_root(&host).unwrap_or(host);
+    let workspace = match workspace_root(&host) {
+        Ok(root) => root,
+        Err(e) => return fail(&e.to_string(), 1),
+    };
     let pass = match find(&workspace, named.as_deref()) {
         Ok(p) => p,
         Err(e) => return fail(&e, 1),

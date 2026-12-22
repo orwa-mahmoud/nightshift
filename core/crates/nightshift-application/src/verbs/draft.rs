@@ -99,9 +99,12 @@ fn parse(args: &[String]) -> Result<Args, Stop> {
 
 fn site_of(a: &Args) -> Result<Site, Stop> {
     let project = a.project.clone().unwrap_or_else(super::host_project);
-    let site = workspace_root(&project)
+    let workspace = workspace_root(&project).map_err(|e| {
+        let (what, repair) = super::unusable(&e);
+        refuse(what, repair)
+    })?;
+    let site = Site::open(&workspace, super::named_shift())
         .ok()
-        .and_then(|w| Site::open(&w, super::named_shift()).ok())
         .filter(|s| s.state().root().is_dir());
     let site = site.ok_or_else(|| {
         refuse(

@@ -97,8 +97,9 @@ pub fn run(args: &[String]) -> u8 {
         }
         items.parse::<i128>().ok()
     };
-    let Ok(ws) = workspace_root(Path::new(&project)) else {
-        return fail(&format!("no workspace at {project}"));
+    let ws = match workspace_root(Path::new(&project)) {
+        Ok(root) => root,
+        Err(e) => return fail(&e.to_string()),
     };
     if !is_plain_folder(&records_folder(&ws)) {
         return fail(&no_records(&ws));

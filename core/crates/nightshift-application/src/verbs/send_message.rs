@@ -53,8 +53,9 @@ pub fn run(args: &[String]) -> u8 {
     if text.chars().all(char::is_whitespace) {
         return fail("the message is empty");
     }
-    let Ok(ws) = workspace_root(&project) else {
-        return fail(&format!("no workspace at {}", project.display()));
+    let ws = match workspace_root(&project) {
+        Ok(root) => root,
+        Err(e) => return fail(&e.to_string()),
     };
     let ns = records_folder(&ws);
     if !ns.is_dir() || std::fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink()) {

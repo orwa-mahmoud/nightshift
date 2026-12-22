@@ -464,12 +464,10 @@ fn answering(c: &Call) -> Result<(Site, PathBuf, Actor), u8> {
 
 /// The site and its state folder, or the refusal already printed.
 fn resolve(c: &Call) -> Result<(Site, PathBuf), u8> {
-    let Ok(workspace) = workspace_root(&c.project) else {
-        return Err(refuse(
-            &format!("workspace no workspace at {}", c.project.display()),
-            "run Setup in the project first",
-        ));
-    };
+    let workspace = workspace_root(&c.project).map_err(|e| {
+        let (what, repair) = super::unusable(&e);
+        refuse(&what, &repair)
+    })?;
     let ns = records_folder(&workspace);
     if !ns.is_dir() || fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(refuse(

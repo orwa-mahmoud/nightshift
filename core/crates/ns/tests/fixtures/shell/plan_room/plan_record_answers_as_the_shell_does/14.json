@@ -8,7 +8,7 @@
     "x"
   ],
   "stdout": {
-    "text": "refuse workspace no workspace at <root0.c>\nrepair run Setup in the project first\n"
+    "text": "refuse workspace This project's link, .nightshift-link, leads to <root0.c>/relative, and that folder is not there.\nrepair Bring that folder back, or set a new one up in its place with ns records-folder fresh \"<root0.c>/relative\" --apply.\n"
   },
   "stderr": {
     "text": ""

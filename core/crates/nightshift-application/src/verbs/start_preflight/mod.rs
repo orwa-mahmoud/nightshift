@@ -16,7 +16,7 @@ use nightshift_domain::layout::STATE_FOLDER;
 use nightshift_infra::site::Site;
 use nightshift_infra::starting::{self, Busy, Held};
 use nightshift_infra::verdicts::Verdicts;
-use nightshift_infra::workspace::{self, LINK_FILE};
+use nightshift_infra::workspace::{self, ChosenBy, Folders};
 use nightshift_infra::{hosts, shifts};
 
 const USAGE: &str = include_str!("../../../usage/start-preflight.txt");
@@ -114,8 +114,8 @@ fn exists_or_link(p: &Path) -> bool {
     std::fs::symlink_metadata(p).is_ok()
 }
 
-/// The workspace this start acts on, refusing a project it cannot resolve, a link that names no
-/// workspace, a host that opened another workspace, and a folder with no site.
+/// The folder this start was given and the workspace it acts on, refusing a project it cannot
+/// resolve and one whose records folder cannot be used.
 fn resolve(o: &Opts, v: &mut Verdicts) -> Result<(PathBuf, PathBuf), u8> {
     let Some(host_root) = nightshift_infra::paths::resolved(&o.project)
         .ok()
@@ -128,30 +128,41 @@ fn resolve(o: &Opts, v: &mut Verdicts) -> Result<(PathBuf, PathBuf), u8> {
         v.repair("invoke Start from the host-opened project folder");
         return Err(1);
     };
-    let mut ws = host_root.clone();
-    if exists_or_link(&host_root.join(LINK_FILE)) {
-        if let Ok(folders) = workspace::folders(&host_root) {
-            // A link that names the records folder itself leaves the project its own workspace.
-            let named = if workspace::records_name(&host_root) == STATE_FOLDER {
-                &folders.workspace
-            } else {
-                &folders.records
-            };
-            v.ok(&format!(
-                "link {} -> {}",
-                host_root.display(),
-                named.display()
-            ));
-            ws = folders.workspace;
-        } else {
-            v.refuse(&format!(
-                "link {LINK_FILE} does not name one existing Nightshift workspace"
-            ));
-            v.repair(&format!("rewrite {LINK_FILE} with one absolute path to a directory that already holds {STATE_FOLDER}/, or run link-workspace with an owner-provided path"));
-            return Err(1);
-        }
+    let found = workspace::folders(&host_root).map_err(|e| {
+        let (what, repair) = super::unusable(&e);
+        v.refuse(&what);
+        v.repair(&repair);
+        1_u8
+    })?;
+    chosen(&host_root, &found, v);
+    Ok((host_root, found.workspace))
+}
+
+/// Says what chose the records this start uses: the person's list, or the link of the folder it was
+/// given.
+fn chosen(host_root: &Path, found: &Folders, v: &mut Verdicts) {
+    let listed = workspace::choice(&found.workspace)
+        .ok()
+        .filter(|kept| kept.by == ChosenBy::List)
+        .and_then(|kept| workspace::in_use(&kept));
+    if let Some(said) = listed {
+        v.ok(&said.text);
+        return;
     }
-    Ok((host_root, ws))
+    if !workspace::has_link(host_root) {
+        return;
+    }
+    // A link that names the records folder itself leaves the project its own workspace.
+    let named = if workspace::records_name(host_root) == STATE_FOLDER {
+        &found.workspace
+    } else {
+        &found.records
+    };
+    v.ok(&format!(
+        "link {} -> {}",
+        host_root.display(),
+        named.display()
+    ));
 }
 
 fn binding(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<(), u8> {
@@ -163,11 +174,7 @@ fn binding(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<(), u8> {
     if opened == host_root {
         return Ok(());
     }
-    let bound = if exists_or_link(&opened.join(LINK_FILE)) {
-        workspace::workspace_root(&opened).unwrap_or_else(|_| opened.clone())
-    } else {
-        opened.clone()
-    };
+    let bound = workspace::workspace_root(&opened).unwrap_or_else(|_| opened.clone());
     if bound == ws {
         return Ok(());
     }

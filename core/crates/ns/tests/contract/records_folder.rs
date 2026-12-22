@@ -201,6 +201,29 @@ fn a_shift_runs_from_its_plan_to_the_archive_wherever_the_records_are() {
 }
 
 #[test]
+fn a_shifts_worktree_leaves_the_repositorys_link_as_git_has_it() {
+    let p = Project::new("records-tracked", Kept::Renamed);
+    p.file(LINK_FILE, "notes/night\n");
+    p.file(".gitignore", ".home/\nnotes/\n");
+    git(&p.at.project, &["add", ".gitignore", LINK_FILE]);
+    git(&p.at.project, &["commit", "-q", "-m", "say where the records are"]);
+    p.done(&["scaffold"]);
+    p.done(&["plan-new", "--name", "Night work"]);
+    p.record("plans/night-work/punch-list.md", LIST);
+    p.done(&["start-shift", "--plan", "night-work", "--host", "claude"]);
+
+    let site = Site::open(&p.at.project, None).expect("the site opens");
+    let worktree = shift_worktree_current(&site).expect("the shift has a worktree");
+    let link = fs::read_to_string(worktree.join(LINK_FILE)).expect("the link in the worktree");
+    assert_eq!(link, "notes/night\n");
+    git(&worktree, &["diff", "--quiet", "--exit-code"]);
+    // The path counts from the main checkout, so the worktree finds the one records folder.
+    let at = worktree.display().to_string();
+    let (said, code) = p.run(&["path", "--project", &at, "rules"]);
+    assert_eq!((said.trim(), code), (format!("{}/rules.json", p.shown()).as_str(), 0));
+}
+
+#[test]
 fn a_session_is_bound_to_the_folder_the_records_are_in() {
     for kept in Kept::BOTH {
         let p = Project::new("records-bind", kept);

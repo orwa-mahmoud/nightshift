@@ -35,7 +35,7 @@ impl Asked {
     fn workspace(&self) -> Result<PathBuf, String> {
         let project = nightshift_infra::paths::resolved(&self.project)
             .map_err(|_| format!("cannot cd to {}", self.project.display()))?;
-        Ok(workspace_root(&project).unwrap_or(project))
+        workspace_root(&project).map_err(|e| e.to_string())
     }
 }
 

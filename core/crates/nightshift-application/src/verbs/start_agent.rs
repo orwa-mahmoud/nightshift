@@ -647,12 +647,10 @@ impl Agent<'_> {
 /// The parent shift, checked: a live shift in a project that keeps several, not an agent, with no stop
 /// order.
 fn parent_site(o: &Opts) -> Result<Site, u8> {
-    let Ok(ws) = workspace::workspace_root(&o.project) else {
-        return Err(super::refuse(
-            &format!("workspace no workspace at {}", o.project.display()),
-            Some("run Setup in the project first"),
-        ));
-    };
+    let ws = workspace::workspace_root(&o.project).map_err(|e| {
+        let (what, repair) = super::unusable(&e);
+        super::refuse(&what, Some(&repair))
+    })?;
     let ns = workspace::records_folder(&ws);
     if !nightshift_infra::state_dir::is_plain_folder(&ns) {
         return Err(super::refuse(

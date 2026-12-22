@@ -7,7 +7,7 @@ use nightshift_infra::drafts;
 use nightshift_infra::history::history_table;
 use nightshift_infra::receipts_index::write_index;
 use nightshift_infra::site::Site;
-use nightshift_infra::workspace::{workspace_root, LINK_FILE};
+use nightshift_infra::workspace::workspace_root;
 
 const USAGE: &str = include_str!("../../usage/pages.txt");
 
@@ -35,17 +35,13 @@ pub fn run(args: &[String]) -> u8 {
             other => return fail(&format!("pages: unknown argument: {other}"), 1),
         }
     }
-    let no_workspace = || {
-        fail(
-            &format!("pages: invalid {LINK_FILE} - Nightshift will not guess a workspace"),
-            1,
-        )
+    let workspace = match workspace_root(&project) {
+        Ok(root) => root,
+        Err(e) => return fail(&format!("pages: {e}"), 1),
     };
-    let Ok(workspace) = workspace_root(&project) else {
-        return no_workspace();
-    };
-    let Ok(site) = Site::open(&workspace, super::named_shift()) else {
-        return no_workspace();
+    let site = match Site::open(&workspace, super::named_shift()) {
+        Ok(site) => site,
+        Err(e) => return fail(&format!("pages: the layout table cannot be read: {e}"), 1),
     };
     let Some(root) = archive::root(&site) else {
         return fail(&format!("pages: {}", archive::root_outside(&site)), 2);

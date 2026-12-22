@@ -95,7 +95,6 @@ pub(super) fn plain(path: Option<PathBuf>) -> String {
 pub(super) fn punch(
     r: &mut Report,
     site: &Site,
-    link: &str,
     seen: &mut Seen,
     unusable: bool,
 ) -> (usize, usize, usize) {
@@ -115,23 +114,21 @@ pub(super) fn punch(
             ));
         }
     }
-    if link != "invalid" {
-        let tally = crate::preflight_needs::assess(site).tally();
+    let tally = crate::preflight_needs::assess(site).tally();
+    r.fact(said!(
+        "preflight",
+        "preflight: {count} open items, {gapped} with gaps",
+        count = tally.items,
+        gapped = tally.gapped
+    ));
+    if tally.gaps.is_empty() {
+        r.fact(said!("preflightNoGaps", "gaps: none"));
+    } else {
         r.fact(said!(
-            "preflight",
-            "preflight: {count} open items, {gapped} with gaps",
-            count = tally.items,
-            gapped = tally.gapped
+            "preflightGaps",
+            "gaps: {gaps}",
+            gaps = tally.gaps.join(", ")
         ));
-        if tally.gaps.is_empty() {
-            r.fact(said!("preflightNoGaps", "gaps: none"));
-        } else {
-            r.fact(said!(
-                "preflightGaps",
-                "gaps: {gaps}",
-                gaps = tally.gaps.join(", ")
-            ));
-        }
     }
     receipt_lines(r, site, unusable);
     staged_counts(r, site)

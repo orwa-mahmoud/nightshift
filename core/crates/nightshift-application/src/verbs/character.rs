@@ -180,8 +180,9 @@ pub fn run(args: &[String]) -> u8 {
         .project
         .as_ref()
         .map_or_else(super::host_project, PathBuf::from);
-    let Ok(workspace) = workspace_root(&project) else {
-        return refused(&format!("no workspace at {}", project.display()));
+    let workspace = match workspace_root(&project) {
+        Ok(root) => root,
+        Err(e) => return refused(&e.to_string()),
     };
     if a.plan.is_some() && (words != [LIST] || a.shift.is_some()) {
         return usage_error("--plan goes with list, and without --shift");

@@ -134,8 +134,7 @@ pub(super) fn asked(args: &[String], workspace: &Path) -> Result<Option<Proposal
 pub(super) fn work(args: &[String]) -> Result<String, String> {
     let a = parse(args)?;
     let project = a.project.clone().unwrap_or_else(super::host_project);
-    let workspace =
-        workspace_root(&project).map_err(|_| format!("no workspace at {}", project.display()))?;
+    let workspace = workspace_root(&project).map_err(|e| e.to_string())?;
     let Read {
         site,
         rule,

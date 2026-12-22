@@ -124,6 +124,12 @@ fn help(usage: &str) -> String {
         .replace(RECORDS, &records)
 }
 
+/// What is refused, and what puts it right, when the folders of a project cannot be told.
+pub(crate) fn unusable(error: &nightshift_infra::workspace::WorkspaceError) -> (String, String) {
+    let told = nightshift_infra::workspace::explained(error);
+    (format!("workspace {}", told.wrong.text), told.fix.text)
+}
+
 /// The repair of a refusal whose record in the project of `site` could not be written.
 fn write_again(site: &nightshift_infra::site::Site) -> String {
     format!(

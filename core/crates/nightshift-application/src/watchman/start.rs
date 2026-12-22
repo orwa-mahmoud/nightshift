@@ -7,7 +7,7 @@ use super::{
     StateKind, Watch, WatchHost,
 };
 use nightshift_infra::prompt::Prompt;
-use nightshift_infra::workspace::{records_folder, records_name};
+use nightshift_infra::workspace::{choice, records_folder, records_name};
 use nightshift_infra::{cast, computer_use};
 
 fn usage_error(message: &str) -> ExitCode {
@@ -90,6 +90,10 @@ fn open_site(project: &Path, run: Option<String>) -> Result<(PathBuf, Site), u8>
         eprintln!("watchman: cannot cd to {}", project.display());
         return Err(1);
     };
+    if let Err(e) = choice(&project) {
+        eprintln!("watchman: {e}");
+        return Err(1);
+    }
     if !records_folder(&project).is_dir() {
         eprintln!(
             "watchman: no {} at {}",

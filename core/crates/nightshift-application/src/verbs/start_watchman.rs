@@ -164,8 +164,9 @@ pub fn run(args: &[String]) -> u8 {
         print!("{}", hosts::ownership_refusal(&root, &host));
         return 2;
     }
-    let Ok(ws) = workspace::workspace_root(&workspace::project_of(Path::new(&project))) else {
-        return fail(&format!("invalid {} at {project}", workspace::LINK_FILE), 1);
+    let ws = match workspace::workspace_root(&workspace::project_of(Path::new(&project))) {
+        Ok(root) => root,
+        Err(e) => return fail(&e.to_string(), 1),
     };
     let no_records = || {
         fail(

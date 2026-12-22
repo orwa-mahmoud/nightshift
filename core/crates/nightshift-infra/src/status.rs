@@ -23,6 +23,7 @@ use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder, version_text};
 use crate::watchman_start::{self, Watching};
 use crate::work_mode::WorkMode;
+use crate::workspace::{choice, explained, in_use, Explained, WorkspaceError};
 use crate::{
     agents, closing, computer_use, evidence_compare, installs, lease, plugin, prefs, process,
     receipts, recovery, rules_check, shift_records, work_target, worker,
@@ -44,6 +45,26 @@ fn line_of(path: Option<std::path::PathBuf>, n: usize) -> String {
 fn fact(out: &mut String, label: &str, value: &str) {
     let value = if value.is_empty() { "none" } else { value };
     put!(out, "{label} {value}\n");
+}
+
+/// The report for a project whose records folder cannot be told: what is wrong, and the way to put
+/// it right.
+#[must_use]
+pub fn unusable(project: &Path, why: &WorkspaceError) -> String {
+    let Explained { wrong, fix, .. } = explained(why);
+    format!(
+        "Nightshift Status\nNightshift: not usable at {}\n{}\n{}\n",
+        project.display(),
+        wrong.text,
+        fix.text
+    )
+}
+
+/// The records folder in use, when something chose it.
+fn records_folder(out: &mut String, site: &Site) {
+    if let Some(said) = choice(site.workspace()).ok().and_then(|c| in_use(&c)) {
+        put!(out, "{}\n", said.text);
+    }
 }
 
 /// The report for a workspace with no state folder.
@@ -97,6 +118,7 @@ pub fn shifts_only(site: &Site) -> String {
         all.len()
     );
     fact(&mut out, "schema", &version_text(site).unwrap_or_default());
+    records_folder(&mut out, site);
     if work_target::work_mode(site).is_some() {
         work_place(&mut out, site);
     }
@@ -454,6 +476,7 @@ fn facts(
     punch_text: &str,
 ) {
     fact(out, "schema", &version_text(site).unwrap_or_default());
+    records_folder(out, site);
     shift_lines(out, site, all);
     if all.len() > 1 {
         fact(out, "shift", &site.selected_shift().unwrap_or_default());

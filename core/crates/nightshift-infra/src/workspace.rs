@@ -59,6 +59,32 @@ pub struct Choice {
     pub other: Option<PathBuf>,
 }
 
+/// Which records folder is in use and what chose it, as a person reads it; `None` for the default
+/// one, which nothing chose.
+#[must_use]
+pub fn in_use(choice: &Choice) -> Option<Said> {
+    let records = shown(&choice.records);
+    match (choice.by, &choice.other) {
+        (ChosenBy::Default, _) => None,
+        (ChosenBy::Link, _) => Some(said!(
+            "recordsLinked",
+            "records folder {records}, named by the project's link",
+            records = records
+        )),
+        (ChosenBy::List, None) => Some(said!(
+            "recordsListed",
+            "records folder {records}, named by your project list",
+            records = records
+        )),
+        (ChosenBy::List, Some(other)) => Some(said!(
+            "recordsListedOverLink",
+            "records folder {records}, named by your project list; the project's link names {other}, which is not used",
+            records = records,
+            other = shown(other)
+        )),
+    }
+}
+
 /// Why a project's folders could not be told.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WorkspaceError {

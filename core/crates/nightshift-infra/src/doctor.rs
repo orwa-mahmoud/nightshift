@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::inbox;
-use nightshift_domain::layout::{LAYOUT_VERSION, STATE_FOLDER};
+use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::migrate::{offer, Offer, Record};
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::{count_boxes, open_boxes_anywhere};
@@ -20,7 +20,9 @@ use crate::shift_page::REVIEW_DISPOSITIONS;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder, kind, version_text};
 use crate::work_mode::WorkMode;
-use crate::workspace::{records_name, LINK_FILE};
+use crate::workspace::{
+    explained, in_use, records_name, Choice, ChosenBy, Explained, WorkspaceError,
+};
 use crate::{
     hosts, installs, migrate, plugin, policy_view, provision, receipts, repositories,
     shift_records, status, work_target,
@@ -48,15 +50,34 @@ enum Act {
     Blocked,
 }
 
-/// Where the report was asked from: the folder named, the workspace it resolves to, and whether
-/// its link resolved.
+/// Where the report was asked from: the folder named, and the workspace it belongs to.
 pub struct Origin {
     pub host: PathBuf,
     pub workspace: PathBuf,
-    pub link: &'static str,
+    /// Whether the folder named has a link.
+    pub linked: bool,
+    /// The records folder of the workspace, or why it cannot be told.
+    pub kept: Result<Choice, WorkspaceError>,
     /// The core that answers: its version, and the app contract it speaks.
     pub core: &'static str,
     pub contract: String,
+}
+
+impl Origin {
+    /// How the link of the folder named stands.
+    fn link(&self) -> &'static str {
+        match &self.kept {
+            _ if !self.linked => "absent",
+            Err(
+                WorkspaceError::Link(_)
+                | WorkspaceError::Unaccepted { .. }
+                | WorkspaceError::Gone {
+                    by: ChosenBy::Link, ..
+                },
+            ) => "invalid",
+            _ => "valid",
+        }
+    }
 }
 
 /// How one thing Doctor looked at stands.
@@ -234,30 +255,33 @@ pub fn missing(origin: &Origin) -> String {
     examine_missing(origin).0
 }
 
-/// The report of a host folder whose workspace has no records folder, with its findings.
+/// The report of a host folder whose workspace has no records folder, or one that cannot be told,
+/// with its findings.
 #[must_use]
 pub fn examine_missing(origin: &Origin) -> (String, Vec<Finding>) {
-    let mut r = link(origin);
-    r.broken(said!(
-        "notSetUp",
-        "no {records}/ at {workspace}",
-        records = records_name(&origin.workspace),
-        workspace = origin.workspace.display()
-    ));
-    r.act(
-        Act::Confirm,
-        said!(
+    let mut r = opening(origin);
+    if origin.kept.is_ok() {
+        r.broken(said!(
             "notSetUp",
-            "run Nightshift setup from the project you want to change (not a ChatGPT scratch workspace)"
-        ),
-    );
+            "no {records}/ at {workspace}",
+            records = records_name(&origin.workspace),
+            workspace = origin.workspace.display()
+        ));
+        r.act(
+            Act::Confirm,
+            said!(
+                "notSetUp",
+                "run Nightshift setup from the project you want to change (not a ChatGPT scratch workspace)"
+            ),
+        );
+    }
     r.area = "versions";
     versions::versions(&mut r, origin);
     let mut out = format!(
         "Nightshift Doctor\nHost:        {}\nWorkspace:   {}\nLink:        {}\nNightshift:  missing\n",
         origin.host.display(),
         origin.workspace.display(),
-        origin.link
+        origin.link()
     );
     block(&mut out, "Facts", &r.facts);
     out.push_str("\nresolved policy\nnone\n");
@@ -270,39 +294,38 @@ pub fn examine_missing(origin: &Origin) -> (String, Vec<Finding>) {
     (out, r.findings)
 }
 
-/// What the link check says before any report: its fact, or its warning and action.
-fn link(origin: &Origin) -> Report {
+/// What every report says first: the workspace and the records folder in use, or why that folder
+/// cannot be told and what puts it right.
+fn opening(origin: &Origin) -> Report {
     let mut r = Report {
         area: "project",
         ..Report::default()
     };
-    match origin.link {
-        "valid" => r.fact(said!(
+    let kept = match &origin.kept {
+        Ok(kept) => kept,
+        Err(e) => {
+            let Explained { wrong, fix, .. } = explained(e);
+            r.broken(wrong);
+            r.act(Act::Confirm, fix);
+            return r;
+        }
+    };
+    if origin.host == origin.workspace {
+        r.fact(said!(
+            "unlinked",
+            "task root is the workspace: {host}",
+            host = origin.host.display()
+        ));
+    } else {
+        r.fact(said!(
             "linked",
             "task root {host} links to workspace {workspace}",
             host = origin.host.display(),
             workspace = origin.workspace.display()
-        )),
-        "invalid" => {
-            r.broken(said!(
-                "linkInvalid",
-                "invalid {LINK_FILE} — Nightshift will not guess a workspace"
-            ));
-            r.act(
-                Act::Confirm,
-                said!(
-                    "linkInvalid",
-                    "replace {LINK_FILE} with an absolute path to a directory that already contains {records}/, using {command}",
-                    records = STATE_FOLDER,
-                    command = command("link-workspace")
-                ),
-            );
-        }
-        _ => r.fact(said!(
-            "unlinked",
-            "task root is the workspace: {host}",
-            host = origin.host.display()
-        )),
+        ));
+    }
+    if let Some(said) = in_use(kept) {
+        r.fact(said);
     }
     r
 }
@@ -332,7 +355,7 @@ fn header(origin: &Origin, seen: &Seen) -> String {
         "Nightshift Doctor\nHost:        {}\nWorkspace:   {}\nLink:        {}\nWork target: {}\nRecorded:    {}\n",
         origin.host.display(),
         origin.workspace.display(),
-        origin.link,
+        origin.link(),
         seen.target,
         seen.host_rec
     );
@@ -370,7 +393,7 @@ pub fn report(site: &Site, origin: &Origin) -> String {
 /// also say how each installed host's hooks stand, which the text leaves to `ns hosts`.
 #[must_use]
 pub fn examine(site: &Site, origin: &Origin) -> (String, Vec<Finding>) {
-    let mut r = link(origin);
+    let mut r = opening(origin);
     r.shift = site.selected_shift();
     r.area = "records";
     tracked(&mut r, site);
@@ -398,7 +421,7 @@ pub fn examine(site: &Site, origin: &Origin) -> (String, Vec<Finding>) {
     provisioning(&mut r, site);
     registered::registered(&mut r, site, origin);
     r.area = "shifts";
-    let staged = punch(&mut r, site, origin.link, &mut seen, unusable_receipts);
+    let staged = punch(&mut r, site, &mut seen, unusable_receipts);
     r.area = "records";
     inbox_lines(&mut r, site);
     older::older_records(&mut r, site);

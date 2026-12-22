@@ -1,6 +1,7 @@
 //! The person's room for a project: a folder of their own outside the repository,
-//! `<user folder>/rooms/<project id>/`, holding their personal records, the revisions of pulled
-//! instructions they accepted, and an optional layout file that moves personal keys into it.
+//! `<user folder>/rooms/<project id>/`, holding their personal records, the revisions they accepted
+//! of pulled instructions and of the project's link, and an optional layout file that moves personal
+//! keys into it.
 //! It may keep its own Git history; it never has a remote Nightshift gave it.
 
 use std::collections::BTreeMap;
@@ -21,7 +22,7 @@ use crate::workspace::records_folder;
 const ROOMS_FOLDER: &str = "rooms";
 /// The room's layout file: `{ "<key>": "<path>" }`, a relative path inside the room.
 pub const LAYOUT_FILE: &str = "layout.json";
-/// The room's record of the pulled instructions the person accepted.
+/// The room's record of the pulled instructions, and the link to the records, the person accepted.
 pub const ACCEPTED_FILE: &str = "accepted.tsv";
 
 /// The room of the workspace at `workspace`; `None` when the person has no Nightshift folder.
@@ -80,7 +81,8 @@ pub fn records(room: &Path) -> Result<Vec<String>, String> {
     Ok(found)
 }
 
-/// The revisions the person accepted, by path inside the records folder.
+/// The revisions the person accepted, by path inside the records folder; the project's link by its
+/// own name.
 ///
 /// # Errors
 /// The record exists and cannot be read.

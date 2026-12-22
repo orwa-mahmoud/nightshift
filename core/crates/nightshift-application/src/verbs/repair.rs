@@ -95,11 +95,9 @@ fn parse(args: &[String]) -> Result<Args, Stop> {
 
 fn workspace(a: &Args) -> Result<PathBuf, Stop> {
     let project = a.project.clone().unwrap_or_else(super::host_project);
-    workspace_root(&project).map_err(|_| {
-        refuse(
-            format!("workspace no workspace at {}", project.display()),
-            "run Setup in the project first",
-        )
+    workspace_root(&project).map_err(|e| {
+        let (what, repair) = super::unusable(&e);
+        refuse(what, repair)
     })
 }
 

@@ -436,7 +436,10 @@ pub fn run(args: &[String]) -> u8 {
     let Ok(host) = nightshift_infra::paths::resolved(&project) else {
         return die(&format!("cannot cd to {project}"));
     };
-    let workspace = workspace_root(&host).unwrap_or_else(|_| host.clone());
+    let workspace = match workspace_root(&host) {
+        Ok(root) => root,
+        Err(e) => return die(&e.to_string()),
+    };
     let site = match Site::open(&workspace, super::named_shift()) {
         Ok(s) => s,
         Err(e) => return die(&format!("the layout table cannot be read: {e}")),

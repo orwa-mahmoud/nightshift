@@ -95,6 +95,7 @@ mod receipts_ignore;
 mod receipts_index;
 mod record;
 mod recorded;
+mod records_choice;
 mod records_folder;
 mod records_guard;
 mod recovery;

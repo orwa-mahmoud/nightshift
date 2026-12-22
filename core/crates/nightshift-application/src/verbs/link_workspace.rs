@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use nightshift_infra::setup::record_workspace_link;
-use nightshift_infra::workspace::{records_name, workspace_root};
+use nightshift_infra::workspace::{records_folder, records_name, workspace_root};
 
 fn fail(message: &str, code: u8) -> u8 {
     eprintln!("link-workspace: {message}");
@@ -33,7 +33,7 @@ pub fn run(args: &[String]) -> u8 {
     let Some(workspace) = workspace.filter(|w| !w.as_os_str().is_empty()) else {
         return fail("--workspace is required", 2);
     };
-    if record_workspace_link(&host, &workspace).is_err() {
+    if !workspace.is_absolute() || !records_folder(&workspace).is_dir() {
         return fail(
             &format!(
                 "target must be an absolute existing workspace containing {}/",
@@ -41,6 +41,9 @@ pub fn run(args: &[String]) -> u8 {
             ),
             1,
         );
+    }
+    if let Err(e) = record_workspace_link(&host, &workspace) {
+        return fail(&e.to_string(), 1);
     }
     let task_root = nightshift_infra::paths::resolved(&host).unwrap_or(host.clone());
     let linked = workspace_root(&host).map_or_default(|w| w.display().to_string());

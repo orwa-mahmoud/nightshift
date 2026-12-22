@@ -200,11 +200,9 @@ fn caller(own: &Site, named: &str) -> Option<Caller> {
 
 fn item(a: &Args) -> Result<Item, Stop> {
     let project = a.project.clone().unwrap_or_else(super::host_project);
-    let workspace = workspace_root(&project).map_err(|_| {
-        refuse(
-            format!("workspace no workspace at {}", project.display()),
-            "run Setup in the project first",
-        )
+    let workspace = workspace_root(&project).map_err(|e| {
+        let (what, repair) = super::unusable(&e);
+        refuse(what, repair)
     })?;
     let named = Some(a.shift.clone()).filter(|r| !r.is_empty());
     let own = Site::choose(&workspace, named).map_err(|e| {
@@ -681,8 +679,11 @@ fn list_file(a: &Args) -> Result<(Site, PathBuf), Stop> {
         return Ok((it.site, file));
     }
     let project = a.project.clone().unwrap_or_else(super::host_project);
-    let found = workspace_root(&project).ok().and_then(|w| {
-        let site = Site::open(&w, None).ok()?;
+    let workspace = workspace_root(&project).map_err(|e| {
+        let (what, repair) = super::unusable(&e);
+        refuse(what, repair)
+    })?;
+    let found = Site::open(&workspace, None).ok().and_then(|site| {
         let file = nightshift_infra::plans::list_of(&site, &a.plan)?;
         Some((site, file))
     });
