@@ -154,7 +154,7 @@ export const EntryView = ({ place, catalog, entryKey, fresh, onAsk }: Readonly<P
   const broken = (detail.data?.problems.length ?? 0) > 0;
   const toggleHidden = (scope: CatalogScope) => {
     if (entry === undefined) return;
-    send.mutate(entry.hiddenFor.includes(scope) ? { action: CATALOG_ACTIONS.show, scope, key: hidingKey(catalog, entry, scope) } : { action: CATALOG_ACTIONS.hide, scope, key: entry.key }, { onSuccess: () => void detail.refetch() });
+    send.mutate(entry.hiddenFor.includes(scope) ? { action: CATALOG_ACTIONS.show, scope, key: hidingKey(catalog, entry.key, scope) } : { action: CATALOG_ACTIONS.hide, scope, key: entry.key }, { onSuccess: () => void detail.refetch() });
   };
 
   return (
@@ -225,7 +225,7 @@ export const EntryView = ({ place, catalog, entryKey, fresh, onAsk }: Readonly<P
                       const HideIcon = hidden ? IconEye : IconEyeOff;
                       return (
                         <Menu.Item key={scope} leftSection={<HideIcon size={ICON} />} onClick={() => { toggleHidden(scope); }} data-testid={`entry-hide-${scope}`}>
-                          {t(hidden ? (hidingKey(catalog, entry, scope) === entry.key ? "entry.show" : "entry.showFolder") : "entry.hide")}: {t(`scopes.${scope}`)}
+                          {t(hidden ? (hidingKey(catalog, entry.key, scope) === entry.key ? "entry.show" : "entry.showFolder") : "entry.hide")}: {t(`scopes.${scope}`)}
                         </Menu.Item>
                       );
                     })}

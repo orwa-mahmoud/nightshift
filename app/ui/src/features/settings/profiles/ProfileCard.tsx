@@ -62,7 +62,7 @@ const ProfileMenu = ({ entry, catalog, projects, busy, onChange, onEdit, onCopy 
   const { t: tCatalogs } = useTranslation(NAMESPACES.catalogs);
   const [deleting, setDeleting] = useState(false);
   const hidden = entry.hiddenFor.includes(CATALOG_SCOPES.person);
-  const hiding = hidingKey(catalog, entry, CATALOG_SCOPES.person);
+  const hiding = hidingKey(catalog, entry.key, CATALOG_SCOPES.person);
   const users = projects.filter((project) => usesProfile(project, entry.key));
   return (
     <>
