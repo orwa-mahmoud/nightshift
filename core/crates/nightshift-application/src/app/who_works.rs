@@ -8,6 +8,7 @@ use std::path::Path;
 use serde_json::{json, Map, Value};
 
 use nightshift_domain::assignment_places::{words, Written};
+use nightshift_domain::fits::OPEN_ITEM;
 use nightshift_domain::plan_records::{HostSeat, Plan, PlanItem};
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::review::Verdict;
@@ -283,16 +284,15 @@ fn refused(why: impl Into<String>) -> PlansError {
 /// One suggestion of the request, for an open item of the plan.
 fn read(v: &Value, items: &[PlanItem], text: &str) -> Result<Suggestion, PlansError> {
     let f = plans::object(v, &["item", "seat", "why", "files"])?;
-    let item = items
-        .iter()
-        .filter(|i| i.state == ItemState::Open)
-        .find(|i| match f.get("item") {
-            Some(Value::String(id)) => i.id.as_ref() == Some(id),
-            Some(Value::Number(n)) => n.as_u64() == Some(i.number as u64),
-            _ => false,
-        })
+    let said = f.get("item").map_or_default(|item| {
+        item.as_str()
+            .map_or_else(|| item.to_string(), str::to_owned)
+    });
+    let open = || items.iter().filter(|i| i.state == ItemState::Open);
+    let item = open()
+        .find(|i| i.id.as_ref() == Some(&said) || i.number.to_string() == said)
         .and_then(|i| i.id.clone())
-        .ok_or_else(|| refused("the plan has no such open item"))?;
+        .ok_or_else(|| refused(OPEN_ITEM.refusal(&said, open())))?;
     let why = f
         .get("why")
         .and_then(Value::as_str)

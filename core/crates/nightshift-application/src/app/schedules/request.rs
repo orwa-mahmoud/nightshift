@@ -2,6 +2,8 @@
 
 use nightshift_infra::workspace::records_folder;
 
+use crate::app::find::no_project;
+
 use super::{list, projects, value, PathBuf, Schedule, ScheduleError, Value, ID_MAX, LAYOUT_VERSION};
 
 /// Where a schedule lives: the person's own folder, or a project's.
@@ -71,9 +73,7 @@ pub fn place_of(target: &Value) -> Result<Place, ScheduleError> {
             person: false,
             project: Some(PathBuf::from(p.path)),
         }),
-        None => Err(ScheduleError::Invalid(format!(
-            "no project {id} in the person's project list"
-        ))),
+        None => Err(ScheduleError::Invalid(no_project(id))),
     }
 }
 

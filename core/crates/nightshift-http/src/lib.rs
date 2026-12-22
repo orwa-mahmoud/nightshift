@@ -25,6 +25,7 @@ use nightshift_application::app::look_up::LookUp;
 use nightshift_application::app::schedules::Scheduler;
 use nightshift_application::app::skills::Skills;
 use nightshift_application::app::{catalog, connectors, contract, find, plans, projects, settings};
+use nightshift_domain::fits::{titled, PLAN};
 use nightshift_infra::site::Site;
 use nightshift_infra::{migrate, workspace};
 use tiny_http::{Request, Server};
@@ -260,7 +261,10 @@ fn page_to_open(options: &Options) -> Result<String, String> {
         .iter()
         .find(|p| p.key == wanted)
         .or_else(|| waiting.iter().find(|p| p.name == wanted))
-        .ok_or_else(|| format!("{} has no waiting plan {wanted}", project.name))?;
+        .ok_or_else(|| {
+            let there = waiting.iter().map(|p| titled(&p.key, &p.name));
+            format!("in {}, {}", project.name, PLAN.refusal(&wanted, there))
+        })?;
     Ok(find::plan_path(&project.id, &plan.key))
 }
 

@@ -12,6 +12,7 @@ use nightshift_domain::assignment_places::written_json;
 use nightshift_domain::commit_policy::Commits;
 use nightshift_domain::competition::{Candidates, Pace, Plan as Competition};
 use nightshift_domain::competition_edit::Change as CompetitionChange;
+use nightshift_domain::fits::ITEM;
 use nightshift_domain::judging::Strategy;
 use nightshift_domain::plan_edit::{self, Edit, Lack, Parts, Refused};
 use nightshift_domain::plan_records::Plan;
@@ -87,17 +88,19 @@ fn parts(f: &Map<String, Value>) -> Result<Parts, PlansError> {
 
 /// The id of the item the request names, by its id or by its place in the list.
 pub(super) fn item(f: &Map<String, Value>, plan: &Plan) -> Result<String, PlansError> {
-    let id = match f.get("item") {
-        Some(Value::String(id)) => Some(id.clone()),
-        Some(Value::Number(n)) => plan
-            .items
-            .iter()
-            .find(|i| Some(i.number) == n.as_u64().and_then(|n| usize::try_from(n).ok()))
-            .and_then(|i| i.id.clone()),
+    let (said, id) = match f.get("item") {
+        Some(Value::String(id)) => (id.clone(), Some(id.clone())),
+        Some(Value::Number(n)) => (
+            n.to_string(),
+            plan.items
+                .iter()
+                .find(|i| Some(i.number) == n.as_u64().and_then(|n| usize::try_from(n).ok()))
+                .and_then(|i| i.id.clone()),
+        ),
         _ => return Err(PlansError::Invalid),
     };
     id.filter(|id| plan.items.iter().any(|i| i.id.as_ref() == Some(id)))
-        .ok_or_else(|| PlansError::Refused(Some("the plan has no such item".to_owned())))
+        .ok_or_else(|| PlansError::Refused(Some(ITEM.refusal(&said, &plan.items))))
 }
 
 /// How the shift works, as the request says it: a choice left out or null stays as it is.

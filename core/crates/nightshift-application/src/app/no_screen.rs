@@ -10,6 +10,7 @@ use nightshift_infra::labels::{none_named, PRIORITIES};
 
 use super::contract::{list, value};
 use super::drafts;
+use super::find::no_project;
 use super::plans::{self, PlansError};
 use super::projects;
 
@@ -69,11 +70,7 @@ pub fn run(key: &str, args: &Map<String, Value>) -> Result<Value, String> {
     let (Some(project), Some(id)) = (given("projectId"), given("decisionId")) else {
         return Err("projectId and decisionId must be text".to_owned());
     };
-    let listed = projects::list()?.1;
-    let found = listed.iter().find(|p| p.id == project).ok_or_else(|| {
-        let named = listed.iter().map(|p| fits::titled(&p.id, &p.name));
-        fits::PROJECT.refusal(project, named)
-    })?;
+    let found = projects::by_id(project)?.ok_or_else(|| no_project(project))?;
     let folder = Path::new(&found.path);
     let answers = key == super::contract::text("ANSWER_ACTION");
     if answers {

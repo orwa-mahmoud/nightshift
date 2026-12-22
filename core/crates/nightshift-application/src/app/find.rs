@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 
 use nightshift_domain::calendar::{utc_epoch, utc_text};
 use nightshift_domain::find::{self as domain, Candidate, Facet, Kind, Outcome};
+use nightshift_domain::fits::{titled, PROJECT};
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::shift_review::{Check, FindingKind, Review};
@@ -35,6 +36,20 @@ pub(super) const FINDINGS_TAB: &str = "?tab=findings";
 pub(super) const HEALTH_TAB: &str = "?tab=health";
 /// The shift page's section that lists its evidence.
 const EVIDENCE_SECTION: &str = "?section=receipts";
+
+/// Why nothing works in the project whose id is `id`: its folder is gone, or the person's list
+/// holds no such project, with the ones it does.
+#[must_use]
+pub fn no_project(id: &str) -> String {
+    let all = match super::projects::list() {
+        Ok((_, all)) => all,
+        Err(why) => return why,
+    };
+    match all.iter().find(|p| p.id == id) {
+        Some(gone) => format!("the folder of {} is no longer at {}", gone.name, gone.path),
+        None => PROJECT.refusal(id, all.iter().map(|p| titled(&p.id, &p.name))),
+    }
+}
 
 /// One place a request may mean.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -282,7 +297,7 @@ fn shift_candidates(
     let turned_at = turned.iter().filter_map(|(_, at)| *at).max();
     let mut facets: Vec<Facet> = turned.into_iter().map(|(f, _)| f).collect();
     facets.push(Facet {
-        outcomes: shift_outcome(shift.state),
+        outcomes: shift_outcome(shift.standing()),
         day: turned_at.and_then(day_of),
     });
     out.push(candidate(

@@ -1,11 +1,13 @@
 //! Waiting plans, parked decisions and the role defaults, as the app shows them, read from the
 //! text of their files.
 
+use std::fmt;
 use std::sync::LazyLock;
 
 use regex::Regex;
 
 use crate::assignment::Assignment;
+use crate::fits::titled;
 use crate::person::{Actor, COMPUTER};
 use crate::punch::{item_line, ItemState};
 use crate::worker_seats::{self, Seat, EARLIER_BUILDER};
@@ -72,6 +74,14 @@ pub struct PlanItem {
     pub competition: Option<crate::competition::Plan>,
     /// The lines under its item line, as written.
     pub body: Vec<String>,
+}
+
+/// The item as a list of items names it: its id, else its place in the list, and its title.
+impl fmt::Display for PlanItem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let place = self.number.to_string();
+        f.write_str(&titled(self.id.as_deref().unwrap_or(&place), &self.title))
+    }
 }
 
 /// One waiting plan.

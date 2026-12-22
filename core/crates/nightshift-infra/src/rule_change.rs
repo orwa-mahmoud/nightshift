@@ -178,7 +178,10 @@ fn usable(rule: &Rule, value: Option<&Value>) -> Result<(), String> {
 }
 
 /// Whether what `value` names for `rule` is there: the agents of a role, or the project's profile.
-fn named(site: &Site, rule: &Rule, value: &Value) -> Result<(), String> {
+///
+/// # Errors
+/// It is not, and the ones there are.
+pub(crate) fn named(site: &Site, rule: &Rule, value: &Value) -> Result<(), String> {
     match keys(rule).as_slice() {
         ["agents", "coordinator" | "builder" | "reviewer", "host"] => agent(site, value),
         ["agents", "coordinator" | "builder" | "reviewer", "fallback"] => value

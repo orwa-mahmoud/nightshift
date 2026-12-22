@@ -15,6 +15,7 @@ use nightshift_infra::app_store::{AppStore, Lazy};
 use super::catalog::Delegated;
 use super::chat::{Chat, ChatError};
 use super::contract::list;
+use super::find::no_project;
 
 /// Why a delegations request did not do what was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -145,7 +146,7 @@ impl Delegations {
         for p in d.projects.iter().filter(|p| !projects.contains(p)) {
             super::projects::by_id(p)
                 .map_err(DelegationError::Store)?
-                .ok_or_else(|| DelegationError::Invalid(format!("there is no project {p}")))?;
+                .ok_or_else(|| DelegationError::Invalid(no_project(p)))?;
         }
         let conversation = d
             .conversation

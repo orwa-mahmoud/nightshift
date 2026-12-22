@@ -663,7 +663,7 @@ impl Chat {
             .filter(|r| {
                 r.role == super::shifts::Role::Shift
                     && r.archive.is_none()
-                    && r.state != nightshift_domain::shift_records::ShiftState::Ended
+                    && r.standing() != nightshift_domain::shift_records::ShiftState::Ended
             })
             .map(|r| r.id.as_str())
             .collect();
@@ -732,9 +732,8 @@ impl Chat {
     ) -> Result<Summary, ChatError> {
         let (cwd, name) = match project.as_deref() {
             None => (self.own_folder()?, None),
-            Some(id) => folder_for(Some(id)).ok_or_else(|| {
-                ChatError::Invalid(format!("no project {id} in the person's project list"))
-            })?,
+            Some(id) => folder_for(Some(id))
+                .ok_or_else(|| ChatError::Invalid(super::find::no_project(id)))?,
         };
         let shift_id = if purpose == Purpose::Shift {
             Some(Self::shift_for(&cwd, shift)?)
