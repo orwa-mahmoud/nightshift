@@ -125,3 +125,8 @@
   background: #e8890c;
   transform: rotateY(-90deg) translateZ(var(--half));
 }
+
+@media (max-width: 600px) {
+  .button { padding-inline-end: 10px; }
+  .word { display: none; }
+}

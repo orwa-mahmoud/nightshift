@@ -168,7 +168,7 @@ export const PageHeading = ({ name, trail = [], status, info }: Readonly<Heading
       <Group gap={6} wrap="nowrap" miw={0} data-page-name>
         {trail.map((crumb) => (
           <Fragment key={crumb.to}>
-            <Anchor component={Link} to={crumb.to} className={bar.crumb} dir="auto" c="dimmed" fz="md" fw={500} underline="hover" truncate>
+            <Anchor component={Link} to={crumb.to} className={bar.crumb} dir="auto" c="dimmed" fw={500} underline="hover" truncate>
               {crumb.label}
             </Anchor>
             <Text className={bar.slash} c="dimmed" fz="md" aria-hidden>

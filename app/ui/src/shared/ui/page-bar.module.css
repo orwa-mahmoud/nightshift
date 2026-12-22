@@ -8,12 +8,31 @@
   background: var(--bar-well-hover);
 }
 
-/* On a phone the path before the name keeps only the page right above, so the name has the room. */
+.crumb { font-size: var(--mantine-font-size-md); }
+
+/* On a phone the page right above is an arrow back to it, so the page's own name has the room. */
 @media (max-width: 600px) {
-  .crumb { min-width: 2.5em; }
+  .crumb {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    padding-inline: 6px;
+    font-size: 0;
+  }
+
+  .crumb::before {
+    margin-block-start: -4px;
+    font-size: 26px;
+    line-height: 1;
+    unicode-bidi: isolate-override;
+    direction: ltr;
+    content: "\2039" / "";
+  }
+
+  :global([dir="rtl"]) .crumb::before { content: "\203A" / ""; }
 
   .crumb:has(~ .crumb),
-  .crumb:has(~ .crumb) + .slash {
+  .slash {
     display: none;
   }
 }
