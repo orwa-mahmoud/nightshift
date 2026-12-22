@@ -205,8 +205,8 @@
     min-height: 44px;
   }
 
-  /* The assistant's button sits above the dock there, so the page's end clears both. */
-  .content[data-dock="bottom"] { padding-block-end: calc(var(--dock-room) + 60px); }
+  /* The assistant's button sits above the dock there, so the page's end clears both; a page that fills the window shows no such button. */
+  .content[data-dock="bottom"]:not(:has([data-fill-page])) { padding-block-end: calc(var(--dock-room) + 60px); }
 
   .notice { inset-block-end: calc(max(var(--assistant-floor), 24px) + 64px); }
 
