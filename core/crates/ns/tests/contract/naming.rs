@@ -1,10 +1,11 @@
-//! Slugs, written numbers, titles and receipt base names match the shell runtime for every item
-//! label in the real punch lists and plans, and for edge cases.
+//! Written numbers, titles, and the slugs and receipt base names earlier releases gave, match the
+//! shell runtime for every item label in the real punch lists and plans, and for edge cases. An
+//! English label has the same name in every release.
 
 use std::path::Path;
 use std::process::Command;
 
-use nightshift_domain::naming::{number, receipt_basename, slug, title};
+use nightshift_domain::naming::{ascii_slug, number, receipt_basenames, slug, title};
 use nightshift_domain::punch::items;
 
 fn shell_all(function: &str, inputs: &[String]) -> Vec<String> {
@@ -62,10 +63,12 @@ fn naming_matches_the_shell_runtime() {
     labels.sort();
     labels.dedup();
     let pairs: [(&str, Namer); 4] = [
-        ("ns_receipt_slug", slug),
+        ("ns_receipt_slug", ascii_slug),
         ("ns_receipt_nn", number),
         ("ns_receipt_title", title),
-        ("ns_receipt_basename", receipt_basename),
+        ("ns_receipt_basename", |label| {
+            receipt_basenames(label)[1].clone()
+        }),
     ];
     for (function, native) in pairs {
         let expected = shell_all(function, &labels);
@@ -74,5 +77,8 @@ fn naming_matches_the_shell_runtime() {
             assert_eq!(a, e, "{function} of {label:?}");
         }
         assert_eq!(actual.len(), expected.len());
+    }
+    for label in labels.iter().filter(|l| l.is_ascii()) {
+        assert_eq!(slug(label), ascii_slug(label), "{label:?}");
     }
 }

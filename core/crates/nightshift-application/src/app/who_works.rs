@@ -167,19 +167,39 @@ fn store() -> Result<AppStore, PlansError> {
         .map_err(PlansError::Unreadable)
 }
 
-fn store_key(project_id: &str, key: &str) -> String {
-    format!("{project_id}/{key}")
+/// What a plan's suggestions are kept by: its identity, which it keeps through every name.
+fn store_key(project: &Path, project_id: &str, key: &str) -> Result<String, PlansError> {
+    let plan = NsPlans
+        .identity(project, key)
+        .map_err(PlansError::Unreadable)?
+        .ok_or(PlansError::NotFound)?;
+    Ok(format!("{project_id}/{plan}"))
 }
 
 /// What is suggested for the plan's items as they read now.
-fn suggested(project_id: &str, key: &str, text: &str) -> Result<Vec<Suggestion>, PlansError> {
-    let id = store_key(project_id, key);
-    let kept = store()?
+fn suggested(
+    project: &Path,
+    project_id: &str,
+    key: &str,
+    text: &str,
+) -> Result<Vec<Suggestion>, PlansError> {
+    let id = store_key(project, project_id, key)?;
+    let mut rows: BTreeMap<String, String> = store()?
         .plan_suggestions()
         .map_err(PlansError::Unreadable)?
         .into_iter()
-        .find(|(plan, _)| *plan == id)
-        .map(|(_, record)| record);
+        .collect();
+    // An earlier release kept them by the plan's folder, which may have another name since.
+    let site = plans::site(project)?;
+    let left = nightshift_infra::plans::exact(&site, key).and_then(|w| w.identity(&site));
+    let folders = left.map_or_default(|i| i.folders);
+    let kept = std::iter::once(id.clone())
+        .chain(
+            std::iter::once(key)
+                .chain(folders.iter().map(String::as_str))
+                .map(|folder| format!("{project_id}/{folder}")),
+        )
+        .find_map(|row| rows.remove(&row));
     let Some(record) = kept else {
         return Ok(Vec::new());
     };
@@ -196,10 +216,10 @@ fn suggested(project_id: &str, key: &str, text: &str) -> Result<Vec<Suggestion>,
         .collect())
 }
 
-fn keep(project_id: &str, key: &str, all: &[Suggestion]) -> Result<(), PlansError> {
+fn keep(project: &Path, project_id: &str, key: &str, all: &[Suggestion]) -> Result<(), PlansError> {
     let record: Value = all.iter().map(Suggestion::to_json).collect();
     store()?
-        .put_plan_suggestions(&store_key(project_id, key), &record.to_string())
+        .put_plan_suggestions(&store_key(project, project_id, key)?, &record.to_string())
         .map_err(PlansError::Unreadable)
 }
 
@@ -228,7 +248,7 @@ pub fn of(project: &Path, project_id: &str, key: &str) -> Result<Value, PlansErr
         .read(project, key)
         .map_err(PlansError::Unreadable)?
         .text;
-    let suggestions = suggested(project_id, key, &text)?;
+    let suggestions = suggested(project, project_id, key, &text)?;
     let guessed: BTreeMap<String, Vec<String>> = suggestions
         .iter()
         .map(|s| (s.item.clone(), s.files.clone()))
@@ -414,7 +434,7 @@ fn with_suggested_files(
                 .read(project, key)
                 .map_err(PlansError::Unreadable)?
                 .text;
-            suggested(project_id, key, &text)?
+            suggested(project, project_id, key, &text)?
                 .into_iter()
                 .find(|s| s.item == item && !s.files.is_empty())
         }
@@ -445,7 +465,7 @@ pub fn change(
         .read(project, key)
         .map_err(PlansError::Unreadable)?
         .text;
-    let mut kept = suggested(project_id, key, &text)?;
+    let mut kept = suggested(project, project_id, key, &text)?;
     match f.get("op").and_then(Value::as_str) {
         Some("suggest") => {
             let new = f
@@ -479,7 +499,7 @@ pub fn change(
         }
         _ => return Err(PlansError::Invalid),
     }
-    keep(project_id, key, &kept)?;
+    keep(project, project_id, key, &kept)?;
     of(project, project_id, key)
 }
 

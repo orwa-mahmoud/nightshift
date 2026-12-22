@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::ask::{self, Card};
-use nightshift_domain::{decision, draft, naming, plan, punch, record};
+use nightshift_domain::{decision, draft, plan, punch, record};
 use nightshift_infra::clock::{epoch_now, local_now, Precision};
 use nightshift_infra::labels::{self, PRIORITIES, TAGS};
 use nightshift_infra::lock::PidLock;
@@ -355,10 +355,10 @@ fn label(c: &Call) -> u8 {
 /// draft that could not be written is refused.
 fn taken_up(c: &Call, site: &Site, file: &Path, text: &str) -> Result<String, u8> {
     match c.answer.as_str() {
-        "follow-up" => follow(site, file, text, &c.id, &c.plan).map_err(|()| {
+        "follow-up" => follow(site, file, text, &c.id, &c.plan).map_err(|why| {
             refuse(
-                &format!("plan {} did not take the item", c.plan),
-                "run ns plan-new --name and read the reason",
+                &format!("plan {} did not take the item: {why}", c.plan),
+                "answer again with another plan",
             )
         }),
         "later" => hold_for_later(site, file, text).map_err(|why| {
@@ -632,37 +632,28 @@ fn answer(file: &Path, given: &Given<'_>) -> Result<(), ()> {
 
 /// One open item on the named plan, with the question and its default, linked both ways; the
 /// answer's link to the plan. The caller holds the lock.
-fn follow(site: &Site, file: &Path, decision: &str, id: &str, name: &str) -> Result<String, ()> {
-    if naming::slug(name).is_empty() {
-        return Err(());
-    }
-    let plan_file = match start_named(site, name) {
-        Ok(
-            nightshift_infra::plans::Started::Wrote(f) | nightshift_infra::plans::Started::Kept(f),
-        ) => f,
-        Err(why) => {
-            eprintln!("{why}");
-            return Err(());
-        }
-    };
-    if !is_plain_file(&plan_file) {
-        return Err(());
-    }
-    let text = fs::read_to_string(&plan_file).map_err(|_| ())?;
+fn follow(
+    site: &Site,
+    file: &Path,
+    decision: &str,
+    id: &str,
+    name: &str,
+) -> Result<String, String> {
+    let started = start_named(site, name)?;
+    let plan_file = started.file();
+    let text = fs::read_to_string(plan_file).map_err(|e| format!("it cannot be read: {e}"))?;
     let taken = punch::item_ids(&text);
-    let item = ids::fresh(site, &taken).ok_or(())?;
+    let item = ids::fresh(site, &taken).ok_or("no item id is free")?;
     let dir = |p: &Path| p.parent().map_or_default(|d| d.display().to_string());
-    let href = relative(&dir(&plan_file), &file.display().to_string());
+    let href = relative(&dir(plan_file), &file.display().to_string());
     let back = relative(&dir(file), &plan_file.display().to_string());
-    if href.is_empty() || back.is_empty() {
-        return Err(());
-    }
     let mut asked = draft::of_decision(decision);
     if let (Some(from), Some(to)) = (file.parent(), plan_file.parent()) {
         asked.body = trail::moved(site, &asked.body, from, to);
     }
     let added = asked.item(&item, &[format!("Decision: [{id}]({href})")]);
-    write::replace(&plan_file, &plan::insert_items(&text, &added)).map_err(|_| ())?;
+    write::replace(plan_file, &plan::insert_items(&text, &added))
+        .map_err(|e| format!("it cannot be written: {e}"))?;
     Ok(format!("[{name}]({back}#{item})"))
 }
 

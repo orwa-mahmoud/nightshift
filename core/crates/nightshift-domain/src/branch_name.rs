@@ -1,6 +1,8 @@
 //! What can be wrong with a branch name, in the words a person reads before anything starts.
 
-/// The longest name a branch takes: Git keeps it as a file, and a worktree's record beside it.
+use crate::normal_form::composed;
+
+/// The most bytes a branch's name takes: Git keeps it as a file, and a worktree's record beside it.
 const LONGEST: usize = 200;
 /// The characters Git keeps for naming revisions and patterns.
 const GITS_OWN: [char; 7] = ['~', '^', ':', '?', '*', '[', '\\'];
@@ -58,7 +60,7 @@ impl Problem {
             }
             Self::Lock => "a part of it ends with .lock".to_owned(),
             Self::Reserved => "Git uses HEAD, @ and @{ for itself".to_owned(),
-            Self::Long => format!("it is longer than {LONGEST} characters"),
+            Self::Long => format!("it is longer than the {LONGEST} bytes Git has room for"),
             Self::Clash => "another branch has that name as a part of its own".to_owned(),
             Self::Held => "it is checked out in another folder".to_owned(),
             Self::Refused => "Git does not accept it".to_owned(),
@@ -96,19 +98,21 @@ pub fn problem(name: &str) -> Option<Problem> {
             parts().any(|p| p.strip_suffix(".lock").is_some()),
             Problem::Lock,
         ),
-        (name.chars().count() > LONGEST, Problem::Long),
+        (name.len() > LONGEST, Problem::Long),
     ]
     .into_iter()
     .find_map(|(wrong, problem)| wrong.then_some(problem))
 }
 
-/// `name` as a disk that ignores case compares it, letter by letter.
+/// `name` as a disk that ignores case, and how an accent was typed, compares it, letter by letter.
 #[must_use]
 pub fn folded(name: &str) -> String {
-    name.chars()
+    let folded: String = name
+        .chars()
         .flat_map(char::to_uppercase)
         .flat_map(char::to_lowercase)
-        .collect()
+        .collect();
+    composed(&folded)
 }
 
 #[cfg(test)]
@@ -117,7 +121,11 @@ mod tests {
 
     #[test]
     fn names_that_differ_by_case_alone_fold_to_one_in_any_script() {
-        for (a, b) in [("Feat/Main", "feat/main"), ("ÉTÉ", "été"), ("ΟΔΟΣ", "οδος")] {
+        for (a, b) in [
+            ("Feat/Main", "feat/main"),
+            ("ÉTÉ", "e\u{301}te\u{301}"),
+            ("ΟΔΟΣ", "οδος"),
+        ] {
             assert_eq!(folded(a), folded(b));
         }
         assert_ne!(folded("main"), folded("máin"));
@@ -151,5 +159,6 @@ mod tests {
         ] {
             assert_eq!(problem(name), None, "{name:?}");
         }
+        assert_eq!(problem(&"ميزة".repeat(40)), Some(Problem::Long));
     }
 }

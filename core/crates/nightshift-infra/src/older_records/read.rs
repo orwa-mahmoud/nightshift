@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::fs;
 
 use nightshift_domain::inbox;
-use nightshift_domain::naming::slug;
+use nightshift_domain::naming::keys;
 use nightshift_domain::punch::{items, shift_name};
 
 use super::shifts::{files_in, ShiftAt};
@@ -167,11 +167,11 @@ fn conflict<'a>(own: &'a [Act], older: &'a [Act]) -> Option<(&'a Act, &'a Act)> 
 pub(super) fn record(key: &str, text: &str, known: &[ShiftAt], waiting: &[Waiting]) -> Owner {
     let acts = acts(text);
     let held = revisions_in(text);
-    let plan = waiting.iter().find(|w| w.key == key).or_else(|| {
-        waiting
-            .iter()
-            .find(|w| !key.is_empty() && slug(&shift_name(&w.text)) == key)
-    });
+    let titled = |w: &&Waiting| keys(&shift_name(&w.text)).iter().any(|k| k == key);
+    let plan = waiting
+        .iter()
+        .find(|w| w.key == key)
+        .or_else(|| waiting.iter().find(titled));
     let plan_is = |w: &Waiting| Owner::Plan(w.place.clone());
     // The plan that waits is the one this record tells of when the record names its revision.
     if let Some(w) = plan.filter(|w| {
@@ -459,13 +459,13 @@ pub(super) fn entry((text, topic): (&str, &str), known: &[ShiftAt], waiting: &[W
     {
         return Owner::Plan(w.place.clone());
     }
-    let key = slug(topic);
+    let keys = keys(topic);
     let ties = if proven.is_empty() {
         of(&|s| {
             names_entry(&s.list, topic)
                 || names_plan(s.name())
                 || places(s).iter().any(|p| names_path(text, p))
-                || !key.is_empty() && s.called(&key)
+                || keys.iter().any(|key| s.called(key))
         })
     } else {
         proven.clone()

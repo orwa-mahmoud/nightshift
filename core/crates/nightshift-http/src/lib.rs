@@ -582,6 +582,7 @@ fn conversations(
         },
         app_folder,
     );
+    boards.load().map_err(|e| format!("{e:?}"))?;
     Ok(Conversations {
         chat,
         councils,

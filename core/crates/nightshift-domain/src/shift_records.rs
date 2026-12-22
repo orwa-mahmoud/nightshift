@@ -12,17 +12,19 @@ use crate::punch::{item_line, ItemState};
 /// holds it, so the two come apart again without looking at the disk.
 pub const FILED_SEPARATOR: char = '~';
 
+/// A shift's own name as `naming` writes one, in any script, and an archive folder's.
+const NAME: &str = r"[\p{L}\p{N}--[A-Z]][\p{L}\p{N}\p{Mn}\p{Mc}\-&&[^A-Z]]*";
+const FOLDER: &str = r"[\p{L}\p{N}][\p{L}\p{N}\p{Mn}\p{Mc}._-]*";
 static LIVE_NAME: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^[a-z0-9][a-z0-9-]*$").expect("compiles"));
-static FILED_ID: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^([A-Za-z0-9][A-Za-z0-9._-]*)~([a-z0-9][a-z0-9-]*)$").expect("compiles")
-});
+    LazyLock::new(|| Regex::new(&format!("^{NAME}$")).expect("compiles"));
+static FILED_ID: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(&format!("^({FOLDER})~({NAME})$")).expect("compiles"));
 static AGENT_NAME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(.+)-([a-z]+[0-9]*)-([a-z0-9]+)$").expect("compiles"));
 static AGENT_DIR: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([a-z]+[0-9]*)-([a-z0-9]+)$").expect("compiles"));
 static ARCHIVE_FOLDER: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._-]*$").expect("compiles"));
+    LazyLock::new(|| Regex::new(&format!("^{FOLDER}$")).expect("compiles"));
 static LEADING_DATE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([0-9]{4}-[0-9]{2}-[0-9]{2})(-|$)").expect("compiles"));
 static NUMBERED_TITLE: LazyLock<Regex> =
@@ -670,8 +672,17 @@ mod tests {
                 name: "export-notes".into()
             })
         );
-        assert_eq!(parse_shift_id("../rules"), None);
-        assert_eq!(parse_shift_id("Tidy"), None);
+        for name in ["إصلاح-الدخول", "लॉगिन-ठीक-करें", "修复登录-2"]
+        {
+            let id = listed_shift_id(None, name);
+            assert_eq!(
+                parse_shift_id(&id),
+                Some(ShiftId::Live { name: name.into() })
+            );
+        }
+        for id in ["../rules", "Tidy", "\u{202e}abc", "خطة/..", "a b"] {
+            assert_eq!(parse_shift_id(id), None, "{id}");
+        }
     }
 
     #[test]
@@ -685,6 +696,8 @@ mod tests {
             ("2026-11-28-export-notes-shift-2", Some("2026-11-28")),
             ("shift-a11ce001e9701101", None),
             ("20261128", None),
+            ("2026-11-28-исправить-вход", Some("2026-11-28")),
+            ("लॉगिन-ठीक-करें-shift-2", None),
         ] {
             let id = listed_shift_id(Some(folder), "export-notes");
             assert_eq!(

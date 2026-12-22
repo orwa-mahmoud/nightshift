@@ -24,7 +24,7 @@ const NameDialog = ({ projectId, plan, op, onClose }: Readonly<{ projectId: stri
       <form onSubmit={(event) => { event.preventDefault(); naming.send({ projectId, planKey: plan.key, name: wanted }); }}>
         <Stack gap="md" data-testid={`${op}-plan`}>
           <Text size="sm" c="dimmed">{t(`manage.${op}.about`)}</Text>
-          <TextInput label={t("manage.name")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} data-autofocus />
+          <TextInput label={t("manage.name")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} dir="auto" data-autofocus />
           {naming.problem !== null && <StateView state={{ kind: "failed", message: naming.problem }} />}
           <Group justify="flex-end">
             <Button type="submit" loading={naming.pending} disabled={wanted === "" || wanted === plan.name}>{t(`manage.${op}.label`)}</Button>

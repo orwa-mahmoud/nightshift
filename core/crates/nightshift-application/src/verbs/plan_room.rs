@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::naming::slug;
 use nightshift_infra::site::Site;
-use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::workspace_root;
 use nightshift_infra::{archive, git, hosts, plan_record, plan_room, scaffold, shift_log};
 
@@ -281,24 +280,24 @@ fn open_plan(pairs: &[(String, String)], plan: &str) -> Result<Opened, u8> {
             ))
         }
     };
-    let key = slug(plan);
-    if key.is_empty() {
+    if slug(plan).is_empty() {
         return Err(refuse(
             &format!("plan {plan} has no letters or digits to name it by"),
             None,
         ));
     }
-    let Some(record_file) = plan_record::file(&site, &key) else {
+    let Some(record_file) = plan_record::file(&site, plan) else {
         return Err(refuse(
             "layout this workspace keeps no plan records",
             Some("preview the move to the current layout with ns migrate-state, make it with --apply"),
         ));
     };
-    let plan_file = nightshift_infra::plans::list_of(&site, plan).unwrap_or_default();
-    let Some(text) = fs::read_to_string(&plan_file)
-        .ok()
-        .filter(|_| is_plain_file(&plan_file))
-    else {
+    let opened = nightshift_infra::plans::find(&site, plan).and_then(|w| {
+        let file = w.list(&site);
+        let text = fs::read_to_string(&file).ok()?;
+        Some((w.key, file, text))
+    });
+    let Some((key, plan_file, text)) = opened else {
         return Err(refuse(
             &format!("plan no plan named {plan} in {}", site.name("plans")),
             Some("list the waiting plans with ns plan-enter"),

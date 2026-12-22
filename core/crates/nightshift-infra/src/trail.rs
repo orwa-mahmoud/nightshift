@@ -9,8 +9,9 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::archive::{has_scheme, links, resolve, Relocation};
 use nightshift_domain::migrate::relative;
-use nightshift_domain::naming::slug;
+use nightshift_domain::naming::keys;
 use nightshift_domain::nav;
+use nightshift_domain::url_text::percent_decoded;
 use nightshift_domain::{carry, decision, path_text, punch, record};
 
 use crate::receipt_files::{revise_keeping_time, rewrite_keeping_time};
@@ -85,7 +86,10 @@ fn named_path(rel: &str, target: &str) -> Option<(String, String)> {
         return None;
     }
     Some((
-        resolve(folder_of(rel), &path.replace("%20", " ")),
+        resolve(
+            folder_of(rel),
+            &percent_decoded(path).unwrap_or_else(|| path.to_owned()),
+        ),
         fragment.to_owned(),
     ))
 }
@@ -144,6 +148,8 @@ struct Places {
     plans: String,
     drafts: String,
     archive: String,
+    /// The name of the file a plan's folder keeps its identity in, as a plan and as a shift.
+    identity: String,
     indexes: [String; 2],
 }
 
@@ -157,6 +163,10 @@ impl Places {
             plans: rel(site.path("plans")?),
             drafts: rel(site.path("drafts")?),
             archive: rel(crate::archive::root(site)?),
+            identity: site
+                .layout()
+                .relative("plan-identity", "")
+                .map_or_default(|rel| name_of(&rel).to_owned()),
             indexes: [
                 rel(site.path("decision-index")?),
                 rel(site.path("drafting-table")?),
@@ -266,7 +276,7 @@ impl Records {
         let pages = std::mem::take(&mut self.pages);
         for page in &pages {
             if let Kind::List(stage) = page.kind {
-                self.index_list(page, stage);
+                self.index_list(places, page, stage);
             } else if !page.id.is_empty() {
                 // One still live is the record; a copy filed beside it is not.
                 let name = name_of(&page.rel).to_owned();
@@ -280,16 +290,20 @@ impl Records {
     }
 
     /// Where a list is and the items it holds, unless one further along holds them already.
-    fn index_list(&mut self, page: &Page, stage: u8) {
+    fn index_list(&mut self, places: &Places, page: &Page, stage: u8) {
         let called = punch::shift_name(&page.text);
         let place = if called.is_empty() {
             name_of(folder_of(&page.rel)).to_owned()
         } else {
             called
         };
-        let plan = slug(&place);
-        if self.lists.get(&plan).is_none_or(|known| known.0 < stage) {
-            self.lists.insert(plan, (stage, page.rel.clone()));
+        for plan in self
+            .folders_of(places, page, stage)
+            .unwrap_or_else(|| keys(&place))
+        {
+            if self.lists.get(&plan).is_none_or(|known| known.0 < stage) {
+                self.lists.insert(plan, (stage, page.rel.clone()));
+            }
         }
         for id in punch::item_ids(&page.text) {
             if self
@@ -310,6 +324,18 @@ impl Records {
         }
     }
 
+    /// The names of the plan's folder the list at `page` is or was in; `None` for a list of an
+    /// earlier release, which did not keep them.
+    fn folders_of(&self, places: &Places, page: &Page, stage: u8) -> Option<Vec<String>> {
+        let folder = folder_of(&page.rel);
+        let identity = self.root.join(folder).join(&places.identity);
+        let mut names = crate::plans::identity_at(&identity).map_or_default(|i| i.folders);
+        if stage == 0 {
+            names.push(name_of(folder).to_owned());
+        }
+        (!names.is_empty()).then_some(names)
+    }
+
     /// The target a link of `page` has now: as it is while it opens, else where what it names went.
     fn target_now(&self, page: &Page, target: &str, moves: &[(String, String)]) -> String {
         let Some((path, fragment)) = named_path(&page.rel, target) else {
@@ -326,7 +352,10 @@ impl Records {
         let Some(rel) = found else {
             return target.to_owned();
         };
-        let path = relative(folder_of(&page.rel), &rel).replace(' ', "%20");
+        let path = relative(folder_of(&page.rel), &rel)
+            .replace('%', "%25")
+            .replace(' ', "%20")
+            .replace('#', "%23");
         if fragment.is_empty() {
             path
         } else {
@@ -355,7 +384,14 @@ impl Records {
         if let Some(item) = self.items.get(fragment) {
             return Some(item.list.clone());
         }
-        if let Some(rel) = self.named.get(name_of(path)) {
+        // A receipt is found by its item's id when its name followed the item's title.
+        let renamed = || {
+            let id = decision::file_id(name_of(path))?;
+            (name_of(folder_of(path)) == "receipts")
+                .then(|| self.receipt_of(&id))
+                .flatten()
+        };
+        if let Some(rel) = self.named.get(name_of(path)).or_else(renamed) {
             return Some(rel.clone());
         }
         let there = |rel: &String| self.root.join(rel).exists();

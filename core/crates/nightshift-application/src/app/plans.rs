@@ -9,7 +9,6 @@ use serde_json::{Map, Value};
 
 use nightshift_domain::assignment_places;
 use nightshift_domain::layout::{LAYOUT_VERSION, STATE_FOLDER};
-use nightshift_domain::naming::slug;
 use nightshift_domain::plan_records::{self as records, Decision, Plan};
 use nightshift_domain::punch::{is_item_id, items, Item};
 use nightshift_domain::worker_seats::Role;
@@ -101,7 +100,7 @@ fn folder(project: &Path, key: &str) -> Result<std::path::PathBuf, PlansError> {
     Ok(project.join(STATE_FOLDER).join(rel))
 }
 
-fn site(project: &Path) -> Result<nightshift_infra::site::Site, PlansError> {
+pub(super) fn site(project: &Path) -> Result<nightshift_infra::site::Site, PlansError> {
     nightshift_infra::site::Site::open(project, None)
         .map_err(|e| PlansError::Unreadable(format!("the layout table: {e:?}")))
 }
@@ -523,7 +522,28 @@ pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
         }
     }
     run(project, &args)?;
-    plan(project, &slug(&name)).map_err(|_| PlansError::Refused(None))
+    plan(project, &key_of(&site, &name)?).map_err(|_| PlansError::Refused(None))
+}
+
+/// The key of the waiting plan just written under the title `name`.
+fn key_of(site: &nightshift_infra::site::Site, name: &str) -> Result<String, PlansError> {
+    nightshift_infra::plans::taking(site, name)
+        .map(|w| w.key)
+        .ok_or(PlansError::Refused(None))
+}
+
+/// What the verbs call the plan a person named `name` for something to go into. A new plan whose
+/// name is another plan's folder is started first: by that name a verb would take the other one.
+pub(super) fn destination(project: &Path, name: &str) -> Result<String, PlansError> {
+    use nightshift_infra::plans::{taking, titled};
+    let site = site(project)?;
+    if titled(&site, name).is_some() || taking(&site, name).is_none() {
+        return Ok(name.to_owned());
+    }
+    let mut args = base("plan-new", project);
+    args.extend(["--name".to_owned(), name.to_owned()]);
+    run(project, &args)?;
+    key_of(&site, name)
 }
 
 /// What was done with a whole plan, or with where one of its items is.
@@ -561,7 +581,7 @@ pub fn manage(project: &Path, key: &str, body: &Value) -> Result<Managed, PlansE
             let mut args = base("plan", project);
             args.extend([op, key.to_owned(), "--to".to_owned(), name.clone()]);
             said(&args)?;
-            Ok(Managed::Under(slug(&name)))
+            Ok(Managed::Under(key_of(&site(project)?, &name)?))
         }
         "delete" => {
             let mut args = base("plan", project);
@@ -577,7 +597,7 @@ pub fn manage(project: &Path, key: &str, body: &Value) -> Result<Managed, PlansE
             Ok(Managed::Deleted(kept))
         }
         "item" => {
-            let to = word("to")?;
+            let to = destination(project, &word("to")?)?;
             let mut args = base("plan-item", project);
             args.extend([word("item")?, "--from".to_owned(), key.to_owned()]);
             args.extend(["--to".to_owned(), to.clone()]);
@@ -585,7 +605,7 @@ pub fn manage(project: &Path, key: &str, body: &Value) -> Result<Managed, PlansE
                 args.push("--copy".to_owned());
             }
             said(&args)?;
-            Ok(Managed::Item(slug(&to)))
+            Ok(Managed::Item(key_of(&site(project)?, &to)?))
         }
         _ => Err(PlansError::Invalid),
     }
@@ -640,10 +660,9 @@ pub(super) fn role_lines(f: &Map<String, Value>) -> Result<Vec<(Role, String)>, 
 /// # Errors
 /// No such plan, the request is not one, no plugin, or the verb refused.
 pub fn assign(project: &Path, key: &str, item: &str, body: &Value) -> Result<Plan, PlansError> {
-    let target = plans(project)?
-        .into_iter()
-        .find(|p| p.key == key)
-        .ok_or(PlansError::Refused(None))?;
+    if plans(project)?.iter().all(|p| p.key != key) {
+        return Err(PlansError::Refused(None));
+    }
     if !is_item_id(item) {
         return Err(PlansError::Invalid);
     }
@@ -654,7 +673,7 @@ pub fn assign(project: &Path, key: &str, item: &str, body: &Value) -> Result<Pla
     let mut args = base("agents", project);
     args.extend([
         "--plan".to_owned(),
-        target.name,
+        key.to_owned(),
         "--item".to_owned(),
         item.to_owned(),
     ]);
@@ -814,6 +833,9 @@ pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansE
     {
         return Err(PlansError::Invalid);
     }
+    let plan_name = plan_name
+        .map(|name| destination(project, &name))
+        .transpose()?;
     let mut args = base("decide", project);
     args.extend([id.to_owned(), answer]);
     for (flag, v) in [

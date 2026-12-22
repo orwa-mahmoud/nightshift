@@ -152,7 +152,10 @@ pub fn parse_start(body: &Value) -> Result<Start, Invalid> {
         return Err(Invalid("branchInstruction".into()));
     }
     Ok(Start {
-        target: Target::Plan(text("plan", &NAME)?),
+        target: Target::Plan(match f.get("plan") {
+            Some(Value::String(s)) if nightshift_domain::layout::shift_name_ok(s) => s.clone(),
+            _ => return Err(Invalid("plan".into())),
+        }),
         host: text("host", &HOST)?,
         connection: connection_of(&f)?,
         background: flag(&f, "background")?,

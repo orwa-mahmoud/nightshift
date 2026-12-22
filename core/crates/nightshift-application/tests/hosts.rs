@@ -3096,6 +3096,14 @@ impl MemoryPlans {
 }
 
 impl nightshift_application::app::council::PlanFiles for MemoryPlans {
+    fn identity(&self, _: &Path, key: &str) -> Result<Option<String>, String> {
+        Ok(Some(key.to_owned()))
+    }
+
+    fn key_of(&self, _: &Path, identity: &str) -> Result<Option<String>, String> {
+        Ok(Some(identity.to_owned()))
+    }
+
     fn read(
         &self,
         _: &Path,
@@ -3186,11 +3194,14 @@ fn answering(
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nightshift_application::app::council::{Councils, Joining, Message};
+use nightshift_application::app::council::{Councils, Joining, Message, NsPlans, PlanFiles};
 use nightshift_domain::council::Action;
 
 /// A council's app over `computer`, its plans in memory.
-fn councils_on(computer: &Computer, plans: Arc<MemoryPlans>) -> (Arc<Chat>, Arc<Councils>) {
+fn councils_on(
+    computer: &Computer,
+    plans: Arc<impl PlanFiles + 'static>,
+) -> (Arc<Chat>, Arc<Councils>) {
     let (spawner, _) = recording_spawner();
     let chat = chat_with(spawner, computer);
     let councils = Councils::new(&chat, Arc::new(NoScreens), computer.root.join("app"), plans);
@@ -4773,7 +4784,7 @@ struct BoardApp {
 }
 
 /// A board's app over `computer`: its plan in `plans`, its council and delegations beside it.
-fn boards_on(computer: &Computer, plans: &Arc<MemoryPlans>) -> BoardApp {
+fn boards_on(computer: &Computer, plans: &Arc<impl PlanFiles + 'static>) -> BoardApp {
     let project = project_with_a_run(computer);
     let (chat, councils) = councils_on(computer, Arc::clone(plans));
     let delegations = Delegations::new(&chat, computer.root.join("app"));
@@ -5292,6 +5303,110 @@ fn a_changed_plan_refuses_dispatch_a_review_only_delegation_starts_nothing_and_a
     let after = reopened.detail(&app.project, "night").expect("it reads");
     assert_eq!(after, before);
     assert_eq!(proposal(&after, "Draft")["state"], "open");
+}
+
+/// The project's plan at `key` titled `title`, and its folder's name after.
+fn retitled(computer: &Computer, key: &str, title: &str) -> String {
+    let site = nightshift_infra::site::Site::open(&computer.root.join("harbor"), None).unwrap();
+    let plan = nightshift_infra::plans::exact(&site, key).expect("the plan waits");
+    std::fs::write(plan.list(&site), COUNCIL_PLAN.replacen("night", title, 1)).unwrap();
+    nightshift_infra::plans::follow_title(&site, &plan)
+        .expect("the folder follows")
+        .key
+}
+
+fn plan_folder(computer: &Computer, key: &str) {
+    let site = nightshift_infra::site::Site::open(&computer.root.join("harbor"), None).unwrap();
+    nightshift_infra::plans::create(&site, key, COUNCIL_PLAN, None).expect("the plan is made");
+}
+
+#[test]
+fn what_the_app_keeps_for_a_plan_goes_with_it_whoever_renames_it() {
+    use nightshift_application::app::who_works;
+    let computer = Computer::new("plan-renamed");
+    computer.install_all();
+    let plans = Arc::new(NsPlans);
+    let app = boards_on(&computer, &plans);
+    plan_folder(&computer, "draft");
+    let council = app
+        .councils
+        .start(&app.project, "draft", &[seated("probe-host", None)], None)
+        .expect("the council starts");
+    let mut change = idea("Write the guide", "Verify: the guide reads.");
+    change["boardRevision"] = json!(0);
+    app.boards
+        .change(&app.project, "draft", &change, true)
+        .expect("the proposal is added");
+    let folder = computer.root.join("harbor");
+    let suggestion = json!({ "op": "suggest", "items": [{ "item": "aa11", "why": "It wrote the last guide." }] });
+    who_works::change(&folder, &app.project, "draft", &suggestion).expect("it is suggested");
+    let holds = |app: &BoardApp, key: &str| {
+        let listed = app.councils.list(Some(&app.project));
+        assert_eq!(listed[0]["planKey"], key);
+        let board = app.boards.detail(&app.project, key).expect("it reads");
+        assert_eq!(proposal(&board, "Write the guide")["state"], "open");
+        assert_eq!(board["councilId"], json!(council));
+        let who = who_works::of(&folder, &app.project, key).expect("it reads");
+        assert_eq!(who["suggestions"][0]["item"], "aa11");
+    };
+
+    let now = retitled(&computer, "draft", "ليلة الإصدار");
+    holds(&app, &now);
+    // Another plan that takes the name left free has a board of its own.
+    plan_folder(&computer, "draft");
+    let other = app.boards.detail(&app.project, "draft").expect("it reads");
+    assert_eq!(
+        (&other["proposals"], &other["councilId"]),
+        (&json!([]), &Value::Null)
+    );
+
+    // Renamed while the app is closed.
+    let now = retitled(&computer, &now, "Ночь выпуска");
+    let app = boards_on(&computer, &plans);
+    app.councils.load().expect("the councils load");
+    app.boards.load().expect("the boards load");
+    holds(&app, &now);
+
+    // Kept before either recorded whose plan it is.
+    let store = nightshift_infra::app_store::AppStore::open(&computer.root.join("app")).unwrap();
+    let (_, record) = store.councils().unwrap().remove(0);
+    let mut record: Value = serde_json::from_str(&record).unwrap();
+    let plan = record.as_object_mut().unwrap().remove("planId").unwrap();
+    store.put_council(&council, &record.to_string()).unwrap();
+    store
+        .move_board(&app.project, plan.as_str().unwrap(), &now)
+        .unwrap();
+    drop(store);
+    let now = retitled(&computer, &now, "रिलीज़ की रात");
+    let app = boards_on(&computer, &plans);
+    app.councils.load().expect("the councils load");
+    app.boards.load().expect("the boards load");
+    holds(&app, &now);
+    let now = retitled(&computer, &now, "发布之夜");
+    holds(&app, &now);
+}
+
+#[test]
+fn a_started_plan_is_told_from_one_that_waits_under_the_same_words() {
+    let computer = Computer::new("plan-started");
+    computer.install_all();
+    project_with_a_run(&computer);
+    let folder = computer.root.join("harbor");
+    plan_folder(&computer, "c-2");
+    let site = nightshift_infra::site::Site::open(&folder, None).unwrap();
+    let waits = nightshift_infra::plans::exact(&site, "c-2").unwrap();
+    std::fs::write(waits.list(&site), COUNCIL_PLAN.replacen("night", "C++", 1)).unwrap();
+    let shift = folder.join(".nightshift/shifts/c");
+    std::fs::create_dir_all(&shift).unwrap();
+    std::fs::write(
+        shift.join("punch-list.md"),
+        COUNCIL_PLAN.replacen("night", "C#", 1),
+    )
+    .unwrap();
+    std::fs::write(shift.join(".plan-id"), "id=0011223344556677\n").unwrap();
+    let of = |key: &str| NsPlans.identity(&folder, key).unwrap();
+    assert_eq!(of("c").as_deref(), Some("0011223344556677"));
+    assert_eq!(of("c-2"), waits.identity(&site).map(|i| i.id));
 }
 
 #[test]

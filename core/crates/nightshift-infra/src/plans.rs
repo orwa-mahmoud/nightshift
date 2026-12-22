@@ -9,7 +9,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::naming::slug;
+use nightshift_domain::layout::shift_name_ok;
+use nightshift_domain::naming::{is_device, keys, same_title, slug};
+use nightshift_domain::normal_form::composed;
 use nightshift_domain::plan::{self, Split};
 use nightshift_domain::punch::shift_name;
 
@@ -21,12 +23,13 @@ use crate::write;
 const IDENTITY_DIGITS: usize = 16;
 
 /// What makes a plan the same plan through every rename and its move into a shift: an id given
-/// before its final title is known, and for a plan made from earlier work, the identity of the
-/// plan or shift it came from.
+/// before its final title is known, for a plan made from earlier work, the identity of the plan or
+/// shift it came from, and the names of the folders it waited in and left.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Identity {
     pub id: String,
     pub source: Option<String>,
+    pub folders: Vec<String>,
 }
 
 impl Identity {
@@ -36,6 +39,7 @@ impl Identity {
         Self {
             id: crate::ids::random_hex(IDENTITY_DIGITS),
             source: source.filter(|s| !s.is_empty()),
+            folders: Vec::new(),
         }
     }
 
@@ -44,34 +48,55 @@ impl Identity {
     pub fn drawn_from(name: &str) -> Self {
         let mut id = nightshift_domain::sharing::revision(name.as_bytes());
         id.truncate(IDENTITY_DIGITS);
-        Self { id, source: None }
+        Self {
+            id,
+            source: None,
+            folders: Vec::new(),
+        }
     }
 
-    /// The identity a record file holds: `id=` and an optional `source=` line.
+    /// The identity a record file holds: `id=`, an optional `source=` line, and a `folder=` line for
+    /// each folder it left.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
-        let field = |k: &str| {
+        let all = |k: &'static str| {
             text.lines()
                 .map(|l| l.strip_suffix('\r').unwrap_or(l))
-                .find_map(|l| l.strip_prefix(&format!("{k}=")))
+                .filter_map(move |l| l.strip_prefix(k)?.strip_prefix('='))
+        };
+        let id = |k: &'static str| {
+            all(k)
+                .next()
                 .filter(|v| {
                     !v.is_empty() && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
                 })
                 .map(str::to_owned)
         };
         Some(Self {
-            id: field("id")?,
-            source: field("source"),
+            id: id("id")?,
+            source: id("source"),
+            folders: all("folder")
+                .filter(|name| shift_name_ok(name))
+                .map(str::to_owned)
+                .collect(),
         })
     }
 
     /// The record file's text.
     #[must_use]
     pub fn text(&self) -> String {
-        match &self.source {
-            Some(s) => format!("id={}\nsource={s}\n", self.id),
-            None => format!("id={}\n", self.id),
-        }
+        std::iter::once(("id", &self.id))
+            .chain(self.source.iter().map(|s| ("source", s)))
+            .chain(self.folders.iter().map(|f| ("folder", f)))
+            .map(|(k, v)| format!("{k}={v}\n"))
+            .collect::<Vec<_>>()
+            .concat()
+    }
+
+    /// Whether the plan waited in the folder `name` and left it.
+    #[must_use]
+    pub fn left(&self, name: &str) -> bool {
+        self.folders.iter().any(|f| composed(f) == composed(name))
     }
 }
 
@@ -106,6 +131,14 @@ impl Waiting {
         path_in(site, "plan-list", &self.key).unwrap_or_else(|| self.dir.join("punch-list.md"))
     }
 
+    /// The plan's folder, inside the records folder.
+    #[must_use]
+    pub fn folder(&self, site: &Site) -> String {
+        self.dir
+            .strip_prefix(site.state().root())
+            .map_or_default(|r| r.to_string_lossy().replace('\\', "/"))
+    }
+
     /// The plan's identity, when it has one.
     #[must_use]
     pub fn identity(&self, site: &Site) -> Option<Identity> {
@@ -125,6 +158,22 @@ impl Waiting {
         let id = Identity::fresh(None);
         write::replace(&file, &id.text())?;
         Ok(id)
+    }
+
+    /// Keeps the name of the plan's folder with its identity, for the folder is about to get another:
+    /// what named the plan by it still finds it.
+    ///
+    /// # Errors
+    /// The identity could not be written.
+    pub fn leave_folder(&self, site: &Site) -> io::Result<()> {
+        let mut id = self.ensure_identity(site)?;
+        if id.left(&self.key) {
+            return Ok(());
+        }
+        id.folders.push(self.key.clone());
+        let file = path_in(site, "plan-identity", &self.key)
+            .ok_or_else(|| io::Error::other("this layout keeps no plan identity"))?;
+        write::replace(&file, &id.text())
     }
 
     /// The plan's title, or its folder's name when the plan names none.
@@ -159,7 +208,7 @@ pub fn waiting(site: &Site) -> Vec<Waiting> {
         e.filter_map(Result::ok)
             .filter(|e| is_plain_folder(&e.path()))
             .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|n| nightshift_domain::layout::shift_name_ok(n))
+            .filter(|n| shift_name_ok(n))
             .map(|key| Waiting {
                 dir: dir.join(&key),
                 key,
@@ -171,23 +220,57 @@ pub fn waiting(site: &Site) -> Vec<Waiting> {
     out
 }
 
-/// The waiting plan `name` names: the folder of that name, else the one whose title gives that
-/// name, else the one whose identity it is.
+/// The waiting plan titled `title`. Two plans are the same one when their titles read alike; a
+/// folder's name only says where a plan is.
+#[must_use]
+pub fn titled(site: &Site, title: &str) -> Option<Waiting> {
+    waiting(site)
+        .into_iter()
+        .find(|w| same_title(&w.title(site), title))
+}
+
+/// The waiting plan in the folder `name`, which may come back from the disk with its accents
+/// written the other way.
+fn in_folder(site: &Site, name: &str) -> Option<Waiting> {
+    waiting(site)
+        .into_iter()
+        .find(|w| composed(&w.key) == composed(name))
+}
+
+/// The waiting plan that `name` names as it is now: by its folder, its title or its identity.
+#[must_use]
+pub fn exact(site: &Site, name: &str) -> Option<Waiting> {
+    in_folder(site, name)
+        .or_else(|| titled(site, name))
+        .or_else(|| of_identity(site, name))
+}
+
+/// The waiting plan `name` names: as it is now, else by a folder it left, when no other plan and no
+/// live shift left one of that name.
 #[must_use]
 pub fn find(site: &Site, name: &str) -> Option<Waiting> {
-    let key = slug(name);
-    let all = waiting(site);
-    if let Some(w) = all.iter().find(|w| !key.is_empty() && w.key == key) {
-        return Some(w.clone());
-    }
-    if let Some(w) = all
-        .iter()
-        .find(|w| !key.is_empty() && slug(&w.title(site)) == key)
-    {
-        return Some(w.clone());
-    }
-    all.into_iter()
-        .find(|w| w.identity(site).is_some_and(|i| i.id == name))
+    exact(site, name).or_else(|| {
+        let left = |identity: Option<Identity>| identity.is_some_and(|i| i.left(name));
+        let mut plans = waiting(site).into_iter().filter(|w| left(w.identity(site)));
+        let one = plans.next().filter(|_| plans.next().is_none())?;
+        let started = nightshift_domain::layout::shifts(site.state());
+        (!started.iter().any(|s| left(of_shift(site, s)))).then_some(one)
+    })
+}
+
+/// The waiting plan something goes into under `name`: the one titled so, else the one in the folder
+/// of that name. `None` when it goes into a new plan.
+#[must_use]
+pub fn taking(site: &Site, name: &str) -> Option<Waiting> {
+    titled(site, name).or_else(|| in_folder(site, name))
+}
+
+/// The waiting plan whose identity is `id`, whatever its folder is called now.
+#[must_use]
+pub fn of_identity(site: &Site, id: &str) -> Option<Waiting> {
+    waiting(site)
+        .into_iter()
+        .find(|w| w.identity(site).is_some_and(|i| i.id == id))
 }
 
 /// The plan document of the waiting plan `name`, when there is one.
@@ -196,17 +279,42 @@ pub fn list_of(site: &Site, name: &str) -> Option<PathBuf> {
     find(site, name).map(|w| w.list(site))
 }
 
+/// The identity of the plan the live shift `shift` was started from.
+#[must_use]
+pub fn of_shift(site: &Site, shift: &str) -> Option<Identity> {
+    site.for_shift(shift)
+        .path("shift-identity")
+        .and_then(|f| identity_at(&f))
+}
+
 /// The live shift a plan with identity `id` moved into.
 #[must_use]
 pub fn started(site: &Site, id: &str) -> Option<String> {
     nightshift_domain::layout::shifts(site.state())
         .into_iter()
-        .find(|s| {
-            site.for_shift(s)
-                .path("shift-identity")
-                .and_then(|f| identity_at(&f))
-                .is_some_and(|i| i.id == id)
-        })
+        .find(|s| of_shift(site, s).is_some_and(|i| i.id == id))
+}
+
+/// How sure it is that a live shift was started from the plan somebody names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Was {
+    /// The plan had that title, or waited in the folder of that name.
+    ThatPlan,
+    /// An earlier release started it and did not keep where its plan waited; its title gives that name.
+    MaybeThatPlan,
+}
+
+/// Whether the live shift `shift`, titled `title`, was started from the plan `name`.
+#[must_use]
+pub fn was(site: &Site, shift: &str, title: &str, name: &str) -> Option<Was> {
+    let plan = of_shift(site, shift).filter(|i| !i.folders.is_empty());
+    let there = plan
+        .as_ref()
+        .map_or_else(|| composed(shift) == composed(name), |i| i.left(name));
+    if there || same_title(title, name) {
+        return Some(Was::ThatPlan);
+    }
+    (plan.is_none() && keys(title).contains(&composed(name))).then_some(Was::MaybeThatPlan)
 }
 
 /// A new plan folder `key`, holding `text` as its plan and a new identity made from `source`.
@@ -244,22 +352,61 @@ pub fn create(site: &Site, key: &str, text: &str, source: Option<String>) -> io:
     Ok(w)
 }
 
-/// The waiting plan under the folder name its title gives, renamed when the title changed and
-/// that name is free; its identity and every file inside go with it. The caller refreshes the
-/// records that link to it.
+/// Whether `folder` is the name a title gives, `key`, as it is or with a number after it.
+fn is_name_of(folder: &str, key: &str) -> bool {
+    let number = |rest: &str| {
+        rest.strip_prefix('-')
+            .and_then(|n| n.parse::<u32>().ok())
+            .is_some_and(|n| rest[1..] == n.to_string())
+    };
+    folder
+        .strip_prefix(key)
+        .is_some_and(|rest| rest.is_empty() || number(rest))
+}
+
+/// The folder's name for a plan titled `title`: the one the title gives, or that name with the
+/// first number that no other folder has and no other waiting plan left. `own` is the plan's folder
+/// when it has one already, which keeps a name the title gives, whatever its number.
+/// `None` for a title with no letters or digits.
+#[must_use]
+pub fn free_key(site: &Site, title: &str, own: Option<&Waiting>) -> Option<String> {
+    let root = root(site)?;
+    let key = slug(title);
+    if let Some(kept) = own.map(|w| composed(&w.key)) {
+        if !key.is_empty() && is_name_of(&kept, &key) {
+            return Some(kept);
+        }
+    }
+    let left: Vec<Identity> = waiting(site)
+        .iter()
+        .filter(|w| own.is_none_or(|own| own.key != w.key))
+        .filter_map(|w| w.identity(site))
+        .collect();
+    let free = |name: &String| {
+        !is_device(name)
+            && fs::symlink_metadata(root.join(name)).is_err()
+            && !left.iter().any(|i| i.left(name))
+    };
+    (!key.is_empty())
+        .then(|| {
+            std::iter::once(key.clone())
+                .chain((2..u32::MAX).map(|n| format!("{key}-{n}")))
+                .find(free)
+        })
+        .flatten()
+}
+
+/// The waiting plan under the folder name its title gives, renamed when the title changed; its
+/// identity and every file inside go with it. The caller refreshes the records that link to it.
 ///
 /// # Errors
 /// The rename failed.
 pub fn follow_title(site: &Site, w: &Waiting) -> io::Result<Waiting> {
-    let key = slug(&w.title(site));
-    if key.is_empty() || key == w.key {
+    let Some(key) = free_key(site, &w.title(site), Some(w)).filter(|key| *key != w.key) else {
         return Ok(w.clone());
-    }
+    };
     let to = w.dir.with_file_name(&key);
-    if fs::symlink_metadata(&to).is_ok() {
-        return Ok(w.clone());
-    }
-    w.ensure_identity(site)?;
+    w.leave_folder(site)?;
     fs::rename(&w.dir, &to)?;
     Ok(Waiting { key, dir: to })
 }
@@ -296,7 +443,7 @@ impl Started {
     }
 }
 
-/// Why a plan was not started: the exit status `plan-new` gives and its message.
+/// Why a plan was not started: the exit status `plan-new` gives and the reason.
 pub type Refusal = (u8, String);
 
 /// The catalog entries a new plan from the template asks for, one left out the pick of the profile
@@ -330,7 +477,7 @@ enum Origin {
 }
 
 fn refused(code: u8, message: &str) -> Refusal {
-    (code, format!("plan-new: {message}"))
+    (code, message.to_owned())
 }
 
 /// The shift's punch list, the plan's name, and the identity of the work the plan comes from:
@@ -364,9 +511,7 @@ fn from_shift(site: &Site, run: &str) -> Result<(PathBuf, String, Option<String>
     } else {
         name.replace(['\r', '\n'], "")
     };
-    let source = one
-        .path("shift-identity")
-        .and_then(|f| identity_at(&f))
+    let source = of_shift(site, run)
         .map(|i| i.id)
         .or_else(|| crate::work_target::policy_shift_id(&one).filter(|id| id != "unknown"));
     Ok((list, name, source))
@@ -396,29 +541,20 @@ pub fn start_with(site: &Site, source: &Source<'_>, picks: &Picks) -> Result<Sta
         )
     })?;
     let (origin, name) = origin_of(site, source, picks)?;
-    let key = slug(&name);
-    if key.is_empty() {
-        return Err(refused(
-            1,
-            &format!("{name} has no letters or digits to name a file by"),
-        ));
-    }
     let folder = site.name("plans");
     if fs::symlink_metadata(&root).is_ok_and(|m| m.file_type().is_symlink() || !m.is_dir()) {
         return Err(refused(2, &format!("{folder} is not a folder")));
     }
-    let dir = root.join(&key);
-    if fs::symlink_metadata(&dir).is_ok() {
-        let w = Waiting {
-            key: key.clone(),
-            dir: dir.clone(),
-        };
-        let list = w.list(site);
-        if !is_plain_folder(&dir) || !is_plain_file(&list) {
-            return Err(refused(2, &format!("{folder}/{key} is not a plan folder")));
-        }
-        return Ok(Started::Kept(list));
+    if let Some(w) = titled(site, &name) {
+        return Ok(Started::Kept(w.list(site)));
     }
+    let key = free_key(site, &name, None).ok_or_else(|| {
+        refused(
+            1,
+            &format!("{name} has no letters or digits to name a folder by"),
+        )
+    })?;
+    let dir = root.join(&key);
     let text = plan_text(site, &origin, &name, &dir)
         .map_err(|_| refused(1, &format!("could not read the text for {folder}/{key}")))?;
     let came_from = match &origin {
@@ -626,10 +762,13 @@ fn close_drafts(site: &Site, (run, before): (&str, &str), name: &str, file: &Pat
     }
 }
 
-/// Start the plan `name` from the shipped template; one already under that name is kept.
+/// The plan something goes into under `name`, started from the shipped template when none waits.
 ///
 /// # Errors
-/// The refusal message `plan-new` prints.
+/// The reason `plan-new` gives.
 pub fn start_named(site: &Site, name: &str) -> Result<Started, String> {
+    if let Some(w) = taking(site, name) {
+        return Ok(Started::Kept(w.list(site)));
+    }
     start(site, &Source::Name(name)).map_err(|(_, m)| m)
 }

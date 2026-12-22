@@ -74,7 +74,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night-work/.plan-id",
       "bytes": {
-        "text": "id=7956eaaec537a9b0\n"
+        "text": "id=7956eaaec537a9b0\nfolder=night-work\n"
       }
     },
     {

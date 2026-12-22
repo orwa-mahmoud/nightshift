@@ -20,6 +20,7 @@ export const PlanPicker = ({ projectId, label, value, onChange }: Readonly<{ pro
         data={names}
         value={value}
         onChange={onChange}
+        dir="auto"
       />
     </QueryState>
   );

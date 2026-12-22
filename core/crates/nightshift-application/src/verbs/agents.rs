@@ -335,15 +335,10 @@ fn item_file(site: &Site, a: &Args) -> Result<PathBuf, Die> {
         return Err(die(1, "pass --plan or --shift, not both"));
     }
     if !a.plan.is_empty() {
-        let key = nightshift_domain::naming::slug(&a.plan);
-        if key.is_empty() {
-            return Err(die(2, "that plan name has nothing to name a file by"));
-        }
         if nightshift_infra::plans::root(site).is_none() {
             return Err(die(2, "this project keeps its plans in an older layout; preview the move with ns migrate-state, then make it with --apply"));
         }
         return nightshift_infra::plans::list_of(site, &a.plan)
-            .filter(|f| is_plain_file(f))
             .ok_or_else(|| die(2, format!("no plan named {}", a.plan)));
     }
     if a.shift.is_empty() {

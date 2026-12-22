@@ -14,7 +14,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "plan-item: no item zz99 in .nightshift/plans/later/punch-list.md\n"
+    "text": "refuse plan-item no item zz99 in .nightshift/plans/later/punch-list.md\n"
   },
   "code": 2,
   "changes": [

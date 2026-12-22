@@ -24,6 +24,7 @@ use super::chat::{Chat, ChatError, SessionTools};
 use super::contract::value;
 
 mod asking;
+mod following;
 mod members;
 mod plan_files;
 mod record;
@@ -111,6 +112,8 @@ struct Council {
     project_id: String,
     project: PathBuf,
     plan_key: String,
+    /// The plan's identity; `None` for one kept before councils recorded it, whose plan is gone.
+    plan: Option<String>,
     title: String,
     created_at: String,
     settings: Settings,
@@ -155,7 +158,7 @@ impl Council {
     fn to_json(&self) -> Value {
         json!({
             "id": self.id, "projectId": self.project_id, "project": self.project.display().to_string(),
-            "planKey": self.plan_key, "title": self.title, "createdAt": self.created_at,
+            "planKey": self.plan_key, "planId": self.plan, "title": self.title, "createdAt": self.created_at,
             "settings": self.settings.to_json(), "questions": self.questions,
             "participants": self.members.iter().map(|m| json!({
                 "id": m.p.id, "label": m.p.label, "groups": m.p.groups,
@@ -217,6 +220,7 @@ impl Council {
             project_id: s("projectId")?,
             project: PathBuf::from(s("project")?),
             plan_key: s("planKey")?,
+            plan: s("planId"),
             title: s("title")?,
             created_at: s("createdAt")?,
             settings: Settings::default().with(v.get("settings")?).ok()?,
@@ -363,6 +367,7 @@ impl Councils {
                 },
             );
         }
+        self.follow_plans(|_| true);
         Ok(())
     }
 
@@ -524,6 +529,10 @@ impl Councils {
         self.plans
             .read(&project_path, plan_key)
             .map_err(|_| CouncilError::Unknown(plan_key.to_owned()))?;
+        let plan = self
+            .plans
+            .identity(&project_path, plan_key)
+            .map_err(CouncilError::Store)?;
         let settings = match settings {
             Some(change) => Settings::default()
                 .with(change)
@@ -541,6 +550,7 @@ impl Councils {
             project_id: project_id.to_owned(),
             project: project_path,
             plan_key: plan_key.to_owned(),
+            plan,
             title: format!("{} · {plan_key}", project.name),
             created_at: now(),
             settings,
@@ -565,6 +575,7 @@ impl Councils {
     /// Every council of a project, or of every project, newest first.
     #[must_use]
     pub fn list(&self, project_id: Option<&str>) -> Vec<Value> {
+        self.follow_plans(|c| c.plan.is_some() && project_id.is_none_or(|p| c.project_id == p));
         let all = self.lock();
         let mut out: Vec<(&String, Value)> = all
             .values()
@@ -585,6 +596,7 @@ impl Councils {
     /// # Errors
     /// No such council.
     pub fn detail(&self, id: &str) -> Result<Value, CouncilError> {
+        self.follow_plans(|c| c.id == id);
         let (summary, council, answering) = self.with_council(id, |l| {
             Ok((Self::summary(l), l.council.clone(), l.answering.clone()))
         })?;
@@ -621,7 +633,7 @@ impl Councils {
             .collect::<Result<Vec<Value>, CouncilError>>()?;
         let revision = self
             .plans
-            .read(&council.project, &council.plan_key)
+            .read(&council.project, council.plan_name())
             .ok()
             .map(|p| p.revision);
         let running: Map<String, Value> = self
@@ -730,24 +742,6 @@ impl Councils {
         Ok(())
     }
 
-    /// The plan `from` of the project is called `to` now: its councils go with it.
-    pub fn plan_renamed(&self, project_id: &str, from: &str, to: &str) {
-        let ids: Vec<String> = {
-            let mut all = self.lock();
-            all.values_mut()
-                .map(|l| &mut l.council)
-                .filter(|c| c.project_id == project_id && c.plan_key == from)
-                .map(|c| {
-                    to.clone_into(&mut c.plan_key);
-                    c.id.clone()
-                })
-                .collect()
-        };
-        for id in ids {
-            self.keep(&id);
-        }
-    }
-
     /// Whether the conversation `session` is a participant's of some council.
     #[must_use]
     pub fn holds(&self, session: &str) -> bool {
@@ -836,7 +830,7 @@ impl Councils {
             one_line(text)
         );
         self.plans
-            .decide(&council.project, &council.plan_key, by, &note)
+            .decide(&council.project, council.plan_name(), by, &note)
             .map_err(CouncilError::Store)?;
         self.record(
             id,
@@ -890,7 +884,7 @@ impl Councils {
         let (project, key) = self
             .lock()
             .get(id)
-            .map(|l| (l.council.project.clone(), l.council.plan_key.clone()))
+            .map(|l| (l.council.project.clone(), l.council.plan_name().to_owned()))
             .ok_or_else(|| format!("no council {id}"))?;
         let stale = |now: &PlanText| {
             format!(
@@ -999,7 +993,7 @@ impl SessionTools for Councils {
             let (project, key) = self
                 .lock()
                 .get(&id)
-                .map(|l| (l.council.project.clone(), l.council.plan_key.clone()))?;
+                .map(|l| (l.council.project.clone(), l.council.plan_name().to_owned()))?;
             return Some(
                 self.plans
                     .read(&project, &key)

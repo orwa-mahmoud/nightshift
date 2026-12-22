@@ -1,5 +1,6 @@
 //! A plan's proposal board in the Plan Room, beside editing the plan and talking to its council.
-//! The board is kept in the person's app store, by project and plan; it routes a proposal's
+//! The board is kept in the person's app store, by project and the plan's identity, so it stays
+//! with the plan through every name the plan gets; it routes a proposal's
 //! latest revision to council participants through the council, writes an accepted proposal into
 //! the plan through the council's own locked, revision-checked plan write, and dispatches an
 //! approved revision once through the plan's own Start. A representative's dispatch runs only
@@ -16,7 +17,7 @@ use nightshift_domain::board::{
 };
 use nightshift_domain::council::{Action, Pace};
 use nightshift_domain::delegation::{self as delegation, ActionKind, Authority};
-use nightshift_infra::app_store::Lazy;
+use nightshift_infra::app_store::{AppStore, Lazy};
 
 use super::catalog::Sink;
 use super::contract::{text, value};
@@ -111,7 +112,16 @@ fn fresh(taken: &[String]) -> String {
     }
 }
 
-type Key = (String, String);
+/// The plan a board is of.
+#[derive(Debug, Clone)]
+struct Key {
+    project_id: String,
+    project: PathBuf,
+    /// The plan's identity, or the name of a plan that has none.
+    plan: String,
+    /// The name of the plan's folder when the board was asked for.
+    called: String,
+}
 
 /// Where a route sends a proposal.
 #[derive(Clone, Copy)]
@@ -131,8 +141,8 @@ pub struct Boards {
     starts: Arc<dyn Starts>,
     sink: Arc<dyn Sink>,
     store: Lazy,
-    /// The boards read so far, as they stand.
-    live: Mutex<BTreeMap<Key, Board>>,
+    /// The boards read so far, as they stand, by project and plan.
+    live: Mutex<BTreeMap<(String, String), Board>>,
     /// Held through each change and each answer kept, so none is lost to another.
     changing: Mutex<()>,
 }
@@ -187,7 +197,32 @@ impl Boards {
         })
     }
 
-    fn live(&self) -> MutexGuard<'_, BTreeMap<Key, Board>> {
+    /// Read the boards kept from earlier runs of the app, so one kept by its plan's folder is the
+    /// plan's own before the folder gets another name.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn load(&self) -> Result<(), BoardError> {
+        for (project_id, plan) in self
+            .store
+            .with(AppStore::boards)
+            .map_err(BoardError::Store)?
+        {
+            let read = self
+                .key(&project_id, &plan)
+                .and_then(|key| self.board(&key, false));
+            match read {
+                // A project taken off the list keeps its boards.
+                Ok(_) | Err(BoardError::Unknown(_)) => {}
+                Err(e) => eprintln!(
+                    "ns ui: the board of the plan {plan} in {project_id} could not be read: {e:?}"
+                ),
+            }
+        }
+        Ok(())
+    }
+
+    fn live(&self) -> MutexGuard<'_, BTreeMap<(String, String), Board>> {
         self.live
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -199,23 +234,50 @@ impl Boards {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    fn project(project_id: &str) -> Result<PathBuf, BoardError> {
-        super::projects::by_id(project_id)
+    fn key(&self, project_id: &str, plan_key: &str) -> Result<Key, BoardError> {
+        let project = super::projects::by_id(project_id)
             .map_err(BoardError::Store)?
             .map(|p| PathBuf::from(p.path))
-            .ok_or_else(|| BoardError::Unknown(project_id.to_owned()))
+            .ok_or_else(|| BoardError::Unknown(project_id.to_owned()))?;
+        let plan = self
+            .plans
+            .identity(&project, plan_key)
+            .map_err(BoardError::Store)?;
+        Ok(Key {
+            project_id: project_id.to_owned(),
+            project,
+            plan: plan.unwrap_or_else(|| plan_key.to_owned()),
+            called: plan_key.to_owned(),
+        })
+    }
+
+    /// The name of the plan's folder now; the last one for a plan that no longer waits.
+    fn plan_key(&self, key: &Key) -> Result<String, BoardError> {
+        self.plans
+            .key_of(&key.project, &key.plan)
+            .map(|now| now.unwrap_or_else(|| key.called.clone()))
+            .map_err(BoardError::Store)
     }
 
     /// The board as it stands: read once from the store, where a round that was going on when
     /// the app closed waits no more; created with the default workflow on its first read while
     /// the plan waits.
     fn board(&self, key: &Key, plan_waits: bool) -> Result<Board, BoardError> {
-        if let Some(b) = self.live().get(key) {
+        let at = (key.project_id.clone(), key.plan.clone());
+        if let Some(b) = self.live().get(&at) {
             return Ok(b.clone());
         }
         let kept = self
             .store
-            .with(|store| store.board(&key.0, &key.1))
+            .with(|store| {
+                let kept = store.board(&key.project_id, &key.plan)?;
+                if kept.is_some() || key.plan == key.called {
+                    return Ok(kept);
+                }
+                // A board kept by its plan's folder is the plan's own from now on.
+                store.move_board(&key.project_id, &key.called, &key.plan)?;
+                store.board(&key.project_id, &key.plan)
+            })
             .map_err(BoardError::Store)?;
         let board = match kept {
             Some(text) => {
@@ -225,7 +287,7 @@ impl Boards {
                     .map_err(|e| {
                         BoardError::Store(format!(
                             "the board of the plan {} in {}: {e}",
-                            key.1, key.0
+                            key.called, key.project_id
                         ))
                     })?;
                 b.reopened();
@@ -236,37 +298,24 @@ impl Boards {
                 self.keep(key, &b)?;
                 b
             }
-            None => return Err(BoardError::Unknown(key.1.clone())),
+            None => return Err(BoardError::Unknown(key.called.clone())),
         };
-        self.live().insert(key.clone(), board.clone());
+        self.live().insert(at, board.clone());
         Ok(board)
-    }
-
-    /// The plan `from` of the project is called `to` now: its board goes with it.
-    pub fn plan_renamed(&self, project_id: &str, from: &str, to: &str) {
-        let _held = self.held();
-        let old = (project_id.to_owned(), from.to_owned());
-        // A plan nobody proposed a change to has no board to take along.
-        let Ok(board) = self.board(&old, false) else {
-            return;
-        };
-        if let Err(e) = self.keep(&(project_id.to_owned(), to.to_owned()), &board) {
-            eprintln!(
-                "ns ui: the proposal board of the plan {from} did not follow it to {to}: {e:?}"
-            );
-        }
     }
 
     /// Keep the board as it stands and tell the screens it changed.
     fn keep(&self, key: &Key, board: &Board) -> Result<(), BoardError> {
         let record = board.to_json().to_string();
+        let plan_key = self.plan_key(key)?;
         self.store
-            .with(|store| store.put_board(&key.0, &key.1, &record))
+            .with(|store| store.put_board(&key.project_id, &key.plan, &record))
             .map_err(BoardError::Store)?;
-        self.live().insert(key.clone(), board.clone());
+        self.live()
+            .insert((key.project_id.clone(), key.plan.clone()), board.clone());
         self.sink.publish(&json!({
             "type": value("EVENT_TYPES", "boardChanged"),
-            "projectId": key.0, "planKey": key.1, "at": now(),
+            "projectId": key.project_id, "planKey": plan_key, "at": now(),
         }));
         Ok(())
     }
@@ -279,7 +328,7 @@ impl Boards {
             Err(e) => {
                 eprintln!(
                     "ns ui: the board of the plan {} in {} could not be read to keep an answer: {e:?}",
-                    key.1, key.0
+                    key.called, key.project_id
                 );
                 return;
             }
@@ -288,24 +337,20 @@ impl Boards {
         if let Err(e) = self.keep(key, &board) {
             eprintln!(
                 "ns ui: keeping the board of the plan {} in {} failed: {e:?}",
-                key.1, key.0
+                key.called, key.project_id
             );
         }
     }
 
-    /// The council working on the plan, newest first; `None` for a board worked alone.
+    /// The council working on the plan, the newest of several; `None` for a board worked alone.
     fn council_of(&self, key: &Key) -> Option<String> {
-        self.councils
-            .list(Some(&key.0))
-            .into_iter()
-            .find(|c| c.get("planKey").and_then(Value::as_str) == Some(key.1.as_str()))
-            .and_then(|c| c.get("id").and_then(Value::as_str).map(str::to_owned))
+        self.councils.on_plan(&key.project_id, &key.plan)
     }
 
     fn detail_of(&self, key: &Key, board: &Board, plan: Option<&PlanText>) -> Value {
         let mut v = board.detail_json(plan.map(|p| p.text.as_str()), &markers());
-        v["projectId"] = json!(key.0);
-        v["planKey"] = json!(key.1);
+        v["projectId"] = json!(key.project_id);
+        v["planKey"] = json!(key.called);
         v["councilId"] = json!(self.council_of(key));
         v["planRevision"] = json!(plan.map(|p| p.revision.clone()));
         v
@@ -316,9 +361,8 @@ impl Boards {
     /// # Errors
     /// No such project, or no such plan and no board kept for it.
     pub fn detail(&self, project_id: &str, plan_key: &str) -> Result<Value, BoardError> {
-        let project = Self::project(project_id)?;
-        let plan = self.plans.read(&project, plan_key).ok();
-        let key = (project_id.to_owned(), plan_key.to_owned());
+        let key = self.key(project_id, plan_key)?;
+        let plan = self.plans.read(&key.project, &key.plan).ok();
         let board = self.board(&key, plan.is_some())?;
         Ok(self.detail_of(&key, &board, plan.as_ref()))
     }
@@ -339,12 +383,11 @@ impl Boards {
     ) -> Result<Value, BoardError> {
         let request = Request::from_json(body).map_err(BoardError::Invalid)?;
         let _held = self.held();
-        let project = Self::project(project_id)?;
-        let key = (project_id.to_owned(), plan_key.to_owned());
-        let plan = self.plans.read(&project, plan_key).ok();
+        let key = self.key(project_id, plan_key)?;
+        let plan = self.plans.read(&key.project, &key.plan).ok();
         let mut board = self.board(&key, plan.is_some())?;
         if let Change::Dispatch { .. } = &request.change {
-            return self.dispatch(&key, &project, board, plan, &request, by_person);
+            return self.dispatch(&key, board, plan, &request, by_person);
         }
         let refused = |board: &Board, plan: Option<&PlanText>, r: Refusal| match r {
             Refusal::Stale => BoardError::Stale(self.detail_of(&key, board, plan)),
@@ -379,7 +422,7 @@ impl Boards {
                 plan
             }
             Change::Accept { id, plan_revision } => {
-                Some(self.accept(&key, &project, &mut board, plan, id, plan_revision)?)
+                Some(self.accept(&key, &mut board, plan, id, plan_revision)?)
             }
             Change::MoveItem {
                 item,
@@ -388,7 +431,7 @@ impl Boards {
             } => {
                 let base = self.current_plan(&key, &board, plan, plan_revision)?;
                 let next = domain::move_item(&base.text, item, *to).map_err(BoardError::Invalid)?;
-                let saved = self.write_plan(&key, &project, &board, &base, next)?;
+                let saved = self.write_plan(&key, &board, &base, next)?;
                 board.plan_moved();
                 self.keep(&key, &board)?;
                 Some(saved)
@@ -419,7 +462,7 @@ impl Boards {
         plan: Option<PlanText>,
         named: &str,
     ) -> Result<PlanText, BoardError> {
-        let plan = plan.ok_or_else(|| BoardError::Unknown(key.1.clone()))?;
+        let plan = plan.ok_or_else(|| BoardError::Unknown(key.called.clone()))?;
         if plan.revision == named {
             Ok(plan)
         } else {
@@ -498,7 +541,6 @@ impl Boards {
     fn accept(
         &self,
         key: &Key,
-        project: &Path,
         board: &mut Board,
         plan: Option<PlanText>,
         id: &str,
@@ -525,7 +567,7 @@ impl Boards {
         let item = fresh(&nightshift_domain::punch::item_ids(&plan.text));
         let next =
             domain::into_plan(&plan.text, &p, &item, &markers()).map_err(BoardError::Invalid)?;
-        let saved = self.write_plan(key, project, board, &plan, next)?;
+        let saved = self.write_plan(key, board, &plan, next)?;
         let idea = (p.scope == Scope::Idea).then_some(item);
         board
             .accepted(id, &saved.revision, idea)
@@ -539,14 +581,13 @@ impl Boards {
     fn write_plan(
         &self,
         key: &Key,
-        project: &Path,
         board: &Board,
         base: &PlanText,
         next: String,
     ) -> Result<PlanText, BoardError> {
         match self
             .plans
-            .write(project, &key.1, &base.revision, &next)
+            .write(&key.project, &key.plan, &base.revision, &next)
             .map_err(BoardError::Store)?
         {
             Written::Saved(revision) => Ok(PlanText {
@@ -566,7 +607,6 @@ impl Boards {
     fn dispatch(
         &self,
         key: &Key,
-        project: &Path,
         mut board: Board,
         plan: Option<PlanText>,
         request: &Request,
@@ -586,7 +626,7 @@ impl Boards {
             let asked = delegation::Request {
                 representative: representative.clone(),
                 action: text("BOARD_DISPATCH_ACTION").to_owned(),
-                project_id: Some(key.0.clone()),
+                project_id: Some(key.project_id.clone()),
                 session_id: None,
                 conversation: None,
             };
@@ -617,7 +657,7 @@ impl Boards {
         let Some(now_plan) = plan else {
             return Err(BoardError::Invalid(format!(
                 "the plan {} no longer waits to start",
-                key.1
+                key.called
             )));
         };
         if now_plan.revision != approved.revision {
@@ -630,7 +670,7 @@ impl Boards {
             });
         }
         self.current_plan(key, &board, Some(now_plan), plan_revision)?;
-        let mut asked = json!({ "plan": key.1, "host": host, "background": true });
+        let mut asked = json!({ "plan": key.called, "host": host, "background": true });
         if let Some(m) = model {
             asked["model"] = json!(m);
         }
@@ -639,17 +679,17 @@ impl Boards {
         }
         let start = shift_actions::parse_start(&asked)
             .map_err(|f| BoardError::Invalid(format!("the dispatch's {} is not one", f.0)))?;
-        let started = self.starts.start(project, &start);
+        let started = self.starts.start(&key.project, &start);
         if let Err(why) = &started {
             eprintln!(
                 "ns ui: dispatching the plan {} in {} did not start: {why}",
-                key.1,
-                project.display()
+                key.called,
+                key.project.display()
             );
         }
         board.dispatch(&approved.revision, started, &now());
         self.keep(key, &board)?;
-        let after = self.plans.read(project, &key.1).ok();
+        let after = self.plans.read(&key.project, &key.plan).ok();
         Ok(self.detail_of(key, &board, after.as_ref()))
     }
 }

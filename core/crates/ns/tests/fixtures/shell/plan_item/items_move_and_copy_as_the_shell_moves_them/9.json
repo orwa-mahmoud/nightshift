@@ -14,7 +14,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "plan-item: the item is already in later\nplan-item: pass a different plan\n"
+    "text": "refuse plan-item the item is already in later\nplan-item: pass a different plan\n"
   },
   "code": 2,
   "changes": []

@@ -6,8 +6,9 @@ ns plan — rename, duplicate or delete a plan that waits its turn.
 
   every form: [--project DIR]
 
-PLAN is a waiting plan's name, its folder's name or its identity. A plan that was started is a
-shift, and is left alone.
+PLAN is a waiting plan's name, its folder's name or its identity. rename and duplicate also take the
+name of a folder it had before, when no other plan or shift had one of that name. A plan that was
+started is a shift, and is left alone.
 
 rename     gives it another title and folder. Its identity, its record, its discussion and its
            decisions stay with it, the links to it follow, and so do the project's schedules that

@@ -49,7 +49,7 @@ export const DraftEditor = ({ projectId, draft, drafts, labels, onClose }: Reado
               {t(`edit.kindHint.${kind}`)}
             </Text>
           </Stack>
-          <TextInput label={t("edit.title")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} required data-autofocus />
+          <TextInput label={t("edit.title")} value={title} onChange={(event) => { setTitle(event.currentTarget.value); }} required dir="auto" data-autofocus />
           <Textarea label={t("edit.body")} description={t(`edit.bodyHint.${kind}`)} value={body} onChange={(event) => { setBody(event.currentTarget.value); }} autosize minRows={5} maxRows={16} dir="auto" />
           <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
             <Select label={t("edit.priority")} placeholder={t("edit.none")} data={labelChoices(labels.priorities, [priority])} value={priority === "" ? null : priority} onChange={(value) => { setPriority(value ?? ""); }} clearable />

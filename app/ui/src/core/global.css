@@ -94,6 +94,15 @@ body {
   font-size: var(--mantine-font-size-sm);
 }
 
+/* A field takes the direction of what is typed in it, and an empty one the page's. */
+.mantine-Input-wrapper[dir="auto"] {
+  direction: inherit;
+}
+
+.mantine-Input-wrapper[dir="auto"] > :is(input, textarea) {
+  unicode-bidi: plaintext;
+}
+
 /* High contrast: solid panels with a clear edge, brighter quiet text and stronger borders. */
 :root[data-contrast="high"][data-mantine-color-scheme="light"] {
   --surface-glass: var(--mantine-color-body);
