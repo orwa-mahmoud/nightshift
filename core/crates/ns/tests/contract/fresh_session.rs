@@ -2,7 +2,8 @@
 //! record of it, beside `shift.freshSessionAboveTokens`: above it, Start offers a fresh session
 //! before anything else. A host whose record gives no reading gets no line, and the line never
 //! changes whether the shift may arm. A yes parks each need an open item's elevation is denied
-//! for, then starts the worker on the agent the offer named.
+//! for, then starts the worker on the agent the offer named, told to load the nightshift skill and
+//! to run `projects add` and the bind phase first.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -345,13 +346,13 @@ fn an_offer_for_a_shift_with_no_main_line_names_the_conversations_model_beside_a
     assert_eq!(size_lines(&said), [ABOVE_150000], "{said}");
 }
 
-/// A stand-in Claude Code that keeps a copy of the shifts as it found them and its command line
-/// under the home, and stays a moment, as a worker that started does.
+/// A stand-in Claude Code that keeps a copy of the shifts as it found them, the prompt it was given
+/// and then its command line under the home, and stays a moment, as a worker that started does.
 #[cfg(unix)]
 const RECORDING_CLAUDE: &str = "[ \"$1\" = --version ] && exit 0
 cp -R \"$HOME/../.nightshift/shifts\" \"$HOME/shifts-at-start\"
+cat > \"$HOME/worker-prompt\"
 printf '%s\\n' \"$@\" > \"$HOME/worker-args\"
-cat > /dev/null
 sleep 3
 ";
 
@@ -365,6 +366,13 @@ fn worker_args(f: &Fixture) -> String {
         std::thread::sleep(Duration::from_millis(100));
     }
     fs::read_to_string(kept).expect("the command line")
+}
+
+/// The prompt the stand-in worker was given, whole once it has kept its command line after it.
+#[cfg(unix)]
+fn worker_prompt(f: &Fixture) -> String {
+    worker_args(f);
+    fs::read_to_string(home(f).join("worker-prompt")).expect("the prompt")
 }
 
 /// A site where a start in the background can run: a stand-in Claude Code that keeps its command
@@ -579,6 +587,100 @@ fn a_fresh_session_whose_needs_cannot_be_parked_is_not_started() {
         !home(&f).join("worker-args").exists(),
         "no worker was started: {said}"
     );
+}
+
+/// A stand-in Claude Code that keeps each prompt it is given and fails, so a watchman that revives
+/// the shift tries a resumed session and then a fresh one.
+#[cfg(unix)]
+const FAILING_CLAUDE: &str = "[ \"$1\" = --version ] && exit 0
+[ \"$1\" = agents ] && { echo '[]'; exit 0; }
+printf '%s\\n===\\n' \"$(cat)\" >> \"$HOME/orders\"
+exit 1
+";
+
+/// What `ns watchman` says when it wakes once on the night shift of `f`, retrying at once.
+#[cfg(unix)]
+fn wake_the_watchman(f: &Fixture) -> String {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .args(["watchman", "--host", "claude", "--interval", "20"])
+        .args(["--max-wakes", "1", "--project"])
+        .arg(&f.project)
+        .current_dir(&f.project)
+        .env("HOME", home(f))
+        .env("XDG_CONFIG_HOME", home(f).join(".config"))
+        .env("PATH", crate::support::system_path(&home(f).join("bin")))
+        .env("NS_BIN", env!("CARGO_BIN_EXE_ns"))
+        .env("NIGHTSHIFT_PLUGIN_ROOT", crate::support::plugin_root())
+        .env("NIGHTSHIFT_SHIFT", "night")
+        .env("NIGHTSHIFT_WATCH_SLEEP", "0")
+        .env("NIGHTSHIFT_WATCH_RETRY", "0 0")
+        .env("CLAUDE_CONFIG_DIR", home(f).join(".claude"))
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CODEX_PROJECT_DIR")
+        .env_remove("CODEX_HOME");
+    let (out, err, _) = execute(command, None);
+    format!("{out}{err}")
+}
+
+/// The worker a yes starts opens as Start goes on in a conversation: with the nightshift skill, by the
+/// name its host lists it under, or by its file where the host lists none or only names the file, then
+/// what Start runs before the first item, the project put on the list and the bind phase, each a shell
+/// call of its own. A worker the watchman revives, resumed or fresh, is not told them again.
+#[cfg(unix)]
+#[test]
+fn a_fresh_session_in_the_background_opens_with_the_skill_projects_add_and_the_bind_phase() {
+    let f = ready_for_the_background("fresh-yes-opening");
+    let (said, code) = start_in_the_background(&f, &["--shift", "night", "--host", "claude"]);
+    assert_eq!(code, 0, "{said}");
+    let plugin = crate::support::plugin_root();
+    let skill = plugin.join("skills/nightshift/SKILL.md");
+    assert!(skill.is_file(), "{}", skill.display());
+    let ns = format!("\"{}/runtime/ns\"", plugin.display());
+    let opening = format!(
+        " Load the nightshift:nightshift skill first and follow it. Where this host lists no skill of \
+         that name, or lists it as a file to open, read the whole of \"{}\" instead, in a call of its \
+         own. Before the first item, run {ns} projects add, then {ns} start-preflight --phase bind, \
+         each as a shell call of its own. When the bind refuses, stop there, and do not start the \
+         shift again. A warn line is no refusal: go on to the first item, whatever the explain line \
+         after it says.",
+        skill.display()
+    );
+    let prompt = worker_prompt(&f);
+    assert!(prompt.contains(&opening), "{opening} in {prompt}");
+
+    let pid = said
+        .lines()
+        .find_map(|l| {
+            l.strip_prefix("ok worker started for night (pid ")?
+                .strip_suffix(')')
+        })
+        .expect("the worker's process");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while nightshift_infra::process::pid_alive(pid) == nightshift_infra::process::Alive::Yes {
+        assert!(Instant::now() < deadline, "the worker never ended");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    crate::agents_gone::stand_in(&f, &home(&f).join("bin/claude"), FAILING_CLAUDE);
+    let woke = wake_the_watchman(&f);
+    let orders = fs::read_to_string(home(&f).join("orders")).unwrap_or_default();
+    let orders: Vec<&str> = orders.split("===\n").filter(|o| !o.is_empty()).collect();
+    let [resumed, .., fresh] = orders.as_slice() else {
+        panic!("{orders:?} {woke}");
+    };
+    assert!(
+        resumed.contains("You were cut off mid-work") && fresh.contains("Resume the nightshift."),
+        "{orders:?}"
+    );
+    for revived in [resumed, fresh] {
+        assert!(
+            !revived.contains("nightshift skill")
+                && !revived.contains("SKILL.md")
+                && !revived.contains("projects add")
+                && !revived.contains("--phase bind"),
+            "{revived}"
+        );
+    }
 }
 
 #[test]

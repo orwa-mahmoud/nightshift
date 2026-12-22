@@ -206,7 +206,10 @@ pub(super) fn background(r: &Run) -> Result<(), u8> {
             Some("run Setup again, then run this again"),
         ));
     }
-    let prompt = cast::told(site, worker::coordinator_prompt(site, &prompt));
+    let prompt = cast::told(
+        site,
+        with_opening(worker::coordinator_prompt(site, &prompt)),
+    );
     let (scope, program) = crate::verbs::host_ready(site, &o.host, "then run this again")?;
     let Ok(work) = work_target::work_target(site) else {
         return Err(crate::verbs::refuse(
@@ -232,6 +235,23 @@ pub(super) fn background(r: &Run) -> Result<(), u8> {
     r.record_start();
     watchman(r);
     Ok(())
+}
+
+/// `prompt`, then how Start goes on in a conversation: with the nightshift skill, which a worker told
+/// only of its punch list may never open, then what runs before the first item, the project put on
+/// the list and the bind phase, after the probe the worker's first shell call is. The skill goes by
+/// the name a host lists it under. Claude Code then hands the worker all of it; Codex names the file
+/// for the worker to open. So the file is named too, for a host that lists none or only names the
+/// file, to be read in a call of its own, since a file read beside others can come back cut short.
+/// Only a worker this start launches is told them; a revival's prompt goes without. `prompt` alone
+/// when the plugin's folder is not known.
+fn with_opening(prompt: String) -> String {
+    let Some(root) = nightshift_infra::plugin::root() else {
+        return prompt;
+    };
+    let root = root.display();
+    let ns = format!("\"{root}/runtime/ns\"");
+    format!("{prompt} Load the nightshift:nightshift skill first and follow it. Where this host lists no skill of that name, or lists it as a file to open, read the whole of \"{root}/skills/nightshift/SKILL.md\" instead, in a call of its own. Before the first item, run {ns} projects add, then {ns} start-preflight --phase bind, each as a shell call of its own. When the bind refuses, stop there, and do not start the shift again. A warn line is no refusal: go on to the first item, whatever the explain line after it says.")
 }
 
 /// Park each need an open item's elevation is denied for, as `ns park-needs` does, and list the

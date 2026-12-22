@@ -56,11 +56,11 @@ time as ns extend takes it, gives the shift that end in place of any other.
 Without --background, Start continues in the conversation that asked, with NIGHTSHIFT_SHIFT set
 to the name printed here. With --background, this parks each need an open item's elevation is
 denied for, as ns park-needs does, and lists those items in the shift log; it arms the shift, takes
-its lease for a headless session started the way the watchman starts a fresh one, and starts the
-shift's watchman; the conversation that asked stays free. A need that cannot be parked starts
-nothing. Starts of one shift at the same moment take their turn: the
-first works it. A shift an agent or a conversation works now is not started again; the command says
-who works it.
+its lease for a headless session started the way the watchman starts a fresh one, told first to
+load the nightshift skill and to run ns projects add and Start's bind phase, and starts the shift's
+watchman; the conversation that asked stays free. A need that cannot be parked starts nothing.
+Starts of one shift at the same moment take their turn: the first works it. A shift an agent or a
+conversation works now is not started again; the command says who works it.
 
 --model and --effort, with --background, are the common spelling. Each host puts them on its own
 command line. Anything after -- is passed to that background worker's CLI as written, just before
