@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use crate::support::{compare, compare_writes, Fixture};
+use crate::support::{compare, compare_writes, native, profile_of_missing_entries, Fixture};
 
 const LIST: &str = "# Punch List — Night work\n\n## Shift contract\n\nBe careful.\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n  - a note\n\n- [ ] **2. Open one.** <!-- id: bb22 -->\n  - [link](x.md)\n- [-] **3. Stopped.** <!-- id: cc33 -->\n- [ ] **4. Open two.** <!-- id: dd44 -->\n\n## Notes\n\nAfter the items.\n";
 
@@ -117,4 +117,34 @@ fn bad_calls_are_refused_as_the_shell_refuses_them() {
     ] {
         compare("plan-new", &f, None, &args);
     }
+}
+
+#[test]
+fn a_plan_starts_from_the_recommended_entries_when_the_profile_names_ones_no_catalog_holds() {
+    let f = Fixture::new("plan-profile-gone");
+    f.file("state-version", "4\n");
+    profile_of_missing_entries(&f);
+    // Before the shipped ones by name, so the first of the list is not the recommended one.
+    for (catalog, text) in [
+        ("plan-items", "# An early item\n\n- [ ] **1. A.**\n"),
+        ("plan-contracts", "# An early contract\n\nNo care.\n"),
+    ] {
+        f.file(&format!("catalogs/{catalog}/an-early-one.md"), text);
+    }
+    let project = f.project.display().to_string();
+    let (_, said, code) = native(&f, "plan-new", &["--project", &project, "--name", "Later"]);
+    assert_eq!(code, 0, "{said}");
+    for (key, catalog) in [
+        ("gone-contract", "plan-contracts"),
+        ("gone-item", "plan-items"),
+    ] {
+        let line = format!("the profile names {key}, which the {catalog} catalog does not offer, so recommended is used");
+        assert_eq!(said.matches(&line).count(), 1, "{said}");
+    }
+    let rules = std::fs::read_to_string(f.project.join(".nightshift/plans/later/rules.json"))
+        .expect("the plan keeps what it took");
+    assert!(
+        rules.contains("\"itemTemplate\": \"recommended\""),
+        "{rules}"
+    );
 }

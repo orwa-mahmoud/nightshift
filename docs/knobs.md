@@ -527,8 +527,11 @@ when `handoff.sections` is empty. Its permissions answer over the project's `ele
 and a policy the shift's own rules or member settings state still answers over them. With no
 profile chosen, each catalog's `recommended` entry is in use and the rules alone give the
 permissions. The shipped `recommended` profile picks the shipped entries and leaves every
-permission to the project; the app's Settings page copies it, changes what a copy picks, and
-chooses which projects use each one.
+permission to the project; the app's Settings page makes, renames, hides and deletes profiles,
+changes what each picks, and chooses which projects use each one. When a profile names an entry its
+catalog does not hold, the recommended one is used and the person is told: on the profile in
+Settings, on standard error when a plan starts, in the item's start notice for a receipt template,
+and at the top of the morning report for its sections.
 
 Who works the shift is the plan's own text, under a `## Shift` heading above its items:
 
@@ -732,8 +735,8 @@ the entry in force so you can change it, starts one from the template, and saves
 after the check passes. `ns catalog hide --key <key>` takes an entry, or everything under a
 folder, out of what `ns catalog-index` lists: for the team, or with `--for me` for you alone. The
 keys are kept in a `.hidden` file in that folder, one a line; the entry stays where it is and
-`ns catalog show` brings it back. A shipped entry cannot be deleted, only hidden. The app's
-Catalogs page, on a project, does all of this with the same command.
+`ns catalog show` brings it back. A shipped entry cannot be deleted, only hidden. The app does all
+of this with the same command: profiles in Settings, every other catalog on the Catalogs page.
 
 | Key | Default | Values |
 |---|---|---|
