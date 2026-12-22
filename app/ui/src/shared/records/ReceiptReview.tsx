@@ -3,10 +3,11 @@ import { COMMENT_KINDS, REVIEW_STANDINGS, REVISION_PLACES, SHIFT_PATHS } from "@
 import { SHIPPED_COMMENT_KIND } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Badge, Button, Code, Group, NumberInput, Paper, Select, Stack, Text, Textarea } from "@mantine/core";
-import { errorCodeOf, sendJson } from "@shared/api/client";
+import { sendJson } from "@shared/api/client";
+import { useFailureText } from "@shared/api/failure";
 import { fillPath } from "@shared/api/paths";
 import { useFormat } from "@shared/format";
-import { usePlans } from "@shared/plans/use-plans";
+import { PlanPicker } from "@shared/plans/PlanPicker";
 import { useSettings } from "@shared/settings/use-settings";
 import { withKeys } from "@shared/ui/keys";
 import { useWho } from "@shared/who";
@@ -38,14 +39,17 @@ const useReviewAction = ({ projectId, shiftId, receiptId }: ReviewTarget) => {
 };
 
 const Failure = ({ error }: Readonly<{ error: unknown }>) => {
-  const { t } = useTranslation();
+  const words = useFailureText();
   if (error === null) return null;
   return (
     <Text size="xs" c="red" role="alert">
-      {t(`errors.${errorCodeOf(error)}`)}
+      {words(error)}
     </Text>
   );
 };
+
+/** Keeps Escape in a field that holds something from closing the receipt around it, and losing what was written. */
+const keepsOnEscape = (text: string) => ({ "data-mantine-stop-propagation": text.trim() !== "" });
 
 /** Where a comment stands: a note is kept; a question or request is open until the agent answers it, then resolved. */
 const commentState = (comment: ReceiptComment): "kept" | "open" | "resolved" => {
@@ -127,7 +131,7 @@ const CommentForm = ({ target, on, onClose }: Readonly<{ target: ReviewTarget; o
           data={Object.values(COMMENT_KINDS).map((each) => ({ value: each, label: t(`itemReview.kindChoices.${each}`) }))}
           allowDeselect={false}
         />
-        <Textarea aria-label={t("itemReview.text")} placeholder={t("itemReview.text")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} autosize minRows={2} maxRows={8} autoFocus dir="auto" />
+        <Textarea aria-label={t("itemReview.text")} placeholder={t("itemReview.text")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} autosize minRows={2} maxRows={8} autoFocus dir="auto" {...keepsOnEscape(text)} />
         <Group gap="xs" justify="flex-end">
           <Button size="compact-xs" variant="default" onClick={onClose}>
             {t("itemReview.cancel")}
@@ -170,38 +174,124 @@ export const CommentedPart = ({ target, title, part, review, canWrite, warns = f
   );
 };
 
-/**
- * What was decided about a finished item, and the way to decide: accept it, or send it back with
- * a reason to the place chosen. Every time it was sent back stays listed, in order.
- */
-export const ReviewBar = ({ target, review, canWrite }: Readonly<{ target: ReviewTarget; review: ItemReview | null; canWrite: boolean }>) => {
+/** A revision as it is being written: why, and where it goes. */
+interface Revision {
+  readonly reason: string;
+  readonly place: RevisionPlace;
+  /** The plan's name; empty until one is picked or named. */
+  readonly plan: string;
+  readonly position: number | string;
+}
+
+const NO_REVISION: Revision = { reason: "", place: REVISION_PLACES.next, plan: "", position: "" };
+
+/** A plan's name in the place a verdict names. */
+const PLAN_NAMED = /^plan (.+)$/u;
+/** The places a verdict names besides a plan, in the words the review record keeps them in. */
+const PLACES_NAMED: Readonly<Record<string, typeof REVISION_PLACES.next | typeof REVISION_PLACES.now>> = { "the next shift": REVISION_PLACES.next, "the running shift": REVISION_PLACES.now };
+
+/** Where a revision went, from the words its verdict keeps. */
+const useWentTo = () => {
   const { t } = useTranslation(NAMESPACES.shifts);
-  const format = useFormat();
-  const who = useWho();
+  return (to: string): string => {
+    const place = PLACES_NAMED[to];
+    if (place !== undefined) return t(`itemReview.went.${place}`);
+    const plan = PLAN_NAMED.exec(to)?.[1];
+    return plan === undefined ? to : t("itemReview.went.plan", { plan });
+  };
+};
+
+/** Why an item goes back and where its revision goes. What is written stays with `onChange`'s owner, so closing the form loses none of it. */
+const SendBackForm = ({ target, running, said, onChange, onClose, onSent }: Readonly<{ target: ReviewTarget; /** Whether the shift runs, so a revision can still join it. */ running: boolean; said: Revision; onChange: (said: Revision) => void; onClose: () => void; onSent: () => void }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
   const send = useReviewAction(target);
-  const [sending, setSending] = useState(false);
-  const [reason, setReason] = useState("");
-  const [place, setPlace] = useState<RevisionPlace>(REVISION_PLACES.next);
-  const [plan, setPlan] = useState<string | null>(null);
-  const [position, setPosition] = useState<number | string>("");
-  const plans = usePlans(target.projectId, sending && place === REVISION_PLACES.plan);
-  const standing = review?.standing ?? REVIEW_STANDINGS.waiting;
-  const verdicts = review?.verdicts ?? [];
-  const ready = reason.trim() !== "" && (place !== REVISION_PLACES.plan || plan !== null);
+  const { reason, plan, position } = said;
+  const places = Object.values(REVISION_PLACES).filter((place) => running || place !== REVISION_PLACES.now);
+  // The shift may have ended since it was chosen.
+  const place = places.includes(said.place) ? said.place : REVISION_PLACES.next;
+  const intoPlan = place === REVISION_PLACES.plan;
+  const lacks = (): "reason" | "plan" | null => {
+    if (reason.trim() === "") return "reason";
+    return intoPlan && plan.trim() === "" ? "plan" : null;
+  };
+  const lacking = lacks();
   const sendBack = () => {
     send.mutate(
       {
         action: "send-back",
         reason: reason.trim(),
         to: place,
-        ...(place === REVISION_PLACES.plan && plan !== null ? { plan } : {}),
-        ...(place === REVISION_PLACES.plan && typeof position === "number" && position >= 1 ? { place: position } : {}),
+        ...(intoPlan ? { plan: plan.trim() } : {}),
+        ...(intoPlan && typeof position === "number" && position >= 1 ? { place: position } : {}),
       },
-      { onSuccess: () => {
-        setSending(false);
-        setReason("");
-      } },
+      { onSuccess: onSent },
     );
+  };
+  return (
+    <Stack gap="xs" data-testid="send-back-form">
+      <Textarea
+        label={t("itemReview.reason")}
+        description={t("itemReview.reasonHint")}
+        value={reason}
+        onChange={(event) => { onChange({ ...said, reason: event.currentTarget.value }); }}
+        autosize
+        minRows={2}
+        maxRows={8}
+        required
+        autoFocus
+        dir="auto"
+        {...keepsOnEscape(reason)}
+      />
+      <Select
+        size="xs"
+        label={t("itemReview.where")}
+        value={place}
+        onChange={(value) => { onChange({ ...said, place: places.find((candidate) => candidate === value) ?? REVISION_PLACES.next }); }}
+        data={places.map((value) => ({ value, label: t(`itemReview.places.${value}`) }))}
+        allowDeselect={false}
+      />
+      {intoPlan && (
+        <>
+          <PlanPicker projectId={target.projectId} label={t("itemReview.plan")} value={plan} onChange={(name) => { onChange({ ...said, plan: name }); }} />
+          <NumberInput size="xs" label={t("itemReview.position")} description={t("itemReview.positionHint")} value={position} onChange={(value) => { onChange({ ...said, position: value }); }} min={1} allowDecimal={false} allowNegative={false} />
+        </>
+      )}
+      <Group gap="xs" justify="flex-end">
+        {lacking !== null && (
+          <Text size="xs" c="dimmed">
+            {t(`itemReview.lacks.${lacking}`)}
+          </Text>
+        )}
+        <Button size="compact-sm" variant="default" onClick={onClose}>
+          {t("itemReview.cancel")}
+        </Button>
+        <Button size="compact-sm" color="orange" loading={send.isPending} disabled={lacking !== null} onClick={sendBack}>
+          {t("itemReview.sendBackConfirm")}
+        </Button>
+      </Group>
+      <Failure error={send.error} />
+    </Stack>
+  );
+};
+
+/**
+ * What was decided about a finished item, and the way to decide: accept it, or send it back with
+ * a reason to the place chosen. Every time it was sent back stays listed, in order.
+ */
+export const ReviewBar = ({ target, review, canWrite, running }: Readonly<{ target: ReviewTarget; review: ItemReview | null; canWrite: boolean; /** Whether the shift runs, so a revision can still join it. */ running: boolean }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const format = useFormat();
+  const who = useWho();
+  const wentTo = useWentTo();
+  const accept = useReviewAction(target);
+  const [sending, setSending] = useState(false);
+  const [revision, setRevision] = useState(NO_REVISION);
+  const standing = review?.standing ?? REVIEW_STANDINGS.waiting;
+  const verdicts = review?.verdicts ?? [];
+  const beginSending = () => {
+    // A refusal of the other choice says nothing about this one.
+    accept.reset();
+    setSending(true);
   };
   return (
     <Paper withBorder radius="md" p="sm" data-testid="receipt-review" data-standing={standing}>
@@ -222,12 +312,14 @@ export const ReviewBar = ({ target, review, canWrite }: Readonly<{ target: Revie
           </Group>
           {canWrite && !sending && (
             <Group gap="xs">
-              <Button size="compact-sm" variant="default" onClick={() => { setSending(true); }}>
+              <Button size="compact-sm" variant="default" disabled={accept.isPending} onClick={beginSending}>
                 {t("itemReview.sendBack")}
               </Button>
-              <Button size="compact-sm" loading={send.isPending} onClick={() => { send.mutate({ action: "accept" }); }}>
-                {t("itemReview.accept")}
-              </Button>
+              {standing !== REVIEW_STANDINGS.reviewed && (
+                <Button size="compact-sm" loading={accept.isPending} onClick={() => { accept.mutate({ action: "accept" }); }}>
+                  {t("itemReview.accept")}
+                </Button>
+              )}
             </Group>
           )}
         </Group>
@@ -235,37 +327,20 @@ export const ReviewBar = ({ target, review, canWrite }: Readonly<{ target: Revie
           <Text key={key} size="xs" c="dimmed" data-testid="review-verdict" data-verdict={verdict.verdict} style={{ overflowWrap: "anywhere" }}>
             {verdict.verdict === "accepted"
               ? t("itemReview.acceptedBy", { who: who(verdict), when: format.span(verdict.at) })
-              : t("itemReview.sentBackBy", { who: who(verdict), when: format.span(verdict.at), reason: verdict.reason, to: verdict.to, revision: verdict.revision })}
+              : t("itemReview.sentBackBy", { who: who(verdict), when: format.span(verdict.at), reason: verdict.reason, to: wentTo(verdict.to) })}
           </Text>
         ))}
         {sending && (
-          <Stack gap="xs" data-testid="send-back-form">
-            <Textarea label={t("itemReview.reason")} description={t("itemReview.reasonHint")} value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} autosize minRows={2} maxRows={8} />
-            <Select
-              size="xs"
-              label={t("itemReview.where")}
-              value={place}
-              onChange={(value) => { setPlace(Object.values(REVISION_PLACES).find((candidate) => candidate === value) ?? REVISION_PLACES.next); }}
-              data={Object.values(REVISION_PLACES).map((value) => ({ value, label: t(`itemReview.places.${value}`) }))}
-              allowDeselect={false}
-            />
-            {place === REVISION_PLACES.plan && (
-              <Group gap="xs" grow>
-                <Select size="xs" label={t("itemReview.plan")} value={plan} onChange={setPlan} data={(plans.data?.plans ?? []).map((candidate) => candidate.name)} searchable />
-                <NumberInput size="xs" label={t("itemReview.position")} description={t("itemReview.positionHint")} value={position} onChange={setPosition} min={1} allowDecimal={false} allowNegative={false} />
-              </Group>
-            )}
-            <Group gap="xs" justify="flex-end">
-              <Button size="compact-sm" variant="default" onClick={() => { setSending(false); }}>
-                {t("itemReview.cancel")}
-              </Button>
-              <Button size="compact-sm" color="orange" loading={send.isPending} disabled={!ready} onClick={sendBack}>
-                {t("itemReview.sendBackConfirm")}
-              </Button>
-            </Group>
-          </Stack>
+          <SendBackForm
+            target={target}
+            running={running}
+            said={revision}
+            onChange={setRevision}
+            onClose={() => { setSending(false); }}
+            onSent={() => { setSending(false); setRevision(NO_REVISION); }}
+          />
         )}
-        <Failure error={send.error} />
+        <Failure error={accept.error} />
       </Stack>
     </Paper>
   );

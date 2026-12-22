@@ -471,12 +471,12 @@
     "sendBackConfirm": "确认退回",
     "cancel": "取消",
     "acceptedBy": "{{who}} 于 {{when}} 接受。",
-    "sentBackBy": "{{who}} 于 {{when}} 退回：{{reason}} 返工项 {{revision}} 已放入{{to}}。",
+    "sentBackBy": "{{who}} 于 {{when}} 退回：{{reason}} 返工项已放入{{to}}。",
     "reason": "退回原因",
     "reasonHint": "返工项会把这一点作为新增的完成条件。已完成的回执保持不变。",
     "where": "返工项放到哪里",
     "places": {
-      "next": "下一个班次的最前面",
+      "next": "项目的草稿，留给以后的班次",
       "plan": "某个计划",
       "now": "正在运行的班次"
     },
@@ -511,6 +511,15 @@
       "reviewed": "已审阅 {{count}}",
       "sentBack": "已退回 {{count}}",
       "waiting": "等待审阅 {{count}}"
+    },
+    "went": {
+      "next": "项目的草稿，留给以后的班次",
+      "plan": "计划 {{plan}}",
+      "now": "当时正在运行的班次"
+    },
+    "lacks": {
+      "reason": "请先写明退回原因。",
+      "plan": "请先选择计划，或为新计划命名。"
     }
   },
   "competition": {

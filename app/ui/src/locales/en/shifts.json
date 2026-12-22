@@ -478,12 +478,12 @@
     "sendBackConfirm": "Send it back",
     "cancel": "Cancel",
     "acceptedBy": "Accepted by {{who}}, {{when}}.",
-    "sentBackBy": "Sent back by {{who}}, {{when}}: {{reason}} Revision {{revision}} went to {{to}}.",
+    "sentBackBy": "Sent back by {{who}}, {{when}}: {{reason}} The revision went to {{to}}.",
     "reason": "Why it goes back",
     "reasonHint": "The revision carries this as one more thing that must be true when it is done. The finished receipt stays as it is.",
     "where": "Where the revision goes",
     "places": {
-      "next": "First for the next shift",
+      "next": "The project's drafts, for a later shift",
       "plan": "Into a plan",
       "now": "Into the shift that is running"
     },
@@ -519,6 +519,15 @@
       "reviewed": "{{count}} reviewed",
       "sentBack": "{{count}} sent back",
       "waiting": "{{count}} waiting for review"
+    },
+    "went": {
+      "next": "the project's drafts, for a later shift",
+      "plan": "the plan {{plan}}",
+      "now": "the shift that was running"
+    },
+    "lacks": {
+      "reason": "Say why it goes back first.",
+      "plan": "Pick a plan first, or name a new one."
     }
   },
   "competition": {

@@ -471,12 +471,12 @@
     "sendBackConfirm": "差し戻す",
     "cancel": "キャンセル",
     "acceptedBy": "{{who}} が {{when}} に承認しました。",
-    "sentBackBy": "{{who}} が {{when}} に差し戻しました: {{reason}} 修正 {{revision}} の追加先: {{to}}。",
+    "sentBackBy": "{{who}} が {{when}} に差し戻しました: {{reason}} 修正の追加先: {{to}}。",
     "reason": "差し戻す理由",
     "reasonHint": "修正では、これが完了の条件に加わります。完成済みのレシートはそのまま残ります。",
     "where": "修正の追加先",
     "places": {
-      "next": "次のシフトの先頭",
+      "next": "プロジェクトの下書きへ（後のシフト用）",
       "plan": "計画へ",
       "now": "実行中のシフトへ"
     },
@@ -511,6 +511,15 @@
       "reviewed": "レビュー済み {{count}}",
       "sentBack": "差し戻し {{count}}",
       "waiting": "レビュー待ち {{count}}"
+    },
+    "went": {
+      "next": "プロジェクトの下書き（後のシフト用）",
+      "plan": "計画 {{plan}}",
+      "now": "そのとき実行中だったシフト"
+    },
+    "lacks": {
+      "reason": "先に差し戻す理由を書いてください。",
+      "plan": "先に計画を選ぶか、新しい計画に名前を付けてください。"
     }
   },
   "competition": {

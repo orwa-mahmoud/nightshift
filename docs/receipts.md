@@ -95,8 +95,8 @@ or the next one, once; the agent's reply shows under the comment with the commit
 
 Accept marks the item reviewed. Send back needs a reason and never changes the finished receipt
 or its criteria: it opens a revision, a new open item that links to the finished one and carries
-its done criteria with your reason added as one more. You choose where the revision goes: first
-for the next shift (the drafting table), a place in a plan, or the shift that is running. The item
+its done criteria with your reason added as one more. You choose where the revision goes: the
+project's drafts, for a later shift, a place in a plan, or the shift that is running. The item
 keeps every time it was sent back, in order, and the shift's page counts comments still open and
 items reviewed, sent back and waiting.
 

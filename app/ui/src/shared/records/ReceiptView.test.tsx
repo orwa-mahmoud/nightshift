@@ -1,5 +1,6 @@
 import type { ReceiptDocument, ShiftDetail } from "@contracts/shifts";
-import { CHECK_RESULTS, EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS } from "@contracts/shifts";
+import { HTTP_STATUS } from "@contracts/api";
+import { CHECK_RESULTS, EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, SHIFT_ERROR_CODES, SHIFT_STATES } from "@contracts/shifts";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import template from "../../../../../plugins/nightshift/skills/nightshift/references/templates/receipt-item.md?raw";
@@ -390,7 +391,7 @@ describe("reviewing a finished item from its receipt", () => {
         return Response.json({ review: null });
       }
       if (url === "/api/settings") return Response.json({ settings: { commentKind: "question" }, hasOwnBackground: false });
-      if (url.endsWith("/plans")) return Response.json({ plans: [{ name: "later" }, { name: "polish" }] });
+      if (url.endsWith("/plans")) return Response.json({ plans: [{ key: "later", name: "later" }, { key: "polish", name: "polish" }] });
       return new Response(null, { status: 404 });
     });
     return sent;
@@ -405,7 +406,7 @@ describe("reviewing a finished item from its receipt", () => {
     expect(bar.getAllByTestId("review-verdict").map((line) => line.getAttribute("data-verdict"))).toEqual(["accepted", "sent-back"]);
     expect(bar.getByText(/^Accepted by Mina \(laptop\), /)).toBeInTheDocument();
     expect(bar.getByText(/^Sent back by Sam, /)).toBeInTheDocument();
-    expect(bar.getByText(/The PDF still shows the old heading\. Revision r4k2 went to the next shift\./)).toBeInTheDocument();
+    expect(bar.getByText(/The PDF still shows the old heading\. The revision went to the project's drafts, for a later shift\./)).toBeInTheDocument();
 
     const under = (section: string) => within(screen.getByLabelText(section));
     const evidence = under("Evidence").getAllByTestId("receipt-comment");
@@ -443,11 +444,42 @@ describe("reviewing a finished item from its receipt", () => {
     const form = within(screen.getByTestId("send-back-form"));
     expect(form.getByRole("button", { name: "Send it back" })).toBeDisabled();
     fireEvent.change(form.getByRole("textbox", { name: "Why it goes back" }), { target: { value: "The CSV is wrong too." } });
-    // The next shift is where it goes unless the person says otherwise.
-    expect(form.getByRole("combobox", { name: "Where the revision goes" })).toHaveValue("First for the next shift");
+    // The drafts are where it goes unless the person says otherwise.
+    expect(form.getByRole("combobox", { name: "Where the revision goes" })).toHaveValue("The project's drafts, for a later shift");
     fireEvent.click(form.getByRole("button", { name: "Send it back" }));
     await waitFor(() => { expect(sent).toHaveLength(2); });
     expect(sent[1]).toEqual({ action: "send-back", reason: "The CSV is wrong too.", to: "next" });
+  });
+
+  it("sends an item back into a plan picked from the list or named anew, and into a running shift only while one runs", async () => {
+    const sent = serve();
+    await show(shippedReceipt(), { ...REVIEWED, state: SHIFT_STATES.ended });
+    fireEvent.click(screen.getByRole("button", { name: "Send back" }));
+    const form = within(screen.getByTestId("send-back-form"));
+    fireEvent.change(form.getByRole("textbox", { name: "Why it goes back" }), { target: { value: "The CSV is wrong too." } });
+    fireEvent.click(form.getByRole("combobox", { name: "Where the revision goes" }));
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["The project's drafts, for a later shift", "Into a plan"]);
+    fireEvent.click(screen.getByRole("option", { name: "Into a plan" }));
+    expect(form.getByRole("button", { name: "Send it back" })).toBeDisabled();
+    fireEvent.click(await form.findByRole("combobox", { name: "Plan" }));
+    fireEvent.click(await screen.findByRole("option", { name: "polish" }));
+    fireEvent.click(form.getByRole("button", { name: "Send it back" }));
+    await waitFor(() => { expect(sent).toEqual([{ action: "send-back", reason: "The CSV is wrong too.", to: "plan", plan: "polish" }]); });
+  });
+
+  it("says why Nightshift did not take a decision, and keeps what was written", async () => {
+    stubFetch(({ url, method }) => {
+      if (method === "POST") return Response.json({ error: SHIFT_ERROR_CODES.actionFailed, detail: "The review file cannot be written." }, { status: HTTP_STATUS.conflict });
+      if (url === "/api/settings") return Response.json({ settings: { commentKind: "note" }, hasOwnBackground: false });
+      return new Response(null, { status: 404 });
+    });
+    await show(shippedReceipt(), REVIEWED);
+    fireEvent.click(screen.getByRole("button", { name: "Send back" }));
+    const form = within(screen.getByTestId("send-back-form"));
+    fireEvent.change(form.getByRole("textbox", { name: "Why it goes back" }), { target: { value: "The CSV is wrong too." } });
+    fireEvent.click(form.getByRole("button", { name: "Send it back" }));
+    expect(await form.findByRole("alert")).toHaveTextContent("Nightshift did not do that. The review file cannot be written.");
+    expect(form.getByRole("textbox", { name: "Why it goes back" })).toHaveValue("The CSV is wrong too.");
   });
 
   it("leaves a filed shift's receipt closed, and an open item with nothing to accept", async () => {
