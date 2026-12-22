@@ -37,16 +37,19 @@ const SKIPPED: [&str; 4] = [
     nightshift_domain::layout::AGENTS_FOLDER,
     ".git",
 ];
-/// The answers `ns decide` takes; `dismiss` is for a notice alone.
-const ANSWERS: [&str; 7] = [
+/// The answers `ns decide` takes for a decision.
+pub(super) const ANSWERS: [&str; 6] = [
     "approve",
     "reject",
     "answer",
-    "follow-up",
+    FOLLOW_UP,
     "later",
     "ignore",
-    "dismiss",
 ];
+/// The answer that names a plan for the decision's item.
+pub(super) const FOLLOW_UP: &str = "follow-up";
+/// What `ns decide` takes for a notice alone.
+const DISMISS: &str = "dismiss";
 /// The exit status `ns decide` gives an answer that lost to an earlier one.
 const DECIDE_ANSWERED: i32 = 3;
 const ROLES: [&str; 3] = ["coordinator", "builder", "reviewer"];
@@ -854,7 +857,7 @@ pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansE
     }
     let f = object(body, &["answer", "by", "note", "plan", "submission"])?;
     let answer = line(f.get("answer").ok_or(PlansError::Invalid)?)?;
-    if !ANSWERS.contains(&answer.as_str()) {
+    if answer != DISMISS && !ANSWERS.contains(&answer.as_str()) {
         return Err(PlansError::Invalid);
     }
     let by = f
@@ -872,7 +875,7 @@ pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansE
     let submission = f.get("submission").map(line).transpose()?;
     if by.as_deref() == Some("")
         || plan_name.as_deref() == Some("")
-        || (answer == "follow-up" && plan_name.is_none())
+        || (answer == FOLLOW_UP && plan_name.is_none())
         || (answer == "answer" && note.as_deref().is_none_or(|n| n.trim().is_empty()))
         || submission.as_deref().is_some_and(|s| {
             s.is_empty() || !s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')

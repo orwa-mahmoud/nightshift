@@ -603,7 +603,7 @@ fn no_file(site: &Site, ns: &Path, id: &str) -> u8 {
         || {
             refuse(
                 &format!("decision {}", fits::DECISION.refusal(id, open(ns))),
-                "name it by the id at the end of its file name",
+                "give a decision's id, as the list of decisions shows it",
             )
         },
         |title| {

@@ -337,7 +337,7 @@ fn a_tag_its_catalog_lost_stays_while_another_is_added() {
         .contains("tags: night-owl, security\n"));
     let (code, out) = place.ns(&["draft", "set", "hadj", "--tags", "night-owl, day-owl"]);
     assert_eq!(code, 1);
-    assert!(out.contains("day-owl is none of the tags"), "{out}");
+    assert!(out.contains("there is no tag named day-owl"), "{out}");
 }
 
 #[test]

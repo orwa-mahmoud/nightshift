@@ -5772,6 +5772,9 @@ fn a_conversations_agent_reads_what_runs_and_what_waits_with_the_apps_links() {
     // A name no project has is told, with the ones there are, rather than answered as nothing.
     let unknown = ask("shifts", json!({ "project": "pier" })).expect_err("no such project");
     assert!(unknown.contains("harbor"), "{unknown}");
+    // So is a state no decision can be in.
+    let unknown = ask("decisions", json!({ "state": "waiting" })).expect_err("no such state");
+    assert!(unknown.contains("open, answered, all"), "{unknown}");
     assert!(ask("take_there", json!({ "link": link })).is_err());
 }
 
@@ -5906,6 +5909,12 @@ fn an_overview_counts_every_project_says_what_matters_most_and_names_the_one_it_
     );
     assert_eq!(ask("decisions", json!({ "priority": "none" }))["total"], 1);
     assert_eq!(ask("decisions", json!({ "tag": "bug" }))["total"], 0);
+    let misspelled = json!({ "tag": "bgu" });
+    let unknown = tools
+        .call(&session, "decisions", misspelled.as_object().unwrap())
+        .expect("a look-up tool")
+        .expect_err("no such tag");
+    assert!(unknown.contains("bug"), "{unknown}");
     let found = ask("findings", json!({ "words": "bell" }));
     assert_eq!(
         (&found["total"], &found["couldNotBeRead"][0]["project"]),
@@ -6023,6 +6032,15 @@ fn a_decision_is_answered_with_no_screen_open_only_when_the_person_allowed_it() 
             &json!({ "actions": ["decision.answer"], "decisions": true, "projects": [pier.id], "level": "execute" }),
         )
         .expect("the person allows it");
+    // A plan nobody has is never started by a misspelled name, and nothing else of the call is done.
+    let refused = chat
+        .door(&session)
+        .call(json!({ "key": "decision.answer", "idempotencyKey": "plan",
+            "args": { "projectId": pier.id, "decisionId": "ab12", "answer": "follow-up", "plan": "Nite", "priority": "Low" } }))
+        .expect("it is heard");
+    assert_eq!(refused["status"], "failed", "{refused:#}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+    assert!(!computer.root.join("pier/.nightshift/plans/nite").exists());
     let receipt = answer("two", "Yes, with a salt.").expect("it runs");
     assert_eq!(receipt["status"], "executed", "{receipt:#}");
     assert_eq!(receipt["result"]["priority"], "low");
@@ -6031,7 +6049,7 @@ fn a_decision_is_answered_with_no_screen_open_only_when_the_person_allowed_it() 
     let again = answer("three", "No.").expect("it is heard");
     assert_eq!(again["status"], "failed");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), after);
-    assert_eq!(delegations.receipts().expect("the receipts read").len(), 2);
+    assert_eq!(delegations.receipts().expect("the receipts read").len(), 3);
     std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
 }
 

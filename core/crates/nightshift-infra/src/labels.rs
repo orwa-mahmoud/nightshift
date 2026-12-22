@@ -3,6 +3,7 @@
 
 use nightshift_domain::catalog as cat;
 use nightshift_domain::decision::{tags_of, Bullet};
+use nightshift_domain::fits;
 
 use crate::catalog;
 use crate::site::Site;
@@ -130,6 +131,21 @@ pub fn set_keys(site: &Site, bullet: &mut Bullet) {
     }
 }
 
+/// That the catalog `name` has no label `said`, and those of `offered`.
+#[must_use]
+pub fn none_named<'a>(
+    name: &str,
+    said: &str,
+    offered: impl IntoIterator<Item = &'a str>,
+) -> String {
+    let kind = if name == PRIORITIES {
+        fits::PRIORITY
+    } else {
+        fits::TAG
+    };
+    kind.refusal(said, offered)
+}
+
 /// The keys `said` names in the catalog `name`, parted by commas. One of `carried`, which the record
 /// holds already, stays whatever the catalog holds now.
 ///
@@ -148,8 +164,8 @@ pub fn named(
             Some(key) => Ok(key.to_owned()),
             None if carried.contains(&one) => Ok(one),
             None => Err((
-                format!("{one} is none of the {name}"),
-                format!("use one of: {}", labels.offered().join(", ")),
+                none_named(name, &one, labels.offered()),
+                format!("take one of them, or add it to the {name} catalog first"),
             )),
         })
         .collect()

@@ -5,6 +5,9 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
+use nightshift_domain::fits;
+use nightshift_infra::labels::{none_named, PRIORITIES};
+
 use super::contract::{list, value};
 use super::drafts;
 use super::plans::{self, PlansError};
@@ -35,6 +38,28 @@ fn refused(id: &str, e: PlansError) -> String {
     }
 }
 
+/// Refuses an answer nobody can give, and a follow-up into a plan nobody has unless the call asks for
+/// a new one, so that a misspelled name never starts a plan.
+fn answer_fits(folder: &Path, id: &str, args: &Map<String, Value>) -> Result<(), String> {
+    let given = |name: &str| args.get(name).and_then(Value::as_str).unwrap_or("").trim();
+    let answer = given("answer");
+    if !plans::ANSWERS.contains(&answer) {
+        return Err(fits::ANSWER.refusal(answer, plans::ANSWERS));
+    }
+    let plan = given("plan");
+    if answer != plans::FOLLOW_UP || plan.is_empty() || args.get("newPlan") == Some(&json!(true)) {
+        return Ok(());
+    }
+    let site = plans::site(folder).map_err(|e| refused(id, e))?;
+    if nightshift_infra::plans::taking(&site, plan).is_some() {
+        return Ok(());
+    }
+    let why = nightshift_infra::plans::no_plan(&site, plan);
+    Err(format!(
+        "{why}. To start a new one, give its name with newPlan"
+    ))
+}
+
 /// Runs the action `key` with `args`, and answers what it did.
 ///
 /// # Errors
@@ -44,9 +69,16 @@ pub fn run(key: &str, args: &Map<String, Value>) -> Result<Value, String> {
     let (Some(project), Some(id)) = (given("projectId"), given("decisionId")) else {
         return Err("projectId and decisionId must be text".to_owned());
     };
-    let found =
-        projects::by_id(project)?.ok_or_else(|| format!("no project has the id {project}"))?;
+    let listed = projects::list()?.1;
+    let found = listed.iter().find(|p| p.id == project).ok_or_else(|| {
+        let named = listed.iter().map(|p| fits::titled(&p.id, &p.name));
+        fits::PROJECT.refusal(project, named)
+    })?;
     let folder = Path::new(&found.path);
+    let answers = key == super::contract::text("ANSWER_ACTION");
+    if answers {
+        answer_fits(folder, id, args)?;
+    }
     let (priorities, _) = drafts::labels(folder)
         .map_err(|e| format!("the labels of {} could not be read: {e:?}", found.name))?;
     let mut labels = Map::new();
@@ -56,7 +88,7 @@ pub fn run(key: &str, args: &Map<String, Value>) -> Result<Value, String> {
         } else {
             priorities
                 .key_of(said)
-                .ok_or_else(|| format!("no priority is called {said}"))?
+                .ok_or_else(|| none_named(PRIORITIES, said, priorities.offered()))?
         };
         labels.insert("priority".into(), json!(key));
     }
@@ -68,7 +100,7 @@ pub fn run(key: &str, args: &Map<String, Value>) -> Result<Value, String> {
         decision =
             Some(plans::label(folder, id, &Value::Object(labels)).map_err(|e| refused(id, e))?);
     }
-    if key == super::contract::text("ANSWER_ACTION") {
+    if answers {
         let mut body: Map<String, Value> = ["answer", "note", "plan"]
             .iter()
             .filter_map(|name| Some(((*name).to_owned(), json!(given(name)?))))

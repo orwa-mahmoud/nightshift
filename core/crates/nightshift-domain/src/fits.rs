@@ -41,7 +41,11 @@ impl Kind {
     pub fn refusal<T: Display>(self, said: &str, have: impl IntoIterator<Item = T>) -> String {
         let have: Vec<String> = have.into_iter().map(|one| one.to_string()).collect();
         let Self { one, all, none } = self;
-        let refused = format!("there is no {one} named {said}");
+        let refused = if said.trim().is_empty() {
+            format!("no {one} is named")
+        } else {
+            format!("there is no {one} named {said}")
+        };
         if have.is_empty() && none.is_empty() {
             return refused;
         }
@@ -93,11 +97,7 @@ pub const FOLDER_ENTRY: Kind = Kind::new(
 );
 /// A folder of one folder of a catalog.
 pub const FOLDER: Kind = Kind::new("folder", "folders", "none is there yet; make one first");
-pub const DRAFT: Kind = Kind::new(
-    "draft",
-    "drafts",
-    "there are no drafts yet; add one first",
-);
+pub const DRAFT: Kind = Kind::new("draft", "drafts", "there are no drafts yet; add one first");
 pub const CHARACTER: Kind = Kind::new(
     "character",
     "characters",
@@ -113,21 +113,35 @@ pub const SKILL: Kind = Kind::new(
     "skills",
     "no library holds a skill yet; add a library first",
 );
+pub const PRIORITY: Kind = Kind::new(
+    "priority",
+    "priorities",
+    "there are none yet; add one to the priorities catalog first",
+);
+pub const TAG: Kind = Kind::new(
+    "tag",
+    "tags",
+    "there are none yet; add one to the tags catalog first",
+);
+/// What a record or a shift is narrowed to by how it stands.
+pub const STATE: Kind = Kind::fixed("state", "states");
+pub const PROJECT: Kind = Kind::new(
+    "project",
+    "projects",
+    "no project is set up yet; add one first",
+);
 pub const SCHEDULE: Kind = Kind::new(
     "schedule",
     "schedules",
     "there are no schedules yet; add one first",
 );
-pub const DECISION: Kind = Kind::new(
-    "decision",
-    "open decisions",
-    "nothing waits for an answer",
-);
+pub const DECISION: Kind = Kind::new("decision", "open decisions", "nothing waits for an answer");
 pub const FINDING: Kind = Kind::new(
     "open finding",
     "open findings",
     "no finding waits for an answer",
 );
+pub const ANSWER: Kind = Kind::fixed("answer", "answers");
 pub const NOTICE: Kind = Kind::new("notice", "open notices", "no notice waits");
 pub const ACTION: Kind = Kind::fixed("action", "actions");
 pub const PHASE: Kind = Kind::fixed("phase", "phases");

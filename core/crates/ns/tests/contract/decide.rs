@@ -203,18 +203,24 @@ fn the_app_tells_a_refusal_whole() {
     for (args, opens) in [
         (
             &["draft", "new", "--title", "Faster start", "--tags", "zz"][..],
-            "Zz is none of the tags. Use one of: ",
+            "There is no tag named zz; tags: ",
         ),
-        (&["draft", "show", "zz00"], "No draft zz00. "),
+        (
+            &["draft", "show", "zz00"],
+            "There is no draft named zz00: there are no drafts yet",
+        ),
         (
             &["decide", "qq11", "label", "--tags", "zz"],
-            "Zz is none of the tags. Use one of: ",
+            "There is no tag named zz; tags: ",
         ),
         (
             &["decide", "zz00", "approve", "--by", "Ana"],
-            "No decision zz00. ",
+            "There is no decision named zz00; open decisions: ",
         ),
-        (&["snag", "draft", "zz00"], "No "),
+        (
+            &["snag", "draft", "zz00"],
+            "There is no open finding named zz00",
+        ),
     ] {
         let said = told(args);
         assert!(said.starts_with(opens), "{args:?}: {said}");

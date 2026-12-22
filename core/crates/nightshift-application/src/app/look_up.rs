@@ -9,6 +9,7 @@ use serde_json::{json, Map, Value};
 use nightshift_domain::calendar::{utc_epoch, utc_text};
 use nightshift_domain::decision::State as Standing;
 use nightshift_domain::find::Kind;
+use nightshift_domain::fits;
 use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::scheduled::parse_stamp;
@@ -16,7 +17,7 @@ use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::told_commands;
 
 use nightshift_infra::clock::recorded_at;
-use nightshift_infra::labels::Labels;
+use nightshift_infra::labels::{self, Labels, PRIORITIES, TAGS};
 
 use super::chat::{Chat, SessionDoor, SessionTools};
 use super::computer_use::{self, ComputerUse, ProjectUse};
@@ -124,6 +125,23 @@ const STATES: [ShiftState; 4] = [
     ShiftState::Stopped,
     ShiftState::NotArmed,
 ];
+
+/// The states a list of decisions can be asked for; the first when none is asked for.
+const DECISION_STATES: [&str; 3] = ["open", "answered", "all"];
+/// The states a list of drafts can be asked for; the first when none is asked for.
+const DRAFT_STATES: [&str; 4] = ["open", "planned", "dropped", "all"];
+
+/// The state of `states` the arguments ask for: the first when they name none.
+fn state_of<'a>(args: &Map<String, Value>, states: &[&'a str]) -> Result<&'a str, String> {
+    let Some(word) = given(args, "state") else {
+        return Ok(states[0]);
+    };
+    states
+        .iter()
+        .find(|s| **s == word)
+        .copied()
+        .ok_or_else(|| fits::STATE.refusal(word, states))
+}
 
 /// When a shift's log says something last happened, as it was written.
 fn last_seen(shift: &Shift) -> Option<(i64, String)> {
@@ -253,7 +271,7 @@ fn shifts_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value,
             STATES
                 .into_iter()
                 .find(|s| state_word(*s) == word)
-                .ok_or_else(|| format!("{word} is no state of a shift"))?,
+                .ok_or_else(|| fits::STATE.refusal(word, STATES.map(state_word)))?,
         ),
     };
     let (mut out, missing) = across(projects, |p| {
@@ -299,12 +317,44 @@ fn carries(
         })
 }
 
+/// Refuses an empty answer whose priority or tag names no label of `projects`: nothing carries it
+/// because there is no such label, which is not the same as none being left.
+fn known_labels(projects: &[Summary], args: &Map<String, Value>) -> Result<(), String> {
+    for (name, asked) in [
+        (PRIORITIES, given(args, "priority")),
+        (TAGS, given(args, "tag")),
+    ] {
+        let Some(word) = asked.filter(|word| !word.eq_ignore_ascii_case(NONE_SET)) else {
+            continue;
+        };
+        // A project whose labels cannot be read is named in the answer already.
+        let held: Vec<Labels> = projects
+            .iter()
+            .filter_map(|p| labels_of(p).ok())
+            .map(|(priorities, tags)| if name == PRIORITIES { priorities } else { tags })
+            .collect();
+        if held.iter().any(|labels| labels.key_of(word).is_some()) {
+            continue;
+        }
+        let mut offered: Vec<&str> = Vec::new();
+        for key in held.iter().flat_map(Labels::offered) {
+            if !offered.contains(&key) {
+                offered.push(key);
+            }
+        }
+        if !offered.is_empty() {
+            return Err(labels::none_named(name, word, offered));
+        }
+    }
+    Ok(())
+}
+
 fn labels_of(project: &Summary) -> Result<(Labels, Labels), String> {
     drafts::labels(Path::new(&project.path)).map_err(|e| unreadable(project, "labels", e))
 }
 
-fn decisions_tool(projects: &[Summary], args: &Map<String, Value>) -> Value {
-    let state = given(args, "state").unwrap_or("open");
+fn decisions_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value, String> {
+    let state = state_of(args, &DECISION_STATES)?;
     let (mut out, missing) = across(projects, |p| {
         let labels = labels_of(p)?;
         Ok(decisions_of(p)?
@@ -331,12 +381,15 @@ fn decisions_tool(projects: &[Summary], args: &Map<String, Value>) -> Value {
             })
             .collect())
     });
+    if out.is_empty() {
+        known_labels(projects, args)?;
+    }
     out.sort_by_key(|(rank, at, _)| (*rank, *at));
-    listed(
+    Ok(listed(
         "decisions",
         out.into_iter().map(|(_, _, d)| d).collect(),
         &missing,
-    )
+    ))
 }
 
 fn draft_json(project: &Summary, d: &drafts::Listed) -> Value {
@@ -351,8 +404,8 @@ fn draft_json(project: &Summary, d: &drafts::Listed) -> Value {
 }
 
 /// The drafts and ideas of `projects`, the most urgent first in each.
-fn drafts_tool(projects: &[Summary], args: &Map<String, Value>) -> Value {
-    let state = given(args, "state").unwrap_or("open");
+fn drafts_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value, String> {
+    let state = state_of(args, &DRAFT_STATES)?;
     let (out, missing) = across(projects, |p| {
         let labels = labels_of(p)?;
         let waiting =
@@ -369,7 +422,10 @@ fn drafts_tool(projects: &[Summary], args: &Map<String, Value>) -> Value {
             .map(|d| draft_json(p, d))
             .collect())
     });
-    listed("drafts", out, &missing)
+    if out.is_empty() {
+        known_labels(projects, args)?;
+    }
+    Ok(listed("drafts", out, &missing))
 }
 
 /// The findings the snag logs of `projects` leave open, the newest shift's first in each.
@@ -631,10 +687,7 @@ impl LookUp {
             .filter(|p| p.name.eq_ignore_ascii_case(wanted) || p.id == wanted)
             .collect();
         if found.is_empty() {
-            return Err(format!(
-                "no project is named {wanted}; the projects are {}",
-                names.join(", ")
-            ));
+            return Err(fits::PROJECT.refusal(wanted, names));
         }
         Ok(found)
     }
@@ -704,12 +757,12 @@ impl SessionTools for LookUp {
             }), &[]),
             tool("decisions", "Decisions the shifts left for the person, the most urgent first, then the newest, with the shift and item each came from.", &json!({
                 "project": project, "words": words,
-                "state": { "type": "string", "enum": ["open", "answered", "all"], "description": "Left out, the open ones." },
+                "state": { "type": "string", "enum": DECISION_STATES, "description": "Left out, the open ones." },
                 "priority": priority, "tag": tag,
             }), &[]),
             tool("drafts", "Work kept for a later shift: drafts ready to become a plan's items and ideas not worked out yet, the most urgent first, with what each waits for.", &json!({
                 "project": project, "words": words,
-                "state": { "type": "string", "enum": ["open", "planned", "dropped", "all"], "description": "Left out, the ones still waiting." },
+                "state": { "type": "string", "enum": DRAFT_STATES, "description": "Left out, the ones still waiting." },
                 "priority": priority, "tag": tag,
             }), &[]),
             tool("findings", "What shifts found and left open, with the shift, the item and what was seen.", &json!({
@@ -744,9 +797,10 @@ impl SessionTools for LookUp {
                 .and_then(|p| shifts_tool(&p, args))
         } else if is("decisions") {
             self.projects(session, args)
-                .map(|p| decisions_tool(&p, args))
+                .and_then(|p| decisions_tool(&p, args))
         } else if is("drafts") {
-            self.projects(session, args).map(|p| drafts_tool(&p, args))
+            self.projects(session, args)
+                .and_then(|p| drafts_tool(&p, args))
         } else if is("findings") {
             self.projects(session, args)
                 .map(|p| findings_tool(&p, args))

@@ -18,6 +18,9 @@ const USAGE: &str = include_str!("../../usage/draft.txt");
 /// What can be done with drafts.
 const ACTIONS: [&str; 7] = ["list", "show", "new", "set", "plan", "drop", "reopen"];
 
+/// The repair of an id no draft has.
+const BY_ID: &str = "give a draft's id, as the list of drafts shows it";
+
 /// Why a call ended early: its usage, or a refusal with its repair.
 enum Stop {
     Usage(String),
@@ -185,7 +188,7 @@ fn fill(site: &Site, a: &Args, draft: &mut Draft) -> Result<(), Stop> {
     if let Some(after) = &a.after {
         let after = tags_of(after);
         drafts::check_after(site, &draft.id, &after)
-            .map_err(|why| refuse(why, "ns draft list prints the ids"))?;
+            .map_err(|why| refuse(why, BY_ID))?;
         draft.after = after;
     }
     Ok(())
@@ -195,7 +198,7 @@ fn found(site: &Site, id: &str) -> Result<Kept, Stop> {
     if id.is_empty() {
         return usage("an id is required");
     }
-    drafts::named(site, id).map_err(|why| refuse(why, "ns draft list --all prints the ids"))
+    drafts::named(site, id).map_err(|why| refuse(why, BY_ID))
 }
 
 fn line(kept: &Kept) -> String {
