@@ -106,7 +106,10 @@ fn start_agent_refuses_as_the_shell_refuses() {
         "sh-several",
         |f| {
             site(f);
-            f.file("shifts/day/punch-list.md", "# Punch List — day\n");
+            f.file(
+                "shifts/day/punch-list.md",
+                "# Punch List — day\n\n## Items\n\n- [ ] **1. One.**\n",
+            );
         },
         &["--item", "aa11", "--host", "claude"],
     );

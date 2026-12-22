@@ -28,17 +28,9 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/decisions.md",
+      "path": ".nightshift/shifts/night/inbox/decisions/notice-2026-12-12-18-41-59-utc-04-00-rules-json-broke-az11.md",
       "bytes": {
-        "text": "# Decisions\n\nAnswer a decision in its own file, or with `ns decide`.\n\n| Decision | Shift | Status | Item | By | Date |\n| --- | --- | --- | --- | --- | --- |\n| [[notice] 2026-12-12 18:41:59 (UTC+04:00) — rules.json broke (trailing comma). The shift keeps enforcing the last rules that read correctly until the file is fixed.](shifts/night/inbox/decisions/notice-2026-12-12-18-41-59-utc-04-00-rules-json-broke-traili-az11.md) | night | open | Item 1 — One. |  | 2026-12-12 |\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".nightshift/shifts/night/inbox/decisions/notice-2026-12-12-18-41-59-utc-04-00-rules-json-broke-traili-az11.md",
-      "bytes": {
-        "text": "---\nkind: decision\nshift: night\nitem: Item 1 — One.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# [notice] 2026-12-12 18:41:59 (UTC+04:00) — rules.json broke (trailing comma). The shift keeps enforcing the last rules that read correctly until the file is fixed.\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md)\n<!-- /nightshift:nav -->\n\n"
+        "text": "---\nkind: notice\nshift: night\nduring: Item 1 — One.\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# [notice] 2026-12-12 18:41:59 (UTC+04:00) — rules.json broke (trailing comma). The shift keeps enforcing the last rules that read correctly until the file is fixed.\n"
       },
       "keptTime": false
     },
@@ -46,7 +38,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/inbox/parking-lot.md",
       "bytes": {
-        "text": "# Parking lot\n\n<!-- nightshift:nav -->\n[Decisions](../../../decisions.md)\n<!-- /nightshift:nav -->\n\nAnswer a decision in its own file, or with `ns decide`. A bullet below the line becomes a decision.\n\n| Decision | Status | Item | By | Date |\n| --- | --- | --- | --- | --- |\n| [[notice] 2026-12-12 18:41:59 (UTC+04:00) — rules.json broke (trailing comma). The shift keeps enforcing the last rules that read correctly until the file is fixed.](decisions/notice-2026-12-12-18-41-59-utc-04-00-rules-json-broke-traili-az11.md) | open | Item 1 — One. |  | 2026-12-12 |\n\n---\n"
+        "text": "# Parking lot\n\nAnswer a decision in its own file, or with `ns decide`. A bullet below the line becomes a decision.\n\n## Information\n\n| Notice | During | Date |\n| --- | --- | --- |\n| [[notice] 2026-12-12 18:41:59 (UTC+04:00) — rules.json broke (trailing comma). The shift keeps enforcing the last rules that read correctly until the file is fixed.](decisions/notice-2026-12-12-18-41-59-utc-04-00-rules-json-broke-az11.md) | Item 1 — One. | 2026-12-12 |\n\n---\n"
       },
       "keptTime": false
     },
