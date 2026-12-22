@@ -25,6 +25,31 @@ pub(super) const CLEARED: [&str; 12] = [
     "idle-watch",
 ];
 
+/// Whether a Start picks the shift of `site` up where it was left, keeping its readings, its policy
+/// and its worktree: it ended with work still open, it was stopped, it is armed, or its readings
+/// already charged an item that is still open.
+pub(crate) fn picks_up(site: &nightshift_infra::site::Site) -> bool {
+    let list = site
+        .path("punch-list")
+        .filter(|p| p.is_file())
+        .and_then(|p| fs::read_to_string(p).ok());
+    let open_now = list.as_deref().map_or(0, |t| count_boxes(t, ' '));
+    let plain = |key: &str| site.path(key).is_some_and(|p| state_dir::is_plain_file(&p));
+    if plain("ended") {
+        return open_now > 0;
+    }
+    let armed = site.path("armed").is_some_and(|a| a.is_file());
+    plain("stop") || armed || (open_now > 0 && list.is_some_and(|t| usage::carries_open(site, &t)))
+}
+
+/// What a shift that goes on is told of the end that passed at `at`.
+pub(crate) fn passed_deadline(at: i64) -> String {
+    format!(
+        "passed-deadline it passed at {}, so the shift goes on without one; its owner gives it a new one with ns start-shift --shift NAME --hours N, or --until TIME",
+        nightshift_infra::deadline::spoken(at)
+    )
+}
+
 pub(super) fn file_name(p: &std::path::Path) -> String {
     p.file_name()
         .map_or_default(|n| n.to_string_lossy().into_owned())
@@ -81,39 +106,13 @@ impl Main<'_> {
 
     /// Accounting follows the work: a finished list sets its readings aside, a continued one keeps
     /// them live. Returns whether the shift is continued.
-    pub(super) fn accounting(
-        &self,
-        v: &Verdicts,
-        cleared: &mut Vec<String>,
-        was_armed: bool,
-    ) -> bool {
-        let site = &self.site;
-        let open_now = self.punch_text().map_or(0, |t| count_boxes(&t, ' '));
-        let id = self.ended_id();
-        let plain = |key: &str| site.path(key).is_some_and(|p| state_dir::is_plain_file(&p));
-        let aside = |cleared: &mut Vec<String>| {
-            if let Some(d) = self.handover(v, &id) {
-                cleared.push(format!("usage->{}", file_name(&d)));
-            }
-        };
-        if plain("ended") {
-            if open_now > 0 {
-                return true;
-            }
-            aside(cleared);
-            return false;
-        }
-        if plain("stop") || was_armed {
+    pub(super) fn accounting(&self, v: &Verdicts, cleared: &mut Vec<String>) -> bool {
+        if picks_up(&self.site) {
             return true;
         }
-        if open_now > 0
-            && self
-                .punch_text()
-                .is_some_and(|t| usage::carries_open(site, &t))
-        {
-            return true;
+        if let Some(d) = self.handover(v, &self.ended_id()) {
+            cleared.push(format!("usage->{}", file_name(&d)));
         }
-        aside(cleared);
         false
     }
 
@@ -121,7 +120,8 @@ impl Main<'_> {
     /// own policy and keeps its worktree.
     pub(super) fn continue_shift(&self, v: &mut Verdicts, last_activity: Option<i64>) {
         let site = &self.site;
-        let readings = usage::dir(site).is_some_and(|d| d.is_dir());
+        let readings = usage::dir(site)
+            .is_some_and(|d| d.is_dir() && !nightshift_infra::conversation_size::is_alone_in(&d));
         // One that nobody stopped left its work when it was last seen at it.
         let left = last_activity.max(usage::last_pause(site));
         if let Some(at) = left.filter(|_| readings) {
@@ -164,10 +164,7 @@ impl Main<'_> {
         if let Some(at) = nightshift_infra::deadline::in_force(site)
             .filter(|at| nightshift_infra::clock::epoch_now() >= *at)
         {
-            v.warn(&format!(
-                "passed-deadline it passed at {}, so the shift goes on without one; its owner gives it a new one with ns start-shift --shift NAME --hours N, or --until TIME",
-                nightshift_infra::deadline::spoken(at)
-            ));
+            v.warn(&passed_deadline(at));
         }
         if let Err(e) = nightshift_infra::deadline::lift_passed(site) {
             v.warn(&format!(
@@ -254,14 +251,13 @@ impl Main<'_> {
             return Err(1);
         }
         let last_activity = shift_records::pulse_epoch(&self.site);
-        let was_armed = self.site.path("armed").is_some_and(|a| a.is_file());
         let mut cleared: Vec<String> = CLEARED
             .iter()
             .filter_map(|k| self.site.path(k))
             .filter(|p| exists_or_link(p))
             .map(|p| file_name(&p))
             .collect();
-        if self.accounting(v, &mut cleared, was_armed) {
+        if self.accounting(v, &mut cleared) {
             self.continue_shift(v, last_activity);
         }
         self.drop_marker("stop");

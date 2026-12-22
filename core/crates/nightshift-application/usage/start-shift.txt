@@ -66,9 +66,11 @@ conversation works now is not started again; the command says who works it.
 Without --background, in a conversation that holds more tokens than shift.freshSessionAboveTokens, a
 start that its checks let through stops for the owner before a waiting plan moves, or before a
 paused shift goes on. `ok conversation-size` says what to offer, and `ok next` what to add to the
-same command for each answer: --background for a fresh session, --no-offer to stay. --no-offer goes
-on here with no offer; beside --background it changes nothing. A conversation whose host keeps no
-record of its size is offered nothing.
+same command, before any --, for each answer: --background for a fresh session, --no-offer to stay.
+--no-offer goes on here with no offer; beside --background it changes nothing. Where no worker of the
+agent can be started, a new chat is offered instead of the background, or, when the agent is of
+another host, the start is refused. A conversation whose host keeps no record of its size, and a
+shift with no open item, are offered nothing.
 
 --model and --effort, with --background, are the common spelling. Each host puts them on its own
 command line. Anything after -- is passed to that background worker's CLI as written, just before

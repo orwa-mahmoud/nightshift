@@ -147,6 +147,19 @@ pub trait HostAdapter {
         None
     }
 
+    /// [`Self::asks_first`] for a worker of the shift of `site`, which works in `project` or in a
+    /// worktree Start makes from it.
+    fn asks_first_in_shift(&self, _site: &Site, project: &Path) -> Option<PathBuf> {
+        self.asks_first(project)
+    }
+
+    /// Why a worker Nightshift starts on this host in the background may ask before a command,
+    /// whatever the settings [`Self::asks_first`] reads say. `None` when only those settings
+    /// can tell.
+    fn asks_in_background(&self) -> Option<&'static str> {
+        None
+    }
+
     /// Where this host keeps the Nightshift copies it installed for the person whose home is
     /// `home`, best first, and whether those places could be looked at. A host that says nothing
     /// cannot be inspected.

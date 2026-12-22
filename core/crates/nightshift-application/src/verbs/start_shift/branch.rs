@@ -71,7 +71,8 @@ fn branch_unkept(site: &Site, why: &str) -> u8 {
 }
 
 /// The branch the shift works on, beside the one asked for. Refuses one the shift cannot take. It
-/// only reads.
+/// writes nothing of the shift's; for a shift with no worktree yet, it makes the empty folder
+/// worktrees go in.
 pub(super) fn branch_in_place(r: &Run) -> Result<InPlace, u8> {
     let (site, name) = (&r.site, &r.o.branch);
     let goes_on = |now: &str, why: &str| {

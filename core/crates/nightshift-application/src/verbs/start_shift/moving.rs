@@ -182,19 +182,20 @@ pub(super) fn begin(
         ));
     }
     worktree_ready(site, o, &snapshot)?;
-    agents_ready(&site.for_shift(""), o, w, &snapshot)?;
+    let unmoved = site.for_shift("");
+    agents_ready(&unmoved, o, w, &snapshot)?;
     let name = shift_name(&snapshot);
     let name = if name.is_empty() { w.key.clone() } else { name };
     let (_, shift) = free_folder(site, &name)?;
     let probe = Run {
         o,
-        site: site.for_shift(&shift),
+        site: site.for_waiting(&shift, &w.dir),
         name: shift,
         key: w.key.clone(),
         moved_from: None,
         snapshot: snapshot.clone(),
     };
-    may_move(&probe, agent)?;
+    may_move(&probe, &unmoved, agent)?;
     let _held = move_lock(site)?;
     if !w.dir.is_dir() {
         return Ok(None);

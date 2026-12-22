@@ -30,12 +30,17 @@ fn hooks_unseen(host: &str) {
     }
 }
 
+/// The refusal of a start whose shift the Start preflight refuses.
+pub(super) fn not_started() -> u8 {
+    crate::verbs::refuse(
+        "preflight the shift was not started",
+        Some("fix what the preflight named, then run this again"),
+    )
+}
+
 pub(super) fn phases(r: &Run, until: Option<i64>) -> Result<(), u8> {
     let Some(preflight) = r.phase("preflight") else {
-        return Err(crate::verbs::refuse(
-            "preflight the shift was not started",
-            Some("fix what the preflight named, then run this again"),
-        ));
+        return Err(not_started());
     };
     if r.o.background
         && preflight

@@ -42,6 +42,12 @@ impl HostAdapter for Codex {
         "codex"
     }
 
+    /// A worker is started with no approval flag, so Codex's own settings decide whether it asks,
+    /// and at the shipped launch scope no sandbox flag, so they also decide what it may write.
+    fn asks_in_background(&self) -> Option<&'static str> {
+        Some("Nightshift starts Codex's worker with no approval flag, so Codex's own settings decide whether it asks, and at the shipped launch scope no sandbox flag, so they also decide what it may write")
+    }
+
     /// A command an agent of Codex runs carries the conversation's thread id, which names its
     /// rollout. The variable is named here and not in `codex.conf`'s `SESSION_ENV`, which would
     /// also make it the session a command is bound to (`hosts::bound_session`) and a variable an

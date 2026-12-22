@@ -2,14 +2,15 @@
 //! answer.
 
 use nightshift_domain::punch::is_open_ended;
-use nightshift_domain::shift_choices::Choices;
 use nightshift_infra::site::Site;
-use nightshift_infra::{hosts, work_target};
+use nightshift_infra::verdicts::Verdicts;
+use nightshift_infra::{clock, deadline, hosts, work_target};
 
+use super::background::not_started;
 use super::branch::{branch_in_place, settings_in_place};
 use super::moving::DRY_RUN;
-use super::place::until;
-use super::{ok, Opts, Run};
+use super::place::{list_in_place, until};
+use super::{ok, Run};
 use crate::verbs::fresh_session::{ChosenAgent, Measured};
 use crate::verbs::start_preflight;
 
@@ -17,32 +18,82 @@ use crate::verbs::start_preflight;
 const OWNER_CHOOSES: u8 = 3;
 
 /// How big the conversation this start runs in is, when that calls for the offer of a fresh session
-/// before the shift of `site` changes: it is above the owner's threshold, and the command does not
-/// say yet where the shift starts. The conversation is the one of the host `ns` runs under, whichever
+/// before the shift of `r` changes: it is above the owner's threshold, and the command does not say
+/// yet where the shift starts. The conversation is the one of the host `ns` runs under, whichever
 /// host the shift is to work on.
-fn outgrown(o: &Opts, site: &Site) -> Option<Measured> {
-    if o.background || o.no_offer {
+fn outgrown(r: &Run) -> Option<Measured> {
+    if r.o.background || r.o.no_offer {
         return None;
     }
-    Measured::read(&hosts::env_host(), site, &o.settings).filter(Measured::is_above)
+    Measured::read(&hosts::env_host(), &r.as_started()).filter(Measured::is_above)
 }
 
 /// Stops the start with the offer of a fresh session, and how this command takes each answer after
-/// `so_far`, what has become of the shift.
-fn offered(r: &Run, size: &Measured, agent: Option<&ChosenAgent>, so_far: &str) -> u8 {
+/// `so_far`, what has become of the shift. `checked` are the sites `--background` asks before the
+/// shift of `r` moves, if any, whether its agent can be started; it asks once more as it starts the
+/// worker. Refuses a start whose agent has nothing to offer: one on another host that cannot be
+/// started there.
+fn offered(
+    r: &Run,
+    checked: &[Site],
+    size: &Measured,
+    agent: Option<&ChosenAgent>,
+    so_far: &str,
+) -> u8 {
     let works_in =
         work_target::work_target(&r.site).unwrap_or_else(|_| r.site.workspace().to_path_buf());
-    let offer = size.offer(agent, &works_in);
+    let checked = [checked, &[r.as_started()]].concat();
+    let offer = match size.offer(&checked, agent, &works_in) {
+        Ok(offer) => offer,
+        Err(none) => {
+            return crate::verbs::refuse(
+                &format!("worker {}", none.why),
+                Some(&format!("{}, then run this again; {so_far}", none.repair)),
+            )
+        }
+    };
     ok(&offer.to_string());
     ok(&format!("next {so_far}: {}", offer.answers()));
     OWNER_CHOOSES
+}
+
+/// Whether the shift of `r` keeps an end on record once this start goes on: one still to come, or,
+/// for a shift the start does not pick up where it was left (`picked_up`), the one its policy holds,
+/// which the start leaves as it is.
+fn keeps_an_end(r: &Run, picked_up: bool) -> bool {
+    let now = clock::epoch_now();
+    deadline::in_file(&r.site).is_some_and(|at| at > now)
+        || deadline::in_policy(&r.site).is_some_and(|at| at > now || !picked_up)
+}
+
+/// Says, in the words of the preflight that refuses it once this start goes on, that the open-ended
+/// work of `r` would have no end then: none on the command, none in its plan, and none it keeps on
+/// record. A shift the start picks up is told first of the end that passed and, once worked, how its
+/// owner gives it a new one; the readings of any other are set aside. False when the work has an
+/// end, or needs none.
+fn says_no_end(r: &Run) -> Result<bool, u8> {
+    let given = until(r.o)?.is_some() || r.plans_hours(&r.plans_choices()).is_some();
+    let picked_up = start_preflight::picks_up(&r.site);
+    if given || !is_open_ended(&r.snapshot) || keeps_an_end(r, picked_up) {
+        return Ok(false);
+    }
+    let mut v = Verdicts::default();
+    let passed = deadline::in_force(&r.site).filter(|at| *at <= clock::epoch_now());
+    if let Some(at) = passed.filter(|_| picked_up) {
+        v.warn(&start_preflight::passed_deadline(at));
+    }
+    let worked = picked_up
+        .then(|| start_preflight::worked_shift(&r.site))
+        .flatten();
+    start_preflight::no_end(&mut v, worked.as_deref());
+    Ok(true)
 }
 
 /// Refuses, before anything moves, a plan the Start preflight refuses, run without writing. Then
 /// stops the start of one it lets through, in a conversation above its owner's threshold, to offer
 /// a fresh session on `agent`. An end that has passed, and open-ended work with none, refuse the
 /// start whatever the owner would answer, so they are said instead of the offer.
-pub(super) fn may_move(probe: &Run, agent: Option<&ChosenAgent>) -> Result<(), u8> {
+pub(super) fn may_move(probe: &Run, unmoved: &Site, agent: Option<&ChosenAgent>) -> Result<(), u8> {
     let stays = || {
         crate::verbs::refuse(
             "preflight the plan was not started and stays where it waits",
@@ -52,32 +103,38 @@ pub(super) fn may_move(probe: &Run, agent: Option<&ChosenAgent>) -> Result<(), u
     if probe.phase(DRY_RUN).is_none() {
         return Err(stays());
     }
-    let Some(size) = outgrown(probe.o, &probe.site) else {
+    let Some(size) = outgrown(probe) else {
         return Ok(());
     };
-    let has_end =
-        until(probe.o)?.is_some() || probe.plans_hours(&Choices::of(&probe.snapshot)).is_some();
-    if is_open_ended(&probe.snapshot) && !has_end {
-        let [refusal, repair] = start_preflight::NO_END;
-        crate::verbs::refuse(refusal, Some(repair));
+    if says_no_end(probe)? {
         return Err(stays());
     }
-    Err(offered(probe, &size, agent, "the plan has not moved"))
+    Err(offered(
+        probe,
+        std::slice::from_ref(unmoved),
+        &size,
+        agent,
+        "the plan has not moved",
+    ))
 }
 
 /// Stops the start of a shift that is there already, in a conversation above its owner's threshold,
 /// to offer a fresh session on `agent`. What the command asks of the shift and it cannot take, a
 /// branch, a member's settings or an end that has passed, refuses the start whatever the owner would
-/// answer, so it is said instead of the offer. What the preflight refuses is said by the phase that
-/// runs once the start goes on.
+/// answer, so it is said instead of the offer, and so are a list that is not this plan's and
+/// open-ended work that would have no end, in the order the start meets them once it goes on. What
+/// else the preflight refuses is said by the phase that runs once the start goes on.
 pub(super) fn may_go_on(r: &Run, agent: Option<&ChosenAgent>) -> Result<(), u8> {
-    let Some(size) = outgrown(r.o, &r.site).filter(|_| r.may_start()) else {
+    let Some(size) = outgrown(r).filter(|_| r.may_start()) else {
         return Ok(());
     };
     if !r.o.branch.is_empty() {
         branch_in_place(r)?;
     }
     settings_in_place(r)?;
-    until(r.o)?;
-    Err(offered(r, &size, agent, "the shift was not started"))
+    list_in_place(r)?;
+    if says_no_end(r)? {
+        return Err(not_started());
+    }
+    Err(offered(r, &[], &size, agent, "the shift was not started"))
 }

@@ -59,6 +59,8 @@ never makes a second shift.
 In a conversation above [`shift.freshSessionAboveTokens`](knobs.md#shift-handoff-and-archive), the first
 stops before the plan moves and offers a fresh session. It prints what to add to the command for each
 answer: `--background` for the fresh session, or `--no-offer` to stay in this conversation.
+Where no worker of the agent can be started, the fresh session is a new chat, or, for an agent of another
+host, the start is refused.
 
 A shift started from a plan works in a Git worktree of its own, so your checkout stays as it is, unless you
 name the branch you are on: then it works in the checkout itself. The branch is your choice:

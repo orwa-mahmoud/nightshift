@@ -9,7 +9,7 @@ use nightshift_domain::rules::{Kind, Row};
 
 use crate::decisions::ParkNotice;
 use crate::record_files::entries;
-use crate::rules_loader::{ingest, json_text, load, Strictness};
+use crate::rules_loader::{ingest, json_text, load, Rules, Strictness};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 
@@ -22,7 +22,7 @@ pub enum Check {
     Broken(String),
 }
 
-/// Whether the rules read strictly, their item budget included.
+/// Whether the rules read strictly, their item budget and fresh-session threshold included.
 #[must_use]
 pub fn check(site: &Site) -> Check {
     if !site.path("rules").is_some_and(|r| r.is_file()) {
@@ -36,9 +36,33 @@ pub fn check(site: &Site) -> Check {
             if !budget.is_empty() && nightshift_domain::budget::parse(&budget).is_err() {
                 return Check::Broken("shift.itemBudget is not a valid budget".to_owned());
             }
+            if let Some(written) = unread_threshold(&rules) {
+                return Check::Broken(format!(
+                    "shift.freshSessionAboveTokens is {written}, not a number of tokens from 0 to {}",
+                    u64::MAX
+                ));
+            }
             Check::Readable
         }
     }
+}
+
+/// The threshold above which Start offers a fresh session, as written, when Start cannot read it
+/// as a number of tokens.
+fn unread_threshold(rules: &Rules) -> Option<String> {
+    let text = rules.get_in("shift", "freshSessionAboveTokens")?;
+    if text.parse::<u64>().is_ok() {
+        return None;
+    }
+    let row = rules
+        .rows
+        .iter()
+        .find(|r| r.p1 == "shift" && r.p2 == "freshSessionAboveTokens" && r.p3.is_empty());
+    Some(
+        row.map(|r| r.value.clone())
+            .filter(|v| !v.is_empty())
+            .unwrap_or(text),
+    )
 }
 
 /// What keeps the member settings `name` from being used: one line per problem.

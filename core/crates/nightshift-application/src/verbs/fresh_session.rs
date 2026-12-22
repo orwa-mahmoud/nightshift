@@ -8,14 +8,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::assignment::Assignment;
+use nightshift_domain::assignment_resolve::Unready;
 use nightshift_domain::conversation_size::ConversationSize;
 use nightshift_domain::plan_records::HostSeat;
-use nightshift_infra::conversation_size;
 use nightshift_infra::host_adapter::{self, HostAdapter};
-use nightshift_infra::rules_loader::{
-    ingest, load_read_only, shift_file_path, NoNotice, Rules, Strictness,
-};
+use nightshift_infra::rules_loader::{load_read_only, NoNotice, Strictness};
 use nightshift_infra::site::Site;
+use nightshift_infra::{conversation_size, hosts, plugin, worker};
 
 use crate::casting;
 
@@ -77,15 +76,14 @@ pub(super) struct Measured {
 }
 
 impl Measured {
-    /// The conversation as the host `here` records it, beside the threshold for a shift of `site`,
-    /// with the member settings `settings` laid over its rules when a start selects them now. `None`
-    /// when the host's record gives no reading.
-    pub(super) fn read(here: &str, site: &Site, settings: &str) -> Option<Self> {
+    /// The conversation as the host `here` records it, beside the threshold for a shift of `site`.
+    /// `None` when the host's record gives no reading.
+    pub(super) fn read(here: &str, site: &Site) -> Option<Self> {
         let recorded = host_adapter::for_host(here).and_then(HostAdapter::conversation_size)?;
         Some(Self {
             here: here.to_owned(),
             size: recorded,
-            threshold: threshold(site, settings),
+            threshold: threshold(site),
         })
     }
 
@@ -118,44 +116,90 @@ impl Measured {
         }
     }
 
-    /// What Start offers for a shift that `agent` would work in `works_in`; without one, a fresh
-    /// session goes on with the conversation's own model and effort.
+    /// The size line of a conversation above the threshold when no item is open to start. The offer
+    /// comes once the owner has chosen the work.
+    pub(super) fn above_with_nothing_open(&self) -> String {
+        format!(
+            "conversation-size {} tokens, above {SETTING} {}; nothing is open to start here, so no \
+             fresh session is offered yet",
+            self.size.tokens, self.threshold
+        )
+    }
+
+    /// The beginning of the size line of a conversation above the threshold, before what Start does.
+    fn above(&self) -> String {
+        format!(
+            "conversation-size {} tokens, above {SETTING} {}: before anything else, ",
+            self.size.tokens, self.threshold
+        )
+    }
+
+    /// What Start offers for the shift that `agent` would work in `works_in`; without one, a fresh
+    /// session goes on with the conversation's own model and effort. `checked` are the sites a start
+    /// in the background asks, in its order, whether the agent can be started: the last is the
+    /// shift's as its worker reads it.
+    ///
+    /// # Errors
+    /// `agent` is of another host, where it cannot be started, so there is nothing to offer.
     pub(super) fn offer<'a>(
         &'a self,
+        checked: &[Site],
         agent: Option<&'a ChosenAgent>,
         works_in: &Path,
-    ) -> Offer<'a> {
+    ) -> Result<Offer<'a>, Unstartable<'a>> {
         let host = agent
             .and_then(|agent| agent.said.seat.as_ref())
             .map_or(self.here.as_str(), |seat| seat.host.as_str());
-        Offer {
+        let elsewhere = agent.filter(|_| host != self.here);
+        let unready = checked.iter().find_map(|site| {
+            worker::unready(site, host, plugin::root().as_deref()).map(|why| (site, why))
+        });
+        let no_background = match (unready, elsewhere) {
+            (Some((site, why)), Some(agent)) => {
+                return Err(Unstartable {
+                    measured: self,
+                    agent,
+                    repair: format!(
+                        "{}, or pass --host {} to start-shift for an agent on this conversation's \
+                        host",
+                        super::made_ready(site, host, &why),
+                        self.here
+                    ),
+                    why,
+                })
+            }
+            (Some((_, why)), None) => Some(NoBackground::Unready(why)),
+            (None, _) => checked
+                .last()
+                .zip(host_adapter::for_host(host))
+                .and_then(|(site, a)| {
+                    // The owner's own watch agent is started in place of the host's.
+                    let hosts_own_worker = worker::owner_agent(site).is_empty();
+                    a.asks_in_background()
+                        .filter(|_| hosts_own_worker)
+                        .map(NoBackground::HostAsks)
+                        .or_else(|| {
+                            a.asks_first_in_shift(site, works_in)
+                                .map(NoBackground::AsksFirst)
+                        })
+                })
+                .or_else(|| hosts::sandbox().map(NoBackground::Sandboxed)),
+        };
+        Ok(Offer {
             measured: self,
             agent,
-            elsewhere: host != self.here,
-            asks_first: host_adapter::for_host(host).and_then(|a| a.asks_first(works_in)),
-        }
+            elsewhere: elsewhere.is_some(),
+            no_background,
+        })
     }
 }
 
-/// The threshold as the rules state it when Start runs: the shift's own file, the member settings
-/// `settings` this start selects, then the rest. A shift's policy keeps no copy of it, so a policy
-/// composed before the owner changed it does not hide the change.
-fn threshold(site: &Site, settings: &str) -> u64 {
-    let stated = |rules: &Rules| rules.get_in("shift", "freshSessionAboveTokens");
-    let selected = site
-        .path("settings")
-        .filter(|_| !settings.is_empty())
-        .map(|folder| folder.join(format!("{settings}.json")));
-    [shift_file_path(site), selected]
-        .into_iter()
-        .flatten()
-        .filter_map(|file| ingest(&file).ok())
-        .find_map(|rows| stated(&Rules { rows }))
-        .or_else(|| {
-            load_read_only(site, Strictness::Strict, &NoNotice)
-                .ok()
-                .and_then(|rules| stated(&rules))
-        })
+/// The threshold as the rules of `site` state it when Start runs. A shift's policy keeps no copy of
+/// it, so a policy composed before the owner changed it does not hide the change.
+fn threshold(site: &Site) -> u64 {
+    load_read_only(site, Strictness::Strict, &NoNotice)
+        .ok()
+        .and_then(|rules| rules.get_in("shift", "freshSessionAboveTokens"))
         .and_then(|text| text.parse().ok())
         .unwrap_or(DEFAULT_ABOVE_TOKENS)
 }
@@ -167,15 +211,78 @@ pub(super) struct Offer<'a> {
     /// The agent works on another host than the conversation's. Staying would work the shift on this
     /// one, so no stay is offered.
     elsewhere: bool,
-    /// The settings that grant a worker in the background nothing. It would stop at its first
-    /// prompt, since nobody there can answer one, so a new chat is offered instead.
-    asks_first: Option<PathBuf>,
+    /// Why the background is not offered. A new chat is offered instead.
+    no_background: Option<NoBackground>,
+}
+
+/// Why the agent cannot work the shift in the background.
+enum NoBackground {
+    /// No worker can be started there.
+    Unready(Unready),
+    /// These settings grant a worker nothing. It would stop at its first prompt, since nobody there
+    /// can answer one.
+    AsksFirst(PathBuf),
+    /// The host decides for itself whether its worker asks, for this reason. Its first prompt would
+    /// stop it, since nobody there can answer one.
+    HostAsks(&'static str),
+    /// The sandbox of this host holds the command that would start the worker, and so the worker,
+    /// which cannot work there.
+    Sandboxed(&'static str),
+}
+
+impl fmt::Display for NoBackground {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unready(why) => write!(
+                f,
+                "since no worker can be started in the background ({why})"
+            ),
+            Self::HostAsks(why) => write!(
+                f,
+                "since a worker in the background may stop at its first prompt ({why})"
+            ),
+            Self::AsksFirst(settings) => write!(
+                f,
+                "since a worker in the background would stop at its first prompt ({} grants \
+                no headless permissions)",
+                settings.display()
+            ),
+            Self::Sandboxed(host) => write!(
+                f,
+                "since no worker can be started from inside the {} sandbox",
+                hosts::field(host, "TITLE").unwrap_or_default()
+            ),
+        }
+    }
+}
+
+/// An agent on another host than the conversation's that cannot be started there. It has no fresh
+/// session to offer, and no stay either; its text is the size line that says so.
+pub(super) struct Unstartable<'a> {
+    measured: &'a Measured,
+    agent: &'a ChosenAgent,
+    pub(super) why: Unready,
+    /// Both ways out: what makes that host ready, and this conversation's host instead.
+    pub(super) repair: String,
+}
+
+impl fmt::Display for Unstartable<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}{} and cannot be started there: {} - {}",
+            self.measured.above(),
+            works_elsewhere(self.agent),
+            self.why,
+            self.repair
+        )
+    }
 }
 
 impl Offer<'_> {
     /// How the command that stopped for the owner takes each answer the offer gives.
     pub(super) fn answers(&self) -> String {
-        match (self.elsewhere, self.asks_first.is_some()) {
+        match (self.elsewhere, self.no_background.is_some()) {
             (true, true) => "the owner starts it in the new chat".to_owned(),
             (true, false) => "run this again with --background".to_owned(),
             (false, true) => {
@@ -208,23 +315,15 @@ impl Offer<'_> {
 
 impl fmt::Display for Offer<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Measured {
-            size, threshold, ..
-        } = self.measured;
-        write!(
-            f,
-            "conversation-size {} tokens, above {SETTING} {threshold}: before anything else, ",
-            size.tokens
-        )?;
-        match (self.agent, &self.asks_first) {
-            (Some(agent), asks_first) if self.elsewhere => {
-                f.write_str(&on_another_host(agent, asks_first.as_deref()))
+        f.write_str(&self.measured.above())?;
+        match (self.agent, &self.no_background) {
+            (Some(agent), no_background) if self.elsewhere => {
+                f.write_str(&on_another_host(agent, no_background.as_ref()))
             }
-            (_, Some(settings)) => write!(
+            (_, Some(why)) => write!(
                 f,
-                "offer to start the shift in a new chat instead of the background, {}, or to stay \
-                in this conversation",
-                stops_at_first_prompt(settings)
+                "offer to start the shift in a new chat instead of the background, {why}, or to stay \
+                in this conversation"
             ),
             (Some(agent), None) => write!(
                 f,
@@ -232,18 +331,9 @@ impl fmt::Display for Offer<'_> {
                 stay in this conversation{}",
                 how_it_is_passed(agent)
             ),
-            (None, None) => f.write_str(&background(size)),
+            (None, None) => f.write_str(&background(&self.measured.size)),
         }
     }
-}
-
-/// Why a worker in the background would stop: the settings it reads grant it nothing.
-fn stops_at_first_prompt(settings: &Path) -> String {
-    format!(
-        "since a worker in the background would stop at its first prompt ({} grants no headless \
-        permissions)",
-        settings.display()
-    )
 }
 
 /// What Start is told of `start-shift`'s own choices, after the offer: to pass none, unless the
@@ -257,16 +347,19 @@ fn how_it_is_passed(agent: &ChosenAgent) -> String {
     format!(" - {PASS_NO_CHOICES}, so {chooses}")
 }
 
+fn works_elsewhere(agent: &ChosenAgent) -> String {
+    format!("say that {agent}, works on another host than this conversation's")
+}
+
 /// What Start does for an agent on another host than the conversation's: says so, and starts it in
-/// the background, or offers a new chat on that host when a worker there would stop at its first
-/// prompt. There is no staying, since staying would work the shift on this host.
-fn on_another_host(agent: &ChosenAgent, asks_first: Option<&Path>) -> String {
-    let works = format!("say that {agent}, works on another host than this conversation's");
-    match asks_first {
-        Some(settings) => format!(
+/// the background, or offers a new chat on that host when the background cannot, or may not, work
+/// it. There is no staying, since staying would work the shift on this host.
+fn on_another_host(agent: &ChosenAgent, no_background: Option<&NoBackground>) -> String {
+    let works = works_elsewhere(agent);
+    match no_background {
+        Some(why) => format!(
             "{works}, and offer to start the shift in a new chat on that host instead of the \
-            background, {}",
-            stops_at_first_prompt(settings)
+            background, {why}"
         ),
         None => format!(
             "{works}, and start the shift in a fresh session in the background{}",

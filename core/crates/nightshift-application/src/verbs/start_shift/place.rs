@@ -7,13 +7,11 @@ use nightshift_domain::layout::SHIFTS_FOLDER;
 use nightshift_domain::naming::slug;
 use nightshift_domain::plan::owner_template;
 use nightshift_domain::punch::shift_name;
-use nightshift_domain::rule_effect;
 use nightshift_domain::shift_choices::Choices;
 use nightshift_infra::deadline::Ask;
 use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::{
-    archive, clock, deadline, fence, plan_choice, scaffold, shared_text, trail, work_target,
+    archive, clock, deadline, fence, plan_choice, scaffold, shared_text, shifts, trail, work_target,
 };
 
 use super::{ok, Opts, Run};
@@ -74,21 +72,35 @@ fn place_punch_list(r: &Run) -> Result<(), u8> {
         ok(&format!("punch-list the plan is active as {name}"));
         return Ok(());
     }
+    list_in_place(r)?;
+    ok(&format!("punch-list {name} holds the plan"));
+    Ok(())
+}
+
+/// Refuses a shift whose punch list cannot be read or is not this plan's. It only reads. Where a
+/// waiting plan is placed, that is a shift folder that holds another plan's list. A paused shift
+/// takes its key from its own list's title, so for one it refuses only a list that cannot be read or
+/// is not a plain file.
+pub(super) fn list_in_place(r: &Run) -> Result<(), u8> {
+    let punch = r.site.path("punch-list").unwrap_or_default();
     if let Some(damage) = nightshift_infra::punch_file::unread(&punch) {
         return Err(crate::verbs::refuse(
-            &format!("punch-list {name} cannot be read: {}", damage.why),
+            &format!(
+                "punch-list {} cannot be read: {}",
+                r.site.name("punch-list"),
+                damage.why
+            ),
             Some(damage.repair),
         ));
     }
     let held = fs::read_to_string(&punch).unwrap_or_default();
-    if !is_plain_file(&punch) || slug(&shift_name(&held)) != r.key {
-        return Err(crate::verbs::refuse(
-            &format!("shift {} already holds another punch list", r.name),
-            Some("pick another plan name, or file that shift with Archive first"),
-        ));
+    if is_plain_file(&punch) && slug(&shift_name(&held)) == r.key {
+        return Ok(());
     }
-    ok(&format!("punch-list {name} holds the plan"));
-    Ok(())
+    Err(crate::verbs::refuse(
+        &format!("shift {} already holds another punch list", r.name),
+        Some("pick another plan name, or file that shift with Archive first"),
+    ))
 }
 
 /// Gives the shift its own rules: the plan's own rules file, which moved into the shift with it,
@@ -118,14 +130,14 @@ fn own_rules(r: &Run, text: &str) -> Result<(), u8> {
     if let Some(hours) = r.plans_hours(&choices) {
         give_deadline(r, hours)?;
     }
-    if r.goes_on() && fs::symlink_metadata(&run_rules).is_ok() {
+    if shifts::keeps_its_rules(&r.site, &r.name, &run_rules) {
         return Ok(());
     }
     let mut rules = serde_json::Map::new();
-    if work_target::work_mode(&r.site) != Some(WorkMode::Artifact) {
+    if let Some(isolation) = work_target::moved_plan_isolation(&r.site) {
         rules.insert(
             "shift".to_owned(),
-            serde_json::json!({ "isolation": rule_effect::of_a_plan("shift.isolation") }),
+            serde_json::json!({ "isolation": isolation }),
         );
     }
     choices.into_rules(&mut rules);

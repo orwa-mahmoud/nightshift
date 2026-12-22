@@ -1,6 +1,8 @@
 //! What a shift arms over: an interrupted install and the shift policy, set aside when it is stale.
 
-use super::{archive, exists_or_link, fs, state_dir, Main, PathBuf, ShiftPolicy, Verdicts};
+use nightshift_infra::policy_view::{self, PolicyAtStart};
+
+use super::{exists_or_link, fs, state_dir, Main, PathBuf, Verdicts};
 
 impl Main<'_> {
     /// An interrupted install must be proven recoverable before a shift arms over it.
@@ -76,8 +78,8 @@ impl Main<'_> {
     /// set aside, and the shift arms from the rules.
     pub(super) fn policy(&self, v: &mut Verdicts) {
         let policy = self.site.path("shift-policy").unwrap_or_default();
-        match nightshift_infra::policy_view::shift_policy(&self.site) {
-            ShiftPolicy::Malformed(reason) => self.shelve(
+        match policy_view::policy_at_start(&self.site) {
+            PolicyAtStart::Malformed(reason) => self.shelve(
                 v,
                 &format!("policy shift-policy.json is malformed: {reason}"),
                 &format!("policy: shift-policy.json is malformed ({reason})"),
@@ -87,29 +89,24 @@ impl Main<'_> {
                     policy.display()
                 ),
             ),
-            ShiftPolicy::Ok(snapshot) if policy.is_file() => {
-                match archive::archived_policy(&self.site, &snapshot.shift_id) {
-                    Some(filed) => {
-                        let id = &snapshot.shift_id;
-                        let what = format!(
-                            "replay shift-policy.json is shift {id}, which has already run and is filed as {}",
-                            filed.display()
-                        );
-                        self.shelve(
-                            v,
-                            &what,
-                            &what.replacen("replay ", "replay: ", 1),
-                            "the next snapshot draws a fresh id",
-                            &format!(
-                                "remove {} so the next Start writes a fresh snapshot, or compose the shift again with Hunt or Quality",
-                                policy.display()
-                            ),
-                        );
-                    }
-                    None => v.ok("policy resolved"),
-                }
+            PolicyAtStart::Filed { id, filed } => {
+                let what = format!(
+                    "replay shift-policy.json is shift {id}, which has already run and is filed as {}",
+                    filed.display()
+                );
+                self.shelve(
+                    v,
+                    &what,
+                    &what.replacen("replay ", "replay: ", 1),
+                    "the next snapshot draws a fresh id",
+                    &format!(
+                        "remove {} so the next Start writes a fresh snapshot, or compose the shift again with Hunt or Quality",
+                        policy.display()
+                    ),
+                );
             }
-            _ => v.ok("policy none - arming from rules.json"),
+            PolicyAtStart::Kept => v.ok("policy resolved"),
+            PolicyAtStart::Absent => v.ok("policy none - arming from rules.json"),
         }
     }
 }

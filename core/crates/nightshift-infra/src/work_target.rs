@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::policy::ShiftPolicy;
+use nightshift_domain::rule_effect;
 
 use crate::branches;
 use crate::git;
@@ -49,6 +50,16 @@ pub fn work_mode(site: &Site) -> Option<WorkMode> {
 #[must_use]
 pub fn outside_git(site: &Site) -> bool {
     work_mode(site) == Some(WorkMode::Artifact)
+}
+
+/// Where a shift works when Start writes its own rules and they do not say: in a worktree of its
+/// own, written into them. Start writes them unless it goes on with a shift that has a rules file
+/// of its own, as for a plan it moves or a shift in hand it starts for the first time. `None` in
+/// artifact mode, which works in place.
+#[must_use]
+pub fn moved_plan_isolation(site: &Site) -> Option<String> {
+    let isolation = rule_effect::of_a_plan("shift.isolation").filter(|_| !outside_git(site))?;
+    isolation.as_str().map(str::to_owned)
 }
 
 /// The current shift's id: its snapshot's, when the snapshot is valid.

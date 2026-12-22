@@ -27,6 +27,19 @@ pub fn keep_at_start(site: &Site, session: &str, tokens: u64) -> io::Result<()> 
     fs::write(dir.join(AT_START), format!("{tokens}\t{session}\n"))
 }
 
+/// Whether the size kept at start is all that the usage folder `folder` holds. Start keeps it before
+/// the shift takes any reading, so such a folder holds no readings yet.
+#[must_use]
+pub fn is_alone_in(folder: &Path) -> bool {
+    fs::read_dir(folder).is_ok_and(|entries| {
+        let names: Vec<_> = entries
+            .filter_map(Result::ok)
+            .map(|e| e.file_name())
+            .collect();
+        matches!(names.as_slice(), [only] if only == AT_START)
+    })
+}
+
 /// How many tokens the conversation that works the shift of `site` held when Start checked it.
 /// `None` when nothing was kept, or a session of its own works the shift.
 #[must_use]

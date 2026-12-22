@@ -77,6 +77,8 @@ impl Project {
             .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root())
             .env("NIGHTSHIFT_WORKER_SETTLE_SECONDS", "1")
             .env_remove("CODEX_PROJECT_DIR")
+            .env_remove("CODEX_SANDBOX")
+            .env_remove("CODEX_SANDBOX_NETWORK_DISABLED")
             .env_remove("NIGHTSHIFT_SHIFT");
         without_worker_marks(&mut command);
         command

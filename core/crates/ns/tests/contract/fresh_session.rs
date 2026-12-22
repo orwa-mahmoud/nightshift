@@ -1,10 +1,11 @@
 //! `ns start-preflight` says how big the conversation Start runs in has grown, by its host's own
 //! record of it, beside `shift.freshSessionAboveTokens`: above it, Start offers a fresh session
-//! before anything else. A host whose record gives no reading gets no line, and the line never
-//! changes whether the shift may arm. A yes parks each need an open item's elevation is denied
-//! for, then starts the worker on the agent the offer named, told to load the nightshift skill and
-//! to run `projects add` and the bind phase first. `ns start-shift` without `--background` stops
-//! with the same offer before the shift moves or changes, unless it is told to make none.
+//! before anything else, once an item is open to start. A host whose record gives no reading gets
+//! no line, and the line never changes whether the shift may arm. A yes parks each need an open
+//! item's elevation is denied for, then starts the worker on the agent the offer named, told to load
+//! the nightshift skill and to run `projects add` and the bind phase first. `ns start-shift` without
+//! `--background` stops with the same offer before the shift moves or changes, unless it is told to
+//! make none.
 //! When the owner stays, the morning page says how big the conversation was.
 
 use std::fs;
@@ -13,7 +14,7 @@ use std::process::Command;
 #[cfg(unix)]
 use std::time::{Duration, Instant};
 
-use crate::support::{execute, Fixture};
+use crate::support::{execute, fake_program, plugin_root, system_path, Fixture};
 use crate::workspace::{chosen, workspace};
 
 /// The Claude Code session and the Codex thread the conversations below belong to.
@@ -29,6 +30,11 @@ const ABOVE_150000: &str =
     "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: before \
     anything else, offer to start the shift in a fresh session in the background on model \
     claude-opus-5-5 at effort high, or to stay in this conversation";
+
+/// The line the same conversation gets when nothing is open to start.
+const NOTHING_OPEN: &str =
+    "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000; nothing is \
+    open to start here, so no fresh session is offered yet";
 
 /// The owner's policy for tonight, composed before Start: it froze the `shift` block, with a
 /// threshold of 300000 in it, as a composition that copied the key would.
@@ -87,7 +93,37 @@ fn site_with(name: &str, items: &str, shift: &[(&str, serde_json::Value)]) -> Fi
     git(&f.project, &["init", "-q", "-b", "main"]);
     git(&f.project, &["add", ".gitignore"]);
     git(&f.project, &["commit", "-q", "-m", "start"]);
+    install_agents(&f);
     f
+}
+
+/// Lets a worker of Claude Code and of Codex be started from the home of `f`: each program on the
+/// `PATH`, and for Codex, which loads no plugin for one session, the copy of Nightshift it has.
+fn install_agents(f: &Fixture) {
+    let bin = home(f).join("bin");
+    let copy = home(f).join(".codex/plugins/cache/here/nightshift/1.0.0");
+    for folder in [&bin, &copy.join("runtime"), &copy.join("bin")] {
+        fs::create_dir_all(folder).expect("a folder");
+    }
+    for program in ["claude", "codex"] {
+        fake_program(&bin, program, &[]);
+    }
+    let core = format!("bin/ns{}", std::env::consts::EXE_SUFFIX);
+    for (file, text) in [
+        ("runtime/ns", ""),
+        ("runtime/core-locations", "bin/ns\n"),
+        (&core, ""),
+    ] {
+        fs::write(copy.join(file), text).expect("a file of the copy");
+    }
+    let enabled = "[plugins.\"nightshift@here\"]\nenabled = true\n";
+    fs::write(home(f).join(".codex/config.toml"), enabled).expect("Codex's settings");
+}
+
+/// Takes the CLI `program` off the `PATH` of `f`.
+fn uninstall(f: &Fixture, program: &str) {
+    let suffix = if cfg!(windows) { ".cmd" } else { "" };
+    fs::remove_file(home(f).join(format!("bin/{program}{suffix}"))).expect("the CLI goes");
 }
 
 fn site(name: &str, shift: &[(&str, serde_json::Value)]) -> Fixture {
@@ -138,6 +174,8 @@ fn preflight(f: &Fixture, host: &str, named: &[(&str, &str)]) -> (String, i32) {
         .current_dir(&f.project)
         .env("HOME", home(f))
         .env("XDG_CONFIG_HOME", home(f).join(".config"))
+        .env("PATH", system_path(&home(f).join("bin")))
+        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root())
         .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("CLAUDE_PROJECT_DIR")
         .env_remove("CODEX_PROJECT_DIR")
@@ -145,6 +183,8 @@ fn preflight(f: &Fixture, host: &str, named: &[(&str, &str)]) -> (String, i32) {
         .env_remove("CODEX_HOME")
         .env_remove("CLAUDE_CODE_SESSION_ID")
         .env_remove("CODEX_THREAD_ID")
+        .env_remove("CODEX_SANDBOX")
+        .env_remove("CODEX_SANDBOX_NETWORK_DISABLED")
         .envs(named.iter().copied());
     let (out, _, code) = execute(command, None);
     (out, code)
@@ -161,15 +201,17 @@ fn start_shift(f: &Fixture, args: &[&str], named: &[(&str, &str)]) -> (String, i
         .current_dir(&f.project)
         .env("HOME", home(f))
         .env("XDG_CONFIG_HOME", home(f).join(".config"))
-        .env("PATH", crate::support::system_path(&home(f).join("bin")))
+        .env("PATH", system_path(&home(f).join("bin")))
         .env("NS_BIN", env!("CARGO_BIN_EXE_ns"))
-        .env("NIGHTSHIFT_PLUGIN_ROOT", crate::support::plugin_root())
+        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root())
         .env("NIGHTSHIFT_WORKER_SETTLE_SECONDS", "1")
         .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("CLAUDE_PROJECT_DIR")
         .env_remove("CODEX_PROJECT_DIR")
         .env_remove("CLAUDE_CONFIG_DIR")
         .env_remove("CODEX_HOME")
+        .env_remove("CODEX_SANDBOX")
+        .env_remove("CODEX_SANDBOX_NETWORK_DISABLED")
         .envs(named.iter().copied());
     let (out, err, code) = execute(command, None);
     (format!("{out}{err}"), code)
@@ -273,10 +315,42 @@ fn main_chosen(f: &Fixture) -> String {
 /// the shift on this conversation's host instead, so it offers no stay.
 #[test]
 fn an_offer_for_a_shift_whose_main_agent_is_on_another_host_names_that_agent() {
+    let f = main_shift(
+        "fresh-main-claude-elsewhere",
+        "claude model claude-sonnet-5 effort low",
+    );
+    claude_settings(&f, GRANTED);
+    codex_conversation(&f, None);
+    assert_eq!(
+        main_chosen(&f),
+        "ok main claude model claude-sonnet-5 effort low",
+        "start-shift given none of the conversation's choices"
+    );
+    let (said, code) = preflight(&f, "codex", &[("CODEX_THREAD_ID", THREAD)]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(
+        size_lines(&said),
+        [
+            "ok conversation-size 200000 tokens, above shift.freshSessionAboveTokens 150000: \
+          before anything else, say that the plan's Main agent, claude model claude-sonnet-5 \
+          effort low, works on another host than this conversation's, and start the shift in a \
+          fresh session in the background - pass start-shift no --host, --model or --effort, so \
+          the plan's Main line chooses the agent"
+        ],
+        "{said}"
+    );
+}
+
+/// Nightshift passes a Codex worker no approval flag, so Codex's own settings decide whether it
+/// asks before a command, and at the shipped launch scope no sandbox flag, so they also decide what
+/// it may write: a Main agent on Codex gets a new chat there, whatever the Claude Code settings
+/// say, and still no stay.
+#[test]
+fn an_offer_for_a_shift_whose_main_agent_is_on_codex_is_a_new_chat_there() {
     let (f, lines) = main_line(
         "fresh-main-codex",
         "codex model gpt-5.5 effort high",
-        r#"{"theme":"dark"}"#,
+        GRANTED,
     );
     assert_eq!(
         main_chosen(&f),
@@ -288,11 +362,12 @@ fn an_offer_for_a_shift_whose_main_agent_is_on_another_host_names_that_agent() {
         [
             "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: \
           before anything else, say that the plan's Main agent, codex model gpt-5.5 effort high, \
-          works on another host than this conversation's, and start the shift in a fresh session \
-          in the background - pass start-shift no --host, --model or --effort, so the plan's Main \
-          line chooses the agent"
-        ],
-        "Codex's worker never asks first, whatever the Claude Code settings say"
+          works on another host than this conversation's, and offer to start the shift in a new \
+          chat on that host instead of the background, since a worker in the background may stop \
+          at its first prompt (Nightshift starts Codex's worker with no approval flag, so Codex's \
+          own settings decide whether it asks, and at the shipped launch scope no sandbox flag, so \
+          they also decide what it may write)"
+        ]
     );
 }
 
@@ -757,6 +832,202 @@ fn a_threshold_of_0_never_offers_a_fresh_session() {
     );
 }
 
+/// What the preflight says in `f` of rules whose threshold is written as `written`, in a Claude
+/// Code conversation that holds 195478 tokens, and its exit status.
+fn with_threshold_written(name: &str, written: &str) -> (Vec<String>, i32) {
+    let f = site(name, &[("freshSessionAboveTokens", 424_242.into())]);
+    let path = f.project.join(".nightshift/rules.json");
+    let rules = fs::read_to_string(&path).expect("the rules");
+    let placed = "\"freshSessionAboveTokens\": 424242";
+    assert!(rules.contains(placed), "{rules}");
+    let rules = rules.replace(placed, &format!("\"freshSessionAboveTokens\": {written}"));
+    fs::write(&path, rules).expect("the rules are written");
+    claude_settings(&f, GRANTED);
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+    let lines = said
+        .lines()
+        .filter(|l| l.starts_with("refuse rules") || l.starts_with("ok conversation-size"))
+        .map(str::to_owned)
+        .collect();
+    (lines, code)
+}
+
+/// A threshold Start cannot read as a count of tokens refuses the rules, as an item budget it cannot
+/// read does, and names the value as written. Values the reader refuses already still refuse, and a
+/// count, in a string too, is read.
+#[test]
+fn a_threshold_start_cannot_read_refuses_the_rules_and_names_the_value() {
+    for written in ["\"many\"", "\"\"", "null", "true", "18446744073709551616"] {
+        assert_eq!(
+            with_threshold_written("fresh-unread-threshold", written),
+            (
+                vec![format!(
+                    "refuse rules rules.json is not the accepted shape: \
+                     shift.freshSessionAboveTokens is {written}, not a number of tokens from 0 to \
+                     18446744073709551615"
+                )],
+                1
+            ),
+            "{written}"
+        );
+    }
+    for written in ["1.5", "1e5", "-1"] {
+        let (lines, code) = with_threshold_written("fresh-refused-threshold", written);
+        assert!(
+            code == 1
+                && lines.len() == 1
+                && lines[0].starts_with("refuse rules rules.json is not the accepted shape: "),
+            "{written}: {lines:?}"
+        );
+    }
+    for (written, read) in [
+        ("\"300000\"", "300000"),
+        ("18446744073709551615", "18446744073709551615"),
+    ] {
+        assert_eq!(
+            with_threshold_written("fresh-read-threshold", written),
+            (
+                vec![format!(
+                    "ok conversation-size 195478 tokens, within shift.freshSessionAboveTokens {read}"
+                )],
+                0
+            ),
+            "{written}"
+        );
+    }
+}
+
+/// What the preflight counts in `f` and says of the conversation, in a Claude Code one that holds
+/// 195478 tokens and whose worker would run without asking first.
+fn counted_and_said(f: &Fixture) -> Vec<String> {
+    claude_settings(f, GRANTED);
+    claude_transcript(f, &record("conversation", "claude-conversation.jsonl"));
+    let (said, code) = preflight(f, "claude", IN_CLAUDE);
+    assert_eq!(code, 0, "{said}");
+    let counted = ["ok punch-list ", "ok staged ", "ok conversation-size "];
+    said.lines()
+        .filter(|l| counted.iter().any(|topic| l.starts_with(topic)))
+        .map(str::to_owned)
+        .collect()
+}
+
+const NOTHING_STAGED: &str = "ok staged orders=0 drafts=0 plans=0";
+
+/// A fresh session is offered to start open work in: a shift whose every item is done has none.
+#[test]
+fn a_finished_shift_gets_no_offer_yet() {
+    let f = site_with(
+        "fresh-open-finished",
+        "- [x] **1. Import the bank file.** <!-- id: aa11 -->\n",
+        &[],
+    );
+    f.file("shifts/night/STOP", "");
+    assert_eq!(
+        counted_and_said(&f),
+        [
+            "ok punch-list open=0 ticked=1",
+            NOTHING_STAGED,
+            NOTHING_OPEN
+        ]
+    );
+}
+
+#[test]
+fn a_project_with_no_shift_gets_no_offer_yet() {
+    let f = site("fresh-open-no-shift", &[]);
+    fs::remove_dir_all(f.project.join(".nightshift/shifts/night")).expect("the shift goes");
+    assert_eq!(
+        counted_and_said(&f),
+        [
+            "ok punch-list open=0 ticked=0",
+            NOTHING_STAGED,
+            NOTHING_OPEN
+        ]
+    );
+}
+
+/// The owner has not chosen the plan yet: `ns start-shift` makes its offer when they do.
+#[test]
+fn a_waiting_plan_alone_gets_no_offer_before_the_owner_chooses_it() {
+    let f = waiting("fresh-open-plan", "");
+    fs::remove_dir_all(f.project.join(".nightshift/shifts/night")).expect("the shift goes");
+    assert_eq!(
+        counted_and_said(&f),
+        [
+            "ok punch-list open=0 ticked=0",
+            "ok staged orders=0 drafts=0 plans=1",
+            NOTHING_OPEN
+        ]
+    );
+}
+
+/// An item stopped at its budget is open again only when its owner says so.
+#[test]
+fn a_shift_whose_items_are_all_stopped_at_their_budget_gets_no_offer_yet() {
+    let f = site_with(
+        "fresh-open-stopped",
+        "- [-] **1. Import the bank file.** <!-- id: aa11 -->\n\
+         - [-] **2. Match the payments.** <!-- id: cc33 -->\n",
+        &[],
+    );
+    assert_eq!(
+        counted_and_said(&f),
+        [
+            "ok punch-list open=0 ticked=0 stopped=2",
+            NOTHING_STAGED,
+            NOTHING_OPEN
+        ]
+    );
+}
+
+#[test]
+fn a_shift_with_one_open_item_left_gets_the_offer() {
+    let f = site_with(
+        "fresh-open-one",
+        "- [x] **1. Import the bank file.** <!-- id: aa11 -->\n\
+         - [-] **2. Match the payments.** <!-- id: cc33 -->\n\
+         - [ ] **3. Write the report.** <!-- id: dd44 -->\n",
+        &[],
+    );
+    assert_eq!(
+        counted_and_said(&f),
+        [
+            "ok punch-list open=1 ticked=1 stopped=1",
+            NOTHING_STAGED,
+            ABOVE_150000
+        ]
+    );
+}
+
+/// With nothing open, a conversation that would be offered nothing anyway is told why as ever.
+#[test]
+fn a_conversation_within_the_threshold_is_told_so_when_nothing_is_open_too() {
+    for (name, above, said) in [
+        (
+            "fresh-open-within",
+            300_000,
+            "ok conversation-size 195478 tokens, within shift.freshSessionAboveTokens 300000",
+        ),
+        (
+            "fresh-open-zero",
+            0,
+            "ok conversation-size 195478 tokens; shift.freshSessionAboveTokens is 0, so no fresh \
+             session is offered",
+        ),
+    ] {
+        let f = site_with(
+            name,
+            "- [x] **1. Import the bank file.** <!-- id: aa11 -->\n",
+            &[("freshSessionAboveTokens", above.into())],
+        );
+        assert_eq!(
+            counted_and_said(&f),
+            ["ok punch-list open=0 ticked=1", NOTHING_STAGED, said]
+        );
+    }
+}
+
 /// The threshold is read from the rules when Start runs: the owner lowered it to 100000 after a
 /// policy for tonight froze 300000, and the owner's value is the one that holds.
 #[test]
@@ -852,26 +1123,118 @@ fn codex_offer(name: &str, turn: Option<&str>) -> Vec<String> {
     size_lines(&said).into_iter().map(str::to_owned).collect()
 }
 
+/// Nightshift passes a Codex worker no approval flag, so Codex's own settings decide whether it
+/// asks before a command, and at the shipped launch scope no sandbox flag, so they also decide what
+/// it may write, and nobody in the background can answer: a Codex conversation is offered a new
+/// chat, with the conversation's model and effort left to that chat.
+#[test]
+fn a_codex_conversation_is_offered_a_new_chat_instead_of_the_background() {
+    let turn = r#"{"timestamp":"2026-12-20T09:00:01.000Z","type":"turn_context","payload":{"cwd":"/w/bank-import","approval_policy":"on-request","model":"gpt-5.5","effort":"high","summary":"auto"}}"#;
+    assert_eq!(
+        codex_offer("fresh-codex-new-chat", Some(turn)),
+        [
+            "ok conversation-size 200000 tokens, above shift.freshSessionAboveTokens 150000: \
+          before anything else, offer to start the shift in a new chat instead of the \
+          background, since a worker in the background may stop at its first prompt (Nightshift \
+          starts Codex's worker with no approval flag, so Codex's own settings decide whether it \
+          asks, and at the shipped launch scope no sandbox flag, so they also decide what it may \
+          write), or to stay in this conversation"
+        ]
+    );
+}
+
+/// The watch agent a start's member settings or a waiting plan's own rules name is started in place
+/// of Codex's own worker, so a Codex conversation is offered the background, on the model and effort
+/// of its own last turn.
+#[test]
+fn a_codex_conversation_whose_start_names_a_watch_agent_is_offered_the_background() {
+    let turn = r#"{"timestamp":"2026-12-20T09:00:01.000Z","type":"turn_context","payload":{"cwd":"/w/bank-import","approval_policy":"on-request","model":"gpt-5.5","effort":"high","summary":"auto"}}"#;
+    let in_codex = [("NIGHTSHIFT_HOST", "codex"), ("CODEX_THREAD_ID", THREAD)];
+    let own_program = r#"{"watchAgent":"bank-agent"}"#;
+    for (name, member, plans_own) in [
+        ("member", own_program, ""),
+        ("plans-own", "{}", own_program),
+    ] {
+        let f = waiting_with_minas(&format!("fresh-codex-watch-{name}"), "", member);
+        if !plans_own.is_empty() {
+            f.file("plans/bank-file/rules.json", plans_own);
+        }
+        codex_conversation(&f, Some(turn));
+        fake_program(&home(&f).join("bin"), "bank-agent", &[]);
+        let args = [&BANK_FILE[..], &["--host", "codex", "--settings", "mina"]].concat();
+        assert_eq!(
+            stopped(&f, &args, &in_codex),
+            [
+                "ok conversation-size 200000 tokens, above shift.freshSessionAboveTokens 150000: \
+                 before anything else, offer to start the shift in a fresh session in the \
+                 background on model gpt-5.5 at effort high, or to stay in this conversation",
+                "ok next the plan has not moved: run this again with --background --model gpt-5.5 \
+                 --effort high for the fresh session, or with --no-offer to stay",
+            ],
+            "{name}"
+        );
+    }
+}
+
+/// A worker started by a command inside Codex's sandbox is held in it too, where it cannot work. So
+/// the owner's own watch agent, offered in the background outside the sandbox, is a new chat there.
+#[test]
+fn a_watch_agent_is_offered_as_a_new_chat_from_inside_the_codex_sandbox() {
+    let f = waiting_with_minas(
+        "fresh-codex-watch-penned",
+        "",
+        r#"{"watchAgent":"bank-agent"}"#,
+    );
+    codex_conversation(&f, None);
+    fake_program(&home(&f).join("bin"), "bank-agent", &[]);
+    let args = [&BANK_FILE[..], &["--host", "codex", "--settings", "mina"]].concat();
+    assert_eq!(
+        stopped(&f, &args, IN_CODEXS_SANDBOX),
+        [
+            "ok conversation-size 200000 tokens, above shift.freshSessionAboveTokens 150000: \
+             before anything else, offer to start the shift in a new chat instead of the \
+             background, since no worker can be started from inside the Codex sandbox, or to stay \
+             in this conversation",
+            "ok next the plan has not moved: the owner starts it in the new chat, or run this \
+             again with --no-offer to stay",
+        ]
+    );
+}
+
+/// The size lines of a Claude Code conversation whose one call, `call`, read 200000 tokens, when
+/// its worker would run without asking first.
+fn claude_offer(name: &str, call: &str) -> Vec<String> {
+    let f = site(name, &[]);
+    claude_settings(&f, GRANTED);
+    claude_transcript(&f, call);
+    let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+    assert_eq!(code, 0, "{said}");
+    size_lines(&said).into_iter().map(str::to_owned).collect()
+}
+
+/// A call that read 200000 tokens, on claude-opus-5-5 at high effort.
+const CLAUDE_CALL: &str = r#"{"isSidechain":false,"message":{"model":"claude-opus-5-5","role":"assistant","content":[{"type":"text","text":"The plan is ready."}],"usage":{"input_tokens":3,"cache_creation_input_tokens":1200,"cache_read_input_tokens":198797,"output_tokens":400}},"requestId":"req_01","type":"assistant","effort":"high"}"#;
+
 /// The offer names what the record gives and says to ask the owner for the rest.
 #[test]
 fn an_offer_whose_record_names_no_effort_says_to_ask_the_owner_for_it() {
-    let turn = r#"{"timestamp":"2026-12-20T09:00:01.000Z","type":"turn_context","payload":{"cwd":"/w/bank-import","approval_policy":"on-request","model":"gpt-5.5","summary":"auto"}}"#;
+    let call = CLAUDE_CALL.replace(r#","effort":"high""#, "");
     assert_eq!(
-        codex_offer("fresh-codex-no-effort", Some(turn)),
+        claude_offer("fresh-claude-no-effort", &call),
         [
             "ok conversation-size 200000 tokens, above shift.freshSessionAboveTokens 150000: \
           before anything else, offer to start the shift in a fresh session in the background on \
-          model gpt-5.5, or to stay in this conversation - ask the owner for the effort, which \
-          the conversation's record does not name"
+          model claude-opus-5-5, or to stay in this conversation - ask the owner for the effort, \
+          which the conversation's record does not name"
         ]
     );
 }
 
 #[test]
 fn an_offer_whose_record_names_no_model_says_to_ask_the_owner_for_it() {
-    let turn = r#"{"timestamp":"2026-12-20T09:00:01.000Z","type":"turn_context","payload":{"cwd":"/w/bank-import","approval_policy":"on-request","effort":"high","summary":"auto"}}"#;
+    let call = CLAUDE_CALL.replace(r#""model":"claude-opus-5-5","#, "");
     assert_eq!(
-        codex_offer("fresh-codex-no-model", Some(turn)),
+        claude_offer("fresh-claude-no-model", &call),
         [
             "ok conversation-size 200000 tokens, above shift.freshSessionAboveTokens 150000: \
           before anything else, offer to start the shift in a fresh session in the background at \
@@ -883,8 +1246,11 @@ fn an_offer_whose_record_names_no_model_says_to_ask_the_owner_for_it() {
 
 #[test]
 fn an_offer_whose_record_names_neither_says_to_ask_the_owner_for_both() {
+    let call = CLAUDE_CALL
+        .replace(r#""model":"claude-opus-5-5","#, "")
+        .replace(r#","effort":"high""#, "");
     assert_eq!(
-        codex_offer("fresh-codex-no-turn", None),
+        claude_offer("fresh-claude-no-model-or-effort", &call),
         [
             "ok conversation-size 200000 tokens, above shift.freshSessionAboveTokens 150000: \
           before anything else, offer to start the shift in a fresh session in the background, or \
@@ -987,6 +1353,13 @@ const ANSWERS_AS_CHOSEN: &str =
 const IN_CLAUDE: &[(&str, &str)] = &[
     ("NIGHTSHIFT_HOST", "claude"),
     ("CLAUDE_CODE_SESSION_ID", SESSION),
+];
+
+/// A command of the Codex conversation `THREAD` that Codex's sandbox holds.
+const IN_CODEXS_SANDBOX: &[(&str, &str)] = &[
+    ("NIGHTSHIFT_HOST", "codex"),
+    ("CODEX_THREAD_ID", THREAD),
+    ("CODEX_SANDBOX", "seatbelt"),
 ];
 
 /// A plan called Bank file with one open item, whose Shift section says `shift`.
@@ -1232,6 +1605,146 @@ fn the_threshold_is_the_shifts_own_before_the_member_settings_a_start_names() {
     );
 }
 
+/// The rules a waiting plan keeps beside it become its shift's own once Start moves it, so they
+/// decide its threshold before the move too, over the member settings the start names.
+#[test]
+fn a_waiting_plans_own_rules_decide_its_threshold_before_it_moves() {
+    let f = waiting("fresh-start-plan-threshold", "");
+    let threshold =
+        |tokens: u64| format!("{{\"shift\":{{\"freshSessionAboveTokens\":{tokens}}}}}\n");
+    let with_mina = [&BANK_FILE_HERE[..], &["--settings", "mina"]].concat();
+    f.file("settings/mina.json", &threshold(300_000));
+    f.file("plans/bank-file/rules.json", &threshold(160_000));
+    let lines = stopped(&f, &with_mina, IN_CLAUDE);
+    assert_eq!(
+        size_lines(&lines.join("\n")),
+        [ABOVE_150000.replace("150000", "160000")],
+        "the plan's own over the member's"
+    );
+    f.file("settings/mina.json", &threshold(160_000));
+    f.file("plans/bank-file/rules.json", &threshold(300_000));
+    let (said, code) = start_shift(&f, &with_mina, IN_CLAUDE);
+    assert_eq!(
+        (size_lines(&said), code),
+        (Vec::<&str>::new(), 0),
+        "the plan's own above the size: {said}"
+    );
+}
+
+/// A profile the team's rules choose lays its permissions over theirs, so a category it denies is
+/// parked before a start in the background as one the rules deny is.
+#[cfg(unix)]
+#[test]
+fn a_fresh_session_in_the_background_parks_a_need_the_teams_profile_denies() {
+    let f = ready_for_the_background("fresh-yes-profile-needs");
+    f.file(
+        "catalogs/profiles/night.md",
+        "# Night — the team's unattended nights\n\nPlan item: recommended\n\
+         Plan contract: recommended\nReceipt: item\nMorning report: recommended\n\
+         Containers: deny\n\n## When to use\n\nNights nobody watches the shift.\n",
+    );
+    let path = f.project.join(".nightshift/rules.json");
+    let mut rules: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&path).expect("the rules")).expect("their JSON");
+    rules["plan"]["profile"] = "night".into();
+    f.file("rules.json", &format!("{rules:#}\n"));
+    f.file(
+        "shifts/night/punch-list.md",
+        "# Punch List — Bank import\n\n## Items\n\n\
+         - [ ] **1. Import the bank file.** <!-- id: aa11 -->\n\
+         - [ ] **2. Start the bank's test database.** <!-- id: bb22 -->\n  - Run `docker compose up -d`.\n",
+    );
+    let (said, code) = start_in_the_background(&f, &["--shift", "night", "--host", "claude"]);
+    assert_eq!(code, 0, "{said}");
+    let parked = format!("ok parked containers: {DATABASE}");
+    assert!(said.lines().any(|l| l == parked), "{parked} in {said}");
+}
+
+/// The launch scope a waiting plan's own rules name is its worker's once Start moves it, so the
+/// background is offered only when that scope can start one.
+#[test]
+fn a_waiting_plans_own_launch_scope_decides_whether_the_background_is_offered() {
+    let f = waiting("fresh-start-plan-scope", "");
+    f.file("plans/bank-file/rules.json", STARTS_NONE);
+    assert_eq!(
+        stopped(&f, &BANK_FILE_HERE, IN_CLAUDE),
+        [
+            new_chat_since(NO_SCOPE),
+            "ok next the plan has not moved: the owner starts it in the new chat, or run this \
+             again with --no-offer to stay"
+                .to_owned(),
+        ]
+    );
+}
+
+/// A length a waiting plan keeps in its own rules ends its open-ended work, as a length its text
+/// says does, so the owner is asked rather than refused.
+#[test]
+fn a_length_in_a_waiting_plans_own_rules_brings_the_offer_to_open_ended_work() {
+    let f = waiting("fresh-start-plan-length", "");
+    f.file("plans/bank-file/punch-list.md", &open_ended(""));
+    f.file("plans/bank-file/rules.json", "{\"shift\":{\"hours\":5}}\n");
+    let lines = stopped(&f, &BANK_FILE_HERE, IN_CLAUDE);
+    assert_eq!(size_lines(&lines.join("\n")), [ABOVE_150000]);
+}
+
+/// A waiting plan's own rules that are not JSON may name the plan's characters, so the start refuses
+/// them before any offer, and the plan stays where it waits.
+#[test]
+fn a_waiting_plans_own_rules_that_are_not_json_are_refused_before_any_offer() {
+    let f = waiting("fresh-start-plan-rules-unread", "");
+    f.file("plans/bank-file/rules.json", "{ not json\n");
+    let said = untouched(&f, &BANK_FILE_HERE, IN_CLAUDE, 1);
+    let [refused, repair] = &said[..] else {
+        panic!("{said:?}");
+    };
+    assert!(
+        refused.starts_with("refuse character ")
+            && refused.ends_with(
+                "/.nightshift/plans/bank-file/rules.json is not JSON: key must be a string at \
+                 line 1 column 3"
+            ),
+        "{refused}"
+    );
+    assert_eq!(repair, "repair fix what it names, then run this again");
+    assert_eq!(goes_on(&f, &BANK_FILE_HERE), (false, refusal(&said)));
+}
+
+/// A waiting plan's own rules that the strict read refuses, as for a pattern that is not a valid
+/// extended regular expression, are left out of the offer: the team's threshold stands, so a
+/// conversation under it is offered nothing, and once the plan moves, Start refuses the file, as it
+/// does when asked to stay.
+#[test]
+fn a_waiting_plans_own_rules_the_strict_read_refuses_leave_the_offer_as_without_them() {
+    let (mut said_by_start, mut refused_by_start) = (Vec::new(), Vec::new());
+    for flags in [&[][..], &["--no-offer"]] {
+        let f = site(
+            &format!("fresh-start-plan-rules-refused{}", flags.join("")),
+            &[("freshSessionAboveTokens", 300_000.into())],
+        );
+        with_a_waiting_plan(&f, "");
+        f.file(
+            "plans/bank-file/rules.json",
+            r#"{"elevation":{"wide":{"pattern":"("}}}"#,
+        );
+        let (said, code) = start_shift(&f, &[&BANK_FILE_HERE[..], flags].concat(), IN_CLAUDE);
+        let lines: Vec<String> = said
+            .lines()
+            .filter(|l| l.starts_with("ok conversation-size ") || l.starts_with("refuse "))
+            .map(str::to_owned)
+            .collect();
+        said_by_start.push((flags, lines, code));
+        let refused = vec![
+            "refuse rules rules.json is not the accepted shape: shifts/bank-file/rules.json: \
+             elevation.wide.pattern is not a valid extended regular expression"
+                .to_owned(),
+            "refuse preflight the shift was not started".to_owned(),
+        ];
+        refused_by_start.push((flags, refused, 1));
+    }
+    assert_eq!(said_by_start, refused_by_start);
+}
+
 /// A plan any check refuses gets the refusal and no offer, whether `start-shift` checks it itself
 /// or its preflight does.
 #[test]
@@ -1285,6 +1798,39 @@ fn a_paused_shift_is_offered_a_fresh_session_before_anything_of_it_changes() {
     let (said, code) = start_shift(&f, &stay, IN_CLAUDE);
     assert_eq!(code, 0, "{said}");
     assert_eq!(size_lines(&said), Vec::<&str>::new(), "{said}");
+}
+
+/// A paused shift whose worktree is on record works there again, so its worker reads the settings
+/// that worktree holds, not only what is committed there: with the grant only in the worktree's
+/// uncommitted settings, Start offers the background.
+#[test]
+fn a_paused_shift_whose_worktree_is_on_record_reads_the_grant_held_there() {
+    let f = paused("fresh-paused-worktree-grant", &[]);
+    claude_settings(&f, r#"{"theme":"dark"}"#);
+    let listed = Command::new("git")
+        .args(["worktree", "list", "--porcelain"])
+        .current_dir(&f.project)
+        .output()
+        .expect("git runs");
+    let listed = String::from_utf8_lossy(&listed.stdout).into_owned();
+    let worktrees: Vec<&str> = listed
+        .lines()
+        .filter_map(|l| l.strip_prefix("worktree "))
+        .filter(|w| w.contains("/.nightshift/worktrees/"))
+        .collect();
+    assert_eq!(worktrees.len(), 1, "the shift's worktree: {listed}");
+    let settings = Path::new(worktrees[0]).join(".claude");
+    fs::create_dir_all(&settings).expect("the worktree's Claude Code folder");
+    fs::write(settings.join("settings.local.json"), GRANTED).expect("a grant in the worktree");
+    assert_eq!(
+        stopped(&f, &BANK_FILE_HERE, IN_CLAUDE),
+        [
+            "ok shift bank-file",
+            ABOVE_150000,
+            "ok next the shift was not started: run this again with --background --model \
+             claude-opus-5-5 --effort high for the fresh session, or with --no-offer to stay",
+        ]
+    );
 }
 
 /// A shift with no open item has nothing to start in a fresh session, so its start is offered none
@@ -1437,6 +1983,377 @@ fn a_paused_shift_given_an_end_that_has_passed_is_refused_before_any_offer() {
     );
 }
 
+/// The plan Bank file with open-ended work, its Shift section saying `shift`, started in the
+/// conversation with `more` on the command, and paused.
+fn paused_open_ended(name: &str, shift: &str, more: &[&str]) -> Fixture {
+    let f = waiting(name, "");
+    f.file("plans/bank-file/punch-list.md", &open_ended(shift));
+    start_and_pause(&f, more);
+    f
+}
+
+/// The first moment of 2026, long past, as the clock in the tests' zone says it.
+const LONG_AGO: (i64, &str) = (1_767_225_600, "2026-01-01 04:00 (UTC+04:00)");
+
+/// The first moment of 2100, still to come.
+const TO_COME: i64 = 4_102_444_800;
+
+/// The shift in `folder` keeps the end `file` in its deadline file, and `policy` as its policy's.
+fn ends(f: &Fixture, folder: &str, file: i64, policy: serde_json::Value) {
+    f.file(&format!("{folder}/runtime/deadline"), &format!("{file}\n"));
+    let path = f
+        .project
+        .join(".nightshift")
+        .join(folder)
+        .join("runtime/shift-policy.json");
+    let mut doc: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&path).expect("the policy")).expect("its JSON");
+    doc["deadlineEpoch"] = policy;
+    fs::write(&path, format!("{doc:#}\n")).expect("the policy is written");
+}
+
+/// The shift in `folder` was worked: its readings hold the mark of its arming.
+fn was_worked(f: &Fixture, folder: &str) {
+    f.file(
+        &format!("{folder}/runtime/usage/marks.tsv"),
+        "1797000000\tarm\t\t\t\n",
+    );
+}
+
+/// The time the shift in `folder` was given is over, in both places that keep it.
+fn end_passed(f: &Fixture, folder: &str) {
+    let (at, _) = LONG_AGO;
+    ends(f, folder, at, at.into());
+}
+
+/// What the preflight says of open-ended work whose end passed `LONG_AGO`, once the start goes on,
+/// and how the worked shift `name` takes a new length; then the refusal `refused`.
+fn out_of_time(name: Option<&str>, refused: [&str; 2]) -> Vec<String> {
+    let (_, spoken) = LONG_AGO;
+    let mut lines = vec![
+        format!(
+            "warn passed-deadline it passed at {spoken}, so the shift goes on without one; its \
+             owner gives it a new one with ns start-shift --shift NAME --hours N, or --until TIME"
+        ),
+        "explain passed-deadline A paused shift whose deadline has passed goes on without one, and \
+         does not get a silent new budget. Do not ask for hours and do not invent a time budget: \
+         only the owner names a new length."
+            .to_owned(),
+        "refuse deadline an open-ended item has no clock, and a walkthrough with no clock never \
+         ends"
+            .to_owned(),
+        "repair compose the shift through Hunt, which asks for hours; never invent a number"
+            .to_owned(),
+    ];
+    lines.extend(name.map(|name| {
+        format!(
+            "repair a shift that goes on takes a new length from its owner: ns start-shift --shift \
+             {name} --hours N"
+        )
+    }));
+    lines.extend(refused.map(str::to_owned));
+    lines
+}
+
+/// The lines of `said` that refuse a start, or tell of an end that has passed.
+fn refusal(said: &[String]) -> Vec<String> {
+    let told = [
+        "refuse ",
+        "repair ",
+        "warn passed-deadline ",
+        "explain passed-deadline ",
+    ];
+    said.iter()
+        .filter(|line| told.iter().any(|t| line.starts_with(t)))
+        .cloned()
+        .collect()
+}
+
+/// The start `args` with no offer, so the preflight runs on the shift as it goes on: whether it
+/// went on, and what it said of its refusal when it did not.
+fn goes_on(f: &Fixture, args: &[&str]) -> (bool, Vec<String>) {
+    let stay = [args, &["--no-offer"]].concat();
+    let (said, code) = start_shift(f, &stay, IN_CLAUDE);
+    assert!(code == 0 || code == 1, "{said}");
+    let lines: Vec<String> = said.lines().map(str::to_owned).collect();
+    match code {
+        0 => (true, vec![]),
+        _ => (false, refusal(&lines)),
+    }
+}
+
+/// Open-ended work whose end has passed goes on with none once the start goes on, and the preflight
+/// refuses it, whichever way the owner answers. So the start says so before the offer, in the
+/// preflight's words, and leaves the shift as it is, paused. An end it is given now, or a list whose
+/// last item ends it, leaves only the offer to answer.
+#[test]
+fn a_paused_shift_whose_open_ended_work_is_out_of_time_is_refused_before_any_offer() {
+    let by_shift = ["--shift", "bank-file", "--host", "claude"];
+    for (name, shift, more, worked) in [
+        ("hours", "", &["--hours", "5"][..], true),
+        ("length", "- Length: 5 hours", &[], false),
+    ] {
+        let refused = out_of_time(
+            worked.then_some("bank-file"),
+            [
+                "refuse preflight the shift was not started",
+                "repair fix what the preflight named, then run this again",
+            ],
+        );
+        for (by, args) in [("plan", &BANK_FILE_HERE[..]), ("shift", &by_shift)] {
+            let f = paused_open_ended(&format!("fresh-out-of-time-{name}-{by}"), shift, more);
+            end_passed(&f, "shifts/bank-file");
+            if worked {
+                was_worked(&f, "shifts/bank-file");
+            }
+            let given = [args, &["--hours", "3"]].concat();
+            let lines = stopped(&f, &given, IN_CLAUDE);
+            assert_eq!(size_lines(&lines.join("\n")), [ABOVE_150000], "{name} {by}");
+            let said = untouched(&f, args, IN_CLAUDE, 1);
+            assert_eq!(
+                said,
+                [&["ok shift bank-file".to_owned()][..], &refused].concat(),
+                "{name} {by}"
+            );
+            assert_eq!(goes_on(&f, args), (false, refusal(&said)), "{name} {by}");
+        }
+    }
+    let f = paused("fresh-out-of-time-finite", &["--hours", "5"]);
+    end_passed(&f, "shifts/bank-file");
+    let lines = stopped(&f, &BANK_FILE_HERE, IN_CLAUDE);
+    assert_eq!(size_lines(&lines.join("\n")), [ABOVE_150000]);
+    assert_eq!(goes_on(&f, &BANK_FILE_HERE), (true, vec![]));
+}
+
+/// The preflight takes a passed end out of each place it is kept and goes on with what is left, so
+/// an end still to come in either place leaves only the offer to answer.
+#[test]
+fn a_paused_shift_with_an_end_still_to_come_in_one_place_is_offered_a_fresh_session() {
+    let (passed, _) = LONG_AGO;
+    for (name, file, policy) in [
+        ("file", TO_COME, serde_json::Value::Null),
+        ("policy", passed, TO_COME.into()),
+    ] {
+        let f = paused_open_ended(&format!("fresh-end-in-the-{name}"), "", &["--hours", "5"]);
+        ends(&f, "shifts/bank-file", file, policy);
+        let lines = stopped(&f, &BANK_FILE_HERE, IN_CLAUDE);
+        assert_eq!(size_lines(&lines.join("\n")), [ABOVE_150000], "{name}");
+        assert_eq!(goes_on(&f, &BANK_FILE_HERE), (true, vec![]), "{name}");
+    }
+}
+
+/// A shift started in this conversation that never armed, and was not stopped, is not picked up
+/// where it was left: its start keeps the end its policy holds, even one that has passed, and goes on,
+/// so it is offered the fresh session. With no end in its policy and its file's passed, it has none,
+/// and is refused as the preflight refuses it: with no word of the passed end, and with its readings
+/// set aside, no new length.
+#[test]
+fn a_shift_that_never_armed_keeps_the_end_its_policy_holds_and_is_offered_a_fresh_session() {
+    let (passed, _) = LONG_AGO;
+    let never_armed = |name: &str, policy: serde_json::Value| {
+        let f = waiting(name, "");
+        f.file("plans/bank-file/punch-list.md", &open_ended(""));
+        let stay = [&BANK_FILE_HERE[..], &["--no-offer", "--hours", "5"]].concat();
+        let (said, code) = start_shift(&f, &stay, IN_CLAUDE);
+        assert_eq!(code, 0, "{said}");
+        ends(&f, "shifts/bank-file", passed, policy);
+        f
+    };
+    let f = never_armed("fresh-never-armed-policy", passed.into());
+    let lines = stopped(&f, &BANK_FILE_HERE, IN_CLAUDE);
+    assert_eq!(size_lines(&lines.join("\n")), [ABOVE_150000]);
+    assert_eq!(goes_on(&f, &BANK_FILE_HERE), (true, vec![]));
+
+    let f = never_armed("fresh-never-armed-file", serde_json::Value::Null);
+    was_worked(&f, "shifts/bank-file");
+    let refused = out_of_time(
+        None,
+        [
+            "refuse preflight the shift was not started",
+            "repair fix what the preflight named, then run this again",
+        ],
+    );
+    let said = untouched(&f, &BANK_FILE_HERE, IN_CLAUDE, 1);
+    assert_eq!(
+        said,
+        [&["ok shift bank-file".to_owned()][..], &refused[2..]].concat()
+    );
+    assert_eq!(goes_on(&f, &BANK_FILE_HERE), (false, refusal(&said)));
+}
+
+/// A shift moved back among the plans by hand keeps the end it was given in its folder, and the
+/// start that moves it again keeps it: while it is to come the plan is offered the fresh session, and
+/// once it has passed the plan is refused, in the words of the preflight that refuses it after the
+/// move, but for the last, which says the plan did not move.
+#[test]
+fn a_waiting_plan_that_keeps_an_end_of_its_own_is_offered_a_fresh_session_while_it_is_to_come() {
+    let f = paused_open_ended("fresh-waiting-own-end", "", &["--hours", "5"]);
+    was_worked(&f, "shifts/bank-file");
+    let state = f.project.join(".nightshift");
+    fs::rename(
+        state.join("shifts/bank-file"),
+        state.join("plans/bank-file"),
+    )
+    .expect("moved back");
+    assert_eq!(
+        stopped(&f, &BANK_FILE_HERE, IN_CLAUDE),
+        [ABOVE_150000, ANSWERS]
+    );
+    end_passed(&f, "plans/bank-file");
+    let said = untouched(&f, &BANK_FILE_HERE, IN_CLAUDE, 1);
+    assert_eq!(
+        said,
+        out_of_time(
+            Some("bank-file"),
+            [
+                "refuse preflight the plan was not started and stays where it waits",
+                "repair fix what the preflight named, then run this again",
+            ]
+        )
+    );
+    let (went_on, preflight) = goes_on(&f, &BANK_FILE_HERE);
+    let told = said.len() - 2;
+    assert_eq!((went_on, &preflight[..told]), (false, &said[..told]));
+}
+
+/// A shift's list with open items whose title line is gone names no plan, and the shift goes on all
+/// the same, so the owner is offered the fresh session first.
+#[test]
+fn a_paused_shift_whose_list_names_no_plan_is_offered_a_fresh_session() {
+    let f = paused("fresh-paused-untitled-list", &[]);
+    let list = f.project.join(".nightshift/shifts/bank-file/punch-list.md");
+    let text = fs::read_to_string(&list).expect("the shift's list");
+    let (_, untitled) = text.split_once('\n').expect("a title line");
+    assert!(
+        untitled.contains("- [ ] **1. Import the bank file.**"),
+        "{untitled}"
+    );
+    fs::write(&list, untitled).expect("the list is written");
+    let said = stopped(&f, &BANK_FILE_HERE, IN_CLAUDE);
+    assert_eq!(size_lines(&said.join("\n")), [ABOVE_150000]);
+    assert_eq!(goes_on(&f, &BANK_FILE_HERE), (true, vec![]));
+}
+
+/// The shift's own list, moved to another folder with a link left in its place.
+fn list_linked_elsewhere(f: &Fixture) -> [PathBuf; 2] {
+    let list = f.project.join(".nightshift/shifts/bank-file/punch-list.md");
+    let elsewhere = f.project.join("bank-file-list.md");
+    fs::rename(&list, &elsewhere).expect("the list moves");
+    crate::support::symlink(&elsewhere, &list);
+    [list, elsewhere]
+}
+
+/// A shift's list that is a link to a file kept elsewhere is not the shift's own, so the start
+/// refuses it once it goes on, whichever way the owner answers. The start says so before the offer,
+/// in the same words, and leaves the shift as it is.
+#[test]
+fn a_paused_shift_whose_list_is_a_link_is_refused_before_any_offer() {
+    let f = paused("fresh-paused-linked-list", &[]);
+    list_linked_elsewhere(&f);
+    let by_shift = ["--shift", "bank-file", "--host", "claude"];
+    let said = untouched(&f, &by_shift, IN_CLAUDE, 1);
+    assert_eq!(
+        said,
+        [
+            "ok shift bank-file",
+            "refuse shift bank-file already holds another punch list",
+            "repair pick another plan name, or file that shift with Archive first",
+        ]
+    );
+    assert_eq!(goes_on(&f, &by_shift), (false, refusal(&said)));
+}
+
+/// A shift's list that cannot be opened is refused as one that cannot be read, not as another
+/// plan's, before the offer as once the start goes on.
+#[test]
+fn a_paused_shift_whose_list_cannot_be_opened_is_refused_before_any_offer() {
+    let f = paused("fresh-paused-unopened-list", &[]);
+    let list = f.project.join(".nightshift/shifts/bank-file/punch-list.md");
+    fs::remove_file(&list).expect("the list goes");
+    fs::create_dir(&list).expect("a folder in its place");
+    let why = fs::read(&list).expect_err("a folder is no file");
+    let by_shift = ["--shift", "bank-file", "--host", "claude"];
+    let said = untouched(&f, &by_shift, IN_CLAUDE, 1);
+    assert_eq!(
+        said,
+        [
+            "ok shift bank-file",
+            &format!(
+                "refuse punch-list .nightshift/shifts/bank-file/punch-list.md cannot be read: {why}"
+            ),
+            "repair make the file readable again, and write no new list in its place",
+        ]
+    );
+    assert_eq!(goes_on(&f, &by_shift), (false, refusal(&said)));
+}
+
+/// With several things wrong, a paused shift is refused for the one the start meets first once it
+/// goes on: the branch, then the member's settings, then its list, then an end given now that has
+/// passed, then open-ended work out of time. Each put right in turn brings the next.
+#[test]
+fn a_paused_shift_with_several_things_wrong_is_refused_for_the_first_the_start_meets() {
+    let f = waiting("fresh-paused-order", "");
+    f.file("plans/bank-file/punch-list.md", &open_ended(""));
+    f.file("settings/mina.json", "{}");
+    f.file("settings/omar.json", "{}");
+    start_and_pause(
+        &f,
+        &[
+            "--branch",
+            "bank/import",
+            "--settings",
+            "mina",
+            "--hours",
+            "5",
+        ],
+    );
+    end_passed(&f, "shifts/bank-file");
+    let [list, elsewhere] = list_linked_elsewhere(&f);
+
+    let refused = |more: &[&str]| {
+        let args = [&["--shift", "bank-file", "--host", "claude"][..], more].concat();
+        let said = untouched(&f, &args, IN_CLAUDE, 1);
+        assert_eq!(said.first().map(String::as_str), Some("ok shift bank-file"));
+        said[1..].to_vec()
+    };
+    let (branch, settings, end) = (["--branch", "bank/other"], ["--settings", "omar"], PAST);
+    assert_eq!(
+        refused(&[&branch[..], &settings, &end].concat()),
+        [
+            "refuse branch this shift goes on on bank/import, not on bank/other: the owner named it \
+             bank/import",
+            "repair run this again without --branch",
+        ]
+    );
+    assert_eq!(
+        refused(&[&settings[..], &end].concat()),
+        [
+            "refuse settings shift bank-file already uses settings/mina.json",
+            "repair start it again without --settings, or file that shift with Archive first",
+        ]
+    );
+    assert_eq!(
+        refused(&end),
+        [
+            "refuse shift bank-file already holds another punch list",
+            "repair pick another plan name, or file that shift with Archive first",
+        ]
+    );
+    fs::remove_file(&list).expect("the link goes");
+    fs::rename(&elsewhere, &list).expect("the list is back");
+    assert_eq!(refused(&end), REFUSED_END);
+    assert_eq!(
+        refused(&[]),
+        out_of_time(
+            None,
+            [
+                "refuse preflight the shift was not started",
+                "repair fix what the preflight named, then run this again",
+            ]
+        )
+    );
+}
+
 /// The owner named the branch the shift works on, so it takes no other name. The one it is on is no
 /// change, and leaves only the offer to answer.
 #[test]
@@ -1540,7 +2457,50 @@ fn a_plan_whose_main_agent_is_on_another_host_is_offered_no_stay() {
         [
             &format!("ok main {main}"),
             &preflights[0],
+            "ok next the plan has not moved: the owner starts it in the new chat",
+        ]
+    );
+}
+
+/// A Main agent on another host whose worker runs without asking first: the yes starts it in the
+/// background, and nothing says how to stay.
+#[test]
+fn a_plan_whose_main_agent_on_another_host_runs_unasked_is_offered_the_background_there() {
+    let main = "claude model claude-sonnet-5 effort low";
+    let f = waiting("fresh-start-main-claude", &format!("- Main: {main}"));
+    codex_conversation(&f, None);
+    let in_codex = [("NIGHTSHIFT_HOST", "codex"), ("CODEX_THREAD_ID", THREAD)];
+    assert_eq!(
+        stopped(&f, &BANK_FILE, &in_codex),
+        [
+            &format!("ok main {main}"),
+            "ok conversation-size 200000 tokens, above shift.freshSessionAboveTokens 150000: \
+             before anything else, say that the plan's Main agent, claude model claude-sonnet-5 \
+             effort low, works on another host than this conversation's, and start the shift in a \
+             fresh session in the background - pass start-shift no --host, --model or --effort, so \
+             the plan's Main line chooses the agent",
             "ok next the plan has not moved: run this again with --background",
+        ]
+    );
+}
+
+/// A Main agent on another host is no worker the Codex sandbox lets start either: from inside it, the
+/// offer is a new chat on that host, still with no stay.
+#[test]
+fn a_main_agent_on_another_host_is_offered_as_a_new_chat_from_inside_the_codex_sandbox() {
+    let main = "claude model claude-sonnet-5 effort low";
+    let f = waiting("fresh-start-main-penned", &format!("- Main: {main}"));
+    codex_conversation(&f, None);
+    assert_eq!(
+        stopped(&f, &BANK_FILE, IN_CODEXS_SANDBOX),
+        [
+            &format!("ok main {main}"),
+            "ok conversation-size 200000 tokens, above shift.freshSessionAboveTokens 150000: \
+             before anything else, say that the plan's Main agent, claude model claude-sonnet-5 \
+             effort low, works on another host than this conversation's, and offer to start the \
+             shift in a new chat on that host instead of the background, since no worker can be \
+             started from inside the Codex sandbox",
+            NEW_CHAT_THERE,
         ]
     );
 }
@@ -1566,9 +2526,13 @@ fn a_start_that_names_its_agent_over_the_main_line_is_offered_that_agent() {
     let names_effort = names("claude model claude-sonnet-5 effort high");
     let names_codex = format!(
         "{above}say that the agent this command names, codex, works on another host than this \
-         conversation's, and start the shift in a fresh session in the background"
+         conversation's, and offer to start the shift in a new chat on that host instead of the \
+         background, since a worker in the background may stop at its first prompt (Nightshift \
+         starts Codex's worker with no approval flag, so Codex's own settings decide whether it \
+         asks, and at the shipped launch scope no sandbox flag, so they also decide what it may \
+         write)"
     );
-    let elsewhere = "ok next the plan has not moved: run this again with --background";
+    let elsewhere = "ok next the plan has not moved: the owner starts it in the new chat";
     for (name, main, command, offer) in [
         (
             "fresh-start-names-model",
@@ -1645,11 +2609,10 @@ fn a_start_that_names_its_agent_is_offered_it_with_the_main_lines_character() {
     }
 }
 
-/// A shift that goes on with the agent that worked it, on another host: the offer says that this is
-/// why, since neither the plan nor the command named one.
-#[test]
-fn a_paused_shift_that_was_worked_on_another_host_is_offered_no_stay() {
-    let f = waiting("fresh-start-worked-elsewhere", "");
+/// The plan Bank file, worked on Codex and paused, beside the Claude Code conversation that holds
+/// 195478 tokens.
+fn worked_on_codex(name: &str) -> Fixture {
+    let f = waiting(name, "");
     let on_codex = [&BANK_FILE[..], &["--host", "codex", "--no-offer"]].concat();
     let (said, code) = start_shift(&f, &on_codex, IN_CLAUDE);
     assert_eq!(code, 0, "{said}");
@@ -1658,18 +2621,46 @@ fn a_paused_shift_that_was_worked_on_another_host_is_offered_no_stay() {
         &format!("{THREAD}\n\n\n\ncodex\n"),
     );
     f.file("shifts/bank-file/STOP", "");
+    f
+}
+
+/// A shift that goes on with the agent that worked it, on another host: the offer says that this is
+/// why, since neither the plan nor the command named one.
+#[test]
+fn a_paused_shift_that_was_worked_on_another_host_is_offered_no_stay() {
+    let f = worked_on_codex("fresh-start-worked-elsewhere");
     assert_eq!(
         stopped(&f, &["--shift", "bank-file"], IN_CLAUDE),
         [
             "ok shift bank-file",
             "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: \
              before anything else, say that the agent that worked this shift, codex, works on \
-             another host than this conversation's, and start the shift in a fresh session in the \
-             background - pass start-shift no --host, --model or --effort, so the shift goes on \
-             with the agent that worked it",
-            "ok next the shift was not started: run this again with --background",
+             another host than this conversation's, and offer to start the shift in a new chat on \
+             that host instead of the background, since a worker in the background may stop at its \
+             first prompt (Nightshift starts Codex's worker with no approval flag, so Codex's own \
+             settings decide whether it asks, and at the shipped launch scope no sandbox flag, so \
+             they also decide what it may write)",
+            "ok next the shift was not started: the owner starts it in the new chat",
         ]
     );
+}
+
+/// Start in a conversation goes on with a paused shift there, whichever host worked it last. So the
+/// preflight offers the conversation's own model and effort and the stay, where `start-shift` with no
+/// `--host` goes on with the worker's host.
+#[test]
+fn a_paused_shift_that_another_hosts_worker_worked_is_offered_the_conversations_model_by_start() {
+    let f = worked_on_codex("fresh-start-worker-elsewhere");
+    f.file(
+        "shifts/bank-file/runtime/worker-result",
+        "host=codex\nmodel=gpt-5.5\neffort=high\nexit=0\n",
+    );
+    let lines = stopped(&f, &["--shift", "bank-file"], IN_CLAUDE);
+    let worked = "say that the agent that worked this shift, codex model gpt-5.5 effort high, \
+                  works on another host than this conversation's";
+    assert!(lines.iter().any(|line| line.contains(worked)), "{lines:?}");
+    let (said, code) = preflight(&f, "claude", BANK_FILE_IN_CLAUDE);
+    assert_eq!((size_lines(&said), code), (vec![ABOVE_150000], 0), "{said}");
 }
 
 /// The same conversation, where Start has named the shift.
@@ -1771,6 +2762,357 @@ fn a_paused_shift_whose_main_line_cannot_be_read_is_offered_the_conversations_mo
     assert_eq!((size_lines(&said), code), (vec![ABOVE_150000], 0), "{said}");
 }
 
+/// Rules that start a worker only at the launch scope the shift recorded.
+fn inherit_the_recorded_scope(f: &Fixture) {
+    let path = f.project.join(".nightshift/rules.json");
+    let mut rules: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&path).expect("the rules")).expect("their JSON");
+    rules["recovery"]["launchScope"] = "inherit-recorded-scope".into();
+    f.file("rules.json", &format!("{rules:#}\n"));
+}
+
+const NO_SCOPE: &str =
+    "the host named no scope for the session this shift was started in, so there is nothing to \
+     inherit and no way to show a revival would be no broader";
+
+/// No background is offered on a host that cannot start a worker, whatever its settings grant: the
+/// owner starts the shift in a new chat, or stays. The preflight says what the stop says.
+#[test]
+fn an_agent_of_this_host_that_cannot_be_started_is_offered_a_new_chat_instead_of_the_background() {
+    let no_cli = new_chat_since("claude is not installed or not on PATH");
+    let no_scope = new_chat_since(NO_SCOPE);
+    let not_moved = "ok next the plan has not moved: the owner starts it in the new chat, or run \
+                     this again with --no-offer to stay";
+    let without_cli = |f: &Fixture| uninstall(f, "claude");
+    let without_cli_or_grant = |f: &Fixture| {
+        uninstall(f, "claude");
+        claude_settings(f, r#"{"theme":"dark"}"#);
+    };
+    for (name, change, line) in [
+        ("cli", &without_cli as &dyn Fn(&Fixture), &no_cli),
+        ("grant", &without_cli_or_grant, &no_cli),
+        ("scope", &inherit_the_recorded_scope, &no_scope),
+    ] {
+        let f = waiting(&format!("fresh-unready-{name}"), "");
+        change(&f);
+        let lines = stopped(&f, &BANK_FILE_HERE, IN_CLAUDE);
+        assert_eq!(lines, [line, not_moved], "{name}");
+
+        let f = site(&format!("fresh-unready-{name}-preflight"), &[]);
+        claude_settings(&f, GRANTED);
+        claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+        change(&f);
+        let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+        assert_eq!(
+            (size_lines(&said), code),
+            (vec![line.as_str()], 0),
+            "{said}"
+        );
+    }
+
+    let f = paused("fresh-unready-paused", &[]);
+    uninstall(&f, "claude");
+    assert_eq!(
+        stopped(&f, &BANK_FILE_HERE, IN_CLAUDE),
+        [
+            "ok shift bank-file",
+            &no_cli,
+            "ok next the shift was not started: the owner starts it in the new chat, or run this \
+             again with --no-offer to stay",
+        ]
+    );
+}
+
+/// An agent on another host that cannot be started has no fresh session to offer and no stay, so
+/// the start is refused with both ways out: make that agent ready, or name this conversation's
+/// host, which brings its offer. The preflight refuses no start for it, and says the same.
+#[test]
+fn an_agent_of_another_host_that_cannot_be_started_is_refused_before_any_offer() {
+    let main = "codex model gpt-5.5 effort high";
+    let names_main = format!("ok main {main}");
+    let or_here = "or pass --host claude to start-shift for an agent on this conversation's host";
+    let no_cli = [
+        "codex is not installed or not on PATH",
+        "install and sign in to the codex CLI",
+    ];
+    let without_cli = |f: &Fixture| uninstall(f, "codex");
+    let without_plugin = |f: &Fixture| {
+        fs::remove_file(home(f).join(".codex/config.toml")).expect("Codex's settings go");
+    };
+    for (name, change, [why, repair]) in [
+        ("cli", &without_cli as &dyn Fn(&Fixture), no_cli),
+        (
+            "plugin",
+            &without_plugin,
+            [
+                "codex has no Nightshift plugin, so it cannot run a shift",
+                "install or update Nightshift in codex, or choose another agent",
+            ],
+        ),
+        (
+            "scope",
+            &inherit_the_recorded_scope,
+            [
+                NO_SCOPE,
+                "Resume the shift yourself, or configure permissions directly in the host and set \
+                 recovery.launchScope to host-default in .nightshift/rules.json",
+            ],
+        ),
+    ] {
+        let f = waiting(
+            &format!("fresh-elsewhere-unready-{name}"),
+            &format!("- Main: {main}"),
+        );
+        change(&f);
+        assert_eq!(
+            untouched(&f, &BANK_FILE, IN_CLAUDE, 1),
+            [
+                names_main.clone(),
+                format!("refuse worker {why}"),
+                format!("repair {repair}, {or_here}, then run this again; the plan has not moved"),
+            ],
+            "{name}"
+        );
+
+        let f = main_shift(&format!("fresh-elsewhere-unready-{name}-preflight"), main);
+        claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+        change(&f);
+        let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+        let line = format!(
+            "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: \
+             before anything else, say that the plan's Main agent, {main}, works on another host \
+             than this conversation's and cannot be started there: {why} - {repair}, {or_here}"
+        );
+        assert_eq!(
+            (size_lines(&said), code),
+            (vec![line.as_str()], 0),
+            "{said}"
+        );
+    }
+
+    let f = waiting("fresh-elsewhere-unready-here", &format!("- Main: {main}"));
+    uninstall(&f, "codex");
+    let named_here = [&BANK_FILE[..], &["--host", "claude"]].concat();
+    assert_eq!(stopped(&f, &named_here, IN_CLAUDE), [ABOVE_150000, ANSWERS]);
+
+    let f = worked_on_codex("fresh-elsewhere-unready-paused");
+    uninstall(&f, "codex");
+    let [why, repair] = no_cli;
+    assert_eq!(
+        untouched(&f, &["--shift", "bank-file"], IN_CLAUDE, 1),
+        [
+            "ok shift bank-file".to_owned(),
+            format!("refuse worker {why}"),
+            format!("repair {repair}, {or_here}, then run this again; the shift was not started"),
+        ]
+    );
+}
+
+/// Rules that start a worker as its host starts one by default, as the shipped rules do, and rules
+/// that start one only at the launch scope the shift recorded.
+const STARTS_WORKERS: &str = r#"{"recovery":{"launchScope":"host-default"}}"#;
+const STARTS_NONE: &str = r#"{"recovery":{"launchScope":"inherit-recorded-scope"}}"#;
+
+/// The plan Bank file on the agent `main`, beside the settings `member` of Mina's.
+fn waiting_with_minas(name: &str, main: &str, member: &str) -> Fixture {
+    let f = waiting(name, main);
+    f.file("settings/mina.json", member);
+    f
+}
+
+/// What the start of the plan Bank file with Mina's settings answers, after `ok main`: the size line
+/// or the refusal, and what follows it. The start stops, or is refused, and changes nothing.
+fn answer_with_minas(f: &Fixture, main: &str, status: i32) -> [String; 2] {
+    let by: &[&str] = if main.is_empty() {
+        &BANK_FILE_HERE
+    } else {
+        &BANK_FILE
+    };
+    let args = [by, &["--settings", "mina"]].concat();
+    let mut lines = untouched(f, &args, IN_CLAUDE, status);
+    lines.retain(|l| !l.starts_with("ok main ") && l != "ok shift bank-file");
+    lines.try_into().expect("two lines")
+}
+
+const ON_CODEX: &str = "- Main: codex model gpt-5.5 effort high";
+const CODEX_IN_THE_BACKGROUND: &str =
+    "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: before \
+     anything else, say that the plan's Main agent, codex model gpt-5.5 effort high, works on \
+     another host than this conversation's, and start the shift in a fresh session in the \
+     background - pass start-shift no --host, --model or --effort, so the plan's Main line \
+     chooses the agent";
+/// The same Main agent when Nightshift starts Codex's own worker for it.
+const CODEX_IN_A_NEW_CHAT: &str =
+    "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: before \
+     anything else, say that the plan's Main agent, codex model gpt-5.5 effort high, works on \
+     another host than this conversation's, and offer to start the shift in a new chat on that \
+     host instead of the background, since a worker in the background may stop at its first prompt \
+     (Nightshift starts Codex's worker with no approval flag, so Codex's own settings decide \
+     whether it asks, and at the shipped launch scope no sandbox flag, so they also decide what it \
+     may write)";
+const NEW_CHAT_THERE: &str = "ok next the plan has not moved: the owner starts it in the new chat";
+
+/// The size line of a conversation whose own agent cannot be started in the background for `why`.
+fn new_chat_since(why: &str) -> String {
+    format!(
+        "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: before \
+         anything else, offer to start the shift in a new chat instead of the background, since no \
+         worker can be started in the background ({why}), or to stay in this conversation"
+    )
+}
+
+/// The member settings a start names are the shift's only once it goes on, and its worker is started
+/// by them. So they decide whether the background is offered, whichever way the team's rules decide,
+/// and the stop keeps no copy of them, though the shift was armed when it was paused.
+#[test]
+fn the_member_settings_a_start_names_decide_whether_a_paused_shift_is_offered_the_background() {
+    let own_program = r#"{"watchAgent":"bank-agent"}"#;
+    let no_scope = new_chat_since(NO_SCOPE);
+    let refused = format!("refuse worker {NO_SCOPE}");
+    for (name, main, team_starts, member, status, line) in [
+        ("starts", "", false, STARTS_WORKERS, 3, ABOVE_150000),
+        ("starts-none", "", true, STARTS_NONE, 3, &no_scope),
+        ("own-program", "", true, own_program, 3, ABOVE_150000),
+        (
+            "elsewhere-starts",
+            ON_CODEX,
+            false,
+            STARTS_WORKERS,
+            3,
+            CODEX_IN_A_NEW_CHAT,
+        ),
+        (
+            "elsewhere-starts-none",
+            ON_CODEX,
+            true,
+            STARTS_NONE,
+            1,
+            &refused,
+        ),
+        (
+            "elsewhere-own-program",
+            ON_CODEX,
+            true,
+            own_program,
+            3,
+            CODEX_IN_THE_BACKGROUND,
+        ),
+    ] {
+        let f = waiting_with_minas(&format!("fresh-paused-minas-{name}"), main, member);
+        if !team_starts {
+            inherit_the_recorded_scope(&f);
+        }
+        start_and_pause(&f, &[]);
+        f.file("shifts/bank-file/runtime/.shift-armed", "");
+        if member == own_program {
+            uninstall(&f, "claude");
+            uninstall(&f, "codex");
+            fake_program(&home(&f).join("bin"), "bank-agent", &[]);
+        }
+        assert_eq!(answer_with_minas(&f, main, status)[0], line, "{name}");
+    }
+}
+
+/// `--background` asks of a waiting plan twice whether its agent can be started: before the move by
+/// the rules as they are, and after it with the member settings the start names among them. The
+/// background is offered only when both would pass, and the reason given is that of the one that
+/// would not.
+#[test]
+fn a_waiting_plan_is_offered_the_background_only_when_both_of_its_checks_would_pass() {
+    let no_scope = new_chat_since(NO_SCOPE);
+    let new_chat =
+        "ok next the plan has not moved: the owner starts it in the new chat, or run this \
+                    again with --no-offer to stay";
+    let refused = format!("refuse worker {NO_SCOPE}");
+    let or_here = "or pass --host claude to start-shift for an agent on this conversation's host, \
+                   then run this again; the plan has not moved";
+    let set_it = format!(
+        "repair Resume the shift yourself, or configure permissions directly in the host and set \
+         recovery.launchScope to host-default in .nightshift/rules.json, {or_here}"
+    );
+    let no_cli = "refuse worker codex is not installed or not on PATH";
+    let install = format!("repair install and sign in to the codex CLI, {or_here}");
+    let own_program = r#"{"watchAgent":"bank-agent"}"#;
+    for (name, main, team_starts, member, status, lines) in [
+        ("both", "", true, STARTS_WORKERS, 3, [ABOVE_150000, ANSWERS]),
+        (
+            "both-elsewhere",
+            ON_CODEX,
+            true,
+            STARTS_WORKERS,
+            3,
+            [CODEX_IN_A_NEW_CHAT, NEW_CHAT_THERE],
+        ),
+        ("second", "", true, STARTS_NONE, 3, [&no_scope, new_chat]),
+        (
+            "second-elsewhere",
+            ON_CODEX,
+            true,
+            STARTS_NONE,
+            1,
+            [&refused, &set_it],
+        ),
+        ("first", "", false, STARTS_WORKERS, 3, [&no_scope, new_chat]),
+        (
+            "first-elsewhere",
+            ON_CODEX,
+            true,
+            own_program,
+            1,
+            [no_cli, &install],
+        ),
+    ] {
+        let f = waiting_with_minas(&format!("fresh-waiting-minas-{name}"), main, member);
+        if !team_starts {
+            inherit_the_recorded_scope(&f);
+        }
+        if member == own_program {
+            uninstall(&f, "codex");
+            fake_program(&home(&f).join("bin"), "bank-agent", &[]);
+        }
+        assert_eq!(answer_with_minas(&f, main, status), lines, "{name}");
+    }
+}
+
+/// A shift takes down the launch scope of the session it is started in, so where the rules start a
+/// worker only at that scope, a plan not started yet is answered by this session's: a scope
+/// Nightshift restores passes, and Codex's own reason for a new chat follows; a scope it does not
+/// restore is the reason given.
+#[test]
+fn a_plan_not_started_yet_is_checked_at_the_scope_of_this_session() {
+    let f = waiting_with_minas("fresh-waiting-own-scope", "", STARTS_NONE);
+    codex_conversation(&f, None);
+    let args = [&BANK_FILE[..], &["--host", "codex", "--settings", "mina"]].concat();
+    let within = |scope| {
+        let in_codex = [
+            ("NIGHTSHIFT_HOST", "codex"),
+            ("CODEX_THREAD_ID", THREAD),
+            ("CODEX_SANDBOX_MODE", scope),
+        ];
+        stopped(&f, &args, &in_codex).swap_remove(0)
+    };
+    let above = "ok conversation-size 200000 tokens, above shift.freshSessionAboveTokens 150000: \
+                 before anything else, offer to start the shift in a ";
+    assert_eq!(
+        within("workspace-write"),
+        format!(
+            "{above}new chat instead of the background, since a worker in the background may stop \
+             at its first prompt (Nightshift starts Codex's worker with no approval flag, so \
+             Codex's own settings decide whether it asks, and at the shipped launch scope no \
+             sandbox flag, so they also decide what it may write), or to stay in this \
+             conversation"
+        )
+    );
+    assert_eq!(
+        within("seatbelt"),
+        format!(
+            "{above}new chat instead of the background, since no worker can be started in the \
+             background (the shift was started under 'seatbelt', which Nightshift does not restore \
+             automatically), or to stay in this conversation"
+        )
+    );
+}
+
 /// A worker that would stop at its first prompt is not offered: the owner starts the plan in a new
 /// chat, or stays, unless the agent works on another host.
 #[test]
@@ -1817,37 +3159,504 @@ fn a_plan_whose_worker_would_ask_first_is_offered_a_new_chat() {
     );
 }
 
+/// A shift that works in a worktree of its own, which Start has yet to make, reads only the settings
+/// committed in the checkout, beside the owner's own: a grant the checkout holds uncommitted never
+/// reaches its worker, so Start offers a new chat, for a plan that waits and for the shift in hand.
+/// A grant committed there is the worker's, and the background is offered.
+#[test]
+fn a_shift_whose_new_worktree_holds_no_grant_is_offered_a_new_chat() {
+    let f = site("fresh-worktree-grant", &[("isolation", "worktree".into())]);
+    with_a_waiting_plan(&f, "");
+    claude_settings(&f, r#"{"theme":"dark"}"#);
+    let checkout = f.project.join(".claude");
+    fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
+    fs::write(checkout.join("settings.local.json"), GRANTED).expect("an uncommitted grant");
+    let asks = format!(
+        "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: before \
+         anything else, offer to start the shift in a new chat instead of the background, since a \
+         worker in the background would stop at its first prompt ({} grants no headless \
+         permissions), or to stay in this conversation",
+        home(&f).join(".claude/settings.json").display()
+    );
+    assert_eq!(
+        stopped(&f, &BANK_FILE_HERE, IN_CLAUDE),
+        [
+            asks.clone(),
+            "ok next the plan has not moved: the owner starts it in the new chat, or run this \
+             again with --no-offer to stay"
+                .to_owned(),
+        ]
+    );
+    let in_hand = || {
+        let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+        assert_eq!(code, 0, "{said}");
+        size_lines(&said)
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(in_hand(), [asks], "the shift in hand");
+
+    fs::write(checkout.join("settings.json"), GRANTED).expect("a grant to commit");
+    git(&f.project, &["add", "-f", ".claude/settings.json"]);
+    git(
+        &f.project,
+        &["commit", "-q", "-m", "grant the night's worker"],
+    );
+    let lines = stopped(&f, &BANK_FILE_HERE, IN_CLAUDE);
+    assert_eq!(size_lines(&lines.join("\n")), [ABOVE_150000]);
+    assert_eq!(in_hand(), [ABOVE_150000], "the shift in hand");
+}
+
+/// A plan Start moves out of a repository works in a worktree of its own, whatever the team's
+/// rules say, unless its own rules say where it works: so a grant the checkout holds uncommitted
+/// never reaches its worker, unless its own rules keep it in the checkout.
+#[test]
+fn a_plan_that_moves_into_a_worktree_of_its_own_is_offered_a_new_chat_without_a_committed_grant() {
+    let f = waiting("fresh-moved-worktree-grant", "");
+    claude_settings(&f, r#"{"theme":"dark"}"#);
+    let checkout = f.project.join(".claude");
+    fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
+    fs::write(checkout.join("settings.local.json"), GRANTED).expect("an uncommitted grant");
+    assert_eq!(
+        stopped(&f, &BANK_FILE_HERE, IN_CLAUDE),
+        [
+            format!(
+                "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: \
+                 before anything else, offer to start the shift in a new chat instead of the \
+                 background, since a worker in the background would stop at its first prompt ({} \
+                 grants no headless permissions), or to stay in this conversation",
+                home(&f).join(".claude/settings.json").display()
+            ),
+            "ok next the plan has not moved: the owner starts it in the new chat, or run this \
+             again with --no-offer to stay"
+                .to_owned(),
+        ]
+    );
+
+    f.file(
+        "plans/bank-file/rules.json",
+        "{\"shift\":{\"isolation\":\"none\"}}\n",
+    );
+    let lines = stopped(&f, &BANK_FILE_HERE, IN_CLAUDE);
+    assert_eq!(size_lines(&lines.join("\n")), [ABOVE_150000]);
+}
+
+/// A plan that waits with rules of its own that do not say where it works has never been started,
+/// so Start writes into them as it moves it that it works in a worktree of its own: with the grant
+/// only in the checkout's uncommitted settings, Start offers it a new chat, and once it has moved,
+/// its rules say so beside what they said already.
+#[test]
+fn a_waiting_plan_whose_own_rules_name_no_isolation_moves_into_a_worktree_of_its_own() {
+    let f = waiting("fresh-moved-own-rules-worktree", "");
+    claude_settings(&f, r#"{"theme":"dark"}"#);
+    let checkout = f.project.join(".claude");
+    fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
+    fs::write(checkout.join("settings.local.json"), GRANTED).expect("an uncommitted grant");
+    f.file("plans/bank-file/rules.json", STARTS_WORKERS);
+    assert_eq!(
+        stopped(&f, &BANK_FILE_HERE, IN_CLAUDE),
+        [
+            format!(
+                "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: \
+                 before anything else, offer to start the shift in a new chat instead of the \
+                 background, since a worker in the background would stop at its first prompt ({} \
+                 grants no headless permissions), or to stay in this conversation",
+                home(&f).join(".claude/settings.json").display()
+            ),
+            "ok next the plan has not moved: the owner starts it in the new chat, or run this \
+             again with --no-offer to stay"
+                .to_owned(),
+        ]
+    );
+    let stay = [&BANK_FILE_HERE[..], &["--no-offer"]].concat();
+    let (said, code) = start_shift(&f, &stay, IN_CLAUDE);
+    assert_eq!(code, 0, "{said}");
+    let moved = f.project.join(".nightshift/shifts/bank-file/rules.json");
+    let rules: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&moved).expect("the moved rules")).expect("JSON");
+    assert_eq!(
+        (
+            &rules["shift"]["isolation"],
+            &rules["recovery"]["launchScope"]
+        ),
+        (&"worktree".into(), &"host-default".into()),
+        "{rules}"
+    );
+}
+
+/// A shift in artifact mode works in the project's own folder, whatever `shift.isolation` says, so
+/// its worker reads a grant the checkout holds uncommitted: Start offers the background, for a plan
+/// that waits and for the shift in hand.
+#[test]
+fn a_shift_in_artifact_mode_is_offered_the_background_on_a_grant_its_folder_holds_uncommitted() {
+    let f = site("fresh-artifact-grant", &[("isolation", "worktree".into())]);
+    with_a_waiting_plan(&f, "");
+    claude_settings(&f, r#"{"theme":"dark"}"#);
+    f.file("runtime/work-mode", "artifact\n");
+    let checkout = f.project.join(".claude");
+    fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
+    fs::write(checkout.join("settings.local.json"), GRANTED).expect("an uncommitted grant");
+    assert_eq!(
+        stopped(&f, &BANK_FILE_HERE, IN_CLAUDE),
+        [ABOVE_150000, ANSWERS],
+        "the plan that waits"
+    );
+    let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+    assert_eq!(
+        (size_lines(&said), code),
+        (vec![ABOVE_150000], 0),
+        "the shift in hand: {said}"
+    );
+}
+
+/// A plan in artifact mode works in the project's own folder, so Start offers it the background on
+/// a grant the checkout holds uncommitted, and the rules it moves with say nothing of where it works.
+#[test]
+fn a_plan_in_artifact_mode_is_offered_the_background_and_moves_without_isolation_of_its_own() {
+    let f = waiting("fresh-artifact-moves", "");
+    claude_settings(&f, r#"{"theme":"dark"}"#);
+    f.file("runtime/work-mode", "artifact\n");
+    let checkout = f.project.join(".claude");
+    fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
+    fs::write(checkout.join("settings.local.json"), GRANTED).expect("an uncommitted grant");
+    assert_eq!(
+        stopped(&f, &BANK_FILE_HERE, IN_CLAUDE),
+        [ABOVE_150000, ANSWERS]
+    );
+    let stay = [&BANK_FILE_HERE[..], &["--no-offer"]].concat();
+    let (said, code) = start_shift(&f, &stay, IN_CLAUDE);
+    assert_eq!(code, 0, "{said}");
+    let own = f.project.join(".nightshift/shifts/bank-file/rules.json");
+    let kept = fs::read_to_string(&own).unwrap_or_default();
+    assert!(!kept.contains("isolation"), "{}: {kept}", own.display());
+}
+
+/// In a worktree Start has yet to make, the offer counts a grant where the preflight's permissions
+/// check counts one, so the two agree: a grant only in the owner's `settings.local.json`, or
+/// committed settings that say `defaultMode` `auto` or name `allowedTools` with no allow list, get
+/// the new chat where the same preflight warns, for a plan that waits and for the shift in hand.
+#[test]
+fn a_shift_whose_new_worktree_the_preflight_finds_no_grant_for_is_offered_a_new_chat() {
+    let committed = |text: &'static str| {
+        move |f: &Fixture| {
+            let checkout = f.project.join(".claude");
+            fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
+            fs::write(checkout.join("settings.json"), text).expect("settings to commit");
+            git(&f.project, &["add", "-f", ".claude/settings.json"]);
+            git(&f.project, &["commit", "-q", "-m", "the team's settings"]);
+        }
+    };
+    let in_the_owners_local_settings = |f: &Fixture| {
+        fs::write(home(f).join(".claude/settings.local.json"), GRANTED)
+            .expect("the owner's local settings");
+    };
+    for (name, change) in [
+        (
+            "owners-local",
+            &in_the_owners_local_settings as &dyn Fn(&Fixture),
+        ),
+        (
+            "committed-auto",
+            &committed(r#"{"permissions":{"defaultMode":"auto"}}"#),
+        ),
+        (
+            "committed-allowed-tools",
+            &committed(r#"{"allowedTools":[]}"#),
+        ),
+    ] {
+        let f = site(
+            &format!("fresh-worktree-unread-{name}"),
+            &[("isolation", "worktree".into())],
+        );
+        with_a_waiting_plan(&f, "");
+        claude_settings(&f, r#"{"theme":"dark"}"#);
+        change(&f);
+        let asks = format!(
+            "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: \
+             before anything else, offer to start the shift in a new chat instead of the \
+             background, since a worker in the background would stop at its first prompt ({} \
+             grants no headless permissions), or to stay in this conversation",
+            home(&f).join(".claude/settings.json").display()
+        );
+        assert_eq!(
+            stopped(&f, &BANK_FILE_HERE, IN_CLAUDE),
+            [
+                asks.clone(),
+                "ok next the plan has not moved: the owner starts it in the new chat, or run this \
+                 again with --no-offer to stay"
+                    .to_owned(),
+            ],
+            "{name}: the plan that waits"
+        );
+        let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+        assert_eq!(code, 0, "{said}");
+        assert!(
+            said.lines().any(|l| l.starts_with(
+                "warn permissions no frictionless grant in the new worktree's .claude"
+            )),
+            "{name}: the preflight warns: {said}"
+        );
+        assert_eq!(size_lines(&said), [asks], "{name}: the shift in hand");
+    }
+}
+
+/// Claude Code ignores the settings committed in a repository it has not trusted, so in a worktree
+/// Start has yet to make there, the offer counts no grant in them, as the preflight's permissions
+/// check counts none: the new chat, where the same preflight warns that the grant is ignored, for a
+/// plan that waits and for the shift in hand.
+#[test]
+fn a_grant_committed_in_a_repository_claude_code_has_not_trusted_gets_the_new_chat() {
+    let f = site(
+        "fresh-worktree-untrusted",
+        &[("isolation", "worktree".into())],
+    );
+    with_a_waiting_plan(&f, "");
+    claude_settings(&f, r#"{"theme":"dark"}"#);
+    let checkout = f.project.join(".claude");
+    fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
+    fs::write(checkout.join("settings.json"), GRANTED).expect("settings to commit");
+    git(&f.project, &["add", "-f", ".claude/settings.json"]);
+    git(&f.project, &["commit", "-q", "-m", "the team's settings"]);
+    let common = Command::new("git")
+        .args(["rev-parse", "--path-format=absolute", "--git-common-dir"])
+        .current_dir(&f.project)
+        .output()
+        .expect("git runs");
+    let root = String::from_utf8_lossy(&common.stdout)
+        .trim_end()
+        .trim_end_matches("/.git")
+        .to_owned();
+    let untrusted = serde_json::json!({"projects": {root: {"hasTrustDialogAccepted": false}}});
+    fs::write(home(&f).join(".claude.json"), untrusted.to_string()).expect("Claude Code's state");
+    let asks = format!(
+        "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: before \
+         anything else, offer to start the shift in a new chat instead of the background, since a \
+         worker in the background would stop at its first prompt ({} grants no headless \
+         permissions), or to stay in this conversation",
+        home(&f).join(".claude/settings.json").display()
+    );
+    assert_eq!(
+        stopped(&f, &BANK_FILE_HERE, IN_CLAUDE),
+        [
+            asks.clone(),
+            "ok next the plan has not moved: the owner starts it in the new chat, or run this \
+             again with --no-offer to stay"
+                .to_owned(),
+        ],
+        "the plan that waits"
+    );
+    let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        said.lines()
+            .any(|l| l.starts_with("warn permissions the grant in ")
+                && l.contains(
+                    "/.claude/settings.json as committed is ignored: Claude Code has not trusted "
+                )),
+        "the preflight warns: {said}"
+    );
+    assert_eq!(size_lines(&said), [asks], "the shift in hand");
+}
+
+/// A shift in hand that Start has never placed, with no rules of its own, is given a worktree of
+/// its own as Start writes its rules, as a plan it moves is, though the team's rules say it works
+/// in place. So with the grant only in the checkout's uncommitted settings, Start offers it a new
+/// chat, unless tonight's policy says it works in place.
+#[test]
+fn a_shift_in_hand_never_placed_is_offered_a_new_chat_without_a_committed_grant() {
+    let f = site("fresh-in-hand-never-placed", &[]);
+    claude_settings(&f, r#"{"theme":"dark"}"#);
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    let checkout = f.project.join(".claude");
+    fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
+    fs::write(checkout.join("settings.local.json"), GRANTED).expect("an uncommitted grant");
+    let asks = format!(
+        "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: before \
+         anything else, offer to start the shift in a new chat instead of the background, since a \
+         worker in the background would stop at its first prompt ({} grants no headless \
+         permissions), or to stay in this conversation",
+        home(&f).join(".claude/settings.json").display()
+    );
+    let night = ["--shift", "night", "--host", "claude"];
+    assert_eq!(
+        stopped(&f, &night, IN_CLAUDE),
+        [
+            "ok shift night".to_owned(),
+            asks.clone(),
+            "ok next the shift was not started: the owner starts it in the new chat, or run this \
+             again with --no-offer to stay"
+                .to_owned(),
+        ],
+        "start-shift"
+    );
+    let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+    assert_eq!(
+        (size_lines(&said), code),
+        (vec![asks.as_str()], 0),
+        "the preflight: {said}"
+    );
+    f.file("shifts/night/runtime/shift-policy.json", COMPOSED_POLICY);
+    let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+    assert_eq!(
+        (size_lines(&said), code),
+        (vec![ABOVE_150000], 0),
+        "tonight's policy says it works in place: {said}"
+    );
+}
+
+/// A policy for tonight says where the shift works only when Start keeps it. One Start sets aside,
+/// one that is not JSON or one whose shift the archive has already filed, says nothing: the shift
+/// arms from its rules. So a shift in hand never placed is given a worktree of its own as Start
+/// writes them, or works where rules of its own say, and with the grant only in the checkout's
+/// uncommitted settings, Start offers it a new chat; under a policy it keeps that says the shift
+/// works in place, the background.
+#[test]
+fn a_policy_for_tonight_says_where_the_shift_works_only_when_start_keeps_it() {
+    let in_a_worktree = r#"{"shift":{"isolation":"worktree"}}"#;
+    let (mut said_by_case, mut asked_by_case) = (Vec::new(), Vec::new());
+    for (name, policy, filed, own) in [
+        ("not-json", "{ not json\n", false, None),
+        ("filed", COMPOSED_POLICY, true, None),
+        (
+            "filed-own-rules",
+            COMPOSED_POLICY,
+            true,
+            Some(in_a_worktree),
+        ),
+        ("kept", COMPOSED_POLICY, false, None),
+    ] {
+        let f = site(&format!("fresh-policy-set-aside-{name}"), &[]);
+        claude_settings(&f, r#"{"theme":"dark"}"#);
+        claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+        let checkout = f.project.join(".claude");
+        fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
+        fs::write(checkout.join("settings.local.json"), GRANTED).expect("an uncommitted grant");
+        f.file("shifts/night/runtime/shift-policy.json", policy);
+        if filed {
+            f.file(
+                "archive/2026-12-12-night/shift-policy-9f2c40ab77e51d63.json",
+                policy,
+            );
+        }
+        if let Some(rules) = own {
+            f.file("shifts/night/rules.json", rules);
+        }
+        let asks = format!(
+            "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: \
+             before anything else, offer to start the shift in a new chat instead of the \
+             background, since a worker in the background would stop at its first prompt ({} \
+             grants no headless permissions), or to stay in this conversation",
+            home(&f).join(".claude/settings.json").display()
+        );
+        let (said, code) = start_shift(&f, &["--shift", "night", "--host", "claude"], IN_CLAUDE);
+        let lines: Vec<String> = said.lines().map(str::to_owned).collect();
+        said_by_case.push((name, lines, code));
+        let asked = if name == "kept" {
+            vec![
+                "ok shift night".to_owned(),
+                ABOVE_150000.to_owned(),
+                "ok next the shift was not started: run this again with --background --model \
+                 claude-opus-5-5 --effort high for the fresh session, or with --no-offer to stay"
+                    .to_owned(),
+            ]
+        } else {
+            vec![
+                "ok shift night".to_owned(),
+                asks,
+                "ok next the shift was not started: the owner starts it in the new chat, or run \
+                 this again with --no-offer to stay"
+                    .to_owned(),
+            ]
+        };
+        asked_by_case.push((name, asked, 3));
+    }
+    assert_eq!(said_by_case, asked_by_case);
+}
+
+/// A shift Start goes on with keeps the rules file of its own as it is, so it works where that file
+/// and the team's rules say: in place, where the checkout's uncommitted grant is read.
+#[test]
+fn a_shift_that_goes_on_with_rules_of_its_own_is_offered_the_background_on_an_uncommitted_grant() {
+    let f = site("fresh-in-hand-goes-on", &[]);
+    claude_settings(&f, r#"{"theme":"dark"}"#);
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    let checkout = f.project.join(".claude");
+    fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
+    fs::write(checkout.join("settings.local.json"), GRANTED).expect("an uncommitted grant");
+    f.file("shifts/night/rules.json", STARTS_WORKERS);
+    f.file(
+        "shifts/night/plan-record.md",
+        "# Bank import\n\n- started · Sam · shift night\n",
+    );
+    let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+    assert_eq!((size_lines(&said), code), (vec![ABOVE_150000], 0), "{said}");
+}
+
+/// A shift that was told to stop, that has ended, or whose usage holds marks was worked before, as
+/// one its plan's record says was started was, so Start goes on with it and keeps its rules file of
+/// its own as it is: it works where that file and the team's rules say, in place, where the
+/// checkout's uncommitted grant is read, and is offered the background.
+#[test]
+fn a_shift_told_to_stop_ended_or_with_marks_goes_on_and_is_offered_the_background() {
+    let (mut said_by_case, mut offered_by_case) = (Vec::new(), Vec::new());
+    for (name, file, text) in [
+        ("stop", "shifts/night/STOP", ""),
+        ("ended", "shifts/night/runtime/.ended", ""),
+        ("marks", "shifts/night/runtime/usage/marks.tsv", "1\t2\n"),
+    ] {
+        let f = site(&format!("fresh-in-hand-worked-{name}"), &[]);
+        claude_settings(&f, r#"{"theme":"dark"}"#);
+        claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+        let checkout = f.project.join(".claude");
+        fs::create_dir_all(&checkout).expect("the checkout's Claude Code folder");
+        fs::write(checkout.join("settings.local.json"), GRANTED).expect("an uncommitted grant");
+        f.file("shifts/night/rules.json", STARTS_WORKERS);
+        f.file(file, text);
+        let (said, code) = start_shift(&f, &["--shift", "night", "--host", "claude"], IN_CLAUDE);
+        let lines: Vec<String> = said.lines().map(str::to_owned).collect();
+        said_by_case.push((name, lines, code));
+        let offered = vec![
+            "ok shift night".to_owned(),
+            ABOVE_150000.to_owned(),
+            "ok next the shift was not started: run this again with --background --model \
+             claude-opus-5-5 --effort high for the fresh session, or with --no-offer to stay"
+                .to_owned(),
+        ];
+        offered_by_case.push((name, offered, 3));
+    }
+    assert_eq!(said_by_case, offered_by_case);
+}
+
 /// What the conversation's record does not name, the owner is asked for, and the start is run again
 /// with the answer.
 #[test]
 fn a_start_whose_conversation_names_no_model_or_effort_takes_them_from_the_owner() {
-    let turn = |more: &str| {
-        format!(
-            r#"{{"timestamp":"2026-12-20T09:00:01.000Z","type":"turn_context","payload":{{"cwd":"/w/bank-import","approval_policy":"on-request",{more}"summary":"auto"}}}}"#
-        )
-    };
-    let in_codex = [("NIGHTSHIFT_HOST", "codex"), ("CODEX_THREAD_ID", THREAD)];
-    for (name, more, adds) in [
+    let model = r#""model":"claude-opus-5-5","#;
+    let effort = r#","effort":"high""#;
+    for (name, unsaid, adds) in [
         (
             "fresh-start-no-effort",
-            r#""model":"gpt-5.5","#,
-            "--background --model gpt-5.5 and the --effort the owner names",
+            &[effort][..],
+            "--background --model claude-opus-5-5 and the --effort the owner names",
         ),
         (
             "fresh-start-no-model",
-            r#""effort":"high","#,
+            &[model],
             "--background --effort high and the --model the owner names",
         ),
         (
             "fresh-start-neither",
-            "",
+            &[model, effort],
             "--background and the --model and --effort the owner names",
         ),
     ] {
         let f = waiting(name, "");
-        codex_conversation(&f, Some(&turn(more)));
-        let args = [&BANK_FILE[..], &["--host", "codex"]].concat();
-        let lines = stopped(&f, &args, &in_codex);
+        let call = unsaid
+            .iter()
+            .fold(CLAUDE_CALL.to_owned(), |call, said| call.replace(said, ""));
+        claude_transcript(&f, &call);
+        let lines = stopped(&f, &BANK_FILE_HERE, IN_CLAUDE);
         assert_eq!(
             lines.last().map(String::as_str),
             Some(
@@ -2029,6 +3838,111 @@ fn a_preflight_with_no_shift_to_start_keeps_no_size() {
         .filter(|path| path.contains("conversation-at-start"))
         .collect();
     assert_eq!(sizes, Vec::<String>::new());
+}
+
+/// The folders a preflight set aside in the shift `shift` as a past run's readings.
+fn set_aside(f: &Fixture, shift: &str) -> Vec<String> {
+    let runtime = f
+        .project
+        .join(format!(".nightshift/shifts/{shift}/runtime"));
+    fs::read_dir(runtime)
+        .expect("the runtime folder")
+        .map(|e| {
+            e.expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter(|name| name.starts_with("usage-"))
+        .collect()
+}
+
+/// The size kept for the morning page is no reading: a shift made ready and never armed, made
+/// ready again, has nothing set aside, as when no size was kept, whether the conversation is within
+/// the owner's threshold or above it. The size stays kept.
+#[test]
+fn a_shift_made_ready_again_sets_no_size_aside_as_readings() {
+    for (name, shift) in [
+        ("fresh-ready-again", vec![]),
+        (
+            "fresh-ready-again-within",
+            vec![("freshSessionAboveTokens", 300_000.into())],
+        ),
+    ] {
+        let f = site(name, &shift);
+        claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+        let night = ["--shift", "night", "--host", "claude", "--no-offer"];
+        for step in [
+            "the first preflight",
+            "the preflight again",
+            "start-shift",
+            "the preflight after it",
+        ] {
+            let (said, _) = if step == "start-shift" {
+                start_shift(&f, &night, IN_CLAUDE)
+            } else {
+                preflight(&f, "claude", IN_CLAUDE)
+            };
+            assert!(
+                step == "start-shift" || said.contains("ok markers none\n"),
+                "{name}, {step}: {said}"
+            );
+            assert_eq!(
+                set_aside(&f, "night"),
+                Vec::<String>::new(),
+                "{name}, {step}"
+            );
+        }
+        let kept = f
+            .project
+            .join(".nightshift/shifts/night/runtime/usage/conversation-at-start");
+        assert!(kept.is_file(), "{name}");
+    }
+}
+
+/// A paused shift whose usage folder holds only the size kept at start took no reading, so the Start
+/// that picks it up again records no pause where it broke off, as when no size was kept.
+#[test]
+fn a_paused_shift_holding_only_its_size_at_start_records_no_break() {
+    let f = site("fresh-paused-size-only", &[]);
+    f.file("shifts/night/STOP", "");
+    f.file(
+        "shifts/night/runtime/.shift-pulse",
+        &format!("1797000000 {SESSION}\n"),
+    );
+    f.file(
+        "shifts/night/runtime/usage/conversation-at-start",
+        &format!("90000\t{SESSION}\n"),
+    );
+    let (said, code) = preflight(&f, "claude", &[]);
+    assert_eq!(code, 0, "{said}");
+    let usage = f.project.join(".nightshift/shifts/night/runtime/usage");
+    for pause in ["pause-open", "pauses.tsv"] {
+        assert!(!usage.join(pause).exists(), "{pause}: {said}");
+    }
+}
+
+/// A start in the background refused after its preflight, then run again as its repair says, sets
+/// no size aside as readings either.
+#[cfg(unix)]
+#[test]
+fn a_background_start_refused_and_run_again_sets_no_size_aside_as_readings() {
+    let f = ready_for_the_background("fresh-refused-again");
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    let (said, code) = preflight(&f, "claude", IN_CLAUDE);
+    assert_eq!(code, 0, "{said}");
+    let yes = ["--shift", "night", "--host", "claude", "--background"];
+    uninstall(&f, "claude");
+    let (said, code) = start_shift(&f, &yes, IN_CLAUDE);
+    assert!(
+        code == 1 && said.contains("refuse worker claude is not installed"),
+        "{said}"
+    );
+    assert_eq!(set_aside(&f, "night"), Vec::<String>::new(), "{said}");
+    crate::agents_gone::stand_in(&f, &home(&f).join("bin/claude"), RECORDING_CLAUDE);
+    let (said, code) = start_shift(&f, &yes, IN_CLAUDE);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(set_aside(&f, "night"), Vec::<String>::new(), "{said}");
 }
 
 /// A worker in the background starts fresh, so the size of the conversation that started it is not

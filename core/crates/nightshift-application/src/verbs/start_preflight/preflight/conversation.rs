@@ -7,20 +7,21 @@ use nightshift_domain::assignment::Assignment;
 use nightshift_domain::assignment_places::{Misread, Place};
 use nightshift_infra::{cast, shift_records};
 
-use super::{Main, Verdicts};
+use super::{count_boxes, Main, Verdicts};
 use crate::casting::Casting;
 use crate::verbs::fresh_session::{ChosenAgent, ChosenBy, Measured};
 use crate::verbs::start_shift::goes_on_with;
 
 impl Main<'_> {
     /// One line on the conversation's size, when its host's record gives one and nothing refused:
-    /// above the owner's threshold, it tells Start what to offer before anything else. The size is
-    /// kept for the morning page of the shift Start is about to make ready.
+    /// above the owner's threshold, it tells Start what to offer before anything else, or that no item
+    /// is open to start yet. The size is kept for the morning page of the shift Start is about to make
+    /// ready.
     pub(super) fn conversation_size(&self, v: &Verdicts) {
         if v.refused {
             return;
         }
-        let Some(measured) = Measured::read(&self.o.host, &self.site, "") else {
+        let Some(measured) = Measured::read(&self.o.host, &self.site.for_start("")) else {
             return;
         };
         let readies_a_shift =
@@ -36,13 +37,21 @@ impl Main<'_> {
             v.ok(&measured.within());
             return;
         }
+        let has_open_item = self
+            .punch_text()
+            .is_some_and(|text| count_boxes(&text, ' ') > 0);
+        if !has_open_item {
+            v.ok(&measured.above_with_nothing_open());
+            return;
+        }
         let works_in = self
             .target
             .as_deref()
             .unwrap_or_else(|| self.site.workspace());
+        let agent = self.goes_on_agent();
         v.ok(&measured
-            .offer(self.goes_on_agent().as_ref(), works_in)
-            .to_string());
+            .offer(&[self.site.for_start("")], agent.as_ref(), works_in)
+            .map_or_else(|none| none.to_string(), |offer| offer.to_string()));
     }
 
     /// The agent `start-shift` goes on with when Start passes it no `--host`, `--model` or `--effort`:

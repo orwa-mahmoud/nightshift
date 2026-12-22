@@ -24,8 +24,8 @@ use nightshift_infra::deadline::Ask;
 use nightshift_infra::person::Nameless;
 use nightshift_infra::site::Site;
 use nightshift_infra::{
-    cast, fence, hosts, migrate, person, plan_record, records, rules_check, shift_branch, starting,
-    usage, workspace,
+    cast, hosts, migrate, person, plan_choice, plan_record, records, rules_check, rules_loader,
+    shift_branch, shifts, starting, workspace,
 };
 
 use super::fresh_session::ChosenAgent;
@@ -200,6 +200,12 @@ impl Run<'_> {
         self.site.state().root()
     }
 
+    /// The shift's site as its worker reads it once this start goes on: with the member settings the
+    /// start names, which the shift records only then.
+    fn as_started(&self) -> Site {
+        self.site.for_start(&self.o.settings)
+    }
+
     /// One Start preflight phase for this shift: whether it passed, and what it printed.
     fn preflight(&self, name: &str) -> Option<(bool, String)> {
         let exe = std::env::current_exe().ok()?;
@@ -260,7 +266,7 @@ impl Run<'_> {
             .filter(|line| line.starts_with("refuse "))
             .collect();
         let is_given_an_end =
-            self.o.length.is_some() || self.plans_hours(&Choices::of(&self.snapshot)).is_some();
+            self.o.length.is_some() || self.plans_hours(&self.plans_choices()).is_some();
         let lacks_only_an_end =
             matches!(refused[..], [only] if only.starts_with("refuse deadline "));
         passed || (is_given_an_end && lacks_only_an_end)
@@ -268,17 +274,21 @@ impl Run<'_> {
 
     /// Whether the plan's record says this shift was started.
     fn start_recorded(&self) -> bool {
-        self.site.path("shift-plan-record").is_some_and(|f| {
-            fs::read_to_string(f).is_ok_and(|t| {
-                t.lines()
-                    .any(|l| plan_record::started_shift(l) == Some(self.name.as_str()))
-            })
-        })
+        plan_record::start_recorded(&self.site, &self.name)
     }
 
     /// Whether the shift was worked before, so this Start goes on with it.
     fn goes_on(&self) -> bool {
-        self.start_recorded() || fence::site_paused(&self.site) || usage::mark_count(&self.site) > 0
+        shifts::goes_on(&self.site, &self.name)
+    }
+
+    /// The choices the plan makes for its shift: what its own rules file keeps, over what its text
+    /// says. A file that cannot be read gives none here; the start refuses it once it goes on.
+    fn plans_choices(&self) -> Choices {
+        let held = rules_loader::shift_file_path(&self.site)
+            .and_then(|file| plan_choice::read_rules(&file).ok())
+            .unwrap_or_default();
+        Choices::from_rules(&held).or(Choices::of(&self.snapshot))
     }
 
     /// How many hours the plan's `choices` give the shift. Its length is the shift's first one: a
