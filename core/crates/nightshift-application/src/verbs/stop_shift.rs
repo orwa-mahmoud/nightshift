@@ -13,6 +13,7 @@ use nightshift_domain::shift_history::PauseWhy;
 use nightshift_infra::control::{self, Left, Resolved};
 use nightshift_infra::process::{self, pid_alive, recorded, Alive};
 use nightshift_infra::purge::{self, Found, Purge, Refused};
+use nightshift_infra::records_move::shifts_at_work;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{no_records, records_folder, records_name};
 use nightshift_infra::{
@@ -485,17 +486,28 @@ fn purge_records(project: &Path, purge: Purge) -> u8 {
     }
 }
 
-/// Resets every shift of `workspace`, the workspace of `project`. The exit status is the first one that
-/// stops a purge, else 0, or 2 when something could not be verified.
+/// Resets every shift of `workspace`, the workspace of `project`, but one that came from another clone
+/// and that nothing works on: it goes on there. The exit status is the first one that stops a purge,
+/// else 0, or 2 when something could not be verified.
 fn reset_every(project: &Path, workspace: &Path) -> u8 {
     let Ok(site) = Site::open(workspace, None) else {
         // It says what is wrong with them.
         return reset(project, None).0;
     };
-    let every = site.each_shift();
+    let mut every = site.each_shift();
     if let Some(code) = every.iter().find_map(|shift| settled(shift).err()) {
         return code;
     }
+    let at_work = shifts_at_work(&site);
+    let is_at_work = |name: &str| {
+        let mut names = at_work.iter().filter_map(|(shift, _)| shift.selected_shift());
+        names.any(|working| working == name)
+    };
+    every.retain(|shift| {
+        shift.selected_shift().is_none_or(|name| {
+            is_at_work(&name) || !shifts::from_another_clone(&site, &name)
+        })
+    });
     let mut rc = 0;
     for shift in &every {
         let (code, _) = reset(project, shift.selected_shift());

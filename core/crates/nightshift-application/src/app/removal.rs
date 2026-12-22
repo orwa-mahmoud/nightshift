@@ -51,7 +51,7 @@ impl From<Refused> for WhyNot {
     fn from(refused: Refused) -> Self {
         match refused {
             Refused::Another(_) | Refused::OutOfReach(_) => Self::new("recordsGone"),
-            Refused::Unsafe(_) => Self::new("unsafe"),
+            Refused::Unsafe(_) | Refused::Unknown { .. } => Self::new("unsafe"),
             Refused::NotRecords(_) => Self::new("notRecords"),
             Refused::Needed { by, .. } => Self {
                 used_by: by,
@@ -103,7 +103,10 @@ impl Project {
         }
         let found = self.found().ok_or_else(|| WhyNot::new("badLink"))?;
         let folder = found.records().display().to_string();
-        found.confirmed(&folder).map_err(WhyNot::from)
+        found.confirmed(&folder).map_err(|why| {
+            log(&why.to_string());
+            WhyNot::from(why)
+        })
     }
 
     /// What a purge would take now and what stays, a `ProjectRemoval`.

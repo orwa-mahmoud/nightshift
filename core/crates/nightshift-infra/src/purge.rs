@@ -48,6 +48,8 @@ pub enum Refused {
     NotRecords(PathBuf),
     /// Other projects need the folder too.
     Needed { records: PathBuf, by: Vec<PathBuf> },
+    /// Whether another project needs the folder is not known, and why.
+    Unknown { records: PathBuf, why: String },
 }
 
 impl fmt::Display for Refused {
@@ -74,6 +76,11 @@ impl fmt::Display for Refused {
                     by.join(", ")
                 )
             }
+            Self::Unknown { records, why } => write!(
+                f,
+                "refusing to delete {}: whether another project needs it is not known, {why}",
+                records.display()
+            ),
         }
     }
 }
@@ -238,14 +245,12 @@ impl Found {
         if is_chosen && !nothing_at(&self.records) && !holds_records(&self.records) {
             return Err(Refused::NotRecords(self.records));
         }
-        let by = self.needed_by();
-        if !by.is_empty() {
-            return Err(Refused::Needed {
-                records: self.records,
-                by,
-            });
+        let records = self.records.clone();
+        match self.needed_by() {
+            Ok(by) if by.is_empty() => Ok(Purge(self)),
+            Ok(by) => Err(Refused::Needed { records, by }),
+            Err(why) => Err(Refused::Unknown { records, why }),
         }
-        Ok(Purge(self))
     }
 
     /// Whether the path of the records folder names a folder and leads through no link, or nothing
@@ -279,10 +284,12 @@ impl Found {
 
     /// The other projects that need the records folder: each that keeps its records in it, and each
     /// that is in it itself.
-    fn needed_by(&self) -> Vec<PathBuf> {
-        // A person without a folder of their own has no list.
-        let on_the_list = Listed::read().unwrap_or_default();
-        let every = on_the_list
+    ///
+    /// # Errors
+    /// The person's project list cannot be read.
+    fn needed_by(&self) -> Result<Vec<PathBuf>, String> {
+        let list = on_the_list()?;
+        let every = list
             .projects()
             .map(|project| PathBuf::from(&project.path))
             .chain(projects::records_by_project().into_iter().map(|(p, _)| p))
@@ -294,7 +301,7 @@ impl Found {
                 all.push(own);
             }
         }
-        all
+        Ok(all)
     }
 
     /// Whether the project in the resolved folder `own` is another one, and needs the records folder.
@@ -545,6 +552,17 @@ fn folders_of(host: &Path) -> Result<Folders, WorkspaceError> {
             Ok(Folders { workspace, records })
         }
         found => found,
+    }
+}
+
+/// The projects of the person's list; none when they have no list.
+fn on_the_list() -> Result<Listed, String> {
+    let Some(file) = projects::list_file() else {
+        return Ok(Listed::default());
+    };
+    match fs::read(&file) {
+        Err(e) if !is_absent(&e) => Err(format!("{} cannot be read: {e}", file.display())),
+        _ => Listed::read(),
     }
 }
 
