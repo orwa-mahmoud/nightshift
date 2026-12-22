@@ -15,6 +15,7 @@ import { useFormat } from "../format";
 import { Inlines } from "../markdown/Blocks";
 import { parseInline } from "../markdown/parse";
 import { CardTitle } from "../table/CardTitle";
+import surfaces from "../ui/surfaces.module.css";
 import { ANSWER_COLOURS, type Answer, itemWords, type ProjectDecision, STATE_COLOURS } from "./answer";
 import { DecisionLabels } from "./DecisionLabels";
 import { askedStart, decisionTitle, defaultOf } from "./DecisionView";
@@ -164,13 +165,13 @@ export const DecisionCard = ({
       </Text>
       {/* Enough of the question to answer from the card, when no default says it in one line. */}
       {applied === null && asked !== "" && (
-        <Text size="sm" lineClamp={3} data-testid="decision-asked">
+        <Text size="sm" lineClamp={3} dir="auto" className={surfaces.ownWords} data-testid="decision-asked">
           {asked}
         </Text>
       )}
       {applied !== null && (
         <Text size="sm" lineClamp={3} data-testid="decision-default">
-          <Text span fw={600}>{t("card.default")}</Text> <Inlines inline={applied} />
+          <Text span fw={600}>{t("card.default")}</Text> <bdi><Inlines inline={applied} /></bdi>
         </Text>
       )}
       <Text size="xs" c="dimmed">
@@ -187,7 +188,7 @@ export const DecisionCard = ({
         </Text>
       )}
       {decision.answer !== "" && (
-        <Text size="sm" lineClamp={2} data-testid="decision-answer-text">
+        <Text size="sm" lineClamp={2} dir="auto" className={surfaces.ownWords} data-testid="decision-answer-text">
           {decision.answer}
         </Text>
       )}
