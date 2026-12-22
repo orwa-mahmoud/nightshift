@@ -28,6 +28,19 @@ static UNSPACED: LazyLock<Regex> = LazyLock::new(|| {
     pattern(r"^[\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}]")
 });
 
+/// A non-joiner a reader sees: after a letter that joins the next one, which it keeps apart, as in
+/// Persian and the scripts of India. The Arabic letters taken out never join the next one.
+static PARTED: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(concat!(
+        r"([[\p{Arabic}--[\x{621}-\x{625}\x{627}\x{629}\x{62F}-\x{632}\x{648}\x{671}-\x{673}",
+        r"\x{675}-\x{677}\x{688}-\x{699}\x{6C0}\x{6C3}-\x{6CB}\x{6CD}\x{6CF}\x{6D2}\x{6D3}\x{6D5}",
+        r"\x{6EE}\x{6EF}]]\p{Syriac}\p{Mongolian}\p{Devanagari}\p{Bengali}\p{Gurmukhi}\p{Gujarati}",
+        r"\p{Oriya}\p{Tamil}\p{Telugu}\p{Kannada}\p{Malayalam}\p{Sinhala}])\x{200C}+",
+    ))
+});
+/// Stands where two letters are kept apart: a code point no text holds.
+const APART: char = '\u{FDD0}';
+
 /// `text` in small letters, each written in its one way, with nothing in it that cannot be seen.
 fn plain(text: &str) -> String {
     normal_form::composed(&INVISIBLE.replace_all(text, "").to_lowercase())
@@ -37,7 +50,8 @@ fn plain(text: &str) -> String {
 /// words and the way their accents were typed.
 #[must_use]
 pub fn same_title(a: &str, b: &str) -> bool {
-    plain(a).split_whitespace().eq(plain(b).split_whitespace())
+    let seen = |title: &str| plain(&PARTED.replace_all(title, format!("${{1}}{APART}")));
+    seen(a).split_whitespace().eq(seen(b).split_whitespace())
 }
 
 fn hyphenated<'t>(words: impl Iterator<Item = regex::Match<'t>>) -> String {
@@ -274,5 +288,9 @@ mod tests {
         assert!(same_title("Cafe\u{301}  Menu", "café menu"));
         assert!(!same_title("План 2", "Задача 2"));
         assert!(!same_title("C# work", "C work"));
+        // The non-joiner a Persian reader sees between two letters, and one that changes nothing.
+        assert!(!same_title("می\u{200c}خواهم", "میخواهم"));
+        assert!(same_title("کار\u{200c}ها", "کارها"));
+        assert!(same_title("Night\u{200c}shift", "Nightshift"));
     }
 }
