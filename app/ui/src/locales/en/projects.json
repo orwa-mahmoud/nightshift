@@ -166,7 +166,13 @@
     "toAgents": "Open the agents screen",
     "setUpDone": "{{name}} is set up and ready.",
     "pickNamed": "Add {{name}}",
-    "notAdded": "Not added: {{name}}. Check that the folder is still there, then add it with “Add a project”."
+    "notAdded": "Not added: {{name}}. Check that the folder is still there, then add it with “Add a project”.",
+    "already": "{{name}} is in your list already.",
+    "inside": "This folder is inside {{name}}, a project that already has Nightshift.",
+    "inList": "In your list",
+    "openProject": "Open project",
+    "openNamed": "Open project {{name}}",
+    "own": "Add it as its own project"
   },
   "remove": "Remove from the list",
   "removeHint": "Its folder and records stay where they are, and you can add it again at any time.",
@@ -233,8 +239,8 @@
     "more": "More choices"
   },
   "now": {
-    "running": "{{shift}} is running · {{done}} of {{total}} done",
-    "deserted": "Nobody at work on {{shift}} · {{done}} of {{total}} done",
+    "running": "{{shift}} is running",
+    "deserted": "Nobody at work on {{shift}}",
     "decisions_one": "{{count}} decision waits for you",
     "decisions_other": "{{count}} decisions wait for you",
     "findings_one": "{{count}} open finding",
@@ -247,7 +253,8 @@
     "unreadable": "Its records could not be read. See Health",
     "idle": "Nothing is waiting",
     "damaged": "Its settings file is damaged. See Health",
-    "failed": "What goes on in your projects could not be read, so their shifts, plans and decisions are not shown."
+    "failed": "What goes on in your projects could not be read, so their shifts, plans and decisions are not shown.",
+    "itemsDone": "{{done}} of {{total}} done"
   },
   "removeTitle": "Remove {{name}} from the list?",
   "more": "More for {{name}}",

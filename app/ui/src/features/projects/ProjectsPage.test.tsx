@@ -1,14 +1,14 @@
 import type { AgentsOverview } from "@contracts/agents";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
 import type { ComputerFigures } from "@contracts/computer-use";
-import { type FolderListing, PROJECT_PATHS, type ProjectRecords, type ProjectsOverview, type ProjectsResponse, type ProjectState, type ProjectSummary, type RecordsResponse } from "@contracts/projects";
+import { type AddProjectRequest, type AddProjectResponse, type FolderListing, PROJECT_PATHS, type ProjectRecords, type ProjectsOverview, type ProjectsResponse, type ProjectState, type ProjectSummary, type RecordsResponse } from "@contracts/projects";
 import { PERSON_CLICK_HEADER } from "@contracts/delegation";
 import { leftToRight } from "@core/direction";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { projectComputerPath } from "@shared/project-tabs";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
 import { stubFetch } from "../../../test/fetch-stub";
@@ -29,7 +29,7 @@ const FOLDERS: FolderListing = {
   parent: "/",
   home: "/home/ana",
   entries: [
-    { name: "harbor", path: "/work/harbor", hasNightshift: true },
+    { name: "harbor", path: "/work/harbor", hasNightshift: true, projectId: "p1" },
     { name: "third", path: "/work/third", hasNightshift: false },
   ],
 };
@@ -45,6 +45,7 @@ let posts: { url: string; body: unknown }[];
 let listed: ProjectsResponse;
 let foundAnswer: () => Response | Promise<Response>;
 let setupAnswer: { done: boolean; said: string };
+let addAnswer: (request: AddProjectRequest) => AddProjectResponse;
 /** What the core answers to a change of a records folder. */
 let recordsAnswer: Partial<RecordsResponse>;
 /** The requests that carried the person's own click. */
@@ -55,11 +56,15 @@ const GONE: ProjectRecords = { folder: "/drive/harbor", name: "/drive/harbor", c
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 
+/** Where the app is. */
+const Address = () => <span data-testid="address">{useLocation().pathname}</span>;
+
 const start = () => {
   const catalog = new ActionCatalog();
   renderWithProviders(
     <MemoryRouter>
       <ProjectsPage />
+      <Address />
     </MemoryRouter>,
     { catalog },
   );
@@ -72,6 +77,7 @@ describe("the projects screen", () => {
     listed = PROJECTS;
     foundAnswer = () => json(FOUND);
     setupAnswer = { done: true, said: "ok setup /work/fresh" };
+    addAnswer = () => ({ project: { id: "p4", name: "third", path: "/work/third", state: "ready" } });
     recordsAnswer = {};
     clicked = [];
     stubFetch(({ url, method, body, headers }) => {
@@ -80,7 +86,7 @@ describe("the projects screen", () => {
         if (headers.get(PERSON_CLICK_HEADER) !== null) clicked.push(url);
         if (url === PROJECT_PATHS.records) return json({ done: false, able: true, atWork: [], from: "/work/harbor/.nightshift", to: "/work/harbor/night-notes", said: "move /work/harbor/.nightshift", project: listed.projects[0], ...recordsAnswer });
         if (url === PROJECT_PATHS.acceptLink) return json({ project: listed.projects[0] });
-        if (url === "/api/projects/add") return json({ project: { id: "p4", name: "third", path: "/work/third", state: "ready" } });
+        if (url === PROJECT_PATHS.add) return json(addAnswer(body as AddProjectRequest));
         if (url === "/api/projects/setup") {
           const state = setupAnswer.done ? "ready" : "not-set-up";
           return json({ ...setupAnswer, project: { id: "p2", name: "fresh", path: "/work/fresh", state } });
@@ -108,6 +114,69 @@ describe("the projects screen", () => {
     await userEvent.click(third.querySelector("button:last-of-type") ?? third);
     await waitFor(() => { expect(posts).toContainEqual({ url: "/api/projects/add", body: { path: "/work/third" } }); });
     expect(await screen.findByText("third is on your list.")).toBeInTheDocument();
+  });
+
+  describe("when a project answers for the folder already", () => {
+    /** Presses Add on the third folder, and answers the dialog. */
+    const addThird = async () => {
+      start();
+      await userEvent.click(await screen.findByRole("button", { name: "Add a project" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Add third" }));
+      return screen.findByTestId("folder-standing");
+    };
+
+    it("says that the folder is on the list, and opens that project", async () => {
+      const [harbor] = PROJECTS.projects;
+      if (harbor === undefined) throw new Error("the list holds no project");
+      addAnswer = () => ({ project: harbor, outcome: "already" });
+      const standing = await addThird();
+      expect(standing).toHaveTextContent("harbor is in your list already.");
+      expect(screen.queryByText("harbor is on your list.")).toBeNull();
+      await userEvent.click(within(standing).getByRole("button", { name: "Open project harbor" }));
+      await waitFor(() => { expect(screen.getByTestId("address")).toHaveTextContent("/projects/p1"); });
+    });
+
+    it("says which project the folder is inside of, and adds it on its own when asked", async () => {
+      const reef: ProjectSummary = { id: "p9", name: "reef", path: "/work/reef", state: "ready" };
+      const third: ProjectSummary = { id: "p4", name: "third", path: "/work/third", state: "ready" };
+      addAnswer = ({ own }) => (own === true ? { project: third, outcome: "added" } : { project: reef, outcome: "inside" });
+      expect(await addThird()).toHaveTextContent("This folder is inside reef, a project that already has Nightshift.");
+      await userEvent.click(screen.getByRole("button", { name: "Add it as its own project" }));
+      await waitFor(() => { expect(posts).toContainEqual({ url: PROJECT_PATHS.add, body: { path: "/work/third", own: true } }); });
+      expect(await screen.findByText("third is on your list.")).toBeInTheDocument();
+    });
+
+    it("puts the project the folder is inside of on the list before it opens it", async () => {
+      const reef: ProjectSummary = { id: "p9", name: "reef", path: "/work/reef", state: "ready" };
+      addAnswer = ({ path }) => ({ project: reef, outcome: path === reef.path ? "added" : "inside" });
+      await addThird();
+      await userEvent.click(screen.getByRole("button", { name: "Open project reef" }));
+      await waitFor(() => { expect(posts).toContainEqual({ url: PROJECT_PATHS.add, body: { path: "/work/reef" } }); });
+      await waitFor(() => { expect(screen.getByTestId("address")).toHaveTextContent("/projects/p9"); });
+    });
+
+    it("opens a listed folder from the picker instead of adding it", async () => {
+      start();
+      await userEvent.click(await screen.findByRole("button", { name: "Add a project" }));
+      expect(await screen.findByText("In your list")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Open project harbor" }));
+      await waitFor(() => { expect(screen.getByTestId("address")).toHaveTextContent("/projects/p1"); });
+      expect(posts).toEqual([]);
+    });
+  });
+
+  it("tells two projects of one name apart by the folder each is in, and copies a path whole", async () => {
+    const outer: ProjectSummary = { id: "p1", name: "fairlane", path: "/home/ana/oss/fairlane", state: "ready" };
+    const inner: ProjectSummary = { id: "p2", name: "fairlane", path: "/home/ana/oss/fairlane/fairlane", state: "ready" };
+    listed = { ...PROJECTS, home: "/home/ana", projects: [outer, inner] };
+    start();
+    expect(await screen.findByRole("button", { name: "oss/fairlane" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "fairlane/fairlane" })).toBeInTheDocument();
+    const shown = screen.getByText("~/oss/fairlane");
+    window.getSelection()?.selectAllChildren(shown);
+    const setData = vi.fn();
+    fireEvent.copy(shown, { clipboardData: { setData } });
+    expect(setData).toHaveBeenCalledWith("text/plain", outer.path);
   });
 
   it("gives the focus back to the button that opened the folders once they are closed", async () => {

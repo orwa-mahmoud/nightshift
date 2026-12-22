@@ -10,11 +10,14 @@ export const projectsQuery = queryOptions({ queryKey: QUERY_KEYS.projects, query
 /** Every project on the person's list. */
 export const useProjects = () => useQuery(projectsQuery);
 
+/** The person's home folder, from a read of the list made elsewhere; null while there is none, and with a core that does not say. */
+export const useHome = (): string | null => useQuery({ ...projectsQuery, enabled: false }).data?.home ?? null;
+
 /** The projects set up and ready to work, from a read of the list; none while it is still being read. */
 export const readyProjects = (response: ProjectsResponse | undefined): ProjectSummary[] => (response?.projects ?? []).filter((project) => project.state === PROJECT_STATES.ready);
 
-/** The project `projectId` names, from a read of the list; undefined while it is read or when no project has that id. */
-export const projectById = (response: ProjectsResponse | undefined, projectId: string): ProjectSummary | undefined => response?.projects.find((project) => project.id === projectId);
+/** The project `projectId` names, by its own id or by that of another of its folders, from a read of the list; undefined while it is read or when no project has that id. */
+export const projectById = (response: ProjectsResponse | undefined, projectId: string): ProjectSummary | undefined => response?.projects.find((project) => project.id === projectId || project.otherIds?.includes(projectId));
 
 /** Where a project keeps its records; null from a core that only names the folder, which cannot change it either. */
 export const recordsOf = (project: ProjectSummary | undefined): ProjectRecords | null => {

@@ -32,13 +32,14 @@ export const useProjectsNow = ({ live = false }: Readonly<{ live?: boolean }> = 
   return { of, unreadable, pending: overview.isPending, failed, retry: () => void overview.refetch() };
 };
 
-/** One thing a project has going on: an icon, then what it is. With `to`, a link to that part of the project, whose press stays its own; without, a press opens the project, as anywhere on its row or card. */
-const Line = ({ icon, to, strong = false, children }: Readonly<{ icon: ReactNode; to?: string; strong?: boolean; children: ReactNode }>) => (
+/** One thing a project has going on: an icon, then what it is, cut at its end when it does not fit, then a `count`, which is never cut. With `to`, a link to that part of the project, whose press stays its own; without, a press opens the project, as anywhere on its row or card. */
+const Line = ({ icon, to, strong = false, count, children }: Readonly<{ icon: ReactNode; to?: string; strong?: boolean; count?: string; children: ReactNode }>) => (
   <Group gap={6} wrap="nowrap" {...(strong ? {} : { c: "dimmed" })}>
     {icon}
     {to === undefined ? (
-      <Text size="xs" fw={strong ? 600 : 400} truncate>
-        {children}
+      <Text component="div" size="xs" fw={strong ? 600 : 400} style={{ display: "flex", minWidth: 0 }}>
+        <Text span inherit truncate>{children}</Text>
+        {count !== undefined && <Text span inherit style={{ flex: "none", whiteSpace: "pre" }}>{` · ${count}`}</Text>}
       </Text>
     ) : (
       <Anchor component={Link} to={to} size="xs" c="inherit" fw={strong ? 600 : 400} truncate onClick={(event) => { event.stopPropagation(); }}>
@@ -59,8 +60,8 @@ const NeedsRepair = ({ projectId, children }: Readonly<{ projectId: string; chil
 export const ProjectShifts = ({ now }: Readonly<{ now: ProjectOverview }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   return now.running.map((shift) => (
-    <Line key={shift.link} strong icon={shift.nobodyAtWork ? <IconUserOff size={ICON} color="var(--mantine-color-red-6)" style={{ flex: "none" }} /> : <IconPlayerPlay size={ICON} color="var(--mantine-color-teal-6)" style={{ flex: "none" }} />}>
-      {t(shift.nobodyAtWork ? "now.deserted" : "now.running", { shift: shift.shift, done: shift.itemsDone, total: shift.items })}
+    <Line key={shift.link} strong count={t("now.itemsDone", { done: shift.itemsDone, total: shift.items })} icon={shift.nobodyAtWork ? <IconUserOff size={ICON} color="var(--mantine-color-red-6)" style={{ flex: "none" }} /> : <IconPlayerPlay size={ICON} color="var(--mantine-color-teal-6)" style={{ flex: "none" }} />}>
+      <span title={shift.shift}>{t(shift.nobodyAtWork ? "now.deserted" : "now.running", { shift: shift.shift })}</span>
     </Line>
   ));
 };

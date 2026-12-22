@@ -1,6 +1,6 @@
 import { PLUGIN_INSTALL_URL } from "@contracts/plugin";
 import type { AddProjectResponse, FoundProject, ProjectOverview, ProjectState, ProjectSummary, SetupRequest } from "@contracts/projects";
-import { PROJECT_STATES, SETUP_CHOICES } from "@contracts/projects";
+import { ADD_OUTCOMES, PROJECT_STATES, SETUP_CHOICES } from "@contracts/projects";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { leftToRight } from "@core/direction";
@@ -28,7 +28,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { SET_UP_PARAM } from "@shared/project-tabs";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { isToSetUp, readyProjects, recordsOf, useProjects } from "@shared/projects/use-projects";
+import { isToSetUp, projectById, readyProjects, recordsOf, useHome, useProjects } from "@shared/projects/use-projects";
 import { addProject, removeProject, setUpProject, useFoundProjects, usePlugin } from "./api";
 import { OlderProject } from "@shared/projects/OlderProject";
 import { RecordsFolder } from "@shared/projects/RecordsFolder";
@@ -38,6 +38,7 @@ import { SetupDialog } from "./SetupDialog";
 import classes from "./projects.module.css";
 import { ProjectComputer, ProjectDecisions, ProjectDrafts, ProjectFindings, ProjectNow, ProjectPlans, ProjectShifts, useProjectsNow, waitingDrafts } from "./ProjectNow";
 import { PROJECTS_PATHS } from "./paths";
+import { foldersApart } from "./same-name";
 import { enumOf } from "@shared/catalog/arguments";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
 
@@ -168,7 +169,7 @@ const FoundProjects = ({ onAdd }: Readonly<{ onAdd: (projects: readonly FoundPro
                 label={
                   <Group gap="xs" wrap="nowrap">
                     <Text span size="sm" fw={500}>{project.name}</Text>
-                    <Text span size="xs" ff="monospace" c="dimmed" dir="ltr">{project.path}</Text>
+                    <PathText path={project.path} size="xs" c="dimmed" />
                   </Group>
                 }
               />
@@ -185,6 +186,14 @@ const FoundProjects = ({ onAdd }: Readonly<{ onAdd: (projects: readonly FoundPro
   );
 };
 
+/** A project's name; `above` names the folder it is in, when another project has the same name. */
+const ProjectName = ({ name, above }: Readonly<{ name: string; above: string | undefined }>) => (
+  <>
+    {above !== undefined && <Text span inherit c="dimmed" fw={400}>{`${above}/`}</Text>}
+    {name}
+  </>
+);
+
 /** A cell about what goes on in a project; empty for one that is not ready. */
 const NowCell = ({ now, children }: Readonly<{ now: ProjectOverview | undefined; children: (now: ProjectOverview) => ReactNode }>) => (now === undefined ? null : <>{children(now)}</>);
 
@@ -193,8 +202,8 @@ const COMPUTER_COLUMN = "computer";
 const HIGHEST_FIRST = [COMPUTER_COLUMN];
 
 /** The projects table's columns. */
-const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, nextHeader: string, tools: ProjectTools, nowOf: (projectId: string) => ProjectOverview | undefined): ColumnInput<ProjectSummary>[] => [
-  { key: "name", header: t("columns.name"), sortable: true, sortValue: (project) => project.name, accessor: (project) => <Text size="sm" fw={500} style={{ whiteSpace: "nowrap" }}>{project.name}</Text> },
+const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, nextHeader: string, tools: ProjectTools, nowOf: (projectId: string) => ProjectOverview | undefined, apart: ReadonlyMap<string, string>): ColumnInput<ProjectSummary>[] => [
+  { key: "name", header: t("columns.name"), sortable: true, sortValue: (project) => project.name, accessor: (project) => <Text size="sm" fw={500} style={{ whiteSpace: "nowrap" }}><ProjectName name={project.name} above={apart.get(project.id)} /></Text> },
   { key: "path", header: t("columns.path"), accessor: (project) => <PathText path={project.path} size="xs" c="dimmed" maw={220} /> },
   {
     key: "shifts",
@@ -222,7 +231,7 @@ const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, nextHeader:
 ];
 
 /** One project's card: its name, folder and state; a ready one opens its page, any other offers its next step. */
-const ProjectCard = ({ project, tools }: Readonly<{ project: ProjectSummary; tools: ProjectTools }>) => {
+const ProjectCard = ({ project, above, tools }: Readonly<{ project: ProjectSummary; above: string | undefined; tools: ProjectTools }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   const ready = project.state === PROJECT_STATES.ready;
   return (
@@ -231,7 +240,7 @@ const ProjectCard = ({ project, tools }: Readonly<{ project: ProjectSummary; too
         <Group gap={8} wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
           <IconFolder size={18} color="var(--mantine-primary-color-filled)" style={{ flex: "none" }} />
           <CardTitle opens={ready} fw={600} truncate>
-            {project.name}
+            <ProjectName name={project.name} above={above} />
           </CardTitle>
         </Group>
         {/* A ready project says what goes on in it; only another state needs a word of its own. */}
@@ -283,11 +292,16 @@ const ProjectsList = () => {
   const asked = projects.data === undefined ? null : search.get(SET_UP_PARAM);
   useEffect(() => {
     if (asked === null) return;
-    setSettingUp(waiting.find((project) => project.id === asked) ?? null);
+    const project = projectById(projects.data, asked);
+    setSettingUp(project !== undefined && isToSetUp(project) ? project : null);
     setSearch((current) => { current.delete(SET_UP_PARAM); return current; }, { replace: true });
   }, [asked]);
   const setupHost = pluginHost(agents);
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.projects });
+  /** The list changed: it is read again, and so is which folders are on it. */
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.projects });
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.everyFolder });
+  };
   const idEnum = (values: readonly ProjectSummary[]) => enumOf(values.map((project) => project.id));
 
   /** A setup session for a project not set up yet, on an agent that has the plugin, opened in the panel. */
@@ -309,16 +323,19 @@ const ProjectsList = () => {
         key: "project.add",
         kind: ACTION_KINDS.write,
         description:
-          "Add a folder to the person's projects by its whole path; ~ is their home. A folder that holds Nightshift joins ready; one without it joins as not set up, and project.setup starts its setup.",
+          `Add a folder to the person's projects by its whole path; ~ is their home. A folder that holds Nightshift joins ready; one without it joins as not set up, and project.setup starts its setup. The answer's outcome says what came of it: ${ADD_OUTCOMES.added}; ${ADD_OUTCOMES.already} when the folder is a project on the list before, under this folder or another; or ${ADD_OUTCOMES.inside} when it is inside a project that has records, and nothing was added. Its project is the one the folder is, or is inside of.`,
         arguments: {
           type: "object",
-          properties: { path: { type: "string", description: "The folder's whole path, such as ~/Developer/api." } },
+          properties: {
+            path: { type: "string", description: "The folder's whole path, such as ~/Developer/api." },
+            own: { type: "boolean", description: "Add a folder that is inside a project as a project of its own. Only when the person wants that." },
+          },
           required: ["path"],
           additionalProperties: false,
         },
       },
       run: async (args): Promise<AddProjectResponse> => {
-        const added = await addProject(String(args.path));
+        const added = await addProject({ path: String(args.path), ...(args.own === true ? { own: true } : {}) });
         refresh();
         return added;
       },
@@ -424,8 +441,10 @@ const ProjectsList = () => {
   };
   const now = useProjectsNow({ live: true });
   const tools = useMemo<ProjectTools>(() => ({ setUp: setSettingUp, remove: (project) => { call("project.remove", { projectId: project.id }); } }), [t]);
-  const projectsColumns = useMemo(() => projectsColumnsOf(t, tCommon("columns.actions"), tools, now.of), [t, tCommon, tools, now.of]);
-  const projectCard = useCallback((project: ProjectSummary) => <ProjectCard project={project} tools={tools} />, [tools]);
+  const home = useHome();
+  const apart = useMemo(() => foldersApart(projects.data?.projects ?? [], home), [projects.data, home]);
+  const projectsColumns = useMemo(() => projectsColumnsOf(t, tCommon("columns.actions"), tools, now.of, apart), [t, tCommon, tools, now.of, apart]);
+  const projectCard = useCallback((project: ProjectSummary) => <ProjectCard project={project} above={apart.get(project.id)} tools={tools} />, [tools, apart]);
   const openReady = useCallback((project: ProjectSummary) => { if (project.state === PROJECT_STATES.ready) void open(project.id); }, [open]);
 
   useAction(
@@ -503,6 +522,10 @@ const ProjectsList = () => {
         onAdded={(project) => {
           if (project.state === PROJECT_STATES.notSetUp) setSettingUp(project);
           else setNotice({ kind: "added", name: project.name });
+        }}
+        onOpen={(projectId) => {
+          setAdding(false);
+          void open(projectId);
         }}
       />
       <SetupDialog

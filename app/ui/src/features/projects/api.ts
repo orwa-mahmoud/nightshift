@@ -1,6 +1,6 @@
 import { API_PATHS } from "@contracts/api";
 import type { PluginStatus } from "@contracts/plugin";
-import type { AddProjectResponse, FolderListing, FoundProjectsResponse, SetupRequest, SetupResponse } from "@contracts/projects";
+import type { AddProjectRequest, AddProjectResponse, FolderListing, FoundProjectsResponse, SetupRequest, SetupResponse } from "@contracts/projects";
 import { PROJECT_PATHS } from "@contracts/projects";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
@@ -24,7 +24,7 @@ export const useFoundProjects = (wanted: boolean) =>
     enabled: wanted,
   });
 
-export const addProject = (path: string) => sendJson<AddProjectResponse>(PROJECT_PATHS.add, "POST", { path });
+export const addProject = (request: AddProjectRequest) => sendJson<AddProjectResponse>(PROJECT_PATHS.add, "POST", request);
 
 export const removeProject = (projectId: string) => sendJson<undefined>(PROJECT_PATHS.remove, "POST", { projectId });
 

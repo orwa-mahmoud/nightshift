@@ -17,6 +17,7 @@ import { createBrowserRouter } from "react-router";
 import { NotFound } from "./errors/NotFound";
 import { RouteError } from "./errors/RouteError";
 import { Frame } from "./frame/Frame";
+import { ProjectAddress } from "./project/ProjectAddress";
 import { PageSkeleton } from "@shared/ui/CardsSkeleton";
 
 /** Every feature's routes, inside the frame. A feature adds its routes file and one line here. */
@@ -26,6 +27,7 @@ export const router = createBrowserRouter([
     errorElement: <RouteError />,
     children: [
       {
+        element: <ProjectAddress />,
         // While a page's code first loads, the frame is there already, with the shape of a page in it.
         hydrateFallbackElement: <PageSkeleton />,
         children: [

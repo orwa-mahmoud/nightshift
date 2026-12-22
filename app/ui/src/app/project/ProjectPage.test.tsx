@@ -1,10 +1,11 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { leftToRight } from "@core/direction";
 import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
+import { ProjectAddress } from "./ProjectAddress";
 import { ProjectPage } from "./ProjectPage";
 
 describe("a project an earlier version set up", () => {
@@ -33,6 +34,19 @@ describe("a project an earlier version set up", () => {
     expect(within(dialog).queryByText(/Settings that take/)).toBeNull();
     expect(sent).toEqual([{ projectId: "p1", apply: false }, { projectId: "p1", apply: false }]);
     expect(asked.filter((url) => url.startsWith("/api/projects/p1"))).toEqual([]);
+  });
+});
+
+describe("an address that names a project by another of its folders", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("leads to the same page of the project itself", async () => {
+    stubFetch(() => Response.json({ listPath: "/l", projects: [{ id: "p1", otherIds: ["p2"], name: "Harbor", path: "/work/harbor", state: "ready" }] }));
+    const pages = [{ path: "/projects/:projectId/plans/:planKey", element: <p>The plan</p> }];
+    const router = createMemoryRouter([{ element: <ProjectAddress />, children: pages }], { initialEntries: ["/projects/p2/plans/tidy?item=3"] });
+    renderWithProviders(<RouterProvider router={router} />);
+    await waitFor(() => { expect(router.state.location).toMatchObject({ pathname: "/projects/p1/plans/tidy", search: "?item=3" }); });
+    expect(screen.getByText("The plan")).toBeInTheDocument();
   });
 });
 

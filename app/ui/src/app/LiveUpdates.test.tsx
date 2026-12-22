@@ -31,6 +31,11 @@ describe("live updates", () => {
     expect(readAgain([...records, ...others], event)).toEqual(records);
   });
 
+  it("refreshes the conversations with the list, since one can be in another project by then", () => {
+    const listing = [QUERY_KEYS.projects, QUERY_KEYS.folders("/work"), QUERY_KEYS.chatSessions];
+    expect(readAgain([...listing, QUERY_KEYS.settings], { type: EVENT_TYPES.projectsChanged, at: "2026-12-15T00:00:00Z" })).toEqual(listing);
+  });
+
   it("refreshes the characters, the skills and what names a character when one changes outside the page", () => {
     const naming = [QUERY_KEYS.characters, QUERY_KEYS.skills, QUERY_KEYS.chatSessions, QUERY_KEYS.council("c1"), QUERY_KEYS.planAgents("p1", "plan", "")];
     const event = { type: EVENT_TYPES.charactersChanged, at: "2026-12-15T00:00:00Z" };

@@ -81,6 +81,8 @@ const OpenProject = () => {
   const tab: ProjectTab = isProjectTab(requested) ? requested : "shifts";
   const projects = useProjects();
   const project = projectById(projects.data, projectId);
+  // A project added a moment ago is on the list only once it is read again.
+  const isLookedFor = project === undefined && projects.isFetching;
   const show = (next: ProjectTab) => {
     setSearch(
       (current) => {
@@ -123,7 +125,7 @@ const OpenProject = () => {
       descriptor: {
         key: "project.tab",
         kind: ACTION_KINDS.navigate,
-        description: "Show one part of the open project: its shifts (those not filed yet), plans, drafts, decisions, open findings, archive of filed shifts, history or health. Its catalogs open on the catalogs page.",
+        description: "Show one part of the open project: its shifts (those not filed yet), plans, drafts, decisions, open findings, archive of filed shifts, history, health or settings. Its catalogs open on the catalogs page.",
         arguments: {
           type: "object",
           properties: { tab: { type: "string", enum: [...PROJECT_TABS], description: "The part to show." } },
@@ -208,7 +210,7 @@ const OpenProject = () => {
   // A saved link to the project's old catalogs tab opens the catalogs page.
   if (requested === FORMER_CATALOGS_TAB) return <Navigate to={CATALOGS_PAGE_PATHS.all} replace />;
   return (
-    <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()}>
+    <QueryState isPending={projects.isPending || isLookedFor} error={projects.error} hasData={projects.data !== undefined && !isLookedFor} onRetry={() => void projects.refetch()}>
       {project === undefined ? (
         <NotFound message={t("project.missing")} />
       ) : (
