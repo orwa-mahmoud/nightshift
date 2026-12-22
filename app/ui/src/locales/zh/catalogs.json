@@ -46,7 +46,9 @@
     "sources": "显示",
     "hidden": "显示已隐藏的",
     "none": "这个目录中没有匹配的条目。",
-    "empty": "这个文件夹是空的。"
+    "empty": "这个文件夹是空的。",
+    "nothingYet": "这个目录里还没有内容。",
+    "allHidden": "这个目录里的内容都已隐藏。"
   },
   "topLevel": "顶层",
   "count_other": "{{count}} 个条目",
@@ -98,7 +100,28 @@
     "line": "第 {{line}} 行",
     "whole": "条目",
     "open": "打开并修复",
-    "inEntry": "修复以下问题之前，这个条目不会列入目录："
+    "inEntry": "修复以下问题之前，这个条目不会列入目录：",
+    "known": {
+      "ending": "标题没有说明班次如何结束。请选择结束方式。",
+      "item": "其中没有现成的条目。请添加一个 text 代码块，里面有一行以 - [ ] 开头。",
+      "verify": "现成的条目没有说明如何检查成果。请在它的方框下面加一行 Verify:。",
+      "match": "Match 行必须是 stack、plugin 或 fallback。请选择匹配方式。",
+      "matchMissing": "没有说明匹配方式。请选择。",
+      "matchTwice": "有多个 Match 行。请只保留一个。",
+      "color": "应用不认识这个颜色。请选一个，或写成 # 加六位数字。",
+      "colorTwice": "有多个 Color 行。请只保留一个。",
+      "checkMissing": "它的检查不完整。请填写文件、最少数量和种类。",
+      "checkUnknown": "它的检查里有一行不是带值的 files、min 或 type。",
+      "checkTwice": "它的检查里有重复的内容。files、min 和 type 各保留一行。",
+      "min": "“最少”必须是 1 或更大的整数。",
+      "type": "文件种类必须是 image、text、json 或 any。请选择一个。",
+      "fence": "以 ``` 开头的代码块没有结束。请在它下面单独一行加上 ```。",
+      "body": "只有标题和设置。请在章节里写明它的内容。",
+      "lineMissing": "尚未选择{{fact}}。请选择一个。",
+      "lineEmpty": "{{fact}}为空。请选择一个。",
+      "lineTwice": "{{fact}}出现了多次。请只保留一行。",
+      "permission": "{{fact}}必须是允许、禁止或随项目。请选择一个。"
+    }
   },
   "add": {
     "menu": "添加",
@@ -143,7 +166,10 @@
     "copyNote": "你不能在原处更改这个条目。保存时会写入一份取代它的副本。",
     "save": "保存",
     "cancel": "取消",
-    "keep": "保持原样"
+    "choose": "请选择",
+    "notOffered": "{{value}}（已不再提供）",
+    "titleNeeded": "请填写标题。",
+    "halfCheck": "这一项也要填。文件、数量和种类要一起填写；三项都清空则不要求任何文件。"
   },
   "dialog": {
     "where": "位置",
@@ -153,7 +179,6 @@
     "nameHelp": "它的文件就叫这个名字：小写英文单词，用连字符连接。",
     "groupDescription": "文件夹的用途",
     "plan": "计划",
-    "planHelp": "计划的名称。不存在时会新建。",
     "cancel": "取消",
     "newFolder": "新建文件夹",
     "newEntry": "新建条目",
@@ -179,7 +204,13 @@
       "use": "放入计划",
       "deleteEntry": "删除",
       "deleteFolder": "删除"
-    }
+    },
+    "nameNeeded": "需要一个短名称。",
+    "nameWrong": "请使用小写英文单词或数字，用连字符连接。general 和 readme 已被占用。",
+    "unmoved": "它现在就在那里。请选择另一个文件夹，或另一个短名称。",
+    "folderHolds_other": "其中还有 {{count}} 个条目，因此不能删除。请先移动或删除它们。",
+    "noProject": "还没有设置好的项目，所以没有地方可放。",
+    "setUpProject": "到项目页面设置一个"
   },
   "refused": {
     "key": "不能使用这个名称。请使用以连字符连接的小写英文单词，文件夹之间用 / 分隔。",
@@ -189,7 +220,8 @@
     "refused": "Nightshift 没有做这项更改：{{detail}}"
   },
   "done": {
-    "used": "已加入计划 {{plan}}。"
+    "used": "已加入计划 {{plan}}。",
+    "openPlan": "打开计划"
   },
   "hunt": {
     "title": "用 {{title}} 开始 Hunt",
@@ -220,6 +252,19 @@
     "heading": "标题",
     "body": "“{{heading}}”的内容",
     "removeSection": "删除章节“{{heading}}”",
-    "addSection": "添加章节"
+    "addSection": "添加章节",
+    "headingNeeded": "请为章节填写标题。",
+    "removeBody": "其中写的内容也会一起删除。在你保存之前，条目仍会保留它。",
+    "remove": "删除"
+  },
+  "factHelp": {
+    "files": "文件名，或一个模式：*.png 表示所有 PNG 文件。",
+    "min": "这类文件至少要有几个，1 或更多。",
+    "color": "不需要颜色就留空。"
+  },
+  "leave": {
+    "title": "不保存就离开？",
+    "body": "你在“{{title}}”中输入的内容尚未保存，将会丢失。",
+    "go": "离开"
   }
 }

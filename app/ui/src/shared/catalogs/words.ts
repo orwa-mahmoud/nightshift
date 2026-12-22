@@ -23,6 +23,11 @@ export const isFactName = (value: string): value is FactName => (FACT_NAMES as r
 /** The fact that gives a label its colour. */
 export const COLOUR_FACT = "color";
 
+/** The facts of an evidence entry's check, which stand together: the files to look for, how many at least, and their kind. */
+export const CHECK_FACTS = { files: "files", least: "min", kind: "type" } as const;
+export const CHECK_FACT_NAMES: readonly string[] = Object.values(CHECK_FACTS);
+export const isCheckFact = (name: string): boolean => CHECK_FACT_NAMES.includes(name);
+
 /** What a profile can say of each permission. */
 const PERMISSION_CHOICES = [PERMISSION_WORDS.allow, PERMISSION_WORDS.deny, PERMISSION_WORDS.project] as const;
 

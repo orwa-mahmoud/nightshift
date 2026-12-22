@@ -1,7 +1,9 @@
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Button, Group, Stack, Switch, Text, Textarea, TextInput } from "@mantine/core";
 import { IconPlus, IconX } from "@tabler/icons-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ConfirmDialog } from "../ui/ConfirmButton";
 import classes from "./sections-editor.module.css";
 import type { SectionsEdit } from "./use-sections";
 
@@ -11,12 +13,16 @@ interface Props {
   readonly edited: SectionsEdit;
   /** Whether the lines before the first section are asked for. */
   readonly intro?: boolean;
+  /** Whether a section without a heading says that it needs one. */
+  readonly checked?: boolean;
 }
 
 /** A Markdown text's sections as fields, one for each heading and what it says, or the whole text as it is written. */
-export const SectionsEditor = ({ edited, intro = true }: Readonly<Props>) => {
+export const SectionsEditor = ({ edited, intro = true, checked = false }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const { parts, raw } = edited;
+  /** The section whose removal is being asked about: one that holds words. */
+  const [removing, setRemoving] = useState<number | null>(null);
   return (
     <Stack gap="sm" data-testid="entry-sections">
       <Group justify="space-between" wrap="nowrap">
@@ -28,17 +34,17 @@ export const SectionsEditor = ({ edited, intro = true }: Readonly<Props>) => {
       {raw === null ? (
         <>
           {intro && parts.intro.trim() !== "" && (
-            <Textarea label={t("editor.intro")} value={parts.intro} onChange={(event) => { edited.setIntro(event.currentTarget.value); }} autosize minRows={2} />
+            <Textarea label={t("editor.intro")} value={parts.intro} onChange={(event) => { edited.setIntro(event.currentTarget.value); }} autosize minRows={2} dir="auto" />
           )}
           {parts.sections.map((section) => (
             <div key={section.id} className={classes.section} data-testid="entry-section">
               <Group gap="xs" wrap="nowrap">
-                <TextInput aria-label={t("editor.heading")} placeholder={t("editor.heading")} value={section.heading} onChange={(event) => { edited.setSection(section.id, { heading: event.currentTarget.value }); }} style={{ flex: 1 }} fw={600} />
-                <ActionIcon variant="subtle" color="red" aria-label={t("editor.removeSection", { heading: section.heading })} onClick={() => { edited.removeSection(section.id); }}>
+                <TextInput aria-label={t("editor.heading")} placeholder={t("editor.heading")} value={section.heading} onChange={(event) => { edited.setSection(section.id, { heading: event.currentTarget.value }); }} style={{ flex: 1 }} fw={600} dir="auto" error={checked && section.heading.trim() === "" ? t("editor.headingNeeded") : undefined} />
+                <ActionIcon variant="subtle" color="red" aria-label={t("editor.removeSection", { heading: section.heading })} onClick={() => { if (section.body.trim() === "") edited.removeSection(section.id); else setRemoving(section.id); }}>
                   <IconX size={ICON} />
                 </ActionIcon>
               </Group>
-              <Textarea aria-label={t("editor.body", { heading: section.heading })} value={section.body} onChange={(event) => { edited.setSection(section.id, { body: event.currentTarget.value }); }} autosize minRows={3} />
+              <Textarea aria-label={t("editor.body", { heading: section.heading })} value={section.body} onChange={(event) => { edited.setSection(section.id, { body: event.currentTarget.value }); }} autosize minRows={3} dir="auto" />
             </div>
           ))}
           <Group>
@@ -46,6 +52,16 @@ export const SectionsEditor = ({ edited, intro = true }: Readonly<Props>) => {
               {t("editor.addSection")}
             </Button>
           </Group>
+          {removing !== null && (
+            <ConfirmDialog
+              opened
+              title={t("editor.removeSection", { heading: parts.sections.find((section) => section.id === removing)?.heading ?? "" })}
+              body={t("editor.removeBody")}
+              action={t("editor.remove")}
+              onClose={() => { setRemoving(null); }}
+              onConfirm={() => { edited.removeSection(removing); }}
+            />
+          )}
         </>
       ) : (
         <Textarea aria-label={t("form.text")} value={raw} onChange={(event) => { edited.setRaw(event.currentTarget.value); }} autosize minRows={14} dir="ltr" styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)", fontSize: "var(--mantine-font-size-sm)" } }} />

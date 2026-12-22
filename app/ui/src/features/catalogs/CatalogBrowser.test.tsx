@@ -43,7 +43,7 @@ const GATES: Catalog = {
     entry("house/lint", { title: "House lint", description: "the team's linter", source: CATALOG_SOURCES.team, location: ".nightshift/catalogs/gates/house/lint.md" }),
     entry("house/quick", { title: "Quick", description: "my own fast check", source: CATALOG_SOURCES.person, location: "/home/me/.config/nightshift/catalogs/gates/house/quick.md" }),
   ],
-  problems: [{ key: "house/broken", source: CATALOG_SOURCES.team, location: ".nightshift/catalogs/gates/house/broken.md", line: 5, text: "invalid match" }],
+  problems: [{ key: "house/broken", source: CATALOG_SOURCES.team, location: ".nightshift/catalogs/gates/house/broken.md", line: 5, text: "invalid match: it is stack, plugin or fallback" }],
 };
 
 const SHIFTS: Catalog = { name: "shifts", factNames: ["ending"], ordered: false, ready: true, groups: [], entries: [entry("tidy", { title: "Tidy", facts: [{ name: "ending", value: "finite" }] })], problems: [] };
@@ -53,8 +53,13 @@ const TEXT = "# House lint — the team's linter\n\n## Detect\n\nA lint config a
 
 const SHIFT_TEXT = "# Tidy — finite — clear the bench\n\n## When to use\n\nAfter a release.\n\n## For the agent\n\nNever pick it for a notes folder.\n";
 
+const SCREENS = entry("screens", { title: "Screens", source: CATALOG_SOURCES.person, facts: [{ name: "files", value: "*.png" }, { name: "min", value: "1" }, { name: "type", value: "image" }] });
+const WITH_EVIDENCE: CatalogsResponse = { catalogs: [{ ...SHIFTS, name: "evidence", factNames: ["files", "min", "type"], ready: false, entries: [SCREENS] }] };
+
+const waitingPlan = (key: string, name: string) => ({ key, path: null, name, contract: "", gates: [], items: [], record: null });
+
 /** Answers the page's reads and records each change it sends; `refuse` answers a change instead of accepting it. */
-const serve = (refuse?: (body: unknown) => Response | null, all: CatalogsResponse = ALL) => {
+const serve = (refuse?: (body: unknown) => Response | null, all: CatalogsResponse = ALL, projects: readonly string[] = [PROJECT]) => {
   const sent: unknown[] = [];
   const read: string[] = [];
   stubFetch(({ url, method, body }) => {
@@ -63,7 +68,7 @@ const serve = (refuse?: (body: unknown) => Response | null, all: CatalogsRespons
       return refuse?.(body) ?? Response.json({ said: "wrote it" });
     }
     if (url.endsWith("/catalogs")) return Response.json(all);
-    if (url.endsWith("/api/projects")) return Response.json({ listPath: "/list", projects: [{ id: PROJECT, name: "harbor", path: "/work/harbor", state: "ready" }] });
+    if (url.endsWith("/api/projects")) return Response.json({ listPath: "/list", projects: projects.map((id) => ({ id, name: id === PROJECT ? "harbor" : id, path: `/work/${id}`, state: "ready" })) });
     if (url.includes("/entry?")) {
       const key = new URL(url, "http://app").searchParams.get("key") ?? "";
       read.push(key);
@@ -74,7 +79,7 @@ const serve = (refuse?: (body: unknown) => Response | null, all: CatalogsRespons
       if (found === undefined) return new Response(JSON.stringify({ error: ERROR_CODES.notFound }), { status: 404 });
       return Response.json({ catalog: "gates", entry: found, text: key === "tidy" ? SHIFT_TEXT : TEXT.replace("House lint", found.title), problems: [] });
     }
-    if (url.endsWith("/plans")) return Response.json({ plans: [] });
+    if (url.endsWith("/plans")) return Response.json({ plans: [waitingPlan(`of-${url.includes(PROJECT) ? PROJECT : "other"}`, url.includes(PROJECT) ? "Spring clean" : "Paint")] });
     if (url.endsWith("/api/agents")) return Response.json(overviewOf(["claude"]));
     if (url.endsWith("/api/agents/claude")) return Response.json(agentOf("claude"));
     if (url.startsWith(CHAT_PATHS.sessions)) {
@@ -186,9 +191,9 @@ describe("the catalogs page", () => {
     await show();
     const row = within(screen.getByTestId("catalog-problems"));
     expect(row.getByText("1 entry is broken and is not in the catalog")).toBeInTheDocument();
-    expect(row.getByTestId("catalog-problem-row")).toHaveTextContent(".nightshift/catalogs/gates/house/broken.md · Line 5: invalid match");
+    expect(row.getByTestId("catalog-problem-row")).toHaveTextContent(".nightshift/catalogs/gates/house/broken.md · Line 5: Its Match line must say stack, plugin or fallback.");
     fireEvent.click(row.getByRole("button", { name: "Open it to fix it" }));
-    expect(await screen.findByTestId("entry-problems")).toHaveTextContent("Line 5: invalid match");
+    expect(await screen.findByTestId("entry-problems")).toHaveTextContent("Line 5: Its Match line must say stack, plugin or fallback.");
   });
 
   it("opens an entry over the catalog, and moves through the catalog with the side arrows and the keys", async () => {
@@ -228,6 +233,87 @@ describe("the catalogs page", () => {
     await waitFor(() => { expect(screen.queryByTestId("entry-form")).toBeNull(); });
   });
 
+  it("puts a ready shift into a plan picked from its project's, says which took it, and offers another project's own plans", async () => {
+    const { sent } = serve(undefined, ALL, [PROJECT, "yard"]);
+    showAt("/?catalog=shifts");
+    const view = await openEntry("Tidy");
+    fireEvent.click(view.getByRole("button", { name: "Put into a plan" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Put Tidy into a plan" }));
+    fireEvent.click(await dialog.findByRole("combobox", { name: "Plan" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Spring clean" }));
+    // Another project has plans of its own, so the plan picked in the first is let go.
+    fireEvent.click(dialog.getByRole("combobox", { name: "Project" }));
+    fireEvent.click(await screen.findByRole("option", { name: "yard" }));
+    fireEvent.click(await dialog.findByRole("combobox", { name: "Plan" }));
+    expect(await screen.findByRole("option", { name: "Paint" })).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Put into the plan" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("option", { name: "Paint" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Put into the plan" }));
+    await waitFor(() => { expect(sent).toEqual([{ action: "use", scope: CATALOG_SCOPES.team, key: "tidy", plan: "Paint" }]); });
+    const taken = await view.findByTestId("entry-taken");
+    expect(taken).toHaveTextContent("Added to the plan Paint.");
+    expect(await within(taken).findByRole("link", { name: "Open the plan" })).toHaveAttribute("href", "/projects/yard/plans/of-other");
+  });
+
+  it("says that no project is set up, and where to set one up, when an item has nowhere to go", async () => {
+    serve(undefined, ALL, []);
+    showAt("/?catalog=shifts");
+    fireEvent.click((await openEntry("Tidy")).getByRole("button", { name: "Put into a plan" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Put Tidy into a plan" }));
+    expect(await dialog.findByRole("link", { name: "Set one up in Projects" })).toHaveAttribute("href", "/");
+    expect(dialog.getByRole("button", { name: "Put into the plan" })).toBeDisabled();
+  });
+
+  it("asks for the whole of an evidence entry's check, or for none of it", async () => {
+    const { sent } = serve(undefined, WITH_EVIDENCE);
+    showAt("/?catalog=evidence");
+    fireEvent.click((await openEntry("Screens")).getByRole("button", { name: "Edit" }));
+    const form = within(await screen.findByTestId("entry-form"));
+    const files = form.getByRole("textbox", { name: "Files it collects" });
+    fireEvent.change(files, { target: { value: "" } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(await form.findByText(/Fill this in too/)).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    fireEvent.change(files, { target: { value: "*.jpg" } });
+    fireEvent.change(form.getByRole("textbox", { name: "At least" }), { target: { value: "3" } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(sent).toEqual([expect.objectContaining({ key: "screens", facts: { files: "*.jpg", min: "3" } })]); });
+  });
+
+  it("asks before typed words are lost, and keeps them when the entry fills the screen", async () => {
+    serve();
+    await show();
+    fireEvent.click((await openEntry("House lint")).getByRole("button", { name: "Edit" }));
+    fireEvent.change(within(await screen.findByTestId("entry-form")).getByRole("textbox", { name: "Title" }), { target: { value: "Lint it all" } });
+    fireEvent.click(screen.getByRole("button", { name: "Full view" }));
+    await screen.findByTestId("record-full");
+    expect(within(await screen.findByTestId("entry-form")).getByRole("textbox", { name: "Title" })).toHaveValue("Lint it all");
+    fireEvent.click(screen.getByRole("button", { name: "Next record" }));
+    const asked = within(await screen.findByRole("dialog", { name: "Leave without saving?" }));
+    fireEvent.click(asked.getByRole("button", { name: "Cancel" }));
+    expect(within(screen.getByTestId("entry-form")).getByRole("textbox", { name: "Title" })).toHaveValue("Lint it all");
+    fireEvent.click(screen.getByRole("button", { name: "Next record" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Leave without saving?" })).getByRole("button", { name: "Leave" }));
+    await waitFor(() => { expect(screen.getByTestId("catalog-entry")).toHaveAttribute("data-key", "house/quick"); });
+    expect(screen.queryByTestId("entry-form")).toBeNull();
+  });
+
+  it("names what is wrong with a short name before anything is sent", async () => {
+    const { sent } = serve();
+    await show();
+    fireEvent.click(await chooses(await openEntry("House lint"), "House lint", "Move or rename"));
+    const dialog = within(await screen.findByRole("dialog", { name: "Move House lint" }));
+    const name = dialog.getByRole("textbox", { name: "Short name" });
+    fireEvent.change(name, { target: { value: "House Lint" } });
+    expect(name).toHaveAccessibleDescription(/General and readme are taken/);
+    expect(dialog.getByRole("button", { name: "Move" })).toBeDisabled();
+    fireEvent.click(dialog.getByRole("combobox", { name: "Inside" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Languages" }));
+    fireEvent.change(name, { target: { value: "lint" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Move" }));
+    await waitFor(() => { expect(sent).toEqual([{ action: "move", scope: CATALOG_SCOPES.team, key: "house/lint", to: "languages/lint" }]); });
+  });
+
   it("starts a hunt from a ready shift for the project the person names", async () => {
     const { sent } = serve();
     showAt("/?catalog=shifts");
@@ -253,7 +339,7 @@ describe("the catalogs page", () => {
 
   it("refuses a broken edit with the problem and its line, and keeps the form open", async () => {
     serve(() =>
-      new Response(JSON.stringify({ error: ERROR_CODES.catalogBroken, problems: [{ key: null, source: null, location: null, line: 3, text: "invalid match" }] }), { status: 400 }),
+      new Response(JSON.stringify({ error: ERROR_CODES.catalogBroken, problems: [{ key: null, source: null, location: null, line: 3, text: "invalid match: it is stack, plugin or fallback" }] }), { status: 400 }),
     );
     await show();
     const view = await openEntry("House lint");
@@ -262,7 +348,7 @@ describe("the catalogs page", () => {
     fireEvent.click(form.getByRole("button", { name: "Save" }));
     const refusal = await screen.findByTestId("catalog-refusal");
     expect(refusal).toHaveTextContent("The entry's text does not pass its catalog's check, so it was not saved.");
-    expect(within(refusal).getByTestId("catalog-problem")).toHaveTextContent("Line 3: invalid match");
+    expect(within(refusal).getByTestId("catalog-problem")).toHaveTextContent("Line 3: Its Match line must say stack, plugin or fallback.");
     expect(screen.getByTestId("entry-form")).toBeInTheDocument();
   });
 
@@ -350,6 +436,11 @@ describe("the catalogs page", () => {
     expect(keys.sort()).toEqual(["catalogs.change", "catalogs.delete", "catalogs.list", "catalogs.open"]);
     await catalog.execute({ key: "catalogs.change", args: { catalog: "gates", action: "copy", scope: "me", key: "languages/go" }, idempotencyKey: "t1", byPerson: true });
     expect(sent).toEqual([{ action: "copy", scope: CATALOG_SCOPES.person, key: "languages/go" }]);
+    // An item goes into a project's plan, which the page of the catalogs every project reads cannot tell by itself.
+    const use = (args: Record<string, unknown>, id: string) => catalog.execute({ key: "catalogs.change", args: { catalog: "shifts", action: "use", scope: "me", key: "tidy", plan: "Spring clean", ...args }, idempotencyKey: id, byPerson: true });
+    await use({ projectId: PROJECT }, "t2");
+    expect(sent.at(-1)).toEqual({ action: "use", scope: CATALOG_SCOPES.person, key: "tidy", plan: "Spring clean" });
+    expect(sent).toHaveLength(2);
   });
 
   describe("with profiles, which Settings holds", () => {

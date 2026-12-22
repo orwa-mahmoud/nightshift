@@ -23,6 +23,8 @@ export const useSections = (written: string) => {
     parts,
     raw,
     text: raw ?? joinSections(parts),
+    /** Whether a section has no heading, so it could not be found again by one. */
+    unnamed: raw === null && parts.sections.some((section) => section.heading.trim() === ""),
     setRaw,
     setIntro: (intro: string) => { setParts((current) => ({ ...current, intro })); },
     setSection: (id: number, change: Partial<EntrySection>) => {

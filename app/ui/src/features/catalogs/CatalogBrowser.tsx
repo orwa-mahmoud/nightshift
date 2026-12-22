@@ -3,6 +3,7 @@ import { CATALOG_ACTIONS, CATALOG_SOURCES, PROFILES_CATALOG } from "@contracts/c
 import { NAMESPACES } from "@core/constants";
 import { Chip, Group, Menu, Stack, Switch, Text, Title } from "@mantine/core";
 import { useCatalogChange } from "@shared/catalogs/api";
+import type { EntryDraft } from "@shared/catalogs/EntryForm";
 import { Problems } from "@shared/catalogs/Problems";
 import { profilePath } from "@shared/catalogs/profile-path";
 import { Refusal } from "@shared/catalogs/Refusal";
@@ -12,15 +13,17 @@ import { isCatalogName, useCatalogTitle } from "@shared/catalogs/words";
 import type { RecordEntry } from "@shared/records/RecordReader";
 import { RecordReader, READER_SURFACES } from "@shared/records/RecordReader";
 import { FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
+import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { InPageBar, PrimaryButton } from "@shared/ui/PageActions";
-import { StateView } from "@shared/ui/StateView";
-import { useCallback, useMemo, useState } from "react";
+import { StateView, type ViewState } from "@shared/ui/StateView";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import classes from "./catalogs.module.css";
 import type { Ask } from "./ChangeDialog";
 import { ChangeDialog } from "./ChangeDialog";
 import { EntryView } from "./EntryView";
+import { Taken, type TakenBy } from "./Taken";
 import type { TreeFilter } from "./tree";
 import { buildTree, entriesUnder, parentOf } from "./tree";
 import { CardGrid, FolderBody, type MoveEntry, type Sort, SORTS } from "./CatalogTree";
@@ -62,6 +65,12 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
   const [foldedKeys, setFoldedKeys] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState<Open | null>(null);
   const [ask, setAsk] = useState<{ readonly catalog: string; readonly ask: Ask } | null>(null);
+  /** The plan that just took an entry's item, until the person closes the line that says so. */
+  const [taken, setTaken] = useState<TakenBy | null>(null);
+  /** What is typed into the open entry's form and not saved; the reader draws the entry anew when it fills the screen. */
+  const typed = useRef<{ readonly key: string; readonly draft: EntryDraft } | null>(null);
+  /** Where the person was going when typed words would have been lost: another entry's key, or null for the page. */
+  const [leaving, setLeaving] = useState<{ readonly to: string | null } | null>(null);
   const send = useCatalogChange(place, name);
   const scopes = scopesFor(place);
   const present = useMemo(() => sourcesIn(catalogs), [catalogs]);
@@ -73,6 +82,11 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
     [catalogs, filter, searching],
   );
   const openCatalog = catalogs.find((candidate) => candidate.name === open?.catalog);
+  /** Opens an entry, or none, and lets go of what was typed in the one before. */
+  const openNow = (next: Open | null) => {
+    typed.current = null;
+    setOpen(next);
+  };
   const navigate = useNavigate();
   /** Shows a kind, or one of its entries. The profiles live in Settings, so that is where one opens. */
   const show = (catalogName: string, key: string | null) => {
@@ -81,7 +95,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
       return;
     }
     onName(catalogName);
-    setOpen(key === null ? null : { catalog: catalogName, key });
+    openNow(key === null ? null : { catalog: catalogName, key });
   };
   useCatalogActions(place, catalogs, show);
 
@@ -100,11 +114,26 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
       key,
       title,
       filePath: null,
-      render: () => <EntryView place={place} catalog={openCatalog} entryKey={key} fresh={open.fresh === true && open.key === key} onAsk={askHere} />,
+      render: () => (
+        <EntryView
+          place={place}
+          catalog={openCatalog}
+          entryKey={key}
+          fresh={open.fresh === true && open.key === key}
+          onAsk={askHere}
+          notice={taken?.entry === key && <Taken by={taken} onClose={() => { setTaken(null); }} />}
+          kept={typed.current?.key === key ? typed.current.draft : null}
+          onTyped={(draft) => { typed.current = draft === null ? null : { key, draft }; }}
+        />
+      ),
     });
-    return inList ? listed.map((entry) => record(entry.key, entry.title)) : [record(open.key, open.key)];
-  }, [openCatalog, open, inList, listed, place, askHere]);
-  const openInCatalog = (key: string | null) => { setOpen(key === null || openCatalog === undefined ? null : { catalog: openCatalog.name, key }); };
+    return inList ? listed.map((entry) => record(entry.key, entry.title)) : [record(open.key, openCatalog.entries.find((entry) => entry.key === open.key)?.title ?? open.key)];
+  }, [openCatalog, open, inList, listed, place, askHere, taken]);
+  const goTo = (key: string | null) => { openNow(key === null || openCatalog === undefined ? null : { catalog: openCatalog.name, key }); };
+  const openInCatalog = (key: string | null) => {
+    if (typed.current === null) goTo(key);
+    else setLeaving({ to: key });
+  };
 
   const toggle = (key: string) => {
     setFoldedKeys((current) => {
@@ -115,12 +144,13 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
     });
   };
   const askCatalog = catalogs.find((candidate) => candidate.name === ask?.catalog);
-  const done = (made: Ask, key: string | null) => {
+  const done = (made: Ask, key: string | null, by: TakenBy | null) => {
     setAsk(null);
-    if (made.kind === "deleteEntry") setOpen(null);
+    setTaken(by);
+    if (made.kind === "deleteEntry") openNow(null);
     if ((made.kind === "moveEntry" || made.kind === "copy" || made.kind === "newEntry") && key !== null && askCatalog !== undefined) {
       setFoldedKeys((current) => new Set([...current].filter((folded) => !ancestors(key).includes(folded))));
-      setOpen({ catalog: askCatalog.name, key, fresh: made.kind !== "moveEntry" });
+      openNow({ catalog: askCatalog.name, key, fresh: made.kind !== "moveEntry" });
     }
   };
   const moveEntry: MoveEntry = (key, by) => {
@@ -134,6 +164,12 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
     send.mutate({ action: CATALOG_ACTIONS.order, scope: DEFAULT_SCOPE, keys });
   };
   const onAsk = (catalogName: string, made: Ask) => { setAsk({ catalog: catalogName, ask: made }); };
+  /** Why a catalog shows nothing: it holds nothing, everything in it is hidden, or nothing passes the filter. */
+  const nothingShown = (of: Catalog): ViewState => {
+    if (of.entries.length === 0 && of.groups.length === 0) return { kind: "empty", message: t("filter.nothingYet"), action: { label: t("add.entry"), onClick: () => { onAsk(of.name, { kind: "newEntry", inside: "" }); } } };
+    if (sources.length === 0 && !showHidden) return { kind: "empty", message: t("filter.allHidden"), action: { label: t("filter.hidden"), onClick: () => { setShowHidden(true); } } };
+    return { kind: "empty", message: t("filter.none") };
+  };
 
   return (
     <Stack gap="md">
@@ -172,6 +208,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
         </Menu>
       </InPageBar>
       <Refusal error={send.error} />
+      {taken !== null && open === null && <Taken by={taken} onClose={() => { setTaken(null); }} />}
       {searching ? (
         <Stack gap="lg" data-testid="catalog-search">
           <Text size="sm" c="dimmed" role="status">
@@ -195,9 +232,9 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
         root !== null && (
           <Stack gap="lg" data-testid="catalog-tree" data-catalog={catalog.name}>
             {isCatalogName(catalog.name) && <Text size="sm">{t(`about.${catalog.name}`)}</Text>}
-            <Problems problems={catalog.problems} onOpen={(key) => { setOpen({ catalog: catalog.name, key }); }} />
+            <Problems problems={catalog.problems} onOpen={(key) => { openNow({ catalog: catalog.name, key }); }} />
             {root.entries.length === 0 && root.folders.length === 0 ? (
-              <StateView state={{ kind: "empty", message: t("filter.none") }} />
+              <StateView state={nothingShown(catalog)} />
             ) : (
               <FolderBody
                 catalog={catalog}
@@ -218,6 +255,16 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
       )}
       <RecordReader projectId={place} entries={reading} openKey={open?.key ?? null} onOpen={openInCatalog} surface={READER_SURFACES.dialog} />
       {ask !== null && askCatalog !== undefined && <ChangeDialog place={place} catalog={askCatalog} catalogs={catalogs} ask={ask.ask} onClose={() => { setAsk(null); }} onDone={done} />}
+      {leaving !== null && (
+        <ConfirmDialog
+          opened
+          title={t("leave.title")}
+          body={t("leave.body", { title: openCatalog?.entries.find((entry) => entry.key === open?.key)?.title ?? open?.key ?? "" })}
+          action={t("leave.go")}
+          onClose={() => { setLeaving(null); }}
+          onConfirm={() => { goTo(leaving.to); }}
+        />
+      )}
     </Stack>
   );
 };

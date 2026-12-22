@@ -1,5 +1,5 @@
 import type { CatalogChange, CatalogChangeResult, CatalogEntryDetail, CatalogRefusedBody, CatalogsResponse } from "@contracts/catalogs";
-import { CATALOG_KEY_PARAM, CATALOGS_PATHS } from "@contracts/catalogs";
+import { CATALOG_ACTIONS, CATALOG_KEY_PARAM, CATALOGS_PATHS } from "@contracts/catalogs";
 import { ERROR_CODES } from "@contracts/api";
 import { QUERY_KEYS } from "@core/constants";
 import { ApiError, getJson, sendJson } from "@shared/api/client";
@@ -40,12 +40,16 @@ export const changeCatalog = (place: CatalogPlace, catalog: string, change: Cata
 /** Has every read of the catalogs fetched again: a change shows wherever they are listed. */
 export const refreshCatalogs = (queryClient: ReturnType<typeof useQueryClient>) => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.allCatalogs });
 
-/** Makes one change to a catalog and has the trees read again, so the page shows the files as they now are. */
+/** Has what a change touched read again: the catalogs, and the project's plans when one of them took an entry's item. */
+export const refreshAfter = (queryClient: ReturnType<typeof useQueryClient>, place: CatalogPlace, change: CatalogChange) =>
+  Promise.all([refreshCatalogs(queryClient), ...(change.action === CATALOG_ACTIONS.use && place !== null ? [queryClient.invalidateQueries({ queryKey: QUERY_KEYS.plans(place) })] : [])]);
+
+/** Makes one change to a catalog and has what it touched read again, so the page shows the files as they now are. */
 export const useCatalogChange = (place: CatalogPlace, catalog: string) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (change: CatalogChange) => changeCatalog(place, catalog, change),
-    onSuccess: () => refreshCatalogs(queryClient),
+    onSuccess: (_, change) => refreshAfter(queryClient, place, change),
   });
 };
 

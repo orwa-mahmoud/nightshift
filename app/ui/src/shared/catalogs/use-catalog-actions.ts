@@ -1,10 +1,10 @@
 import { ACTION_KINDS } from "@contracts/catalog";
 import type { Catalog, CatalogChange } from "@contracts/catalogs";
 import { CATALOG_ACTIONS } from "@contracts/catalogs";
-import { enumOf, textArgument } from "@shared/catalog/arguments";
+import { enumOf, projectIdField, textArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useQueryClient } from "@tanstack/react-query";
-import { changeCatalog, refreshCatalogs } from "./api";
+import { changeCatalog, refreshAfter } from "./api";
 import { type CatalogPlace, scopesFor } from "./scopes";
 
 /** Lets an agent browse and shape the catalogs of the open page through the app's actions, as the page does. `open` shows one of them, or one of its entries. */
@@ -15,10 +15,17 @@ export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalo
   const scopes = scopesFor(place);
   const scopeField = { type: "string", enum: [...scopes], description: "Whose catalog the change writes: the person's own (me), read by every project, or a project's team folder (team) when a project is named." } as const;
   const keyField = { type: "string", description: "The entry's or folder's key: its path in the catalog, such as languages/php/laravel." } as const;
-  const run = async (catalog: string, change: CatalogChange) => {
-    const result = await changeCatalog(place, catalog, change);
-    void refreshCatalogs(queryClient);
+  const run = async (catalog: string, change: CatalogChange, project: CatalogPlace = place) => {
+    const result = await changeCatalog(project, catalog, change);
+    void refreshAfter(queryClient, project, change);
     return result;
+  };
+  /** Refuses a key the catalog `name` holds nothing at, saying which it holds. */
+  const holding = (name: string, key: string): void => {
+    const found = catalogs.find((catalog) => catalog.name === name);
+    if (found === undefined) throw new Error(`there is no catalog ${name}; there are ${names.join(", ")}`);
+    const held = [...found.entries.map((entry) => entry.key), ...found.groups.map((group) => group.key), ...found.problems.flatMap((problem) => problem.key ?? [])];
+    if (!held.includes(key)) throw new Error(`the ${name} catalog holds nothing at ${key}; it holds ${held.length === 0 ? "nothing yet" : held.join(", ")}`);
   };
   const optional = (args: Readonly<Record<string, unknown>>, name: string) => (typeof args[name] === "string" && args[name] !== "" ? { [name]: args[name] } : {});
   const deps = [place, names.join("|")];
@@ -53,10 +60,12 @@ export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalo
       },
       isAvailable: () => names.length > 0,
       run: (args) => {
-        open(textArgument(args.catalog), typeof args.key === "string" && args.key !== "" ? args.key : null);
+        const key = textArgument(args.key);
+        if (key !== "") holding(textArgument(args.catalog), key);
+        open(textArgument(args.catalog), key === "" ? null : key);
       },
     }),
-    deps,
+    [...deps, catalogs],
   );
   useAction(
     () => ({
@@ -74,13 +83,14 @@ export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalo
             key: keyField,
             to: { type: "string", description: "move, copy: the key it goes to." },
             folder: { type: "boolean", description: "move: the key names a folder." },
-            title: { type: "string", description: "folder, save: the heading's title." },
-            description: { type: "string", description: "folder, save: the words after the title." },
+            title: { type: "string", description: "folder, new, copy, save: the heading's title." },
+            description: { type: "string", description: "folder, new, copy, save: the words after the title." },
             text: { type: "string", description: "save: the entry's whole Markdown text." },
             keys: { type: "string", description: "order: every key, first to last, between commas." },
-            plan: { type: "string", description: "use: the plan that takes the item." },
+            plan: { type: "string", description: "use: the plan that takes the item, by its name. A name no waiting plan has starts a new plan." },
+            projectId: { ...projectIdField(), description: "use: the project whose plan takes the item. Needed on the page of the catalogs every project reads." },
           },
-          required: ["catalog", "action", "scope", "key"],
+          required: ["catalog", "action", "scope"],
           additionalProperties: false,
         },
       },
@@ -89,10 +99,14 @@ export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalo
         const action = Object.values(CATALOG_ACTIONS).find((candidate) => candidate === args.action && candidate !== CATALOG_ACTIONS.remove);
         const scope = scopes.find((candidate) => candidate === args.scope);
         if (action === undefined || scope === undefined) throw new Error("the change names no action or scope this catalog takes");
+        const key = textArgument(args.key);
+        if (action !== CATALOG_ACTIONS.order && key === "") throw new Error(`${action} needs the key of the entry or the folder`);
+        const project = action === CATALOG_ACTIONS.use && textArgument(args.projectId) !== "" ? textArgument(args.projectId) : place;
+        if (action === CATALOG_ACTIONS.use && project === null) throw new Error("use needs the projectId of the project whose plan takes the item");
         return run(textArgument(args.catalog), {
           action,
           scope,
-          key: textArgument(args.key),
+          ...optional(args, "key"),
           ...optional(args, "to"),
           ...optional(args, "title"),
           ...optional(args, "description"),
@@ -100,7 +114,7 @@ export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalo
           ...optional(args, "plan"),
           ...(typeof args.keys === "string" ? { keys: args.keys.split(",").map((key) => key.trim()).filter((key) => key !== "") } : {}),
           ...(args.folder === true ? { folder: true } : {}),
-        });
+        }, project);
       },
     }),
     deps,
