@@ -62,6 +62,7 @@ const Profiles = ({ catalog, catalogs, projects }: Readonly<{ catalog: Catalog; 
         <ProfileCard
           key={entry.key}
           entry={entry}
+          catalog={catalog}
           catalogs={catalogs}
           projects={projects}
           asked={entry.key === asked}
@@ -82,7 +83,7 @@ const Profiles = ({ catalog, catalogs, projects }: Readonly<{ catalog: Catalog; 
         </Group>
       </form>
       <Refusal error={change.error} />
-      {editing !== null && <ProfileDialog profileKey={editing} catalog={catalog} catalogs={catalogs} onChange={(run) => { change.mutate(run); }} onClose={() => { setEditing(null); }} />}
+      {editing !== null && <ProfileDialog profileKey={editing} catalog={catalog} catalogs={catalogs} projects={projects} onChange={(run) => { change.mutate(run); }} onClose={() => { setEditing(null); }} />}
     </Stack>
   );
 };

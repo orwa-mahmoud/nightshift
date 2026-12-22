@@ -2,8 +2,8 @@ import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ERROR_CODES } from "../contracts/api.js";
-import { CATALOG_ACTIONS, CATALOG_REFUSALS, CATALOG_SCOPES, CATALOG_SOURCES } from "../contracts/catalogs.js";
-import type { Catalog, CatalogChange, CatalogChangeResult, CatalogEntryDetail, CatalogRefusedBody, CatalogsResponse } from "../contracts/catalogs.js";
+import { CATALOG_ACTIONS, CATALOG_REFUSALS, CATALOG_SCOPES, CATALOG_SOURCES, CATALOGS_PATHS } from "../contracts/catalogs.js";
+import type { Catalog, CatalogChange, CatalogChangeResult, CatalogEntryDetail, CatalogRefusedBody, CatalogsResponse, ProfileUsesResponse } from "../contracts/catalogs.js";
 import { call, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const GATE = "\n## Detect\n\nA lint config at the top level.\n\nMatch: stack\n";
@@ -107,6 +107,17 @@ describe("the catalogs page", () => {
     const again = await change("gates", { action: CATALOG_ACTIONS.copy, scope: CATALOG_SCOPES.team, key: shipped.key });
     expect(again.status).toBe(409);
     expect((await again.json()) as CatalogRefusedBody).toMatchObject({ error: ERROR_CODES.catalogRefused, reason: CATALOG_REFUSALS.taken });
+  });
+
+  it("says which profiles a project answers from its own catalog, beside the one it chose", async () => {
+    const shipped = (await catalogOf("profiles")).entries[0];
+    if (shipped === undefined) throw new Error("the plugin ships no profile");
+    for (const [scope, to] of [[CATALOG_SCOPES.person, "nights"], [CATALOG_SCOPES.person, "mine"], [CATALOG_SCOPES.team, "nights"]] as const) {
+      expect((await change("profiles", { action: CATALOG_ACTIONS.copy, scope, key: shipped.key, to })).status).toBe(200);
+    }
+    expect((await send(CATALOGS_PATHS.projectProfile.replace(":projectId", projectId), { profile: "nights" })).status).toBe(200);
+    const uses = (await (await send(CATALOGS_PATHS.profileUses)).json()) as ProfileUsesResponse;
+    expect(uses.projects).toEqual([{ id: projectId, name: "work", profile: "nights", own: ["nights"] }]);
   });
 
   it("hides for the person alone, and for the team in the project", async () => {

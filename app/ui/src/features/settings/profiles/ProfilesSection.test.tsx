@@ -70,9 +70,23 @@ describe("the profiles, in Settings", () => {
     await userEvent.type(form.getByRole("textbox", { name: "Title" }), "Long nights");
     await userEvent.click(form.getByRole("button", { name: "Save" }));
     await waitFor(() => { expect(changes).toHaveLength(1); });
-    expect(changes[0]).toMatchObject({ action: "save", scope: CATALOG_SCOPES.person, key: "night-work", title: "Long nights", description: "for long nights", facts: PICKS });
+    expect(changes[0]).toMatchObject({ action: "save", scope: CATALOG_SCOPES.person, key: "night-work", title: "Long nights", description: "for long nights", facts: {} });
     expect(changes[0]?.text).toContain("Receipt: recommended");
     expect(changes[0]?.text).toContain("Keep it calm.");
+  });
+
+  it("saves what a person writes in the raw text, not the parts it held before", async () => {
+    const { changes } = serve({ entries: [SHIPPED, NIGHT] });
+    show();
+    await choose("Night work", "Change its name and text");
+    const form = within(await screen.findByTestId("entry-form"));
+    await userEvent.click(form.getByRole("switch", { name: "Edit the raw Markdown" }));
+    const raw = form.getByRole("textbox", { name: "The entry's text" });
+    await userEvent.clear(raw);
+    await userEvent.type(raw, "Receipt: short");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(changes).toHaveLength(1); });
+    expect(changes[0]).toMatchObject({ facts: {}, text: "# Night work — for long nights\nReceipt: short" });
   });
 
   it("makes a copy of the profile a person asks to copy", async () => {
@@ -86,18 +100,29 @@ describe("the profiles, in Settings", () => {
   });
 
   it("deletes one after asking, naming the projects that use it, which then choose none", async () => {
-    const { changes, choices } = serve({ entries: [SHIPPED, NIGHT] }, [{ id: "p1", name: "harbor", profile: "night-work" }, { id: "p2", name: "quarry", profile: null }]);
+    const { changes, choices } = serve({ entries: [SHIPPED, NIGHT] }, [{ id: "p1", name: "harbor", profile: "night-work", own: [] }, { id: "p2", name: "quarry", profile: null, own: [] }, { id: "p3", name: "tide", profile: "night-work", own: ["night-work"] }]);
     show();
     await choose("Night work", "Delete");
     const asked = await screen.findByRole("dialog", { name: "Delete Night work?" });
     expect(asked).toHaveTextContent("harbor");
     expect(asked).not.toHaveTextContent("quarry");
+    // Its team keeps a profile of the same name, and that is the one it uses.
+    expect(asked).not.toHaveTextContent("tide");
     expect(changes).toHaveLength(0);
     await userEvent.click(within(asked).getByRole("button", { name: "Delete" }));
     await waitFor(() => { expect(choices).toHaveLength(1); });
     expect(changes).toEqual([{ action: "delete", scope: CATALOG_SCOPES.person, key: "night-work" }]);
     expect(choices[0]).toMatchObject({ body: { profile: null } });
     expect(choices[0]?.url).toContain("p1");
+  });
+
+  it("keeps a project that has its own profile of the same name apart", async () => {
+    serve({ entries: [SHIPPED, NIGHT] }, [{ id: "p3", name: "tide", profile: "night-work", own: ["night-work"] }]);
+    show();
+    const box = (await card("night-work")).getByRole("checkbox", { name: "tide" });
+    expect(box).not.toBeChecked();
+    expect(box).toBeDisabled();
+    expect((await card("recommended")).getByRole("checkbox", { name: "tide" })).toBeEnabled();
   });
 
   it("offers no deletion of the one that comes with Nightshift", async () => {
@@ -121,11 +146,19 @@ describe("the profiles, in Settings", () => {
     expect(await screen.findByTestId("profile-night-work")).toHaveAttribute("data-asked", "true");
   });
 
+  it("shows a profile again by the folder that hides it", async () => {
+    const folder = { key: "nights", title: "Nights", description: "", source: CATALOG_SOURCES.person, heldBy: [CATALOG_SOURCES.person], hiddenFor: [CATALOG_SCOPES.person] };
+    const { changes } = serve({ entries: [SHIPPED, { ...NIGHT, key: "nights/long", hiddenFor: [CATALOG_SCOPES.person] }], groups: [folder] });
+    show(profilePath("nights/long"));
+    await choose("Night work", "Show its whole folder again");
+    await waitFor(() => { expect(changes).toEqual([{ action: "show", scope: CATALOG_SCOPES.person, key: "nights" }]); });
+  });
+
   it("says when a profile names a template its catalog does not hold", async () => {
     serve({ entries: [SHIPPED, profile("night-work", "Night work", { receipt: "gone" })] });
     show();
-    expect((await card("night-work")).getByText(/^gone is no longer in the catalog/)).toBeInTheDocument();
-    expect((await card("recommended")).queryByText(/is no longer in the catalog/)).toBeNull();
+    expect((await card("night-work")).getByText(/^gone is not in the catalog/)).toBeInTheDocument();
+    expect((await card("recommended")).queryByText(/is not in the catalog/)).toBeNull();
   });
 
   it("opens a broken profile with its problem, to choose its parts again or delete it", async () => {
@@ -139,5 +172,17 @@ describe("the profiles, in Settings", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => { expect(changes).toHaveLength(1); });
     expect(changes[0]).toMatchObject({ action: "save", key: "torn", facts: { receipt: "recommended" } });
+  });
+
+  it("deletes a broken profile after naming the projects that use it, which then choose none", async () => {
+    const { changes, choices } = serve({ entries: [SHIPPED], problems: [{ key: "torn", source: CATALOG_SOURCES.person, location: "/home/me/torn.md", line: 3, text: "names no receipt" }] }, [{ id: "p1", name: "harbor", profile: "torn", own: [] }]);
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Open it to fix it" }));
+    await userEvent.click(await within(await screen.findByTestId("profile-dialog")).findByRole("button", { name: "Delete" }));
+    const asked = await screen.findByRole("dialog", { name: "Delete torn?" });
+    expect(asked).toHaveTextContent("harbor");
+    await userEvent.click(within(asked).getByRole("button", { name: "Delete" }));
+    await waitFor(() => { expect(choices).toMatchObject([{ body: { profile: null } }]); });
+    expect(changes).toEqual([{ action: "delete", scope: CATALOG_SCOPES.person, key: "torn" }]);
   });
 });

@@ -165,7 +165,7 @@
     "useEntry": "Put {{title}} into a plan",
     "deleteEntry": "Delete {{title}}?",
     "deleteEntryBody": "Its file is removed from {{scope}}. If Nightshift ships an entry at the same place, that one is used again.",
-    "namedBy": "Profiles that name it: {{profiles}}. Until another is chosen for them in Settings, they use the recommended one.",
+    "namedBy": "Profiles that name it: {{profiles}}. Until another is chosen for them in Settings, they use the recommended one, or a project's own.",
     "deleteShipped": "Hide {{title}}?",
     "deleteShippedBody": "This entry comes with Nightshift, so it cannot be deleted. It can be hidden, and shown again later.",
     "deleteFolder": "Delete the folder {{title}}?",

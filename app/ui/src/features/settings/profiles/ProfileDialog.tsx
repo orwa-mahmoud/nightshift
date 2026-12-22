@@ -1,5 +1,4 @@
-import type { Catalog, CatalogEntryDetail } from "@contracts/catalogs";
-import { CATALOG_ACTIONS } from "@contracts/catalogs";
+import type { Catalog, CatalogEntryDetail, ProfileUse } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
 import { Group, Stack } from "@mantine/core";
 import { useCatalogEntry } from "@shared/catalogs/api";
@@ -10,23 +9,24 @@ import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import { Dialog } from "@shared/ui/Dialog";
 import { QueryState } from "@shared/ui/QueryState";
 import { useTranslation } from "react-i18next";
-import { changeProfiles } from "./api";
-import { pickOptions } from "./ProfileCard";
+import { deleteProfile, usesProfile } from "./api";
+import { DeletionNote, pickOptions } from "./ProfileCard";
 
 interface Props {
   readonly catalog: Catalog;
   readonly catalogs: readonly Catalog[];
+  readonly projects: readonly ProfileUse[];
   readonly profileKey: string;
   readonly onChange: (run: () => Promise<unknown>) => void;
   readonly onClose: () => void;
 }
 
 /** A profile's name, description and text. A broken one has no card to choose its parts on, so they are asked for here and it can be deleted here. */
-const Editing = ({ catalog, catalogs, detail, onChange, onClose }: Readonly<Omit<Props, "profileKey"> & { detail: CatalogEntryDetail }>) => {
-  const { t } = useTranslation(NAMESPACES.settings);
+const Editing = ({ catalog, catalogs, projects, detail, onChange, onClose }: Readonly<Omit<Props, "profileKey"> & { detail: CatalogEntryDetail }>) => {
   const { t: tCatalogs } = useTranslation(NAMESPACES.catalogs);
   const { entry, problems } = detail;
   const broken = problems.length > 0;
+  const users = projects.filter((project) => usesProfile(project, entry.key));
   return (
     <Stack gap="md">
       <EntryProblems problems={problems} />
@@ -38,9 +38,9 @@ const Editing = ({ catalog, catalogs, detail, onChange, onClose }: Readonly<Omit
             size="xs"
             label={tCatalogs("entry.delete")}
             title={tCatalogs("dialog.deleteEntry", { title: entry.title })}
-            body={t("profiles.deleteBody")}
+            body={<DeletionNote entry={entry} users={users} />}
             onConfirm={() => {
-              onChange(() => changeProfiles({ action: CATALOG_ACTIONS.remove, key: entry.key }));
+              onChange(() => deleteProfile(entry, users));
               onClose();
             }}
           />

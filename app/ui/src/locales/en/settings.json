@@ -271,7 +271,8 @@
     "permissionsOfProject": "The project's own",
     "edit": "Change its name and text",
     "copy": "Make a copy",
-    "missing": "{{name}} is no longer in the catalog, so the recommended one is used.",
+    "missing": "{{name}} is not in the catalog every project reads. A project with its own uses that one; any other uses the recommended one.",
+    "ownHolds": "It has its own profile of this name.",
     "deleteBody": "The profile is removed. The templates it names stay.",
     "deleteReplaced": "Your version is removed, and the one that comes with Nightshift is used again.",
     "deleteUsed": "Used by {{projects}}. No profile is chosen there afterwards."

@@ -30,7 +30,10 @@ export const saveProfile = async (key: string, title: string, description: strin
 export const chooseFor = (projectId: string, profile: string | null) =>
   sendJson<ProfileChoice>(fillPath(CATALOGS_PATHS.projectProfile, { projectId }), "POST", { profile } satisfies ProfileChoice);
 
-/** Deletes the person's profile. The projects that chose it choose none again, unless a shipped one answers at the same key. */
+/** Whether the project uses the person's or the shipped profile at `key`, and not one of its own there. */
+export const usesProfile = (project: ProfileUse, key: string): boolean => project.profile === key && !project.own.includes(key);
+
+/** Deletes the person's profile. The projects that use it choose none again, unless a shipped one answers at the same key. */
 export const deleteProfile = async (entry: Pick<CatalogEntry, "key" | "replaced">, users: readonly ProfileUse[]) => {
   await changeProfiles({ action: CATALOG_ACTIONS.remove, key: entry.key });
   if (entry.replaced.length === 0) await Promise.all(users.map((project) => chooseFor(project.id, null)));

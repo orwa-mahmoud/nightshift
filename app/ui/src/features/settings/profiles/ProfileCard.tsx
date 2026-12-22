@@ -2,6 +2,7 @@ import { CATALOG_ACTIONS, CATALOG_SCOPES, PERMISSION_WORDS, PROFILE_PERMISSIONS,
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Checkbox, Group, Menu, Paper, SegmentedControl, Select, SimpleGrid, Stack, Text } from "@mantine/core";
 import type { FactOption } from "@shared/catalogs/EntryForm";
+import { hidingKey } from "@shared/catalogs/hiding";
 import { Refusal } from "@shared/catalogs/Refusal";
 import { scopeOf } from "@shared/catalogs/scopes";
 import { SourceBadge } from "@shared/catalogs/SourceBadge";
@@ -10,7 +11,7 @@ import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { IconCopy, IconDots, IconEye, IconEyeOff, IconPencil, IconTrash } from "@tabler/icons-react";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { changeProfiles, chooseFor, deleteProfile, saveProfile, useProfileChange } from "./api";
+import { changeProfiles, chooseFor, deleteProfile, saveProfile, useProfileChange, usesProfile } from "./api";
 import classes from "./profiles.module.css";
 
 const ICON = 14;
@@ -26,8 +27,22 @@ export const pickOptions = (catalogs: readonly Catalog[], fact: string): readonl
   return (catalogs.find((catalog) => catalog.name === pick.catalog)?.entries ?? []).map((entry) => ({ value: entry.key, label: entry.title }));
 };
 
+/** What deleting a profile leaves, and the projects it is taken from. */
+export const DeletionNote = ({ entry, users }: Readonly<{ entry: CatalogEntry; users: readonly ProfileUse[] }>) => {
+  const { t } = useTranslation(NAMESPACES.settings);
+  const replaces = entry.replaced.length > 0;
+  return (
+    <Stack gap="xs">
+      <span>{t(replaces ? "profiles.deleteReplaced" : "profiles.deleteBody")}</span>
+      {!replaces && users.length > 0 && <span>{t("profiles.deleteUsed", { projects: users.map((project) => project.name).join(", ") })}</span>}
+    </Stack>
+  );
+};
+
 interface Props {
   readonly entry: CatalogEntry;
+  /** The catalog of profiles. */
+  readonly catalog: Catalog;
   readonly catalogs: readonly Catalog[];
   readonly projects: readonly ProfileUse[];
   /** The address names this profile, so the page goes to it. */
@@ -36,19 +51,19 @@ interface Props {
   readonly onCopy: () => void;
 }
 
-type MenuProps = Pick<Props, "entry" | "projects" | "onEdit" | "onCopy"> & {
+type MenuProps = Pick<Props, "entry" | "catalog" | "projects" | "onEdit" | "onCopy"> & {
   readonly busy: boolean;
   readonly onChange: (run: () => Promise<unknown>) => void;
 };
 
 /** What a person can do with a profile besides choosing its parts. One that ships with Nightshift cannot be deleted. */
-const ProfileMenu = ({ entry, projects, busy, onChange, onEdit, onCopy }: Readonly<MenuProps>) => {
+const ProfileMenu = ({ entry, catalog, projects, busy, onChange, onEdit, onCopy }: Readonly<MenuProps>) => {
   const { t } = useTranslation(NAMESPACES.settings);
   const { t: tCatalogs } = useTranslation(NAMESPACES.catalogs);
   const [deleting, setDeleting] = useState(false);
   const hidden = entry.hiddenFor.includes(CATALOG_SCOPES.person);
-  const users = projects.filter((project) => project.profile === entry.key);
-  const replaces = entry.replaced.length > 0;
+  const hiding = hidingKey(catalog, entry, CATALOG_SCOPES.person);
+  const users = projects.filter((project) => usesProfile(project, entry.key));
   return (
     <>
       <Menu position="bottom-end" withinPortal>
@@ -64,8 +79,8 @@ const ProfileMenu = ({ entry, projects, busy, onChange, onEdit, onCopy }: Readon
           <Menu.Item leftSection={<IconCopy size={ICON} />} onClick={onCopy}>
             {t("profiles.copy")}
           </Menu.Item>
-          <Menu.Item leftSection={hidden ? <IconEye size={ICON} /> : <IconEyeOff size={ICON} />} onClick={() => { onChange(() => changeProfiles({ action: hidden ? CATALOG_ACTIONS.show : CATALOG_ACTIONS.hide, key: entry.key })); }}>
-            {tCatalogs(hidden ? "entry.show" : "entry.hide")}
+          <Menu.Item leftSection={hidden ? <IconEye size={ICON} /> : <IconEyeOff size={ICON} />} onClick={() => { onChange(() => changeProfiles(hidden ? { action: CATALOG_ACTIONS.show, key: hiding } : { action: CATALOG_ACTIONS.hide, key: entry.key })); }}>
+            {tCatalogs(hidden ? (hiding === entry.key ? "entry.show" : "entry.showFolder") : "entry.hide")}
           </Menu.Item>
           {scopeOf(entry.source) !== null && (
             <Menu.Item color="red" leftSection={<IconTrash size={ICON} />} onClick={() => { setDeleting(true); }}>
@@ -77,12 +92,7 @@ const ProfileMenu = ({ entry, projects, busy, onChange, onEdit, onCopy }: Readon
       <ConfirmDialog
         opened={deleting}
         title={tCatalogs("dialog.deleteEntry", { title: entry.title })}
-        body={
-          <Stack gap="xs">
-            <span>{t(replaces ? "profiles.deleteReplaced" : "profiles.deleteBody")}</span>
-            {!replaces && users.length > 0 && <span>{t("profiles.deleteUsed", { projects: users.map((project) => project.name).join(", ") })}</span>}
-          </Stack>
-        }
+        body={<DeletionNote entry={entry} users={users} />}
         action={tCatalogs("entry.delete")}
         onClose={() => { setDeleting(false); }}
         onConfirm={() => { onChange(() => deleteProfile(entry, users)); }}
@@ -92,7 +102,7 @@ const ProfileMenu = ({ entry, projects, busy, onChange, onEdit, onCopy }: Readon
 };
 
 /** One profile: its parts, its permissions and the projects that use it. The parts of one that ships with Nightshift are read, and a copy can change them. */
-export const ProfileCard = ({ entry, catalogs, projects, asked, onEdit, onCopy }: Readonly<Props>) => {
+export const ProfileCard = ({ entry, catalog, catalogs, projects, asked, onEdit, onCopy }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.settings);
   const { t: tCatalogs } = useTranslation(NAMESPACES.catalogs);
   const change = useProfileChange();
@@ -136,7 +146,7 @@ export const ProfileCard = ({ entry, catalogs, projects, asked, onEdit, onCopy }
               </Text>
             )}
           </Stack>
-          <ProfileMenu entry={entry} projects={projects} busy={busy} onChange={onChange} onEdit={onEdit} onCopy={onCopy} />
+          <ProfileMenu entry={entry} catalog={catalog} projects={projects} busy={busy} onChange={onChange} onEdit={onEdit} onCopy={onCopy} />
         </Group>
         {own ? (
           <>
@@ -205,8 +215,9 @@ export const ProfileCard = ({ entry, catalogs, projects, asked, onEdit, onCopy }
               <Checkbox
                 key={project.id}
                 label={project.name}
-                checked={project.profile === entry.key}
-                disabled={busy}
+                {...(project.own.includes(entry.key) ? { description: t("profiles.ownHolds") } : {})}
+                checked={usesProfile(project, entry.key)}
+                disabled={busy || project.own.includes(entry.key)}
                 onChange={(event) => {
                   const on = event.currentTarget.checked;
                   onChange(() => chooseFor(project.id, on ? entry.key : null));
