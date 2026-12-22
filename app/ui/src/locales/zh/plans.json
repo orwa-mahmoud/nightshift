@@ -216,7 +216,9 @@
       "leaveOf": "将{{label}}移出评议会",
       "add": "加入评议会",
       "newSeat": "新的参与者",
-      "characterOf": "{{label}} 的角色"
+      "characterOf": "{{label}} 的角色",
+      "inGroups": "分组：{{groups}}",
+      "told": "获知内容：{{what}}"
     },
     "entries": {
       "none": "还没有人发言。请在下方向评议会提问。",
@@ -256,8 +258,7 @@
       "title": "删除“{{title}}”？",
       "titleMany": "删除 {{number}} 个评议会？",
       "body": "评议会及其参与者的对话将被删除。计划以及在其上作出的决定都会保留。此操作无法撤销。"
-    },
-    "revision": "计划修订版 {{revision}}"
+    }
   },
   "board": {
     "label": "提案板",

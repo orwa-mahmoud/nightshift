@@ -216,7 +216,9 @@
       "leaveOf": "{{label}} を評議会から外す",
       "add": "評議会に加える",
       "newSeat": "新しい参加者",
-      "characterOf": "{{label}} のキャラクター"
+      "characterOf": "{{label}} のキャラクター",
+      "inGroups": "グループ: {{groups}}",
+      "told": "伝える内容: {{what}}"
     },
     "entries": {
       "none": "まだ発言はありません。下から評議会に質問してください。",
@@ -256,8 +258,7 @@
       "title": "「{{title}}」を削除しますか？",
       "titleMany": "{{number}} 件の評議会を削除しますか？",
       "body": "評議会と参加者の会話が削除されます。計画と、そこで決まったことは残ります。元に戻せません。"
-    },
-    "revision": "計画のリビジョン {{revision}}"
+    }
   },
   "board": {
     "label": "提案ボード",

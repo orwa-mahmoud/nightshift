@@ -216,7 +216,9 @@
       "leaveOf": "Take {{label}} out of the council",
       "add": "Add to the council",
       "newSeat": "the new participant",
-      "characterOf": "Character of {{label}}"
+      "characterOf": "Character of {{label}}",
+      "inGroups": "Groups: {{groups}}",
+      "told": "Is told: {{what}}"
     },
     "entries": {
       "none": "Nothing said yet. Ask the council below.",
@@ -256,8 +258,7 @@
       "title": "Delete \"{{title}}\"?",
       "titleMany": "Delete {{number}} councils?",
       "body": "The council and its participants' conversations go. The plan stays, with everything decided on it. This cannot be undone."
-    },
-    "revision": "Plan revision {{revision}}"
+    }
   },
   "board": {
     "label": "Proposal board",

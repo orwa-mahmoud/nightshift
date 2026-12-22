@@ -95,7 +95,7 @@ describe("characters in a planning council", () => {
 
   it("shows each participant's character and where it comes from", async () => {
     start();
-    const [first, second] = await screen.findAllByTestId("council-character");
+    const [first, second] = await screen.findAllByTestId("effective-character");
     await waitFor(() => { expect(first).toHaveTextContent("Ana"); });
     expect(first).toHaveTextContent("chosen for this participant");
     expect(second).toHaveTextContent("No character");
@@ -103,10 +103,12 @@ describe("characters in a planning council", () => {
 
   it("chooses a participant's character, and clears it again", async () => {
     start();
-    await screen.findAllByTestId("council-character");
+    await screen.findAllByTestId("effective-character");
+    await userEvent.click(screen.getByRole("button", { name: "Change: Second" }));
     await pick("Character of Second", "Bo");
     await waitFor(() => { expect(sent.at(-1)).toMatchObject({ url: CHARACTER_PATHS.choices, method: "POST", body: { scope: "participant", target: "p2", council: "c1", character: "bo" } }); });
 
+    await userEvent.click(screen.getByRole("button", { name: "Change: Ana's seat" }));
     await userEvent.click(screen.getByRole("button", { name: "Reset the character for Ana's seat" }));
     await waitFor(() => { expect(sent.at(-1)).toMatchObject({ url: CHARACTER_PATHS.choices, body: { scope: "participant", target: "p1", council: "c1", character: null } }); });
     // The seat stays as it was.
@@ -127,7 +129,7 @@ describe("characters in a planning council", () => {
     plain = true;
     start();
     const rows = await screen.findAllByTestId("council-participant");
-    await waitFor(() => { expect(screen.queryByTestId("council-character")).toBeNull(); });
+    await waitFor(() => { expect(screen.queryByTestId("effective-character")).toBeNull(); });
     expect(rows[0]).toHaveTextContent("claude · opus");
     expect(screen.queryByTestId("character-avatar")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Add a participant" }));

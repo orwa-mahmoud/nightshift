@@ -200,6 +200,9 @@ describe("a planning council", () => {
     await userEvent.click(screen.getByRole("button", { name: "Take Bo out of the council" }));
     await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/participants/p2", method: "DELETE", body: undefined }); });
 
+    // What a participant is told waits behind its own button, so the discussion stays near.
+    expect(screen.queryByRole("combobox", { name: "What Ana is told" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Change: Ana" }));
     await pick("What Ana is told", "Everything said, word for word");
     await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/participants/p1", method: "PATCH", body: { context: "transcript" } }); });
   });
