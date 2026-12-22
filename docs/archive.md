@@ -131,6 +131,14 @@ ones; `ns history-rules` does the same. They never approve a deletion, and they 
 records one. When a later version changes the built-in rules, your copy stays as it is, and Settings,
 Health and Doctor show how the two differ.
 
+To add a rule without copying the rest, write it in the box for your extra rules, or tell your agent:
+"from now on, also keep every price we agreed". Extra rules are followed on top of the rules in use, and win
+where the two disagree, while the built-in rules keep changing with each version. They are kept in
+`.nightshift/settings/extra-history-rules.md`, which a team shares with its other settings.
+
+Every clean-up that condenses records names the rules it used in its report: the built-in ones or your copy, and
+your extra rules. When you ask it to apply directly, it shows you those rules before it deletes anything.
+
 See [retention and archive settings](knobs.md#shift-handoff-and-archive) and the
 [Archive contract](../plugins/nightshift/skills/archive/SKILL.md) for the precise boundaries.
 

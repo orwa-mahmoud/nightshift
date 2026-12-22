@@ -54,6 +54,8 @@
     "changeHistoryRules": "履歴の整理で残すものを変更する",
     "resetHistoryRules": "内蔵の履歴ルールに戻す",
     "compareHistoryRules": "履歴ルールを比較したことを記録する",
+    "changeExtraHistoryRules": "追加の履歴ルールを変更する",
+    "removeExtraHistoryRules": "追加の履歴ルールを削除する",
     "removeKey": "エージェントのキーを削除する",
     "installPlugin": "プラグインをインストールまたは更新する",
     "updateScreens": "アプリを更新する",

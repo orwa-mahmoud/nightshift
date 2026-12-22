@@ -1,0 +1,56 @@
+import type { ExtraHistoryRules as Extra } from "@contracts/templates";
+import { HISTORY_RULES_ACTIONS } from "@contracts/templates";
+import { NAMESPACES } from "@core/constants";
+import { Button, Group, Paper, Stack, Text, Textarea } from "@mantine/core";
+import { useFailureText } from "@shared/api/failure";
+import { PathText } from "@shared/ui/PathText";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useHistoryRulesChange } from "./history-rules";
+
+/**
+ * The project's extra history rules, in a box of their own: a person adds one without copying the
+ * rules they are followed on top of. The box is saved whole, and saving it empty takes them away.
+ */
+export const ExtraHistoryRules = ({ projectId, extra }: Readonly<{ projectId: string; extra: Extra | null }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const { t: tCommon } = useTranslation();
+  const failure = useFailureText();
+  const change = useHistoryRulesChange(projectId);
+  const saved = (extra?.text ?? "").trimEnd();
+  const [typed, setTyped] = useState(saved);
+  useEffect(() => { setTyped(saved); }, [saved]);
+  const wanted = typed.trimEnd();
+  const save = () => { change.mutate(wanted === "" ? { action: HISTORY_RULES_ACTIONS.removeExtra } : { action: HISTORY_RULES_ACTIONS.saveExtra, text: wanted }); };
+  return (
+    <Paper withBorder radius="md" p="sm" data-testid="extra-history-rules">
+      <Stack gap="sm">
+        <Text size="sm" fw={600}>
+          {t("historyRules.extra.title")}
+        </Text>
+        {extra !== null && <PathText path={extra.named} size="xs" c="dimmed" />}
+        <Textarea
+          aria-label={t("historyRules.extra.title")}
+          description={t("historyRules.extra.hint")}
+          placeholder={t("historyRules.extra.example")}
+          value={typed}
+          onChange={(event) => { setTyped(event.currentTarget.value); }}
+          autosize
+          minRows={2}
+          maxRows={14}
+          dir="auto"
+        />
+        {change.error !== null && (
+          <Text size="xs" c="red" role="alert">
+            {failure(change.error)}
+          </Text>
+        )}
+        <Group justify="flex-end">
+          <Button size="compact-sm" loading={change.isPending} disabled={wanted === saved} onClick={save}>
+            {tCommon("actions.save")}
+          </Button>
+        </Group>
+      </Stack>
+    </Paper>
+  );
+};

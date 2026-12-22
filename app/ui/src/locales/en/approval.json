@@ -54,6 +54,8 @@
     "changeHistoryRules": "Change what history cleanup keeps",
     "resetHistoryRules": "Use the built-in history rules again",
     "compareHistoryRules": "Note that the history rules were compared",
+    "changeExtraHistoryRules": "Change your extra history rules",
+    "removeExtraHistoryRules": "Remove your extra history rules",
     "removeKey": "Remove an agent's key",
     "installPlugin": "Install or update the plugin",
     "updateScreens": "Update the app",

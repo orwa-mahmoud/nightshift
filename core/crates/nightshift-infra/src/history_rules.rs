@@ -1,10 +1,14 @@
 //! The rules that say what History cleanup keeps and drops: the one place that answers which rules
-//! are in use and which file they come from, and that changes a project's own copy of them. The
-//! rules shape the condensed history alone; they approve no deletion.
+//! are in use and which file they come from, and that changes a project's own copy of them. A
+//! project can also hold extra rules in a file of their own, which are followed on top of the ones
+//! in use, built-in or a copy, and win where the two disagree. The rules shape the condensed
+//! history alone; they approve no deletion.
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::line_ends;
 use nightshift_domain::template_copy::{self, Marker, Standing};
 
 use crate::rule_change::{self, Scope};
@@ -21,6 +25,9 @@ pub const BUILT_IN: &str = "skills/nightshift/references/history/keep-drop.md";
 const FOLDER: &str = "settings";
 /// What the name of a copy starts with.
 const NAME: &str = "history-rules";
+/// The file of the extra rules, in the same folder. Its name does not start as a copy's does, so a
+/// reset never removes it.
+const EXTRA: &str = "extra-history-rules.md";
 /// The most copies looked through for a free name.
 const MOST_COPIES: u32 = 100;
 
@@ -44,6 +51,15 @@ impl Source {
     }
 }
 
+/// The project's extra rules.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Extra {
+    /// Their file, as a message names it.
+    pub named: String,
+    /// The rules, as Markdown.
+    pub text: String,
+}
+
 /// The rules in use and where they come from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InUse {
@@ -54,12 +70,14 @@ pub struct InUse {
     pub text: String,
     /// The copy the setting names, also when it cannot be read and the built-in rules answer.
     pub copy: Option<Template>,
+    /// The rules followed on top of these, which win where the two disagree.
+    pub extra: Option<Extra>,
 }
 
 /// The rules the project uses.
 ///
 /// # Errors
-/// The project's settings or the built-in rules cannot be read.
+/// The project's settings, its extra rules or the built-in rules cannot be read.
 pub fn in_use(plugin: &Path, site: &Site) -> Result<InUse, String> {
     let rules = settings_view::project_rules(site)?;
     answer(plugin, site, templates::named(&rules, SETTING))
@@ -68,15 +86,16 @@ pub fn in_use(plugin: &Path, site: &Site) -> Result<InUse, String> {
 /// The rules the shift of `site` uses: the copy its own settings name, else the project's.
 ///
 /// # Errors
-/// The built-in rules cannot be read.
+/// The extra rules or the built-in rules cannot be read.
 pub fn in_use_by_shift(plugin: &Path, site: &Site) -> Result<InUse, String> {
     let (block, key) = SETTING.split_once('.').unwrap_or((SETTING, ""));
     let named = prefs::pref_read_only(site, block, key);
     answer(plugin, site, Some(named.as_str()).filter(|n| !n.is_empty()))
 }
 
-/// The rules of the copy at `named`, else the built-in ones.
+/// The rules of the copy at `named`, else the built-in ones, with the extra rules.
 fn answer(plugin: &Path, site: &Site, named: Option<&str>) -> Result<InUse, String> {
+    let extra = extra_rules(site)?;
     let copy = named.map(|path| templates::read(plugin, site, SETTING, path, Some(BUILT_IN)));
     if let Some(own) = copy.as_ref().filter(|c| c.standing != Standing::Missing) {
         return Ok(InUse {
@@ -84,6 +103,7 @@ fn answer(plugin: &Path, site: &Site, named: Option<&str>) -> Result<InUse, Stri
             file: own.file.clone(),
             text: own.text.clone(),
             copy,
+            extra,
         });
     }
     let file = plugin.join(BUILT_IN);
@@ -98,7 +118,68 @@ fn answer(plugin: &Path, site: &Site, named: Option<&str>) -> Result<InUse, Stri
         file,
         text,
         copy,
+        extra,
     })
+}
+
+/// Where the extra rules are kept, as a message names it.
+#[must_use]
+pub fn extra_named(site: &Site) -> String {
+    format!("{}/{EXTRA}", site.name(FOLDER))
+}
+
+/// The project's extra rules; `None` when it has none.
+///
+/// # Errors
+/// Their file is there and cannot be read. A clean-up that went on would drop what they keep.
+fn extra_rules(site: &Site) -> Result<Option<Extra>, String> {
+    let named = extra_named(site);
+    let file = folder(site).join(EXTRA);
+    let unread = |why: &str| {
+        format!(
+            "the extra history rules in {named} cannot be read: {why}. Save the file as plain UTF-8 text in the project, or take the extra rules away with ns history-rules remove-extra"
+        )
+    };
+    let text = match fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(unread(&e.to_string())),
+    };
+    if !templates::in_project(site, &file) {
+        return Err(unread("it leads to a file outside the project"));
+    }
+    Ok(Some(Extra { named, text }).filter(|extra| !extra.text.trim().is_empty()))
+}
+
+/// Write `text` as the project's extra rules, in place of the ones it has; the rules they are
+/// followed on top of stay as they are. Answers whether anything was written.
+///
+/// # Errors
+/// The text holds no rules, or the file cannot be read or written.
+pub fn save_extra(site: &Site, text: &str) -> Result<bool, String> {
+    if text.trim().is_empty() {
+        return Err("the extra rules are empty; write at least one, or take them away".to_owned());
+    }
+    let held = extra_rules(site)?.map_or_else(String::new, |extra| extra.text);
+    let next = line_ends::kept(&held, &format!("{}\n", text.trim_end()));
+    if next == held {
+        return Ok(false);
+    }
+    put(&folder(site).join(EXTRA), &next)?;
+    Ok(true)
+}
+
+/// Take the project's extra rules away; the rules they were followed on top of stay as they are.
+/// Answers whether there were any.
+///
+/// # Errors
+/// Their file could not be removed.
+pub fn remove_extra(site: &Site) -> Result<bool, String> {
+    match fs::remove_file(folder(site).join(EXTRA)) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(format!("{} was not removed: {e}", extra_named(site))),
+    }
 }
 
 /// What saving rules did.
@@ -142,9 +223,17 @@ pub fn write_rules(plugin: &Path, site: &Site, text: &str) -> Result<Saved, Stri
     }
 }
 
-/// The folder the copies Nightshift makes are kept in.
+/// The folder the copies Nightshift makes and the extra rules are kept in.
 fn folder(site: &Site) -> PathBuf {
     site.workspace().join(site.name(FOLDER))
+}
+
+/// Write `text` to `file`, whose folder is made when it is not there.
+fn put(file: &Path, text: &str) -> Result<(), String> {
+    file.parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| write::replace(file, text))
+        .map_err(|e| format!("{} was not written: {e}", paths::shown(file)))
 }
 
 /// Write `text` as a new copy, under the first name no other text has.
@@ -167,9 +256,7 @@ fn make(site: &Site, text: &str) -> Result<Saved, String> {
             )
         })?;
     let file = folder.join(&name);
-    fs::create_dir_all(&folder)
-        .and_then(|()| write::replace(&file, text))
-        .map_err(|e| format!("{} was not written: {e}", paths::shown(&file)))?;
+    put(&file, text)?;
     Ok(Saved::Made {
         named: format!("{}/{name}", site.name(FOLDER)),
         file,

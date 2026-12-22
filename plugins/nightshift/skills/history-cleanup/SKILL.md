@@ -44,15 +44,17 @@ When the owner asks to condense, summarize or delete the records themselves, org
 Organize History does, then delete the originals whose facts now live in its two layers, on the owner's
 yes, and record each deletion. Read `$NIGHTSHIFT_PLUGIN_ROOT/skills/organize-history/SKILL.md` in full,
 and follow it to the end of its Write section (and its Later reviews section on a later review). Its two
-layers, `Covers:` and `Removed:` lines are the ones this skill reads and keeps.
+layers, `Covers:` and `Removed:` lines are the ones this skill reads and keeps. So are its rules: what
+`ns history-rules` prints, the extra ones included, and nothing else says what the condensed history
+keeps. None of them approves a deletion.
 
 The owner may ask for everything Organize History takes, and:
 
 - **Whether to ask before deleting.** By default the review proposes what can go and waits for the
   owner's answer. When the owner asks to apply it directly ("apply directly", "apply direct", "don't
   ask, just delete", or `--apply-direct` written after the command), that is the yes in advance for
-  the originals this review condenses: delete them without proposing first, under the same rules
-  below, and report what went.
+  the originals this review condenses: show the rules it followed, then delete them without proposing
+  first, in the same way as below, and report what went.
 
 ## Delete what was condensed — only on the owner's yes
 
@@ -70,11 +72,19 @@ when `git -C <its folder> log -1 --format=%h -- <file>` prints one and `git -C <
 the workspace first either way: `--export <folder>` for shift folders, a plain copy compared with the
 original for single files.
 
-Then ask the owner, and wait: all, some (named), or none. Silence or an unclear answer is none.
+Then ask the owner, and wait: all, some (named), or none. Open the question with the `Rules used:` line
+that `ns history-rules` printed, so they know what the condensed history was told to keep. Silence or an
+unclear answer is none.
+
 When the owner asked to apply directly, skip the question: every record you would have proposed is
-approved, and the report lists each deleted path with whether it can come back, and from where. An unattended
-run deletes only when its order says to apply directly; otherwise it writes the proposal into the
-report and stops there.
+approved, and the report lists each deleted path with whether it can come back, and from where. **Show the
+rules first.** Before anything is deleted, in either of the two ways below, write to the owner the
+`Rules used:` line and every rule this review followed, in full, as `ns history-rules` printed them: the
+rules, then the extra ones. Write them out yourself, since the output of a command does not reach the
+owner, and go on without waiting for a yes.
+
+An unattended run deletes only when its order says to apply directly, and then writes the same rules into its
+report before it deletes; otherwise it writes the proposal into the report and stops there.
 
 Delete exactly the approved paths and nothing else, and only while no shift is armed in this
 workspace. Where the owner approved a whole shift folder, run `ns retain-history --condensed` first: for each
@@ -108,5 +118,5 @@ line.
 
 ## Report
 
-Report as Organize History says, and name each deleted path and the `Removed:` line that records
-it.
+Report as Organize History says, the `Rules used:` line included, and name each deleted path and the
+`Removed:` line that records it.

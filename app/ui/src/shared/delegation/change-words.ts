@@ -69,6 +69,8 @@ const DOES = {
   "history-rules.save": "changeHistoryRules",
   "history-rules.reset": "resetHistoryRules",
   "history-rules.seen": "compareHistoryRules",
+  "history-rules.save-extra": "changeExtraHistoryRules",
+  "history-rules.remove-extra": "removeExtraHistoryRules",
   "agent.key.remove": "removeKey",
   "agent.plugin.install": "installPlugin",
   "agent.try": "tryAgent",

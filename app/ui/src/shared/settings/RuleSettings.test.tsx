@@ -1,5 +1,5 @@
 import type { RuleSetting } from "@contracts/plans";
-import { HISTORY_RULES_ACTIONS, HISTORY_RULES_SOURCES, type HistoryRules, type HistoryRulesCopy, LINE_SIDES, TEMPLATE_STANDINGS } from "@contracts/templates";
+import { type ExtraHistoryRules, HISTORY_RULES_ACTIONS, HISTORY_RULES_SOURCES, type HistoryRules, type HistoryRulesChange, type HistoryRulesCopy, LINE_SIDES, TEMPLATE_STANDINGS } from "@contracts/templates";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
@@ -34,8 +34,23 @@ describe("the search of a plan's settings", () => {
   });
 });
 
-const BUILT_IN: HistoryRules = { source: HISTORY_RULES_SOURCES.builtIn, file: "/plugin/keep-drop.md", text: "# What is kept\n\n## Keep\n\n- every decision;\n", copy: null };
+const BUILT_IN: HistoryRules = { source: HISTORY_RULES_SOURCES.builtIn, file: "/plugin/keep-drop.md", text: "# What is kept\n\n## Keep\n\n- every decision;\n", copy: null, extra: null };
 const COPY: HistoryRulesCopy = { setting: HISTORY_RULES_SETTING, named: "docs/history.md", standing: TEMPLATE_STANDINGS.current, madeFrom: "0.62.1", builtIn: "keep-drop.md", difference: [], goesWithReset: false };
+const EXTRA: ExtraHistoryRules = { named: ".nightshift/settings/extra-history-rules.md", text: "- every price;\n" };
+
+/** The rules once a change to them is made. */
+const changed = (rules: HistoryRules, { action, text = "" }: HistoryRulesChange): HistoryRules => {
+  switch (action) {
+    case HISTORY_RULES_ACTIONS.save:
+      return { ...rules, source: HISTORY_RULES_SOURCES.copy, text, copy: COPY };
+    case HISTORY_RULES_ACTIONS.saveExtra:
+      return { ...rules, extra: { ...EXTRA, text: `${text}\n` } };
+    case HISTORY_RULES_ACTIONS.removeExtra:
+      return { ...rules, extra: null };
+    default:
+      return BUILT_IN;
+  }
+};
 
 /** The history rules as the project's settings show them, and the changes sent to them. */
 const openRules = async (rules: HistoryRules) => {
@@ -45,8 +60,7 @@ const openRules = async (rules: HistoryRules) => {
     if (!url.endsWith("/history-rules")) return Response.json({ settings: [{ ...setting(HISTORY_RULES_SETTING), kind: "text", value: "", builtIn: "" }] });
     if (method === "POST") {
       sent.push(body);
-      const { action, text } = body as { action: string; text?: string };
-      now = action === HISTORY_RULES_ACTIONS.save ? { ...now, source: HISTORY_RULES_SOURCES.copy, text: text ?? "", copy: COPY } : BUILT_IN;
+      now = changed(now, body as HistoryRulesChange);
     }
     return Response.json({ rules: now });
   });
@@ -70,6 +84,24 @@ describe("the history rules in a project's settings", () => {
     await waitFor(() => { expect(sent).toEqual([{ action: HISTORY_RULES_ACTIONS.save, text: "# What is kept\n\n## Keep\n\n- every price;\n" }]); });
     expect(await screen.findByText("every price;")).toBeInTheDocument();
     expect(screen.getByTestId("history-rules")).toHaveAttribute("data-source", HISTORY_RULES_SOURCES.copy);
+  });
+
+  it("saves a rule typed in the extra box without a copy of the rules in use, and takes it away when the box is saved empty", async () => {
+    const { sent } = await openRules(BUILT_IN);
+    const box = within(screen.getByTestId("extra-history-rules"));
+    const field = box.getByRole("textbox", { name: "Your extra rules" });
+    const save = box.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    fireEvent.change(field, { target: { value: "- every price;" } });
+    fireEvent.click(save);
+    expect(await box.findByText(EXTRA.named)).toBeInTheDocument();
+    expect(sent).toEqual([{ action: HISTORY_RULES_ACTIONS.saveExtra, text: "- every price;" }]);
+    expect(screen.getByTestId("history-rules")).toHaveAttribute("data-source", HISTORY_RULES_SOURCES.builtIn);
+    fireEvent.change(field, { target: { value: "" } });
+    await waitFor(() => { expect(save).toBeEnabled(); });
+    fireEvent.click(save);
+    await waitFor(() => { expect(sent.at(-1)).toEqual({ action: HISTORY_RULES_ACTIONS.removeExtra }); });
+    await waitFor(() => { expect(box.queryByText(EXTRA.named)).toBeNull(); });
   });
 
   it("goes back to the built-in rules only after a yes, which says the person's own file stays", async () => {

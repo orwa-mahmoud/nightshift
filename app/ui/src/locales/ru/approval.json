@@ -54,6 +54,8 @@
     "changeHistoryRules": "Изменить, что сохраняет уборка истории",
     "resetHistoryRules": "Вернуть встроенные правила истории",
     "compareHistoryRules": "Отметить, что правила истории сравнены",
+    "changeExtraHistoryRules": "Изменить дополнительные правила истории",
+    "removeExtraHistoryRules": "Убрать дополнительные правила истории",
     "removeKey": "Удалить ключ агента",
     "installPlugin": "Установить или обновить плагин",
     "updateScreens": "Обновить приложение",

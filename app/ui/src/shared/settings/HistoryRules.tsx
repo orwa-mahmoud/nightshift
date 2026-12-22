@@ -14,6 +14,7 @@ import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ExtraHistoryRules } from "./ExtraHistoryRules";
 import { useHistoryRules, useHistoryRulesChange } from "./history-rules";
 
 /** The rules are wrapped in their file; read here, their lines flow as paragraphs. */
@@ -149,15 +150,21 @@ const RulesInUse = ({ projectId, rules }: Readonly<{ projectId: string; rules: R
 };
 
 /**
- * The rules that say what History cleanup keeps and drops, in full: the built-in ones or the
- * project's own copy, to edit and to go back from. A copy made from built-in rules that have
- * changed since says so and shows how the two differ, and stays as it is.
+ * The rules that say what History cleanup keeps and drops: a box for the project's extra ones, then
+ * the ones they are followed on top of, in full, the built-in ones or the project's own copy, to
+ * edit and to go back from. A copy made from built-in rules that have changed since says so and
+ * shows how the two differ, and stays as it is.
  */
 export const HistoryRules = ({ projectId }: Readonly<{ projectId: string }>) => {
   const read = useHistoryRules(projectId);
   return (
     <QueryState isPending={read.isPending} error={read.error} hasData={read.data !== undefined} onRetry={() => void read.refetch()}>
-      {read.data !== undefined && <RulesInUse projectId={projectId} rules={read.data} />}
+      {read.data !== undefined && (
+        <Stack gap="sm">
+          <ExtraHistoryRules projectId={projectId} extra={read.data.extra} />
+          <RulesInUse projectId={projectId} rules={read.data} />
+        </Stack>
+      )}
     </QueryState>
   );
 };
