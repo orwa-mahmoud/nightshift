@@ -405,7 +405,7 @@ fn signed_out(w: &Watch, h: &dyn WatchHost, pace: &mut Pace) {
     }
 }
 
-/// A revival took: forget the idle episode, record how, and leave the owner the notice.
+/// A revival took: forget the idle episode, and record how the session had stopped.
 pub(super) fn revived(
     w: &Watch,
     h: &dyn WatchHost,
@@ -432,9 +432,7 @@ pub(super) fn revived(
         "limited" | "idle" => "stopped at a usage limit",
         _ => "died",
     };
-    if let Some(line) = h.revived_notice(w, how) {
-        watch::park_minute(&w.site, &line);
-    }
+    h.log_revived(w, how);
 }
 
 pub(super) fn failed_revival(

@@ -532,10 +532,11 @@ impl WatchHost for Cursor {
         }
     }
 
-    fn revived_notice(&self, w: &Watch, how: &str) -> Option<String> {
-        let cmd = host_adapter::cursor_resume_command(&w.site, &w.project)?;
-        w.log(&format!("watchman: revived in a CLI worker — {cmd}"));
-        Some(format!("the shift session {how} and the watchman revived it in a CLI worker. To see it, run this in a terminal: {cmd}. To stop it, ask Nightshift to stop."))
+    fn log_revived(&self, w: &Watch, how: &str) {
+        let Some(cmd) = host_adapter::cursor_resume_command(&w.site, &w.project) else {
+            return;
+        };
+        w.log(&format!("watchman: revived in a CLI worker after the session {how} — to see it, run this in a terminal: {cmd}; to stop it, ask Nightshift to stop"));
     }
 
     fn rebaseline(&mut self, w: &Watch) {

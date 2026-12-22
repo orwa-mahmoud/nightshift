@@ -362,16 +362,16 @@ impl WatchHost for Claude {
         nightshift_infra::lease::report("restored", result);
     }
 
-    fn revived_notice(&self, w: &Watch, how: &str) -> Option<String> {
+    fn log_revived(&self, w: &Watch, how: &str) {
         let id = w.session();
-        if id.is_empty() {
-            w.log("watchman: resumed session returned — re-checking next wake");
-            return Some(format!(
-                "the shift session {how} and the watchman revived it (details in shift-log.md)."
-            ));
-        }
-        w.log(&format!("watchman: resumed session returned — the night is one thread: claude --resume {id} · vscode://anthropic.claude-code/open?session={id}"));
-        Some(format!("the shift session {how} and the watchman revived it. One thread: claude --resume {id} · cursor://anthropic.claude-code/open?session={id} · vscode://anthropic.claude-code/open?session={id}"))
+        let next = if id.is_empty() {
+            "re-checking next wake".to_owned()
+        } else {
+            format!("the night is one thread: claude --resume {id} · cursor://anthropic.claude-code/open?session={id} · vscode://anthropic.claude-code/open?session={id}")
+        };
+        w.log(&format!(
+            "watchman: resumed session returned after it {how} — {next}"
+        ));
     }
 
     fn backoff_due(&self, w: &Watch) -> bool {

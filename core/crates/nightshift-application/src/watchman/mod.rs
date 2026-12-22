@@ -76,8 +76,9 @@ pub(crate) trait WatchHost {
     fn restore_lease(&self, w: &Watch) {
         lease::report("restored", lease::restore_interactive(&w.site));
     }
-    /// The notice a revival leaves the owner, after its log line; `None` for none.
-    fn revived_notice(&self, w: &Watch, how: &str) -> Option<String>;
+    /// Write the revival into the shift log: that it returned, `how` the session had stopped, and
+    /// how to open its conversation. It is an event, and leaves no record of its own.
+    fn log_revived(&self, w: &Watch, how: &str);
     /// Mark the wake's baseline for growth checks.
     fn rebaseline(&mut self, w: &Watch) {
         touch(&w.tick);

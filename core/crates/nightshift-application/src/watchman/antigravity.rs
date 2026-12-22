@@ -115,7 +115,7 @@ impl WatchHost for Antigravity {
         }
     }
 
-    fn revived_notice(&self, w: &Watch, how: &str) -> Option<String> {
+    fn log_revived(&self, w: &Watch, how: &str) {
         let id = w.session();
         let thread = if id.is_empty() {
             String::new()
@@ -123,16 +123,8 @@ impl WatchHost for Antigravity {
             format!(": agy --conversation {id}")
         };
         w.log(&format!(
-            "watchman: revival returned — the night continues{thread}"
+            "watchman: revival returned after the session {how} — the night continues{thread}"
         ));
-        let one = if id.is_empty() {
-            String::new()
-        } else {
-            format!(". One thread: agy --conversation {id}")
-        };
-        Some(format!(
-            "the shift session {how} and the watchman revived it{one}"
-        ))
     }
 
     fn rebaseline(&mut self, w: &Watch) {

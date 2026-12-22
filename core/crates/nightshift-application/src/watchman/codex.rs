@@ -217,13 +217,13 @@ impl WatchHost for Codex {
         }
     }
 
-    fn revived_notice(&self, w: &Watch, how: &str) -> Option<String> {
+    fn log_revived(&self, w: &Watch, how: &str) {
         let id = w.session();
         let kind = codex_identity_kind(&id);
         if w.agent_is_default && kind != "resumable" && kind != "missing" {
             w.note("fresh-fallback", "");
-            w.log("watchman: revival returned — a fresh session; the punch list is the handover");
-            return Some(format!("the shift session {how} and the watchman started a fresh session; the punch list is the handover"));
+            w.log(&format!("watchman: revival returned after the session {how} — a fresh session; the punch list is the handover"));
+            return;
         }
         let thread = if id.is_empty() {
             String::new()
@@ -231,16 +231,8 @@ impl WatchHost for Codex {
             format!(": codex resume {id}")
         };
         w.log(&format!(
-            "watchman: revival returned — the night continues{thread}"
+            "watchman: revival returned after the session {how} — the night continues{thread}"
         ));
-        let one = if id.is_empty() {
-            String::new()
-        } else {
-            format!(". One thread: codex resume {id}")
-        };
-        Some(format!(
-            "the shift session {how} and the watchman revived it{one}"
-        ))
     }
 
     fn rebaseline(&mut self, w: &Watch) {
