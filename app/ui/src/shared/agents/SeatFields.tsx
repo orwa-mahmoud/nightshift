@@ -6,7 +6,7 @@ import { Link } from "react-router";
 import { seatOf } from "@contracts/agents";
 import { ModelFlag } from "./ModelFlag";
 import { AGENTS_PAGE_PATHS } from "./paths";
-import { EFFORT_GAPS } from "./use-efforts";
+import { EFFORT_GAPS, type EffortGap } from "./use-efforts";
 import { AGENT_FLAGS, MODEL_GAPS, type SeatOffer, type SeatParts, seatOfParts } from "./use-seat-offer";
 
 type SeatFieldProps = Readonly<{
@@ -28,6 +28,20 @@ const WithAgentsPage = ({ host, children }: Readonly<{ host: string | undefined;
   );
 };
 
+/** What a list of agents says while it offers none: they are being asked, could not be read, or none can do this and where to set one up. */
+export const NoAgentWords = ({ reading, unread }: Readonly<{ reading: boolean; unread: boolean }>) => {
+  const { t } = useTranslation(NAMESPACES.agents);
+  if (unread) return t("seat.unread");
+  return reading ? t("seat.reading") : <WithAgentsPage host={undefined}>{t("seat.noAgent")}</WithAgentsPage>;
+};
+
+/** Why the seat of `host`, called `agent`, has no effort to pick, and where its agent's efforts are added. */
+export const EffortGapWords = ({ gap, host, agent }: Readonly<{ gap: EffortGap; host: string | undefined; agent: string }>) => {
+  const { t } = useTranslation(NAMESPACES.agents);
+  const said = t(`seat.effort.${gap}`, { agent });
+  return gap === EFFORT_GAPS.unlisted ? <WithAgentsPage host={host}>{said}</WithAgentsPage> : said;
+};
+
 /** What needs saying about a value that is saved and no longer offered. */
 const Flag = ({ children }: Readonly<{ children: ReactNode }>) => (
   <Text size="xs" c="orange" role="status">
@@ -44,14 +58,10 @@ const useSearchable = () => {
 export const AgentSelect = ({ offer, onChange, empty, cannot, ...field }: SeatFieldProps & Readonly<{ empty: string; cannot: string }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const search = useSearchable();
-  const description = (): ReactNode => {
-    if (offer.unread) return t("seat.unread");
-    if (offer.agents.length > 0) return empty;
-    return offer.reading ? t("seat.reading") : <WithAgentsPage host={undefined}>{t("seat.noAgent")}</WithAgentsPage>;
-  };
+  const description = offer.unread || offer.agents.length === 0 ? <NoAgentWords reading={offer.reading} unread={offer.unread} /> : empty;
   return (
     <Stack gap={4}>
-      <Select {...field} {...search} description={description()} error={offer.agentFlag === AGENT_FLAGS.cannot ? cannot : undefined} data={offer.agents} value={offer.picked} onChange={(host) => { onChange(offer.withAgent(host ?? "")); }} clearable />
+      <Select {...field} {...search} description={description} error={offer.agentFlag === AGENT_FLAGS.cannot ? cannot : undefined} data={offer.agents} value={offer.picked} onChange={(host) => { onChange(offer.withAgent(host ?? "")); }} clearable />
       {offer.agentFlag === AGENT_FLAGS.gone && (
         <Flag>
           <WithAgentsPage host={undefined}>{t("seat.gone", { agent: offer.title })}</WithAgentsPage>
@@ -95,9 +105,7 @@ export const EffortSelect = ({ offer, onChange, placeholder, ...field }: SeatFie
   const { seat, effortGap, title } = offer;
   const description = (): ReactNode => {
     if (offer.picked === null) return t("seat.model.agentFirst");
-    if (effortGap === null) return undefined;
-    const said = t(`seat.effort.${effortGap}`, { agent: title });
-    return effortGap === EFFORT_GAPS.unlisted ? <WithAgentsPage host={seatOf(seat.host)?.host}>{said}</WithAgentsPage> : said;
+    return effortGap === null ? undefined : <EffortGapWords gap={effortGap} host={seatOf(seat.host)?.host} agent={title} />;
   };
   return (
     <Stack gap={4}>
