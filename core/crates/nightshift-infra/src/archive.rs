@@ -193,12 +193,16 @@ pub fn share_tag() -> String {
     crate::ids::random_hex(6)
 }
 
-/// The folder one shift is filed into, by the archive layout.
+/// The folder one shift is filed into: the one it claimed at an earlier ending, whatever day that
+/// was and whatever it was called then, else a new one named by the archive layout.
 ///
 /// # Errors
 /// The archive root is refused or the folder could not be claimed.
 pub fn archive_dir(site: &Site, date: &str, id: &str, name: &str) -> Result<PathBuf, String> {
     let root = root(site).ok_or("archive.root must name a directory inside .nightshift/")?;
+    if let Some(own) = folder_of(site, id) {
+        return Ok(own);
+    }
     let tag = if site_shares(site, "summaries") {
         if id == "unknown" {
             share_tag()
@@ -262,7 +266,8 @@ pub fn group(site: &Site, date: &str, id: &str) -> Result<PathBuf, String> {
     archive_dir(site, date, id, &name)
 }
 
-/// The archive folder a shift with that id claimed.
+/// The archive folder a shift with that id claimed. When several carry its claim, the one that
+/// holds its punch list is the shift, and the others were left by an earlier ending of it.
 #[must_use]
 pub fn folder_of(site: &Site, id: &str) -> Option<PathBuf> {
     if id.is_empty()
@@ -277,8 +282,13 @@ pub fn folder_of(site: &Site, id: &str) -> Option<PathBuf> {
         .map(|e| e.path())
         .collect();
     dirs.sort();
-    dirs.into_iter()
-        .find(|d| d.is_dir() && !is_link(d) && shift_id_of(d).as_deref() == Some(id))
+    dirs.retain(|d| d.is_dir() && !is_link(d) && shift_id_of(d).as_deref() == Some(id));
+    let list = site
+        .layout()
+        .relative("punch-list", "")
+        .map(|rel| nightshift_domain::layout::filed_rel(&rel).to_owned())?;
+    let whole = dirs.iter().position(|d| d.join(&list).is_file());
+    dirs.into_iter().nth(whole.unwrap_or_default())
 }
 
 /// The shift policy filed for that shift, where it is filed now or under the older names.

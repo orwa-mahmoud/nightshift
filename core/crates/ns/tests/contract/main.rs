@@ -11,6 +11,7 @@ mod allowance;
 mod app_start;
 mod architecture;
 mod archive_files;
+mod archive_folder;
 mod archive_index;
 mod archive_receipts;
 mod archive_root;
