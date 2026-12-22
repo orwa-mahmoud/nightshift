@@ -532,7 +532,9 @@ Cursor watchman covers the rest: it revives a shift whose turn ended early, and 
 ticked, a stop-work order is present, or the deadline has passed, and the bound session is gone or
 idle, it runs the same ending as the stop hook. A conversation held
 over Cursor's Agent Client Protocol server (`agent acp`), as the app's chats are, runs no hook at
-all. A project
+all and loads no plugin. The app tells such a chat where the skills of the Nightshift copy installed in
+Cursor are, and the chat reads the one it is asked to use. A plan room opened from it holds back no
+command: the chat plans because the skill says so. A project
 `.cursor/hooks.json` is a separate source and is not required. One that points at
 Nightshift's own hook scripts runs those hooks a second time, so Setup does not write
 that file. Remove it while the plugin is installed; Doctor names the file.

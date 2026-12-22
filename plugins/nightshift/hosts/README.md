@@ -42,6 +42,7 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_CHAT_IMAGE_BYTES` | The largest image the host takes, counted as the base64 text that carries it. A larger one goes by its path. Empty means the host states no limit. |
 | `NS_HOST_CHAT_IMAGE_BY` | How an image goes: `data` inside the message, or `path` for a host that reads the image from its path. A host whose protocol says, when a conversation opens, whether its prompts take images is held to that answer. |
 | `NS_HOST_CHAT_FILES` | How the agent reaches a file attached to a message: `path` when it reads files on the computer that runs the app. Empty means it cannot, and a file that cannot go as an image is refused with the reason. |
+| `NS_HOST_CHAT_SKILLS` | `1` when a conversation with the app loads the skills of the installed plugin. Empty means it does not, and its instructions name the folder of the installed copy's skills. |
 | `NS_HOST_CHAT_EFFORT` | How a conversation with the app takes an effort: `native` when the host's connector passes the level on its own, `model` when the level is part of the model id. Empty means a conversation has no separate effort. |
 | `NS_HOST_PROJECT_ENV` | Variables, in order, that name the project. Then the payload `cwd`, then the working directory. The first is the one a worker the runtime starts is given. |
 | `NS_HOST_SESSION_ENV` | Variables that name the conversation a command runs in. |
