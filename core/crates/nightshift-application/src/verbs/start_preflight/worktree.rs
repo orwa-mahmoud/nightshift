@@ -673,7 +673,7 @@ fn kept(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str) -> Option<u8> {
     Some(0)
 }
 
-fn absolute_git_dir(checkout: &Path, flag: &str) -> Option<PathBuf> {
+pub(super) fn absolute_git_dir(checkout: &Path, flag: &str) -> Option<PathBuf> {
     let dir = git(checkout, &["rev-parse", flag])?;
     nightshift_infra::paths::resolved(checkout.join(dir)).ok()
 }

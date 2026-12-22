@@ -3,7 +3,9 @@
 Approvals are per launch, and unattended execution and sandbox scope are two separate choices. A
 shift runs unattended under `-a never`. Codex's `workspace-write` sandbox protects `.git`, so a
 contract that commits runs under it with `--add-dir .git`, which makes the project's git folder
-writable too; anything outside the project, the network included, is refused. `-s
+writable too; anything outside the project, the network included, is refused. Start needs that folder
+as well, to make the shift's branch: a session opened without the flag is refused before the plan
+moves, and the owner opens Codex again with `codex --add-dir .git`. `-s
 danger-full-access` lifts the sandbox. The guards remain the fence either way. A scheduled start
 runs `codex exec -s workspace-write -c approval_policy=never --add-dir .git`, or
 `codex exec -s danger-full-access` with `schedule.codexAccess` set to `full` in rules.json or

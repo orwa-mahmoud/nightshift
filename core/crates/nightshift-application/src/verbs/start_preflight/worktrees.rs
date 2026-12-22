@@ -18,11 +18,11 @@ use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::worktree_release::same;
-use nightshift_infra::{bases, prefs, records, repositories, worktree_release};
+use nightshift_infra::{bases, hosts, prefs, records, repositories, worktree_release};
 
 use super::worktree::{
-    current_branch, default_branch, default_name, exists_or_link, free_branch, git, has_branch,
-    on_branch, prepare, worktree_root,
+    absolute_git_dir, current_branch, default_branch, default_name, exists_or_link, free_branch,
+    git, has_branch, on_branch, prepare, worktree_root,
 };
 use super::Opts;
 
@@ -622,7 +622,7 @@ const NO_NAME: &str =
 
 /// What keeps a shift of the plan `text` from getting its worktree in the repositories it works in,
 /// on `branch` or, when that is empty, on one of its own: read before anything moves.
-pub fn unready(site: &Site, branch: &str, text: &str) -> Vec<String> {
+pub fn unready(site: &Site, host: &str, branch: &str, text: &str) -> Vec<String> {
     let scope = match in_scope(site, text) {
         Ok(scope) => scope,
         Err(wrong) => return wrong,
@@ -659,6 +659,11 @@ pub fn unready(site: &Site, branch: &str, text: &str) -> Vec<String> {
     if branch.is_empty() && free_branch(&tops(site, &scope), &default_name(text)).is_none() {
         wrong.push(NO_NAME.to_owned());
     }
+    wrong.extend(
+        scope
+            .iter()
+            .find_map(|r| git_closed(host, &site.workspace().join(&r.path))),
+    );
     wrong.extend(no_room(&phase.root));
     wrong
 }
@@ -677,6 +682,24 @@ fn no_room(root: &Path) -> Option<String> {
     ))
 }
 
+/// Why git can make no branch in the checkout `top`; `None` when it can. A host that fences its
+/// commands in may hold the git folder closed, which the folder's permissions do not show, so a file
+/// is made there and removed.
+fn git_closed(host: &str, top: &Path) -> Option<String> {
+    let folder = absolute_git_dir(top, "--git-common-dir")?;
+    let trial = folder.join(format!("nightshift-{}", std::process::id()));
+    let why = fs::write(&trial, "")
+        .and_then(|()| fs::remove_file(&trial))
+        .err()?;
+    let way = hosts::field(host, "GIT_CLOSED")
+        .filter(|way| !way.is_empty())
+        .unwrap_or_else(|| "make that folder writable".to_owned());
+    Some(format!(
+        "the shift's branch cannot be made: {} cannot be written ({why}); {way}",
+        folder.display()
+    ))
+}
+
 /// The commit the checkout `top` stands on.
 fn first_commit(top: &Path) -> Result<String, String> {
     git(top, &["rev-parse", "--verify", "--quiet", "HEAD"])
@@ -686,7 +709,7 @@ fn first_commit(top: &Path) -> Result<String, String> {
 
 /// What keeps a shift of the plan `text` in a project with one repository from getting its worktree
 /// on `branch` or, when that is empty, on one of its own.
-pub fn unready_alone(site: &Site, branch: &str, text: &str) -> Vec<String> {
+pub fn unready_alone(site: &Site, host: &str, branch: &str, text: &str) -> Vec<String> {
     let Ok(top) = nightshift_infra::work_target::owner_work_target(site) else {
         // The preflight names a work target that cannot be found.
         return Vec::new();
@@ -712,6 +735,7 @@ pub fn unready_alone(site: &Site, branch: &str, text: &str) -> Vec<String> {
     } else if all.find(branch).is_none() {
         wrong.extend(first_commit(&top).err());
     }
+    wrong.extend(git_closed(host, &top));
     wrong.extend(no_room(&worktree_root(site)));
     wrong
 }

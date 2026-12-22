@@ -501,9 +501,11 @@ fn worktree_ready(site: &Site, o: &Opts, list: &str) -> Result<(), u8> {
         Some(WorkMode::Workspace) => {
             super::integrate::gates_named(site, list)?;
             repositories_named(site, list)?;
-            super::start_preflight::unready(site, &o.branch, list)
+            super::start_preflight::unready(site, &o.host, &o.branch, list)
         }
-        Some(WorkMode::Repository) => super::start_preflight::unready_alone(site, &o.branch, list),
+        Some(WorkMode::Repository) => {
+            super::start_preflight::unready_alone(site, &o.host, &o.branch, list)
+        }
         _ => Vec::new(),
     };
     if wrong.is_empty() {
