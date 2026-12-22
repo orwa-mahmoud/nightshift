@@ -30,6 +30,10 @@ every key). The working directory persists between calls, so never use a bare re
 When the owner's own message says what to build and to start it, there is nothing to discuss: open no
 room. Write the plan with `ns plan-new`, its items as section 6 shapes them, and run Start on it.
 
+With nobody to discuss it with, open no room either: a headless or scheduled run, or an owner who says
+to decide everything and ask nothing. Write the plan the same way, with each choice made for the owner
+and its reason under `Design notes:`, and stop there. Say where the plan is, and that Start runs it.
+
 Otherwise pass the host you are running on (`claude`, `codex`, `cursor` or `antigravity`):
 
 ```bash
