@@ -37,6 +37,10 @@ restated in one line so it is not reopened by accident.
 Saying "just build it" does not leave the room. The agent tells you the room is still open and how
 to leave it.
 
+With nobody to discuss with, no room opens. A headless or scheduled run, or an agent you tell to
+decide everything and ask nothing, writes the plan, notes the choices it made for you and why, and
+stops there. The plan waits for your review, and it can be started at any time.
+
 ## The planning discussion
 
 Every decision lands in the plan's own notebook, `discussion.md`, as the conversation moves: where the

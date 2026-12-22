@@ -189,7 +189,10 @@ pub fn run_enter(args: &[String]) -> u8 {
     if plan_room::is_open(&site) {
         let bound = plan_room::bound(&site);
         if bound.is_empty() {
-            println!("plan room already open, waiting for its conversation: run : nightshift-plan-probe next");
+            println!(
+                "plan room already {}, bound to no conversation yet",
+                plan_room::opening(&site)
+            );
         } else {
             println!("plan room already open, bound to conversation {bound}");
         }
@@ -206,7 +209,7 @@ pub fn run_enter(args: &[String]) -> u8 {
     if let Err(e) = shift_log::append(&site, &format!("plan room opened ({host})")) {
         eprintln!("plan-enter: the shift log was not written: {e}");
     }
-    println!("plan room open: run : nightshift-plan-probe as the next tool call to bind it to this conversation");
+    println!("plan room {}", plan_room::opening(&site));
     println!("plan goes in {}", plan_room::place_name(&site));
     record(&site);
     0
@@ -300,7 +303,7 @@ fn open_plan(pairs: &[(String, String)], plan: &str) -> Result<Opened, u8> {
     let Some((key, plan_file, text)) = opened else {
         return Err(refuse(
             &format!("plan no plan named {plan} in {}", site.name("plans")),
-            Some("list the waiting plans with ns plan-enter"),
+            Some("choose one of the folders there"),
         ));
     };
     Ok(Opened {

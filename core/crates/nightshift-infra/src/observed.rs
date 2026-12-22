@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::events::Kind;
+use nightshift_domain::layout::WORKTREES_FOLDER;
 use nightshift_domain::morning_read::gate_commands;
 use nightshift_domain::observed::{self, Observation, Reported};
 use nightshift_domain::shift_choices::RAN_GATES;
@@ -14,9 +15,6 @@ use serde_json::Value;
 use crate::hook_io::field;
 use crate::hosts;
 use crate::site::Site;
-
-/// The folder a shift's worktrees sit in, below a workspace's records.
-const WORKTREES: &str = "worktrees";
 
 /// Where a command ran, relative to the work it belongs to: below the shift's worktree when it
 /// ran in one, else below the workspace; empty at the root, and the folder's own name for one
@@ -27,7 +25,7 @@ fn scope(site: &Site, cwd: &str) -> String {
         .workspace()
         .join(nightshift_domain::layout::STATE_FOLDER);
     let inside = cwd
-        .strip_prefix(records.join(WORKTREES))
+        .strip_prefix(records.join(WORKTREES_FOLDER))
         .ok()
         .map(|below| below.components().skip(1).collect::<std::path::PathBuf>())
         .or_else(|| {

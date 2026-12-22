@@ -23,7 +23,7 @@ use nightshift_application::host_registry::{self, Capabilities, EffortSupport};
 use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::chat::{Answer, Purpose};
-use nightshift_infra::host_adapter::HostAdapter;
+use nightshift_infra::host_adapter::{HostAdapter, Places};
 use nightshift_infra::hosts::{self, Registration};
 use nightshift_infra::installs::{self, Integration};
 use nightshift_infra::site::Site;
@@ -56,6 +56,18 @@ impl HostAdapter for ProbeAdapter {
     fn name(&self) -> &'static str {
         PROBE
     }
+    fn install_places(&self, home: &Path) -> Places {
+        probe_places(home, PROBE)
+    }
+}
+
+/// The one folder the probe host `name` installs a plugin into.
+fn probe_places(home: &Path, name: &str) -> Places {
+    let base = hosts::field(name, "PLUGIN_DIR").expect("its plugin folder");
+    Places {
+        candidates: vec![home.join(base).join("nightshift")],
+        ..Places::default()
+    }
 }
 
 /// A second host of these tests alone, so a conversation can sit on another host than the probe.
@@ -70,6 +82,7 @@ NS_HOST_KEY_ENV='PROBE_TWO_API_KEY'
 NS_HOST_PROVIDER='Probe Labs'
 NS_HOST_CHAT_EFFORT='native'
 NS_HOST_CHAT_FILES='path'
+NS_HOST_CHAT_SKILLS=1
 NS_HOST_PLUGIN_DIR='.probe-two/plugins'
 NS_HOST_MANIFEST_DIR='.probe-two-plugin'
 ";
@@ -79,6 +92,9 @@ struct ProbeTwoAdapter;
 impl HostAdapter for ProbeTwoAdapter {
     fn name(&self) -> &'static str {
         PROBE_TWO
+    }
+    fn install_places(&self, home: &Path) -> Places {
+        probe_places(home, PROBE_TWO)
     }
 }
 
@@ -1653,6 +1669,33 @@ fn probe_session(chat: &Chat) -> String {
     chat.start(&seat, Purpose::Assistant, None)
         .expect("a session")
         .id
+}
+
+#[test]
+fn an_agent_whose_conversations_load_no_skills_is_told_where_they_are() {
+    let computer = Computer::new("skills-told");
+    computer.install_all();
+    for (host, manifest) in [(PROBE, ".probe-plugin"), (PROBE_TWO, ".probe-two-plugin")] {
+        let copy = &probe_places(&computer.home(), host).candidates[0];
+        Computer::plugin_copy(copy, manifest, Pieces::Whole);
+    }
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let told = |host: &str| {
+        let seat = Seat::parse(host).expect("a seat");
+        let session = chat
+            .start(&seat, Purpose::Assistant, None)
+            .expect("a session");
+        chat.say(&session.id, "Run Setup in it.").expect("sent");
+        let launches = PROBE_LAUNCHES.lock().unwrap();
+        let launch = launches.iter().find(|l| l.mcp_url.contains(&session.id));
+        launch.expect("it was launched").instructions.clone()
+    };
+    let skills = installs::current(PROBE).expect("the copy").join("skills");
+    let words = told(PROBE);
+    assert!(words.contains(&skills.display().to_string()), "{words}");
+    let words = told(PROBE_TWO);
+    assert!(!words.contains("SKILL.md"), "{words}");
 }
 
 #[test]

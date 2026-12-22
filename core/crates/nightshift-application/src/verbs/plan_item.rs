@@ -203,7 +203,7 @@ fn resolve(a: &Args) -> Result<Plans, Die> {
         return Err(hint(
             2,
             format!("no plan named {} in {plans}", a.from),
-            "list the waiting plans with ns plan-enter",
+            "choose one of the folders there",
         ));
     };
     let to = taking(&site, &a.to);

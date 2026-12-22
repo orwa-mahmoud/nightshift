@@ -428,6 +428,13 @@ pub fn instructions(purpose: Purpose, project: Option<&str>, server: &str) -> St
     told(purpose.what_for(), project, server)
 }
 
+/// What an agent is told whose conversation loads no plugin: that Nightshift's skills are in
+/// `folder`, one folder each.
+#[must_use]
+pub fn skills_in(folder: &str) -> String {
+    format!("Nightshift's skills are not loaded in this conversation: each is a folder in {folder}, such as plan, setup or hunt. When you are asked to use one, or the work calls for one, read its SKILL.md there first, whole, and follow it.")
+}
+
 /// [`instructions`] for a conversation a schedule's prompt started, with no one there to answer.
 #[must_use]
 pub fn scheduled_instructions(project: Option<&str>, server: &str) -> String {

@@ -30,34 +30,28 @@ every key). The working directory persists between calls, so never use a bare re
 When the owner's own message says what to build and to start it, there is nothing to discuss: open no
 room. Write the plan with `ns plan-new`, its items as section 6 shapes them, and run Start on it.
 
+With nobody to discuss it with, open no room either: a headless or scheduled run, or an owner who says
+to decide everything and ask nothing. Write the plan the same way, with each choice made for the owner
+and its reason under `Design notes:`, and stop there. Say where the plan is, and that Start runs it.
+
 Otherwise pass the host you are running on (`claude`, `codex`, `cursor` or `antigravity`):
 
 ```bash
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-enter --host claude
 ```
 
-The room opens unbound. **The very next tool call is the probe that binds it to this
-conversation** — nothing in between, not even a read:
-
-```bash
-: nightshift-plan-probe
-```
-
-```powershell
-$null = 'nightshift-plan-probe'
-```
-
-- The probe runs cleanly: the room is bound to this conversation. Tell the owner in one line that the
-  plan room is open, that nothing is implemented here, and how they leave it (section 7).
-- The probe is denied because the room is bound to another conversation: tell the owner, and stop.
+- It runs: the room is open, and the hook that follows the command binds it to this conversation. Tell the
+  owner in one line that the plan room is open, that nothing is implemented here, and how they leave
+  it (section 7).
+- It is refused because the room is bound to another conversation: tell the owner, and stop.
   They plan in that conversation, or leave the room first.
-- The probe is denied because this conversation is working the shift: no room was opened. Tell the
+- It is refused because this conversation is working the shift: no room was opened. Tell the
   owner; they plan in another conversation, or stop the shift first.
-- `plan-enter` reports no `.nightshift/`: the project has no Nightshift workspace. Tell the owner to run
+- It reports no `.nightshift/`: the project has no Nightshift workspace. Tell the owner to run
   Setup, and stop.
 
-An open room bound to this conversation (after compaction, say) needs no new entry: run
-`plan-enter` and the probe again, and both pass.
+An open room bound to this conversation (after compaction, say) needs no new entry: `plan-enter` runs
+again, and prints what to resume from.
 
 **Resume first.** `plan-enter` also prints `plan folder <path>` and one
 `open plan: <plan> · <entry>` line for each plan whose discussion is open (`open plan: none` when

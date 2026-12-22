@@ -599,6 +599,34 @@ fn calls(words: &[&str]) -> Option<usize> {
     (1..words.len()).find(|&i| VERBS.contains(&words[i]) && launcher(words[i - 1]))
 }
 
+/// The arguments `cmd` runs the launcher's `verb` with, as one of its commands; `None` where the
+/// words only stand in another command or in quoted text.
+#[must_use]
+pub fn arguments(cmd: &str, verb: &str) -> Option<Vec<String>> {
+    let (mut commands, mut quote) = (vec![String::new()], None);
+    for c in cmd.chars() {
+        if quote.is_none() && matches!(c, ';' | '&' | '|' | '(' | ')' | '\n' | '\r') {
+            commands.push(String::new());
+            continue;
+        }
+        if quote == Some(c) {
+            quote = None;
+        } else if quote.is_none() && matches!(c, '\'' | '"') {
+            quote = Some(c);
+        }
+        commands.last_mut()?.push(c);
+    }
+    commands.iter().find_map(|command| {
+        let words = crate::hardhat_text::split_tokens(command)?;
+        let is_variable = |word: &&String| {
+            word.split_once('=')
+                .is_some_and(|(name, _)| !name.is_empty() && !name.contains(['/', '-']))
+        };
+        let mut words = words.iter().skip_while(is_variable);
+        (launcher(words.next()?) && words.next()? == verb).then(|| words.cloned().collect())
+    })
+}
+
 /// Whether a shell would do more with `cmd` than run its words: an operator or a line break outside
 /// quotes, or after the word at `verb`, something it expands. `cmd` may open with the `&` that
 /// runs a quoted path in PowerShell.

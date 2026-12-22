@@ -31,6 +31,18 @@ pub fn bound(site: &Site) -> String {
         .replace('\r', "")
 }
 
+/// The words `ns plan-enter` prints about the open room while no conversation holds it. They name
+/// this opening, so a hook that finds them in a command's answer knows the command entered it.
+#[must_use]
+pub fn opening(site: &Site) -> String {
+    let since = site
+        .path("plan-room")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|t| t.lines().nth(2).map(|l| l.trim_end().to_owned()))
+        .unwrap_or_default();
+    format!("open since {since}")
+}
+
 /// Open the room for `host`, unbound. An open room is left as it is.
 ///
 /// # Errors

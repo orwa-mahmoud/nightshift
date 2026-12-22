@@ -6,7 +6,7 @@
     "<root0.c>"
   ],
   "stdout": {
-    "text": "plan room open: run : nightshift-plan-probe as the next tool call to bind it to this conversation\nplan goes in .nightshift/plans/\nplan folder .nightshift/plans/<name>/ from the first planning session: start it with ns plan-new --name <working title>, keep the discussion in its discussion.md and its decision threads in its decisions/, one file each\nopen plan: none\nplan file: none\nplan contract: recommended · Recommended · in use\nplan item template: recommended · Recommended · in use\nreview none\n"
+    "text": "plan room open since 1797000000\nplan goes in .nightshift/plans/\nplan folder .nightshift/plans/<name>/ from the first planning session: start it with ns plan-new --name <working title>, keep the discussion in its discussion.md and its decision threads in its decisions/, one file each\nopen plan: none\nplan file: none\nplan contract: recommended · Recommended · in use\nplan item template: recommended · Recommended · in use\nreview none\n"
   },
   "stderr": {
     "text": ""

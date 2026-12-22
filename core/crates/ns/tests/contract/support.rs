@@ -479,7 +479,9 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
 
-fn run(mut command: Command, fixture: &Fixture, named: Option<&str>) -> (String, String, i32) {
+/// Run `command` in the fixture's project, for the shift `named`: its output, its errors and its
+/// exit code.
+pub fn run(mut command: Command, fixture: &Fixture, named: Option<&str>) -> (String, String, i32) {
     command
         .current_dir(&fixture.project)
         .env_remove("NIGHTSHIFT_SHIFT")
