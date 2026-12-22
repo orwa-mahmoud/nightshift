@@ -48,6 +48,8 @@ const ALL: CatalogsResponse = { catalogs: [SHIFTS, { ...SHIFTS, name: "evidence"
 
 const TEXT = "# House lint — the team's linter\n\n## Detect\n\nA lint config at the top level.\n\nMatch: stack\n";
 
+const SHIFT_TEXT = "# Tidy — finite — clear the bench\n\n## When to use\n\nAfter a release.\n\n## For the agent\n\nNever pick it for a notes folder.\n";
+
 /** Answers the page's reads and records each change it sends; `refuse` answers a change instead of accepting it. */
 const serve = (refuse?: (body: unknown) => Response | null, all: CatalogsResponse = ALL) => {
   const sent: unknown[] = [];
@@ -67,7 +69,7 @@ const serve = (refuse?: (body: unknown) => Response | null, all: CatalogsRespons
         return Response.json({ catalog: "gates", entry: entry(key, { source: CATALOG_SOURCES.team, title: "Broken" }), text: "# Broken\n\nMatch: sometimes\n", problems: GATES.problems });
       }
       if (found === undefined) return new Response(JSON.stringify({ error: ERROR_CODES.notFound }), { status: 404 });
-      return Response.json({ catalog: "gates", entry: found, text: TEXT.replace("House lint", found.title), problems: [] });
+      return Response.json({ catalog: "gates", entry: found, text: key === "tidy" ? SHIFT_TEXT : TEXT.replace("House lint", found.title), problems: [] });
     }
     if (url.endsWith("/plans")) return Response.json({ plans: [] });
     if (url.endsWith("/api/agents")) return Response.json({ hosts: [], titles: {} });
@@ -209,6 +211,17 @@ describe("the catalogs page", () => {
     await waitFor(() => { expect(sent).toHaveLength(1); });
     expect(sent[0]).toEqual({ action: "save", scope: CATALOG_SCOPES.team, key: "house/lint", title: "Lint", description: "the team's linter", facts: {}, text: "# Lint\n\n## Detect\n\nMatch: stack\n" });
     await waitFor(() => { expect(screen.queryByTestId("entry-form")).toBeNull(); });
+  });
+
+  it("leaves the agent's own lines off a shift's page, and keeps them in its form", async () => {
+    serve();
+    await show();
+    fireEvent.click(screen.getAllByTestId("catalog-kind")[0] ?? document.body);
+    const view = await openEntry("Tidy");
+    expect(view.getByText("After a release.")).toBeInTheDocument();
+    expect(view.queryByText("Never pick it for a notes folder.")).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Edit" }));
+    expect(within(await screen.findByTestId("entry-form")).getByRole("textbox", { name: "Text of For the agent" })).toHaveValue("\nNever pick it for a notes folder.\n");
   });
 
   it("refuses a broken edit with the problem and its line, and keeps the form open", async () => {

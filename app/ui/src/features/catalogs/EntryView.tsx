@@ -24,7 +24,7 @@ import type { Ask } from "./ChangeDialog";
 import { Refusal } from "./Refusal";
 import classes from "./catalogs.module.css";
 import { COLOUR_FACT, kindColour, kindIcon, ownColour } from "./kinds";
-import { type EntryParts, fencedBlock, joinSections, splitSections } from "./sections";
+import { AGENT_SECTION, type EntryParts, fencedBlock, joinSections, splitSections } from "./sections";
 import { type CatalogPlace, DEFAULT_SCOPE, joinHeading, scopeOf, scopesFor, splitHeading } from "./tree";
 import { choicesOf, isFactChoice, isFactName } from "./words";
 import { ScopeSelect } from "./ScopeSelect";
@@ -120,7 +120,8 @@ const ReceiptUse = ({ location }: Readonly<{ location: string }>) => {
 
 /**
  * The entry's text read as one page, each section under its own heading. A shift's ready item shows
- * as it lands in a plan, and a receipt template can be put in force for a project.
+ * as it lands in a plan, and a receipt template can be put in force for a project. What only the
+ * agent needs is not shown.
  */
 const EntrySections = ({ catalog, text, location }: Readonly<{ catalog: Catalog; text: string; location: string }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
@@ -128,7 +129,7 @@ const EntrySections = ({ catalog, text, location }: Readonly<{ catalog: Catalog;
   return (
     <div className={classes.reading} data-testid="entry-text">
       {parts.intro.trim() !== "" && <Blocks blocks={parseBlocks(parts.intro)} context={PROSE} />}
-      {parts.sections.map((section) => {
+      {parts.sections.filter((section) => section.heading !== AGENT_SECTION).map((section) => {
         const item = catalog.ready ? fencedBlock(section.body) : null;
         return (
           <section key={section.heading} className={classes.readingPart} data-part="section" aria-label={section.heading}>

@@ -10,6 +10,9 @@ export interface EntryParts {
   readonly sections: readonly EntrySection[];
 }
 
+/** The heading an entry keeps the agent's own lines under. A person's page leaves the section out; its form keeps it. */
+export const AGENT_SECTION = "For the agent";
+
 const SECTION = /^## (.*)$/;
 const FENCE = /^(```|~~~)/;
 
