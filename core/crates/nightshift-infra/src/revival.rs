@@ -2,7 +2,8 @@
 //! and effort, run the host's command in the work target with the revival marks, attach its
 //! process to the lease, and hand the lease back once it returns cleanly.
 
-use std::fs;
+use std::fs::{self, File};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -118,6 +119,42 @@ fn worker_output(site: &Site) -> Result<(Stdio, Stdio), String> {
     }
 }
 
+/// How much of the end of a revival's error output is read for its last words, in bytes.
+const LAST_WORDS: u64 = 4_096;
+/// The most characters of them the shift log quotes.
+const QUOTED: usize = 300;
+
+/// A file for what a revival says on its error output, on no disk once it is open.
+fn errors_kept(site: &Site) -> io::Result<File> {
+    let file = prompt::keep(site, "")?;
+    let open = fs::OpenOptions::new().read(true).append(true).open(&file);
+    prompt::drop_file(&file)?;
+    open
+}
+
+/// The last line a revival wrote to `errors`; empty when it wrote none.
+fn last_words(mut errors: File) -> io::Result<String> {
+    let whole = errors.metadata()?.len();
+    errors.seek(SeekFrom::Start(whole.saturating_sub(LAST_WORDS)))?;
+    let mut end = Vec::new();
+    errors.read_to_end(&mut end)?;
+    let end = String::from_utf8_lossy(&end);
+    let line = end.lines().map(str::trim).rfind(|line| !line.is_empty());
+    Ok(line.unwrap_or_default().chars().take(QUOTED).collect())
+}
+
+/// Says in the shift log why the revival on `host` that ended with `code` failed, in its own words.
+fn say_failure(site: &Site, host: &str, code: i32, errors: File) {
+    let why = last_words(errors)
+        .unwrap_or_else(|e| format!("what it said about it could not be read: {e}"));
+    if !why.is_empty() {
+        crate::shift_log::note(
+            site,
+            &format!("the {host} CLI ended with status {code}: {why}"),
+        );
+    }
+}
+
 /// Run a revival child to its end and report how it ended.
 #[must_use]
 pub fn run_child(site: &Site, r: &Revival<'_>) -> Child {
@@ -151,13 +188,18 @@ pub fn run_child(site: &Site, r: &Revival<'_>) -> Child {
     // What a stream says is kept: no other record of the host has all of it.
     let cli_worker = crate::hosts::field(r.host, "CLI_WORKER").as_deref() == Some("1");
     let streams = cli_worker || argv.iter().any(|a| a == "stream-json");
-    let (out, err) = if streams {
+    let (out, err, errors) = if streams {
         match worker_output(site) {
-            Ok(both) => both,
+            Ok((out, err)) => (out, err, None),
             Err(why) => return not_started(&why),
         }
     } else {
-        (Stdio::null(), Stdio::null())
+        match errors_kept(site).and_then(|kept| Ok((kept.try_clone()?, kept))) {
+            Ok((its, ours)) => (Stdio::null(), Stdio::from(its), Some(ours)),
+            Err(e) => {
+                return not_started(&format!("nothing could keep what it says goes wrong: {e}"))
+            }
+        }
     };
     let Some((program, rest)) = argv.split_first() else {
         return not_started("no command names it");
@@ -187,6 +229,9 @@ pub fn run_child(site: &Site, r: &Revival<'_>) -> Child {
         lease::attach_process(site, r.host, &nonce, generation, &pid, &start),
     );
     let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(-1);
+    if let Some(errors) = errors.filter(|_| code != 0) {
+        say_failure(site, r.host, code, errors);
+    }
     if lease::load(site).is_some_and(|l| l.nonce != nonce) {
         return Child::HandedOver;
     }
@@ -239,6 +284,40 @@ mod tests {
         assert!(
             lease::load(&site).is_none(),
             "an unowned lease fences nobody and is removed"
+        );
+        fs::remove_dir_all(dir).expect("the fixture is removed");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_revival_that_fails_says_why_in_the_shift_log() {
+        let (dir, site) = leased("failed", "s1");
+        let prompt = Prompt::from("go on".to_owned());
+        let revival = |script: &str| Revival {
+            host: "codex",
+            session: "s1",
+            work_target: &dir,
+            project_env: "CODEX_PROJECT_DIR",
+            project: &dir,
+            argv: ["sh", "-c", script].map(str::to_owned).to_vec(),
+            is_owners: false,
+            prompt: &prompt,
+        };
+        let log = || {
+            let file = site.path("shift-log").expect("the layout keeps a log");
+            fs::read_to_string(file).unwrap_or_default()
+        };
+        assert_eq!(
+            run_child(&site, &revival("echo fine >&2")),
+            Child::Exited(0)
+        );
+        assert!(!log().contains("fine"), "{}", log());
+        let failing = revival("echo starting >&2; echo 'no network' >&2; exit 7");
+        assert_eq!(run_child(&site, &failing), Child::Exited(7));
+        assert!(
+            log().contains("the codex CLI ended with status 7: no network"),
+            "{}",
+            log()
         );
         fs::remove_dir_all(dir).expect("the fixture is removed");
     }
