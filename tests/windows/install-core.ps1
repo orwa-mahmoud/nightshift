@@ -70,6 +70,22 @@ try {
     Assert-That ($LASTEXITCODE -eq 0 -and $said[-1] -eq $version) 'install-core --from installs the core and the next verb runs it'
     Assert-That ((Get-FileHash -Algorithm SHA256 -LiteralPath $stored).Hash.ToLowerInvariant() -eq $sha) 'the store holds the pinned core'
 
+    # A shift named in Arabic, spelled by code point: Windows PowerShell reads this file as ANSI.
+    $shift = -join (0x0635, 0x0641, 0x062D, 0x0629 | ForEach-Object { [char]$_ })
+    $state = Join-Path (Join-Path $work 'project') '.nightshift'
+    New-Item -ItemType Directory -Force -Path (Join-Path (Join-Path $state 'shifts') $shift) | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $state 'state-version'), "4`n")
+    $latin = [System.Text.Encoding]::GetEncoding(28591)
+    $had = [Console]::OutputEncoding
+    [Console]::OutputEncoding = $latin
+    $env:NIGHTSHIFT_SHIFT = $shift
+    $path = & $ns path --project (Join-Path $work 'project') armed
+    $after = [Console]::OutputEncoding.CodePage
+    [Console]::OutputEncoding = $had
+    Remove-Item Env:NIGHTSHIFT_SHIFT
+    Assert-That ("$path".Contains($shift)) 'a path in any script comes back as it is written'
+    Assert-That ($after -eq $latin.CodePage) 'the console keeps the encoding it had'
+
     Publish '9.9.9' $core ('0' * 64)
     & $ns install-core --from (Join-Path (Join-Path $work 'mirror') 'v9.9.9')
     Assert-That ($LASTEXITCODE -eq 1) 'an asset that misses its pinned digest is refused'
