@@ -259,6 +259,7 @@ fn room_with_history(c: &Clones) -> PathBuf {
         "# Idea\n\nSee [the sketch](sketch.md).\n",
     );
     write(&room_dir.join("notes/sketch.md"), "# Sketch\n");
+    write(&room_dir.join("notes/.DS_Store"), "left by a file manager\n");
     git(&room_dir, &["add", "-A"]);
     git(&room_dir, &["commit", "-q", "-m", "a personal note"]);
     assert_eq!(git(&room_dir, &["remote"]), "");
@@ -432,6 +433,11 @@ fn still_tracked_then_follow(c: &Clones) {
 
 fn promote_from_the_room(c: &Clones, room_dir: &Path) {
     let Clones { a, home_a, .. } = c;
+    // What can be promoted is listed, without the room's own files, its Git history or hidden files.
+    assert_eq!(
+        strings(&ns(a, home_a, &["room"])["records"]),
+        ["notes/idea.md", "notes/sketch.md"]
+    );
     // Promoting a room record previews its dependency, then copies it without staging.
     let promote = ns(a, home_a, &["room", "--promote", "notes/idea.md"]);
     assert_eq!(promote["applied"], false);

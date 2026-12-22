@@ -27,7 +27,7 @@ fn folder(p: &Project) -> Result<PathBuf, String> {
 /// The room, as the contract's `Room`.
 ///
 /// # Errors
-/// The room's layout file cannot be read.
+/// The room or its layout file cannot be read.
 fn describe(p: &Project) -> Result<Value, String> {
     let at = folder(p)?;
     let overrides: Vec<Value> = room::overrides(p.site.workspace(), p.site.table())?
@@ -40,6 +40,7 @@ fn describe(p: &Project) -> Result<Value, String> {
         "path": at.display().to_string(),
         "history": room::has_history(&at),
         "overrides": overrides,
+        "records": room::records(&at)?,
     }))
 }
 
@@ -191,6 +192,9 @@ fn print(v: &Value) {
             Some(why) => println!("override refused {} {}: {why}", s(&o["key"]), s(&o["path"])),
             None => println!("override {} {}", s(&o["key"]), s(&o["path"])),
         }
+    }
+    for record in v["records"].as_array().into_iter().flatten() {
+        println!("record {}", s(record));
     }
 }
 

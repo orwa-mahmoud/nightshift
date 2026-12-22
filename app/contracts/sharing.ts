@@ -129,6 +129,8 @@ export interface Room {
   readonly history: boolean;
   /** Personal layout keys moved by the room's own layout file; `refused` says why one is not moved. */
   readonly overrides: readonly { readonly key: string; readonly path: string; readonly refused: string | null }[];
+  /** The records kept in it, each by its path inside the room; any of them can be copied into the project. */
+  readonly records: readonly string[];
 }
 
 export interface PromoteRequest {

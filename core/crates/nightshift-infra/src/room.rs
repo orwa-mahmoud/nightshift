@@ -12,6 +12,7 @@ use nightshift_domain::layout::{layout_version, LayoutTable, STATE_FOLDER};
 use nightshift_domain::lifecycle::Lifecycle;
 use nightshift_domain::sharing;
 
+use crate::git::GIT_FOLDER;
 use crate::sharing::Repo;
 use crate::state_dir::StateDir;
 
@@ -33,7 +34,49 @@ pub fn folder(workspace: &Path) -> Option<PathBuf> {
 /// Whether the room keeps its own Git history.
 #[must_use]
 pub fn has_history(room: &Path) -> bool {
-    fs::symlink_metadata(room.join(".git")).is_ok()
+    fs::symlink_metadata(room.join(GIT_FOLDER)).is_ok()
+}
+
+/// The records the person keeps in the room, each by its path inside it, in order. The room's layout
+/// file and the revisions accepted are no records, and neither is anything hidden: Git's folder, or
+/// what a file manager leaves behind.
+///
+/// # Errors
+/// A folder of the room cannot be read.
+pub fn records(room: &Path) -> Result<Vec<String>, String> {
+    let mut found = Vec::new();
+    let mut folders = vec![room.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        let unread = |e: std::io::Error| format!("{} cannot be read: {e}", folder.display());
+        let entries = match fs::read_dir(&folder) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(unread(e)),
+        };
+        for entry in entries {
+            let entry = entry.map_err(unread)?;
+            let kind = entry.file_type().map_err(unread)?;
+            let path = entry.path();
+            let inside: Vec<_> = path
+                .strip_prefix(room)
+                .unwrap_or(&path)
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy())
+                .collect();
+            let name = inside.join("/");
+            let hidden = entry.file_name().to_string_lossy().starts_with('.');
+            if hidden || [LAYOUT_FILE, ACCEPTED_FILE].contains(&name.as_str()) {
+                continue;
+            }
+            if kind.is_dir() {
+                folders.push(path);
+            } else if kind.is_file() {
+                found.push(name);
+            }
+        }
+    }
+    found.sort();
+    Ok(found)
 }
 
 /// The revisions the person accepted, by path inside `.nightshift/`.
