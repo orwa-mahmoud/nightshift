@@ -92,7 +92,8 @@ Three settings apply to every item:
 - `receipts.evidence.fileMap` draws each item's changed files as a tree in its receipt, and the whole
   shift's in `.nightshift/shifts/<shift>/receipts/shift-map.md`. Off until you turn it on.
 - `receipts.evidence.architecture` keeps one diagram of the components the shift touched,
-  updated by the item that changes the structure. On unless you turn it off.
+  written by the first item ticked and updated by a later item that changes the structure. On
+  unless you turn it off.
 
 ## Add your own entries
 
