@@ -1,5 +1,5 @@
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
-import type { ReviewResponse, ShiftDetail } from "@contracts/shifts";
+import type { FindingKind, ReviewResponse, ShiftDetail, ShiftFinding } from "@contracts/shifts";
 import { FINDING_KINDS, ITEM_STATES, REVIEW_STANDINGS, SHIFT_PATHS } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { toggled } from "@core/lists";
@@ -15,6 +15,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { groupOf, whyKey } from "./findings";
 
 const ACCEPT_KEY = "shift.accept-items";
 
@@ -22,8 +23,8 @@ const ACCEPT_KEY = "shift.accept-items";
 interface Waiting {
   readonly receiptId: string;
   readonly label: string;
-  /** What its records say against taking it as it is: a check that failed, or what was not verified; null when nothing does. */
-  readonly doubt: { readonly failed: boolean; readonly note: string | null } | null;
+  /** What its records say against taking it as it is: a check that failed, or what was not verified though a check was asked for; null when nothing does. */
+  readonly doubt: ShiftFinding | null;
 }
 
 /** The finished items of `shift` that wait for review: the ones with a failed check first, then the ones not verified, then the rest. */
@@ -31,22 +32,14 @@ export const waitingItems = (shift: ShiftDetail): readonly Waiting[] => {
   const all = shift.reviews.flatMap((review): Waiting[] => {
     const item = shift.items.find((candidate) => candidate.id === review.itemId);
     if (review.standing !== REVIEW_STANDINGS.waiting || item?.state !== ITEM_STATES.ticked) return [];
-    const found = (kind: string) => shift.review.findings.find((finding) => finding.itemId === item.id && finding.kind === kind);
-    const failed = found(FINDING_KINDS.failed);
-    const doubted = failed ?? found(FINDING_KINDS.unverified);
-    return [{ receiptId: review.receiptId, label: `${String(item.number)}. ${plainText(parseInline(item.title))}`, doubt: doubted === undefined ? null : { failed: failed !== undefined, note: doubted.note } }];
+    const found = (kind: FindingKind) => shift.review.findings.find((finding) => finding.itemId === item.id && groupOf(shift, finding) === kind);
+    return [{ receiptId: review.receiptId, label: `${String(item.number)}. ${plainText(parseInline(item.title))}`, doubt: found(FINDING_KINDS.failed) ?? found(FINDING_KINDS.unverified) ?? null }];
   });
   const rank = ({ doubt }: Waiting) => {
     if (doubt === null) return 2;
-    return doubt.failed ? 0 : 1;
+    return doubt.kind === FINDING_KINDS.failed ? 0 : 1;
   };
   return all.toSorted((left, right) => rank(left) - rank(right));
-};
-
-/** The words key of why an item is doubtful. */
-const doubtKey = ({ failed, note }: NonNullable<Waiting["doubt"]>) => {
-  if (failed) return "review.why.failed";
-  return note === null ? "review.why.noReceipt" : "review.why.unverified";
 };
 
 /** The finished items to accept, all chosen to begin with, the doubtful ones named first with why. */
@@ -67,7 +60,7 @@ const AcceptForm = ({ items, busy, error, onAccept }: Readonly<{ items: readonly
             <Checkbox
               key={receiptId}
               label={label}
-              description={doubt === null ? undefined : [t(doubtKey(doubt)), doubt.note === null ? "" : plainText(parseInline(doubt.note))].join(" ").trim()}
+              description={doubt === null ? undefined : [t(whyKey(doubt.kind, doubt.note)), doubt.note === null ? "" : plainText(parseInline(doubt.note))].join(" ").trim()}
               checked={!left.includes(receiptId)}
               onChange={(event) => { setLeft(toggled(left, receiptId, !event.currentTarget.checked)); }}
             />

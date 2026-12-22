@@ -434,7 +434,8 @@
       "failed": "فشل",
       "needs-decision": "يحتاج قرارًا",
       "unverified": "لم يُتحقَّق منه",
-      "finished": "انتهى"
+      "finished": "انتهى",
+      "unasked": "لم يُفحص، كما طُلب"
     },
     "showItems": "عرض البنود",
     "showDecisions": "عرض القرارات",
@@ -444,7 +445,8 @@
       "stopped": "أُوقف قبل أن يكتمل.",
       "failed": "فشلت هذه الفحوص:",
       "noReceipt": "لا إيصال له، فلا شيء يبيّن كيف فُحص.",
-      "unverified": "ما لم يُفحص:"
+      "unverified": "ما لم يُفحص:",
+      "unasked": "لم يُطلب أي فحص."
     }
   },
   "log": {
