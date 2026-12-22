@@ -92,7 +92,7 @@ export const AskMode = ({ sessionId, mode, agent, onChange }: Readonly<{ session
           }}
         >
           <Stack gap="xs" mt="xs">
-            {CHOICES.map((choice) => <Radio key={choice} size="xs" value={choice} label={<Group gap={6} wrap="nowrap"><Sign mode={choice} />{tSettings(`askBefore.${choice}`)}</Group>} />)}
+            {CHOICES.map((choice) => <Radio key={choice} size="xs" value={choice} label={<Group gap={6} wrap="nowrap" align="flex-start"><Sign mode={choice} />{tSettings(`askBefore.${choice}`)}</Group>} />)}
           </Stack>
         </Radio.Group>
         <Text size="xs" c="dimmed">{t("mode.apart", { agent })}</Text>
