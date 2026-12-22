@@ -35,6 +35,7 @@ import { PROJECT_STATES } from "@contracts/projects";
 import { OlderProject } from "@shared/projects/OlderProject";
 import { RecordsFolder } from "@shared/projects/RecordsFolder";
 import { RecordsTrouble } from "@shared/projects/RecordsTrouble";
+import { useProjectNames } from "@shared/project-names";
 import { projectById, useProjects } from "@shared/projects/use-projects";
 
 const TAB_ICONS: Readonly<Record<ProjectTab, ReactNode>> = {
@@ -82,6 +83,8 @@ const OpenProject = () => {
   const tab: ProjectTab = isProjectTab(requested) ? requested : "shifts";
   const projects = useProjects();
   const project = projectById(projects.data, projectId);
+  const names = useProjectNames();
+  const name = project === undefined ? "" : (names.get(project.id) ?? project.name);
   // A project added a moment ago is on the list only once it is read again.
   const isLookedFor = project === undefined && projects.isFetching;
   const show = (next: ProjectTab) => {
@@ -162,7 +165,7 @@ const OpenProject = () => {
   const heading = project !== undefined && (
     <>
       <PageHeading
-        name={project.name}
+        name={name}
         trail={[{ label: t("nav.projects"), to: PROJECTS_LIST_PATH }]}
         info={<span dir="ltr" style={{ fontFamily: "var(--mantine-font-family-monospace)" }}>{project.path}</span>}
       />
@@ -221,7 +224,7 @@ const OpenProject = () => {
         <Stack gap="lg">
           {heading}
           <InPageBar slot="sections">
-            <ViewSwitch inBar label={project.name} value={tab} onChange={show} options={PROJECT_TABS.map((value) => ({ value, label: t(`project.tabs.${value}`), icon: TAB_ICONS[value] }))} />
+            <ViewSwitch inBar label={name} value={tab} onChange={show} options={PROJECT_TABS.map((value) => ({ value, label: t(`project.tabs.${value}`), icon: TAB_ICONS[value] }))} />
           </InPageBar>
           {purposes.map((purpose) => (
             <PageAction

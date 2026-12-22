@@ -29,8 +29,8 @@ export const useHealth = () => {
       if (read?.data !== undefined) return [read.data];
       return read?.isError === true ? [unreadHealth(project)] : [];
     }),
-    /** The projects still being read, by name. */
-    reading: listed.filter((_, index) => reads[index]?.isPending === true).map((project) => project.name),
+    /** The projects still being read. */
+    reading: listed.filter((_, index) => reads[index]?.isPending === true),
     isPending: list.isPending,
     isFetching: reads.some((read) => read.isFetching),
     error: list.error,

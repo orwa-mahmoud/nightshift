@@ -107,9 +107,9 @@ fn plugin_status() -> Value {
             "version": p.version,
         }),
         plugin::Runtime::Unusable { why, .. } => {
-            json!({ "installed": false, "detail": why.text })
+            json!({ "installed": false, "detail": why.text, "words": why.words.json() })
         }
-        plugin::Runtime::Missing => json!({ "installed": false, "detail": null }),
+        plugin::Runtime::Missing => json!({ "installed": false, "detail": null, "words": null }),
     }
 }
 

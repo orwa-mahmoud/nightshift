@@ -20,6 +20,7 @@ import type { ColumnInput } from "@adapttable/mantine";
 import type { TFunction } from "i18next";
 import { AddProjectDialog } from "./AddProjectDialog";
 import { fillPath } from "@shared/api/paths";
+import { useReason } from "@shared/api/reason";
 import { useQueryClient } from "@tanstack/react-query";
 import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
 import { IconFolder } from "@tabler/icons-react";
@@ -54,15 +55,17 @@ const STATE_COLORS: Readonly<Record<ProjectState, string>> = {
   [PROJECT_STATES.linkWaits]: "orange",
 };
 
-/** On the page itself, because nothing works without it: the plugin is not installed. */
+/** On the page itself, because nothing works without it: the plugin is not installed, or the copy there cannot run. */
 const PluginMissing = () => {
   const { t } = useTranslation(NAMESPACES.projects);
+  const reason = useReason();
   const plugin = usePlugin();
   if (plugin.data === undefined || plugin.data.installed) return null;
+  const { detail, words } = plugin.data;
   return (
     <Alert color="yellow" variant="light">
       <Group gap="xs">
-        <Text size="sm">{t("plugin.missing")}</Text>
+        <Text size="sm" style={{ overflowWrap: "anywhere" }}>{detail == null ? t("plugin.missing") : reason(detail, words ?? undefined)}</Text>
         <Anchor href={PLUGIN_INSTALL_URL} target="_blank" rel="noreferrer" size="sm">
           {t("plugin.install")}
         </Anchor>

@@ -15,12 +15,13 @@ import { IconCircleCheck, IconRefresh } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { agentProblems } from "./agent-health";
+import { useProjectNames } from "@shared/project-names";
 import { AgentsHealth } from "./AgentsHealth";
 import { useHealth } from "./api";
 import { LEVEL_COLOURS, ownFindings, problemsIn, troubledFirst, worstOf } from "./health";
 
 /** One project in a line: how many problems it has. Its own Health tab names them. */
-const ProjectLine = ({ health }: Readonly<{ health: ProjectHealth }>) => {
+const ProjectLine = ({ health, name }: Readonly<{ health: ProjectHealth; name: string }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const problems = problemsIn(health);
   const standing = (): { readonly colour: string; readonly words: string } => {
@@ -32,7 +33,7 @@ const ProjectLine = ({ health }: Readonly<{ health: ProjectHealth }>) => {
   return (
     <Group justify="space-between" wrap="nowrap" gap="md" data-testid="health-project" data-project={health.projectId} data-problems={problems}>
       <Anchor component={Link} size="sm" fw={600} truncate to={health.state === HEALTH_STATES.notSetUp ? projectSetUpPath(health.projectId) : projectTabPath(health.projectId, "health")}>
-        {health.name}
+        {name}
       </Anchor>
       <Badge variant="light" color={colour} style={{ flex: "none" }}>{words}</Badge>
     </Group>
@@ -59,6 +60,7 @@ const Version = ({ name, version, reading }: Readonly<{ name: string; version: s
 export const HealthPage = () => {
   const { t } = useTranslation(NAMESPACES.health);
   const health = useHealth();
+  const names = useProjectNames();
   const format = useFormat();
   const agents = useAgents({ fresh: true });
   const titleOf = useAgentTitle();
@@ -106,11 +108,11 @@ export const HealthPage = () => {
         <QueryState isPending={health.isPending} error={health.error} hasData={health.read.length > 0 || health.reading.length > 0} onRetry={() => void health.refetch()}>
           <Stack gap="sm">
             {projects.length === 0 && health.reading.length === 0 && <StateView state={{ kind: "empty", message: t("none") }} />}
-            {projects.map((project) => <ProjectLine key={project.projectId} health={project} />)}
+            {projects.map((project) => <ProjectLine key={project.projectId} health={project} name={names.get(project.projectId) ?? project.name} />)}
             {health.reading.length > 0 && (
               <Group gap="xs" role="status" data-testid="health-reading">
                 <Loader size="xs" />
-                <Text size="sm" c="dimmed">{t("reading", { names: format.list(health.reading) })}</Text>
+                <Text size="sm" c="dimmed">{t("reading", { names: format.list(health.reading.map((project) => names.get(project.id) ?? project.name)) })}</Text>
               </Group>
             )}
           </Stack>

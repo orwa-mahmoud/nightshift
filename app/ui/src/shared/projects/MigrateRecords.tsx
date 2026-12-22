@@ -6,6 +6,7 @@ import { Alert, Button, Code, Group, List, Stack, Text } from "@mantine/core";
 import { sendJson } from "@shared/api/client";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
+import { useProjectNames } from "@shared/project-names";
 import { Dialog } from "@shared/ui/Dialog";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -56,6 +57,7 @@ interface Props {
 export const MigrateRecords = ({ project, description, onDone }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   const key = `project.migrate.${project.id}`;
+  const name = useProjectNames().get(project.id) ?? project.name;
   const { click, busy, error } = useClick();
   const [asking, setAsking] = useState(false);
   const preview = useQuery({ queryKey: [...QUERY_KEYS.projects, "migrate", project.id], queryFn: () => migrateProject({ projectId: project.id, apply: false }), enabled: asking, gcTime: 0, staleTime: 0 });
@@ -80,7 +82,7 @@ export const MigrateRecords = ({ project, description, onDone }: Readonly<Props>
   return (
     <>
       <Button size="compact-sm" onClick={() => { setAsking(true); }}>{t("migrate.label")}</Button>
-      <Dialog opened={asking} onClose={() => { setAsking(false); }} title={t("migrate.title", { name: project.name })} size="lg">
+      <Dialog opened={asking} onClose={() => { setAsking(false); }} title={t("migrate.title", { name })} size="lg">
         <Stack gap="md">
           <QueryState isPending={preview.isPending} error={preview.error} hasData={preview.data !== undefined} onRetry={() => void preview.refetch()}>
             {preview.data !== undefined && <Preview preview={preview.data} />}

@@ -15,7 +15,7 @@ export const InOldList = ({ decision: { projectId, projectName } }: Readonly<{ d
   return (
     <Stack gap="xs" align="flex-start" data-testid="decision-in-old-list">
       <Text size="sm">{t("listed")}</Text>
-      <MigrateRecords project={{ id: projectId, name: projectName }} description={`Give each decision in the lists of the archived shifts of ${projectName} a file of its own, so it can be answered. It answers none. A shift at work in the project is stopped first.`} onDone={refresh} />
+      <MigrateRecords project={{ id: projectId, name: projectName }} description={`Give each decision in the lists of the archived shifts of ${projectName} a file of its own, so it can be answered. It answers none. Refused while a shift is at work in the project: that shift has to be stopped first.`} onDone={refresh} />
     </Stack>
   );
 };

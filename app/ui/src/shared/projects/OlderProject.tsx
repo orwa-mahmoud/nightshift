@@ -20,7 +20,7 @@ export const OlderProject = ({ project }: Readonly<{ project: ProjectSummary }>)
   return (
     <Stack gap="xs" align="flex-start" data-testid="older-project" onClick={(event) => { event.stopPropagation(); }}>
       <Text size="sm">{t("older")}</Text>
-      <MigrateRecords project={project} description={`Migrate the project ${project.name}, which an earlier version of Nightshift set up, to the current one, and open it. A shift at work in it is stopped first.`} onDone={open} />
+      <MigrateRecords project={project} description={`Migrate the project ${project.name}, which an earlier version of Nightshift set up, to the current one, and open it. Refused while a shift is at work in it: that shift has to be stopped first.`} onDone={open} />
     </Stack>
   );
 };

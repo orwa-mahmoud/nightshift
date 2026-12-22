@@ -170,7 +170,7 @@ export interface MigrateResponse {
   readonly done: boolean;
   /** Nothing stands in the way of migrating. */
   readonly able: boolean;
-  /** The shifts at work, which are stopped first; an empty name is the one shift an early version kept. */
+  /** The shifts at work, which have to be stopped first; an empty name is the one shift an early version kept. */
   readonly atWork: readonly string[];
   readonly moves: number;
   readonly settings: number;
