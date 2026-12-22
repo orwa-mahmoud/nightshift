@@ -155,6 +155,8 @@ const Call = ({ call, now }: Readonly<{ call: ToolCall; now: number }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const kind = toolKind(call);
   const Icon = ICONS[kind];
+  const name = toolName(call.name) ?? t("tools.unnamed");
+  const summary = toolSummary(call);
   return (
     <Fold
       testId="tool-call"
@@ -163,12 +165,15 @@ const Call = ({ call, now }: Readonly<{ call: ToolCall; now: number }>) => {
       line={
         <>
           <Icon size={ICON} style={{ flex: "none" }} aria-hidden />
-          <Text size="xs" fw={600} style={{ flex: "none" }}>
-            {toolName(call.name) ?? t("tools.unnamed")}
+          <Text size="xs" fw={600} truncate style={{ flex: "0 1 auto", minWidth: 0 }}>
+            {name}
           </Text>
-          <Text size="xs" truncate dir="ltr" style={{ minWidth: 0 }}>
-            {toolSummary(call)}
-          </Text>
+          {/* Some agents name a call after what it works on. */}
+          {!name.includes(summary) && (
+            <Text size="xs" truncate dir="ltr" style={{ flex: "0 100 auto", minWidth: 0 }}>
+              {summary}
+            </Text>
+          )}
           <Standing call={call} now={now} />
         </>
       }
