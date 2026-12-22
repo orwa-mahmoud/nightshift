@@ -46,7 +46,7 @@ describe("an address that names a project by another of its folders", () => {
     const router = createMemoryRouter([{ element: <ProjectAddress />, children: pages }], { initialEntries: ["/projects/p2/plans/tidy?item=3"] });
     renderWithProviders(<RouterProvider router={router} />);
     await waitFor(() => { expect(router.state.location).toMatchObject({ pathname: "/projects/p1/plans/tidy", search: "?item=3" }); });
-    expect(screen.getByText("The plan")).toBeInTheDocument();
+    expect(await screen.findByText("The plan")).toBeInTheDocument();
   });
 });
 
