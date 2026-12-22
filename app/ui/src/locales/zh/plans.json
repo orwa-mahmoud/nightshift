@@ -699,7 +699,7 @@
     "onItem": "条目 {{item}}，{{role}}",
     "everyItem": "所有条目，{{role}}",
     "remove": "移除{{name}}",
-    "addFallback": "添加下一位接手者",
+    "addFallback": "添加接手者",
     "fallbackFromPlan": "按计划对所有条目的设定。",
     "noneOffered": "没有智能体提供该选项",
     "show": "显示每个智能体",
@@ -728,7 +728,8 @@
     "coordinatorBuilds": "协调者",
     "notWritten": "{{name}} 没有更改。",
     "asCoordinator": "与协调者相同",
-    "troubled": "开始之前有问题需要解决"
+    "troubled": "开始之前有问题需要解决",
+    "fallbackWhen": "构建者卡住、失败或用完用量时，按此顺序接手。"
   },
   "competition": {
     "label": "构建方式",

@@ -10,7 +10,7 @@
   "items": "البنود",
   "builtBy": "المنفّذ",
   "review": "المدقّق",
-  "fallback": "البديل",
+  "fallback": "البدلاء",
   "reviewNone": "بلا مراجعة",
   "inherit": "افتراضي المشروع",
   "fromPlan": "من الخطة: {{seat}}",
@@ -734,7 +734,7 @@
     "onItem": "البند {{item}}، {{role}}",
     "everyItem": "كل البنود، {{role}}",
     "remove": "إزالة {{name}}",
-    "addFallback": "إضافة البديل التالي",
+    "addFallback": "إضافة بديل",
     "fallbackFromPlan": "حسب ما تحدده الخطة لكل البنود.",
     "noneOffered": "لا وكيل يوفّر ذلك",
     "show": "عرض كل وكيل",
@@ -763,7 +763,8 @@
     "coordinatorBuilds": "المنسّق",
     "notWritten": "لم يتغيّر {{name}}.",
     "asCoordinator": "مثل المنسّق",
-    "troubled": "هناك ما يمنع البدء"
+    "troubled": "هناك ما يمنع البدء",
+    "fallbackWhen": "يتولّون العمل بهذا الترتيب إذا علق المنفّذ أو فشل أو نفد حد استخدامه."
   },
   "competition": {
     "label": "طريقة التنفيذ",

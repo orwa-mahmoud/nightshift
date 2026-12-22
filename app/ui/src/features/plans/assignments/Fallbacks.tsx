@@ -23,6 +23,7 @@ export const Fallbacks = ({ item, entries, openAsk }: Readonly<{ item: number | 
   const at = (entry: number) => ({ place: PLAN_PLACES.fallback, item, entry }) as const;
   return (
     <Stack gap="xs" ref={list} tabIndex={-1} role="group" aria-label={t("fallback")} data-testid="fallbacks">
+      <Text size="xs" c="dimmed">{t("agents.fallbackWhen")}</Text>
       {numbered(entries).map(({ key, entry }) => (
         <AssignmentRow key={key} line={at(entry)} needsAgent onRemove={() => { askFocus(); write(at(entry), null); }} {...(openAsk === undefined ? {} : { openAsk })} />
       ))}

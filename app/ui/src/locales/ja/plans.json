@@ -10,7 +10,7 @@
   "items": "項目",
   "builtBy": "ビルダー",
   "review": "レビュアー",
-  "fallback": "引き継ぎ",
+  "fallback": "引き継ぎ役",
   "reviewNone": "レビューなし",
   "inherit": "プロジェクトの既定",
   "fromPlan": "計画の指定: {{seat}}",
@@ -699,7 +699,7 @@
     "onItem": "項目 {{item}}、{{role}}",
     "everyItem": "すべての項目、{{role}}",
     "remove": "{{name}} を外す",
-    "addFallback": "次の引き継ぎ役を追加",
+    "addFallback": "引き継ぎ役を追加",
     "fallbackFromPlan": "全項目向けの計画の指定に従います。",
     "noneOffered": "該当するエージェントがありません",
     "show": "各エージェントを表示",
@@ -728,7 +728,8 @@
     "coordinatorBuilds": "コーディネーター",
     "notWritten": "{{name}} は変更されませんでした。",
     "asCoordinator": "コーディネーターと同じ",
-    "troubled": "開始の前に解決が必要です"
+    "troubled": "開始の前に解決が必要です",
+    "fallbackWhen": "ビルダーが行き詰まる、失敗する、または使用量の上限に達すると、この順に引き継ぎます。"
   },
   "competition": {
     "label": "作り方",
