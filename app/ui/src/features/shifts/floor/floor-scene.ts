@@ -16,7 +16,8 @@ import { Errands, type Spot } from "./scene/errands";
 import type { DirectedFigure } from "./scene/figure";
 import type { FloorPalette } from "./scene/palette";
 import { type ChairSpot, BETWEEN, DeskPlaces, type FloorPlan, planOf, SITS, workplacesOf } from "./scene/plan";
-import { type Pose, POSES, Robot } from "./scene/robot";
+import { type Pose, POSES } from "./scene/poses";
+import { Robot } from "./scene/robot";
 import { Room, WALL_AT } from "./scene/room";
 import { at, discard } from "./scene/shapes";
 import { skyAt, skyBackground } from "./scene/sky";
@@ -94,12 +95,10 @@ const LEAVING: Readonly<Record<Exclude<LeaveReason, typeof LEAVE_REASONS.takenOf
   [LEAVE_REASONS.crashed]: [],
   [LEAVE_REASONS.stuck]: [{ pose: POSES.lost, seconds: 0.8 }, { pose: POSES.weary, seconds: 0.9 }],
 };
-/** The longest anyone waits for the stretcher, and then for it to be carried off. */
-const CARE_PATIENCE = { comes: 9, leaves: 12 } as const;
 /** One crew sets off this long after the one before it, so several are each seen. */
 const NEXT_CREW = 1.1;
 /** How long somebody carried off rests before it comes back to the bench. */
-const REST = 2.2;
+const REST = 1.2;
 
 const mark = (pick: FloorPick | null, ...nodes: readonly Object3D[]): void => {
   for (const node of nodes) node.userData = pick === null ? {} : { pick };
@@ -501,22 +500,10 @@ export class FloorScene {
     mark(actor.workerId === null ? null : { kind: "worker", workerId: actor.workerId }, player.robot.group, player.robot.body);
     player.robot.wearCap(actor.coordinates);
     player.robot.task(actor.role === null ? null : this.#titleOf(actor.role, actor));
-    player.robot.namedBehind = this.#isFaced(actor);
+    // Whoever looks into a screen has its back to the person, and its name there, so nothing hangs before the screens.
+    player.robot.namedBehind = actor.seat?.side === SIDES.near;
     // The places on the bench are narrower than the names over them, so every other name stands above its neighbours.
     player.robot.nameRaised = actor.seat === null && player.place % 2 === 1 ? BENCH_NAMES : 0;
-  }
-
-  /**
-   * Whether somebody sits across the desk, whose face a name over this one's head would cover. With
-   * readers at the desk before it too, theirs are the names that stand there, so it keeps its own up.
-   */
-  #isFaced({ seat }: Actor): boolean {
-    const desks = this.#stage?.desks ?? [];
-    const place = desks.find((desk) => desk.id === seat?.deskId)?.place;
-    if (seat?.side !== SIDES.near || place === undefined) return false;
-    const before = desks.find((desk) => desk.place === this.#places.before(place));
-    const reads = (deskId: string | undefined): boolean => this.#stage?.actors.some((actor) => actor.seat?.deskId === deskId && actor.seat?.side === SIDES.far) === true;
-    return reads(seat.deskId) && !reads(before?.id);
   }
 
   /** Its role, with the number of its candidate, and its character when it has one. */
@@ -628,8 +615,6 @@ export class FloorScene {
       if (player === undefined) continue;
       const spot = this.#spotOf(actor, player);
       player.robot.release();
-      player.robot.group.rotation.set(0, 0, 0, "XYZ");
-      player.robot.group.visible = true;
       player.robot.say(null);
       player.errands.jump(spot);
       player.where = spot.at;
@@ -836,7 +821,7 @@ export class FloorScene {
     if (cleared()) return;
     const { x } = this.#behindSeat(seat);
     this.#go(player, new Vector3(x, 0, this.#aisle));
-    player.errands.wait({ pose: POSES.stand, until: cleared, longest: CARE_PATIENCE.comes + CARE_PATIENCE.leaves });
+    player.errands.wait({ pose: POSES.stand, until: cleared, longest: Math.max(0, ...this.#crews.map(({ crew }) => crew.comesWithin)) + Crew.leavesWithin });
   }
 
   /** Takes a paper from the board. */
@@ -882,12 +867,12 @@ export class FloorScene {
       this.#take(player, null);
       crew.call();
     }, facing);
-    errands.wait({ pose: POSES.slump, facing, until: () => crew.here, longest: CARE_PATIENCE.comes });
-    errands.wait({ pose: POSES.lie, until: () => crew.gone, longest: CARE_PATIENCE.leaves });
+    errands.wait({ pose: POSES.slump, facing, until: () => crew.here, longest: crew.comesWithin });
+    errands.wait({ pose: POSES.lie, until: () => crew.gone, longest: Crew.leavesWithin });
     errands.act(POSES.lie, REST, () => {
       robot.group.rotation.set(0, 0, 0, "XYZ");
       robot.group.position.copy(this.#door);
-      robot.group.visible = true;
+      robot.enter();
     });
     player.where = this.#door;
     this.#go(player, bench);

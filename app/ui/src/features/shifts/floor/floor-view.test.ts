@@ -103,15 +103,15 @@ describe("what the floor shows from where its camera first stands", () => {
 
   it.each(CROWDS)("writes no name over another with $agents agents and $allowances allowances", ({ agents, allowances }) => {
     const { scene, camera } = look(agents, allowances, VIEWS[0] ?? { width: 1, height: 1 });
-    // The label on a tag's picture, as wide as the longest name of the crowd takes, without the empty edge around it.
-    const LABEL = { across: 0.6, up: 0.875 };
+    // How much of a plate's picture the longest name of the crowd fills. A plate stands on its lower edge.
+    const FILLED = 0.7;
     const boxes = named(scene, "name:").filter((tag): tag is Sprite => tag instanceof Sprite && isSeen(tag)).map((tag) => {
       const [middle, size] = [tag.getWorldPosition(new Vector3()).applyMatrix4(camera.matrixWorldInverse), tag.getWorldScale(new Vector3())];
-      const across = (size.x * LABEL.across) / 2 / -middle.z;
-      const up = (size.y * LABEL.up) / 2 / -middle.z;
-      return { name: tag.name, left: middle.x / -middle.z - across, right: middle.x / -middle.z + across, low: middle.y / -middle.z - up, high: middle.y / -middle.z + up };
+      const across = (size.x * FILLED) / 2 / -middle.z;
+      const low = middle.y / -middle.z;
+      return { name: tag.name, left: middle.x / -middle.z - across, right: middle.x / -middle.z + across, low, high: low + size.y / -middle.z };
     });
-    expect(boxes.length).toBeGreaterThanOrEqual((agents + 1) * 2);
+    expect(boxes.length).toBeGreaterThanOrEqual(agents + 1);
     const covered = boxes.flatMap((one, index) => boxes.slice(index + 1).filter((other) => one.left < other.right && other.left < one.right && one.low < other.high && other.low < one.high).map((other) => `${one.name} and ${other.name}`));
     expect(covered).toEqual([]);
   });

@@ -6,7 +6,7 @@ import { type Expression, EXPRESSIONS } from "./figure";
 import { MATERIALS } from "./palette";
 import { DESK, PAPER } from "./plan";
 import { magnifier } from "./props";
-import { POSES } from "./robot";
+import { POSES } from "./poses";
 import { at, badge, ball, block, discard, drawing, FONT, named, post, type Solid, writeLines } from "./shapes";
 
 /** What somebody at the table does with its body. */

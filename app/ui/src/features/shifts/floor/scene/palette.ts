@@ -14,6 +14,8 @@ export interface FloorPalette {
 
 /** The materials of the workshop itself, the same in every theme: the hour lights them. */
 export const MATERIALS = {
+  /** Something went wrong with somebody, and those who come to its help. */
+  alarm: "#d6383d",
   cap: "#f2b04c",
   cork: "#d9a877",
   ink: "#27304a",
