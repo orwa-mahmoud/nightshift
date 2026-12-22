@@ -243,5 +243,19 @@
     "title": "Close without saving?",
     "body": "What you changed here is not saved, and will be lost.",
     "action": "Close without saving"
+  },
+  "reason": {
+    "watchNotRunning": "Only a running shift has a watchman, and this one is not running.",
+    "watchUnreadable": "The project's records cannot be read: {{error}}",
+    "watchTurnedOff": "The watchman is turned off in the project's settings: the minutes between its looks are set to 0. Set another number there, and its shifts are watched again.",
+    "watchNobodyWorks": "No agent works this shift yet, so there is nobody to watch.",
+    "watchNotCreated": "The folder {{path}}, where the watchman writes, could not be created: {{error}}",
+    "watchNotWritten": "The watchman's log {{path}} could not be written: {{error}}",
+    "watchNotStarted": "The watchman could not be started: {{error}}",
+    "watchExited": "The watchman quit before it began to watch (exit status {{status}}).",
+    "watchLate": "The watchman did not begin to watch within 15 seconds, so it was stopped.",
+    "watchCoreMissing": "Nightshift's program is missing in {{folder}}. Install or update Nightshift, then try again.",
+    "watchLastLine": "{{why}} The last thing it wrote: “{{said}}”",
+    "watchQuoted": "It could not be started, and this was said: “{{said}}”"
   }
 }

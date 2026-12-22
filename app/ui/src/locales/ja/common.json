@@ -241,5 +241,19 @@
     "title": "保存せずに閉じますか？",
     "body": "ここでの変更は保存されておらず、失われます。",
     "action": "保存せずに閉じる"
+  },
+  "reason": {
+    "watchNotRunning": "監視役が付くのは進行中のシフトだけで、このシフトは進行していません。",
+    "watchUnreadable": "プロジェクトの記録を読み取れません: {{error}}",
+    "watchTurnedOff": "プロジェクトの設定で監視役が無効になっています。見回りの間隔が 0 分に設定されています。別の数値にすると、シフトは再び監視されます。",
+    "watchNobodyWorks": "このシフトで作業しているエージェントがまだいないため、監視する相手がいません。",
+    "watchNotCreated": "監視役が書き込むフォルダー {{path}} を作成できませんでした: {{error}}",
+    "watchNotWritten": "監視役のログ {{path}} に書き込めませんでした: {{error}}",
+    "watchNotStarted": "監視役を起動できませんでした: {{error}}",
+    "watchExited": "監視役は監視を始める前に終了しました (終了ステータス {{status}})。",
+    "watchLate": "監視役が 15 秒以内に監視を始めなかったため、停止しました。",
+    "watchCoreMissing": "{{folder}} に Nightshift のプログラムがありません。Nightshift をインストールまたは更新してから、もう一度お試しください。",
+    "watchLastLine": "{{why}}最後に書き込まれた内容:「{{said}}」",
+    "watchQuoted": "起動できませんでした。表示された内容:「{{said}}」"
   }
 }

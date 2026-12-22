@@ -1,4 +1,5 @@
 import type { Seat } from "./agents.js";
+import type { HealthWords } from "./health.js";
 import type { ShiftChecks } from "./plans.js";
 import type { ItemState } from "./punch-list.js";
 import type { Ballot, Decider, LeaveReason, Outcome, Revisions, Strategy } from "./timeline.js";
@@ -674,11 +675,17 @@ export interface ShiftDiffResponse {
   readonly problem: { readonly kind: DiffProblem; readonly branch: string | null; readonly folder: string | null } | null;
 }
 
+/** Why the watchman of a shift that started did not arm: in English, and what a page words it from. */
+export interface NotArmed {
+  readonly reason: string;
+  readonly words: HealthWords;
+}
+
 export interface ShiftActionReceipt {
   readonly outcome: ShiftOutcome;
   readonly shiftId: string;
   /** On a shift that started and whose watchman did not arm, so nothing revives its agent if it dies: why. */
-  readonly unwatched?: { readonly reason: string };
+  readonly unwatched?: NotArmed;
   /** With `waiting`: the change the person is asked about. */
   readonly change?: WaitingChange;
 }

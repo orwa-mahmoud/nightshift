@@ -2,7 +2,8 @@ import { ERROR_CODES } from "@contracts/api";
 import { SHIFT_ERROR_CODES } from "@contracts/shifts";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiError } from "./client";
+import { ApiError, reasonWords } from "./client";
+import { useReason } from "./reason";
 import { reportError } from "./report-error";
 
 /** Refusals that come with their own reason, which says more than that something was refused. */
@@ -16,12 +17,13 @@ export const reportUnexplained = (cause: unknown, place: string): void => {
 /** Turns a failed call into words for the part of the screen that made it: the server's reason in the person's language, or the app's own fault. */
 export const useFailureText = () => {
   const { t } = useTranslation();
+  const reason = useReason();
   return useCallback((cause: unknown): string => {
     if (!(cause instanceof ApiError)) return t(`errors.${ERROR_CODES.internal}`);
     const code: string = cause.code;
     if (code === SHIFT_ERROR_CODES.fileOpen && cause.detail !== undefined) return t("fileOpenIn", { program: cause.detail });
-    if (EXPLAINED.has(code) && cause.detail !== undefined) return t("runRefused", { why: cause.detail });
+    if (EXPLAINED.has(code) && cause.detail !== undefined) return t("runRefused", { why: reason(cause.detail, reasonWords(cause)) });
     // A refusal the app has no words for is about what it sent.
     return t(`errors.${cause.code}`, { defaultValue: t(`errors.${ERROR_CODES.invalidRequest}`) });
-  }, [t]);
+  }, [t, reason]);
 };

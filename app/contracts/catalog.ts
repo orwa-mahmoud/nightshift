@@ -1,4 +1,5 @@
 import type { OnBehalf } from "./delegation.js";
+import type { HealthWords } from "./health.js";
 
 /**
  * The action catalog: everything a person can do in the app, as actions an agent can list,
@@ -119,6 +120,8 @@ export interface Receipt {
   readonly code?: string;
   /** The server's own reason for that refusal, in words a person reads. */
   readonly said?: string;
+  /** What a page words `said` from, when the server sent it. */
+  readonly words?: HealthWords;
   readonly state: AppState;
   readonly result?: unknown;
   /** For a change an agent made, who let it run. */

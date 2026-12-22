@@ -210,7 +210,7 @@ export const PlanPage = () => {
         const seat = withEffort(coordinator ?? startSeatOfChoice(named), args.effort);
         const result = await startPlan(projectId, planKey, { seat, branch: textArgument(args.branch) || null, branchInstruction: textArgument(args.branchInstruction), settings: textArgument(args.settings) || null, trustFolder: args.trustFolder === true });
         started.current = { shiftId: result.shiftId, watched: result.unwatched === undefined };
-        if (result.unwatched !== undefined) setUnwatched({ shiftId: result.shiftId, reason: result.unwatched.reason });
+        if (result.unwatched !== undefined) setUnwatched({ shiftId: result.shiftId, why: result.unwatched });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shifts(projectId) });
         return result;
       },

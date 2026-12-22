@@ -25,6 +25,7 @@ use nightshift_infra::person::{self, Nameless};
 use nightshift_infra::plan_choice;
 use nightshift_infra::plans::Waiting;
 use nightshift_infra::prompt::Prompt;
+use nightshift_infra::said::Said;
 use nightshift_infra::site::Site;
 use nightshift_infra::starting::{self, Busy, Held};
 use nightshift_infra::state_dir::is_plain_file;
@@ -1472,14 +1473,14 @@ const UNARMED: [&str; 2] = [
 
 /// Why the watchman of the shift a start started did not arm, from what the start printed; `None`
 /// when it armed.
-pub(crate) fn unarmed(said: &str) -> Option<String> {
+pub(crate) fn unarmed(said: &str) -> Option<Said> {
     let [opens, because] = UNARMED;
     said.lines().find_map(|line| {
         let (_shift, why) = line
             .strip_prefix("warn ")?
             .strip_prefix(opens)?
             .split_once(because)?;
-        Some(why.to_owned())
+        Some(super::start_watchman::not_armed(why.to_owned()))
     })
 }
 

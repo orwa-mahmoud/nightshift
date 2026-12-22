@@ -5,6 +5,7 @@ use std::io::Write as _;
 
 use nightshift_application::app::contract;
 use nightshift_domain::put;
+use nightshift_infra::said::Said;
 use serde_json::{json, Value};
 use tiny_http::{Method, Request, StatusCode};
 
@@ -37,6 +38,14 @@ impl Answer {
         if let Some(d) = detail {
             body["detail"] = Value::String(d.to_owned());
         }
+        Self::json(status, &body)
+    }
+
+    /// The contract's error answer for a refusal a page words in the reader's language: its English,
+    /// and what the page words it from.
+    #[must_use]
+    pub fn refusal(status: u16, code: &str, why: &Said) -> Self {
+        let body = json!({ "error": code, "detail": why.text, "words": why.words.json() });
         Self::json(status, &body)
     }
 

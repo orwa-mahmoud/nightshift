@@ -241,5 +241,19 @@
     "title": "不保存就关闭？",
     "body": "你在这里所做的更改尚未保存，将会丢失。",
     "action": "不保存并关闭"
+  },
+  "reason": {
+    "watchNotRunning": "只有正在进行的班次才有看守，而这个班次没有在进行。",
+    "watchUnreadable": "无法读取项目的记录：{{error}}",
+    "watchTurnedOff": "看守已在项目设置中关闭：两次查看之间的分钟数设为 0。在那里改成别的数字，项目的班次就会重新有人看守。",
+    "watchNobodyWorks": "还没有智能体在这个班次上工作，所以没有可看守的对象。",
+    "watchNotCreated": "无法创建看守写入记录的文件夹 {{path}}：{{error}}",
+    "watchNotWritten": "无法写入看守的日志 {{path}}：{{error}}",
+    "watchNotStarted": "无法启动看守：{{error}}",
+    "watchExited": "看守在开始看守之前就退出了（退出状态 {{status}}）。",
+    "watchLate": "看守没有在 15 秒内开始看守，因此已被停止。",
+    "watchCoreMissing": "{{folder}} 中缺少 Nightshift 的程序。请安装或更新 Nightshift，然后重试。",
+    "watchLastLine": "{{why}}它最后写下的内容：“{{said}}”",
+    "watchQuoted": "无法启动它，给出的说明是：“{{said}}”"
   }
 }

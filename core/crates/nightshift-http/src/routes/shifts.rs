@@ -646,8 +646,8 @@ fn acted(outcome: &str, shift_id: &str) -> Answer {
 /// A start's answer: the shift, and why nothing watches it when its watchman did not arm.
 fn started_json(started: &shift_actions::Started) -> Value {
     let mut answer = receipt_of("started", &started.shift);
-    if let Some(reason) = &started.unwatched {
-        answer["unwatched"] = json!({ "reason": reason });
+    if let Some(why) = &started.unwatched {
+        answer["unwatched"] = json!({ "reason": why.text, "words": why.words.json() });
     }
     answer
 }
@@ -672,7 +672,12 @@ fn watch(project_id: &str, shift_id: &str, body: &[u8]) -> Answer {
     };
     match shift_actions::arm_watchman(&project, &shift, connection.as_deref()) {
         Ok(()) => acted("watched", shift_id),
-        Err(e) => verb_error(&e),
+        Err(shift_actions::NotArmed::Because(why)) => Answer::refusal(
+            status("conflict"),
+            value("SHIFT_ERROR_CODES", "actionFailed"),
+            &why,
+        ),
+        Err(shift_actions::NotArmed::Verb(e)) => verb_error(&e),
     }
 }
 
