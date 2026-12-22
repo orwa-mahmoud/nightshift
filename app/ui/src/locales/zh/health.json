@@ -226,6 +226,7 @@
       "archiveUnfinished": "将 {{shift}} 归档到 {{path}} 已开始但没有完成。",
       "recordNotText": "{{path}} 无法作为文本读取。",
       "trackedPrivate": "Git 正在跟踪 .nightshift/{{path}}，而 .nightshift/.gitignore 将其设为私有；请用 `git rm --cached` 取消跟踪。",
+      "trackedRaw": "Git 正在跟踪 .nightshift/ 中已归档班次的 {{count}} 个原始数据文件，例如 {{path}}。要停止跟踪，请运行 `{{command}}` 并提交。文件仍保留在磁盘上，已提交的内容仍在 Git 历史中。",
       "workModeMalformed": "无法读取工作模式，因此在 Setup 重新写入之前，项目被视为不可用。",
       "workMode": "工作模式：{{mode}}。",
       "workModeUnset": "未设置工作模式；Setup 会建议文件模式。",

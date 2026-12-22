@@ -87,6 +87,7 @@ mod receipt_files;
 mod receipt_ledger;
 mod receipt_sessions;
 mod receipts;
+mod receipts_ignore;
 mod receipts_index;
 mod record;
 mod recorded;

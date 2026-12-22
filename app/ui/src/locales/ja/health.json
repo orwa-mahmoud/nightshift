@@ -226,6 +226,7 @@
       "archiveUnfinished": "{{shift}} を {{path}} へ保管する処理が始まり、終わっていません。",
       "recordNotText": "{{path}} をテキストとして読めません。",
       "trackedPrivate": "Git が .nightshift/{{path}} を追跡していますが、.nightshift/.gitignore はこれを非公開にしています。`git rm --cached` で追跡を外してください。",
+      "trackedRaw": "Git が .nightshift/ 内の、アーカイブ済みシフトの生データ {{count}} ファイル({{path}} など)を追跡しています。追跡をやめるには `{{command}}` を実行してコミットしてください。ファイルはディスクに残り、コミット済みの内容は Git の履歴に残ります。",
       "workModeMalformed": "作業モードを読めないため、Setup が書き直すまでプロジェクトは使えないものとして扱われます。",
       "workMode": "作業モード: {{mode}}。",
       "workModeUnset": "作業モードが設定されていません。Setup はファイルモードを提案します。",

@@ -114,6 +114,11 @@ They are the owner's files from then on; Nightshift reads what Git sees. Take ou
 line Setup wrote to the repository's `.gitignore`. The owner chooses when to stage, commit and
 push; Setup does neither.
 
+When raw data of filed shifts is committed already, in the project's repository or the receipts
+repository, `ns doctor` says so in one line with the command that stops tracking it. Tell the owner that
+the files stay on disk and that what was committed stays in Git's history, and leave the command to them.
+Never rewrite history.
+
 When the owner wants to share more or less than that, keep a personal room outside the repository,
 or take in shared rules, plans or catalogs a pull changed, read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/sharing.md`. Show the preview first, and apply only on the
@@ -218,8 +223,9 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
 
 - **Receipts repo** — on yes: if `$NS/.git` does not exist, run `git -C "$NS" init` rather than
  `cd`-ing there. The run state is then versioned in its own local-only git repo.
- Ensure `$NS/.gitignore` contains `STOP`, `/runtime/` and `/shifts/*/runtime/`, the runtime's own folders,
- anchored so the records a filed shift keeps under its `runtime/` stay versioned; preserve the other lines.
+ Then run `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" scaffold receipts-repo`: it writes the shipped list of what
+ this repository leaves out into `$NS/.gitignore`, the runtime's own files and the raw data of live and filed
+ shifts, and adds only what is missing to a file that is there.
  Make one initial commit only when setup created the receipts repository.
  Creating the repo does **not** turn on headless auto-commit — that is `receiptsAutoCommit`
  in `rules.json`, shipped `false`; the owner commits the receipts tree when they want.

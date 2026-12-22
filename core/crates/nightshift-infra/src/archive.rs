@@ -64,7 +64,7 @@ pub fn root(site: &Site) -> Option<PathBuf> {
     state_path(site.state().root(), &name)
 }
 
-fn is_link(path: &Path) -> bool {
+pub(crate) fn is_link(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
 }
 
