@@ -73,7 +73,7 @@
   },
   "doctor": {
     "found": {
-      "notSetUp": "There is no .nightshift/ folder at {{workspace}}.",
+      "notSetUp": "There is no {{records}}/ folder at {{workspace}}.",
       "linked": "The folder {{host}} links to the workspace {{workspace}}.",
       "linkInvalid": "The .nightshift-link file is not valid, and Nightshift does not guess a workspace.",
       "unlinked": "The folder {{host}} is the workspace itself.",
@@ -207,7 +207,7 @@
       "stateNewer": "The records are at layout {{version}}, newer than this Nightshift supports ({{supported}}).",
       "stateMalformed": "The layout version file cannot be read.",
       "stateCurrent": "The records are at layout {{version}}, the current one.",
-      "stateUnmarked": "The records are at layout 0, an earlier one with every file at the top of .nightshift/.",
+      "stateUnmarked": "The records are at layout 0, an earlier one with every file at the top of {{records}}/.",
       "stateEarlier": "The records are at layout {{version}}, an earlier one that {{layout}}.",
       "ended": "The shift has clocked out.",
       "stopPresent": "A stop-work order is present.",
@@ -233,8 +233,8 @@
       "stagedWaits": "While {{count}} items are open, the next start works the current list; drafts and Hunt orders wait for a later shift.",
       "archiveUnfinished": "Archiving {{shift}} to {{path}} started and did not finish.",
       "recordNotText": "{{path}} cannot be read as text.",
-      "trackedPrivate": "Git tracks .nightshift/{{path}}, which .nightshift/.gitignore keeps private. To stop tracking it, run `{{command}}` and commit. The file stays on disk, and what is already committed stays in Git's history.",
-      "trackedRaw": "Git tracks {{count}} files of filed shifts' raw data under .nightshift/, such as {{path}}. To stop tracking them, run `{{command}}` and commit. The files stay on disk, and what is already committed stays in Git's history.",
+      "trackedPrivate": "Git tracks {{records}}/{{path}}, which {{records}}/.gitignore keeps private. To stop tracking it, run `{{command}}` and commit. The file stays on disk, and what is already committed stays in Git's history.",
+      "trackedRaw": "Git tracks {{count}} files of filed shifts' raw data under {{records}}/, such as {{path}}. To stop tracking them, run `{{command}}` and commit. The files stay on disk, and what is already committed stays in Git's history.",
       "workModeMalformed": "The work mode cannot be read, so the project is treated as unusable until Setup writes it again.",
       "workMode": "Work mode: {{mode}}.",
       "workModeUnset": "The work mode is not set; Setup would propose the files mode.",
@@ -257,7 +257,7 @@
     },
     "advice": {
       "notSetUp": "Run Nightshift's setup from the project you want to change.",
-      "linkInvalid": "Replace .nightshift-link with the full path of a folder that already holds .nightshift/, using {{command}}.",
+      "linkInvalid": "Replace .nightshift-link with the full path of a folder that already holds {{records}}/, using {{command}}.",
       "supportBundle": "Export a support bundle with {{command}}; it is written under {{path}}/ and never uploaded.",
       "doctorRepairsNothing": "Looking changes nothing: Doctor never repairs, arms, stops, revives or deletes.",
       "projectHooks": "Remove {{path}}: the installed {{agent}} plugin already runs these hooks. Doctor does not delete the file.",
@@ -442,7 +442,7 @@
         "absent": "none"
       },
       "layoutNote": {
-        "top": "keeps every file at the top of .nightshift/",
+        "top": "keeps every file at the top of {{records}}/",
         "runs": "keeps its shifts under runs/ and its plans under staging/plans/",
         "beside": "keeps the shift's own files beside the shared ones"
       },

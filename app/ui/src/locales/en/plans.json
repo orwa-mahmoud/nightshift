@@ -1231,7 +1231,7 @@
         },
         "root": {
           "name": "Archive folder",
-          "hint": "Inside .nightshift."
+          "hint": "Inside {{records}}."
         },
         "layout": {
           "name": "Names of archived shifts",
@@ -1267,11 +1267,11 @@
         },
         "exclude": {
           "name": "Never looked at",
-          "hint": "Path patterns inside .nightshift."
+          "hint": "Path patterns inside {{records}}."
         },
         "pin": {
           "name": "Always kept",
-          "hint": "Path patterns inside .nightshift."
+          "hint": "Path patterns inside {{records}}."
         }
       },
       "agents": {

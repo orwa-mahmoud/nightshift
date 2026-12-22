@@ -12,7 +12,7 @@ import type { ProjectDecision } from "./answer";
 export const decisionsQuery = (projectId: string) =>
   queryOptions({ queryKey: QUERY_KEYS.decisions(projectId), queryFn: ({ signal }) => getJson<DecisionsResponse>(fillPath(PLAN_PATHS.decisions, { projectId }), signal) });
 
-/** The notices kept with one shift's own records, dismissed ones included, newest first. `folder` is the shift's folder under `.nightshift/`. */
+/** The notices kept with one shift's own records, dismissed ones included, newest first. `folder` is the shift's folder in the records folder. */
 export const useShiftNotices = (projectId: string, folder: string): readonly ProjectDecision[] => {
   const projects = useProjects();
   const name = projectById(projects.data, projectId)?.name ?? "";

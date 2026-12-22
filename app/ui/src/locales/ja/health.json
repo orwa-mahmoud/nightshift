@@ -72,7 +72,7 @@
   },
   "doctor": {
     "found": {
-      "notSetUp": "{{workspace}} に .nightshift/ フォルダーがありません。",
+      "notSetUp": "{{workspace}} に {{records}}/ フォルダーがありません。",
       "linked": "フォルダー {{host}} はワークスペース {{workspace}} にリンクしています。",
       "linkInvalid": ".nightshift-link ファイルが無効です。Nightshift はワークスペースを推測しません。",
       "unlinked": "フォルダー {{host}} がワークスペースそのものです。",
@@ -206,7 +206,7 @@
       "stateNewer": "記録はレイアウト {{version}} で、この Nightshift が対応するもの ({{supported}}) より新しいです。",
       "stateMalformed": "レイアウトのバージョンファイルを読めません。",
       "stateCurrent": "記録は現在のレイアウト {{version}} です。",
-      "stateUnmarked": "記録はレイアウト 0 です。すべてのファイルが .nightshift/ の直下にある以前の形式です。",
+      "stateUnmarked": "記録はレイアウト 0 です。すべてのファイルが {{records}}/ の直下にある以前の形式です。",
       "stateEarlier": "記録はレイアウト {{version}} です。{{layout}}以前の形式です。",
       "ended": "シフトは終了しました。",
       "stopPresent": "作業停止の指示があります。",
@@ -232,8 +232,8 @@
       "stagedWaits": "{{count}} 件の項目が未完了の間、次の開始は現在のリストを進めます。ドラフトと Hunt オーダーは後のシフトを待ちます。",
       "archiveUnfinished": "{{shift}} を {{path}} へ保管する処理が始まり、終わっていません。",
       "recordNotText": "{{path}} をテキストとして読めません。",
-      "trackedPrivate": "Git が .nightshift/{{path}} を追跡していますが、.nightshift/.gitignore はこれを非公開にしています。追跡をやめるには `{{command}}` を実行してコミットしてください。ファイルはディスクに残り、コミット済みの内容は Git の履歴に残ります。",
-      "trackedRaw": "Git が .nightshift/ 内の、アーカイブ済みシフトの生データ {{count}} ファイル({{path}} など)を追跡しています。追跡をやめるには `{{command}}` を実行してコミットしてください。ファイルはディスクに残り、コミット済みの内容は Git の履歴に残ります。",
+      "trackedPrivate": "Git が {{records}}/{{path}} を追跡していますが、{{records}}/.gitignore はこれを非公開にしています。追跡をやめるには `{{command}}` を実行してコミットしてください。ファイルはディスクに残り、コミット済みの内容は Git の履歴に残ります。",
+      "trackedRaw": "Git が {{records}}/ 内の、アーカイブ済みシフトの生データ {{count}} ファイル({{path}} など)を追跡しています。追跡をやめるには `{{command}}` を実行してコミットしてください。ファイルはディスクに残り、コミット済みの内容は Git の履歴に残ります。",
       "workModeMalformed": "作業モードを読めないため、Setup が書き直すまでプロジェクトは使えないものとして扱われます。",
       "workMode": "作業モード: {{mode}}。",
       "workModeUnset": "作業モードが設定されていません。Setup はファイルモードを提案します。",
@@ -256,7 +256,7 @@
     },
     "advice": {
       "notSetUp": "変更したいプロジェクトで Nightshift のセットアップを実行してください。",
-      "linkInvalid": "{{command}} を使って、.nightshift-link を .nightshift/ がすでにあるフォルダーのフルパスに置き換えてください。",
+      "linkInvalid": "{{command}} を使って、.nightshift-link を {{records}}/ がすでにあるフォルダーのフルパスに置き換えてください。",
       "supportBundle": "{{command}} でサポートバンドルを書き出してください。{{path}}/ の下に書かれ、アップロードされることはありません。",
       "doctorRepairsNothing": "確認しても何も変わりません。Doctor は修正、起動、停止、復帰、削除を一切しません。",
       "projectHooks": "{{path}} を削除してください。インストール済みの {{agent}} プラグインがすでにこれらのフックを実行しています。Doctor はファイルを削除しません。",
@@ -441,7 +441,7 @@
         "absent": "なし"
       },
       "layoutNote": {
-        "top": "すべてのファイルを .nightshift/ の直下に置く",
+        "top": "すべてのファイルを {{records}}/ の直下に置く",
         "runs": "シフトを runs/ の下に、計画を staging/plans/ の下に置く",
         "beside": "シフト自身のファイルを共有ファイルの隣に置く"
       },

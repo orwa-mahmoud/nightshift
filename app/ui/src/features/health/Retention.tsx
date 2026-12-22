@@ -6,6 +6,7 @@ import { leftToRight } from "@core/direction";
 import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
+import { useRecordsName } from "@shared/projects/use-projects";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
@@ -46,6 +47,8 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
   const queryClient = useQueryClient();
   const { click, busy, error } = useClick();
   const preview = useRetentionPreview(projectId);
+  const name = useRecordsName(projectId);
+  const records = name === undefined ? "the records folder" : `${name}/`;
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const [confirming, setConfirming] = useState(false);
   const [applied, setApplied] = useState<RetentionApplied | null>(null);
@@ -102,7 +105,7 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
       descriptor: {
         key: EXPORT_KEY,
         kind: ACTION_KINDS.write,
-        description: "Export retention candidates, the named ones or every one, to a compressed archive in a folder outside .nightshift/, with a manifest of SHA-256 digests, verified by reading it back. Removes nothing.",
+        description: `Export retention candidates, the named ones or every one, to a compressed archive in a folder outside ${records}, with a manifest of SHA-256 digests, verified by reading it back. Removes nothing.`,
         projectArgument: "projectId",
         arguments: NO_ARGUMENTS,
         jsonSchema: {
@@ -120,7 +123,7 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
         return answer;
       },
     }),
-    [projectId, paths.join("|"), queryClient],
+    [projectId, paths.join("|"), records, queryClient],
   );
 
   useAction(

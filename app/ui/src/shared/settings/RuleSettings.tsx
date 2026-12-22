@@ -2,6 +2,7 @@ import type { RuleSetting } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Accordion, Badge, Button, Checkbox, Group, NumberInput, Select, Stack, Switch, Text, Textarea, TextInput } from "@mantine/core";
 import { useFailureText } from "@shared/api/failure";
+import { useRecordsName } from "@shared/projects/use-projects";
 import { QueryState } from "@shared/ui/QueryState";
 import { memo, useDeferredValue, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -120,11 +121,19 @@ const standsAnyway = (value: unknown, otherwise: unknown): boolean => {
   return JSON.stringify(value) === JSON.stringify(otherwise ?? emptyOf(value));
 };
 
+interface RowProps {
+  readonly projectId: string;
+  /** What the project calls its records folder. */
+  readonly records: string | undefined;
+  readonly place: SettingsPlace;
+  readonly setting: RuleSetting;
+}
+
 /** One setting: its name, what it does, whose value it is, its control, and the way back to the value it would otherwise have. */
-const Row = memo(function Row({ projectId, place, setting }: Readonly<{ projectId: string; place: SettingsPlace; setting: RuleSetting }>) {
+const Row = memo(function Row({ projectId, records, place, setting }: RowProps) {
   const { t } = useTranslation(NAMESPACES.plans);
   const shown = useShown();
-  const said = useRuleWords().words(setting.name);
+  const said = useRuleWords().words(setting.name, records);
   const name = said?.name ?? setting.name;
   const hint = said?.hint ?? setting.description;
   const failure = useFailureText();
@@ -197,6 +206,8 @@ const isOlderName = (name: string): boolean => OLDER_NAMES.some((older) => name.
 
 interface RuleGroupsProps {
   readonly projectId: string;
+  /** What the project calls its records folder. */
+  readonly records: string | undefined;
   readonly place: SettingsPlace;
   readonly settings: readonly RuleSetting[];
   /** The words to look for; empty finds them all. */
@@ -205,12 +216,15 @@ interface RuleGroupsProps {
 }
 
 /** The settings a search finds, in their groups. The groups stand open while it looks for some of them. */
-const RuleGroups = memo(function RuleGroups({ projectId, place, settings, search, onlyDiffering }: RuleGroupsProps) {
+const RuleGroups = memo(function RuleGroups({ projectId, records, place, settings, search, onlyDiffering }: RuleGroupsProps) {
   const { t } = useTranslation(NAMESPACES.plans);
   const [open, setOpen] = useState<string[]>([]);
   const words = search.trim().toLowerCase();
   const { words: wordsOf } = useRuleWords();
-  const said = (setting: RuleSetting): string => [setting.name, wordsOf(setting.name)?.name, wordsOf(setting.name)?.hint ?? setting.description].join(" ").toLowerCase();
+  const said = (setting: RuleSetting): string => {
+    const own = wordsOf(setting.name, records);
+    return [setting.name, own?.name, own?.hint ?? setting.description].join(" ").toLowerCase();
+  };
   const shownSettings = settings.filter((setting) => (!onlyDiffering || setting.differs) && (words === "" || said(setting).includes(words)) && !(isOlderName(setting.name) && setting.source === "built-in"));
   const groups = RULE_GROUPS.filter((group) => shownSettings.some((setting) => groupOf(setting.name) === group));
   const filtering = words !== "" || onlyDiffering;
@@ -247,7 +261,7 @@ const RuleGroups = memo(function RuleGroups({ projectId, place, settings, search
             <Accordion.Panel>
               <Stack gap={0}>
                 {inGroup.map((setting) => (
-                  <Row key={setting.name} projectId={projectId} place={place} setting={setting} />
+                  <Row key={setting.name} projectId={projectId} records={records} place={place} setting={setting} />
                 ))}
               </Stack>
             </Accordion.Panel>
@@ -268,6 +282,7 @@ const RuleGroups = memo(function RuleGroups({ projectId, place, settings, search
 export const RuleSettings = ({ projectId, place, search }: Readonly<{ projectId: string; place: SettingsPlace; search?: string }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const settings = useRuleSettings(projectId, place);
+  const records = useRecordsName(projectId);
   const [typed, setTyped] = useState("");
   const found = useDeferredValue(typed);
   const [onlyDiffering, setOnlyDiffering] = useState(false);
@@ -287,7 +302,7 @@ export const RuleSettings = ({ projectId, place, search }: Readonly<{ projectId:
               )}
             </Group>
           )}
-          <RuleGroups projectId={projectId} place={place} settings={all} search={search ?? found} onlyDiffering={onlyDiffering} />
+          <RuleGroups projectId={projectId} records={records} place={place} settings={all} search={search ?? found} onlyDiffering={onlyDiffering} />
         </Stack>
       )}
     </QueryState>

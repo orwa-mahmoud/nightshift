@@ -239,7 +239,9 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
   const [applied, setApplied] = useState<SharingChangeAnswer | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [cleaned, setCleaned] = useState(false);
-  const projectPath = projectById(projects.data, projectId)?.path ?? null;
+  const listed = projectById(projects.data, projectId);
+  const projectPath = listed?.path ?? null;
+  const ignoreFile = listed === undefined ? "the records folder's .gitignore" : `${listed.records}/.gitignore`;
   const where: Where = (path) => pathInProject(projectPath, path);
   const state = sharing.data;
   const targets = state === undefined ? [] : targetsOf(state);
@@ -303,7 +305,7 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
       descriptor: {
         key: APPLY_KEY,
         kind: ACTION_KINDS.write,
-        description: "Apply a change of sharing: rewrites only Nightshift's own block of .nightshift/.gitignore, keeps the person's lines, stages nothing, and answers the tracked files the index now holds unexpectedly.",
+        description: `Apply a change of sharing: rewrites only Nightshift's own block of ${ignoreFile}, keeps the person's lines, stages nothing, and answers the tracked files the index now holds unexpectedly.`,
         projectArgument: "projectId",
         arguments: NO_ARGUMENTS,
         jsonSchema: changeSchema,
@@ -319,7 +321,7 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
         return answer;
       },
     }),
-    [projectId, targets.join("|"), queryClient],
+    [projectId, targets.join("|"), ignoreFile, queryClient],
   );
 
   useAction(
