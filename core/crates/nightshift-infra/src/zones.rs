@@ -3,7 +3,7 @@
 
 use chrono::{Datelike, LocalResult, NaiveDate, Offset, TimeZone, Timelike};
 use chrono_tz::{Tz, TZ_VARIANTS};
-use nightshift_domain::fits::ZONE;
+use nightshift_domain::fits::{alike, ZONE};
 use nightshift_domain::scheduled::{Wall, Zone};
 
 /// How far before a skipped time to read the offset the clocks had before they jumped.
@@ -77,29 +77,11 @@ impl<Z: TimeZone> Zone for Clock<Z> {
 pub fn check(name: &str) -> Result<(), String> {
     match name.parse::<Tz>() {
         Ok(_) => Ok(()),
-        Err(_) => Err(ZONE.refusal(name, alike(name))),
+        Err(_) => {
+            let zones: Vec<&str> = TZ_VARIANTS.iter().map(|zone| zone.name()).collect();
+            Err(ZONE.refusal(name, alike(name, &zones, '/')))
+        }
     }
-}
-
-/// The zones like `said`: the ones whose name holds it, else its city, else the ones of its region.
-fn alike(said: &str) -> Vec<&'static str> {
-    let said = said.to_lowercase();
-    let region = said.split_once('/').map(|(region, _)| format!("{region}/"));
-    let city = said.rsplit('/').next().unwrap_or_default();
-    [said.as_str(), city, region.as_deref().unwrap_or(&said)]
-        .into_iter()
-        .map(holding)
-        .find(|zones| !zones.is_empty())
-        .unwrap_or_default()
-}
-
-/// The zones whose name holds `part`, which is in small letters.
-fn holding(part: &str) -> Vec<&'static str> {
-    TZ_VARIANTS
-        .iter()
-        .map(|zone| zone.name())
-        .filter(|name| name.to_lowercase().contains(part))
-        .collect()
 }
 
 /// The zone `name` names, or the computer's own zone without one.

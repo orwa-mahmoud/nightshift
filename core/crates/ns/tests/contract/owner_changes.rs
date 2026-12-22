@@ -551,7 +551,12 @@ fn a_choice_the_policy_froze_follows_the_rule_and_a_spent_allowance_goes() {
     assert_eq!(policy(&f, "other")["verificationLevel"], "none");
 
     let unknown = set("elevation.daemon.policy", "allow").expect_err("no such rule");
-    assert!(unknown.contains("is not a rule"), "{unknown}");
+    assert!(
+        unknown.contains("elevation.daemon.policy") && unknown.contains("elevation.daemons.policy"),
+        "{unknown}"
+    );
+    let nobody = set("agents.builder.host", "clade").expect_err("no such agent");
+    assert!(nobody.contains("claude"), "{nobody}");
     assert!(set("elevation.daemons.policy", "maybe").is_err());
     assert!(
         set("elevation.daemons.pattern", "(").is_err(),

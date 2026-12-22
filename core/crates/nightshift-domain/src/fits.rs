@@ -18,6 +18,30 @@ pub fn titled(id: &str, title: &str) -> String {
     format!("{id} ({}{cut})", shown.trim_end())
 }
 
+/// The names like `said` among `names`, whose parts `between` separates: the ones that hold it,
+/// else the ones that hold its last part, else the ones that share its first.
+#[must_use]
+pub fn alike<'a>(said: &str, names: &[&'a str], between: char) -> Vec<&'a str> {
+    let said = said.to_lowercase();
+    let last = said.rsplit(between).next().unwrap_or_default();
+    let first = said
+        .split_once(between)
+        .map(|(first, _)| format!("{first}{between}"));
+    [said.as_str(), last, first.as_deref().unwrap_or_default()]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .map(|part| holding(part, names))
+        .find(|held| !held.is_empty())
+        .unwrap_or_default()
+}
+
+/// The names that hold `part`, which is in small letters.
+fn holding<'a>(part: &str, names: &[&'a str]) -> Vec<&'a str> {
+    let mut held = names.to_vec();
+    held.retain(|name| name.to_lowercase().contains(part));
+    held
+}
+
 /// One known list, in the words a refusal uses for what it holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Kind {
@@ -181,6 +205,12 @@ pub const NOTICE: Kind = Kind::new("notice", "open notices", "no notice waits");
 pub const ACTION: Kind = Kind::fixed("action", "actions");
 pub const PHASE: Kind = Kind::fixed("phase", "phases");
 pub const FORMAT: Kind = Kind::fixed("format", "formats");
+/// A setting of the rules file, by its full name.
+pub const RULE: Kind = Kind::new(
+    "rule",
+    "rules like it",
+    "write its full name, such as elevation.daemons.policy or forbiddenCommands",
+);
 pub const ZONE: Kind = Kind::new(
     "time zone",
     "time zones like it",
