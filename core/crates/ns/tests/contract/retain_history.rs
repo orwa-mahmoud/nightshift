@@ -636,6 +636,24 @@ fn a_link_to_an_expired_record_reads_as_expired_and_any_other_as_missing() {
             .any(|(to, on)| to.starts_with("2023") && on.is_null()),
         "{missing:?}"
     );
+    // A person reads how many there are, and each of them on asking.
+    let (short, _, _) = ns(&f, &[], &[]);
+    assert!(
+        short.contains("Links to records that are gone: 2, 1 of them removed by retention."),
+        "{short}"
+    );
+    assert!(!short.contains("2023-01-01"), "{short}");
+    let (listed, _, _) = ns(&f, &["--links"], &[]);
+    assert!(
+        listed.contains(
+            "Missing   archive/history/older.md links to archive/2023-01-01/punch-list.md"
+        ),
+        "{listed}"
+    );
+    assert!(
+        listed.contains("Expired   archive/history/older.md"),
+        "{listed}"
+    );
 }
 
 #[test]
