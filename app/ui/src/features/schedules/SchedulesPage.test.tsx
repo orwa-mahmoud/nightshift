@@ -1,10 +1,12 @@
 import type { ProjectsResponse } from "@contracts/projects";
 import type { ScheduleStart, ScheduleSummary, SchedulesResponse } from "@contracts/schedules";
+import type { SkillsResponse } from "@contracts/skills";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { agentOf, connectionOf, modelOf, overviewOf } from "../../../test/agents";
 import { renderWithProviders } from "../../../test/render";
 import { stubFetch } from "../../../test/fetch-stub";
 import { SchedulesPage } from "./SchedulesPage";
@@ -39,8 +41,26 @@ const SCHEDULES: SchedulesResponse = {
 
 const PROJECTS: ProjectsResponse = {
   listPath: "/home/projects.md",
-  projects: [{ id: "p1", name: "harbor", path: "/work/harbor", records: ".nightshift", state: "ready" }],
+  projects: [
+    { id: "p1", name: "harbor", path: "/work/harbor", records: ".nightshift", state: "ready" },
+    { id: "p2", name: "orchard", path: "/work/orchard", records: ".nightshift", state: "ready" },
+  ],
 };
+
+const SKILLS: SkillsResponse = {
+  sources: [
+    { id: "personal", name: "", kind: "personal", path: "/home/skills", state: "ready", problem: null },
+    { id: "team", name: "Team", kind: "library", path: "/work/skills", state: "ready", problem: null },
+  ],
+  skills: [
+    { source: "personal", key: "weekly-report", description: "Mine", folder: "/home/skills/weekly-report", origin: null },
+    { source: "team", key: "weekly-report", description: "Theirs", folder: "/work/skills/weekly-report", origin: null },
+  ],
+  problems: [],
+};
+
+const CODEX = agentOf("codex", [], { connections: [connectionOf("sign-in", { models: [modelOf("gpt-5.5", { efforts: ["low", "high"] }), modelOf("gpt-5.5-mini", { efforts: ["low"] })] })] });
+const CLAUDE = agentOf("claude", ["opus"]);
 
 const STARTS: ScheduleStart[] = [
   { id: "r1", started: "2026-12-04T03:00:00Z", ended: "2026-12-04T03:00:00Z", outcome: "missed", tokens: null, session: null, shift: null },
@@ -50,6 +70,24 @@ const STARTS: ScheduleStart[] = [
 let posts: { url: string; body: unknown }[];
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+
+/** What the screen reads besides what a test is about. */
+const readOf = (url: string, schedules: SchedulesResponse = SCHEDULES) => {
+  if (url === "/api/projects") return json(PROJECTS);
+  if (url === "/api/projects/p1/plans") return json({ plans: [{ key: "k1", path: null, name: "inspection", contract: "", gates: [], items: [] }] });
+  if (url === "/api/projects/p2/plans") return json({ plans: [] });
+  if (url === "/api/agents") return json(overviewOf(["codex", "claude"]));
+  if (url === "/api/agents/codex") return json(CODEX);
+  if (url === "/api/agents/claude") return json(CLAUDE);
+  if (url === "/api/skills") return json(SKILLS);
+  if (url === "/api/settings") return json({});
+  return json(schedules);
+};
+
+const pick = async (field: string | RegExp, option: string | RegExp) => {
+  await userEvent.click(await screen.findByRole("combobox", { name: field }));
+  await userEvent.click(await screen.findByRole("option", { name: option }));
+};
 
 const start = (entry = "/schedules") => {
   const catalog = new ActionCatalog();
@@ -62,6 +100,12 @@ const start = (entry = "/schedules") => {
   return catalog;
 };
 
+const openForm = async () => {
+  start();
+  await userEvent.click(await screen.findByRole("button", { name: "Add a schedule" }));
+  await screen.findByLabelText(/^Name/);
+};
+
 describe("the schedules screen", () => {
   beforeEach(() => {
     posts = [];
@@ -72,9 +116,7 @@ describe("the schedules screen", () => {
         return json({ schedules: SCHEDULES.schedules });
       }
       if (url === "/api/schedules/runs") return json({ runs: STARTS.toReversed().map((run) => ({ ...run, schedule: { id: "iqm2", name: "Tidy twice a week", scope: "project", projectId: "p1" } })), unread: [] });
-      if (url === "/api/projects") return json(PROJECTS);
-      if (url === "/api/projects/p1/plans") return json({ plans: [{ key: "k1", path: null, name: "inspection", contract: "", gates: [], items: [] }] });
-      return json(SCHEDULES);
+      return readOf(url);
     });
   });
 
@@ -112,9 +154,10 @@ describe("the schedules screen", () => {
     start();
     await userEvent.click(await screen.findByText("Tidy twice a week"));
     await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
-    expect(await screen.findByLabelText("Prompt")).toHaveValue("Tidy up.");
+    expect(await screen.findByLabelText(/^Prompt/)).toHaveValue("Tidy up.");
     await userEvent.click(screen.getByRole("button", { name: "More options" }));
-    await userEvent.clear(await screen.findByLabelText("Model", { selector: "input" }));
+    // The model it has is picked again, which takes it off.
+    await pick("Model", "gpt-5.5");
     fireEvent.change(screen.getByLabelText("At"), { target: { value: "08:30" } });
     await userEvent.click(screen.getByRole("button", { name: "Save the changes" }));
     await waitFor(() => { expect(posts).toHaveLength(1); });
@@ -125,16 +168,106 @@ describe("the schedules screen", () => {
     start();
     await userEvent.click(await screen.findByRole("button", { name: "Add a schedule" }));
     await userEvent.type(await screen.findByLabelText(/^Name/), "Evening check");
-    await userEvent.type(screen.getByLabelText("Prompt"), "Check the open decisions.");
+    await userEvent.type(screen.getByLabelText(/^Prompt/), "Check the open decisions.");
     await userEvent.click(screen.getByRole("button", { name: "Add the schedule" }));
     await waitFor(() => { expect(posts).toEqual([
-        { url: "/api/schedules", body: { target: { scope: "person" }, fields: { cadence: "daily", name: "Evening check", time: "09:00", prompt: "Check the open decisions.", access: "project" } } },
+        { url: "/api/schedules", body: { target: { scope: "person" }, fields: { cadence: "daily", name: "Evening check", time: "09:00", prompt: "Check the open decisions.", access: "project", overlap: "skip", missed: "run" } } },
       ]); },
     );
   });
 
+  it("picks the agent, then a model it lists, then an effort that model takes, and drops what no longer fits", async () => {
+    await openForm();
+    await userEvent.type(screen.getByLabelText(/^Name/), "Evening check");
+    await userEvent.type(screen.getByLabelText(/^Prompt/), "Check the open decisions.");
+    await userEvent.click(screen.getByRole("button", { name: "More options" }));
+    expect(await screen.findByRole("combobox", { name: "Model" })).toBeDisabled();
+    await pick("Agent", "codex");
+    await pick("Model", "gpt-5.5");
+    await pick("Effort", "high");
+    await pick("Model", "gpt-5.5-mini");
+    expect(screen.getByRole("combobox", { name: "Effort" })).toHaveValue("");
+    await pick("Effort", "low");
+    await pick("Agent", "claude");
+    expect(screen.getByRole("combobox", { name: "Model" })).toHaveValue("");
+    await pick("Model", "opus");
+    await userEvent.click(screen.getByRole("button", { name: "Add the schedule" }));
+    await waitFor(() => { expect(posts).toHaveLength(1); });
+    const { fields } = posts[0]?.body as { fields: Record<string, unknown> };
+    expect(fields).toMatchObject({ host: "claude", model: "opus" });
+    expect(fields).not.toHaveProperty("effort");
+  });
+
+  it("finds a time zone by its city and offers a skill two sources share once, and saves both by their own names", async () => {
+    await openForm();
+    await userEvent.type(screen.getByLabelText(/^Name/), "Evening check");
+    await userEvent.type(screen.getByLabelText(/^Prompt/), "Write the report.");
+    await userEvent.click(screen.getByRole("button", { name: "More options" }));
+    await pick("Skill", /^weekly-report/);
+    await userEvent.type(await screen.findByRole("combobox", { name: "Time zone" }), "new york");
+    await userEvent.click(await screen.findByRole("option", { name: "America/New York" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add the schedule" }));
+    await waitFor(() => { expect(posts).toHaveLength(1); });
+    expect(posts[0]).toMatchObject({ body: { fields: { skill: "weekly-report", timezone: "America/New_York" } } });
+  });
+
+  it("keeps a saved model its agent no longer lists, says so, and saves the schedule with it", async () => {
+    stubFetch(({ url, method, body }) => {
+      if (method !== "POST") return readOf(url, { ...SCHEDULES, schedules: [summary({ id: "iqm2", name: "Tidy twice a week", host: "codex", model: "gpt-4" })] });
+      if (url === "/api/schedules/starts") return json({ starts: [] });
+      posts.push({ url, body });
+      return json({ schedules: SCHEDULES.schedules });
+    });
+    start();
+    await userEvent.click(await screen.findByText("Tidy twice a week"));
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    await userEvent.click(await screen.findByRole("button", { name: "More options" }));
+    expect(await screen.findByRole("combobox", { name: "Model" })).toHaveValue("gpt-4");
+    expect(await screen.findByTestId("model-flag")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save the changes" }));
+    await waitFor(() => { expect(posts).toHaveLength(1); });
+    expect(posts[0]).toMatchObject({ body: { fields: { host: "codex", model: "gpt-4" } } });
+  });
+
+  it("names every field that is missing or wrong, sends nothing, and keeps what was typed", async () => {
+    await openForm();
+    await pick("Repeats", "Once");
+    fireEvent.change(screen.getByLabelText("On"), { target: { value: "2020-01-01" } });
+    await userEvent.type(screen.getByLabelText(/^Prompt/), "Check the open decisions.");
+    await userEvent.click(screen.getByRole("button", { name: "Add the schedule" }));
+    const name = screen.getByLabelText(/^Name/);
+    expect(name).toBeInvalid();
+    expect(name).toHaveFocus();
+    expect(screen.getByLabelText("On")).toBeInvalid();
+    expect(screen.getByLabelText(/^Prompt/)).toHaveValue("Check the open decisions.");
+    expect(posts).toEqual([]);
+  });
+
+  it("drops a plan when another project is chosen, and says where a project with none gets one", async () => {
+    await openForm();
+    await pick("Belongs to", "harbor");
+    await userEvent.click(screen.getByText("A plan"));
+    await pick(/^Plan/, "inspection");
+    await pick("Belongs to", "orchard");
+    expect(await screen.findByRole("link", { name: "Write a plan" })).toHaveAttribute("href", "/projects/p2?tab=plans");
+    expect(screen.getByRole("combobox", { name: /^Plan/ })).toHaveValue("");
+  });
+
+  it("asks before a written prompt is lost, and keeps it when the person stays", async () => {
+    await openForm();
+    await userEvent.type(screen.getByLabelText(/^Prompt/), "Check the open decisions.");
+    await userEvent.keyboard("{Escape}");
+    const question = await screen.findByRole("dialog", { name: "Close without saving?" });
+    await userEvent.click(within(question).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByLabelText(/^Prompt/)).toHaveValue("Check the open decisions.");
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(await screen.findByRole("button", { name: "Close without saving" }));
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+    expect(posts).toEqual([]);
+  });
+
   it("offers to add the first schedule where the empty list says there is none", async () => {
-    stubFetch(({ url }) => (url === "/api/projects" ? json(PROJECTS) : json({ ...SCHEDULES, schedules: [] })));
+    stubFetch(({ url }) => readOf(url, { ...SCHEDULES, schedules: [] }));
     start();
     const empty = (await screen.findByText(/^No schedules yet\./)).parentElement;
     if (empty === null) throw new Error("the empty state is missing");
@@ -147,7 +280,7 @@ describe("the schedules screen", () => {
     expect(await screen.findByLabelText(/^Name/)).toHaveValue("inspection");
     await userEvent.click(screen.getByRole("button", { name: "Add the schedule" }));
     await waitFor(() => { expect(posts).toEqual([
-        { url: "/api/schedules", body: { target: { scope: "project", projectId: "p1" }, fields: { cadence: "once", name: "inspection", time: "09:00", date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) as unknown, plan: "inspection" } } },
+        { url: "/api/schedules", body: { target: { scope: "project", projectId: "p1" }, fields: { cadence: "once", name: "inspection", time: "09:00", date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) as unknown, plan: "inspection", missed: "run" } } },
       ]); },
     );
   });
@@ -160,13 +293,14 @@ describe("the schedules screen", () => {
     await userEvent.click(await screen.findByRole("option", { name: "harbor" }));
     await userEvent.click(screen.getByText("Cleanup"));
     await userEvent.click(screen.getByText("Apply"));
-    expect(screen.queryByLabelText("Prompt")).toBeNull();
+    expect(screen.queryByLabelText(/^Prompt/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "More options" }));
-    expect(screen.queryByRole("textbox", { name: "Agent" })).toBeNull();
-    expect(screen.queryByRole("textbox", { name: "Model" })).toBeNull();
+    expect(await screen.findByRole("combobox", { name: "Time zone" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Agent" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Model" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Add the schedule" }));
     await waitFor(() => { expect(posts).toEqual([
-        { url: "/api/schedules", body: { target: { scope: "project", projectId: "p1" }, fields: { cadence: "daily", name: "Nightly cleanup", time: "09:00", clean: "apply" } } },
+        { url: "/api/schedules", body: { target: { scope: "project", projectId: "p1" }, fields: { cadence: "daily", name: "Nightly cleanup", time: "09:00", clean: "apply", missed: "run" } } },
       ]); },
     );
   });
@@ -182,14 +316,13 @@ describe("the schedules screen", () => {
     await userEvent.click(screen.getByRole("combobox", { name: "Belongs to" }));
     await userEvent.click(await screen.findByRole("option", { name: "You, across projects" }));
     expect(screen.queryByText("Cleanup")).toBeNull();
-    expect(screen.getByLabelText("Prompt")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Prompt/)).toBeInTheDocument();
   });
 
   it("shows what each schedule does, and a cleanup's mode", async () => {
     stubFetch(({ url, method }) => {
       if (method === "POST") return json({ starts: [] });
-      if (url === "/api/projects") return json(PROJECTS);
-      return json({ ...SCHEDULES, schedules: [...SCHEDULES.schedules, summary({ id: "cl1", name: "Sweep", kind: "clean", clean: "preview" })] });
+      return readOf(url, { ...SCHEDULES, schedules: [...SCHEDULES.schedules, summary({ id: "cl1", name: "Sweep", kind: "clean", clean: "preview" })] });
     });
     start();
     const sweep = (await screen.findByText("Sweep")).closest<HTMLElement>('[role="listitem"], tr');
@@ -271,7 +404,7 @@ describe("the schedules screen", () => {
   it("keeps the form as it was filled when a schedule cannot be saved, and saves it on the next try", async () => {
     let refused = true;
     stubFetch(({ url, method, body }) => {
-      if (method !== "POST") return url === "/api/projects" ? json(PROJECTS) : json(SCHEDULES);
+      if (method !== "POST") return readOf(url);
       if (refused) return new Response(JSON.stringify({ error: "internal" }), { status: 500 });
       posts.push({ url, body });
       return json({ schedules: SCHEDULES.schedules });
@@ -279,7 +412,7 @@ describe("the schedules screen", () => {
     start();
     await userEvent.click(await screen.findByRole("button", { name: "Add a schedule" }));
     await userEvent.type(await screen.findByLabelText(/^Name/), "Evening check");
-    await userEvent.type(screen.getByLabelText("Prompt"), "Check the open decisions.");
+    await userEvent.type(screen.getByLabelText(/^Prompt/), "Check the open decisions.");
     await userEvent.click(screen.getByRole("button", { name: "Add the schedule" }));
     const form = screen.getByRole("dialog");
     expect(await within(form).findByRole("alert")).toBeInTheDocument();
