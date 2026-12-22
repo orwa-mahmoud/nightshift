@@ -68,12 +68,17 @@ impl HostAdapter for Claude {
             .then(crate::host_checks::claude_user_settings)
     }
 
-    /// The session the descriptor's `SESSION_ENV` names, from its transcript.
-    fn conversation_size(&self) -> Option<ConversationSize> {
-        let session = crate::hosts::field(self.name(), "SESSION_ENV")?
+    /// The session the descriptor's `SESSION_ENV` names.
+    fn conversation(&self) -> Option<String> {
+        crate::hosts::field(self.name(), "SESSION_ENV")?
             .split_whitespace()
-            .find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()))?;
-        crate::conversation_size::claude(&crate::host_checks::claude_config_dir(), &session)
+            .find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()))
+    }
+
+    /// The session's size, from its transcript.
+    fn conversation_size(&self) -> Option<ConversationSize> {
+        let config = crate::host_checks::claude_config_dir();
+        crate::conversation_size::claude(&config, &self.conversation()?)
     }
 
     fn name(&self) -> &'static str {

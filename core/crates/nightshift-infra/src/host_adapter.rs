@@ -214,9 +214,15 @@ pub trait HostAdapter {
         None
     }
 
+    /// The id of the conversation this command runs in, as the host puts it in the command's
+    /// environment. `None` when the host names no conversation to a command.
+    fn conversation(&self) -> Option<String> {
+        None
+    }
+
     /// How big the conversation this command runs in has grown, by the host's own record of it,
-    /// found from the conversation's id in the command's environment. `None` when the host names no
-    /// conversation to a command, or its record gives no reading.
+    /// found from the conversation's id. `None` when the host names no conversation to a command, or
+    /// its record gives no reading.
     fn conversation_size(&self) -> Option<ConversationSize> {
         None
     }

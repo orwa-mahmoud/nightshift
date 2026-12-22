@@ -46,9 +46,13 @@ impl HostAdapter for Codex {
     /// rollout. The variable is named here and not in `codex.conf`'s `SESSION_ENV`, which would
     /// also make it the session a command is bound to (`hosts::bound_session`) and a variable an
     /// agent started for another conversation goes without (`hosts::conversation_bindings`).
+    fn conversation(&self) -> Option<String> {
+        std::env::var("CODEX_THREAD_ID").ok()
+    }
+
     fn conversation_size(&self) -> Option<ConversationSize> {
-        let thread = std::env::var("CODEX_THREAD_ID").ok()?;
-        crate::conversation_size::codex(&codex_home(&crate::paths::home()?), &thread)
+        let home = codex_home(&crate::paths::home()?);
+        crate::conversation_size::codex(&home, &self.conversation()?)
     }
 
     /// The newest version under `plugins/cache` of each marketplace `config.toml` enables, the

@@ -1,14 +1,41 @@
 //! Where a host keeps the record of the conversation a shell call runs in, and how big that record
 //! says the conversation has grown. A shell call gets no hook payload, so the record is found from
-//! the conversation's id, which the host puts in the shell's environment.
+//! the conversation's id, which the host puts in the shell's environment. A shift keeps how big the
+//! conversation was when Start checked it, for its morning page.
 
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::conversation_size::{self as domain, ConversationSize};
 
+use crate::site::Site;
 use crate::state_dir::is_plain_file;
-use crate::{growing_file, observed};
+use crate::{growing_file, observed, shift_records, usage};
+
+/// The file in a shift's usage folder that keeps what the conversation held when Start checked the
+/// shift: its tokens, a tab, and the conversation's id.
+const AT_START: &str = "conversation-at-start";
+
+/// Keep that the conversation `session` held `tokens` tokens when Start checked the shift of `site`.
+///
+/// # Errors
+/// The layout has no usage folder, or the file could not be written.
+pub fn keep_at_start(site: &Site, session: &str, tokens: u64) -> io::Result<()> {
+    let dir = usage::dir(site).ok_or_else(|| io::Error::other("no usage folder"))?;
+    fs::create_dir_all(&dir)?;
+    fs::write(dir.join(AT_START), format!("{tokens}\t{session}\n"))
+}
+
+/// How many tokens the conversation that works the shift of `site` held when Start checked it.
+/// `None` when nothing was kept, or a session of its own works the shift.
+#[must_use]
+pub fn at_start(site: &Site) -> Option<u64> {
+    let kept = fs::read_to_string(usage::dir(site)?.join(AT_START)).ok()?;
+    let (tokens, session) = kept.trim_end().split_once('\t')?;
+    let is_at_work = session == shift_records::session_line(site, 1);
+    tokens.parse().ok().filter(|_| is_at_work)
+}
 
 /// The size of the Claude Code conversation `session`, from its transcript in one of the project
 /// folders under the configuration folder `config`. A conversation that moved between folders

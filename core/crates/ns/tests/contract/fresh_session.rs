@@ -5,6 +5,7 @@
 //! for, then starts the worker on the agent the offer named, told to load the nightshift skill and
 //! to run `projects add` and the bind phase first. `ns start-shift` without `--background` stops
 //! with the same offer before the shift moves or changes, unless it is told to make none.
+//! When the owner stays, the morning page says how big the conversation was.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -1859,4 +1860,209 @@ fn a_start_whose_conversation_names_no_model_or_effort_takes_them_from_the_owner
             "{name}"
         );
     }
+}
+
+/// Puts on record that the conversation `session` on `host` works the shift `shift`, as the guard on
+/// its first shell call does, and that the shift was armed.
+fn worked_in(f: &Fixture, shift: &str, host: &str, session: &str) {
+    f.file(
+        &format!("shifts/{shift}/runtime/.shift-session"),
+        &format!("{session}\n\n\n\n{host}\n"),
+    );
+    f.file(
+        &format!("shifts/{shift}/runtime/usage/marks.tsv"),
+        "1797000000\tarm\t\t\t\n",
+    );
+}
+
+/// What the morning page of the shift `shift` says, under Time and tokens, of the conversation it
+/// was started in.
+fn started_with(f: &Fixture, shift: &str) -> Vec<String> {
+    time_and_tokens(f, shift)
+        .into_iter()
+        .filter(|l| l.contains("Started with"))
+        .collect()
+}
+
+/// The lines of the morning page of the shift `shift` under Time and tokens, in their order.
+fn time_and_tokens(f: &Fixture, shift: &str) -> Vec<String> {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .args(["morning-receipt", "--project"])
+        .arg(&f.project)
+        .current_dir(&f.project)
+        .env("HOME", home(f))
+        .env("NIGHTSHIFT_SHIFT", shift);
+    let (page, err, code) = execute(command, None);
+    assert_eq!(code, 0, "{err}");
+    let (_, section) = page
+        .split_once("\n## Time and tokens\n")
+        .expect("the section is on the page");
+    section
+        .lines()
+        .take_while(|l| !l.starts_with("## "))
+        .map(str::to_owned)
+        .collect()
+}
+
+const STARTED_WITH: &str = "- Started with: 195.5k tokens already in the conversation";
+
+/// The owner stays: the morning page says what the conversation already held when the shift was
+/// started in it, by the record of the host it is on.
+#[test]
+fn the_morning_page_says_how_big_the_conversation_was_when_the_owner_stays_in_it() {
+    let in_codex = [("NIGHTSHIFT_HOST", "codex"), ("CODEX_THREAD_ID", THREAD)];
+    for (name, host, named, session, line) in [
+        (
+            "fresh-morning-claude",
+            "claude",
+            IN_CLAUDE,
+            SESSION,
+            STARTED_WITH,
+        ),
+        (
+            "fresh-morning-codex",
+            "codex",
+            &in_codex[..],
+            THREAD,
+            "- Started with: 200.0k tokens already in the conversation",
+        ),
+    ] {
+        let f = waiting(name, "");
+        codex_conversation(&f, None);
+        let stay = [&BANK_FILE[..], &["--host", host, "--no-offer"]].concat();
+        let (said, code) = start_shift(&f, &stay, named);
+        assert_eq!(code, 0, "{said}");
+        worked_in(&f, "bank-file", host, session);
+        assert_eq!(started_with(&f, "bank-file"), [line], "{name}");
+    }
+}
+
+/// The page says it for a conversation the owner was offered nothing in too, since a shift there
+/// begins with those tokens all the same.
+#[test]
+fn the_morning_page_says_how_big_a_conversation_within_the_threshold_was() {
+    let f = site(
+        "fresh-morning-within",
+        &[("freshSessionAboveTokens", 300_000.into())],
+    );
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    let night = ["--shift", "night", "--host", "claude"];
+    let (said, code) = start_shift(&f, &night, IN_CLAUDE);
+    assert_eq!(code, 0, "{said}");
+    worked_in(&f, "night", "claude", SESSION);
+    assert_eq!(started_with(&f, "night"), [STARTED_WITH]);
+}
+
+/// The size sits with the times, after them and before the token table, as the page's doc says.
+#[test]
+fn the_morning_page_says_how_big_the_conversation_was_before_its_token_table() {
+    let f = site("fresh-morning-order", &[]);
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    let night = ["--shift", "night", "--host", "claude", "--no-offer"];
+    let (said, code) = start_shift(&f, &night, IN_CLAUDE);
+    assert_eq!(code, 0, "{said}");
+    worked_in(&f, "night", "claude", SESSION);
+    let section = time_and_tokens(&f, "night");
+    let at = section
+        .iter()
+        .position(|l| l == STARTED_WITH)
+        .unwrap_or_else(|| panic!("{section:?}"));
+    assert!(at > 0 && section[at - 1].starts_with("- "), "{section:?}");
+    assert_eq!(
+        section[at..=at + 2],
+        [STARTED_WITH, "", "| Tokens | Amount |"],
+        "{section:?}"
+    );
+}
+
+/// A preflight that only asks and a start that stops for the owner leave nothing for the page; the
+/// preflight that starts the shift does.
+#[test]
+fn a_preflight_that_only_asks_leaves_no_size_for_the_morning_page() {
+    let f = site("fresh-morning-asked", &[]);
+    claude_settings(&f, GRANTED);
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    let night = ["--shift", "night", "--host", "claude"];
+    stopped(&f, &night, IN_CLAUDE);
+    worked_in(&f, "night", "claude", SESSION);
+    assert_eq!(started_with(&f, "night"), Vec::<String>::new());
+
+    let (said, code) = preflight(&f, "claude", IN_CLAUDE);
+    assert_eq!(code, 0, "{said}");
+    worked_in(&f, "night", "claude", SESSION);
+    assert_eq!(started_with(&f, "night"), [STARTED_WITH]);
+}
+
+/// A finished shift's files stay as they are, so a preflight that finds nothing left to work leaves
+/// its page alone; and with no shift there is no page to keep a size for.
+#[test]
+fn a_preflight_with_no_shift_to_start_keeps_no_size() {
+    let f = site_with(
+        "fresh-morning-finished",
+        "- [x] **1. Import the bank file.** <!-- id: aa11 -->\n",
+        &[],
+    );
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    f.file("shifts/night/STOP", "");
+    worked_in(&f, "night", "claude", SESSION);
+    f.file(
+        "shifts/night/runtime/usage/conversation-at-start",
+        &format!("90000\t{SESSION}\n"),
+    );
+    let (said, code) = preflight(&f, "claude", IN_CLAUDE);
+    assert!(code == 0 && said.contains("ok markers kept\n"), "{said}");
+    assert_eq!(size_lines(&said).len(), 1, "{said}");
+    assert_eq!(
+        started_with(&f, "night"),
+        ["- Started with: 90.0k tokens already in the conversation"]
+    );
+
+    let f = site("fresh-morning-no-shift", &[]);
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    fs::remove_dir_all(f.project.join(".nightshift/shifts/night")).expect("the shift goes");
+    let (said, code) = preflight(&f, "claude", IN_CLAUDE);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(size_lines(&said).len(), 1, "{said}");
+    let sizes: Vec<String> = kept(&f)
+        .into_iter()
+        .filter(|path| path.contains("conversation-at-start"))
+        .collect();
+    assert_eq!(sizes, Vec::<String>::new());
+}
+
+/// A worker in the background starts fresh, so the size of the conversation that started it is not
+/// on its page.
+#[cfg(unix)]
+#[test]
+fn the_morning_page_of_a_shift_worked_in_the_background_says_nothing_of_the_conversation() {
+    let f = ready_for_the_background("fresh-morning-background");
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    let yes = ["--shift", "night", "--host", "claude", "--background"];
+    let (said, code) = start_shift(&f, &yes, IN_CLAUDE);
+    assert_eq!(code, 0, "{said}");
+    let args = worker_args(&f);
+    let worker = args
+        .split_once("--session-id\n")
+        .and_then(|(_, rest)| rest.lines().next())
+        .expect("the worker's own session");
+    worked_in(&f, "night", "claude", worker);
+    assert_eq!(started_with(&f, "night"), Vec::<String>::new());
+}
+
+/// The size is a token figure, so a page whose tokens the owner turned off leaves it out.
+#[test]
+fn a_morning_page_without_tokens_leaves_the_conversations_size_out() {
+    let f = site("fresh-morning-off", &[]);
+    let path = f.project.join(".nightshift/rules.json");
+    let mut rules: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&path).expect("the rules")).expect("their JSON");
+    rules["receipts"]["usage"] = "off".into();
+    f.file("rules.json", &format!("{rules:#}\n"));
+    claude_settings(&f, GRANTED);
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    let (said, code) = preflight(&f, "claude", IN_CLAUDE);
+    assert_eq!(code, 0, "{said}");
+    worked_in(&f, "night", "claude", SESSION);
+    assert_eq!(started_with(&f, "night"), Vec::<String>::new());
 }

@@ -14,7 +14,8 @@ use crate::verbs::start_shift::goes_on_with;
 
 impl Main<'_> {
     /// One line on the conversation's size, when its host's record gives one and nothing refused:
-    /// above the owner's threshold, it tells Start what to offer before anything else.
+    /// above the owner's threshold, it tells Start what to offer before anything else. The size is
+    /// kept for the morning page of the shift Start is about to make ready.
     pub(super) fn conversation_size(&self, v: &Verdicts) {
         if v.refused {
             return;
@@ -22,6 +23,15 @@ impl Main<'_> {
         let Some(measured) = Measured::read(&self.o.host, &self.site, "") else {
             return;
         };
+        let readies_a_shift =
+            !self.o.dry_run && !self.keep_finished && self.site.selected_shift().is_some();
+        if readies_a_shift {
+            if let Err(e) = measured.keep_at_start(&self.site) {
+                eprintln!(
+                    "start-preflight: the conversation's size was not kept for the morning page: {e}"
+                );
+            }
+        }
         if !measured.is_above() {
             v.ok(&measured.within());
             return;

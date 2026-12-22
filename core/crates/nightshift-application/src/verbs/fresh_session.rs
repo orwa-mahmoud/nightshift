@@ -4,11 +4,13 @@
 //! for the answer.
 
 use std::fmt;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::assignment::Assignment;
 use nightshift_domain::conversation_size::ConversationSize;
 use nightshift_domain::plan_records::HostSeat;
+use nightshift_infra::conversation_size;
 use nightshift_infra::host_adapter::{self, HostAdapter};
 use nightshift_infra::rules_loader::{
     ingest, load_read_only, shift_file_path, NoNotice, Rules, Strictness,
@@ -84,6 +86,17 @@ impl Measured {
             here: here.to_owned(),
             size: recorded,
             threshold: threshold(site, settings),
+        })
+    }
+
+    /// Keep the size for the morning page of the shift of `site`, which Start checks now.
+    ///
+    /// # Errors
+    /// It could not be written.
+    pub(super) fn keep_at_start(&self, site: &Site) -> io::Result<()> {
+        let conversation = host_adapter::for_host(&self.here).and_then(HostAdapter::conversation);
+        conversation.map_or(Ok(()), |id| {
+            conversation_size::keep_at_start(site, &id, self.size.tokens)
         })
     }
 
