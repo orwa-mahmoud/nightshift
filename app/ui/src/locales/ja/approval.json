@@ -8,6 +8,7 @@
   "covers": "次から確認なし: {{project}} の{{kind}}。",
   "asksEachTime": "シフトの開始と停止、取り消せない変更は、毎回確認します。",
   "allowedHere": "この会話で許可済み",
+  "allowedAlways": "すべての会話で許可済み",
   "trusts": "信頼済み: エージェントはそこでコードを実行し、ファイルを変更できます",
   "takeBack": "許可を取り消す",
   "kinds": {
@@ -22,6 +23,8 @@
     "restLater": "残りの未回答の判断を下書きに入れる",
     "answerShown": "一覧の判断すべてに同じ回答をする",
     "saveDraft": "下書きを書く・変える",
+    "writeDraft": "新しい下書きを作成",
+    "changeDraft": "下書きを変更",
     "moveDraft": "下書きを取り下げる・戻す",
     "draftsToPlan": "下書きを計画に追加する",
     "closeFinding": "指摘を閉じる",

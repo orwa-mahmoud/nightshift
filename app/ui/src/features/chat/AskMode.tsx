@@ -1,5 +1,5 @@
 import { APPROVAL_POLICIES, type ApprovalPolicy } from "@contracts/catalog";
-import type { Delegation } from "@contracts/delegation";
+import { type Delegation, DELEGATION_LEVELS } from "@contracts/delegation";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Popover, Radio, Stack, Text } from "@mantine/core";
 import { useFailureText } from "@shared/api/failure";
@@ -10,7 +10,7 @@ import { projectById, useProjects } from "@shared/projects/use-projects";
 import { RELEASES_FOCUS } from "@shared/ui/releases-focus";
 import { IconBolt, IconChevronDown, IconShieldCheck, IconShieldHalf } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import classes from "./chat.module.css";
 
@@ -20,13 +20,13 @@ const CHOICES = Object.values(APPROVAL_POLICIES);
 const ICONS = { [APPROVAL_POLICIES.writes]: IconShieldCheck, [APPROVAL_POLICIES.destructive]: IconShieldHalf, [APPROVAL_POLICIES.never]: IconBolt } as const;
 
 /** One kind of change the person allowed here, and the way to take it back. */
-const Allowed = ({ delegation }: Readonly<{ delegation: Delegation }>) => {
+const Allowed = ({ delegation, onTaken }: Readonly<{ delegation: Delegation; onTaken: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.approval);
   const client = useQueryClient();
   const projects = useProjects();
   const says = useChangeWords();
   const failureText = useFailureText();
-  const taking = useMutation({ mutationFn: () => revokeDelegation(delegation.id), onSuccess: () => { refreshDelegations(client); }, onError: (error) => { reportError(error, "delegation.revoke"); } });
+  const taking = useMutation({ mutationFn: () => revokeDelegation(delegation.id), onSuccess: () => { refreshDelegations(client); onTaken(); }, onError: (error) => { reportError(error, "delegation.revoke"); } });
   const [action = ""] = delegation.actions;
   const kind = kindOf(action);
   const what = [kind === null ? says(action, action) : t(`kinds.${kind}`), projectById(projects.data, delegation.projects[0] ?? "")?.name].filter((part) => part !== undefined).join(" · ");
@@ -43,17 +43,26 @@ const Allowed = ({ delegation }: Readonly<{ delegation: Delegation }>) => {
   );
 };
 
-/** What the person lets this conversation's agent change without asking, until it ends or they take it back. */
-const AllowedHere = ({ sessionId }: Readonly<{ sessionId: string }>) => {
-  const { t } = useTranslation(NAMESPACES.approval);
+const AllowedList = ({ title, delegations, onTaken }: Readonly<{ title: string; delegations: readonly Delegation[]; onTaken: () => void }>) => {
   const label = useId();
-  const here = (useDelegations().data?.delegations ?? []).filter((delegation) => delegation.conversation === sessionId && delegation.revokedAt === null);
-  if (here.length === 0) return null;
+  if (delegations.length === 0) return null;
   return (
     <section aria-labelledby={label} className={classes.allowed}>
-      <Text id={label} size="xs" fw={600}>{t("allowedHere")}</Text>
-      <ul>{here.map((delegation) => <Allowed key={delegation.id} delegation={delegation} />)}</ul>
+      <Text id={label} size="xs" fw={600}>{title}</Text>
+      <ul>{delegations.map((delegation) => <Allowed key={delegation.id} delegation={delegation} onTaken={onTaken} />)}</ul>
     </section>
+  );
+};
+
+/** What the person lets this conversation's agent change without asking: until it ends, or in every conversation, and until they take it back. */
+const AllowedHere = ({ sessionId, onTaken }: Readonly<{ sessionId: string | null; onTaken: () => void }>) => {
+  const { t } = useTranslation(NAMESPACES.approval);
+  const standing = (useDelegations().data?.delegations ?? []).filter((delegation) => delegation.revokedAt === null && delegation.level === DELEGATION_LEVELS.execute);
+  return (
+    <>
+      {sessionId !== null && <AllowedList title={t("allowedHere")} delegations={standing.filter((delegation) => delegation.conversation === sessionId)} onTaken={onTaken} />}
+      <AllowedList title={t("allowedAlways")} delegations={standing.filter((delegation) => delegation.conversation === null && delegation.representative === null)} onTaken={onTaken} />
+    </>
   );
 };
 
@@ -66,6 +75,8 @@ export const AskMode = ({ sessionId, mode, agent, onChange }: Readonly<{ session
   const { t } = useTranslation(NAMESPACES.approval);
   const { t: tSettings } = useTranslation(NAMESPACES.settings);
   const Icon = ICONS[mode];
+  /** Takes the focus from a row that is taken back, so the keyboard stays in the menu. */
+  const menu = useRef<HTMLDivElement>(null);
   return (
     <Popover position="top-start" shadow="md" width={WIDTH} trapFocus {...RELEASES_FOCUS}>
       <Popover.Target>
@@ -74,7 +85,7 @@ export const AskMode = ({ sessionId, mode, agent, onChange }: Readonly<{ session
         </Button>
       </Popover.Target>
       <Popover.Dropdown data-testid="chat-mode-menu">
-        <Stack gap="sm">
+        <Stack gap="sm" ref={menu} tabIndex={-1} style={{ outline: "none" }}>
           <Radio.Group
             label={t("mode.title")}
             value={mode}
@@ -88,7 +99,7 @@ export const AskMode = ({ sessionId, mode, agent, onChange }: Readonly<{ session
             </Stack>
           </Radio.Group>
           <Text size="xs" c="dimmed">{t("mode.apart", { agent })}</Text>
-          {sessionId !== null && <AllowedHere sessionId={sessionId} />}
+          <AllowedHere sessionId={sessionId} onTaken={() => { menu.current?.focus(); }} />
         </Stack>
       </Popover.Dropdown>
     </Popover>

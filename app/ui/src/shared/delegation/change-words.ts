@@ -93,10 +93,14 @@ const DOES = {
 
 const saidAs = (key: string): (typeof DOES)[keyof typeof DOES] | null => (Object.hasOwn(DOES, key) ? DOES[key as keyof typeof DOES] : null);
 
-/** A change in plain words, from its action's key; one the app has no words for reads as `otherwise`. */
-export const useChangeWords = (): ((key: string, otherwise: string) => string) => {
+/** The actions that write a record or change one, in words for each. */
+const NEW_OR_NOT = { "draft.save": { new: "writeDraft", kept: "changeDraft" } } as const;
+
+/** A change in plain words, from its action's key and whether it names a record that is there; one the app has no words for reads as `otherwise`. */
+export const useChangeWords = (): ((key: string, otherwise: string, names?: boolean) => string) => {
   const { t } = useTranslation(NAMESPACES.approval);
-  return useCallback((key, otherwise) => {
+  return useCallback((key, otherwise, names) => {
+    if (names !== undefined && Object.hasOwn(NEW_OR_NOT, key)) return t(`does.${NEW_OR_NOT[key as keyof typeof NEW_OR_NOT][names ? "kept" : "new"]}`);
     const name = saidAs(key);
     return name === null ? otherwise : t(`does.${name}`);
   }, [t]);

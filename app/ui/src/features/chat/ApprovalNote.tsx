@@ -19,7 +19,7 @@ export const ApprovalNote = ({ item }: Readonly<{ item: Answered }>) => {
   const says = useChangeWords();
   const projects = useProjects();
   const project = item.about.projectId === null ? undefined : projectById(projects.data, item.about.projectId)?.name;
-  const what = [says(item.action, item.description), item.about.subject, project].filter((part) => part !== undefined && part !== null).join(" · ");
+  const what = [says(item.action, item.description, item.about.records.length > 0), item.about.subject, project].filter((part) => part !== undefined && part !== null).join(" · ");
   const refused = REFUSALS.has(item.answer);
   const Icon = refused ? IconX : IconCheck;
   return (

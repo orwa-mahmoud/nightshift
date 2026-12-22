@@ -8,6 +8,7 @@
   "covers": "Without asking again: {{kind}} in {{project}}.",
   "asksEachTime": "Starting or stopping a shift, and what cannot be undone, asks each time.",
   "allowedHere": "Allowed in this conversation",
+  "allowedAlways": "Allowed in every conversation",
   "trusts": "Trusted: the agent may run code and change files there",
   "takeBack": "Take back",
   "kinds": {
@@ -22,6 +23,8 @@
     "restLater": "Put the other open decisions into drafts",
     "answerShown": "Give every decision in the list one answer",
     "saveDraft": "Write or change a draft",
+    "writeDraft": "Write a new draft",
+    "changeDraft": "Change a draft",
     "moveDraft": "Drop a draft or put it back",
     "draftsToPlan": "Add drafts to a plan",
     "closeFinding": "Close a finding",

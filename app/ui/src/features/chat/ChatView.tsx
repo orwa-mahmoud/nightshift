@@ -14,7 +14,7 @@ import { EffectiveCharacterTag, usePlainView } from "@shared/characters/characte
 import { useAskBefore, useSettings } from "@shared/settings/use-settings";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { attachRecord, changeSession, refusedAttachments, rewindSession, sendMessage, setAskBefore, startSession, stopSession, uploadAttachment, useSessions } from "@shared/chat/api";
 import { contextOf, shareOf, switchCheck, windowFor } from "@shared/chat/context";
@@ -43,6 +43,8 @@ import classes from "./chat.module.css";
 import { AskCard, Entry } from "./ChatEntry";
 import type { ChatPlace } from "./chat-place";
 import { useAppLinks } from "./use-app-links";
+import { useFollowEnd } from "./use-follow-end";
+import { IconArrowDown } from "@tabler/icons-react";
 
 
 interface Props {
@@ -64,6 +66,7 @@ const entryText = (entry: TranscriptEntry): string => `${entry.at ?? ""} ${entry
 /** One conversation: its turns, the reply being written, what the agent waits on, and the composer. */
 export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistant, projectId, shiftId, onStarted, onMove }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.chat);
+  const { t: tApproval } = useTranslation(NAMESPACES.approval);
   const failure = useFailureText();
   const queryClient = useQueryClient();
   const sessions = useSessions();
@@ -72,7 +75,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const showTools = settings.data?.settings.showToolCalls ?? DEFAULT_SHOW_TOOL_CALLS;
   const plain = usePlainView();
   const thread = useMemo(() => threadOf(events, partial, thinking), [events, partial, thinking]);
-  /** What is still arriving, for the scroll to follow. */
+  /** What is still arriving. */
   const streaming = partial + thinking;
   const [picked, setPicked] = useState<Chosen | null>(null);
   /** When a conversation not started yet asks, once the person chose otherwise than their setting. */
@@ -89,7 +92,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const [pickedShift, setPickedShift] = useState<string | null>(null);
   const forShift = shiftFor(shiftId, going, pickedShift);
   const needsShift = choosesShift && going.length > 1 && forShift === null;
-  const bottom = useRef<HTMLDivElement>(null);
+  const follow = useFollowEnd(sessionId);
   const session = detail.data?.session ?? null;
   const { agents } = useAgents();
   /** What a conversation not started yet will start on. */
@@ -163,10 +166,6 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const working = session?.state === SESSION_STATES.working || session?.state === SESSION_STATES.starting;
 
   useAutoRead(sessionId, entries, detail.data !== undefined);
-
-  useEffect(() => {
-    bottom.current?.scrollIntoView({ block: "end" });
-  }, [entries.length, thread.length, streaming, waits, working]);
 
   const links = useAppLinks(place, sessionId);
   /** Runs one request, shows its failure in place, and says whether it went through. */
@@ -266,8 +265,9 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     [recordProject, ensureSession],
   );
 
-  const send = (text: string, attachments: readonly string[]) =>
-    run(async () => {
+  const send = (text: string, attachments: readonly string[]) => {
+    follow.toEnd();
+    return run(async () => {
       const id = await ensureSession();
       try {
         await sendMessage(id, text, attachments);
@@ -279,6 +279,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
       }
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(id) });
     });
+  };
 
   /**
    * Carries the conversation on from one of the person's earlier messages, as a new conversation
@@ -378,42 +379,48 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
           {session?.character.character != null && !plain && <EffectiveCharacterTag effective={session.character} />}
         </div>
       )}
-      <ScrollArea className={classes.scroll} type="auto" offsetScrollbars="present">
-        <Stack gap="md" className={classes.column} py="xs">
-          {entries.length === 0 && thread.length === 0 && streaming === "" && (
-            <Text size="sm" c="dimmed">
-              {t(`empty.${session?.purpose ?? purpose}`)}
-            </Text>
-          )}
-          {fromEvents && (
-            <Thread
-              items={thread}
-              sessionId={sessionId}
-              host={session?.host ?? ""}
-              connection={session?.connection ?? null}
-              showTools={showTools}
-              links={links}
-              onQuote={(text) => { setAttached((current) => ({ ...current, quotes: [...current.quotes, text] })); }}
-              onReply={(reply) => { setAttached((current) => ({ ...current, reply })); }}
-              {...(rewinds ? { onEdit: rewind } : {})}
-              {...(onStarted === undefined ? {} : { onOpenSession: onStarted })}
-              {...(sessionId === null ? {} : { readKeyOf: (key: string) => readKeyOf(sessionId, key) })}
-            />
-          )}
-          {!fromEvents && legacy.map(({ key, item }) => <Entry key={key} entry={item} host={session?.host ?? ""} {...(sessionId === null ? {} : { readKey: readKeyOf(sessionId, key) })} />)}
-          {sessionId !== null && pending.map((ask) => <AskCard key={ask.requestId} sessionId={sessionId} ask={ask} agent={agentTitle(session?.host ?? "")} />)}
-          {asks.map((ask) => <ApprovalCard key={ask.callId} ask={ask} agent={agentTitle(session?.host ?? "")} />)}
-          {working && streaming === "" && waits === 0 && (
-            <Group gap="xs">
-              <Loader size="xs" />
-              <Text size="xs" c="dimmed">
-                {t("working")}
+      <div className={classes.scroll}>
+        <ScrollArea h="100%" type="auto" offsetScrollbars="present" viewportRef={follow.viewport} onScrollPositionChange={follow.onScroll}>
+          <Stack gap="md" className={classes.column} py="xs" ref={follow.content}>
+            {entries.length === 0 && thread.length === 0 && streaming === "" && (
+              <Text size="sm" c="dimmed">
+                {t(`empty.${session?.purpose ?? purpose}`)}
               </Text>
-            </Group>
-          )}
-          <div ref={bottom} />
-        </Stack>
-      </ScrollArea>
+            )}
+            {fromEvents && (
+              <Thread
+                items={thread}
+                sessionId={sessionId}
+                host={session?.host ?? ""}
+                connection={session?.connection ?? null}
+                showTools={showTools}
+                links={links}
+                onQuote={(text) => { setAttached((current) => ({ ...current, quotes: [...current.quotes, text] })); }}
+                onReply={(reply) => { setAttached((current) => ({ ...current, reply })); }}
+                {...(rewinds ? { onEdit: rewind } : {})}
+                {...(onStarted === undefined ? {} : { onOpenSession: onStarted })}
+                {...(sessionId === null ? {} : { readKeyOf: (key: string) => readKeyOf(sessionId, key) })}
+              />
+            )}
+            {!fromEvents && legacy.map(({ key, item }) => <Entry key={key} entry={item} host={session?.host ?? ""} {...(sessionId === null ? {} : { readKey: readKeyOf(sessionId, key) })} />)}
+            {sessionId !== null && pending.map((ask) => <AskCard key={ask.requestId} sessionId={sessionId} ask={ask} agent={agentTitle(session?.host ?? "")} />)}
+            {asks.map((ask) => <ApprovalCard key={ask.callId} ask={ask} agent={agentTitle(session?.host ?? "")} />)}
+            {working && streaming === "" && waits === 0 && (
+              <Group gap="xs">
+                <Loader size="xs" />
+                <Text size="xs" c="dimmed">
+                  {t("working")}
+                </Text>
+              </Group>
+            )}
+          </Stack>
+        </ScrollArea>
+        {follow.away && (
+          <Button size="compact-sm" radius="xl" variant={waits > 0 ? "filled" : "default"} className={classes.toEnd} leftSection={<IconArrowDown size={14} aria-hidden />} onClick={follow.toEnd} data-testid="chat-to-end">
+            {waits > 0 ? tApproval("notice.mark") : t("thread.toEnd")}
+          </Button>
+        )}
+      </div>
       <Stack gap="xs" className={classes.column}>
         {choosesShift && going.length > 1 && (
           <Select

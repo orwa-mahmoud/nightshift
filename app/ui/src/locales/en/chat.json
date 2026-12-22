@@ -197,7 +197,8 @@
       "now": "Now acting as {{name}}",
       "none": "No character",
       "plain": "Now on {{seat}}"
-    }
+    },
+    "toEnd": "Go to the latest"
   },
   "options": "Conversation options",
   "runsOn": "What it runs on: {{seat}}",

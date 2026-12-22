@@ -8,6 +8,7 @@
   "covers": "不再询问：{{project}} 中的{{kind}}。",
   "asksEachTime": "开始或停止班次，以及无法撤销的操作，每次都会询问。",
   "allowedHere": "此对话中已允许",
+  "allowedAlways": "所有对话中已允许",
   "trusts": "已信任：智能体可以在其中运行代码和更改文件",
   "takeBack": "收回许可",
   "kinds": {
@@ -22,6 +23,8 @@
     "restLater": "将其余未回答的决定放入草稿",
     "answerShown": "为列表中的所有决定给出同一个回答",
     "saveDraft": "编写或修改草稿",
+    "writeDraft": "新写一份草稿",
+    "changeDraft": "更改草稿",
     "moveDraft": "放弃或放回草稿",
     "draftsToPlan": "将草稿加入计划",
     "closeFinding": "关闭发现项",

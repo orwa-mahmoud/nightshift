@@ -99,7 +99,7 @@ export const ChangeDetails = ({ ask }: Readonly<{ ask: Pick<HeldCall, "call" | "
   const { call, descriptor, about } = ask;
   const { projectId } = about;
   const shiftId = shiftOf(call, descriptor);
-  const does = says(call.key, descriptor.description);
+  const does = says(call.key, descriptor.description, about.records.length > 0);
   const project = projectId === null ? undefined : projectById(projects.data, projectId)?.name;
   // A revision only guards the change: it tells a person nothing.
   const named = new Set([...NAMES_A_RECORD, "projectId", "shiftId", "revision"]);

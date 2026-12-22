@@ -9,8 +9,19 @@
 }
 
 .scroll {
+  position: relative;
   flex: 1;
   min-height: 0;
+}
+
+/* Back to the end of a conversation the person scrolled up in. */
+.toEnd {
+  position: absolute;
+  inset-block-end: var(--mantine-spacing-xs);
+  inset-inline: 0;
+  width: fit-content;
+  margin-inline: auto;
+  box-shadow: var(--mantine-shadow-sm);
 }
 
 /* The person's message: a bubble at the end side. The agent's reply is plain text across the column. */
