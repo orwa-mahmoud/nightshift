@@ -28,7 +28,7 @@ const DRAFT = { type: "string", description: "The draft's id, as the look-ups an
 export const DraftActions = () => {
   const queryClient = useQueryClient();
   const changed = (projectId: string) => Promise.all([QUERY_KEYS.drafts(projectId), QUERY_KEYS.projectsOverview].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
-  /** The fields to save: a label named by its name or its key, and the labels the draft carries already left out, since Nightshift takes only those its catalog holds. */
+  /** The fields to save: a label named by its name or its key, and the labels the draft carries already left out when they stay as they are. */
   const labelled = async (projectId: string, draftId: string, { priority, tags, ...fields }: DraftFields): Promise<DraftFields> => {
     if (priority === undefined && tags === undefined) return fields;
     const labels = await queryClient.query(labelsQuery(projectId));

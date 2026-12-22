@@ -4,13 +4,13 @@ import type { TimelineEvent } from "@contracts/timeline";
 import { NAMESPACES } from "@core/constants";
 import { Group, Stack, Text } from "@mantine/core";
 import type { ProjectDecision } from "@shared/decisions/answer";
-import { decisionKey } from "@shared/decisions/answer";
+import { decisionKey, itemName } from "@shared/decisions/answer";
 import { DecisionCard, type OpensDecision } from "@shared/decisions/DecisionCard";
 import { NoticeLine } from "@shared/decisions/NoticeLine";
 import { decisionsQuery, useProjectQuestions, useShiftNotices } from "@shared/decisions/use-open-decisions";
 import { useLabels } from "@shared/labels/use-labels";
 import { Inlines } from "@shared/markdown/Blocks";
-import { parseInline, plainText } from "@shared/markdown/parse";
+import { parseInline } from "@shared/markdown/parse";
 import { CardGrid, ListCard } from "@shared/table/CardTitle";
 import { Section } from "@shared/ui/Section";
 import { QueryState } from "@shared/ui/QueryState";
@@ -77,14 +77,7 @@ export const ShiftNotices = ({ projectId, shift }: Readonly<{ projectId: string;
 export const waitingIn = (shift: ShiftDetail): ReadonlySet<string> =>
   new Set(shift.review.findings.flatMap((finding) => (finding.kind === FINDING_KINDS.needsDecision && finding.decisionId !== null ? [finding.decisionId] : [])));
 
-/** Where a decision came from, read beside the rest of its shift: its item's number and title, or what its record names. */
-const itemOf = (shift: ShiftDetail, decision: ProjectDecision): string => {
-  const item = shift.items.find((candidate) => candidate.id === decision.item);
-  return item === undefined ? decision.item : `${String(item.number)}. ${plainText(parseInline(item.title))}`;
-};
-
 interface Props {
-  readonly shift: ShiftDetail;
   readonly projectId: string;
   readonly found: ShiftDecisions;
   /** The decisions to show; every one the shift parked when left out. */
@@ -95,7 +88,7 @@ interface Props {
 }
 
 /** A shift's decisions on the project's own decision cards; one whose record is missing says so. */
-export const ShiftDecisionCards = ({ shift, projectId, found, only, empty, onOpen, onFull }: Readonly<Props>) => {
+export const ShiftDecisionCards = ({ projectId, found, only, empty, onOpen, onFull }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.shifts);
   const labels = useLabels(projectId);
   const shown = ({ id }: { readonly id: string }): boolean => only?.has(id) ?? true;
@@ -109,7 +102,7 @@ export const ShiftDecisionCards = ({ shift, projectId, found, only, empty, onOpe
         <CardGrid wide>
           {decisions.map((decision) => (
             <ListCard key={decisionKey(decision)} onOpen={() => { onOpen(decision); }}>
-              <DecisionCard decision={decision} labels={labels} showProject={false} about={itemOf(shift, decision)} onFull={onFull} onOpen={onOpen} />
+              <DecisionCard decision={decision} labels={labels} showProject={false} about={itemName(decision)} onFull={onFull} onOpen={onOpen} />
             </ListCard>
           ))}
           {missing.map(({ id, title }) => (

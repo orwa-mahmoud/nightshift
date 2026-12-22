@@ -233,6 +233,7 @@ describe("the shift floor", () => {
       path: "inbox/decisions/which-folder-k7qm.md",
       receipt: null,
       ask: null,
+      itemTitle: null,
       followUp: false,
     };
 

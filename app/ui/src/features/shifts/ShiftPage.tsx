@@ -322,7 +322,7 @@ export const ShiftPage = () => {
               {section === SECTIONS.decisions && (
                 <QueryState isPending={timeline.isPending} error={timeline.error} hasData={timeline.data !== undefined} onRetry={() => void timeline.refetch()}>
                   <Stack gap="lg">
-                    <ShiftDecisionCards shift={data} projectId={projectId} found={decisions} empty={t("noDecisions")} onOpen={openCard} onFull={openFull} />
+                    <ShiftDecisionCards projectId={projectId} found={decisions} empty={t("noDecisions")} onOpen={openCard} onFull={openFull} />
                     <ShiftNotices projectId={projectId} shift={data} />
                   </Stack>
                 </QueryState>

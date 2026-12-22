@@ -30,7 +30,7 @@ const DECISION: Decision = {
   notice: false,
   text: "Renaming it would break the one reader.\n\n<!-- kept for tools -->\n**Default:** keep the heading.",
   path: "inbox/decisions/keep-the-column-name-k7qm.md",
-  receipt: null, ask: null, followUp: false, priority: null, tags: [],
+  receipt: null, ask: null, itemTitle: null, followUp: false, priority: null, tags: [],
 };
 
 const SECOND: Decision = { ...DECISION, id: "k2aa", title: "Keep the scheduled check", text: "Run it nightly?\n\n**Default:** keep the schedule.\n**Rollback:** turn the schedule off." };
@@ -363,6 +363,18 @@ describe("the decisions list", () => {
     expect(screen.queryByRole("combobox", { name: "Answered by" })).toBeNull();
     await userEvent.click(screen.getByRole("combobox", { name: "Project" }));
     expect((await screen.findAllByRole("option")).length).toBeGreaterThan(0);
+  });
+
+  it("names the item a decision came up in by its title, on its card and in the filter, and never by a bare id", async () => {
+    stubFetch(serve([{ ...DECISION, itemTitle: "2. Keep the `Item` column" }, { ...SECOND, item: "zz99" }]));
+    open("/decisions", <DecisionsList tableId="decisions-all" showProject />);
+    await screen.findByText("Keep the column name");
+    const cardOf = (title: string) => screen.getAllByTestId("decision-card").find((card) => card.textContent.includes(title));
+    expect(cardOf("Keep the column name")).toHaveTextContent("export-notes · 2. Keep the Item column");
+    expect(cardOf("Keep the scheduled check")).not.toHaveTextContent("zz99");
+    await userEvent.click(screen.getByRole("button", { name: "Filter" }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "Item" }));
+    expect(await screen.findByRole("option", { name: "2. Keep the Item column" })).toBeInTheDocument();
   });
 
   it("offers the list's own capabilities in the catalog", async () => {

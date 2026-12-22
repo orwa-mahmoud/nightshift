@@ -99,7 +99,7 @@ const answer = (url: string): Response | Promise<Response> => {
   if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }, { id: "p2", name: "keel", path: "/work/keel", state: "ready" }] });
   if (url.endsWith("/decisions")) {
     const id = /projects\/([^/]+)\//.exec(url)?.[1] ?? "";
-    return json({ decisions: [{ id: `d${id}`, title: `Keep the name in ${id}`, kind: "decision", status: "open", state: "open", shift: "export-notes", item: "b2bb", by: "", created: "2026-11-18 07:05 (UTC+04:00)", answered: "", answeredAt: "", answer: "", archived: false, notice: false, text: "Keep it?\n\n**Default:** keep it.", path: "inbox/decisions/keep-dddd.md", receipt: null, ask: null, followUp: false, priority: null, tags: [] }] });
+    return json({ decisions: [{ id: `d${id}`, title: `Keep the name in ${id}`, kind: "decision", status: "open", state: "open", shift: "export-notes", item: "b2bb", by: "", created: "2026-11-18 07:05 (UTC+04:00)", answered: "", answeredAt: "", answer: "", archived: false, notice: false, text: "Keep it?\n\n**Default:** keep it.", path: "inbox/decisions/keep-dddd.md", receipt: null, ask: null, itemTitle: null, followUp: false, priority: null, tags: [] }] });
   }
   if (shift === undefined) return json({ error: "not-found" }, 404);
   if (rest === "") {

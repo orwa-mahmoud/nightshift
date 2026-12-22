@@ -12,7 +12,7 @@ import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useNamedRecord } from "@shared/delegation/use-named-record";
-import { decisionKey, itemWords, type ProjectDecision } from "@shared/decisions/answer";
+import { decisionKey, itemName, itemWords, type ProjectDecision } from "@shared/decisions/answer";
 import { DecisionCard, DecisionStateBadge, FullView, type OpensDecision, QuickAnswers } from "@shared/decisions/DecisionCard";
 import { DecisionLabels } from "@shared/decisions/DecisionLabels";
 import { DecisionReader } from "@shared/decisions/DecisionView";
@@ -46,6 +46,10 @@ const titleCell = wordsCell((decision: ProjectDecision) => decision.title, 220);
 const answerCell = wordsCell((decision: ProjectDecision) => decision.answer);
 const shiftCell = (decision: ProjectDecision) => <Words text={decision.shift} />;
 const itemCell = (decision: ProjectDecision) => <Words text={itemWords(decision)} />;
+
+/** The items decisions came up in, each once, by the name a person knows it by. */
+const itemsOf = (decisions: readonly ProjectDecision[]): FilterOptions["items"] =>
+  [...new Map(decisions.filter((decision) => decision.item !== "").map((decision) => [decision.item, itemName(decision)]))].map(([value, label]) => ({ value, label })).sort((left, right) => left.label.localeCompare(right.label, undefined, { numeric: true }));
 const stateCell = (decision: ProjectDecision) => <DecisionStateBadge decision={decision} />;
 const labelsCell = (labelsOf: (projectId: string) => LabelsResponse) => (decision: ProjectDecision) => <DecisionLabels decision={decision} labels={labelsOf(decision.projectId)} />;
 const actionsCell = (onOpen: OpensDecision, onFull: (decision: ProjectDecision) => void) => (decision: ProjectDecision) => (
@@ -109,7 +113,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
     () => ({
       projects: found.projects.map((project) => ({ value: project.id, label: project.name })),
       shifts: sorted(every.decisions.filter(inProject).map((decision) => decision.shift)),
-      items: sorted(every.decisions.filter((decision) => inProject(decision) && (filters.shift === "" || decision.shift === filters.shift)).map((decision) => decision.item)),
+      items: itemsOf(every.decisions.filter((decision) => inProject(decision) && (filters.shift === "" || decision.shift === filters.shift))),
       people: sorted(every.decisions.map((decision) => decision.by)),
       labels: labels.all,
       records: every.decisions,
@@ -150,7 +154,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
         if (decision === null) onOpen(null);
         else openCard(decision);
         // The agent gets what the person now sees: the question, its default and how to undo it.
-        return decision === null ? null : { title: decision.title, state: decision.state, project: decision.projectName, shift: decision.shift, item: decision.item, text: readableMarkdown(decision.text), answer: decision.answer };
+        return decision === null ? null : { title: decision.title, state: decision.state, project: decision.projectName, shift: decision.shift, item: itemName(decision), text: readableMarkdown(decision.text), answer: decision.answer };
       },
     }),
     [ids.join("|")],

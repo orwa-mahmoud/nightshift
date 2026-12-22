@@ -330,6 +330,7 @@ impl Index {
                     status,
                     shift: r.get(6)?,
                     item: r.get(7)?,
+                    item_title: None,
                     by: r.get(8)?,
                     created: r.get(9)?,
                     answered: r.get(10)?,

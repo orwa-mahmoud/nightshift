@@ -192,7 +192,7 @@ export const FindingsDialog = ({ kind, onClose, shift, projectId, decisions, onO
     >
       <div data-testid="review-findings" data-kind={kind ?? ""}>
         {kind === FINDING_KINDS.needsDecision && (
-          <ShiftDecisionCards shift={shift} projectId={projectId} found={decisions} only={waitingIn(shift)} empty={t("review.nothingLeft")} onOpen={onOpenDecision} onFull={onFullDecision} />
+          <ShiftDecisionCards projectId={projectId} found={decisions} only={waitingIn(shift)} empty={t("review.nothingLeft")} onOpen={onOpenDecision} onFull={onFullDecision} />
         )}
         {kind !== null && kind !== FINDING_KINDS.needsDecision && (findings.length === 0 ? (
           <StateView state={{ kind: "empty", message: t("review.nothingLeft") }} />
