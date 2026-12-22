@@ -1,4 +1,4 @@
-import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
+import { API_PATHS, ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import type { ChatAttachment, SessionDetail } from "@contracts/chat";
 import { CHAT_PATHS } from "@contracts/chat";
 import { PLAN_PATHS } from "@contracts/plans";
@@ -38,11 +38,14 @@ const SHIFT = { id: "export-notes", title: "Export notes", role: "coordinator", 
 /** What the server answers each upload, record and message; each test sets its own. */
 let answers: { upload: (request: StubRequest) => Response; send: (request: StubRequest) => Response };
 let calls: StubRequest[];
+/** The projects on the person's list. */
+let listed: { readonly id: string; readonly name: string; readonly path: string; readonly state: string }[];
 
 const created = (body: unknown) => Response.json(body, { status: HTTP_STATUS.created });
 
 beforeEach(() => {
   calls = [];
+  listed = [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }];
   answers = { upload: () => created(attachment({})), send: () => Response.json({ accepted: true, queued: false }, { status: HTTP_STATUS.accepted }) };
   stubFetch((request) => {
     const { url, method } = request;
@@ -57,6 +60,7 @@ beforeEach(() => {
     if (url === "/api/agents") return Response.json(overviewOf(["claude"], { titles: { claude: "Claude Code" } }));
     if (url.startsWith("/api/agents/")) return new Response(null, { status: HTTP_STATUS.notFound });
     if (url === "/api/settings") return Response.json({ settings: { voice: DEFAULT_VOICE, showToolCalls: true }, hasOwnBackground: false });
+    if (url === API_PATHS.projects) return Response.json({ listPath: "/list", projects: listed });
     if (url === fillPath(SHIFT_PATHS.shifts, { projectId: "p1" })) return Response.json({ projectId: "p1", shifts: [SHIFT] });
     if (url === fillPath(SHIFT_PATHS.shift, { projectId: "p1", shiftId: SHIFT.id })) return Response.json(SHIFT);
     if (url === fillPath(PLAN_PATHS.decisions, { projectId: "p1" })) return Response.json({ decisions: [] });
@@ -115,6 +119,14 @@ describe("files and records in a message", () => {
     ]);
     expect(calls[1]?.contentType).toBe("text/plain");
     expect(sent()[0]?.body).toEqual({ text: "Read these", attachments: ["at2"] });
+  });
+
+  it("opens a conversation whose project is off the list, says so, and offers none of its records", async () => {
+    listed = [];
+    open();
+    expect(await screen.findByTestId("chat-off-list")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Write a message" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Attach a record" })).toBeNull();
   });
 
   it("attaches a shift's receipt from the record menu by its kind and path, and sends it", async () => {

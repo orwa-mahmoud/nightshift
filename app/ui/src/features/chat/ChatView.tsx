@@ -11,6 +11,7 @@ import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { useProjectShifts } from "@shared/decisions/ask-owner";
 import { useFormat } from "@shared/format";
 import { EffectiveCharacterTag, usePlainView } from "@shared/characters/characters";
+import { useIsOffList } from "@shared/projects/use-projects";
 import { useAskBefore, useSettings } from "@shared/settings/use-settings";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
@@ -231,8 +232,9 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
       setStartedId(id);
       return attachRecord(id, choice.request);
     });
-  // Records belong to a project: the assistant's conversations have none to attach.
-  const recordProject = session?.projectId ?? projectId ?? null;
+  const isOffList = useIsOffList(session?.projectId ?? null);
+  // Records belong to a project on the list: the assistant's conversations have none to attach.
+  const recordProject = isOffList ? null : (session?.projectId ?? projectId ?? null);
   const recordShift = session?.shiftId ?? shiftId ?? null;
   useAction(
     () => ({
@@ -378,6 +380,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
             options={session !== null && <ChatOptions><SessionCharacter session={session} onSeat={change} onProblem={(cause) => { setError(failure(cause)); }} /></ChatOptions>}
           />
           {session?.character.character != null && !plain && <EffectiveCharacterTag effective={session.character} />}
+          {isOffList && <Text size="sm" c="dimmed" role="note" data-testid="chat-off-list">{t("offList")}</Text>}
         </div>
       )}
       <div className={classes.scroll}>

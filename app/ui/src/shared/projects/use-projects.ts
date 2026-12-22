@@ -19,6 +19,12 @@ export const readyProjects = (response: ProjectsResponse | undefined): ProjectSu
 /** The project `projectId` names, by its own id or by that of another of its folders, from a read of the list; undefined while it is read or when no project has that id. */
 export const projectById = (response: ProjectsResponse | undefined, projectId: string): ProjectSummary | undefined => response?.projects.find((project) => project.id === projectId || project.otherIds?.includes(projectId));
 
+/** Whether `projectId` names a project that is not on the person's list, such as one they took off it; false while the list is read, and when it could not be. */
+export const useIsOffList = (projectId: string | null): boolean => {
+  const projects = useProjects().data;
+  return projectId !== null && projects !== undefined && projectById(projects, projectId) === undefined;
+};
+
 /** Where a project keeps its records; null from a core that only names the folder, which cannot change it either. */
 export const recordsOf = (project: ProjectSummary | undefined): ProjectRecords | null => {
   const records = project?.records;

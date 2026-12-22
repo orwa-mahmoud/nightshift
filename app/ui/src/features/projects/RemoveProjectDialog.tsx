@@ -251,7 +251,7 @@ export const RemoveProjectDialog = ({ project, onClose, onRemoved }: Readonly<Om
       descriptor: {
         key: "project.removal",
         kind: ACTION_KINDS.read,
-        description: "Read what deleting a project's Nightshift files would take and what would stay: the folder and what it holds by count, the shifts at work that must stop first, the worktrees whose work is nowhere else, and the folders that are kept. It changes nothing; only the person deletes them, with \"Remove project\" in the project's menu.",
+        description: "Read what deleting a project's Nightshift files would take and what would stay: the folder and what it holds by count, the shifts at work that must stop first, the worktrees and repositories in it whose work is nowhere else, and the folders that are kept. The app's conversations about the project stay as well. It changes nothing; only the person deletes them, with \"Remove project\" in the project's menu.",
         arguments: projectArguments,
       },
       isAvailable: () => listed.length > 0,

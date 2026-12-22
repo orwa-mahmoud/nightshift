@@ -303,7 +303,7 @@
     "unsavedOn": "On the branch {{branch}}",
     "unsavedNoBranch": "On no branch",
     "shared": "Others get these files through Git. They are deleted on this computer only, and Git shows them as deleted until someone commits that or brings them back.",
-    "stays": "What stays: the project's own files, its Git branches and commits, and the Nightshift plugin.",
+    "stays": "What stays: the project's own files, its Git branches and commits, the conversations about it in this app, and the Nightshift plugin.",
     "kept": "These folders stay as well:",
     "confirm": "Type the project's name, {{name}}, to turn the button on",
     "left": "Not everything could be deleted. What is left:",
