@@ -1,10 +1,10 @@
 import type { AgentConnection, AgentInfo, AgentModel } from "@contracts/agents";
-import type { ModelPreferences, ModelPreferencesPatch, ModelRole } from "@contracts/settings";
+import type { ModelPreferences, ModelPreferencesPatch } from "@contracts/settings";
 import { MODEL_ROLES, modelConnectionKey } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { toggled } from "@core/lists";
 import { ActionIcon, Anchor, Button, Group, Paper, Select, Stack, Switch, Text, TextInput, UnstyledButton } from "@mantine/core";
-import { isUnreported, MODEL_STANDINGS, type ModelStanding, moved, ordered, type PickContext, standingOf } from "@shared/agents/model-choices";
+import { isUnreported, MODEL_STANDINGS, type ModelStanding, moved, ordered, standingOf } from "@shared/agents/model-choices";
 import { familiesOf } from "@shared/agents/model-families";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
 import { isSetUp, modelLabel, useAgents, useAgentTitle, useConnectionName } from "@shared/agents/use-agents";
@@ -17,6 +17,7 @@ import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconGrip
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
+import { choicesOf, contextOf, orderPatch, type Scope } from "./model-scope";
 import { useFound } from "./search";
 import { SaveProblem } from "./SettingInputs";
 
@@ -28,9 +29,6 @@ const SEARCHED_FROM = 8;
 const ALL = "all";
 const ROLE_PREFIX = "role:";
 const PROJECT_PREFIX = "project:";
-
-/** Whose order the list shows and changes: every picker's, one role's, or one project's. */
-type Scope = { readonly kind: "all" } | { readonly kind: "role"; readonly role: ModelRole } | { readonly kind: "project"; readonly projectId: string };
 
 const scopeOf = (value: string): Scope => {
   if (value.startsWith(ROLE_PREFIX)) {
@@ -48,24 +46,10 @@ const hasOwnOrder = (preferences: ModelPreferences, scope: Scope, key: string): 
   return false;
 };
 
-/** The picker a scope orders models for: one role's, one project's, or every picker's. */
-const contextOf = (scope: Scope): PickContext => {
-  if (scope.kind === "role") return { role: scope.role };
-  if (scope.kind === "project") return { projectId: scope.projectId };
-  return {};
-};
-
 /** How much a model row stands out: faint while dragged, a little faint while hidden or turned off. */
 const rowOpacity = (dragging: boolean, standing: ModelStanding): number => {
   if (dragging) return 0.5;
   return standing === MODEL_STANDINGS.shown ? 1 : 0.7;
-};
-
-/** The change that sets, or with null forgets, a connection's order in one scope. */
-const orderPatch = (scope: Scope, key: string, order: readonly string[] | null): ModelPreferencesPatch => {
-  if (scope.kind === "role") return { roles: { [scope.role]: { [key]: order } } };
-  if (scope.kind === "project") return { projects: { [scope.projectId]: { [key]: order } } };
-  return { connections: { [key]: { order: order ?? [] } } };
 };
 
 interface ConnectionProps {
@@ -95,7 +79,7 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const preset = connection.models.find((model) => model.default);
-  const choices = preferences.connections[key] ?? { order: [], hidden: [], disabled: [] };
+  const choices = choicesOf(preferences, key);
   const place = (id: string, to: number) => {
     const next = moved(ids, id, to);
     if (next.join("\n") !== ids.join("\n")) save(orderPatch(scope, key, next));

@@ -1,19 +1,18 @@
-import { AGENT_PATHS, type AgentsOverview, seatOf, seatText } from "@contracts/agents";
+import { seatOf, seatText } from "@contracts/agents";
 import { MODEL_ROLES } from "@contracts/settings";
-import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { NAMESPACES } from "@core/constants";
 import { Select, Stack, Text } from "@mantine/core";
 import { ModelFlag } from "@shared/agents/ModelFlag";
 import { useAgentsOverview, useModelChoices } from "@shared/agents/use-agents";
 import { useSeatName } from "@shared/agents/use-seat-name";
 import { AGENT_FLAGS, useSeatOffer } from "@shared/agents/use-seat-offer";
-import { sendJson } from "@shared/api/client";
 import { withSaved } from "@shared/ui/choices";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { SaveProblem } from "./SettingInputs";
 import { SettingRow } from "./SettingRow";
+import { useSaveScheduleAgent } from "./use-schedule-agent";
 
 /** The choice that names no agent: the first installed one that can do what the schedule asks. */
 const FIRST_ABLE = "first-able";
@@ -23,7 +22,6 @@ export const ScheduleAgentSection = () => {
   const { t } = useTranslation(NAMESPACES.settings);
   const { t: tCommon } = useTranslation();
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
-  const queryClient = useQueryClient();
   const overview = useAgentsOverview();
   const seatName = useSeatName();
   const chosen = overview.data?.scheduleDefault ?? null;
@@ -34,10 +32,7 @@ export const ScheduleAgentSection = () => {
     const named = seatOf(text);
     return named === null ? text : seatName(named);
   };
-  const save = useMutation({
-    mutationFn: (seat: string | null) => sendJson<AgentsOverview>(AGENT_PATHS.scheduleDefault, "PUT", { seat }),
-    onSuccess: (saved) => { queryClient.setQueryData(QUERY_KEYS.agents, saved); },
-  });
+  const save = useSaveScheduleAgent();
   return (
     <Section title={t("scheduleAgent.title")}>
       <SettingRow label={t("scheduleAgent.label")} hint={t("scheduleAgent.hint")}>

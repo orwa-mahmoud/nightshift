@@ -16,13 +16,15 @@ const effortsOf = (members: readonly AgentModel[]): readonly string[] => [...new
 export const offeredOf = (offered: Offered): Readonly<Record<string, readonly OfferedModel[]>> =>
   Object.fromEntries(Object.entries(offered).map(([host, { models }]) => [host, familiesOf(models).map((family) => ({ model: family.id, efforts: effortsOf(family.members) }))]));
 
-/** What an agent offers that could be meant by a model it does not have: the ones that share a word with it, else all of them. */
-export const nearestOffered = (offered: Offered, { host, model = "" }: Seat): readonly OfferedModel[] => {
-  const all = offeredOf(offered)[host] ?? [];
-  const words = model.toLowerCase().split(/[^a-z]+/).filter((word) => word.length > 2);
-  const near = all.filter((each) => words.some((word) => each.model.toLowerCase().includes(word)));
+/** Those of `all` whose model could be meant by `wanted`, a name none of them has: the ones that share a word with it, else all of them. */
+export const nearestTo = <Each>(all: readonly Each[], wanted: string, modelOf: (each: Each) => string): readonly Each[] => {
+  const words = wanted.toLowerCase().split(/[^a-z]+/).filter((word) => word.length > 2);
+  const near = all.filter((each) => words.some((word) => modelOf(each).toLowerCase().includes(word)));
   return near.length > 0 ? near : all;
 };
+
+/** What an agent offers that could be meant by a model it does not have. */
+export const nearestOffered = (offered: Offered, { host, model = "" }: Seat): readonly OfferedModel[] => nearestTo(offeredOf(offered)[host] ?? [], model, (each) => each.model);
 
 /** The seat a person or an agent means by a model's name and an effort, as the agent's command line takes it; null when the agent offers no such model, or not at that effort. */
 export const seatOffered = (offered: Offered, { host, model, effort }: Seat): Seat | null => {

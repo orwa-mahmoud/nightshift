@@ -1,9 +1,22 @@
 import type { AgentInfo, Seat } from "@contracts/agents";
-import { EFFORT_SUPPORT } from "@contracts/agents";
+import { EFFORT_SUPPORT, seatOf, seatText } from "@contracts/agents";
 import { useCallback, useEffect, useRef } from "react";
+import { requiredTextArgument } from "../catalog/arguments";
 import { nearestOffered, type Offered, offeredOf, seatOffered } from "./offered-models";
 import { connectionOf, useAgents } from "./use-agents";
 import { effortsOf, type EffortUse, takesEffort } from "./use-efforts";
+
+/** An action's seat argument: an agent, then the model and the effort if any. A word out of place is refused, never passed over. */
+export const seatArgument = (args: Readonly<Record<string, unknown>>, name: string): Seat => {
+  const text = requiredTextArgument(args, name).trim();
+  const words = text.split(/\s+/);
+  const seat = seatOf(text);
+  const read = seat === null ? [] : seatText(seat).split(" ");
+  if (seat === null || read.length !== words.length || !words.every((word) => read.includes(word))) {
+    throw new Error(`${name} is \`host\` or \`host/connection\`, then \`model <id>\` and \`effort <level>\` for what is not left to the agent, not "${text}"`);
+  }
+  return seat;
+};
 
 /** A seat an agent asked for, as its own agent takes it. */
 export interface AskedSeat {

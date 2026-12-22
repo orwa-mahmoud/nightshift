@@ -22,6 +22,7 @@ import { DraftActions } from "@features/drafts/DraftActions";
 import { FindingActions } from "@features/findings/FindingActions";
 import { ManagePlanActions } from "@features/plans/ManagePlanActions";
 import { PlanActions } from "@features/plans/PlanActions";
+import { SettingsActions } from "@features/settings/SettingsActions";
 import { RepresentativeActions } from "../RepresentativeActions";
 import { UpdateActions } from "@shared/updates/UpdateActions";
 import { GuidedHighlight } from "./GuidedHighlight";
@@ -98,6 +99,7 @@ export const Frame = () => {
       <AgentActions />
       <DraftActions />
       <FindingActions />
+      <SettingsActions />
       <HistoryRulesActions />
       <UpdateActions />
       <GuidedHighlight />
