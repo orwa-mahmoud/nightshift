@@ -184,6 +184,10 @@
     "pick": "Add",
     "hasNightshift": "Nightshift",
     "empty": "No folders here.",
+    "file": "File",
+    "fileHint": "Paste a file's path, or open its folder and pick it below.",
+    "hereFile": "Use this path",
+    "nothing": "Nothing in this folder.",
     "unreadable": "Nightshift cannot open that folder. Check that it exists and that the path is whole, starting with / or ~."
   },
   "updates": {

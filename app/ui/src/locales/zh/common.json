@@ -184,6 +184,10 @@
     "pick": "添加",
     "hasNightshift": "Nightshift",
     "empty": "这里没有文件夹。",
+    "file": "文件",
+    "fileHint": "粘贴文件路径，或打开它所在的文件夹并在下方选择。",
+    "hereFile": "使用此路径",
+    "nothing": "此文件夹中没有内容。",
     "unreadable": "Nightshift 无法打开这个文件夹。请确认它存在，并填写以 / 或 ~ 开头的完整路径。"
   },
   "updates": {

@@ -66,7 +66,7 @@ export const QUERY_KEYS = {
   timeline: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "timeline"] as const,
   computerUse: (projectId: string, shiftId: string) => ["shifts", projectId, shiftId, "computer-use"] as const,
   chatSessions: ["chat", "sessions"],
-  folders: (path: string | null) => ["folders", path ?? "~"] as const,
+  folders: (path: string | null, files = false) => ["folders", path ?? "~", files] as const,
   foundProjects: ["projects", "found"],
   chatSession: (sessionId: string) => ["chat", "sessions", sessionId] as const,
   characters: ["characters"],

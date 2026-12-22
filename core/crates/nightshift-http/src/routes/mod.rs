@@ -28,7 +28,7 @@ mod skills;
 mod templates;
 pub mod timeline;
 mod updates;
-use nightshift_application::app::contract::{error, status, value};
+use nightshift_application::app::contract::{error, status, text, value};
 use nightshift_application::app::person::{self, PersonError};
 use nightshift_application::app::{folders, overview, plugin, projects, settings};
 use nightshift_domain::punch::ItemState;
@@ -211,19 +211,24 @@ fn found_projects() -> Answer {
 
 fn folder_listing(url: &str) -> Answer {
     let home = nightshift_infra::paths::home().unwrap_or_default();
-    match folders::list(
-        nightshift_domain::url_text::query_value(url, "path").as_deref(),
-        &home,
-    ) {
-        Ok(l) => Answer::json(
-            status("ok"),
-            &json!({
+    let asked = |name: &str| nightshift_domain::url_text::query_value(url, name);
+    let files = asked(text("FOLDER_FILES_PARAM")).is_some();
+    match folders::list(asked("path").as_deref(), files, &home) {
+        Ok(l) => {
+            let mut listing = json!({
                 "path": l.path,
                 "parent": l.parent,
                 "home": l.home,
                 "entries": l.entries.iter().map(|e| json!({ "name": e.name, "path": e.path, "hasNightshift": e.has_nightshift })).collect::<Vec<_>>(),
-            }),
-        ),
+            });
+            if let Some(files) = l.files {
+                listing["files"] = files
+                    .iter()
+                    .map(|f| json!({ "name": f.name, "path": f.path }))
+                    .collect();
+            }
+            Answer::json(status("ok"), &listing)
+        }
         Err(e) => refused(&e),
     }
 }
