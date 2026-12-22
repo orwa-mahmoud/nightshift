@@ -209,7 +209,15 @@ pub fn find(site: &Site, name: &str) -> Option<Waiting> {
     };
     let key = Some(slug(name)).filter(|key| !key.is_empty());
     key.and_then(|key| by_key(&key))
-        .or_else(|| first(&|w| w.identity(site).is_some_and(|i| i.id == name)))
+        .or_else(|| of_identity(site, name))
+}
+
+/// The waiting plan whose identity is `id`, whatever its folder is called now.
+#[must_use]
+pub fn of_identity(site: &Site, id: &str) -> Option<Waiting> {
+    waiting(site)
+        .into_iter()
+        .find(|w| w.identity(site).is_some_and(|i| i.id == id))
 }
 
 /// The plan document of the waiting plan `name`, when there is one.

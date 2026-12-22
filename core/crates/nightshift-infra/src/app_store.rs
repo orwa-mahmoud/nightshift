@@ -607,14 +607,16 @@ impl AppStore {
 
     /// Every record in `table`, by id.
     fn records(&self, table: Records) -> Result<Vec<(String, String)>, String> {
-        let read = failed(&self.file, table.read());
-        let mut rows = self
-            .conn
-            .prepare(&format!(
-                "SELECT id, record FROM {} ORDER BY id",
-                table.name()
-            ))
-            .map_err(&read)?;
+        self.pairs(
+            &format!("SELECT id, record FROM {} ORDER BY id", table.name()),
+            table.read(),
+        )
+    }
+
+    /// The two texts of every row `query` finds; `reading` says what it reads.
+    fn pairs(&self, query: &str, reading: &'static str) -> Result<Vec<(String, String)>, String> {
+        let read = failed(&self.file, reading);
+        let mut rows = self.conn.prepare(query).map_err(&read)?;
         let all = rows
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
             .map_err(&read)?
@@ -639,7 +641,7 @@ impl AppStore {
         self.records(Records::Councils)
     }
 
-    /// Keep a plan's proposal board, by its project's id and the plan's key.
+    /// Keep a plan's proposal board, by its project's id and the plan's identity.
     ///
     /// # Errors
     /// The store cannot be written.
@@ -668,6 +670,32 @@ impl AppStore {
             )
             .optional()
             .map_err(failed(&self.file, "read a proposal board"))
+    }
+
+    /// The project's id and the plan of every proposal board.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn boards(&self) -> Result<Vec<(String, String)>, String> {
+        self.pairs(
+            "SELECT project, plan FROM boards ORDER BY project, plan",
+            "read the proposal boards",
+        )
+    }
+
+    /// Keep the proposal board kept under the plan `from` under `to` instead.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn move_board(&self, project: &str, from: &str, to: &str) -> Result<(), String> {
+        self.back_up()?;
+        self.conn
+            .execute(
+                "UPDATE boards SET plan = ?3 WHERE project = ?1 AND plan = ?2",
+                params![project, from, to],
+            )
+            .map(|_| ())
+            .map_err(failed(&self.file, "move a proposal board"))
     }
 
     /// Keep a character's record, by its id.
@@ -746,7 +774,7 @@ impl AppStore {
         self.records(Records::Delegations)
     }
 
-    /// Keep what was suggested for a plan, by the project and the plan's key.
+    /// Keep what was suggested for a plan, by the project and the plan's identity.
     ///
     /// # Errors
     /// The store cannot be written.
@@ -754,7 +782,7 @@ impl AppStore {
         self.put_record(Records::PlanSuggestions, plan, record)
     }
 
-    /// What is suggested for every plan, by the project and the plan's key.
+    /// What is suggested for every plan, by the project and the plan's identity.
     ///
     /// # Errors
     /// The store cannot be read.

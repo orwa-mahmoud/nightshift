@@ -308,7 +308,7 @@ fn client_error(body: &[u8]) -> Answer {
 #[must_use]
 pub fn route(shared: &Shared, call: &Call) -> Answer {
     if let Some(answer) = shifts::route(call)
-        .or_else(|| plans::manage_route(shared, call))
+        .or_else(|| plans::manage_route(call))
         .or_else(|| plans::route(call))
         .or_else(|| drafts::route(call))
         .or_else(|| findings::route(call))

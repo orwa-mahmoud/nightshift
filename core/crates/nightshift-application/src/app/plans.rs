@@ -100,7 +100,7 @@ fn folder(project: &Path, key: &str) -> Result<std::path::PathBuf, PlansError> {
     Ok(project.join(STATE_FOLDER).join(rel))
 }
 
-fn site(project: &Path) -> Result<nightshift_infra::site::Site, PlansError> {
+pub(super) fn site(project: &Path) -> Result<nightshift_infra::site::Site, PlansError> {
     nightshift_infra::site::Site::open(project, None)
         .map_err(|e| PlansError::Unreadable(format!("the layout table: {e:?}")))
 }

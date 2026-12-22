@@ -542,27 +542,21 @@ fn plans_answer(call: &Call, p: &Path) -> Answer {
     }
 }
 
-/// Rename, duplicate or delete a plan, or move one of its items: the councils and the proposal
-/// board the app keeps for a renamed plan go with it.
-pub fn manage_route(shared: &super::Shared, call: &Call) -> Option<Answer> {
+/// Rename, duplicate or delete a plan, or move one of its items.
+pub fn manage_route(call: &Call) -> Option<Answer> {
     let holes = path_match(value("PLAN_PATHS", "manage"), crate::path_of(call.url))
         .filter(|_| call.method == "POST")?;
-    let (id, key) = (&holes[0], &holes[1]);
-    let p = match project(id) {
+    let p = match project(&holes[0]) {
         Ok(p) => p,
         Err(a) => return Some(a),
     };
-    Some(with_body(call, |b| match plans::manage(&p, key, &b) {
-        Ok(Managed::Under(now)) => {
-            if b["op"] == "rename" && now != *key {
-                shared.councils.plan_renamed(id, key, &now);
-                shared.boards.plan_renamed(id, key, &now);
-            }
-            ok(&json!({ "planKey": now, "drafts": [] }))
+    Some(with_body(call, |b| {
+        match plans::manage(&p, &holes[1], &b) {
+            Ok(Managed::Under(now)) => ok(&json!({ "planKey": now, "drafts": [] })),
+            Ok(Managed::Deleted(drafts)) => ok(&json!({ "planKey": null, "drafts": drafts })),
+            Ok(Managed::Item(plan)) => ok(&json!({ "planKey": plan, "drafts": [] })),
+            Err(e) => failed("changing a plan", e),
         }
-        Ok(Managed::Deleted(drafts)) => ok(&json!({ "planKey": null, "drafts": drafts })),
-        Ok(Managed::Item(plan)) => ok(&json!({ "planKey": plan, "drafts": [] })),
-        Err(e) => failed("changing a plan", e),
     }))
 }
 
