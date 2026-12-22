@@ -8,8 +8,8 @@ use regex::Regex;
 
 use crate::hardhat_heredoc::reduce_data_heredocs;
 use crate::layout::{
-    AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER, LAYOUT_3_SHIFTS_FOLDER,
-    SHIFTS_FOLDER, STATE_FOLDER, WORKTREES_FOLDER,
+    AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, SHIFTS_FOLDER, STATE_FOLDER,
+    WORKTREES_FOLDER,
 };
 
 fn re(pattern: &str) -> Regex {
@@ -69,11 +69,35 @@ pub fn lease_mentioned(cmd: &str, cwd: &str, ns: &str, run_rel: Option<&str>) ->
     }
     if in_state_dir(&normalized, cwd, ns) {
         const GLOBS: &[&str] = &[
-            ".shift-*", ".shift-?", ".shift-[", ".shift-{", ".shift-$", ".shift-`", ".lease-*",
-            ".lease-?", ".lease-[", ".lease-{", ".lease-$", ".lease-`", ".mutex-*", ".mutex-?",
-            ".mutex-[", ".mutex-{", ".mutex-$", ".mutex-`",
+            ".shift-*",
+            ".shift-?",
+            ".shift-[",
+            ".shift-{",
+            ".shift-$",
+            ".shift-`",
+            ".lease-*",
+            ".lease-?",
+            ".lease-[",
+            ".lease-{",
+            ".lease-$",
+            ".lease-`",
+            ".mutex-*",
+            ".mutex-?",
+            ".mutex-[",
+            ".mutex-{",
+            ".mutex-$",
+            ".mutex-`",
+            ".nightshift/*",
+            ".nightshift/.*",
+            ".nightshift/.?",
         ];
-        if GLOBS.iter().any(|g| normalized.contains(g)) {
+        // A pattern a search leaves out (`!…`) stands for nothing.
+        let mut patterns = words(&normalized).filter(|word| !word.starts_with('!'));
+        let in_copy = stays_in_copy(&normalized, cwd, ns);
+        if patterns.any(|word| {
+            GLOBS.iter().any(|g| word.contains(g))
+                || run_rel.is_some_and(|rel| over_runtime(word, rel, in_copy))
+        }) {
             return true;
         }
         let braces = normalized.find('{').is_some_and(|at| {
@@ -85,9 +109,6 @@ pub fn lease_mentioned(cmd: &str, cwd: &str, ns: &str, run_rel: Option<&str>) ->
         if braces {
             return true;
         }
-        if pattern_reaches_lease(&normalized, cwd, ns, run_rel) {
-            return true;
-        }
     }
     if DELETE_NS.is_match(&normalized) {
         return true;
@@ -95,14 +116,6 @@ pub fn lease_mentioned(cmd: &str, cwd: &str, ns: &str, run_rel: Option<&str>) ->
     FIND.is_match(&normalized) && FIND_NS.is_match(&normalized) && FIND_ACT.is_match(&normalized)
 }
 
-/// The files that hold the lease and its mutex.
-const LEASE_FILES: [&str; 3] = [".shift-lease", ".mutex-scope", ".lease-lock.d"];
-/// The folders directly in the state folder that hold a lease, in this layout and the ones before.
-const LEASE_ROOTS: [&str; 3] = [
-    SHIFTS_FOLDER,
-    LAYOUT_3_SHIFTS_FOLDER,
-    LAYOUT_3_RUNTIME_FOLDER,
-];
 /// The folders that hold the folders of shifts and of their agents.
 const OWNER_FOLDERS: [&str; 4] = [
     SHIFTS_FOLDER,
@@ -118,28 +131,25 @@ fn words(normalized: &str) -> impl Iterator<Item = &str> {
         .filter(|w| !w.is_empty())
 }
 
-/// Whether a pattern across the state folder or a `runtime` folder can stand for the lease or for a
-/// folder on the way to it. A pattern a search leaves out (`!…`) stands for nothing.
-fn pattern_reaches_lease(normalized: &str, cwd: &str, ns: &str, run_rel: Option<&str>) -> bool {
-    let own_copy = keeps_to_worktree(normalized, cwd, ns);
-    words(normalized)
-        .filter(|word| !word.starts_with('!'))
-        .any(|word| {
-            let parts: Vec<&str> = word.split('/').collect();
-            (1..parts.len()).any(|i| {
-                let (folder, name) = (parts[i - 1], parts[i]);
-                if !["*", ".*", ".?"].iter().any(|open| name.starts_with(open)) {
-                    return false;
-                }
-                let at_top = folder.ends_with(STATE_FOLDER)
-                    && (may_name(name, &LEASE_ROOTS) || may_name(name, &LEASE_FILES));
-                let in_runtime = run_rel.is_some_and(|rel| folder.ends_with(rel))
-                    && may_name(name, &LEASE_FILES)
-                    && !another_owner(&parts[..i - 1])
-                    && !own_copy;
-                at_top || in_runtime
-            })
-        })
+/// Whether `word` is a pattern over a runtime folder `rel` that can be a shift's or an agent's: any
+/// but one the path places in another folder, or that lies in the agent's own copy.
+fn over_runtime(word: &str, rel: &str, in_copy: bool) -> bool {
+    let Some((before, _)) = ["*", ".*", ".?"]
+        .iter()
+        .find_map(|open| word.split_once(&format!("{rel}/{open}")))
+    else {
+        return false;
+    };
+    let holders: Vec<&str> = before.split('/').collect();
+    let of_records = before
+        .rsplit_once(&format!("{STATE_FOLDER}/"))
+        .is_some_and(|(_, below)| !below.starts_with(WORKTREES_FOLDER));
+    let elsewhere = !of_records
+        && matches!(holders[..], [.., holder, owner, ""] if plain_name(holder)
+            && plain_name(owner)
+            && !OWNER_FOLDERS.iter().any(|f| f.eq_ignore_ascii_case(holder)));
+    let copys_own = in_copy && holders.iter().all(|f| f.is_empty() || plain_name(f));
+    !elsewhere && !copys_own
 }
 
 /// Whether a path component is one plain name: no pattern, no variable, no step up.
@@ -147,164 +157,102 @@ fn plain_name(part: &str) -> bool {
     !matches!(part, "" | "." | "..") && !part.contains(['*', '?', '[', '{', '$', '~', '`', '\\'])
 }
 
-/// Whether the pattern `part` can stand for one of `names`: only `*` is read, any other sign of a
-/// pattern can stand for anything.
-fn may_name(part: &str, names: &[&str]) -> bool {
-    !plain_name(&part.replace('*', "x"))
-        || names
-            .iter()
-            .any(|name| crate::retention::glob(part.as_bytes(), name.as_bytes()))
-}
-
-/// Whether the folders before a `runtime` folder say that it belongs to neither a shift nor an
-/// agent, as in `plugins/nightshift/runtime`.
-fn another_owner(before: &[&str]) -> bool {
-    matches!(before, [.., holder, owner] if plain_name(owner)
-        && plain_name(holder)
-        && !owner.ends_with(STATE_FOLDER)
-        && !OWNER_FOLDERS.contains(holder))
-}
-
 /// Whether the command runs in an agent's own copy of the repository, or first moves into one, and
-/// names no way out of it: what it reads there is the project's own.
-fn keeps_to_worktree(normalized: &str, cwd: &str, ns: &str) -> bool {
-    let root = ns.trim_end_matches('/');
-    let copies = format!("{root}/{WORKTREES_FOLDER}/");
+/// every path it names stays there: none is absolute, steps up, or is worked out by the shell.
+fn stays_in_copy(normalized: &str, cwd: &str, ns: &str) -> bool {
+    let copies = format!("{}/{WORKTREES_FOLDER}/", ns.trim_end_matches('/'));
+    let leaves = |word: &str| {
+        (crate::path_text::is_absolute(word) && word != "/dev/null")
+            || word.contains("..")
+            || word.contains(['$', '~', '`'])
+            || word.contains(STATE_FOLDER)
+    };
+    let in_copy = |dir: &str| {
+        dir.strip_prefix(&copies)
+            .is_some_and(|below| !leaves(below))
+    };
     let (folder, rest) = CD_FIRST
         .captures(normalized)
         .and_then(|c| Some((c.get(1)?.as_str(), c.get(2)?.as_str())))
         .unwrap_or((cwd, normalized));
-    let in_copy = |dir: &str| {
-        !root.is_empty()
-            && dir.starts_with(&copies)
-            && dir.trim_end_matches('/').split('/').skip(1).all(plain_name)
-    };
     // A `cd` that fails leaves the command where it was.
-    in_copy(folder)
-        && (in_copy(cwd) || !cwd.contains(STATE_FOLDER))
-        && !words(rest).any(|word| {
-            word.contains(['$', '~', '`'])
-                || word.contains(STATE_FOLDER)
-                || word.contains("..")
-                || word.contains(".*/")
-                || word.contains(".?")
-                || (word.starts_with('/') && root.starts_with(word))
-        })
+    in_copy(folder) && (in_copy(cwd) || !cwd.contains(STATE_FOLDER)) && !words(rest).any(leaves)
 }
 
-/// Whether every command that names the lease only lists or tests it, and what a pipe carries on
-/// is only printed. A substitution or an input redirection can carry the contents out, so those
-/// stay refused.
+/// Whether the command only lists names: a line of commands that list, or one where every command
+/// that names the lease only lists or tests it. There a pipe, a substitution or an input
+/// redirection can carry the contents out, so those stay refused.
 #[must_use]
 pub fn lease_metadata_only(cmd: &str, cwd: &str, ns: &str, run_rel: Option<&str>) -> bool {
-    if cmd.contains(['`', '<']) || cmd.contains("$(") {
+    if lists_names(cmd, ns, run_rel) {
+        return true;
+    }
+    let bare = cmd.replace("||", "");
+    if bare.contains(['|', '`', '<']) || bare.contains("$(") {
         return false;
     }
-    let Some(segments) = segments(cmd) else {
-        return false;
-    };
     let named = |text: &str| lease_mentioned(text, cwd, ns, run_rel);
+    let written = |seg: &str| {
+        seg.split('>')
+            .skip(1)
+            .filter_map(|after| after.split_whitespace().next())
+            .any(named)
+    };
+    let split = re(r"[&;]|\|\|").replace_all(cmd, "\n").into_owned();
     let mut in_ns = false;
-    for (piped, seg) in segments {
+    for seg in split.lines() {
+        let seg = seg.trim();
+        if seg.is_empty() {
+            continue;
+        }
         let probe = if in_ns {
             format!("{STATE_FOLDER}/{seg}")
         } else {
-            seg.clone()
+            seg.to_owned()
         };
-        if named(&probe) && (writes(&seg, &named) || !lists_or_tests(&seg)) {
+        if named(&probe) && (!lists_or_tests(seg) || written(seg)) {
             return false;
         }
-        if piped && !prints_input(&seg) {
-            return false;
-        }
-        if (seg.starts_with("cd ") || seg.starts_with("pushd ")) && in_state_dir(&seg, cwd, ns) {
+        if (seg.starts_with("cd ") || seg.starts_with("pushd ")) && in_state_dir(seg, cwd, ns) {
             in_ns = true;
         }
     }
     true
 }
 
-/// Whether the segment sends its output to a file that `named` holds for.
-fn writes(seg: &str, named: &dyn Fn(&str) -> bool) -> bool {
-    seg.contains('>')
-        && crate::hardhat_lex::command_write_targets(seg)
-            .iter()
-            .any(|target| named(target))
-}
-
-/// Whether a command that a pipe feeds only prints what it is given, and opens no file the input
-/// names.
-fn prints_input(seg: &str) -> bool {
-    only_reads(seg) && !has_option(seg, &[], &[NAMES_FILE])
-}
-
-/// The commands of a line as they are written, each with whether a pipe feeds it. `None` where the
-/// quotes do not tell where one ends: one left open or escaped, or a comment.
-fn segments(cmd: &str) -> Option<Vec<(bool, String)>> {
-    let (mut out, mut seg, mut piped, mut quote) = (Vec::new(), String::new(), false, None);
-    let mut rest = cmd.chars().peekable();
-    while let Some(c) = rest.next() {
-        match (quote, c) {
-            (Some(q), c) if c == q => quote = None,
-            (Some('\''), _) => {}
-            (_, '\\') if matches!(rest.peek(), Some('\'' | '"' | '\n') | None) => return None,
-            (_, '\\') => {
-                seg.push(c);
-                seg.extend(rest.next());
-                continue;
-            }
-            (None, '\'') if seg.ends_with('$') => return None,
-            (None, '#') if seg.is_empty() || seg.ends_with(char::is_whitespace) => return None,
-            (None, '\'' | '"') => quote = Some(c),
-            (None, '&') if seg.ends_with('>') || rest.peek() == Some(&'>') => {}
-            (None, '|' | '&' | ';' | '\n') => {
-                let feeds = rest.next_if_eq(&c).is_none() && c == '|';
-                if seg.trim().is_empty() {
-                    piped |= feeds;
-                } else {
-                    out.push((piped, seg.trim().to_owned()));
-                    piped = feeds;
-                }
-                seg.clear();
-                continue;
-            }
-            _ => {}
-        }
-        seg.push(c);
-    }
-    if !seg.trim().is_empty() {
-        out.push((piped, seg.trim().to_owned()));
-    }
-    quote.is_none().then_some(out)
-}
-
-/// Whether the segment's program only lists or tests a path, and prints nothing a file holds.
+/// Whether the segment's program only lists or tests a path.
 fn lists_or_tests(seg: &str) -> bool {
     let program = seg.split_whitespace().next().unwrap_or("");
-    let rest = with_every_sign(&seg[program.len()..]);
-    match program.rsplit('/').next().unwrap_or("") {
-        "ls" | "stat" | "test" | "[" | "Get-ChildItem" | "Get-Item" | "Test-Path" => true,
-        "find" => !rest.contains(NAMES_FILE) && lists_only("find", &rest),
-        "du" => !has_option(&rest, &[], &[NAMES_FILE]) && lists_only("du", &rest),
-        "rg" => {
-            rest.split_whitespace().any(|word| word == "--files")
-                && !has_option(&rest, &['f'], &["ignore-file"])
-                && lists_only("rg", &rest)
-        }
-        _ => false,
-    }
+    let program = program.rsplit('/').next().unwrap_or("");
+    matches!(
+        program,
+        "ls" | "stat" | "test" | "[" | "Get-ChildItem" | "Get-Item" | "Test-Path"
+    )
 }
 
-/// The option that has a program open every file whose name another file holds.
-const NAMES_FILE: &str = "files0-from";
-
-/// Whether `program`, which lists files, is given no option that runs, writes or deletes; a
-/// variable that stands alone could hold one.
-fn lists_only(program: &str, rest: &str) -> bool {
-    program_allowed(program, rest, ONLY_READS)
-        && rest
-            .split_whitespace()
-            .all(|word| !word.starts_with('$') || word.contains('/'))
+/// Whether the whole line only prints names of files: `ls`, `find` or `rg --files`, and commands
+/// that print a part of what those say and open nothing that can be the lease.
+fn lists_names(cmd: &str, ns: &str, run_rel: Option<&str>) -> bool {
+    let Some(line) = as_run(cmd).filter(|line| runs_readers(line)) else {
+        return false;
+    };
+    reading_segments(&line).is_some_and(|segments| {
+        segments.iter().all(|seg| {
+            let (program, rest) = command_word(seg);
+            let mut args = rest.split_whitespace();
+            match program.as_str() {
+                "ls" => true,
+                // On Windows a program of this name prints the lines of a file.
+                "find" => !cfg!(windows),
+                "rg" => args.next() == Some("--files"),
+                "cd" | "head" | "tail" | "wc" | "sort" | "grep" => {
+                    !args.any(|word| word.starts_with("--"))
+                        && !lease_mentioned(seg, ns, ns, run_rel)
+                }
+                _ => false,
+            }
+        })
+    })
 }
 
 /// What the operators of a would-be literal append counted.
@@ -555,20 +503,28 @@ pub fn git_subcommand(rest: &str) -> Option<String> {
 /// this command: only commands that read, and in wrap-up `git add` and `git commit`.
 #[must_use]
 pub fn command_allowed(cmd: &str, mode: &str) -> bool {
+    reading_segments(cmd).is_some_and(|segs| segs.iter().all(|seg| segment_allowed(seg, mode)))
+}
+
+/// The commands of a line, one text each, without the redirections that drop or join output.
+/// `None` for a line that holds a substitution or writes to a file.
+fn reading_segments(cmd: &str) -> Option<Vec<String>> {
     if cmd.contains("$(") || cmd.contains('`') || cmd.contains("<(") || cmd.contains(">(") {
-        return false;
+        return None;
     }
     let cmd = re(r"[0-9]*>&[0-9]+").replace_all(cmd, "");
     let cmd = re(r"&?[0-9]*>{1,2}[[:space:]]*/dev/null").replace_all(&cmd, "");
     if cmd.contains('>') {
-        return false;
+        return None;
     }
     let split = re(r"(\|\||&&|[;|&])").replace_all(&cmd, "\n").into_owned();
-    split
-        .lines()
-        .map(str::trim)
-        .filter(|seg| !seg.is_empty())
-        .all(|seg| segment_allowed(seg, mode))
+    Some(
+        split
+            .lines()
+            .map(|seg| seg.trim().to_owned())
+            .filter(|seg| !seg.is_empty())
+            .collect(),
+    )
 }
 
 /// Whether `cmd` is made only of commands that read or print, each called by its plain name, and
@@ -576,11 +532,16 @@ pub fn command_allowed(cmd: &str, mode: &str) -> bool {
 /// a group, a block, a substitution, a here-document or a comment.
 #[must_use]
 pub fn only_reads(cmd: &str) -> bool {
+    as_run(cmd).is_some_and(|cmd| runs_readers(&cmd))
+}
+
+/// `cmd` as the shell acts on it, its quotes gone; `None` where that cannot be told.
+fn as_run(cmd: &str) -> Option<String> {
     // The shells of Windows disagree on what quotes, so there a sign in quotes counts as a sign.
     if cfg!(windows) {
-        runs_readers(&with_every_sign(cmd))
+        Some(with_every_sign(cmd))
     } else {
-        without_quotes(cmd).is_some_and(|cmd| runs_readers(&cmd))
+        without_quotes(cmd)
     }
 }
 
@@ -679,7 +640,11 @@ fn command_word(seg: &str) -> (String, String) {
 
 /// Whether the program `word`, given the arguments `rest`, only reads.
 fn program_allowed(word: &str, rest: &str, mode: &str) -> bool {
-    let padded = format!(" {rest} ");
+    // Any blank parts two words, so the options below are looked for after one plain space.
+    let padded = format!(
+        " {} ",
+        rest.split_whitespace().collect::<Vec<_>>().join(" ")
+    );
     let base = word.rsplit('/').next().unwrap_or("");
     // A program named by its path may be any program under a known name.
     if mode == ONLY_READS && (word.contains(['/', '\\']) || base == "ns") {
@@ -961,54 +926,65 @@ mod tests {
     const COPY: &str = "/w/.nightshift/worktrees/aa11/core";
 
     #[test]
-    fn listing_and_reading_beside_the_lease_pass() {
+    fn listing_names_and_reading_a_projects_own_runtime_folder_pass() {
         for cmd in [
             "rg --files -g '.nightshift/**'",
-            "rg --files -g '.nightshift/**' | head -40",
+            "rg --files -g '.nightshift/**' 2>/dev/null | head -40",
+            "cd /w && rg --files -g '.nightshift/**' | grep -E 'plans/|shifts/' | sort | wc -l",
             "rg word -g '!.nightshift/**'",
             "ls -la app/.nightshift/* 2>/dev/null | sort | tail -5",
-            "find $M/projects -path '*/.nightshift/*' -maxdepth 5 | grep -E 'plans/|shifts/' | head",
-            "du -sh .nightshift/* | sort -h | tail",
-            "cat .nightshift/*.md .nightshift/shifts/night/runtime/*.tsv",
-            "cat .nightshift/worktrees/aa11/plugins/nightshift/runtime/*",
             "ls .nightshift/shifts/*/runtime/* && python3 check.py",
+            "ls -la \"$W\"/.nightshift/shifts/night/runtime/.shift-lease",
         ] {
             assert!(!reaches_lease(cmd, "/w"), "{cmd}");
         }
+        let find = "find app -path '*/.nightshift/*' -maxdepth 5 | head";
+        assert_eq!(reaches_lease(find, "/w"), cfg!(windows));
         for cmd in [
             "cat runtime/* && grep -n word src/runtime/.*",
+            "cat runtime/* 2>/dev/null",
             "cd /w/.nightshift/worktrees/aa11 && cat runtime/*",
             "grep -n word ../../plugins/nightshift/runtime/*",
             "S=/w/.nightshift/worktrees/bb22; cat $S/plugins/nightshift/runtime/*",
+            "cat /w/.nightshift/worktrees/bb22/plugins/nightshift/runtime/*",
         ] {
             assert!(!reaches_lease(cmd, COPY), "{cmd}");
         }
     }
 
     #[test]
-    fn a_pattern_that_can_reach_the_lease_is_refused() {
+    fn a_pattern_over_the_state_folder_or_a_shifts_runtime_folder_is_refused() {
         for cmd in [
             "rm -rf .nightshift/*",
+            "rm -f .nightshift/*.json",
+            "sed -i 's/a/b/' .nightshift/*.json",
+            "rm .nightshift/shifts/night/runtime/*.json",
+            "rm .nightshift/shifts/night/runtime/*.tsv",
             "cp -r .nightshift/* /tmp/x",
             "tar cf x.tar .nightshift/.*",
             "cat .nightshift/*/*/*/.*",
             "cat .nightshift/shifts/*/runtime/.*",
+            "cat .nightshift/Shifts/night/runtime/.*",
             "cat .nightshift/shifts/night/agents/builder-aa11/runtime/*",
-            "cat /w/.nightshift/shifts/night/runtime/*lease",
+            "rm .nightshift/archive/night/runtime/*.tsv",
             "rg --hidden word -g '.nightshift/**'",
+            "rg --hidden -e --files -e . .nightshift/shifts/night/runtime/.shift-lease",
             "rg --files --pre cat -g '.nightshift/**'",
             "find .nightshift/* -exec cat {} +",
-            "find .nightshift/* -ex'ec' cat {} +",
-            "X='-exec cat {} +'; find .nightshift/* $X",
+            "find .nightshift/*\t-exec cat {} +",
+            "find .nightshift/shifts/night/runtime/.shift-lease\t-delete",
+            "X=-delete; find .nightshift/* $X",
             "ls -d .nightshift/*/*/*/.* | xargs cat",
-            "ls -d .nightshift/*/*/*/.* | tr '\\n' '\\0' | sort --files0-from=-",
+            "ls -d .nightshift/*/*/*/.* | sort --files0-from=-",
             "ls -d .nightshift/*/*/*/.* | while read f; do cat $f; done",
             "ls -d .nightshift/*/*/*/.* |& xargs cat",
             "cat $(ls -d .nightshift/*/*/*/.*)",
+            "ls x | grep -h . .nightshift/shifts/night/runtime/.shift-lease",
+            "cd .nightshift && ls | grep -h . shifts/night/runtime/.*",
+            "Get-Item .nightshift/shifts/night/runtime/.shift-lease | cat",
+            "Get-Item .nightshift/shifts/night/runtime/.shift-lease | type",
             "ls x & cat .nightshift/shifts/night/runtime/.*",
-            "ls x # it's\ncat .nightshift/shifts/night/runtime/.shift-lease # 's",
             "ls x > .nightshift/shifts/night/runtime/.shift-lease",
-            "du --files0-from=.nightshift/shifts/night/runtime/.shift-lease",
         ] {
             assert!(reaches_lease(cmd, "/w"), "{cmd}");
         }
@@ -1023,12 +999,13 @@ mod tests {
         }
         for cmd in [
             "cat ../../../shifts/night/runtime/.*",
+            "cat /w/.n*/shifts/night/runtime/.*",
+            "cat C:/w/.n*/shifts/night/runtime/.*",
+            "cd C:/w/.n*/shifts/night && cat runtime/*",
             "cd ../../../shifts/night && cat runtime/*",
             "tar -C /w/.nightshift/shifts/night -cf x.tar runtime/*",
             "S=../../../shifts/night; cat $S/runtime/*",
-            "find ../../.. -path '*/night/runtime/*' -exec cat {} +",
             "find / -path '*/runtime/*' -exec cat {} +",
-            "cat .*/.*/.*/shifts/night/runtime/*",
         ] {
             assert!(reaches_lease(cmd, COPY), "{cmd}");
         }

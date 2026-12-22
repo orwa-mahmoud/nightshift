@@ -192,7 +192,7 @@ fn pattern_text(pattern: &str) -> &str {
 }
 
 /// Whether `pattern` matches `text` whole, `*` standing for any run of characters.
-pub(crate) fn glob(pattern: &[u8], text: &[u8]) -> bool {
+fn glob(pattern: &[u8], text: &[u8]) -> bool {
     let (mut p, mut t) = (0, 0);
     let mut star: Option<(usize, usize)> = None;
     while t < text.len() {
