@@ -10,6 +10,7 @@ import { useAgentTitle } from "@shared/agents/use-agents";
 import { chooseCharacter, createCharacter, changeCharacter, refreshCharacters, useCharacters } from "@shared/characters/api";
 import { CharacterAvatar, CharacterPicker, useCharacterLookup, usePlainView } from "@shared/characters/characters";
 import { useProjects } from "@shared/projects/use-projects";
+import { useSettingsTrail } from "@shared/more-pages";
 import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
@@ -232,6 +233,7 @@ type Editing = { readonly kind: "new"; readonly draft: CharacterDraft } | { read
 export const CharactersPage = () => {
   const { t } = useTranslation(NAMESPACES.characters);
   const { t: tCommon } = useTranslation();
+  const trail = useSettingsTrail("characters");
   const characters = useCharacters();
   const changes = useCharacterChanges();
   const plain = usePlainView();
@@ -258,7 +260,7 @@ export const CharactersPage = () => {
     <QueryState isPending={characters.isPending} error={characters.error} hasData={response !== undefined} onRetry={() => void characters.refetch()}>
       {response !== undefined && (
         <Stack gap="lg">
-          <PageHeading name={t("title")} />
+          <PageHeading name={t("title")} trail={trail} />
           <Text size="sm">{t("intro")}</Text>
           {plain && (
             <Text size="sm" c="dimmed" role="status" data-testid="plain-notice">

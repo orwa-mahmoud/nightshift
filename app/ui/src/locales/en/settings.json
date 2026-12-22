@@ -148,9 +148,7 @@
     "showLabel": "Show {{model}} in lists",
     "offerLabel": "Make {{model}} available for new choices",
     "unreported": "No longer listed by {{agent}}",
-    "search": "Find a model",
     "off": "Not listed in pickers",
-    "notFound": "No model matches.",
     "preset": "default {{model}}",
     "count_one": "{{count}} model",
     "count_other": "{{count}} models"
@@ -172,7 +170,7 @@
     }
   },
   "chat": {
-    "title": "Conversations",
+    "title": "How a conversation runs",
     "idleStopMinutes": {
       "label": "Stop an idle agent after",
       "hint": "An agent with nothing to do is stopped after this long and starts again with your next message. 0 never stops it.",
@@ -261,7 +259,6 @@
     "none": "No setting matches."
   },
   "profiles": {
-    "title": "Profiles",
     "hint": "A profile names one plan item, plan contract, receipt template and morning report, and the permissions a shift runs with. It holds no text of its own, so a change to a template reaches every profile that names it. A project uses the profile chosen for it; a plan can choose another when it is made. With none chosen, the recommended entries and the project's own permissions are in use.",
     "permissions": "Permissions",
     "projects": "Projects that use it",
@@ -277,5 +274,11 @@
     "title": "What a project's shifts start from",
     "pick": "Project",
     "none": "Add a project first."
+  },
+  "scheduleAgent": {
+    "title": "Schedules",
+    "label": "The agent a schedule runs on",
+    "hint": "Used by a schedule that names no agent itself.",
+    "first": "The first installed agent that can do it"
   }
 }

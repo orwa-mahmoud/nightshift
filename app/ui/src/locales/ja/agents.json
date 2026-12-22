@@ -1,5 +1,6 @@
 {
   "table": "エージェント",
+  "about": "このコンピューターにあり、Nightshift が仕事を任せられる AI エージェントです。開くと、サインイン、キーの登録、モデルの選択、Nightshift のインストールができます。",
   "hosts": {
     "claude": "Claude Code",
     "codex": "Codex",
@@ -22,13 +23,13 @@
     "subscription": "サブスクリプション",
     "api-key": "API キー",
     "none": "未接続",
-    "unknown": "サインイン状態を確認できません",
+    "unknown": "サインイン未確認",
     "custom": "独自の接続"
   },
   "plugin": {
     "current": "Nightshift {{version}}",
-    "currentNoVersion": "インストール済み",
-    "old": "{{min}} 以降への更新が必要",
+    "currentNoVersion": "Nightshift インストール済み",
+    "old": "Nightshift の更新が必要",
     "missing": "Nightshift なし",
     "installedLine": "Nightshift {{version}} がインストールされています。",
     "oldLine": "Nightshift {{version}} は、このアプリに必要なバージョン（{{min}} 以降）より古いです。",
@@ -39,13 +40,13 @@
     "confirmTitle": "{{agent}} に Nightshift をインストールしますか？",
     "confirmBody": "{{agent}} のプラグインコマンドを実行し、マーケットプレイスから最新の Nightshift をインストールします。",
     "confirm": "インストール",
-    "skillsOnly": "スキルのみ",
-    "unusable": "更新が必要",
-    "unknown": "不明",
+    "skillsOnly": "Nightshift のスキルのみ",
+    "unusable": "Nightshift の更新が必要",
+    "unknown": "Nightshift を確認できません",
     "skillsOnlyLine": "{{agent}} には Nightshift のスキルだけがインストールされています。スキルは使えますが、プラグイン全体をインストールするまで、シフトは監視されません。",
-    "unusableLine": "{{agent}} の Nightshift は古いため、シフトを実行できません。{{agent}} で更新してください。",
+    "unusableLine": "{{agent}} の Nightshift は、更新するまでシフトを実行できません。",
     "unknownLine": "{{agent}} に Nightshift がインストールされているか、アプリでは確認できません。",
-    "behind": "更新あり"
+    "behind": "Nightshift の更新あり"
   },
   "steps": {
     "title": "手順",
@@ -65,7 +66,6 @@
     "count_other": "{{count}} 件のモデル",
     "none": "モデルの一覧がありません",
     "ownDefault": "既定のモデルを使用",
-    "of": "{{connection}} のモデル",
     "cannotList": "{{agent}} からはモデルの一覧を取得できません。使うモデルを追加してください。",
     "add": "モデルを追加",
     "addHint": "{{agent}} の一覧にないモデルも、{{agent}} が対応していれば使えます。",
@@ -82,25 +82,20 @@
     "forget": "設定を消去",
     "configured": "手動で追加",
     "windowOf": "{{tokens}} トークン",
-    "isDefault": "既定"
+    "isDefault": "既定",
+    "search": "モデルを検索",
+    "notFound": "一致するモデルはありません。"
   },
   "status": {
     "title": "このコンピューターの状態",
     "cli": "コマンドライン",
-    "signIn": "サインイン",
-    "signedIn": {
-      "yes": "サインイン済み",
-      "no": "未サインイン",
-      "unknown": "不明"
-    },
-    "runtime": "エージェント内の Nightshift",
     "hooks": "フック",
     "hooksState": {
       "on": "動作中",
       "off": "動作していない",
       "unknown": "不明"
     },
-    "signedInUntil": "{{date}} まで",
+    "signedInUntil": "サインインの期限",
     "endsSoon": "このサインインはまもなく切れます。エージェントを使っても延びません。シフトが止まらないよう、もう一度サインインしてください。"
   },
   "offers": {
@@ -119,7 +114,7 @@
     }
   },
   "connections": {
-    "title": "接続",
+    "title": "接続とモデル",
     "default": "既定の接続",
     "defaultHint": "接続を指定していない会話、計画、スケジュールで使います。",
     "isDefault": "既定",
@@ -134,11 +129,12 @@
     "settings": "設定: {{names}}",
     "add": "接続を追加",
     "addTitle": "独自の接続",
-    "id": "ID",
+    "id": "短い名前",
     "idHint": "英小文字、数字、ハイフン。",
+    "idTaken": "このエージェントには、この短い名前の接続がすでにあります。",
     "label": "名前",
     "providerLabel": "プロバイダー",
-    "keyVariableLabel": "キーを渡す変数",
+    "keyVariableLabel": "キーを渡す環境変数",
     "keyVariableHint": "接続にキーが不要なら空欄にします。",
     "settingsLabel": "設定",
     "settingsHint": "1 行に 1 つ、NAME=value の形で書きます。キーやトークンはここに書かないでください。接続のキーとして保存すると、キーチェーンに保管されます。",
@@ -151,12 +147,6 @@
     "missing": "Nightshift のランタイムが見つからないため、記録の読み取りやシフトの操作はできません。各エージェントのコマンドライン、サインイン、モデルは引き続き表示します。",
     "unusable": "見つかった Nightshift のランタイムは実行できません。",
     "incompatible": "見つかった Nightshift のランタイムは、このアプリに必要なバージョンより古いです。"
-  },
-  "scheduleDefault": {
-    "title": "スケジュールの既定のエージェント",
-    "hint": "エージェントを指定していないスケジュールで使います。エージェントを選び、必要ならモデルと推論強度も選びます。空欄の場合は、スケジュールの内容を実行できる最初のインストール済みエージェントを使います。",
-    "save": "保存",
-    "first": "対応できる最初のインストール済みエージェント"
   },
   "configProblem": "エージェントの設定を使えないため、設定なしで表示しています。",
   "done": "完了",

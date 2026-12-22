@@ -335,4 +335,22 @@ fn a_shift_entrys_ready_item_goes_into_a_plan_and_a_new_entry_starts_from_the_te
         fs::read_to_string(real.join("skills/nightshift/references/templates/shift-entry.md"))
             .expect("the template")
     );
+
+    let (out, err, code) = t.ns_from(
+        &real,
+        &[
+            "catalog",
+            "new",
+            "--for",
+            "me",
+            "--key",
+            "house/doors",
+            "--title",
+            "My door photos",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let named = fs::read_to_string(t.user.join("nightshift/catalogs/shifts/house/doors.md"))
+        .expect("the titled entry");
+    assert!(named.starts_with("# My door photos — "), "{named}");
 }

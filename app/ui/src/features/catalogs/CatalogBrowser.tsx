@@ -34,6 +34,8 @@ const sourcesIn = (catalogs: readonly Catalog[]): CatalogSource[] => {
 interface Open {
   readonly catalog: string;
   readonly key: string;
+  /** Just made from the template or copied, so it opens ready to be written. */
+  readonly fresh?: boolean;
 }
 
 /**
@@ -92,7 +94,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
       key,
       title,
       filePath: null,
-      render: () => <EntryView place={place} catalog={openCatalog} entryKey={key} onAsk={askHere} />,
+      render: () => <EntryView place={place} catalog={openCatalog} entryKey={key} fresh={open.fresh === true && open.key === key} onAsk={askHere} />,
     });
     return inList ? listed.map((entry) => record(entry.key, entry.title)) : [record(open.key, open.key)];
   }, [openCatalog, open, inList, listed, place, askHere]);
@@ -112,7 +114,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
     if (made.kind === "deleteEntry") setOpen(null);
     if ((made.kind === "moveEntry" || made.kind === "copy" || made.kind === "newEntry") && key !== null && askCatalog !== undefined) {
       setFoldedKeys((current) => new Set([...current].filter((folded) => !ancestors(key).includes(folded))));
-      setOpen({ catalog: askCatalog.name, key });
+      setOpen({ catalog: askCatalog.name, key, fresh: made.kind !== "moveEntry" });
     }
   };
   const moveEntry: MoveEntry = (key, by) => {

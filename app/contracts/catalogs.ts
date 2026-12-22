@@ -159,7 +159,7 @@ export interface CatalogChange {
   readonly to?: string;
   /** move, delete: the key names a folder. */
   readonly folder?: boolean;
-  /** folder, save: the heading's title and description. */
+  /** folder, create, copy, save: the heading's title and description. */
   readonly title?: string;
   readonly description?: string;
   /** save: the facts the form set, by name. */

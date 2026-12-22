@@ -105,7 +105,7 @@
   "add": {
     "menu": "Add",
     "folder": "New folder",
-    "entry": "New entry from the template"
+    "entry": "New entry"
   },
   "folder": {
     "actions": "Folder {{title}}",
@@ -145,13 +145,12 @@
   "dialog": {
     "where": "Where",
     "folderKey": "Inside",
-    "name": "Name",
-    "nameHelp": "Lowercase words joined by hyphens.",
-    "groupTitle": "Title",
+    "title": "Title",
+    "name": "Short name",
+    "nameHelp": "Its file is called this: lowercase English words joined by hyphens.",
     "groupDescription": "What the folder is for",
     "plan": "Plan",
     "planHelp": "A plan's name. One that does not exist is started.",
-    "confirm": "Confirm",
     "cancel": "Cancel",
     "newFolder": "New folder",
     "newEntry": "New entry",
@@ -165,9 +164,18 @@
     "deleteShippedBody": "This entry comes with Nightshift, so it cannot be deleted. It can be hidden, and shown again later.",
     "deleteFolder": "Delete the folder {{title}}?",
     "deleteFolderBody": "Only an empty folder can be deleted.",
-    "delete": "Delete",
     "hideInstead": "Hide it",
-    "project": "Project"
+    "project": "Project",
+    "confirm": {
+      "newFolder": "Make the folder",
+      "newEntry": "Make it and write it",
+      "moveEntry": "Move",
+      "moveFolder": "Move",
+      "copy": "Copy and change it",
+      "use": "Put into the plan",
+      "deleteEntry": "Delete",
+      "deleteFolder": "Delete"
+    }
   },
   "refused": {
     "key": "That name cannot be used. Use lowercase words joined by hyphens, with / between folders.",

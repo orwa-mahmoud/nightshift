@@ -103,7 +103,7 @@
   "add": {
     "menu": "添加",
     "folder": "新建文件夹",
-    "entry": "从模板新建条目"
+    "entry": "新条目"
   },
   "folder": {
     "actions": "文件夹 {{title}}",
@@ -143,13 +143,12 @@
   "dialog": {
     "where": "位置",
     "folderKey": "所在文件夹",
-    "name": "名称",
-    "nameHelp": "小写英文单词，用连字符连接。",
-    "groupTitle": "标题",
+    "title": "标题",
+    "name": "短名称",
+    "nameHelp": "它的文件就叫这个名字：小写英文单词，用连字符连接。",
     "groupDescription": "文件夹的用途",
     "plan": "计划",
     "planHelp": "计划的名称。不存在时会新建。",
-    "confirm": "确认",
     "cancel": "取消",
     "newFolder": "新建文件夹",
     "newEntry": "新建条目",
@@ -163,9 +162,18 @@
     "deleteShippedBody": "这个条目是 Nightshift 自带的，不能删除。可以隐藏，以后再显示。",
     "deleteFolder": "删除文件夹“{{title}}”？",
     "deleteFolderBody": "只能删除空文件夹。",
-    "delete": "删除",
     "hideInstead": "改为隐藏",
-    "project": "项目"
+    "project": "项目",
+    "confirm": {
+      "newFolder": "创建文件夹",
+      "newEntry": "创建并编写",
+      "moveEntry": "移动",
+      "moveFolder": "移动",
+      "copy": "复制并修改",
+      "use": "放入计划",
+      "deleteEntry": "删除",
+      "deleteFolder": "删除"
+    }
   },
   "refused": {
     "key": "不能使用这个名称。请使用以连字符连接的小写英文单词，文件夹之间用 / 分隔。",

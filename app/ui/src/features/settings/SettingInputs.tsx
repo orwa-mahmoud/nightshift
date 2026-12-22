@@ -1,12 +1,14 @@
+import { thousandsMark } from "@core/format";
 import { NumberInput, type NumberInputProps } from "@mantine/core";
 import { errorCodeOf } from "@shared/api/client";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 
 /** A number box that saves when it is left or Enter is pressed, so a half-typed value never goes out. */
-export const SavingNumberInput = ({ onSave, ...props }: Readonly<Omit<NumberInputProps, "onBlur" | "onKeyDown"> & { onSave: () => void }>) => (
-  <NumberInput {...props} onBlur={onSave} onKeyDown={(event) => { if (event.key === "Enter") onSave(); }} />
-);
+export const SavingNumberInput = ({ onSave, ...props }: Readonly<Omit<NumberInputProps, "onBlur" | "onKeyDown"> & { onSave: () => void }>) => {
+  const { i18n } = useTranslation();
+  return <NumberInput thousandSeparator={thousandsMark(i18n.language)} {...props} onBlur={onSave} onKeyDown={(event) => { if (event.key === "Enter") onSave(); }} />;
+};
 
 /** Why saving a setting failed, in the person's words; nothing while it has not. */
 export const SaveProblem = ({ error }: Readonly<{ error: unknown }>) => {

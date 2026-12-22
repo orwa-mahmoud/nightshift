@@ -57,6 +57,11 @@ const scaleOf = (colour: AccentColor): { shades: MantineColorsTuple; shade: Mant
   return { shades, shade: { light: index, dark: darkerShade(index) } };
 };
 
+/** Marks the chosen words of a list that can be searched, so typing replaces them; an open list is already being searched. */
+const selectChosen = (field: HTMLInputElement): void => {
+  if (!field.readOnly && field.getAttribute("aria-expanded") !== "true") field.select();
+};
+
 /**
  * The theme for the person's look: their colours, corners and room, with the close buttons named in their language. The main colour is `accent`, the second `secondary`; every
  * part of the app reads them by those names, so a change of colour reaches all of it at once.
@@ -97,10 +102,10 @@ export const themeWith = ({ colors, corners, density }: Pick<AppAppearance, "col
     components: {
       /** A badge is a short label: in a crowded row the text beside it gives way, never the badge. */
       Badge: Badge.extend({ defaultProps: { variant: "light" }, styles: { root: { flexShrink: 0 } } }),
-      /** A dialog's close button is an icon; its name is what a screen reader says for it. */
-      Modal: Modal.extend({ defaultProps: { radius: "lg", centered: true, closeButtonProps: { "aria-label": closeLabel } } }),
-      /** A list opens when the person presses its field or types in it, never because a dialog put the focus there. */
-      Select: Select.extend({ defaultProps: { openOnFocus: false } }),
+      /** A dialog's name is its largest heading. Its close button is an icon; its name is what a screen reader says for it. */
+      Modal: Modal.extend({ defaultProps: { radius: "lg", centered: true, closeButtonProps: { "aria-label": closeLabel } }, styles: { title: { fontSize: "var(--mantine-font-size-lg)", fontWeight: 600 } } }),
+      /** A list opens when the person presses its field or types in it, never because a dialog put the focus there. What they type then looks for a choice in place of the chosen one. */
+      Select: Select.extend({ defaultProps: { openOnFocus: false, onFocus: ({ currentTarget }) => { selectChosen(currentTarget); }, onClick: ({ currentTarget }) => { selectChosen(currentTarget); } } }),
       MultiSelect: MultiSelect.extend({ defaultProps: { openOnFocus: false } }),
       Autocomplete: Autocomplete.extend({ defaultProps: { openOnFocus: false } }),
       TagsInput: TagsInput.extend({ defaultProps: { openOnFocus: false } }),

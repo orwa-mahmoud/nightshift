@@ -18,7 +18,6 @@
     "signInUnknown": "无法读取登录状态",
     "missing": "未安装：{{names}}",
     "unread": "无法读取 {{agent}}。",
-    "open": "打开 {{agent}} 的页面",
     "problem": {
       "signedOut": "未登录",
       "plugin": "缺少 Nightshift 或版本过旧",
@@ -50,6 +49,8 @@
   },
   "counts": "已损坏 {{broken}} · 需要留意 {{attention}} · 正常 {{works}}",
   "allWorks": "检查的项目全部正常。",
+  "ofComputer": "这台计算机上的智能体（{{count}}）",
+  "ofComputerHint": "每个项目都一样。“健康状况”页面会一次显示所有项目的情况。",
   "shift": "班次 {{shift}}",
   "showWorks": "显示正常项（{{count}}）",
   "hideWorks": "隐藏正常项",
@@ -448,7 +449,6 @@
     "intro": "已结束班次不再需要的临时文件。记录、日志、证据、设置和源文件绝不会被删除，在你确认之前什么都不会删除。",
     "shifts": "班次",
     "allShifts": "所有班次",
-    "apply": "应用",
     "summary_other": "可移除 {{count}} 项残留，{{size}}。",
     "candidates": "可以删除的内容",
     "noCandidates": "没有可移除的内容。",
@@ -464,8 +464,7 @@
     "removed_other": "已移除 {{count}} 项残留，{{size}}。",
     "failed_other": "{{count}} 项未能移除：",
     "changed_other": "保留了 {{count}} 项，因为它们在预览后有变化。",
-    "history": "以往的清理",
-    "noHistory": "还没有进行过清理。"
+    "history": "以往的清理"
   },
   "sharing": {
     "title": "共享",
@@ -585,6 +584,7 @@
     "exclusions": "已排除，从不列入移除范围",
     "none": "无。",
     "candidates": "超出上限的内容",
+    "nothing": "没有内容超出上限。",
     "summary_other": "{{count}} 项可移除，{{size}}。",
     "gitNote": "在本机移除文件，不会把它从 Git 历史或其他克隆中移除：拉取过已跟踪副本的人仍会保留它。",
     "approve": "批准 {{path}}",

@@ -103,7 +103,7 @@
   "add": {
     "menu": "追加",
     "folder": "新しいフォルダー",
-    "entry": "テンプレートから新しいエントリ"
+    "entry": "新しい項目"
   },
   "folder": {
     "actions": "フォルダー {{title}}",
@@ -143,13 +143,12 @@
   "dialog": {
     "where": "場所",
     "folderKey": "親フォルダー",
-    "name": "名前",
-    "nameHelp": "英小文字の単語をハイフンでつなぎます。",
-    "groupTitle": "タイトル",
+    "title": "タイトル",
+    "name": "短い名前",
+    "nameHelp": "ファイルの名前になります。小文字の英単語をハイフンでつなぎます。",
     "groupDescription": "フォルダーの用途",
     "plan": "計画",
     "planHelp": "計画の名前です。存在しない場合は新しく作成します。",
-    "confirm": "確認",
     "cancel": "キャンセル",
     "newFolder": "新しいフォルダー",
     "newEntry": "新しいエントリ",
@@ -163,9 +162,18 @@
     "deleteShippedBody": "このエントリは Nightshift に同梱されているため、削除できません。非表示にして、後でまた表示できます。",
     "deleteFolder": "フォルダー {{title}} を削除しますか？",
     "deleteFolderBody": "削除できるのは空のフォルダーだけです。",
-    "delete": "削除",
     "hideInstead": "代わりに非表示にする",
-    "project": "プロジェクト"
+    "project": "プロジェクト",
+    "confirm": {
+      "newFolder": "フォルダーを作成",
+      "newEntry": "作成して書く",
+      "moveEntry": "移動",
+      "moveFolder": "移動",
+      "copy": "コピーして編集",
+      "use": "計画に入れる",
+      "deleteEntry": "削除",
+      "deleteFolder": "削除"
+    }
   },
   "refused": {
     "key": "この名前は使えません。英小文字の単語をハイフンでつなぎ、フォルダーは / で区切ってください。",

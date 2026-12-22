@@ -1,5 +1,6 @@
 {
   "table": "Agents",
+  "about": "The AI agents on this computer that Nightshift can put to work. Open one to sign in, give it a key, choose its models, or install Nightshift in it.",
   "hosts": {
     "claude": "Claude Code",
     "codex": "Codex",
@@ -22,13 +23,13 @@
     "subscription": "Subscription",
     "api-key": "API key",
     "none": "Not connected",
-    "unknown": "Sign-in not visible",
+    "unknown": "Sign-in not checked",
     "custom": "Own connection"
   },
   "plugin": {
     "current": "Nightshift {{version}}",
-    "currentNoVersion": "Installed",
-    "old": "Update to {{min}} or later",
+    "currentNoVersion": "Nightshift installed",
+    "old": "Nightshift needs an update",
     "missing": "No Nightshift",
     "installedLine": "Nightshift {{version}} is installed.",
     "oldLine": "Nightshift {{version}} is older than this app needs ({{min}} or later).",
@@ -39,13 +40,13 @@
     "confirmTitle": "Install Nightshift into {{agent}}?",
     "confirmBody": "The app runs {{agent}}'s own plugin command to install the latest Nightshift from its marketplace.",
     "confirm": "Install",
-    "skillsOnly": "Skills only",
-    "unusable": "Needs an update",
-    "unknown": "Can't tell",
+    "skillsOnly": "Nightshift's skills only",
+    "unusable": "Nightshift needs an update",
+    "unknown": "Nightshift not visible",
     "skillsOnlyLine": "Only Nightshift's skills are installed in {{agent}}. The skills answer, and nothing supervises a shift until the full plugin is installed.",
-    "unusableLine": "Nightshift in {{agent}} is too old to run a shift. Update it in {{agent}}.",
+    "unusableLine": "The Nightshift in {{agent}} cannot run shifts until it is updated.",
     "unknownLine": "The app cannot see whether Nightshift is installed in {{agent}}.",
-    "behind": "Update ready"
+    "behind": "Nightshift update ready"
   },
   "steps": {
     "title": "Steps",
@@ -66,7 +67,6 @@
     "count_other": "{{count}} models",
     "none": "No models listed",
     "ownDefault": "Uses its own default model",
-    "of": "Models of {{connection}}",
     "cannotList": "{{agent}} has no way to list its models. Add the ones you use.",
     "add": "Add a model",
     "addHint": "A model {{agent}} does not list stays usable wherever {{agent}} accepts it.",
@@ -83,25 +83,20 @@
     "forget": "Forget your settings",
     "configured": "Added by hand",
     "windowOf": "{{tokens}} tokens",
-    "isDefault": "Default"
+    "isDefault": "Default",
+    "search": "Find a model",
+    "notFound": "No model matches."
   },
   "status": {
     "title": "On this computer",
     "cli": "Command line",
-    "signIn": "Sign-in",
-    "signedIn": {
-      "yes": "Signed in",
-      "no": "Not signed in",
-      "unknown": "Can't tell"
-    },
-    "runtime": "Nightshift in it",
     "hooks": "Hooks",
     "hooksState": {
       "on": "Running",
       "off": "Not running",
       "unknown": "Can't tell"
     },
-    "signedInUntil": "until {{date}}",
+    "signedInUntil": "Signed in until",
     "endsSoon": "This sign-in ends soon, and using the agent does not extend it. Sign in again so a shift is not stopped by it."
   },
   "offers": {
@@ -120,7 +115,7 @@
     }
   },
   "connections": {
-    "title": "Connections",
+    "title": "Connections and models",
     "default": "Default connection",
     "defaultHint": "A conversation, a plan or a schedule that names no connection runs on this one.",
     "isDefault": "Default",
@@ -135,11 +130,12 @@
     "settings": "Settings: {{names}}",
     "add": "Add a connection",
     "addTitle": "A connection of your own",
-    "id": "Id",
+    "id": "Short name",
     "idHint": "Lower-case letters, digits and hyphens.",
+    "idTaken": "This agent already has a connection with this short name.",
     "label": "Name",
     "providerLabel": "Provider",
-    "keyVariableLabel": "Variable its key travels in",
+    "keyVariableLabel": "Environment variable for its key",
     "keyVariableHint": "Leave empty when the connection needs no key.",
     "settingsLabel": "Settings",
     "settingsHint": "One NAME=value a line. A key or a token never goes here: save it as the connection's key, which is kept in the keychain.",
@@ -152,12 +148,6 @@
     "missing": "The app found no Nightshift runtime, so it can read no record and steer no shift. Each agent's command line, sign-in and models are still shown.",
     "unusable": "The Nightshift runtime the app found cannot run.",
     "incompatible": "The Nightshift runtime the app found is older than this app needs."
-  },
-  "scheduleDefault": {
-    "title": "Schedule default",
-    "hint": "What a schedule that names no agent runs on, as an agent, then a model and an effort when chosen. Left empty, it is the first installed agent that can do what the schedule asks.",
-    "save": "Save",
-    "first": "The first installed agent that can do it"
   },
   "configProblem": "Your agents configuration cannot be used, so the app shows the agents without it.",
   "done": "Done",

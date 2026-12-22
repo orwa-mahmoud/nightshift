@@ -1,4 +1,5 @@
 import type { RetentionApplied, RetentionCandidate, RetentionExported, RetentionPreview } from "@contracts/health";
+import { leftToRight } from "@core/direction";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -154,7 +155,7 @@ describe("Retention", () => {
     expect(screen.getByRole("button", { name: "Remove approved" })).toBeDisabled();
     await userEvent.click(screen.getByRole("checkbox", { name: "Approve .nightshift/archive/2026-09-01" }));
     await userEvent.click(screen.getByRole("button", { name: "Remove approved" }));
-    const confirm = await screen.findByRole("dialog", { name: "Remove 1 approved candidate (40 kB)?" });
+    const confirm = await screen.findByRole("dialog", { name: "Remove 1 approved item (40 kB)?" });
     expect(within(confirm).getByTestId("retention-confirm-unrecoverable")).toHaveTextContent("1 of them was not exported");
     expect(posts).toEqual([]);
     await userEvent.click(within(confirm).getByRole("button", { name: "Remove them" }));
@@ -168,7 +169,7 @@ describe("Retention", () => {
     expect(within(kept[0] ?? document.body).getByText("approval of item 37 by its signer")).toBeInTheDocument();
     expect(within(kept[1] ?? document.body).getByText("It belongs to an active shift.")).toBeInTheDocument();
     expect(within(screen.getByTestId("retention-unread")).getByText("it holds no filed shift")).toBeInTheDocument();
-    expect(screen.getAllByTestId("retention-missing").map((row) => within(row).getByText(/Expired by|Missing/).textContent)).toEqual(["Expired by retention on 2026-11-02.", "Missing: retention never expired it."]);
+    expect(screen.getAllByTestId("retention-missing").map((row) => within(row).getByText(/Expired by|Missing/).textContent)).toEqual([`Expired by retention on ${leftToRight("2026-11-02")}.`, "Missing: retention never expired it."]);
     await userEvent.click(screen.getByRole("button", { name: "Approve all" }));
     await userEvent.click(screen.getByRole("button", { name: "Remove approved" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove them" }));
@@ -188,7 +189,7 @@ describe("Retention", () => {
       return url === BASE ? Response.json({ ...PREVIEW, armed: "night" }) : new Response(null, { status: 404 });
     });
     const catalog = start();
-    expect(await screen.findByTestId("retention-armed")).toHaveTextContent("Shift night is running");
+    expect(await screen.findByTestId("retention-armed")).toHaveTextContent(`Shift ${leftToRight("night")} is running`);
     await userEvent.click(screen.getByRole("button", { name: "Approve all" }));
     expect(screen.getByRole("button", { name: "Remove approved" })).toBeDisabled();
     expect((await catalog.execute({ key: "retention.apply", args: { projectId: "p1", paths: [OLD_SHIFT.path] }, idempotencyKey: "armed-apply" })).status).not.toBe("executed");

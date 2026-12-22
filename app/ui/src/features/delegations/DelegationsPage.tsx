@@ -19,6 +19,7 @@ import { useChangeWords } from "@shared/delegation/change-words";
 import { useRepresentativeName } from "@shared/delegation/OnBehalf";
 import { useFormat } from "@shared/format";
 import { useProjects } from "@shared/projects/use-projects";
+import { useSettingsTrail } from "@shared/more-pages";
 import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
@@ -190,6 +191,7 @@ type Editing = { readonly kind: "grant" } | { readonly kind: "change"; readonly 
 export const DelegationsPage = () => {
   const { t } = useTranslation(NAMESPACES.delegation);
   const { t: tCommon } = useTranslation();
+  const trail = useSettingsTrail("delegations");
   const delegations = useDelegations();
   const changes = useDelegationChanges();
   const save = usePersonCall();
@@ -209,7 +211,7 @@ export const DelegationsPage = () => {
   };
   return (
     <Stack gap="lg">
-      <PageHeading name={t("title")} />
+      <PageHeading name={t("title")} trail={trail} />
       <PagePrimary label={t("actions.grantNew")} onClick={() => { setEditing({ kind: "grant" }); }} />
       <Text size="sm">{t("intro")}</Text>
       <QueryState isPending={delegations.isPending} error={delegations.error} hasData={list !== undefined} onRetry={() => void delegations.refetch()}>

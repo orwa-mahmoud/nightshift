@@ -2,6 +2,9 @@ import { MINUTE_MS } from "./time";
 /** Dates, numbers and durations in the active language, always with the digits 0–9. */
 const LATIN_DIGITS = { numberingSystem: "latn" } as const;
 
+/** What the language writes between the thousands of a number, such as the comma in 12,000. */
+export const thousandsMark = (language: string): string => new Intl.NumberFormat(language, LATIN_DIGITS).formatToParts(10_000).find((part) => part.type === "group")?.value ?? "";
+
 export const formatNumber = (language: string, value: number, options: Intl.NumberFormatOptions = {}): string =>
   new Intl.NumberFormat(language, { ...options, ...LATIN_DIGITS }).format(value);
 

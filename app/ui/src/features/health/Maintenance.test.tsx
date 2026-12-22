@@ -1,4 +1,5 @@
 import type { CleanHistoryEntry, CleanPass, LeftWorktree } from "@contracts/health";
+import { leftToRight } from "@core/direction";
 import type { ProjectsResponse } from "@contracts/projects";
 import type { ShiftsResponse } from "@contracts/shifts";
 import { AGENT_ROLES } from "@contracts/shifts";
@@ -147,7 +148,7 @@ describe("Maintenance", () => {
     await userEvent.click(screen.getByRole("combobox", { name: "Shifts" }));
     await userEvent.click(await screen.findByRole("option", { name: "night" }));
     await waitFor(() => { expect(previews).toContain("/api/projects/p1/maintenance/clean?shift=night"); });
-    await userEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove them" }));
     const confirm = await screen.findByRole("dialog", { name: "Remove 2 leftovers (3 kB)?" });
     expect(posts).toEqual([]);
     await userEvent.click(within(confirm).getByRole("button", { name: "Remove them" }));
@@ -164,7 +165,7 @@ describe("Maintenance", () => {
   it("removes nothing when the person cancels", async () => {
     start();
     await screen.findAllByTestId("clean-candidate");
-    await userEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove them" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }));
     expect(posts).toEqual([]);
   });
@@ -172,7 +173,10 @@ describe("Maintenance", () => {
   it("lists past passes newest first, as the shift logs wrote them", async () => {
     start();
     const rows = await screen.findAllByTestId("clean-history");
-    expect(rows.map((row) => row.textContent)).toEqual(["2026-12-13 04:10 · Shift night · cleaner: removed 1 leftover (2.0 KB)", "2026-12-12 22:00 · Shift day · cleaner: removed 3 leftovers (9.1 KB)"]);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      `2026-12-13 04:10 · Shift ${leftToRight("night")} · cleaner: removed 1 leftover (2.0 KB)`,
+      `2026-12-12 22:00 · Shift ${leftToRight("day")} · cleaner: removed 3 leftovers (9.1 KB)`,
+    ]);
   });
 
   it("holds an agent's cleanup for the person's approval, and previews for it without asking", async () => {

@@ -224,7 +224,7 @@ export const ProfilesSection = () => {
     }, { onSuccess: () => { setName(""); } });
   };
   return (
-    <Section title={t("profiles.title")}>
+    <Section>
       <Stack gap="md" data-testid="profiles-section">
         <Text size="sm" c="dimmed">
           {t("profiles.hint")}

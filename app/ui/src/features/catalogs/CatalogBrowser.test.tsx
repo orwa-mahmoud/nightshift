@@ -232,7 +232,8 @@ describe("the catalogs page", () => {
     const view = await openEntry("No gates");
     fireEvent.click(view.getByRole("button", { name: "Edit" }));
     const form = within(await screen.findByTestId("entry-form"));
-    expect(form.getByRole("combobox", { name: "Save to" })).toHaveValue("Your own catalog");
+    // Outside a project there is one catalog to write, so nothing is asked.
+    expect(form.queryByRole("combobox", { name: "Save to" })).toBeNull();
     fireEvent.click(form.getByRole("button", { name: "Save" }));
     await waitFor(() => { expect(sent).toHaveLength(1); });
     expect(sent[0]).toMatchObject({ action: "save", scope: CATALOG_SCOPES.person, key: "none" });
@@ -270,11 +271,25 @@ describe("the catalogs page", () => {
 
     fireEvent.click(await chooses(view, "House lint", "Move or rename"));
     const dialog = within(await screen.findByRole("dialog", { name: "Move House lint" }));
-    expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("lint");
-    fireEvent.change(dialog.getByRole("textbox", { name: "Name" }), { target: { value: "linter" } });
-    fireEvent.click(dialog.getByRole("button", { name: "Confirm" }));
+    expect(dialog.getByRole("textbox", { name: "Short name" })).toHaveValue("lint");
+    fireEvent.change(dialog.getByRole("textbox", { name: "Short name" }), { target: { value: "linter" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Move" }));
     await waitFor(() => { expect(sent).toHaveLength(2); });
     expect(sent[1]).toEqual({ action: "move", scope: CATALOG_SCOPES.team, key: "house/lint", to: "house/linter" });
+  });
+
+  it("makes an entry from the title a person writes, and opens it ready to be written", async () => {
+    const { sent } = serve();
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "New entry" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "New entry" }));
+    fireEvent.change(dialog.getByRole("textbox", { name: "Title" }), { target: { value: "Go" } });
+    fireEvent.click(dialog.getByRole("combobox", { name: "Inside" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Languages" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Make it and write it" }));
+    await waitFor(() => { expect(sent).toEqual([{ action: "new", scope: CATALOG_SCOPES.person, key: "languages/go", title: "Go" }]); });
+    expect(await screen.findByTestId("entry-form")).toBeInTheDocument();
   });
 
   it("says in plain words why a change was refused", async () => {
@@ -283,8 +298,8 @@ describe("the catalogs page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "New folder" }));
     const dialog = within(await screen.findByRole("dialog", { name: "New folder" }));
-    fireEvent.change(dialog.getByRole("textbox", { name: "Name" }), { target: { value: "languages" } });
-    fireEvent.click(dialog.getByRole("button", { name: "Confirm" }));
+    fireEvent.change(dialog.getByRole("textbox", { name: "Title" }), { target: { value: "Languages" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Make the folder" }));
     expect(await dialog.findByTestId("catalog-refusal")).toHaveTextContent("Something is already at that place. Choose another name, or open the one that is there.");
   });
 

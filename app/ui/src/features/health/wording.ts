@@ -1,13 +1,10 @@
 import type { HealthFinding, HealthValue, HealthWords } from "@contracts/health";
+import { leftToRight } from "@core/direction";
 import type { i18n as I18n } from "i18next";
 
 /** Where the Health words keep Doctor's sentences: what it found, what to do, and the phrases inside either. */
 const PLACES = { found: "doctor.found", advice: "doctor.advice", phrase: "doctor.phrase" } as const;
 type Place = (typeof PLACES)[keyof typeof PLACES];
-
-/** Left-to-right isolation, so a command, a path or a name reads as written inside a right-to-left sentence. */
-const LEFT_TO_RIGHT = "\u2066";
-const END_ISOLATE = "\u2069";
 
 /** A placeholder in a wording, by the name of the value it takes. */
 const PLACEHOLDER = /\{\{(\w+)\}\}/g;
@@ -23,7 +20,7 @@ const languageOf = (wording: Wording): string => wording.i18n.resolvedLanguage ?
 
 /** The phrase a value names, in the reader's language; `null` when a phrase in it has no wording. */
 const valueOf = (wording: Wording, value: HealthValue): string | null => {
-  if (typeof value === "string") return `${LEFT_TO_RIGHT}${value}${END_ISOLATE}`;
+  if (typeof value === "string") return leftToRight(value);
   if ("all" in value) {
     const all: string[] = [];
     for (const each of value.all) {

@@ -10,6 +10,7 @@ import { RouterProvider } from "react-router";
 import { AppTheme } from "./AppTheme";
 import { ErrorBoundary } from "./errors/ErrorBoundary";
 import { PageFailed } from "./errors/PageFailed";
+import { ConnectionNotice } from "./ConnectionNotice";
 import { LiveUpdates } from "./LiveUpdates";
 import { Preferences } from "./Preferences";
 import { router } from "./router";
@@ -55,6 +56,7 @@ export const App = () => (
                   <ShiftTargetProvider value={ShiftTarget}>
                     <RouterProvider router={router} />
                   </ShiftTargetProvider>
+                  <ConnectionNotice />
                 </ChatPanelProvider>
               </CatalogProvider>
             </Preferences>

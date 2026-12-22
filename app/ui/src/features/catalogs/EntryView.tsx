@@ -244,6 +244,8 @@ interface Props {
   readonly place: CatalogPlace;
   readonly catalog: Catalog;
   readonly entryKey: string;
+  /** The entry was just made, so its text opens as a form. */
+  readonly fresh: boolean;
   /** Asks the page for a change that needs a question first: a move, a copy, a plan, a delete. */
   readonly onAsk: (ask: Ask) => void;
 }
@@ -252,14 +254,14 @@ interface Props {
  * One catalog entry, open: where it comes from, what Nightshift reads from it, its text laid out,
  * and everything the person can do with it. Edit turns the same view into a form.
  */
-export const EntryView = ({ place, catalog, entryKey, onAsk }: Readonly<Props>) => {
+export const EntryView = ({ place, catalog, entryKey, fresh, onAsk }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const words = useFactWords();
   const detail = useCatalogEntry(place, catalog.name, entryKey);
   const send = useCatalogChange(place, catalog.name);
   const panel = useChatPanel();
   const { agents } = useAgents();
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(fresh);
   const [notice, setNotice] = useState<"huntStarted" | "needsAgent" | null>(null);
   const hunt = useMutation({
     mutationFn: async () => {

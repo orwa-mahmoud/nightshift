@@ -2,10 +2,12 @@ import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import type { AgentConnection, AgentInfo, AgentModel } from "@contracts/agents";
 import { CONNECTION_IDS, CONNECTION_KINDS, ORIGINS } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Group, NumberInput, Paper, PasswordInput, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { shortNameOf } from "@core/short-name";
+import { Badge, Button, Group, NumberInput, Paper, PasswordInput, Select, Stack, Text, Textarea, TextInput, UnstyledButton } from "@mantine/core";
 import { familiesOf, type ModelFamily } from "@shared/agents/model-families";
-import { isSetUp, useConnectionName } from "@shared/agents/use-agents";
+import { isSetUp, modelLabel, useConnectionName } from "@shared/agents/use-agents";
 import { useFormat } from "@shared/format";
+import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { removeConnection, removeKey, removeModel, saveConnection, saveKey, saveModel, setDefaultConnection } from "./api";
@@ -49,11 +51,15 @@ const KeyField = ({ agent, connection, keychainAvailable, focusKey }: Readonly<{
   );
 };
 
+/** A form opened inside the dialog starts at its first field, which also brings it into view. */
+const startHere = (field: HTMLInputElement | null): void => { field?.focus(); };
+
 const listOf = (text: string): string[] => text.split(",").map((part) => part.trim()).filter((part) => part !== "");
 
 /** A model's own settings: the person's name for it, its window, what it can do and the effort levels it takes. */
 const ModelForm = ({ agent, connection, model, onDone }: Readonly<{ agent: AgentInfo; connection: AgentConnection; model: AgentModel | null; onDone: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
+  const { t: tCommon } = useTranslation(NAMESPACES.common);
   const change = useAgentChange();
   const [id, setId] = useState(model?.id ?? "");
   const [alias, setAlias] = useState(model?.alias ?? "");
@@ -74,12 +80,15 @@ const ModelForm = ({ agent, connection, model, onDone }: Readonly<{ agent: Agent
   };
   return (
     <Stack gap="xs">
-      {model === null && <TextInput label={t("models.id")} description={t("models.addHint", { agent: agent.title })} value={id} onChange={(event) => { setId(event.currentTarget.value); }} dir="ltr" data-autofocus />}
-      <TextInput label={t("models.alias")} value={alias} onChange={(event) => { setAlias(event.currentTarget.value); }} />
+      {model === null && <TextInput ref={startHere} label={t("models.id")} description={t("models.addHint", { agent: agent.title })} value={id} onChange={(event) => { setId(event.currentTarget.value); }} dir="ltr" />}
+      <TextInput ref={model === null ? undefined : startHere} label={t("models.alias")} value={alias} onChange={(event) => { setAlias(event.currentTarget.value); }} />
       <NumberInput label={t("models.window")} min={1} value={window} onChange={setWindow} />
       <TextInput label={t("models.capabilities")} description={t("models.listHint")} value={capabilities} onChange={(event) => { setCapabilities(event.currentTarget.value); }} dir="ltr" />
       <TextInput label={t("models.efforts")} description={t("models.listHint")} value={efforts} onChange={(event) => { setEfforts(event.currentTarget.value); }} dir="ltr" />
-      <Group justify="flex-end">
+      <Group justify="flex-end" gap="xs">
+        <Button size="xs" variant="default" onClick={onDone}>
+          {tCommon("actions.cancel")}
+        </Button>
         <Button size="xs" loading={change.busy} disabled={id.trim() === ""} onClick={save}>
           {t("models.save")}
         </Button>
@@ -154,14 +163,68 @@ const FamilyRow = ({ agent, connection, family }: Readonly<{ agent: AgentInfo; c
   );
 };
 
+/** A list longer than this opens on asking, and can be searched. */
+const SHOWN_WHOLE = 8;
+
+/** The models of one connection: all of a short list, or how many there are and the list on asking. */
+const ModelList = ({ agent, connection }: Readonly<{ agent: AgentInfo; connection: AgentConnection }>) => {
+  const { t } = useTranslation(NAMESPACES.agents);
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const families = useMemo(() => familiesOf(connection.models), [connection.models]);
+  if (families.length === 0) {
+    return (
+      <Text size="sm" c="dimmed">
+        {agent.installed && !agent.listsModels ? t("models.cannotList", { agent: agent.title }) : t("models.none")}
+      </Text>
+    );
+  }
+  const long = families.length > SHOWN_WHOLE;
+  const wanted = search.trim().toLocaleLowerCase();
+  const found = families.filter((family) => [family.label, ...family.members.flatMap((model) => [modelLabel(model), model.id])].join(" ").toLocaleLowerCase().includes(wanted));
+  const Chevron = open ? IconChevronDown : IconChevronRight;
+  const count = t("models.count", { count: families.length });
+  return (
+    <>
+      {long ? (
+        <UnstyledButton aria-expanded={open} onClick={() => { setOpen(!open); }} data-testid="agent-models-open">
+          <Group gap={6} wrap="nowrap">
+            <Chevron size={16} aria-hidden />
+            <Text size="sm" fw={500}>
+              {count}
+            </Text>
+          </Group>
+        </UnstyledButton>
+      ) : (
+        <Text size="sm" fw={500}>
+          {count}
+        </Text>
+      )}
+      {long && open && <TextInput size="xs" aria-label={t("models.search")} placeholder={t("models.search")} value={search} onChange={(event) => { setSearch(event.currentTarget.value); }} />}
+      {(open || !long) &&
+        found.map((family) =>
+          family.members.length === 1 && family.members[0] !== undefined ? (
+            <ModelRow key={family.id} agent={agent} connection={connection} model={family.members[0]} />
+          ) : (
+            <FamilyRow key={family.id} agent={agent} connection={connection} family={family} />
+          ),
+        )}
+      {long && open && found.length === 0 && (
+        <Text size="sm" c="dimmed">
+          {t("models.notFound")}
+        </Text>
+      )}
+    </>
+  );
+};
+
 /** One connection: how it reaches its provider, its key, and its models. */
-const ConnectionCard = ({ agent, connection, keychainAvailable, focusKey }: Readonly<{ agent: AgentInfo; connection: AgentConnection; keychainAvailable: boolean; focusKey: boolean }>) => {
+const ConnectionCard = ({ agent, connection, isDefault, keychainAvailable, focusKey }: Readonly<{ agent: AgentInfo; connection: AgentConnection; isDefault: boolean; keychainAvailable: boolean; focusKey: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const change = useAgentChange();
   const connectionName = useConnectionName();
   const [adding, setAdding] = useState(false);
   const settings = Object.keys(connection.environment);
-  const families = useMemo(() => familiesOf(connection.models), [connection.models]);
   return (
     <Paper withBorder p="sm" radius="md" data-testid="agent-connection-card">
       <Stack gap="xs">
@@ -171,7 +234,7 @@ const ConnectionCard = ({ agent, connection, keychainAvailable, focusKey }: Read
               {connectionName(connection)}
             </Text>
             {(connection.label !== null || connection.kind === CONNECTION_KINDS.custom) && <Badge size="xs" variant="light" color="gray">{t(`connections.kind.${connection.kind}`)}</Badge>}
-            {connection.id === agent.defaultConnection && <Badge size="xs" variant="light">{t("connections.isDefault")}</Badge>}
+            {isDefault && <Badge size="xs" variant="light">{t("connections.isDefault")}</Badge>}
           </Group>
           {connection.kind === CONNECTION_KINDS.custom && (
             <ConfirmButton size="compact-xs" variant="subtle" loading={change.busy} label={t("connections.remove")} onConfirm={() => { change.run(() => removeConnection(agent.host, connection.id)); }} />
@@ -183,27 +246,16 @@ const ConnectionCard = ({ agent, connection, keychainAvailable, focusKey }: Read
           {settings.length > 0 && ` · ${t("connections.settings", { names: settings.join(", ") })}`}
         </Text>
         {agent.installed && <KeyField agent={agent} connection={connection} keychainAvailable={keychainAvailable} focusKey={focusKey && connection.id === CONNECTION_IDS.apiKey} />}
-        <Text size="xs" fw={600}>
-          {t("models.of", { connection: connectionName(connection) })}
-        </Text>
-        {connection.models.length === 0 && (
-          <Text size="sm" c="dimmed">
-            {agent.installed && !agent.listsModels ? t("models.cannotList", { agent: agent.title }) : t("models.none")}
-          </Text>
+        <ModelList agent={agent} connection={connection} />
+        {adding ? (
+          <ModelForm agent={agent} connection={connection} model={null} onDone={() => { setAdding(false); }} />
+        ) : (
+          <Group>
+            <Button size="compact-xs" variant="light" onClick={() => { setAdding(true); }}>
+              {t("models.add")}
+            </Button>
+          </Group>
         )}
-        {families.map((family) =>
-          family.members.length === 1 && family.members[0] !== undefined ? (
-            <ModelRow key={family.id} agent={agent} connection={connection} model={family.members[0]} />
-          ) : (
-            <FamilyRow key={family.id} agent={agent} connection={connection} family={family} />
-          ),
-        )}
-        <Group>
-          <Button size="compact-xs" variant="light" onClick={() => { setAdding((open) => !open); }}>
-            {t("models.add")}
-          </Button>
-        </Group>
-        {adding && <ModelForm agent={agent} connection={connection} model={null} onDone={() => { setAdding(false); }} />}
         {change.failed !== null && <Failure cause={change.failed} />}
       </Stack>
     </Paper>
@@ -224,12 +276,17 @@ const settingsOf = (text: string): Record<string, string> =>
 /** A connection of the person's own: another provider, another account, another endpoint. */
 const ConnectionForm = ({ agent, onDone }: Readonly<{ agent: AgentInfo; onDone: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
+  const { t: tCommon } = useTranslation(NAMESPACES.common);
   const change = useAgentChange();
   const [id, setId] = useState("");
+  /** The short name follows the name until the person writes one. */
+  const [named, setNamed] = useState(false);
   const [label, setLabel] = useState("");
   const [provider, setProvider] = useState("");
   const [keyVariable, setKeyVariable] = useState("");
   const [settings, setSettings] = useState("");
+  /** Saving under a name in use would write over that connection. */
+  const taken = agent.connections.some((connection) => connection.id === id.trim());
   const save = () => {
     change.run(
       () =>
@@ -244,13 +301,34 @@ const ConnectionForm = ({ agent, onDone }: Readonly<{ agent: AgentInfo; onDone: 
   };
   return (
     <Stack gap="xs">
-      <TextInput label={t("connections.id")} description={t("connections.idHint")} value={id} onChange={(event) => { setId(event.currentTarget.value); }} dir="ltr" data-autofocus />
-      <TextInput label={t("connections.label")} value={label} onChange={(event) => { setLabel(event.currentTarget.value); }} />
+      <TextInput
+        ref={startHere}
+        label={t("connections.label")}
+        value={label}
+        onChange={(event) => {
+          setLabel(event.currentTarget.value);
+          if (!named) setId(shortNameOf(event.currentTarget.value));
+        }}
+      />
+      <TextInput
+        label={t("connections.id")}
+        description={t("connections.idHint")}
+        error={taken ? t("connections.idTaken") : undefined}
+        value={id}
+        onChange={(event) => {
+          setNamed(true);
+          setId(event.currentTarget.value);
+        }}
+        dir="ltr"
+      />
       <TextInput label={t("connections.providerLabel")} value={provider} onChange={(event) => { setProvider(event.currentTarget.value); }} />
       <TextInput label={t("connections.keyVariableLabel")} description={t("connections.keyVariableHint")} value={keyVariable} onChange={(event) => { setKeyVariable(event.currentTarget.value); }} dir="ltr" />
       <Textarea label={t("connections.settingsLabel")} description={t("connections.settingsHint")} value={settings} onChange={(event) => { setSettings(event.currentTarget.value); }} autosize minRows={2} dir="ltr" />
-      <Group justify="flex-end">
-        <Button size="xs" loading={change.busy} disabled={id.trim() === ""} onClick={save}>
+      <Group justify="flex-end" gap="xs">
+        <Button size="xs" variant="default" onClick={onDone}>
+          {tCommon("actions.cancel")}
+        </Button>
+        <Button size="xs" loading={change.busy} disabled={id.trim() === "" || taken} onClick={save}>
           {t("connections.save")}
         </Button>
       </Group>
@@ -265,30 +343,34 @@ export const ConnectionsSection = ({ agent, keychainAvailable, focusKey }: Reado
   const change = useAgentChange();
   const connectionName = useConnectionName();
   const [adding, setAdding] = useState(false);
+  const usable = agent.connections.filter((connection) => isSetUp(connection) || connection.id === agent.defaultConnection);
+  /** With one connection there is nothing to choose between, so none is called the default. */
+  const several = usable.length > 1;
   return (
     <Stack gap="sm">
-      <Select
+      {several && <Select
         label={t("connections.default")}
         description={t("connections.defaultHint")}
-        data={agent.connections.filter((connection) => isSetUp(connection) || connection.id === agent.defaultConnection).map((connection) => ({ value: connection.id, label: connectionName(connection) }))}
+        data={usable.map((connection) => ({ value: connection.id, label: connectionName(connection) }))}
         value={agent.defaultConnection}
         onChange={(value) => { if (value !== null && value !== agent.defaultConnection) change.run(() => setDefaultConnection(agent.host, value)); }}
         allowDeselect={false}
         disabled={change.busy}
-      />
+      />}
       {change.failed !== null && <Failure cause={change.failed} />}
       {agent.connections.map((connection) => (
-        <ConnectionCard key={connection.id} agent={agent} connection={connection} keychainAvailable={keychainAvailable} focusKey={focusKey} />
+        <ConnectionCard key={connection.id} agent={agent} connection={connection} isDefault={several && connection.id === agent.defaultConnection} keychainAvailable={keychainAvailable} focusKey={focusKey} />
       ))}
-      <Group>
-        <Button size="xs" variant="light" onClick={() => { setAdding((open) => !open); }}>
-          {t("connections.add")}
-        </Button>
-      </Group>
-      {adding && (
+      {adding ? (
         <Section title={t("connections.addTitle")}>
           <ConnectionForm agent={agent} onDone={() => { setAdding(false); }} />
         </Section>
+      ) : (
+        <Group>
+          <Button size="xs" variant="light" onClick={() => { setAdding(true); }}>
+            {t("connections.add")}
+          </Button>
+        </Group>
       )}
     </Stack>
   );

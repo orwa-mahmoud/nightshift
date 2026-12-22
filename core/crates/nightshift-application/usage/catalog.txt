@@ -2,8 +2,8 @@ ns catalog — shape a catalog's own folders: the team's in the project, or your
 
   ns catalog folder --key KEY [--title TEXT] [--description TEXT]
   ns catalog move   --key KEY --to KEY [--folder]
-  ns catalog copy   --key KEY [--to KEY]
-  ns catalog new    --key KEY
+  ns catalog copy   --key KEY [--to KEY] [--title TEXT] [--description TEXT]
+  ns catalog new    --key KEY [--title TEXT] [--description TEXT]
   ns catalog save   --key KEY --from FILE [--title TEXT] [--description TEXT] [--set NAME=VALUE]...
   ns catalog hide   --key KEY
   ns catalog show   --key KEY
@@ -24,7 +24,8 @@ move    moves the entry KEY of that folder to another key; --folder moves the wh
         A rename is a move to another name in the same place.
 copy    copies the entry in force for KEY, wherever it comes from, into that folder, at the
         same key or at --to. The copy wins over the shipped entry at its key.
-new     starts the entry KEY from the template in force.
+new     starts the entry KEY from the template in force. A title or a description given to new
+        or to copy goes into the entry's heading.
 save    checks the text in FILE against what Nightshift reads from an entry of that catalog,
         then writes it as the entry KEY. --title and --description set its heading; --set
         sets a fact the catalog reads: ending (shifts), match (gates), files, min, type

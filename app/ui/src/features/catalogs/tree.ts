@@ -30,6 +30,12 @@ export const leafOf = (key: string): string => key.slice(key.lastIndexOf("/") + 
 /** A key from the folder it is in and its own name. */
 export const joinKey = (folder: string, name: string): string => (folder === "" ? name : `${folder}/${name}`);
 
+/** A folder as a person reads it: the titles of the folders down to it. */
+export const folderTitle = (catalog: Catalog, key: string): string => {
+  const parts = key.split("/");
+  return parts.map((part, at) => catalog.groups.find((group) => group.key === parts.slice(0, at + 1).join("/"))?.title ?? part).join(" / ");
+};
+
 const WRITABLE_SCOPES: Readonly<Record<CatalogSource, CatalogScope | null>> = {
   [CATALOG_SOURCES.shipped]: null,
   [CATALOG_SOURCES.team]: CATALOG_SCOPES.team,

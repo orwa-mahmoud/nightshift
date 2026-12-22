@@ -3,6 +3,7 @@ import type { CleanHistoryEntry, CleanPass } from "@contracts/health";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { AGENT_ROLES } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { leftToRight } from "@core/direction";
 import { Alert, Badge, Button, Group, Select, Spoiler, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useProjectShifts } from "@shared/decisions/ask-owner";
@@ -48,13 +49,9 @@ const PassView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectPath
   const where = (path: string) => pathInProject(projectPath, path);
   return (
     <Stack gap="md">
-      <Part title={t("maintenance.candidates")}>
-        {pass.candidates.length === 0 ? (
-          <Text size="sm" c="dimmed">
-            {t("maintenance.noCandidates")}
-          </Text>
-        ) : (
-          pass.candidates.map((candidate) => (
+      {pass.candidates.length > 0 && (
+        <Part title={t("maintenance.candidates")}>
+          {pass.candidates.map((candidate) => (
             <Row key={candidate.path} testId="clean-candidate">
               <Group gap="xs" wrap="wrap">
                 <PathText path={where(candidate.path)} />
@@ -74,9 +71,9 @@ const PassView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectPath
                 </Text>
               )}
             </Row>
-          ))
-        )}
-      </Part>
+          ))}
+        </Part>
+      )}
       {pass.skipped.length > 0 && (
         <Part title={t("maintenance.skipped")}>
           {/* One row per reason: the files that share it are listed under it, folded when there are many. */}
@@ -146,28 +143,23 @@ const AppliedView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectP
   );
 };
 
-/** Every pass the project's shifts recorded, newest first, as the shift log wrote it. */
+/** Every pass the project's shifts recorded, newest first, as the shift log wrote it; nothing before the first. */
 const HistoryList = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.health);
   const history = useCleanHistory(projectId);
   const entries: readonly CleanHistoryEntry[] = history.data?.entries ?? [];
+  if (history.data !== undefined && entries.length === 0) return null;
   return (
     <Part title={t("maintenance.history")}>
       <QueryState isPending={history.isPending} error={history.error} hasData={history.data !== undefined} onRetry={() => void history.refetch()}>
-        {entries.length === 0 ? (
-          <Text size="sm" c="dimmed">
-            {t("maintenance.noHistory")}
+        {entries.map((entry, index) => (
+          <Text key={`${entry.shift} ${entry.at} ${String(index)}`} size="sm" data-testid="clean-history" style={{ overflowWrap: "anywhere" }}>
+            <Text span size="xs" c="dimmed" dir="ltr">
+              {entry.at}
+            </Text>{" "}
+            · {t("shift", { shift: leftToRight(entry.shift) })} · {entry.text}
           </Text>
-        ) : (
-          entries.map((entry, index) => (
-            <Text key={`${entry.shift} ${entry.at} ${String(index)}`} size="sm" data-testid="clean-history" style={{ overflowWrap: "anywhere" }}>
-              <Text span size="xs" c="dimmed" dir="ltr">
-                {entry.at}
-              </Text>{" "}
-              · {t("shift", { shift: entry.shift })} · {entry.text}
-            </Text>
-          ))
-        )}
+        ))}
       </QueryState>
     </Part>
   );
@@ -269,7 +261,7 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
             </Button>
             {candidates.length > 0 && (
               <Button color="red" loading={busy === CLEAN_KEY} onClick={() => { setConfirming(true); }}>
-                {t("maintenance.apply")}
+                {t("maintenance.confirm")}
               </Button>
             )}
           </Group>
@@ -279,7 +271,7 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
             {preview.data !== undefined && (
               <>
                 <Text size="sm" data-testid="clean-summary">
-                  {t("maintenance.summary", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })}
+                  {candidates.length === 0 ? t("maintenance.noCandidates") : t("maintenance.summary", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })}
                 </Text>
                 <PassView pass={preview.data} projectPath={projectPath} />
               </>
