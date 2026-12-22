@@ -26,6 +26,8 @@ pub const STARTS_FOLDER: &str = "starts";
 pub const LAYOUT_3_STARTS_FOLDER: &str = "runs";
 /// The folder that holds the plans waiting to start, one folder each.
 pub const PLANS_FOLDER: &str = "plans";
+/// The folder that holds the agents' own copies of the repositories, one folder each.
+pub const WORKTREES_FOLDER: &str = "worktrees";
 /// The folder inside a shift's folder, and inside an agent's, that holds its runtime files.
 pub const RUNTIME_FOLDER: &str = "runtime";
 
