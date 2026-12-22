@@ -3,6 +3,7 @@
 use std::fmt::Write as _;
 
 use super::{Proposal, Replace, Scope, Stage};
+use crate::council::closing;
 use crate::plan_edit::{next_number, titled};
 
 /// The closing line an answer ends with to say whether the proposal holds as it stands.
@@ -11,19 +12,19 @@ pub const STANCE_LINE: &str = "Holds:";
 /// Whether an answer holds the proposal, from its closing line: `Holds: yes` or `Holds: no`.
 #[must_use]
 pub fn stance(answer: &str) -> Option<bool> {
-    let last = answer.lines().rev().find(|l| !l.trim().is_empty())?;
-    let said = last
-        .trim()
-        .trim_matches(['`', '*'])
-        .strip_prefix(STANCE_LINE)?
-        .trim()
-        .trim_matches(['`', '.', '*'])
-        .to_ascii_lowercase();
-    match said.as_str() {
+    match closing(answer, STANCE_LINE)?.as_str() {
         "yes" => Some(true),
         "no" => Some(false),
         _ => None,
     }
+}
+
+/// The ask to say, in a closing line, whether the proposal holds.
+#[must_use]
+pub fn ask_stance() -> String {
+    format!(
+        "End with one line: `{STANCE_LINE} yes` if it holds as it stands, or `{STANCE_LINE} no`."
+    )
 }
 
 /// What participants are asked at one stage about one revision of a proposal.
@@ -64,8 +65,9 @@ pub fn ask(stage: Stage, p: &Proposal, plan_revision: Option<&str>, independent:
     }
     put!(
         out,
-        ":\n\n{}\n\nEnd with one line: `{STANCE_LINE} yes` if it holds as it stands, or `{STANCE_LINE} no`.",
-        latest.map_or("", |r| r.text.trim())
+        ":\n\n{}\n\n{}",
+        latest.map_or("", |r| r.text.trim()),
+        ask_stance()
     );
     out
 }

@@ -299,8 +299,9 @@ pub struct Consult {
     pub by: String,
     /// No one sees another's answer before giving its own.
     pub independent: bool,
-    /// After the first answers, one exchange in which each sees the others'.
-    pub exchange: bool,
+    /// After the first answers, one exchange in which each sees the others', and what its answer is
+    /// asked to end with; none for no exchange.
+    pub exchange: Option<String>,
     pub pace: domain::Pace,
     pub heard: Arc<dyn Heard>,
 }

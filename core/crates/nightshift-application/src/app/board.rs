@@ -482,7 +482,7 @@ impl Boards {
                 action: action_of(stage),
                 by: delegation_requester(),
                 independent,
-                exchange,
+                exchange: exchange.then(domain::ask_stance),
                 pace,
                 heard,
             },

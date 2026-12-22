@@ -18,7 +18,9 @@ mod plan_changes;
 mod request;
 mod sequence;
 
-pub use asking::{ask, edits_of, idea_item, into_plan, missing_from, stance, Markers, STANCE_LINE};
+pub use asking::{
+    ask, ask_stance, edits_of, idea_item, into_plan, missing_from, stance, Markers, STANCE_LINE,
+};
 
 use request::stages_of;
 pub use request::Request;

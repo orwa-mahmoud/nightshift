@@ -4618,14 +4618,9 @@ fn a_board_worked_alone_with_every_stage_off_accepts_approves_and_dispatches_onc
     assert_eq!(app.starting.count(), 1, "the plan is started once");
 }
 
-#[test]
-fn two_proposals_go_out_at_once_and_one_comes_back_revised_with_its_dissent_kept() {
-    let computer = Computer::new("board-routes");
-    computer.install_all();
-    let plans = MemoryPlans::new(COUNCIL_PLAN);
-    let app = boards_on(&computer, &plans);
-    let council = app
-        .councils
+/// A council of Ana and Bo on the board's plan, with nobody reading an edit back.
+fn ana_and_bo(app: &BoardApp) -> String {
+    app.councils
         .start(
             &app.project,
             "night",
@@ -4635,12 +4630,50 @@ fn two_proposals_go_out_at_once_and_one_comes_back_revised_with_its_dissent_kept
             ],
             Some(&json!({ "verifying": { "mode": "off", "count": 0, "verifiers": [] } })),
         )
-        .expect("the council starts");
+        .expect("the council starts")
+}
+
+#[test]
+fn one_after_another_they_answer_in_the_order_they_are_named() {
+    let computer = Computer::new("board-order");
+    computer.install_all();
+    let plans = MemoryPlans::new(COUNCIL_PLAN);
+    let app = boards_on(&computer, &plans);
+    let council = ana_and_bo(&app);
+    let all = members(&app.councils, &council);
+    let done = answering(all, 10, |label, _| format!("{label}: fine.\nHolds: yes"));
+    let made = app.made(idea("Alpha", "Export the notes."));
+    let id = proposal(&made, "Alpha")["id"].clone();
+    app.made(json!({ "op": "route", "id": id, "stage": "review", "to": ["Bo", "Ana"], "mode": "ordered" }));
+    let d = app.settled();
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    let said: Vec<&str> = proposal(&d, "Alpha")["responses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(said, ["Bo: fine.\nHolds: yes", "Ana: fine.\nHolds: yes"]);
+}
+
+#[test]
+fn two_proposals_go_out_at_once_and_one_comes_back_revised_with_its_dissent_kept() {
+    let computer = Computer::new("board-routes");
+    computer.install_all();
+    let plans = MemoryPlans::new(COUNCIL_PLAN);
+    let app = boards_on(&computer, &plans);
+    let council = ana_and_bo(&app);
     let all = members(&app.councils, &council);
     let done = answering(all.clone(), 10, |label, prompt| {
         if label == "Ana" && prompt.contains("Proposal \"Alpha\"") && prompt.contains("revision 1")
         {
             "Alpha misses the export.\nHolds: no".to_owned()
+        } else if label == "Bo" && prompt.contains("Everyone has answered") {
+            let asked = prompt.contains(&nightshift_domain::board::ask_stance());
+            format!(
+                "Not after all.\n{}Position: changed",
+                if asked { "Holds: no\n" } else { "" }
+            )
         } else {
             format!("{label}: fine.\nHolds: yes")
         }
@@ -4672,7 +4705,10 @@ fn two_proposals_go_out_at_once_and_one_comes_back_revised_with_its_dissent_kept
         4,
         "together: two first answers, then one exchange"
     );
-    assert_eq!(b["disagreement"], false);
+    assert_eq!(
+        b["disagreement"], true,
+        "Bo let go of it in the exchange, Ana did not"
+    );
     assert_eq!(b["stage"], "challenge");
 
     let revised =
