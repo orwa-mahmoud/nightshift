@@ -12,7 +12,7 @@
     "bob"
   ],
   "stdout": {
-    "text": "refuse settings bob cannot be selected for this shift\nexplain settings/bob.json is not there\nrepair fix the file, then run this again\n"
+    "text": "refuse settings bob cannot be selected for this shift\nexplain there is no member settings file named bob: settings/ holds none yet; add one there as <name>.json first\nrepair name one that is there with --settings, or fix the file, then run this again\n"
   },
   "stderr": {
     "text": ""

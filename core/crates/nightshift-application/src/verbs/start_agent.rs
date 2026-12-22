@@ -702,6 +702,9 @@ fn parent_site(o: &Opts) -> Result<Site, u8> {
     Ok(site)
 }
 
+/// What to do about a model or an effort the host does not take.
+pub(super) const CHOICE_REPAIR: &str = "change the model or the effort, then run this again";
+
 /// Refuses a model and an effort the agent's host cannot take together.
 fn check_choice(o: &Opts) -> Result<(), u8> {
     if !o.custom.is_empty() || o.model.is_empty() && o.effort.is_empty() {
@@ -712,7 +715,7 @@ fn check_choice(o: &Opts) -> Result<(), u8> {
         .map_err(|e| {
             super::refuse(
                 &format!("worker {e}"),
-                Some("change the model or the effort, then run this again"),
+                Some(CHOICE_REPAIR),
             )
         })
 }
@@ -1534,6 +1537,7 @@ fn start(mut o: Opts) -> Result<(), u8> {
             Some("pass the id of an open item"),
         ));
     };
+    let names_model = !o.model.is_empty() || !o.effort.is_empty();
     let settled = seat::settle(&parent, &mut o)?;
     if o.custom.is_empty() && !hosts::known(&o.host) {
         return Err(usage_error(&format!(
@@ -1542,6 +1546,10 @@ fn start(mut o: Opts) -> Result<(), u8> {
         )));
     }
     check_choice(&o)?;
+    if names_model {
+        super::check_model(&o.host, &o.model, &o.effort)
+            .map_err(|why| super::refuse(&format!("worker {why}"), Some(CHOICE_REPAIR)))?;
+    }
     let o = &o;
     let custom = if o.custom.is_empty() {
         None

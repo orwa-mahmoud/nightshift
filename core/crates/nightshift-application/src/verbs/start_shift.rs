@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use nightshift_domain::assignment_places::{Misread, Place, Placed};
+use nightshift_domain::fits;
 use nightshift_domain::layout::SHIFTS_FOLDER;
 use nightshift_domain::naming::slug;
 use nightshift_domain::normal_form::composed;
@@ -34,6 +35,7 @@ use nightshift_infra::{
     shift_records, shifts, trail, usage, work_target, worker, workspace,
 };
 
+use super::start_agent::CHOICE_REPAIR;
 use crate::casting::{self, Casting};
 
 const USAGE: &str = include_str!("../../usage/start-shift.txt");
@@ -441,13 +443,17 @@ fn live_shift(site: &Site, name: &str) -> Option<String> {
 /// The live shift `--shift` names.
 fn named(site: &Site, o: &Opts) -> Result<Located, u8> {
     recover_moves(site)?;
-    let there = live_shift(site, &o.shift);
-    if let Some(shift) = there.filter(|s| site.layout().agent_field(s, "parent").is_none()) {
+    let is_shift = |s: &String| site.layout().agent_field(s, "parent").is_none();
+    if let Some(shift) = live_shift(site, &o.shift).filter(is_shift) {
         return started_here(site, shift);
     }
+    let live = nightshift_domain::layout::shifts(site.state());
     Err(super::refuse(
-        &format!("shift no live shift named {}", o.shift),
-        Some("see the live shifts with ns status"),
+        &format!(
+            "shift {}",
+            fits::LIVE_SHIFT.refusal(&o.shift, live.into_iter().filter(is_shift))
+        ),
+        Some("name one of them with --shift, or a waiting plan with --plan"),
     ))
 }
 
@@ -840,7 +846,7 @@ fn opening(o: &Opts) -> Result<Site, u8> {
         ) {
             return Err(super::refuse(
                 &format!("worker {e}"),
-                Some("change the model or the effort, then run this again"),
+                Some(CHOICE_REPAIR),
             ));
         }
     }
@@ -877,7 +883,7 @@ fn opening(o: &Opts) -> Result<Site, u8> {
             for p in problems {
                 println!("explain {p}");
             }
-            println!("repair fix the file, then run this again");
+            println!("repair name one that is there with --settings, or fix the file, then run this again");
             return Err(1);
         }
     }
@@ -1526,6 +1532,18 @@ pub(crate) fn goes_on_with(said: Option<HostSeat>, ran: Option<HostSeat>) -> Opt
     }
 }
 
+/// The start with the agent it runs on, the model and the effort the command names checked by what
+/// that agent's host listed.
+fn chosen(o: Opts) -> Result<Opts, u8> {
+    let names_model = !o.model.is_empty() || !o.effort.is_empty();
+    let o = with_main(o)?;
+    if names_model {
+        super::check_model(&o.host, &o.model, &o.effort)
+            .map_err(|why| super::refuse(&format!("worker {why}"), Some(CHOICE_REPAIR)))?;
+    }
+    Ok(o)
+}
+
 /// The start with the agent the plan's own `Main:` line comes to: the host, the model and the effort
 /// the command leaves out. What the command does say wins.
 fn with_main(mut o: Opts) -> Result<Opts, u8> {
@@ -1537,6 +1555,7 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
         .and_then(|(own, _)| shift_records::coordinator_seat(own))
         .filter(|seat| hosts::known(&seat.host));
     let is_named = !o.host.is_empty();
+    let is_found = named.is_some();
     let main = named.map(|(own, text)| {
         let (placed, misread) = cast::places_in(&own, &text);
         let misread = misread.into_iter().find(Misread::is_coordinators);
@@ -1558,6 +1577,10 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
         _ if is_named => return Ok(o),
         _ => {
             let Some(ran) = ran else {
+                if !is_found {
+                    // A plan or a shift there is none of is what stands in the way, not its agent.
+                    find(&site, &o)?;
+                }
                 return Err(usage_error(&format!(
                     "--host is required: the plan has no Main line. {}",
                     super::hosts_to_pass()
@@ -1728,7 +1751,7 @@ fn start(o: &Opts) -> Result<(), u8> {
 /// `ns start-shift --project DIR (--plan NAME | --shift NAME) [--host HOST] [--background] [--settings NAME]
 /// [--branch NAME | --branch-instruction TEXT] [--model NAME] [--effort LEVEL] [-- CLI-arg...]`.
 pub fn run(args: &[String]) -> u8 {
-    let o = match parse(args).and_then(with_main) {
+    let o = match parse(args).and_then(chosen) {
         Ok(o) => o,
         Err(code) => return code,
     };

@@ -101,6 +101,12 @@ pub const WORKED_REPOSITORY: Kind = Kind::new(
     "repositories with work",
     "nothing was changed in any",
 );
+/// A member's settings, `settings/<name>.json`.
+pub const MEMBER_SETTINGS: Kind = Kind::new(
+    "member settings file",
+    "member settings",
+    "settings/ holds none yet; add one there as <name>.json first",
+);
 pub const CATALOG: Kind = Kind::fixed("catalog", "catalogs");
 pub const ENTRY: Kind = Kind::new(
     "entry",

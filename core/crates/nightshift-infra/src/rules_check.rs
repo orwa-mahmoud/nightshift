@@ -4,9 +4,11 @@
 
 use std::path::Path;
 
+use nightshift_domain::fits;
 use nightshift_domain::rules::{Kind, Row};
 
 use crate::decisions::ParkNotice;
+use crate::record_files::entries;
 use crate::rules_loader::{ingest, json_text, load, Strictness};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
@@ -57,7 +59,11 @@ pub fn member_problems(site: &Site, name: &str) -> Vec<String> {
     };
     let file = dir.join(format!("{name}.json"));
     if !is_plain_file(&file) {
-        return vec![format!("settings/{name}.json is not there")];
+        return vec![match entries(&dir) {
+            Ok((_, files)) => fits::MEMBER_SETTINGS
+                .refusal(name, files.iter().filter_map(|f| f.strip_suffix(".json"))),
+            Err(e) => format!("settings/ cannot be listed: {e}"),
+        }];
     }
     match ingest(&file) {
         Ok(_) => Vec::new(),
