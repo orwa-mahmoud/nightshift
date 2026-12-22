@@ -7,7 +7,7 @@ import { Alert, Anchor, Badge, Button, Group, SimpleGrid, Stack, Text, Title } f
 import { useAgentsOverview } from "@shared/agents/use-agents";
 import { noted, useSeatAsked } from "@shared/agents/use-seat-asked";
 import { useSeatName } from "@shared/agents/use-seat-name";
-import { seatOfParts } from "@shared/agents/use-seat-offer";
+import { type SeatParts, seatOfParts } from "@shared/agents/use-seat-offer";
 import { Dialog } from "@shared/ui/Dialog";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
@@ -308,14 +308,16 @@ export const SchedulesPage = () => {
   };
   const shiftSeat = useSeatAsked("shift");
   const chatSeat = useSeatAsked("chat");
-  /** Checks the agent, the model and the effort a call names, over those the schedule has: what to tell it of a model that agent does not list. */
+  /** Checks the agent, the model and the effort a call gives a schedule: what to tell it of a model that agent does not list. Those it `has` already stay as they are. */
   const seatNote = (args: Readonly<Record<string, unknown>>, has?: ScheduleSummary): string | null => {
-    const part = (name: "host" | "model" | "effort"): string => {
+    const kept: SeatParts = { host: has?.host ?? "", model: has?.model ?? "", effort: has?.effort ?? "" };
+    const part = (name: keyof SeatParts): string => {
       const said = args[name];
-      return typeof said === "string" ? said.trim() : (has?.[name] ?? "");
+      return typeof said === "string" ? said.trim() : kept[name];
     };
-    const seat = seatOfParts({ host: part("host"), model: part("model"), effort: part("effort") });
-    if (seat === null || [args.host, args.model, args.effort].every((said) => said === undefined)) return null;
+    const asked: SeatParts = { host: part("host"), model: part("model"), effort: part("effort") };
+    const seat = seatOfParts(asked);
+    if (seat === null || (asked.host === kept.host && asked.model === kept.model && asked.effort === kept.effort)) return null;
     const startsPlan = typeof args.plan === "string" ? args.plan !== "" : has?.kind === "plan";
     return (startsPlan ? shiftSeat(seat) : chatSeat(seat)).note;
   };

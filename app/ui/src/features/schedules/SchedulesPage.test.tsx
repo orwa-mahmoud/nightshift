@@ -360,6 +360,18 @@ describe("the schedules screen", () => {
     expect(posts.at(-1)?.body).toMatchObject({ fields: { host: "codex", model: "gpt-9" } });
   });
 
+  it("keeps an effort a schedule has that its model no longer takes, and refuses it to a new one", async () => {
+    const mini = { host: "codex", model: "gpt-5.5-mini", effort: "high" };
+    stubFetch(({ url, method }) => (method === "POST" ? json({ schedules: [] }) : readOf(url, { ...SCHEDULES, schedules: [...SCHEDULES.schedules, summary({ id: "old1", name: "Nightly mini", ...mini })] })));
+    const catalog = start();
+    await screen.findByText("Nightly mini");
+    await waitFor(async () => {
+      const receipt = await catalog.execute(clickCall("schedule.add", { name: "Another", cadence: "daily", time: "08:00", prompt: "Hello", ...mini }));
+      expect(receipt).toMatchObject({ status: "failed", detail: expect.stringContaining("does not run gpt-5.5-mini at the effort high") as unknown });
+    });
+    expect(await catalog.execute(clickCall("schedule.change", { schedule: "p1/old1", name: "Nightly", ...mini }))).toMatchObject({ status: "executed" });
+  });
+
   it("says in its dialog where a schedule belongs, what it does, when it runs next and on which agent", async () => {
     start();
     await userEvent.click(await screen.findByText("Tidy twice a week"));
