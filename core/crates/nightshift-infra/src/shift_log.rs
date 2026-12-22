@@ -1,9 +1,8 @@
 //! The shift log: one line per event, stamped to the second in local time. Agents write lines in
 //! it too, so the runtime keeps a digest of each line of its own beside the log.
 
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write as _};
-use std::path::Path;
+use std::fs;
+use std::io;
 
 use nightshift_domain::progress::digest;
 
@@ -35,17 +34,9 @@ fn append_stamped(site: &Site, line: &str) -> io::Result<()> {
         let digests = line
             .lines()
             .fold(String::new(), |out, l| out + &digest(l.trim_end()) + "\n");
-        append_to(&own, &digests)?;
+        crate::write::append(&own, &digests)?;
     }
-    append_to(&log, &format!("{line}\n"))
-}
-
-fn append_to(path: &Path, text: &str) -> io::Result<()> {
-    OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)?
-        .write_all(text.as_bytes())
+    crate::write::append(&log, &format!("{line}\n"))
 }
 
 /// Append a line that opens with its own time, saying on stderr when the log could not take it.

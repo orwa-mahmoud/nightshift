@@ -139,6 +139,6 @@ pub fn tell(site: &Site, news: &News) -> io::Result<()> {
         .ok_or_else(|| io::Error::other("this layout keeps no worker result"))?;
     let mut out = fs::OpenOptions::new().append(true).open(&file)?;
     let written: SystemTime = out.metadata()?.modified()?;
-    writeln!(out, "{TOLD}={}", news.key)?;
+    out.write_all(format!("{TOLD}={}\n", news.key).as_bytes())?;
     out.set_modified(written)
 }

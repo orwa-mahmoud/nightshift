@@ -153,11 +153,7 @@ pub fn ignore_sessions(receipt: &Path) -> io::Result<()> {
     if listed {
         return Ok(());
     }
-    let mut file = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&ignore)?;
-    io::Write::write_all(&mut file, b"\n.item-sessions/\n")
+    write::append(&ignore, "\n.item-sessions/\n")
 }
 
 fn write_state(file: &Path, text: &str) -> io::Result<()> {

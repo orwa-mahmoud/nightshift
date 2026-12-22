@@ -2,7 +2,7 @@
 //! and the item the running span is charged to.
 
 use std::fs;
-use std::io::{self, Write as _};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::usage::{self as domain, Reading};
@@ -100,11 +100,10 @@ pub fn mark(
         .or_else(|| host_totals(site))
         .unwrap_or_default();
     let at = at.unwrap_or_else(epoch_now);
-    let mut file = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(dir.join(MARKS))?;
-    file.write_all(format!("{at}\t{label}\t{total}\t{kind}\t{hosts}\n").as_bytes())?;
+    append(
+        &dir.join(MARKS),
+        &format!("{at}\t{label}\t{total}\t{kind}\t{hosts}"),
+    )?;
     // A paused shift is resumed by the first tool call, which records it.
     if kind == "resume" && !crate::shift_history::is_open(site) {
         crate::events::record(
@@ -428,11 +427,7 @@ fn digits(value: &str) -> Option<i64> {
 }
 
 fn append(path: &Path, line: &str) -> io::Result<()> {
-    fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)?
-        .write_all(format!("{line}\n").as_bytes())
+    crate::write::append(path, &format!("{line}\n"))
 }
 
 /// Record a gap that was not work, starting at `at` or now. A shift that is itself paused has no

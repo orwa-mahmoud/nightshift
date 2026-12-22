@@ -11,7 +11,6 @@
 use std::collections::BTreeSet;
 use std::fmt;
 use std::fs;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::carry::{self, Block, Copied, Kind, Move, Snag, SnagPlan};
@@ -897,11 +896,7 @@ fn append(path: &Path, entry: &str) -> std::io::Result<()> {
         }
     }
     add.push_str(entry);
-    fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)?
-        .write_all(add.as_bytes())
+    crate::write::append(path, &add)
 }
 
 /// Refuse a destination reached through a link.

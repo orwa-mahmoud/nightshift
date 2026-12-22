@@ -265,12 +265,7 @@ pub fn parking_add(site: &Site, bullet: &str) -> Result<(), StoreError> {
     if fs::symlink_metadata(&lot).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(failed("the parking lot is a link"));
     }
-    let mut file = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&lot)
-        .map_err(failed)?;
-    std::io::Write::write_all(&mut file, format!("{bullet}\n").as_bytes()).map_err(failed)
+    crate::write::append(&lot, &format!("{bullet}\n")).map_err(failed)
 }
 
 /// The notice port that parks each notice for the owner, as the watchman parks one.

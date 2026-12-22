@@ -285,12 +285,7 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
         clock::local_now(clock::Precision::Second),
         ws.display()
     );
-    let appended = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&output)
-        .and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes()));
-    if let Err(e) = appended {
+    if let Err(e) = nightshift_infra::write::append(&output, &line) {
         return fail(&format!("{} was not written: {e}", output.display()), 2);
     }
     let output_from = fs::read_to_string(&output).map_or(0, |t| t.lines().count());
