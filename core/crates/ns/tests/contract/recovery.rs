@@ -649,6 +649,11 @@ fn revived_from_another_agents_app(name: &str, app_copy: &str, host: &str, resum
         person.watchman().is_none()
     });
     assert_eq!(app.call("GET", &shift, &().into()).1["watch"], "unwatched");
+    // While a Start goes on, its watchman is still to come.
+    let site = Site::open(&person.f.project, Some("night-work".into())).expect("the site opens");
+    let start = nightshift_infra::starting::hold(&site);
+    assert!(app.call("GET", &shift, &().into()).1["watch"].is_null());
+    drop(start);
 }
 
 #[test]

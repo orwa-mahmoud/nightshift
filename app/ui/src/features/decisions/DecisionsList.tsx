@@ -3,7 +3,7 @@ import { DECISION_STATES } from "@contracts/plans";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Group, Stack, Text, Title } from "@mantine/core";
+import { Button, Group, Stack, Text, Title } from "@mantine/core";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { lineCell, wordsCell } from "@shared/table/cells";
 import { useAction } from "@shared/catalog/context";
@@ -12,22 +12,25 @@ import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useNamedRecord } from "@shared/delegation/use-named-record";
-import { decisionKey, type ProjectDecision } from "@shared/decisions/answer";
+import { decisionKey, itemWords, type ProjectDecision } from "@shared/decisions/answer";
 import { DecisionCard, DecisionStateBadge, FullView, type OpensDecision, QuickAnswers } from "@shared/decisions/DecisionCard";
 import { DecisionLabels } from "@shared/decisions/DecisionLabels";
 import { DecisionReader } from "@shared/decisions/DecisionView";
 import { useOpenedDecision } from "@shared/decisions/use-opened-decision";
 import type { LabelsResponse } from "@contracts/drafts";
 import { keysOf, matchesLabels, priorityRank, useLabelsOf } from "@shared/labels/use-labels";
+import { IconPencil } from "@tabler/icons-react";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { useAnsweredHere } from "./answered-here";
 import { BulkAnswerBar } from "./BulkAnswer";
 import { EVERY_DECISION_QUERY, NOTICES_QUERY, useDecisionsOf, useProjectDecisions } from "./queries";
 import { DecisionFilterBar, type FilterOptions } from "./DecisionFilterBar";
 import { Notices } from "./Notices";
 import { OneByOne } from "./OneByOne";
+import { Saved } from "./Saved";
 import styles from "./decisions.module.css";
-import { ALL_STATES, FILTER_PARAMS, type Group as Grouping, useDecisionFilters } from "./filters";
+import { ALL_STATES, FILTER_PARAMS, type Group as Grouping, leavesSomeOut, useDecisionFilters } from "./filters";
 import { enumOf } from "@shared/catalog/arguments";
 
 const sorted = (values: Iterable<string>): string[] => [...new Set(values)].filter((value) => value !== "").sort((left, right) => left.localeCompare(right));
@@ -42,12 +45,12 @@ const Words = ({ text }: Readonly<{ text: string }>) => (
 const titleCell = wordsCell((decision: ProjectDecision) => decision.title, 220);
 const answerCell = wordsCell((decision: ProjectDecision) => decision.answer);
 const shiftCell = (decision: ProjectDecision) => <Words text={decision.shift} />;
-const itemCell = (decision: ProjectDecision) => <Words text={decision.item} />;
+const itemCell = (decision: ProjectDecision) => <Words text={itemWords(decision)} />;
 const stateCell = (decision: ProjectDecision) => <DecisionStateBadge decision={decision} />;
 const labelsCell = (labelsOf: (projectId: string) => LabelsResponse) => (decision: ProjectDecision) => <DecisionLabels decision={decision} labels={labelsOf(decision.projectId)} />;
 const actionsCell = (onOpen: OpensDecision, onFull: (decision: ProjectDecision) => void) => (decision: ProjectDecision) => (
   <Group gap={4} wrap="nowrap">
-    <QuickAnswers decision={decision} onOpen={onOpen} />
+    <QuickAnswers decision={decision} onOpen={onOpen} oneLine />
     <FullView decision={decision} onFull={onFull} />
   </Group>
 );
@@ -114,11 +117,17 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
     [found.projects, every.decisions, filters.project, filters.shift, labels.all],
   );
   const open = shown.filter((decision) => decision.state === DECISION_STATES.open);
+  const answered = useAnsweredHere(every.decisions);
+  const lastAnswered = answered.at(-1);
+  // One answered just now is read from its line above the list, though the list holds only open ones.
+  const readable = lastAnswered === undefined || shown.some((decision) => decisionKey(decision) === decisionKey(lastAnswered)) ? shown : [...shown, lastAnswered];
   const ids = shown.map((decision) => decision.id);
   const decisionCard = useCallback(
     (decision: ProjectDecision) => <DecisionCard decision={decision} labels={labels.of(decision.projectId)} showProject={showProject} onFull={openFull} onOpen={openCard} />,
     [showProject, openFull, openCard, labels],
   );
+  /** Whether a column of the table would hold anything. */
+  const someHave = (field: "shift" | "answer"): boolean => shown.some((decision) => decision[field] !== "");
   const stateName = useCallback((decision: Decision) => t(`state.${decision.state}`), [t]);
   const groups = useMemo(() => grouped(shown, filters.group, stateName), [shown, filters.group, stateName]);
 
@@ -183,9 +192,25 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
     <Stack gap="md">
       <DecisionFilterBar filters={filters} onChange={set} onClear={clear} options={options} showProject={showProject} />
       <BulkAnswerBar projectId={projectId ?? ""} decisions={open} />
+      {filters.state === DECISION_STATES.open && lastAnswered !== undefined && (
+        <div aria-live="polite">
+          <Saved key={decisionKey(lastAnswered)} decision={lastAnswered}>
+            <Group gap="xs">
+              <Button size="compact-sm" variant="default" leftSection={<IconPencil size={14} />} onClick={() => { openCard(lastAnswered); }}>
+                {t("change.label")}
+              </Button>
+              {answered.length > 1 && (
+                <Button size="compact-sm" variant="subtle" onClick={() => { set({ state: ALL_STATES, sort: "answered" }); }}>
+                  {t("answeredHere.all", { number: answered.length })}
+                </Button>
+              )}
+            </Group>
+          </Saved>
+        </div>
+      )}
       <QueryState isPending={found.isPending} error={found.error} hasData={found.hasData} onRetry={found.refetch}>
       {shown.length === 0 ? (
-        <StateView state={{ kind: "empty", message: filters.state === DECISION_STATES.open ? t("empty") : t("emptyFound") }} />
+        <StateView state={{ kind: "empty", message: filters.state === DECISION_STATES.open && !leavesSomeOut(filters) ? t("empty") : t("emptyFound") }} />
       ) : (
         groups.map((group) => (
           <Stack key={group.key} gap="xs" className={styles.cards} data-testid="decision-group" data-group={group.title ?? ""}>
@@ -211,16 +236,16 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
                 { key: "state", header: t("columns.status"), accessor: stateCell },
                 { key: "labels", header: t("columns.labels"), accessor: labelsCell(labels.of) },
                 ...(showProject ? [{ key: "projectName", header: t("columns.project") }] : []),
-                { key: "shift", header: t("columns.shift"), accessor: shiftCell },
-                { key: "item", header: t("columns.item"), accessor: itemCell },
+                ...(someHave("shift") ? [{ key: "shift", header: t("columns.shift"), accessor: shiftCell }] : []),
+                ...(shown.some((decision) => itemWords(decision) !== "") ? [{ key: "item", header: t("columns.item"), accessor: itemCell }] : []),
                 { key: "created", header: t("columns.created"), accessor: lineCell((decision: ProjectDecision) => format.dateTime(decision.created)) },
                 // Open decisions have no answer, so its columns come only with a list that holds answered ones.
                 ...(filters.state === DECISION_STATES.open
                   ? []
                   : [
-                      { key: "answer", header: t("card.answer"), accessor: answerCell },
+                      ...(someHave("answer") ? [{ key: "answer", header: t("card.answer"), accessor: answerCell }] : []),
                       { key: "by", header: t("card.by") },
-                      { key: "answeredAt", header: t("card.answered"), accessor: (decision: ProjectDecision) => (decision.answeredAt === "" ? "" : format.dateTime(decision.answeredAt)) },
+                      { key: "answeredAt", header: t("card.answered"), accessor: lineCell((decision: ProjectDecision) => (decision.answeredAt === "" ? "" : format.dateTime(decision.answeredAt))) },
                     ]),
                 {
                   key: "actions",
@@ -235,7 +260,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
       )}
       </QueryState>
       {notices.length > 0 && <Notices notices={notices} showProject={showProject} />}
-      <DecisionReader decisions={shown} {...opened} onOpen={onOpen} />
+      <DecisionReader decisions={readable} {...opened} onOpen={onOpen} />
       <OneByOne projectId={projectId ?? ""} found={every} />
     </Stack>
   );

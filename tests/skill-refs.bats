@@ -289,14 +289,14 @@ documented_pages() {
 }
 
 @test "every ns verb a skill names resolves to a verb the core runs" {
-  verbs="$("$PLUGIN/runtime/ns" help --project "$BATS_TEST_TMPDIR")"
+  verbs="$("$PLUGIN/runtime/ns" help --project "$BATS_TEST_TMPDIR" | awk '/^  / {print $1}')"
   for f in "$SKILLS"/*/SKILL.md; do
     # `ns <verb>` in a command line or in prose, but not the two built-ins.
     for verb in $(grep -oE '(runtime/ns"|`ns) [a-z][a-z0-9-]+' "$f" | awk '{print $2}' | sort -u); do
       case "$verb" in
         bind | help) continue ;;
       esac
-      printf '%s\n' "$verbs" | grep -qxF "  $verb" \
+      printf '%s\n' "$verbs" | grep -qxF "$verb" \
         || { echo "$f names 'ns $verb', which the core does not run"; return 1; }
     done
   done

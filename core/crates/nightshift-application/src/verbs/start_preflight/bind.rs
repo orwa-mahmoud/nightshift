@@ -81,8 +81,20 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
         v.repair(&by.gives_way(site));
         return 1;
     }
+    let there = |key| site.path(key).is_some_and(|p| p.is_file());
+    if !there("armed") {
+        v.refuse("armed this shift is not armed, so there is no start to bind");
+        v.repair("run Start again from its preflight");
+        return 1;
+    }
     let sid = shift_records::session_line(site, 1);
-    let host = shift_records::session_host(site);
+    let host = if there("session") {
+        shift_records::session_host(site)
+    } else {
+        let trust = hosts::field(&o.host, "HOOKS_TRUST").unwrap_or_default();
+        v.warn(&format!("session no Nightshift hook of {} answered the binding probe, so no gate holds this shift and no guard protects it. {trust}", o.host));
+        o.host.clone()
+    };
     v.ok(&format!("session-host {host}"));
     let copies = shift_records::hook_copies(site, &host, COPIES_WINDOW);
     if copies.len() > 1 {
@@ -105,6 +117,9 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
     if v.refused {
         undo_start(site, o, v, "session-identity");
         return 1;
+    }
+    if !o.dry_run {
+        log(site, &format!("shift started ({host})"));
     }
     0
 }

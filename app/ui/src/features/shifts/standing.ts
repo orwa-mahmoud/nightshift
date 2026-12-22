@@ -53,7 +53,3 @@ export const isPaused = (shift: Stood): boolean =>
 /** Whether a shift can be archived where it stands: a live shift that finished, or one that is paused. */
 export const isArchivable = (shift: Stood): boolean =>
   shift.role === AGENT_ROLES.coordinator && shift.place === SHIFT_PLACES.live && (shift.state === SHIFT_STATES.ended || shift.state === SHIFT_STATES.stopped);
-
-/** Whether a shift is at work, so it is stopped before it can be archived. */
-export const isAtWork = (shift: Stood): boolean =>
-  shift.role === AGENT_ROLES.coordinator && shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.armed;

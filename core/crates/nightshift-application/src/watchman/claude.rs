@@ -15,7 +15,7 @@ use nightshift_infra::revival::{self, Revival};
 use nightshift_infra::shift_records::session_line;
 use nightshift_infra::watch;
 
-use super::{Clocked, Spawned, Watch, WatchHost};
+use super::{detail, Clocked, Spawned, Watch, WatchHost};
 
 /// The longest project folder name Claude Code writes before it shortens it.
 const PROJECT_NAME_MAX: usize = 200;
@@ -233,7 +233,7 @@ impl Claude {
             w.refuse_scope(&scope);
             return Spawned::Failed;
         }
-        w.detail(&format!("watchman: reviving under launch scope {scope}"));
+        detail(&format!("watchman: reviving under launch scope {scope}"));
         let before = progress::read(&w.site).snapshot;
         let mut argv: Vec<String> = agent.split_whitespace().map(str::to_owned).collect();
         if w.agent_is_default {
@@ -267,7 +267,7 @@ impl Claude {
         if watch::revival_proved(&w.site, w.interval_min, &before, limited) {
             return Spawned::Revived;
         }
-        w.detail("watchman: revival child returned without moving the shift — not counting it as a resume");
+        detail("watchman: revival child returned without moving the shift — not counting it as a resume");
         Spawned::Failed
     }
 }

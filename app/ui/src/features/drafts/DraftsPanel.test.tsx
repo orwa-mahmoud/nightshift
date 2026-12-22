@@ -82,6 +82,27 @@ describe("a project's drafts", () => {
     await waitFor(() => { expect(screen.queryByTestId("draft-editor")).toBeNull(); });
   });
 
+  it("saves a draft that carries a tag its catalog no longer has, and leaves the tag as it is", async () => {
+    const calls = sent;
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        calls.push({ url, body });
+        return Response.json({ draft: LAMP });
+      }
+      if (url.endsWith("/labels")) return Response.json(LABELS);
+      return Response.json({ ...WAITING, drafts: [{ ...LAMP, tags: ["bug", "retired"] }] });
+    });
+    show();
+    await userEvent.click((await card(LAMP)).getByRole("button", { name: "More actions: Fix the lamp" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    const editor = within(await screen.findByTestId("draft-editor"));
+    await userEvent.type(editor.getByRole("textbox", { name: /Title/ }), " now");
+    await userEvent.click(editor.getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(calls).toHaveLength(1); });
+    expect(calls[0]).toMatchObject({ url: "/api/projects/p1/drafts/la1p", body: { title: "Fix the lamp now" } });
+    expect(calls[0]?.body).not.toHaveProperty("tags");
+  });
+
   it("puts the chosen drafts into a new plan, after naming what is still an idea", async () => {
     show();
     await userEvent.click((await card(LAMP)).getByRole("checkbox"));
@@ -94,6 +115,7 @@ describe("a project's drafts", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Add" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/drafts-to-plan", body: { drafts: ["la1p", "gl2w"], plan: "Lights" } }]); });
     await waitFor(() => { expect(screen.queryByTestId("picked")).toBeNull(); });
+    expect(await screen.findByRole("status")).toHaveTextContent("2 drafts added to a plan");
   });
 
   it("drops a draft with a reason, and says why when it could not", async () => {
@@ -109,6 +131,14 @@ describe("a project's drafts", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Drop" }));
     await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
     expect(sent.at(-1)).toEqual({ url: "/api/projects/p1/drafts/la1p/move", body: { move: "drop", reason: "Sold the lamp" } });
+    // What was dropped is one click away, to put it back.
+    await userEvent.click(within(await screen.findByRole("status")).getByRole("button", { name: "See what was dropped" }));
+    expect(screen.getByRole("radio", { name: "Dropped" })).toBeChecked();
+  });
+
+  it("leads from a draft a plan took to that plan's page", async () => {
+    show(`/projects/p1?tab=drafts&highlight=draft:${DONE.id}`);
+    expect(within(await screen.findByTestId("draft-view")).getByRole("link", { name: "Spring" })).toHaveAttribute("href", "/projects/p1/plans/spring");
   });
 
   it("opens the draft a link names, over the list that holds it", async () => {

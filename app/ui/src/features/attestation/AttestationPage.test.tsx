@@ -234,6 +234,14 @@ describe("the signatures page", () => {
     for (const request of sent) expect(request.headers.get(PERSON_CLICK_HEADER)).toBe("1");
   });
 
+  it("says what signing is for and offers the first key while nothing is signed", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Register this device's key" }));
+    expect(await screen.findByTestId("key-form")).toHaveAttribute("data-op", "register");
+    expect(screen.queryByTestId("alerts")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Grant an agent a key" })).toBeNull();
+  });
+
   it("offers rotate and revoke only on the person's own keys, and says when trust reaches a key through another", async () => {
     keys = [keyOf("k1", { trustedByMe: true, trusted: true }), keyOf("k2", { person: "bo", mine: false, trusted: true })];
     open();

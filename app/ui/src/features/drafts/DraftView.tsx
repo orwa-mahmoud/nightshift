@@ -11,6 +11,7 @@ import { Fact, RecordPart } from "@shared/records/RecordPart";
 import type { ReactNode } from "react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { TakenBy } from "./TakenBy";
 
 export const STATE_COLOURS = { [DRAFT_STATES.open]: "blue", [DRAFT_STATES.planned]: "teal", [DRAFT_STATES.dropped]: "gray" } as const;
 
@@ -75,7 +76,7 @@ export const DraftView = ({ draft, drafts, labels, projectId, onOpen, onPriority
         )}
         {draft.plan !== "" && (
           <Fact label={t("view.plan")}>
-            <Inlines inline={parseInline(draft.plan)} context={links} />
+            <TakenBy projectId={projectId} draft={draft} />
           </Fact>
         )}
         {draft.closed !== "" && <Fact label={t("view.closed")}>{draft.closed}</Fact>}

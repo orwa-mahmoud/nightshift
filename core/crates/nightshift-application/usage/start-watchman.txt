@@ -1,6 +1,6 @@
 ns start-watchman — launch this host's watchman in the background and confirm it armed.
 
-  ns start-watchman --project DIR --host claude|codex|cursor [--shift NAME] [-- WATCHMAN-ARGS…]
+  ns start-watchman --project DIR --host HOST [--shift NAME] [-- WATCHMAN-ARGS…]
 
 The watchman is given the workspace explicitly, never the working directory, and runs in a
 session of its own so the host's process cleanup cannot end it. Its own output is appended to

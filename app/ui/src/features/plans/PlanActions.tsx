@@ -164,7 +164,7 @@ export const PlanActions = () => {
       descriptor: {
         key: PLAN_ACTIONS.create,
         kind: ACTION_KINDS.write,
-        description: "Start a new plan with a name and no items yet, on a plan contract and a plan item template from the catalogs; each left out is the one in use.",
+        description: "Start a new plan with a name and no items yet, on a plan contract, a plan item template and a profile from the catalogs; each left out is the one in use.",
         projectArgument: "projectId",
         arguments: {
           type: "object",
@@ -173,6 +173,7 @@ export const PlanActions = () => {
             name: { type: "string", description: "What the plan is about, in a few words." },
             contract: { type: "string", description: "The key of the plan contract it takes, from the plan-contracts catalog." },
             itemTemplate: { type: "string", description: "The key of the plan item template its items take, from the plan-items catalog." },
+            profile: { type: "string", description: "The key of the profile its shift works on, from the profiles catalog." },
           },
           required: ["projectId", "name"],
           additionalProperties: false,
@@ -182,10 +183,12 @@ export const PlanActions = () => {
         const projectId = requiredTextArgument(args, "projectId");
         const contract = nullableTextArgument(args.contract, "contract");
         const itemTemplate = nullableTextArgument(args.itemTemplate, "itemTemplate");
+        const profile = nullableTextArgument(args.profile, "profile");
         const { plan } = await createPlan(projectId, {
           name: requiredTextArgument(args, "name").trim(),
           ...(contract === null ? {} : { contract }),
           ...(itemTemplate === null ? {} : { itemTemplate }),
+          ...(profile === null ? {} : { profile }),
         });
         await changed(projectId, plan.key);
         return toldOf(projectId, plan);

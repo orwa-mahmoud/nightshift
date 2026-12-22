@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::allowance::Observation;
 use nightshift_domain::layout::{
-    LayoutTable, AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, MARKS_FILE, PAUSES_FILE, RESUMES_FILE,
-    STATE_FOLDER,
+    LayoutTable, ACTIVE_FILE, AGENTS_FOLDER, LAYOUT_3_SHIFTS_FOLDER, MARKS_FILE, PAUSES_FILE,
+    RESUMES_FILE, STATE_FOLDER,
 };
 use nightshift_domain::shift_records::{self as records, AgentRole};
 use nightshift_domain::shift_timeline::{self, Moment, Records};
@@ -166,6 +166,7 @@ fn read_shift(
         pauses: head(&usage.join(PAUSES_FILE))?,
         resumes: head(&usage.join(RESUMES_FILE))?,
         marks: head(&usage.join(MARKS_FILE))?,
+        in_hand: head(&usage.join(ACTIVE_FILE))?,
         mornings: read_all(&receipts_dir, file_names(&receipts_dir, is_morning)?)?
             .into_iter()
             .map(|(_, t)| t)

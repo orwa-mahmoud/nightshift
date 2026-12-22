@@ -963,3 +963,166 @@ fn removal_is_local_and_never_touches_git() {
         "the index still has it: no git rm"
     );
 }
+
+fn raw(f: &Fixture) -> Value {
+    let (out, err, code) = ns(f, &["--raw", "--json"], &[]);
+    assert_eq!(code, 0, "{err}");
+    serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {out}"))
+}
+
+/// A filed shift with an agent's output, an event log, a screenshot its receipt shows and a page
+/// of notes kept as evidence. Its name goes on after the word a second shift of a day is numbered by.
+const FILED: &str = "archive/2024-01-01-shift-words-in-the-app";
+
+fn with_raw_data(f: &Fixture) {
+    f.file("state-version", "4\n");
+    f.file(&format!("{FILED}/.shift-id"), "0123456789abcdef\n");
+    f.file(&format!("{FILED}/punch-list.md"), DONE);
+    f.file(
+        &format!("{FILED}/receipts/01-done-aa11.md"),
+        "# 1. Done\n\n![the screen](./01-done-aa11/screen.png)\n",
+    );
+    f.file(
+        &format!("{FILED}/receipts/01-done-aa11/screen.png"),
+        &"p".repeat(2_000),
+    );
+    f.file(
+        &format!("{FILED}/receipts/02-notes-bb22/notes.md"),
+        "# What was compared\n",
+    );
+    f.file(
+        &format!("{FILED}/agents/builder-aa11/runtime/worker-output.log"),
+        &"o".repeat(5_000),
+    );
+    f.file(
+        &format!("{FILED}/runtime/events/session-a.jsonl"),
+        &"e".repeat(3_000),
+    );
+    f.file(
+        &format!("{FILED}/runtime/shift-log.md"),
+        "2024-01-01 10:00 · started\n",
+    );
+}
+
+/// An archive folder with only what a start keeps for itself is offered whole; one that holds a log,
+/// a list or a file somebody put there never is, nor the folder of a shift that waits to be filed.
+#[test]
+fn what_an_interrupted_start_left_in_the_archive_is_offered_whole() {
+    let f = Fixture::new("rh-left");
+    with_raw_data(&f);
+    for (folder, extra) in [
+        ("2024-01-02-left", None),
+        ("2024-01-03-log", Some("runtime/shift-log.md")),
+        ("2024-01-04-list", Some("punch-list.md")),
+        ("2024-01-05-note", Some("why.txt")),
+    ] {
+        f.file(&format!("archive/{folder}/.shift-id"), "00ff\n");
+        f.file(
+            &format!("archive/{folder}/runtime/shift-policy.json"),
+            "{}\n",
+        );
+        f.file(
+            &format!("archive/{folder}/runtime/usage/turns.tsv"),
+            "1\t2\n",
+        );
+        if let Some(rel) = extra {
+            f.file(&format!("archive/{folder}/{rel}"), DONE);
+        }
+    }
+    f.file("archive/2024-01-06-waits/.shift-id", "00aa\n");
+    f.file("archive/2024-01-06-waits/runtime/shift-policy.json", "{}\n");
+    f.file("shifts/waits/punch-list.md", DONE);
+    f.file("shifts/waits/runtime/.ended", "shiftId=00aa\n");
+    let p = raw(&f);
+    let offered: Vec<String> = named(&f, &p["candidates"])
+        .into_iter()
+        .filter(|c| !c.starts_with(FILED))
+        .collect();
+    assert_eq!(offered, ["archive/2024-01-02-left"]);
+    let token = approve(&f, &p, "archive/2024-01-02-left");
+    let (_, err, code) = ns(&f, &["--raw", "--apply", "--approve", &token], &[]);
+    assert_eq!(code, 0, "{err}");
+    let archive = f.project.join(".nightshift/archive");
+    assert!(!archive.join("2024-01-02-left").exists());
+    assert!(archive.join("2024-01-05-note/why.txt").is_file());
+}
+
+#[test]
+fn raw_data_is_offered_the_biggest_first_and_no_written_record_with_it() {
+    let f = Fixture::new("rh-raw");
+    with_raw_data(&f);
+    let output = format!("{FILED}/agents/builder-aa11/runtime/worker-output.log");
+    let p = raw(&f);
+    assert_eq!(
+        named(&f, &p["candidates"]),
+        [
+            output.clone(),
+            format!("{FILED}/runtime/events"),
+            format!("{FILED}/receipts/01-done-aa11"),
+        ]
+    );
+    let room: Vec<u64> = p["room"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["bytes"].as_u64().unwrap())
+        .collect();
+    assert_eq!(room[..3], [5_000, 3_000, 2_000], "{}", p["room"]);
+    let picture = find(
+        &f,
+        &p["candidates"],
+        &format!("{FILED}/receipts/01-done-aa11"),
+    );
+    assert_eq!(
+        named(
+            &f,
+            &serde_json::json!([{ "path": picture["dependencies"][0] }])
+        ),
+        [format!("{FILED}/receipts/01-done-aa11.md")],
+        "the receipt that shows it is named"
+    );
+
+    let token = approve(&f, &p, &output);
+    let dir = export_dir(&f);
+    let (out, err, code) = ns(
+        &f,
+        &[
+            "--raw",
+            "--apply",
+            "--approve",
+            &token,
+            "--export",
+            dir.to_str().unwrap(),
+        ],
+        &[],
+    );
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("--restore brings it back"), "{out}");
+    assert!(!at(&f, &output).exists());
+    for kept in ["punch-list.md", "runtime/shift-log.md", "runtime/events"] {
+        assert!(at(&f, &format!("{FILED}/{kept}")).exists(), "{kept}");
+    }
+    let (_, err, code) = ns(&f, &["--raw", "--apply", "--approve", &token], &[]);
+    assert_eq!(code, 0, "asked twice, it is gone already: {err}");
+}
+
+#[test]
+fn what_a_removal_can_bring_back_is_said_of_the_files_as_they_are_now() {
+    let f = Fixture::new("rh-back");
+    with_raw_data(&f);
+    let output = format!("{FILED}/agents/builder-aa11/runtime/worker-output.log");
+    let said = |f: &Fixture| {
+        let p = raw(f);
+        find(f, &p["candidates"], &output)["recoverable"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    git(&f.project, &["init", "-q"]);
+    git(&f.project, &["add", "-f", ".nightshift/archive"]);
+    assert!(said(&f).starts_with("no:"), "added and never committed");
+    git(&f.project, &["commit", "-qm", "history"]);
+    assert!(said(&f).starts_with("only from a commit"));
+    f.file(&output, &"n".repeat(5_000));
+    assert!(said(&f).starts_with("no:"), "changed since the commit");
+}

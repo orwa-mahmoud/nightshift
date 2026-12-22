@@ -126,8 +126,11 @@ fn launcher_command(root: Option<&Path>, windows: bool) -> String {
         )
 }
 
+/// The version of a copy whose manifests state none.
+pub const UNKNOWN_VERSION: &str = "unknown";
+
 /// The plugin's version from the first host manifest that states one (`host` first when named),
-/// or `unknown`.
+/// or [`UNKNOWN_VERSION`].
 #[must_use]
 pub fn version(root: &Path, host: Option<&str>) -> String {
     let mut order: Vec<String> = host.into_iter().map(str::to_owned).collect();
@@ -150,7 +153,7 @@ pub fn version(root: &Path, host: Option<&str>) -> String {
             return v;
         }
     }
-    "unknown".to_owned()
+    UNKNOWN_VERSION.to_owned()
 }
 
 #[cfg(test)]

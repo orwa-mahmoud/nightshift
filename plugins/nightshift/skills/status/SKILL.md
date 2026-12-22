@@ -62,6 +62,10 @@ path. The inspectors do not emit them; do not go looking.
 prints the shift's messages file. The Coordinator replies there under `## Agent · <time>` after its next
 tool call; read and relay the reply on the owner's next turn.
 
+**Reviewing work.** When the owner comments on a finished item, accepts it or sends it back, record it in
+their name with `ns review` (`ns review --help` has the forms), never by editing the receipt. Sent back, it
+becomes an item of the next shift, of a plan, or of the shift at work.
+
 The project inventory (Doctor describes it) is a separate report the owner asks for by name.
 Status never prints it unasked — a table of packages is not a glance.
 

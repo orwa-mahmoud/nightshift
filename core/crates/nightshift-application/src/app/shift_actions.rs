@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Map, Value};
 
+use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::team::Team;
@@ -14,6 +15,7 @@ use nightshift_infra::hosts;
 use nightshift_infra::owner_request::{self, InApp};
 use nightshift_infra::site::Site;
 
+use crate::verbs::start_shift::goes_on_with;
 use crate::verbs::start_watchman;
 
 use super::shifts::{Role, Shift};
@@ -440,7 +442,8 @@ pub fn parse_watch(body: Option<&Value>) -> Result<Option<String>, Invalid> {
     connection_of(&object(body, &["connection"])?)
 }
 
-/// How the running `shift` is watched, by the contract's word; `None` for any other shift.
+/// How the running `shift` is watched, by the contract's word; `None` for any other shift, and while
+/// a Start is still on its way to arming its watchman.
 #[must_use]
 pub fn watch_state(project: &Path, shift: &Shift) -> Option<&'static str> {
     if shift.role != Role::Shift || shift.state != ShiftState::Armed {
@@ -453,6 +456,8 @@ pub fn watch_state(project: &Path, shift: &Shift) -> Option<&'static str> {
         "watched"
     } else if nightshift_infra::watchman_start::turned_off(&site) {
         "off"
+    } else if nightshift_infra::starting::under_way(&site) {
+        return None;
     } else {
         "unwatched"
     };
@@ -562,8 +567,9 @@ fn startable(shift: &Shift) -> bool {
     }
 }
 
-/// Go on with the paused `shift`, or one that never started, in the background, on the agent its list names, else the one that
-/// worked it, unless the request names another.
+/// Go on with the paused `shift`, or one that never started, in the background, on the agent its
+/// list names, else the one that worked it with the model and the effort it had, unless the request
+/// names another.
 ///
 /// # Errors
 /// The shift runs or is over, no agent is known for it, or the start itself was refused.
@@ -577,20 +583,24 @@ pub fn resume(project: &Path, shift: &Shift, request: Resume) -> Result<Started,
     let site = Site::open(project, None)
         .map_err(|e| refused(&format!("the project's records cannot be read: {e}")))?
         .for_shift(&shift.live_name);
-    // The shift's own list says who works it, as its owner last wrote it; its records say who did.
-    let named = || {
-        let list = std::fs::read_to_string(site.path("punch-list")?).ok()?;
-        let seat = Team::of(&list).coordinator?.seat?;
-        Some(seat.host)
+    let of_host = |host: String| HostSeat {
+        host,
+        model: None,
+        effort: None,
     };
-    let worked = || shift.models.first().map(|(host, _)| host.clone());
-    let recorded = || nightshift_infra::shift_records::recorded_host(&site);
-    let Some(host) = request
-        .host
-        .or_else(named)
-        .or_else(worked)
-        .or_else(recorded)
-    else {
+    // The shift's own list says who works it, as its owner last wrote it; its records say who did.
+    let goes_on = || {
+        let said = site
+            .path("punch-list")
+            .and_then(|list| std::fs::read_to_string(list).ok())
+            .and_then(|list| Team::of(&list).coordinator?.seat);
+        goes_on_with(
+            said,
+            nightshift_infra::shift_records::coordinator_seat(&site),
+        )
+        .or_else(|| shift.models.first().map(|(host, _)| of_host(host.clone())))
+    };
+    let Some(seat) = request.host.map(of_host).or_else(goes_on) else {
         return Err(refused(
             "the records do not say which agent worked this shift; choose one",
         ));
@@ -599,11 +609,11 @@ pub fn resume(project: &Path, shift: &Shift, request: Resume) -> Result<Started,
         project,
         &Start {
             target: Target::Shift(shift.live_name.clone()),
-            host,
+            host: seat.host,
             connection: request.connection,
             background: true,
-            model: request.model,
-            effort: request.effort,
+            model: request.model.or(seat.model),
+            effort: request.effort.or(seat.effort),
             settings: None,
             branch: None,
             branch_instruction: None,

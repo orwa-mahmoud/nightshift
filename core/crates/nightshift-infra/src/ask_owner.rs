@@ -55,7 +55,7 @@ pub fn open_card(site: &Site, file: &Path) -> std::io::Result<()> {
         return Ok(());
     }
     let text = fs::read_to_string(file)?;
-    if decision::is_notice(&text) || record::get(&text, "status") != "open" {
+    if decision::is_notice(&text) || !decision::standing(&text).is_open() {
         return Ok(());
     }
     let seconds = i64::try_from(wait(site).saturating_mul(60)).unwrap_or(i64::MAX);
@@ -102,7 +102,7 @@ pub fn cards_tick(site: &Site) -> String {
         let Some(card) = Card::of(&text) else {
             continue;
         };
-        if record::get(&text, "status") != "open" {
+        if !decision::standing(&text).is_open() {
             continue;
         }
         let (title, id) = (decision::shown_title(&text), id_of(&file, &text));

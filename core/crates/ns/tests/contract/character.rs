@@ -772,3 +772,27 @@ fn a_launch_that_fails_leaves_its_error_in_the_log() {
     };
     assert!(told(&said) && told(&log), "{said}\n{log}");
 }
+
+#[test]
+fn a_character_made_from_the_command_line_is_one_a_line_can_name() {
+    let (f, _) = night("character-made");
+    let words = "Kim reads the whole diff first.";
+    let (said, code) = ns(&f, &["character", "new", "--name", "Kim", "--text", words]);
+    assert_eq!(code, 0, "{said}");
+    let line = said.trim().strip_prefix("ok new ").expect("its words");
+    let (all, _) = ns(&f, &["character", "all"]);
+    assert!(all.contains(&format!("character\t{line}\n")), "{all}");
+    assert!(
+        all.contains("skill\tpersonal/pdf\tWhat pdf is for.\n"),
+        "{all}"
+    );
+    f.file(
+        "shifts/night/punch-list.md",
+        &LIST.replace(r#"as "Mo" (m0m0)"#, line),
+    );
+    let (agents, _) = ns(&f, &["character", "list"]);
+    assert!(agents.contains(&format!("claude {line}\n")), "{agents}");
+    snapshot(&f);
+    let (told, code) = ns(&f, &["character"]);
+    assert!(code == 0 && told.contains(words), "{told}");
+}

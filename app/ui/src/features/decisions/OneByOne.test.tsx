@@ -36,7 +36,7 @@ const change = (id: string, to: Partial<Decision>) => {
 const answered = (id: string, body: { answer: string; note?: string; plan?: string }): Response => {
   if (records.get(id)?.state !== DECISION_STATES.open) return Response.json({ error: "decision-answered", decision: records.get(id) }, { status: 409 });
   answers.push({ id, answer: body.answer, note: body.note });
-  const took = { "follow-up": `[${body.plan ?? ""}](../../staging/plans/evening-work.md#aa11)`, later: `Put off into the draft [Draft of ${id}](../../staging/drafts/draft-of-${id}-dr${id}.md).` }[body.answer] ?? "";
+  const took = { "follow-up": `[${body.plan ?? ""}](../../plans/evening-work/punch-list.md#aa11)`, later: `Put off into the draft [Draft of ${id}](../../staging/drafts/draft-of-${id}-dr${id}.md).` }[body.answer] ?? "";
   return Response.json({ decision: change(id, { state: STATE_OF[body.answer] ?? DECISION_STATES.open, answer: body.note ?? "", text: `${records.get(id)?.text ?? ""}\n\n## Answer\n\n${took}` }) });
 };
 
@@ -84,7 +84,7 @@ describe("going through decisions one by one", () => {
     await question("Bell");
     await press("Approve");
     await question("Buoy");
-    expect(screen.getByTestId("one-by-one-saved")).toHaveTextContent("ApprovedBell");
+    expect(within(screen.getByRole("dialog")).getByTestId("decision-saved")).toHaveTextContent("ApprovedBell");
     await press("Next record");
     await question("Lamp");
     await press("Approve");
@@ -105,7 +105,7 @@ describe("going through decisions one by one", () => {
     expect(first).toMatchObject({ position: 1, of: 4, stillOpen: 4, onThePage: { decisionId: "b2", folder: "/work/harbor", priorities: ["High", "Low"] } });
     await question("Bell");
     await say(WALK_ACTIONS.fill, { decisionId: "b2", answer: "reject", note: "it rings twice" });
-    expect(await screen.findByLabelText("Why (the shift reads this)")).toHaveValue("it rings twice");
+    expect(await screen.findByLabelText("Why (optional, the shift reads this)")).toHaveValue("it rings twice");
     expect(answers).toEqual([]);
 
     const second = await say("decision.answer", { projectId: "p1", decisionId: "b2", answer: "reject", note: "it rings twice" });

@@ -87,7 +87,7 @@ export const UsageFilters = ({ filter, choices, projects, teammates, reversed }:
   const chosen = choices.some((choice) => choice.name === state.model) ? state.model : null;
   const narrowed = state.period !== PERIODS.all || state.model !== null || state.project !== null || state.teammate !== null;
   return (
-    <Group gap="xs">
+    <Group gap="xs" wrap="nowrap">
       <Select
         size="sm"
         w={176}

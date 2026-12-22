@@ -76,6 +76,9 @@ pub fn run(hook: &Hook) -> u8 {
     }
     // A failed count is not zero: an unreadable punch list leaves the shift standing.
     if punch_file::count(&punch, ' ').unwrap_or(1) == 0 {
+        if ended_with_no_stop(hook) && owns_shift(hook, &site, session, (&record, &lease_file)) {
+            crate::watchman::session_ended(&site);
+        }
         return 0;
     }
     if !owns_shift(hook, &site, session, (&record, &lease_file)) {
@@ -139,6 +142,15 @@ fn lease_holder(hook: &Hook, site: &Site, session: &str) -> bool {
         generation: &generation,
     };
     lease::allows(site, &who) == Allows::Yes
+}
+
+/// Whether the session ended in a way before which this host runs no stop hook, so nothing has
+/// clocked a finished shift out.
+fn ended_with_no_stop(hook: &Hook) -> bool {
+    hosts::field(hook.host, "END_REASONS_WITHOUT_STOP")
+        .unwrap_or_default()
+        .split_whitespace()
+        .any(|reason| reason == hook.input.end_reason)
 }
 
 /// The reason the session ended, when it is one the host counts as the owner's own.

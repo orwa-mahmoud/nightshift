@@ -10,6 +10,8 @@ export interface UsageEntry {
   /** The agents it ran on, for a model. */
   readonly hosts: readonly string[];
   readonly totals: UsageTotals;
+  /** Where its records open, for a project or a shift that has a page. */
+  readonly to?: string;
 }
 
 const addNullable = (left: number | null, right: number | null): number | null =>

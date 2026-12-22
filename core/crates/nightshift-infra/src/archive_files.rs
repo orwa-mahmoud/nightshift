@@ -523,48 +523,6 @@ fn log_broken_pointer(snag: &Path, rel: &str) -> Result<(), Failure> {
     fs::write(snag, text).map_err(|_| 2_u8)
 }
 
-/// Anchor the receipts repository's ignore entry for the shared runtime folder to the state
-/// folder's top, so a shift's own runtime folder filed under the archive is kept in it.
-///
-/// # Errors
-/// The ignore file is a link or could not be rewritten.
-pub fn anchor_runtime_ignore(site: &Site) -> std::io::Result<()> {
-    let (Some(run), Some(ignore)) = (
-        site.layout().relative("runtime", ""),
-        site.path("gitignore"),
-    ) else {
-        return Ok(());
-    };
-    if is_link(&ignore) {
-        return Err(std::io::Error::other(format!(
-            "{} is a symlink",
-            ignore.display()
-        )));
-    }
-    let (old, new) = (format!("{run}/"), format!("/{run}/"));
-    let Ok(text) = fs::read_to_string(&ignore) else {
-        return Ok(());
-    };
-    if !text.lines().any(|l| l == old) {
-        return Ok(());
-    }
-    let mut has = text.lines().any(|l| l == new);
-    let mut out = String::new();
-    for line in text.split_terminator('\n') {
-        if line == old {
-            if has {
-                continue;
-            }
-            has = true;
-            out.push_str(&new);
-        } else {
-            out.push_str(line);
-        }
-        out.push('\n');
-    }
-    write::replace(&ignore, &out)
-}
-
 /// Move each agent of `parent` still kept beside it, at `shifts/<parent>-<role>-<item>/`, into the
 /// shift at `shifts/<parent>/agents/<role>-<item>/`; one already there, or named otherwise, stays.
 ///

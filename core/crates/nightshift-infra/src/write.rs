@@ -58,6 +58,20 @@ pub fn replace(path: &Path, text: &str) -> io::Result<()> {
     replace_bytes(path, text.as_bytes())
 }
 
+/// Add `text` to the end of `path`, making the file when it is not there. The text goes in one
+/// write, so what two processes add at once stands whole, one after the other.
+///
+/// # Errors
+/// The file cannot be opened or written.
+pub fn append(path: &Path, text: &str) -> io::Result<()> {
+    use std::io::Write as _;
+    fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?
+        .write_all(text.as_bytes())
+}
+
 /// Write a marker file: a link planted where it goes is removed first, then the marker is written
 /// beside its place and renamed in.
 ///

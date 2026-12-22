@@ -150,6 +150,9 @@ export const useDecisionFilters = (): { readonly filters: DecisionFilters; reado
 export const narrowedBy = (filters: DecisionFilters): number =>
   [filters.project, filters.shift, filters.item, filters.by, filters.priorities, filters.tags, filters.parkedFrom, filters.parkedTo, filters.answeredFrom, filters.answeredTo].filter((value) => value !== "").length;
 
+/** Whether words or a narrowing filter leave decisions out of the state shown. */
+export const leavesSomeOut = (filters: DecisionFilters): boolean => filters.words !== "" || narrowedBy(filters) > 0;
+
 /** The decisions request the filters ask one project for: real decisions only, notices are read apart. */
 export const decisionQuery = (filters: DecisionFilters): string => {
   const query = new URLSearchParams({ [DECISION_QUERY.kind]: "decision", [DECISION_QUERY.sort]: filters.sort === "priority" ? DEFAULT_FILTERS.sort : filters.sort, [DECISION_QUERY.order]: filters.order });

@@ -40,8 +40,13 @@ pub enum Occupant {
     Worker(String),
     /// The conversation of `host` a person talks to, by its process.
     Conversation { host: String, pid: String },
-    /// A conversation of `host` whose process is not on record, seen at work at `at`.
-    Seen { host: String, at: i64 },
+    /// A conversation of `host` whose process is not on record, seen at work at `at`. It counts as at
+    /// work until `until` if nothing more is seen of it, when that can be said.
+    Seen {
+        host: String,
+        at: i64,
+        until: Option<i64>,
+    },
 }
 
 /// The command `verb` on the site's shift, as it runs from anywhere.
@@ -66,7 +71,7 @@ impl Occupant {
             Self::Conversation { host, pid } => {
                 format!("a conversation on {host} works {shift} (process {pid})")
             }
-            Self::Seen { host, at } => format!(
+            Self::Seen { host, at, .. } => format!(
                 "a conversation on {host} works {shift} (last seen at {})",
                 crate::deadline::spoken(*at)
             ),
@@ -80,6 +85,7 @@ impl Occupant {
             (Self::Worker(pid), true) => format!("it leaves as its turn ends: run this again then, or end process {pid} to start at once"),
             (Self::Worker(_), false) => format!("leave the shift to it, see how it goes with ns status, or pause the shift with {} and run this again once it has left", shift_command(site, "stop-shift")),
             (_, true) => format!("let its turn end, then run this again. When nothing runs there, {} takes the shift from it, with its deadline and its id, and this starts it", shift_command(site, "reset-shift")),
+            (Self::Seen { until: Some(until), .. }, false) => format!("go on in that conversation, or, if it was closed or crashed, run this again after {}. To take the shift from it sooner, pause it with {}", crate::deadline::spoken(*until), shift_command(site, "stop-shift")),
             (_, false) => format!("go on in that conversation, or pause the shift with {} and run this again once its turn has ended", shift_command(site, "stop-shift")),
         }
     }
@@ -135,7 +141,13 @@ pub fn holder(site: &Site) -> Option<Occupant> {
         || (recorded_host(), session_line(site, 1)),
         |l| (l.host, l.session),
     );
-    (!rests(site, &host, &session, "")).then_some(Occupant::Seen { host, at })
+    if rests(site, &host, &session, "") {
+        return None;
+    }
+    let until = (!agents_at_work(site, &host, &session))
+        .then(|| turn::silent_until(site, &host, &session))
+        .flatten();
+    Some(Occupant::Seen { host, at, until })
 }
 
 /// Whether nothing works in the conversation `session` on `host`, whose process is `pid` when it

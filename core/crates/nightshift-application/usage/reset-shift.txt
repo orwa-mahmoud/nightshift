@@ -1,4 +1,4 @@
-ns reset-shift — abandon current runtime mechanics. Preserves punch list, rules, and history.
+ns reset-shift — drop a shift's runtime markers and deadline. Its punch list, rules and history stay.
 
   ns reset-shift --project DIR [--shift NAME]
 

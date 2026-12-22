@@ -6,9 +6,9 @@ use nightshift_domain::delivery;
 
 use super::{
     condensed_expiry, condensed_folder, expiries, filed_paths, index_names, inside, live_folders,
-    matching, records, rel_of, rules, shift_open_work, summary_of, target_records, Action,
-    BTreeSet, Basis, Category, Judged, Records, Settings, Site, Standing, Unit, Why, ACTION_TARGET,
-    DISPUTE,
+    matching, raw_expiry, records, rel_of, rules, shift_open_work, summary_of, target_records,
+    Action, BTreeSet, Basis, Category, Judged, Records, Settings, Site, Standing, Unit, Why,
+    ACTION_TARGET, DISPUTE,
 };
 
 /// The completed items the delivery summary of the filed shift `u` leaves out, by number and title.
@@ -225,6 +225,12 @@ pub(super) fn judge(
     (basis, considered): (Basis, &dyn Fn(&Unit) -> bool),
 ) -> Vec<Judged> {
     let mut recs = records(site, &index_names(site));
+    if basis == Basis::Raw {
+        // A record keeps its words when what it links to as evidence goes, so a link keeps none.
+        for (_, _, index) in &mut recs.links {
+            *index = true;
+        }
+    }
     if basis == Basis::Condensed {
         // The condensed history stands for the originals it links to, so it keeps none of them.
         let condensed = crate::archive::root(site)
@@ -240,6 +246,7 @@ pub(super) fn judge(
     let expiry = match basis {
         Basis::Policies => expiries(settings, &units, &excluded),
         Basis::Condensed => units.iter().map(|u| condensed_expiry(site, u)).collect(),
+        Basis::Raw => units.iter().map(|u| raw_expiry(site, u)).collect(),
     };
     let mut protected = fixed_protections(site, settings, &units);
     let eligible: Vec<bool> = (0..units.len())

@@ -1085,7 +1085,7 @@ fn file_closed_records(
     Ok(())
 }
 
-/// Readies the filing: keeps filed run records out of the receipts repository and, for a shift
+/// Readies the filing: keeps filed raw data out of the receipts repository and, for a shift
 /// that rotates, writes its run page unless a resumed filing has it, and notes the filing began.
 fn prepare(
     site: &Site,
@@ -1094,10 +1094,9 @@ fn prepare(
     (date, o): (&str, &Opts),
     (rotate, whole): (bool, bool),
 ) {
-    if let Err(e) = files::anchor_runtime_ignore(site) {
+    if let Err(e) = nightshift_infra::receipts_ignore::complete(site) {
         eprintln!(
-            "{VERB}: could not anchor {}/ in {}; filed shifts' runtime records stay out of the receipts repository ({e})",
-            nightshift_domain::layout::RUNTIME_FOLDER,
+            "{VERB}: {} could not be completed, so the receipts repository may take in the raw data of filed shifts ({e})",
             site.name("gitignore")
         );
     }

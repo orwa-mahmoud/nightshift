@@ -80,7 +80,7 @@ describe("a project's open findings", () => {
     await userEvent.type(dialog.getByRole("textbox"), "abc1234");
     await userEvent.click(dialog.getByRole("button", { name: "Close all 2" }));
     await waitFor(() => { expect(sent).toEqual(["25e6eff9", "0aa1bb2c"].map((id) => ({ url: `/api/projects/p1/findings/${id}/close`, body: { as: "fixed", note: "abc1234" } }))); });
-    expect(await screen.findByText("No finding is open.")).toBeInTheDocument();
+    expect(await screen.findByText(/^No finding is open\./)).toBeInTheDocument();
   });
 
   it("opens the finding a link names", async () => {

@@ -123,6 +123,26 @@ pub fn field(host: &str, name: &str) -> Option<String> {
     Some(assigned(source, &format!("NS_HOST_{name}=")).unwrap_or_default())
 }
 
+/// The process of `host` that this one was started by, under any name its CLI has; `None` when none
+/// is near or the system cannot say.
+#[must_use]
+pub fn process_above(host: &str) -> Option<String> {
+    let known = ["BIN", "BIN_ALIASES"]
+        .map(|name| field(host, name).unwrap_or_default())
+        .join(" ");
+    let names: Vec<&str> = std::iter::once(host)
+        .chain(known.split_whitespace())
+        .collect();
+    crate::process::ancestor_named(&names, std::process::id())
+}
+
+/// What a person types in `host` to call the Nightshift skill `name`.
+#[must_use]
+pub fn typed_skill(host: &str, name: &str) -> String {
+    let prefix = field(host, "SKILL_PREFIX").unwrap_or_default();
+    format!("{prefix}{name}")
+}
+
 /// Whether the descriptor's `NS_HOST_<FIELD>` list, words separated by spaces, holds `word`.
 #[must_use]
 pub fn listed(host: &str, name: &str, word: &str) -> bool {
@@ -752,7 +772,7 @@ pub fn env_names(host: &str) -> bool {
 }
 
 /// What a copy answers to that no host installed, such as a checkout's.
-const ANY_HOST: &str = "any";
+pub const ANY_HOST: &str = "any";
 
 /// The host whose plugin directory holds the copy at `root`, or `any`.
 #[must_use]

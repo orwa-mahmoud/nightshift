@@ -154,7 +154,7 @@ describe("the plan screen", () => {
 
   it("saves a project default that is set, and offers no save for one that is not", async () => {
     start();
-    await userEvent.click(await screen.findByRole("radio", { name: "Checks and settings" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "Who works" }));
     const defaults = (await screen.findByRole("heading", { name: "Project defaults" })).closest("section");
     if (defaults === null) throw new Error("no project defaults section");
     await userEvent.click(await within(defaults).findByRole("button", { name: "Change" }));
@@ -170,7 +170,7 @@ describe("the plan screen", () => {
     workerDefaultsAvailable = false;
     start();
     expect(await screen.findByText(/Keep the contract\./)).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole("radio", { name: "Checks and settings" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "Who works" }));
     const alert = await screen.findByRole("alert");
 
     workerDefaultsAvailable = true;

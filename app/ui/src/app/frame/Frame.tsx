@@ -35,6 +35,7 @@ import { Background } from "./Background";
 import { Dock } from "./Dock";
 import { Tour } from "./Tour";
 import { UpdatePill } from "./UpdatePill";
+import { classNames } from "@core/class-names";
 import classes from "./frame.module.css";
 import { PageSkeleton } from "@shared/ui/CardsSkeleton";
 import { PageBarProvider, type PageBarSlots, PageMenu, PageMenuProvider, usePageMenuRegistry } from "@shared/ui/PageActions";
@@ -96,8 +97,11 @@ export const Frame = () => {
       <GuidedHighlight />
       <CatalogBridge onMoved={onMoved} />
       <WebMcpDoor />
-      <ApprovalPrompt />
-      <ApprovalNotice />
+      {/* What opens over the page loads its words by itself, so the page behind never leaves the screen for it. */}
+      <Suspense fallback={null}>
+        <ApprovalPrompt />
+        <ApprovalNotice />
+      </Suspense>
       <Tour />
       <Background choice={settings.data?.settings.background ?? BACKGROUND_CHOICES.shipped} version={settings.dataUpdatedAt} />
       <div className={classes.strip} data-dock={reserved ? side : "none"}>
@@ -107,7 +111,7 @@ export const Frame = () => {
             <div ref={setTitle} className={classes.barTitle} />
             <div className={classes.barTools}>
               {/* The sections come first, so switching to one whose list has no tools leaves them in place. */}
-              <div ref={setSections} className={classes.barGroup} />
+              <div ref={setSections} className={classNames(classes.barGroup, classes.barSections)} />
               <div ref={setTools} className={classes.barGroup} />
               <div ref={setSearch} className={classes.barGroup} />
             </div>

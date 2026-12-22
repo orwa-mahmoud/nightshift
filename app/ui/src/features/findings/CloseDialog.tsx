@@ -10,12 +10,12 @@ import { useTranslation } from "react-i18next";
 import { FINDING_ACTIONS } from "./FindingActions";
 
 /** Closes one finding or several together: what became of them, each choice saying what it means, and the commit or the reason the log keeps. */
-export const CloseDialog = ({ projectId, findings, onClose }: Readonly<{ projectId: string; findings: readonly OpenFinding[]; onClose: () => void }>) => {
+export const CloseDialog = ({ projectId, findings, onClose, onDone }: Readonly<{ projectId: string; findings: readonly OpenFinding[]; onClose: () => void; onDone: (as: FindingDisposition) => void }>) => {
   const { t } = useTranslation(NAMESPACES.findings);
   const { t: tCommon } = useTranslation();
   const [as, setAs] = useState<FindingDisposition>("fixed");
   const [note, setNote] = useState("");
-  const closing = useActionClick(FINDING_ACTIONS.closeMany, onClose);
+  const closing = useActionClick(FINDING_ACTIONS.closeMany, () => { onDone(as); });
   const missing = as !== "ignored" && note.trim() === "";
   return (
     <Dialog opened onClose={onClose} title={findings.length === 1 ? t("close.title") : t("close.titleMany", { number: findings.length })} radius="lg">
@@ -40,7 +40,7 @@ export const CloseDialog = ({ projectId, findings, onClose }: Readonly<{ project
               ))}
             </Stack>
           </Radio.Group>
-          <TextInput label={as === "fixed" ? t("close.commit") : t("close.why")} description={as === "ignored" ? t("close.optional") : undefined} value={note} onChange={(event) => { setNote(event.currentTarget.value); }} data-autofocus />
+          <TextInput label={as === "fixed" ? t("close.commit") : t("close.why")} description={as === "fixed" ? t("close.commitHint") : as === "ignored" ? t("close.optional") : undefined} value={note} onChange={(event) => { setNote(event.currentTarget.value); }} data-autofocus />
           {closing.problem !== null && (
             <Alert color="red" variant="light" role="alert">
               {closing.problem}

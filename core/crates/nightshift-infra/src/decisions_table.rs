@@ -10,7 +10,11 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use nightshift_domain::decision::{is_notice_title, shown_title, PRIORITY};
+use nightshift_domain::decision::{
+    headline, is_notice_record, is_notice_title, is_revival_title, parse, shown_title, standing,
+    PRIORITY,
+};
+use nightshift_domain::inbox;
 use nightshift_domain::record;
 
 use crate::labels::Labels;
@@ -31,8 +35,6 @@ pub enum Table {
 
 static DAY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2}").expect("compiles"));
-static LOT_MARKER: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^ *(- )?(\*\*)?(Default|Rollback):").expect("compiles"));
 static LINK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\[([^\]]*)\]\([^)]*\)").expect("compiles"));
 static RECEIPT: LazyLock<Regex> =
@@ -140,12 +142,21 @@ struct Row {
     open: Option<String>,
 }
 
+/// One notice of a restart of the session.
+struct Restart {
+    title: String,
+    during: String,
+    day: String,
+    path: String,
+}
+
 struct Builder<'a> {
     page: Page,
     table: Table,
     priorities: &'a Labels,
     ranked: bool,
     ordered: Vec<Row>,
+    restarts: Vec<Restart>,
     receipts: HashMap<(String, String), (String, String)>,
 }
 
@@ -240,6 +251,34 @@ impl Builder<'_> {
         if title.is_empty() || self.table != Table::Notices {
             return;
         }
+        if is_revival_title(title) {
+            self.restarts.push(Restart {
+                title: title.to_owned(),
+                during: during.to_owned(),
+                day: day.to_owned(),
+                path: path.to_owned(),
+            });
+            return;
+        }
+        self.notice_row(title, during, day, path);
+    }
+
+    /// The restarts of the session as one row: how many there were, and the last of them.
+    fn sum_up_restarts(&mut self) {
+        self.restarts.sort_by(|a, b| a.day.cmp(&b.day));
+        let count = self.restarts.len();
+        let Some(last) = self.restarts.pop() else {
+            return;
+        };
+        let title = if count == 1 {
+            last.title
+        } else {
+            format!("The watchman brought the session back {count} times, this one last")
+        };
+        self.notice_row(&title, &last.during, &last.day, &last.path);
+    }
+
+    fn notice_row(&mut self, title: &str, during: &str, day: &str, path: &str) {
         let during = if raw_id(during) { "" } else { during };
         let date: String = day.chars().take(10).collect();
         let line = format!("| {} | {} | {date} |", self.link(title, path), cell(during));
@@ -269,7 +308,7 @@ impl Builder<'_> {
         }
         let get = |k: &str| value.get(k).cloned().unwrap_or_default();
         let or = |a: String, b: String| if a.is_empty() { b } else { a };
-        if get("kind") == "notice" || is_notice_title(&get("title")) {
+        if is_notice_record(&get("kind"), &get("title")) {
             self.add_notice(
                 &get("title"),
                 &or(get("during"), get("item")),
@@ -278,7 +317,12 @@ impl Builder<'_> {
             );
             return;
         }
-        let (status, item, by) = (get("status"), get("item"), get("by"));
+        let (item, by) = (get("item"), get("by"));
+        // An answer written into the words of an open record counts, as everywhere else.
+        let status = match get("status") {
+            status if status == "open" => standing(&text).word().to_owned(),
+            status => status,
+        };
         let title = if get("title").is_empty() {
             String::new()
         } else {
@@ -299,68 +343,29 @@ impl Builder<'_> {
         );
     }
 
-    fn bullet(&mut self, text: &str, path: &str, root: &str, day: &str) {
-        let title = text.find(" · ").map_or(text, |at| &text[..at]);
-        if is_notice_title(title) {
-            self.add_notice(title, "", day, path);
-            return;
-        }
-        let low = text.to_lowercase();
-        let has = |name: &str| low.contains(&format!(" · {name}"));
-        let mut status = "open";
-        if has("fixed") || has("answered") || has("accepted-tradeoff") {
-            status = "approved";
-        }
-        if has("ignored") {
-            status = "ignored";
-        }
-        if has("rejected-because") {
-            status = "rejected";
-        }
-        self.add(
-            &Decision {
-                title,
-                status,
-                item: "",
-                by: "",
-                day,
-                priority: "",
-            },
-            path,
-            root,
-        );
-    }
-
+    /// The entries a parking lot still holds, each read as an entry is everywhere else.
     fn lot(&mut self, base: &Path, path: &str, root: &str) {
         let day = DAY.find(path).map_or_default(|m| m.as_str().to_owned());
         let text = fs::read_to_string(base.join(path)).unwrap_or_default();
-        let mut entries: Vec<String> = Vec::new();
-        let mut on = false;
-        for line in text.split_terminator('\n') {
-            let line = line.strip_suffix('\r').unwrap_or(line);
-            if line.starts_with("---") && line[3..].chars().all(|c| c == ' ') {
-                entries.clear();
-                on = false;
-            } else if line.starts_with("Filed:")
-                || line.starts_with("- Filed:")
-                || line.trim_start_matches(' ').is_empty()
-                || line.starts_with('#')
-            {
-                on = false;
-            } else if LOT_MARKER.is_match(line) {
-                // A Default or Rollback line belongs to the bullet before it and adds nothing here.
-            } else if let Some(entry) = line.strip_prefix("- ") {
-                entries.push(entry.to_owned());
-                on = true;
-            } else if on {
-                if let Some(last) = entries.last_mut() {
-                    last.push(' ');
-                    last.push_str(line.trim_start_matches(' '));
-                }
+        for entry in inbox::read_lot(&text).below() {
+            let read = parse(entry);
+            if is_notice_title(&read.title) {
+                self.add_notice(&read.title, "", &day, path);
+                continue;
             }
-        }
-        for entry in entries {
-            self.bullet(&entry, path, root, &day);
+            let (title, _) = headline(&read.title, &read.rest);
+            self.add(
+                &Decision {
+                    title: &title,
+                    status: &read.status,
+                    item: "",
+                    by: &read.by,
+                    day: &day,
+                    priority: "",
+                },
+                path,
+                root,
+            );
         }
     }
 }
@@ -383,6 +388,7 @@ pub fn rows(base: &Path, paths: &[String], page: Page, table: Table, priorities:
         priorities,
         ranked,
         ordered: Vec::new(),
+        restarts: Vec::new(),
         receipts: HashMap::new(),
     };
     let mut others = Vec::new();
@@ -412,6 +418,7 @@ pub fn rows(base: &Path, paths: &[String], page: Page, table: Table, priorities:
             rows.decision(base, &path, &root);
         }
     }
+    rows.sum_up_restarts();
     Rows {
         open: rows.ordered.iter().filter_map(|r| r.open.clone()).collect(),
         lines: rows.ordered.into_iter().map(|r| r.line).collect(),

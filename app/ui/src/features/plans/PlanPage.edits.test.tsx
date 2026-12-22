@@ -136,7 +136,7 @@ describe("writing a plan on its page", () => {
     start();
     await userEvent.click(await screen.findByRole("radio", { name: "Checks and settings" }));
     const settings = await screen.findByTestId("shift-settings");
-    expect(settings).toHaveTextContent("No check runs. The built-in value.");
+    expect(settings).toHaveTextContent("No check runs.");
     expect(settings).toHaveTextContent("It asks you, waits 10 minutes, then goes on with other work. The project's setting.");
     expect(settings).toHaveTextContent("It starts nothing new after 5 hours, and finishes what is in hand. Set on this plan.");
     await userEvent.click(within(settings).getByRole("combobox", { name: "When the checks run" }));
@@ -151,8 +151,9 @@ describe("writing a plan on its page", () => {
     const { catalog } = start();
     await userEvent.click(await screen.findByRole("button", { name: "Add an item" }));
     await userEvent.type(await field("Title"), "Sweep the pier");
+    await userEvent.type(await field("What to build"), "- Sweep it clean.");
     await userEvent.click(within(screen.getByTestId("plan-item-editor")).getByRole("button", { name: "Add an item" }));
-    await waitFor(() => { expect(edits[0]).toMatchObject({ op: "add", title: "Sweep the pier" }); });
+    await waitFor(() => { expect(edits[0]).toMatchObject({ op: "add", title: "Sweep the pier", what: "- Sweep it clean." }); });
 
     await userEvent.click(screen.getByRole("button", { name: "More for Ring the bell." }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Move up" }));

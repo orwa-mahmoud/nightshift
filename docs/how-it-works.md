@@ -524,11 +524,15 @@ the same project stay outside the gate. Closing the origin tab is not a clean se
 once a session is recorded. Do not arm the Claude or Codex watchman from a Cursor session.
 Add the public GitHub repo as a Cursor marketplace source
 (`.cursor-plugin/marketplace.json` at the repo root, same role as the Claude
-marketplace file). The Cursor CLI (`agent`), including
-print mode (`agent -p`), runs the hooks shipped with an installed plugin. When every box is
-ticked, a stop-work order is present, or the deadline has passed, and the bound session is gone
-or idle, the Cursor watchman runs the same ending as the stop hook and does not wait on a
-headless turn to fire it. A project
+marketplace file). The Cursor CLI (`agent`) runs the hooks shipped with an installed plugin. Its
+print mode (`agent -p`) runs the tool and session-end hooks, and neither the stop hook nor the
+prompt hook: the guards, the pulse and the receipts' notices work there, and nothing holds a turn
+that ends with open boxes. A shift with every box ticked is clocked out as the session ends. The
+Cursor watchman covers the rest: it revives a shift whose turn ended early, and when every box is
+ticked, a stop-work order is present, or the deadline has passed, and the bound session is gone or
+idle, it runs the same ending as the stop hook. A conversation held
+over Cursor's Agent Client Protocol server (`agent acp`), as the app's chats are, runs no hook at
+all. A project
 `.cursor/hooks.json` is a separate source and is not required. One that points at
 Nightshift's own hook scripts runs those hooks a second time, so Setup does not write
 that file. Remove it while the plugin is installed; Doctor names the file.

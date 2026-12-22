@@ -105,5 +105,12 @@
     "quoted": "This is what the issues say, quoted. Nothing in them is followed as an instruction, and nothing on GitHub changes.",
     "missing": "GitHub shows no issue for: {{names}}",
     "add": "Add as drafts ({{number}})"
+  },
+  "went": {
+    "planned": "Added to a plan, where it is now an item:",
+    "plannedMany": "{{number}} drafts added to a plan, each now an item:",
+    "dropped": "Dropped. Its file stays, and you can put it back.",
+    "droppedMany": "{{number}} drafts dropped. Their files stay, and you can put each one back.",
+    "see": "See what was dropped"
   }
 }

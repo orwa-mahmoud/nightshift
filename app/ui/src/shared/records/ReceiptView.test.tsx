@@ -122,7 +122,7 @@ describe("a receipt laid out by its parts", () => {
     const header = part("header");
     expect(header.getByText("Item 2")).toBeInTheDocument();
     expect(header.getByTestId("receipt-state")).toHaveTextContent("Done");
-    expect(header.getByTestId("receipt-tokens")).toHaveAccessibleName(/Input 800.*Cache read 2,000.*Output 300/);
+    expect(part("sessions").getByTestId("receipt-tokens")).toHaveAccessibleName(/Input 800.*Cache read 2,000.*Output 300/);
     expect(header.getByText(/Cursor · Composer 2\.5, Claude Code · Opus 5/)).toBeInTheDocument();
 
     const stated = part("checks").getAllByTestId("stated-check");
@@ -203,6 +203,15 @@ describe("a receipt laid out by its parts", () => {
     for (const mark of ["## ", "| ---", "<!--", "session-data", "](./", "**"]) expect(text, mark).not.toContain(mark);
     // The only block of code is the output the receipt itself fenced under a check.
     expect([...screen.getByTestId("receipt-view").querySelectorAll("pre")].map((block) => block.textContent)).toEqual(["142 passed"]);
+  });
+
+  it("names the sections that say none in one line, and keeps where the time went out of the last section", async () => {
+    stubFetch(() => new Response(null, { status: 404 }));
+    const table = "<!-- nightshift:time-states -->\n| Where the time went | |\n| --- | --- |\n| working | 41s |\n<!-- /nightshift:time-states -->";
+    await show(`# 2. Keep the column heading.\n\n${USAGE}\n\n## What was delivered\n\nThe heading.\n\n## Tried and rejected\n\n- None.\n\n## Outputs\n\nNone.\n\n${table}`);
+    expect(partsOf()).toEqual(["header", "gates", "delivered", "sessions"]);
+    expect(screen.getByTestId("receipt-none")).toHaveTextContent("Tried and rejected · Outputs");
+    expect(within(screen.getByLabelText("Time and tokens")).getByRole("cell", { name: "41s" })).toBeInTheDocument();
   });
 
   it("shows each gate's recorded result with every attempt in order, and never reads a check that did not run as passed", async () => {
@@ -395,7 +404,7 @@ describe("reviewing a finished item from its receipt", () => {
     expect(bar.getAllByTestId("review-verdict").map((line) => line.getAttribute("data-verdict"))).toEqual(["accepted", "sent-back"]);
     expect(bar.getByText(/The PDF still shows the old heading\. Revision r4k2 went to the next shift\./)).toBeInTheDocument();
 
-    const under = (section: string) => within(screen.getAllByTestId("section-comments").find((block) => block.getAttribute("data-section") === section) ?? document.body);
+    const under = (section: string) => within(screen.getByLabelText(section));
     const evidence = under("Evidence").getAllByTestId("receipt-comment");
     expect(evidence.map((comment) => [comment.getAttribute("data-kind"), comment.getAttribute("data-state")])).toEqual([["question", "resolved"], ["note", "kept"]]);
     expect(within(evidence[0] ?? document.body).getByTestId("comment-reply")).toHaveTextContent("resolved by abc1234Yes, since the fix.");

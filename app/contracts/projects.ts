@@ -55,6 +55,8 @@ export interface ProjectOverview {
   readonly plansWaiting: readonly { readonly plan: string; readonly link: string }[];
   /** The latest shift that is not running; null when there was none. */
   readonly lastShift: OverviewShift | null;
+  /** Its settings file is there and cannot be used, so no shift can start until it is put right. */
+  readonly settingsDamaged: boolean;
 }
 
 export interface ProjectsOverview {
