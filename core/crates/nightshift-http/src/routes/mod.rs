@@ -19,6 +19,7 @@ mod drafts;
 mod findings;
 mod health;
 mod history;
+mod missing;
 mod plans;
 mod retention;
 mod schedules;
@@ -327,9 +328,13 @@ fn client_error(body: &[u8]) -> Answer {
     Answer::no_content()
 }
 
-/// The answer to one call.
+/// The answer to one call; one that names what is not there says what is.
 #[must_use]
 pub fn route(shared: &Shared, call: &Call) -> Answer {
+    missing::named(shared, crate::path_of(call.url), answered(shared, call))
+}
+
+fn answered(shared: &Shared, call: &Call) -> Answer {
     if let Some(answer) = shifts::route(call)
         .or_else(|| plans::manage_route(call))
         .or_else(|| plans::route(call))

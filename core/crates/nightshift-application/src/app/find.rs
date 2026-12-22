@@ -17,6 +17,7 @@ use nightshift_domain::url_text::percent_encoded;
 use super::chat::{Chat, Summary};
 use super::contract::text;
 use super::council::Councils;
+use super::projects::{self, State};
 use super::records::{in_folder, layout, RecordError};
 use super::shifts::{self, ReceiptKind, Shift};
 
@@ -37,17 +38,24 @@ pub(super) const HEALTH_TAB: &str = "?tab=health";
 /// The shift page's section that lists its evidence.
 const EVIDENCE_SECTION: &str = "?section=receipts";
 
-/// Why nothing works in the project whose id is `id`: its folder is gone, or the person's list
-/// holds no such project, with the ones it does.
+/// Why nothing can be done in the project whose id is `id`: the person's list holds none of that id,
+/// with the ones it does, or its folder is gone, not set up or kept by an earlier version.
 #[must_use]
 pub fn no_project(id: &str) -> String {
-    let all = match super::projects::list() {
+    let all = match projects::list() {
         Ok((_, all)) => all,
         Err(why) => return why,
     };
-    match all.iter().find(|p| p.id == id) {
-        Some(gone) => format!("the folder of {} is no longer at {}", gone.name, gone.path),
-        None => PROJECT.refusal(id, all.iter().map(|p| titled(&p.id, &p.name))),
+    let Some(p) = all.iter().find(|p| p.id == id) else {
+        return PROJECT.refusal(id, all.iter().map(|p| titled(&p.id, &p.name)));
+    };
+    match p.state {
+        State::NotSetUp => format!("{} is not set up for Nightshift yet", p.name),
+        State::Older => format!(
+            "the records of {} are an earlier version's and have to be migrated first",
+            p.name
+        ),
+        State::Missing | State::Ready => format!("{} is not at {}", p.name, p.path),
     }
 }
 
@@ -554,10 +562,10 @@ pub fn among(
 /// # Errors
 /// The project list or a project's records cannot be read.
 pub fn find(chat: &Chat, councils: &Councils, request: &str) -> Result<Vec<Destination>, String> {
-    let (_, listed) = super::projects::list()?;
+    let (_, listed) = projects::list()?;
     let projects = listed
         .into_iter()
-        .filter(|p| p.state == super::projects::State::Ready)
+        .filter(|p| p.state == State::Ready)
         .map(|p| Project {
             path: Path::new(&p.path).to_path_buf(),
             id: p.id,

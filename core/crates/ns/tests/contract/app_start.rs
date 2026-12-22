@@ -310,6 +310,22 @@ fn a_start_whose_watchman_did_not_arm_says_why_and_can_try_again() {
 }
 
 #[test]
+fn a_name_that_nothing_has_is_answered_with_the_names_there_are() {
+    let person = Person::new("app-misspelled", &[CLAUDE_COPY]);
+    let app = App::opened_from(&person, CLAUDE_COPY);
+    let project = app.shifts().trim_end_matches("/shifts").to_owned();
+    for (path, there) in [
+        (format!("{project}/plans/nite-work"), "night-work"),
+        (format!("{project}x/plans/night-work"), &project["/api/projects/".len()..]),
+    ] {
+        let (status, answer) = app.call("GET", &path, &Value::Null);
+        assert_eq!(status, 404, "{answer}");
+        let why = answer["detail"].as_str().unwrap_or_default();
+        assert!(why.contains(there), "{path}: {answer}");
+    }
+}
+
+#[test]
 fn a_shift_the_owner_runs_without_a_watchman_is_not_reported_as_unwatched() {
     let person = Person::new("app-watch-off", &[CLAUDE_COPY]);
     let mut rules: Value = serde_json::from_str(TEMPLATE).expect("the template");

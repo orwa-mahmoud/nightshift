@@ -4632,7 +4632,7 @@ fn the_narrowest_choice_applies_and_clearing_it_restores_the_wider_one() {
             council: None,
             character: Some(mine.clone()),
         }),
-        Err(CharacterError::Unknown(_))
+        Err(CharacterError::Invalid(why)) if why.contains(&project)
     ));
     assert!(matches!(
         characters.choose(&Choice {

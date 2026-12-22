@@ -399,7 +399,7 @@ impl Characters {
                 let project = target()?;
                 super::projects::by_id(&project)
                     .map_err(CharacterError::Store)?
-                    .ok_or_else(|| CharacterError::Unknown(project.clone()))?;
+                    .ok_or_else(|| CharacterError::Invalid(super::find::no_project(&project)))?;
                 kept(project)
             }
             Scope::Session => self
