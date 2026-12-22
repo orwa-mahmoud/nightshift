@@ -97,8 +97,11 @@ export const Frame = () => {
       <GuidedHighlight />
       <CatalogBridge onMoved={onMoved} />
       <WebMcpDoor />
-      <ApprovalPrompt />
-      <ApprovalNotice />
+      {/* What opens over the page loads its words by itself, so the page behind never leaves the screen for it. */}
+      <Suspense fallback={null}>
+        <ApprovalPrompt />
+        <ApprovalNotice />
+      </Suspense>
       <Tour />
       <Background choice={settings.data?.settings.background ?? BACKGROUND_CHOICES.shipped} version={settings.dataUpdatedAt} />
       <div className={classes.strip} data-dock={reserved ? side : "none"}>

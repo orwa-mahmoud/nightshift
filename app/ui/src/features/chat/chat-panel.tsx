@@ -4,7 +4,7 @@ import { ASSISTANT, useChatPanel } from "@shared/chat/panel";
 import { ActionIcon, FocusTrap, Group, Text, ThemeIcon, Tooltip } from "@mantine/core";
 import { useReturnFocus } from "@shared/hooks/use-return-focus";
 import { IconArrowsMaximize, IconArrowsMinimize, IconListDetails, IconPlus, IconSparkles, IconX } from "@tabler/icons-react";
-import type { KeyboardEvent } from "react";
+import { type KeyboardEvent, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import type { ChatPlace } from "./chat-place";
@@ -100,15 +100,18 @@ export const ChatPanel = ({ place }: Readonly<{ place: AssistantPlace }>) => {
           </Group>
         </header>
         <div className={classes.body}>
-          <ChatView
-            key={panel.target.key}
-            sessionId={panel.target.sessionId}
-            place="panel"
-            purpose={panel.target.purpose}
-            {...(panel.target.projectId === undefined ? {} : { projectId: panel.target.projectId })}
-            onStarted={panel.show}
-            onMove={move}
-          />
+          {/* The conversation loads its words when it first opens: until then the panel waits, not the page behind it. */}
+          <Suspense fallback={null}>
+            <ChatView
+              key={panel.target.key}
+              sessionId={panel.target.sessionId}
+              place="panel"
+              purpose={panel.target.purpose}
+              {...(panel.target.projectId === undefined ? {} : { projectId: panel.target.projectId })}
+              onStarted={panel.show}
+              onMove={move}
+            />
+          </Suspense>
         </div>
       </dialog>
     </FocusTrap>
