@@ -25,7 +25,7 @@ export const chooseCharacter = (choice: CharacterChoice) => sendJson<CharactersR
 /**
  * After a character or a choice changes: the characters are read again, or taken from the answer
  * when it carries them, and so is everything that shows an effective character, the conversations
- * and the councils. A choice sends no live event, so this is what brings the screens up to date.
+ * and the councils. The live event does the same for a change made anywhere else.
  */
 export const refreshCharacters = (queryClient: QueryClient, after?: CharactersResponse): void => {
   if (after === undefined) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.characters });

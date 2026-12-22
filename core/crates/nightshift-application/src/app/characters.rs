@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use serde_json::{json, Value};
 
@@ -68,12 +68,32 @@ fn from_skills(e: SkillError) -> CharacterError {
     }
 }
 
+/// The records a screen of characters shows, as the store keeps them.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Records {
+    characters: Vec<(String, String)>,
+    choices: Vec<CharacterChoice>,
+    libraries: Vec<(String, String)>,
+}
+
+impl Records {
+    fn read(store: &AppStore) -> Result<Self, String> {
+        Ok(Self {
+            characters: store.characters()?,
+            choices: store.character_choices()?,
+            libraries: store.skill_libraries()?,
+        })
+    }
+}
+
 /// Every character of the person.
 pub struct Characters {
     chat: Arc<Chat>,
     councils: Arc<Councils>,
     skills: Arc<Skills>,
     store: Lazy,
+    /// The records at the last look.
+    seen: Mutex<Records>,
 }
 
 /// An example a change names must be one of the contract's.
@@ -142,24 +162,75 @@ fn made(book: &Book, change: &Value) -> Result<Character, CharacterError> {
         .map_err(CharacterError::Invalid)
 }
 
-/// Make a character in `store` from its name and the text it is told.
+/// Every skill `now` has that `was` did not is one `skills` offers. One it already had is kept as
+/// it is even when its source is gone, so the person sees it missing and decides.
+fn check_added_skills(
+    skills: &Skills,
+    was: Option<&Character>,
+    now: &Character,
+) -> Result<(), CharacterError> {
+    let had = |s: &&domain::CharacterSkill| {
+        was.is_some_and(|w| w.skills.iter().any(|o| o.skill == s.skill))
+    };
+    let added: Vec<_> = now.skills.iter().filter(|s| !had(s)).collect();
+    if added.is_empty() {
+        return Ok(());
+    }
+    let listing = skills.listing().map_err(from_skills)?;
+    match added.iter().find(|s| listing.find(&s.skill).is_none()) {
+        Some(s) => Err(CharacterError::Invalid(format!(
+            "{} cannot be added: its source does not offer a skill of that key now",
+            s.skill.key
+        ))),
+        None => Ok(()),
+    }
+}
+
+fn put(store: &AppStore, c: &Character) -> Result<(), CharacterError> {
+    store
+        .put_character(&c.id, &record(c)?)
+        .map_err(CharacterError::Store)
+}
+
+/// Make a character in `store` from `change`, from an example or from nothing, with skills that
+/// `skills` offers.
 ///
 /// # Errors
-/// No name, or the store cannot be read or written.
+/// A field that cannot take its value, an example that is not one, a skill no source offers, no
+/// name, or a store that cannot be read or written.
 pub fn create_in(
     store: &AppStore,
-    name: &str,
-    instructions: &str,
+    skills: &Skills,
+    change: &Value,
 ) -> Result<Character, CharacterError> {
-    let book = book_in(store).map_err(CharacterError::Store)?;
-    let made = made(
-        &book,
-        &json!({ "name": name, "instructions": instructions }),
-    )?;
-    store
-        .put_character(&made.id, &record(&made)?)
-        .map_err(CharacterError::Store)?;
+    let made = made(&book_in(store).map_err(CharacterError::Store)?, change)?;
+    check_added_skills(skills, None, &made)?;
+    put(store, &made)?;
     Ok(made)
+}
+
+/// Change the character `id` in `store`: each field `change` names is set, the rest stay. Its id
+/// stays, so everything it did keeps pointing at it; what was recorded keeps the name it had then.
+/// A retired character is kept and takes no new work.
+///
+/// # Errors
+/// No such character, a field that cannot take its value, an added skill no source offers, or a
+/// store that cannot be read or written.
+pub fn change_in(
+    store: &AppStore,
+    skills: &Skills,
+    id: &str,
+    change: &Value,
+) -> Result<Character, CharacterError> {
+    check_example(change)?;
+    let book = book_in(store).map_err(CharacterError::Store)?;
+    let was = book
+        .find(id)
+        .ok_or_else(|| CharacterError::Unknown(id.to_owned()))?;
+    let changed = was.changed(change).map_err(CharacterError::Invalid)?;
+    check_added_skills(skills, Some(was), &changed)?;
+    put(store, &changed)?;
+    Ok(changed)
 }
 
 impl Characters {
@@ -177,6 +248,7 @@ impl Characters {
             councils: Arc::clone(councils),
             skills: Arc::clone(skills),
             store: Lazy::new(app_folder),
+            seen: Mutex::default(),
         });
         let source: Weak<dyn CharacterSource> =
             Arc::downgrade(&characters) as Weak<dyn CharacterSource>;
@@ -190,7 +262,31 @@ impl Characters {
     /// # Errors
     /// A character or a choice cannot be read.
     pub fn load(&self) -> Result<(), CharacterError> {
+        self.is_news()?;
         self.chat.refresh_characters().map_err(from_chat)
+    }
+
+    /// Look at the characters, the choices and the libraries again: whether one is other than at
+    /// the last look, whoever changed it, the app or `ns character`. Every conversation then sees
+    /// which character applies to it.
+    ///
+    /// # Errors
+    /// A record cannot be read.
+    pub fn look_again(&self) -> Result<bool, CharacterError> {
+        let news = self.is_news()?;
+        if news {
+            self.chat.refresh_characters().map_err(from_chat)?;
+        }
+        Ok(news)
+    }
+
+    /// Whether the records are other than at the last look, which this one becomes.
+    fn is_news(&self) -> Result<bool, CharacterError> {
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = self.with_store(Records::read)?;
+        let news = *seen != now;
+        *seen = now;
+        Ok(news)
     }
 
     fn with_store<T>(
@@ -222,67 +318,22 @@ impl Characters {
         }))
     }
 
-    /// Make a character from `change`, from an example or from nothing.
+    /// Make a character; see [`create_in`].
     ///
     /// # Errors
-    /// A field that cannot take its value, an example that is not one, or no name.
+    /// Those of [`create_in`].
     pub fn create(&self, change: &Value) -> Result<Character, CharacterError> {
-        let made = made(&self.book()?, change)?;
-        self.check_added_skills(None, &made)?;
-        let text = record(&made)?;
-        self.with_store(|store| store.put_character(&made.id, &text))?;
-        Ok(made)
+        self.with_store(|store| Ok(create_in(store, &self.skills, change)))?
     }
 
-    /// Change a character: each field `change` names is set, the rest stay. Its id stays, so
-    /// everything it did keeps pointing at it; what was recorded keeps the name it had then.
+    /// Change a character, and let every conversation see it; see [`change_in`].
     ///
     /// # Errors
-    /// No such character, or a field that cannot take its value.
+    /// Those of [`change_in`].
     pub fn change(&self, id: &str, change: &Value) -> Result<Character, CharacterError> {
-        check_example(change)?;
-        let book = self.book()?;
-        let was = book
-            .find(id)
-            .ok_or_else(|| CharacterError::Unknown(id.to_owned()))?;
-        let changed = was.changed(change).map_err(CharacterError::Invalid)?;
-        self.check_added_skills(Some(was), &changed)?;
-        let text = record(&changed)?;
-        self.with_store(|store| store.put_character(id, &text))?;
+        let changed = self.with_store(|store| Ok(change_in(store, &self.skills, id, change)))??;
         self.chat.refresh_characters().map_err(from_chat)?;
         Ok(changed)
-    }
-
-    /// Every skill `now` has that `was` did not is one its source offers. One it already had is
-    /// kept as it is even when its source is gone, so the person sees it missing and decides.
-    fn check_added_skills(
-        &self,
-        was: Option<&Character>,
-        now: &Character,
-    ) -> Result<(), CharacterError> {
-        let had = |s: &&nightshift_domain::character::CharacterSkill| {
-            was.is_some_and(|w| w.skills.iter().any(|o| o.skill == s.skill))
-        };
-        let added: Vec<_> = now.skills.iter().filter(|s| !had(s)).collect();
-        if added.is_empty() {
-            return Ok(());
-        }
-        let listing = self.skills.listing().map_err(from_skills)?;
-        match added.iter().find(|s| listing.find(&s.skill).is_none()) {
-            Some(s) => Err(CharacterError::Invalid(format!(
-                "{} cannot be added: its source does not offer a skill of that key now",
-                s.skill.key
-            ))),
-            None => Ok(()),
-        }
-    }
-
-    /// Retire a character: it is kept, takes no new work, and everything it did keeps its name.
-    ///
-    /// # Errors
-    /// No such character, or its record cannot be kept.
-    pub fn retire(&self, id: &str) -> Result<Character, CharacterError> {
-        self.change(id, &json!({ "retired": true }))
     }
 
     /// Make a choice of character in one scope, or clear it.

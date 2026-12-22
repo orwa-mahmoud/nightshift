@@ -79,7 +79,9 @@ impl CharacterSkill {
         })
     }
 
-    fn to_json(&self) -> Value {
+    /// As the app contract shapes it.
+    #[must_use]
+    pub fn to_json(&self) -> Value {
         json!({ "source": self.skill.source, "key": self.skill.key, "enabled": self.enabled })
     }
 }

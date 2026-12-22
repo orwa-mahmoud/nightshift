@@ -17,9 +17,10 @@ Open **More → Characters** and make one from nothing or from an example. Each 
   conversation; you apply a seat yourself.
 - **Skills** — the skills it has, each switched on or off.
 
-In a conversation with an agent, ask for a character by what it should be like: the agent makes it with
-`ns character new`, and `ns character all` lists the ones you have. They are the same ones the page
-shows.
+In a conversation with an agent, ask for a character by what it should be like, or for a change to one: the
+agent makes it with `ns character new`, reads it with `ns character show`, changes it with
+`ns character change`, and retires or restores it. `ns character all` lists the ones you have. They are the
+same ones the page shows, and an open page follows each change.
 
 Choose where a character applies on the page: your default, a project, a conversation or a
 council participant. The narrowest choice applies. Retiring a character keeps it and everything it
@@ -57,7 +58,8 @@ Skills come from sources, listed under **Skills** on the Characters page:
   Nightshift finds every `SKILL.md` in the folder and a few levels below it, skipping hidden
   folders, `node_modules` and `target`. A linked folder that is itself a skill counts; links to
   other folders are not followed. It only reads a library: it never changes, installs or runs
-  anything in one.
+  anything in one. An agent adds one with `ns character library add` and forgets one with
+  `ns character library remove`.
 
 A skill is known by its source and its key, so two libraries can each hold a skill of the same
 name, and a character can have both. Two packages of one library that share a name are both listed

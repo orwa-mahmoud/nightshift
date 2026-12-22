@@ -3544,7 +3544,7 @@ fn the_owners_decision_goes_on_the_plans_record_with_every_position() {
     ));
 }
 
-use nightshift_application::app::characters::{CharacterError, Characters, Choice};
+use nightshift_application::app::characters::{change_in, CharacterError, Characters, Choice};
 use nightshift_application::app::skills::{SkillError, Skills};
 use nightshift_domain::character::{Scope, NO_CHARACTER};
 
@@ -3681,15 +3681,9 @@ fn skill_package(folder: &std::path::Path, key: &str, words: &str) {
 }
 
 fn added_library(skills: &Skills, name: &str, path: &std::path::Path) -> String {
-    let listing = skills
+    skills
         .add_library(&json!({ "name": name, "path": path.to_string_lossy() }))
-        .expect("the library is added");
-    listing["sources"]
-        .as_array()
-        .and_then(|all| all.iter().find(|s| s["name"] == name))
-        .and_then(|s| s["id"].as_str())
-        .expect("the library is listed")
-        .to_owned()
+        .expect("the library is added")
 }
 
 fn skill_ref(source: &str, key: &str) -> nightshift_domain::skill::SkillRef {
@@ -4382,6 +4376,24 @@ fn a_restart_keeps_the_binding_and_records_nothing_new_until_it_changes() {
 }
 
 #[test]
+fn a_character_another_program_changes_is_seen_by_the_app_once() {
+    let computer = Computer::new("characters-elsewhere");
+    computer.install_all();
+    let (chat, _councils, characters, skills) = skills_on(&computer);
+    let ada = character(&characters, &json!({ "name": "Ada" }));
+    let id = probe_session(&chat);
+    choose(&characters, Scope::Session, Some(&id), Some(&ada));
+    characters.look_again().expect("the app's own changes");
+    let store = nightshift_infra::app_store::AppStore::open(&computer.root.join("app"))
+        .expect("the store opens beside the app");
+    change_in(&store, &skills, &ada, &json!({ "retired": true })).expect("it is changed");
+    assert_eq!(acting_of(&chat, &id)["character"], ada.as_str());
+    assert_eq!(characters.look_again(), Ok(true));
+    assert_eq!(acting_of(&chat, &id)["character"], Value::Null);
+    assert_eq!(characters.look_again(), Ok(false));
+}
+
+#[test]
 fn a_retired_character_takes_no_new_work_and_keeps_what_it_did() {
     let computer = Computer::new("characters-retire");
     computer.install_all();
@@ -4390,7 +4402,9 @@ fn a_retired_character_takes_no_new_work_and_keeps_what_it_did() {
     let id = probe_session(&chat);
     choose(&characters, Scope::Session, Some(&id), Some(&ada));
     exchange(&chat, &id, "one", "fine", None);
-    let retired = characters.retire(&ada).expect("it is retired");
+    let retired = characters
+        .change(&ada, &json!({ "retired": true }))
+        .expect("it is retired");
     assert!(retired.retired);
     assert_eq!(
         acting_of(&chat, &id),

@@ -17,6 +17,8 @@ export const EVENT_TYPES = {
   catalogAnswer: "catalog-answer",
   timeline: "timeline",
   schedulesChanged: "schedules-changed",
+  /** A character, a choice of one or a skill library changed, in the app or by `ns character`. Screens read them again. */
+  charactersChanged: "characters-changed",
   /** A planning council changed: an answer, an edit, a decision or a participant. Screens read it again. */
   councilChanged: "council-changed",
   /** A plan's proposal board changed: a change, an answer or a dispatch. Screens read it again. */
@@ -27,6 +29,7 @@ export type AppEvent =
   | { readonly type: typeof EVENT_TYPES.projectsChanged; readonly at: string }
   /** The server read the schedules again, after a change in a project's or the person's schedule records. */
   | { readonly type: typeof EVENT_TYPES.schedulesChanged; readonly at: string }
+  | { readonly type: typeof EVENT_TYPES.charactersChanged; readonly at: string }
   | { readonly type: typeof EVENT_TYPES.chatDeleted; readonly sessionId: string; readonly at: string }
   | { readonly type: typeof EVENT_TYPES.councilChanged; readonly councilId: string; readonly projectId: string; readonly at: string }
   | { readonly type: typeof EVENT_TYPES.boardChanged; readonly projectId: string; readonly planKey: string; readonly at: string }

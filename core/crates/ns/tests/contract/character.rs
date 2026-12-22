@@ -808,3 +808,108 @@ fn a_character_made_from_the_command_line_is_one_a_line_can_name() {
     let (told, code) = ns(&f, &["character"]);
     assert!(code == 0 && told.contains(words), "{told}");
 }
+
+/// `ns character` with `args`, which did what they say.
+fn done(f: &Fixture, args: &[&str]) -> String {
+    let mut all = vec!["character"];
+    all.extend(args);
+    let (said, code) = ns(f, &all);
+    assert_eq!(code, 0, "{said}");
+    said
+}
+
+#[test]
+fn a_change_from_the_command_line_sets_what_it_names_and_a_refused_one_sets_nothing() {
+    let (f, _) = night("character-changed");
+    let agents = "claude/work model opus effort high, cursor";
+    let skills = "with personal/charts without personal/pdf";
+    done(
+        &f,
+        &["change", "k3x9", "--agents", agents, "--skills", skills],
+    );
+    let shown = done(&f, &["show", "k3x9"]);
+    for kept in [agents, skills, "Ada doubts every number."] {
+        assert!(shown.contains(kept), "{kept} in {shown}");
+    }
+    for (refused, status) in [
+        (&["change", "nobody", "--name", "Bea"][..], 1),
+        (&["retire", "nobody"], 1),
+        (&["restore", "nobody"], 1),
+        (&["change", "k3x9", "--name", " "], 1),
+        (&["change", "k3x9", "--skills", "with personal/gone"], 1),
+        (&["change", "k3x9", "--name", "Bea", "--agents", "opus"], 1),
+        (&["change", "k3x9"], 2),
+    ] {
+        let mut args = vec!["character"];
+        args.extend(refused);
+        let (said, code) = ns(&f, &args);
+        assert_eq!(code, status, "{refused:?}: {said}");
+    }
+    assert_eq!(done(&f, &["show", "k3x9"]), shown);
+
+    done(
+        &f,
+        &["change", "k3x9", "--agents", "none", "--skills", "none"],
+    );
+    let emptied = done(&f, &["show", "k3x9"]);
+    assert!(
+        !emptied.contains("personal/") && !emptied.contains("opus"),
+        "{emptied}"
+    );
+}
+
+#[test]
+fn a_character_retired_from_the_command_line_takes_no_work_until_it_is_restored() {
+    let (f, _) = night("character-retired");
+    let stands_in_the_way = || done(&f, &["list"]).contains("problem: ");
+    f.file(
+        "shifts/night/punch-list.md",
+        &LIST.replace(r#"quick as "Zed" (z9z9)"#, "quick"),
+    );
+    assert!(!stands_in_the_way());
+    done(&f, &["retire", "k3x9"]);
+    assert!(stands_in_the_way());
+    done(&f, &["restore", "k3x9"]);
+    assert!(!stands_in_the_way());
+}
+
+#[test]
+fn a_library_is_added_and_forgotten_from_the_command_line_and_a_character_keeps_its_skill() {
+    let (f, _) = night("character-library");
+    let folder = f.project.join(".home/team");
+    skill(&folder.join("lint"), "lint", "LINT BODY");
+    let folder = folder.display().to_string();
+    let add = ["library", "add", "--name", "Team", "--path", &folder];
+    let said = done(&f, &add);
+    let id = said
+        .lines()
+        .find_map(|l| l.strip_prefix("ok library add "))
+        .expect("its id");
+    let lint = format!("{id}/lint");
+    assert!(said.contains(&format!("skill\t{lint}\t")), "{said}");
+    done(&f, &["change", "b2b2", "--skills", &format!("with {lint}")]);
+
+    for refused in [
+        &[
+            "library",
+            "add",
+            "--name",
+            "Other",
+            "--path",
+            &format!("{folder}/gone"),
+        ][..],
+        &["library", "remove", "nothing"],
+    ] {
+        let mut args = vec!["character"];
+        args.extend(refused);
+        let (said, code) = ns(&f, &args);
+        assert_eq!(code, 1, "{refused:?}: {said}");
+    }
+
+    let said = done(&f, &["library", "remove", id]);
+    assert!(said.contains(&lint) && said.contains("(b2b2)"), "{said}");
+    assert!(!done(&f, &["all"]).contains(&lint));
+    assert!(done(&f, &["show", "b2b2"]).contains(&lint));
+    done(&f, &add);
+    assert!(done(&f, &["all"]).contains(&lint), "it is offered again");
+}

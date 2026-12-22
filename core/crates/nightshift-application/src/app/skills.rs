@@ -5,7 +5,7 @@
 //! they have; what a skill says is read here, from its source, each time it is needed.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::{json, Value};
@@ -70,7 +70,7 @@ impl Library {
 
 /// A library's id, from its folder: the same folder added again is the same source, so the
 /// characters that kept its skills find them again.
-fn library_id(path: &std::path::Path) -> String {
+fn library_id(path: &Path) -> String {
     let digest = nightshift_domain::retention::sha256_hex(path.to_string_lossy().as_bytes());
     digest[..LIBRARY_ID_LEN].to_owned()
 }
@@ -107,6 +107,28 @@ pub struct Listing {
 }
 
 impl Listing {
+    /// Every library the person added, by its id, its name and its folder.
+    pub fn libraries(&self) -> impl Iterator<Item = (&str, &str, &Path)> {
+        self.sources
+            .iter()
+            .filter(|s| s.id != personal())
+            .map(|s| (s.id.as_str(), s.name.as_str(), s.path.as_path()))
+    }
+
+    /// What cannot be offered, each by its source's id, its folder and why: a whole source, or a
+    /// package in one.
+    pub fn problems(&self) -> impl Iterator<Item = (&str, &Path, &str)> {
+        let whole = self
+            .sources
+            .iter()
+            .filter_map(|s| Some((s.id.as_str(), s.path.as_path(), s.problem.as_deref()?)));
+        let packages = self
+            .problems
+            .iter()
+            .map(|(id, folder, why)| (id.as_str(), folder.as_path(), why.as_str()));
+        whole.chain(packages)
+    }
+
     /// The skill `r` names, when it can be offered.
     #[must_use]
     pub fn find(&self, r: &SkillRef) -> Option<&Listed> {
@@ -479,13 +501,13 @@ impl Skills {
         })
     }
 
-    /// Add a local folder of skill packages as a library, from a `SkillLibraryDraft`. Nothing in
-    /// it is copied, installed or run.
+    /// Add a local folder of skill packages as a library, from a `SkillLibraryDraft`, and answer
+    /// its id. Nothing in it is copied, installed or run.
     ///
     /// # Errors
     /// A name that is blank or already used, a path that is not an existing folder or is already a
     /// library, or a record that cannot be kept.
-    pub fn add_library(&self, draft: &Value) -> Result<Value, SkillError> {
+    pub fn add_library(&self, draft: &Value) -> Result<String, SkillError> {
         only(draft, &["name", "path"], "a new skill library")?;
         let name = required(draft, "name")?.trim().to_owned();
         if name.is_empty() || name.contains(['\n', '\r']) {
@@ -542,7 +564,7 @@ impl Skills {
         };
         let record = library.to_record().to_string();
         self.with_store(|store| store.put_skill_library(&library.id, &record))?;
-        self.list()
+        Ok(library.id)
     }
 
     /// Forget the library `id`. Its folder is left as it is, and a character that has one of its
@@ -550,12 +572,11 @@ impl Skills {
     ///
     /// # Errors
     /// No such library, or a record that cannot be kept.
-    pub fn remove_library(&self, id: &str) -> Result<Value, SkillError> {
+    pub fn remove_library(&self, id: &str) -> Result<(), SkillError> {
         if !self.libraries()?.iter().any(|l| l.id == id) {
             return Err(SkillError::Unknown(id.to_owned()));
         }
-        self.with_store(|store| store.remove_skill_library(id))?;
-        self.list()
+        self.with_store(|store| store.remove_skill_library(id))
     }
 
     /// The skills of `refs` that can be offered now, in their order, as an agent is told them.

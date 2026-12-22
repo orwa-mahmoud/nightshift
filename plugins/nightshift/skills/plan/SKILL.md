@@ -150,7 +150,8 @@ An item's own lines, later, only when the owner asks for them on that item.
 skill, add it to that agent's line, whichever it is (`- Main:`, `- Builders:`, `Builder:`, `Review:`,
 `Fallback:`, a candidate, a Judge): `claude model opus as "Ada" (k3x9) with personal/charts without
 personal/pdf`. `ns character all` prints their characters and skills in those words, and `ns character new
---name <name> --text <how it works>` makes one they describe. `as no character` says none. Without a model
+--name <name> --text <how it works>` makes one they describe; `show`, `change`, `retire` and `restore` take
+its id, and `library add` offers a folder of skills. `as no character` says none. Without a model
 on the line, the character's preferred one is used. Then `ns character list --plan "<name>"` shows who would
 work as what: show the owner anything missing, and never replace it with another.
 
