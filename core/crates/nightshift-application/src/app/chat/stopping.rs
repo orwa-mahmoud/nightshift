@@ -1,9 +1,9 @@
-//! Stopping conversations: one, all of them, the idle ones, and compacting one so it keeps its room.
+//! Stopping conversations: one, the idle ones, and compacting one so it keeps its room.
 
 use super::{Agent, Answer, Arc, Chat, ChatError, State};
 
 impl Chat {
-    /// End one session's agent, as closing the app would; its transcript stays.
+    /// End one session's agent; its transcript stays.
     ///
     /// # Errors
     /// No such session.
@@ -50,16 +50,6 @@ impl Chat {
                         "{host} is not running this conversation now; send a message, then compact"
                     )))
                 }
-            }
-        }
-    }
-
-    /// End every agent.
-    pub fn stop_all(&self) {
-        let ids: Vec<String> = self.lock().keys().cloned().collect();
-        for id in ids {
-            if let Err(e) = self.stop_session(&id) {
-                eprintln!("ns ui: stopping the chat {id} failed: {e:?}");
             }
         }
     }
