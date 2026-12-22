@@ -251,8 +251,9 @@ fn with_loader(
     Ok(())
 }
 
-/// Where a shift with a worktree of its own changes files; empty without one. The punch list it is
-/// told to read lies in the owner's folder, which it would otherwise take for its workplace.
+/// The folder a shift with a worktree of its own works in; empty without one. It opens what a
+/// Coordinator is told: the punch list lies in the owner's folder, and an agent that reads that path
+/// first takes the folder for its workplace.
 fn workplace(site: &Site) -> String {
     let own = crate::checkouts::recorded(site).unwrap_or_default();
     if own.is_empty() {
@@ -263,7 +264,7 @@ fn workplace(site: &Site) -> String {
         .map(|c| c.worktree.path.display().to_string())
         .collect();
     format!(
-        " Work in {}, this shift's own copy on its own branch: change files, run commands and commit only there. Everything else in {} is the owner's, and there you write only this shift's records, under .nightshift.",
+        "Your copy of the project is {}, on this shift's own branch: read and change the project's files, run commands and commit only there. {} itself is the owner's folder: change nothing there but this shift's records, under .nightshift. ",
         places.join(" and "),
         site.workspace().display()
     )
@@ -288,9 +289,9 @@ pub fn coordinator_prompt(site: &Site, prompt: &str) -> String {
     let branch = crate::shift_branch::ask(site, &format!("\"{root}/runtime/ns\""))
         .map_or_else(String::new, |ask| format!(" {ask}"));
     if !named {
-        return format!("{prompt}{place}{branch}");
+        return format!("{place}{prompt}{branch}");
     }
-    format!("{prompt}{place}{branch} This punch list names the agents that build, review or take over its items, in its Builder, Review and Fallback lines. Writing them there is the owner's approval to start those agents, so start them without asking: read {root}/skills/nightshift/references/shift/agents.md first, then use \"{root}/runtime/ns\" start-agent. Work an item yourself only when every agent named for it was refused or failed, and tick it only after its named Reviewer reviewed it or could not.")
+    format!("{place}{prompt}{branch} This punch list names the agents that build, review or take over its items, in its Builder, Review and Fallback lines. Writing them there is the owner's approval to start those agents, so start them without asking: read {root}/skills/nightshift/references/shift/agents.md first, then use \"{root}/runtime/ns\" start-agent. Work an item yourself only when every agent named for it was refused or failed, and tick it only after its named Reviewer reviewed it or could not.")
 }
 
 /// The program a background worker of `host` runs: the first word of the owner's watch agent,
