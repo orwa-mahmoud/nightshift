@@ -108,7 +108,7 @@ const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: 
   };
   const [only, ...others] = work.agents;
   // One agent is counted by its own line, and its model by the line under it.
-  if (only !== undefined && others.length === 0) {
+  if (only !== undefined && others.length === 0 && work.subagents === 0) {
     return (
       <Text size="sm" data-testid="agent-at-work">
         {placeOf(only)}
@@ -348,7 +348,8 @@ export const ItemCards = ({ shift, work, cast, timeline, pace, onOpen }: Readonl
   const words = useDepartureWords();
   const changes = useMemo(() => (timeline === undefined ? null : departuresOf(shift, timeline)), [shift, timeline]);
   const chipsOf = useChips(shift, cast);
-  const workOn = (item: ShiftItem): AtWork => ({ ...work, agents: work.agents.filter((worker) => worker.itemId === item.id) });
+  // No record says which item a subagent it does not name is for.
+  const workOn = (item: ShiftItem): AtWork => ({ ...work, agents: work.agents.filter((worker) => worker.itemId === item.id), subagents: 0 });
   if (shift.items.length === 0) return <StateView state={{ kind: "empty", message: t("noItems") }} />;
   return (
     <div className={classes.cards}>

@@ -448,6 +448,8 @@ export interface ShiftSummary {
   readonly state: ShiftState;
   /** Why nobody works it although its state is armed: the agent that did is gone. Only then is it there; a shift's own is about its Coordinator. */
   readonly gone?: LeaveReason;
+  /** How many subagents work inside its sessions now that none of its records names, counted as its computer use counts them. Only there while there are some. */
+  readonly subagents?: number;
   readonly title: string;
   readonly open: number;
   readonly ticked: number;

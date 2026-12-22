@@ -15,7 +15,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRoleCounts } from "./AgentsAtWork";
 import { messageShift, stopShift } from "./api";
-import type { AtWork } from "./at-work";
+import { type AtWork, headcount } from "./at-work";
 import { useAgentPlace } from "./agent-place";
 import { Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks, parseInline, plainText } from "@shared/markdown/parse";
@@ -29,7 +29,7 @@ const useStopWords = (projectId: string, shift: ShiftDetail, work: AtWork) => {
   const { who } = useAgentPlace(projectId, shift);
   const counts = useRoleCounts();
   if (shift.role !== AGENT_ROLES.coordinator) return { label: t("actions.stopAgent"), title: t("actions.stopAgentTitle", { who }), body: t("actions.stopAgentBody") };
-  const others = work.agents.length === 0 ? [] : [t("actions.stopsWith", { agents: counts(work.agents) })];
+  const others = headcount(work) === 0 ? [] : [t("actions.stopsWith", { agents: counts(work) })];
   return { label: t("actions.stop"), title: t("actions.stopTitle", { title: plainText(parseInline(shift.title)) }), body: [t("actions.stopBody"), ...others].join(" ") };
 };
 

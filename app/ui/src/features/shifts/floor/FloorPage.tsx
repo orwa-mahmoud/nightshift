@@ -488,7 +488,7 @@ export const FloorPage = () => {
                   <ScrollArea.Autosize mah="50%">
                     <Stack gap="xs">
                       <PauseNote pause={state.pause} />
-                      <FloorGlance state={state} seatedAt={seatedAt} agentOf={(worker) => agentName(worker, at)} decisionTitle={decisionTitle} onPick={setPicked} />
+                      <FloorGlance state={state} seatedAt={seatedAt} subagents={liveNow ? (shift.data?.subagents ?? 0) : 0} agentOf={(worker) => agentName(worker, at)} decisionTitle={decisionTitle} onPick={setPicked} />
                       <FloorScenes activity={activity} stage={stage} timing={timing} words={words} />
                     </Stack>
                   </ScrollArea.Autosize>

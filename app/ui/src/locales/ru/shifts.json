@@ -643,7 +643,11 @@
       "judge_other": "{{count}} судьи"
     },
     "title": "Сейчас работают",
-    "nobody": "Сейчас никто не работает."
+    "nobody": "Сейчас никто не работает.",
+    "subagents_one": "ещё {{count}} субагент",
+    "subagents_few": "ещё {{count}} субагента",
+    "subagents_many": "ещё {{count}} субагентов",
+    "subagents_other": "ещё {{count}} субагента"
   },
   "pause": {
     "why": {

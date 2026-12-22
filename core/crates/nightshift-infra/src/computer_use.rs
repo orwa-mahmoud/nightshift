@@ -472,7 +472,7 @@ impl Seen {
 
     /// The sample of this moment, with the disk as `before` has it.
     fn sample(&self, site: &Site, before: &Reading) -> Sample {
-        let (agents, inside_session) = agents_at_work(site);
+        let agents = agents_now(site);
         let processes = self.processes.as_deref();
         Sample {
             at: self.at,
@@ -480,9 +480,9 @@ impl Seen {
                 memory: processes.and_then(figures::memory),
                 processor: processes.and_then(|all| before.processor(self.at, all)),
                 disk: before.disk,
-                agents: u32::try_from(agents).ok(),
+                agents: u32::try_from(agents.total()).ok(),
             },
-            inside_session,
+            inside_session: agents.inside > 0,
         }
     }
 }
@@ -574,10 +574,36 @@ fn listed<'a>(pid: &str, table: &'a [Row]) -> Option<&'a Row> {
     table.iter().find(|row| row.pid == pid)
 }
 
-/// How many agents of the shift work now, its Coordinator among them, and whether any of them
-/// works inside a session. A host that keeps no record of a session's own subagents has only
+/// The agents of a shift that work now. Its figures, its page and `ns status` all count them here.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AgentsNow {
+    coordinator: bool,
+    /// Those with a worker of their own.
+    own: usize,
+    /// Those the shift was told of that work inside a session.
+    told: usize,
+    /// Everyone who works inside a session of the shift, told of or not.
+    inside: usize,
+}
+
+impl AgentsNow {
+    /// All of them, the Coordinator among them.
+    #[must_use]
+    pub fn total(self) -> usize {
+        usize::from(self.coordinator) + self.own + self.inside
+    }
+
+    /// The subagents at work that no record of the shift names.
+    #[must_use]
+    pub fn untold(self) -> usize {
+        self.inside - self.told
+    }
+}
+
+/// Who works on the shift now. A host that keeps no record of a session's own subagents has only
 /// those the shift was told of.
-fn agents_at_work(site: &Site) -> (usize, bool) {
+#[must_use]
+pub fn agents_now(site: &Site) -> AgentsNow {
     let (told, own): (Vec<String>, Vec<String>) = agents_of(site)
         .into_iter()
         .filter(|agent| agents::at_work(site, agent))
@@ -596,8 +622,12 @@ fn agents_at_work(site: &Site) -> (usize, bool) {
             .iter()
             .map(|agent| within(&site.for_shift(agent)))
             .sum::<usize>();
-    let coordinator = usize::from(fence::holder(site).is_some());
-    (coordinator + own.len() + inside, inside > 0)
+    AgentsNow {
+        coordinator: fence::holder(site).is_some(),
+        own: own.len(),
+        told: told.len(),
+        inside,
+    }
 }
 
 #[cfg(test)]

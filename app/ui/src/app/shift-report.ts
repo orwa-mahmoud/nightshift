@@ -2,6 +2,7 @@ import type { ShiftDetail, ShiftSummary } from "@contracts/shifts";
 import { ITEM_STATES, SHIFT_STATES } from "@contracts/shifts";
 import type { TimelineEvent } from "@contracts/timeline";
 import { TIMELINE_KINDS } from "@contracts/timeline";
+import { atWork } from "@features/shifts/at-work";
 import { isDoneUnrecorded } from "@features/shifts/standing";
 
 /** Where a shift stands, in words an agent can repeat to a person. */
@@ -23,7 +24,13 @@ const helperNow = (shift: ShiftDetail, helper: ShiftSummary, events: readonly Ti
   return item?.state === ITEM_STATES.open ? "finished its work; the Coordinator checks it and brings it in" : "finished, and its work is in";
 };
 
-/** How far a shift is: its items, what it is on, and what each agent does. */
+/** The ids of the items somebody works on now, in list order. */
+const inHand = (shift: ShiftDetail, events: readonly TimelineEvent[]): readonly string[] => {
+  const held = new Set(atWork(shift, shift.items, { events, after: {} }).agents.map((agent) => agent.itemId));
+  return shift.items.filter((item) => held.has(item.id)).map((item) => item.id);
+};
+
+/** How far a shift is: its items, which of them are in hand and which comes next, and what each agent does. */
 export const progressOf = (shift: ShiftDetail, events: readonly TimelineEvent[]) => ({
   shiftId: shift.id,
   title: shift.title,
@@ -31,7 +38,9 @@ export const progressOf = (shift: ShiftDetail, events: readonly TimelineEvent[])
   open: shift.open,
   ticked: shift.ticked,
   stopped: shift.stopped,
-  openItemId: shift.openItemId,
+  itemsInHand: inHand(shift, events),
+  firstOpenItemId: shift.openItemId,
+  otherSubagentsAtWork: shift.subagents ?? 0,
   agents: shift.agents.map((helper) => ({ shiftId: helper.id, role: helper.role, number: helper.number, itemId: helper.itemId, now: helperNow(shift, helper, events), models: helper.models })),
 });
 

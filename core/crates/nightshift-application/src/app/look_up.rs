@@ -146,8 +146,8 @@ pub(super) fn shift_json(project: &Summary, shift: &Shift) -> Value {
     let working = shift
         .items
         .iter()
-        .find(|i| i.state == ItemState::Open)
-        .filter(|_| shift.state == ShiftState::Armed && shift.gone.is_none())
+        .find(|i| shift.in_hand.contains(&i.id))
+        .filter(|_| shift.gone.is_none())
         .map(|i| plain(&i.title));
     json!({
         "shift": plain(&shift.title), "project": project.name, "state": state_word(shift.state),

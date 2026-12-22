@@ -17,7 +17,7 @@ use nightshift_infra::checkouts;
 use nightshift_infra::shift_branch::{self, NamedBy};
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::workspace::records_folder;
-use nightshift_infra::{agents, record_files, shift_history};
+use nightshift_infra::{active, agents, computer_use, record_files, shift_history};
 use serde_json::{json, Value};
 
 pub use super::records::RecordError;
@@ -138,6 +138,10 @@ pub struct Shift {
     pub state: ShiftState,
     /// Why nobody works it although it is armed: whoever did is gone.
     pub gone: Option<Why>,
+    /// The ids of the items somebody works on now, in list order.
+    pub in_hand: Vec<String>,
+    /// How many subagents work inside its sessions now that no record names.
+    pub subagents: usize,
     pub title: String,
     pub items: Vec<ShiftItem>,
     pub receipts: Vec<ReceiptLink>,
@@ -384,6 +388,8 @@ fn load(
         item_id: who.item_id,
         state,
         gone: None,
+        in_hand: Vec::new(),
+        subagents: 0,
         items,
         receipts: receipt_links,
         evidence,
@@ -495,13 +501,14 @@ pub fn all(project: &Path) -> Result<Vec<Shift>, RecordError> {
             shift.title = title;
         }
     }
-    tell_gone(project, &mut out);
+    tell_now(project, &mut out);
     out.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(out)
 }
 
-/// Says of each armed shift and agent whether the one that works it is gone, as `ns status` tells it.
-fn tell_gone(project: &Path, shifts: &mut [Shift]) {
+/// Says of each armed shift and agent whether the one that works it is gone, and of a shift what is
+/// in hand and which subagents work besides its agents, as `ns status` tells it.
+fn tell_now(project: &Path, shifts: &mut [Shift]) {
     let mut armed = shifts
         .iter_mut()
         .filter(|s| s.archive.is_none() && s.state == ShiftState::Armed)
@@ -520,12 +527,14 @@ fn tell_gone(project: &Path, shifts: &mut [Shift]) {
         }
     };
     for shift in armed {
-        shift.gone = match shift.role {
-            Role::Shift => {
-                agents::coordinator_gone(&site.for_shift(&shift.live_name)).then_some(Why::Crashed)
-            }
-            Role::Agent(_) => agents::gone_why(&site, &shift.live_name),
-        };
+        if let Role::Agent(_) = shift.role {
+            shift.gone = agents::gone_why(&site, &shift.live_name);
+            continue;
+        }
+        let own = site.for_shift(&shift.live_name);
+        shift.gone = agents::coordinator_gone(&own).then_some(Why::Crashed);
+        shift.in_hand = active::at_work(&own);
+        shift.subagents = computer_use::agents_now(&own).untold();
     }
 }
 

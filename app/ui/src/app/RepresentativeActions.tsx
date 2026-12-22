@@ -272,7 +272,7 @@ export const RepresentativeActions = () => {
       descriptor: {
         key: REPRESENTATIVE_KEYS.progress,
         kind: ACTION_KINDS.read,
-        description: "How far one shift of a project is: its state, items open, ticked and stopped, the item it is on, and what each agent does now.",
+        description: "How far one shift of a project is: its state, items open, ticked and stopped, the items in hand now, the first open one, and what each agent does now.",
         arguments: schema({ projectId: PROJECT, shiftId: SHIFT }, ["projectId", "shiftId"]),
         projectArgument: "projectId",
       },

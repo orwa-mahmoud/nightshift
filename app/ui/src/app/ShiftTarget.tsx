@@ -1,7 +1,7 @@
 import { AGENT_ROLES, SHIFT_PATHS, type ShiftDetail } from "@contracts/shifts";
 import { TIMELINE_PATH, type TimelineResponse } from "@contracts/timeline";
 import { NAMESPACES } from "@core/constants";
-import { atWork } from "@features/shifts/at-work";
+import { type AtWork, atWork, headcount } from "@features/shifts/at-work";
 import { useWorkerName } from "@features/shifts/floor/FloorGlance";
 import { Text } from "@mantine/core";
 import { getJson } from "@shared/api/client";
@@ -16,7 +16,7 @@ import { useTranslation } from "react-i18next";
 interface Target {
   readonly shift: ShiftDetail;
   readonly agent: ShiftDetail | null;
-  readonly working: ReturnType<typeof atWork>["agents"];
+  readonly working: AtWork;
 }
 
 /** The actions that stop what they name, whose question says who stops with it. */
@@ -27,7 +27,7 @@ const readTarget = async (projectId: string, shiftId: string): Promise<Target> =
   const named = await read(shiftId);
   const shift = named.parentId === null ? named : await read(named.parentId);
   const timeline = await getJson<TimelineResponse>(fillPath(TIMELINE_PATH, { projectId, shiftId: shift.id }));
-  return { shift, agent: named.role === AGENT_ROLES.coordinator ? null : named, working: atWork(shift, shift.items, timeline).agents };
+  return { shift, agent: named.role === AGENT_ROLES.coordinator ? null : named, working: atWork(shift, shift.items, timeline) };
 };
 
 const plain = (title: string): string => plainText(parseInline(title));
@@ -50,10 +50,11 @@ export const ShiftTarget = ({ projectId, shiftId, action, does }: Readonly<Shift
   const { shift, agent, working } = data;
   const numberOf = (itemId: string | null) => shift.items.find((item) => item.id === itemId)?.number;
   const title = plain(shift.title);
-  const names = working.map((worker) => {
+  const named = working.agents.map((worker) => {
     const number = numberOf(worker.itemId);
     return number === undefined ? workerName(worker) : tShifts("floor.onItem", { who: workerName(worker), number });
   });
+  const names = working.subagents === 0 ? named : [...named, tShifts("atWork.subagents", { count: working.subagents })];
   return (
     <>
       <Text fw={600}>{stops && agent !== null ? t("does.stopAgent") : does}</Text>
@@ -62,7 +63,7 @@ export const ShiftTarget = ({ projectId, shiftId, action, does }: Readonly<Shift
       </Text>
       {stops && (agent !== null || names.length > 0) && (
         <Text size="sm" data-testid="approval-reach">
-          {agent === null ? t("target.agents", { count: names.length, names: names.join(", ") }) : t("target.only")}
+          {agent === null ? t("target.agents", { count: headcount(working), names: names.join(", ") }) : t("target.only")}
         </Text>
       )}
     </>

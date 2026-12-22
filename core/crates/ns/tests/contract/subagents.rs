@@ -7,7 +7,7 @@ use std::process::Command;
 
 use nightshift_domain::leaving::Why;
 use nightshift_domain::shift_timeline::Kind;
-use nightshift_infra::agents;
+use nightshift_infra::{agents, computer_use};
 use nightshift_infra::site::Site;
 
 use crate::support::{execute, Fixture};
@@ -63,6 +63,55 @@ fn stop(f: &Fixture, agent: &str, transcript: &Path) {
         .env_remove("CURSOR_PROJECT_DIR");
     let (out, err, code) = execute(command, Some(payload.to_string().as_bytes()));
     assert_eq!(code, 0, "{out}{err}");
+}
+
+#[test]
+fn a_subagent_the_shift_was_not_told_of_counts_among_its_agents_as_one_nobody_named() {
+    let f = crate::competition::shift(
+        "subagents-untold",
+        "- [ ] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.** <!-- id: bb22 -->\n",
+    );
+    let working = serde_json::json!({ "type": "assistant", "timestamp": "2026-12-18T05:01:00.000Z", "message": { "role": "assistant", "stop_reason": "tool_use", "content": [{ "type": "tool_use", "name": "Bash" }] } });
+    let began = "2026-12-18T05:00:00.000Z";
+    session(
+        &f,
+        &[
+            ("a1b2c3", began, working.clone()),
+            ("d4e5f6", began, working.clone()),
+            ("070809", began, working),
+        ],
+    );
+    let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
+    let before = computer_use::agents_now(&site);
+    assert_eq!(before.untold(), 3);
+    let (out, err, code) = crate::competition::ns_with(
+        &f,
+        &[
+            "start-agent",
+            "--item",
+            "aa11",
+            "--host",
+            "claude",
+            "--model",
+            "claude-opus-5-5",
+            "--subagent",
+            "a1b2c3",
+        ],
+        &[],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let now = computer_use::agents_now(&site);
+    assert_eq!((now.untold(), now.total()), (2, before.total()));
+
+    let (shift, _) =
+        nightshift_application::app::shifts::one(&f.project, "night").expect("the shift reads");
+    assert_eq!(shift.subagents, 2);
+    assert_eq!(shift.in_hand, ["aa11"], "nobody took the second item up");
+    let (status, _, _) = crate::competition::ns_with(&f, &["status"], &[]);
+    assert!(
+        status.contains("2 more at work inside the shift's sessions"),
+        "{status}"
+    );
 }
 
 #[test]

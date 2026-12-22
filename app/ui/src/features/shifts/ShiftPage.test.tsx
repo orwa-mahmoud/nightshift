@@ -125,6 +125,18 @@ describe("the shift page", () => {
     await waitFor(() => { expect(sent.at(-1)).toEqual({ url: "/api/projects/p1/shifts/tidy-logs/stop", body: {} }); });
   });
 
+  it("counts the subagents no record names with the agents at work, where it says who works and what a stop ends", async () => {
+    stubFetch(({ url }) => {
+      if (url.endsWith("/timeline")) return json({ projectId: "p1", shiftId: "tidy-logs", events: [], decisions: { parked: 0, answered: 0 }, after: {}, seats: [], records: [] });
+      if (url.endsWith("/shifts/tidy-logs")) return json({ ...SHIFT, subagents: 6 });
+      return new Response(null, { status: 204 });
+    });
+    start();
+    expect(await screen.findByTestId("agents-at-work")).toHaveTextContent("7 agents working now: 1 Coordinator · 6 other subagents");
+    await userEvent.click(screen.getByRole("button", { name: "Stop the shift" }));
+    expect(await screen.findByRole("dialog", { name: "Stop the shift Tidy the logs?" })).toHaveTextContent("Stops with it: 1 Coordinator · 6 other subagents.");
+  });
+
   it("says that a crashed agent crashed, offers no stop, and lists its own moments by its name", async () => {
     const agent: ShiftDetail = { ...SHIFT, id: "tidy-logs-builder-r0un", role: AGENT_ROLES.builder, number: 2, parentId: "tidy-logs", itemId: "r0un", gone: LEAVE_REASONS.crashed };
     const moment = (id: string, kind: TimelineEvent["kind"], minute: number, number: number): TimelineEvent => ({ id, kind, at: `2026-12-20T08:${String(minute)}:00Z`, itemId: "r0un", decisionId: null, title: null, role: AGENT_ROLES.builder, number, failed: false, left: null, said: null });

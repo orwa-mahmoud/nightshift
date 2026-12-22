@@ -135,6 +135,9 @@ fn summary(project: &Path, shift: &Shift) -> Value {
     if let Some(why) = shift.gone {
         told["gone"] = json!(value("LEAVE_REASONS", why.key()));
     }
+    if shift.subagents > 0 {
+        told["subagents"] = json!(shift.subagents);
+    }
     told
 }
 

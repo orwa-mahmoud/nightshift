@@ -627,6 +627,14 @@ fn work(out: &mut String, site: &Site) {
             fact(out, "worktree of", &line);
         }
     }
+    let untold = if computer_use::at_work(site) {
+        computer_use::agents_now(site).untold()
+    } else {
+        0
+    };
+    if untold > 0 {
+        fact(out, "subagents", &format!("{untold} more at work inside the shift's sessions"));
+    }
 }
 
 /// What the shift uses of the computer, while it is at work and once a sample of it was taken.
