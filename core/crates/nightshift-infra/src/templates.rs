@@ -5,6 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::fits::TEMPLATE_SETTING;
 use nightshift_domain::line_ends;
 use nightshift_domain::template_copy::{self, Line, Marker, Standing};
 use serde_json::{Map, Value};
@@ -47,6 +48,30 @@ pub(crate) fn named<'r>(rules: &'r Map<String, Value>, name: &str) -> Option<&'r
         .filter(|path| !path.trim().is_empty())
 }
 
+/// The setting that names the template of the catalog `name`.
+fn of_catalog(name: &str) -> String {
+    format!("catalogs.{name}.template")
+}
+
+/// Checks that `setting` is one that can name a template: a catalog's own, or its earlier one.
+///
+/// # Errors
+/// It names none, said with the ones that do.
+pub fn check_setting(setting: &str) -> Result<(), String> {
+    let mut all = Vec::from(NO_ONE_FILE.map(str::to_owned));
+    all.push(history_rules::SETTING.to_owned());
+    let mut earlier = Vec::new();
+    for catalog in catalog::names().iter().filter_map(|n| catalog::row(n)) {
+        all.push(of_catalog(&catalog.name));
+        earlier.push(catalog.legacy_template);
+    }
+    let known = all.iter().chain(&earlier).any(|one| one == setting);
+    if known && !setting.is_empty() {
+        return Ok(());
+    }
+    Err(TEMPLATE_SETTING.refusal(setting, &all))
+}
+
 /// Each setting that can name a template, with the built-in file a copy for it starts from. A
 /// catalog's earlier setting answers where its own says nothing.
 fn settings(rules: &Map<String, Value>) -> Vec<(String, Option<String>)> {
@@ -59,7 +84,7 @@ fn settings(rules: &Map<String, Value>) -> Vec<(String, Option<String>)> {
         Some(history_rules::BUILT_IN.to_owned()),
     ));
     for catalog in catalog::names().iter().filter_map(|n| catalog::row(n)) {
-        let own = format!("catalogs.{}.template", catalog.name);
+        let own = of_catalog(&catalog.name);
         let earlier = named(rules, &own).is_none() && !catalog.legacy_template.is_empty();
         let name = if earlier {
             catalog.legacy_template

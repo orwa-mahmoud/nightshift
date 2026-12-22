@@ -92,6 +92,9 @@ pub(super) fn described(own: &Template) -> String {
 }
 
 fn work(a: Args) -> Result<String, String> {
+    if let Some(setting) = &a.setting {
+        templates::check_setting(setting)?;
+    }
     let (plugin, site) = ground(a.project)?;
     if a.seen {
         let setting = a

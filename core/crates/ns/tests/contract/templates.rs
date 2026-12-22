@@ -266,6 +266,21 @@ fn a_file_outside_the_project_is_neither_used_nor_written() {
     assert_eq!(rules(&f)["copy"]["named"], MADE);
 }
 
+/// A setting that can name no template reads as one that names none, unless it is refused.
+#[test]
+fn a_setting_that_holds_no_template_is_refused_with_the_ones_that_do() {
+    let f = project("docs/history.md");
+    own_file(&f, "docs/history.md", MINE);
+    let refused = ns(&f, "templates", &["--setting", "archive.historyTemplate"])
+        .expect_err("no setting has that name");
+    assert!(refused.contains(SETTING), "{refused}");
+    assert!(refused.contains("catalogs.gates.template"), "{refused}");
+    let shown = ns(&f, "templates", &["--setting", SETTING]).expect("it names a template");
+    assert!(shown.contains("docs/history.md"), "{shown}");
+    let unset = ns(&f, "templates", &["--setting", "catalogs.gates.template"]);
+    assert!(unset.is_ok(), "{unset:?}");
+}
+
 /// While a shift is armed the setting is the owner's to change: what was written is kept, and the
 /// rules in use stay as they were.
 #[test]

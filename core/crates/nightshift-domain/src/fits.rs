@@ -213,6 +213,14 @@ pub const NOTICE: Kind = Kind::new("notice", "open notices", "no notice waits");
 pub const ACTION: Kind = Kind::fixed("action", "actions");
 pub const PHASE: Kind = Kind::fixed("phase", "phases");
 pub const FORMAT: Kind = Kind::fixed("format", "formats");
+/// A setting that names a template, by its full name.
+pub const TEMPLATE_SETTING: Kind = Kind::fixed("template setting", "template settings");
+/// A rule, a plan or a catalog entry others wrote, which binds a shift once the person accepts it.
+pub const INSTRUCTION: Kind = Kind::new(
+    "shared rule, plan or catalog entry",
+    "shared ones",
+    "Git tracks none in this project",
+);
 /// A setting of the rules file, by its full name.
 pub const RULE: Kind = Kind::new(
     "rule",
