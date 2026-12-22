@@ -80,7 +80,7 @@ const PluginSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
         </Group>
       )}
       {behind !== undefined && !behind.updatable && <FixSteps fix={FIXES.update} host={agent.host} />}
-      {plugin.verify !== null && <Text size="sm" c="dimmed">{plugin.verify}</Text>}
+      {plugin.verify !== null && <Text size="sm" c="dimmed" dir="ltr">{plugin.verify}</Text>}
       {!current && agent.installed && (plugin.installable ? (
         <Group>
           <Button size="xs" onClick={() => { setAsking(true); }} loading={busy !== null}>

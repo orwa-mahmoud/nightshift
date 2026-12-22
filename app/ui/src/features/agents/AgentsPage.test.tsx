@@ -303,6 +303,54 @@ describe("the agents screen", () => {
     expect(await screen.findByText("Private")).toBeInTheDocument();
   });
 
+  it("offers a model the effort levels its agent's models take, and adds another only as a choice of its own", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Claude Code"));
+    const [signIn] = await screen.findAllByTestId("agent-connection-card");
+    if (signIn === undefined) throw new Error("the connection is missing");
+    await userEvent.click(within(signIn).getByRole("button", { name: "Add a model" }));
+    await userEvent.type(within(signIn).getByLabelText("Model id"), "opus-next");
+    const efforts = within(signIn).getByRole("combobox", { name: "Effort levels" });
+    await userEvent.type(efforts, "hi{Enter}");
+    await userEvent.type(efforts, "very high{Enter}");
+    expect(calls).toEqual([]);
+    await userEvent.clear(efforts);
+    await userEvent.type(efforts, "ultra");
+    await userEvent.click(await screen.findByRole("option", { name: "Add “ultra”" }));
+    await userEvent.click(within(signIn).getByRole("button", { name: "Save the model" }));
+    await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/claude/connections/sign-in/models/opus-next", body: { efforts: ["high", "ultra"] } }]); });
+  });
+
+  it("sends only what a person changed about a listed model, so the rest stays the agent's to say", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Claude Code"));
+    const [signIn] = await screen.findAllByTestId("agent-connection-card");
+    if (signIn === undefined) throw new Error("the connection is missing");
+    await userEvent.click(within(signIn).getByRole("button", { name: "Edit opus" }));
+    await userEvent.type(within(signIn).getByLabelText("Your name for it"), "Everyday{Enter}");
+    await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/claude/connections/sign-in/models/opus", body: { alias: "Everyday" } }]); });
+  });
+
+  it("keeps a connection's line that is no setting, and says why a setting was refused beside it", async () => {
+    refusal = { error: "invalid-request", reason: "setting-secret", detail: "WORK_TOKEN looks like a credential" };
+    start();
+    await userEvent.click(await screen.findByText("Claude Code"));
+    const agent = await screen.findByRole("dialog", { name: "Claude Code" });
+    await userEvent.click(within(agent).getByRole("button", { name: "Add a connection" }));
+    await userEvent.type(within(agent).getByLabelText("Name"), "Lab");
+    const settings = within(agent).getByRole("textbox", { name: "Settings" });
+    await userEvent.type(settings, "REGION eu");
+    await userEvent.click(within(agent).getByRole("button", { name: "Save the connection" }));
+    expect(settings).toBeInvalid();
+    expect(settings).toHaveValue("REGION eu");
+    expect(calls).toEqual([]);
+    await userEvent.clear(settings);
+    await userEvent.type(settings, "WORK_TOKEN=abc");
+    await userEvent.click(within(agent).getByRole("button", { name: "Save the connection" }));
+    await waitFor(() => { expect(calls).toHaveLength(1); });
+    await waitFor(() => { expect(settings).toBeInvalid(); });
+  });
+
   it("tells a copy it cannot inspect, skills alone and no copy apart, and says how to check", async () => {
     start();
     expect(await within(await rowOf("Cursor")).findByText("Nightshift not visible")).toBeInTheDocument();

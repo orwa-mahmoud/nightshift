@@ -602,6 +602,29 @@ fn change(
     agent(host)
 }
 
+/// Which part of a connection `body` cannot be taken, by the name the contract gives the reason.
+fn connection_refusal(body: &Value) -> &'static str {
+    let key_variable = body
+        .get("keyVariable")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
+    let settings: Vec<&String> = body
+        .get("environment")
+        .and_then(Value::as_object)
+        .map(|vars| vars.keys().collect())
+        .unwrap_or_default();
+    if key_variable.is_some_and(|name| !identity::variable_ok(name)) {
+        refusal("keyVariable")
+    } else if settings.iter().any(|name| !identity::variable_ok(name)) {
+        refusal("settingName")
+    } else if settings.iter().any(|name| identity::names_a_secret(name)) {
+        refusal("settingSecret")
+    } else {
+        refusal("fields")
+    }
+}
+
 /// Write what a person says about `connection` on `host`: a connection of their own, or a label,
 /// a provider and settings on one the host has. The models written for it stay.
 ///
@@ -615,7 +638,7 @@ pub fn put_connection(host: &str, connection: &str, body: &Value) -> Result<Valu
         ));
     }
     let mut note = ConnectionNote::from_json(body)
-        .map_err(|why| AgentError::Invalid(refusal("fields"), why))?;
+        .map_err(|why| AgentError::Invalid(connection_refusal(body), why))?;
     change(host, |config| {
         let kept = config.host_mut(host).connection_mut(connection);
         if body.get("models").is_none() {
@@ -648,7 +671,8 @@ pub fn remove_connection(host: &str, connection: &str) -> Result<Value, AgentErr
 }
 
 /// Write what a person says about `model` within `connection` on `host`: a model added by hand,
-/// or an alias, a window, capabilities and effort levels for one the host lists.
+/// or an alias, a window, capabilities and effort levels for one the host lists. A field `body`
+/// leaves out stays as it was written, and a null one goes back to what the host says.
 ///
 /// # Errors
 /// No such agent or connection, or a field that is not one.
@@ -664,8 +688,6 @@ pub fn put_model(
             format!("{model} is not a model id: one word, no spaces"),
         ));
     }
-    let note =
-        ModelNote::from_json(body).map_err(|why| AgentError::Invalid(refusal("fields"), why))?;
     change(host, |config| {
         if !connections(host, config).iter().any(|c| c.id == connection) {
             return Err(AgentError::Invalid(
@@ -677,8 +699,13 @@ pub fn put_model(
             ));
         }
         let models = &mut config.host_mut(host).connection_mut(connection).models;
-        match models.iter_mut().find(|(id, _)| id == model) {
-            Some((_, kept)) => *kept = note,
+        let at = models.iter().position(|(id, _)| id == model);
+        let note = at
+            .map_or_else(ModelNote::default, |at| models[at].1.clone())
+            .changed(body)
+            .map_err(|why| AgentError::Invalid(refusal("fields"), why))?;
+        match at {
+            Some(at) => models[at].1 = note,
             None => models.push((model.to_owned(), note)),
         }
         Ok(())

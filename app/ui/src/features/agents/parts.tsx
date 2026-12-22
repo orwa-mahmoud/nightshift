@@ -71,6 +71,9 @@ export const Failure = ({ cause }: Readonly<{ cause: unknown }>) => {
   return <StateView state={{ kind: "failed", message: reason === null ? failure(cause) : t(`refused.${reason}`) }} />;
 };
 
+/** A form opened inside the dialog starts at its first field, which also brings it into view. */
+export const startHere = (field: HTMLInputElement | null): void => { field?.focus(); };
+
 /** Runs one change to an agent, keeps its row current from the answer, and holds the failure for the form that asked. */
 export const useAgentChange = () => {
   const store = useStoreAgent();

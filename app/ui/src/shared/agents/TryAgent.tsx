@@ -36,7 +36,7 @@ export const TryAgent = ({ agent, seat }: Readonly<{ agent: AgentInfo; /** The m
         )}
       </Group>
       {!ready && agent.lastTry?.said != null && (
-        <Text size="xs" c="dimmed" ps={30} style={{ overflowWrap: "anywhere" }}>
+        <Text size="xs" c="dimmed" ps={30} dir="auto" style={{ overflowWrap: "anywhere" }}>
           {agent.lastTry.said}
         </Text>
       )}
