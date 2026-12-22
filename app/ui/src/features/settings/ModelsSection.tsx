@@ -247,7 +247,7 @@ export const ModelsSection = () => {
   const found = useFound(t("models.title"), t("models.intro"), ...installed.map((agent) => agent.title), ...installed.flatMap((agent) => agent.connections.flatMap((connection) => connection.models.map(modelLabel))));
   if (!found) return null;
   return (
-    <Section title={t("models.title")}>
+    <Section>
       <Stack gap="sm" data-testid="models-section" data-setting>
         <Text size="sm" c="dimmed">
           {t("models.intro")}
