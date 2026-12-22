@@ -259,7 +259,10 @@ fn room_with_history(c: &Clones) -> PathBuf {
         "# Idea\n\nSee [the sketch](sketch.md).\n",
     );
     write(&room_dir.join("notes/sketch.md"), "# Sketch\n");
-    write(&room_dir.join("notes/.DS_Store"), "left by a file manager\n");
+    write(
+        &room_dir.join("notes/.DS_Store"),
+        "left by a file manager\n",
+    );
     git(&room_dir, &["add", "-A"]);
     git(&room_dir, &["commit", "-q", "-m", "a personal note"]);
     assert_eq!(git(&room_dir, &["remote"]), "");
