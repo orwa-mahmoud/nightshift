@@ -4,13 +4,14 @@ import { NAMESPACES } from "@core/constants";
 import { Badge, Button, Group, Stack, Text, TextInput } from "@mantine/core";
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import { Dialog } from "@shared/ui/Dialog";
+import { FindField, isFound } from "@shared/ui/FindField";
 import { addSkillLibrary, refreshSkills, removeSkillLibrary, useSkills } from "@shared/skills/api";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { useUnsaved } from "@shared/ui/use-unsaved";
-import { IconPlus, IconSearch } from "@tabler/icons-react";
+import { IconPlus } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,9 +19,6 @@ import { useSourceName } from "@shared/skills/choices";
 import { type SkillEditing, SkillForm } from "./SkillForm";
 import { useCall } from "./use-call";
 import { useSkillActions } from "./use-skill-actions";
-
-/** How many skills are listed before a field to find one among them is of use. */
-const SEARCHED_FROM = 8;
 
 /** A full path from the root of the disk, as macOS, Linux or Windows writes one. */
 const FULL_PATH = /^(\/|[A-Za-z]:[\\/]|\\\\)/;
@@ -150,8 +148,7 @@ export const SkillLibrary = () => {
   const { setTyped, done, close, question } = useUnsaved(() => { setEditing(null); });
   const [sought, setSought] = useState("");
   const listing = skills.data;
-  const words = sought.trim().toLowerCase();
-  const shown = (listing?.skills ?? []).filter((skill) => `${skill.key} ${skill.description}`.toLowerCase().includes(words));
+  const shown = (listing?.skills ?? []).filter((skill) => isFound(sought, [skill.key, skill.description]));
   useSkillActions(listing);
   const titleOf = (open: SkillEditing) => (open.kind === "new" ? t("skills.new") : open.skill.key);
   return (
@@ -174,9 +171,7 @@ export const SkillLibrary = () => {
                   {t("skills.empty")}
                 </Text>
               )}
-              {listing.skills.length > SEARCHED_FROM && (
-                <TextInput size="xs" type="search" aria-label={t("skills.search")} placeholder={t("skills.search")} leftSection={<IconSearch size={14} />} value={sought} onChange={(event) => { setSought(event.currentTarget.value); }} dir="auto" />
-              )}
+              <FindField label={t("skills.search")} count={listing.skills.length} value={sought} onChange={setSought} />
               {listing.skills.length > 0 && shown.length === 0 && (
                 <Text size="xs" c="dimmed">
                   {tCommon("states.noMatch")}

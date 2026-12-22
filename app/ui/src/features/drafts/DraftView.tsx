@@ -36,6 +36,9 @@ export const DraftBadges = ({ draft, labels, onPriority }: Readonly<{ draft: Dra
 /** The drafts that must be done before this one, by their titles, the finished ones left out. */
 export const waitsFor = (draft: Draft, drafts: readonly Draft[]): readonly Draft[] => drafts.filter((other) => other.state === DRAFT_STATES.open && draft.after.includes(other.id));
 
+/** What stands between the time a draft was dropped and the reason, as its file writes them. */
+const REASON_MARK = " — ";
+
 /** One draft whole: what it is, what it holds, what it waits for, where it came from and what took it up. */
 export const DraftView = ({ draft, drafts, labels, projectId, onOpen, onPriority, actions }: Readonly<{ draft: Draft; drafts: readonly Draft[]; labels: LabelsResponse; projectId: string; onOpen: (id: string) => void; onPriority?: ((key: string) => void) | undefined; actions: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.drafts);
@@ -43,6 +46,7 @@ export const DraftView = ({ draft, drafts, labels, projectId, onOpen, onPriority
   const links = useMemo(() => recordLinks(projectId, draft.path), [projectId, draft.path]);
   const blocks = useMemo(() => parseBlocks(draft.body), [draft.body]);
   const waits = waitsFor(draft, drafts);
+  const [droppedAt = "", ...why] = draft.closed.split(REASON_MARK);
   const next = drafts.filter((other) => other.state === DRAFT_STATES.open && other.after.includes(draft.id));
   const named = (list: readonly Draft[]) =>
     list.map((other, index) => (
@@ -79,7 +83,7 @@ export const DraftView = ({ draft, drafts, labels, projectId, onOpen, onPriority
             <TakenBy projectId={projectId} draft={draft} />
           </Fact>
         )}
-        {draft.closed !== "" && <Fact label={t("view.closed")}>{draft.closed}</Fact>}
+        {draft.closed !== "" && <Fact label={t("view.closed")}>{[format.dateTime(droppedAt), ...why].join(REASON_MARK)}</Fact>}
       </SimpleGrid>
       {actions}
     </Stack>

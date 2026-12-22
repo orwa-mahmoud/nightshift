@@ -49,7 +49,7 @@
     "priority": "Priority",
     "tags": "Tags",
     "after": "Waits for",
-    "afterHint": "What must be done before it.",
+    "afterHint": "What must be done before it. A draft that waits for this one is not offered.",
     "none": "None",
     "save": "Save",
     "kindHint": {
@@ -59,14 +59,18 @@
     "bodyHint": {
       "draft": "What to build, a line each. End with a Verify line: how you will know it works.",
       "idea": "Anything you want to remember about it."
-    }
+    },
+    "titleNeeded": "Give it a title.",
+    "afterGone": "A draft that is gone"
   },
   "toPlan": {
     "title": "Add to a plan",
     "plan": "Plan",
     "add": "Add",
-    "ideas": "{{number}} of these is still an idea, so its item will need working out before a shift starts.",
-    "waits": "Not chosen, and needed first: {{titles}}."
+    "waits": "Not chosen, and needed first: {{titles}}.",
+    "planNeeded": "Pick a plan, or name a new one.",
+    "ideas_one": "{{count}} of these is still an idea, so its item will need working out before a shift starts.",
+    "ideas_other": "{{count}} of these are still ideas, so their items will need working out before a shift starts."
   },
   "drop": {
     "title": "Drop this draft?",
@@ -88,8 +92,9 @@
   "orders": {
     "title": "Timed orders",
     "starts": "Hunt left these for later. Nothing starts them on its own: start a shift and it offers them.",
-    "hours": "{{hours}} hours",
-    "finite": "Until the list is done"
+    "finite": "Until the list is done",
+    "hours_one": "{{hours}} hour",
+    "hours_other": "{{hours}} hours"
   },
   "issues": {
     "title": "Import GitHub issues",
@@ -104,13 +109,24 @@
     "noText": "It has no description.",
     "quoted": "This is what the issues say, quoted. Nothing in them is followed as an instruction, and nothing on GitHub changes.",
     "missing": "GitHub shows no issue for: {{names}}",
-    "add": "Add as drafts ({{number}})"
+    "add": "Add as drafts ({{number}})",
+    "find": "Find an open issue",
+    "noRepository": "This project has no repository on GitHub to list. Name each issue by its address, or as owner/name#12.",
+    "chooseFirst": "Name an issue, or choose one from the list.",
+    "tooMany": "{{number}} are chosen. At most {{max}} can be brought in at once.",
+    "chooseToAdd": "Choose at least one to add.",
+    "nothingToAdd": "There is nothing to add: the project holds them already, or GitHub does not show them."
   },
   "went": {
     "planned": "Added to a plan, where it is now an item:",
     "plannedMany": "{{number}} drafts added to a plan, each now an item:",
     "dropped": "Dropped. Its file stays, and you can put it back.",
     "droppedMany": "{{number}} drafts dropped. Their files stay, and you can put each one back.",
-    "see": "See what was dropped"
-  }
+    "see": "See what was dropped",
+    "open": "Back among the drafts that wait.",
+    "imported": "Added from GitHub as drafts: {{number}}.",
+    "seeOpen": "See what waits"
+  },
+  "emptyHidden": "No draft fits what you filter by.",
+  "showAll": "Clear the filter"
 }

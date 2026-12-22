@@ -25,7 +25,7 @@ import { lineCell, wordsCell } from "@shared/table/cells";
 import { FilterPopover, ShapeTools } from "@shared/table/TableTools";
 import { InPageBar, PageAction, PagePrimary } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
-import { StateView } from "@shared/ui/StateView";
+import { StateView, type ViewState } from "@shared/ui/StateView";
 import { IconArchive, IconArrowBackUp, IconBrandGithub, IconBulb, IconClipboardPlus, IconDots, IconFileDescription, IconMessagePlus, IconPencil } from "@tabler/icons-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -100,7 +100,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const [leaving, setLeaving] = useState<Leaving | null>(null);
   const picked = chosen.flatMap((id) => every.find((draft) => draft.id === id && draft.state === DRAFT_STATES.open) ?? []);
   const { start, failure } = useProjectSession(projectId, SESSION_PURPOSES.plan, t("workOut.needsAgent"));
-  const reopening = useActionClick(DRAFT_ACTIONS.move);
+  const reopening = useActionClick(DRAFT_ACTIONS.move, (draft) => { setLeaving({ to: "open", drafts: [(draft as Draft).id] }); });
   const ranking = useActionClick(DRAFT_ACTIONS.save);
   const { send: sendRank } = ranking;
   /** Changes a waiting draft's priority where it is listed or read. */
@@ -143,7 +143,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
     (draft: Draft): ReactNode => {
       if (draft.state !== DRAFT_STATES.open) {
         return (
-          <Button size="xs" variant="light" style={{ alignSelf: "flex-start" }} leftSection={<IconArrowBackUp size={14} />} loading={reopening.pending} onClick={() => { reopening.send({ projectId, draftId: draft.id, move: "reopen" }); }}>
+          <Button size="xs" variant="light" style={{ alignSelf: "flex-start" }} leftSection={<IconArrowBackUp size={14} />} loading={reopening.pending && reopening.sent?.draftId === draft.id} onClick={() => { reopening.send({ projectId, draftId: draft.id, move: "reopen" }); }}>
             {t("actions.reopen")}
           </Button>
         );
@@ -258,6 +258,23 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
     setChosen([]);
     setLeaving({ to, drafts: drafts.map((draft) => draft.id) });
   };
+  /** Shows the list the drafts that just moved are in now; null while it is shown already. */
+  const seeLeft = (to: Leaving["to"]): (() => void) | null => {
+    const holds = to === "dropped" ? DRAFT_STATES.dropped : DRAFT_STATES.open;
+    if (state === holds || state === ALL_STATES) return null;
+    return () => {
+      setLeaving(null);
+      show(holds);
+    };
+  };
+  const isNarrowed = filter.priorities.length + filter.tags.length > 0;
+  /** Why the list shows none: the filter hides them, nothing waits yet, or none is in that state. */
+  const nothing = (): ViewState => {
+    if (isNarrowed && every.some((draft) => state === ALL_STATES || draft.state === state)) {
+      return { kind: "empty", message: t("emptyHidden"), action: { label: t("showAll"), onClick: () => { narrow({ priorities: [], tags: [] }); } } };
+    }
+    return every.length === 0 || state === DRAFT_STATES.open ? { kind: "empty", message: t("empty"), action: { label: t("new"), onClick: write } } : { kind: "empty", message: t("emptyFound") };
+  };
 
   return (
     <Stack gap="md">
@@ -265,7 +282,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       <PageAction label={t("issues.title")} icon={<IconBrandGithub size={16} />} onClick={() => { setImporting(true); }} />
       <InPageBar slot="tools">
         <ShapeTools>
-          <FilterPopover active={filter.priorities.length + filter.tags.length > 0}>
+          <FilterPopover active={isNarrowed}>
             <Stack gap="sm" w={260}>
               <LabelFilters labels={labels} records={every} filter={filter} onChange={narrow} />
             </Stack>
@@ -303,10 +320,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
           projectId={projectId}
           leaving={leaving}
           drafts={every}
-          onSeeDropped={() => {
-            setLeaving(null);
-            show(DRAFT_STATES.dropped);
-          }}
+          onSee={seeLeft(leaving.to)}
           onClose={() => { setLeaving(null); }}
         />
       )}
@@ -317,14 +331,23 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       ))}
       <QueryState isPending={drafts.isPending} error={drafts.error} hasData={drafts.data !== undefined} onRetry={() => void drafts.refetch()}>
         {shown.length === 0 ? (
-          <StateView state={every.length === 0 || (state === DRAFT_STATES.open && !every.some((draft) => draft.state === state)) ? { kind: "empty", message: t("empty"), action: { label: t("new"), onClick: write } } : { kind: "empty", message: t("emptyFound") }} />
+          <StateView state={nothing()} />
         ) : (
           <CatalogTable<Draft> tableId={`drafts-${projectId}`} label={t("table")} rows={shown} rowKey={(draft) => draft.id} onRowClick={(draft) => { setOpenKey(draft.id); }} columns={columns} card={card} />
         )}
         <Orders projectId={projectId} orders={orders} path={ordersPath} />
       </QueryState>
       <RecordReader projectId={projectId} entries={entries} openKey={openKey} onOpen={setOpenKey} surface={READER_SURFACES.dialog} />
-      {importing && <ImportIssues projectId={projectId} onClose={() => { setImporting(false); }} />}
+      {importing && (
+        <ImportIssues
+          projectId={projectId}
+          onClose={() => { setImporting(false); }}
+          onAdded={(titles) => {
+            setImporting(false);
+            setLeaving({ to: "imported", drafts: titles });
+          }}
+        />
+      )}
       {over?.kind === "edit" && <DraftEditor projectId={projectId} draft={over.draft} drafts={every} labels={labels} onClose={close} />}
       {over?.kind === "plan" && <ToPlanDialog projectId={projectId} chosen={over.drafts} drafts={every} onClose={close} onDone={() => { left("planned", over.drafts); }} />}
       {over?.kind === "drop" && <DropDialog projectId={projectId} drafts={over.drafts} onClose={close} onDone={() => { left("dropped", over.drafts); }} />}

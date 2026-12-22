@@ -20,10 +20,10 @@ export const DropDialog = ({ projectId, drafts, onClose, onDone }: Readonly<{ pr
     <Dialog opened onClose={onClose} title={drafts.length === 1 ? t("drop.title") : t("drop.titleMany", { number: drafts.length })} radius="lg">
       <Stack gap="md">
         <Stack gap={4} mah={160} style={{ overflow: "auto" }}>
-          {drafts.map((draft) => <Text key={draft.id} size="sm" fw={600}>{draft.title}</Text>)}
+          {drafts.map((draft) => <Text key={draft.id} size="sm" fw={600} dir="auto">{draft.title}</Text>)}
         </Stack>
         <Text size="sm">{t(drafts.length === 1 ? "drop.keeps" : "drop.keepsMany")}</Text>
-        <Textarea label={t("drop.reason")} value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} autosize minRows={1} data-autofocus />
+        <Textarea label={t("drop.reason")} value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} dir="auto" autosize minRows={1} data-autofocus />
         {dropping.problem !== null && (
           <Alert color="red" variant="light" role="alert">
             {dropping.problem}
