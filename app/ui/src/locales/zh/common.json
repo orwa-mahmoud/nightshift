@@ -174,6 +174,18 @@
     "title": "{{action}}？",
     "irreversible": "此操作无法撤销。"
   },
+  "folders": {
+    "path": "文件夹",
+    "pathHint": "粘贴文件夹路径，或在下面选一个。",
+    "go": "打开",
+    "up": "上一级文件夹",
+    "home": "主目录",
+    "here": "添加此文件夹",
+    "pick": "添加",
+    "hasNightshift": "Nightshift",
+    "empty": "这里没有文件夹。",
+    "unreadable": "Nightshift 无法打开这个文件夹。请确认它存在，并填写以 / 或 ~ 开头的完整路径。"
+  },
   "updates": {
     "ready": "更新",
     "screens": {
