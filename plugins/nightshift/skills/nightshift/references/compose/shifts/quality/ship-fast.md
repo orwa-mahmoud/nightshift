@@ -3,7 +3,8 @@
 ## When to use
 
 The owner wants the plan's feature items to move with a light gate, and lint, types, and the rest
-once, at the end.
+once, at the end. Its item goes last in the plan and changes how the others are checked: each of them
+only has to build, and lint, types, tests and the other checks wait for this one.
 
 Do not select this entry for the existing quality backlog (that is clear quality debt) or for a
 coverage night. It is the closing pass of a plan, not a replacement for the plan's other items.
