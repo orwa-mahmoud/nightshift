@@ -13,7 +13,8 @@ shift is still fixed on that shift and recorded with its fix.
 
 list    prints each one: id, shift, the item it names, the day, and what was found.
 close   writes the disposition, why and today's day at the end of its bullet. --note is the commit
-        for fixed, and the reason for the others. A draft or an item it names by id is linked.
+        for fixed, or what fixed it in words, and the reason for the others. A draft or an item it
+        names by id is linked.
 draft   keeps it for later: writes a draft that links the log, and closes the bullet with a link to
         the draft. Asked twice, there is one draft.
 

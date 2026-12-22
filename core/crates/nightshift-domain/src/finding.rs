@@ -26,6 +26,20 @@ static ITEM: LazyLock<Regex> =
 static DAY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$").expect("compiles"));
 
+static COMMIT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^`?[0-9a-f]{7,40}\b").expect("compiles"));
+
+/// A disposition as the log writes it, with why. A finding is fixed in a commit; words that name none
+/// follow the disposition as any other reason does.
+#[must_use]
+pub fn disposed(disposition: &str, why: &str) -> String {
+    match (disposition, why) {
+        (_, "") => disposition.to_owned(),
+        ("fixed", why) if COMMIT.is_match(why) => format!("fixed in {why}"),
+        (_, why) => format!("{disposition}: {why}"),
+    }
+}
+
 /// One open finding.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Finding {
@@ -123,6 +137,23 @@ pub fn closed(log: &str, text: &str, id: &str, said: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fix_told_in_words_is_not_written_as_a_commit() {
+        assert_eq!(
+            disposed("fixed", "abc1234, the footer"),
+            "fixed in abc1234, the footer"
+        );
+        assert_eq!(
+            disposed("fixed", "The timeout is longer now"),
+            "fixed: The timeout is longer now"
+        );
+        let log = format!(
+            "# Log\n\n---\n\n- A door sticks · {}\n",
+            disposed("fixed", "Oiled")
+        );
+        assert!(open("night", &log).is_empty(), "{log}");
+    }
 
     const LOG: &str = "# Snag Log\n\n- not an entry · above the rule\n\n---\n\n- The lamp flickers on item 12 · seen twice,\n  in the hall · 2026-12-10\n- Old one · seen · fixed in abc1234 · 2026-12-01\n- A door sticks\n\nA note somebody left.\n";
 
