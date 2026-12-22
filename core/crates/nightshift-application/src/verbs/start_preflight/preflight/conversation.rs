@@ -38,9 +38,27 @@ impl Main<'_> {
         } else {
             format!(
                 "conversation-size {tokens} tokens, above {SETTING} {threshold}: before anything else, {}",
-                offer(&size)
+                self.offer(&size)
             )
         });
+    }
+
+    /// A new chat when a worker in the background would stop at its first prompt, since nobody
+    /// there can answer one; otherwise the background.
+    fn offer(&self, size: &ConversationSize) -> String {
+        let works_in = self
+            .target
+            .clone()
+            .unwrap_or_else(|| self.site.workspace().to_path_buf());
+        match host_adapter::for_host(&self.o.host).and_then(|a| a.asks_first(&works_in)) {
+            Some(settings) => format!(
+                "offer to start the shift in a new chat instead of the background, since a worker \
+                in the background would stop at its first prompt ({} grants no headless \
+                permissions), or to stay in this conversation",
+                settings.display()
+            ),
+            None => background(size),
+        }
     }
 }
 
@@ -55,9 +73,9 @@ fn fresh_session_above_tokens(site: &Site) -> u64 {
         .unwrap_or(DEFAULT_ABOVE_TOKENS)
 }
 
-/// What Start offers: the shift in a fresh session in the background, on the model and effort the
+/// The background offer: the shift in a fresh session there, on the model and effort the
 /// conversation's record names, or staying here; the owner is asked for what the record lacks.
-fn offer(size: &ConversationSize) -> String {
+fn background(size: &ConversationSize) -> String {
     let (model, effort) = (size.model.as_str(), size.effort.as_str());
     let on = match (model, effort) {
         ("", "") => String::new(),

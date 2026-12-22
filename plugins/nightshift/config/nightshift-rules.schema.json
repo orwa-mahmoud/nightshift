@@ -417,7 +417,7 @@
         "freshSessionAboveTokens": {
           "type": "integer",
           "minimum": 0,
-          "description": "How many tokens the conversation Start runs in may hold before Start offers, before anything else, to start the shift in a fresh session in the background instead. Start reads the size from the host's own record of the conversation, on a host that keeps one it can read: Claude Code and Codex. Read from this file each time Start runs; a shift's policy keeps no copy. 0 never offers. Absent means 150000."
+          "description": "How many tokens the conversation Start runs in may hold before Start offers, before anything else, to start the shift in a fresh session instead: in the background, or in a new chat when the settings a worker in the background reads would have it stop at its first prompt. Start reads the size from the host's own record of the conversation, on a host that keeps one it can read: Claude Code and Codex. Read from this file each time Start runs; a shift's policy keeps no copy. 0 never offers. Absent means 150000."
         }
       }
     },

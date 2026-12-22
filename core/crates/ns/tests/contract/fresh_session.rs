@@ -103,6 +103,16 @@ fn claude_transcript(f: &Fixture, text: &str) {
     fs::write(path, text).expect("the transcript");
 }
 
+/// Keep `text` as the owner's Claude Code settings, which a worker in the background reads too.
+fn claude_settings(f: &Fixture, text: &str) {
+    let path = home(f).join(".claude/settings.json");
+    fs::create_dir_all(path.parent().expect("a folder")).expect("the settings folder");
+    fs::write(path, text).expect("the settings");
+}
+
+/// Settings that let a worker in the background run its commands without asking first.
+const GRANTED: &str = r#"{"permissions":{"defaultMode":"bypassPermissions"}}"#;
+
 /// Keep `text` as the Codex rollout of `THREAD`, where the host keeps it under the home.
 fn codex_rollout(f: &Fixture, text: &str) {
     let path = home(f).join(format!(
@@ -142,9 +152,10 @@ fn size_lines(said: &str) -> Vec<&str> {
 }
 
 /// The size lines a Claude Code conversation with the fixture's transcript gets, in a site whose
-/// rules set `shift` in their `shift` block.
+/// rules set `shift` in their `shift` block, when its worker would run without asking first.
 fn claude_line(name: &str, shift: &[(&str, serde_json::Value)]) -> Vec<String> {
     let f = site(name, shift);
+    claude_settings(&f, GRANTED);
     claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
     let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
     assert_eq!(code, 0, "{said}");
@@ -160,6 +171,34 @@ fn a_conversation_above_the_default_threshold_is_offered_a_fresh_session_before_
     );
 }
 
+/// A worker in the background has nobody to answer a prompt, so when the settings it reads grant it
+/// nothing, its first prompt would stop it: Start offers a new chat instead.
+#[test]
+fn a_conversation_whose_worker_would_ask_first_is_offered_a_new_chat_instead_of_the_background() {
+    let f = site("fresh-asks-first", &[]);
+    claude_settings(&f, r#"{"theme":"dark"}"#);
+    claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
+    let settings = home(&f).join(".claude/settings.json");
+    let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(
+        size_lines(&said),
+        [format!(
+            "ok conversation-size 195478 tokens, above shift.freshSessionAboveTokens 150000: \
+            before anything else, offer to start the shift in a new chat instead of the \
+            background, since a worker in the background would stop at its first prompt ({} grants \
+            no headless permissions), or to stay in this conversation",
+            settings.display()
+        )],
+        "{said}"
+    );
+
+    claude_settings(&f, GRANTED);
+    let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(size_lines(&said), [ABOVE_150000], "{said}");
+}
+
 #[test]
 fn rules_that_name_no_threshold_offer_a_fresh_session_above_150000() {
     let f = site("fresh-no-threshold", &[]);
@@ -169,6 +208,7 @@ fn rules_that_name_no_threshold_offer_a_fresh_session_above_150000() {
         .expect("the shift block")
         .remove("freshSessionAboveTokens");
     f.file("rules.json", &format!("{rules:#}\n"));
+    claude_settings(&f, GRANTED);
     claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
     let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
     assert_eq!(code, 0, "{said}");
@@ -214,6 +254,7 @@ fn the_owners_threshold_holds_beside_a_policy_composed_for_tonight() {
         &[("freshSessionAboveTokens", 100_000.into())],
     );
     f.file("shifts/night/runtime/shift-policy.json", COMPOSED_POLICY);
+    claude_settings(&f, GRANTED);
     claude_transcript(&f, &record("conversation", "claude-conversation.jsonl"));
     let (said, code) = preflight(&f, "claude", &[("CLAUDE_CODE_SESSION_ID", SESSION)]);
     assert_eq!(code, 0, "{said}");

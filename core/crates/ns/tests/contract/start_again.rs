@@ -948,6 +948,12 @@ fn a_conversation_that_holds_its_shift_is_offered_a_fresh_session_only_once_it_w
     assert_eq!(p.workers().0, 0);
 
     p.stop();
+    // The owner's settings let a worker run without asking, so the offer is the background's.
+    std::fs::write(
+        p.0.project.join(".home/.claude/settings.json"),
+        r#"{"permissions":{"defaultMode":"bypassPermissions"}}"#,
+    )
+    .expect("the settings");
     let (said, code) = p.in_conversation(&PREFLIGHT);
     assert_eq!(code, 0, "{said}");
     assert_eq!(
