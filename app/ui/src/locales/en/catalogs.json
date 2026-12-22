@@ -224,5 +224,15 @@
     "body": "Text of {{heading}}",
     "removeSection": "Remove the section {{heading}}",
     "addSection": "Add a section"
+  },
+  "own": {
+    "title": "Your folders",
+    "intro": "Folders with entries of your own that one project reads besides these. Where two hold the same entry, the first is used.",
+    "missing": "This folder is not there any more. Pick it where it is now, or take it off.",
+    "unreadable": "This cannot be opened. Check that it is a folder and that you may read it.",
+    "template": "Template for a new entry",
+    "templateSays": "The file a new entry of this project starts from.",
+    "templateBuiltIn": "The built-in template is used.",
+    "templateMissing": "This file is not there. Choose it where it is now, or go back to the built-in one."
   }
 }

@@ -1,4 +1,4 @@
-import type { CatalogChange, CatalogChangeResult, CatalogEntryDetail, CatalogRefusedBody, CatalogsResponse } from "@contracts/catalogs";
+import type { CatalogChange, CatalogChangeResult, CatalogEntryDetail, CatalogFoldersResponse, CatalogRefusedBody, CatalogsResponse } from "@contracts/catalogs";
 import { CATALOG_KEY_PARAM, CATALOGS_PATHS } from "@contracts/catalogs";
 import { ERROR_CODES } from "@contracts/api";
 import { QUERY_KEYS } from "@core/constants";
@@ -34,6 +34,10 @@ export const readCatalogEntry = (place: CatalogPlace, catalog: string, key: stri
 /** One entry's text and fields, read when it opens. */
 export const useCatalogEntry = (place: CatalogPlace, catalog: string, key: string) =>
   useQuery({ queryKey: QUERY_KEYS.catalogEntry(placeKey(place), catalog, key), queryFn: ({ signal }) => readCatalogEntry(place, catalog, key, signal) });
+
+/** What a project's settings add to one catalog: its folders of the person's own entries, and the file a new entry starts from. */
+export const useCatalogFolders = (projectId: string, catalog: string) =>
+  useQuery({ queryKey: QUERY_KEYS.catalogFolders(projectId, catalog), queryFn: ({ signal }) => getJson<CatalogFoldersResponse>(fillPath(CATALOGS_PATHS.folders, { projectId, catalog }), signal) });
 
 export const changeCatalog = (place: CatalogPlace, catalog: string, change: CatalogChange) => sendJson<CatalogChangeResult>(pathFor("changes", place, { catalog }), "POST", change);
 

@@ -747,6 +747,9 @@ of this with the same command: profiles in Settings, every other catalog on the 
 | `catalogs.<catalog>.paths` | `[]` | More folders of entries. Each entry is a path relative to the workspace, an absolute path, or a path starting with `~`. Empty means none. The first folder wins when two of them hold the same key |
 | `catalogs.<catalog>.template` | `""` | The owner's template for a new entry, the same kinds of path. Empty uses the shipped template |
 
+The Catalogs page of the app sets both for a project under Your folders: a folder is added by picking
+it, shows the entries it brings or why it brings none, and is taken off again.
+
 `<catalog>` is `shifts`, `evidence`, `gates`, `edge-cases`, or `receipts`. The keys and folders an earlier
 version read — `receipts.evidence.kindsPaths` and `kindTemplatePath`, `gates.stacksPaths` and
 `stackTemplatePath`, `edgeCases.packsPaths` and `packTemplatePath`, and `.nightshift/evidence/kinds/`,
