@@ -967,8 +967,8 @@
           "empty": "No private files are copied."
         },
         "worktreeRoot": {
-          "name": "Folder that holds them",
-          "hint": "Where the shifts' own folders are made."
+          "name": "Where the shifts' folders go",
+          "hint": "A shift that works in a folder of its own gets it there."
         },
         "autoRemoveMergedWorktrees": {
           "name": "Remove merged folders",
@@ -1294,7 +1294,7 @@
           "hint": "0 keeps them."
         },
         "policies": {
-          "name": "More limits",
+          "name": "More limits on what is kept",
           "hint": "By category, age, size or count.",
           "empty": "No other limits.",
           "fields": {
@@ -1328,8 +1328,8 @@
           }
         },
         "exclude": {
-          "name": "Never looked at",
-          "hint": "Path patterns inside {{records}}.",
+          "name": "Left alone by the cleanup",
+          "hint": "The cleanup of old records never looks at these. Path patterns inside {{records}}.",
           "empty": "Nothing is left out."
         },
         "pin": {
