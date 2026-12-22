@@ -135,14 +135,17 @@ describe("the projects screen", () => {
     start();
     await userEvent.click(await screen.findByRole("button", { name: "Set up Nightshift in fresh" }));
     const dialog = await screen.findByRole("dialog");
-    // Every choice is on the one screen, each on its shipped value.
-    for (const label of ["What the folder is", "How often the checks run", "When a composed shift starts", "Missing tooling"]) {
-      expect(within(dialog).getAllByLabelText(label).length).toBeGreaterThan(0);
+    // The first day's choices are in view, each on its shipped value; the rest are one press away.
+    for (const label of ["What the folder is", "How often the checks run"]) {
+      expect(within(dialog).getByRole("combobox", { name: label })).toBeVisible();
     }
-    expect(within(dialog).getByLabelText("Hours a composed shift runs")).toHaveValue("");
-    await userEvent.click(within(dialog).getByRole("switch", { name: /Give each shift its own worktree/ }));
-    await userEvent.click(within(dialog).getByRole("switch", { name: /Automatically remove merged Builder worktrees/ }));
-    await userEvent.type(within(dialog).getByLabelText("Hours a composed shift runs"), "4");
+    expect(within(dialog).queryByRole("switch")).toBeNull();
+    await userEvent.click(within(dialog).getByRole("button", { name: "More choices" }));
+    const hours = await within(dialog).findByRole("textbox", { name: "How many hours such a shift runs" });
+    expect(hours).toHaveValue("");
+    await userEvent.click(within(dialog).getByRole("switch", { name: /Give each shift a folder of its own/ }));
+    await userEvent.click(within(dialog).getByRole("switch", { name: /Remove folders whose work is finished/ }));
+    await userEvent.type(hours, "4");
     await userEvent.click(within(dialog).getByRole("button", { name: "Set up" }));
     // Only what was changed is sent; the command keeps its shipped value for the rest.
     await waitFor(() => { expect(posts).toContainEqual({ url: "/api/projects/setup", body: { projectId: "p2", hours: 4, worktree: true, autoRemoveMergedWorktrees: false } }); });

@@ -86,12 +86,13 @@ what the host allows unless you set one in `rules.json`.
 
 ## Set up from the app
 
-A project on the app's list that is not set up opens a setup screen: what the folder is, how
-often the checks run, when a composed shift starts, what happens about missing tooling, the hours
-a shift lasts, whether each shift gets its own worktree and whether merged Builders' worktrees leave,
-each on its shipped value with a line saying what it decides. Setting up runs `ns setup-project`, the same command a terminal runs. The
-screen does not detect the project's checks; a chat with an agent, one click away on the same
-screen, runs the full Setup and proposes them.
+A project on the app's list that is not set up opens a setup screen. In view are what the folder
+is and how often the checks run. **More choices** opens the rest: when a composed shift starts, what
+happens about missing tooling, the hours a shift lasts, whether each shift gets its own worktree and
+whether merged Builders' worktrees leave. Each stands on its shipped value with a line saying what
+it decides. Setting up runs `ns setup-project`, the same command a terminal runs. The screen does
+not detect the project's checks; a chat with an agent, one click away on the same screen, runs the
+full Setup and proposes them.
 
 ## The app, the plugin, or later
 

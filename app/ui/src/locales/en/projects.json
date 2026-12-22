@@ -70,7 +70,7 @@
   "removeHint": "Its folder and records stay where they are, and you can add it again at any time.",
   "setup": {
     "title": "Set up Nightshift in {{name}}",
-    "intro": "Every choice starts on the value Nightshift ships with. Change what you want, or set up as it is; each one can be changed later.",
+    "intro": "Answer the two choices below, or leave them as they are. Everything can be changed later.",
     "mode": {
       "label": "What the folder is",
       "hint": "A repository gets one commit per finished item. A folder of notes gets a receipt per item and no commits.",
@@ -90,16 +90,16 @@
       }
     },
     "execution": {
-      "label": "When a composed shift starts",
-      "hint": "A shift put together from the catalog can start at once, or wait for you to read it first.",
+      "label": "When an agent prepares a shift for you",
+      "hint": "Say what you want in your own words, and an agent writes the list of items. It can start on it at once, or wait until you have read it.",
       "options": {
         "run-direct": "Start at once",
         "review-first": "Wait for my review"
       }
     },
     "toolingPolicy": {
-      "label": "Missing tooling",
-      "hint": "What a shift does when the project has no linter, formatter or test runner for the work.",
+      "label": "When a tool is missing",
+      "hint": "What an agent does when the project has nothing to check its code or run its tests with.",
       "options": {
         "auto-add": "Add what is missing",
         "review-missing": "Propose it and wait",
@@ -107,22 +107,23 @@
       }
     },
     "hours": {
-      "label": "Hours a composed shift runs",
+      "label": "How many hours such a shift runs",
       "hint": "Leave empty for a shift that ends when its list is done.",
       "none": "Until the list is done"
     },
     "worktree": {
-      "label": "Give each shift its own worktree",
-      "hint": "The shift works in a separate checkout on its own branch, so your open files are never touched."
+      "label": "Give each shift a folder of its own",
+      "hint": "Each shift works in its own copy of the project, on its own branch, so your open files are never touched."
     },
     "autoRemoveMergedWorktrees": {
-      "label": "Automatically remove merged Builder worktrees",
-      "hint": "A Builder works on its item in a Git worktree, a folder of its own. With this on, that folder is removed once the item is done, its work is reviewed, merged in every repository and checked, and no agent uses it. Branches, commits, receipts, reviews and votes are kept, and so is a worktree that holds anything not committed. With this off, every Builder's worktree stays, also when the shift is archived."
+      "label": "Remove folders whose work is finished",
+      "hint": "Each agent that works on an item uses a folder of its own. The folder goes once that work is merged and checked, unless something in it is not committed yet. The branch and the receipts stay."
     },
-    "later": "The project's checks are not detected on this screen. Their place stays empty until you fill it in, or ask an agent to propose them in a chat.",
+    "later": "Nightshift does not know this project's checks yet, such as the command that runs its tests. Add them later, or ask an agent in a chat to propose them.",
     "go": "Set up",
     "chat": "Set up in a chat with an agent instead",
-    "refused": "Setup did not finish. This is what it said:"
+    "refused": "Setup did not finish. This is what it said:",
+    "more": "More choices"
   },
   "now": {
     "running": "{{shift}} is running · {{done}} of {{total}} done",

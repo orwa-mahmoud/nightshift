@@ -1,8 +1,9 @@
 import type { ProjectSummary, SetupChoice, SetupRequest, SetupResponse } from "@contracts/projects";
 import { SETUP_CHOICES } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Button, Code, Group, NumberInput, Select, Stack, Switch, Text } from "@mantine/core";
+import { Alert, Button, Code, Collapse, Group, NumberInput, Select, Stack, Switch, Text } from "@mantine/core";
 import { Dialog } from "@shared/ui/Dialog";
+import { IconChevronDown } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -18,7 +19,9 @@ const SHIPPED: Chosen = {
   toolingPolicy: SETUP_CHOICES.toolingPolicy[0],
 };
 
-const ORDER: readonly SetupChoice[] = ["mode", "verificationProfile", "execution", "toolingPolicy"];
+/** The choices a person makes on the first day; the others wait behind one press, on the values Nightshift ships with. */
+const FIRST: readonly SetupChoice[] = ["mode", "verificationProfile"];
+const LATER: readonly SetupChoice[] = ["execution", "toolingPolicy"];
 
 /** The words of every option, in the order shown; the shipped one leads. */
 const OPTION_WORDS = {
@@ -38,7 +41,7 @@ const OPTION_WORDS = {
 
 /** Only what differs from the shipped values is sent, so the command decides everything else. */
 const requestOf = (projectId: string, chosen: Chosen, hours: number | null, worktree: boolean, removeMerged: boolean): SetupRequest => {
-  const differing = Object.fromEntries(ORDER.filter((choice) => chosen[choice] !== SHIPPED[choice]).map((choice) => [choice, chosen[choice]]));
+  const differing = Object.fromEntries([...FIRST, ...LATER].filter((choice) => chosen[choice] !== SHIPPED[choice]).map((choice) => [choice, chosen[choice]]));
   return { projectId, ...differing, ...(hours === null ? {} : { hours }), ...(worktree ? { worktree: true } : {}), ...(removeMerged ? {} : { autoRemoveMergedWorktrees: false }) };
 };
 
@@ -52,9 +55,10 @@ interface SetupDialogProps {
 }
 
 /**
- * Every choice of a project's setup on one screen, each with its shipped value and a line saying
- * what it decides. Setting up runs the same `ns setup-project` a terminal would; a chat with an
- * agent stays one click away for a setup that needs a conversation.
+ * A project's setup on one screen: the choices of the first day in view and the rest one press away,
+ * each with its shipped value and a line saying what it decides. Setting up runs the same
+ * `ns setup-project` a terminal would; a chat with an agent stays one click away for a setup that needs a
+ * conversation.
  */
 export const SetupDialog = ({ project, onClose, onSetUp, onChat }: SetupDialogProps) => {
   const { t } = useTranslation(NAMESPACES.projects);
@@ -62,6 +66,7 @@ export const SetupDialog = ({ project, onClose, onSetUp, onChat }: SetupDialogPr
   const [hours, setHours] = useState<number | null>(null);
   const [worktree, setWorktree] = useState(false);
   const [removeMerged, setRemoveMerged] = useState(true);
+  const [more, setMore] = useState(false);
   const [working, setWorking] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
@@ -81,6 +86,18 @@ export const SetupDialog = ({ project, onClose, onSetUp, onChat }: SetupDialogPr
     }
   };
 
+  const choiceOf = (choice: SetupChoice) => (
+    <Select
+      key={choice}
+      label={t(`setup.${choice}.label`)}
+      description={t(`setup.${choice}.hint`)}
+      data={optionsOf(choice)}
+      value={chosen[choice]}
+      allowDeselect={false}
+      onChange={(value) => { if (value !== null) setChosen((before) => ({ ...before, [choice]: value })); }}
+    />
+  );
+
   return (
     <Dialog opened={project !== null} onClose={onClose} title={project === null ? "" : t("setup.title", { name: project.name })} size="lg">
       {project !== null && (
@@ -88,42 +105,40 @@ export const SetupDialog = ({ project, onClose, onSetUp, onChat }: SetupDialogPr
           <Text size="sm" c="dimmed">
             {t("setup.intro")}
           </Text>
-          {ORDER.map((choice) => (
-            <Select
-              key={choice}
-              label={t(`setup.${choice}.label`)}
-              description={t(`setup.${choice}.hint`)}
-              data={optionsOf(choice)}
-              value={chosen[choice]}
-              allowDeselect={false}
-              onChange={(value) => { if (value !== null) setChosen((before) => ({ ...before, [choice]: value })); }}
-            />
-          ))}
-          <NumberInput
-            label={t("setup.hours.label")}
-            description={t("setup.hours.hint")}
-            placeholder={t("setup.hours.none")}
-            min={1}
-            allowDecimal={false}
-            allowNegative={false}
-            value={hours ?? ""}
-            onChange={(value) => { setHours(typeof value === "number" && value > 0 ? value : null); }}
-          />
-          <Switch
-            label={t("setup.worktree.label")}
-            description={t("setup.worktree.hint")}
-            checked={worktree}
-            onChange={(event) => { setWorktree(event.currentTarget.checked); }}
-          />
-          <Switch
-            label={t("setup.autoRemoveMergedWorktrees.label")}
-            description={t("setup.autoRemoveMergedWorktrees.hint")}
-            checked={removeMerged}
-            onChange={(event) => { setRemoveMerged(event.currentTarget.checked); }}
-          />
+          {FIRST.map(choiceOf)}
           <Text size="xs" c="dimmed">
             {t("setup.later")}
           </Text>
+          <Button variant="subtle" size="compact-sm" style={{ alignSelf: "flex-start" }} aria-expanded={more} rightSection={<IconChevronDown size={14} style={{ transform: more ? "rotate(180deg)" : undefined }} />} onClick={() => { setMore(!more); }}>
+            {t("setup.more")}
+          </Button>
+          <Collapse expanded={more}>
+            <Stack gap="md">
+              {LATER.map(choiceOf)}
+              <NumberInput
+                label={t("setup.hours.label")}
+                description={t("setup.hours.hint")}
+                placeholder={t("setup.hours.none")}
+                min={1}
+                allowDecimal={false}
+                allowNegative={false}
+                value={hours ?? ""}
+                onChange={(value) => { setHours(typeof value === "number" && value > 0 ? value : null); }}
+              />
+              <Switch
+                label={t("setup.worktree.label")}
+                description={t("setup.worktree.hint")}
+                checked={worktree}
+                onChange={(event) => { setWorktree(event.currentTarget.checked); }}
+              />
+              <Switch
+                label={t("setup.autoRemoveMergedWorktrees.label")}
+                description={t("setup.autoRemoveMergedWorktrees.hint")}
+                checked={removeMerged}
+                onChange={(event) => { setRemoveMerged(event.currentTarget.checked); }}
+              />
+            </Stack>
+          </Collapse>
           {refusal !== null && (
             <Alert color="red" variant="light" title={t("setup.refused")}>
               <Code block dir="ltr" data-testid="project-setup-refused">
