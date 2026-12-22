@@ -229,13 +229,11 @@ fn keep_items(site: &Site, plan: &Waiting, title: &str) -> Result<Vec<String>, R
 }
 
 fn delete(site: &Site, plan: &Waiting, keep: bool) -> Result<String, Refusal> {
-    if let Some((file, _)) = schedules(site, plan).first() {
+    if let Some((_, text)) = schedules(site, plan).first() {
+        let schedule = nightshift_domain::record::get(text, "name");
         return Err((
             2,
-            format!(
-                "a schedule starts it, {}; remove the schedule first",
-                file.display()
-            ),
+            format!("the schedule {schedule} starts it; remove that schedule first"),
         ));
     }
     let title = plan.title(site);
