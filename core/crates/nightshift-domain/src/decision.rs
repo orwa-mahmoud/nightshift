@@ -1056,7 +1056,10 @@ pub fn is_item_only(title: &str) -> bool {
 #[must_use]
 pub fn title(text: &str) -> String {
     let body = record::body(text);
-    let first = body.split('\n').next().unwrap_or_default();
+    let first = body
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or_default();
     first.strip_prefix("# ").unwrap_or(first).to_owned()
 }
 
