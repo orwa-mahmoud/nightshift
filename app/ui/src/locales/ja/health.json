@@ -498,7 +498,27 @@
     "removed_other": "残存ファイル {{count}} 件、{{size}} を削除しました。",
     "failed_other": "{{count}} 件を削除できませんでした:",
     "changed_other": "プレビューの後に変わったため、{{count}} 件を残しました。",
-    "history": "これまでの実行"
+    "history": "これまでの実行",
+    "keyHint": "この種類のファイルを設定で対象外にするときの名前です。",
+    "why": {
+      "shiftFinished": "このシフトは終了しています。",
+      "shiftFiled": "このシフトはアーカイブ済みです。",
+      "holderExited": "使っていたプログラムは終了しています。",
+      "noInstall": "進行中のインストールはありません。",
+      "noWatchman": "監視役は動いていません。",
+      "shiftResumable": "このシフトは作業を残して停止しており、再開できます。",
+      "shiftWorking": "このシフトは作業中です。",
+      "linked": "リンクです。リンクの先はたどりません。",
+      "excluded": "設定で対象外になっています。",
+      "notCleaners": "削除できるのは、あなたか作成元だけです。",
+      "holderRuns": "使っているプログラムがまだ動いています。",
+      "holderUnknown": "何が使っているか分からないため、残します。",
+      "installOpen": "インストールがまだ終わっていません。",
+      "watchmanRuns": "監視役がまだ動いています。",
+      "young": "設定により、一時ファイルを {{days}}間残します。"
+    },
+    "looked": "確認のみ。削除できるもの: {{number}} 件、{{size}}。",
+    "notRemoved": "削除できなかったもの: {{number}} 件。"
   },
   "sharing": {
     "title": "共有",
@@ -694,7 +714,26 @@
     "expiredOn": "保持期間により {{date}} に期限切れになりました。",
     "armed": "シフト {{shift}} が実行中のため、終わるまで何も削除しません。",
     "rules": "ルールと残すもの",
-    "exportRestore": "書き出しと復元"
+    "exportRestore": "書き出しと復元",
+    "policy": {
+      "archiveDays": "アーカイブ済みのシフトの設定",
+      "runtimeLogDays": "実行ログの設定",
+      "listed": "リストのルール {{number}}"
+    },
+    "byRule": "{{policy}}: {{limit}}",
+    "past": {
+      "age": "保存期間は {{limit}}で、それより古いものです。",
+      "newest": "新しいものだけを {{limit}} まで残し、これはその範囲外です。"
+    },
+    "repositories": {
+      "receipts": "レシートのリポジトリ",
+      "project": "プロジェクトのリポジトリ"
+    },
+    "exportsAll": "上で何も承認していないため、上限を過ぎたものをすべて書き出します。",
+    "exportsApproved": "上で承認したものだけを書き出します。",
+    "exportHint": "プロジェクトの記録の外にあるフォルダーのフルパスです（例: ~/exports）。なければ作成します。",
+    "restoreHint": "エクスポートで書き出したアーカイブのフルパスです。名前は .tar.gz で終わります。",
+    "wholePath": "/ または ~ で始まるフルパスを入力してください。"
   },
   "choice": {
     "choose": "どのシフトのものですか？",
@@ -736,7 +775,8 @@
       "locked": "Git がロックしています。",
       "otherBranch": "別のブランチがチェックアウトされています。",
       "unknown": "確認できませんでした。"
-    }
+    },
+    "removed": "{{folder}} を削除しました。ブランチ {{branch}} は残ります。"
   },
   "notSetUp": "このプロジェクトはまだセットアップされていません。",
   "setUp": "セットアップ",

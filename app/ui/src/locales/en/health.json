@@ -507,7 +507,27 @@
     "failed_other": "{{count}} could not be removed:",
     "changed_one": "{{count}} was left because it changed after the preview.",
     "changed_other": "{{count}} were left because they changed after the preview.",
-    "history": "Past passes"
+    "history": "Past passes",
+    "keyHint": "The name your settings use to leave files of this kind out.",
+    "why": {
+      "shiftFinished": "Its shift finished.",
+      "shiftFiled": "Its shift is in the archive.",
+      "holderExited": "What used it has ended.",
+      "noInstall": "No installation is under way.",
+      "noWatchman": "No watchman runs.",
+      "shiftResumable": "Its shift stopped with work open and can be resumed.",
+      "shiftWorking": "Its shift is working.",
+      "linked": "It is a link, and links are never followed.",
+      "excluded": "Your settings leave it out.",
+      "notCleaners": "Only you, or what made it, removes it.",
+      "holderRuns": "What uses it still runs.",
+      "holderUnknown": "Nothing says what uses it, so it stays.",
+      "installOpen": "An installation is still under way.",
+      "watchmanRuns": "The watchman still runs.",
+      "young": "Your settings keep temporary files for {{days}}."
+    },
+    "looked": "Looked only. Could be removed: {{number}}, {{size}}.",
+    "notRemoved": "Could not be removed: {{number}}."
   },
   "sharing": {
     "title": "Sharing",
@@ -715,7 +735,26 @@
     "expiredOn": "Expired by retention on {{date}}.",
     "armed": "Shift {{shift}} is running, so nothing is removed until it ends.",
     "rules": "Rules, and what is kept",
-    "exportRestore": "Export and restore"
+    "exportRestore": "Export and restore",
+    "policy": {
+      "archiveDays": "Your setting for archived shifts",
+      "runtimeLogDays": "Your setting for runtime logs",
+      "listed": "Rule {{number}} in your list"
+    },
+    "byRule": "{{policy}}: {{limit}}",
+    "past": {
+      "age": "kept for {{limit}}, and it is older.",
+      "newest": "only the newest are kept, up to {{limit}}, and it is past that."
+    },
+    "repositories": {
+      "receipts": "the receipts repository",
+      "project": "the project's repository"
+    },
+    "exportsAll": "Writes everything that is past its limit, since nothing is approved above.",
+    "exportsApproved": "Writes only what you approved above.",
+    "exportHint": "The whole path of a folder outside the project's records, such as ~/exports. It is made when it is not there.",
+    "restoreHint": "The whole path of an archive that Export wrote. Its name ends in .tar.gz.",
+    "wholePath": "Write the whole path, starting with / or ~."
   },
   "choice": {
     "choose": "Which shift does it belong to?",
@@ -757,7 +796,8 @@
       "locked": "Git has it locked.",
       "otherBranch": "Another branch is checked out in it.",
       "unknown": "It could not be looked at."
-    }
+    },
+    "removed": "Removed {{folder}}. Its branch, {{branch}}, stays."
   },
   "notSetUp": "This project is not set up yet.",
   "setUp": "Set it up",

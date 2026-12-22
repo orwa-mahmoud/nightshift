@@ -18,6 +18,9 @@ pub(super) fn answer(what: &str, done: Result<Value, HealthError>) -> Answer {
         Err(HealthError::Invalid(why)) => {
             Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
         }
+        Err(HealthError::Refused(why)) => {
+            Answer::error(status("conflict"), error("nsRefused"), Some(&why))
+        }
         Err(HealthError::Unreadable(why)) => internal(what, &why),
     }
 }

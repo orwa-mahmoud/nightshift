@@ -1,10 +1,10 @@
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
-import type { CleanHistoryEntry, CleanPass } from "@contracts/health";
+import { CLEAN_WHYS, type CleanDid, type CleanHistoryEntry, type CleanPass, type CleanReason } from "@contracts/health";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { AGENT_ROLES } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { leftToRight } from "@core/direction";
-import { Alert, Badge, Button, Group, Select, Spoiler, Stack, Text } from "@mantine/core";
+import { inOwnOrder, leftToRight } from "@core/direction";
+import { Alert, Badge, Button, Group, Select, Spoiler, Stack, Text, Tooltip } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useProjectShifts } from "@shared/decisions/ask-owner";
 import { useFormat } from "@shared/format";
@@ -31,10 +31,19 @@ const CLEAN_KEY = "maintenance.clean";
 
 const shiftOf = (value: unknown): string | null => (typeof value === "string" && value !== ALL_SHIFTS ? value : null);
 
+/** Says why a leftover goes or stays, in the reader's language, or in the core's own words for a reason the app does not know. */
+const useReasonText = (): ((reason: CleanReason) => string) => {
+  const { t } = useTranslation(NAMESPACES.health);
+  return ({ reason, why, keepDays }) => (why === undefined || !CLEAN_WHYS.includes(why) ? reason : t(`maintenance.why.${why}`, { days: t("retention.days", { count: keepDays ?? 0 }) }));
+};
+
 /** The files Cleaner leaves, by the reason it gives, in the order the reasons first appear. */
-const byReason = (skipped: CleanPass["skipped"]): Map<string, CleanPass["skipped"][number][]> => {
+const byReason = (skipped: CleanPass["skipped"], text: (reason: CleanReason) => string): Map<string, CleanPass["skipped"][number][]> => {
   const grouped = new Map<string, CleanPass["skipped"][number][]>();
-  for (const skip of skipped) grouped.set(skip.reason, [...(grouped.get(skip.reason) ?? []), skip]);
+  for (const skip of skipped) {
+    const reason = text(skip);
+    grouped.set(reason, [...(grouped.get(reason) ?? []), skip]);
+  }
   return grouped;
 };
 
@@ -46,6 +55,7 @@ const PassView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectPath
   const { t } = useTranslation(NAMESPACES.health);
   const { t: tCommon } = useTranslation(NAMESPACES.common);
   const format = useFormat();
+  const reasonText = useReasonText();
   const where = (path: string) => pathInProject(projectPath, path);
   return (
     <Stack gap="md">
@@ -55,15 +65,17 @@ const PassView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectPath
             <Row key={candidate.path} testId="clean-candidate">
               <Group gap="xs" wrap="wrap">
                 <PathText path={where(candidate.path)} />
-                <Badge size="sm" variant="default" tt="none" dir="ltr">
-                  {candidate.key}
-                </Badge>
+                <Tooltip label={t("maintenance.keyHint")}>
+                  <Badge size="sm" variant="default" tt="none" dir="ltr">
+                    {candidate.key}
+                  </Badge>
+                </Tooltip>
                 <Text size="xs" c="dimmed" data-testid="clean-size">
                   {format.bytes(candidate.bytes)}
                 </Text>
               </Group>
               <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-                {candidate.reason}
+                {reasonText(candidate)}
               </Text>
               {candidate.depends.length > 0 && (
                 <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
@@ -77,7 +89,7 @@ const PassView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectPath
       {pass.skipped.length > 0 && (
         <Part title={t("maintenance.skipped")}>
           {/* One row per reason: the files that share it are listed under it, folded when there are many. */}
-          {[...byReason(pass.skipped)].map(([reason, skips]) => (
+          {[...byReason(pass.skipped, reasonText)].map(([reason, skips]) => (
             <Row key={reason} testId="clean-skip">
               <Group gap="xs" wrap="nowrap" justify="space-between">
                 <Text size="sm" style={{ overflowWrap: "anywhere" }}>
@@ -143,9 +155,26 @@ const AppliedView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectP
   );
 };
 
-/** Every pass the project's shifts recorded, newest first, as the shift log wrote it; nothing before the first. */
-const HistoryList = ({ projectId }: Readonly<{ projectId: string }>) => {
+/** What a recorded pass did: what it removed, or only found, then what it left and what it could not remove. */
+const usePassText = (): ((did: CleanDid) => string) => {
   const { t } = useTranslation(NAMESPACES.health);
+  const format = useFormat();
+  return ({ removed, files, bytes, changed, failed }) => {
+    const size = format.bytes(bytes);
+    if (!removed) return t("maintenance.looked", { number: format.number(files), size });
+    return [
+      t("maintenance.removed", { count: files, size }),
+      ...(changed > 0 ? [t("maintenance.changed", { count: changed })] : []),
+      ...(failed > 0 ? [t("maintenance.notRemoved", { number: format.number(failed) })] : []),
+    ].join(" ");
+  };
+};
+
+/** Every pass the project's shifts recorded, newest first; nothing before the first. */
+const HistoryList = ({ projectId, titleOf }: Readonly<{ projectId: string; titleOf: (shift: string) => string }>) => {
+  const { t } = useTranslation(NAMESPACES.health);
+  const format = useFormat();
+  const passText = usePassText();
   const history = useCleanHistory(projectId);
   const entries: readonly CleanHistoryEntry[] = history.data?.entries ?? [];
   if (history.data !== undefined && entries.length === 0) return null;
@@ -154,10 +183,10 @@ const HistoryList = ({ projectId }: Readonly<{ projectId: string }>) => {
       <QueryState isPending={history.isPending} error={history.error} hasData={history.data !== undefined} onRetry={() => void history.refetch()}>
         {entries.map((entry, index) => (
           <Text key={`${entry.shift} ${entry.at} ${String(index)}`} size="sm" data-testid="clean-history" style={{ overflowWrap: "anywhere" }}>
-            <Text span size="xs" c="dimmed" dir="ltr">
-              {entry.at}
+            <Text span size="xs" c="dimmed">
+              {format.span(entry.at)}
             </Text>{" "}
-            · {t("shift", { shift: leftToRight(entry.shift) })} · {entry.text}
+            · {t("shift", { shift: titleOf(entry.shift) })} · {entry.did == null ? entry.text : passText(entry.did)}
           </Text>
         ))}
       </QueryState>
@@ -184,6 +213,11 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
   const projectPath = projectById(projects.data, projectId)?.path ?? null;
   const shifts = (read.data?.shifts ?? []).filter((one) => one.role === AGENT_ROLES.coordinator);
   const ids = shifts.map((one) => one.id);
+  /** A shift by its title, or by its folder's name when it has none or is filed since. */
+  const titleOf = (id: string): string => {
+    const title = shifts.find((one) => one.id === id)?.title ?? "";
+    return title === "" ? leftToRight(id) : inOwnOrder(title);
+  };
   const candidates = preview.data?.candidates ?? [];
 
   const shiftArguments = {
@@ -277,7 +311,7 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
               </>
             )}
           </QueryState>
-          <HistoryList projectId={projectId} />
+          <HistoryList projectId={projectId} titleOf={titleOf} />
         </Stack>
         <ConfirmDialog opened={confirming} title={t("maintenance.confirmTitle", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })} body={t("maintenance.confirmBody")} action={t("maintenance.confirm")} onClose={() => { setConfirming(false); }} onConfirm={apply} />
       </Section>

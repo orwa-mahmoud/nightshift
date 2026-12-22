@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use super::contract::value;
 use super::projects::{self, State, Summary};
 use super::verbs;
+use crate::verbs::clean::Logged;
 
 /// Why a repair was not run.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,6 +19,8 @@ pub enum HealthError {
     NotFound,
     /// The request names no fix the project's findings offer.
     Invalid(String),
+    /// Nightshift would not do it, in words a person reads.
+    Refused(String),
     /// The project list cannot be read.
     Unreadable(String),
 }
@@ -284,7 +287,7 @@ pub fn clean_history(id: &str) -> Result<Value, HealthError> {
     for shift in &shifts {
         for line in shift.shift_log.iter().flat_map(|log| log.lines.iter()) {
             if let Some((at, text)) = line.split_once(" · ") {
-                if text.starts_with(CLEANER_LINE) {
+                if Logged::is_pass(text) {
                     entries.push((at.to_owned(), shift.live_name.clone(), text.to_owned()));
                 }
             }
@@ -292,9 +295,8 @@ pub fn clean_history(id: &str) -> Result<Value, HealthError> {
     }
     entries.sort_by(|a, b| b.0.cmp(&a.0));
     Ok(serde_json::json!({
-        "entries": entries.into_iter().map(|(at, shift, text)| serde_json::json!({ "shift": shift, "at": at, "text": text })).collect::<Vec<_>>(),
+        "entries": entries.into_iter().map(|(at, shift, text)| serde_json::json!({
+            "shift": shift, "at": at, "did": Logged::read(&text).map(Logged::json), "text": text,
+        })).collect::<Vec<_>>(),
     }))
 }
-
-/// How a Cleaner pass opens its line in a shift's log.
-const CLEANER_LINE: &str = "cleaner: ";

@@ -498,7 +498,27 @@
     "removed_other": "已移除 {{count}} 项残留，{{size}}。",
     "failed_other": "{{count}} 项未能移除：",
     "changed_other": "保留了 {{count}} 项，因为它们在预览后有变化。",
-    "history": "以往的清理"
+    "history": "以往的清理",
+    "keyHint": "在设置中排除这类文件时使用的名称。",
+    "why": {
+      "shiftFinished": "它所属的班次已结束。",
+      "shiftFiled": "它所属的班次已归档。",
+      "holderExited": "使用它的程序已经结束。",
+      "noInstall": "没有正在进行的安装。",
+      "noWatchman": "没有看守在运行。",
+      "shiftResumable": "它所属的班次停下时还有未完成的工作，可以继续。",
+      "shiftWorking": "它所属的班次正在工作。",
+      "linked": "它是一个链接，而清理从不跟随链接。",
+      "excluded": "你的设置把它排除在外。",
+      "notCleaners": "只有你或创建它的程序才能移除它。",
+      "holderRuns": "使用它的程序仍在运行。",
+      "holderUnknown": "无法得知谁在使用它，因此保留。",
+      "installOpen": "安装仍在进行中。",
+      "watchmanRuns": "看守仍在运行。",
+      "young": "你的设置将临时文件保留 {{days}}。"
+    },
+    "looked": "仅查看。可移除：{{number}} 项，{{size}}。",
+    "notRemoved": "未能移除：{{number}} 项。"
   },
   "sharing": {
     "title": "共享",
@@ -694,7 +714,26 @@
     "expiredOn": "已于 {{date}} 按保留策略过期。",
     "armed": "班次 {{shift}} 正在运行，结束之前不会移除任何内容。",
     "rules": "规则与保留内容",
-    "exportRestore": "导出与恢复"
+    "exportRestore": "导出与恢复",
+    "policy": {
+      "archiveDays": "你对已归档班次的设置",
+      "runtimeLogDays": "你对运行日志的设置",
+      "listed": "你列表中的第 {{number}} 条规则"
+    },
+    "byRule": "{{policy}}：{{limit}}",
+    "past": {
+      "age": "保留 {{limit}}，而它已超过这个时间。",
+      "newest": "只保留最新的内容，最多 {{limit}}，而它已超出。"
+    },
+    "repositories": {
+      "receipts": "回执仓库",
+      "project": "项目仓库"
+    },
+    "exportsAll": "上方没有批准任何项目，因此会写入所有超出上限的内容。",
+    "exportsApproved": "只写入你在上方批准的内容。",
+    "exportHint": "项目记录之外某个文件夹的完整路径，例如 ~/exports。不存在时会创建。",
+    "restoreHint": "由“导出”写入的归档的完整路径，文件名以 .tar.gz 结尾。",
+    "wholePath": "请填写以 / 或 ~ 开头的完整路径。"
   },
   "choice": {
     "choose": "它属于哪个班次？",
@@ -736,7 +775,8 @@
       "locked": "Git 已将其锁定。",
       "otherBranch": "其中检出的是另一个分支。",
       "unknown": "无法检查。"
-    }
+    },
+    "removed": "已移除 {{folder}}。它的分支 {{branch}} 会保留。"
   },
   "notSetUp": "这个项目还没有设置。",
   "setUp": "设置项目",

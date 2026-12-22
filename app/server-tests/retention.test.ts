@@ -62,7 +62,7 @@ describe("history retention from the app", () => {
     expect(JSON.parse(cli.stdout)).toEqual(preview.body);
 
     const refused = await send(HEALTH_PATHS.retention, { approved: preview.body.candidates });
-    expect(refused.status).toBe(400);
+    expect(refused.status).toBe(409);
     expect(JSON.stringify(refused.body)).toContain("armed");
     expect(await exists(state("archive/2024-01-01"))).toBe(true);
     expect((await send(HEALTH_PATHS.retention, { approved: [] })).status).toBe(400);
@@ -75,8 +75,10 @@ describe("history retention from the app", () => {
     if (candidate === undefined) throw new Error(`no candidate: ${JSON.stringify(preview)}`);
     expect(candidate.exported).toBe(false);
 
-    const dir = join(root, "exports");
-    const sent = await send(HEALTH_PATHS.retentionExport, { dir });
+    // Nothing says where a folder without its top is, so none is made for it.
+    expect((await send(HEALTH_PATHS.retentionExport, { dir: "exports" })).status).toBe(409);
+    expect(await exists(join(project, "exports"))).toBe(false);
+    const sent = await send(HEALTH_PATHS.retentionExport, { dir: "~/exports" });
     expect(sent.status, app.log()).toBe(200);
     const exported = { body: sent.body as RetentionExported };
     expect(exported.body).toMatchObject({ verified: true, files: 2, items: [candidate.path] });
@@ -100,6 +102,6 @@ describe("history retention from the app", () => {
     const restored = { body: back.body as RetentionRestored };
     expect(restored.body).toMatchObject({ verified: true, files: 2 });
     expect(await readFile(state("archive/2024-01-01/punch-list.md"), "utf8")).toBe(DONE);
-    expect((await send(HEALTH_PATHS.retentionRestore, { archive: join(root, "nothing.tar.gz") })).status).toBe(400);
+    expect((await send(HEALTH_PATHS.retentionRestore, { archive: join(root, "nothing.tar.gz") })).status).toBe(409);
   });
 });

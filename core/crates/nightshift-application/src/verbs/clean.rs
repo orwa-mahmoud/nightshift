@@ -7,6 +7,7 @@
 //! again under the site lock just before it goes, and records the pass in each shift log.
 
 use std::collections::BTreeSet;
+use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -17,6 +18,7 @@ use nightshift_domain::shift_records::ShiftState;
 use nightshift_infra::checkouts;
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::process::may_run;
+use nightshift_infra::provision;
 use nightshift_infra::rules_loader::{ingest, json_text};
 use nightshift_infra::site::Site;
 use nightshift_infra::unfinished::{self, Unfinished};
@@ -33,6 +35,8 @@ const DAY_SECONDS: u64 = 86_400;
 /// The key of what a stopped command left half written, which no lifecycle row names: it may stand
 /// beside any record.
 const UNFINISHED: &str = "unfinished-write";
+/// How a pass opens its line in a shift's log.
+const LOGGED: &str = "cleaner: ";
 /// The rules file's block of Cleaner settings.
 const SETTINGS: &str = "cleanup";
 
@@ -366,9 +370,7 @@ pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
     let mut scan = Scan {
         settings: Settings::of(&shared_site),
         watchman: false,
-        provision: shared_site
-            .path("provision-transaction")
-            .is_some_and(|p| p.exists()),
+        provision: provision::is_open(&shared_site),
         now: SystemTime::now(),
         seen: BTreeSet::new(),
         protected_keys: BTreeSet::new(),
@@ -473,13 +475,13 @@ pub fn apply(workspace: &Path, named: Option<&str>, preview: &Pass) -> Result<Ap
             Err(e) => done.failed.push((before.path.clone(), e.to_string())),
         }
     }
-    let reclaimed: u64 = done.removed.iter().map(|(_, b)| b).sum();
-    let line = format!(
-        "cleaner: removed {} leftover(s), reclaimed {reclaimed} bytes, skipped {}, failed {}",
-        done.removed.len(),
-        done.skipped,
-        done.failed.len()
-    );
+    let line = Logged::Removed {
+        files: done.removed.len() as u64,
+        bytes: done.removed.iter().map(|(_, b)| b).sum(),
+        changed: done.skipped as u64,
+        failed: done.failed.len() as u64,
+    }
+    .to_string();
     for run in logs {
         let run_site = Site::open(workspace, Some(run.clone())).map_err(|e| e.to_string())?;
         if let Err(e) = nightshift_infra::shift_log::append(&run_site, &line) {
@@ -518,14 +520,99 @@ pub fn after(workspace: &Path, run: &str, moment: After) {
         .iter()
         .filter(|f| matches!(f.verdict, Verdict::Take(_)))
         .collect();
-    let line = format!(
-        "cleaner: would remove {} leftover(s), {} bytes; nothing was changed",
-        takeable.len(),
-        takeable.iter().map(|f| f.bytes).sum::<u64>()
-    );
+    let line = Logged::Looked {
+        files: takeable.len() as u64,
+        bytes: takeable.iter().map(|f| f.bytes).sum(),
+    }
+    .to_string();
     if let Ok(run_site) = Site::open(workspace, Some(run.to_owned())) {
         if let Err(e) = nightshift_infra::shift_log::append(&run_site, &line) {
             eprintln!("clean: the shift log of {run} was not written: {e}");
+        }
+    }
+}
+
+/// What one pass did, as its line in a shift's log keeps it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Logged {
+    /// It took leftovers, left the ones that changed since they were found, and could not take some.
+    Removed {
+        files: u64,
+        bytes: u64,
+        changed: u64,
+        failed: u64,
+    },
+    /// It only looked: this much could go.
+    Looked { files: u64, bytes: u64 },
+}
+
+impl fmt::Display for Logged {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(LOGGED)?;
+        match self {
+            Self::Removed {
+                files,
+                bytes,
+                changed,
+                failed,
+            } => write!(
+                f,
+                "removed {files} leftover(s), reclaimed {bytes} bytes, skipped {changed}, failed {failed}"
+            ),
+            Self::Looked { files, bytes } => write!(
+                f,
+                "would remove {files} leftover(s), {bytes} bytes; nothing was changed"
+            ),
+        }
+    }
+}
+
+impl Logged {
+    /// Whether `text`, a log line without its time, tells of a pass.
+    #[must_use]
+    pub fn is_pass(text: &str) -> bool {
+        text.starts_with(LOGGED)
+    }
+
+    /// The pass `text` tells of; `None` when its numbers are not all there.
+    #[must_use]
+    pub fn read(text: &str) -> Option<Self> {
+        let said = text.strip_prefix(LOGGED)?;
+        let numbers: Vec<u64> = said
+            .split(|c: char| !c.is_ascii_digit())
+            .filter_map(|word| word.parse().ok())
+            .collect();
+        match numbers[..] {
+            [files, bytes, changed, failed] if said.starts_with("removed ") => {
+                Some(Self::Removed {
+                    files,
+                    bytes,
+                    changed,
+                    failed,
+                })
+            }
+            [files, bytes] if said.starts_with("would remove ") => {
+                Some(Self::Looked { files, bytes })
+            }
+            _ => None,
+        }
+    }
+
+    /// The pass as the app reads it.
+    #[must_use]
+    pub fn json(self) -> serde_json::Value {
+        match self {
+            Self::Removed {
+                files,
+                bytes,
+                changed,
+                failed,
+            } => serde_json::json!({
+                "removed": true, "files": files, "bytes": bytes, "changed": changed, "failed": failed,
+            }),
+            Self::Looked { files, bytes } => serde_json::json!({
+                "removed": false, "files": files, "bytes": bytes, "changed": 0, "failed": 0,
+            }),
         }
     }
 }
@@ -540,14 +627,20 @@ fn pass_json(pass: &Pass) -> serde_json::Value {
     let mut candidates = Vec::new();
     let mut skipped = Vec::new();
     for f in &pass.found {
-        let path = f.path.display().to_string();
-        match &f.verdict {
-            Verdict::Take(why) => candidates.push(serde_json::json!({
-                "path": path, "key": f.key, "bytes": f.bytes, "reason": why, "depends": f.depends,
-            })),
-            Verdict::Skip(why) => {
-                skipped.push(serde_json::json!({ "path": path, "key": f.key, "reason": why }));
-            }
+        let (Verdict::Take(why) | Verdict::Skip(why)) = f.verdict;
+        let mut one = serde_json::json!({
+            "path": f.path.display().to_string(),
+            "key": f.key,
+            "reason": why.to_string(),
+            "why": why.key(),
+            "keepDays": why.keep_days(),
+        });
+        if matches!(f.verdict, Verdict::Take(_)) {
+            one["bytes"] = serde_json::json!(f.bytes);
+            one["depends"] = serde_json::json!(f.depends);
+            candidates.push(one);
+        } else {
+            skipped.push(one);
         }
     }
     serde_json::json!({
