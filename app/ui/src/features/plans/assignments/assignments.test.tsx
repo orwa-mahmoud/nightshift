@@ -183,6 +183,20 @@ describe("who works on an item of a plan", () => {
     await waitFor(() => { expect(written()).toEqual([{ op: "agent", item: "r1ad", at: "judge", to: { host: "codex", model: "gpt-5" } }]); });
   });
 
+  it("asks before a competition that ends takes the agents it names out of the plan", async () => {
+    const judge = { person: false, coordinator: false, agents: [{ host: "codex" }] };
+    plan = { ...plan, items: [item({ competition: competitionOf({ judge, candidates: [{ host: "claude" }, null] }) })] };
+    start();
+    const card = await screen.findByTestId("plan-item");
+    await userEvent.click(within(card).getByRole("button", { name: /^Change: who works on/ }));
+    await choose(card, "How it is built", "Once");
+    const asked = await screen.findByRole("dialog", { name: "Take named agents out of the plan?" });
+    expect(asked).toHaveTextContent(/Builder of candidate 1: .* and Judge 1: /);
+    expect(posts).toEqual([]);
+    await userEvent.click(within(asked).getByRole("button", { name: "Take them out" }));
+    await waitFor(() => { expect(written()).toEqual([{ op: "competition", item: "r1ad", count: 1 }]); });
+  });
+
   it("sets a vote, a Judge's character and a candidate's Builder, each leaving the others", async () => {
     const judge = { person: false, coordinator: false, agents: [{ host: "claude" }, { host: "codex" }] };
     plan = { ...plan, items: [item({ competition: competitionOf({ judge, candidates: [{ host: "claude", character: ADA }, null] }) })] };

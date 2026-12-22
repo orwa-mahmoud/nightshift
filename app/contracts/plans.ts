@@ -97,6 +97,9 @@ export interface CompetitionJudge {
   readonly agents: readonly Assignment[];
 }
 
+/** The most candidates one item can have. */
+export const CANDIDATES_MAX = 99;
+
 /** What an item asks for when several candidates are to be made of it. */
 export interface PlanCompetition {
   readonly count: number;

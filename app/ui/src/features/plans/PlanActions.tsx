@@ -1,7 +1,7 @@
 import { ACTION_KINDS, NO_ARGUMENTS, type ActionKind } from "@contracts/catalog";
 import { ERROR_CODES } from "@contracts/api";
 import type { Assignment, CompetitionJudge, ItemAssignment, Plan, PlanEdit, PlanItemParts, PlanRoles, PlanWorkChange, ReviewAssignment, ShiftChecks, ShiftQuestions, Seat } from "@contracts/plans";
-import { ASK_TIMEOUTS, CHECK_TIMES, COMMIT_POLICIES, PLAN_PLACES, REVIEW_CHOICES } from "@contracts/plans";
+import { ASK_TIMEOUTS, CANDIDATES_MAX, CHECK_TIMES, COMMIT_POLICIES, PLAN_PLACES, REVIEW_CHOICES } from "@contracts/plans";
 import { COMPETITION_PACES } from "@contracts/shifts";
 import { STRATEGIES } from "@contracts/timeline";
 import { EFFORT_SUPPORT } from "@contracts/agents";
@@ -317,7 +317,7 @@ export const PlanActions = () => {
     "Set an item's competition in a waiting plan: how many candidates are made of it, who builds each, who judges them and how the winner is found. One left out stays; a count of 1 builds the item once.",
     {
       item: ITEM,
-      count: { type: "integer", minimum: 1 },
+      count: { type: "integer", minimum: 1, maximum: CANDIDATES_MAX },
       pace: { type: "string", enum: Object.values(COMPETITION_PACES) },
       groupSize: { type: "integer", minimum: 1, description: "With groups: how many work at a time." },
       candidates: { type: "array", items: ASSIGNMENT_SCHEMA, description: "Who builds each, in order; null for the item's own Builder." },

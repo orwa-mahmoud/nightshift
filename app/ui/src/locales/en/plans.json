@@ -626,7 +626,8 @@
         "off": "Nothing is pushed, except where an item says to."
       }
     },
-    "countNeeded": "Enter a whole number, {{min}} or more."
+    "countNeeded": "Enter a whole number, {{min}} or more.",
+    "countWithin": "Enter a whole number from {{min}} to {{max}}."
   },
   "team": {
     "label": "Who works on what",
@@ -871,6 +872,11 @@
         "coordinator": "When the vote finds no winner, as in a {{half}}–{{half}} tie, the Coordinator compares the evidence and decides.",
         "person": "When the vote finds no winner, as in a {{half}}–{{half}} tie, the Coordinator compares the evidence and recommends one to you."
       }
+    },
+    "takeOut": {
+      "title": "Take named agents out of the plan?",
+      "body": "With this change the plan has no place for: {{who}}.",
+      "go": "Take them out"
     }
   },
   "repositories": {

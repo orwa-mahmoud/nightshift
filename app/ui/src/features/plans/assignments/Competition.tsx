@@ -1,11 +1,14 @@
-import type { CompetitionChange, PlanCompetition, PlanItem } from "@contracts/plans";
-import { PLAN_PLACES } from "@contracts/plans";
+import type { Assignment, CompetitionChange, PlanCompetition, PlanItem } from "@contracts/plans";
+import { CANDIDATES_MAX, PLAN_PLACES } from "@contracts/plans";
 import { COMPETITION_PACES } from "@contracts/shifts";
 import { STRATEGIES, type Strategy } from "@contracts/timeline";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Select, Stack, Switch, Text } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
+import { useFormat } from "@shared/format";
+import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { StateView } from "@shared/ui/StateView";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PLAN_ACTIONS } from "../action-keys";
 import { Count } from "../SettingRow";
@@ -13,8 +16,11 @@ import { AddAgent } from "./AddAgent";
 import { AssignmentRow } from "./AssignmentRow";
 import { usePlanInHand } from "./context";
 import { numbered } from "./Fallbacks";
+import type { LineRef } from "./lines";
+import { seatSaid } from "./said";
 import { useLine } from "./use-line";
 import { useReturnFocus } from "./use-return-focus";
+import { useAgentWords } from "./use-words";
 
 const ONCE = "once";
 const COMPARED = "compared";
@@ -104,9 +110,29 @@ const Judges = ({ item, competition, change, pending }: Readonly<{ item: number;
   );
 };
 
+/** Names the agents a competition with `count` candidates has no place for any more: those of the candidates past it, and every one once it is no competition. */
+const useLeftOut = (projectId: string, item: PlanItem) => {
+  const { role, nameOf } = useAgentWords(projectId);
+  const nameAt = (line: LineRef, said: Assignment | null): string[] => {
+    if (said === null) return [];
+    const seat = seatSaid(said);
+    return [seat === null ? role(line) : `${role(line)}: ${nameOf(seat)}`];
+  };
+  return (count: number): string[] => {
+    if (item.competition === null) return [];
+    const isOver = count < FIRST_CANDIDATES;
+    const { candidates, judge } = item.competition;
+    return [
+      ...numbered(candidates).flatMap(({ said, entry }) => (isOver || entry > count ? nameAt({ place: PLAN_PLACES.candidate, item: item.number, entry }, said) : [])),
+      ...numbered(isOver ? judge.agents : []).flatMap(({ said, entry }) => nameAt({ place: PLAN_PLACES.judge, item: item.number, entry }, said)),
+    ];
+  };
+};
+
 /**
  * Whether an item is built once or as a competition: how many candidates, how they are paced, who
- * builds each, who judges them and how the winner is found. Each is written as it is chosen.
+ * builds each, who judges them and how the winner is found. Each is written as it is chosen; a
+ * number that takes named agents out of the plan is asked about first.
  */
 export const Competition = ({ item, openAsk }: Readonly<{ item: PlanItem; openAsk?: number | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
@@ -114,6 +140,17 @@ export const Competition = ({ item, openAsk }: Readonly<{ item: PlanItem; openAs
   const saving = useActionClick(PLAN_ACTIONS.compete);
   const { competition } = item;
   const change = (next: CompetitionChange) => { saving.send({ projectId, planKey: plan.key, item: item.id ?? item.number, ...next }); };
+  const format = useFormat();
+  const leftOutBy = useLeftOut(projectId, item);
+  /** A number of candidates that waits for a yes, with the agents it takes out. */
+  const [asking, setAsking] = useState<{ readonly count: number; readonly out: readonly string[] } | null>(null);
+  /** Goes up with each answer, so the number shows what the plan says again. */
+  const [answers, setAnswers] = useState(0);
+  const changeCount = (count: number) => {
+    const out = leftOutBy(count);
+    if (out.length === 0) change({ count });
+    else setAsking({ count, out });
+  };
   const pickPace = (value: string | null) => {
     const pace = PACES.find((each) => each === value);
     if (pace !== undefined) change({ pace, ...(pace === COMPETITION_PACES.groups ? { groupSize: FIRST_GROUP } : {}) });
@@ -127,13 +164,13 @@ export const Competition = ({ item, openAsk }: Readonly<{ item: PlanItem; openAs
           label={t("competition.label")}
           data={[{ value: ONCE, label: t("competition.once") }, { value: COMPARED, label: t("competition.compared") }]}
           value={competition === null ? ONCE : COMPARED}
-          onChange={(value) => { if ((value === COMPARED) !== (competition !== null)) change({ count: value === COMPARED ? FIRST_CANDIDATES : 1 }); }}
+          onChange={(value) => { if ((value === COMPARED) !== (competition !== null)) changeCount(value === COMPARED ? FIRST_CANDIDATES : 1); }}
           allowDeselect={false}
           disabled={saving.pending}
         />
         {competition !== null && (
           <>
-            <Count label={t("competition.count")} value={competition.count} unit={t("competition.candidates")} min={FIRST_CANDIDATES} saving={saving.pending} onSave={(count) => { change({ count }); }} />
+            <Count key={answers} label={t("competition.count")} value={competition.count} unit={t("competition.candidates")} min={FIRST_CANDIDATES} max={CANDIDATES_MAX} saving={saving.pending} onSave={changeCount} />
             <Select size="xs" w={200} label={t("competition.pace.label")} data={PACES.map((pace) => ({ value: pace, label: t(`competition.pace.${pace}`) }))} value={competition.pace} onChange={pickPace} allowDeselect={false} disabled={saving.pending} />
             {competition.groupSize !== null && <Count label={t("competition.pace.size")} value={competition.groupSize} unit={t("competition.pace.atOnce")} saving={saving.pending} onSave={(groupSize) => { change({ pace: COMPETITION_PACES.groups, groupSize }); }} />}
           </>
@@ -141,6 +178,16 @@ export const Competition = ({ item, openAsk }: Readonly<{ item: PlanItem; openAs
       </Group>
       <Text size="xs" c="dimmed">{t(competition === null ? "competition.onceSays" : "competition.comparedSays")}</Text>
       {saving.problem !== null && <StateView state={{ kind: "failed", message: saving.problem }} />}
+      {asking !== null && (
+        <ConfirmDialog
+          opened
+          title={t("competition.takeOut.title")}
+          body={t("competition.takeOut.body", { who: format.list(asking.out) })}
+          action={t("competition.takeOut.go")}
+          onClose={() => { setAsking(null); setAnswers((before) => before + 1); }}
+          onConfirm={() => { change({ count: asking.count }); }}
+        />
+      )}
       {competition !== null && (
         <>
           <Stack gap="xs">

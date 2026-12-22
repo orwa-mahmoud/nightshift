@@ -29,9 +29,8 @@ use super::plans::{self, PlansError};
 
 /// How many times an edit is made again on a plan that moved on while it was written.
 const TRIES: usize = 4;
-/// The candidates of a competition that is asked for without a number, and the most one can have.
+/// The candidates of a competition that is asked for without a number.
 const FIRST_CANDIDATES: usize = 2;
-const MOST_CANDIDATES: usize = 99;
 
 /// An edit's outcome: the plan as it stands, and the item it wrote.
 #[derive(Debug, Clone)]
@@ -180,8 +179,8 @@ fn competition_edit(
         None => None,
         Some(v) => Some(
             v.as_u64()
+                .filter(|n| (1..=super::contract::number("CANDIDATES_MAX")).contains(n))
                 .and_then(|n| usize::try_from(n).ok())
-                .filter(|n| (1..=MOST_CANDIDATES).contains(n))
                 .ok_or(PlansError::Invalid)?,
         ),
     };
