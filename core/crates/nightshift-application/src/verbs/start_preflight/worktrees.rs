@@ -18,7 +18,7 @@ use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::worktree_release::same;
-use nightshift_infra::{bases, hosts, prefs, records, repositories, worktree_release};
+use nightshift_infra::{bases, hosts, paths, prefs, records, repositories, worktree_release};
 
 use super::worktree::{
     absolute_git_dir, current_branch, default_branch, default_name, exists_or_link, free_branch,
@@ -455,8 +455,16 @@ impl Phase<'_> {
     }
 }
 
+/// The folder of `p` as a path from the workspace, which is how a file picked in it is written.
+fn folder_of(site: &Site, p: &Part) -> Option<PathBuf> {
+    let top = paths::resolved(&p.top).ok()?;
+    let from = paths::resolved(site.workspace()).ok()?;
+    top.strip_prefix(from).ok().map(Path::to_path_buf)
+}
+
 /// The files of `shift.copyIn`, each with the repository it is copied in: `<repository>/<path>`
-/// names one repository's file, and a plain path the file of every repository that has it.
+/// names one repository's file, by the repository's name or its folder, and a plain path the file
+/// of every repository that has it.
 fn copies(site: &Site, v: &mut Verdicts, parts: &[Part]) -> Vec<(String, String)> {
     let listed = prefs::pref(site, "shift", "copyIn");
     let entries: Vec<String> = serde_json::from_str(&listed).unwrap_or_default();
@@ -472,12 +480,16 @@ fn copies(site: &Site, v: &mut Verdicts, parts: &[Part]) -> Vec<(String, String)
         let before = out.len();
         let has =
             |p: &Part, file: &str| nightshift_infra::state_dir::is_plain_file(&p.top.join(file));
-        let named = entry
-            .split_once('/')
-            .and_then(|(name, file)| Some((parts.iter().find(|p| p.name == name)?, file)))
-            .filter(|(p, file)| has(p, file));
-        if let Some((p, file)) = named {
-            out.push((p.name.clone(), file.to_owned()));
+        let below = |p: &Part, folder: &Path| {
+            let file = paths::shown(Path::new(entry).strip_prefix(folder).ok()?);
+            has(p, &file).then(|| (p.name.clone(), file))
+        };
+        let named = parts
+            .iter()
+            .find_map(|p| below(p, Path::new(&p.name)))
+            .or_else(|| parts.iter().find_map(|p| below(p, &folder_of(site, p)?)));
+        if let Some(one) = named {
+            out.push(one);
         } else {
             out.extend(
                 parts
