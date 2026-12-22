@@ -29,16 +29,20 @@ export const REMOVAL_WHY_NOT = {
   notRecords: "not-records",
   /** The folder is a link to another one, or holds more than records, such as the project itself or the person's home folder. */
   unsafe: "unsafe",
+  /** An install one of its shifts began is not settled, and the record of how to undo it is in the folder. */
+  installOpen: "install-open",
 } as const;
 export type RemovalWhyNot = (typeof REMOVAL_WHY_NOT)[keyof typeof REMOVAL_WHY_NOT];
 
 /** How many of each kind of record the folder holds; null for a kind that could not be read, never 0. */
 export interface RemovalCounts {
+  /** The shifts that are not archived. */
   readonly shifts: number | null;
   /** The shifts that are archived. */
   readonly archived: number | null;
   /** The plans waiting to be started. */
   readonly plans: number | null;
+  /** The drafts and ideas that wait. */
   readonly drafts: number | null;
   /** The decisions that wait for an answer. */
   readonly decisions: number | null;
@@ -76,7 +80,7 @@ export interface ProjectRemoval {
   /** While it names one, nothing is deleted. */
   readonly atWork: readonly RemovalShift[];
   readonly unsaved: readonly UnsavedWork[];
-  /** The folders that stay: the ones the project kept its records in before, and the worktrees of its shifts outside the folder. */
+  /** The folders that stay: every other one that holds records of the project, the worktrees of its shifts outside the folder, and the person's own room for it. */
   readonly kept: readonly string[];
 }
 
@@ -96,7 +100,7 @@ export interface PurgeResponse {
 
 /** Why a purge was refused before anything was touched. */
 export const PURGE_REFUSALS = {
-  /** The folder is not the one the person was shown, or there is none to delete by now. */
+  /** The folder is not the one the person was shown, or it cannot be deleted by now: `removal` says why. */
   changed: "changed",
   /** A shift is at work: `removal.atWork` names it. */
   atWork: "at-work",

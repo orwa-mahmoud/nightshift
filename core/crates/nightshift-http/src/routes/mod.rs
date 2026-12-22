@@ -20,6 +20,7 @@ mod findings;
 mod health;
 mod history;
 mod plans;
+mod removal;
 mod retention;
 mod schedules;
 mod sharing;
@@ -415,6 +416,7 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
         .or_else(|| templates::route(call))
         .or_else(|| catalogs::route(call))
         .or_else(|| health::route(call))
+        .or_else(|| removal::route(call))
         .or_else(|| retention::route(call))
         .or_else(|| attestation::route(call))
         .or_else(|| sharing::route(call))

@@ -53,6 +53,13 @@ shows what would happen before anything changes. A project whose folder is not t
 its page, with the buttons that put it right. The command is
 [`ns records-folder`](setup.md#keep-the-records-in-another-folder).
 
+**Remove project…**, in the same menu, takes a project off the list and leaves every file where it is, or
+deletes its Nightshift files too. Before anything is deleted the app names the folder, counts what is in it,
+points out the worktrees whose work is saved nowhere else, and asks you to type the project's name. A shift
+at work is stopped first. The project's own files, its Git branches and any other folder with records of the
+project stay. An agent can read what would go; only your own click deletes it. The command is
+[`ns purge-workspace`](commands.md#terminal-controls).
+
 **Your name** is in **Settings**, under **The app**: the name on every decision you answer, receipt you
 review, plan you record and shift you start. While it is empty, Git's name is used and shown there. Name your
 computer too when you work on more than one: your records then read `Ada (laptop)`, and History and the filters
