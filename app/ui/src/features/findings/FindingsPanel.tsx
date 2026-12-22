@@ -217,6 +217,7 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
         <CloseDialog
           projectId={projectId}
           findings={closing}
+          open={findings}
           onClose={() => { setClosing([]); }}
           onDone={(as) => {
             setKept(0);

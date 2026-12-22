@@ -126,6 +126,10 @@ describe("drafts over HTTP", () => {
     const [door, bell] = await findings();
     expect([door?.title, bell?.title]).toEqual(["A door sticks", "The bell rings"]);
     expect((await post(`/findings/${door?.id ?? ""}/close`, { as: "gone" })).status).toBe(400);
+    // One named by its title is refused with the open ones, each by its id.
+    const named = await post(`/findings/${encodeURIComponent("A door sticks")}/close`, { as: "ignored" });
+    expect(named.status).toBe(409);
+    expect(((await named.json()) as { detail: string }).detail).toContain(`${door?.id ?? ""} (A door sticks)`);
     expect((await post(`/findings/${door?.id ?? ""}/close`, { as: "ignored" })).status).toBe(200);
     const kept = async () => ((await (await post(`/findings/${bell?.id ?? ""}/draft`, {})).json()) as FindingDraftResponse).draftId;
     const first = await kept();

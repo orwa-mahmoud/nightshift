@@ -27,7 +27,9 @@
     "do": "Close it",
     "titleMany": "Close {{number}} findings",
     "doMany": "Close all {{number}}",
-    "commitHint": "A commit, or a few words."
+    "commitHint": "A commit, or a few words.",
+    "commitNeeded": "Say what fixed it.",
+    "whyNeeded": "Say why. The log keeps it."
   },
   "disposition": {
     "fixed": "Fixed",

@@ -45,9 +45,15 @@ pub fn open(project: &Path) -> Result<Vec<Listed>, PlansError> {
         .collect())
 }
 
-/// Whether `id` can be a finding's.
-fn is_id(id: &str) -> bool {
-    !id.is_empty() && id.bytes().all(|b| b.is_ascii_hexdigit())
+/// Refuse an `id` no finding can have, in words that name the open ones.
+fn check_id(project: &Path, id: &str) -> Result<(), PlansError> {
+    if !id.is_empty() && id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Ok(());
+    }
+    let site = Site::open(project, None).map_err(|e| PlansError::Unreadable(format!("{e:?}")))?;
+    findings::named(&site, id)
+        .map(drop)
+        .map_err(|why| PlansError::Refused(Some(why)))
 }
 
 /// Close the finding `id` with the disposition a request names.
@@ -57,9 +63,10 @@ fn is_id(id: &str) -> bool {
 pub fn close(project: &Path, id: &str, body: &Value) -> Result<(), PlansError> {
     let fields = object(body, &["as", "note"])?;
     let disposition = line(fields.get("as").ok_or(PlansError::Invalid)?)?;
-    if !is_id(id) || !contract::list("FINDING_DISPOSITIONS").contains(&disposition) {
+    if !contract::list("FINDING_DISPOSITIONS").contains(&disposition) {
         return Err(PlansError::Invalid);
     }
+    check_id(project, id)?;
     let mut args = base("snag", project);
     args.extend(["close", id, "--as", &disposition].map(str::to_owned));
     if let Some(note) = fields.get("note").map(line).transpose()? {
@@ -74,9 +81,7 @@ pub fn close(project: &Path, id: &str, body: &Value) -> Result<(), PlansError> {
 /// # Errors
 /// The id is no finding's, no plugin, or the verb refused.
 pub fn to_draft(project: &Path, id: &str) -> Result<String, PlansError> {
-    if !is_id(id) {
-        return Err(PlansError::Invalid);
-    }
+    check_id(project, id)?;
     let mut args = base("snag", project);
     args.extend(["draft", id].map(str::to_owned));
     let said = verbs::run_accepted(project, &args, &[], |c| c == 0)?;

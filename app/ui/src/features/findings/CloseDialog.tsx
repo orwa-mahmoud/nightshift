@@ -9,20 +9,30 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FINDING_ACTIONS } from "./FindingActions";
 
-/** Closes one finding or several together: what became of them, each choice saying what it means, and the commit or the reason the log keeps. */
-export const CloseDialog = ({ projectId, findings, onClose, onDone }: Readonly<{ projectId: string; findings: readonly OpenFinding[]; onClose: () => void; onDone: (as: FindingDisposition) => void }>) => {
+/** Closes one finding or several together: what became of them, each choice saying what it means, and the commit or the reason the log keeps. After a try that stopped halfway, only those of `findings` still in `open` are closed again. */
+export const CloseDialog = ({ projectId, findings, open, onClose, onDone }: Readonly<{ projectId: string; findings: readonly OpenFinding[]; open: readonly OpenFinding[]; onClose: () => void; onDone: (as: FindingDisposition) => void }>) => {
   const { t } = useTranslation(NAMESPACES.findings);
   const { t: tCommon } = useTranslation();
   const [as, setAs] = useState<FindingDisposition>("fixed");
   const [note, setNote] = useState("");
   const closing = useActionClick(FINDING_ACTIONS.closeMany, () => { onDone(as); });
+  const [tried, setTried] = useState(false);
   const missing = as !== "ignored" && note.trim() === "";
+  const left = findings.filter((finding) => open.some((each) => each.id === finding.id));
+  const hint = (): string | undefined => {
+    if (as === "fixed") return t("close.commitHint");
+    return as === "ignored" ? t("close.optional") : undefined;
+  };
   return (
     <Dialog opened onClose={onClose} title={findings.length === 1 ? t("close.title") : t("close.titleMany", { number: findings.length })} radius="lg">
       <form
+        noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          closing.send({ projectId, findingIds: findings.map((finding) => finding.id), as, note: note.trim() });
+          setTried(true);
+          if (missing || closing.pending) return;
+          if (left.length === 0) onDone(as);
+          else closing.send({ projectId, findingIds: left.map((finding) => finding.id), as, note: note.trim() });
         }}
       >
         <Stack gap="md" data-testid="close-finding">
@@ -40,7 +50,7 @@ export const CloseDialog = ({ projectId, findings, onClose, onDone }: Readonly<{
               ))}
             </Stack>
           </Radio.Group>
-          <TextInput label={as === "fixed" ? t("close.commit") : t("close.why")} description={as === "fixed" ? t("close.commitHint") : as === "ignored" ? t("close.optional") : undefined} value={note} onChange={(event) => { setNote(event.currentTarget.value); }} data-autofocus />
+          <TextInput label={as === "fixed" ? t("close.commit") : t("close.why")} description={hint()} required={as !== "ignored"} error={tried && missing && (as === "fixed" ? t("close.commitNeeded") : t("close.whyNeeded"))} value={note} onChange={(event) => { setNote(event.currentTarget.value); }} data-autofocus />
           {closing.problem !== null && (
             <Alert color="red" variant="light" role="alert">
               {closing.problem}
@@ -50,7 +60,7 @@ export const CloseDialog = ({ projectId, findings, onClose, onDone }: Readonly<{
             <Button variant="default" onClick={onClose} disabled={closing.pending}>
               {tCommon("actions.cancel")}
             </Button>
-            <Button type="submit" loading={closing.pending} disabled={missing}>
+            <Button type="submit" loading={closing.pending}>
               {findings.length === 1 ? t("close.do") : t("close.doMany", { number: findings.length })}
             </Button>
           </Group>

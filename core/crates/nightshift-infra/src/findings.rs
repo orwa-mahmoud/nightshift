@@ -144,7 +144,7 @@ fn linked(site: &Site, why: &str, here: &Path) -> String {
 /// No open finding has that id, the lock is busy, or the log could not be written.
 pub fn close(site: &Site, id: &str, disposition: &str, why: &str) -> Result<(), String> {
     let _held = drafts::hold(site)?;
-    let found = one(site, id)?;
+    let found = named(site, id)?;
     let why = &linked(
         site,
         why,
@@ -153,7 +153,11 @@ pub fn close(site: &Site, id: &str, disposition: &str, why: &str) -> Result<(), 
     write_end(site, &found, &finding::disposed(disposition, why))
 }
 
-fn one(site: &Site, id: &str) -> Result<Found, String> {
+/// The open finding `id` names.
+///
+/// # Errors
+/// A log could not be read, or no open finding has that id; the refusal names those there are.
+pub fn named(site: &Site, id: &str) -> Result<Found, String> {
     let open = open(site)?;
     if let Some(found) = open.iter().find(|f| f.finding.id == id) {
         return Ok(found.clone());
@@ -163,7 +167,7 @@ fn one(site: &Site, id: &str) -> Result<Found, String> {
 }
 
 /// What a draft's `from` calls the finding it came from.
-fn named(id: &str) -> String {
+fn origin(id: &str) -> String {
     format!("finding {id}")
 }
 
@@ -174,14 +178,14 @@ fn named(id: &str) -> String {
 pub fn to_draft(site: &Site, id: &str) -> Result<Kept, String> {
     let folder = drafts::folder(site).ok_or("this workspace keeps no drafts")?;
     let _held = drafts::hold(site)?;
-    let mark = format!("{}]", named(id));
+    let mark = format!("{}]", origin(id));
     if let Some(kept) = drafts::all(site)
         .into_iter()
         .find(|k| k.draft.from.contains(&mark))
     {
         return Ok(kept);
     }
-    let found = one(site, id)?;
+    let found = named(site, id)?;
     let shown = |p: &Path| p.display().to_string();
     let here = found.file.parent().unwrap_or_else(|| Path::new(""));
     let log = if found.shift.is_empty() {
@@ -197,7 +201,7 @@ pub fn to_draft(site: &Site, id: &str) -> Result<Kept, String> {
             body: trail::moved(site, &rest, here, &folder),
             from: format!(
                 "[{log}, {}]({})",
-                named(id),
+                origin(id),
                 relative(&shown(&folder), &shown(&found.file))
             ),
             ..Draft::default()

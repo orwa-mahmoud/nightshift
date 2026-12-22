@@ -27,7 +27,9 @@
     "do": "閉じる",
     "titleMany": "{{number}} 件の指摘を閉じる",
     "doMany": "{{number}} 件をすべて閉じる",
-    "commitHint": "コミット、または短い説明。"
+    "commitHint": "コミット、または短い説明。",
+    "commitNeeded": "何で直したかを書いてください。",
+    "whyNeeded": "理由を書いてください。ログに残ります。"
   },
   "disposition": {
     "fixed": "修正済み",
