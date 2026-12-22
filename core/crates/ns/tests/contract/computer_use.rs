@@ -84,6 +84,15 @@ fn a_projects_shifts_at_work_add_up_and_a_filed_one_keeps_its_highest_figures() 
         total(&f)["now"],
         json!({ "memory": null, "processor": 3.0, "agents": 4 })
     );
+
+    // A shift that goes on after a long pause does not show what it used before as what it uses now.
+    let before = now - 3_600_000;
+    f.file(&samples("dusk"), &format!("{before}\t7000\t150\t-\t2\t0\n"));
+    let used = total(&f);
+    let shifts = used["shifts"].as_array().expect("its shifts");
+    let dusk = shifts.iter().find(|shift| shift["shiftId"] == "dusk");
+    let dusk = dusk.expect("the shift is listed");
+    assert_eq!((&dusk["now"], &dusk["lastAt"]), (&Value::Null, &json!(before)));
 }
 
 #[test]
