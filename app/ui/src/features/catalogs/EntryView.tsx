@@ -1,10 +1,7 @@
 import type { Catalog, CatalogEntry, CatalogScope } from "@contracts/catalogs";
 import { CATALOG_ACTIONS } from "@contracts/catalogs";
-import { SESSION_PURPOSES } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Alert, Anchor, Badge, Button, Group, Menu, Select, Stack, Text, ThemeIcon } from "@mantine/core";
-import { pluginHost, useAgents } from "@shared/agents/use-agents";
-import { sendMessage, startSession } from "@shared/chat/api";
+import { ActionIcon, Alert, Anchor, Badge, Button, Group, Menu, Stack, Text, ThemeIcon } from "@mantine/core";
 import { useCatalogChange, useCatalogEntry } from "@shared/catalogs/api";
 import { EntryForm } from "@shared/catalogs/EntryForm";
 import { EntryProblems } from "@shared/catalogs/Problems";
@@ -13,22 +10,21 @@ import { type CatalogPlace, scopeOf, scopesFor } from "@shared/catalogs/scopes";
 import { AGENT_SECTION, fencedBlock, splitHeading, splitSections } from "@shared/catalogs/sections";
 import { SourceBadge } from "@shared/catalogs/SourceBadge";
 import { isFactChoice, useFactWords } from "@shared/catalogs/words";
-import { useChatPanel } from "@shared/chat/panel";
 import { type BlockContext, Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
 import { projectTabPath } from "@shared/project-tabs";
-import { useProjects } from "@shared/projects/use-projects";
 import { PROJECT_SETTINGS, useRuleSettings, useSetRuleSetting } from "@shared/settings/rules";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { IconClipboardPlus, IconCopy, IconDots, IconEye, IconEyeOff, IconFolderSymlink, IconPencil, IconSparkles, IconTrash } from "@tabler/icons-react";
-import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import type { Ask } from "./ChangeDialog";
 import classes from "./catalogs.module.css";
+import { HuntDialog } from "./HuntDialog";
 import { kindColour, kindIcon, ownColour } from "./kinds";
+import { ProjectSelect, useChosenProject } from "./ProjectSelect";
 
 const ICON = 14;
 
@@ -83,16 +79,14 @@ const ReceiptUseIn = ({ projectId, location }: Readonly<{ projectId: string; loc
 /** Puts a receipt template in force for a project the person picks. */
 const ReceiptUse = ({ location }: Readonly<{ location: string }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
-  const projects = useProjects();
-  const [picked, setPicked] = useState<string | null>(null);
-  const ready = (projects.data?.projects ?? []).filter((project) => project.state === "ready");
-  const projectId = picked ?? ready[0]?.id;
-  if (projectId === undefined) return null;
+  const chosen = useChosenProject(null);
+  const { projectId } = chosen;
+  if (projectId === null) return null;
   return (
     <Alert variant="light" color="indigo" data-testid="entry-receipt-use">
       <Stack gap="xs">
         <Text size="sm">{t("entry.receiptUse")}</Text>
-        <Select label={t("entry.receiptProject")} value={projectId} onChange={setPicked} allowDeselect={false} data={ready.map((project) => ({ value: project.id, label: project.name }))} w={320} maw="100%" />
+        <ProjectSelect label={t("entry.receiptProject")} chosen={chosen} />
         <ReceiptUseIn key={projectId} projectId={projectId} location={location} />
       </Stack>
     </Alert>
@@ -151,22 +145,9 @@ export const EntryView = ({ place, catalog, entryKey, fresh, onAsk }: Readonly<P
   const words = useFactWords();
   const detail = useCatalogEntry(place, catalog.name, entryKey);
   const send = useCatalogChange(place, catalog.name);
-  const panel = useChatPanel();
-  const { agents } = useAgents();
   const [editing, setEditing] = useState(fresh);
-  const [notice, setNotice] = useState<"huntStarted" | "needsAgent" | null>(null);
-  const hunt = useMutation({
-    mutationFn: async () => {
-      const host = pluginHost(agents);
-      if (host === null) return "needsAgent" as const;
-      // With no project the planning session asks which project the hunt is for.
-      const session = await startSession({ host, purpose: SESSION_PURPOSES.plan, ...(place === null ? {} : { projectId: place }) });
-      await sendMessage(session.id, t("hunt.message", { key: entryKey }));
-      panel.open({ sessionId: session.id });
-      return "huntStarted" as const;
-    },
-    onSuccess: setNotice,
-  });
+  const [hunting, setHunting] = useState(false);
+  const [huntStarted, setHuntStarted] = useState(false);
   const entry = detail.data?.entry;
   const own = entry === undefined ? null : scopeOf(entry.source);
   const broken = (detail.data?.problems.length ?? 0) > 0;
@@ -211,7 +192,7 @@ export const EntryView = ({ place, catalog, entryKey, fresh, onAsk }: Readonly<P
                   <Button size="sm" leftSection={<IconClipboardPlus size={ICON} />} onClick={() => { onAsk({ kind: "use", entry }); }}>
                     {t("entry.use")}
                   </Button>
-                  <Button size="sm" variant="light" leftSection={<IconSparkles size={ICON} />} loading={hunt.isPending} onClick={() => { hunt.mutate(); }}>
+                  <Button size="sm" variant="light" leftSection={<IconSparkles size={ICON} />} onClick={() => { setHunting(true); }}>
                     {t("entry.hunt")}
                   </Button>
                 </>
@@ -257,10 +238,11 @@ export const EntryView = ({ place, catalog, entryKey, fresh, onAsk }: Readonly<P
               )}
             </Group>
           )}
-          <Refusal error={send.error ?? hunt.error} />
-          {notice !== null && (
-            <Alert color={notice === "needsAgent" ? "orange" : "teal"} variant="light" role="status">
-              {t(`done.${notice}`)}
+          <Refusal error={send.error} />
+          {hunting && <HuntDialog place={place} entry={entry} onClose={() => { setHunting(false); }} onStarted={() => { setHunting(false); setHuntStarted(true); }} />}
+          {huntStarted && (
+            <Alert color="teal" variant="light" role="status">
+              {t("hunt.started")}
             </Alert>
           )}
           {editing ? (

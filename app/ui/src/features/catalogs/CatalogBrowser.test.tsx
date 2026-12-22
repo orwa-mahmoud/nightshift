@@ -1,11 +1,13 @@
 import { ERROR_CODES } from "@contracts/api";
 import type { Catalog, CatalogEntry, CatalogGroup, CatalogsResponse } from "@contracts/catalogs";
 import { CATALOG_REFUSALS, CATALOG_SCOPES, CATALOG_SOURCES } from "@contracts/catalogs";
+import { CHAT_PATHS } from "@contracts/chat";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { SETTINGS_PATH } from "@shared/more-pages";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { agentOf, overviewOf } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { CatalogsPage } from "./CatalogsPage";
@@ -73,7 +75,12 @@ const serve = (refuse?: (body: unknown) => Response | null, all: CatalogsRespons
       return Response.json({ catalog: "gates", entry: found, text: key === "tidy" ? SHIFT_TEXT : TEXT.replace("House lint", found.title), problems: [] });
     }
     if (url.endsWith("/plans")) return Response.json({ plans: [] });
-    if (url.endsWith("/api/agents")) return Response.json({ hosts: [], titles: {} });
+    if (url.endsWith("/api/agents")) return Response.json(overviewOf(["claude"]));
+    if (url.endsWith("/api/agents/claude")) return Response.json(agentOf("claude"));
+    if (url.startsWith(CHAT_PATHS.sessions)) {
+      if (method === "POST") sent.push(body);
+      return Response.json(method === "POST" ? { id: "s1" } : { hosts: ["claude"], sessions: [] });
+    }
     return new Response(null, { status: 404 });
   });
   return { sent, read };
@@ -219,6 +226,18 @@ describe("the catalogs page", () => {
     await waitFor(() => { expect(sent).toHaveLength(1); });
     expect(sent[0]).toEqual({ action: "save", scope: CATALOG_SCOPES.team, key: "house/lint", title: "Lint", description: "the team's linter", facts: {}, text: "# Lint\n\n## Detect\n\nMatch: stack\n" });
     await waitFor(() => { expect(screen.queryByTestId("entry-form")).toBeNull(); });
+  });
+
+  it("starts a hunt from a ready shift for the project the person names", async () => {
+    const { sent } = serve();
+    showAt("/?catalog=shifts");
+    const view = await openEntry("Tidy");
+    fireEvent.click(view.getByRole("button", { name: "Start a hunt from it" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Hunt from Tidy" }));
+    await waitFor(() => { expect(dialog.getByRole("combobox", { name: "Project" })).toHaveValue("harbor"); });
+    fireEvent.click(dialog.getByRole("button", { name: "Start the conversation" }));
+    await waitFor(() => { expect(sent).toEqual([{ host: "claude", purpose: "plan", projectId: PROJECT }, { text: expect.stringMatching(/Hunt.*`tidy`/) as string }]); });
+    expect(await view.findByRole("status")).toBeInTheDocument();
   });
 
   it("leaves the agent's own lines off a shift's page, and keeps them in its form", async () => {
