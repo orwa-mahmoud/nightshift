@@ -69,7 +69,7 @@ export const RecordsFolder = ({ children }: Readonly<{ children: ReactNode }>) =
       isAvailable: () => told.length > 0,
       run: async (args) => {
         const answer = await changeRecords(textArgument(args.projectId), changeOf(args));
-        refreshRecords(queryClient);
+        void refreshRecords(queryClient);
         return answer;
       },
     }),
@@ -93,7 +93,7 @@ export const RecordsFolder = ({ children }: Readonly<{ children: ReactNode }>) =
       isAvailable: () => told.length > 0,
       run: async (args) => {
         const answer = await acceptLink({ projectId: textArgument(args.projectId), folder: requiredTextArgument(args, "folder") });
-        refreshRecords(queryClient);
+        void refreshRecords(queryClient);
         return answer;
       },
     }),
