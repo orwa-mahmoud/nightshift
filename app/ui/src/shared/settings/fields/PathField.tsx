@@ -8,9 +8,10 @@ import { PathDialog } from "./PathDialog";
 import { TypedField } from "./TypedField";
 
 interface Props {
-  readonly projectId: string;
   /** The name of the setting the path is for. */
   readonly setting: string;
+  /** The folder its paths start from. */
+  readonly from: string | null;
   readonly label: string;
   /** The path that is saved; empty for none. */
   readonly value: string;
@@ -25,7 +26,7 @@ interface Props {
 const anyPath = (): null => null;
 
 /** One folder or file: its path, written or picked on the disk. */
-export const PathField = ({ projectId, setting, label, value, path, disabled, refusal, onSave }: Props) => {
+export const PathField = ({ setting, from, label, value, path, disabled, refusal, onSave }: Props) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const [picking, setPicking] = useState(false);
   const [isSent, setIsSent] = useState(false);
@@ -42,8 +43,8 @@ export const PathField = ({ projectId, setting, label, value, path, disabled, re
         </Button>
       </Group>
       <PathDialog
-        projectId={projectId}
         setting={setting}
+        from={from}
         path={path}
         opened={picking}
         title={label}

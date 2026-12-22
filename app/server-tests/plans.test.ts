@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { chmod, cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -446,9 +446,25 @@ describe("plans and decisions", () => {
     expect(JSON.parse(await readFile(join(project, ".nightshift/plans/alpha/rules.json"), "utf8"))).toEqual({ shift: { verificationProfile: "fast", verificationEvery: "", hours: 4 } });
   });
 
+  it("names the folder each setting's paths start from", async () => {
+    // The project's one repository sits in a folder of it.
+    await removeFolder(join(project, ".git"));
+    const code = join(project, "code");
+    await mkdir(code);
+    await run("git", ["init", "-q"], { cwd: code });
+    const path = `/api/projects/${projectId}/settings`;
+    const { settings } = (await (await call("GET", path)).json()) as RuleSettingsResponse;
+    const from = (name: string) => settings.find((setting) => setting.name === name)?.pathFrom;
+    const records = join(project, ".nightshift");
+    for (const [name, folder] of [["shift.copyIn", code], ["archive.root", records], ["handoff.templatePath", project]] as const) {
+      expect(await realpath(from(name) ?? ""), name).toBe(await realpath(folder));
+    }
+    expect(from("shift.push")).toBeNull();
+  });
+
   it("refuses a folder to file in and a file of history rules that would be passed over", async () => {
     const set = (name: string, value: string) => call("POST", `/api/projects/${projectId}/settings`, { name, value });
-    // Finished shifts would go on being filed in the built-in folder, and the history kept by the built-in rules.
+    // Archive could file no shift there, and the history would be kept by the built-in rules.
     for (const [name, value] of [["archive.root", join(root, "filed")], ["archive.root", "shifts"], ["archive.historyTemplatePath", join(root, "keep.md")]] as const) {
       const refused = await set(name, value);
       expect(refused.status, value).toBe(409);

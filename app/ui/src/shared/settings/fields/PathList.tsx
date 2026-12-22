@@ -10,9 +10,10 @@ import { PathDialog } from "./PathDialog";
 import { useWordCheck } from "./WordList";
 
 interface Props {
-  readonly projectId: string;
   /** The name of the setting the list is for. */
   readonly setting: string;
+  /** The folder its paths start from. */
+  readonly from: string | null;
   readonly label: string;
   readonly paths: readonly string[];
   /** Whether the list holds folders or files. */
@@ -28,7 +29,7 @@ interface Props {
 }
 
 /** A list of folders or files, each picked on the disk. */
-export const PathList = ({ projectId, setting, label, paths, path, ordered, empty, disabled, refusal, onSave, detail }: Props) => {
+export const PathList = ({ setting, from, label, paths, path, ordered, empty, disabled, refusal, onSave, detail }: Props) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const check = useWordCheck();
   /** The line whose path is being picked: one of the list's, or the next one for a new path. */
@@ -74,7 +75,7 @@ export const PathList = ({ projectId, setting, label, paths, path, ordered, empt
           {t(`rules.list.addPath.${path}`)}
         </Button>
       </ListLines>
-      <PathDialog projectId={projectId} setting={setting} path={path} opened={asked !== null} title={label} error={problem ?? (isSent ? refusal : null)} onClose={() => { ask(null); }} onPick={pick} />
+      <PathDialog setting={setting} from={from} path={path} opened={asked !== null} title={label} error={problem ?? (isSent ? refusal : null)} onClose={() => { ask(null); }} onPick={pick} />
     </>
   );
 };

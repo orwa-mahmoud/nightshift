@@ -1,4 +1,3 @@
-import { API_PATHS } from "@contracts/api";
 import type { RuleSetting, RuleSettingField } from "@contracts/plans";
 import { type FolderListing, PROJECT_PATHS } from "@contracts/projects";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -40,7 +39,6 @@ describe("the field of a setting", () => {
   beforeEach(() => {
     stubFetch(({ url }) => {
       if (url === "/api/agents") return Response.json(overviewOf(["claude", "codex"]));
-      if (url === API_PATHS.projects) return Response.json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: HARBOR, records: ".nightshift", state: "ready" }] });
       if (url.startsWith(PROJECT_PATHS.folders)) return Response.json(LISTING);
       if (url.startsWith("/api/agents/")) return Response.json(agentOf(url.endsWith("codex") ? "codex" : "claude", ["one"]));
       return new Response(null, { status: 404 });
@@ -114,14 +112,14 @@ describe("the field of a setting", () => {
   });
 
   it("writes a picked folder from the folder its setting is read from", async () => {
-    const saved = open("archive.root", { kind: "text", path: "folder", value: "" });
+    const saved = open("archive.root", { kind: "text", path: "folder", pathFrom: `${HARBOR}/.nightshift`, value: "" });
     await userEvent.click(await screen.findByRole("button", { name: "Choose it on the disk: It" }));
     await userEvent.click(within(await screen.findByTestId("folder-row")).getByRole("button", { name: "Add" }));
     expect(saved).toEqual(["filed"]);
   });
 
   it("writes a picked file outside the project in full where the setting takes no shorter form", async () => {
-    const saved = open("handoff.templatePath", { kind: "text", path: "file", value: "" });
+    const saved = open("handoff.templatePath", { kind: "text", path: "file", pathFrom: HARBOR, value: "" });
     await userEvent.click(await screen.findByRole("button", { name: "Choose it on the disk: It" }));
     await userEvent.click(within(await screen.findByTestId("file-row")).getByRole("button", { name: "Add" }));
     expect(saved).toEqual(["/home/me/receipt.md"]);

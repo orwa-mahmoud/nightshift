@@ -159,6 +159,8 @@ export interface CatalogFolder {
 export interface CatalogFoldersResponse {
   /** The setting that holds the folders, by its full name. */
   readonly setting: string;
+  /** The folder the path of a folder or of the template starts from when it is not written in full. */
+  readonly from: string;
   /** The first wins where two hold an entry at the same key. */
   readonly folders: readonly CatalogFolder[];
   /** The file a new entry starts from: the setting that names it, its path there, or null for the built-in one, and whether the file is there. */

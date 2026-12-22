@@ -96,6 +96,7 @@ describe("the catalogs page", () => {
     await writeFile(rules, JSON.stringify({ ...(JSON.parse(await readFile(rules, "utf8")) as object), catalogs: { gates: { paths: ["checks", "gone", "notes.md"] } } }));
     const read = (await (await send(CATALOGS_PATHS.folders.replace(":projectId", projectId).replace(":catalog", "gates"))).json()) as CatalogFoldersResponse;
     expect(read.setting).toBe("catalogs.gates.paths");
+    expect(read.from).toBe(project);
     expect(read.folders.map(({ folder, standing }) => [folder, standing])).toEqual([
       ["checks", CATALOG_FOLDER_STANDINGS.readable],
       ["gone", CATALOG_FOLDER_STANDINGS.missing],

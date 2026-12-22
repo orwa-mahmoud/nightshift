@@ -1,4 +1,3 @@
-import { API_PATHS } from "@contracts/api";
 import type { CatalogFolder, CatalogFoldersResponse } from "@contracts/catalogs";
 import { CATALOG_FOLDER_STANDINGS } from "@contracts/catalogs";
 import type { RuleSettingChange } from "@contracts/plans";
@@ -27,7 +26,6 @@ const open = (folders: readonly string[]) => {
   let named = folders;
   const sent: RuleSettingChange[] = [];
   stubFetch(({ url, method, body }) => {
-    if (url === API_PATHS.projects) return Response.json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: HARBOR, records: ".nightshift", state: "ready" }] });
     if (url.startsWith(PROJECT_PATHS.folders)) return Response.json(LISTING);
     if (method === "POST") {
       const change = body as RuleSettingChange;
@@ -35,7 +33,7 @@ const open = (folders: readonly string[]) => {
       if ("value" in change) named = change.value as readonly string[];
       return Response.json(settingsAnswer([]));
     }
-    return Response.json({ setting: SETTING, folders: named.map(found), template: { setting: "catalogs.gates.template", file: null, found: true } } satisfies CatalogFoldersResponse);
+    return Response.json({ setting: SETTING, from: HARBOR, folders: named.map(found), template: { setting: "catalogs.gates.template", file: null, found: true } } satisfies CatalogFoldersResponse);
   });
   renderWithProviders(<YourFolders catalog="gates" projectId="p1" project={null} />);
   return sent;

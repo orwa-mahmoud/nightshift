@@ -8,6 +8,7 @@ export const ruleSetting = (name: string, over: Partial<RuleSetting> = {}): Rule
   open: false,
   ordered: false,
   path: null,
+  pathFrom: null,
   fields: [],
   minimum: null,
   nullable: false,

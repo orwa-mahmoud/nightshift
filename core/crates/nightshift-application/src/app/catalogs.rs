@@ -8,6 +8,7 @@ use serde_json::{json, Map, Value};
 
 use nightshift_domain::catalog as cat;
 use nightshift_infra::catalog::{self, hides, Problem, Scope, Source, Survey};
+use nightshift_infra::rule_values::path_base;
 use nightshift_infra::site::Site;
 
 use super::contract::value;
@@ -192,8 +193,11 @@ pub fn folders(project: &Path, name: &str) -> Result<Value, CatalogsError> {
     let s = catalog::survey(&root, site, name);
     let template = catalog::setting(site, name, "template").map(|(_, file)| file);
     let found = catalog::template(&root, site, name).is_some_and(|file| file.is_file());
+    let setting = catalog::setting_name(site, name, "paths");
+    let from = site.map_or_else(|| project.to_path_buf(), |site| path_base(site, &setting));
     Ok(json!({
-        "setting": catalog::setting_name(site, name, "paths"),
+        "setting": setting,
+        "from": from.display().to_string(),
         "folders": s.sources.iter()
             .rev()
             .filter(|source| source.report)

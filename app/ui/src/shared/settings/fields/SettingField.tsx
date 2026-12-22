@@ -37,7 +37,7 @@ const anyWords = (): null => null;
 
 /** The field a setting's kind takes. */
 export const SettingField = (props: FieldProps) => {
-  const { projectId, setting, label, disabled, refusal, onSave } = props;
+  const { setting, label, disabled, refusal, onSave } = props;
   const { emptyOf } = useRuleWords();
   switch (setting.kind) {
     case "switch":
@@ -51,14 +51,14 @@ export const SettingField = (props: FieldProps) => {
       return setting.path === null ? (
         <TypedField label={label} start={textIn(setting.value)} width={FIELD_WIDTH} disabled={disabled} check={anyWords} onSave={onSave} />
       ) : (
-        <PathField projectId={projectId} setting={setting.name} label={label} value={textIn(setting.value)} path={setting.path} disabled={disabled} refusal={refusal} onSave={onSave} />
+        <PathField setting={setting.name} from={setting.pathFrom} label={label} value={textIn(setting.value)} path={setting.path} disabled={disabled} refusal={refusal} onSave={onSave} />
       );
     case "words":
       return <WordList {...props} />;
     case "picks":
       return <PickList {...props} />;
     case "paths":
-      return <PathList projectId={projectId} setting={setting.name} label={label} paths={wordsIn(setting.value)} path={setting.path ?? "folder"} ordered={setting.ordered} empty={emptyOf(setting)} disabled={disabled} refusal={refusal} onSave={onSave} />;
+      return <PathList setting={setting.name} from={setting.pathFrom} label={label} paths={wordsIn(setting.value)} path={setting.path ?? "folder"} ordered={setting.ordered} empty={emptyOf(setting)} disabled={disabled} refusal={refusal} onSave={onSave} />;
     case "seat":
       return <SeatField {...props} />;
     case "seats":

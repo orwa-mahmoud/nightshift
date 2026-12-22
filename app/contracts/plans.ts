@@ -679,6 +679,8 @@ export interface RuleSetting {
   readonly ordered: boolean;
   /** For words and for a list of paths, what each path names; null for what is no path. */
   readonly path: RuleSettingPath | null;
+  /** For what holds a path, the folder one starts from when it is not written in full; null for what is no path. */
+  readonly pathFrom: string | null;
   /** For rows and entries, what one of them holds. */
   readonly fields: readonly RuleSettingField[];
   /** For a number, the least it takes; null when it names none. */

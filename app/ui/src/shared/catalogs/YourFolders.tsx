@@ -62,15 +62,15 @@ const Brought = ({ folder: { standing, entries, problems } }: Readonly<{ folder:
 type AddedProps = Readonly<{ projectId: string; added: CatalogFoldersResponse }>;
 
 /** The folders themselves: each is picked on the disk, and says what it brings. */
-const Folders = ({ projectId, added: { setting, folders } }: AddedProps) => {
+const Folders = ({ projectId, added: { setting, from, folders } }: AddedProps) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const { t: tPlans } = useTranslation(NAMESPACES.plans);
   const { save, isSaving, isSaved, refusal } = useSaving(projectId, PROJECT_SETTINGS, setting);
   return (
     <Stack gap={4}>
       <PathList
-        projectId={projectId}
         setting={setting}
+        from={from}
         label={t("own.title")}
         paths={folders.map(({ folder }) => folder)}
         path={FOLDER}
@@ -90,7 +90,7 @@ const Folders = ({ projectId, added: { setting, folders } }: AddedProps) => {
 };
 
 /** The file a new entry of the project starts from, and the way back to the built-in one. */
-const Template = ({ projectId, added: { template } }: AddedProps) => {
+const Template = ({ projectId, added: { from, template } }: AddedProps) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const { t: tPlans } = useTranslation(NAMESPACES.plans);
   const { save, reset, isSaving, isSaved, refusal } = useSaving(projectId, PROJECT_SETTINGS, template.setting);
@@ -104,7 +104,7 @@ const Template = ({ projectId, added: { template } }: AddedProps) => {
         {t(isOwn ? "own.templateSays" : "own.templateBuiltIn")}
       </Text>
       <Group gap="xs" align="flex-start">
-        <PathField projectId={projectId} setting={template.setting} label={t("own.template")} value={template.file ?? ""} path={FILE} disabled={isSaving} refusal={refusal} onSave={save} />
+        <PathField setting={template.setting} from={from} label={t("own.template")} value={template.file ?? ""} path={FILE} disabled={isSaving} refusal={refusal} onSave={save} />
         {isOwn && (
           <Button size="compact-xs" variant="subtle" disabled={isSaving} onClick={reset}>
             {tPlans("rules.useDefault")}

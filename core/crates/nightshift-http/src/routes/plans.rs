@@ -376,6 +376,7 @@ fn setting_json(r: &Row) -> Value {
         "open": r.leaf.open,
         "ordered": r.leaf.ordered,
         "path": r.leaf.path.map(Names::key),
+        "pathFrom": r.path_from.as_ref().map(|p| p.display().to_string()),
         "fields": r.leaf.fields.iter().map(field_json).collect::<Vec<_>>(),
         "minimum": r.leaf.minimum,
         "nullable": r.leaf.nullable,

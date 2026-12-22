@@ -14,7 +14,7 @@ use nightshift_domain::rule_schema::{self, Kind, Leaf, Rule};
 use serde_json::{Map, Value};
 
 use crate::rule_change::{self, Changed, Scope};
-use crate::rule_values::built_in;
+use crate::rule_values::{built_in, path_base};
 use crate::site::Site;
 use crate::{
     attestation, filed_shift, plan_choice, plans, prefs, profile, rules_loader, work_target,
@@ -83,6 +83,8 @@ impl Source {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Row {
     pub leaf: Leaf,
+    /// The folder its paths start from, in full; `None` for what holds no path.
+    pub path_from: Option<PathBuf>,
     /// The value in force there; `None` when nothing says it and nothing is built in.
     pub value: Option<Value>,
     pub source: Source,
@@ -312,6 +314,7 @@ fn row(
     };
     Some(Row {
         leaf,
+        path_from: None,
         value,
         source,
         project,
@@ -359,7 +362,9 @@ pub fn view(site: &Site, place: &Place) -> Result<View, String> {
         .map(|r| {
             let mut needs = rule_effect::needs(&r.leaf.name);
             needs.retain(|need| offered(&need.name));
+            let holds_path = r.leaf.path.is_some();
             Row {
+                path_from: holds_path.then(|| path_base(&site, &r.leaf.name)),
                 needs,
                 counts: rule_effect::counts(&r.leaf.name, &value),
                 ..r.clone()

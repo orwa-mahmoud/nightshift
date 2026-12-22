@@ -1,5 +1,8 @@
 //! What the schema of the rules file cannot say of a setting's value: the value Nightshift works with
-//! when no file states one, and what else a new one has to be for the code that reads it to use it.
+//! when no file states one, the folder its paths start from, and what else a new one has to be for
+//! the code that reads it to use it.
+
+use std::path::{Path, PathBuf};
 
 use nightshift_domain::ask::{Mode, OnTimeout};
 use nightshift_domain::rule_schema::{Rule, SEAT};
@@ -9,7 +12,8 @@ use serde_json::{json, Map, Value};
 
 use crate::site::Site;
 use crate::{
-    archive, coordinator, elevation, history_rules, hosts, idle, plan_room, profile, worker,
+    archive, coordinator, elevation, history_rules, hosts, idle, paths, plan_room, profile,
+    work_target, worker,
 };
 
 /// The rules that hold an extended regular expression every command is matched with.
@@ -22,6 +26,32 @@ const PATTERNS: [&str; 3] = [
 const COPIED: &str = "shift.copyIn";
 /// The setting that names the folder finished shifts are filed in.
 const FILED: &str = "archive.root";
+
+/// The folder a path the setting `name` holds starts from when it is not written in full: the
+/// records folder for the archive, the top of the repository for the files a worktree gets, and the
+/// project's folder for every other.
+#[must_use]
+pub fn path_base(site: &Site, name: &str) -> PathBuf {
+    let project = site.workspace();
+    let base = match name {
+        FILED => site.state().root().to_path_buf(),
+        // Until one repository is chosen, a file is named from the folder that holds them.
+        COPIED => work_target::owner_work_target(site)
+            .map_or_else(|_| project.to_path_buf(), |top| as_written(project, &top)),
+        _ => project.to_path_buf(),
+    };
+    // Written as the system writes a path, so it opens the ones picked below it.
+    base.components().collect()
+}
+
+/// `top`, a folder in full as the disk names it, by the path of `project` when it is that folder or
+/// inside it, so both read alike where a link leads to the project.
+fn as_written(project: &Path, top: &Path) -> PathBuf {
+    paths::resolved(project)
+        .ok()
+        .and_then(|real| Some(project.join(top.strip_prefix(real).ok()?)))
+        .unwrap_or_else(|| top.to_path_buf())
+}
 
 /// The value of `rule` when no file states it, where one is known.
 #[must_use]
