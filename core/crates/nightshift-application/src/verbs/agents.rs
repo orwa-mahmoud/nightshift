@@ -395,16 +395,9 @@ fn refusal(who: &str, why: &str, hint: Option<&'static str>) -> Die {
 
 /// Checks the model and the effort of every agent `said` names by what its host lists.
 fn check_models<'a>(said: impl IntoIterator<Item = &'a Assignment>) -> Result<(), Die> {
-    for seat in said.into_iter().filter_map(|one| one.seat.as_ref()) {
-        let (model, effort) = (seat.model.as_deref(), seat.effort.as_deref());
-        super::check_model(
-            &seat.host,
-            model.unwrap_or_default(),
-            effort.unwrap_or_default(),
-        )
-        .map_err(|why| die(2, why))?;
-    }
-    Ok(())
+    said.into_iter()
+        .try_for_each(super::check_seat)
+        .map_err(|why| die(2, why))
 }
 
 /// A role's spec in its written form; empty when it takes the line off.

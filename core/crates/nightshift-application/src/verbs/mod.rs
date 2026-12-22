@@ -434,6 +434,18 @@ fn check_model(host: &str, model: &str, effort: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// [`check_model`] for the agent `said` names; nothing for words that leave it to a wider line.
+fn check_seat(said: &nightshift_domain::assignment::Assignment) -> Result<(), String> {
+    let Some(seat) = &said.seat else {
+        return Ok(());
+    };
+    check_model(
+        &seat.host,
+        seat.model.as_deref().unwrap_or_default(),
+        seat.effort.as_deref().unwrap_or_default(),
+    )
+}
+
 /// What opens a line that tells the caller something and refuses nothing.
 pub(crate) const NOTE: &str = "note: ";
 

@@ -83,6 +83,10 @@ pub const OPEN_ITEM: Kind = Kind::new(
     "open items",
     "every item is done or stopped; add one, or open one again",
 );
+/// A candidate of an item's competition, by its number.
+pub const CANDIDATE: Kind = Kind::new("candidate", "candidates", "none has been built yet");
+/// A Judge of an item's competition, by its number.
+pub const JUDGE: Kind = Kind::new("Judge", "Judges", "the item names no Judge");
 pub const CATALOG: Kind = Kind::fixed("catalog", "catalogs");
 pub const ENTRY: Kind = Kind::new(
     "entry",

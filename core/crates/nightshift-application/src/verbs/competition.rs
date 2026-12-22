@@ -14,21 +14,23 @@ use nightshift_domain::assignment::Assignment;
 use nightshift_domain::assignment_places::Place;
 use nightshift_domain::competition::{self as plan, Plan, Record, Standing, Verdict};
 use nightshift_domain::competition_edit::Change;
+use nightshift_domain::fits;
 use nightshift_domain::judging::{listed, Strategy};
 use nightshift_domain::plan_edit::{self, Edit, Refused};
 use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::shift_records::AgentRole;
-use nightshift_domain::worker_seats::{self, Seat};
 use nightshift_infra::clock::{local_now, Precision};
 use nightshift_infra::competition::{self, AgentNow, AgentState, Left};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{check_writable, workspace_root};
-use nightshift_infra::{agents, hosts, judging, worker, write};
+use nightshift_infra::{agents, cast, hosts, judging, plans, write};
 
 const USAGE: &str = include_str!("../../usage/competition.txt");
 const PREFIX: &str = "competition";
 const LOCK_TRIES: u32 = 50;
+/// What can be done with an item's competition.
+const ACTIONS: [&str; 7] = ["set", "start", "show", "account", "vote", "count", "judge"];
 
 enum Stop {
     Usage(String),
@@ -66,6 +68,17 @@ struct Args {
     seats: Vec<(usize, String)>,
     /// The Judges the Coordinator goes on without, or with `start` the candidates nobody built.
     without: Vec<usize>,
+}
+
+/// The repair of an id no item has.
+const BY_ID: &str = "name the item by the id on its line";
+
+/// The refusal of a candidate the item does not have, with the ones it has.
+fn no_candidate(said: usize, have: impl IntoIterator<Item = usize>) -> String {
+    format!(
+        "candidate {}",
+        fits::CANDIDATE.refusal(&said.to_string(), have)
+    )
 }
 
 fn number(text: &str, flag: &str) -> Result<usize, Stop> {
@@ -232,12 +245,7 @@ fn item(a: &Args) -> Result<Item, Stop> {
     let found = punch::items(&punch)
         .into_iter()
         .find(|i| i.id == a.item)
-        .ok_or_else(|| {
-            refuse(
-                format!("item no item {} in shift {shift}", a.item),
-                "name the item by the id on its line",
-            )
-        })?;
+        .ok_or_else(|| refuse(format!("item {}", punch::no_item(&punch, &a.item)), BY_ID))?;
     let base = nightshift_infra::receipts::base(&site, &found.label, Some(&found.id));
     let reach = if a.shift.is_empty() {
         String::new()
@@ -282,31 +290,45 @@ fn default_seat(it: &Item, id: &str, number: usize) -> String {
         .unwrap_or_else(|| nightshift_infra::shift_records::session_host(&it.site))
 }
 
-/// The `start-agent` arguments that name who takes a seat: none for a line that names only a
+/// Who the words `spec` of a seat name in the project of `site`: a host with what it runs, a custom
+/// agent, or only a character and its skills.
+///
+/// # Errors
+/// Why the words name nobody, with the agents there are.
+fn read_seat(site: &Site, spec: &str) -> Result<Assignment, String> {
+    let known = |word: &str| cast::known(site, word);
+    let said = Assignment::read(spec, &known, &|_| true).map_err(|e| cast::misnamed(site, &e))?;
+    match &said.seat {
+        Some(seat) if !hosts::known(&seat.host) && seat.host != spec.trim() => Err(format!(
+            "{} is a custom agent and is named alone, with no model, effort, character or skill",
+            seat.host
+        )),
+        _ => Ok(said),
+    }
+}
+
+/// The `start-agent` arguments that name who takes the seat `said`: none for one that names only a
 /// character or its skills, whose agent start-agent finds as the plan and the project say.
-fn seat_args(spec: &str) -> Option<Vec<String>> {
-    let any = |_: &str| true;
-    if Assignment::read(spec, &|h| hosts::known(h), &any).is_ok_and(|said| said.seat.is_none()) {
-        return Some(Vec::new());
+fn seat_args(said: &Assignment) -> Vec<String> {
+    let Some(seat) = &said.seat else {
+        return Vec::new();
+    };
+    if !hosts::known(&seat.host) {
+        return vec!["--custom".to_owned(), seat.host.clone()];
     }
-    match worker_seats::parse(spec, &|h| hosts::known(h), &any) {
-        Some(Seat::Host {
-            host,
-            model,
-            effort,
-        }) => {
-            let mut out = vec!["--host".to_owned(), host];
-            for (flag, v) in [("--model", model), ("--effort", effort)] {
-                if !v.is_empty() {
-                    out.extend([flag.to_owned(), v]);
-                }
-            }
-            Some(out)
+    let mut out = vec!["--host".to_owned(), seat.host.clone()];
+    for (flag, value) in [("--model", &seat.model), ("--effort", &seat.effort)] {
+        if let Some(value) = value {
+            out.extend([flag.to_owned(), value.clone()]);
         }
-        Some(Seat::None) => None,
-        None => worker::custom_name_ok(spec.trim())
-            .then(|| vec!["--custom".to_owned(), spec.trim().to_owned()]),
     }
+    out
+}
+
+/// Refuses words that a line of the plan cannot give a seat, such as an agent the project does not
+/// have. A model its host did not list is taken, and said to be unlisted.
+fn check_seat(site: &Site, spec: &str) -> Result<(), String> {
+    super::check_seat(&read_seat(site, spec)?)
 }
 
 /// Start the Builder of candidate `number`, or Judge `number`, as `flag` says; its own verdict lines
@@ -314,15 +336,15 @@ fn seat_args(spec: &str) -> Option<Vec<String>> {
 /// leaves it to the item's Builder, the plan and the project.
 fn launch(it: &Item, id: &str, flag: &str, number: usize, named: &str) -> bool {
     let seat = if named.is_empty() {
-        Some(Vec::new())
+        Vec::new()
     } else {
-        seat_args(named)
-    };
-    let Some(seat) = seat else {
-        println!(
-            "refuse {flag} {number} names no host or custom agent this project knows: {named}"
-        );
-        return false;
+        match read_seat(&it.site, named) {
+            Ok(said) => seat_args(&said),
+            Err(why) => {
+                println!("refuse {flag} {number} {why}");
+                return false;
+            }
+        }
     };
     let spec = if named.is_empty() {
         default_seat(it, id, number)
@@ -574,7 +596,7 @@ fn judge(a: &Args, it: &Item) -> Result<String, Stop> {
     for n in std::iter::once(&a.candidate).chain(&a.with) {
         if !record.candidates.iter().any(|l| l.number == *n) {
             return Err(refuse(
-                format!("candidate item {} has no candidate {n}", a.item),
+                no_candidate(*n, record.candidates.iter().map(|l| l.number)),
                 format!(
                     "run {} for the candidates there are",
                     it.command("show", &a.item)
@@ -681,36 +703,46 @@ fn list_file(a: &Args) -> Result<(Site, PathBuf), Stop> {
         return Ok((it.site, file));
     }
     let project = a.project.clone().unwrap_or_else(super::host_project);
-    let found = workspace_root(&project).ok().and_then(|w| {
-        let site = Site::open(&w, None).ok()?;
-        let file = nightshift_infra::plans::list_of(&site, &a.plan)?;
-        Some((site, file))
-    });
-    found.ok_or_else(|| {
+    let site = workspace_root(&project)
+        .ok()
+        .and_then(|w| Site::open(&w, None).ok())
+        .ok_or_else(|| {
+            refuse(
+                format!("workspace no workspace at {}", project.display()),
+                "run Setup in the project first",
+            )
+        })?;
+    let plan = plans::named(&site, &a.plan).map_err(|why| {
         refuse(
-            format!("plan no plan named {} in {}", a.plan, project.display()),
+            format!("plan {why}"),
             "name a waiting plan with --plan, or a shift with --shift",
         )
-    })
+    })?;
+    let file = plan.list(&site);
+    Ok((site, file))
 }
 
 /// The seats a `--judge` names, as the item's line writes them; each must be one that can start.
-fn judge_words(words: &str) -> Result<(), Stop> {
+fn judge_words(site: &Site, words: &str) -> Result<(), Stop> {
     let line = format!("- Judge: {words}");
     let read = plan::in_body(&["- Candidates: 2", &line]);
     for spec in read.map_or_default(|p| p.judge.models) {
-        if seat_args(&spec).is_none() {
-            return Err(refuse(
-                format!("judge names no host or custom agent this project knows: {spec}"),
+        check_seat(site, &spec).map_err(|why| {
+            refuse(
+                format!("judge {why}"),
                 "name each Judge as a Builder line does, separated by ';'",
-            ));
-        }
+            )
+        })?;
     }
     Ok(())
 }
 
 /// The candidates `a` asks for over those the item has now; `None` when it names none.
-fn candidates_of(a: &Args, now: Option<&Plan>) -> Result<Option<plan::Candidates>, Stop> {
+fn candidates_of(
+    site: &Site,
+    a: &Args,
+    now: Option<&Plan>,
+) -> Result<Option<plan::Candidates>, Stop> {
     if a.candidates.is_none() && a.seats.is_empty() {
         return Ok(None);
     }
@@ -732,15 +764,17 @@ fn candidates_of(a: &Args, now: Option<&Plan>) -> Result<Option<plan::Candidates
     for (n, seat) in &a.seats {
         let slot = to.seats.get_mut(n - 1).ok_or_else(|| {
             refuse(
-                format!("candidate there is no candidate {n}"),
+                no_candidate(*n, 1..=to.count),
                 "name one the item asks for, or ask for more with --candidates",
             )
         })?;
-        if !seat.is_empty() && seat_args(seat).is_none() {
-            return Err(refuse(
-                format!("candidate names no host or custom worker this project knows: {seat}"),
-                "name who builds it as a Builder line does, or leave it empty for the item's own Builder",
-            ));
+        if !seat.is_empty() {
+            check_seat(site, seat).map_err(|why| {
+                refuse(
+                    format!("candidate {why}"),
+                    "name who builds it as a Builder line does, or leave it empty for the item's own Builder",
+                )
+            })?;
         }
         slot.clone_from(seat);
     }
@@ -757,9 +791,6 @@ fn set(a: &Args) -> Result<String, Stop> {
         .transpose()
         .map_err(|e| usage(e.to_string()))?;
     let judge = Some(a.judge.clone()).filter(|j| !j.trim().is_empty());
-    if let Some(words) = &judge {
-        judge_words(words)?;
-    }
     let names_candidates = a.candidates.is_some() || !a.seats.is_empty();
     if judge.is_none() && strategy.is_none() && !names_candidates {
         return Err(usage(
@@ -772,6 +803,9 @@ fn set(a: &Args) -> Result<String, Stop> {
         ));
     }
     let (site, file) = list_file(a)?;
+    if let Some(words) = &judge {
+        judge_words(&site, words)?;
+    }
     let _held = site
         .path("lock")
         .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
@@ -792,7 +826,7 @@ fn set(a: &Args) -> Result<String, Stop> {
             strategy,
             ..Change::default()
         };
-        if let Some(candidates) = candidates_of(a, now.as_ref())? {
+        if let Some(candidates) = candidates_of(&site, a, now.as_ref())? {
             to = to.candidates(candidates);
         }
         if let Some(words) = &judge {
@@ -804,10 +838,7 @@ fn set(a: &Args) -> Result<String, Stop> {
         }
     };
     let next = plan_edit::apply(&text, &edit).map_err(|e| match e {
-        Refused::NoItem => refuse(
-            format!("item no item {} there", a.item),
-            "name the item by the id on its line",
-        ),
+        Refused::NoItem => refuse(format!("item {}", punch::no_item(&text, &a.item)), BY_ID),
         Refused::Invalid(why) => refuse(
             format!("judging {why}"),
             "change --judge or --judging, then run this again",
@@ -841,8 +872,8 @@ fn show_waiting(a: &Args) -> Result<String, Stop> {
     let text = fs::read_to_string(&file).unwrap_or_default();
     if !punch::items(&text).iter().any(|i| i.id == a.item) {
         return Err(refuse(
-            format!("item no item {} in plan {}", a.item, a.plan),
-            "name the item by the id on its line",
+            format!("item {}", punch::no_item(&text, &a.item)),
+            BY_ID,
         ));
     }
     Ok(shown_in(&text, &a.item))
@@ -877,10 +908,11 @@ fn work(a: &Args) -> Result<(String, u8), Stop> {
         "vote" => voting::vote(a, &it).map(|text| (text, 0)),
         "count" => voting::count(a, &it).map(|text| (text, 0)),
         "judge" => judge(a, &it).map(|section| (section, 0)),
-        "" => Err(usage(
-            "an action is required: set, start, show, account, vote, count or judge",
-        )),
-        other => Err(usage(format!("unknown action: {other}"))),
+        "" => Err(usage(format!(
+            "an action is required: {}",
+            ACTIONS.join(", ")
+        ))),
+        other => Err(usage(super::no_action(other, &ACTIONS))),
     }
 }
 
