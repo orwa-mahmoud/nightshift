@@ -1,12 +1,12 @@
 import type { KeyChange, RosterKey } from "@contracts/attestation";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Code, Group, MultiSelect, Select, Stack, Text, TextInput } from "@mantine/core";
+import { useActionName, useSignableActions } from "@shared/attestation/action-names";
 import { useSessions } from "@shared/chat/api";
 import { StateView } from "@shared/ui/StateView";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isoTimeOf } from "@shared/local-time";
-import { useActionName, useSignableActions } from "./action-names";
 import { sameFingerprint } from "./verification";
 
 /** Which key change the person opened: a new device key, an agent's grant, or one of the roster's keys. */

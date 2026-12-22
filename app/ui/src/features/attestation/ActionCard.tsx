@@ -1,6 +1,7 @@
 import type { Verification, VerifiedAction } from "@contracts/attestation";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Button, Code, Group, Paper, Stack, Text, Tooltip } from "@mantine/core";
+import { useActionName } from "@shared/attestation/action-names";
 import { useFormat } from "@shared/format";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { useWho } from "@shared/who";
@@ -8,7 +9,6 @@ import { IconAlertTriangle, IconFlag, IconSearch } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { VERIFICATION_COLOURS } from "@shared/attestation/verification";
-import { useActionName } from "./action-names";
 
 /** What verification found, by name and colour, with what it means on hover. */
 export const VerificationBadge = ({ verification }: Readonly<{ verification: Verification }>) => {

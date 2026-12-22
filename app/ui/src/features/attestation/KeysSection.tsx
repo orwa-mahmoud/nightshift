@@ -1,6 +1,7 @@
 import type { KeyChange, RosterKey } from "@contracts/attestation";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Button, Code, Group, Paper, Stack, Text } from "@mantine/core";
+import { useActionName } from "@shared/attestation/action-names";
 import { Dialog } from "@shared/ui/Dialog";
 import { useFormat } from "@shared/format";
 import { QueryState } from "@shared/ui/QueryState";
@@ -13,7 +14,6 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { refreshAttestation, sendKeyChange, useKeys } from "./api";
 import { useProblemOf } from "./DisputeForm";
-import { useActionName } from "./action-names";
 import { type KeyEditing, KeyForm } from "./KeyForms";
 import { isLive } from "./verification";
 
