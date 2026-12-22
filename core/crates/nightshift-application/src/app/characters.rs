@@ -131,6 +131,37 @@ pub fn book_in(store: &AppStore) -> Result<Book, String> {
     Ok(book)
 }
 
+/// A character made from `change` under an id `book` does not have.
+fn made(book: &Book, change: &Value) -> Result<Character, CharacterError> {
+    check_example(change)?;
+    let mut id = nightshift_infra::ids::random_id();
+    while book.find(&id).is_some() {
+        id = nightshift_infra::ids::random_id();
+    }
+    Character::create(&id, &nightshift_infra::clock::utc_millis(), change)
+        .map_err(CharacterError::Invalid)
+}
+
+/// Make a character in `store` from its name and the text it is told.
+///
+/// # Errors
+/// No name, or the store cannot be read or written.
+pub fn create_in(
+    store: &AppStore,
+    name: &str,
+    instructions: &str,
+) -> Result<Character, CharacterError> {
+    let book = book_in(store).map_err(CharacterError::Store)?;
+    let made = made(
+        &book,
+        &json!({ "name": name, "instructions": instructions }),
+    )?;
+    store
+        .put_character(&made.id, &record(&made)?)
+        .map_err(CharacterError::Store)?;
+    Ok(made)
+}
+
 impl Characters {
     /// The characters kept in `app_folder`, read by `chat`'s conversations and by `councils`,
     /// with the skills `skills` holds.
@@ -196,14 +227,7 @@ impl Characters {
     /// # Errors
     /// A field that cannot take its value, an example that is not one, or no name.
     pub fn create(&self, change: &Value) -> Result<Character, CharacterError> {
-        check_example(change)?;
-        let book = self.book()?;
-        let mut id = nightshift_infra::ids::random_id();
-        while book.find(&id).is_some() {
-            id = nightshift_infra::ids::random_id();
-        }
-        let made = Character::create(&id, &nightshift_infra::clock::utc_millis(), change)
-            .map_err(CharacterError::Invalid)?;
+        let made = made(&self.book()?, change)?;
         self.check_added_skills(None, &made)?;
         let text = record(&made)?;
         self.with_store(|store| store.put_character(&made.id, &text))?;

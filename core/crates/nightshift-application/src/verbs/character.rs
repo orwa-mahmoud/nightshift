@@ -1,5 +1,5 @@
 //! `ns character`: who an agent of a shift acts as, one of its skills read when the work calls for
-//! it, and every agent a punch list names with what it would work as.
+//! it, every agent a punch list names with what it would work as, and the person's own characters.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -7,12 +7,16 @@ use std::io::Write as _;
 use std::path::PathBuf;
 
 use nightshift_domain::agent_line;
+use nightshift_domain::assignment::{skill_words, Assignment, Chosen};
+use nightshift_domain::character::Character;
 use nightshift_domain::skill::SkillRef;
 use nightshift_infra::cast;
 use nightshift_infra::plans;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
+use crate::app::characters::{self, CharacterError};
+use crate::app::settings;
 use crate::casting;
 use nightshift_domain::assignment_resolve::Problem;
 
@@ -21,12 +25,16 @@ const USAGE: &str = include_str!("../../usage/character.txt");
 /// What the command does, by the word after its name.
 const SKILL: &str = "skill";
 const LIST: &str = "list";
+const ALL: &str = "all";
+const NEW: &str = "new";
 
 #[derive(Default)]
 struct Args {
     project: Option<String>,
     shift: Option<String>,
     plan: Option<String>,
+    name: Option<String>,
+    text: Option<String>,
     /// What is left: the word, then the skill and the file.
     words: Vec<String>,
 }
@@ -44,6 +52,8 @@ fn parse(args: &[String]) -> Result<Args, u8> {
             "--project" => &mut out.project,
             "--shift" => &mut out.shift,
             "--plan" => &mut out.plan,
+            "--name" => &mut out.name,
+            "--text" => &mut out.text,
             "-h" | "--help" => {
                 print!("{USAGE}");
                 return Err(0);
@@ -147,12 +157,86 @@ fn list(site: &Site, plan: Option<&str>) -> Result<String, String> {
     Ok(out)
 }
 
-/// `ns character [skill SOURCE/KEY [FILE] | list] [--shift NAME | --plan NAME] [--project DIR]`.
+/// How a punch list's line names `character`.
+fn named(character: &Character) -> String {
+    Assignment {
+        character: Some(Chosen::Character {
+            id: character.id.clone(),
+            name: character.name.clone(),
+        }),
+        ..Assignment::default()
+    }
+    .to_string()
+}
+
+/// The person's characters that take new work, as a line names each, and the skills they can have.
+fn all() -> Result<String, String> {
+    let own = casting::Own::read()?;
+    let mut out = String::new();
+    for c in own.book.characters.iter().filter(|c| !c.retired) {
+        let _ = writeln!(out, "character\t{}", named(c));
+    }
+    for s in &own.skills.skills {
+        let _ = writeln!(
+            out,
+            "skill\t{}\t{}",
+            skill_words(&s.skill),
+            s.description.replace(['\t', '\n'], " ")
+        );
+    }
+    if out.is_empty() {
+        out.push_str("There is no character and no skill yet.\n");
+    }
+    Ok(out)
+}
+
+/// Make a character of the person's own, and say how a line names it.
+fn new(name: &str, text: &str) -> Result<String, String> {
+    let text = if text == "-" {
+        std::io::read_to_string(std::io::stdin()).map_err(|e| format!("reading the text: {e}"))?
+    } else {
+        text.to_owned()
+    };
+    let store = nightshift_infra::app_store::AppStore::open(&settings::folder()?)?;
+    match characters::create_in(&store, name, text.trim()) {
+        Ok(made) => Ok(format!("ok new {}\n", named(&made))),
+        Err(
+            CharacterError::Unknown(why)
+            | CharacterError::Invalid(why)
+            | CharacterError::Store(why),
+        ) => Err(why),
+    }
+}
+
+/// The person's own characters, which no project keeps; `None` for another word.
+fn own(a: &Args) -> Option<Result<String, String>> {
+    let words: Vec<&str> = a.words.iter().map(String::as_str).collect();
+    match (words.as_slice(), &a.name, &a.text) {
+        ([ALL], None, None) => Some(all()),
+        ([NEW], Some(name), text) => Some(new(name, text.as_deref().unwrap_or_default())),
+        _ => None,
+    }
+}
+
+/// `ns character [skill SOURCE/KEY [FILE] | list | all | new] [--shift NAME | --plan NAME]
+/// [--project DIR]`.
 pub fn run(args: &[String]) -> u8 {
     let a = match parse(args) {
         Ok(a) => a,
         Err(code) => return code,
     };
+    if let Some(said) = own(&a) {
+        return match said {
+            Ok(text) => {
+                print!("{text}");
+                0
+            }
+            Err(why) => refused(&why),
+        };
+    }
+    if a.name.is_some() || a.text.is_some() {
+        return usage_error("--name and --text go with new, which needs --name");
+    }
     let project = a
         .project
         .as_ref()
@@ -185,7 +269,9 @@ pub fn run(args: &[String]) -> u8 {
             Ok(()) => 0,
             Err(e) => refused(&format!("it could not be printed: {e}")),
         },
-        Ok(None) => usage_error("use no word, skill SOURCE/KEY [FILE], or list"),
+        Ok(None) => {
+            usage_error("use no word, skill SOURCE/KEY [FILE], list, all, or new --name NAME")
+        }
         Err(why) => refused(&why),
     }
 }
