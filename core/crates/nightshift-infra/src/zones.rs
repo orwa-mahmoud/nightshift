@@ -2,6 +2,8 @@
 //! platform reads the same rules, or the computer's own zone.
 
 use chrono::{Datelike, LocalResult, NaiveDate, Offset, TimeZone, Timelike};
+use chrono_tz::{Tz, TZ_VARIANTS};
+use nightshift_domain::fits::ZONE;
 use nightshift_domain::scheduled::{Wall, Zone};
 
 /// How far before a skipped time to read the offset the clocks had before they jumped.
@@ -68,6 +70,38 @@ impl<Z: TimeZone> Zone for Clock<Z> {
     }
 }
 
+/// Checks that the database knows the zone `name`.
+///
+/// # Errors
+/// It does not, and the zones like it.
+pub fn check(name: &str) -> Result<(), String> {
+    match name.parse::<Tz>() {
+        Ok(_) => Ok(()),
+        Err(_) => Err(ZONE.refusal(name, alike(name))),
+    }
+}
+
+/// The zones like `said`: the ones whose name holds it, else its city, else the ones of its region.
+fn alike(said: &str) -> Vec<&'static str> {
+    let said = said.to_lowercase();
+    let region = said.split_once('/').map(|(region, _)| format!("{region}/"));
+    let city = said.rsplit('/').next().unwrap_or_default();
+    [said.as_str(), city, region.as_deref().unwrap_or(&said)]
+        .into_iter()
+        .map(holding)
+        .find(|zones| !zones.is_empty())
+        .unwrap_or_default()
+}
+
+/// The zones whose name holds `part`, which is in small letters.
+fn holding(part: &str) -> Vec<&'static str> {
+    TZ_VARIANTS
+        .iter()
+        .map(|zone| zone.name())
+        .filter(|name| name.to_lowercase().contains(part))
+        .collect()
+}
+
 /// The zone `name` names, or the computer's own zone without one.
 ///
 /// # Errors
@@ -76,7 +110,7 @@ pub fn zone(name: Option<&str>) -> Result<Box<dyn Zone>, String> {
     match name {
         None => Ok(Box::new(Clock(chrono::Local))),
         Some(n) => n
-            .parse::<chrono_tz::Tz>()
+            .parse::<Tz>()
             .map(|tz| Box::new(Clock(tz)) as Box<dyn Zone>)
             .map_err(|e| format!("{n} is not a time zone: {e}")),
     }
@@ -86,7 +120,7 @@ pub fn zone(name: Option<&str>) -> Result<Box<dyn Zone>, String> {
 mod tests {
     use nightshift_domain::scheduled::Wall;
 
-    use super::zone;
+    use super::{check, zone};
 
     #[test]
     fn a_skipped_time_happens_past_the_jump_and_a_named_zone_reads_its_offset() {
@@ -119,5 +153,20 @@ mod tests {
         });
         assert_eq!(at, 1_796_095_800);
         assert!(zone(Some("Mars/Olympus")).is_err());
+    }
+
+    #[test]
+    fn an_unknown_zone_is_refused_with_the_ones_like_it() {
+        assert_eq!(check("Asia/Dubai"), Ok(()));
+        for (said, like) in [
+            ("asia/dubai", "Asia/Dubai"),
+            ("Europe/Dubai", "Asia/Dubai"),
+            ("Europe/Munich", "Europe/Berlin"),
+        ] {
+            let why = check(said).expect_err("no zone has that name");
+            assert!(why.contains(like), "{said}: {why}");
+        }
+        let why = check("Mars/Olympus").expect_err("no zone has that name");
+        assert!(why.contains("region/city"), "{why}");
     }
 }

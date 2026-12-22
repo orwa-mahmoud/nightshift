@@ -49,6 +49,11 @@ are unchanged.
   ns schedule remove ID [--scope project|person]
   ns schedule remove --start ID [--schedule ID] [--scope project|person]
 
+--host is an agent, or agent/connection for one of its saved connections; without it the schedule
+runs on the plan's own agent, else on the default one. A model the agent does not list is taken and
+said to be unlisted. --timezone is a region and a city, such as Asia/Dubai; without it the times
+are the computer's own.
+
 It runs offline and spends no model tokens — a session that has exhausted its credit can still
 register the shift that starts when the credit returns.
 

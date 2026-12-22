@@ -168,6 +168,8 @@ pub const SCHEDULE: Kind = Kind::new(
     "schedules",
     "there are no schedules yet; add one first",
 );
+/// One start of a schedule.
+pub const RUN: Kind = Kind::new("run", "runs", "none is recorded yet");
 pub const DECISION: Kind = Kind::new("decision", "open decisions", "nothing waits for an answer");
 pub const FINDING: Kind = Kind::new(
     "open finding",

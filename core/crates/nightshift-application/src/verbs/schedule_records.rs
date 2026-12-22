@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::fits::{titled, RUN, SCHEDULE};
 use nightshift_domain::record;
 use nightshift_domain::schedule::{
     self as rules, date_ok, id_ok, opt_line, plain, print_line, utc_ok, whole,
@@ -23,6 +24,7 @@ use nightshift_domain::schedule::{
 use nightshift_domain::scheduled;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::lock::PidLock;
+use nightshift_infra::plans;
 use nightshift_infra::schedule_starts;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
@@ -72,6 +74,8 @@ const START_FIELDS: [&str; 8] = [
     "outcome", "started", "ended", "minutes", "tokens", "session", "shift", "note",
 ];
 const LOCK_TRIES: u32 = 20;
+/// Refuses a scope that is not one of the two a schedule can have.
+const ONE_SCOPE: &str = "--scope must be project or person";
 
 type Out<T> = Result<T, String>;
 
@@ -297,6 +301,25 @@ fn person_dir() -> Result<PathBuf, String> {
         .ok_or_else(|| "no per-user folder for person schedules: set HOME".to_owned())
 }
 
+/// The records in `dir`, in name order; none when the folder is absent or a link.
+fn records(dir: &Path) -> Vec<PathBuf> {
+    if !plain_dir(dir) {
+        return Vec::new();
+    }
+    let mut all = entries(dir);
+    all.retain(|f| f.extension().is_some_and(|x| x == "md") && is_plain_file(f));
+    all
+}
+
+/// The records in `dir` as a list names them: each id, with what its header says under `title`.
+fn listed(dir: &Path, title: &str) -> Vec<(String, String)> {
+    records(dir)
+        .iter()
+        .map(|f| (header(f, "id"), header(f, title)))
+        .filter(|(id, _)| !id.is_empty())
+        .collect()
+}
+
 /// The schedule file in `dir` that carries `id`.
 fn find_in(dir: &Path, id: &str) -> Option<PathBuf> {
     if !plain_dir(dir) {
@@ -421,7 +444,7 @@ impl Ctx {
                 })
             }
             "person" => person_dir(),
-            _ => Err("--scope must be project or person".into()),
+            _ => Err(ONE_SCOPE.into()),
         }
     }
 
@@ -437,38 +460,59 @@ impl Ctx {
         Ok(())
     }
 
+    /// The schedules folders of `scope`, each with the scope it holds; the project's and the
+    /// person's when none is named.
+    fn folders(&mut self, scope: &str) -> Out<Vec<(&'static str, PathBuf)>> {
+        if !matches!(scope, "" | "project" | "person") {
+            return Err(ONE_SCOPE.into());
+        }
+        let mut out = Vec::new();
+        if scope != "person" {
+            out.extend(self.project_dir()?.map(|dir| ("project", dir)));
+        }
+        if scope != "project" {
+            out.push(("person", person_dir()?));
+        }
+        Ok(out)
+    }
+
     fn find_schedule(&mut self, id: &str, scope: &str) -> Out<Option<Hit>> {
         let mut hit = None;
-        if matches!(scope, "" | "project") {
-            if let Some(file) = self.project_dir()?.and_then(|d| find_in(&d, id)) {
-                hit = Some(Hit {
-                    scope: "project",
-                    file,
-                });
+        for (scope, dir) in self.folders(scope)? {
+            let Some(file) = find_in(&dir, id) else {
+                continue;
+            };
+            if hit.is_some() {
+                return Err(format!(
+                    "{id} is both a project schedule and a person schedule; pass --scope"
+                ));
             }
-        }
-        if matches!(scope, "" | "person") {
-            if let Some(file) = find_in(&person_dir()?, id) {
-                if hit.is_some() {
-                    return Err(format!(
-                        "{id} is both a project schedule and a person schedule; pass --scope"
-                    ));
-                }
-                hit = Some(Hit {
-                    scope: "person",
-                    file,
-                });
-            }
+            hit = Some(Hit { scope, file });
         }
         Ok(hit)
     }
 
     fn locate_schedule(&mut self, id: &str, scope: &str) -> Out<Hit> {
-        if !id_ok(id) {
-            return Err(format!("no schedule {id}"));
+        let found = if id_ok(id) {
+            self.find_schedule(id, scope)?
+        } else {
+            None
+        };
+        match found {
+            Some(hit) => Ok(hit),
+            None => Err(self.no_schedule(id, scope)?),
         }
-        self.find_schedule(id, scope)?
-            .ok_or_else(|| format!("no schedule {id}"))
+    }
+
+    /// Why `id` names no schedule of `scope`, and the ones there are.
+    fn no_schedule(&mut self, id: &str, scope: &str) -> Out<String> {
+        let there = self
+            .folders(scope)?
+            .iter()
+            .flat_map(|(_, dir)| listed(dir, "name"))
+            .map(|(id, name)| titled(&id, &name))
+            .collect::<Vec<_>>();
+        Ok(SCHEDULE.refusal(id, there))
     }
 
     /// Find the schedule, take its folder's lock, and find it again under the lock.
@@ -522,6 +566,7 @@ impl Ctx {
             return Err("add needs --name".into());
         }
         s.validate()?;
+        self.note_plan(&s)?;
         let scope = s.get("scope").to_owned();
         let dir = self.dir_for(&scope)?;
         self.lock(&dir)?;
@@ -562,12 +607,30 @@ impl Ctx {
             ));
         }
         s.validate()?;
+        self.note_plan(&s)?;
         let file = s.save(hit.file.parent().unwrap_or(Path::new(".")), Some(&hit.file))?;
         Ok(format!(
             "updated schedule {}\n{}",
             s.get("id"),
             Sched::load(&file)?.print(&file)?
         ))
+    }
+
+    /// Says that the plan just given to a project's schedule is none that waits, when others do: a
+    /// schedule may name a plan before it is made, and a misspelled one is heard now.
+    fn note_plan(&mut self, s: &Sched) -> Out<()> {
+        if !self.flags.seen("plan") || s.get("scope") != "project" {
+            return Ok(());
+        }
+        let site = Site::open(&self.workspace()?, None).map_err(|e| e.to_string())?;
+        if let Err(why) = plans::named(&site, s.get("plan")) {
+            if !plans::waiting(&site).is_empty() {
+                super::note(&format!(
+                    "{why}. The schedule starts nothing until a plan of that name waits"
+                ));
+            }
+        }
+        Ok(())
     }
 
     fn set_status(&mut self, pause: bool) -> Out<String> {
@@ -686,17 +749,36 @@ impl Ctx {
     /// The one start `id` (of schedule `of`, when given): where it was found and its schedules folder.
     fn locate_start(&mut self, id: &str, scope: &str, of: &str) -> Out<(Hit, PathBuf)> {
         let mut hit = None;
-        if id_ok(id) {
-            if matches!(scope, "" | "project") {
-                if let Some(dir) = self.project_dir()? {
-                    Self::scan_starts("project", &dir, id, of, &mut hit)?;
-                }
-            }
-            if matches!(scope, "" | "person") {
-                Self::scan_starts("person", &person_dir()?, id, of, &mut hit)?;
+        for (scope, dir) in self.folders(scope)? {
+            if id_ok(id) {
+                Self::scan_starts(scope, &dir, id, of, &mut hit)?;
             }
         }
-        hit.ok_or_else(|| format!("no run {id}"))
+        match hit {
+            Some(found) => Ok(found),
+            None => Err(self.no_start(id, scope, of)?),
+        }
+    }
+
+    /// Why `id` names no start of a schedule of `scope`, or of the schedule `of` when one is given,
+    /// and the starts there are, the newest first.
+    fn no_start(&mut self, id: &str, scope: &str, of: &str) -> Out<String> {
+        if !of.is_empty() {
+            self.locate_schedule(of, scope)?;
+        }
+        let mut there = Vec::new();
+        for (_, dir) in self.folders(scope)? {
+            let starts = starts_in(&dir)?;
+            let kept = if of.is_empty() {
+                entries(&starts)
+            } else {
+                vec![starts.join(of)]
+            };
+            there.extend(kept.iter().flat_map(|one| listed(one, "started")));
+        }
+        there.sort_by(|(_, a), (_, b)| b.cmp(a));
+        let there = there.iter().map(|(id, started)| titled(id, started));
+        Ok(RUN.refusal(id, there))
     }
 
     fn locked_start(&mut self, cmd: &str) -> Out<(String, Hit, PathBuf)> {
@@ -713,13 +795,6 @@ impl Ctx {
         Ok((id, hit, dir))
     }
 
-    fn parent_schedule(&mut self, of: &str, scope: &str) -> Out<Hit> {
-        if !id_ok(of) {
-            return Err(format!("no schedule {of}"));
-        }
-        self.locate_schedule(of, scope)
-    }
-
     fn add_start(&mut self) -> Out<String> {
         let of = self.flags.trimmed("schedule");
         if of.is_empty() {
@@ -728,13 +803,7 @@ impl Ctx {
         if !self.flags.pos.is_empty() {
             return Err("add takes no positional id; pass --id".into());
         }
-        let scope = self.flags.scope();
-        if scope == "all" {
-            return Err("--scope must be project or person".into());
-        }
-        let hit = self.parent_schedule(&of, &scope)?;
-        self.lock(hit.file.parent().unwrap_or(Path::new(".")))?;
-        let hit = self.parent_schedule(&of, hit.scope)?;
+        let hit = self.locked_schedule(&of, &self.flags.scope())?;
         let dir = hit.file.parent().unwrap_or(Path::new(".")).to_path_buf();
         let mut r = Start::default();
         r.set("schedule", of.clone());
@@ -792,7 +861,7 @@ impl Ctx {
             "project" | "person" => scope,
             _ => return Err("--scope must be project, person or all".into()),
         };
-        let hit = self.parent_schedule(&of, scope)?;
+        let hit = self.locate_schedule(&of, scope)?;
         let lines = start_lines(
             hit.file.parent().unwrap_or(Path::new(".")),
             &header(&hit.file, "id"),
@@ -828,12 +897,8 @@ impl Ctx {
 /// The schedules in `dir`: scope, id, name, status, when, and what each starts, a plan's shift, a
 /// prompt's conversation or a cleanup, tab-separated, by id.
 fn list_dir(scope: &str, dir: &Path) -> Vec<String> {
-    if !plain_dir(dir) {
-        return Vec::new();
-    }
-    let mut rows: Vec<(String, String)> = entries(dir)
+    let mut rows: Vec<(String, String)> = records(dir)
         .into_iter()
-        .filter(|f| f.extension().is_some_and(|x| x == "md") && is_plain_file(f))
         .filter_map(|f| {
             let (id, cadence) = (header(&f, "id"), header(&f, "cadence"));
             if id.is_empty() || cadence.is_empty() {
