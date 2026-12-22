@@ -61,8 +61,11 @@ fn doctor(f: &Fixture) -> String {
     command
         .args(["doctor", "--project"])
         .arg(&f.project)
-        .env("HOME", f.project.join(".home"));
-    execute(command, None).0
+        .env("HOME", f.project.join(".home"))
+        .env_remove("NIGHTSHIFT_SHIFT");
+    let (said, why, code) = execute(command, None);
+    assert_eq!(code, 0, "{why}");
+    said
 }
 
 #[test]
