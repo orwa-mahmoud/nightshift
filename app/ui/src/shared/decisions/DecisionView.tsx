@@ -15,7 +15,8 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { DECISION_STATES, type DecisionState } from "@contracts/plans";
 import classes from "./decision-view.module.css";
-import { type Answer, AnswerForm, type AnswerFormState, decisionKey, itemWords, type ProjectDecision, STATE_COLOURS } from "./answer";
+import { type Answer, AnswerForm, type AnswerFormState, decisionKey, isListed, itemWords, type ProjectDecision, STATE_COLOURS } from "./answer";
+import { InOldList } from "./InOldList";
 import { wentTo } from "./went-to";
 
 /** A line a decision writes as `**Label:** text`: its default, how to undo it, any other choice it names. */
@@ -66,7 +67,7 @@ const Answered = ({ decision, onAnswered }: Readonly<{ decision: ProjectDecision
           </Fact>
         )}
       </SimpleGrid>
-      {!decision.notice && !decision.archived && !changing && (
+      {!decision.notice && !isListed(decision) && !changing && (
         <Button variant="default" size="xs" style={{ alignSelf: "flex-start" }} leftSection={<IconPencil size={14} />} onClick={() => { setChanging(true); }}>
           {t("change.label")}
         </Button>
@@ -125,7 +126,8 @@ export const askedStart = (text: string): string => parseBlocks(askedIn(text)).f
 
 /**
  * One decision as a card: where it was parked and when, its question, each option it names, and
- * its answer. Its title is the question, so it leads the card; the reader's heading stays short. An open one carries the controls that answer it.
+ * its answer. Its title is the question, so it leads the card; the reader's heading stays short. An open one carries the controls that answer it,
+ * or without a file of its own, the way to one.
  */
 export const DecisionView = ({ decision, onAnswered, initial, form }: Readonly<{ decision: ProjectDecision; onAnswered: () => void; initial?: Answer | undefined; form?: AnswerFormState | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
@@ -133,6 +135,11 @@ export const DecisionView = ({ decision, onAnswered, initial, form }: Readonly<{
   const parts = useMemo(() => decisionParts(askedIn(decision.text)), [decision.text]);
   const links = useMemo(() => recordLinks(decision.projectId, decision.path), [decision.projectId, decision.path]);
   const open = decision.state === DECISION_STATES.open && !decision.notice;
+  const answering = isListed(decision) ? (
+    <InOldList decision={decision} />
+  ) : (
+    <AnswerForm key={decisionKey(decision)} decision={decision} onAnswered={onAnswered} initial={initial} form={form} />
+  );
   return (
     <Stack gap="md" data-testid="decision-view">
       <section className={classes.ask} data-part="question" aria-label={t("card.question")}>
@@ -167,11 +174,7 @@ export const DecisionView = ({ decision, onAnswered, initial, form }: Readonly<{
         </RecordPart>
       )}
       <RecordPart title={t("card.answer")} part="answer">
-        {open ? (
-          <AnswerForm key={decisionKey(decision)} decision={decision} onAnswered={onAnswered} initial={initial} form={form} />
-        ) : (
-          <Answered key={decisionKey(decision)} decision={decision} onAnswered={onAnswered} />
-        )}
+        {open ? answering : <Answered key={decisionKey(decision)} decision={decision} onAnswered={onAnswered} />}
       </RecordPart>
     </Stack>
   );

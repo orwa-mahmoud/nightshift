@@ -1,7 +1,7 @@
 //! The rows of a decisions table, from the records under a folder: decision files, receipts that
-//! name an item, and parking lots that still hold bullets. A shift's page lists open decisions first
-//! and links from its inbox; the project's lists the newest first with the shift as a column. The
-//! notice table lists watchman notices instead.
+//! name an item, and the entries parking lots still hold, each read as the record it stands for. A
+//! shift's page lists open decisions first and links from its inbox; the project's lists the newest
+//! first with the shift as a column. The notice table lists watchman notices instead.
 
 use std::collections::HashMap;
 use std::fs;
@@ -11,19 +11,23 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use nightshift_domain::decision::{
-    headline, is_notice_record, is_notice_title, is_revival_title, parse, shown_title, standing,
-    PRIORITY,
+    answered_in, is_notice_record, is_revival_title, shown_title, standing, PRIORITY,
 };
-use nightshift_domain::inbox;
+use nightshift_domain::layout::{LayoutTable, SHIFTS_FOLDER};
+use nightshift_domain::old_list::{self, Shift, LIST};
 use nightshift_domain::person::{Actor, COMPUTER};
 use nightshift_domain::record;
 
+use crate::filed_shift;
 use crate::labels::Labels;
 
 /// Which page the rows are for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
+    /// A shift's, in its inbox.
     Run,
+    /// A shift's, at the top of its folder.
+    Folder,
     Project,
 }
 
@@ -34,8 +38,13 @@ pub enum Table {
     Notices,
 }
 
-static DAY: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2}").expect("compiles"));
+/// One record a table reads: its path, relative to the folder the table is for, and its text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Source {
+    pub path: String,
+    pub text: String,
+}
+
 static LINK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\[([^\]]*)\]\([^)]*\)").expect("compiles"));
 static RECEIPT: LazyLock<Regex> =
@@ -96,7 +105,7 @@ fn is_read(rel: &str, name: &str) -> bool {
         && name.len() >= 8
         && name[..name.len() - 3].chars().rev().nth(4) == Some('-');
     let decision = rel.contains("inbox/decisions/") && md;
-    receipt || decision || name == "parking-lot.md"
+    receipt || decision || name == LIST
 }
 
 /// The relative paths a table reads under `root`, in byte order: receipts named by an id,
@@ -167,7 +176,7 @@ impl Builder<'_> {
             Page::Run => path
                 .strip_prefix("inbox/")
                 .map_or_else(|| format!("../{path}"), str::to_owned),
-            Page::Project => path.to_owned(),
+            Page::Folder | Page::Project => path.to_owned(),
         };
         // A link inside the words would end this one early.
         let text = LINK.replace_all(text, "$1");
@@ -228,10 +237,10 @@ impl Builder<'_> {
         if shift.is_empty() && path.contains("inbox/decisions/") {
             "live".clone_into(&mut shift);
         }
-        let shift_cell = if self.page == Page::Run {
-            String::new()
-        } else {
+        let shift_cell = if self.page == Page::Project {
             format!("{} | ", cell(&shift))
+        } else {
+            String::new()
         };
         let date: String = day.chars().take(10).collect();
         let line = format!(
@@ -290,8 +299,23 @@ impl Builder<'_> {
         });
     }
 
-    fn decision(&mut self, base: &Path, path: &str, root: &str) {
-        let text = fs::read_to_string(base.join(path)).unwrap_or_default();
+    /// The item a receipt is for, by the shift's folder and the item's id.
+    fn receipt(&mut self, Source { path, text }: &Source) {
+        let root = RECEIPT_TAIL.replace(path, "").into_owned();
+        let stem = path.strip_suffix(".md").unwrap_or(path);
+        let id = stem.rsplit('-').next().unwrap_or(stem).to_owned();
+        let label = match text.split('\n').next().filter(|_| !text.is_empty()) {
+            Some(line) => {
+                let line = line.strip_suffix('\r').unwrap_or(line);
+                line.strip_prefix("# ").unwrap_or(line).to_owned()
+            }
+            None => id.clone(),
+        };
+        self.receipts.insert((root, id), (label, path.clone()));
+    }
+
+    fn decision(&mut self, Source { path, text }: &Source) {
+        let root = ROOT_TAIL.replace(path, "");
         let mut value: HashMap<String, String> = HashMap::new();
         let mut fences = 0;
         for line in text.split('\n') {
@@ -319,18 +343,20 @@ impl Builder<'_> {
             return;
         }
         let item = get("item");
-        let by = Actor::new(get("by"), get(COMPUTER)).to_string();
         // An answer written into the words of an open record counts, as everywhere else.
         let status = match get("status") {
-            status if status == "open" => standing(&text).word().to_owned(),
+            status if status == "open" => standing(text).word().to_owned(),
             status => status,
         };
+        let by = or(get("by"), answered_in(text).0);
+        let by = Actor::new(by, get(COMPUTER)).to_string();
         let title = if get("title").is_empty() {
             String::new()
         } else {
-            shown_title(&text)
+            shown_title(text)
         };
         let day = or(get("answered"), get("created"));
+        let (priorities, priority) = (self.priorities, get(PRIORITY));
         self.add(
             &Decision {
                 title: &title,
@@ -338,52 +364,85 @@ impl Builder<'_> {
                 item: &item,
                 by: &by,
                 day: &day,
-                priority: &get("priority"),
+                priority: priorities.key_of(&priority).unwrap_or(&priority),
             },
             path,
-            root,
+            &root,
         );
-    }
-
-    /// The entries a parking lot still holds, each read as an entry is everywhere else.
-    fn lot(&mut self, base: &Path, path: &str, root: &str) {
-        let day = DAY.find(path).map_or_default(|m| m.as_str().to_owned());
-        let text = fs::read_to_string(base.join(path)).unwrap_or_default();
-        for entry in inbox::read_lot(&text).below() {
-            let read = parse(entry);
-            if is_notice_title(&read.title) {
-                self.add_notice(&read.title, "", &day, path);
-                continue;
-            }
-            let (title, _) = headline(&read.title, &read.rest);
-            self.add(
-                &Decision {
-                    title: &title,
-                    status: &read.status,
-                    item: "",
-                    by: &read.by,
-                    day: &day,
-                    priority: "",
-                },
-                path,
-                root,
-            );
-        }
     }
 }
 
-/// Whether the decision file at `path` carries a priority.
-fn has_priority(base: &Path, path: &str) -> bool {
-    path.contains("inbox/decisions/")
-        && fs::read_to_string(base.join(path))
-            .is_ok_and(|text| !record::get(&text, PRIORITY).is_empty())
+/// The records under `base` at `paths`, read: of a parking lot, each entry it still holds.
+#[must_use]
+pub fn sources(base: &Path, paths: &[String]) -> Vec<Source> {
+    let layout = crate::layout_table().map_err(|e| format!("the layout table: {e}"));
+    let mut out = Vec::new();
+    for path in paths {
+        let text = fs::read_to_string(base.join(path)).unwrap_or_default();
+        if path.ends_with(LIST) {
+            out.extend(listed(base, path, &text, layout.as_ref()));
+        } else {
+            out.push(Source {
+                path: path.clone(),
+                text,
+            });
+        }
+    }
+    out
+}
+
+/// The entries the parking lot at `path`, which reads `text`, still holds, each as the record it
+/// stands for.
+fn listed(
+    base: &Path,
+    path: &str,
+    text: &str,
+    layout: Result<&LayoutTable, &String>,
+) -> Vec<Source> {
+    let undated = || old_list::entries(text, &Shift::default());
+    let live = path
+        .strip_prefix(SHIFTS_FOLDER)
+        .is_some_and(|inside| inside.starts_with('/'));
+    // An entry of a live shift gets its day when it becomes a file.
+    let entries = if live {
+        undated()
+    } else {
+        let dir = base.join(&*ROOT_TAIL.replace(path, ""));
+        layout
+            .map_err(Clone::clone)
+            .and_then(|table| filed_shift::unfiled(table, &dir, text).map_err(|e| e.to_string()))
+            .unwrap_or_else(|why| {
+                eprintln!(
+                    "ns: the decisions in {path} are listed without their shift's day: {why}"
+                );
+                undated()
+            })
+    };
+    entries
+        .iter()
+        .map(|entry| Source {
+            path: path.to_owned(),
+            text: entry.record(),
+        })
+        .collect()
 }
 
 /// The table rows for the records under `base` at `paths`, each priority by its name in
 /// `priorities` and the open ones in its order.
 #[must_use]
 pub fn rows(base: &Path, paths: &[String], page: Page, table: Table, priorities: &Labels) -> Rows {
-    let ranked = table == Table::Decisions && paths.iter().any(|p| has_priority(base, p));
+    rows_of(&sources(base, paths), page, table, priorities)
+}
+
+/// The table rows for `sources`, as [`rows`] gives them.
+#[must_use]
+pub fn rows_of(sources: &[Source], page: Page, table: Table, priorities: &Labels) -> Rows {
+    let (receipts, records): (Vec<&Source>, Vec<&Source>) =
+        sources.iter().partition(|s| RECEIPT.is_match(&s.path));
+    let ranked = table == Table::Decisions
+        && records
+            .iter()
+            .any(|s| !record::get(&s.text, PRIORITY).is_empty());
     let mut rows = Builder {
         page,
         table,
@@ -393,32 +452,11 @@ pub fn rows(base: &Path, paths: &[String], page: Page, table: Table, priorities:
         restarts: Vec::new(),
         receipts: HashMap::new(),
     };
-    let mut others = Vec::new();
-    for path in paths {
-        if RECEIPT.is_match(path) {
-            let root = RECEIPT_TAIL.replace(path, "").into_owned();
-            let stem = path.strip_suffix(".md").unwrap_or(path);
-            let id = stem.rsplit('-').next().unwrap_or(stem).to_owned();
-            let text = fs::read_to_string(base.join(path)).unwrap_or_default();
-            let label = match text.split('\n').next().filter(|_| !text.is_empty()) {
-                Some(line) => {
-                    let line = line.strip_suffix('\r').unwrap_or(line);
-                    line.strip_prefix("# ").unwrap_or(line).to_owned()
-                }
-                None => id.clone(),
-            };
-            rows.receipts.insert((root, id), (label, path.clone()));
-            continue;
-        }
-        others.push(path.clone());
+    for receipt in receipts {
+        rows.receipt(receipt);
     }
-    for path in others {
-        let root = ROOT_TAIL.replace(&path, "").into_owned();
-        if path.ends_with("parking-lot.md") {
-            rows.lot(base, &path, &root);
-        } else {
-            rows.decision(base, &path, &root);
-        }
+    for record in records {
+        rows.decision(record);
     }
     rows.sum_up_restarts();
     Rows {

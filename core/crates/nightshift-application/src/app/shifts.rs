@@ -569,7 +569,7 @@ fn open_decisions(project: &Path, shift: &Shift) -> Result<Vec<review::OpenDecis
     })?;
     Ok(all
         .into_iter()
-        .filter(|d| d.status == super::plans::OPEN && !d.notice)
+        .filter(|d| d.state.is_open() && !d.notice)
         .filter(|d| {
             d.path.starts_with(&own)
                 || (d.path.starts_with(super::plans::DECISIONS_DIR) && d.shift == shift.live_name)

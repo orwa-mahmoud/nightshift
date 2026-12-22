@@ -2,17 +2,26 @@
 //! `--apply` performs exactly what the preview lists. Exit 0 previewed, applied or nothing to do, 1
 //! refused, 2 unsupported state, 3 a move or write failed, 4 usage, 5 conflict.
 
+use std::path::Path;
+
 use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::migrate::{render, Record};
-use nightshift_infra::migrate;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{workspace_root, WorkspaceError};
+use nightshift_infra::{decision_pages, migrate};
 
 const USAGE: &str = include_str!("../../usage/migrate-state.txt");
 
 fn fail(message: &str, code: u8) -> u8 {
     eprintln!("migrate-state: {message}");
     code
+}
+
+/// Write the project's index of decisions again, so its links lead to the new files.
+fn list_decisions(workspace: &Path) -> Result<(), String> {
+    let site = Site::open(workspace, None)
+        .map_err(|e| format!("the layout table cannot be read: {e}"))?;
+    decision_pages::index_page(&site)
 }
 
 /// `ns migrate-state [--project DIR] [--apply]`.
@@ -97,10 +106,17 @@ pub fn run(args: &[String]) -> u8 {
         );
     }
     print!("{}", render(plan, true));
-    if plan
-        .iter()
-        .any(|r| matches!(r, Record::Move(..) | Record::Link(..) | Record::Path(..)))
-    {
+    if migration.files_decisions() {
+        if let Err(why) = list_decisions(&workspace) {
+            eprintln!("migrate-state: every decision has its file, but the project's list of them is not up to date: {why}. Run ns pages to write it again");
+        }
+    }
+    if plan.iter().any(|r| {
+        matches!(
+            r,
+            Record::Move(..) | Record::Link(..) | Record::Path(..) | Record::Page(_)
+        )
+    }) {
         println!("Bring old records up to date: follow the \"Bring old records up to date\" section of the Archive skill. It lists what to fill in and where each fact may come from.");
     }
     0

@@ -8,6 +8,12 @@ break, and it rewrites old paths written as plain text in the punch list, the pa
 snag log. When that apply moved or rewrote a record, its last line says to follow the Archive skill's section of this name. Do
 it once, then. A preview changes nothing, so there is nothing to fill in.
 
+It also gives each decision that a filed shift's parking lot holds as an entry a decision file of its
+own, on a workspace already at the current layout too. The file has the day, the shift, the answer and
+the name that the entry and the shift's records give, and the parking lot becomes the page that links to
+the files. Do not make those files by hand, and ask the owner nothing about one that is still open: it is
+listed as open, and the owner answers it when they want to.
+
 History cleanup runs these steps first for a filed folder that has no history entry. The same
 steps, for that folder.
 
@@ -66,7 +72,8 @@ Native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" pages`.
 ## Names
 
 Names come from Git. Who decided is the `by` field of the decision file when it names someone;
-otherwise the author of the commit that added that file. Who ran the shift is the
+otherwise the author of the commit that added that file. For a file the migration made from an entry,
+that commit names who ran the migration, so who decided is not on record. Who ran the shift is the
 author of the commits the shift log names. Read the author in the repository that tracks the file —
 the project, or the receipts repository (`ns path receipts-repo`) when the file is tracked there:
 
@@ -75,8 +82,8 @@ git log -1 --format=%an -- <path>
 ```
 
 Where no person is on record, ask once, for the whole move, and use that answer for every missing
-name. When the owner is not in the session, write `unknown`. Do not ask once per gap. A decision
-that names no person gets `by` from the same answer.
+name. When the owner is not in the session, write `unknown`. Do not ask once per gap. The answer goes
+into the history entries only: the `by` field of a decision that names no person stays empty.
 
 ## Links and old paths
 

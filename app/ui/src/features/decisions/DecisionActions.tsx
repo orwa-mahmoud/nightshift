@@ -7,7 +7,7 @@ import { sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { projectIdField, requiredTextArgument, textArgument, textListArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
-import { type Answer, answerDecision, type AnswerFields, ANSWERS, decisionKey, type ProjectDecision } from "@shared/decisions/answer";
+import { type Answer, answerDecision, type AnswerFields, ANSWERS, decisionKey, isListed, type ProjectDecision } from "@shared/decisions/answer";
 import { LABEL_ACTION } from "@shared/decisions/DecisionLabels";
 import { refreshDecisions } from "@shared/decisions/refresh";
 import { labelKeyOf, labelsQuery, priorityRank } from "@shared/labels/use-labels";
@@ -52,13 +52,18 @@ const told = async (client: QueryClient, walk: Walk, decisions: readonly Project
   return toldOf(walk, decisions, (projectId) => projectById(projects, projectId)?.path ?? "", () => labels?.priorities ?? []);
 };
 
-/** The open decisions to go through: the ones named, in that order, or all of them, the most urgent first. */
+/**
+ * The open decisions to go through: the ones named, in that order, or every one that waits, the most urgent first. No work waits
+ * for one filed with its shift, so it is gone through when it is named, or when the walk under way already holds it.
+ */
 const wantedOf = async (client: QueryClient, decisions: readonly ProjectDecision[], named: readonly string[]): Promise<readonly ProjectDecision[]> => {
-  const open = decisions.filter((decision) => decision.state === DECISION_STATES.open);
+  const open = decisions.filter((decision) => decision.state === DECISION_STATES.open && !isListed(decision));
   if (named.length > 0) return named.flatMap((name) => open.filter((decision) => decision.id === name || decisionKey(decision) === name));
-  const ranks = new Map(await Promise.all([...new Set(open.map((decision) => decision.projectId))].map(async (projectId) => [projectId, (await labelsOf(client, projectId)).priorities] as const)));
+  const held = new Set(walkNow()?.order);
+  const waiting = open.filter((decision) => !decision.archived || held.has(decisionKey(decision)));
+  const ranks = new Map(await Promise.all([...new Set(waiting.map((decision) => decision.projectId))].map(async (projectId) => [projectId, (await labelsOf(client, projectId)).priorities] as const)));
   const rank = (decision: ProjectDecision) => priorityRank(ranks.get(decision.projectId) ?? [], decision.priority);
-  return open.toSorted((left, right) => rank(left) - rank(right));
+  return waiting.toSorted((left, right) => rank(left) - rank(right));
 };
 
 /**

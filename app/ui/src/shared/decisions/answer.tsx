@@ -45,6 +45,12 @@ export interface ProjectDecision extends Decision {
   readonly projectName: string;
 }
 
+/** The list a filed shift kept its decisions in before each had a file of its own. */
+const DECISION_LIST = "/parking-lot.md";
+
+/** Whether a decision is still an entry of such a list. It is read like any other, and takes an answer or a label once it has a file. */
+export const isListed = (decision: Decision): boolean => decision.path.endsWith(DECISION_LIST);
+
 export const decisionKey = (decision: ProjectDecision): string => `${decision.projectId}-${decision.id}`;
 
 /** The item a decision came up in, as its shift's list names it, else in the words of its record; empty when there is only the item's id, which names nothing to a person. */

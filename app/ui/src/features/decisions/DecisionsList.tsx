@@ -13,7 +13,7 @@ import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useNamedRecord } from "@shared/delegation/use-named-record";
-import { decisionKey, itemName, itemWords, type ProjectDecision } from "@shared/decisions/answer";
+import { decisionKey, isListed, itemName, itemWords, type ProjectDecision } from "@shared/decisions/answer";
 import { DecisionCard, DecisionStateBadge, FullView, type OpensDecision, QuickAnswers } from "@shared/decisions/DecisionCard";
 import { DecisionLabels } from "@shared/decisions/DecisionLabels";
 import { DecisionReader } from "@shared/decisions/DecisionView";
@@ -122,7 +122,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
     }),
     [found.projects, every.decisions, filters.project, filters.shift, labels.all],
   );
-  const open = shown.filter((decision) => decision.state === DECISION_STATES.open);
+  const answerable = shown.filter((decision) => decision.state === DECISION_STATES.open && !isListed(decision));
   const answered = useAnsweredHere(every.decisions);
   const lastAnswered = answered.at(-1);
   // One answered just now is read from its line above the list, though the list holds only open ones.
@@ -197,7 +197,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
   return (
     <Stack gap="md">
       <DecisionFilterBar filters={filters} onChange={set} onClear={clear} options={options} showProject={showProject} />
-      <BulkAnswerBar projectId={projectId ?? ""} decisions={open} />
+      <BulkAnswerBar projectId={projectId ?? ""} decisions={answerable} />
       {filters.state === DECISION_STATES.open && lastAnswered !== undefined && (
         <div aria-live="polite">
           <Saved key={decisionKey(lastAnswered)} decision={lastAnswered}>
@@ -244,7 +244,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
                 ...(showProject ? [{ key: "projectName", header: t("columns.project") }] : []),
                 ...(someHave("shift") ? [{ key: "shift", header: t("columns.shift"), accessor: shiftCell }] : []),
                 ...(shown.some((decision) => itemWords(decision) !== "") ? [{ key: "item", header: t("columns.item"), accessor: itemCell }] : []),
-                { key: "created", header: t("columns.created"), accessor: lineCell((decision: ProjectDecision) => format.dateTime(decision.created)) },
+                { key: "created", header: t("columns.created"), accessor: lineCell((decision: ProjectDecision) => (decision.created === "" ? "" : format.dateTime(decision.created))) },
                 // Open decisions have no answer, so its columns come only with a list that holds answered ones.
                 ...(filters.state === DECISION_STATES.open
                   ? []

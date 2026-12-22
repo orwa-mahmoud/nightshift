@@ -126,6 +126,13 @@ describe("going through decisions one by one", () => {
     expect(await screen.findByRole("link", { name: "Open Evening work" })).toHaveAttribute("href", "/projects/p1/plans/evening-work");
   });
 
+  it("passes by one filed with its shift, unless it is named", async () => {
+    change("b2", { archived: true });
+    const { say } = open("/");
+    expect(await say(WALK_ACTIONS.start, { projectId: "p1" })).toMatchObject({ of: 3, onThePage: { decisionId: "d4" } });
+    expect(await say(WALK_ACTIONS.start, { projectId: "p1", decisionIds: ["b2"] })).toMatchObject({ of: 1, onThePage: { decisionId: "b2" } });
+  });
+
   it("never answers one twice: another window's answer stays, and the walk passes it by", async () => {
     const { catalog, say } = open("/");
     await say(WALK_ACTIONS.start, { projectId: "p1" });

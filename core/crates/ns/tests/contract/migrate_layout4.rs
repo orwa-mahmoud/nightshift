@@ -462,6 +462,42 @@ fn filed_shifts_flatten_into_their_own_folders_by_the_archive_layout() {
 }
 
 #[test]
+fn a_filed_list_gives_its_decisions_files_at_the_shifts_new_place() {
+    let f = Fixture::new("l4-filed-list");
+    filed(&f, "filed");
+    f.file(
+        "filed/2026-12-01/runs/night/inbox/parking-lot.md",
+        "# Parking lot\n\n---\n\n- Keep the name? · see [the receipt](../receipts/01-one-ab12.md) · answered by Ada: yes\n",
+    );
+    let (out, err, code) = ns(&f, &["migrate-state", "--apply"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let decisions: Vec<(String, Vec<u8>)> = files(&f.project.join(".nightshift"))
+        .into_iter()
+        .filter(|(rel, _)| rel.contains("/inbox/decisions/"))
+        .collect();
+    let [(rel, text)] = decisions.as_slice() else {
+        panic!("one decision, one file: {decisions:?}: {out}");
+    };
+    let name = rel
+        .strip_prefix("filed/night/inbox/decisions/")
+        .expect("beside the shift's other records");
+    let text = String::from_utf8_lossy(text);
+    for held in [
+        "shift: night\n",
+        "created: 2026-12-01\n",
+        "by: Ada\n",
+        "(../../receipts/01-one-ab12.md)",
+    ] {
+        assert!(text.contains(held), "{held} in {text}");
+    }
+    let page = read(&f, "filed/night/inbox/parking-lot.md");
+    assert!(page.contains(&format!("(decisions/{name})")), "{page}");
+    let (again, err, code) = ns(&f, &["migrate-state", "--apply"]);
+    assert_eq!(code, 0, "{again}{err}");
+    assert!(again.contains("nothing to do"), "{again}");
+}
+
+#[test]
 fn a_date_layout_flattens_each_filing_in_place() {
     let f = Fixture::new("l4-dated");
     filed(&f, "archive");

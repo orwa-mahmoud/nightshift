@@ -18,7 +18,7 @@ describe("a project an earlier version set up", () => {
       asked.push(url);
       if (method !== "POST") return Response.json({ listPath: "/l", projects: [project] });
       sent.push(body);
-      return Response.json({ done: false, able: atWork.length === 0, atWork, moves: 12, settings: 0, links: 3, said: "  move  a -> b", project });
+      return Response.json({ done: false, able: atWork.length === 0, atWork, moves: 12, settings: 0, links: 3, decisions: 0, said: "  move  a -> b", project });
     });
     const router = createMemoryRouter([{ path: "/projects/:projectId", element: <ProjectPage /> }], { initialEntries: ["/projects/p1"] });
     renderWithProviders(<RouterProvider router={router} />);

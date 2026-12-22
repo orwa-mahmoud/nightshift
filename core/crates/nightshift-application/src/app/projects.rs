@@ -159,7 +159,7 @@ fn setup_args(path: &str, body: &Value) -> Result<Vec<String>, String> {
     Ok(args)
 }
 
-/// What migrating an older project came to, or would.
+/// What migrating a project's records came to, or would.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Migrated {
     /// The project's records are at their current places.
@@ -168,24 +168,27 @@ pub struct Migrated {
     pub able: bool,
     /// The shifts at work, by name; one an early version kept has none.
     pub at_work: Vec<String>,
-    /// How many records move, settings change and links are written again.
+    /// How many records move, settings change, links are written again and decisions of filed
+    /// shifts get files of their own.
     pub moves: usize,
     pub settings: usize,
     pub links: usize,
+    pub decisions: usize,
     /// The command's own lines.
     pub said: String,
     pub project: Summary,
 }
 
-/// Preview the migration of the listed older project `id`, or with `apply` do it, by
-/// `ns migrate-state`.
+/// Preview the migration of the records of the listed project `id`, or with `apply` do it, by
+/// `ns migrate-state`. A project at the current layout has some left while a filed shift's list
+/// still holds decisions.
 ///
 /// # Errors
-/// No project has that id, it is no older one, its records cannot be read, or no plugin.
+/// No project has that id, it holds no records, they cannot be read, or no plugin.
 pub fn migrate(id: &str, apply: bool) -> Result<Migrated, String> {
     use nightshift_domain::migrate::Record;
     let project = by_id(id)?.ok_or_else(|| format!("no project has the id {id}"))?;
-    if project.state != State::Older {
+    if !matches!(project.state, State::Older | State::Ready) {
         return Err(format!(
             "{} is {}, so there is nothing to migrate",
             project.name,
@@ -229,6 +232,7 @@ pub fn migrate(id: &str, apply: bool) -> Result<Migrated, String> {
             )
         }),
         links: count(|r| matches!(r, Record::Link(..) | Record::Point(..) | Record::Path(..))),
+        decisions: count(|r| matches!(r, Record::Decision(..))),
         said,
         project: summary(&project.path),
     })

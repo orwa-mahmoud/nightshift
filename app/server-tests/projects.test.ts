@@ -1,4 +1,4 @@
-import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AddProjectResponse, FolderListing, FoundProjectsResponse, MigrateResponse, ProjectsResponse } from "../contracts/projects.js";
@@ -68,6 +68,20 @@ describe("adding projects from the app", () => {
     expect(preview.moves).toBeGreaterThan(0);
     expect(await migrate(true)).toMatchObject({ done: true, project: { state: "ready" } });
     expect(await readFile(join(state, "shifts", "night", "punch-list.md"), "utf8")).toContain("**1. One.**");
+  });
+
+  it("counts the decisions an old list holds in a preview, and gives each a file once told to", async () => {
+    const shift = join(root, "work", "harbor", ".nightshift", "archive", "2026-01-08-night", "inbox");
+    await mkdir(shift, { recursive: true });
+    await writeFile(join(shift, "parking-lot.md"), "# Parking lot\n\n---\n\n- Keep the name? · answered by Ada: yes\n- Which colour? · Default: blue\n");
+    const added = (await (await call(PROJECT_PATHS.add, { path: join(root, "work", "harbor") })).json()) as AddProjectResponse;
+    expect(added.project.state).toBe("ready");
+    const migrate = async (apply: boolean) => (await (await call(PROJECT_PATHS.migrate, { projectId: added.project.id, apply })).json()) as MigrateResponse;
+    expect(await migrate(false)).toMatchObject({ done: false, able: true, decisions: 2 });
+    await expect(readdir(join(shift, "decisions"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await migrate(true)).toMatchObject({ done: true, decisions: 2 });
+    expect(await readdir(join(shift, "decisions"))).toHaveLength(2);
+    expect(await migrate(false)).toMatchObject({ decisions: 0 });
   });
 
   it("finds the projects the agents worked in through ns projects, and drops one once it is on the list", async () => {

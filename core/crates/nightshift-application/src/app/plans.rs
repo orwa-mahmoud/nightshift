@@ -9,9 +9,11 @@ use serde_json::{Map, Value};
 
 use nightshift_domain::assignment_places;
 use nightshift_domain::layout::{LAYOUT_VERSION, STATE_FOLDER};
+use nightshift_domain::old_list::shift_folder;
 use nightshift_domain::plan_records::{self as records, Decision, Plan};
 use nightshift_domain::punch::{is_item_id, items, Item};
 use nightshift_domain::worker_seats::Role;
+use nightshift_infra::filed_shift;
 use nightshift_infra::owner_request;
 use nightshift_infra::record_index::{self, Index, Query, Stamp};
 use nightshift_infra::rule_change::{self, Scope, StatedBy};
@@ -22,7 +24,9 @@ use nightshift_infra::work_target;
 use nightshift_infra::workspace::workspace_root;
 use nightshift_infra::worktree_cleanup;
 
-use super::records::{folder_names, has_extension, in_folder, layout, text, RecordError};
+use super::records::{
+    archive_folder, folder_names, has_extension, in_folder, layout, text, RecordError,
+};
 use super::verbs::{self, VerbError};
 
 /// The folders a walk for decisions and receipts does not enter: other checkouts, a shift's own
@@ -50,8 +54,6 @@ const ROLES: [&str; 3] = ["coordinator", "builder", "reviewer"];
 pub(super) const DECISIONS_DIR: &str = "inbox/decisions";
 /// The folder name that holds a shift's receipts.
 const RECEIPTS_DIR: &str = "receipts";
-/// An open decision's status.
-pub(super) const OPEN: &str = "open";
 
 /// Why a plans operation did not answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -242,29 +244,93 @@ fn link_shifts(
     Ok(())
 }
 
+/// Where a project keeps its decisions, and the receipts they link to; every path is relative to
+/// the records folder.
+struct Places {
+    site: Site,
+    /// The folder filed shifts are in.
+    archive: String,
+    /// The file of each decision, and the parking lot of each filed shift.
+    decisions: Vec<String>,
+    /// Each receipt after the id of its item.
+    receipts: Vec<(String, String)>,
+}
+
+impl Places {
+    fn of(project: &Path) -> Result<Self, PlansError> {
+        let site = site(project)?;
+        let archive = archive_folder(site.table(), project)?;
+        let mut paths = Vec::new();
+        walk(site.state().root(), "", &mut paths)?;
+        let (mut decisions, mut receipts) = (Vec::new(), Vec::new());
+        for path in paths {
+            let (dir, file) = path.rsplit_once('/').unwrap_or(("", path.as_str()));
+            let is_file = dir == DECISIONS_DIR || dir.ends_with(&format!("/{DECISIONS_DIR}"));
+            if is_file || shift_folder(&path, &archive).is_some() {
+                decisions.push(path);
+            } else if dir.ends_with(&format!("/{RECEIPTS_DIR}")) && file != "README.md" {
+                if let Some(id) = records::receipt_item_id(file) {
+                    receipts.push((id, path));
+                }
+            }
+        }
+        Ok(Self {
+            site,
+            archive,
+            decisions,
+            receipts,
+        })
+    }
+
+    /// The decisions at `path`: the one its file is, or each one the parking lot of a filed shift
+    /// still holds as an entry.
+    fn read(&self, path: &str) -> Result<Vec<Decision>, RecordError> {
+        let root = self.site.state().root();
+        let file = root.join(path);
+        let found = match shift_folder(path, &self.archive) {
+            Some(shift) => filed_shift::listed(&self.site, &root.join(shift), &file)?,
+            None => text(&file)?.into_iter().collect(),
+        };
+        Ok(found
+            .iter()
+            .filter_map(|markdown| records::decision(path, markdown))
+            .collect())
+    }
+
+    /// Each file that holds decisions as the record index is told about it; one that went since
+    /// the folders were listed is left out.
+    fn stamps(&self) -> Vec<Stamp> {
+        let root = self.site.state().root();
+        self.decisions
+            .iter()
+            .filter_map(|path| {
+                let meta = std::fs::metadata(root.join(path)).ok()?;
+                let modified_ns = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX));
+                Some(Stamp {
+                    path: path.clone(),
+                    modified_ns,
+                    size: i64::try_from(meta.len()).unwrap_or(i64::MAX),
+                })
+            })
+            .collect()
+    }
+}
+
 /// Every parked decision, each linked to its shift's records, by id.
 ///
 /// # Errors
 /// The records cannot be read.
 pub fn all_decisions(project: &Path) -> Result<Vec<Decision>, PlansError> {
-    let root = project.join(STATE_FOLDER);
-    let mut paths = Vec::new();
-    walk(&root, "", &mut paths)?;
+    let places = Places::of(project)?;
     let mut decisions = Vec::new();
-    let mut receipts = Vec::new();
-    for path in paths {
-        let (dir, file) = path.rsplit_once('/').unwrap_or(("", path.as_str()));
-        if dir == DECISIONS_DIR || dir.ends_with(&format!("/{DECISIONS_DIR}")) {
-            if let Some(markdown) = text(&root.join(&path))? {
-                decisions.extend(records::decision(&path, &markdown));
-            }
-        } else if dir.ends_with(&format!("/{RECEIPTS_DIR}")) && file != "README.md" {
-            if let Some(id) = records::receipt_item_id(file) {
-                receipts.push((id, path.clone()));
-            }
-        }
+    for path in &places.decisions {
+        decisions.extend(places.read(path)?);
     }
-    link_shifts(project, &mut decisions, &receipts)?;
+    link_shifts(project, &mut decisions, &places.receipts)?;
     decisions.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(decisions)
 }
@@ -277,32 +343,8 @@ pub fn all_decisions(project: &Path) -> Result<Vec<Decision>, PlansError> {
 /// # Errors
 /// The records or the index cannot be read.
 pub fn decisions(project: &Path, query: &Query) -> Result<Vec<Decision>, PlansError> {
-    let root = project.join(STATE_FOLDER);
-    let mut paths = Vec::new();
-    walk(&root, "", &mut paths)?;
-    let (mut stamps, mut receipts) = (Vec::new(), Vec::new());
-    for path in paths {
-        let (dir, file) = path.rsplit_once('/').unwrap_or(("", path.as_str()));
-        if dir == DECISIONS_DIR || dir.ends_with(&format!("/{DECISIONS_DIR}")) {
-            let Ok(meta) = std::fs::metadata(root.join(&path)) else {
-                continue;
-            };
-            let modified_ns = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map_or(0, |d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX));
-            stamps.push(Stamp {
-                path,
-                modified_ns,
-                size: i64::try_from(meta.len()).unwrap_or(i64::MAX),
-            });
-        } else if dir.ends_with(&format!("/{RECEIPTS_DIR}")) && file != "README.md" {
-            if let Some(id) = records::receipt_item_id(file) {
-                receipts.push((id, path));
-            }
-        }
-    }
+    let places = Places::of(project)?;
+    let stamps = places.stamps();
     let unreadable = |why: String| {
         eprintln!("ns ui: the decisions of {}: {why}", project.display());
         PlansError::Unreadable(why)
@@ -310,11 +352,10 @@ pub fn decisions(project: &Path, query: &Query) -> Result<Vec<Decision>, PlansEr
     let file = record_index::path(project).ok_or_else(|| {
         unreadable("no per-user data folder for the record index: set HOME".to_owned())
     })?;
-    let read = |path: &str| -> Result<Option<Decision>, String> {
-        match text(&root.join(path)) {
-            Ok(markdown) => Ok(markdown.and_then(|m| records::decision(path, &m))),
-            Err(e) => Err(format!("{path} could not be read: {e:?}")),
-        }
+    let read = |path: &str| -> Result<Vec<Decision>, String> {
+        places
+            .read(path)
+            .map_err(|e| format!("{path} could not be read: {e:?}"))
     };
     let held = record_index::hold(&file).map_err(&unreadable)?;
     let found = Index::open(&file)
@@ -336,7 +377,7 @@ pub fn decisions(project: &Path, query: &Query) -> Result<Vec<Decision>, PlansEr
         }
     };
     drop(held);
-    link_shifts(project, &mut decisions, &receipts)?;
+    link_shifts(project, &mut decisions, &places.receipts)?;
     Ok(decisions)
 }
 

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::ask::{self, Card};
 use nightshift_domain::person::Actor;
-use nightshift_domain::{decision, draft, plan, punch, record};
+use nightshift_domain::{carry, decision, draft, plan, punch, record};
 use nightshift_infra::clock::{epoch_now, local_now, Precision};
 use nightshift_infra::labels::{self, PRIORITIES, TAGS};
 use nightshift_infra::lock::PidLock;
@@ -20,7 +20,7 @@ use nightshift_infra::plans::start_named;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{decision_pages, drafts, ids, trail, write};
+use nightshift_infra::{archive, decision_pages, drafts, filed_shift, ids, trail, write};
 
 const USAGE: &str = include_str!("../../usage/decide.txt");
 
@@ -34,6 +34,8 @@ fn refuse(what: &str, repair: &str) -> u8 {
     super::refuse(what, Some(repair))
 }
 
+/// The folder of a shift, or of the project, that holds its decisions.
+const DECISIONS: &str = "inbox/decisions";
 /// The exit status of an answer that lost to an earlier one.
 const ANSWERED: u8 = 3;
 /// How long `wait` watches for an answer when no time is named, and how often it looks.
@@ -156,11 +158,8 @@ fn give(c: &Call) -> u8 {
     else {
         return refuse("lock the lock is busy", "wait, then run ns decide again");
     };
-    let Some(file) = find(&ns, &c.id) else {
-        return refuse(
-            &format!("decision no decision {}", c.id),
-            &format!("open decisions:{}", open_ids(&ns)),
-        );
+    let Some(file) = find(&site, &ns, &c.id) else {
+        return no_file(&site, &ns, &c.id);
     };
     let text = fs::read_to_string(&file).unwrap_or_default();
     if let Some(code) = settled(&text, c) {
@@ -204,11 +203,12 @@ fn give(c: &Call) -> u8 {
         && pages_site
             .path("armed")
             .is_some_and(|marker| marker.is_file());
-    if changed || card.is_some() && !c.submission.is_empty() {
+    let is_live = filed_home(&pages_site, &file).is_none();
+    if is_live && (changed || card.is_some() && !c.submission.is_empty()) {
         let message = ask::answer_message(&title, &c.id, status, &c.note, late);
         tell_shift(&pages_site, &message);
     }
-    if !listed(&pages_site, status == ask::PUT_OFF) {
+    if !listed(&pages_site, &file, status == ask::PUT_OFF) {
         return refuse(
             "pages the answer is saved, but the pages that list it were not rewritten",
             "run ns pages",
@@ -218,10 +218,16 @@ fn give(c: &Call) -> u8 {
     0
 }
 
-/// Writes the pages that list the decision again, and the drafts' page when one was `drafted`.
-fn listed(site: &Site, drafted: bool) -> bool {
+/// Writes the pages that list the decision at `file` again, and the drafts' page when one was
+/// `drafted`.
+fn listed(site: &Site, file: &Path, drafted: bool) -> bool {
     let drafts = !drafted || drafts::build(site).is_ok();
-    decision_pages::build(site).is_ok() && drafts
+    let filed = filed_home(site, file).map_or(Ok(()), |s| decision_pages::filed_page(site, &s));
+    let pages = filed.and_then(|()| decision_pages::build(site));
+    if let Err(why) = &pages {
+        eprintln!("decide: {why}");
+    }
+    pages.is_ok() && drafts
 }
 
 /// Sends an answer given in the app to a live card to the shift, as the owner's message.
@@ -271,7 +277,7 @@ fn dismiss(c: &Call) -> u8 {
         }
     }
     drop(held);
-    if !listed(&pages_site(site, &ns, &file), false) {
+    if !listed(&pages_site(site, &ns, &file), &file, false) {
         return refuse(
             "pages the notice is dismissed, but the pages that list it were not rewritten",
             "run ns pages",
@@ -296,11 +302,8 @@ fn label(c: &Call) -> u8 {
     else {
         return refuse("lock the lock is busy", "wait, then run ns decide again");
     };
-    let Some(file) = find(&ns, &c.id) else {
-        return refuse(
-            &format!("decision no decision {}", c.id),
-            &format!("open decisions:{}", open_ids(&ns)),
-        );
+    let Some(file) = find(&site, &ns, &c.id) else {
+        return no_file(&site, &ns, &c.id);
     };
     let mut text = fs::read_to_string(&file).unwrap_or_default();
     for (field, catalog, said) in [
@@ -331,7 +334,7 @@ fn label(c: &Call) -> u8 {
         );
     }
     drop(held);
-    if decision_pages::build(&pages_site(site, &ns, &file)).is_err() {
+    if !listed(&pages_site(site, &ns, &file), &file, false) {
         return refuse(
             "pages the labels are saved, but the decision pages were not rewritten",
             "run ns pages",
@@ -489,10 +492,10 @@ fn resolve(c: &Call) -> Result<(Site, PathBuf), u8> {
 }
 
 /// The id `ns decide` matches: the header's, when an older file carries one, else the one at the
-/// end of the file name. None for a notice.
+/// end of the file name. None for a notice, and for a file that only says where its decision went.
 fn id_of(file: &Path) -> Option<String> {
     let text = fs::read_to_string(file).ok()?;
-    if decision::is_notice(&text) {
+    if decision::is_notice(&text) || carry::is_reference(&text) {
         return None;
     }
     let header = record::get(&text, "id");
@@ -513,42 +516,106 @@ fn find_notice(ns: &Path, id: &str) -> Option<PathBuf> {
     })
 }
 
+/// The Markdown files of the folder `dir`, by name.
+fn files_in(dir: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = fs::read_dir(dir).map_or_default(|e| {
+        e.filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| {
+                p.extension().is_some_and(|x| x == "md")
+                    && is_plain_file(p)
+                    && !p
+                        .file_name()
+                        .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+            })
+            .collect()
+    });
+    files.sort();
+    files
+}
+
+/// The decision files of live shifts and of the project.
 fn decision_files(ns: &Path) -> Vec<PathBuf> {
-    let md = |dir: &Path| -> Vec<PathBuf> {
-        let mut v: Vec<PathBuf> = fs::read_dir(dir).map_or_default(|e| {
-            e.filter_map(Result::ok)
-                .map(|e| e.path())
-                .filter(|p| {
-                    p.extension().is_some_and(|x| x == "md")
-                        && is_plain_file(p)
-                        && !p
-                            .file_name()
-                            .is_some_and(|n| n.to_string_lossy().starts_with('.'))
-                })
-                .collect()
-        });
-        v.sort();
-        v
-    };
     let mut runs: Vec<PathBuf> = fs::read_dir(ns.join(nightshift_domain::layout::SHIFTS_FOLDER))
         .map_or_default(|e| e.filter_map(Result::ok).map(|e| e.path()).collect());
     runs.sort();
-    let mut out: Vec<PathBuf> = runs
-        .iter()
-        .flat_map(|r| md(&r.join("inbox/decisions")))
-        .collect();
-    out.extend(md(&ns.join("inbox/decisions")));
-    out
+    runs.iter()
+        .flat_map(|run| files_in(&run.join(DECISIONS)))
+        .chain(files_in(&ns.join(DECISIONS)))
+        .collect()
 }
 
-fn find(ns: &Path, id: &str) -> Option<PathBuf> {
-    decision_files(ns)
-        .into_iter()
-        .filter(|f| {
-            f.file_stem()
-                .is_some_and(|s| s.to_string_lossy().ends_with(id))
+/// The folder of every filed shift.
+fn filed_shifts(site: &Site) -> Vec<PathBuf> {
+    let Some(root) = archive::root(site) else {
+        return Vec::new();
+    };
+    filed_shift::folders(&root).unwrap_or_else(|e| {
+        eprintln!("decide: the decisions of filed shifts were not looked at: {e}");
+        Vec::new()
+    })
+}
+
+/// The folder of the filed shift whose decision is at `file`; `None` for a live decision.
+fn filed_home(site: &Site, file: &Path) -> Option<PathBuf> {
+    let root = archive::root(site)?;
+    let depth = Path::new(DECISIONS).components().count() + 1;
+    let shift = file.ancestors().nth(depth);
+    shift
+        .filter(|_| file.starts_with(&root))
+        .map(Path::to_path_buf)
+}
+
+/// The file of the decision `id`: a live one, else one filed with its shift.
+fn find(site: &Site, ns: &Path, id: &str) -> Option<PathBuf> {
+    let has_it = |file: &PathBuf| {
+        file.file_stem()
+            .is_some_and(|s| s.to_string_lossy().ends_with(id))
+            && id_of(file).as_deref() == Some(id)
+    };
+    let filed = || {
+        filed_shifts(site)
+            .iter()
+            .flat_map(|shift| files_in(&shift.join(DECISIONS)))
+            .find(has_it)
+    };
+    decision_files(ns).into_iter().find(has_it).or_else(filed)
+}
+
+/// Refuse the id that no decision file has. One that an old list of a filed shift holds as an entry
+/// is named, with the way to give it a file.
+fn no_file(site: &Site, ns: &Path, id: &str) -> u8 {
+    entry_titled(site, id).map_or_else(
+        || {
+            refuse(
+                &format!("decision no decision {id}"),
+                &format!("open decisions:{}", open_ids(ns)),
+            )
+        },
+        |title| {
+            refuse(
+                &format!("decision \"{title}\" is an entry of an old list, with no file of its own to hold an answer"),
+                "preview the files for old decisions with ns migrate-state, write them with ns migrate-state --apply, then answer again",
+            )
+        },
+    )
+}
+
+/// The title of the decision `id` that a filed shift's list holds as an entry.
+fn entry_titled(site: &Site, id: &str) -> Option<String> {
+    let held = |shift: &Path, list: &Path| {
+        filed_shift::listed(site, shift, list).unwrap_or_else(|e| {
+            eprintln!("decide: an old list was not looked at: {e}");
+            Vec::new()
         })
-        .find(|f| id_of(f).as_deref() == Some(id))
+    };
+    filed_shifts(site).iter().find_map(|shift| {
+        filed_shift::lists(shift)
+            .iter()
+            .flat_map(|list| held(shift, list))
+            .find(|entry| record::get(entry, "id") == id)
+            .map(|entry| title_of(&entry, id))
+    })
 }
 
 fn open_ids(ns: &Path) -> String {
@@ -640,15 +707,12 @@ fn follow(
 /// `ns decide <id> wait`: return once the decision has an answer, or after `--seconds`, saying
 /// which. The answer, when there is one, is printed with its note.
 fn wait(c: &Call) -> u8 {
-    let (_, ns) = match resolve(c) {
+    let (site, ns) = match resolve(c) {
         Ok(found) => found,
         Err(code) => return code,
     };
-    let Some(file) = find(&ns, &c.id) else {
-        return refuse(
-            &format!("decision no decision {}", c.id),
-            &format!("open decisions:{}", open_ids(&ns)),
-        );
+    let Some(file) = find(&site, &ns, &c.id) else {
+        return no_file(&site, &ns, &c.id);
     };
     let until = std::time::Instant::now() + std::time::Duration::from_secs(c.seconds);
     loop {

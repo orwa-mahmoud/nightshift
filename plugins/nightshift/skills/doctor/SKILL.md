@@ -105,7 +105,9 @@ Two repairs the report names are separate owner actions, never Doctor's own:
   and says that nothing is deleted; it is `[blocked]` while a shift is armed, a watchman is alive
   or a lock is held. Relay it as printed. The owner previews it with
   `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" migrate-state` and makes it by running that again with
-  `--apply`. A future version is `[blocked]`: never downgrade a marker.
+  `--apply`. A future version is `[blocked]`: never downgrade a marker. The same command gives each
+  decision that a filed shift's parking lot holds as an entry a file of its own; on a workspace at the
+  current layout Doctor offers that alone, once nothing stands in its way.
 - A local rule profile. Doctor may list the shipped examples in
   `$NIGHTSHIFT_PLUGIN_ROOT/config/profiles/` and say what one would change; applying one is
   Customize's, and Doctor never writes `rules.json`.

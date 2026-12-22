@@ -35,8 +35,6 @@ pub(super) const FINDINGS_TAB: &str = "?tab=findings";
 pub(super) const HEALTH_TAB: &str = "?tab=health";
 /// The shift page's section that lists its evidence.
 const EVIDENCE_SECTION: &str = "?section=receipts";
-/// An answered decision's status.
-const ANSWERED: &str = "answered";
 
 /// One place a request may mean.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -401,15 +399,15 @@ fn project_candidates(
     let decisions = super::plans::all_decisions(&project.path)
         .map_err(|e| format!("the decisions of the project {}: {e:?}", project.name))?;
     for d in decisions.iter().filter(|d| !d.notice) {
-        let at = nightshift_domain::scheduled::parse_stamp(if d.answered_at.is_empty() {
+        let at = nightshift_infra::clock::recorded_at(if d.answered_at.is_empty() {
             &d.created
         } else {
             &d.answered_at
         });
-        let outcome = if d.status == ANSWERED {
-            Outcome::Done
-        } else {
+        let outcome = if d.state.is_open() {
             Outcome::Waiting
+        } else {
+            Outcome::Done
         };
         let shift = all.iter().find(|r| r.live_name == d.shift);
         out.push(candidate(

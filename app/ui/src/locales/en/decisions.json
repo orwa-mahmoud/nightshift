@@ -10,6 +10,7 @@
     "labels": "Priority and tags"
   },
   "empty": "No decision is waiting. When a shift has a question only you can answer, it goes on with a default and leaves the question here.",
+  "listed": "This decision is still in the list of its archived shift, so it cannot be answered here yet. Migrate the project's records to give each decision a file of its own.",
   "notices": "Notices",
   "noticesHint": "Information from the watchman. Nothing waits on these.",
   "noticesAll": "Show all {{count}}",
