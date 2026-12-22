@@ -375,17 +375,15 @@ fn setup_keeps_the_records_where_it_is_told_to() {
     let b = Bench::new("move-setup");
     b.write("app/read-me.md", "The project.\n");
     b.repository("app");
-    let set_up = |project: &str, folder: &str| {
-        b.ns(project, &["setup-project", "--records-folder", folder])
-    };
-    let (said, code) = set_up("app", "../kept/app");
+    let set_up = |folder: &str| b.ns("app", &["setup-project", "--records-folder", folder]);
+    let (said, code) = set_up("../kept/app");
     assert_eq!(code, 0, "{said}");
     assert!(b.uses("app", "kept/app"));
     assert!(b.path("kept/app/rules.json").is_file());
     assert!(!b.path("app/.nightshift").exists());
-    let (said, code) = set_up("app", "../kept/app");
+    let (said, code) = set_up("../kept/app");
     assert_eq!(code, 0, "a second run keeps what is there: {said}");
-    let (said, code) = set_up("app", "notes");
+    let (said, code) = set_up("notes");
     assert_eq!(code, 2, "{said}");
     assert!(!b.path("app/notes").exists());
 
@@ -397,7 +395,7 @@ fn setup_keeps_the_records_where_it_is_told_to() {
     let (said, code) = b.ns("copy", &["setup-project"]);
     assert_eq!(code, 2, "{said}");
     let gone = b.path("shared/app").display().to_string();
-    let (said, code) = set_up("copy", &gone);
+    let (said, code) = b.ns("copy", &["scaffold", "--records-folder", &gone]);
     assert_eq!(code, 0, "{said}");
     assert!(b.uses("copy", "shared/app"));
     assert!(!b.path("copy/.nightshift").exists());

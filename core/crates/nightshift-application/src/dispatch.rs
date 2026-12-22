@@ -163,7 +163,7 @@ const TAKE_PROJECT: [&str; 77] = [
 
 /// The verbs that run in a project whose records folder cannot be used: each says what is wrong
 /// with it, puts it right, or needs no records.
-const WITHOUT_RECORDS: [&str; 9] = [
+const WITHOUT_RECORDS: [&str; 10] = [
     "doctor",
     "help",
     "hosts",
@@ -171,6 +171,7 @@ const WITHOUT_RECORDS: [&str; 9] = [
     "projects",
     "purge-workspace",
     "records-folder",
+    "scaffold",
     "setup-project",
     "status",
 ];
