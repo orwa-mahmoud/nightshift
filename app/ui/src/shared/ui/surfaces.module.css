@@ -21,3 +21,9 @@
   composes: glass;
   background: var(--surface-solid);
 }
+
+/* Words in a language of their own, set in their own direction: they are cut at their own end and stay on the side the page is read from. */
+.ownWords {
+  text-align: -webkit-match-parent;
+  text-align: match-parent;
+}
