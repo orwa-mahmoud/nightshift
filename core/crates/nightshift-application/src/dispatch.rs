@@ -250,9 +250,11 @@ fn dispatched(args: &[String]) -> u8 {
                 }
             }
             println!(
-                "\nns <verb> --help says how to use one. The others: {}",
-                plain.join(", ")
+                "\nns <verb> --help says how to use one. These say nothing more of themselves:\n"
             );
+            for name in plain {
+                println!("  {name}");
+            }
             return 0;
         }
         "bind" => {

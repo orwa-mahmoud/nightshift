@@ -220,7 +220,7 @@ edit a usage or duration figure, and leave those sections as the runtime wrote t
 short paragraph on where it has got to and what is left. Update that paragraph rather than
 appending another status snapshot under it, and never write it as though the item were finished.
 When the runtime says a progress update is due, refresh that paragraph; otherwise keep working.
-The finished result replaces it. If a later item
+Completing the item is step 5 above: the result replaces the paragraph. If a later item
 changes an earlier result, correct that receipt and leave one line saying what changed.
 
 On resume or after compaction, reload the active receipt and the current policy rather than the
