@@ -697,7 +697,7 @@ impl Bridge {
 mod tests {
     use std::time::Duration;
 
-    use serde_json::{Value, json};
+    use serde_json::{json, Value};
 
     use super::{Caller, session_tools};
 
@@ -713,7 +713,8 @@ mod tests {
             waits: Duration::ZERO,
         };
         let on = json!({ "projectId": "p2", "councilId": "c1" });
-        let project = |args: &Value, on: &Value| caller.request("council.stop", args, on).project_id;
+        let project =
+            |args: &Value, on: &Value| caller.request("council.stop", args, on).project_id;
         assert_eq!(project(&json!({}), &on).as_deref(), Some("p2"));
         assert_eq!(
             project(&json!({ "projectId": "p3" }), &on).as_deref(),
