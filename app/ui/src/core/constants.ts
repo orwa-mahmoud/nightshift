@@ -1,3 +1,6 @@
+/** How long after the last key something a person types is looked up, in milliseconds. */
+export const CHECK_AFTER_MS = 250;
+
 /** Every key the query cache uses, so a live event can mark exactly what it changed as stale. */
 export const QUERY_KEYS = {
   projects: ["projects"],

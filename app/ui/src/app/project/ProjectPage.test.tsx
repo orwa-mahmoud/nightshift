@@ -1,4 +1,5 @@
 import { fireEvent, screen, within } from "@testing-library/react";
+import { leftToRight } from "@core/direction";
 import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -24,7 +25,7 @@ describe("a project an earlier version set up", () => {
     renderWithProviders(<RouterProvider router={router} />);
     fireEvent.click(within(await screen.findByTestId("older-project")).getByRole("button", { name: "Migrate" }));
     const dialog = await screen.findByRole("dialog");
-    expect(await within(dialog).findByTestId("migrate-at-work")).toHaveTextContent("The shift night is at work.");
+    expect(await within(dialog).findByTestId("migrate-at-work")).toHaveTextContent(`The shift ${leftToRight("night")} is at work.`);
     expect(within(dialog).getByRole("button", { name: "Migrate" })).toBeDisabled();
     atWork = [];
     fireEvent.click(within(dialog).getByRole("button", { name: "Check again" }));

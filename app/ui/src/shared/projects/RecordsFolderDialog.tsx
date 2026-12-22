@@ -1,27 +1,32 @@
 import type { ProjectRecords, ProjectSummary, RecordsResponse, RecordsWay } from "@contracts/projects";
-import { RECORDS_WAYS } from "@contracts/projects";
-import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { PROJECT_STATES, RECORDS_WAYS } from "@contracts/projects";
+import { NAMESPACES } from "@core/constants";
 import { leftToRight } from "@core/direction";
-import { Alert, Button, Code, Group, Radio, Stack, Switch, Text, TextInput } from "@mantine/core";
+import { Alert, Button, Code, Group, Radio, Stack, Switch, Text } from "@mantine/core";
 import { useFailureText } from "@shared/api/failure";
 import { useClick } from "@shared/catalog/use-click";
 import { Dialog } from "@shared/ui/Dialog";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
-import { skipToken, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { previewRecords, type RecordsChange, type RecordsStart } from "./records";
+import { useFolderCheck, useRefusals } from "./folder-check";
+import { FolderField } from "./FolderField";
+import { type RecordsChange, type RecordsStart, useRecordsPreview } from "./records";
 import { RecordsTroubleWords } from "./RecordsTroubleWords";
 import { recordsNameOf, recordsOf } from "./use-projects";
 
 /** The ways to change the folder, in the order they are offered. */
 const WAYS = [RECORDS_WAYS.move, RECORDS_WAYS.fresh, RECORDS_WAYS.use] as const;
 
-/** The ways open to a project: a folder that is not there can only be moved while its records are still somewhere. */
-const waysOf = (records: ProjectRecords | null): readonly RecordsWay[] => {
-  const trouble = records?.trouble ?? null;
+/** Where a project keeps the records it has; null before it is set up, and from a core that only names the folder. */
+const keptRecords = (project: ProjectSummary): ProjectRecords | null => (project.state === PROJECT_STATES.notSetUp ? null : recordsOf(project));
+
+/** The ways open to a project: one without records can only take some into use, and a folder that is not there can only be moved while its records are still somewhere. */
+const waysOf = (project: ProjectSummary): readonly RecordsWay[] => {
+  if (project.state === PROJECT_STATES.notSetUp) return [RECORDS_WAYS.use];
+  const trouble = recordsOf(project)?.trouble ?? null;
   return WAYS.filter((way) => way !== RECORDS_WAYS.move || trouble === null || trouble.left !== null);
 };
 
@@ -57,18 +62,13 @@ const Lines = ({ said }: Readonly<{ said: string }>) => {
 /** What a change will do, in plain words; or what stands in its way. */
 const Preview = ({ answer, change, records }: Readonly<{ answer: RecordsResponse; change: RecordsChange; records: ProjectRecords | null }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
+  const refusals = useRefusals();
   if (!answer.able) {
     return (
       <Alert color="orange" variant="light" data-testid="records-blocked">
         <Stack gap="xs">
-          {answer.atWork.length > 0 ? (
-            answer.atWork.map((name) => <Text key={name} size="sm">{name === "" ? t("migrate.atWorkUnnamed") : t("migrate.atWork", { name })}</Text>)
-          ) : (
-            <>
-              <Text size="sm">{t("records.blocked")}</Text>
-              <Text size="sm" dir="ltr" style={{ whiteSpace: "pre-wrap" }}>{answer.said}</Text>
-            </>
-          )}
+          {answer.atWork.length === 0 && <Text size="sm">{t("records.blocked")}</Text>}
+          {refusals(answer).map((reason) => <Text key={reason} size="sm" dir="auto" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{reason}</Text>)}
         </Stack>
       </Alert>
     );
@@ -116,30 +116,30 @@ const Change = ({ project, start, onClose }: ChangeProps) => {
   const { t: tCommon } = useTranslation();
   const failure = useFailureText();
   const { click, busy, error, result } = useClick();
-  const records = recordsOf(project);
-  const ways = waysOf(records);
-  const before = records?.before ?? [];
+  const records = keptRecords(project);
+  const ways = waysOf(project);
+  const before = recordsOf(project)?.before ?? [];
   const [way, setWay] = useState<RecordsWay>(start?.way ?? ways[0] ?? RECORDS_WAYS.fresh);
   const [folder, setFolder] = useState(start?.folder ?? "");
   const [shareLink, setShareLink] = useState(false);
   const change: RecordsChange = { way, folder: folder.trim(), ...(shareLink ? { shareLink } : {}) };
   // Opened at a change that is filled in, it says at once what that change does.
   const [looking, setLooking] = useState(change.folder !== "");
-  const preview = useQuery({
-    queryKey: [...QUERY_KEYS.projects, "records", project.id, change],
-    queryFn: looking && result === undefined ? () => previewRecords(project.id, change) : skipToken,
-    gcTime: 0,
-    staleTime: 0,
-  });
+  const preview = useRecordsPreview(project.id, looking && result === undefined ? change : null);
+  const check = useFolderCheck(project.id, way, looking ? null : change.folder);
   const choose = (value: string) => {
     const chosen = ways.find((each) => each === value);
     if (chosen === undefined) return;
     setWay(chosen);
+    // An earlier folder is offered only as one to use again: nothing is moved into it or begun in it.
     if (chosen === RECORDS_WAYS.use && change.folder === "") setFolder(before[0] ?? "");
+    else if (chosen !== RECORDS_WAYS.use && before.includes(change.folder)) setFolder("");
   };
   const make = async () => {
     if (!(await click("project.records.change", { projectId: project.id, ...change }))) void preview.refetch();
   };
+  // A reason the preview gives already is said once.
+  const isSaid = error !== null && preview.data?.able === false && error.includes(preview.data.said);
   if (result !== undefined) return <Changed answer={result as RecordsResponse} change={change} onClose={onClose} />;
   if (looking) {
     return (
@@ -147,7 +147,7 @@ const Change = ({ project, start, onClose }: ChangeProps) => {
         <QueryState isPending={preview.isPending} error={preview.error} hasData={preview.data !== undefined} onRetry={() => void preview.refetch()} {...(preview.error === null ? {} : { failureMessage: failure(preview.error) })}>
           {preview.data !== undefined && <Preview answer={preview.data} change={change} records={records} />}
         </QueryState>
-        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+        {error !== null && !isSaid && <StateView state={{ kind: "failed", message: error }} />}
         <Group justify="flex-end">
           <Button variant="default" disabled={busy !== null} onClick={() => { setLooking(false); }}>{tCommon("actions.back")}</Button>
           {preview.data?.able === false && <Button variant="default" loading={preview.isFetching} onClick={() => void preview.refetch()}>{t("migrate.again")}</Button>}
@@ -175,7 +175,7 @@ const Change = ({ project, start, onClose }: ChangeProps) => {
             ))}
           </Stack>
         )}
-        <TextInput label={t(`records.ways.${way}.folder`)} description={t("records.folderHint")} dir="ltr" value={folder} onChange={(event) => { setFolder(event.currentTarget.value); }} data-autofocus />
+        <FolderField label={t(`records.ways.${way}.folder`)} hint={t("records.folderHint")} value={folder} check={check} required autoFocus onChange={setFolder} />
         <Switch label={t("records.share.label")} description={t("records.share.hint")} checked={shareLink} onChange={(event) => { setShareLink(event.currentTarget.checked); }} />
         <Text size="xs" c="dimmed">{t("records.nothingYet")}</Text>
         <Group justify="flex-end">

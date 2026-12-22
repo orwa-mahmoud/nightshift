@@ -1,9 +1,9 @@
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import { type AcceptLinkRequest, type AcceptLinkResponse, PROJECT_PATHS, type RecordsRequest, type RecordsResponse } from "@contracts/projects";
-import { NOT_RECORD_KEYS } from "@core/constants";
+import { NOT_RECORD_KEYS, QUERY_KEYS } from "@core/constants";
 import { ApiError, sendJson } from "@shared/api/client";
 import { PERSON_CLICK } from "@shared/delegation/api";
-import type { QueryClient } from "@tanstack/react-query";
+import { type QueryClient, skipToken, useQuery } from "@tanstack/react-query";
 
 /** A change of a project's records folder: how, and to which folder. */
 export type RecordsChange = Omit<RecordsRequest, "projectId" | "apply">;
@@ -16,10 +16,23 @@ const askRecords = (request: RecordsRequest) => sendJson<RecordsResponse>(PROJEC
 /** What a change would do, or what stands in its way; nothing changes. */
 export const previewRecords = (projectId: string, change: RecordsChange) => askRecords({ ...change, projectId, apply: false });
 
+/** What `change` would do, read again each time the person comes back to the window, since folders change outside the app; nothing is read while it is null. */
+export const useRecordsPreview = (projectId: string, change: RecordsChange | null) =>
+  useQuery({
+    queryKey: [...QUERY_KEYS.projects, "records", projectId, change],
+    queryFn: change === null ? skipToken : () => previewRecords(projectId, change),
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
+
+/** The failure of a change of a project's records that `ns` refused, with its own reason. */
+export const recordsRefused = (path: string, said: string): ApiError => new ApiError(ERROR_CODES.nsRefused, HTTP_STATUS.conflict, path, undefined, said);
+
 /** Makes a change; one that was not made fails with the reason. */
 export const changeRecords = async (projectId: string, change: RecordsChange): Promise<RecordsResponse> => {
   const answer = await askRecords({ ...change, projectId, apply: true });
-  if (!answer.done) throw new ApiError(ERROR_CODES.nsRefused, HTTP_STATUS.conflict, PROJECT_PATHS.records, undefined, answer.said);
+  if (!answer.done) throw recordsRefused(PROJECT_PATHS.records, answer.said);
   return answer;
 };
 
