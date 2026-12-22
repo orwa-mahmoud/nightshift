@@ -36,7 +36,7 @@ const change = (id: string, to: Partial<Decision>) => {
 const answered = (id: string, body: { answer: string; note?: string; plan?: string }): Response => {
   if (records.get(id)?.state !== DECISION_STATES.open) return Response.json({ error: "decision-answered", decision: records.get(id) }, { status: 409 });
   answers.push({ id, answer: body.answer, note: body.note });
-  const took = { "follow-up": `[${body.plan ?? ""}](../../staging/plans/evening-work.md#aa11)`, later: `Put off into the draft [Draft of ${id}](../../staging/drafts/draft-of-${id}-dr${id}.md).` }[body.answer] ?? "";
+  const took = { "follow-up": `[${body.plan ?? ""}](../../plans/evening-work/punch-list.md#aa11)`, later: `Put off into the draft [Draft of ${id}](../../staging/drafts/draft-of-${id}-dr${id}.md).` }[body.answer] ?? "";
   return Response.json({ decision: change(id, { state: STATE_OF[body.answer] ?? DECISION_STATES.open, answer: body.note ?? "", text: `${records.get(id)?.text ?? ""}\n\n## Answer\n\n${took}` }) });
 };
 

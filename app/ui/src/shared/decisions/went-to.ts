@@ -12,26 +12,30 @@ export interface WentTo {
 }
 
 type Link = Extract<Inline, { kind: "link" }>;
-const RECORD_FILE = ".md";
 
-/** The waiting plan or draft a record's link opens: its folder under `staging/` and its file's name. */
-const stagedAt = (href: string): { readonly folder: string; readonly stem: string } | null => {
-  const [file = "", folder = "", parent] = (href.split("#")[0] ?? "").split("/").reverse();
-  return parent === "staging" && file.endsWith(RECORD_FILE) ? { folder, stem: file.slice(0, -RECORD_FILE.length) } : null;
+/** A plan has a folder of its own holding its list; one kept as a single file, as earlier versions did, has the same key. */
+const PLAN_FILE = /(?:^|\/)plans\/([^/]+?)(?:\/[^/]+)?\.md$/;
+/** A draft's file ends in its id. */
+const DRAFT_FILE = /(?:^|\/)drafts\/(?:[^/]*-)?([^/-]+)\.md$/;
+
+/** The waiting plan or the draft a record's link opens. */
+const takenUpAt = (href: string): (Pick<WentTo, "kind"> & { readonly id: string }) | null => {
+  const [file = ""] = href.split("#");
+  const plan = PLAN_FILE.exec(file)?.[1];
+  if (plan !== undefined) return { kind: "plan", id: decodeURIComponent(plan) };
+  const draft = DRAFT_FILE.exec(file)?.[1];
+  return draft === undefined ? null : { kind: "draft", id: draft };
 };
 
-/** A draft's file ends in its id. */
-const draftIdOf = (stem: string): string => stem.slice(stem.lastIndexOf("-") + 1);
-
+/** The plan or the draft that took a decision up; null for any other answer. */
 export const wentTo = (decision: ProjectDecision): WentTo | null => {
   if (decision.state !== DECISION_STATES.followUp && decision.state !== DECISION_STATES.later) return null;
   // The last such link in the text: an answer says where its question went at its end.
-  const link = parseInline(decision.text).findLast((run): run is Link => run.kind === "link" && stagedAt(run.href) !== null);
-  const at = link === undefined ? null : stagedAt(link.href);
+  const link = parseInline(decision.text).findLast((run): run is Link => run.kind === "link" && takenUpAt(run.href) !== null);
+  const at = link === undefined ? null : takenUpAt(link.href);
   if (link === undefined || at === null) return null;
   const title = plainText(link.children);
-  if (at.folder === "plans") return { kind: "plan", title, link: projectPlanPath(decision.projectId, decodeURIComponent(at.stem)) };
-  if (at.folder !== "drafts") return null;
-  const shown = new URLSearchParams({ [HIGHLIGHT_PARAM]: `${DESTINATION_KINDS.draft}:${draftIdOf(at.stem)}` });
-  return { kind: "draft", title, link: `${projectTabPath(decision.projectId, "drafts")}&${shown.toString()}` };
+  if (at.kind === "plan") return { kind: at.kind, title, link: projectPlanPath(decision.projectId, at.id) };
+  const shown = new URLSearchParams({ [HIGHLIGHT_PARAM]: `${DESTINATION_KINDS.draft}:${at.id}` });
+  return { kind: at.kind, title, link: `${projectTabPath(decision.projectId, "drafts")}&${shown.toString()}` };
 };
