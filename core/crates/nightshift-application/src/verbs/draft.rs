@@ -304,7 +304,7 @@ fn plan(site: &Site, a: &Args) -> Result<String, Stop> {
         return Err(refuse(
             format!("draft {} is in {} already", draft.id, draft.plan),
             format!(
-                "open that plan, or put the draft back first with ns draft reopen {}",
+                "open that plan, or take the item out of it and run ns draft reopen {}",
                 draft.id
             ),
         ));
@@ -322,12 +322,19 @@ fn plan(site: &Site, a: &Args) -> Result<String, Stop> {
     Ok(said)
 }
 
-/// Drops a draft, with the reason when one is given, or puts it back among the ones that wait.
+/// Drops a draft, with the reason when one is given, or puts it back among the ones that wait. One
+/// whose item a plan still holds stays there, so the same work is never on both lists.
 fn settle(site: &Site, a: &Args) -> Result<String, Stop> {
     let mut kept = found(site, &a.id)?;
     if a.action == "drop" {
         let now = local_now(Precision::Minute);
         kept.draft.state = State::Dropped;
+        if let Some(plan) = drafts::held_by(&kept).map_err(unwritten)? {
+            return Err(refuse(
+                format!("draft {} is still an item of {plan}", a.id),
+                format!("take the item out of {plan} first, then put the draft back"),
+            ));
+        }
         kept.draft.closed = if a.reason.is_empty() {
             now
         } else {

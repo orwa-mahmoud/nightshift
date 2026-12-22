@@ -3,10 +3,12 @@
 //! there stays as it was written.
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::draft::{circle, Draft, Kind, State};
 use nightshift_domain::inbox::{read, Piece};
+use nightshift_domain::punch::ItemState;
 use nightshift_domain::{nav, plan, punch};
 
 use crate::clock::{epoch_now, local_time, Precision};
@@ -268,6 +270,26 @@ pub fn taken(kept: &mut Kept, file: &Path, name: &str, id: &str) -> Result<(), S
         format!("[{name}]({link}#{id})")
     };
     save(kept)
+}
+
+/// The name of the list that took `kept`, while its item there is still open.
+///
+/// # Errors
+/// The list is there and cannot be read.
+pub fn held_by(kept: &Kept) -> Result<Option<String>, String> {
+    let (Some((name, file, id)), Some(folder)) = (kept.draft.taken_by(), kept.file.parent()) else {
+        return Ok(None);
+    };
+    let list = folder.join(file);
+    let text = match fs::read_to_string(&list) {
+        Ok(text) => text,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(io("reading", &list, &e)),
+    };
+    let open = punch::items(&text)
+        .iter()
+        .any(|i| i.id == id && i.state == ItemState::Open);
+    Ok(open.then(|| name.to_owned()))
 }
 
 /// What is left of the table once its entries are files: each line as written, without the blank
