@@ -1,7 +1,7 @@
 import { Vector3 } from "three";
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
-/** Follow the people involved in a handoff together. Keep the whole room when nobody is moving. */
+/** Follows those something happens to, all of them together, and goes back to the view of the room when nothing does. */
 export class Director {
   readonly #home = new Vector3();
   readonly #middle = new Vector3();
@@ -12,11 +12,13 @@ export class Director {
 
   constructor(private readonly controls: OrbitControls) {}
 
-  frame(): void {
-    this.#home.copy(this.controls.object.position);
-    this.#middle.copy(this.controls.target);
+  /** Sets the view of the room: where the camera stands, and the point it looks at. */
+  frame(eye: Vector3, middle: Vector3): void {
+    this.#home.copy(eye);
+    this.#middle.copy(middle);
   }
 
+  /** Goes to the view of the room at once. */
   reset(): void {
     this.controls.target.copy(this.#middle);
     this.controls.object.position.copy(this.#home);

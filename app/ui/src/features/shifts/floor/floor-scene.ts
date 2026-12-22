@@ -54,8 +54,10 @@ const AISLE = 2.35;
 const FIRST_ROW = 4.15;
 const FRONT = 2;
 const EDGE = 0.6;
-/** How far from the front edge the energy station stands: nothing is ever before it. */
+/** How far behind the front of its row the energy station stands. No desk stands before it: that side of the floor is its own. */
 const STATION_AT = 1.05;
+/** The row it stands at, counted from the wall, where there are as many. */
+const STATION_ROWS = 2;
 const SHELF = 2.5;
 const BENCH_AT = 0.95;
 /** How far from the wall the furniture along it reaches. */
@@ -405,7 +407,9 @@ export class FloorScene {
     const { widest, width, depth } = layouts.reduce((best, layout) => (layout.far < best.far ? layout : best));
     this.#places = new DeskPlaces(cast.seating.places, -depth / 2 + FIRST_ROW, -depth / 2 + AISLE, { middle: -beside / 2, widest, roomy });
     this.#size = { width, depth, height };
-    this.#station = { x: width / 2 - EDGE - station, z: depth / 2 - STATION_AT, width: station };
+    // It stands no further out than the second row, so a long shift's empty rows do not come between it and the rest.
+    const rows = Math.min(this.#places.rows, STATION_ROWS);
+    this.#station = { x: width / 2 - EDGE - station, z: -depth / 2 + FIRST_ROW + (rows - 1) * BETWEEN.rows + FRONT - STATION_AT, width: station };
     const wall = -depth / 2 + WALL_AT;
     this.#room = new Room(this.#size, EDGE + plan + 0.2, width / 2 - EDGE - plan - SHELF / 2);
     this.#board = new Board(papers, board, this.palette);
@@ -427,7 +431,6 @@ export class FloorScene {
     }
     this.#light();
     this.#moved = false;
-    this.#frameRoom();
   }
 
   /** Shows the floor at one moment: acted out from the moment before where `acted`, else as it stands. */
@@ -439,6 +442,8 @@ export class FloorScene {
     this.#papers = new Map(stage.papers.map((paper) => [paper.itemId, paper]));
     this.#room?.dim(stage.paused ? this.palette.paused : null);
     for (const actor of stage.actors) this.#name(actor);
+    this.#frameRoom();
+    if (!this.#moved && (before === null || this.reducedMotion)) this.#openRoom();
     if (before === null || !acted || this.reducedMotion) {
       this.#settle(stage);
       return;
@@ -928,27 +933,45 @@ export class FloorScene {
     this.#renderer.setSize(width, height);
     this.#camera.aspect = width / height;
     this.#camera.updateProjectionMatrix();
-    if (!this.#moved) this.#frameRoom();
+    if (!this.#moved) this.#openRoom();
   }
 
-  /** Points the camera at the middle of the room, from as near as still shows all of it. */
-  #frameRoom(): void {
+  /** How far out the floor is in use just now: to the front row anybody has a desk in, and to the energy station. */
+  get #front(): number {
+    const rows = (this.#stage?.desks ?? []).map(({ place }) => this.#places.at(place).z + FRONT);
+    const station = this.#station.width === 0 ? [] : [this.#station.z + STATION_AT];
+    return Math.max(-this.#size.depth / 2 + FIRST_ROW + FRONT, ...rows, ...station);
+  }
+
+  /** Where the camera stands, as near as still shows all of the floor from the wall to `front`, and the point it looks at. */
+  #viewOf(front: number): { readonly eye: Vector3; readonly middle: Vector3; readonly distance: number } {
     const { width, depth, height } = this.#size;
     const half = Math.tan((FIELD_OF_VIEW * Math.PI) / 360) * SPARE_ROOM;
-    this.#controls.target.set(0, height * 0.3, 0);
+    const middle = new Vector3(0, height * 0.3, (front - depth / 2) / 2);
     // How far back each corner asks for, seen along the line the camera looks down.
     const [right, up] = [new Vector3(0, 1, 0).cross(VIEW).normalize(), new Vector3()];
     up.crossVectors(VIEW, right);
     const tall = this.#activity.competitions.size > 0 ? Math.max(height, BOARD.middle + BOARD.height / 2) : height;
-    const corners = [-1, 1].flatMap((side) => [new Vector3((side * width) / 2, -0.4, depth / 2), new Vector3((side * width) / 2, tall, -depth / 2)]);
+    const corners = [-1, 1].flatMap((side) => [new Vector3((side * width) / 2, -0.4, front), new Vector3((side * width) / 2, tall, -depth / 2)]);
     const distance = Math.max(...corners.map((corner) => {
-      const from = corner.sub(this.#controls.target);
+      const from = corner.sub(middle);
       return from.dot(VIEW) + Math.max(Math.abs(from.dot(right)) / (half * this.#camera.aspect), Math.abs(from.dot(up)) / half);
     }));
-    this.#camera.position.copy(this.#controls.target).addScaledVector(VIEW, distance);
-    this.#controls.maxDistance = distance * 1.8;
-    this.#controls.update();
-    this.#director.frame();
+    return { eye: middle.clone().addScaledVector(VIEW, distance), middle, distance };
+  }
+
+  /** The view of the room follows how far out it is in use. */
+  #frameRoom(): void {
+    const { eye, middle } = this.#viewOf(this.#front);
+    this.#director.frame(eye, middle);
+  }
+
+  /** Goes to the view of the room at once, and lights all of it. */
+  #openRoom(): void {
+    this.#frameRoom();
+    const { width, depth } = this.#size;
+    this.#controls.maxDistance = this.#viewOf(depth / 2).distance * 1.8;
+    this.#director.reset();
     const reach = Math.hypot(width, depth) / 2 + 2;
     this.#sun.position.set(-reach * 0.5, reach * 1.2, reach * 0.8);
     Object.assign(this.#sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.5, far: reach * 4 });
@@ -1039,7 +1062,7 @@ export class FloorScene {
       discard(crew.group);
       return false;
     });
-    if (this.#following && this.#pressedAt === null) this.#director.follow(this.#action(), passed, this.#camera.aspect);
+    if (this.#pressedAt === null && (this.#following || !this.#moved)) this.#director.follow(this.#following ? this.#action() : [], passed, this.#camera.aspect);
     this.#bursts = this.#bursts.filter((burst) => {
       if (burst.live(passed)) return true;
       discard(burst.group);
