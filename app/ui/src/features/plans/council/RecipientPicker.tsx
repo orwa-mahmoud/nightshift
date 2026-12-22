@@ -19,6 +19,7 @@ export const RecipientPicker = ({ participants, groups, label, description, plac
   onChange: (picked: string[]) => void;
 }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
+  const { t: tCommon } = useTranslation();
   const data = [
     { group: t("council.composer.participants"), items: participants.filter(isPresent).map((participant) => ({ value: participantRecipient(participant.id), label: participant.label })) },
     { group: t("council.composer.groups"), items: groups ? groupsOf(participants).map((name) => ({ value: groupRecipient(name), label: name })) : [] },
@@ -33,6 +34,7 @@ export const RecipientPicker = ({ participants, groups, label, description, plac
       onChange={onChange}
       clearable
       searchable
+      nothingFoundMessage={tCommon("states.noMatch")}
     />
   );
 };

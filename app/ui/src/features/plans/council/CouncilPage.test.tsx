@@ -3,7 +3,7 @@ import type { Plan } from "@contracts/plans";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { clickCall } from "@shared/catalog/context";
 import { useChatPanel } from "@shared/chat/panel";
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -102,7 +102,10 @@ describe("a planning council", () => {
     });
   });
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    sessionStorage.clear();
+  });
 
   it("shows every kind of entry, a stale edit and a budget stop as such, and each participant's usage", async () => {
     detail = { ...BASE, entries: EVERY_KIND };
@@ -197,7 +200,11 @@ describe("a planning council", () => {
     await userEvent.click(within(join).getByRole("button", { name: "Add to the council" }));
     await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/participants", method: "POST", body: { host: "codex", model: "gpt-5", label: "Cy" } }); });
 
+    const before = sent.length;
     await userEvent.click(screen.getByRole("button", { name: "Take Bo out of the council" }));
+    const asked = await screen.findByRole("dialog", { name: "Take Bo out of the council?" });
+    expect(sent).toHaveLength(before);
+    await userEvent.click(within(asked).getByRole("button", { name: "Take out" }));
     await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/participants/p2", method: "DELETE", body: undefined }); });
 
     // What a participant is told waits behind its own button, so the discussion stays near.
@@ -205,6 +212,54 @@ describe("a planning council", () => {
     await userEvent.click(screen.getByRole("button", { name: "Change: Ana" }));
     await pick("What Ana is told", "Everything said, word for word");
     await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/participants/p1", method: "PATCH", body: { context: "transcript" } }); });
+  });
+
+  it("shows who gave no answer and why, and opens the conversation where it happened", async () => {
+    detail = { ...BASE, entries: [...EVERY_KIND.slice(0, 1), { kind: "unanswered", participant: "p2", why: "The agent is signed out.", at: AT }] };
+    start();
+    const entry = (await screen.findAllByTestId("council-entry"))[1];
+    if (entry === undefined) throw new Error("no missing answer shown");
+    expect(entry).toHaveTextContent("Bo gave no answer");
+    expect(entry).toHaveTextContent("The agent is signed out.");
+    await userEvent.click(within(entry).getByRole("button", { name: "Open its conversation" }));
+    expect(screen.getByTestId("panel")).toHaveTextContent("plan:s-bo:p1");
+  });
+
+  it("keeps a message that is not sent yet when the page is left and opened again", async () => {
+    start();
+    const composer = await screen.findByTestId("council-composer");
+    await userEvent.type(within(composer).getByRole("textbox", { name: /Message to the council/ }), "Look at the costs.");
+    cleanup();
+    start();
+    expect(within(await screen.findByTestId("council-composer")).getByRole("textbox", { name: /Message to the council/ })).toHaveValue("Look at the costs.");
+  });
+
+  it("takes no group a name was typed for and left, and makes one only by its own line", async () => {
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Change: Bo" }));
+    const groups = screen.getByRole("combobox", { name: "Groups of Bo" });
+    await userEvent.type(groups, "blue");
+    await userEvent.tab();
+    expect(await screen.findByText(/"blue" was not added/)).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await userEvent.type(groups, "blue");
+    await userEvent.click(await screen.findByRole("option", { name: "New group: blue" }));
+    await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/participants/p2", method: "PATCH", body: { groups: ["blue"] } }); });
+  });
+
+  it("asks one participant to read an edit back as soon as others are chosen for it", async () => {
+    detail = { ...BASE, settings: { ...BASE.settings, verifying: { mode: "off", count: 0, verifiers: [] } } };
+    start();
+    await screen.findByTestId("council-settings");
+    await pick("Who reads an edit back", "A number of participants other than the editor");
+    await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1", method: "PATCH", body: { verifying: { mode: "others", count: 1, verifiers: [] } } }); });
+  });
+
+  it("says that the plan no longer waits, and offers no decision to put on its record", async () => {
+    detail = { ...BASE, planRevision: null, entries: EVERY_KIND.slice(0, 1) };
+    start();
+    expect(await screen.findByTestId("council-plan-gone")).toHaveTextContent("Which store");
+    expect(screen.queryByRole("button", { name: "Decide" })).not.toBeInTheDocument();
   });
 
   it("opens a participant's own plan conversation", async () => {

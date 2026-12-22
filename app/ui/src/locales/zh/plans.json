@@ -103,11 +103,12 @@
     "start": {
       "label": "召开评议会",
       "title": "召开规划评议会",
-      "hint": "为每位参与者选择智能体、连接和模型。同一个智能体可以担任任意多位参与者。标签和分组可选，参与者以后可以加入或离开。",
+      "hint": "为每位参与者选择智能体、连接和模型。同一个智能体可以担任任意多位参与者。标签和分组可选：发给某个分组的消息会送达其中每一位。参与者以后可以加入或离开。",
       "addSeat": "添加参与者",
       "removeSeat": "移除参与者 {{index}}",
       "go": "召开评议会",
-      "seatName": "参与者 {{index}}"
+      "seatName": "参与者 {{index}}",
+      "pickEach": "请先为每位参与者选择智能体。"
     },
     "seat": {
       "model": "智能体和模型",
@@ -126,7 +127,12 @@
       "contextOf": "{{name}}获知的内容",
       "character": "角色",
       "characterOf": "{{name}} 的角色",
-      "characterPlaceholder": "项目或你的默认角色"
+      "characterPlaceholder": "项目或你的默认角色",
+      "groupsPlaceholder": "输入名称",
+      "groupsNone": "还没有分组。输入名称即可新建。",
+      "newGroup": "新分组：{{name}}",
+      "groupLeft": "“{{name}}”没有添加。请重新输入，然后从列表中选择分组，或选择新建分组的那一行。",
+      "noCharacters": "还没有角色。可在“角色”页面新建。"
     },
     "settings": {
       "label": "评议会设置",
@@ -186,7 +192,10 @@
       "ownOrder": "使用评议会的默认顺序",
       "earlier": "将{{label}}提前",
       "later": "将{{label}}推后",
-      "changed": "已更改：{{number}}"
+      "changed": "已更改：{{number}}",
+      "namedLater": "评议会召开后，可以在这里指定参与者。",
+      "atLeastOne": "请至少选择一位。在此之前，设置保持原样。",
+      "whoLeft": "{{label}}（已离开）"
     },
     "actions": {
       "ask": "提问",
@@ -203,7 +212,9 @@
       "participants": "参与者",
       "groups": "分组",
       "stop": "停止本轮",
-      "busy": "本轮尚未结束。请等它结束后再发送，或停止本轮。"
+      "busy": "本轮尚未结束。请等它结束后再发送，或停止本轮。",
+      "writeFirst": "请先写一条消息。",
+      "nobody": "这个评议会里没有人。请先添加参与者。"
     },
     "participants": {
       "label": "参与者",
@@ -211,7 +222,7 @@
       "states": {
         "idle": "等待发言",
         "answering": "正在回答",
-        "stopped": "已停止",
+        "stopped": "已用完预算",
         "left": "已离开"
       },
       "noUsage": "尚未报告用量",
@@ -226,7 +237,10 @@
       "newSeat": "新的参与者",
       "characterOf": "{{label}} 的角色",
       "inGroups": "分组：{{groups}}",
-      "told": "获知内容：{{what}}"
+      "told": "获知内容：{{what}}",
+      "leaveTitle": "将{{label}}移出评议会？",
+      "leaveBody": "它不再发言，也无法重新加入。它说过的内容会留在讨论中。",
+      "labelNeeded": "参与者需要有名称。"
     },
     "entries": {
       "none": "还没有人发言。请在下方向评议会提问。",
@@ -245,7 +259,9 @@
       "joined": "{{participant}}加入了评议会",
       "left": "{{participant}}离开了评议会",
       "warning": "{{participant}}已使用 {{tokens}} 个词元，超过了警告值",
-      "budget": "{{participant}}已用完预算（{{tokens}} 个词元），不再发言"
+      "budget": "{{participant}}已用完预算（{{tokens}} 个词元），不再发言",
+      "unanswered": "{{participant}}没有给出回答",
+      "unansweredHint": "它这次发言结束时没有回答。打开它的对话可以看到发生了什么。"
     },
     "decide": {
       "label": "决定",
@@ -265,8 +281,10 @@
       "chosen": "删除所选（{{number}}）",
       "title": "删除“{{title}}”？",
       "titleMany": "删除 {{number}} 个评议会？",
-      "body": "评议会及其参与者的对话将被删除。计划以及在其上作出的决定都会保留。此操作无法撤销。"
-    }
+      "body": "评议会及其参与者的对话将被删除。计划以及在其上作出的决定都会保留。此操作无法撤销。",
+      "stopFirst": "删除前请先停止其中正在进行的一轮。"
+    },
+    "planGone": "计划“{{title}}”已不在等待中：它已启动、被移动或被删除。讨论会保留，但无法再把决定写入计划的记录。"
   },
   "board": {
     "label": "提案板",

@@ -103,11 +103,12 @@
     "start": {
       "label": "Start a council",
       "title": "Start a planning council",
-      "hint": "Pick each participant's agent, connection and model. One agent can seat as many participants as you like. Labels and groups are optional, and participants can join or leave later.",
+      "hint": "Pick each participant's agent, connection and model. One agent can seat as many participants as you like. Labels and groups are optional: a message to a group reaches everyone in it. Participants can join or leave later.",
       "addSeat": "Add a participant",
       "removeSeat": "Remove participant {{index}}",
       "go": "Start the council",
-      "seatName": "participant {{index}}"
+      "seatName": "participant {{index}}",
+      "pickEach": "Pick an agent for each participant first."
     },
     "seat": {
       "model": "Agent and model",
@@ -126,7 +127,12 @@
       "contextOf": "What {{name}} is told",
       "character": "Character",
       "characterOf": "Character of {{name}}",
-      "characterPlaceholder": "The project's or your default"
+      "characterPlaceholder": "The project's or your default",
+      "groupsPlaceholder": "Type a name",
+      "groupsNone": "No group yet. Type a name to make one.",
+      "newGroup": "New group: {{name}}",
+      "groupLeft": "\"{{name}}\" was not added. Type it again, then pick a group from the list or the line that makes a new one.",
+      "noCharacters": "No characters yet. Make one on the Characters page."
     },
     "settings": {
       "label": "Council settings",
@@ -186,7 +192,10 @@
       "ownOrder": "Use the council's own order",
       "earlier": "Move {{label}} earlier",
       "later": "Move {{label}} later",
-      "changed": "Changed: {{number}}"
+      "changed": "Changed: {{number}}",
+      "namedLater": "You can name participants here once the council has started.",
+      "atLeastOne": "Pick at least one. Until you do, the setting stays as it was.",
+      "whoLeft": "{{label}} (left)"
     },
     "actions": {
       "ask": "Ask",
@@ -203,7 +212,9 @@
       "participants": "Participants",
       "groups": "Groups",
       "stop": "Stop the round",
-      "busy": "A round is going on. Send again when it ends, or stop it."
+      "busy": "A round is going on. Send again when it ends, or stop it.",
+      "writeFirst": "Write a message first.",
+      "nobody": "Nobody is in this council. Add a participant first."
     },
     "participants": {
       "label": "Participants",
@@ -211,7 +222,7 @@
       "states": {
         "idle": "Waiting",
         "answering": "Answering",
-        "stopped": "Stopped",
+        "stopped": "At its budget",
         "left": "Left"
       },
       "noUsage": "No usage reported yet",
@@ -220,13 +231,16 @@
       "groupsOf": "Groups of {{label}}",
       "contextOf": "What {{label}} is told",
       "open": "Open its conversation",
-      "leave": "Leave",
+      "leave": "Take out",
       "leaveOf": "Take {{label}} out of the council",
       "add": "Add to the council",
       "newSeat": "the new participant",
       "characterOf": "Character of {{label}}",
       "inGroups": "Groups: {{groups}}",
-      "told": "Is told: {{what}}"
+      "told": "Is told: {{what}}",
+      "leaveTitle": "Take {{label}} out of the council?",
+      "leaveBody": "It takes no more turns and cannot come back. What it said stays in the discussion.",
+      "labelNeeded": "A participant needs a name."
     },
     "entries": {
       "none": "Nothing said yet. Ask the council below.",
@@ -245,7 +259,9 @@
       "joined": "{{participant}} joined the council",
       "left": "{{participant}} left the council",
       "warning": "{{participant}} has used {{tokens}} tokens, past your warning",
-      "budget": "{{participant}} reached its budget at {{tokens}} tokens and takes no more turns"
+      "budget": "{{participant}} reached its budget at {{tokens}} tokens and takes no more turns",
+      "unanswered": "{{participant}} gave no answer",
+      "unansweredHint": "Its turn ended without one. Its conversation shows what happened."
     },
     "decide": {
       "label": "Decide",
@@ -265,8 +281,10 @@
       "chosen": "Delete chosen ({{number}})",
       "title": "Delete \"{{title}}\"?",
       "titleMany": "Delete {{number}} councils?",
-      "body": "The council and its participants' conversations go. The plan stays, with everything decided on it. This cannot be undone."
-    }
+      "body": "The council and its participants' conversations go. The plan stays, with everything decided on it. This cannot be undone.",
+      "stopFirst": "Stop the round in it before you delete it."
+    },
+    "planGone": "The plan \"{{title}}\" no longer waits: it was started, moved or deleted. The discussion stays, and decisions can no longer go on the plan's record."
   },
   "board": {
     "label": "Proposal board",

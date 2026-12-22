@@ -8,8 +8,9 @@ import type {
   ParticipantRequest,
 } from "@contracts/council";
 import { COUNCIL_ACTIONS, COUNCIL_CONTEXTS, PARTICIPANT_STATES } from "@contracts/council";
-import { seatOf } from "@contracts/agents";
-import { isRecord, textListArgument } from "@shared/catalog/arguments";
+import { type Seat, seatOf } from "@contracts/agents";
+import type { AskedSeat } from "@shared/agents/use-seat-asked";
+import { isRecord, requiredTextArgument, textListArgument } from "@shared/catalog/arguments";
 
 /** One seat as the owner fills it in before it joins: the picked agent, connection and model, its effort, and its optional label, groups and context. */
 export interface SeatDraft {
@@ -48,6 +49,12 @@ const RECIPIENT_PREFIXES = { participant: "participant:", group: "group:" } as c
 
 export const participantRecipient = (id: string): string => `${RECIPIENT_PREFIXES.participant}${id}`;
 export const groupRecipient = (name: string): string => `${RECIPIENT_PREFIXES.group}${name}`;
+
+/** The recipients picked that are still in the council: a participant that left and a group nobody is in any more go. */
+export const stillThere = (picked: readonly string[], participants: readonly CouncilParticipant[]): string[] => {
+  const there = new Set([...participants.filter(isPresent).map((participant) => participantRecipient(participant.id)), ...groupsOf(participants).map(groupRecipient)]);
+  return picked.filter((recipient) => there.has(recipient));
+};
 
 /** The `to` a message names for the recipients picked: participants by id and groups by name. */
 export const recipientsOf = (picked: readonly string[]): string[] =>
@@ -125,6 +132,28 @@ export const participantArgument = (value: unknown, name: string): ParticipantRe
 export const participantsArgument = (value: unknown): ParticipantRequest[] => {
   if (!Array.isArray(value) || value.length === 0) throw new Error("participants must be a list of at least one participant");
   return value.map((entry, index) => participantArgument(entry, `participants[${String(index)}]`));
+};
+
+/** A participant a call asks for on the seat its agent takes, and what to tell the one who asked about a model its agent does not list. */
+export const seatedAs = ({ effort, ...rest }: ParticipantRequest, check: (seat: Seat) => AskedSeat): { readonly participant: ParticipantRequest; readonly note: string | null } => {
+  const { seat, note } = check({ ...rest, ...(effort === undefined ? {} : { effort }) });
+  return { participant: { ...rest, ...seat }, note };
+};
+
+/** What there is to tell the one who asked, as an answer to a call carries it; nothing to say is left out. */
+export const noted = (notes: readonly (string | null)[]): { readonly notes?: readonly string[] } => {
+  const said = notes.filter((note) => note !== null);
+  return said.length === 0 ? {} : { notes: said };
+};
+
+/** Who is in the council as a call may name them, each id with its label. */
+export const whoIsIn = (participants: readonly CouncilParticipant[]): string => participants.filter(isPresent).map((participant) => `${participant.id} is ${participant.label}`).join(", ");
+
+/** The participant a call names by its id; one that is not in the council is refused with those that are. */
+export const participantIdArgument = (args: Readonly<Record<string, unknown>>, participants: readonly CouncilParticipant[]): string => {
+  const id = requiredTextArgument(args, "participant");
+  if (!participants.some((participant) => participant.id === id && isPresent(participant))) throw new Error(`participant must be the id of one in this council: ${whoIsIn(participants)}`);
+  return id;
 };
 
 /** A change to the settings from an assistant's call, passed on whole: the server names a field it refuses. */

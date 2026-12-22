@@ -9,7 +9,7 @@ import { withKeys } from "@shared/ui/keys";
 import { DictationButton, DictationStatus, withWords } from "./voice/Dictation";
 import classes from "./chat.module.css";
 import { ReadingBar } from "./voice/ReadAloud";
-import { useUnsent } from "./use-unsent";
+import { useUnsent } from "@shared/chat/use-unsent";
 import { useDictation } from "./voice/use-dictation";
 
 /** Whether a drag carries files, as opposed to text or a link. */

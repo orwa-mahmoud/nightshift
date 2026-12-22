@@ -8,13 +8,17 @@ import { useFormat } from "@shared/format";
 import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { inTurnOrder, isPresent, oneOf } from "./requests";
+import { withSaved } from "@shared/ui/choices";
+import { inTurnOrder, isPresent, nameIn, oneOf } from "./requests";
 
-/** A count from its input: a whole number above zero, or null for an empty input. Undefined while the text is no such number. */
+/** The least a count can be; an empty input sets none. */
+const FEWEST = 1;
+
+/** A count from its input: a whole number, one at the least as the input itself shows it once left, or null for an empty input. Undefined while the text is no whole number. */
 const wholeNumberOf = (value: string | number): number | null | undefined => {
   if (value === "") return null;
   const number = typeof value === "number" ? value : Number(value);
-  return Number.isInteger(number) && number > 0 ? number : undefined;
+  return Number.isInteger(number) ? Math.max(FEWEST, number) : undefined;
 };
 
 /** A count of tokens the owner sets, sent when the input is left; empty sends none. */
@@ -35,7 +39,7 @@ const TokensField = ({ label, description, value, onChange }: Readonly<{ label: 
       onChange={setText}
       onBlur={commit}
       onKeyDown={(event) => { if (event.key === "Enter") commit(); }}
-      min={1}
+      min={FEWEST}
       allowDecimal={false}
       allowNegative={false}
       thousandSeparator
@@ -43,15 +47,16 @@ const TokensField = ({ label, description, value, onChange }: Readonly<{ label: 
   );
 };
 
-/** How many participants other than the editor read an edit back, sent when the input is left. */
+/** How many participants other than the editor read an edit back, sent when the input is left; one left empty shows the count in force again. */
 const CountField = ({ label, value, onChange }: Readonly<{ label: string; value: number | null; onChange: (count: number) => void }>) => {
   const [text, setText] = useState<string | number>(value ?? "");
   const commit = () => {
     const count = wholeNumberOf(text);
+    if (count === null) setText(value ?? "");
     if (count === undefined || count === null || count === value) return;
     onChange(count);
   };
-  return <NumberInput label={label} value={text} onChange={setText} onBlur={commit} onKeyDown={(event) => { if (event.key === "Enter") commit(); }} min={1} allowDecimal={false} allowNegative={false} />;
+  return <NumberInput label={label} value={text} onChange={setText} onBlur={commit} onKeyDown={(event) => { if (event.key === "Enter") commit(); }} min={FEWEST} allowDecimal={false} allowNegative={false} />;
 };
 
 interface Props {
@@ -67,11 +72,14 @@ interface Props {
 /** Every default of a council the owner can change, each sent on its own as it changes. */
 export const CouncilSettingsForm = ({ value, participants, capacity, onChange }: Props) => {
   const { t } = useTranslation(NAMESPACES.plans);
+  const { t: tCommon } = useTranslation();
   const title = useAgentTitle();
   const format = useFormat();
   const present = participants.filter(isPresent);
   const people = present.map((participant) => ({ value: participant.id, label: participant.label }));
   const named = present.length > 0;
+  /** Everyone to pick from, with whoever is chosen and has left since, said as such. */
+  const peopleWith = (chosen: readonly string[]) => withSaved(people, chosen, (id) => t("council.settings.whoLeft", { label: nameIn(participants, id) }));
   // A mode that needs names waits for them before it is sent: the council refuses it without any.
   const [editingMode, setEditingMode] = useState<CouncilEditing | null>(null);
   const [verifyingMode, setVerifyingMode] = useState<CouncilVerifying | null>(null);
@@ -153,6 +161,7 @@ export const CouncilSettingsForm = ({ value, participants, capacity, onChange }:
         <Stack gap={4}>
           <Select
             label={t("council.settings.editing")}
+            {...(named ? {} : { description: t("council.settings.namedLater") })}
             placeholder={t("council.settings.councilDefault")}
             data={Object.values(COUNCIL_EDITING).map((option) => ({ value: option, label: t(`council.settings.editings.${option}`), disabled: option === COUNCIL_EDITING.named && !named }))}
             value={editing}
@@ -168,7 +177,7 @@ export const CouncilSettingsForm = ({ value, participants, capacity, onChange }:
             <Select
               label={t("council.settings.editor")}
               placeholder={t("council.settings.firstParticipant")}
-              data={people}
+              data={peopleWith(editors)}
               value={editors[0] ?? null}
               onChange={(next) => { setEditing(COUNCIL_EDITING.one, next === null ? [] : [next]); }}
               clearable
@@ -177,7 +186,10 @@ export const CouncilSettingsForm = ({ value, participants, capacity, onChange }:
           {editing === COUNCIL_EDITING.named && (
             <MultiSelect
               label={t("council.settings.editors")}
-              data={people}
+              description={t("council.settings.atLeastOne")}
+              data={peopleWith(editors)}
+              searchable
+              nothingFoundMessage={tCommon("states.noMatch")}
               value={[...editors]}
               onChange={(next) => { setEditing(COUNCIL_EDITING.named, next); }}
             />
@@ -186,6 +198,7 @@ export const CouncilSettingsForm = ({ value, participants, capacity, onChange }:
         <Stack gap={4}>
           <Select
             label={t("council.settings.verifying")}
+            {...(named ? {} : { description: t("council.settings.namedLater") })}
             placeholder={t("council.settings.councilDefault")}
             data={Object.values(COUNCIL_VERIFYING).map((option) => ({ value: option, label: t(`council.settings.verifyings.${option}`), disabled: option === COUNCIL_VERIFYING.named && !named }))}
             value={verifying}
@@ -193,7 +206,7 @@ export const CouncilSettingsForm = ({ value, participants, capacity, onChange }:
               const mode = oneOf(Object.values(COUNCIL_VERIFYING), next);
               if (mode === null) return;
               setVerifyingMode(mode);
-              setVerifying(mode, null, []);
+              setVerifying(mode, FEWEST, []);
             }}
             allowDeselect={false}
           />
@@ -208,7 +221,10 @@ export const CouncilSettingsForm = ({ value, participants, capacity, onChange }:
           {verifying === COUNCIL_VERIFYING.named && (
             <MultiSelect
               label={t("council.settings.verifiers")}
-              data={people}
+              description={t("council.settings.atLeastOne")}
+              data={peopleWith(verifiers)}
+              searchable
+              nothingFoundMessage={tCommon("states.noMatch")}
               value={[...verifiers]}
               onChange={(next) => { setVerifying(COUNCIL_VERIFYING.named, null, next); }}
             />
