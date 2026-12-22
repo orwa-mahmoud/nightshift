@@ -191,7 +191,7 @@ fn side_by_side<T: Send>(runs: &[String], examine: impl Fn(&str) -> T + Sync) ->
 /// each, or the workspace as a whole when it has at most one shift.
 fn examine_shifts(mut out: Output, site: &Site, origin: &Origin, named: &str) -> u8 {
     if !named.is_empty() {
-        if let Err(e) = super::known_shift(site, named) {
+        if let Err(e) = site.known_shift(named) {
             return fail(&e);
         }
         out.one(Some(named), doctor::examine(&site.for_shift(named), origin));

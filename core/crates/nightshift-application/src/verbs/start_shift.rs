@@ -135,7 +135,7 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
         _ => {}
     }
     if !o.host.is_empty() && !hosts::known(&o.host) {
-        return Err(usage_error(&super::unknown_host()));
+        return Err(usage_error(&super::unknown_host(&o.host)));
     }
     Ok(o)
 }
@@ -1560,7 +1560,7 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
             let Some(ran) = ran else {
                 return Err(usage_error(&format!(
                     "--host is required: the plan has no Main line. {}",
-                    super::unknown_host()
+                    super::hosts_to_pass()
                 )));
             };
             runs_on(&mut o, ran);
@@ -1583,14 +1583,14 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
     let Some(seat) = said.seat.clone() else {
         return Err(usage_error(&format!(
             "--host is required: the plan's Main line names no agent. {}",
-            super::unknown_host()
+            super::hosts_to_pass()
         )));
     };
     if !hosts::known(&seat.host) {
         return Err(usage_error(&format!(
-            "the plan's Main line names {}. {}",
+            "the plan's Main line names {}, which cannot coordinate a shift. {}",
             seat.host,
-            super::unknown_host()
+            super::hosts_to_pass()
         )));
     }
     if !is_named {

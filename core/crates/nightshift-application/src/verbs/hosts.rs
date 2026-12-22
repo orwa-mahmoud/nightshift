@@ -3,12 +3,11 @@
 use std::fmt::Write as _;
 
 use nightshift_domain::agent_identity::Config;
-use nightshift_infra::decisions::ParkNotice;
-use nightshift_infra::hosts::{names, on_path};
+use nightshift_infra::hosts::{names, no_host, on_path};
+use nightshift_infra::worker;
 use serde_json::{json, Value};
 
 use crate::host_registry::report;
-use nightshift_infra::rules_loader::{load, Strictness};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
@@ -126,18 +125,24 @@ pub fn run(args: &[String]) -> u8 {
             print!("{USAGE}");
             return 1;
         }
-        if named.len() == 1 {
-            if let Some(facts) = facts(first, &config) {
-                if json {
-                    println!("{facts}");
-                } else {
-                    print!("{}", block(&facts));
-                }
-                return 0;
-            }
+        if let Some(extra) = named.get(1) {
+            eprintln!("hosts: takes one agent at most, got {first} and {extra}");
+            return 1;
         }
-        eprintln!("hosts: unknown argument: {first}");
-        return 1;
+        if first.starts_with('-') {
+            eprintln!("hosts: unknown argument: {first}");
+            return 1;
+        }
+        let Some(facts) = facts(first, &config) else {
+            eprintln!("hosts: {}", no_host(first));
+            return 1;
+        };
+        if json {
+            println!("{facts}");
+        } else {
+            print!("{}", block(&facts));
+        }
+        return 0;
     }
     let all: Vec<Value> = names()
         .iter()
@@ -162,37 +167,11 @@ fn custom_report() -> String {
     let Ok(site) = Site::open(&workspace, super::named_shift()) else {
         return String::new();
     };
-    if !site
-        .path("rules")
-        .is_some_and(|f| nightshift_infra::state_dir::is_plain_file(&f))
-    {
-        return String::new();
-    }
-    let Ok(rules) = load(&site, Strictness::Lenient, &ParkNotice) else {
+    let Some(rules) = worker::custom_rules(&site) else {
         return String::new();
     };
-    let mut names: Vec<String> = rules
-        .rows
-        .iter()
-        .filter(|r| {
-            r.p1 == nightshift_domain::rules::AGENTS_BLOCK
-                && r.kind == nightshift_domain::rules::Kind::String
-        })
-        .filter_map(|r| {
-            r.p2.strip_prefix("custom.")?
-                .strip_suffix(".command")
-                .map(str::to_owned)
-        })
-        .filter(|n| {
-            !n.is_empty()
-                && n.bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        })
-        .collect();
-    names.sort();
-    names.dedup();
     let mut out = String::new();
-    for (i, name) in names.iter().enumerate() {
+    for (i, name) in worker::custom_names(&rules).iter().enumerate() {
         if i == 0 {
             out.push('\n');
         }

@@ -118,6 +118,20 @@ impl Site {
             .collect()
     }
 
+    /// Checks that `name` is one of the shifts the project keeps.
+    ///
+    /// # Errors
+    /// There is no shift of that name, and the shifts there are.
+    pub fn known_shift(&self, name: &str) -> Result<(), String> {
+        let known = nightshift_domain::layout::shift_name_ok(name)
+            && nightshift_domain::layout::shift_dir(&self.state, name)
+                .is_some_and(|dir| self.state.root().join(dir).is_dir());
+        if known {
+            return Ok(());
+        }
+        Err(nightshift_domain::fits::SHIFT.refusal(name, self.planned_shifts()))
+    }
+
     /// Whether the shift `name` holds no work: no item in its punch list, no start and no ending, and
     /// nothing in its inbox or its receipts. A folder made for a shift that never came is one.
     fn holds_no_work(&self, name: &str) -> bool {
@@ -173,19 +187,7 @@ impl Site {
         let own = site.planned_shifts();
         let list = own.join(" ");
         match name {
-            Some(n) => {
-                let ok = nightshift_domain::layout::shift_name_ok(&n)
-                    && nightshift_domain::layout::shift_dir(site.state(), &n)
-                        .is_some_and(|r| site.state().root().join(r).is_dir());
-                if ok {
-                    Ok(site.for_shift(&n))
-                } else {
-                    Err(format!(
-                        "there is no shift named {n}; shifts: {}",
-                        if list.is_empty() { "none" } else { &list }
-                    ))
-                }
-            }
+            Some(n) => site.known_shift(&n).map(|()| site.for_shift(&n)),
             None if own.len() == 1 => Ok(site.for_shift(&own[0])),
             None if own.is_empty() => {
                 Err("there are no shifts yet; start a plan with ns start-shift".into())

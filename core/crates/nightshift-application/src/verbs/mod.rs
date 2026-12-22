@@ -340,24 +340,6 @@ pub fn named_shift() -> Option<String> {
     std::env::var("NIGHTSHIFT_SHIFT").ok()
 }
 
-/// Checks that `named` is one of the shifts `site` keeps; the error names it and lists the shifts
-/// there are.
-pub fn known_shift(site: &nightshift_infra::site::Site, named: &str) -> Result<(), String> {
-    let known = nightshift_domain::layout::shift_name_ok(named)
-        && nightshift_domain::layout::shift_dir(site.state(), named)
-            .is_some_and(|d| site.state().root().join(d).is_dir());
-    if known {
-        return Ok(());
-    }
-    let all = site.planned_shifts();
-    let list = if all.is_empty() {
-        "none".to_owned()
-    } else {
-        all.join(" ")
-    };
-    Err(format!("there is no shift named {named}; shifts: {list}"))
-}
-
 /// The launch scope and the program of the agent of `host` that coordinates the shift of `site`, once
 /// that host can run one; else a refusal that says what keeps it from it, with `instead` as what to
 /// do then.
@@ -420,10 +402,23 @@ fn once_it_ended(shift: &str, then: &str) -> String {
     )
 }
 
+/// The hosts `--host` takes.
+fn hosts_to_pass() -> String {
+    format!(
+        "--host takes one of {}",
+        nightshift_infra::hosts::names().join(", ")
+    )
+}
+
 /// What a `--host` that names no registered host is told, with the hosts there are.
-fn unknown_host() -> String {
-    let names = nightshift_infra::hosts::names()
-        .iter()
-        .fold(String::new(), |s, n| s + n + " ");
-    format!("--host must name a host in hosts/: {names}")
+fn unknown_host(said: &str) -> String {
+    if said.is_empty() {
+        return format!("--host is required: {}", hosts_to_pass());
+    }
+    nightshift_infra::hosts::no_host(said)
+}
+
+/// That `said` is none of the actions a verb takes, and the ones it does.
+fn no_action(said: &str, actions: &[&str]) -> String {
+    nightshift_domain::fits::ACTION.refusal(said, actions)
 }

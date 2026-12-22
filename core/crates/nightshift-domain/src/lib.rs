@@ -56,6 +56,7 @@ pub mod fence;
 pub mod file_map;
 pub mod find;
 pub mod finding;
+pub mod fits;
 pub mod gate;
 pub mod gates;
 pub mod hardhat_heredoc;

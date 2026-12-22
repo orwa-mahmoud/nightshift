@@ -110,6 +110,12 @@ pub fn known(name: &str) -> bool {
     entries().iter().any(|e| e.name == name)
 }
 
+/// That no registered host is named `said`, and the hosts there are.
+#[must_use]
+pub fn no_host(said: &str) -> String {
+    nightshift_domain::fits::AGENT.refusal(said, names())
+}
+
 /// The adapter `host` registered.
 #[must_use]
 pub fn adapter(host: &str) -> Option<&'static (dyn HostAdapter + Sync)> {

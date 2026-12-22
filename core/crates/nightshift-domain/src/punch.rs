@@ -1,7 +1,11 @@
 //! The punch list: the contract above `## Items`, and the items below it, each a checkbox line with
 //! a label and, once Start has given it one, a permanent id in a trailing `<!-- id: … -->`.
 
+use std::fmt;
+
 use sha2::{Digest, Sha256};
+
+use crate::fits;
 
 /// Where an item stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +33,22 @@ pub struct Item {
     pub state: ItemState,
     pub label: String,
     pub id: String,
+}
+
+/// The most characters of an item's label a list of items shows.
+const LABEL_SHOWN: usize = 60;
+
+/// The item as a list of items names it: its id, and its label cut to one short line.
+impl fmt::Display for Item {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let shown: String = self.label.chars().take(LABEL_SHOWN).collect();
+        let cut = if shown.len() < self.label.len() {
+            "…"
+        } else {
+            ""
+        };
+        write!(f, "{} ({}{cut})", self.id, shown.trim_end())
+    }
 }
 
 fn is_space(c: char) -> bool {
@@ -285,6 +305,22 @@ pub fn item_ids(text: &str) -> Vec<String> {
         .map(item_id)
         .filter(|id| !id.is_empty())
         .collect()
+}
+
+/// That no item of the list has the id `said`, and the items it has.
+#[must_use]
+pub fn no_item(text: &str, said: &str) -> String {
+    let named = items(text).into_iter().filter(|i| !i.id.is_empty());
+    fits::ITEM.refusal(said, named)
+}
+
+/// That no open item of the list has the id `said`, and the open items it has.
+#[must_use]
+pub fn no_open_item(text: &str, said: &str) -> String {
+    let open = items(text)
+        .into_iter()
+        .filter(|i| i.state == ItemState::Open && !i.id.is_empty());
+    fits::OPEN_ITEM.refusal(said, open)
 }
 
 fn is_items_heading(line: &str) -> bool {

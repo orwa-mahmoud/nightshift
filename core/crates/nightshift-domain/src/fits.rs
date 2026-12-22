@@ -1,0 +1,116 @@
+//! What is said when a word names nothing in a list Nightshift knows: that there is none of that
+//! name, and the ones there are. Every command and every request of the app says it this way.
+
+use std::fmt::Display;
+
+/// The most names one refusal lists; it says how many more there are.
+const LISTED: usize = 30;
+
+/// One known list, in the words a refusal uses for what it holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Kind {
+    one: &'static str,
+    all: &'static str,
+    /// Why there may be nothing to list, and what to do then; empty for a list that always holds
+    /// something.
+    none: &'static str,
+}
+
+impl Kind {
+    const fn new(one: &'static str, all: &'static str, none: &'static str) -> Self {
+        Self { one, all, none }
+    }
+
+    /// A list that always holds something.
+    const fn fixed(one: &'static str, all: &'static str) -> Self {
+        Self::new(one, all, "")
+    }
+
+    /// That none of `have` is named `said`, and the ones there are.
+    #[must_use]
+    pub fn refusal<T: Display>(self, said: &str, have: impl IntoIterator<Item = T>) -> String {
+        let have: Vec<String> = have.into_iter().map(|one| one.to_string()).collect();
+        let Self { one, all, none } = self;
+        let refused = format!("there is no {one} named {said}");
+        if have.is_empty() && none.is_empty() {
+            return refused;
+        }
+        if have.is_empty() {
+            return format!("{refused}: {none}");
+        }
+        let listed = have[..have.len().min(LISTED)].join(", ");
+        let more = match have.len().saturating_sub(LISTED) {
+            0 => String::new(),
+            more => format!(" and {more} more"),
+        };
+        format!("{refused}; {all}: {listed}{more}")
+    }
+}
+
+pub const AGENT: Kind = Kind::fixed("agent", "agents");
+pub const SHIFT: Kind = Kind::new(
+    "shift",
+    "shifts",
+    "there are no shifts yet; start a plan first",
+);
+pub const LIVE_SHIFT: Kind = Kind::new(
+    "live shift",
+    "live shifts",
+    "no shift is at work; start a plan first",
+);
+pub const PLAN: Kind = Kind::new(
+    "waiting plan",
+    "plans",
+    "no plan waits yet; make a plan first",
+);
+pub const ITEM: Kind = Kind::new("item", "items", "the list has no items yet; add one first");
+pub const OPEN_ITEM: Kind = Kind::new(
+    "open item",
+    "open items",
+    "every item is done or stopped; add one, or open one again",
+);
+pub const CATALOG: Kind = Kind::fixed("catalog", "catalogs");
+pub const ENTRY: Kind = Kind::new(
+    "entry",
+    "entries",
+    "the catalog holds nothing yet; add an entry first",
+);
+pub const DRAFT: Kind = Kind::new(
+    "draft",
+    "drafts",
+    "there are no drafts yet; add one first",
+);
+pub const CHARACTER: Kind = Kind::new(
+    "character",
+    "characters",
+    "there are no characters yet; make one first",
+);
+pub const LIBRARY: Kind = Kind::new(
+    "skill library",
+    "skill libraries",
+    "there are no skill libraries yet; add one first",
+);
+pub const SKILL: Kind = Kind::new(
+    "skill",
+    "skills",
+    "no library holds a skill yet; add a library first",
+);
+pub const SCHEDULE: Kind = Kind::new(
+    "schedule",
+    "schedules",
+    "there are no schedules yet; add one first",
+);
+pub const DECISION: Kind = Kind::new(
+    "open decision",
+    "open decisions",
+    "nothing waits for an answer",
+);
+pub const NOTICE: Kind = Kind::new("notice", "notices", "nothing was noticed");
+pub const ACTION: Kind = Kind::fixed("action", "actions");
+pub const PHASE: Kind = Kind::fixed("phase", "phases");
+pub const FORMAT: Kind = Kind::fixed("format", "formats");
+pub const ZONE: Kind = Kind::new(
+    "time zone",
+    "time zones like it",
+    "a time zone reads as region/city, such as America/New_York or Asia/Dubai",
+);

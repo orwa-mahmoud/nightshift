@@ -9,6 +9,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::fits;
 use nightshift_domain::layout::shift_name_ok;
 use nightshift_domain::naming::{is_device, keys, same_title, slug};
 use nightshift_domain::normal_form::composed;
@@ -255,6 +256,20 @@ pub fn find(site: &Site, name: &str) -> Option<Waiting> {
     })
 }
 
+/// The waiting plan `name` names.
+///
+/// # Errors
+/// No plan waits under that name, and the plans that do.
+pub fn named(site: &Site, name: &str) -> Result<Waiting, String> {
+    find(site, name).ok_or_else(|| no_plan(site, name))
+}
+
+/// That no plan waits under `said`, and the plans that do.
+#[must_use]
+pub fn no_plan(site: &Site, said: &str) -> String {
+    fits::PLAN.refusal(said, waiting(site).into_iter().map(|w| w.key))
+}
+
 /// The waiting plan something goes into under `name`: the one titled so, else the one in the folder
 /// of that name. `None` when it goes into a new plan.
 #[must_use]
@@ -485,20 +500,7 @@ fn refused(code: u8, message: &str) -> Refusal {
 /// The shift's punch list, the plan's name, and the identity of the work the plan comes from:
 /// the shift's plan identity, else its shift id.
 fn from_shift(site: &Site, run: &str) -> Result<(PathBuf, String, Option<String>), Refusal> {
-    let runs = site.planned_shifts();
-    let exists = nightshift_domain::layout::shift_dir(site.state(), run)
-        .is_some_and(|rel| site.state().root().join(rel).is_dir());
-    if !exists {
-        let list = if runs.is_empty() {
-            "none".to_owned()
-        } else {
-            runs.join(" ")
-        };
-        return Err(refused(
-            2,
-            &format!("there is no shift named {run}; shifts: {list}"),
-        ));
-    }
+    site.known_shift(run).map_err(|why| refused(2, &why))?;
     let one = site.for_shift(run);
     if one.is_live() {
         return Err(refused(2, &format!("{run} is armed")));

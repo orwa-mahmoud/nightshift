@@ -341,7 +341,7 @@ fn item_file(site: &Site, a: &Args) -> Result<PathBuf, Die> {
     if !site.keeps_shifts() {
         return Err(die(2, "--shift needs a workspace that keeps named shifts"));
     }
-    super::known_shift(site, &a.shift).map_err(|why| die(2, why))?;
+    site.known_shift(&a.shift).map_err(|why| die(2, why))?;
     let file = site
         .for_shift(&a.shift)
         .path("punch-list")

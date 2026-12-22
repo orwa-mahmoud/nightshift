@@ -17,6 +17,7 @@ use nightshift_domain::assignment_pick::character_id;
 use nightshift_domain::assignment_places::{self, Misread, Place, Placed};
 use nightshift_domain::assignment_resolve::{Available, Effective, Offer, Origin, Unusable};
 use nightshift_domain::character::{shift_brief, Book, Character};
+use nightshift_domain::fits;
 use nightshift_domain::layout::AGENT_RECORD;
 use nightshift_domain::plan_records::{self, HostSeat, RoleSeat};
 use nightshift_domain::rules::AGENTS_BLOCK;
@@ -292,6 +293,33 @@ pub fn effective(
 #[must_use]
 pub fn known(site: &Site, name: &str) -> bool {
     hosts::known(name) || worker::custom_load(site, name).is_ok()
+}
+
+/// Every agent the project can name: the hosts, then the custom agents its rules define.
+#[must_use]
+pub fn agents(site: &Site) -> Vec<String> {
+    let custom = worker::custom_rules(site)
+        .map(|rules| worker::custom_names(&rules))
+        .unwrap_or_default();
+    hosts::names()
+        .into_iter()
+        .map(str::to_owned)
+        .chain(custom)
+        .collect()
+}
+
+/// Why `name` is no agent the project can use: what keeps the custom agent of that name from
+/// running, else that there is none and the agents there are. `None` for an agent it can use.
+#[must_use]
+pub fn no_agent(site: &Site, name: &str) -> Option<String> {
+    if known(site, name) {
+        return None;
+    }
+    let agents = agents(site);
+    if agents.iter().any(|agent| agent == name) {
+        return worker::custom_load(site, name).err();
+    }
+    Some(fits::AGENT.refusal(name, agents))
 }
 
 /// The character and skills the agent of `site` works with: an agent's from its record, the

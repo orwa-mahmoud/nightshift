@@ -15,7 +15,7 @@ use nightshift_domain::agent_line;
 use nightshift_domain::commit_policy::Commits;
 use nightshift_domain::layout::AGENT_RECORD;
 use nightshift_domain::leaving::Why;
-use nightshift_domain::punch::{items, ItemState};
+use nightshift_domain::punch::{items, no_open_item, ItemState};
 use nightshift_domain::reading::Read;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_domain::team::Team;
@@ -265,7 +265,7 @@ fn check_worker(o: &Opts) -> Result<(), u8> {
         if o.host.is_empty() || hosts::known(&o.host) {
             return Ok(());
         }
-        return Err(usage_error(&super::unknown_host()));
+        return Err(usage_error(&super::unknown_host(&o.host)));
     }
     if !o.host.is_empty() {
         return Err(usage_error("--custom and --host cannot both be set"));
@@ -1530,19 +1530,15 @@ fn start(mut o: Opts) -> Result<(), u8> {
         .map(|i| i.label)
     else {
         return Err(super::refuse(
-            &format!(
-                "item no open item with id {} in {}",
-                o.item,
-                parent.name("punch-list")
-            ),
-            Some("pass the id of an open item, from its <!-- id: --> comment"),
+            &format!("item {}", no_open_item(&list, &o.item)),
+            Some("pass the id of an open item"),
         ));
     };
     let settled = seat::settle(&parent, &mut o)?;
     if o.custom.is_empty() && !hosts::known(&o.host) {
         return Err(usage_error(&format!(
             "the plan names nobody for this agent. {}",
-            super::unknown_host()
+            super::hosts_to_pass()
         )));
     }
     check_choice(&o)?;
@@ -1551,7 +1547,8 @@ fn start(mut o: Opts) -> Result<(), u8> {
         None
     } else {
         Some(worker::custom_load(&parent, &o.custom).map_err(|e| {
-            super::refuse(&format!("worker {e}"), Some("define it under agents.custom in rules.json, or work the item in the shift itself"))
+            let why = cast::no_agent(&parent, &o.custom).unwrap_or(e);
+            super::refuse(&format!("worker {why}"), Some("name one of them, define it under agents.custom in rules.json, or work the item in the shift itself"))
         })?)
     };
     let given = hand_out(o, parent, label, &settled, custom.as_ref(), &list)?;
