@@ -123,6 +123,14 @@ to compose the next shift. Earlier evidence can inform that work; a filed action
 History is kept indefinitely by default. Retention settings can make old generated records
 eligible for removal, but Archive previews the exact paths and requires an explicit confirmation
 before deleting them. Live work and owner-authored files are outside that pruning operation.
+
+When you have old shifts [condensed](commands.md#command-reference) into a short history, a set of rules
+decides what it keeps, such as every rejected option with its measured result. Settings in the app shows
+the rules in full under the project's archive settings, where you can edit them or go back to the built-in
+ones; `ns history-rules` does the same. They never approve a deletion, and they cannot drop the line that
+records one. When a later version changes the built-in rules, your copy stays as it is, and Settings,
+Health and Doctor show how the two differ.
+
 See [retention and archive settings](knobs.md#shift-handoff-and-archive) and the
 [Archive contract](../plugins/nightshift/skills/archive/SKILL.md) for the precise boundaries.
 

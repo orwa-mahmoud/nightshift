@@ -11,6 +11,7 @@ use nightshift_domain::migrate::{offer, Record};
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::{count_boxes, open_boxes_anywhere};
 use nightshift_domain::state_kind::{layout_note, StateKind};
+use nightshift_domain::template_copy::{self, Line};
 
 use crate::records::first_line;
 use crate::said::said;
@@ -31,6 +32,7 @@ mod rules;
 mod session;
 mod shift;
 mod target;
+mod templates;
 mod versions;
 
 use records::{inbox_lines, policy, provisioning, punch};
@@ -95,6 +97,8 @@ pub struct Finding {
     /// What the owner can choose between, when only they can say: the shift each choice is about,
     /// and the arguments of the command that makes it.
     pub choices: Vec<(String, Vec<String>)>,
+    /// What two files the finding is about say differently, for a page to show beside it.
+    pub difference: Vec<Line>,
 }
 
 #[derive(Default)]
@@ -120,6 +124,7 @@ impl Report {
             advice: None,
             fix: None,
             choices: Vec::new(),
+            difference: Vec::new(),
         });
     }
     fn fact(&mut self, said: Said) {
@@ -176,6 +181,15 @@ impl Report {
     fn fix(&mut self, command: &[&str]) {
         if let Some(last) = self.findings.last_mut().filter(|f| f.level != Level::Works) {
             last.fix = Some(command.iter().map(|w| (*w).to_owned()).collect());
+        }
+    }
+    /// What the two files the last warning is about say differently; the text report lists the lines
+    /// only one of them has.
+    fn differs(&mut self, lines: &[Line]) {
+        let differing = template_copy::differing(lines);
+        self.warns.extend(differing.iter().map(|l| format!("  {l}")));
+        if let Some(last) = self.findings.last_mut().filter(|f| f.level != Level::Works) {
+            last.difference = lines.to_vec();
         }
     }
     /// Reset, for a warning about runtime state nothing else can set right.
@@ -395,6 +409,10 @@ pub fn examine(site: &Site, origin: &Origin) -> (String, Vec<Finding>) {
     shift_state(&mut r, site, origin, &seen, staged);
     r.area = "rules";
     rules::rules(&mut r, site, origin);
+    r.area = "templates";
+    if let Some(plugin) = plugin::root() {
+        templates::templates(&mut r, site, &plugin);
+    }
     r.area = "hosts";
     session::session(&mut r, site, &mut seen);
     session::lease_lines(&mut r, site, origin, &mut seen);
@@ -528,6 +546,7 @@ fn hooks_finding(host: &str) -> Finding {
         advice: action.map(|a| a.words),
         fix,
         choices: Vec::new(),
+        difference: Vec::new(),
     }
 }
 

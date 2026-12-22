@@ -211,5 +211,10 @@
       "title": "This browser is not signed in",
       "body": "Each start of Nightshift prints a new link in the terminal. Open it in this browser, and this page carries on by itself."
     }
+  },
+  "difference": {
+    "label": "The two files, line by line",
+    "own": "Only in yours",
+    "built-in": "Only in the built-in version"
   }
 }

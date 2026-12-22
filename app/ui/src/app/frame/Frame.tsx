@@ -4,6 +4,7 @@ import { LAYOUT } from "@core/constants";
 import { useMediaQuery } from "@mantine/hooks";
 import { clickCall, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
+import { HistoryRulesActions } from "@shared/settings/HistoryRulesActions";
 import { useSettings } from "@shared/settings/use-settings";
 import { Suspense, useCallback, useMemo, useState } from "react";
 import { Outlet, useLocation, useMatch } from "react-router";
@@ -97,6 +98,7 @@ export const Frame = () => {
       <AgentActions />
       <DraftActions />
       <FindingActions />
+      <HistoryRulesActions />
       <UpdateActions />
       <GuidedHighlight />
       <CatalogBridge onMoved={onMoved} />

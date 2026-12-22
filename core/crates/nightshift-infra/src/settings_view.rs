@@ -88,7 +88,7 @@ fn plan_file(site: &Site, key: &str) -> Result<PathBuf, String> {
 }
 
 /// The project's rules: what its own file holds.
-fn project_rules(site: &Site) -> Result<Map<String, Value>, String> {
+pub(crate) fn project_rules(site: &Site) -> Result<Map<String, Value>, String> {
     match site.path("rules").filter(|f| f.is_file()) {
         Some(file) => rule_change::document(&file),
         None => Ok(Map::new()),

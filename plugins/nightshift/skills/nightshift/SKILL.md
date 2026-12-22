@@ -194,7 +194,8 @@ From the table you already read, the `receipts.*` rows decide the receipts. `rec
 means write no receipt files; every other record stays exactly as honest.
 
 The shape of every item file is What was delivered · Why · Tried and rejected · Verification ·
-Not verified · Check it yourself · Outputs · Parked decisions and snags. When the
+Not verified · Check it yourself · Outputs · Parked decisions and snags. Tried and rejected gives the
+measured result of each option and how it was measured, or says that nothing was measured. When the
 `receipts.templatePath` row names the owner's template, follow that template instead. An item
 with a `- Receipt: <key>` bullet takes that entry of the receipts catalog instead; the
 start notice names its file.

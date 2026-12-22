@@ -39,6 +39,8 @@ export const QUERY_KEYS = {
   /** Every setting of a project, a waiting plan or a shift. */
   ruleSettingsOf: (projectId: string) => ["rule-settings", projectId] as const,
   ruleSettings: (projectId: string, place: string) => ["rule-settings", projectId, place] as const,
+  /** Under the project's settings, one of which names the rules' file. */
+  historyRules: (projectId: string) => ["rule-settings", projectId, "history-rules"] as const,
   history: (projectId: string) => ["history", projectId] as const,
   /** The records the project's condensed history stands for, checked against its summaries. */
   originals: (projectId: string) => ["history", projectId, "originals"] as const,

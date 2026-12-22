@@ -5,6 +5,8 @@ import { useFailureText } from "@shared/api/failure";
 import { QueryState } from "@shared/ui/QueryState";
 import { memo, useDeferredValue, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { HISTORY_RULES_SETTING } from "./history-rules";
+import { HistoryRules } from "./HistoryRules";
 import { groupOf, RULE_GROUPS, useRuleWords } from "./rule-words";
 import { type SettingsPlace, useRuleSettings, useSetRuleSetting } from "./rules";
 
@@ -132,6 +134,8 @@ const Row = memo(function Row({ projectId, place, setting }: Readonly<{ projectI
   const stands = standsAnyway(setting.value, otherwise);
   const canReset = !stands && setting.source === (own ? "own" : "project");
   const disabled = change.isPending || !setting.changeable;
+  /** The project's history rules are read, edited and reset in full below their own setting. */
+  const holdsRules = !own && setting.name === HISTORY_RULES_SETTING;
   return (
     <Stack gap={4} py={6} data-setting data-testid="rule-setting" data-name={setting.name} data-source={setting.source} data-differs={setting.differs}>
       <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
@@ -170,7 +174,7 @@ const Row = memo(function Row({ projectId, place, setting }: Readonly<{ projectI
         </Stack>
         <Group gap="xs" align="flex-start" wrap="nowrap">
           <Control setting={setting} label={name} disabled={disabled} onSave={(value) => { change.mutate({ name: setting.name, value }); }} />
-          {canReset && setting.changeable && (
+          {canReset && setting.changeable && !holdsRules && (
             <Button size="compact-xs" variant="subtle" disabled={change.isPending} onClick={() => { change.mutate({ name: setting.name, reset: true }); }}>
               {t(own ? "rules.useProject" : "rules.useDefault")}
             </Button>
@@ -182,6 +186,7 @@ const Row = memo(function Row({ projectId, place, setting }: Readonly<{ projectI
           {failure(change.error)}
         </Text>
       )}
+      {holdsRules && <HistoryRules projectId={projectId} />}
     </Stack>
   );
 });

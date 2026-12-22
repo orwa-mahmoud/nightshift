@@ -134,6 +134,7 @@ pub mod status;
 pub mod subagent;
 pub mod support_bundle;
 pub mod team;
+pub mod template_copy;
 pub mod time_states;
 pub mod timeline;
 pub mod told_commands;

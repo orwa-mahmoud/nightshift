@@ -1586,6 +1586,31 @@
       "host-default": "The agent's own"
     }
   },
+  "historyRules": {
+    "title": "The rules in use",
+    "source": {
+      "built-in": "Built-in",
+      "copy": "Your copy"
+    },
+    "limits": "These rules only decide what the history keeps. They never approve a deletion, and the line that says what was removed always stays.",
+    "edit": "Edit",
+    "copyNote": "Saving writes a copy for this project, which is used from then on.",
+    "reset": "Reset to built-in",
+    "resetAsk": {
+      "gone": "The built-in rules are used again, and your copy is deleted.",
+      "stays": "The built-in rules are used again. Your file {{path}} stays where it is.",
+      "missing": "The built-in rules stay in use, and the project no longer looks for {{path}}."
+    },
+    "standing": {
+      "current": "Your copy is up to date with the built-in rules.",
+      "changed": "The built-in rules have changed since your copy was made from version {{version}}. Your copy is used as it is.",
+      "gone": "Nightshift no longer has the file your copy was made from. Your copy is used as it is.",
+      "unmarked": "Your copy does not say which built-in version it was made from, so the two cannot be compared by version. This is how they differ now.",
+      "missing": "{{path}} cannot be read in this project, so the built-in rules are used."
+    },
+    "seen": "I have compared them",
+    "seenHint": "Your rules stay as they are, and this notice returns when the built-in rules change again."
+  },
   "itemCount_one": "{{count}} item",
   "itemCount_other": "{{count}} items"
 }

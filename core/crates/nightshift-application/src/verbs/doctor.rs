@@ -18,20 +18,34 @@ fn fail(message: &str) -> u8 {
     1
 }
 
+/// One finding as the Health page reads it.
+fn finding_json(f: &Finding) -> serde_json::Value {
+    let choices: Vec<_> = f
+        .choices
+        .iter()
+        .map(|(shift, fix)| serde_json::json!({ "shift": shift, "fix": fix }))
+        .collect();
+    let mut found = serde_json::json!({
+        "level": f.level.word(),
+        "area": f.area,
+        "text": f.text,
+        "words": f.words.json(),
+        "action": f.action,
+        "advice": f.advice.as_ref().map(nightshift_infra::said::Words::json),
+        "fix": f.fix,
+        "choices": choices,
+    });
+    if !f.difference.is_empty() {
+        found["difference"] = crate::app::templates::lines_json(&f.difference);
+    }
+    found
+}
+
 /// The findings of one report as the Health page reads them, under the shift they are about.
 fn findings_json(shift: Option<&str>, findings: &[Finding]) -> serde_json::Value {
     serde_json::json!({
         "shift": shift,
-        "findings": findings.iter().map(|f| serde_json::json!({
-            "level": f.level.word(),
-            "area": f.area,
-            "text": f.text,
-            "words": f.words.json(),
-            "action": f.action,
-            "advice": f.advice.as_ref().map(nightshift_infra::said::Words::json),
-            "fix": f.fix,
-            "choices": f.choices.iter().map(|(shift, fix)| serde_json::json!({ "shift": shift, "fix": fix })).collect::<Vec<_>>(),
-        })).collect::<Vec<_>>(),
+        "findings": findings.iter().map(finding_json).collect::<Vec<_>>(),
     })
 }
 

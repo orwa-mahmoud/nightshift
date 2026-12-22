@@ -13,11 +13,14 @@ import { OwnerChoice } from "./OwnerChoice";
 import { Fold } from "./parts";
 import { InlineText } from "@shared/markdown/InlineText";
 import { RESET_VERB, ResetShift } from "@shared/shifts/ResetShift";
+import { Difference } from "@shared/templates/Difference";
 import { adviceText, foundText } from "./wording";
 
 /** Three lines of small text; a longer "what to do" folds to them, the rest one click away. */
 const LONG_TEXT_HEIGHT = 66;
 
+/** The command that notes the person has compared a template with the built-in one: it repairs nothing, so its button says what it is. */
+const COMPARED_VERB = "templates";
 
 /** One finding: how it stands, what was found, what to do, and the button or the command that does it. */
 const FindingRow = ({ projectId, placed, onFix, fixing }: Readonly<{ projectId: string; placed: PlacedFinding; onFix: (fix: readonly string[]) => void; fixing: boolean }>) => {
@@ -53,12 +56,17 @@ const FindingRow = ({ projectId, placed, onFix, fixing }: Readonly<{ projectId: 
             </Text>
           </Spoiler>
         )}
+        {finding.difference !== undefined && (
+          <Fold title={t("difference")}>
+            <Difference lines={finding.difference} />
+          </Fold>
+        )}
         {finding.choices.length > 0 && <OwnerChoice projectId={projectId} finding={finding} onFix={onFix} fixing={fixing} />}
         {finding.fix !== null && finding.fix[0] === RESET_VERB && <ResetShift projectId={projectId} shift={finding.fix.at(-1) ?? ""} />}
         {command !== null && (
           <Group gap="xs" wrap="wrap" align="center">
             <Button size="compact-sm" loading={fixing} onClick={() => { if (finding.fix !== null) onFix(finding.fix); }}>
-              {t("fix")}
+              {t(finding.fix?.[0] === COMPARED_VERB ? "compared" : "fix")}
             </Button>
             {/* The advice above often names the very command; it is said once. */}
             {advice?.includes(command) !== true && (

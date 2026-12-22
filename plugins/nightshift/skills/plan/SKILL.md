@@ -208,46 +208,44 @@ later, no scripts that change the project, and no handing the change to another 
 
 ## 5. Keep the plan's discussion current
 
-Each plan's `plans/<key>/discussion.md` is the room's notebook for that plan. Write it as
-the discussion moves — it needs no permission, and it is what lets compaction, a closed tab or a new
-day lose nothing. Start it under `# Discussion — <name>` and a `---` rule, one entry per topic below
-the rule:
+Each plan's `plans/<key>/discussion.md` is its notebook. Write it as the discussion moves, without
+asking, so compaction, a closed tab or a new day loses nothing. Start it under `# Discussion — <name>`
+and a `---` rule, one entry per topic below the rule:
 
 ```text
 - **<topic>** · open since <YYYY-MM-DD HH:MM (UTC±HH:MM)>
   - Where we are: <the exact point the conversation reached, and the next question>
   - Decided: <decision> — <why>
-  - Rejected: <option> — <the reason>
+  - Rejected: <option> — <the reason, as below> · <open, conditional or closed>
   - Open: <a question still waiting for an answer>
 ```
 
 - Start an entry when a new plan starts, in the device's local time with its offset.
 - Add a `Decided:`, `Rejected:` or `Open:` line the moment one is settled or raised, and rewrite
   `Where we are` at every natural pause. Answered `Open:` lines become `Decided:` lines.
-- **A rejected option stays rejected.** Never propose it again unless there is new evidence, and then
-  name the evidence and the earlier reason together.
+- **A rejected option** says what was tried, the measured result, how it was measured and why it stopped.
+  Mark the reason open (weak or out of date), conditional (true only while something named holds) or
+  closed (clear and proven). Only a closed reason stops a new try, until you can name new evidence.
 - When the owner sets a plan aside, append ` · dropped: <why>` to the entry's first line.
 
 Each independent question gets a thread file of its own in the plan's `decisions/` folder, named by
-the topic, holding one entry in the shape
-above under a `# Decision thread — <question>` heading and a `---` rule, instead of an entry in the
-discussion. Related questions stay in one thread; an
-unrelated one opens a new file, so teammates on separate branches never edit the same file. Save a question to its thread the moment it is raised and an answer
-the moment it arrives, so a teammate who pulls sees it before the plan is approved. `plan-enter`
-lists every open thread from the files themselves (`open thread:`), so no index needs an edit. The
-plan's `Record:` line names its discussion and its threads.
+the topic: one entry in the shape above under `# Decision thread — <question>` and a `---` rule, not an
+entry in the discussion. Related questions share a thread; an unrelated one opens a new file, so
+teammates on separate branches never edit the same one. Save a question when it is raised and its
+answer when it arrives, so a teammate who pulls sees both. `plan-enter` lists every open thread by
+itself (`open thread:`), so no index needs an edit. The plan's `Record:` line names its discussion and
+its threads.
 
 ## 6. Draft as you go — each write on the owner's yes
 
 Draft an item as soon as the discussion settles it, and keep going to the
 next. When the owner agrees with an item, write it under `## Items` in the plan's file and say what
 was written. When the discussion changes an item already
-written, edit it in place and say what changed. Agreement with the item itself is the yes; agreement
-with an idea is not. Nothing reaches the plan that the owner has not agreed to.
+written, edit it in place and say what changed. Agreement with the item itself is the yes;
+agreement with an idea is not, and nothing reaches the plan without a yes.
 
-The ready shifts are items this room can offer, from the same index Hunt uses. Run
-`ns catalog-index` and offer each entry that fits, one line with its ending. Read an entry in full only when the
-owner might take it. On a yes, paste its item under `## Items`, and write into `## Gates` what
+The ready shifts are items this room can offer: run `ns catalog-index` and offer each entry that fits,
+one line with its ending. Read an entry in full only when the owner might take it. On a yes, paste its item under `## Items`, and write into `## Gates` what
 the entry says to write there. A closing item is pasted last, so the plan shows it.
 
 Keep the plan's notes in a `## Plan` section just above `## Items`, written with its first item and

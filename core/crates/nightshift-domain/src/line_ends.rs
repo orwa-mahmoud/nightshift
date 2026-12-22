@@ -5,8 +5,8 @@
 /// takes the end most lines have.
 const MOST_COMPARED: usize = 4_000_000;
 
-/// A line without its end, and that end.
-fn lines(text: &str) -> Vec<(&str, &str)> {
+/// Each line of `text` without its end, and that end.
+pub(crate) fn lines(text: &str) -> Vec<(&str, &str)> {
     text.split_inclusive('\n')
         .map(|line| {
             let bare = line.strip_suffix('\n').unwrap_or(line);
@@ -49,7 +49,7 @@ fn longest_runs(old: usize, new: usize, same: impl Fn(usize, usize) -> bool) -> 
 }
 
 /// For each line of `after`, the line of `before` it still is.
-fn still(before: &[(&str, &str)], after: &[(&str, &str)]) -> Vec<Option<usize>> {
+pub(crate) fn still(before: &[(&str, &str)], after: &[(&str, &str)]) -> Vec<Option<usize>> {
     let same = |b: usize, a: usize| before[b].0 == after[a].0;
     let mut out = vec![None; after.len()];
     let least = before.len().min(after.len());

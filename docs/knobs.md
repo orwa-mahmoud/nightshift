@@ -824,13 +824,15 @@ history, after previewing the exact paths and asking. See [Archive and continue]
 | `root` | `archive` | Directory the shift folders live in, relative to `.nightshift/`. The name is yours; where it sits is not — an absolute path, a path containing `..`, or a symlink is refused rather than followed, and Archive says so. Writing outside the state area is an unsupported request, not a setting |
 | `layout` | `name` | `name` uses the name on the punch list's title line (`# Punch List — Archive follow-ups` files under `archive-follow-ups`); `date` files the first shift of a day under `YYYY-MM-DD` and each later one under `YYYY-MM-DD-shift-2`, `-shift-3` and so on; `shift` gives each shift a `shift-<id>` directory; `date-name` uses both (`YYYY-MM-DD-archive-follow-ups`). A shift with no name files by date, and a name another shift holds takes `-shift-2`, `-shift-3`. Every way, the shift's whole folder moves in, its punch list, receipts, agents and runtime files directly inside, and filing a shift again returns to the folder its id claimed |
 | `templatePath` | `""` | A Markdown template for the summary Archive prints: wording and layout only, on the same terms as the handoff template |
-| `historyTemplatePath` | `""` | A Markdown file saying what `/nightshift:organize-history` and `/nightshift:history-cleanup` keep and drop, relative to the workspace. Empty uses the plugin's [`keep-drop.md`](../plugins/nightshift/skills/nightshift/references/history/keep-drop.md); copy it and edit the copy. It shapes the condensed history and never authorizes a deletion |
+| `historyTemplatePath` | `""` | A Markdown file saying what `/nightshift:organize-history` and `/nightshift:history-cleanup` keep and drop, relative to the workspace. Empty uses the plugin's [`keep-drop.md`](../plugins/nightshift/skills/nightshift/references/history/keep-drop.md). Read the rules in use, change them or go back to the built-in ones in the app's Settings, or with `ns history-rules`; the first change makes your copy, `.nightshift/settings/history-rules.md`, and sets this. They shape the condensed history, never authorize a deletion and never drop a `Removed:` line |
 
 A template copied from a plugin file opens with a marker line naming the file, the plugin version
-and a SHA-256 digest of the plugin's copy. Customize and Doctor compare it with the plugin's file
-now and report each template a setting names as `current`, `behind` (the plugin's file has changed
-since), `gone`, `unmarked` or `missing`. It never rewrites an owner file; Doctor lists the same lines
-as warnings.
+and a SHA-256 digest of the plugin's copy. `ns templates` compares it with the plugin's file now and
+reports each template a setting names as `current`, `changed` (the plugin's file has changed since),
+`gone`, `unmarked` or `missing`, with the lines that differ. Doctor and the app's Health page say the
+same, and for the history rules so does the app's Settings. None of them changes your file. When you have
+compared the two, `ns templates --seen --setting <name>` renews the marker line alone, and the notice
+ends until the plugin's file changes again.
 
 `shifts` decides how the folder a shift lives in from Start until it is filed is named, under
 `.nightshift/shifts/`. Start moves the plan's own folder there whole.

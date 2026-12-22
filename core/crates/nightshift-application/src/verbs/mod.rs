@@ -23,6 +23,7 @@ pub mod experience;
 mod export_support;
 mod extend;
 mod files;
+mod history_rules;
 mod hosts;
 mod integrate;
 mod link_workspace;
@@ -73,6 +74,7 @@ pub(crate) mod start_watchman;
 mod status;
 mod stop_shift;
 mod tick;
+mod templates;
 mod time_states;
 mod wait_agents;
 mod work_mode;
@@ -134,6 +136,7 @@ const VERBS: &[(&str, Verb, &str)] = &[
     verb!("export-support", export_support::run),
     verb!("extend", extend::run),
     verb!("files", files::run),
+    verb!("history-rules", history_rules::run),
     verb!("hosts", hosts::run),
     verb!("integrate", integrate::run),
     verb!("migrate-state", migrate_state::run),
@@ -181,6 +184,7 @@ const VERBS: &[(&str, Verb, &str)] = &[
     verb!("start-watchman", start_watchman::run),
     verb!("status", status::run),
     verb!("tick", tick::run),
+    verb!("templates", templates::run),
     verb!("time-states", time_states::run),
     verb!("stop-shift", stop_shift::run_stop),
     verb!("wait-agents", wait_agents::run),
