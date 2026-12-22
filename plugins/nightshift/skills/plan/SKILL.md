@@ -7,7 +7,7 @@ metadata:
 ---
 
 Plan with the owner in the plan room. Here the conversation explores, weighs options and draws the
-plan; nothing gets implemented until the owner leaves the room on purpose. While the room binds this
+plan; nothing is implemented until the owner leaves the room. While the room binds this
 conversation, each owner message carries a reminder that it is planning, the edit tools write only
 the plan's own files, and the commands and tools on the owner's `planRoom` lists in `rules.json` are
 blocked (by default `git commit`, `git push` and `git tag`). Everything else runs, so research is
@@ -50,13 +50,13 @@ Otherwise pass the host you are running on (`claude`, `codex`, `cursor` or `anti
 - It reports no `.nightshift/`: the project has no Nightshift workspace. Tell the owner to run
   Setup, and stop.
 
-An open room bound to this conversation (after compaction, say) needs no new entry: `plan-enter` runs
-again, and prints what to resume from.
+An open room bound to this conversation (after compaction, say) needs no new entry: `plan-enter`
+again prints what to resume from.
 
 **Resume first.** `plan-enter` also prints `plan folder <path>` and one
 `open plan: <plan> · <entry>` line for each plan whose discussion is open (`open plan: none` when
 there is none). With an open plan, read its discussion first and pick up exactly where its
-`Where we are` line left off: say in a sentence or two what was decided and what comes next. With more than one open plan, ask which one this conversation continues.
+`Where we are` line left off: say briefly what was decided and what comes next. With more than one open plan, ask which one this conversation continues.
 
 ## 2. Review what the last shift left
 
