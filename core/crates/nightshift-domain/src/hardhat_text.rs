@@ -182,13 +182,13 @@ fn keeps_to_worktree(normalized: &str, cwd: &str, ns: &str) -> bool {
     // A `cd` that fails leaves the command where it was.
     in_copy(folder)
         && (in_copy(cwd) || !cwd.contains(STATE_FOLDER))
-        && words(rest).all(|word| {
-            !word.contains(['$', '~', '`'])
-                && !word.contains(STATE_FOLDER)
-                && !word.contains("..")
-                && !word.contains(".*/")
-                && !word.contains(".?")
-                && !(word.starts_with('/') && root.starts_with(word))
+        && !words(rest).any(|word| {
+            word.contains(['$', '~', '`'])
+                || word.contains(STATE_FOLDER)
+                || word.contains("..")
+                || word.contains(".*/")
+                || word.contains(".?")
+                || (word.starts_with('/') && root.starts_with(word))
         })
 }
 
@@ -211,7 +211,7 @@ pub fn lease_metadata_only(cmd: &str, cwd: &str, ns: &str, run_rel: Option<&str>
         } else {
             seg.clone()
         };
-        if named(&probe) && !(lists_or_tests(&seg) && !writes(&seg, &named)) {
+        if named(&probe) && (writes(&seg, &named) || !lists_or_tests(&seg)) {
             return false;
         }
         if piped && !prints_input(&seg) {
@@ -253,7 +253,6 @@ fn segments(cmd: &str) -> Option<Vec<(bool, String)>> {
                 seg.extend(rest.next());
                 continue;
             }
-            (Some(_), _) => {}
             (None, '\'') if seg.ends_with('$') => return None,
             (None, '#') if seg.is_empty() || seg.ends_with(char::is_whitespace) => return None,
             (None, '\'' | '"') => quote = Some(c),
@@ -269,7 +268,7 @@ fn segments(cmd: &str) -> Option<Vec<(bool, String)>> {
                 seg.clear();
                 continue;
             }
-            (None, _) => {}
+            _ => {}
         }
         seg.push(c);
     }
