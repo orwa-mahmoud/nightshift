@@ -29,6 +29,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { addProject, removeProject, setUpProject, useFoundProjects, usePlugin } from "./api";
 import { OlderProject } from "@shared/projects/OlderProject";
+import { ProjectMenu } from "./ProjectMenu";
 import { SetupDialog } from "./SetupDialog";
 import classes from "./projects.module.css";
 import { ProjectDecisions, ProjectDrafts, ProjectFindings, ProjectNow, ProjectPlans, ProjectShifts, useProjectsNow, waitingDrafts } from "./ProjectNow";
@@ -74,14 +75,20 @@ const PluginVersion = () => {
 
 type Click = (key: string, args: Record<string, unknown>) => Promise<unknown>;
 
+/** What the list does to a project: opens its setup, or takes it off the list. */
+interface ProjectTools {
+  readonly setUp: (project: ProjectSummary) => void;
+  readonly remove: (project: ProjectSummary) => void;
+}
+
 /** The one thing a project that is not ready needs: setting up, migrating, or taking off the list. */
-const NextStep = ({ project, click, onSetUp }: Readonly<{ project: ProjectSummary; click: Click; onSetUp: (project: ProjectSummary) => void }>) => {
+const NextStep = ({ project, tools }: Readonly<{ project: ProjectSummary; tools: ProjectTools }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   if (project.state === PROJECT_STATES.notSetUp) {
     return (
       <Button size="compact-xs" variant="light" onClick={(event) => {
           event.stopPropagation();
-          onSetUp(project);
+          tools.setUp(project);
         }}>
         {t("add.setUp", { name: project.name })}
       </Button>
@@ -92,7 +99,7 @@ const NextStep = ({ project, click, onSetUp }: Readonly<{ project: ProjectSummar
   return (
     <Button size="compact-xs" variant="subtle" color="red" title={t("removeHint")} onClick={(event) => {
         event.stopPropagation();
-        void click("project.remove", { projectId: project.id });
+        tools.remove(project);
       }}>
       {t("remove")}
     </Button>
@@ -182,7 +189,7 @@ const FoundProjects = ({ click }: Readonly<{ click: Click }>) => {
 const NowCell = ({ now, children }: Readonly<{ now: ProjectOverview | undefined; children: (now: ProjectOverview) => ReactNode }>) => (now === undefined ? null : <>{children(now)}</>);
 
 /** The projects table's columns. */
-const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, click: Click, onSetUp: (project: ProjectSummary) => void, nowOf: (projectId: string) => ProjectOverview | undefined): ColumnInput<ProjectSummary>[] => [
+const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, tools: ProjectTools, nowOf: (projectId: string) => ProjectOverview | undefined): ColumnInput<ProjectSummary>[] => [
   { key: "name", header: t("columns.name"), sortable: true, sortValue: (project) => project.name, accessor: (project) => <Text size="sm" fw={500} style={{ whiteSpace: "nowrap" }}>{project.name}</Text> },
   { key: "path", header: t("columns.path"), accessor: (project) => <PathText path={project.path} size="xs" c="dimmed" maw={220} /> },
   {
@@ -206,11 +213,11 @@ const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, click: Clic
       </Badge>
     ),
   },
-  { key: "next", header: "", accessor: (project) => <NextStep project={project} click={click} onSetUp={onSetUp} /> },
+  { key: "next", header: "", accessor: (project) => <Group gap="xs" wrap="nowrap" justify="flex-end"><NextStep project={project} tools={tools} />{project.state !== PROJECT_STATES.missing && <ProjectMenu project={project} onRemove={tools.remove} />}</Group> },
 ];
 
 /** One project's card: its name, folder and state; a ready one opens its page, any other offers its next step. */
-const ProjectCard = ({ project, click, onSetUp }: Readonly<{ project: ProjectSummary; click: Click; onSetUp: (project: ProjectSummary) => void }>) => {
+const ProjectCard = ({ project, tools }: Readonly<{ project: ProjectSummary; tools: ProjectTools }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   const ready = project.state === PROJECT_STATES.ready;
   return (
@@ -228,13 +235,14 @@ const ProjectCard = ({ project, click, onSetUp }: Readonly<{ project: ProjectSum
             {t(`state.${project.state}`)}
           </Badge>
         )}
+        {project.state !== PROJECT_STATES.missing && <ProjectMenu project={project} onRemove={tools.remove} />}
       </Group>
       <PathText path={project.path} size="xs" c="dimmed" />
       {ready ? (
         <ProjectNow projectId={project.id} />
       ) : (
         <Group justify="flex-end" mih={22}>
-          <NextStep project={project} click={click} onSetUp={onSetUp} />
+          <NextStep project={project} tools={tools} />
         </Group>
       )}
     </Stack>
@@ -397,8 +405,9 @@ export const ProjectsPage = () => {
     return receipt.status === RECEIPT_STATUSES.executed ? (receipt.result as SetupResponse) : undefined;
   };
   const now = useProjectsNow();
-  const projectsColumns = useMemo(() => projectsColumnsOf(t, click, setSettingUp, now.of), [t, click, now.of]);
-  const projectCard = useCallback((project: ProjectSummary) => <ProjectCard project={project} click={click} onSetUp={setSettingUp} />, [click]);
+  const tools = useMemo<ProjectTools>(() => ({ setUp: setSettingUp, remove: (project) => void click("project.remove", { projectId: project.id }) }), [click]);
+  const projectsColumns = useMemo(() => projectsColumnsOf(t, tools, now.of), [t, tools, now.of]);
+  const projectCard = useCallback((project: ProjectSummary) => <ProjectCard project={project} tools={tools} />, [tools]);
   const openReady = useCallback((project: ProjectSummary) => { if (project.state === PROJECT_STATES.ready) void open(project.id); }, [open]);
 
   useAction(

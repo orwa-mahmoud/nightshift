@@ -67,7 +67,7 @@
     "setUpDone": "{{name}} is set up and ready."
   },
   "remove": "Remove from the list",
-  "removeHint": "Its folder and records stay where they are.",
+  "removeHint": "Its folder and records stay where they are, and you can add it again at any time.",
   "setup": {
     "title": "Set up Nightshift in {{name}}",
     "intro": "Every choice starts on the value Nightshift ships with. Change what you want, or set up as it is; each one can be changed later.",
@@ -137,6 +137,13 @@
     "drafts_other": "{{count}} drafts waiting",
     "nothing": "Nothing here yet",
     "unreadable": "Its records could not be read. See Health",
-    "idle": "Nothing is waiting"
-  }
+    "idle": "Nothing is waiting",
+    "damaged": "Its settings file is damaged. See Health"
+  },
+  "removeTitle": "Remove {{name}} from the list?",
+  "more": "More for {{name}}",
+  "damaged": "This project's settings file cannot be used, so no shift can start here.",
+  "damagedGo": "See what to do in Health",
+  "gone": "Nightshift cannot find this project's folder: {{path}}. Put the folder back, or remove the project from the list.",
+  "goneGo": "Open the projects list"
 }

@@ -67,7 +67,7 @@
     "setUpDone": "{{name}} 已设置完成，可以使用。"
   },
   "remove": "从列表移除",
-  "removeHint": "它的文件夹和记录仍留在原处。",
+  "removeHint": "它的文件夹和记录仍留在原处，你可以随时重新添加。",
   "setup": {
     "title": "在 {{name}} 中设置 Nightshift",
     "intro": "每个选项都以 Nightshift 的默认值开始。可以按需更改，也可以直接完成设置；以后随时可以再改。",
@@ -133,6 +133,13 @@
     "drafts_other": "{{count}} 份草稿等待处理",
     "nothing": "这里还没有内容",
     "unreadable": "无法读取它的记录。请查看“健康状况”",
-    "idle": "没有等待处理的内容"
-  }
+    "idle": "没有等待处理的内容",
+    "damaged": "它的设置文件已损坏。请查看“健康状况”"
+  },
+  "removeTitle": "从列表移除 {{name}}？",
+  "more": "{{name}} 的更多操作",
+  "damaged": "此项目的设置文件无法使用，因此这里无法启动任何班次。",
+  "damagedGo": "在“健康状况”中查看处理方法",
+  "gone": "Nightshift 找不到此项目的文件夹：{{path}}。请将文件夹放回原处，或从列表移除该项目。",
+  "goneGo": "打开项目列表"
 }
