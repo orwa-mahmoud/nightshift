@@ -7,7 +7,7 @@ import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { useFormat } from "@shared/format";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconMessageQuestion, IconTerminal2 } from "@tabler/icons-react";
 import { AskFrame } from "@shared/approval/AskFrame";
@@ -69,19 +69,51 @@ const Asked = ({ input }: Readonly<{ input: PendingAsk["input"] }>) => {
 
 type Question = NonNullable<PendingAsk["questions"]>[number];
 
-/** One question: the answers its agent offers, or a field for the person's own words when it offers none. */
-const QuestionField = ({ question: { question, options }, answer, onAnswer }: Readonly<{ question: Question; answer: string; onAnswer: (answer: string) => void }>) => {
+/** The choice that stands for the person's own words; an option the agent offers is named by its place. */
+const OWN_WORDS = "own-words";
+
+/**
+ * One question: the answers its agent offers, with a choice of the person's own words where the
+ * agent takes them, or a field alone when it offers none. Words once written stay while another
+ * answer is looked at.
+ */
+const QuestionField = ({ question: { question, options, other }, onAnswer }: Readonly<{ question: Question; onAnswer: (answer: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
+  const [picked, setPicked] = useState("");
+  const [words, setWords] = useState("");
   const asked = <span dir="auto">{question}</span>;
-  if (options.length === 0) return <Textarea label={asked} placeholder={t("ask.write")} value={answer} onChange={(event) => { onAnswer(event.currentTarget.value); }} dir={answer === "" ? undefined : "auto"} autosize minRows={1} maxRows={6} />;
+  const field = (label: Readonly<{ label: ReactNode } | { "aria-label": string }>) => (
+    <Textarea
+      {...label}
+      placeholder={t("ask.write")}
+      value={words}
+      onChange={(event) => {
+        setWords(event.currentTarget.value);
+        onAnswer(event.currentTarget.value);
+      }}
+      dir={words === "" ? undefined : "auto"}
+      autosize
+      minRows={1}
+      maxRows={6}
+    />
+  );
+  if (options.length === 0) return field({ label: asked });
+  const pick = (choice: string) => {
+    setPicked(choice);
+    onAnswer(choice === OWN_WORDS ? words : (options[Number(choice)] ?? ""));
+  };
   return (
-    <Radio.Group label={asked} value={answer} onChange={onAnswer}>
-      <Stack gap={4} mt={4}>
-        {options.map((option) => (
-          <Radio key={option} value={option} label={<span dir="auto">{option}</span>} />
-        ))}
-      </Stack>
-    </Radio.Group>
+    <Stack gap="xs">
+      <Radio.Group label={asked} value={picked} onChange={pick}>
+        <Stack gap={4} mt={4}>
+          {options.map((option, index) => (
+            <Radio key={option} value={String(index)} label={<span dir="auto">{option}</span>} />
+          ))}
+          {other && <Radio value={OWN_WORDS} label={t("ask.other")} />}
+        </Stack>
+      </Radio.Group>
+      {picked === OWN_WORDS && field({ "aria-label": t("ask.write") })}
+    </Stack>
   );
 };
 
@@ -132,7 +164,7 @@ export const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string;
           <Asked input={ask.input} />
         ) : (
           questions.map((question) => (
-            <QuestionField key={question.question} question={question} answer={chosen[question.question] ?? ""} onAnswer={(answer) => { setChosen((now) => ({ ...now, [question.question]: answer })); }} />
+            <QuestionField key={question.question} question={question} onAnswer={(answer) => { setChosen((now) => ({ ...now, [question.question]: answer })); }} />
           ))
         )}
         {isUnanswered && (

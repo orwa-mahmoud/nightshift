@@ -1,6 +1,6 @@
 import type { SessionDetail } from "@contracts/chat";
 import { DEFAULT_VOICE } from "@contracts/settings";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -91,13 +91,34 @@ describe("a conversation", () => {
 
   it("takes the person's own words for a question that offers no answers", async () => {
     const question = "What should it be called?";
-    shown = { ...DETAIL, pending: [{ requestId: "r2", tool: "AskUserQuestion", input: {}, questions: [{ question, options: [] }] }] };
+    shown = { ...DETAIL, pending: [{ requestId: "r2", tool: "AskUserQuestion", input: {}, questions: [{ question, options: [], other: true }] }] };
     start();
     const answer = await screen.findByRole("button", { name: "Answer" });
     expect(answer).toBeDisabled();
     await userEvent.type(screen.getByRole("textbox", { name: question }), "Harbor");
     await userEvent.click(answer);
     await waitFor(() => { expect(calls).toEqual([{ method: "POST", url: "/api/chat/sessions/s1/answers", body: { requestId: "r2", decision: "allow", answers: { [question]: "Harbor" } } }]); });
+  });
+
+  it("answers a question in the person's own words beside its choices, only where the agent takes them", async () => {
+    const way = "Which way?";
+    const size = "Which size?";
+    shown = {
+      ...DETAIL,
+      pending: [{ requestId: "r3", tool: "AskUserQuestion", input: {}, questions: [{ question: way, options: ["Left", "Right"], other: true }, { question: size, options: ["Small", "Large"], other: false }] }],
+    };
+    start();
+    const first = within(await screen.findByRole("radiogroup", { name: way }));
+    const second = within(screen.getByRole("radiogroup", { name: size }));
+    expect(second.queryByRole("radio", { name: "Something else" })).toBeNull();
+    await userEvent.click(second.getByRole("radio", { name: "Small" }));
+    await userEvent.click(first.getByRole("radio", { name: "Something else" }));
+    // Nothing is written yet, so there is no answer to send.
+    const answer = screen.getByRole("button", { name: "Answer" });
+    expect(answer).toBeDisabled();
+    await userEvent.type(screen.getByRole("textbox", { name: "Write your answer" }), "Straight on");
+    await userEvent.click(answer);
+    await waitFor(() => { expect(calls).toEqual([{ method: "POST", url: "/api/chat/sessions/s1/answers", body: { requestId: "r3", decision: "allow", answers: { [way]: "Straight on", [size]: "Small" } } }]); });
   });
 
   it("says when the conversation is gone, and leaves nothing to write to it", async () => {

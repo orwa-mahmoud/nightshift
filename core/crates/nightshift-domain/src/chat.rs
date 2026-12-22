@@ -35,6 +35,8 @@ impl State {
 pub struct Question {
     pub question: String,
     pub options: Vec<String>,
+    /// The agent also takes words of the person's own in place of a choice.
+    pub other: bool,
 }
 
 /// One thing a session streams to the screen.
@@ -338,17 +340,20 @@ impl Answer {
 /// The tool an agent names when it asks the person a question rather than for permission.
 pub const QUESTION_TOOL: &str = "AskUserQuestion";
 
-/// A host's questions as the one ask a session records: the question tool and its input.
+/// A host's questions as the one ask a session records: the question tool and its input, which
+/// says of each question whether it takes words other than its choices.
 #[must_use]
 pub fn question_ask(questions: &[Question]) -> (String, Value) {
     let input = json!({ "questions": questions.iter().map(|q| json!({
         "question": q.question,
         "options": q.options.iter().map(|o| json!({ "label": o })).collect::<Vec<_>>(),
+        "other": q.other,
     })).collect::<Vec<_>>() });
     (QUESTION_TOOL.to_owned(), input)
 }
 
-/// The questions in a question tool's input, each option by its label.
+/// The questions in a question tool's input, each option by its label. The tool itself always
+/// takes the person's own words; the input of a host that may not says so.
 #[must_use]
 pub fn questions_in(input: &Value) -> Option<Vec<Question>> {
     let list = input.get("questions")?.as_array()?;
@@ -363,6 +368,7 @@ pub fn questions_in(input: &Value) -> Option<Vec<Question>> {
                         .iter()
                         .filter_map(|o| o.get("label")?.as_str().map(str::to_owned))
                         .collect(),
+                    other: q.get("other").and_then(Value::as_bool).unwrap_or(true),
                 })
             })
             .collect(),

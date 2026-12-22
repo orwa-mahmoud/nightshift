@@ -54,7 +54,8 @@
     "covers": "{{agent}} asks for its own permission, for files and commands",
     "skip": "Do not answer",
     "answerEach": "Answer each question to send it, or choose not to answer.",
-    "write": "Write your answer"
+    "write": "Write your answer",
+    "other": "Something else"
   },
   "columns": {
     "title": "Conversation",

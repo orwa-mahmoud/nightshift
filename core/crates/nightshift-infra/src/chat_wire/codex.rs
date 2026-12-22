@@ -5,7 +5,7 @@
 use serde_json::{json, Map, Value};
 
 use nightshift_domain::attachment::Outgoing;
-use nightshift_domain::chat::{Answer, ContextReport, Event, State, QUESTION_TOOL};
+use nightshift_domain::chat::{self, Answer, ContextReport, Event, Question, State};
 
 /// Codex reads the session's token from this variable; the name travels in the protocol, the
 /// token does not.
@@ -22,6 +22,10 @@ const FULL_SANDBOX: &str = "danger-full-access";
 const REVIEWER: &str = "user";
 const TEXT_LIMIT: usize = 2_000;
 const MCP_TOOL_CALL: &str = "mcp_tool_call";
+/// The choice Codex's own client adds to a question that takes other words, by its label.
+const OTHER_CHOICE: &str = "None of the above";
+/// What marks an answer as the person's own words, not a choice.
+const NOTE_MARK: &str = "user_note: ";
 
 /// `codex app-server` over stdio.
 #[must_use]
@@ -171,7 +175,7 @@ pub enum Reply {
     /// The permissions asked for, granted for the turn, or none.
     Permissions(Value),
     /// Each question's chosen answer, by the question's id.
-    Questions(Vec<(String, String)>),
+    Questions(Vec<(String, Question)>),
     /// Accept or decline the form.
     Elicitation,
 }
@@ -210,17 +214,22 @@ impl Ask {
             Reply::Questions(questions) => {
                 let chosen = answer.chosen().unwrap_or_default();
                 let mut answers = Map::new();
-                for (id, question) in questions {
-                    let pick = if allowed {
+                for (id, asked) in questions {
+                    let said = if allowed {
                         chosen
                             .iter()
-                            .find(|(q, _)| q == question)
+                            .find(|(q, _)| *q == asked.question)
                             .map(|(_, a)| a.clone())
                     } else {
                         Some(declined())
                     };
-                    if let Some(p) = pick.filter(|p| !p.is_empty()) {
-                        answers.insert(id.clone(), json!({ "answers": [p] }));
+                    if let Some(said) = said.filter(|s| !s.is_empty()) {
+                        let list = if allowed {
+                            answer_list(asked, said)
+                        } else {
+                            vec![said]
+                        };
+                        answers.insert(id.clone(), json!({ "answers": list }));
                     }
                 }
                 json!({ "answers": answers })
@@ -228,6 +237,20 @@ impl Ask {
             Reply::Elicitation => json!({ "action": if allowed { "accept" } else { "decline" } }),
         };
         json!({ "id": self.id, "result": result })
+    }
+}
+
+/// A question's answer as Codex's own client gives it: a choice by its label, and the person's own
+/// words as a note, after the choice that stands for none of those listed when any are.
+fn answer_list(asked: &Question, said: String) -> Vec<String> {
+    if asked.options.contains(&said) {
+        return vec![said];
+    }
+    let note = format!("{NOTE_MARK}{said}");
+    if asked.options.is_empty() {
+        vec![note]
+    } else {
+        vec![OTHER_CHOICE.to_owned(), note]
     }
 }
 
@@ -392,13 +415,13 @@ fn permission_ask(id: Value, params: &Value) -> Ask {
 }
 
 fn question_ask(id: Value, params: &Value) -> Ask {
-    let questions: Vec<(String, String, Vec<String>)> = params
+    let questions: Vec<(String, Question)> = params
         .get("questions")
         .and_then(Value::as_array)
         .map_or_default(|qs| {
             qs.iter()
                 .filter_map(|q| {
-                    let options = q
+                    let options: Vec<String> = q
                         .get("options")
                         .and_then(Value::as_array)
                         .map_or_default(|o| {
@@ -406,21 +429,27 @@ fn question_ask(id: Value, params: &Value) -> Ask {
                                 .filter_map(|x| x.get("label")?.as_str().map(str::to_owned))
                                 .collect()
                         });
+                    let other = options.is_empty()
+                        || q.get("isOther").and_then(Value::as_bool) == Some(true);
                     Some((
                         q.get("id")?.as_str()?.to_owned(),
-                        q.get("question")?.as_str()?.to_owned(),
-                        options,
+                        Question {
+                            question: q.get("question")?.as_str()?.to_owned(),
+                            options,
+                            other,
+                        },
                     ))
                 })
                 .collect()
         });
-    let input = json!({ "questions": questions.iter().map(|(_, q, o)| json!({ "question": q, "options": o.iter().map(|l| json!({ "label": l })).collect::<Vec<_>>() })).collect::<Vec<_>>() });
+    let asked: Vec<Question> = questions.iter().map(|(_, q)| q.clone()).collect();
+    let (tool, input) = chat::question_ask(&asked);
     Ask {
         id,
-        tool: QUESTION_TOOL.to_owned(),
+        tool,
         input,
         own_catalog_call: false,
-        reply: Reply::Questions(questions.into_iter().map(|(id, q, _)| (id, q)).collect()),
+        reply: Reply::Questions(questions),
     }
 }
 
@@ -733,7 +762,43 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::{parse_line, thread, Thread};
-    use nightshift_domain::chat::{Answer, ContextReport, Event};
+    use nightshift_domain::chat::{questions_in, Answer, ContextReport, Event};
+
+    #[test]
+    fn a_question_is_answered_by_a_choice_or_in_the_persons_own_words_where_it_takes_them() {
+        let asked = parse_line(
+            &json!({ "id": 5, "method": "item/tool/requestUserInput", "params": { "questions": [
+                { "id": "way", "question": "Which way?", "isOther": true, "options": [{ "label": "Left" }, { "label": "Right" }] },
+                { "id": "size", "question": "Which size?", "isOther": false, "options": [{ "label": "Small" }] },
+                { "id": "name", "question": "Which name?", "options": null },
+            ] } })
+            .to_string(),
+            "nightshift",
+        )
+        .ask
+        .unwrap();
+        let other: Vec<bool> = questions_in(&asked.input)
+            .unwrap()
+            .iter()
+            .map(|q| q.other)
+            .collect();
+        assert_eq!(other, [true, false, true]);
+        let answers = |answers: Value| {
+            let answer = Answer::Allow(Some(json!({ "answers": answers })));
+            asked.reply_for(&answer)["result"]["answers"].clone()
+        };
+        assert_eq!(
+            answers(json!({ "Which way?": "Right", "Which size?": "Small" })),
+            json!({ "way": { "answers": ["Right"] }, "size": { "answers": ["Small"] } })
+        );
+        assert_eq!(
+            answers(json!({ "Which way?": "Straight on", "Which name?": "Ada" })),
+            json!({
+                "way": { "answers": ["None of the above", "user_note: Straight on"] },
+                "name": { "answers": ["user_note: Ada"] },
+            })
+        );
+    }
 
     #[test]
     fn a_token_usage_notice_says_the_room_the_conversation_takes() {
