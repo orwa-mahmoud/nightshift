@@ -54,6 +54,9 @@ pub fn run(args: &[String]) -> u8 {
         Ok(site) => site,
         Err(e) => return fail(&format!("the layout table cannot be read: {e}")),
     };
+    if let Err(why) = super::check_shift(&site) {
+        return fail(&why);
+    }
     let mut rows: Vec<Value> = Vec::new();
     for class in &table {
         let path = site.path(&class.key);

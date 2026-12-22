@@ -653,11 +653,10 @@ impl Chat {
             ChatError::Invalid(format!("the project's shifts could not be read: {e:?}"))
         })?;
         if let Some(id) = named {
-            return shifts
-                .iter()
-                .any(|r| r.id == id)
-                .then_some(id.clone())
-                .ok_or_else(|| ChatError::Invalid(format!("the project has no shift {id}")));
+            if shifts.iter().any(|r| r.id == id) {
+                return Ok(id);
+            }
+            return Err(ChatError::Invalid(super::shifts::no_shift(&shifts, &id)));
         }
         let going: Vec<&str> = shifts
             .iter()

@@ -128,10 +128,8 @@ pub(super) fn choose(
     }
     if check {
         let all = older_records::read(site).map_err(|e| cannot(&e))?;
-        return match all.iter().find(|o| o.name() == name) {
-            Some(one) => Ok(format!("ok archive {}\n", one.said(&str::to_owned))),
-            None => Err(cannot(&format!("{name} is no older planning record"))),
-        };
+        let one = older_records::find(&all, name).map_err(|e| cannot(&e))?;
+        return Ok(format!("ok archive {}\n", one.said(&str::to_owned)));
     }
     settle::choose(site, name, shift)
         .map(|line| format!("ok archive {line}\n"))

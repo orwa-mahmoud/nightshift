@@ -340,6 +340,17 @@ pub fn named_shift() -> Option<String> {
     std::env::var("NIGHTSHIFT_SHIFT").ok()
 }
 
+/// Checks the shift a command that reads one was given, in a workspace that keeps shifts.
+///
+/// # Errors
+/// There is no shift of that name, and the shifts there are.
+fn check_shift(site: &nightshift_infra::site::Site) -> Result<(), String> {
+    match site.layout().named_shift {
+        Some(name) if !name.is_empty() && site.keeps_shifts() => site.known_shift(name),
+        _ => Ok(()),
+    }
+}
+
 /// The launch scope and the program of the agent of `host` that coordinates the shift of `site`, once
 /// that host can run one; else a refusal that says what keeps it from it, with `instead` as what to
 /// do then.

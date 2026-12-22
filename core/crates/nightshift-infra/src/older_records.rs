@@ -15,6 +15,7 @@ mod shifts;
 use std::collections::BTreeSet;
 use std::fs;
 
+use nightshift_domain::fits::OLDER_RECORD;
 use nightshift_domain::inbox;
 use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::punch::digest_bytes;
@@ -347,6 +348,16 @@ impl Older {
             }
         }
     }
+}
+
+/// The record of `all` that a command calls `name`.
+///
+/// # Errors
+/// None is called so, and the ones there are.
+pub fn find<'a>(all: &'a [Older], name: &str) -> Result<&'a Older, String> {
+    all.iter()
+        .find(|older| older.name() == name)
+        .ok_or_else(|| OLDER_RECORD.refusal(name, all.iter().map(Older::name)))
 }
 
 /// The shifts of `known` that `named` names: by folder, else by its last part.

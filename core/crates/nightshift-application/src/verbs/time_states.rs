@@ -86,6 +86,9 @@ pub fn run(args: &[String]) -> u8 {
         Ok(site) => site,
         Err(e) => return fail(&format!("the layout table cannot be read: {e}")),
     };
+    if let Err(why) = super::check_shift(&site) {
+        return fail(&why);
+    }
     let events = crate::ports::EventFiles(&site).read();
     let (claims, conflicts) = nightshift_infra::time_states::claims_from(&site, events);
     let lanes = lanes(&site, &claims);

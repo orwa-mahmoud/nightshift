@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::carry::{self, Kind as Carry, Reference};
+use nightshift_domain::fits::SHIFT;
 use nightshift_domain::layout::{LayoutTable, FINDINGS_FILE, SEGMENTS_FILE};
 use nightshift_domain::leaving::Why;
 use nightshift_domain::punch::ItemState;
@@ -504,6 +505,28 @@ pub fn all(project: &Path) -> Result<Vec<Shift>, RecordError> {
     tell_now(project, &mut out);
     out.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(out)
+}
+
+/// The shifts of `all` that `name` names: by id, or by the name each has while live.
+///
+/// # Errors
+/// None is named so, and the shifts there are.
+pub fn named<'a>(all: &'a [Shift], name: &str) -> Result<Vec<&'a Shift>, String> {
+    let found: Vec<&Shift> = all
+        .iter()
+        .filter(|shift| shift.live_name == name || shift.id == name)
+        .collect();
+    if found.is_empty() {
+        return Err(no_shift(all, name));
+    }
+    Ok(found)
+}
+
+/// Why `name` names none of the shifts `all`, and the ones there are, live and filed.
+#[must_use]
+pub fn no_shift(all: &[Shift], name: &str) -> String {
+    let planned = all.iter().filter(|shift| shift.role == Role::Shift);
+    SHIFT.refusal(name, planned.map(|shift| &shift.id))
 }
 
 /// Says of each armed shift and agent whether the one that works it is gone, and of a shift what is

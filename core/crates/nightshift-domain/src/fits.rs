@@ -104,6 +104,12 @@ pub const WORKED_REPOSITORY: Kind = Kind::new(
     "repositories with work",
     "nothing was changed in any",
 );
+/// A planning record an earlier layout kept outside its plan's folder.
+pub const OLDER_RECORD: Kind = Kind::new(
+    "older planning record",
+    "older planning records",
+    "none waits to be filed",
+);
 /// A member's settings, `settings/<name>.json`.
 pub const MEMBER_SETTINGS: Kind = Kind::new(
     "member settings file",
