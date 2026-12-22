@@ -95,19 +95,14 @@ pub fn offers(site: &Site, catalog: &str) -> Vec<Offer> {
 /// The catalog holds no entry, or none at the key asked, in words that name the keys it holds.
 pub fn pick(site: &Site, catalog: &str, asked: Option<&str>) -> Result<Offer, String> {
     let all = offers(site, catalog);
-    let found = match asked.map(str::trim).filter(|k| !k.is_empty()) {
+    let asked = asked.map(str::trim).filter(|k| !k.is_empty());
+    let found = match asked {
         Some(key) => all.iter().find(|o| o.key == key),
         None => all.iter().find(|o| o.chosen),
     };
-    found.cloned().ok_or_else(|| {
-        let keys: Vec<&str> = all.iter().map(|o| o.key.as_str()).collect();
-        match asked {
-            Some(key) if !keys.is_empty() => format!(
-                "the {catalog} catalog has no entry {key}; it holds {}",
-                keys.join(", ")
-            ),
-            _ => format!("the {catalog} catalog holds no entry a plan can start from"),
-        }
+    found.cloned().ok_or_else(|| match asked {
+        Some(key) => catalog::none_named(catalog, key, all.into_iter().map(|o| o.key)),
+        None => format!("the {catalog} catalog holds no entry a plan can start from"),
     })
 }
 

@@ -58,7 +58,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
             Err(format!("name the plan to {}", a.action))
         }
         "rename" | "duplicate" | "delete" => Ok(a),
-        "" => Err("name what to do: rename, duplicate or delete".to_owned()),
+        "" => Err(format!("name what to do: {}", ACTIONS.join(", "))),
         other => Err(super::no_action(other, &ACTIONS)),
     }
 }

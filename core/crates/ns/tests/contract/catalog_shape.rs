@@ -270,6 +270,17 @@ fn deleting_removes_the_teams_entry_and_never_a_shipped_one() {
 }
 
 #[test]
+fn hiding_a_key_no_entry_has_says_so_with_the_entries_there_are() {
+    let t = stock("shape-hide-nothing");
+    let (out, err, code) = shape(&t, &["hide", "--key", "langauges/go"]);
+    assert_eq!((out.trim(), code), ("hidden langauges/go team", 0));
+    assert!(err.contains("no entry named langauges/go"), "{err}");
+    assert!(err.contains("languages/go"), "{err}");
+    let (_, err, _) = shape(&t, &["hide", "--key", "languages"]);
+    assert_eq!(err, "", "a folder's key hides its entries");
+}
+
+#[test]
 fn a_key_cannot_leave_the_folder() {
     let t = stock("shape-keys");
     for key in ["../escape", "/abs", "Languages/Go", "languages/general"] {

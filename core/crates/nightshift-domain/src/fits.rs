@@ -4,7 +4,17 @@
 use std::fmt::Display;
 
 /// The most names one refusal lists; it says how many more there are.
-const LISTED: usize = 30;
+const LISTED: usize = 60;
+/// The most characters of a title a refusal shows beside an id.
+const TITLE_SHOWN: usize = 60;
+
+/// `id` with what it is called, cut to one short line, as a refusal lists it.
+#[must_use]
+pub fn titled(id: &str, title: &str) -> String {
+    let shown: String = title.chars().take(TITLE_SHOWN).collect();
+    let cut = if shown.len() < title.len() { "…" } else { "" };
+    format!("{id} ({}{cut})", shown.trim_end())
+}
 
 /// One known list, in the words a refusal uses for what it holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,6 +85,14 @@ pub const ENTRY: Kind = Kind::new(
     "entries",
     "the catalog holds nothing yet; add an entry first",
 );
+/// An entry of one folder of a catalog, the team's or a person's.
+pub const FOLDER_ENTRY: Kind = Kind::new(
+    "entry",
+    "entries",
+    "that folder holds none yet; copy an entry into it first, or hide a shipped one",
+);
+/// A folder of one folder of a catalog.
+pub const FOLDER: Kind = Kind::new("folder", "folders", "none is there yet; make one first");
 pub const DRAFT: Kind = Kind::new(
     "draft",
     "drafts",
@@ -104,6 +122,11 @@ pub const DECISION: Kind = Kind::new(
     "open decision",
     "open decisions",
     "nothing waits for an answer",
+);
+pub const FINDING: Kind = Kind::new(
+    "open finding",
+    "open findings",
+    "no finding waits for an answer",
 );
 pub const NOTICE: Kind = Kind::new("notice", "notices", "nothing was noticed");
 pub const ACTION: Kind = Kind::fixed("action", "actions");

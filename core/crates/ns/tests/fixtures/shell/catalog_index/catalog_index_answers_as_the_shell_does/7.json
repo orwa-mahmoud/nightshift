@@ -13,7 +13,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "catalog-index: shifts holds no entry nightly-docs\n"
+    "text": "catalog-index: in the shifts catalog there is no entry named nightly-docs; entries: architecture/api-contract-drift, architecture/architecture-health, architecture/migration-compatibility, docs/developer-onboarding, docs/documentation-drift, docs/documentation-media-accuracy, docs/documentation-writing, operations/environment-example-drift, operations/github-issue-hunt, operations/incident-follow-up, operations/runbook-verification, operations/toil-reduction, product/accessibility-repair, product/localization-parity, product/owner-walkthrough, product/performance-regression, product/product-journey, product/seo-audit, product/standing-loop, quality/ci-warning-cleanup, quality/clear-quality-debt, quality/coverage-hunt, quality/dead-code-cleanup, quality/defect-hunt, quality/dependency-upgrade-sweep, quality/flaky-test-repair, quality/ship-fast, quality/todo-fixme-debt, release/build-reproducibility, release/changelog-tag-drift, release/follow-pull-request, release/license-headers, release/pull-request-readiness, release/release-readiness, research/research-synthesis, security/vulnerability-sweep\n"
   },
   "code": 2,
   "changes": []

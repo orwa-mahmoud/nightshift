@@ -429,9 +429,17 @@ fn check_model(host: &str, model: &str, effort: &str) -> Result<(), String> {
         Ok(Standing::Listed) => {}
         Ok(Standing::NoEffort(why)) => return Err(why),
         // Without a list the model is taken as it is.
-        Ok(Standing::Unlisted(note)) | Err(note) => eprintln!("note: {note}"),
+        Ok(Standing::Unlisted(unlisted)) | Err(unlisted) => note(&unlisted),
     }
     Ok(())
+}
+
+/// What opens a line that tells the caller something and refuses nothing.
+pub(crate) const NOTE: &str = "note: ";
+
+/// Tells the caller `words` beside what the verb does.
+fn note(words: &str) {
+    eprintln!("{NOTE}{words}");
 }
 
 /// Says that `said` names none of the plans that wait, so what is added goes into a new plan of
@@ -439,10 +447,10 @@ fn check_model(host: &str, model: &str, effort: &str) -> Result<(), String> {
 fn note_new_plan(site: &nightshift_infra::site::Site, said: &str) {
     use nightshift_infra::plans;
     if plans::taking(site, said).is_none() && !plans::waiting(site).is_empty() {
-        eprintln!(
-            "note: {}. It goes into a new plan of that name",
+        note(&format!(
+            "{}. It goes into a new plan of that name",
             plans::no_plan(site, said)
-        );
+        ));
     }
 }
 

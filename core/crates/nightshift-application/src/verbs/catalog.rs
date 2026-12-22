@@ -21,6 +21,10 @@ use nightshift_infra::{ids, write};
 const USAGE: &str = include_str!("../../usage/catalog.txt");
 const PREFIX: &str = "catalog";
 const LOCK_TRIES: u32 = 50;
+/// What can be done to a catalog's own folders.
+const ACTIONS: [&str; 10] = [
+    "folder", "move", "copy", "new", "save", "hide", "show", "delete", "use", "order",
+];
 
 #[derive(Default)]
 struct Args {
@@ -114,7 +118,7 @@ fn site_of(a: &Args) -> Option<Site> {
 
 fn ground(a: &Args) -> Result<Ground, Stop> {
     let row = catalog::row(&a.catalog)
-        .ok_or_else(|| Stop::Refused(format!("unknown catalog: {}", a.catalog)))?;
+        .ok_or_else(|| Stop::Refused(catalog::no_catalog(&a.catalog)))?;
     let scope = Scope::named(&a.scope)
         .ok_or_else(|| Stop::Refused(format!("--for is team or me, not {}", a.scope)))?;
     let root = a
@@ -151,7 +155,7 @@ fn in_force(a: &Args, g: &Ground) -> Result<catalog::Entry, Stop> {
     )
     .map_err(|shared| {
         if shared.is_empty() {
-            Stop::Missing(format!("no entry {} in the {} catalog", a.key, a.catalog))
+            Stop::Missing(no_entry(a, g, &a.key))
         } else {
             Stop::Refused(format!(
                 "{} names several entries: {}",
@@ -160,6 +164,10 @@ fn in_force(a: &Args, g: &Ground) -> Result<catalog::Entry, Stop> {
             ))
         }
     })
+}
+
+fn no_entry(a: &Args, g: &Ground, key: &str) -> String {
+    catalog::no_entry(&g.root, g.site.as_ref(), &a.catalog, key)
 }
 
 fn read(file: &Path) -> Result<String, Stop> {
@@ -207,9 +215,14 @@ fn save(a: &Args, g: &Ground) -> Result<String, Stop> {
 /// Put a catalog's entries in the order the call names.
 fn order(a: &Args, g: &Ground) -> Result<String, Stop> {
     if g.row.order != "listed" {
+        let ordered: Vec<String> = catalog::names()
+            .into_iter()
+            .filter(|name| catalog::row(name).is_some_and(|c| c.order == "listed"))
+            .collect();
         return Err(Stop::Refused(format!(
-            "the {} catalog keeps its own order",
-            a.catalog
+            "the {} catalog keeps its own order; the ones to put in order: {}",
+            a.catalog,
+            ordered.join(", ")
         )));
     }
     let keys = a
@@ -220,10 +233,7 @@ fn order(a: &Args, g: &Ground) -> Result<String, Stop> {
         .tree
         .entries;
     if let Some(key) = keys.iter().find(|k| !held.iter().any(|e| e.key == **k)) {
-        return Err(Stop::Missing(format!(
-            "no entry {key} in the {} catalog",
-            a.catalog
-        )));
+        return Err(Stop::Missing(no_entry(a, g, key)));
     }
     let file = shape::set_order(&g.dir, keys)?;
     Ok(format!(
@@ -254,6 +264,7 @@ fn use_in_plan(a: &Args, g: &Ground) -> Result<String, Stop> {
         .path("lock")
         .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
         .ok_or_else(|| Stop::Refused("the lock is busy; run this again".into()))?;
+    super::note_new_plan(site, &a.plan);
     let started = nightshift_infra::plans::start_named(site, &a.plan)
         .map_err(|why| Stop::Refused(format!("plan {} cannot take the item: {why}", a.plan)))?;
     let file = started.file().to_path_buf();
@@ -269,6 +280,17 @@ fn use_in_plan(a: &Args, g: &Ground) -> Result<String, Stop> {
     write::replace(&file, &plan::insert_items(&text, &item))
         .map_err(|e| Stop::Refused(format!("writing {} failed: {e}", file.display())))?;
     Ok(format!("added {id} {}", file.display()))
+}
+
+/// Says that the key just hidden is no entry and no folder of the catalog, with the entries there
+/// are; the key stays hidden for the entry that takes it later.
+fn note_hides_nothing(a: &Args, g: &Ground) {
+    let held = catalog::survey(&g.root, g.site.as_ref(), &a.catalog);
+    let there = held.tree.entries.iter().any(|e| e.key == a.key)
+        || held.folders.iter().any(|(key, _)| *key == a.key);
+    if !there {
+        super::note(&no_entry(a, g, &a.key));
+    }
 }
 
 fn work(a: &Args) -> Result<String, Stop> {
@@ -325,6 +347,9 @@ fn work(a: &Args) -> Result<String, Stop> {
             need_key()?;
             let hide = a.action == "hide";
             shape::set_hidden(&g.dir, &a.key, hide)?;
+            if hide {
+                note_hides_nothing(a, &g);
+            }
             Ok(format!(
                 "{} {} {}",
                 if hide { "hidden" } else { "shown" },
@@ -343,7 +368,7 @@ fn work(a: &Args) -> Result<String, Stop> {
         }
         "order" => order(a, &g),
         "" => Err(Stop::Refused("an action is required".into())),
-        other => Err(Stop::Refused(format!("unknown action: {other}"))),
+        other => Err(Stop::Refused(super::no_action(other, &ACTIONS))),
     }
 }
 

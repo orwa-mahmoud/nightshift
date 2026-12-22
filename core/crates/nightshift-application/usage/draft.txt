@@ -24,7 +24,7 @@ new     writes one. --body - reads the body from standard input, and --text is t
         are refused.
 set     changes the fields named; an empty value takes a priority, tags or --after off.
 plan    adds each draft named, in that order, to the plan NAME as an item of its own, started when
-        it is not there, and marks it planned. The item and the draft link to each other.
+        it is not there, with a note on stderr that names the plans there are, and marks it planned. The item and the draft link to each other.
         --punch-list adds them to the punch list of the shift in hand instead.
 drop    closes a draft and keeps its file, with the reason.
 reopen  puts a planned or dropped one back on the list. One that is still an open item of the plan

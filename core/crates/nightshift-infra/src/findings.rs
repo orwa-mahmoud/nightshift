@@ -10,7 +10,7 @@ use regex::Regex;
 
 use nightshift_domain::draft::Draft;
 use nightshift_domain::finding::{self, Finding};
-use nightshift_domain::{decision, punch};
+use nightshift_domain::{decision, fits, punch};
 
 use crate::clock::today;
 use crate::drafts::{self, Kept};
@@ -154,10 +154,12 @@ pub fn close(site: &Site, id: &str, disposition: &str, why: &str) -> Result<(), 
 }
 
 fn one(site: &Site, id: &str) -> Result<Found, String> {
-    open(site)?
-        .into_iter()
-        .find(|f| f.finding.id == id)
-        .ok_or_else(|| format!("no open finding {id}"))
+    let open = open(site)?;
+    if let Some(found) = open.iter().find(|f| f.finding.id == id) {
+        return Ok(found.clone());
+    }
+    let titled = |f: &Found| fits::titled(&f.finding.id, &f.finding.title);
+    Err(fits::FINDING.refusal(id, open.iter().map(titled)))
 }
 
 /// What a draft's `from` calls the finding it came from.

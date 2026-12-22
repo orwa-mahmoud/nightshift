@@ -35,19 +35,10 @@ pub struct Item {
     pub id: String,
 }
 
-/// The most characters of an item's label a list of items shows.
-const LABEL_SHOWN: usize = 60;
-
 /// The item as a list of items names it: its id, and its label cut to one short line.
 impl fmt::Display for Item {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let shown: String = self.label.chars().take(LABEL_SHOWN).collect();
-        let cut = if shown.len() < self.label.len() {
-            "…"
-        } else {
-            ""
-        };
-        write!(f, "{} ({}{cut})", self.id, shown.trim_end())
+        f.write_str(&fits::titled(&self.id, &self.label))
     }
 }
 

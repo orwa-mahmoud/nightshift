@@ -33,12 +33,14 @@ save    checks the text in FILE against what Nightshift reads from an entry of t
         `problem<TAB>line<TAB>what`, the line empty for a part the entry lacks.
 hide    takes KEY, or every entry under the folder KEY, out of what catalog-index lists: for
         the team, or with --for me for you alone. The entry stays where it is; show undoes it.
-        An entry hidden with its folder is shown by showing the folder.
+        An entry hidden with its folder is shown by showing the folder. Hiding a KEY nothing has
+        keeps it for an entry added later, and a note on stderr names the entries there are.
 delete  removes the entry KEY of that folder, after which a shipped entry at the same key is
         in force again; --folder removes the folder KEY once it holds no entry. A shipped entry
         cannot be deleted: hide it.
 use     adds the ready item of the shift entry KEY to the plan NAME, at the end of its items,
-        with a fresh id. A plan that does not exist is started the way plan-new starts one.
+        with a fresh id. A plan that does not exist is started the way plan-new starts one, and a
+        note on stderr names the plans there are.
 order   puts the priorities or the tags in the order given, first to last; entries left out
         follow by name. With no key (--keys "") that folder's order goes, and the one beneath
         it is in force again: yours, then the shipped one.

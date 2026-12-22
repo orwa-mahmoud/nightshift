@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::catalog::{self as cat, Catalog};
+use nightshift_domain::fits;
 
 use crate::rules_loader::{load_read_only, NoNotice, Strictness};
 use crate::site::Site;
@@ -27,6 +28,12 @@ pub fn names() -> Vec<String> {
         .into_iter()
         .map(|c| c.name)
         .collect()
+}
+
+/// That no catalog is named `said`, and the ones there are.
+#[must_use]
+pub fn no_catalog(said: &str) -> String {
+    fits::CATALOG.refusal(said, names())
 }
 
 fn home() -> String {
@@ -441,6 +448,26 @@ fn hold(held: &mut Held, found: Found, general: bool, say: &mut dyn FnMut(Proble
     }
 }
 
+/// The keys of the entries the folder `dir` of a catalog holds itself, one that fails its catalog's
+/// rule among them; with `folders`, the keys of its folders instead.
+#[must_use]
+pub fn keys_held(dir: &Path, folders: bool) -> Vec<String> {
+    let own = Source {
+        dir: dir.to_path_buf(),
+        label: String::new(),
+        check: false,
+        report: false,
+        owned: true,
+    };
+    let mut held = Held::default();
+    scan(&own, "-", dir, "", &mut held, &mut |_| {});
+    if folders {
+        held.groups.into_iter().map(|(key, _)| key).collect()
+    } else {
+        held.entries.into_iter().map(|e| e.key).collect()
+    }
+}
+
 /// What each source holds, in the sources' order; a configured folder that is missing or
 /// unreadable goes to `say`.
 fn held(sources: &[Source], rule: &str, say: &mut dyn FnMut(Problem)) -> Vec<Held> {
@@ -717,6 +744,25 @@ pub fn survey(plugin: &Path, site: Option<&Site>, name: &str) -> Survey {
         folders,
         problems,
     }
+}
+
+/// That the catalog `name` holds no entry `key`, and those of `keys`, the ones it offers.
+#[must_use]
+pub fn none_named(name: &str, key: &str, keys: impl IntoIterator<Item = String>) -> String {
+    format!("in the {name} catalog {}", fits::ENTRY.refusal(key, keys))
+}
+
+/// That the catalog `name` holds no entry `key` for `site`, and the ones it offers there.
+#[must_use]
+pub fn no_entry(plugin: &Path, site: Option<&Site>, name: &str, key: &str) -> String {
+    let held = survey(plugin, site, name);
+    let offered = held
+        .tree
+        .entries
+        .into_iter()
+        .map(|e| e.key)
+        .filter(|k| !hides(&held.hidden_team, k) && !hides(&held.hidden_person, k));
+    none_named(name, key, offered)
 }
 
 /// The file of the entry in force at `key` of the catalog `name` for `site`; `None` when no

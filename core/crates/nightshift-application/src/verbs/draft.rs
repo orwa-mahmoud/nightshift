@@ -15,6 +15,9 @@ use nightshift_infra::workspace::workspace_root;
 
 const USAGE: &str = include_str!("../../usage/draft.txt");
 
+/// What can be done with drafts.
+const ACTIONS: [&str; 7] = ["list", "show", "new", "set", "plan", "drop", "reopen"];
+
 /// Why a call ended early: its usage, or a refusal with its repair.
 enum Stop {
     Usage(String),
@@ -192,12 +195,7 @@ fn found(site: &Site, id: &str) -> Result<Kept, Stop> {
     if id.is_empty() {
         return usage("an id is required");
     }
-    drafts::find(site, id).ok_or_else(|| {
-        refuse(
-            format!("no draft {id}"),
-            "ns draft list --all prints the ids",
-        )
-    })
+    drafts::named(site, id).map_err(|why| refuse(why, "ns draft list --all prints the ids"))
 }
 
 fn line(kept: &Kept) -> String {
@@ -255,8 +253,8 @@ fn change(site: &Site, a: &Args) -> Result<String, Stop> {
         }
         "plan" => plan(site, a),
         "drop" | "reopen" => settle(site, a),
-        "" => usage("name what to do: list, show, new, set, plan, drop or reopen"),
-        other => usage(format!("unknown action: {other}")),
+        "" => usage(format!("name what to do: {}", ACTIONS.join(", "))),
+        other => usage(super::no_action(other, &ACTIONS)),
     }
 }
 
@@ -299,6 +297,9 @@ fn plan(site: &Site, a: &Args) -> Result<String, Stop> {
                 draft.id
             ),
         ));
+    }
+    if !a.punch_list {
+        super::note_new_plan(site, &a.plan);
     }
     let mut said = String::new();
     for kept in &mut all {

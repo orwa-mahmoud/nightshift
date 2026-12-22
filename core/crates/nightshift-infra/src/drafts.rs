@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::draft::{circle, Draft, Kind, State};
 use nightshift_domain::inbox::{read, Piece};
 use nightshift_domain::punch::ItemState;
-use nightshift_domain::{nav, plan, punch};
+use nightshift_domain::{fits, nav, plan, punch};
 
 use crate::clock::{epoch_now, local_time, Precision};
 use crate::labels::{Labels, PRIORITIES, TAGS};
@@ -192,6 +192,22 @@ pub fn find(site: &Site, id: &str) -> Option<Kept> {
     all(site).into_iter().find(|k| k.draft.id == id)
 }
 
+/// The draft called `id`.
+///
+/// # Errors
+/// There is none, in words that name the drafts there are.
+pub fn named(site: &Site, id: &str) -> Result<Kept, String> {
+    find(site, id).ok_or_else(|| no_draft(&all(site), id))
+}
+
+/// That none of `all` is the draft `said`, and the ones there are: those that wait first.
+fn no_draft(all: &[Kept], said: &str) -> String {
+    let (waiting, closed): (Vec<&Kept>, Vec<&Kept>) =
+        all.iter().partition(|k| k.draft.state == State::Open);
+    let titled = |k: &Kept| fits::titled(&k.draft.id, &k.draft.title);
+    fits::DRAFT.refusal(said, waiting.into_iter().chain(closed).map(titled))
+}
+
 /// Check what `id` would wait for: every id is a draft, and none of them waits for `id` in turn.
 ///
 /// # Errors
@@ -202,7 +218,7 @@ pub fn check_after(site: &Site, id: &str, after: &[String]) -> Result<(), String
         .iter()
         .find(|a| !all.iter().any(|k| k.draft.id == **a))
     {
-        return Err(format!("no draft {unknown}"));
+        return Err(no_draft(&all, unknown));
     }
     let waits = |one: &str| {
         all.iter()

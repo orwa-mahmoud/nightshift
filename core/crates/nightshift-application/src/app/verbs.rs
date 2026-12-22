@@ -135,11 +135,16 @@ fn launch(
     })
 }
 
-/// What a refused verb said: its error output, else the `refuse`, `explain` and `repair` verdicts it
-/// printed.
+/// What a refused verb said: its error output without its notes, else the `refuse`, `explain` and
+/// `repair` verdicts it printed.
 fn refusal_words(ran: &Ran) -> String {
-    if !ran.stderr.trim().is_empty() {
-        return ran.stderr.clone();
+    let told: Vec<&str> = ran
+        .stderr
+        .lines()
+        .filter(|l| !l.starts_with(crate::verbs::NOTE))
+        .collect();
+    if told.iter().any(|l| !l.trim().is_empty()) {
+        return told.join("\n");
     }
     ran.stdout
         .lines()
@@ -248,7 +253,20 @@ fn accepted(
 
 #[cfg(test)]
 mod tests {
-    use super::reason;
+    use super::{reason, refusal_words, Ran};
+
+    #[test]
+    fn a_note_beside_a_refusal_never_hides_the_refusal() {
+        let ran = Ran {
+            code: Some(1),
+            stdout: "refuse review no candidate is at that place\n".into(),
+            stderr: "note: there is no waiting plan named nite; plans: night\n".into(),
+        };
+        assert_eq!(
+            refusal_words(&ran),
+            "refuse review no candidate is at that place"
+        );
+    }
 
     #[test]
     fn a_refusal_gives_its_reason_and_repair_without_the_verdicts_marks() {
