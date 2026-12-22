@@ -136,6 +136,11 @@ describe("a project's drafts", () => {
     expect(screen.getByRole("radio", { name: "Dropped" })).toBeChecked();
   });
 
+  it("leads from a draft a plan took to that plan's page", async () => {
+    show(`/projects/p1?tab=drafts&highlight=draft:${DONE.id}`);
+    expect(within(await screen.findByTestId("draft-view")).getByRole("link", { name: "Spring" })).toHaveAttribute("href", "/projects/p1/plans/spring");
+  });
+
   it("opens the draft a link names, over the list that holds it", async () => {
     const router = show("/projects/p1?tab=drafts&highlight=draft%3Ado3n");
     expect(await screen.findByTestId("draft-view")).toHaveTextContent("Spring");

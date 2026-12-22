@@ -27,6 +27,15 @@ const takenUpAt = (href: string): (Pick<WentTo, "kind"> & { readonly id: string 
   return draft === undefined ? null : { kind: "draft", id: draft };
 };
 
+/** The plan the link in `text` opens, with the app's own link to its page; null when it links to none. */
+export const planTaken = (projectId: string, text: string): Pick<WentTo, "title" | "link"> | null => {
+  for (const run of parseInline(text)) {
+    const at = run.kind === "link" ? takenUpAt(run.href) : null;
+    if (run.kind === "link" && at?.kind === "plan") return { title: plainText(run.children), link: projectPlanPath(projectId, at.id) };
+  }
+  return null;
+};
+
 /** The plan or the draft that took a decision up; null for any other answer. */
 export const wentTo = (decision: ProjectDecision): WentTo | null => {
   if (decision.state !== DECISION_STATES.followUp && decision.state !== DECISION_STATES.later) return null;

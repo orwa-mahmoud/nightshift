@@ -1,10 +1,8 @@
 import type { Draft } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Anchor, Text } from "@mantine/core";
-import { Inlines } from "@shared/markdown/Blocks";
-import { parseInline } from "@shared/markdown/parse";
-import { recordLinks } from "@shared/records/paths";
 import { useTranslation } from "react-i18next";
+import { TakenBy } from "./TakenBy";
 
 /** Drafts that just left the list of waiting ones: into a plan, or dropped. */
 export interface Leaving {
@@ -26,7 +24,7 @@ export const Went = ({ projectId, leaving, drafts, onSeeDropped, onClose }: Read
             {t("went.see")}
           </Anchor>
         ) : (
-          taken !== undefined && <Inlines inline={parseInline(taken.plan)} context={recordLinks(projectId, taken.path)} />
+          taken !== undefined && <TakenBy projectId={projectId} draft={taken} />
         )}
       </Text>
     </Alert>
