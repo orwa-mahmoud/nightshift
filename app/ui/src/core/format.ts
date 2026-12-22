@@ -1,4 +1,4 @@
-import { MINUTE_MS } from "./time";
+import { MINUTE_MS, SECOND_MS } from "./time";
 /** Dates, numbers and durations in the active language, always with the digits 0–9. */
 const LATIN_DIGITS = { numberingSystem: "latn" } as const;
 
@@ -48,13 +48,14 @@ export const formatDateRange = (language: string, start: Date | string, end: Dat
 
 const HOUR_MINUTES = 60;
 
-/** A duration as hours and minutes, in the language's own unit words, or its shortest signs for them. */
+/** A duration as hours and minutes, and as seconds within its first minute, in the language's own unit words, or its shortest signs for them. */
 export const formatDuration = (language: string, milliseconds: number, unitDisplay: "short" | "narrow" = "short"): string => {
+  const unit = (value: number, name: "hour" | "minute" | "second") =>
+    formatNumber(language, value, { style: "unit", unit: name, unitDisplay });
+  if (milliseconds > 0 && milliseconds < MINUTE_MS) return unit(Math.floor(milliseconds / SECOND_MS), "second");
   const totalMinutes = Math.round(milliseconds / MINUTE_MS);
   const hours = Math.floor(totalMinutes / HOUR_MINUTES);
   const minutes = totalMinutes % HOUR_MINUTES;
-  const unit = (value: number, name: "hour" | "minute") =>
-    formatNumber(language, value, { style: "unit", unit: name, unitDisplay });
   return hours > 0 ? `${unit(hours, "hour")} ${unit(minutes, "minute")}` : unit(minutes, "minute");
 };
 

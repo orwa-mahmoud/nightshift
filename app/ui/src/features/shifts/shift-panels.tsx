@@ -110,10 +110,18 @@ export const ShiftActions = ({ shift, projectId, work }: Readonly<{ shift: Shift
             </Button>
           </Group>
           <Divider />
-          <Group gap="xs" wrap="nowrap">
-            <TextInput size="xs" style={{ flex: 1 }} value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} placeholder={t("actions.stopReason")} />
-            <ConfirmButton size="xs" variant="light" {...stopWords} onConfirm={() => { call("shift.stop", reason === "" ? {} : { reason }, () => { setReason(""); }); }} />
-          </Group>
+          <ConfirmButton
+            size="xs"
+            variant="light"
+            {...stopWords}
+            body={
+              <Stack gap="sm">
+                {stopWords.body}
+                <TextInput label={t("actions.stopReason")} value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} dir="auto" />
+              </Stack>
+            }
+            onConfirm={() => { call("shift.stop", reason === "" ? {} : { reason }, () => { setReason(""); }); }}
+          />
         </>
       )}
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}

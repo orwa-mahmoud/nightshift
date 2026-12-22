@@ -170,7 +170,7 @@ export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDe
         <Text fz={scaledText(TYPE_SCALE.figure)} fw={600}>
           {took === null && neverWorked(shift) ? t("hero.notStarted") : format.duration(took)}
         </Text>
-        {took !== null && shift.state !== SHIFT_STATES.armed && (
+        {took !== null && shift.state === SHIFT_STATES.ended && (
           <Text size="sm" c="dimmed">
             {t("hero.startToFinish")}
           </Text>
