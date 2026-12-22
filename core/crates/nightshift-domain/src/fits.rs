@@ -128,6 +128,12 @@ pub const REVIEW_FINDING: Kind = Kind::new("finding", "findings", "the review fo
 /// A record of the findings ledger.
 pub const LEDGER_FINDING: Kind =
     Kind::new("finding", "findings", "the ledger holds none yet; append one first");
+/// A baseline of the findings ledger, which later findings are compared with.
+pub const BASELINE: Kind = Kind::new(
+    "baseline record",
+    "baseline records",
+    "the ledger holds none yet; append one first",
+);
 /// A comment on an item's receipt.
 pub const COMMENT: Kind = Kind::new("comment", "comments", "nobody has commented yet");
 /// A repository of the workspace where an agent changed something.

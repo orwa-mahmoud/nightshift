@@ -18,7 +18,7 @@ pub fn run(args: &[String]) -> u8 {
         match args[i].as_str() {
             flag @ ("--host-root" | "--workspace") => {
                 let Some(value) = args.get(i + 1) else {
-                    return 2;
+                    return fail(&format!("{flag} needs a value"), 2);
                 };
                 if flag == "--host-root" {
                     host = value.into();

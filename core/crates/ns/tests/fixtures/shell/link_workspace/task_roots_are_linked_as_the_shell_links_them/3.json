@@ -8,7 +8,7 @@
     "text": ""
   },
   "stderr": {
-    "text": ""
+    "text": "link-workspace: --workspace needs a value\n"
   },
   "code": 2,
   "changes": []
