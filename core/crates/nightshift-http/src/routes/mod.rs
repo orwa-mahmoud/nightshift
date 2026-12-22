@@ -30,6 +30,7 @@ pub mod timeline;
 mod updates;
 use nightshift_application::app::contract::{error, status, value};
 use nightshift_application::app::person::{self, PersonError};
+use nightshift_application::app::settings::ChangeError;
 use nightshift_application::app::{folders, overview, plugin, projects, settings};
 use nightshift_domain::punch::ItemState;
 
@@ -244,7 +245,13 @@ fn update_settings(body: &[u8]) -> Answer {
         return Answer::error(status("badRequest"), error("invalidSettings"), None);
     };
     match settings::parse_patch(&parsed) {
-        Ok(patch) => settings_answer("saving settings", settings::update(&patch)),
+        Ok(patch) => match settings::update(&patch) {
+            Err(ChangeError::Conflict(why)) => {
+                Answer::error(status("badRequest"), error("invalidSettings"), Some(&why))
+            }
+            Err(ChangeError::Failed(why)) => internal("saving settings", &why),
+            Ok(kept) => Answer::json(status("ok"), &settings_json(&kept)),
+        },
         Err(e) => {
             eprintln!(
                 "ns ui: refused an invalid settings change: field {}",
