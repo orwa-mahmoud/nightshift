@@ -721,7 +721,10 @@
     },
     "hours": "Hours to add",
     "time": "New deadline",
-    "later": "Pick a time after the current deadline."
+    "later": "Pick a time after the current deadline.",
+    "ends": "The shift then ends {{when}}.",
+    "wholeHours": "Enter how many whole hours to add, 1 or more.",
+    "gone": "{{when}} has already passed. Choose a time that is still to come."
   },
   "broughtBack": {
     "title": "At work in the background",

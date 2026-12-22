@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import type { NAMESPACES } from "@core/constants";
 import { formatDuration, formatNumber } from "@core/format";
-import { DAY_MS, MINUTE_MS } from "@core/time";
+import { DAY_MS, HOUR_MS, MINUTE_MS } from "@core/time";
 
 /** The words on the dispensers, in the reader's language. */
 export interface EnergyWords {
@@ -16,8 +16,6 @@ export interface EnergyWords {
   /** The announced reset time has passed and no reading has confirmed it. */
   readonly resetDue: string;
 }
-
-const HOUR_MS = 60 * MINUTE_MS;
 
 /** The time left in whole minutes, never rounded down to none; by days once it is a day or more. */
 const timeLeft = (language: string, milliseconds: number, unitDisplay: "short" | "narrow" = "short"): string => {
