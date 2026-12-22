@@ -62,7 +62,8 @@ describe("the messages waiting while the agent works", () => {
     fireEvent.click(second.getByRole("button", { name: "Edit" }));
     fireEvent.change(second.getByRole("textbox", { name: "Edit the waiting message" }), { target: { value: "three, edited" } });
     fireEvent.click(second.getByRole("button", { name: "Save" }));
-    fireEvent.click(second.getByRole("button", { name: "Move up" }));
+    // The line comes back once the edit is kept.
+    fireEvent.click(await second.findByRole("button", { name: "Move up" }));
     fireEvent.click(second.getByRole("button", { name: "Send now" }));
     fireEvent.click(second.getByRole("button", { name: "Remove" }));
     await waitFor(() => { expect(changes).toHaveLength(4); });
@@ -75,6 +76,17 @@ describe("the messages waiting while the agent works", () => {
     // The ends of the line cannot move past them.
     expect(within(rows[0] ?? document.body).getByRole("button", { name: "Move up" })).toBeDisabled();
     expect(within(rows[2] ?? document.body).getByRole("button", { name: "Move down" })).toBeDisabled();
+  });
+
+  it("keeps the edited words in their field when the edit is refused", async () => {
+    serve(() => Response.json({ error: ERROR_CODES.lineChanged, queue: QUEUE }, { status: HTTP_STATUS.conflict }));
+    renderWithProviders(<QueueLine sessionId="s1" queue={QUEUE} />);
+    const first = within((await screen.findAllByTestId("queued-message"))[0] ?? document.body);
+    fireEvent.click(first.getByRole("button", { name: "Edit" }));
+    fireEvent.change(first.getByRole("textbox", { name: "Edit the waiting message" }), { target: { value: "two, and why" } });
+    fireEvent.click(first.getByRole("button", { name: "Save" }));
+    expect(await screen.findByTestId("queue-error")).toHaveTextContent("The line changed in another window.");
+    expect(first.getByRole("textbox", { name: "Edit the waiting message" })).toHaveValue("two, and why");
   });
 
   it("clears all only after a confirmation, and sends all together by choice", async () => {
@@ -143,10 +155,11 @@ describe("the messages waiting while the agent works", () => {
     renderWithProviders(<WithActions queue={QUEUE} />, { catalog });
     await screen.findByTestId("queue-line");
     const keys = catalog.list().map((entry) => entry.key).filter((key) => key.startsWith("chat.queue."));
-    expect(keys.sort()).toEqual(["chat.queue.add", "chat.queue.clear", "chat.queue.edit", "chat.queue.list", "chat.queue.remove", "chat.queue.reorder", "chat.queue.sendNow"]);
+    expect(keys.sort()).toEqual(["chat.queue.add", "chat.queue.clear", "chat.queue.edit", "chat.queue.list", "chat.queue.mode", "chat.queue.remove", "chat.queue.reorder", "chat.queue.sendNow"]);
     await catalog.execute(clickCall("chat.queue.reorder", { id: "m3", to: 0 }));
     await catalog.execute(clickCall("chat.queue.add", { text: "five" }));
-    await waitFor(() => { expect(changes).toHaveLength(2); });
-    expect(changes).toEqual([{ op: "move", id: "m3", to: 0, revision: 4 }, { op: "add", text: "five" }]);
+    await catalog.execute(clickCall("chat.queue.mode", { mode: "together" }));
+    await waitFor(() => { expect(changes).toHaveLength(3); });
+    expect(changes).toEqual([{ op: "move", id: "m3", to: 0, revision: 4 }, { op: "add", text: "five" }, { op: "mode", mode: "together", revision: 4 }]);
   });
 });
