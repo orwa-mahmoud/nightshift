@@ -191,6 +191,8 @@ export const FloorPage = () => {
   const [holder, setHolder] = useState<HTMLDivElement | null>(null);
   const scene = useRef<FloorScene | null>(null);
   const shownMoments = useRef(0);
+  /** The moments the scene shows, up to an instant; null while it shows none. */
+  const shownStory = useRef<{ readonly events: readonly TimelineEvent[]; readonly at: number } | null>(null);
   const shownCast = useRef<Cast | null>(null);
   const [noWebgl, setNoWebgl] = useState(false);
   const [extra, setExtra] = useState<readonly TimelineEvent[]>([]);
@@ -256,9 +258,10 @@ export const FloorPage = () => {
   const onEvent = useCallback(
     (event: AppEvent) => {
       if (event.type !== EVENT_TYPES.timeline || event.projectId !== projectId || event.shiftId !== shiftId) return;
-      setExtra((current) => [...current, event.event]);
-      // Who took the work is in the timeline, not in the moment.
-      if (TAKES_WORK.has(event.event.kind)) void timeline.refetch();
+      const add = () => { setExtra((current) => [...current, event.event]); };
+      // Who took the work is in the timeline, not in the moment, so the moment waits for it.
+      if (TAKES_WORK.has(event.event.kind)) void timeline.refetch().finally(add);
+      else add();
     },
     [projectId, shiftId, timeline.refetch],
   );
@@ -284,18 +287,15 @@ export const FloorPage = () => {
     return () => { clearInterval(timer); };
   }, [playing, speed, stops, span?.from, span?.to]);
 
+  const ready = shift.data !== undefined;
   useEffect(() => {
     const element = holder;
-    if (element === null || shift.data === undefined) return undefined;
+    if (element === null || !ready) return undefined;
     try {
       const created = new FloorScene(element, palette, reducedMotion, (chosen) => { pick.current(chosen); });
       created.onManualCamera = () => { setCinematic(false); };
-      created.follow(activity, words);
-      created.build(stageRef.current.papers, cast, figureName);
-      created.show(stageRef.current, false);
-      shownMoments.current = countBy(times, atRef.current);
-      created.setTime(atRef.current);
       scene.current = created;
+      shownStory.current = null;
     } catch (error) {
       reportError(error, "floor:webgl");
       setNoWebgl(true);
@@ -305,8 +305,23 @@ export const FloorPage = () => {
       scene.current?.dispose();
       scene.current = null;
     };
-    // The scene is built once per shift's set of items; colours and state follow below.
-  }, [holder, shift.data?.items.map((item) => item.id).join("|"), cast.figures.map((figure) => `${figure.id}${String(figure.twin)}`).join("|"), JSON.stringify([cast.seating.places, allowanceSizes(activity)]), reducedMotion, palette.labels?.plan, palette.labels?.parking]);
+    // Colours, the room and its state follow below.
+  }, [holder, ready, reducedMotion, palette.labels?.plan, palette.labels?.parking]);
+
+  useEffect(() => {
+    if (scene.current === null) return;
+    scene.current.follow(activity, words);
+    scene.current.build(stageRef.current.papers, cast, figureName);
+    // A running shift needs a larger room for whoever has just joined it. Everyone stands in it as a
+    // moment ago, and the new moment is acted out from there.
+    const before = following ? shownStory.current : null;
+    scene.current.show(before === null ? stageRef.current : stageAt(floorAt(items, before.events, before.at, order, beside), cast, before.at), false);
+    if (before === null) {
+      shownMoments.current = countBy(times, at);
+      shownStory.current = { events, at };
+    }
+    scene.current.setTime(at);
+  }, [holder, ready, reducedMotion, palette.labels?.plan, palette.labels?.parking, items.map((item) => item.id).join("|"), cast.figures.map((figure) => `${figure.id}${String(figure.twin)}`).join("|"), JSON.stringify([cast.seating.places, allowanceSizes(activity)])]);
 
   useEffect(() => {
     scene.current?.direct(cinematic && !reducedMotion);
@@ -317,6 +332,7 @@ export const FloorPage = () => {
     const moments = countBy(times, at);
     const forward = moments - shownMoments.current;
     shownMoments.current = moments;
+    shownStory.current = { events, at };
     // The same moment is shown again once more is known of who they are.
     if (forward === 0 && !following && shownCast.current === cast) return;
     shownCast.current = cast;
