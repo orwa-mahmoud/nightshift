@@ -984,3 +984,27 @@ fn the_preflight_refuses_an_entry_that_would_not_run() {
     assert_eq!(code, 1, "{out}");
     assert!(err.contains("cron keeps 999 characters"), "{err}");
 }
+
+#[test]
+fn a_plans_schedule_runs_on_the_plans_own_coordinator_until_it_names_an_agent() {
+    use nightshift_application::app::schedules::{seat_of, Wanted};
+
+    let f = Fixture::new("schedule-coordinator");
+    site(&f);
+    f.file("state-version", "4\n");
+    f.file(
+        "plans/export/punch-list.md",
+        "# Export\n\n## Shift\n\n- Main: cursor model auto\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
+    );
+    let project = f.project.display().to_string();
+    let runs_on = |agent: &str| {
+        let record = format!("---\nid: pl4n\nscope: project\nname: Export\nstatus: active\ncadence: daily\ntime: 04:05\nkind: plan\nplan: export\n{agent}overlap: skip\nmissed: run\ncreated: 2026-12-12 09:00 (UTC+04:00)\n---\n# Export\n");
+        let schedule =
+            nightshift_domain::scheduled::parse(&record, "export-pl4n.md", Some(&project))
+                .expect("the schedule reads");
+        let seat = seat_of(&Wanted::of(&schedule)).expect("an agent is found");
+        (seat.host, seat.model)
+    };
+    assert_eq!(runs_on(""), ("cursor".into(), Some("auto".into())));
+    assert_eq!(runs_on("host: claude\n"), ("claude".into(), None));
+}

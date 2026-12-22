@@ -42,7 +42,7 @@ const ScheduleFacts = ({ schedule, where }: Readonly<{ schedule: ScheduleSummary
     { label: t("columns.kind"), value: kindText(t, schedule) },
     { label: t("columns.repeats"), value: t(`cadence.${schedule.cadence}`) },
     { label: t("columns.next"), value: nextDueText(t, format, schedule) },
-    { label: t("columns.agent"), value: agent === "" ? t("defaultAgent") : agent },
+    { label: t("columns.agent"), value: agent === "" ? t(schedule.kind === "plan" ? "planAgent" : "defaultAgent") : agent },
   ];
   return (
     <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" data-testid="schedule-facts">

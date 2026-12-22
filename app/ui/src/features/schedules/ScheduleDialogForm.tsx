@@ -105,7 +105,7 @@ const effortSupportOf = (agent: AgentInfo, plan: boolean): EffortSupport => (pla
 /**
  * The agent a schedule runs on, with its model and effort. Each takes what the agents list and
  * anything typed: an agent as `host` or `host/connection`, a model the agent did not list, a level
- * of its own. Left empty, the schedule runs on the schedule default. What the agent cannot apply to
+ * of its own. Left empty, a plan runs on its own Coordinator and a prompt on the schedule default. What the agent cannot apply to
  * this kind of schedule is said under the field, before the schedule is saved.
  */
 const SeatFields = ({ plan, seat, onChange }: Readonly<{ plan: boolean; seat: { host: string; model: string; effort: string }; onChange: (change: Partial<{ host: string; model: string; effort: string }>) => void }>) => {
@@ -122,12 +122,14 @@ const SeatFields = ({ plan, seat, onChange }: Readonly<{ plan: boolean; seat: { 
   const noteKey = agent === undefined ? undefined : EFFORT_NOTES[effortSupportOf(agent, plan)];
   const cannot = agent !== undefined && !(plan ? agent.capabilities.shift : agent.capabilities.chat);
   const effortNote = noteKey === undefined ? undefined : t(noteKey, { agent: agent?.title ?? "" });
+  const scheduleDefault = overview.data?.scheduleDefault == null ? t("form.hostDefaultInstalled") : t("form.hostDefault", { seat: overview.data.scheduleDefault });
+  const leftEmpty = plan ? t("form.hostOfPlan") : scheduleDefault;
   const noSeatKey = plan ? "form.hostNoWorker" : "form.hostNoChat";
   return (
     <>
       <Autocomplete
         label={t("form.host")}
-        description={overview.data?.scheduleDefault == null ? t("form.hostDefaultInstalled") : t("form.hostDefault", { seat: overview.data.scheduleDefault })}
+        description={leftEmpty}
         error={cannot ? t(noSeatKey, { agent: agent.title }) : undefined}
         data={fits.flatMap((candidate) => candidate.connections.filter(isSetUp).map((entry) => seatText(entry.id === candidate.defaultConnection ? { host: candidate.host } : { host: candidate.host, connection: entry.id })))}
         value={seat.host}
