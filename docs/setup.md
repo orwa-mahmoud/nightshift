@@ -40,6 +40,10 @@ git -C .nightshift push -u origin HEAD
 A teammate clones it into the project's folder as `.nightshift`. From then on everything works as it does with
 records in the project's repository. `ns share` names the repository that holds the records and shows what it shares.
 
+Records written before you share may name your computer: a path of your home folder, or the id of one of your
+conversations. Before the first push, `ns share` lists them, and `ns share --clean <file or folder> --apply`
+writes the ones you name without it. The app's Sharing section does the same.
+
 Without a remote, a repository inside `.nightshift/` is your private backup and is shared with nobody. Before
 you give a backup a remote, look at what it has committed: it leaves out less than a shared one does, and a
 push sends its whole history.

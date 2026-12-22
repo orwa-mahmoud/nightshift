@@ -210,8 +210,6 @@
     "action": "Sign in to {{agent}}",
     "running": "Finish in the browser. This updates by itself.",
     "failed": "The sign-in did not finish.",
-    "terminal": "Or run this in a terminal:",
-    "copy": "Copy",
-    "copied": "Copied"
+    "terminal": "Or run this in a terminal:"
   }
 }

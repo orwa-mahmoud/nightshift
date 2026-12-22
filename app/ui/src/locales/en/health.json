@@ -524,6 +524,22 @@
       "runtime": "Runtime state",
       "database": "A database"
     },
+    "naming": {
+      "title": "Files that name your computer",
+      "intro": "These files show a path of your computer or the id of one of your conversations. Cleaning writes the path from the project folder or from ~, and gives the conversation a short name that still opens it for you. Only the files you choose change. Copies already committed to Git keep what they say.",
+      "path": "A path of your computer",
+      "conversations_one": "{{count}} conversation",
+      "conversations_other": "{{count}} conversations",
+      "choose": "Clean {{path}}",
+      "all": "Choose all {{count}}",
+      "clean": "Clean the selected",
+      "cleaned": "Cleaned. Commit the files to share them as they are now.",
+      "fixed": {
+        "settings": "These are settings, so only you change the path: write it from ~, or keep the file personal.",
+        "signed": "People signed lines of this file, so it is never rewritten. Keep it personal, or share it as it is.",
+        "raw": "The shift's time and tokens are counted from this file, so it is never rewritten. Keep it personal."
+      }
+    },
     "pending_one": "{{count}} change not applied yet.",
     "pending_other": "{{count}} changes not applied yet.",
     "preview": "Preview the change",

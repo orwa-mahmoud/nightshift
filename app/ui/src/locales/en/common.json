@@ -210,5 +210,9 @@
       "title": "This browser is not signed in",
       "body": "Each start of Nightshift prints a new link in the terminal. Open it in this browser, and this page carries on by itself."
     }
+  },
+  "copyLine": {
+    "copy": "Copy",
+    "copied": "Copied"
   }
 }

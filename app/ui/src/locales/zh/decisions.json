@@ -16,6 +16,12 @@
   "noticesFewer": "收起",
   "noticeDismiss": "关闭",
   "noticesDismissAll": "全部关闭",
+  "conversation": {
+    "show": "如何打开这个对话",
+    "hide": "收起",
+    "hint": "在终端中运行命令，或在对应的编辑器中打开链接。",
+    "elsewhere": "这个对话是在另一台电脑上进行的，只能在那里打开。"
+  },
   "answer": {
     "label": "回答",
     "approve": "批准默认选择",
