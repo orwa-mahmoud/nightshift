@@ -98,6 +98,7 @@ mod recorded;
 mod records_choice;
 mod records_folder;
 mod records_guard;
+mod records_move;
 mod recovery;
 mod repair;
 mod retain_history;

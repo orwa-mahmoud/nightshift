@@ -1,10 +1,8 @@
 //! The rules a shift reads: the rules file, member settings, and the watch settings and prompts.
 
-use super::{exists_or_link, fs, records, rules_check, Check, Main, Verdicts};
+use nightshift_infra::scaffold::RULES_TEMPLATE;
 
-/// The shipped rules template, written when a site has no rules file.
-pub(super) const RULES_TEMPLATE: &str =
-    include_str!("../../../../../../../plugins/nightshift/config/nightshift-rules-template.json");
+use super::{exists_or_link, fs, records, rules_check, Check, Main, Verdicts};
 
 /// The ask tools whose policy the rules must state.
 pub(super) const ASK_TOOLS: [&str; 3] = ["AskUserQuestion", "request_user_input", "AskQuestion"];

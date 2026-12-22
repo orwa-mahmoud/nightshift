@@ -13,54 +13,54 @@ use crate::support::{execute, native_hook, plugin_root, spelled, Fixture, HookCa
 use crate::workspace::git;
 
 /// A folder that holds projects, records folders and a person's own configuration side by side.
-struct Bench {
-    at: Fixture,
+pub struct Bench {
+    pub at: Fixture,
 }
 
 impl Bench {
-    fn new(name: &str) -> Self {
+    pub fn new(name: &str) -> Self {
         let at = Fixture::new(name);
         fs::remove_dir_all(at.project.join(".nightshift")).expect("the bench is no project");
         Self { at }
     }
 
-    fn path(&self, rel: &str) -> PathBuf {
+    pub fn path(&self, rel: &str) -> PathBuf {
         self.at.project.join(rel)
     }
 
     /// The path of `rel` as a command prints it.
-    fn shown(&self, rel: &str) -> String {
+    pub fn shown(&self, rel: &str) -> String {
         spelled(&self.path(rel).display().to_string())
     }
 
-    fn write(&self, rel: &str, text: &str) {
+    pub fn write(&self, rel: &str, text: &str) {
         let path = self.path(rel);
         fs::create_dir_all(path.parent().expect("a file has a folder")).expect("its folder");
         fs::write(path, text).expect("the file is written");
     }
 
-    fn read(&self, rel: &str) -> String {
+    pub fn read(&self, rel: &str) -> String {
         fs::read_to_string(self.path(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
     }
 
     /// Make a records folder at `rel`.
-    fn records(&self, rel: &str) {
+    pub fn records(&self, rel: &str) {
         self.write(&format!("{rel}/state-version"), "4\n");
     }
 
     /// Make a repository of `rel` that holds everything in it.
-    fn repository(&self, rel: &str) {
+    pub fn repository(&self, rel: &str) {
         git(&self.path(rel), &["init", "-q", "-b", "main"]);
         self.commit(rel);
     }
 
-    fn commit(&self, rel: &str) {
+    pub fn commit(&self, rel: &str) {
         git(&self.path(rel), &["add", "-A"]);
         git(&self.path(rel), &["commit", "-q", "-m", "a change"]);
     }
 
     /// The line of the person's list that names `records` for `project`.
-    fn listed(&self, project: &str, records: &str) -> String {
+    pub fn listed(&self, project: &str, records: &str) -> String {
         format!(
             "# records\t{}\t{}\n",
             self.path(project).display(),
@@ -69,19 +69,26 @@ impl Bench {
     }
 
     /// Write the person's project list.
-    fn list(&self, text: &str) {
+    pub fn list(&self, text: &str) {
         self.write("person/nightshift/projects.md", text);
     }
 
+    /// The person whose list, room and own folder the commands read and write.
     fn person(&self) -> Vec<(String, String)> {
         let folder = self.path("person").display().to_string();
-        ["HOME", "XDG_CONFIG_HOME", "APPDATA"]
-            .map(|name| (name.to_owned(), folder.clone()))
-            .into()
+        [
+            "HOME",
+            "XDG_CONFIG_HOME",
+            "XDG_DATA_HOME",
+            "APPDATA",
+            "LOCALAPPDATA",
+        ]
+        .map(|name| (name.to_owned(), folder.clone()))
+        .into()
     }
 
     /// `ns args`, run in `project`.
-    fn run(&self, project: &str, args: &[&str]) -> (String, i32) {
+    pub fn run(&self, project: &str, args: &[&str]) -> (String, i32) {
         let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
         command
             .args(args)
@@ -98,7 +105,7 @@ impl Bench {
     }
 
     /// `ns args[0] --project <the project> args[1..]`.
-    fn ns(&self, project: &str, args: &[&str]) -> (String, i32) {
+    pub fn ns(&self, project: &str, args: &[&str]) -> (String, i32) {
         let at = self.path(project).display().to_string();
         let mut all = vec![args[0], "--project", &at];
         all.extend(&args[1..]);
@@ -106,7 +113,7 @@ impl Bench {
     }
 
     /// Whether the commands run in `project` use the records folder `records`.
-    fn uses(&self, project: &str, records: &str) -> bool {
+    pub fn uses(&self, project: &str, records: &str) -> bool {
         let (said, code) = self.ns(project, &["path", "rules"]);
         code == 0 && said.trim() == format!("{}/rules.json", self.shown(records))
     }

@@ -48,6 +48,10 @@ pub const TEMPLATES: [(&str, &str, &str); 10] = [
     ),
 ];
 
+/// The rules file a new project starts with.
+pub const RULES_TEMPLATE: &str =
+    include_str!("../../../../plugins/nightshift/config/nightshift-rules-template.json");
+
 /// What every shift uses, the drafting table shared by them all.
 pub const DEFAULT: [&str; 4] = ["punch-list", "parking-lot", "snag-log", "drafting-table"];
 
@@ -211,4 +215,20 @@ pub fn scaffold(site: &Site, keys: &[String]) -> Result<Vec<Line>, Refusal> {
     }
     lines.retain(|l| !l.is_empty());
     Ok(lines)
+}
+
+/// Write the rules file from the shipped template when the project has none; whether it was written.
+///
+/// # Errors
+/// The file cannot be written.
+pub fn rules(site: &Site) -> Result<bool, String> {
+    let file = site
+        .path("rules")
+        .ok_or("the layout keeps no rules file")?;
+    if fs::symlink_metadata(&file).is_ok() {
+        return Ok(false);
+    }
+    crate::write::replace(&file, RULES_TEMPLATE)
+        .map_err(|e| format!("{}: {e}", file.display()))?;
+    Ok(true)
 }

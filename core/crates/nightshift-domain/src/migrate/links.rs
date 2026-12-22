@@ -89,7 +89,7 @@ fn by_current_names(path: &str) -> Vec<String> {
     out
 }
 
-fn split_frag(target: &str) -> (&str, &str) {
+pub(crate) fn split_frag(target: &str) -> (&str, &str) {
     target
         .find('#')
         .map_or((target, ""), |at| (&target[..at], &target[at..]))
@@ -106,7 +106,7 @@ fn has_scheme(path: &str) -> bool {
 }
 
 /// Whether a link's path is one to look at: relative, and not empty.
-fn relative_path(path: &str) -> bool {
+pub(crate) fn relative_path(path: &str) -> bool {
     !path.is_empty() && !has_scheme(path) && !is_absolute(path)
 }
 
@@ -125,7 +125,7 @@ fn trim_dot(token: &str) -> &str {
 }
 
 /// `to` from the folder `dir`, as a link writes it; `.` for the folder itself.
-fn written(dir: &str, to: &str, slash: &str) -> String {
+pub(crate) fn written(dir: &str, to: &str, slash: &str) -> String {
     let rel = relative(dir, to);
     let rel = rel.trim_end_matches('/');
     if rel.is_empty() {
@@ -137,7 +137,7 @@ fn written(dir: &str, to: &str, slash: &str) -> String {
 
 /// The path a link's text spells once its backslash escapes, its `&amp;` and its `%XX` escapes are
 /// read; `None` when it spells itself.
-fn spelled(path: &str) -> Option<String> {
+pub(crate) fn spelled(path: &str) -> Option<String> {
     let mut plain = String::with_capacity(path.len());
     let mut chars = path.chars().peekable();
     while let Some(c) = chars.next() {
@@ -157,7 +157,7 @@ fn spelled(path: &str) -> Option<String> {
 }
 
 /// `path` with each of its names percent-encoded.
-fn encoded(path: &str) -> String {
+pub(crate) fn encoded(path: &str) -> String {
     path.split('/')
         .map(percent_encoded)
         .collect::<Vec<_>>()
@@ -166,7 +166,7 @@ fn encoded(path: &str) -> String {
 
 /// A link target taken apart: what stands before its path, the path with any `#` part, and what
 /// follows it, a closing `>` and a title included.
-fn parts(raw: &str) -> (&str, &str, &str) {
+pub(crate) fn parts(raw: &str) -> (&str, &str, &str) {
     let lead = raw.len() - raw.trim_start().len();
     let body = &raw[lead..];
     if let Some(end) = body.strip_prefix('<').and_then(|b| b.find('>')) {

@@ -17,7 +17,7 @@ pub struct Whole<'a> {
 }
 
 /// `text` with `/` between folders, each character where it was.
-fn slashed(text: &str) -> String {
+pub(crate) fn slashed(text: &str) -> String {
     text.replace('\\', "/")
 }
 
@@ -44,7 +44,7 @@ pub fn ordered_homes(list: &str) -> Vec<String> {
 }
 
 /// Whether a path may start after `before`.
-fn starts_after(before: &str) -> bool {
+pub(crate) fn starts_after(before: &str) -> bool {
     before
         .chars()
         .next_back()
@@ -52,7 +52,7 @@ fn starts_after(before: &str) -> bool {
 }
 
 /// Whether a name ends where `after` begins.
-fn ends_before(after: &str) -> bool {
+pub(crate) fn ends_before(after: &str) -> bool {
     let mut chars = after.chars();
     match chars.next() {
         None => true,

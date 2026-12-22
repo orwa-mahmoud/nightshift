@@ -501,6 +501,19 @@ pub fn workspace_root(project: &Path) -> Result<PathBuf, WorkspaceError> {
     folders(project).map(|f| f.workspace)
 }
 
+/// The workspace of `project`, also while the folder chosen for its records cannot be used, for
+/// what says or changes that choice.
+///
+/// # Errors
+/// The project folder cannot be opened.
+pub fn workspace_regardless(project: &Path) -> Result<PathBuf, WorkspaceError> {
+    let own = resolved(project).map_err(|_| WorkspaceError::Project(project.to_path_buf()))?;
+    workspace_of(own.clone()).or_else(|_| {
+        let main = link_in(&own).ok().flatten().map(|link| link.project);
+        Ok(main.unwrap_or(own))
+    })
+}
+
 /// The folder that holds the records of the workspace `workspace`, there or not.
 ///
 /// A choice that leads nowhere answers the chosen folder, never the default one. A link that names

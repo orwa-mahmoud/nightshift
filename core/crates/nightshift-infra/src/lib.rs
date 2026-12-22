@@ -124,6 +124,7 @@ pub mod record_files;
 pub mod record_index;
 pub mod record_watch;
 pub mod records;
+pub mod records_move;
 pub mod recovery;
 pub mod registrations;
 pub mod repositories;

@@ -13,7 +13,7 @@ use nightshift_infra::workspace::{project_of, records_folder, workspace_root, Wo
 use crate::verbs;
 
 /// The verbs that change something on disk: each says first which workspace it changes.
-const WRITING: [&str; 42] = [
+const WRITING: [&str; 43] = [
     "extend",
     "set-rule",
     "scaffold",
@@ -50,6 +50,7 @@ const WRITING: [&str; 42] = [
     "agents",
     "work-target",
     "share",
+    "records-folder",
     "room",
     "sign",
     "dispute",
@@ -59,8 +60,9 @@ const WRITING: [&str; 42] = [
 ];
 
 /// The writing verbs that still run on state this core cannot write: the stop-work order, which
-/// every release honours where it is, and the migration, which answers for such state itself.
-const WRITES_ANY_STATE: [&str; 2] = ["stop-shift", "migrate-state"];
+/// every release honours where it is, and the migration and the change of the records folder, which
+/// answer for such state themselves.
+const WRITES_ANY_STATE: [&str; 3] = ["stop-shift", "migrate-state", "records-folder"];
 
 /// The verbs any copy answers, whichever host it was installed for.
 const READ_ONLY: [&str; 12] = [
@@ -79,7 +81,7 @@ const READ_ONLY: [&str; 12] = [
 ];
 
 /// The verbs that act on a project named by `--project`; the dispatcher passes the workspace.
-const TAKE_PROJECT: [&str; 76] = [
+const TAKE_PROJECT: [&str; 77] = [
     "character",
     "computer-use",
     "extend",
@@ -129,6 +131,7 @@ const TAKE_PROJECT: [&str; 76] = [
     "reset-shift",
     "retain-history",
     "review",
+    "records-folder",
     "room",
     "scaffold",
     "schedule",

@@ -1,6 +1,7 @@
 ns setup-project — set a project up with every default, in one step.
 
-  ns setup-project --project DIR [--mode repository|artifact|workspace]
+  ns setup-project --project DIR [--records-folder FOLDER]
+                   [--mode repository|artifact|workspace]
                    [--repository [NAME=]PATH ...]
                    [--verificationProfile fast|balanced|strict|custom] [--hours N|null]
                    [--execution review-first|run-direct]
@@ -15,6 +16,11 @@ shift.isolation to worktree in a rules file this command wrote. --autoRemoveMerg
 each Builder's worktree after its work is merged; yes, the shipped value, removes it once its item
 is done and nobody uses it, and keeps its branch and commits. A folder holding only notes
 (artifact mode) keeps the fast profile and existing tools, as Setup does.
+
+The records go into .nightshift in the project, or into the FOLDER --records-folder names: a name or
+path from the project's folder, or a whole path. A project whose chosen folder is not there is set up
+once it is named, and one that has its records elsewhere already is refused: ns records-folder
+changes that.
 
 A folder that holds several independent repositories is a workspace: --repository names each one
 its shifts work on, as ns work-target takes them. With none named nothing is written, and the
