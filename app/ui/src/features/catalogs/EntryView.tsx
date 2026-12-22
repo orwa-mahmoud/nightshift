@@ -2,12 +2,15 @@ import type { Catalog, CatalogEntry, CatalogScope } from "@contracts/catalogs";
 import { CATALOG_ACTIONS, CATALOG_SOURCES } from "@contracts/catalogs";
 import { SESSION_PURPOSES } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Alert, Badge, Button, Code, ColorInput, Group, List, Menu, Select, SimpleGrid, Stack, Switch, Text, Textarea, TextInput, ThemeIcon, useMantineTheme } from "@mantine/core";
+import { ActionIcon, Alert, Anchor, Badge, Button, ColorInput, Group, List, Menu, Select, SimpleGrid, Stack, Switch, Text, Textarea, TextInput, ThemeIcon, useMantineTheme } from "@mantine/core";
 import { pluginHost, useAgents } from "@shared/agents/use-agents";
 import { sendMessage, startSession } from "@shared/chat/api";
 import { useChatPanel } from "@shared/chat/panel";
 import { type BlockContext, Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
+import { projectTabPath } from "@shared/project-tabs";
+import { useProjects } from "@shared/projects/use-projects";
+import { PROJECT_SETTINGS, useRuleSettings, useSetRuleSetting } from "@shared/settings/rules";
 import { withKeys } from "@shared/ui/keys";
 import { PathText } from "@shared/ui/PathText";
 import { QueryState } from "@shared/ui/QueryState";
@@ -15,6 +18,7 @@ import { IconClipboardPlus, IconCopy, IconDots, IconEye, IconEyeOff, IconFolderS
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { useCatalogChange, useCatalogEntry } from "./api";
 import type { Ask } from "./ChangeDialog";
 import { Refusal } from "./Refusal";
@@ -67,9 +71,56 @@ const KindMark = ({ name, entry }: Readonly<{ name: string; entry: CatalogEntry 
   );
 };
 
+/** The project setting that names the template every receipt follows. */
+const RECEIPT_TEMPLATE = "receipts.templatePath";
+
+/** Whether a project's receipts follow this template, and the button that makes them. */
+const ReceiptUseIn = ({ projectId, location }: Readonly<{ projectId: string; location: string }>) => {
+  const { t } = useTranslation(NAMESPACES.catalogs);
+  const settings = useRuleSettings(projectId, PROJECT_SETTINGS);
+  const set = useSetRuleSetting(projectId, PROJECT_SETTINGS);
+  const inUse = settings.data?.settings.some((setting) => setting.name === RECEIPT_TEMPLATE && setting.value === location) === true;
+  return (
+    <>
+      <Group gap="sm">
+        {inUse ? (
+          <Text size="sm">{t("entry.receiptInUse")}</Text>
+        ) : (
+          <Button size="xs" loading={set.isPending} disabled={settings.data === undefined} onClick={() => { set.mutate({ name: RECEIPT_TEMPLATE, value: location }); }}>
+            {t("entry.receiptUseIt")}
+          </Button>
+        )}
+        <Anchor component={Link} to={projectTabPath(projectId, "settings")} size="sm">
+          {t("entry.receiptSettings")}
+        </Anchor>
+      </Group>
+      <Refusal error={settings.error ?? set.error} />
+    </>
+  );
+};
+
+/** Puts a receipt template in force for a project the person picks. */
+const ReceiptUse = ({ location }: Readonly<{ location: string }>) => {
+  const { t } = useTranslation(NAMESPACES.catalogs);
+  const projects = useProjects();
+  const [picked, setPicked] = useState<string | null>(null);
+  const ready = (projects.data?.projects ?? []).filter((project) => project.state === "ready");
+  const projectId = picked ?? ready[0]?.id;
+  if (projectId === undefined) return null;
+  return (
+    <Alert variant="light" color="indigo" data-testid="entry-receipt-use">
+      <Stack gap="xs">
+        <Text size="sm">{t("entry.receiptUse")}</Text>
+        <Select label={t("entry.receiptProject")} value={projectId} onChange={setPicked} allowDeselect={false} data={ready.map((project) => ({ value: project.id, label: project.name }))} w={320} maw="100%" />
+        <ReceiptUseIn key={projectId} projectId={projectId} location={location} />
+      </Stack>
+    </Alert>
+  );
+};
+
 /**
  * The entry's text read as one page, each section under its own heading. A shift's ready item shows
- * as it lands in a plan, and a receipt template says how to put it in force.
+ * as it lands in a plan, and a receipt template can be put in force for a project.
  */
 const EntrySections = ({ catalog, text, location }: Readonly<{ catalog: Catalog; text: string; location: string }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
@@ -94,14 +145,7 @@ const EntrySections = ({ catalog, text, location }: Readonly<{ catalog: Catalog;
           </section>
         );
       })}
-      {catalog.name === "receipts" && (
-        <Alert variant="light" color="indigo" data-testid="entry-receipt-use">
-          <Text size="sm">{t("entry.receiptUse")}</Text>
-          <Code dir="ltr" mt={6} block style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-            {`"receipts": { "templatePath": "${location}" }`}
-          </Code>
-        </Alert>
-      )}
+      {catalog.name === "receipts" && <ReceiptUse location={location} />}
     </div>
   );
 };

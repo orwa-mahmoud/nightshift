@@ -127,7 +127,11 @@
     "hunt": "用它开始 Hunt",
     "failed": "无法读取这个条目。",
     "preview": "它在计划中的事项",
-    "receiptUse": "要让每份回执都采用这种形式，请把它的文件写入项目的 rules.json：",
+    "receiptUse": "项目的每份回执都可以采用这种格式。",
+    "receiptProject": "项目",
+    "receiptUseIt": "用于每份回执",
+    "receiptInUse": "此项目的每份回执都采用这种格式。",
+    "receiptSettings": "在项目设置中查看",
     "more": "{{title}} 的更多操作"
   },
   "form": {
