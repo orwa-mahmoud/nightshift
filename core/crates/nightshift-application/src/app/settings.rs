@@ -20,6 +20,8 @@ const ATTACHMENTS: &str = "attachments";
 const CHARACTERS: &str = "characters";
 /// How the app's conversations use the machine and an agent's context.
 const CHAT: &str = "chat";
+/// How full a conversation is when its ring turns amber, then red.
+const CONTEXT_THRESHOLDS: &str = "contextThresholds";
 /// The voice settings' field, and the parts of it kept entry by entry.
 const VOICE: &str = "voice";
 const MODELS: &str = "models";
@@ -69,7 +71,7 @@ pub fn defaults() -> Value {
         "tourSeen": false,
         "updateChecks": true,
         ASK_BEFORE: value("APPROVAL_POLICIES", "writes"),
-        "contextThresholds": {
+        CONTEXT_THRESHOLDS: {
             "amber": number_in("CONTEXT_THRESHOLDS", "amber"),
             "red": number_in("CONTEXT_THRESHOLDS", "red"),
         },
@@ -239,7 +241,7 @@ fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
         "showToolCalls" | "tourSeen" | "updateChecks" => {
             v.is_boolean().then(|| v.clone()).ok_or_else(fail)
         }
-        "contextThresholds" => nested("contextThresholds", v, |k, f| {
+        CONTEXT_THRESHOLDS => nested(CONTEXT_THRESHOLDS, v, |k, f| {
             matches!(k, "amber" | "red")
                 && whole(
                     f,
@@ -308,8 +310,8 @@ pub fn parse_patch(body: &Value) -> Result<Map<String, Value>, Invalid> {
         .collect()
 }
 
-/// `current` with `patch` applied; `dock`, `colors` and `voice` change only the parts the patch
-/// names, and the voice settings' keyed parts only the entries it names.
+/// `current` with `patch` applied: a setting made of parts changes only the parts the patch names,
+/// and the voice settings' keyed parts only the entries it names.
 #[must_use]
 pub fn apply(current: &Value, patch: &Map<String, Value>) -> Value {
     let mut next = current.clone();
@@ -317,7 +319,10 @@ pub fn apply(current: &Value, patch: &Map<String, Value>) -> Value {
         match (key.as_str(), next.get_mut(key.as_str())) {
             (VOICE, Some(Value::Object(kept))) => apply_voice(kept, v),
             (MODELS, Some(Value::Object(kept))) => apply_models(kept, v),
-            ("dock" | "colors" | ATTACHMENTS | CHARACTERS, Some(Value::Object(kept))) => {
+            (
+                "dock" | "colors" | CONTEXT_THRESHOLDS | ATTACHMENTS | CHARACTERS | CHAT,
+                Some(Value::Object(kept)),
+            ) => {
                 for (k, part) in v.as_object().into_iter().flatten() {
                     kept.insert(k.clone(), part.clone());
                 }
@@ -769,6 +774,28 @@ mod tests {
             next["dock"],
             json!({ "side": "right", "visibility": "shown" })
         );
+        let next = apply(
+            &defaults(),
+            &parse_patch(&json!({ "chat": { "handoffChars": 9000 }, "contextThresholds": { "amber": 50 } })).unwrap(),
+        );
+        assert_eq!(
+            idle_stop(&next),
+            idle_stop(&defaults()),
+            "how much a joining agent reads leaves the idle stop as it was"
+        );
+        assert_eq!(handoff_chars(&next), Some(9000));
+        assert_eq!(
+            next["contextThresholds"],
+            json!({ "amber": 50, "red": defaults()["contextThresholds"]["red"] })
+        );
+    }
+
+    #[test]
+    fn a_kept_setting_with_a_part_missing_reads_with_that_part_as_it_starts() {
+        let (read, dropped) = from_stored(Some(&json!({ "chat": { "handoffChars": 9000 } })));
+        assert_eq!(dropped, Vec::<String>::new());
+        assert_eq!(idle_stop(&read), idle_stop(&defaults()));
+        assert_eq!(handoff_chars(&read), Some(9000));
     }
 
     #[test]
