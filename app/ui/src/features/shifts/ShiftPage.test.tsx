@@ -176,7 +176,8 @@ describe("the shift page", () => {
     expect(receipt.status).toBe("executed");
     expect(asked).toEqual([{ url: "/api/projects/p1/shifts/tidy-logs/rule", body: { rule: "elevation.daemons.policy", scope: "shift", value: "allow" }, person: false }]);
     const card = await screen.findByTestId("waiting-changes");
-    expect(card).toHaveTextContent(/elevation\.daemons\.policy.*allow.*this shift only/);
+    // The setting and its value as the settings call them.
+    expect(card).toHaveTextContent('Set "Background services" to "Yes" for this shift only');
 
     const byAgent = await catalog.execute({ key: "shift.change.answer", args: { changeId: "c1", accept: true }, idempotencyKey: "agent-2" });
     expect(byAgent.status).toBe("rejected");

@@ -591,12 +591,12 @@
     "extend": "将这个班次的结束时间推迟 {{length}}",
     "until": "让这个班次运行到 {{when}}",
     "set": {
-      "shift": "仅在这个班次中将规则 {{rule}} 设为 {{value}}",
-      "project": "在整个项目中将规则 {{rule}} 设为 {{value}}"
+      "shift": "仅在这个班次中将“{{rule}}”设为“{{value}}”",
+      "project": "在整个项目中将“{{rule}}”设为“{{value}}”"
     },
     "unset": {
-      "shift": "仅在这个班次中移除规则 {{rule}} 的值",
-      "project": "在整个项目中移除规则 {{rule}} 的值"
+      "shift": "仅在这个班次中移除“{{rule}}”的值",
+      "project": "在整个项目中移除“{{rule}}”的值"
     },
     "accept": "接受",
     "decline": "拒绝",

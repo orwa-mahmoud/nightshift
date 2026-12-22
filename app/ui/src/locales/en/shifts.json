@@ -599,12 +599,12 @@
     "extend": "End this shift {{length}} later",
     "until": "Let this shift run until {{when}}",
     "set": {
-      "shift": "Set the rule {{rule}} to {{value}} for this shift only",
-      "project": "Set the rule {{rule}} to {{value}} for the whole project"
+      "shift": "Set \"{{rule}}\" to \"{{value}}\" for this shift only",
+      "project": "Set \"{{rule}}\" to \"{{value}}\" for the whole project"
     },
     "unset": {
-      "shift": "Take the value out of the rule {{rule}} for this shift only",
-      "project": "Take the value out of the rule {{rule}} for the whole project"
+      "shift": "Take back the value of \"{{rule}}\" for this shift only",
+      "project": "Take back the value of \"{{rule}}\" for the whole project"
     },
     "accept": "Accept",
     "decline": "Decline",
