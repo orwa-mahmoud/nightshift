@@ -121,7 +121,7 @@ pub fn run(args: &[String]) -> u8 {
         .filter(|s| s.state().root().is_dir());
     let Some(site) = site else {
         return super::refuse(
-            &format!("no workspace at {}", project.display()),
+            &format!("workspace no workspace at {}", project.display()),
             Some("run Setup in the project first"),
         );
     };
@@ -130,6 +130,9 @@ pub fn run(args: &[String]) -> u8 {
             print!("{said}");
             0
         }
-        Err(why) => super::refuse(&why, Some("ns snag list prints the open ones")),
+        Err(why) => super::refuse(
+            &format!("snag {why}"),
+            Some("ns snag list prints the open ones"),
+        ),
     }
 }

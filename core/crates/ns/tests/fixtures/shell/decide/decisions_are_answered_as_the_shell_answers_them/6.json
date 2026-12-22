@@ -10,7 +10,7 @@
     "Ana"
   ],
   "stdout": {
-    "text": "refuse no decision zz00\nrepair open decisions: ww77\n"
+    "text": "refuse decision no decision zz00\nrepair open decisions: ww77\n"
   },
   "stderr": {
     "text": ""
