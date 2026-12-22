@@ -27,7 +27,8 @@
     "everySession": "Every conversation in its projects",
     "decisions": "May answer decisions for you",
     "until": "Until",
-    "untilHint": "Leave empty to keep it until you revoke it."
+    "untilHint": "Leave empty to keep it until you revoke it.",
+    "decisionsHint": "While this is off, your decisions stay yours, whatever else it may change."
   },
   "levels": {
     "read": {
@@ -64,8 +65,6 @@
     "projects": "Projects: {{list}}",
     "actions": "Changes: {{list}}",
     "sessions": "Conversations: {{list}}",
-    "decisionsYes": "May answer decisions for you",
-    "decisionsNo": "Does not answer decisions",
     "untilRevoked": "Until you revoke it",
     "until": "Until {{at}}",
     "columns": {
@@ -74,7 +73,6 @@
       "projects": "Projects",
       "actions": "What it may do",
       "sessions": "Conversations",
-      "decisions": "Decisions",
       "until": "Until",
       "standing": "State"
     },
@@ -83,7 +81,10 @@
       "revoked": "Revoked",
       "ended": "Ended"
     },
-    "withConversation": "While “{{title}}” lasts"
+    "withConversation": "While “{{title}}” lasts",
+    "everyChange": "Every change, answering your decisions too",
+    "everyChangeButDecisions": "Every change except answering your decisions",
+    "noChange": "None"
   },
   "history": {
     "label": "What agents asked for",

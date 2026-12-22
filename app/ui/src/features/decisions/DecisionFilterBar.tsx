@@ -13,11 +13,17 @@ import { useTranslation } from "react-i18next";
 import styles from "./decisions.module.css";
 import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, narrowedBy, SORTS, STATE_CHOICES, VIEWS } from "./filters";
 
+/** What a filter is set to, and the name a person knows it by. */
+interface Choice {
+  readonly value: string;
+  readonly label: string;
+}
+
 /** What each narrowing filter can be set to, from the decisions there are. */
 export interface FilterOptions {
-  readonly projects: readonly { readonly value: string; readonly label: string }[];
+  readonly projects: readonly Choice[];
   readonly shifts: readonly string[];
-  readonly items: readonly string[];
+  readonly items: readonly Choice[];
   readonly people: readonly string[];
   /** The labels a decision can carry, and the decisions there are. */
   readonly labels: LabelsResponse;
@@ -57,7 +63,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
   }, [words, filters.words, onChange]);
   const narrowed = narrowedBy(filters);
   const changed = (Object.keys(DEFAULT_FILTERS) as (keyof DecisionFilters)[]).some((name) => name !== "view" && filters[name] !== DEFAULT_FILTERS[name]);
-  const pick = (name: "shift" | "item" | "by" | "project", choices: readonly (string | { readonly value: string; readonly label: string })[]) => (
+  const pick = (name: "shift" | "item" | "by" | "project", choices: readonly (string | Choice)[]) => (
     <Select
       label={t(`filters.${name}`)}
       placeholder={t("filters.any")}

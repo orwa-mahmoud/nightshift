@@ -316,6 +316,9 @@ pub struct Decision {
     pub status: String,
     pub shift: String,
     pub item: String,
+    /// The number and the title of that item in its shift's list; `None` until it is looked up, and
+    /// when the list holds no such item.
+    pub item_title: Option<String>,
     pub by: String,
     pub created: String,
     /// The `answered` field as written.
@@ -428,6 +431,7 @@ pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
         answered: field("answered"),
         path: path.to_owned(),
         receipt: None,
+        item_title: None,
         card: field(crate::ask::UNTIL)
             .parse()
             .ok()
@@ -455,6 +459,24 @@ pub fn receipt_item_id(file_name: &str) -> Option<String> {
 
 /// Where filed shifts live, relative to the records folder.
 const FILED_PREFIX: &str = "archive/";
+
+/// The folders the shift of a decision may be in, relative to the records folder: the one the
+/// decision is in, then the live one of its shift, then those of `filed` that had its name, each
+/// `(name while it was live, folder)`.
+#[must_use]
+pub fn shift_folders(d: &Decision, filed: &[(String, String)]) -> Vec<String> {
+    let own = d
+        .path
+        .split_once("/inbox/decisions/")
+        .map(|(folder, _)| folder.to_owned());
+    let named =
+        (!d.shift.is_empty()).then(|| format!("{}/{}", crate::layout::SHIFTS_FOLDER, d.shift));
+    let kept = filed
+        .iter()
+        .filter(|(name, _)| *name == d.shift)
+        .map(|(_, folder)| folder.clone());
+    own.into_iter().chain(named).chain(kept).collect()
+}
 
 /// The receipt that names the decision's item and belongs to its shift, a live one first;
 /// `receipts` are `(item id, records-relative path)` pairs, and `filed` each filed shift's name

@@ -109,6 +109,9 @@ export const useChangeWords = (): ((key: string, otherwise: string, names?: bool
 /** The kind of change an action is, when the person can allow several together. */
 export const kindOf = (key: string): ChangeKind | null => (Object.keys(CHANGE_KINDS) as ChangeKind[]).find((kind) => (CHANGE_KINDS[kind] as readonly string[]).includes(key)) ?? null;
 
+/** Whether any of these actions answers one of the person's decisions. */
+export const answersDecisions = (actions: readonly string[]): boolean => actions.some((action) => (DECISION_ACTIONS as readonly string[]).includes(action));
+
 /** What saying yes to a call beyond this once would allow; null for what asks each time, or acts on no one project. */
 export interface Allowable {
   readonly kind: ChangeKind | null;
@@ -123,5 +126,5 @@ export const allowableOf = (call: ActionCall, descriptor: ActionDescriptor, sess
   if (isLasting(descriptor) || projectId === null) return null;
   const kind = kindOf(call.key);
   const actions: readonly string[] = kind === null ? [call.key] : CHANGE_KINDS[kind];
-  return { kind, projectId, actions, decisions: actions.some((action) => (DECISION_ACTIONS as readonly string[]).includes(action)) };
+  return { kind, projectId, actions, decisions: answersDecisions(actions) };
 };

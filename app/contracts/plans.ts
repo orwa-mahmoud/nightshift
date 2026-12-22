@@ -531,7 +531,10 @@ export interface Decision {
   readonly status: string;
   readonly state: DecisionState;
   readonly shift: string;
+  /** The item it came up in: its id in the shift's list, or the words its record says it with. */
   readonly item: string;
+  /** The number and the title of that item in the shift's list; null when the list holds no such item. */
+  readonly itemTitle: string | null;
   readonly by: string;
   readonly created: string;
   /** The answer field as written. */

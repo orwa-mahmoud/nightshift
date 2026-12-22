@@ -170,7 +170,7 @@ fn decision_link(project: &str, id: &str) -> String {
 fn decision_json(project: &Summary, d: &Decision) -> Value {
     json!({
         "decision": plain(&d.title), "project": project.name, "state": d.state.word(),
-        "shift": d.shift, "item": plain(&d.item), "parked": d.created,
+        "shift": d.shift, "item": plain(d.item_title.as_deref().unwrap_or(&d.item)), "parked": d.created,
         "answer": (!d.answer.is_empty()).then_some(&d.answer),
         "priority": (!d.priority.is_empty()).then_some(&d.priority), "tags": d.tags, "id": d.id, "projectId": project.id,
         "link": decision_link(&project.id, &d.id),

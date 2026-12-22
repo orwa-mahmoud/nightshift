@@ -21,9 +21,9 @@ import { byWorkingTime, modelEntries, type UsageEntry } from "./usage-views";
 const VIEWS = { summaries: "summaries", time: "time", models: "models" } as const;
 type View = (typeof VIEWS)[keyof typeof VIEWS];
 
-/** The shifts the usage names; one that is not filed leads to its page. */
+/** The shifts the usage names, live and filed, each leading to its page. */
 const shiftEntries = ({ projectId, usage }: ProjectHistory): readonly UsageEntry[] =>
-  byWorkingTime(usage.byShift.map(({ shift, filed, totals }) => ({ key: shift, name: shift, colour: null, hosts: [], totals, ...(filed ? {} : { to: projectShiftPath(projectId, shift) }) })));
+  byWorkingTime(usage.byShift.map(({ shift, id, title, totals }) => ({ key: id, name: title ?? shift, colour: null, hosts: [], totals, to: projectShiftPath(projectId, id) })));
 
 /**
  * One project's history: its totals, then what each condensed shift delivered and what is still in force

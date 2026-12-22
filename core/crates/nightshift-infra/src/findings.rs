@@ -148,12 +148,7 @@ pub fn close(site: &Site, id: &str, disposition: &str, why: &str) -> Result<(), 
         why,
         found.file.parent().unwrap_or_else(|| Path::new("")),
     );
-    let said = match (disposition, why.as_str()) {
-        (_, "") => disposition.to_owned(),
-        ("fixed", why) => format!("fixed in {why}"),
-        (_, why) => format!("{disposition}: {why}"),
-    };
-    write_end(&found, &said)
+    write_end(&found, &finding::disposed(disposition, why))
 }
 
 fn one(site: &Site, id: &str) -> Result<Found, String> {

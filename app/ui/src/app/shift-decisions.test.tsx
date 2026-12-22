@@ -15,7 +15,7 @@ import { emptyShift } from "../../test/shift";
 const PARKED = "2026-11-18 07:05 (UTC+04:00)";
 const decisionOf = (id: string, title: string, over: Partial<Decision> = {}): Decision => ({
   id, title, kind: "decision", status: "open", state: DECISION_STATES.open, shift: "export-notes", item: "b2bb", by: "", created: PARKED, answered: "", answeredAt: "", answer: "",
-  archived: false, notice: false, text: "Keep it? · Default: keep the heading.", path: `shifts/export-notes/inbox/decisions/${id}.md`, receipt: null, ask: null, followUp: false, priority: "high", tags: ["docs"], ...over,
+  archived: false, notice: false, text: "Keep it? · Default: keep the heading.", path: `shifts/export-notes/inbox/decisions/${id}.md`, receipt: null, ask: null, itemTitle: "2. Check the export.", followUp: false, priority: "high", tags: ["docs"], ...over,
 });
 const APPROVED = { status: "approved", state: DECISION_STATES.approved, by: "Mina", answeredAt: PARKED } as const;
 

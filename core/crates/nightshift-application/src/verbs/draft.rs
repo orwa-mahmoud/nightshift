@@ -9,7 +9,7 @@ use nightshift_domain::decision::tags_of;
 use nightshift_domain::draft::{Draft, Kind, State};
 use nightshift_infra::clock::{local_now, Precision};
 use nightshift_infra::drafts::{self, Kept};
-use nightshift_infra::labels::{Labels, PRIORITIES, TAGS};
+use nightshift_infra::labels::{self, PRIORITIES, TAGS};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
@@ -138,20 +138,9 @@ fn tidy(text: &str) -> String {
     text.replace("\r\n", "\n").trim_matches('\n').to_owned()
 }
 
-/// The keys `said` names in `catalog`.
-fn keys(site: &Site, catalog: &str, said: &str) -> Result<Vec<String>, Stop> {
-    let labels = Labels::of(Some(site), catalog);
-    tags_of(said)
-        .iter()
-        .map(|one| {
-            labels.key_of(one).map(str::to_owned).ok_or_else(|| {
-                refuse(
-                    format!("{one} is none of the {catalog}"),
-                    format!("use one of: {}", labels.offered().join(", ")),
-                )
-            })
-        })
-        .collect()
+/// The keys `said` names in `catalog`; one the draft has already stays.
+fn keys(site: &Site, catalog: &str, said: &str, carried: &[String]) -> Result<Vec<String>, Stop> {
+    labels::named(site, catalog, said, carried).map_err(|(what, repair)| refuse(what, repair))
 }
 
 /// Put the fields the call names into `draft`.
@@ -179,14 +168,19 @@ fn fill(site: &Site, a: &Args, draft: &mut Draft) -> Result<(), Stop> {
         from.clone_into(&mut draft.from);
     }
     if let Some(priority) = &a.priority {
-        let named = keys(site, PRIORITIES, priority)?;
+        let named = keys(
+            site,
+            PRIORITIES,
+            priority,
+            std::slice::from_ref(&draft.priority),
+        )?;
         if named.len() > 1 {
             return usage("a draft has one priority");
         }
         draft.priority = named.concat();
     }
     if let Some(tags) = &a.tags {
-        draft.tags = keys(site, TAGS, tags)?;
+        draft.tags = keys(site, TAGS, tags, &draft.tags)?;
     }
     if let Some(after) = &a.after {
         let after = tags_of(after);
@@ -304,7 +298,7 @@ fn plan(site: &Site, a: &Args) -> Result<String, Stop> {
         return Err(refuse(
             format!("{} is in {} already", draft.id, draft.plan),
             format!(
-                "open that plan, or put the draft back first with ns draft reopen {}",
+                "open that plan, or take the item out of it and run ns draft reopen {}",
                 draft.id
             ),
         ));
@@ -322,7 +316,8 @@ fn plan(site: &Site, a: &Args) -> Result<String, Stop> {
     Ok(said)
 }
 
-/// Drops a draft, with the reason when one is given, or puts it back among the ones that wait.
+/// Drops a draft, with the reason when one is given, or puts it back among the ones that wait. One
+/// whose item a plan still holds stays there, so the same work is never on both lists.
 fn settle(site: &Site, a: &Args) -> Result<String, Stop> {
     let mut kept = found(site, &a.id)?;
     if a.action == "drop" {
@@ -334,6 +329,12 @@ fn settle(site: &Site, a: &Args) -> Result<String, Stop> {
             format!("{now} — {}", a.reason)
         };
     } else {
+        if let Some(plan) = drafts::held_by(&kept).map_err(unwritten)? {
+            return Err(refuse(
+                format!("draft {} is still an item of {plan}", a.id),
+                format!("take the item out of {plan} first, then put the draft back"),
+            ));
+        }
         kept.draft.state = State::Open;
         kept.draft.closed.clear();
         kept.draft.plan.clear();

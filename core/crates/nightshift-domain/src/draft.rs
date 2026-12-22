@@ -146,6 +146,16 @@ impl Draft {
         })
     }
 
+    /// The list that took it, from the link its record keeps: the name people call it, its file as the
+    /// link says it, and the item's id there.
+    #[must_use]
+    pub fn taken_by(&self) -> Option<(&str, &str, &str)> {
+        let link = self.plan.strip_prefix('[')?.strip_suffix(')')?;
+        let (name, to) = link.split_once("](")?;
+        let (file, id) = to.split_once('#')?;
+        Some((name, file, id))
+    }
+
     /// The record as its file holds it.
     #[must_use]
     pub fn text(&self) -> String {

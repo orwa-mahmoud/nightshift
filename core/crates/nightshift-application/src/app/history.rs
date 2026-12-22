@@ -9,11 +9,12 @@ use nightshift_domain::archive::is_known_id;
 use nightshift_domain::delivery::{self, Coverage, Delivery};
 use nightshift_domain::history_index::{self, FiledShift};
 use nightshift_domain::layout::{
-    HISTORY_DELIVERY_FOLDER, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER, LEGACY_HISTORY_HEADING,
-    LEGACY_HISTORY_INDEX_FILE, STATE_FOLDER,
+    LayoutTable, HISTORY_DELIVERY_FOLDER, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER,
+    LEGACY_HISTORY_HEADING, LEGACY_HISTORY_INDEX_FILE, STATE_FOLDER,
 };
 use nightshift_domain::naming::{short_name, slug};
 use nightshift_domain::session_spend;
+use nightshift_domain::shift_records::punch_title;
 use nightshift_domain::usage_rollup::{self, Filter, Overview, Place, Placed};
 use nightshift_infra::plan_record;
 
@@ -70,7 +71,7 @@ fn kept<T: Default>(what: &str, read: Result<T, RecordError>) -> T {
 
 /// The person who last started the shift whose folder is `dir`, by the Git user name its record
 /// keeps; `None` when no name was recorded.
-fn started_by(table: &nightshift_domain::layout::LayoutTable, dir: &Path) -> Option<String> {
+fn started_by(table: &LayoutTable, dir: &Path) -> Option<String> {
     let record = kept(
         "a shift's record",
         in_folder(table, dir, "shift-plan-record").map(Some),
@@ -97,7 +98,7 @@ pub(super) fn receipt_lines(receipts: &Path, ledgers: &Path, name: &str) -> Vec<
 }
 
 /// A shift's session lines, every item's.
-fn session_lines(table: &nightshift_domain::layout::LayoutTable, dir: &Path) -> Vec<String> {
+fn session_lines(table: &LayoutTable, dir: &Path) -> Vec<String> {
     let read = || -> Result<Vec<String>, RecordError> {
         let receipts = in_folder(table, dir, "receipts")?;
         let ledgers = in_folder(table, dir, "item-sessions")?;
@@ -117,24 +118,27 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
         let table = layout()?;
         let root = path.join(STATE_FOLDER);
         let shifts = shared(&table, "shifts")?;
-        let mut dirs: Vec<(String, std::path::PathBuf, bool)> = folder_names(&root.join(&shifts))?
-            .into_iter()
-            .map(|n| (n.clone(), root.join(&shifts).join(n), false))
-            .collect();
+        let mut dirs: Vec<(String, String, std::path::PathBuf, bool)> =
+            folder_names(&root.join(&shifts))?
+                .into_iter()
+                .map(|n| (n.clone(), n.clone(), root.join(&shifts).join(n), false))
+                .collect();
         for filed in kept("the archive", filed_shifts(&table, path)) {
             let name = kept("a filed shift's name", filed.live_name(&table).map(Some))
                 .unwrap_or_else(|| filed.name.clone());
-            dirs.push((name, filed.dir, true));
+            dirs.push((name, filed.id(), filed.dir, true));
         }
         let mut out = Vec::new();
         // A shift part of which is filed already has the same sessions in both places.
         let mut counted = HashSet::new();
-        for (name, dir, filed) in dirs {
+        for (name, id, dir, filed) in dirs {
             let teammate = started_by(&table, &dir);
             let at = Place {
                 project_id: project.id.clone(),
                 project_name: project.name.clone(),
                 shift: name,
+                shift_id: id,
+                shift_title: punch_title(punch_list(&table, &dir).as_deref()),
                 filed,
                 teammate,
             };
@@ -246,11 +250,18 @@ fn entries_of(entries: Vec<FiledShift>, shifts: &[Kept]) -> Vec<Entry> {
         .collect()
 }
 
+/// The list of the shift whose folder is `dir`; `None` without one.
+fn punch_list(table: &LayoutTable, dir: &Path) -> Option<String> {
+    kept(
+        "a shift's punch list",
+        in_folder(table, dir, "punch-list").and_then(|list| head(&list)),
+    )
+}
+
 /// The items the filed shift's own list has ticked, each `(id, label)`; `None` without a list.
 fn completed(filed: &Filed) -> Option<Vec<(String, String)>> {
-    let list = layout().and_then(|table| head(&in_folder(&table, &filed.dir, "punch-list")?));
-    let text = kept("a filed punch list", list)?;
-    Some(delivery::completed(&text))
+    let table = kept("the layout table", layout().map(Some))?;
+    Some(delivery::completed(&punch_list(&table, &filed.dir)?))
 }
 
 /// The delivery summaries the archive keeps, the newest folder first.

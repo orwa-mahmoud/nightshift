@@ -151,6 +151,12 @@ describe("plans and decisions", () => {
     expect((await call("POST", path, { autoRemoveMerged: "yes" })).status).toBe(400);
   });
 
+  it("names the item each decision came up in by its title, whether its shift is live or filed", async () => {
+    const titles = async (id: string) => ((await (await call("GET", `/api/projects/${id}/decisions`)).json()) as { decisions: Decision[] }).decisions.map((decision) => [decision.id, decision.itemTitle]);
+    expect(await titles(projectId)).toEqual([["k7qm", "1. Work this."]]);
+    expect(await titles(harborId)).toContainEqual(["n4rv", "2. Keep the column heading."]);
+  });
+
   it("asks live: the settings a project and a run keep, one answer that takes effect once, and a late one as a follow-up", async () => {
     const asked = (id: string, until: number, onTimeout: string) =>
       `---\nkind: decision\nid: ${id}\nrun: live\nstatus: open\ncreated: 2026-11-18 07:05 (UTC+04:00)\nask-until: ${String(until)}\non-timeout: ${onTimeout}\nask-state: shown\n---\n# Pick the store ${id}\n\nDefault: the first.\n`;

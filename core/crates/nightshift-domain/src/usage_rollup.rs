@@ -80,6 +80,8 @@ pub struct Placed {
     pub project_id: String,
     pub project_name: String,
     pub shift: String,
+    pub shift_id: String,
+    pub shift_title: Option<String>,
     pub filed: bool,
     pub teammate: Option<String>,
     pub host: Option<String>,
@@ -93,7 +95,12 @@ pub struct Placed {
 pub struct Place {
     pub project_id: String,
     pub project_name: String,
+    /// The shift's name while it is live, which its sessions say.
     pub shift: String,
+    /// Its id in the app, live or filed.
+    pub shift_id: String,
+    /// What its list is headed with, when it has one.
+    pub shift_title: Option<String>,
     pub filed: bool,
     pub teammate: Option<String>,
 }
@@ -105,6 +112,8 @@ pub fn place(s: &Spend, at: &Place) -> Placed {
         project_id: at.project_id.clone(),
         project_name: at.project_name.clone(),
         shift: at.shift.clone(),
+        shift_id: at.shift_id.clone(),
+        shift_title: at.shift_title.clone(),
         filed: at.filed,
         teammate: at.teammate.clone(),
         host: s.host.clone(),
@@ -119,6 +128,8 @@ pub fn place(s: &Spend, at: &Place) -> Placed {
 pub struct ShiftTotals {
     pub project_id: String,
     pub shift: String,
+    pub shift_id: String,
+    pub shift_title: Option<String>,
     pub filed: bool,
     pub teammate: Option<String>,
     pub totals: Totals,
@@ -212,6 +223,8 @@ fn add_run(o: &mut Overview, s: &Placed) {
         None => o.by_shift.push(ShiftTotals {
             project_id: s.project_id.clone(),
             shift: s.shift.clone(),
+            shift_id: s.shift_id.clone(),
+            shift_title: s.shift_title.clone(),
             filed: s.filed,
             teammate: s.teammate.clone(),
             totals: s.totals.clone(),
@@ -332,6 +345,8 @@ mod tests {
             project_id: "p".into(),
             project_name: "harbor".into(),
             shift: run.into(),
+            shift_id: run.into(),
+            shift_title: None,
             filed: false,
             teammate: teammate.map(str::to_owned),
         };

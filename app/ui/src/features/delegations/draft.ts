@@ -1,5 +1,6 @@
 import type { Delegation, DelegationChange, DelegationLevel } from "@contracts/delegation";
 import { DELEGATION_LEVELS } from "@contracts/delegation";
+import { answersDecisions } from "@shared/delegation/change-words";
 import { isoTimeOf } from "@shared/local-time";
 import { sameList } from "@core/lists";
 
@@ -10,6 +11,7 @@ export interface DelegationDraft {
   readonly projects: readonly string[];
   readonly actions: readonly string[];
   readonly sessions: readonly string[];
+  /** Whether every change takes in answering the person's decisions; the changes named say it for themselves. */
   readonly decisions: boolean;
   readonly level: DelegationLevel;
   /** A local date and time as the field holds it; empty lasts until revoked. */
@@ -39,13 +41,16 @@ export const draftOf = (delegation: Delegation): DelegationDraft => ({
   until: localTimeOf(delegation.until),
 });
 
+/** Whether it may answer the person's decisions: the changes it names say so, and only one for every change asks. */
+const mayAnswer = (draft: DelegationDraft): boolean => (draft.actions.length === 0 ? draft.decisions : answersDecisions(draft.actions));
+
 /** A new delegation: every field, so what it covers is said in full. */
 export const grantOf = (draft: DelegationDraft): DelegationChange => ({
   representative: draft.representative,
   projects: [...draft.projects],
   actions: [...draft.actions],
   sessions: [...draft.sessions],
-  decisions: draft.decisions,
+  decisions: mayAnswer(draft),
   level: draft.level,
   until: isoTimeOf(draft.until),
 });
@@ -58,7 +63,7 @@ export const changeOf = (delegation: Delegation, draft: DelegationDraft): Delega
     ...(sameList(draft.projects, delegation.projects) ? {} : { projects: [...draft.projects] }),
     ...(sameList(draft.actions, delegation.actions) ? {} : { actions: [...draft.actions] }),
     ...(sameList(draft.sessions, delegation.sessions) ? {} : { sessions: [...draft.sessions] }),
-    ...(draft.decisions === delegation.decisions ? {} : { decisions: draft.decisions }),
+    ...(mayAnswer(draft) === delegation.decisions ? {} : { decisions: mayAnswer(draft) }),
     ...(draft.level === delegation.level ? {} : { level: draft.level }),
     ...(draft.until === localTimeOf(delegation.until) ? {} : { until }),
   };

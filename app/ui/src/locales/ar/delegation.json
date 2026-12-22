@@ -27,7 +27,8 @@
     "everySession": "كل المحادثات في مشاريعه",
     "decisions": "يمكنه الإجابة عن القرارات نيابة عنك",
     "until": "حتى",
-    "untilHint": "اتركه فارغًا ليبقى حتى تلغيه."
+    "untilHint": "اتركه فارغًا ليبقى حتى تلغيه.",
+    "decisionsHint": "ما دام هذا متوقفًا تبقى قراراتك لك، مهما كانت التغييرات الأخرى المسموح بها."
   },
   "levels": {
     "read": {
@@ -64,8 +65,6 @@
     "projects": "المشاريع: {{list}}",
     "actions": "التغييرات: {{list}}",
     "sessions": "المحادثات: {{list}}",
-    "decisionsYes": "يمكنه الإجابة عن القرارات نيابة عنك",
-    "decisionsNo": "لا يجيب عن القرارات",
     "untilRevoked": "حتى تلغيه",
     "until": "حتى {{at}}",
     "columns": {
@@ -74,7 +73,6 @@
       "projects": "المشاريع",
       "actions": "ما يمكنه فعله",
       "sessions": "المحادثات",
-      "decisions": "القرارات",
       "until": "حتى",
       "standing": "الحالة"
     },
@@ -83,7 +81,10 @@
       "revoked": "ملغى",
       "ended": "منتهٍ"
     },
-    "withConversation": "طوال محادثة «{{title}}»"
+    "withConversation": "طوال محادثة «{{title}}»",
+    "everyChange": "كل التغييرات، ومنها الإجابة عن قراراتك",
+    "everyChangeButDecisions": "كل التغييرات ما عدا الإجابة عن قراراتك",
+    "noChange": "لا شيء"
   },
   "history": {
     "label": "ما طلبه الوكلاء",

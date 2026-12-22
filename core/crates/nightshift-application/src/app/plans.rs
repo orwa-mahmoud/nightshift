@@ -1,6 +1,8 @@
 //! A project's waiting plans, its open decisions, the role defaults and the shipped contract
 //! template, and the changes a person makes to them, which go through the plugin's own verbs.
 
+use std::collections::hash_map::Entry;
+use std::collections::HashMap;
 use std::path::Path;
 
 use serde_json::{Map, Value};
@@ -9,7 +11,7 @@ use nightshift_domain::assignment_places;
 use nightshift_domain::layout::{LAYOUT_VERSION, STATE_FOLDER};
 use nightshift_domain::naming::slug;
 use nightshift_domain::plan_records::{self as records, Decision, Plan};
-use nightshift_domain::punch::is_item_id;
+use nightshift_domain::punch::{is_item_id, items, Item};
 use nightshift_domain::worker_seats::Role;
 use nightshift_infra::owner_request;
 use nightshift_infra::record_index::{self, Index, Query, Stamp};
@@ -21,7 +23,7 @@ use nightshift_infra::work_target;
 use nightshift_infra::workspace::workspace_root;
 use nightshift_infra::worktree_cleanup;
 
-use super::records::{folder_names, has_extension, layout, text, RecordError};
+use super::records::{folder_names, has_extension, in_folder, layout, text, RecordError};
 use super::verbs::{self, VerbError};
 
 /// The folders a walk for decisions and receipts does not enter: other checkouts, a shift's own
@@ -198,25 +200,50 @@ fn walk(root: &Path, rel: &str, found: &mut Vec<String>) -> Result<(), PlansErro
     Ok(())
 }
 
-/// Each decision linked to the receipt its shift keeps for its item, live or filed.
-fn link_receipts(
+/// Each decision linked to its shift's records, live or filed: the receipt they keep for its item,
+/// and that item's title.
+fn link_shifts(
     project: &Path,
     decisions: &mut [Decision],
     receipts: &[(String, String)],
 ) -> Result<(), PlansError> {
     let table = layout()?;
+    let root = project.join(STATE_FOLDER);
     let mut filed = Vec::new();
     for shift in super::records::filed_shifts(&table, project)? {
-        let folder = super::records::relative(&project.join(STATE_FOLDER), &shift.dir);
+        let folder = super::records::relative(&root, &shift.dir);
         filed.push((shift.live_name(&table)?, folder));
     }
+    // A shift parks many decisions, so its list is read once.
+    let mut lists: HashMap<String, Vec<Item>> = HashMap::new();
     for d in decisions {
         d.receipt = records::linked_receipt(d, receipts, &filed);
+        if !is_item_id(&d.item) {
+            continue;
+        }
+        for folder in records::shift_folders(d, &filed) {
+            let items = match lists.entry(folder) {
+                Entry::Occupied(read) => read.into_mut(),
+                Entry::Vacant(new) => {
+                    let list = in_folder(&table, &root.join(new.key()), "punch-list")?;
+                    // A list that cannot be read leaves its decisions without their item's title.
+                    let read = text(&list).unwrap_or_else(|e| {
+                        eprintln!("ns ui: the items of {}: {e:?}", list.display());
+                        None
+                    });
+                    new.insert(read.map_or_default(|list| items(&list)))
+                }
+            };
+            if let Some(item) = items.iter().find(|i| i.id == d.item) {
+                d.item_title = Some(item.label.clone());
+                break;
+            }
+        }
     }
     Ok(())
 }
 
-/// Every parked decision, each linked to the receipt its shift filed for its item, by id.
+/// Every parked decision, each linked to its shift's records, by id.
 ///
 /// # Errors
 /// The records cannot be read.
@@ -238,15 +265,15 @@ pub fn all_decisions(project: &Path) -> Result<Vec<Decision>, PlansError> {
             }
         }
     }
-    link_receipts(project, &mut decisions, &receipts)?;
+    link_shifts(project, &mut decisions, &receipts)?;
     decisions.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(decisions)
 }
 
 /// The decisions of the project that `query` asks for, in its order: every state, live and filed,
-/// notices marked as notices, each linked to the receipt its shift filed for its item. They are
-/// found through the project's record index, brought in step with the files first, so only a
-/// record that changed is read again.
+/// notices marked as notices, each linked to its shift's records. They are found through the
+/// project's record index, brought in step with the files first, so only a record that changed is
+/// read again.
 ///
 /// # Errors
 /// The records or the index cannot be read.
@@ -310,7 +337,7 @@ pub fn decisions(project: &Path, query: &Query) -> Result<Vec<Decision>, PlansEr
         }
     };
     drop(held);
-    link_receipts(project, &mut decisions, &receipts)?;
+    link_shifts(project, &mut decisions, &receipts)?;
     Ok(decisions)
 }
 

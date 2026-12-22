@@ -14,6 +14,7 @@ import { clickCall, useCatalog } from "../catalog/context";
 import { StateView } from "../ui/StateView";
 import { useReceiptProblem } from "../catalog/receipt-problem";
 import { labelChoices, useLabels } from "../labels/use-labels";
+import { parseInline, plainText } from "../markdown/parse";
 import { PlanPicker } from "../plans/PlanPicker";
 
 export const ANSWERS = ["approve", "reject", "answer", "later", "follow-up", "ignore"] as const;
@@ -46,8 +47,11 @@ export interface ProjectDecision extends Decision {
 
 export const decisionKey = (decision: ProjectDecision): string => `${decision.projectId}-${decision.id}`;
 
-/** The item a decision came up in, in words; empty when its record holds only the item's id, which names nothing to a person. */
-export const itemWords = (decision: Decision): string => (/\s/.test(decision.item) ? decision.item : "");
+/** The item a decision came up in, as its shift's list names it, else in the words of its record; empty when there is only the item's id, which names nothing to a person. */
+export const itemWords = (decision: Decision): string => plainText(parseInline(decision.itemTitle ?? (/\s/.test(decision.item) ? decision.item : "")));
+
+/** The item a decision came up in, by its id when nothing names it. */
+export const itemName = (decision: Decision): string => itemWords(decision) || decision.item;
 
 /**
  * Answers a decision nobody answered yet: one answered since, in another window or by a conversation, keeps that answer and this one is refused.

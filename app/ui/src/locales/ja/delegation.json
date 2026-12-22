@@ -27,7 +27,8 @@
     "everySession": "対象プロジェクトのすべての会話",
     "decisions": "判断への回答も任せる",
     "until": "期限",
-    "untilHint": "空欄にすると、取り消すまで有効です。"
+    "untilHint": "空欄にすると、取り消すまで有効です。",
+    "decisionsHint": "オフの間は、ほかの変更を任せていても、判断には自分で回答します。"
   },
   "levels": {
     "read": {
@@ -64,8 +65,6 @@
     "projects": "プロジェクト: {{list}}",
     "actions": "変更: {{list}}",
     "sessions": "会話: {{list}}",
-    "decisionsYes": "判断に代わりに回答できる",
-    "decisionsNo": "判断には回答しない",
     "untilRevoked": "取り消すまで",
     "until": "{{at}} まで",
     "columns": {
@@ -74,7 +73,6 @@
       "projects": "プロジェクト",
       "actions": "できること",
       "sessions": "会話",
-      "decisions": "判断",
       "until": "期限",
       "standing": "状態"
     },
@@ -83,7 +81,10 @@
       "revoked": "取り消し済み",
       "ended": "終了"
     },
-    "withConversation": "「{{title}}」が続く間"
+    "withConversation": "「{{title}}」が続く間",
+    "everyChange": "すべての変更（判断への回答も含む）",
+    "everyChangeButDecisions": "判断への回答を除くすべての変更",
+    "noChange": "なし"
   },
   "history": {
     "label": "エージェントからの依頼",
