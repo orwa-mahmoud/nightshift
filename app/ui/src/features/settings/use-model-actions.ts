@@ -6,7 +6,7 @@ import { toggled } from "@core/lists";
 import { ordered, standingOf } from "@shared/agents/model-choices";
 import { nearestTo } from "@shared/agents/offered-models";
 import { connectionOf, isSetUp, useAgents } from "@shared/agents/use-agents";
-import { enumOf, projectIdField, requiredTextArgument, textListArgument } from "@shared/catalog/arguments";
+import { enumOf, noneNamed, projectIdField, requiredTextArgument, textListArgument, titled } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { projectsQuery } from "@shared/projects/use-projects";
 import { useSettings } from "@shared/settings/use-settings";
@@ -35,7 +35,7 @@ const checkListed = (key: string, { models }: AgentConnection, named: readonly s
   const unlisted = named.find((id) => !models.some((model) => model.id === id));
   if (unlisted === undefined) return;
   if (models.length === 0) throw new Error(`${key} lists no models`);
-  throw new Error(`${key} does not list the model ${unlisted}; it lists ${nearestTo(models, unlisted, (model) => model.id).map((model) => model.id).join(", ")}`);
+  throw new Error(`${key} does not list the model ${unlisted}; those listed nearest to it: ${nearestTo(models, unlisted, (model) => model.id).map((model) => model.id).join(", ")}`);
 };
 
 /** Whose order a call is about: one role's, one project's, or every picker's when it names neither. */
@@ -44,11 +44,8 @@ const scopeNamed = async (client: QueryClient, args: Args): Promise<Scope> => {
   if (args.projectId === undefined) return role === undefined ? { kind: "all" } : { kind: "role", role };
   if (role !== undefined) throw new Error("name a role or a project, not both");
   const projectId = requiredTextArgument(args, "projectId");
-  const { projects } = await client.fetchQuery(projectsQuery);
-  if (!projects.some((project) => project.id === projectId)) {
-    const listed = projects.map((project) => `${project.id} (${project.name})`).join(", ");
-    throw new Error(`no project has the id ${projectId}; ${listed === "" ? "the app has no project yet" : `the projects are ${listed}`}`);
-  }
+  const { projects } = await client.query(projectsQuery);
+  if (!projects.some((project) => project.id === projectId)) throw noneNamed("project", projectId, projects.map((project) => titled(project.id, project.name)));
   return { kind: "project", projectId };
 };
 
