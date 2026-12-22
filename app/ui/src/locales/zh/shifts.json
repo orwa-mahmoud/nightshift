@@ -641,7 +641,8 @@
     "start": "开始班次",
     "agent": "继续它的智能体",
     "startAgent": "执行班次的智能体",
-    "sameAgent": "原来的智能体",
+    "sameAgent": "它自己的协调者",
+    "sameAgentHint": "它自己的协调者是班次列表中指定的那个；如果没有指定，就是之前处理它的智能体。",
     "chosenAgent": "开始时选定的智能体",
     "trustAndResume": "信任该文件夹并继续"
   },

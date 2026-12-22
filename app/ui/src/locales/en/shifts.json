@@ -655,7 +655,8 @@
     "start": "Start the shift",
     "agent": "Agent that goes on with it",
     "startAgent": "Agent that works it",
-    "sameAgent": "The one that worked it",
+    "sameAgent": "Its own Coordinator",
+    "sameAgentHint": "Its own Coordinator is the one the shift's list names, else the agent that worked it.",
     "chosenAgent": "The one chosen at its start",
     "trustAndResume": "Trust the folder and resume"
   },

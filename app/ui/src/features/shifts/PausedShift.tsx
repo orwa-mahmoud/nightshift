@@ -5,11 +5,14 @@ import type { ShiftDetail, ShiftPause } from "@contracts/shifts";
 import { PAUSE_REASONS, SHIFT_ERROR_CODES } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Button, Select, Stack, Text } from "@mantine/core";
-import { useModelChoices } from "@shared/agents/use-agents";
+import { NoAgentWords } from "@shared/agents/SeatFields";
+import { type ModelChoice, useAgents, useModelChoices } from "@shared/agents/use-agents";
+import { useSeatName } from "@shared/agents/use-seat-name";
 import { enumOf } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
+import { withSaved } from "@shared/ui/choices";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { IconPlayerPause, IconPlayerPlay } from "@tabler/icons-react";
@@ -33,6 +36,33 @@ export const PauseLine = ({ pause }: Readonly<{ pause: ShiftPause | null }>) => 
 
 /** The agent the shift's own list names, else the one that worked it, goes on with it. */
 const SAME_AGENT = "";
+
+/** Who goes on with a paused shift, or works one that never started. Its own Coordinator needs no agent from the list, so what the list cannot offer is only said. */
+const AgentPick = ({ projectId, unstarted, choices, seat, onChange }: Readonly<{ projectId: string; unstarted: boolean; choices: readonly ModelChoice[]; seat: string; onChange: (seat: string) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.shifts);
+  const { t: tCommon } = useTranslation();
+  const { overview, entries } = useAgents();
+  const nameOf = useSeatName(projectId);
+  const lines = withSaved(choices, [seat], (value) => {
+    const named = seatOf(value);
+    return named === null ? value : nameOf(named);
+  });
+  const unoffered = choices.length === 0 && <NoAgentWords reading={overview.isPending || entries.some(({ query }) => query.isPending)} unread={overview.isError} />;
+  const says = unstarted ? unoffered : <>{t("pause.sameAgentHint")} {unoffered}</>;
+  return (
+    <Select
+      size="xs"
+      label={t(unstarted ? "pause.startAgent" : "pause.agent")}
+      description={says}
+      data={[{ value: SAME_AGENT, label: t(unstarted ? "pause.chosenAgent" : "pause.sameAgent") }, ...lines]}
+      value={seat}
+      onChange={(value) => { onChange(value ?? SAME_AGENT); }}
+      allowDeselect={false}
+      searchable
+      nothingFoundMessage={tCommon("states.noMatch")}
+    />
+  );
+};
 
 /** A paused shift: since when and why, what stays as it is, and the button that goes on with it in place; or one that never started, and the button that starts it. Nothing for any other shift. */
 export const PausedShift = ({ projectId, shift }: Readonly<{ projectId: string; shift: ShiftDetail }>) => {
@@ -95,7 +125,7 @@ export const PausedShift = ({ projectId, shift }: Readonly<{ projectId: string; 
         <Text size="sm" c="dimmed">
           {unstarted ? t("pause.notStarted") : [t("pause.keeps"), ...(pause?.why === PAUSE_REASONS.deadline ? [t("pause.deadlineDropped")] : []), ...(pause?.why === PAUSE_REASONS.budget ? [t("pause.raiseBudget")] : [])].join(" ")}
         </Text>
-        <Select size="xs" label={t(unstarted ? "pause.startAgent" : "pause.agent")} data={[{ value: SAME_AGENT, label: t(unstarted ? "pause.chosenAgent" : "pause.sameAgent") }, ...choices]} value={seat} onChange={(value) => { setSeat(value ?? SAME_AGENT); }} allowDeselect={false} searchable />
+        <AgentPick projectId={projectId} unstarted={unstarted} choices={choices} seat={seat} onChange={setSeat} />
         <Button leftSection={<IconPlayerPlay size={16} />} loading={busy !== null} onClick={() => { resume(false); }}>
           {t(unstarted ? "pause.start" : "pause.resume")}
         </Button>
