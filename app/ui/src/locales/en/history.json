@@ -131,6 +131,7 @@
     "deleteHint": "Off, every original stays. On, the agent lists the exact files once the summary is written, and deletes only those you then say yes to.",
     "start": "Start",
     "needsAgent": "Install an agent with the Nightshift plugin to organize history.",
+    "nothingFiled": "No shift is in the Archive yet, so there is nothing to summarize. Archive a finished shift first.",
     "message": {
       "organize-history": "Organize this project's filed history with the organize-history skill. Keep every original.",
       "history-cleanup": "Clean up this project's filed history with the history-cleanup skill: organize it, then propose the originals that can go and wait for my yes."

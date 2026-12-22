@@ -1,9 +1,11 @@
 import { ACTION_KINDS } from "@contracts/catalog";
 import { SESSION_PURPOSES } from "@contracts/chat";
+import { SHIFT_PLACES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useProjectSession } from "@shared/chat/use-project-session";
+import { useProjectShifts } from "@shared/decisions/ask-owner";
 import { Dialog } from "@shared/ui/Dialog";
 import { PageAction } from "@shared/ui/PageActions";
 import { IconSparkles } from "@tabler/icons-react";
@@ -26,6 +28,9 @@ export const HistoryCleanup = ({ projectId }: Readonly<{ projectId: string }>) =
   const messageOf = (skill: HistorySkill): string => t(`cleanup.message.${skill}`);
   const [opened, setOpened] = useState(false);
   const [deletes, setDeletes] = useState(false);
+  const shifts = useProjectShifts(projectId);
+  // Until the shifts are read, or when they cannot be, the agent finds out for itself.
+  const nothingFiled = shifts.data !== undefined && !shifts.data.shifts.some((shift) => shift.place === SHIFT_PLACES.filed);
   const close = () => {
     setOpened(false);
     setDeletes(false);
@@ -44,13 +49,14 @@ export const HistoryCleanup = ({ projectId }: Readonly<{ projectId: string }>) =
           additionalProperties: false,
         },
       },
+      isAvailable: () => !nothingFiled,
       run: async (args) => {
         const skill = Object.values(HISTORY_SKILLS).find((candidate) => candidate === args.skill);
         if (skill === undefined) throw new Error(`skill is one of ${Object.values(HISTORY_SKILLS).join(", ")}`);
         return { sessionId: await start.mutateAsync(messageOf(skill)) };
       },
     }),
-    [projectId, start.mutateAsync],
+    [projectId, start.mutateAsync, nothingFiled],
   );
   return (
     <>
@@ -59,6 +65,11 @@ export const HistoryCleanup = ({ projectId }: Readonly<{ projectId: string }>) =
         <Stack gap="md" data-testid="history-cleanup">
           <Text size="sm">{t("cleanup.about")}</Text>
           <Checkbox label={t("cleanup.delete")} description={t("cleanup.deleteHint")} checked={deletes} onChange={(event) => { setDeletes(event.currentTarget.checked); }} />
+          {nothingFiled && (
+            <Alert color="orange" variant="light">
+              {t("cleanup.nothingFiled")}
+            </Alert>
+          )}
           {failure !== null && (
             <Alert color="red" variant="light" role="alert">
               {failure}
@@ -68,7 +79,7 @@ export const HistoryCleanup = ({ projectId }: Readonly<{ projectId: string }>) =
             <Button variant="default" onClick={close}>
               {tCommon("actions.cancel")}
             </Button>
-            <Button loading={start.isPending} onClick={() => { start.mutate(messageOf(deletes ? HISTORY_SKILLS.cleanup : HISTORY_SKILLS.organize), { onSuccess: close }); }}>
+            <Button loading={start.isPending} disabled={nothingFiled} onClick={() => { start.mutate(messageOf(deletes ? HISTORY_SKILLS.cleanup : HISTORY_SKILLS.organize), { onSuccess: close }); }}>
               {t("cleanup.start")}
             </Button>
           </Group>
