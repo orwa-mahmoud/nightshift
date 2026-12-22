@@ -40,7 +40,9 @@ const LocalPrompt = ({ waiting }: Readonly<{ waiting: PendingApproval }>) => {
   const client = useQueryClient();
   const { call, descriptor, mode } = waiting;
   const about = useQuery({ queryKey: ["approval-about", call.idempotencyKey], queryFn: () => aboutOf(client, call, descriptor, null) });
-  const ask: HeldCall = { callId: "", call, descriptor, mode, about: about.data ?? { projectId: null, records: [], subject: null }, sessionId: null, projectId: null, onBehalf: null, at: "" };
+  // Asked about once what it acts on can be said by name.
+  if (about.data === undefined) return null;
+  const ask: HeldCall = { callId: "", call, descriptor, mode, about: about.data, sessionId: null, projectId: null, onBehalf: null, at: "" };
   return <Prompt ask={ask} sendAnswer={({ answer }) => catalog.decide(call.idempotencyKey, answer !== ASK_ANSWERS.declined)} />;
 };
 

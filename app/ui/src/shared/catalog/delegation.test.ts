@@ -126,6 +126,18 @@ describe("an agent's call under the person's delegations", () => {
     expect(start.run).not.toHaveBeenCalled();
   });
 
+  it("weighs a change to an open record in that record's project, not in the conversation's", async () => {
+    const catalog = new ActionCatalog();
+    const authority = authorityOf((request) => (request.projectId === "p1" ? AUTHORITY.run : AUTHORITY.ask));
+    catalog.setAuthority(authority.check);
+    const run = vi.fn();
+    catalog.register({ descriptor: { key: "council.stop", kind: ACTION_KINDS.write, description: "Stop the round.", on: { projectId: "p2", councilId: "c1" }, arguments: NO_ARGUMENTS }, run });
+
+    expect((await catalog.execute({ key: "council.stop", args: {}, idempotencyKey: "stop-1" }, ANA)).status).toBe("awaiting-approval");
+    expect(authority.asked[0]?.projectId).toBe("p2");
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it("lets the person take over a delegated action while it runs, and keeps who stood behind it", async () => {
     const catalog = new ActionCatalog();
     catalog.setAuthority(authorityOf(() => AUTHORITY.run).check);

@@ -12,7 +12,7 @@ import type {
   ReceiptReason,
   ReceiptStatus,
 } from "@contracts/catalog";
-import { ACTION_KINDS, ALLOWED_BY, APPROVAL_MODES, APPROVAL_POLICIES, needsApproval, RECEIPT_REASONS, RECEIPT_STATUSES } from "@contracts/catalog";
+import { ACTION_KINDS, ALLOWED_BY, APPROVAL_MODES, APPROVAL_POLICIES, needsApproval, projectNamedBy, RECEIPT_REASONS, RECEIPT_STATUSES } from "@contracts/catalog";
 import type { AuthorityAnswer, AuthorityRequest, OnBehalf } from "@contracts/delegation";
 import { AUTHORITY, REQUESTER } from "@contracts/delegation";
 import { ApiError } from "../api/client";
@@ -315,7 +315,7 @@ export class ActionCatalog {
     return this.#authority({
       representative: origin.onBehalf.representative,
       action: call.key,
-      projectId: textOf(call.args, action.descriptor.projectArgument ?? "projectId") ?? origin.projectId,
+      projectId: projectNamedBy(call, action.descriptor) ?? origin.projectId,
       sessionId: textOf(call.args, "sessionId"),
       conversation: origin.onBehalf.agent?.sessionId ?? null,
     });

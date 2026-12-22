@@ -6,7 +6,7 @@ import { getJson, sendJson } from "@shared/api/client";
 import { reportError } from "@shared/api/report-error";
 import { useAppEvents } from "@shared/api/use-app-events";
 import { REQUESTER } from "@contracts/delegation";
-import { aboutOf, projectOf } from "@shared/approval/about";
+import { aboutOf } from "@shared/approval/about";
 import type { ActionCatalog, CallOrigin } from "@shared/catalog/catalog";
 import type { SessionsResponse } from "@shared/chat/api";
 import { useCatalog } from "@shared/catalog/context";
@@ -61,14 +61,7 @@ const heldAs = async (catalog: ActionCatalog, client: QueryClient, idempotencyKe
   const waiting = catalog.pending().find((each) => each.call.idempotencyKey === idempotencyKey);
   if (waiting === undefined) return undefined;
   const { call, descriptor, mode, origin } = waiting;
-  const projectId = origin?.projectId ?? null;
-  try {
-    return { descriptor, mode, about: await aboutOf(client, call, descriptor, projectId) };
-  } catch (error) {
-    // A record that cannot be read is still asked about, without its name.
-    reportError(error, `approval:${call.key}`);
-    return { descriptor, mode, about: { projectId: projectOf(call, descriptor, projectId), records: [], subject: null } };
-  }
+  return { descriptor, mode, about: await aboutOf(client, call, descriptor, origin?.projectId ?? null) };
 };
 
 /** Tells the server how a forwarded call stands; one the person is asked about goes with how they are shown it. */

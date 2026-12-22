@@ -167,6 +167,7 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
       descriptor: {
         key: "council.start",
         kind: ACTION_KINDS.write,
+        on: { projectId, planKey },
         description: "Start a planning council on the open plan and open it: any number of participants, each on its own agent, connection and model, with any settings changed from the council's defaults.",
         arguments: NO_ARGUMENTS,
         jsonSchema: {
@@ -210,6 +211,7 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
       descriptor: {
         key: DELETE_KEY,
         kind: ACTION_KINDS.destructive,
+        on: { projectId },
         description: "Delete councils of the open plan, one or several, with their participants' conversations. The plan and what was decided on it stay. One with a round going on is refused: stop the round first.",
         arguments: NO_ARGUMENTS,
         jsonSchema: {

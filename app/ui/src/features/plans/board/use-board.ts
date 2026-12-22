@@ -1,6 +1,6 @@
 import type { BoardDetail } from "@contracts/board";
 import { BOARD_DISPATCH_ACTION, BOARD_ERROR_CODES, PROPOSAL_SCOPES, PROPOSAL_STATES, ROUTE_MODES } from "@contracts/board";
-import { ACTION_KINDS, type ArgumentField, type ArgumentSchema, NO_ARGUMENTS } from "@contracts/catalog";
+import { ACTION_KINDS, type ActionDescriptor, type ArgumentField, type ArgumentSchema, NO_ARGUMENTS } from "@contracts/catalog";
 import { QUERY_KEYS } from "@core/constants";
 import { useAction } from "@shared/catalog/context";
 import { enumOf, requiredTextArgument, textArgument, wholeNumberArgument } from "@shared/catalog/arguments";
@@ -69,6 +69,8 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
   const planRevision = board?.planRevision ?? null;
   const revision = board?.revision;
   const write = ACTION_KINDS.write;
+  /** What each of these acts on, for the person who is asked about it. */
+  const on: Pick<ActionDescriptor, "on"> = board === undefined ? {} : { on: { projectId: board.projectId, planKey: board.planKey } };
   const object = (properties: Readonly<Record<string, ArgumentField>>, required: readonly string[]): ArgumentSchema => ({ type: "object", properties, required, additionalProperties: false });
   /** Arguments that nest, such as a list, go as a full JSON schema the board's own readers check. */
   const nested = (properties: Readonly<Record<string, unknown>>, required: readonly string[]) => ({ arguments: NO_ARGUMENTS, jsonSchema: { type: "object", properties, required, additionalProperties: false } });
@@ -83,6 +85,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
       descriptor: {
         key: "board.add",
         kind: write,
+        ...on,
         description: "Put a proposal on the open plan's board, apart from the plan: an idea (a new item), a section of the plan (its target is the heading or item id), or the whole plan. A section or plan proposal is written as the edits it makes.",
         arguments: object(
           { title: { type: "string", description: "What the proposal is called." }, text: { type: "string", description: "The proposal: a new item's text, or the edits it makes." }, scope: { type: "string", enum: Object.values(PROPOSAL_SCOPES), description: "What it is about." }, target: { type: "string", enum: enumOf(partValues), description: "The heading or item id it changes; a section proposal always names one." } },
@@ -100,7 +103,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
 
   useAction(
     () => ({
-      descriptor: { key: "board.revise", kind: write, description: "Write a new revision of a proposal on the board; earlier revisions stay to compare.", arguments: object({ id: idArg, text: { type: "string", description: "The revision's whole text." } }, ["id", "text"]) },
+      descriptor: { key: "board.revise", kind: write, ...on, description: "Write a new revision of a proposal on the board; earlier revisions stay to compare.", arguments: object({ id: idArg, text: { type: "string", description: "The revision's whole text." } }, ["id", "text"]) },
       isAvailable: () => hasProposals,
       run: (args) => change({ op: "revise", id: requiredTextArgument(args, "id"), text: requiredTextArgument(args, "text") }),
     }),
@@ -112,6 +115,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
       descriptor: {
         key: "board.route",
         kind: write,
+        ...on,
         description: "Send a proposal's latest revision to the council participants named, for one stage: each on its own, together, or one after another in the order named.",
         ...nested({ id: idArg, stage: stageArg, to: { type: "array", items: { type: "string" }, minItems: 1, description: "Participant ids." }, mode: { type: "string", enum: Object.values(ROUTE_MODES) } }, ["id", "stage", "to", "mode"]),
       },
@@ -130,6 +134,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
       descriptor: {
         key: "board.state",
         kind: write,
+        ...on,
         description: "Set a proposal aside, keep it for later, or open it again on the board. Accepting it into the plan is board.accept.",
         arguments: object({ id: idArg, state: { type: "string", enum: [PROPOSAL_STATES.open, PROPOSAL_STATES.later, PROPOSAL_STATES.setAside], description: "Where it goes." } }, ["id", "state"]),
       },
@@ -145,7 +150,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
 
   useAction(
     () => ({
-      descriptor: { key: "board.move", kind: write, description: "Move a proposal to another place in the board's order; only positions change.", arguments: object({ id: idArg, to: { type: "number", minimum: 0, description: "The position it takes." } }, ["id", "to"]) },
+      descriptor: { key: "board.move", kind: write, ...on, description: "Move a proposal to another place in the board's order; only positions change.", arguments: object({ id: idArg, to: { type: "number", minimum: 0, description: "The position it takes." } }, ["id", "to"]) },
       isAvailable: () => hasProposals,
       run: (args) => change({ op: "move", id: requiredTextArgument(args, "id"), to: wholeNumberArgument(args, "to") }),
     }),
@@ -157,6 +162,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
       descriptor: {
         key: "board.workflow",
         kind: write,
+        ...on,
         description: "Set the stages of the board, or of one proposal, in order: any stage any number of times, or none. For a proposal, null follows the board's stages again.",
         ...nested({ id: { ...idArg, description: "The proposal's id; left out, the board's own stages." }, stages: { type: ["array", "null"], items: stageArg } }, ["stages"]),
       },
@@ -173,7 +179,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
 
   useAction(
     () => ({
-      descriptor: { key: "board.moveItem", kind: write, description: "Move one of the plan's open items to another place among the open items. Its id, assignments and links stay as written and what waits for it still does; the proposed order then flags what the new place leaves unmet.", arguments: object({ itemId: { type: "string", description: "The item's id, or its place in the list from 1 while it has none." }, to: { type: "number", minimum: 0, description: "The place it takes among the plan's open items, from 0." } }, ["itemId", "to"]) },
+      descriptor: { key: "board.moveItem", kind: write, ...on, description: "Move one of the plan's open items to another place among the open items. Its id, assignments and links stay as written and what waits for it still does; the proposed order then flags what the new place leaves unmet.", arguments: object({ itemId: { type: "string", description: "The item's id, or its place in the list from 1 while it has none." }, to: { type: "number", minimum: 0, description: "The place it takes among the plan's open items, from 0." } }, ["itemId", "to"]) },
       isAvailable: () => planRevision !== null,
       run: (args) => change({ op: "moveItem", itemId: requiredTextArgument(args, "itemId"), to: wholeNumberArgument(args, "to"), planRevision: needsPlan() }),
     }),
@@ -182,7 +188,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
 
   useAction(
     () => ({
-      descriptor: { key: "board.accept", kind: write, description: "Accept a proposal: its latest revision is written into the plan at the plan's revision now, keeping item ids.", arguments: object({ id: idArg }, ["id"]) },
+      descriptor: { key: "board.accept", kind: write, ...on, description: "Accept a proposal: its latest revision is written into the plan at the plan's revision now, keeping item ids.", arguments: object({ id: idArg }, ["id"]) },
       isAvailable: () => hasProposals && planRevision !== null,
       run: (args) => change({ op: "accept", id: requiredTextArgument(args, "id"), planRevision: needsPlan() }),
     }),
@@ -194,6 +200,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
       descriptor: {
         key: "board.combine",
         kind: write,
+        ...on,
         description: "Combine proposals of one scope into one new proposal; the originals are set aside.",
         ...nested({ ids: { type: "array", items: idArg, minItems: 2 }, title: { type: "string" }, text: { type: "string" } }, ["ids", "title", "text"]),
       },
@@ -209,7 +216,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
 
   useAction(
     () => ({
-      descriptor: { key: "board.approve", kind: write, description: "Approve the plan's revision now for launch. Approval launches nothing.", arguments: NO_ARGUMENTS },
+      descriptor: { key: "board.approve", kind: write, ...on, description: "Approve the plan's revision now for launch. Approval launches nothing.", arguments: NO_ARGUMENTS },
       isAvailable: () => planRevision !== null,
       run: () => change({ op: "approve", planRevision: needsPlan() }),
     }),
@@ -221,6 +228,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
       descriptor: {
         key: BOARD_DISPATCH_ACTION,
         kind: write,
+        ...on,
         description: "Dispatch the approved revision of the plan once, through its Start, on the seat named. Refused when the plan changed since the approval; a repeat answers the shift already started.",
         arguments: object({ seat: { type: "string", enum: enumOf(startValues), description: "`host`, then `model <id>` and `effort <level>` when chosen; the shift runs on the agent's default connection." } }, ["seat"]),
       },

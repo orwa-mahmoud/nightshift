@@ -75,12 +75,12 @@ pub struct Caller {
 
 impl Caller {
     /// The call `key` this caller makes with `args`, as the delegations are asked about it: in the
-    /// project the call names, or else the session's own, and for the session it names, when it
-    /// relays to one.
+    /// project the call names, or the one of the open record its action is `on`, or else the
+    /// session's own, and for the session it names, when it relays to one.
     #[must_use]
-    pub fn request(&self, key: &str, args: &Value) -> Request {
-        let named = |field: &str| {
-            args[field]
+    pub fn request(&self, key: &str, args: &Value, on: &Value) -> Request {
+        let named = |said: &Value, field: &str| {
+            said[field]
                 .as_str()
                 .filter(|id| !id.is_empty())
                 .map(str::to_owned)
@@ -88,8 +88,10 @@ impl Caller {
         Request {
             representative: self.representative.clone(),
             action: key.to_owned(),
-            project_id: named("projectId").or_else(|| self.project_id.clone()),
-            session_id: named("sessionId"),
+            project_id: named(args, "projectId")
+                .or_else(|| named(on, "projectId"))
+                .or_else(|| self.project_id.clone()),
+            session_id: named(args, "sessionId"),
             conversation: Some(self.session_id.clone()),
         }
     }
@@ -277,12 +279,19 @@ impl Bridge {
     /// listens: the kind is the action's own, not the screen's.
     #[must_use]
     pub fn kind_of(&self, key: &str) -> Option<ActionKind> {
+        self.descriptor_of(key)["kind"]
+            .as_str()
+            .and_then(ActionKind::from_key)
+    }
+
+    /// The action `key` as the screen last reported it; null for one it never did.
+    fn descriptor_of(&self, key: &str) -> Value {
         self.lock()
             .descriptors
             .iter()
-            .find(|d| d.get("key").and_then(Value::as_str) == Some(key))
-            .and_then(|d| d.get("kind").and_then(Value::as_str))
-            .and_then(ActionKind::from_key)
+            .find(|d| d["key"] == key)
+            .cloned()
+            .unwrap_or_default()
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -395,10 +404,11 @@ impl Bridge {
             .waiting
             .iter()
             .filter(|(_, w)| w.answer.is_none())
-            .filter(|(_, w)| w.held.as_ref().is_some_and(|h| h["mode"] == approve))
             .filter_map(|(id, w)| {
+                let held = w.held.as_ref().filter(|h| h["mode"] == approve)?;
                 let key = w.call["key"].as_str().unwrap_or("");
-                Some((id.clone(), w.by.as_ref()?.request(key, &w.call["args"])))
+                let on = &held["descriptor"]["on"];
+                Some((id.clone(), w.by.as_ref()?.request(key, &w.call["args"], on)))
             })
             .collect();
         for (id, request) in asked {
@@ -487,8 +497,9 @@ impl Bridge {
         }
         let (on_behalf, authority) = match (by, self.delegated()) {
             (Some(caller), Some(delegated)) => {
-                let answer = delegated
-                    .authority(&caller.request(&key, &call["args"]), self.kind_of(&key))?;
+                let action = self.descriptor_of(&key);
+                let request = caller.request(&key, &call["args"], &action["on"]);
+                let answer = delegated.authority(&request, self.kind_of(&key))?;
                 (
                     Some(caller.on_behalf(answer.delegation.as_deref())),
                     Some(answer.to_json()),
@@ -684,9 +695,32 @@ impl Bridge {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use std::time::Duration;
 
-    use super::session_tools;
+    use serde_json::{Value, json};
+
+    use super::{Caller, session_tools};
+
+    #[test]
+    fn a_change_to_an_open_record_is_weighed_in_that_records_project() {
+        let caller = Caller {
+            session_id: "s1".into(),
+            title: "A talk".into(),
+            host: "claude".into(),
+            model: None,
+            project_id: Some("p1".into()),
+            representative: None,
+            waits: Duration::ZERO,
+        };
+        let on = json!({ "projectId": "p2", "councilId": "c1" });
+        let project = |args: &Value, on: &Value| caller.request("council.stop", args, on).project_id;
+        assert_eq!(project(&json!({}), &on).as_deref(), Some("p2"));
+        assert_eq!(
+            project(&json!({ "projectId": "p3" }), &on).as_deref(),
+            Some("p3")
+        );
+        assert_eq!(project(&json!({}), &Value::Null).as_deref(), Some("p1"));
+    }
 
     #[test]
     fn a_project_session_binds_the_project_argument_and_hides_it() {

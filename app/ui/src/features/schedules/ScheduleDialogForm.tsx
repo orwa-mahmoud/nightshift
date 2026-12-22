@@ -13,6 +13,7 @@ import { useClick } from "@shared/catalog/use-click";
 import { usePlans } from "@shared/plans/use-plans";
 import { projectTabPath } from "@shared/project-tabs";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
+import { CLEAN_MODES, MISSED, OVERLAPS } from "@shared/schedules/choices";
 import { withSaved } from "@shared/ui/choices";
 import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { StateView } from "@shared/ui/StateView";
@@ -25,14 +26,8 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
-/** What a run does while the one before it is still going; the first is what stands until the person says otherwise. */
-export const OVERLAPS = ["skip", "queue"] as const;
-/** What a cleanup schedule does each time: preview records what Cleaner finds, apply removes it. */
-export const CLEAN_MODES = ["preview", "apply"] as const;
 type CleanMode = (typeof CLEAN_MODES)[number];
 type Kind = ScheduleSummary["kind"];
-/** What becomes of a time that passed while the app was closed; the first is what stands until the person says otherwise. */
-export const MISSED = ["run", "skip"] as const;
 /** The project choice that stands for the person: a schedule of their own, run in no project. */
 export const PERSON = "";
 

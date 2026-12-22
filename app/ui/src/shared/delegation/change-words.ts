@@ -1,5 +1,5 @@
 import type { ActionCall, ActionDescriptor } from "@contracts/catalog";
-import { isLasting } from "@contracts/catalog";
+import { isLasting, projectNamedBy } from "@contracts/catalog";
 import type { ChangeKind } from "@contracts/delegation";
 import { CHANGE_KINDS, DECISION_ACTIONS } from "@contracts/delegation";
 import { NAMESPACES } from "@core/constants";
@@ -180,8 +180,7 @@ export interface Allowable {
 }
 
 export const allowableOf = (call: ActionCall, descriptor: ActionDescriptor, sessionProject: string | null): Allowable | null => {
-  const named = call.args[descriptor.projectArgument ?? "projectId"];
-  const projectId = typeof named === "string" && named !== "" ? named : sessionProject;
+  const projectId = projectNamedBy(call, descriptor) ?? sessionProject;
   if (isLasting(descriptor) || projectId === null) return null;
   const kind = kindOf(call.key);
   const actions: readonly string[] = kind === null ? [call.key] : CHANGE_KINDS[kind];

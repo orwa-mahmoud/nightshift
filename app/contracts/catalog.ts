@@ -75,6 +75,10 @@ export interface ActionCall {
   readonly byPerson?: boolean;
 }
 
+/** The project a call acts on: the one its arguments name, or the one of the open record its action is on; null when it says neither. */
+export const projectNamedBy = (call: Pick<ActionCall, "args">, descriptor: Pick<ActionDescriptor, "projectArgument" | "on">): string | null =>
+  [call.args[descriptor.projectArgument ?? "projectId"], descriptor.on?.projectId].find((id): id is string => typeof id === "string" && id !== "") ?? null;
+
 export const RECEIPT_STATUSES = {
   executed: "executed",
   awaitingApproval: "awaiting-approval",
@@ -149,10 +153,12 @@ export type GivenAnswer = Exclude<AskAnswer, "covered" | "withdrawn">;
 /** What a held call acts on, by the names a person knows. */
 export interface AskAbout {
   readonly projectId: string | null;
-  /** The titles of the records its arguments name. */
+  /** The titles of the records it acts on: the ones its arguments name, and the open ones it belongs to. */
   readonly records: readonly string[];
   /** The one name that says what it is about in a line; null when nothing in it has one. */
   readonly subject: string | null;
+  /** The names of what its other arguments mention by id, by that id, such as the participants a message goes to. */
+  readonly names?: Readonly<Record<string, string>>;
 }
 
 /** How the screen that ran a call holds it for the person. */

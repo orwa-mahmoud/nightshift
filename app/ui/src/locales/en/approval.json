@@ -247,5 +247,6 @@
     "apart": "This is about plans, drafts, decisions, shifts and settings in Nightshift. What {{agent}} may do with your files and commands is its own permission, and it asks you for that separately."
   },
   "yes": "Yes",
-  "no": "No"
+  "no": "No",
+  "added": "(new)"
 }
