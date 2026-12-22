@@ -203,7 +203,7 @@ fn a_plans_agents_characters_and_competition_are_set_read_back_and_cleared() {
     }
     assert!(run("agents", &["--plan", "later", "--builder", "vim"])
         .0
-        .contains("\"vim\""));
+        .contains("there is no agent named vim; agents: antigravity, claude, codex, cursor"));
     assert_eq!(std::fs::read_to_string(&file).expect("the plan"), held);
     run(
         "competition",

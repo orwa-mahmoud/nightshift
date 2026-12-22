@@ -418,6 +418,22 @@ fn unknown_host(said: &str) -> String {
     nightshift_infra::hosts::no_host(said)
 }
 
+/// Checks the model and the effort a command gives an agent of `host` by what the host listed when
+/// it was last asked. A model the host did not list is taken, and said to be unlisted.
+///
+/// # Errors
+/// The host lists the model and it does not take the effort.
+fn check_model(host: &str, model: &str, effort: &str) -> Result<(), String> {
+    use nightshift_infra::offered_models::{standing, Standing};
+    match standing(host, model, effort) {
+        Ok(Standing::Listed) => {}
+        Ok(Standing::NoEffort(why)) => return Err(why),
+        // Without a list the model is taken as it is.
+        Ok(Standing::Unlisted(note)) | Err(note) => eprintln!("note: {note}"),
+    }
+    Ok(())
+}
+
 /// That `said` is none of the actions a verb takes, and the ones it does.
 fn no_action(said: &str, actions: &[&str]) -> String {
     nightshift_domain::fits::ACTION.refusal(said, actions)

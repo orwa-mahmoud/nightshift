@@ -59,9 +59,10 @@ fn refusal(key: &str) -> &'static str {
 }
 
 fn known(host: &str) -> Result<&'static str, AgentError> {
-    hosts().into_iter().find(|h| *h == host).ok_or_else(|| {
-        AgentError::Invalid(refusal("unknownAgent"), format!("no agent called {host}"))
-    })
+    hosts()
+        .into_iter()
+        .find(|h| *h == host)
+        .ok_or_else(|| AgentError::Invalid(refusal("unknownAgent"), hosts::no_host(host)))
 }
 
 fn config() -> Result<Config, AgentError> {
@@ -305,9 +306,8 @@ pub fn agent(host: &str) -> Result<Value, AgentError> {
 fn read_agent(host: &str) -> Result<Value, AgentError> {
     let host = known(host)?;
     let config = config()?;
-    let mut agent = report(host, &config, true).ok_or_else(|| {
-        AgentError::Invalid(refusal("unknownAgent"), format!("no agent called {host}"))
-    })?;
+    let mut agent = report(host, &config, true)
+        .ok_or_else(|| AgentError::Invalid(refusal("unknownAgent"), hosts::no_host(host)))?;
     let default = agent["defaultConnection"]
         .as_str()
         .unwrap_or(SIGN_IN)

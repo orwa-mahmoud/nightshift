@@ -12,7 +12,7 @@ use std::path::{Component, Path, PathBuf};
 use serde_json::{json, Value};
 
 use nightshift_domain::agent_line;
-use nightshift_domain::assignment::Assignment;
+use nightshift_domain::assignment::{Assignment, Unreadable};
 use nightshift_domain::assignment_pick::character_id;
 use nightshift_domain::assignment_places::{self, Misread, Place, Placed};
 use nightshift_domain::assignment_resolve::{Available, Effective, Offer, Origin, Unusable};
@@ -320,6 +320,18 @@ pub fn no_agent(site: &Site, name: &str) -> Option<String> {
         return worker::custom_load(site, name).err();
     }
     Some(fits::AGENT.refusal(name, agents))
+}
+
+/// Why words that name an agent cannot be read in the project: for an agent it does not have, the
+/// ones it has.
+#[must_use]
+pub fn misnamed(site: &Site, why: &Unreadable) -> String {
+    match why {
+        Unreadable::UnknownAgent(name) => {
+            no_agent(site, name).unwrap_or_else(|| why.to_string())
+        }
+        _ => why.to_string(),
+    }
 }
 
 /// The character and skills the agent of `site` works with: an agent's from its record, the

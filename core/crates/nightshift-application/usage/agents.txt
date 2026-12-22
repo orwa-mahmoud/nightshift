@@ -16,6 +16,8 @@ field, and a role's fallback list and wait are left as they are. An empty
 --host, --model or --effort clears that field. A host must be one this plugin
 knows. An effort with no model is refused. Changing a default is refused
 while any shift is armed: stop it, then set the default again.
+A model its host did not list when `ns hosts` or the app last asked is taken, and
+said to be unlisted. An effort the listed model does not take is refused.
 
 With --item, prints that item's Builder, Review and Fallback lines:
   builder <text>

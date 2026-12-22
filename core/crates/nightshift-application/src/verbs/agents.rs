@@ -11,16 +11,16 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::assignment::Assignment;
+use nightshift_domain::assignment::{Assignment, Unreadable};
 use nightshift_domain::plan_edit::{self, Edit, Refused};
-use nightshift_domain::plan_records;
-use nightshift_domain::team::{Builders, Change};
+use nightshift_domain::team::{Builders, Change, Misworded};
 use nightshift_domain::worker_seats::{self, Role};
-use nightshift_infra::hosts::{known, worker_name_ok};
+use nightshift_domain::{plan_records, punch};
+use nightshift_infra::cast;
+use nightshift_infra::hosts::{known, no_host, worker_name_ok};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::worker;
 use nightshift_infra::workspace::{no_records, records_folder, workspace_root};
 use serde_json::{Map, Value};
 
@@ -264,6 +264,7 @@ fn set_role(site: &Site, a: &Args) -> Result<String, Die> {
             Some("set a model, or clear the effort"),
         ));
     }
+    super::check_model(&host, &model, &effort).map_err(|why| die(2, why))?;
     let next = nightshift_domain::json::pretty(&Value::Object(doc)) + "\n";
     if let Err(e) = nightshift_domain::rules::scan(&next) {
         return Err(die(1, format!("rules.json would not load: {e}")));
@@ -300,11 +301,7 @@ fn role_entry<'a>(
 fn set_choices(role: &mut Map<String, Value>, a: &Args) -> Result<(), Die> {
     if let Some(host) = &a.host {
         if !host.is_empty() && !known(host) {
-            return Err(Die(
-                2,
-                format!("unknown host {host}"),
-                Some("use a host ns hosts lists"),
-            ));
+            return Err(die(2, no_host(host)));
         }
         role.insert("host".into(), Value::String(host.clone()));
     }
@@ -332,8 +329,9 @@ fn item_file(site: &Site, a: &Args) -> Result<PathBuf, Die> {
         if nightshift_infra::plans::root(site).is_none() {
             return Err(die(2, "this project keeps its plans in an older layout; preview the move with ns migrate-state, then make it with --apply"));
         }
-        return nightshift_infra::plans::list_of(site, &a.plan)
-            .ok_or_else(|| die(2, format!("no plan named {}", a.plan)));
+        return nightshift_infra::plans::named(site, &a.plan)
+            .map(|plan| plan.list(site))
+            .map_err(|why| die(2, why));
     }
     if a.shift.is_empty() {
         return Err(die(1, "pass --plan or --shift with --item"));
@@ -359,12 +357,16 @@ fn item(site: &Site, a: &Args) -> Result<String, Die> {
     {
         return Err(die(1, "the id is letters and digits"));
     }
-    let no_item = || die(2, format!("no item {}", a.item));
+    let read = || {
+        fs::read_to_string(&file)
+            .map_err(|e| die(1, format!("could not read {}: {e}", file.display())))
+    };
+    let no_item = |text: &str| die(2, punch::no_item(text, &a.item));
     if a.seats.is_empty() {
-        let text = fs::read_to_string(&file).map_err(|_| no_item())?;
+        let text = read()?;
         return worker_seats::read(&text, &a.item)
             .map(|s| worker_seats::report(&s))
-            .ok_or_else(no_item);
+            .ok_or_else(|| no_item(&text));
     }
     let set = a
         .seats
@@ -375,14 +377,11 @@ fn item(site: &Site, a: &Args) -> Result<String, Die> {
         })
         .collect::<Result<Vec<_>, Die>>()?;
     let _held = site_lock(site)?;
-    if !is_plain_file(&file) {
-        return Err(no_item());
-    }
-    let text = fs::read_to_string(&file).map_err(|_| no_item())?;
-    let next = worker_seats::rewrite(&text, &a.item, &set).ok_or_else(no_item)?;
+    let text = read()?;
+    let next = worker_seats::rewrite(&text, &a.item, &set).ok_or_else(|| no_item(&text))?;
     nightshift_infra::write::replace(&file, &next)
         .map_err(|_| die(1, "could not write the item"))?;
-    let specs = worker_seats::read(&next, &a.item).ok_or_else(no_item)?;
+    let specs = worker_seats::read(&next, &a.item).ok_or_else(|| no_item(&next))?;
     Ok(format!(
         "ok item {}\n{}",
         a.item,
@@ -394,21 +393,30 @@ fn refusal(who: &str, why: &str, hint: Option<&'static str>) -> Die {
     Die(2, format!("{who}: {why}"), hint)
 }
 
+/// Checks the model and the effort of every agent `said` names by what its host lists.
+fn check_models<'a>(said: impl IntoIterator<Item = &'a Assignment>) -> Result<(), Die> {
+    for seat in said.into_iter().filter_map(|one| one.seat.as_ref()) {
+        let (model, effort) = (seat.model.as_deref(), seat.effort.as_deref());
+        super::check_model(
+            &seat.host,
+            model.unwrap_or_default(),
+            effort.unwrap_or_default(),
+        )
+        .map_err(|why| die(2, why))?;
+    }
+    Ok(())
+}
+
 /// A role's spec in its written form; empty when it takes the line off.
 fn canon(site: &Site, role: Role, spec: &str) -> Result<String, Die> {
     if spec.is_empty() {
         return Ok(String::new());
     }
-    let known = |name: &str| known(name) || worker::custom_load(site, name).is_ok();
+    let known = |name: &str| cast::known(site, name);
     let name_ok = |n: &str| worker_name_ok(n);
-    let why = || {
-        let read = match role {
-            Role::Fallback => worker_seats::fallbacks(spec, &known, &name_ok)
-                .into_iter()
-                .find_map(Result::err),
-            _ => Assignment::read(spec, &known, &name_ok).err(),
-        };
-        read.map(|e| e.to_string())
+    let read = match role {
+        Role::Fallback => worker_seats::fallbacks(spec, &known, &name_ok),
+        _ => vec![Assignment::read(spec, &known, &name_ok)],
     };
     let (canon, otherwise, hint) = match role {
         Role::Builder => (
@@ -427,7 +435,13 @@ fn canon(site: &Site, role: Role, spec: &str) -> Result<String, Die> {
             Some("for example: cursor model a; claude"),
         ),
     };
-    canon.ok_or_else(|| refusal(role.word(), &why().unwrap_or(otherwise.to_owned()), hint))
+    let Some(canon) = canon else {
+        let misread = read.into_iter().find_map(Result::err);
+        let why = misread.map_or_else(|| otherwise.to_owned(), |e| cast::misnamed(site, &e));
+        return Err(refusal(role.word(), &why, hint));
+    };
+    check_models(read.iter().flatten())?;
+    Ok(canon)
 }
 
 /// What the flags ask of the plan's `Main` and `Builders` lines.
@@ -437,25 +451,35 @@ fn shift_change(site: &Site, a: &Args) -> Result<Change, Die> {
         Some("") => Some(None),
         Some(spec) => {
             let known = |name: &str| known(name);
-            let said = Assignment::read(spec, &known, &|n| worker_name_ok(n));
-            Some(Some(
-                said.map_err(|e| refusal("coordinator", &e.to_string(), None))?,
-            ))
+            let said = Assignment::read(spec, &known, &|n| worker_name_ok(n)).map_err(|e| {
+                let why = match &e {
+                    Unreadable::UnknownAgent(name) => no_host(name),
+                    _ => e.to_string(),
+                };
+                refusal("coordinator", &why, None)
+            })?;
+            check_models([&said])?;
+            Some(Some(said))
         }
     };
     let builders = match a.builders.as_deref() {
         None => None,
         Some("") => Some(None),
         Some(words) => {
-            let known = |name: &str| known(name) || worker::custom_load(site, name).is_ok();
-            let read = Builders::strict(words, &known, &|n| worker_name_ok(n));
-            Some(Some(read.map_err(|why| {
+            let known = |name: &str| cast::known(site, name);
+            let read = Builders::strict(words, &known, &|n| worker_name_ok(n)).map_err(|e| {
+                let why = match &e {
+                    Misworded::Entry(misread) => cast::misnamed(site, misread),
+                    Misworded::Form => e.to_string(),
+                };
                 refusal(
                     "builders",
                     &why,
                     Some("for example: at most 3 at once: 2 × claude model opus; 1 × codex"),
                 )
-            })?))
+            })?;
+            check_models(read.seats.iter().map(|(_, said)| said))?;
+            Some(Some(read))
         }
     };
     Ok(Change { main, builders })

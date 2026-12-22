@@ -113,3 +113,62 @@ fn hosts_matches_the_shell_runtime() {
     }
     crate::support::clean(&root);
 }
+
+/// What a host last listed is what a command compares with: a model it did not list is taken and
+/// said to be unlisted, and an effort its listed model lacks is refused with the ones it takes.
+#[test]
+fn a_command_says_a_model_is_unlisted_and_refuses_an_effort_the_model_lacks() {
+    let root = std::env::temp_dir().join(format!("ns-hosts-models-{}", std::process::id()));
+    let (bin, project) = (root.join("bin"), root.join("project"));
+    std::fs::create_dir_all(&bin).expect("the folder is created");
+    std::fs::create_dir_all(project.join(".nightshift")).expect("the project is created");
+    let rules = project.join(".nightshift/rules.json");
+    std::fs::write(project.join(".nightshift/state-version"), "4\n").expect("the layout");
+    std::fs::write(&rules, "{}\n").expect("the rules are written");
+    fake_program(
+        &bin,
+        "codex",
+        &[
+            Answer {
+                arg: "--version",
+                out: &["codex-cli 0.9.1"],
+                err: &[],
+            },
+            Answer {
+                arg: "debug",
+                out: &["{\"models\":[{\"slug\":\"gpt-5\",\"supported_reasoning_levels\":[{\"effort\":\"low\"},{\"effort\":\"high\"}]}]}"],
+                err: &[],
+            },
+        ],
+    );
+    let path = system_path(&bin);
+    let ns = |args: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+        command.args(args).env("XDG_DATA_HOME", root.join("data"));
+        run(command, &path, &project)
+    };
+    let set = |model: &str, effort: &str| {
+        ns(&[
+            "agents", "--role", "builder", "--host", "codex", "--model", model, "--effort", effort,
+        ])
+    };
+    let (_, said, code) = set("gpt-9", "low");
+    assert_eq!((said.as_str(), code), ("", 0), "nothing was listed yet");
+    let (listed, _, _) = ns(&["hosts", "codex"]);
+    assert!(listed.contains("model gpt-5"), "{listed}");
+    let (_, said, code) = set("gpt-5", "high");
+    assert_eq!((said.as_str(), code), ("", 0));
+    let held = std::fs::read_to_string(&rules).expect("the rules");
+    let (_, said, code) = set("gpt-5", "xhigh");
+    assert_eq!(code, 2);
+    assert!(
+        said.contains("codex runs gpt-5 at low, high, not at xhigh"),
+        "{said}"
+    );
+    assert_eq!(std::fs::read_to_string(&rules).expect("the rules"), held);
+    let (out, said, code) = set("gpt-9", "xhigh");
+    assert_eq!(code, 0, "{said}");
+    assert!(out.contains("model gpt-9"), "{out}");
+    assert!(said.contains("codex did not list the model gpt-9"), "{said}");
+    crate::support::clean(&root);
+}

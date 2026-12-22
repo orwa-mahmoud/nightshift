@@ -14,7 +14,7 @@ use nightshift_domain::agent_identity::{
 use nightshift_domain::attachment::{ImageBy, Reach, Takes};
 use nightshift_infra::host_adapter::HostAdapter;
 use nightshift_infra::hosts::{self, Listing, Registration};
-use nightshift_infra::{agents_config, keychain};
+use nightshift_infra::{agents_config, keychain, offered_models};
 
 use crate::app::connectors::{self, Agent, Hooks, Launch, Spawner};
 use crate::watchman::WatchHost;
@@ -282,10 +282,7 @@ pub fn title(host: &str) -> String {
 #[must_use]
 pub fn chat_unavailable(host: &str) -> Option<String> {
     if !hosts::known(host) {
-        return Some(format!(
-            "no agent called {host}: the agents are {}",
-            hosts::names().join(", ")
-        ));
+        return Some(hosts::no_host(host));
     }
     chat(host).is_none().then(|| {
         format!(
@@ -299,10 +296,7 @@ pub fn chat_unavailable(host: &str) -> Option<String> {
 #[must_use]
 pub fn worker_unavailable(host: &str) -> Option<String> {
     let Some(offers) = offers(host) else {
-        return Some(format!(
-            "no agent called {host}: the agents are {}",
-            hosts::names().join(", ")
-        ));
+        return Some(hosts::no_host(host));
     };
     (!offers.worker).then(|| {
         format!(
@@ -432,7 +426,8 @@ fn offers_json(host: &str) -> Value {
 
 /// What the probes and the configuration say about one host: its CLI, its connections with their
 /// models, and what it offers. `keys` reads the keychain for each connection's key state; the
-/// command line leaves it alone. `None` for a host that is not registered.
+/// command line leaves it alone. The models the host lists are kept for the commands that are given
+/// one. `None` for a host that is not registered.
 #[must_use]
 pub fn report(host: &str, config: &Config, keys: bool) -> Option<Value> {
     let adapter = hosts::adapter(host)?;
@@ -474,6 +469,9 @@ pub fn report(host: &str, config: &Config, keys: bool) -> Option<Value> {
                 .flatten()
         });
         connection.discover(listing.models, provider);
+    }
+    if let Err(why) = offered_models::keep(host, all.iter().flat_map(|c| &c.models)) {
+        eprintln!("ns: the models {host} lists are not kept for a command to compare with: {why}");
     }
     let default = config
         .host(host)
