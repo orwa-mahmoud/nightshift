@@ -355,9 +355,8 @@ pub fn report(site: &Site, origin: &Origin) -> String {
 pub fn examine(site: &Site, origin: &Origin) -> (String, Vec<Finding>) {
     let mut r = link(origin);
     r.shift = site.selected_shift();
-    let ns = site.state().root().to_path_buf();
     r.area = "records";
-    tracked(&mut r, &ns);
+    tracked(&mut r, site);
     let state_kind = kind(site.workspace());
     let mut seen = Seen {
         armed: site.path("armed").is_some_and(|p| p.is_file()),

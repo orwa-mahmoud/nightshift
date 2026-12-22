@@ -374,7 +374,7 @@ fn locate(site: &Site, o: &Opts) -> Result<Located, u8> {
         return Ok(Located::Waiting(w));
     }
     if let Some(shift) = plans::started(site, &o.plan) {
-        return Ok(Located::Started(shift));
+        return started_here(site, shift);
     }
     match live_copies(site, &o.plan).as_slice() {
         [] => Err(super::refuse(
@@ -394,11 +394,20 @@ fn locate(site: &Site, o: &Opts) -> Result<Located, u8> {
     }
 }
 
+/// The live shift `shift`, to go on with; one that another clone started is refused.
+fn started_here(site: &Site, shift: String) -> Result<Located, u8> {
+    if shifts::from_another_clone(site, &shift) {
+        return Err(super::refuse(
+            &format!("shift {}", shifts::started_elsewhere(&shift)),
+            Some(shifts::INSTEAD),
+        ));
+    }
+    Ok(Located::Started(shift))
+}
+
 /// The live shifts of this clone started from the plan `name`, else those that may be: those with
-/// work left, else the finished ones. A shift that shares its receipts with a team is only this
-/// clone's when its runtime folder is there.
+/// work left, else the finished ones.
 fn live_copies(site: &Site, name: &str) -> Vec<String> {
-    let shared = archive::site_shares(site, "receipts");
     let ns = site.state().root();
     let (mut started, mut maybe) = (Vec::new(), Vec::new());
     for r in nightshift_domain::layout::shifts(site.state()) {
@@ -406,16 +415,7 @@ fn live_copies(site: &Site, name: &str) -> Vec<String> {
             continue;
         };
         let f = ns.join(&rel).join("punch-list.md");
-        if !is_plain_file(&f) {
-            continue;
-        }
-        let local = site
-            .table()
-            .path_at(nightshift_domain::layout::LAYOUT_VERSION, "shift-log")
-            .and_then(nightshift_domain::layout::shift_tail)
-            .and_then(|p| Path::new(p).parent())
-            .is_some_and(|d| ns.join(&rel).join(d).is_dir());
-        if shared && !local {
+        if !is_plain_file(&f) || shifts::from_another_clone(site, &r) {
             continue;
         }
         let title = shift_name(&fs::read_to_string(&f).unwrap_or_default());
@@ -448,7 +448,7 @@ fn named(site: &Site, o: &Opts) -> Result<Located, u8> {
     recover_moves(site)?;
     let there = live_shift(site, &o.shift);
     if let Some(shift) = there.filter(|s| site.layout().agent_field(s, "parent").is_none()) {
-        return Ok(Located::Started(shift));
+        return started_here(site, shift);
     }
     Err(super::refuse(
         &format!("shift no live shift named {}", o.shift),
@@ -1098,11 +1098,7 @@ fn run_rel(r: &Run) -> String {
 
 /// The plan as the shift's own punch list reads it, with the shift's own paths.
 fn rendered(r: &Run, from: &Path) -> String {
-    let ws = if archive::site_shares(&r.site, "receipts") {
-        ".".to_owned()
-    } else {
-        r.site.workspace().display().to_string()
-    };
+    let ws = archive::written_home(&r.site, "punch-list");
     let rel = run_rel(r);
     let text = owner_template(&r.snapshot, &ws, Some(&format!("{ws}/.nightshift/{rel}")));
     trail::moved(&r.site, &text, from, &r.ns().join(&rel))

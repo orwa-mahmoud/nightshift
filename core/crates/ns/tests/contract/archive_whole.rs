@@ -710,17 +710,31 @@ const ODD: &str = if cfg!(windows) {
 #[test]
 fn a_record_git_ignores_live_is_still_ignored_in_the_archive() {
     let f = night("whole-private");
+    git(&f.project, &["init", "-q", "-b", "main"]);
+    still_ignored(&f, &f.project, ".nightshift/");
+
+    // The same in a repository of the records' own that a team shares.
+    let f = night("whole-private-apart");
+    let own = state(&f);
+    git(&own, &["init", "-q", "-b", "main"]);
+    git(&own, &["remote", "add", "origin", "elsewhere.git"]);
+    still_ignored(&f, &own, "");
+}
+
+/// Requires a shift filed into the archive to show Git no record it hid while the shift was live;
+/// `repository` holds the records and names each with `prefix`.
+fn still_ignored(f: &Fixture, repository: &Path, prefix: &str) {
     let ignore = plugin_root().join("skills/nightshift/references/templates/gitignore.txt");
     f.file(
         ".gitignore",
         &fs::read_to_string(ignore).expect("the shipped rules"),
     );
     f.file(&format!("shifts/night/{ODD}"), "private\n");
-    git(&f.project, &["init", "-q", "-b", "main"]);
-    git(&f.project, &["add", "-A", ".nightshift"]);
-    let seen = |dir: &str| -> Vec<String> {
+    git(repository, &["add", "-A"]);
+    let seen = |folder: &str| -> Vec<String> {
+        let dir = &format!("{prefix}{folder}");
         let all = git(
-            &f.project,
+            repository,
             &[
                 "ls-files",
                 "-z",
@@ -732,22 +746,19 @@ fn a_record_git_ignores_live_is_still_ignored_in_the_archive() {
             ],
         );
         all.split('\0')
-            .filter_map(|p| p.strip_prefix(dir))
+            .filter_map(|p| p.strip_prefix(dir.as_str()))
             .filter(|p| !p.is_empty())
             .map(str::to_owned)
             .collect()
     };
-    let shared = seen(".nightshift/shifts/night/");
+    let shared = seen("shifts/night/");
     assert!(shared.iter().any(|p| p == "punch-list.md"), "{shared:?}");
-    let (out, code) = archive(&f);
+    let (out, code) = archive(f);
     assert_eq!(code, 0, "{out}");
     // A project that shares its records ends the folder's name with the shift's own tag.
-    filed_once_as(&f, "night-abcdef");
-    assert_eq!(
-        read(&f, &format!("archive/night-abcdef/{ODD}")),
-        "private\n"
-    );
-    for path in seen(".nightshift/archive/night-abcdef/") {
+    filed_once_as(f, "night-abcdef");
+    assert_eq!(read(f, &format!("archive/night-abcdef/{ODD}")), "private\n");
+    for path in seen("archive/night-abcdef/") {
         // The shift's page and its index are written while it is filed.
         let made = matches!(
             path.as_str(),

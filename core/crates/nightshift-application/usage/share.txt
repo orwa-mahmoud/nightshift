@@ -8,11 +8,15 @@ Categories: plans, decisions, receipts, evidence, events, catalogs, rules. Each 
 keys; a path is a file or folder inside .nightshift/. Whether a path is shared is what Git's ignore
 rules make of it, asked of Git itself.
 
-Without --set it prints each category's choice and paths (tracked, ignored, untracked or absent),
-the links in shared records others cannot follow (personal, missing or outside the workspace), the
-records others can rebuild from the shared tree, sensitive files that are shared (secrets, private
-keys, .env files, raw sessions, runtime state, databases), and shared rules, plans and catalogs that
-changed since you accepted them.
+The repository asked is the one that holds the records: .nightshift/'s own when it has one with a
+remote, else the one the project is in. A repository inside .nightshift/ with no remote is a private
+backup: it shares nothing, and --apply refuses beside it.
+
+Without --set it prints that repository, each category's choice and paths (tracked, ignored,
+untracked or absent), the links in shared records others cannot follow (personal, missing or outside
+the workspace), the records others can rebuild from the shared tree, sensitive files that are shared
+(secrets, private keys, .env files, raw sessions, runtime state, databases), and shared rules, plans
+and catalogs that changed since you accepted them.
 
 --set previews a change: Nightshift's block of .nightshift/.gitignore before and after, the files it
 newly shares or keeps personal, tracked files it would ignore, and sensitive files it would share.

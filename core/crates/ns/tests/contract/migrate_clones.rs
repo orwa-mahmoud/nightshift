@@ -1,6 +1,7 @@
 //! `ns migrate-state` on a project two clones share through Git: each clone keeps private files Git
 //! never carries, and they join the shared records whichever clone migrates, commits or pulls
-//! first; Git sees none of them at any moment; and the paths the records hold open afterwards.
+//! first; Git sees none of them at any moment; and the paths the records hold open afterwards. It is
+//! the same for records in a repository of their own.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -23,6 +24,8 @@ struct Team {
 /// One clone of the project.
 struct Clone {
     project: PathBuf,
+    /// The repository that holds the records: the project's, or one of their own.
+    repository: PathBuf,
     home: PathBuf,
 }
 
@@ -49,10 +52,24 @@ fn git(dir: &Path, args: &[&str]) -> String {
 }
 
 impl Clone {
-    fn at(project: PathBuf) -> Self {
+    /// The clone `name` in `root`, whose records are in the project's repository, or `apart` in one
+    /// of their own.
+    fn of(root: &Path, name: &str, apart: bool) -> Self {
+        let project = root.join(name);
+        let repository = if apart {
+            project.join(".nightshift")
+        } else {
+            project.clone()
+        };
+        let at = repository.to_string_lossy();
+        git(root, &["clone", "-q", "origin.git", &at]);
         let home = project.with_extension("home");
         fs::create_dir_all(&home).expect("the home is made");
-        Self { project, home }
+        Self {
+            project,
+            repository,
+            home,
+        }
     }
 
     fn state(&self) -> PathBuf {
@@ -98,22 +115,25 @@ impl Clone {
     }
 
     fn commit(&self, what: &str) {
-        git(&self.project, &["add", "-A"]);
-        git(&self.project, &["commit", "-qm", what]);
+        git(&self.repository, &["add", "-A"]);
+        git(&self.repository, &["commit", "-qm", what]);
     }
 
     fn push(&self) {
-        git(&self.project, &["push", "-q"]);
+        git(&self.repository, &["push", "-q"]);
     }
 
     fn pull(&self) {
-        git(&self.project, &["pull", "-q", "--no-rebase", "--no-edit"]);
+        git(
+            &self.repository,
+            &["pull", "-q", "--no-rebase", "--no-edit"],
+        );
     }
 
     /// Every file of the state folder Git would show as new or changed.
     fn shown(&self) -> Vec<String> {
         git(
-            &self.project,
+            &self.repository,
             &["status", "--porcelain", "--untracked-files=all"],
         )
         .lines()
@@ -123,10 +143,10 @@ impl Clone {
 
     /// The files Git tracks with what each holds.
     fn shared(&self) -> Vec<(String, String)> {
-        git(&self.project, &["ls-files"])
+        git(&self.repository, &["ls-files"])
             .lines()
             .map(|f| {
-                let text = fs::read_to_string(self.project.join(f)).expect("it reads");
+                let text = fs::read_to_string(self.repository.join(f)).expect("it reads");
                 (f.to_owned(), text)
             })
             .collect()
@@ -244,14 +264,18 @@ fn shift(c: &Clone, folder: &str, title: &str, id: &str) {
 
 /// A layout-3 project under `ignores` in two clones, each with private files of its own.
 fn team(name: &str, ignores: &str) -> (Team, Clone, Clone) {
+    team_with(name, ignores, false)
+}
+
+/// The same, the records `apart` in a repository of their own or in the project's.
+fn team_with(name: &str, ignores: &str, apart: bool) -> (Team, Clone, Clone) {
     git_identity();
     let root = std::env::temp_dir().join(format!("ns-clones-{}-{name}", std::process::id()));
     clean(&root);
     fs::create_dir_all(&root).expect("the folder is made");
     let root = nightshift_infra::paths::resolved(&root).expect("it resolves");
     git(&root, &["init", "-q", "--bare", "-b", "main", "origin.git"]);
-    git(&root, &["clone", "-q", "origin.git", "a"]);
-    let a = Clone::at(root.join("a"));
+    let a = Clone::of(&root, "a", apart);
     a.file("state-version", "3\n");
     a.file(".gitignore", ignores);
     a.file(
@@ -262,11 +286,10 @@ fn team(name: &str, ignores: &str) -> (Team, Clone, Clone) {
     shift(&a, "archive/2026-12-01/runs/day", "Day", "aaaa1111");
     a.file("archive/2026-12-01/.shift-id", "aaaa1111\n");
     shift(&a, "archive/flat", "Flat", "cccc3333");
-    git(&a.project, &["checkout", "-q", "-B", "main"]);
+    git(&a.repository, &["checkout", "-q", "-B", "main"]);
     a.commit("the project");
-    git(&a.project, &["push", "-q", "-u", "origin", "main"]);
-    git(&root, &["clone", "-q", "origin.git", "b"]);
-    let b = Clone::at(root.join("b"));
+    git(&a.repository, &["push", "-q", "-u", "origin", "main"]);
+    let b = Clone::of(&root, "b", apart);
     a.private("a");
     b.private("b");
     a.hidden("before any migration");
@@ -276,8 +299,13 @@ fn team(name: &str, ignores: &str) -> (Team, Clone, Clone) {
 
 #[test]
 fn a_clone_that_pulls_a_migration_joins_its_private_files_to_the_shared_records() {
-    for (name, ignores) in [("pull-released", RELEASED), ("pull-by-hand", BY_HAND)] {
-        let (_team, a, b) = team(name, ignores);
+    for (name, ignores, apart) in [
+        ("pull-released", RELEASED, false),
+        ("pull-by-hand", BY_HAND, false),
+        ("pull-apart", RELEASED, true),
+        ("pull-apart-by-hand", BY_HAND, true),
+    ] {
+        let (_team, a, b) = team_with(name, ignores, apart);
         let said = a.migrate();
         a.joined("a", &said);
         a.commit("migrated");
@@ -297,8 +325,13 @@ fn a_clone_that_pulls_a_migration_joins_its_private_files_to_the_shared_records(
 
 #[test]
 fn clones_that_each_migrated_before_a_pull_meet_without_a_conflict() {
-    for (name, ignores) in [("both-released", RELEASED), ("both-by-hand", BY_HAND)] {
-        let (_team, a, b) = team(name, ignores);
+    for (name, ignores, apart) in [
+        ("both-released", RELEASED, false),
+        ("both-by-hand", BY_HAND, false),
+        ("both-apart", RELEASED, true),
+        ("both-apart-by-hand", BY_HAND, true),
+    ] {
+        let (_team, a, b) = team_with(name, ignores, apart);
         // The clone's own work since: a receipt it has not pushed.
         b.file("runs/night/receipts/02-two-cd34.md", "# 2. Two\n");
         b.commit("a receipt");

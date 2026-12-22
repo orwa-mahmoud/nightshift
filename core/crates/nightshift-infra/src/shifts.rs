@@ -1,6 +1,6 @@
 //! The live shifts under `shifts/`: their names, how a shift's folder is named by `shifts.layout`
 //! from the date, the shift and its name, and the folder a plan's own folder moves into at Start,
-//! tagged on a site that shares its receipts so teammates' shifts never meet.
+//! tagged on a site that shares its shifts so teammates' never meet.
 
 use std::fs;
 use std::io;
@@ -8,7 +8,9 @@ use std::path::PathBuf;
 
 use crate::decisions::ParkNotice;
 use crate::rules_loader::{load, Strictness};
+use crate::sharing::{self, Repo};
 use crate::site::Site;
+use crate::state_dir::is_plain_file;
 
 /// The folder the live shifts are kept in.
 fn root(site: &Site) -> PathBuf {
@@ -30,6 +32,52 @@ pub fn names(site: &Site) -> Vec<String> {
     names.sort();
     names
 }
+
+/// What a Start writes into a shift's runtime folder before anybody works the shift, and Git's
+/// rules keep in the clone it was started in.
+const WRITTEN_BY_START: [&str; 2] = ["shift-log", "shift-policy"];
+
+/// Whether the live shift `shift` was started in another clone and came with a pull. One that
+/// cannot be told is taken to be: a shift of this clone left waiting loses nothing, and one another
+/// clone works on must not be worked twice.
+#[must_use]
+pub fn from_another_clone(site: &Site, shift: &str) -> bool {
+    pulled(site, shift).unwrap_or_else(|why| {
+        eprintln!("nightshift: where the shift {shift} was started could not be told: {why}");
+        true
+    })
+}
+
+/// Whether the repository that shares the records brought `shift`: it tracks the punch list, and
+/// nothing a Start writes stands beside it but what the repository brought too. Any other file of
+/// the runtime folder proves nothing: a command that only looks at a shift may leave one there.
+fn pulled(site: &Site, shift: &str) -> Result<bool, String> {
+    let repo = Repo::of(site.workspace());
+    if !site.keeps_shifts() || !repo.shared() {
+        return Ok(false);
+    }
+    let own = site.for_shift(shift);
+    let tracked = sharing::tracked(&repo)?;
+    let brought = |key: &str| {
+        own.layout()
+            .relative(key, "")
+            .is_some_and(|rel| tracked.contains(&rel))
+    };
+    let started = WRITTEN_BY_START
+        .iter()
+        .any(|key| own.path(key).is_some_and(|file| is_plain_file(&file)) && !brought(key));
+    Ok(brought("punch-list") && !started)
+}
+
+/// Why the shift `shift`, started in another clone, is not gone on with.
+#[must_use]
+pub fn started_elsewhere(shift: &str) -> String {
+    format!("{shift} was started in another clone of this project and came with a pull, so it goes on only there")
+}
+
+/// What a person does instead of going on with a shift another clone started.
+pub const INSTEAD: &str =
+    "to work on what it leaves open, write a plan of your own for it and start that plan";
 
 /// How shift folders are named: `date`, `shift`, `name` or `date-name`; `name` unless the rules
 /// say.
@@ -53,8 +101,12 @@ fn plain_root(site: &Site) -> io::Result<PathBuf> {
     Ok(root)
 }
 
+/// The code of its own that ends a shift's folder where Git shares anything a shift opens with.
 fn tag(site: &Site) -> String {
-    if crate::archive::site_shares(site, "receipts") {
+    let shared = ["punch-list", "receipts"]
+        .iter()
+        .any(|record| crate::archive::site_shares(site, record));
+    if shared {
         crate::archive::share_tag()
     } else {
         String::new()
