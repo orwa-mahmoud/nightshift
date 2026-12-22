@@ -85,6 +85,13 @@ Another project's sessions and other programs never do.
 - **Could not be read** stands for a figure the system does not tell. The shift goes on. The memory and the
   processor read so in a conversation whose process Nightshift cannot tell from the others of its program.
 
+**Computer use**, in a project's History, shows the whole project: what its running shifts use together, the
+disk its Nightshift folder fills with every worktree, and the highest figures of each shift. The list of
+projects shows what the running shifts of each use now. The command is `ns computer-use --project-total`.
+When one running shift does not tell a figure, the project's is not told either: the rest would read as all of
+it. The project's disk is measured only when someone looks, at most every ten minutes and beside the answer,
+so the first look has none yet.
+
 The record is one small file in the shift's folder. A long shift's older samples are joined, and the highest
 of each figure is kept. To record nothing, turn off **Record use of the computer** in the settings, for a
 project or for one shift: [`shift.recordComputerUse`](knobs.md#shift-handoff-and-archive).
