@@ -15,16 +15,16 @@ When the person names a folder before anything is set up, pass it to the scaffol
 
 `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" scaffold --records-folder "<folder>"`
 
-Then go on with Setup: every command and `ns path <key>` answer for that folder. For a folder inside the
-repository that nobody shares, write its name in the ignore line where Setup says `.nightshift/`.
+Then go on with Setup: every command and `ns path <key>` answer for that folder, and a folder inside the
+repository is kept out of Git as the usual one is.
 
 ## A project that has records
 
 A different folder named on the defaults screen, or in a request later, moves the records there. Run the
 preview, read it to the person, and apply it on their yes; naming the folder on the screen of a project
 Setup has just scaffolded is that yes. Apply it before the other answers, which go into the folder `ns bind`
-prints from then on. A `.nightshift/` line Setup wrote to the project's `.gitignore` gets the new folder's
-name, or goes when the folder is outside the repository.
+prints from then on. A `.nightshift/` line an earlier Setup wrote to the project's `.gitignore` gets the new
+folder's name, or goes when the folder is outside the repository.
 
 - `ns records-folder move "<folder>"` takes the whole folder along, with its plans, shifts, archive and
   worktrees, and nothing stays behind. `--apply` does it.

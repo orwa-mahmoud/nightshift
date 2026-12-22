@@ -235,12 +235,28 @@ impl Project {
 
     /// The state paths Git would ignore were the ignore file `text`.
     fn ignored_with(&self, text: &str) -> Result<BTreeSet<String>, String> {
-        let (paths, dirs) = self.every_path();
-        Ok(self.strip(&git_sharing::ignored_with(&self.repo, text, &paths, &dirs)?))
+        self.ignored_in(&self.repo, text)
     }
 
-    /// The block that carries out `choices` over the person's own lines in `text`.
-    fn block(&self, text: &str, choices: &Choices) -> Result<Vec<String>, String> {
+    /// As [`ignored_with`](Self::ignored_with), under the rules of `repo`.
+    fn ignored_in(&self, repo: &Repo, text: &str) -> Result<BTreeSet<String>, String> {
+        let (paths, dirs) = self.every_path();
+        Ok(self.strip(&git_sharing::ignored_with(repo, text, &paths, &dirs)?))
+    }
+
+    /// Whether Git sees every record of `category`, those that are not there yet included.
+    fn sees(&self, category: Category, ignored: &BTreeSet<String>) -> bool {
+        category
+            .keys()
+            .iter()
+            .filter_map(|key| self.pattern(key))
+            .flat_map(|(pattern, _)| self.probes(&pattern))
+            .all(|rel| !hidden(ignored, &rel))
+    }
+
+    /// The block that carries out `choices` over the person's own lines in `text`, under the rules
+    /// of `repo`.
+    fn block(&self, repo: &Repo, text: &str, choices: &Choices) -> Result<Vec<String>, String> {
         let targets = self.targets(choices);
         let (person, _) = sharing::split(text);
         let person = person.join("\n");
@@ -260,9 +276,7 @@ impl Project {
             .flatten()
             .map(|p| self.repo.from_top(p))
             .collect();
-        let closed = self.strip(&git_sharing::ignored_with(
-            &self.repo, &person, &asked, &asked,
-        )?);
+        let closed = self.strip(&git_sharing::ignored_with(repo, &person, &asked, &asked)?);
         let is_closed = |folder: &str| {
             probes
                 .get(folder)
@@ -371,7 +385,6 @@ fn category_state(
     (tracked, ignored): (&BTreeSet<String>, &BTreeSet<String>),
 ) -> Value {
     let mut paths: Vec<Value> = Vec::new();
-    let mut all_shared = true;
     let mut patterns = Vec::new();
     for key in category.keys() {
         let Some((pattern, _)) = p.pattern(key) else {
@@ -379,7 +392,6 @@ fn category_state(
         };
         for rel in p.probes(&pattern) {
             let shared = !hidden(ignored, &rel);
-            all_shared &= shared;
             if !rel.split('/').any(|s| s == PROBE) {
                 paths.push(json!({
                     "path": rel, "key": key, "choice": choice_word(shared),
@@ -403,7 +415,7 @@ fn category_state(
     let choice = choices
         .categories
         .get(&category)
-        .map_or_else(|| choice_word(all_shared), |c| c.word());
+        .map_or_else(|| choice_word(p.sees(category, ignored)), |c| c.word());
     json!({ "category": category.word(), "choice": choice, "paths": paths })
 }
 
@@ -619,15 +631,32 @@ pub(super) fn change(
     asked: &[(String, String)],
     apply: bool,
 ) -> Result<Value, String> {
-    let (text, mut choices, before_block) = p.choices()?;
+    let (mut text, mut choices, before_block) = p.choices()?;
+    let before = p.ignored_now()?;
+    let first = !p.repo.has_rules();
+    if first {
+        // The first rules keep everything private but the kinds of record Git sees already.
+        sharing::PRIVATE.clone_into(&mut text);
+        for category in Category::ALL {
+            if p.sees(category, &before) {
+                choices.categories.insert(category, Choice::Shared);
+            }
+        }
+    }
     let records = p.site.records_name();
     for (target, choice) in asked {
         choices.set(p.site.below_records(target), choice, &records)?;
     }
-    let after_block = p.block(&text, &choices)?;
+    let targets = p.targets(&choices);
+    let shares = targets.iter().any(|t| t.choice == Choice::Shared);
+    let repo = if shares {
+        p.repo.opened()
+    } else {
+        p.repo.clone()
+    };
+    let after_block = p.block(&repo, &text, &choices)?;
     let after_text = sharing::with_block(&text, &after_block);
-    let before = p.ignored_now()?;
-    let after = p.ignored_with(&after_text)?;
+    let after = p.ignored_in(&repo, &after_text)?;
     let tracked = git_sharing::tracked(&p.repo)?;
     let files = &p.tree.files;
     let sharing_now: Vec<&String> = files
@@ -651,8 +680,7 @@ pub(super) fn change(
                 .map(|k| json!({ "path": f, "kind": k.word() }))
         })
         .collect();
-    let unshareable: Vec<String> = p
-        .targets(&choices)
+    let unshareable: Vec<String> = targets
         .iter()
         .filter(|t| t.choice == Choice::Shared)
         .flat_map(|t| {
@@ -664,6 +692,11 @@ pub(super) fn change(
         })
         .filter(|rel| hidden(&after, rel))
         .collect();
+    let left_out = if unshareable.is_empty() {
+        None
+    } else {
+        git_sharing::left_out_by(&p.repo)?
+    };
     let named = shared_records::holding(&p.site, files.iter().filter(|f| !hidden(&after, f)))?;
     let mut unexpected: Vec<String> = Vec::new();
     if apply {
@@ -674,6 +707,13 @@ pub(super) fn change(
             ));
         }
         git_sharing::write_ignore(p.site.state().root(), &after_text)?;
+        if shares {
+            if first {
+                nightshift_infra::scaffold::scaffold(&p.site, &["gitattributes".to_owned()])
+                    .map_err(|(_, why)| why)?;
+            }
+            git_sharing::shown_again(&p.repo)?;
+        }
         unexpected = git_sharing::tracked_ignored(&p.repo)?.into_iter().collect();
     }
     Ok(json!({
@@ -684,6 +724,7 @@ pub(super) fn change(
         "stillTracked": still_tracked,
         "unexpected": unexpected,
         "unshareable": unshareable,
+        "leftOutBy": left_out.map(|by| json!({ "file": by.file, "line": by.line })),
         "sensitive": sensitive,
         "naming": naming(&named),
         "applied": apply,
@@ -881,12 +922,18 @@ fn print_change(v: &Value, ignore_file: &str) {
             x["path"].as_str().unwrap_or_default()
         );
     }
+    if let (Some(file), Some(line)) = (
+        v["leftOutBy"]["file"].as_str(),
+        v["leftOutBy"]["line"].as_str(),
+    ) {
+        println!("explain the line {line} in {file} leaves the whole records folder out of Git: once your choice is applied, take that line out to share these");
+    }
     print_naming("names", &v["naming"]);
     if !list("stillTracked").is_empty() || !list("unexpected").is_empty() {
         println!("explain ignoring a tracked file does not withdraw it: Git keeps the copies already committed, and the file stays tracked until you untrack it yourself");
     }
     if v["applied"] == true {
-        println!("applied {ignore_file}: only Nightshift's block changed; nothing was staged");
+        println!("applied {ignore_file}: only Nightshift's own lines changed; nothing was staged");
     } else {
         println!("preview nothing was changed: --apply writes Nightshift's block");
     }

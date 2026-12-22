@@ -11,7 +11,7 @@ import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { acceptPulled, changeSharing, cleanRecords, readSharing, useSharing } from "./api";
 import { pathInProject } from "./clean";
 import { cleanable, NamingList } from "./NamingList";
@@ -116,6 +116,22 @@ const Block = ({ title, lines }: Readonly<{ title: string; lines: readonly strin
   );
 };
 
+/** What the person chose to share and Git still leaves out, with the line that does it when one leaves out the whole folder. */
+const Unshareable = ({ answer: { unshareable, leftOutBy }, where }: Readonly<{ answer: SharingChangeAnswer; where: Where }>) => {
+  const { t } = useTranslation(NAMESPACES.health);
+  if (unshareable.length === 0) return null;
+  return (
+    <Alert color="yellow" variant="light" title={t("sharing.unshareable")} data-testid="sharing-unshareable">
+      <Stack gap="xs">
+        <PathList paths={unshareable} where={where} testId="sharing-unshareable-path" />
+        <Text size="sm">
+          {leftOutBy === null ? t("sharing.unshareableNote") : <Trans t={t} i18nKey="sharing.leftOutBy" values={{ line: leftToRight(leftOutBy.line), file: leftToRight(leftOutBy.file) }} components={{ code: <Code /> }} />}
+        </Text>
+      </Stack>
+    </Alert>
+  );
+};
+
 /** What a change would do, or did: what it shares and keeps, what Git still holds, and the managed block before and after. */
 const ChangeView = ({ answer, where }: Readonly<{ answer: SharingChangeAnswer; where: Where }>) => {
   const { t } = useTranslation(NAMESPACES.health);
@@ -135,14 +151,7 @@ const ChangeView = ({ answer, where }: Readonly<{ answer: SharingChangeAnswer; w
           </Stack>
         </Alert>
       )}
-      {answer.unshareable.length > 0 && (
-        <Alert color="yellow" variant="light" title={t("sharing.unshareable")} data-testid="sharing-unshareable">
-          <Stack gap="xs">
-            <PathList paths={answer.unshareable} where={where} testId="sharing-unshareable-path" />
-            <Text size="sm">{t("sharing.unshareableNote")}</Text>
-          </Stack>
-        </Alert>
-      )}
+      <Unshareable answer={answer} where={where} />
       <SensitiveList testId="sharing-sensitive" paths={answer.sensitive} where={where} />
       <Fold title={t("sharing.managed")}>
         <Group grow align="flex-start">
@@ -162,6 +171,7 @@ const AppliedView = ({ answer, where }: Readonly<{ answer: SharingChangeAnswer; 
       <Alert color="teal" variant="light" role="status">
         {t("sharing.applied")}
       </Alert>
+      <Unshareable answer={answer} where={where} />
       {answer.unexpected.length === 0 ? (
         <Text size="sm" c="dimmed">
           {t("sharing.noUnexpected")}

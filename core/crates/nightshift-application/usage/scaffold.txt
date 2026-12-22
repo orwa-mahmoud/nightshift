@@ -20,6 +20,11 @@ folder, or a whole path. The choice goes into your project list and into a priva
 project. In a project that has its records elsewhere already it is refused: ns records-folder
 changes that.
 
+A records folder this command makes inside a Git repository is kept out of Git in this copy of the
+repository, by a line in its .git/info/exclude, and `hidden` says so. `shared` and `ns share --set`
+take that line out again. Where Git's own folder cannot be written to, a `warn` line says what to
+add to the .gitignore instead.
+
 Copying a file does not require its text: the model reads none of the templates, and what that
 saves in context it also saves in fidelity — a copy cannot paraphrase.
 
@@ -33,5 +38,6 @@ Where Git shares the shifts' punch lists, those paths start at the workspace roo
 (`./{records}/...`), since each clone of the project is somewhere else. The shipped template is
 never changed.
 
-Prints one line per file: `wrote <path>` or `kept <path>`, relative to `{records}/`.
+Prints one line per file: `wrote <path>` or `kept <path>`, relative to `{records}/`, and `hidden` or
+`warn` for a folder it made.
 Exit: 0 done · 1 usage · 2 refused

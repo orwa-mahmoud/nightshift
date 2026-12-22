@@ -871,6 +871,130 @@ fn doctor_names_a_private_file_git_tracks_with_the_command_that_stops_it() {
     }
 }
 
+/// A repository with one commit whose records `ns setup-project` made, and its person's home.
+fn set_up(s: &Scratch, ignored: &str) -> (PathBuf, PathBuf) {
+    let (project, home) = (s.0.join("p"), s.0.join("home"));
+    fs::create_dir_all(&home).expect("the home folder is made");
+    write(&project.join(".gitignore"), ignored);
+    git(&project, &["init", "-q", "-b", "main"]);
+    git(&project, &["add", "-A"]);
+    git(&project, &["commit", "-q", "-m", "start"]);
+    let (out, err, code) = ns_raw(&project, &home, &["setup-project"]);
+    assert_eq!(code, 0, "{out}{err}");
+    write(&project.join(".nightshift/runtime/note"), "private\n");
+    (project, home)
+}
+
+/// The records Git would add to `project` now.
+fn seen_by_git(project: &Path) -> Vec<String> {
+    git(project, &["ls-files", "--others", "--exclude-standard"])
+        .lines()
+        .map(|file| {
+            file.strip_prefix(".nightshift/")
+                .unwrap_or_else(|| panic!("{file} is no record"))
+                .to_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn a_new_projects_records_reach_git_only_as_far_as_the_person_shares_them() {
+    let s = Scratch::new("new");
+    let (project, home) = set_up(&s, "dist/\n");
+    assert_eq!(git(&project, &["status", "--porcelain", "-uall"]), "");
+    let state = ns(&project, &home, &["share"]);
+    assert_eq!(category(&state, "rules")["choice"], "personal");
+
+    let preview = ns(&project, &home, &["share", "--set", "rules=shared"]);
+    let sharing = strings(&preview["sharing"]);
+    assert!(sharing.contains(&"rules.json".to_owned()), "{preview}");
+    assert!(
+        seen_by_git(&project).is_empty(),
+        "a preview changes nothing"
+    );
+
+    let set = ["share", "--set", "rules=shared", "--apply"];
+    ns(&project, &home, &set);
+    assert_eq!(
+        seen_by_git(&project),
+        [
+            ".gitattributes",
+            ".gitignore",
+            "rules.json",
+            "state-version"
+        ]
+    );
+    let state = ns(&project, &home, &["share"]);
+    assert_eq!(category(&state, "rules")["choice"], "shared");
+    assert_eq!(category(&state, "plans")["choice"], "personal");
+}
+
+#[test]
+fn records_git_sees_whole_are_named_and_the_first_choice_closes_the_private_ones() {
+    let s = Scratch::new("open");
+    let (project, home) = set_up(&s, "dist/\n");
+    // As an earlier Setup left it: nothing says what Git sees of the records.
+    fs::remove_file(project.join(".git/info/exclude")).expect("the rule goes");
+    let private = "runtime/note".to_owned();
+    assert!(seen_by_git(&project).contains(&private));
+    let warning = "Git sees everything in .nightshift/";
+    let (said, _, _) = ns_raw(&project, &home, &["doctor"]);
+    assert!(said.contains(warning), "{said}");
+
+    let set = ["share", "--set", "evidence=personal", "--apply"];
+    ns(&project, &home, &set);
+    let seen = seen_by_git(&project);
+    assert!(!seen.contains(&private), "{seen:?}");
+    assert!(
+        seen.contains(&"rules.json".to_owned()),
+        "what nobody asked to change stays as it was: {seen:?}"
+    );
+    let (said, _, _) = ns_raw(&project, &home, &["doctor"]);
+    assert!(!said.contains(warning), "{said}");
+}
+
+#[test]
+fn a_line_of_the_persons_that_leaves_the_records_out_is_named_and_kept() {
+    let s = Scratch::new("own-line");
+    let own = "dist/\n.nightshift/\n";
+    let (project, home) = set_up(&s, own);
+    let set = ["share", "--set", "rules=shared", "--apply"];
+    let applied = ns(&project, &home, &set);
+    assert_eq!(applied["leftOutBy"]["file"], ".gitignore");
+    assert_eq!(applied["leftOutBy"]["line"], ".nightshift/");
+    let file = project.join(".gitignore");
+    assert_eq!(fs::read_to_string(&file).expect("the person's file"), own);
+    assert_eq!(seen_by_git(&project), Vec::<String>::new());
+
+    // Without that line the choice made earlier holds, and Git sees no more than it.
+    write(&file, "dist/\n");
+    let seen = git(&project, &["status", "--porcelain", "-uall"]);
+    assert!(seen.contains("/rules.json"), "{seen}");
+    assert!(!seen.contains("/runtime/"), "{seen}");
+}
+
+#[test]
+fn setup_goes_on_where_gits_folder_takes_no_rule_and_says_what_to_add() {
+    let s = Scratch::new("no-rule");
+    let (project, home) = (s.0.join("p"), s.0.join("home"));
+    fs::create_dir_all(&home).expect("the home folder is made");
+    fs::create_dir_all(&project).expect("the project is made");
+    git(&project, &["init", "-q", "-b", "main"]);
+    // A file where Git keeps the folder of its rules, so none can be written.
+    let rules = project.join(".git/info");
+    if rules.is_dir() {
+        fs::remove_dir_all(&rules).expect("the rules go");
+    }
+    write(&rules, "not a folder\n");
+    let (out, err, code) = ns_raw(&project, &home, &["setup-project"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let warned = out.lines().find(|line| line.starts_with("warn "));
+    assert!(
+        warned.is_some_and(|line| line.contains("a line .nightshift/ in")),
+        "{out}"
+    );
+}
+
 #[test]
 fn share_names_the_repository_that_holds_the_records_and_changes_what_it_shares() {
     for kept in Kept::BOTH {

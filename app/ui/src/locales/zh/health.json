@@ -241,6 +241,7 @@
       "stopLeftover": "没有已启动的班次，却留有停工指令；开始班次会清除它。",
       "stagedWaits": "在有 {{count}} 个条目未完成时，下一次开始会处理当前清单；草稿和 Hunt 指令等待之后的班次。",
       "archiveUnfinished": "将 {{shift}} 归档到 {{path}} 已开始但没有完成。",
+      "recordsOpen": "Git 能看到 {{records}}/ 中的所有内容，包括这台电脑的私有文件，而且没有规则说明其他人会得到什么。",
       "recordNotText": "{{path}} 无法作为文本读取。",
       "trackedPrivate": "Git 正在跟踪 {{records}}/{{path}}，而 {{records}}/.gitignore 将其设为私有。要停止跟踪，请运行 `{{command}}` 并提交。文件仍保留在磁盘上，已提交的内容仍在 Git 历史中。",
       "trackedRaw": "Git 正在跟踪 {{records}}/ 中已归档班次的 {{count}} 个原始数据文件，例如 {{path}}。要停止跟踪，请运行 `{{command}}` 并提交。文件仍保留在磁盘上，已提交的内容仍在 Git 历史中。",
@@ -345,6 +346,7 @@
       "planDrafts": "用 `ns draft plan` 把商定的草稿加入计划，或开始以便系统提供它们。",
       "choosePlan": "开始，从等待中的计划里选一个。",
       "archiveUnfinished": "用 {{command}} 以同一次归档完成它。它会先比较两边，只删除归档本来会删除的内容。",
+      "recordsOpen": "请在“共享”中选择其他人会得到哪些记录，其余内容将保持私有。如果什么都不想共享，请在仓库的 .gitignore 中添加一行 `{{records}}/`。",
       "recordNotText": "保留它的字节，并用 {{command}} 从留存的副本恢复。副本之间不一致时不会恢复任何东西。",
       "workModeUnset": "用 Setup 保存建议的文件模式。Doctor 不会写入工作模式。",
       "repositoriesUnusable": "把仓库放回原处，或用 Setup 重新选择仓库。Doctor 不会更改选择。",
@@ -524,7 +526,7 @@
     "title": "共享",
     "intro": "选择哪些 Nightshift 记录随项目一起交给他人，哪些只留给你自己。Nightshift 只更改它自己的那份“不进入 Git”的列表，并保留你写的每一行。提交和推送始终由你来做。",
     "repository": "Git 仓库",
-    "solo": "单人使用：除默认内容外不共享任何内容，也不需要远程仓库。",
+    "solo": "这里还没有做过选择。每一行显示的是 Git 目前的处理方式。",
     "categories": {
       "plans": "计划",
       "decisions": "决定",
@@ -549,6 +551,7 @@
     "reconstructable": "其他人可以根据共享内容重新生成这些内容",
     "unshareable": "仍被你写的一行排除",
     "unshareableNote": "你选择共享这些内容，但 Nightshift 列表之外的一行（例如项目 .gitignore 中的某一行）仍把它们排除在 Git 之外。要共享它们，请自行修改那一行。",
+    "leftOutBy": "<code>{{file}}</code> 中的 <code>{{line}}</code> 这一行把整个记录文件夹排除在 Git 之外。应用你的选择之后，请自行删除那一行以共享这些内容。",
     "unfollowable": "其他人无法打开的链接",
     "why": {
       "personal": "它指向一条个人记录。",

@@ -20,8 +20,8 @@ rules, each shift's receipts and the filed shifts. Say yes on the defaults scree
 commented `.nightshift/.gitignore` that lets those records in and keeps raw screenshots, private
 messages, STOP and each shift's own runtime folder out. It is your file: edit it to share more or less,
 and Nightshift follows what Git sees. You decide when to stage, commit and push. Without sharing, the
-records stay out of your project's history: when `.nightshift/` sits inside a Git repository, Setup
-adds it to `.gitignore`.
+records stay out of your project's history: when `.nightshift/` sits inside a Git repository, Setup keeps
+it out of Git in your copy of the repository, and changes no file of the project.
 
 ### Keep the records in another folder
 

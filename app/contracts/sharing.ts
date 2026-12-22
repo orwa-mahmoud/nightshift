@@ -135,6 +135,8 @@ export interface SharingChangeAnswer {
   readonly unexpected: readonly string[];
   /** Paths the change names shared that Git still ignores: a rule outside Nightshift's block keeps them out. */
   readonly unshareable: readonly string[];
+  /** The person's own line that leaves the whole records folder out of Git, and the file that holds it; null when no line does that to a path above. */
+  readonly leftOutBy: { readonly file: string; readonly line: string } | null;
   readonly sensitive: readonly SensitivePath[];
   /** Records the change would share, or shared, that name this computer. */
   readonly naming: readonly NamingRecord[];

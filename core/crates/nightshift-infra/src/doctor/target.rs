@@ -123,6 +123,26 @@ pub(super) fn tracked(r: &mut Report, site: &Site) {
     if repo.backup {
         return;
     }
+    let open = sharing::is_open(&repo).unwrap_or_else(|why| {
+        eprintln!("doctor: whether Git sees the records could not be asked: {why}");
+        false
+    });
+    if open {
+        r.warn(said!(
+            "recordsOpen",
+            "Git sees everything in {records}/, the private files of this computer too, and no rule says what others get",
+            records = site.records_name()
+        ));
+        r.act(
+            Act::Confirm,
+            said!(
+                "recordsOpen",
+                "say which records others get, in the app under Health, Sharing, or with {command}, and everything else stays private; to share nothing, add a line {records}/ to the repository's .gitignore",
+                command = "ns share --set",
+                records = site.records_name()
+            ),
+        );
+    }
     let private = sharing::tracked_ignored(&repo).unwrap_or_else(|why| {
         eprintln!("doctor: the private files Git tracks could not be listed: {why}");
         std::collections::BTreeSet::new()

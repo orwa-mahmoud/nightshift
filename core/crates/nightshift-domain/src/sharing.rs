@@ -563,6 +563,16 @@ pub fn by_key(key: &str, lifecycle: crate::lifecycle::Lifecycle) -> Option<Sensi
 /// The keys every shared tree holds whatever is chosen: the layout marker and Git's own files.
 pub const SHARING_INFRASTRUCTURE: [&str; 3] = ["state-version", "gitignore", "gitattributes"];
 
+/// What a records folder's first ignore file opens with, before the person's choices: everything
+/// is private but what sharing is made of.
+pub const PRIVATE: &str = "\
+# What Git sees of Nightshift's records. Everything here is private unless a line below lets it in.
+/*
+!/.gitignore
+!/.gitattributes
+!/state-version
+";
+
 /// The link targets a Markdown record holds, as written: inline links and images, without their
 /// title or fragment; web links and same-page anchors are left out.
 #[must_use]

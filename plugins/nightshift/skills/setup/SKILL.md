@@ -122,10 +122,9 @@ repository, or to take in shared rules, plans or catalogs a pull changed, read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/sharing.md`. Show the preview first, and apply only on the
 owner's yes.
 
-Without sharing (the shipped default), keep Nightshift's state out of git. If `$NIGHTSHIFT_WORKSPACE` is
-itself a git repo, append a line `.nightshift/` to `$NIGHTSHIFT_WORKSPACE/.gitignore` (create the
-file if needed; do not duplicate the line). If it is not one, `.nightshift/` is already outside
-every repo, so write no `.gitignore` there. The history of shifts is then the owner's alone.
+Without sharing (the shipped default) the records stay the owner's alone: `ns scaffold` keeps a folder it
+makes out of Git in this clone, and prints `hidden`. Only when it prints `warn` instead, append the line it
+names to the repository's `.gitignore`, once.
 
 Copy `$NIGHTSHIFT_PLUGIN_ROOT/config/nightshift-rules-template.json` to
 `$NS/rules.json` as-is if it does not already exist, so section 3 shows real values (section 5

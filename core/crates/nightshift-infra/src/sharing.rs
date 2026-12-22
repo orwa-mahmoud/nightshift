@@ -14,6 +14,7 @@ use nightshift_domain::path_text::is_absolute;
 
 use crate::git;
 use crate::paths::shown;
+use crate::setup;
 use crate::state_dir::is_plain_folder;
 use crate::workspace::records_folder;
 
@@ -32,6 +33,8 @@ pub struct Repo {
     /// Whether the state folder keeps a private backup: a repository of its own with no remote,
     /// which the project's Git sees as a folder it cannot look into.
     pub backup: bool,
+    /// Whether the rule [`hidden_whole`] wrote is taken for gone, as it is once something is shared.
+    opened: bool,
     /// What a path inside the state folder opens with when Git names it from the top:
     /// `/`-separated with its last `/`, and empty when the state folder is the top itself.
     prefix: String,
@@ -75,6 +78,7 @@ impl Repo {
             state: state.to_path_buf(),
             online: true,
             backup: false,
+            opened: false,
             prefix: String::new(),
         })
     }
@@ -103,6 +107,7 @@ impl Repo {
             top,
             online,
             backup: git::holds_repository(&state),
+            opened: false,
             state,
             prefix: format!("{state_rel}/"),
         }
@@ -170,6 +175,21 @@ impl Repo {
         rule
     }
 
+    /// The same repository without the rule [`hidden_whole`] wrote, to ask what it would let in.
+    #[must_use]
+    pub fn opened(&self) -> Self {
+        Self {
+            opened: true,
+            ..self.clone()
+        }
+    }
+
+    /// Whether the state folder has ignore rules of its own.
+    #[must_use]
+    pub fn has_rules(&self) -> bool {
+        fs::symlink_metadata(self.state.join(IGNORE_FILE)).is_ok()
+    }
+
     /// The state folder as Git names it from the top, with no `/` at its end.
     fn state_rel(&self) -> &str {
         self.prefix.trim_end_matches('/')
@@ -183,6 +203,77 @@ impl Repo {
             self.state_rel()
         }
     }
+}
+
+/// Whether Git sees the whole state folder though nothing says what others get of it: private files
+/// would go wherever the repository goes.
+///
+/// # Errors
+/// Git cannot answer.
+pub fn is_open(repo: &Repo) -> Result<bool, String> {
+    Ok(!repo.backup && !repo.prefix.is_empty() && !repo.has_rules() && repo.sees_state()?)
+}
+
+/// Keep a state folder nobody shares out of Git, for this copy of the repository alone. One that has
+/// rules of its own, or that Git tracks already, stays as it is. Answers whether it was hidden.
+///
+/// # Errors
+/// Git cannot answer, or the rule cannot be written.
+pub fn hidden_whole(repo: &Repo) -> Result<bool, String> {
+    if !is_open(repo)? || !tracked(repo)?.is_empty() {
+        return Ok(false);
+    }
+    setup::hide_from_git(&repo.top, &repo.hiding_rule())
+        .map(|()| true)
+        .map_err(|e| format!("{} cannot be kept out of Git: {e}", repo.state.display()))
+}
+
+/// Take away the rule [`hidden_whole`] wrote, so the state folder's own rules say what Git sees. It
+/// stays for a state folder that is a repository of its own, which the project's Git has no use for.
+///
+/// # Errors
+/// The rule cannot be taken out.
+pub fn shown_again(repo: &Repo) -> Result<(), String> {
+    if repo.backup || repo.prefix.is_empty() {
+        return Ok(());
+    }
+    setup::show_to_git(&repo.top, &repo.hiding_rule())
+        .map_err(|e| format!("Git still leaves {} out: {e}", repo.state.display()))
+}
+
+/// A line of somebody's own that leaves the whole state folder out of Git.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeftOut {
+    /// The file that holds it, as Git names it.
+    pub file: String,
+    pub line: String,
+}
+
+/// The line that leaves the whole state folder out of Git, other than the one [`hidden_whole`]
+/// wrote; `None` when there is none.
+///
+/// # Errors
+/// Git cannot answer.
+pub fn left_out_by(repo: &Repo) -> Result<Option<LeftOut>, String> {
+    if !repo.holds_state() || repo.prefix.is_empty() {
+        return Ok(None);
+    }
+    let (_, out) = git::exchange(
+        &repo.top,
+        &["check-ignore", "--no-index", "-v", "-z", "--stdin"],
+        repo.state_rel().as_bytes(),
+        |c| c == 0 || c == 1,
+    )?;
+    // Each answer is the file, the line's number, the line and the path asked about.
+    let said = String::from_utf8_lossy(&out);
+    let mut parts = said.split('\0');
+    let (Some(file), Some(_), Some(line)) = (parts.next(), parts.next(), parts.next()) else {
+        return Ok(None);
+    };
+    Ok((line != repo.hiding_rule()).then(|| LeftOut {
+        file: file.to_owned(),
+        line: line.to_owned(),
+    }))
 }
 
 /// Every file and folder under the state folder, relative to it, `/`-separated, in byte order;
@@ -433,6 +524,10 @@ impl Mirror {
             let to = mirror.root.join(".git/info/exclude");
             fs::create_dir_all(to.parent().unwrap_or(&mirror.root)).map_err(|e| made(e, &to))?;
             fs::copy(&exclude, &to).map_err(|e| made(e, &to))?;
+        }
+        if repo.opened {
+            setup::show_to_git(&mirror.root, &repo.hiding_rule())
+                .map_err(|e| made(e, &mirror.root))?;
         }
         // The ignore files of every folder from the top down to the state folder, and inside it.
         let mut folder = PathBuf::new();

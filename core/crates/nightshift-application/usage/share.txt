@@ -25,7 +25,9 @@ newly shares or keeps personal, tracked files it would ignore, sensitive files i
 the records it would share that name this computer.
 `<path>=category` clears a path's own choice so it follows its category again. --apply rewrites only
 the block between "# nightshift sharing — begin" and "# nightshift sharing — end", keeps every line
-you wrote, and checks the index again. Ignoring a tracked file does not withdraw it: Git keeps the
+you wrote, and checks the index again. The first --apply of records without ignore rules also writes
+rules that keep the rest private, and shows the folder to Git where ns scaffold hid it. A line of
+yours that leaves the whole folder out stays, and the preview names it and its file. Ignoring a tracked file does not withdraw it: Git keeps the
 copies already committed. Nothing is staged, untracked, committed or pushed, and no remote changes.
 
 --accept records the revisions of the pulled instructions named (every one when none is named) in

@@ -242,6 +242,7 @@
       "stopLeftover": "A stop-work order is left over while no shift is armed; starting a shift clears it.",
       "stagedWaits": "While {{count}} items are open, the next start works the current list; drafts and Hunt orders wait for a later shift.",
       "archiveUnfinished": "Archiving {{shift}} to {{path}} started and did not finish.",
+      "recordsOpen": "Git sees everything in {{records}}/, the private files of this computer too, and no rule says what others get.",
       "recordNotText": "{{path}} cannot be read as text.",
       "trackedPrivate": "Git tracks {{records}}/{{path}}, which {{records}}/.gitignore keeps private. To stop tracking it, run `{{command}}` and commit. The file stays on disk, and what is already committed stays in Git's history.",
       "trackedRaw": "Git tracks {{count}} files of filed shifts' raw data under {{records}}/, such as {{path}}. To stop tracking them, run `{{command}}` and commit. The files stay on disk, and what is already committed stays in Git's history.",
@@ -346,6 +347,7 @@
       "planDrafts": "Add the agreed drafts to a plan with `ns draft plan`, or start, to be offered them.",
       "choosePlan": "Start, to choose one of the waiting plans.",
       "archiveUnfinished": "Finish it as the same archive with {{command}}. It compares both sides first, and deletes nothing an archive would not.",
+      "recordsOpen": "Choose under Sharing which records others get, and everything else stays private. To share nothing, add a line `{{records}}/` to the repository's .gitignore.",
       "recordNotText": "Keep its bytes and put it back from a surviving copy with {{command}}. Nothing is put back when the copies disagree.",
       "workModeUnset": "Save the proposed files mode with Setup. Doctor does not write the work mode.",
       "repositoriesUnusable": "Put the repository back, or choose the repositories again with Setup. Doctor does not change the choice.",
@@ -533,7 +535,7 @@
     "title": "Sharing",
     "intro": "Choose which Nightshift records others get with the project, and which stay yours alone. Nightshift changes only its own list of what Git leaves out, and keeps every line you wrote. Committing and pushing stay in your hands.",
     "repository": "Git repository",
-    "solo": "Solo: nothing is shared beyond the defaults, and no remote is needed.",
+    "solo": "Nothing has been chosen here yet. Each line shows what Git does now.",
     "categories": {
       "plans": "Plans",
       "decisions": "Decisions",
@@ -558,6 +560,7 @@
     "reconstructable": "Others can rebuild these from what is shared",
     "unshareable": "Still left out by a line of yours",
     "unshareableNote": "You chose to share these, but a line outside Nightshift's own list, such as one in the project's .gitignore, still leaves them out of Git. Change that line yourself to share them.",
+    "leftOutBy": "The line <code>{{line}}</code> in <code>{{file}}</code> leaves the whole records folder out of Git. Once your choice is applied, take that line out yourself to share these.",
     "unfollowable": "Links others cannot follow",
     "why": {
       "personal": "It points at a personal record.",

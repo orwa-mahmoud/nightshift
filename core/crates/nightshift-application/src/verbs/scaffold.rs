@@ -3,11 +3,14 @@
 use std::path::{Path, PathBuf};
 
 use nightshift_infra::scaffold::{scaffold, TEMPLATES};
+use nightshift_infra::sharing::{self, Repo};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::{records_name, workspace_regardless, WorkspaceError};
 use nightshift_infra::{control, receipts_ignore, records_move, setup};
 
 const USAGE: &str = include_str!("../../usage/scaffold.txt");
+/// The file that says what others get of the records.
+const SHARED_RULES: &str = "gitignore";
 
 fn fail(message: &str, code: u8) -> u8 {
     eprintln!("scaffold: {message}");
@@ -74,7 +77,7 @@ fn asked(args: &[String]) -> Result<Asked, u8> {
             "receipts-repo" => asked.receipts = true,
             "shared" => asked
                 .keys
-                .extend(["gitignore", "gitattributes"].map(str::to_owned)),
+                .extend([SHARED_RULES, "gitattributes"].map(str::to_owned)),
             other if other.starts_with('-') => {
                 return Err(fail(&format!("unknown argument: {other}"), 1));
             }
@@ -129,6 +132,26 @@ fn opened(project: &Path, records: Option<&Path>) -> Result<Site, u8> {
     Ok(site)
 }
 
+/// Whether the project at `project` has a records folder.
+fn has_records(project: &Path) -> bool {
+    workspace_regardless(project).is_ok_and(|workspace| Repo::of(&workspace).state.exists())
+}
+
+/// Keep a records folder that was just made out of Git, until the person shares from it. A Git
+/// folder nothing can be written to leaves that to them.
+fn keep_private(site: &Site) {
+    let records = site.records_name();
+    match sharing::hidden_whole(&Repo::of(site.workspace())) {
+        Ok(false) => {}
+        Ok(true) => println!(
+            "hidden {records}/ from Git, in this copy of the repository; ns share shares records"
+        ),
+        Err(why) => println!(
+            "warn {why}; a line {records}/ in the repository's .gitignore keeps it private"
+        ),
+    }
+}
+
 /// `ns scaffold --project <ws> [--records-folder <folder>] [--list] [<file>...]`. Exit 0 done,
 /// 1 usage, 2 refused.
 pub fn run(args: &[String]) -> u8 {
@@ -142,6 +165,7 @@ pub fn run(args: &[String]) -> u8 {
         }
         return 0;
     }
+    let new = !has_records(&asked.project);
     let site = match opened(&asked.project, asked.records.as_deref()) {
         Ok(site) => site,
         Err(code) => return code,
@@ -158,6 +182,14 @@ pub fn run(args: &[String]) -> u8 {
         Ok(lines) => {
             for l in lines {
                 println!("{l}");
+            }
+            if asked.keys.iter().any(|key| key == SHARED_RULES) {
+                if let Err(why) = sharing::shown_again(&Repo::of(site.workspace())) {
+                    return fail(&why, 2);
+                }
+            }
+            if new {
+                keep_private(&site);
             }
             0
         }

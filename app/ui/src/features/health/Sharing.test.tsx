@@ -46,6 +46,7 @@ const PREVIEW: SharingChangeAnswer = {
   stillTracked: [PLAN],
   unexpected: [],
   unshareable: [RULES],
+  leftOutBy: { file: ".gitignore", line: ".nightshift/" },
   sensitive: [],
   naming: [NAMES_COMPUTER, NAMING_SETTINGS],
   applied: false,
