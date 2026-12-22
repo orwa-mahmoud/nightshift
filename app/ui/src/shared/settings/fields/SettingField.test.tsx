@@ -1,4 +1,6 @@
+import { API_PATHS } from "@contracts/api";
 import type { RuleSetting, RuleSettingField } from "@contracts/plans";
+import { type FolderListing, PROJECT_PATHS } from "@contracts/projects";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -11,6 +13,16 @@ import type { Save } from "./field";
 import { SettingField } from "./SettingField";
 
 const field = (name: string, over: Partial<RuleSettingField> = {}): RuleSettingField => ({ name, kind: "text", choices: [], minimum: null, required: false, description: "", ...over });
+
+const HARBOR = "/home/me/work/harbor";
+/** The folder every path is picked in: one folder of the project's records, and a file of the person's home. */
+const LISTING: FolderListing = {
+  path: HARBOR,
+  parent: "/home/me/work",
+  home: "/home/me",
+  entries: [{ name: "filed", path: `${HARBOR}/.nightshift/filed`, hasNightshift: false }],
+  files: [{ name: "receipt.md", path: "/home/me/receipt.md" }],
+};
 
 /** Shows the field of a setting, and records each value it saves. */
 const open = (name: string, over: Partial<RuleSetting>) => {
@@ -28,6 +40,8 @@ describe("the field of a setting", () => {
   beforeEach(() => {
     stubFetch(({ url }) => {
       if (url === "/api/agents") return Response.json(overviewOf(["claude", "codex"]));
+      if (url === API_PATHS.projects) return Response.json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: HARBOR, records: ".nightshift", state: "ready" }] });
+      if (url.startsWith(PROJECT_PATHS.folders)) return Response.json(LISTING);
       if (url.startsWith("/api/agents/")) return Response.json(agentOf(url.endsWith("codex") ? "codex" : "claude", ["one"]));
       return new Response(null, { status: 404 });
     });
@@ -96,6 +110,20 @@ describe("the field of a setting", () => {
     await userEvent.clear(count);
     await userEvent.type(count, "5{Enter}");
     expect(saved).toEqual(["3 minutes", "5 items"]);
+  });
+
+  it("writes a picked folder from the folder its setting is read from", async () => {
+    const saved = open("archive.root", { kind: "text", path: "folder", value: "" });
+    await userEvent.click(await screen.findByRole("button", { name: "Choose it on the disk: It" }));
+    await userEvent.click(within(await screen.findByTestId("folder-row")).getByRole("button", { name: "Add" }));
+    expect(saved).toEqual(["filed"]);
+  });
+
+  it("writes a picked file outside the project in full where the setting takes no shorter form", async () => {
+    const saved = open("handoff.templatePath", { kind: "text", path: "file", value: "" });
+    await userEvent.click(await screen.findByRole("button", { name: "Choose it on the disk: It" }));
+    await userEvent.click(within(await screen.findByTestId("file-row")).getByRole("button", { name: "Add" }));
+    expect(saved).toEqual(["/home/me/receipt.md"]);
   });
 
   it("picks the agent of a role, whose model and effort are then its own to choose", async () => {
