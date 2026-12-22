@@ -1,7 +1,7 @@
 import type { PendingAsk, PermissionDecision, TranscriptEntry } from "@contracts/chat";
 import { PERMISSION_DECISIONS } from "@contracts/chat";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Button, Code, Group, Paper, Radio, Stack, Text } from "@mantine/core";
+import { Button, Code, Group, Paper, Radio, Stack, Text, Textarea } from "@mantine/core";
 import { useAgentTitle } from "@shared/agents/use-agents";
 import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { useFormat } from "@shared/format";
@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { IconMessageQuestion, IconTerminal2 } from "@tabler/icons-react";
 import { AskFrame } from "@shared/approval/AskFrame";
 import { answerAsk } from "@shared/chat/api";
+import { toolName } from "./chat-thread";
 import { ReadAloudButton } from "./voice/ReadAloud";
 
 const ICON = 16;
@@ -37,7 +38,7 @@ export const Entry = ({ entry, host, readKey }: Readonly<{ entry: TranscriptEntr
         </Text>
         {!person && readKey !== undefined && <ReadAloudButton readKey={readKey} text={entry.text} />}
       </Group>
-      <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
+      <Text size="sm" dir="auto" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
         {entry.text}
       </Text>
     </Paper>
@@ -66,6 +67,24 @@ const Asked = ({ input }: Readonly<{ input: PendingAsk["input"] }>) => {
   );
 };
 
+type Question = NonNullable<PendingAsk["questions"]>[number];
+
+/** One question: the answers its agent offers, or a field for the person's own words when it offers none. */
+const QuestionField = ({ question: { question, options }, answer, onAnswer }: Readonly<{ question: Question; answer: string; onAnswer: (answer: string) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const asked = <span dir="auto">{question}</span>;
+  if (options.length === 0) return <Textarea label={asked} placeholder={t("ask.write")} value={answer} onChange={(event) => { onAnswer(event.currentTarget.value); }} dir={answer === "" ? undefined : "auto"} autosize minRows={1} maxRows={6} />;
+  return (
+    <Radio.Group label={asked} value={answer} onChange={onAnswer}>
+      <Stack gap={4} mt={4}>
+        {options.map((option) => (
+          <Radio key={option} value={option} label={<span dir="auto">{option}</span>} />
+        ))}
+      </Stack>
+    </Radio.Group>
+  );
+};
+
 /** A permission or a question the agent waits on, answered in place. */
 export const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string; ask: PendingAsk; agent: string }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
@@ -89,6 +108,7 @@ export const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string;
   };
   const answer = (decision: PermissionDecision) => ({ loading: sent === decision, disabled: sent !== null, onClick: () => { send(decision); } });
   const questions = ask.questions;
+  const isUnanswered = questions?.some(({ question }) => (chosen[question] ?? "").trim() === "") === true;
   return (
     <AskFrame
       testId="chat-ask"
@@ -99,7 +119,7 @@ export const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string;
           <Button size="sm" variant="default" {...answer(PERMISSION_DECISIONS.deny)}>
             {questions === null ? t("ask.deny") : t("ask.skip")}
           </Button>
-          <Button size="sm" {...answer(PERMISSION_DECISIONS.allow)} disabled={sent !== null || questions?.some((question) => chosen[question.question] === undefined) === true}>
+          <Button size="sm" {...answer(PERMISSION_DECISIONS.allow)} disabled={sent !== null || isUnanswered}>
             {questions === null ? t("ask.allow") : t("ask.answer")}
           </Button>
         </>
@@ -107,19 +127,18 @@ export const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string;
       foot={error !== null && <StateView state={{ kind: "failed", message: error }} />}
     >
       <Stack gap="xs">
-        {questions === null && <Text fw={600}>{t("ask.permission", { tool: ask.tool })}</Text>}
+        {questions === null && <Text fw={600}>{t("ask.permission", { tool: toolName(ask.tool) ?? t("tools.unnamed") })}</Text>}
         {questions === null ? (
           <Asked input={ask.input} />
         ) : (
           questions.map((question) => (
-            <Radio.Group key={question.question} label={question.question} value={chosen[question.question] ?? null} onChange={(value) => { setChosen({ ...chosen, [question.question]: value }); }}>
-              <Stack gap={4} mt={4}>
-                {question.options.map((option) => (
-                  <Radio key={option} value={option} label={option} />
-                ))}
-              </Stack>
-            </Radio.Group>
+            <QuestionField key={question.question} question={question} answer={chosen[question.question] ?? ""} onAnswer={(answer) => { setChosen((now) => ({ ...now, [question.question]: answer })); }} />
           ))
+        )}
+        {isUnanswered && (
+          <Text size="xs" c="dimmed">
+            {t("ask.answerEach")}
+          </Text>
         )}
       </Stack>
     </AskFrame>

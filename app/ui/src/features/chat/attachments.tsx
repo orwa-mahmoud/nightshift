@@ -196,7 +196,10 @@ export const useDraftAttachments = (session: () => Promise<string>, failure: (ca
     setItems((current) => current.map((item) => (item.attachment !== null && byId.has(item.attachment.id) ? { ...item, attachment: byId.get(item.attachment.id) ?? item.attachment } : item)));
   }, []);
 
-  const clear = useCallback(() => { setItems([]); }, []);
+  /** Lets go of the attachments a message carried off; one attached since stays for the next. */
+  const sent = useCallback((ids: readonly string[]) => {
+    setItems((current) => current.filter((item) => !kept(item) || !ids.includes(item.attachment.id)));
+  }, []);
 
   return useMemo(
     () => ({
@@ -204,13 +207,15 @@ export const useDraftAttachments = (session: () => Promise<string>, failure: (ca
       attach,
       takeOff,
       markRefused,
-      clear,
+      sent,
       /** The ids a message carries, in the order they were attached. */
       ids: items.filter(kept).map((item) => item.attachment.id),
       /** True while every attachment is kept by the server and none is on its way, so the message can go. */
       ready: items.every((item) => item.stage === "ready" && kept(item)),
+      /** True when one never reached the server, so it has to be taken off before the message can go. */
+      stuck: items.some((item) => item.stage === "failed" || (item.stage === "ready" && !kept(item))),
     }),
-    [items, attach, takeOff, markRefused, clear],
+    [items, attach, takeOff, markRefused, sent],
   );
 };
 

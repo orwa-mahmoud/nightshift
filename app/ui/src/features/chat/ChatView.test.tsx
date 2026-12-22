@@ -31,13 +31,17 @@ const OVERVIEW = overviewOf(["claude", "codex"], { titles: { claude: "Claude Cod
 const CLAUDE = agentOf("claude", ["opus", "fable[1m]"], {
   title: "Claude Code",
   connections: [
-    connectionOf("sign-in", { provider: "Anthropic", models: [modelOf("opus", { efforts: ["low", "high"] }), modelOf("fable[1m]")] }),
+    connectionOf("sign-in", { provider: "Anthropic", models: [modelOf("opus", { efforts: ["low", "high"] }), modelOf("fable[1m]", { efforts: ["low"] })] }),
     connectionOf("work", { label: "Work", keyVariable: "WORK_TOKEN", hasKey: true, origin: "configured", models: [modelOf("bedrock-only")] }),
   ],
 });
 
 let calls: { method: string; url: string; body: unknown }[];
 let failSend = false;
+/** What the server holds of the conversation; null when it holds none. */
+let shown: SessionDetail | null = DETAIL;
+/** How a message's send is answered, when a test decides when. */
+let sendAnswer: Promise<Response> | null = null;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -52,10 +56,13 @@ describe("a conversation", () => {
   beforeEach(() => {
     calls = [];
     failSend = false;
+    shown = DETAIL;
+    sendAnswer = null;
     stubFetch(({ url, method, body }) => {
       if (method !== "GET") {
         calls.push({ method, url, body });
         if (failSend && url.endsWith("/messages")) return json({ error: "invalid-request" }, 400);
+        if (sendAnswer !== null && url.endsWith("/messages")) return sendAnswer;
         return method === "PATCH" ? json({ ...DETAIL.session, host: "codex" }) : new Response(null, { status: 204 });
       }
       if (url === "/api/chat/sessions") return json({ hosts: ["claude", "codex"], sessions: [DETAIL.session] });
@@ -63,7 +70,7 @@ describe("a conversation", () => {
       if (url === "/api/agents/claude") return json(CLAUDE);
       if (url === "/api/agents/codex") return json({ ...CLAUDE, host: "codex", title: "Codex" });
       if (url === "/api/settings") return json({ settings: { voice: DEFAULT_VOICE }, hasOwnBackground: false });
-      return json(DETAIL);
+      return shown === null ? json({ error: "not-found" }, 404) : json(shown);
     });
   });
 
@@ -80,6 +87,36 @@ describe("a conversation", () => {
     start();
     await userEvent.click(await screen.findByRole("button", { name: "Allow" }));
     await waitFor(() => { expect(calls).toEqual([{ method: "POST", url: "/api/chat/sessions/s1/answers", body: { requestId: "r1", decision: "allow" } }]); });
+  });
+
+  it("takes the person's own words for a question that offers no answers", async () => {
+    const question = "What should it be called?";
+    shown = { ...DETAIL, pending: [{ requestId: "r2", tool: "AskUserQuestion", input: {}, questions: [{ question, options: [] }] }] };
+    start();
+    const answer = await screen.findByRole("button", { name: "Answer" });
+    expect(answer).toBeDisabled();
+    await userEvent.type(screen.getByRole("textbox", { name: question }), "Harbor");
+    await userEvent.click(answer);
+    await waitFor(() => { expect(calls).toEqual([{ method: "POST", url: "/api/chat/sessions/s1/answers", body: { requestId: "r2", decision: "allow", answers: { [question]: "Harbor" } } }]); });
+  });
+
+  it("says when the conversation is gone, and leaves nothing to write to it", async () => {
+    shown = null;
+    start();
+    expect(await screen.findByText(/is not in the app any more/)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Write a message" })).toBeNull();
+  });
+
+  it("sends a message once however often Enter is pressed, and keeps what is typed meanwhile", async () => {
+    let arrive: (answer: Response) => void = () => undefined;
+    sendAnswer = new Promise((resolve) => { arrive = resolve; });
+    start();
+    const box = await screen.findByLabelText("Write a message");
+    await userEvent.type(box, "hello{Enter}{Enter}");
+    await userEvent.type(box, " and then");
+    arrive(new Response(null, { status: 204 }));
+    await waitFor(() => { expect(box).toHaveValue("and then"); });
+    expect(calls.filter(({ url }) => url.endsWith("/messages"))).toHaveLength(1);
   });
 
   it("keeps the typed text when a message cannot be sent", async () => {
@@ -120,6 +157,18 @@ describe("a conversation", () => {
     await pick("Effort", "high");
     await userEvent.type(await screen.findByLabelText("Write a message"), "hello{Enter}");
     await waitFor(() => { expect(calls[0]).toEqual({ method: "POST", url: "/api/chat/sessions", body: { host: "claude", purpose: "assistant", model: "opus", effort: "high" } }); });
+  });
+
+  it("drops the effort when the next model does not take it", async () => {
+    shown = { ...DETAIL, session: { ...DETAIL.session, state: "idle", model: "opus", effort: "high" }, pending: [] };
+    start();
+    await screen.findByText("Two shifts ended.");
+    await userEvent.click(screen.getByTestId("chat-seat"));
+    const [picker] = await screen.findAllByLabelText("Model");
+    if (picker === undefined) throw new Error("the model picker is missing");
+    await userEvent.click(picker);
+    await userEvent.click(await screen.findByRole("option", { name: "fable · 1M" }));
+    await waitFor(() => { expect(calls).toContainEqual({ method: "PATCH", url: "/api/chat/sessions/s1", body: { model: "fable[1m]", effort: null } }); });
   });
 });
 
