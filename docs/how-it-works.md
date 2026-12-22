@@ -299,9 +299,9 @@ distinguish that child from another conversation, so only the child carrying the
 admitted. Once bound, unrelated conversations are free again.
 
 Native Windows runs the same core with the same lease and marker contract. It identifies the host
-ancestor through `Win32_Process`, verifies a recorded PID with its creation time, and gives the
-lease and session records an access list of their own. Task Scheduler generation is the Windows
-counterpart to launchd, cron, and systemd generation. The complete parity and the conservative
+ancestor through the system's own process list, verifies a recorded PID with its creation time, and
+gives the lease and session records an access list of their own. Task Scheduler generation is the
+Windows counterpart to launchd, cron, and systemd generation. The complete parity and the conservative
 limits around process evidence, login state, and filesystems are documented in
 [Native Windows](windows.md#native-windows).
 
