@@ -1,6 +1,14 @@
-//! `ns start-watchman` refuses, and finds a watchman already at work, as the shell does.
+//! `ns start-watchman` refuses, and finds a watchman already at work, as the shell does; inside an
+//! agent's sandbox it says what the watchman it starts cannot do.
 
-use crate::support::{compare_writes, plugin_root, project_args, Fixture};
+use std::process::Command;
+
+use nightshift_infra::process::{signal, Signal};
+
+use crate::support::{compare_writes, execute, plugin_root, project_args, Fixture};
+
+const RULES: &str =
+    include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
 
 fn site(f: &Fixture) {
     f.file("state-version", "4\n");
@@ -62,4 +70,40 @@ fn start_watchman_matches_the_shell() {
     );
     sleeper.kill().expect("the sleeper stops");
     sleeper.wait().expect("the sleeper is reaped");
+}
+
+/// What `ns start-watchman --host codex` prints in `f`, run by a command that the agent's sandbox
+/// holds when `inside`.
+fn codex_watchman(f: &Fixture, inside: bool) -> String {
+    let mut start = Command::new(env!("CARGO_BIN_EXE_ns"));
+    start
+        .args(["start-watchman", "--host", "codex", "--project"])
+        .arg(&f.project)
+        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root())
+        .env_remove("CODEX_SANDBOX_NETWORK_DISABLED")
+        .env("CODEX_SANDBOX", if inside { "seatbelt" } else { "" });
+    let (said, err, code) = execute(start, None);
+    assert_eq!(code, 0, "{said}{err}");
+    said
+}
+
+#[test]
+fn a_watchman_started_inside_a_sandbox_says_it_revives_nothing() {
+    for (name, inside) in [("sw-sandboxed", true), ("sw-outside", false)] {
+        let f = Fixture::new(name);
+        site(&f);
+        f.file("rules.json", RULES);
+        let started = codex_watchman(&f, inside);
+        let own = started.lines().last().unwrap_or_default();
+        let pid = own
+            .strip_prefix("watchman started (pid ")
+            .and_then(|rest| rest.strip_suffix(')'))
+            .and_then(|pid| pid.parse().ok())
+            .unwrap_or_else(|| panic!("the watchman's own line comes last: {started}"));
+        // The second start finds the first one's watchman, which it says nothing of.
+        let found = codex_watchman(&f, true);
+        assert!(signal(pid, Signal::Term), "the watchman {pid} is ended");
+        assert_eq!(started.contains("warn recovery "), inside, "{started}");
+        assert_eq!(found, format!("watchman already watching (pid {pid})\n"));
+    }
 }
