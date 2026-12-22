@@ -3,10 +3,11 @@ import { RECEIPT_STATUSES } from "@contracts/catalog";
 import type { LabelsResponse } from "@contracts/drafts";
 import { DECISION_STATES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Badge, Button, Group, Menu, Stack, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Anchor, Badge, Button, Group, Menu, Stack, Text, Tooltip } from "@mantine/core";
 import { IconArrowsMaximize, IconCheck, IconClockPause, IconDots, IconEyeOff, IconGavel, IconListCheck, IconX } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { reportError } from "../api/report-error";
 import { clickCall, useCatalog } from "../catalog/context";
 import { useReceiptProblem } from "../catalog/receipt-problem";
@@ -17,6 +18,7 @@ import { CardTitle } from "../table/CardTitle";
 import { ANSWER_COLOURS, type Answer, type ProjectDecision, STATE_COLOURS } from "./answer";
 import { DecisionLabels } from "./DecisionLabels";
 import { askedStart, decisionTitle, defaultOf } from "./DecisionView";
+import { wentTo } from "./went-to";
 
 /** The answers a card sends in one click; a rejection asks why and a follow-up names a plan, so both open the decision. */
 type QuickAnswer = Extract<Answer, "approve" | "later" | "ignore">;
@@ -30,8 +32,8 @@ const answeringProblem = (error: Error | null, receipt: Receipt | undefined, pro
 /** Opens a decision to read and answer, on the answer already chosen when there is one. */
 export type OpensDecision = (decision: ProjectDecision, answer?: Answer) => void;
 
-/** The answers an open decision takes where it is listed, on its card and in its row alike; nothing for an answered one. */
-export const QuickAnswers = ({ decision, onOpen }: Readonly<{ decision: ProjectDecision; onOpen: OpensDecision }>) => {
+/** The answers an open decision takes where it is listed, on its card and, on one line, in its row; nothing for an answered one. */
+export const QuickAnswers = ({ decision, onOpen, oneLine = false }: Readonly<{ decision: ProjectDecision; onOpen: OpensDecision; oneLine?: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
   const catalog = useCatalog();
@@ -44,7 +46,7 @@ export const QuickAnswers = ({ decision, onOpen }: Readonly<{ decision: ProjectD
   if (decision.state !== DECISION_STATES.open) return null;
   return (
     <Stack gap={4}>
-      <Group gap={6} onClick={(event) => { event.stopPropagation(); }}>
+      <Group gap={6} wrap={oneLine ? "nowrap" : "wrap"} onClick={(event) => { event.stopPropagation(); }}>
         <Button
           size="xs"
           px="xs"
@@ -140,6 +142,7 @@ export const DecisionCard = ({
   const applied = defaultOf(decision.text);
   const asked = askedStart(decision.text);
   const open = decision.state === DECISION_STATES.open;
+  const went = wentTo(decision);
   return (
     <Stack gap="xs" data-testid="decision-card" data-state={decision.state}>
       <Group gap={8} wrap="nowrap" align="flex-start" justify="space-between">
@@ -175,6 +178,14 @@ export const DecisionCard = ({
         {!open && ` · ${decision.answeredAt === "" ? t("card.answeredUnknown") : t("card.answeredOn", { when: format.dateTime(decision.answeredAt) })}`}
         {!open && decision.by !== "" && ` · ${t("card.answeredBy", { who: decision.by })}`}
       </Text>
+      {went !== null && (
+        <Text size="sm" lineClamp={2}>
+          <Text span c="dimmed">{t(`card.went.${went.kind}`)}</Text>{" "}
+          <Anchor component={Link} to={went.link} onClick={(event) => { event.stopPropagation(); }}>
+            <bdi>{went.title}</bdi>
+          </Anchor>
+        </Text>
+      )}
       {decision.answer !== "" && (
         <Text size="sm" lineClamp={2} data-testid="decision-answer-text">
           {decision.answer}

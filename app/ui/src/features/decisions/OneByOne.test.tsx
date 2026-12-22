@@ -84,7 +84,7 @@ describe("going through decisions one by one", () => {
     await question("Bell");
     await press("Approve");
     await question("Buoy");
-    expect(screen.getByTestId("one-by-one-saved")).toHaveTextContent("ApprovedBell");
+    expect(within(screen.getByRole("dialog")).getByTestId("decision-saved")).toHaveTextContent("ApprovedBell");
     await press("Next record");
     await question("Lamp");
     await press("Approve");
@@ -105,7 +105,7 @@ describe("going through decisions one by one", () => {
     expect(first).toMatchObject({ position: 1, of: 4, stillOpen: 4, onThePage: { decisionId: "b2", folder: "/work/harbor", priorities: ["High", "Low"] } });
     await question("Bell");
     await say(WALK_ACTIONS.fill, { decisionId: "b2", answer: "reject", note: "it rings twice" });
-    expect(await screen.findByLabelText("Why (the shift reads this)")).toHaveValue("it rings twice");
+    expect(await screen.findByLabelText("Why (optional, the shift reads this)")).toHaveValue("it rings twice");
     expect(answers).toEqual([]);
 
     const second = await say("decision.answer", { projectId: "p1", decisionId: "b2", answer: "reject", note: "it rings twice" });

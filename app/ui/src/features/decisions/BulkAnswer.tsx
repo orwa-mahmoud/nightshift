@@ -59,7 +59,7 @@ export const BulkAnswerBar = ({ projectId, decisions }: Readonly<{ projectId: st
   if (count < 2 && asked === null) return null;
   return (
     <Group gap="xs" data-testid="bulk-answer">
-      <Text size="sm" c="dimmed">
+      <Text size="sm">
         {t("bulk.shown", { number: count })}
       </Text>
       <Button size="compact-sm" leftSection={<IconPlayerPlay size={14} />} loading={walk.pending} onClick={() => { walk.send({ projectId, decisionIds: decisions.map(decisionKey) }); }}>

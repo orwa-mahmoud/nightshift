@@ -219,6 +219,29 @@ describe("the decisions list", () => {
     expect(screen.queryByTestId("decision-view")).toBeNull();
   });
 
+  it("says what an answer came to once the open list lets go of it, and opens it to change the answer", async () => {
+    let records: readonly Decision[] = [DECISION, SECOND];
+    stubFetch((request) => {
+      if (request.method === "POST" && request.url.endsWith(DECISION.id)) records = [{ ...DECISION, status: "approved", state: DECISION_STATES.approved, by: "Mina" }, SECOND];
+      return serve(records)(request);
+    });
+    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    await waitFor(() => { expect(titles()).toHaveLength(2); });
+    const card = screen.getAllByTestId("decision-card").find((candidate) => candidate.textContent.includes(DECISION.title));
+    if (card === undefined) throw new Error("the decision's card is missing");
+    await userEvent.click(within(card).getByRole("button", { name: "Approve" }));
+    const saved = await screen.findByTestId("decision-saved");
+    expect(saved).toHaveTextContent(`Approved${DECISION.title}`);
+    expect(titles()).toEqual([SECOND.title]);
+    await userEvent.click(within(saved).getByRole("button", { name: "Change the answer" }));
+    expect(within(await decisionDialog(DECISION.title)).getByRole("button", { name: "Change the answer" })).toBeInTheDocument();
+  });
+
+  it("does not say that nothing waits when a search hides what does", async () => {
+    open("/decisions?q=nowhere", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    expect(await screen.findByText("No decision matches what you chose.")).toBeInTheDocument();
+  });
+
   it("narrows by several priorities and tags, the ones with none among them, and puts the most urgent first", async () => {
     const low = { ...DECISION, id: "lo1w", title: "Low one", priority: "low", tags: ["docs"] };
     const high = { ...DECISION, id: "hi1h", title: "High one", priority: "high" };
@@ -267,7 +290,7 @@ describe("the decisions list", () => {
     await userEvent.click(within(card).getByRole("button", { name: "Reject" }));
     const view = await screen.findByTestId("decision-view");
     expect(sent).toEqual([]);
-    await userEvent.type(within(view).getByLabelText("Why (the shift reads this)"), "The reader still needs the old name.");
+    await userEvent.type(within(view).getByLabelText("Why (optional, the shift reads this)"), "The reader still needs the old name.");
     await userEvent.click(within(view).getByRole("button", { name: "Reject the default" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm", body: { answer: "reject", note: "The reader still needs the old name." } }]); });
   });
