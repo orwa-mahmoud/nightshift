@@ -2,6 +2,7 @@ import type { UsageOverview } from "@contracts/history";
 import { NAMESPACES } from "@core/constants";
 import { Group, Stack, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
+import { projectTabPath } from "@shared/project-tabs";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { InPageBar, PageHeading } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
@@ -27,7 +28,7 @@ const entriesOf = (view: View, data: UsageOverview): readonly UsageEntry[] => {
   if (view === VIEWS.teammates) {
     return byWorkingTime(data.byTeammate.map((teammate) => ({ key: teammate.teammate ?? "", name: teammate.teammate, colour: null, hosts: [], totals: teammate.totals })));
   }
-  return byWorkingTime(data.byProject.map((project) => ({ key: project.projectId, name: project.name, colour: null, hosts: [], totals: project.totals })));
+  return byWorkingTime(data.byProject.map((project) => ({ key: project.projectId, name: project.name, colour: null, hosts: [], totals: project.totals, to: projectTabPath(project.projectId, "history") })));
 };
 
 /**
@@ -52,14 +53,14 @@ const useFilteredUsage = () => {
   };
   const any = Object.keys(narrowed).length > 0;
   const chosenOnly = useUsage(bounds !== undefined && any ? { ...bounds, ...narrowed } : undefined);
-  return { filter, choices, projects, teammates, reversed: period === PERIODS.custom && bounds === undefined, usage: any ? chosenOnly : inPeriod };
+  return { filter, choices, projects, teammates, unfiltered: period === PERIODS.all && !any, reversed: period === PERIODS.custom && bounds === undefined, usage: any ? chosenOnly : inPeriod };
 };
 
 /** Usage across every project: the totals, then one view at a time by project, model or teammate, for the period, project, teammate and model chosen. */
 export const HistoryPage = () => {
   const { t } = useTranslation(NAMESPACES.history);
   const format = useFormat();
-  const { filter, choices, projects, teammates: people, reversed, usage } = useFilteredUsage();
+  const { filter, choices, projects, teammates: people, unfiltered, reversed, usage } = useFilteredUsage();
   const data = usage.data;
   const teammates = people.length > 0;
   const views: View[] = teammates ? [VIEWS.projects, VIEWS.models, VIEWS.teammates] : [VIEWS.projects, VIEWS.models];
@@ -80,7 +81,8 @@ export const HistoryPage = () => {
         <StateView state={{ kind: "empty", message: t("filters.reversed") }} />
       ) : (
         <QueryState isPending={usage.isPending} error={usage.error} hasData={data !== undefined} onRetry={() => void usage.refetch()}>
-          {data !== undefined && (
+          {data !== undefined && unfiltered && entries.length === 0 && <StateView state={{ kind: "empty", message: t("nothingYet") }} />}
+          {data !== undefined && !(unfiltered && entries.length === 0) && (
             <Stack gap="lg" style={{ opacity: usage.isPlaceholderData ? 0.6 : 1, transition: "opacity 120ms ease" }}>
               <StatTiles>
                 <StatTile icon={<IconClock size={14} />} label={t("tiles.working")} value={format.duration(data.total.workingSeconds)} note={t("tiles.workingNote")} />

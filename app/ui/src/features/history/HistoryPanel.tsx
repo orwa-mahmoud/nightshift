@@ -1,8 +1,9 @@
+import type { ProjectHistory } from "@contracts/history";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Stack } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { useViewParam } from "@shared/hooks/use-view-param";
-import { projectTabPath } from "@shared/project-tabs";
+import { projectShiftPath, projectTabPath } from "@shared/project-tabs";
 import { useProjectHistory } from "@shared/records/api";
 import { QueryState } from "@shared/ui/QueryState";
 import { StatTile, StatTiles } from "@shared/ui/StatTile";
@@ -15,10 +16,14 @@ import { CondensedSubjects } from "./CondensedSubjects";
 import { DeleteOriginals } from "./DeleteOriginals";
 import { DeliverySummaries } from "./DeliverySummaries";
 import { UsageBoard } from "./UsageBoard";
-import { byWorkingTime, modelEntries } from "./usage-views";
+import { byWorkingTime, modelEntries, type UsageEntry } from "./usage-views";
 
 const VIEWS = { summaries: "summaries", time: "time", models: "models" } as const;
 type View = (typeof VIEWS)[keyof typeof VIEWS];
+
+/** The shifts the usage names; one that is not filed leads to its page. */
+const shiftEntries = ({ projectId, usage }: ProjectHistory): readonly UsageEntry[] =>
+  byWorkingTime(usage.byShift.map(({ shift, filed, totals }) => ({ key: shift, name: shift, colour: null, hosts: [], totals, ...(filed ? {} : { to: projectShiftPath(projectId, shift) }) })));
 
 /**
  * One project's history: its totals, then what each condensed shift delivered and what is still in force
@@ -32,6 +37,7 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
   const data = history.data;
   const icons = { [VIEWS.summaries]: <IconNotes size={16} />, [VIEWS.time]: <IconListCheck size={16} />, [VIEWS.models]: <IconSparkles size={16} /> };
   const nothingCondensed = data?.summaries.length === 0 && data.condensed === null && data.subjects.length === 0;
+  if (nothingCondensed && data.usage.byShift.length === 0) return <StateView state={{ kind: "empty", message: t("nothingYet") }} />;
   return (
     <QueryState isPending={history.isPending} error={history.error} hasData={history.data !== undefined} onRetry={() => void history.refetch()}>
       {data !== undefined && (
@@ -63,7 +69,7 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
               title={t("board.shifts")}
               nameHeader={t("board.shift")}
               unnamed={t("unnamed")}
-              entries={byWorkingTime(data.usage.byShift.map((shift) => ({ key: shift.shift, name: shift.shift, colour: null, hosts: [], totals: shift.totals })))}
+              entries={shiftEntries(data)}
             />
           )}
           {view === VIEWS.models && <UsageBoard title={t("board.models")} nameHeader={t("board.model")} unnamed={t("modelNotRecorded")} entries={modelEntries(data.usage.byModel)} />}

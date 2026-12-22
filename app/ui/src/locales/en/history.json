@@ -93,7 +93,7 @@
       "recordGaps": "Record gaps"
     }
   },
-  "nothingCondensed": "Nothing is summarized yet. Once History cleanup has read the archived shifts, what each one delivered shows here.",
+  "nothingCondensed": "Nothing is summarized yet. Once a shift is in the Archive, an agent can write a short summary of what it delivered, and it shows here.",
   "openArchive": "Open the Archive",
   "delivery": {
     "coverage": "{{covered}} of {{completed}} completed items covered",
@@ -152,5 +152,6 @@
     "removed": "Deleted:",
     "skipped": "Left as they were:",
     "armed": "A shift is running ({{shift}}). Nothing can be deleted until it ends."
-  }
+  },
+  "nothingYet": "Nothing is recorded yet. Once a shift has run, this page shows how long its agents worked, how many tokens they used and what the shift delivered."
 }
