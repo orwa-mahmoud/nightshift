@@ -6,6 +6,7 @@ describe("a model's name and colour", () => {
     expect(modelNameOf("claude-opus-5-5")).toBe("Opus 5.5");
     expect(modelNameOf("Grok-4.7-256K-Extra-High")).toBe(modelNameOf("grok-4.7-xhigh"));
     expect(modelNameOf("gpt-6.2-sol")).toBe("GPT 6.2");
+    expect(modelNameOf("claude-haiku-4-5-20251001")).toBe("Haiku 4.5");
     expect(modelNameOf("-")).toBeNull();
     expect(modelNameOf("claude/opus")).toBe("Opus");
     expect(modelNameOf("claude/claude")).toBeNull();

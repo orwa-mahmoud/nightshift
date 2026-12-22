@@ -8,11 +8,13 @@ import { DRAFT_KINDS } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
 import { ScrollArea, Stack, Text } from "@mantine/core";
 import { useAssignmentName } from "@shared/agents/use-assignment-name";
+import { useAgentTitle } from "@shared/agents/use-agents";
 import { useSeatName } from "@shared/agents/use-seat-name";
 import { isRecord } from "@shared/catalog/arguments";
 import { useCharacterLookup } from "@shared/characters/characters";
 import { ANSWERS } from "@shared/decisions/answer";
 import { useChangeWords } from "@shared/delegation/change-words";
+import { modelNameOf } from "@shared/models/models";
 import { projectById, useProjects } from "@shared/projects/use-projects";
 import { useShiftLines } from "@shared/records/shift-lines";
 import { useTranslation } from "react-i18next";
@@ -45,6 +47,7 @@ const useArgumentWords = (projectId: string | null) => {
   const assignmentName = useAssignmentName(projectId ?? undefined);
   const lines = useShiftLines();
   const nameOf = useSeatName(projectId ?? undefined);
+  const titleOf = useAgentTitle();
   /** An agent and its model by the names the pickers give them. */
   const seatWords = (value: unknown): string => {
     const seat = typeof value === "string" ? seatOf(value) : null;
@@ -83,6 +86,8 @@ const useArgumentWords = (projectId: string | null) => {
     ["kind", (value) => { const kind = Object.values(DRAFT_KINDS).find((each) => each === value); return kind === undefined ? null : tDrafts(`kind.${kind}`); }],
     ["character", (value) => (typeof value === "string" ? (characterOf(value)?.name ?? value) : null)],
     ["seat", seatWords],
+    ["host", (value) => (typeof value === "string" ? titleOf(value) : null)],
+    ["model", (value) => (typeof value === "string" ? modelNameOf(value) : null)],
     ["fallback", (value) => (typeof value === "string" ? value.split(";").map((each) => seatWords(each.trim())).join(", ") : listWords(value))],
     ["trustFolder", (value) => (value === true ? t("trusts") : "")],
     ["hours", (value) => (typeof value === "number" ? lines.hours(value) : null)],
