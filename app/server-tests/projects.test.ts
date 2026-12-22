@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AddProjectResponse, FolderListing, FoundProjectsResponse, MigrateResponse, ProjectsResponse } from "../contracts/projects.js";
-import { ADD_OUTCOMES, PROJECT_PATHS } from "../contracts/projects.js";
+import { ADD_OUTCOMES, FOLDER_FILES_PARAM, PROJECT_PATHS } from "../contracts/projects.js";
 import { SHIFT_PATHS } from "../contracts/shifts.js";
 import { call as callServer, pluginRoot, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
@@ -41,6 +41,14 @@ describe("adding projects from the app", () => {
       ["harbor", true],
     ]);
     expect(listing.parent).toBe(root);
+  });
+
+  it("lists a folder's files with the hidden ones when a file is picked", async () => {
+    const harbor = join(root, "work", "harbor");
+    await writeFile(join(harbor, ".env.test"), "PORT=1\n");
+    const listing = (await (await call(`${PROJECT_PATHS.folders}?path=${encodeURIComponent("~/work/harbor")}&${FOLDER_FILES_PARAM}=1`)).json()) as FolderListing;
+    expect(listing.files).toContainEqual({ name: ".env.test", path: join(harbor, ".env.test") });
+    expect(listing.entries.map((entry) => entry.name)).toContain(".nightshift");
   });
 
   it("lists every subfolder of a crowded folder, none left out", async () => {

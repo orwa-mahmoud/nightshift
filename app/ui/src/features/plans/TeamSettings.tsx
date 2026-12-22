@@ -3,6 +3,7 @@ import { COMMIT_POLICIES, PLAN_PLACES, SHIFT_CHOICE_SOURCES } from "@contracts/p
 import { NAMESPACES } from "@core/constants";
 import { Select, Stack, Text } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
+import { useListFocus } from "@shared/hooks/use-list-focus";
 import { StateView } from "@shared/ui/StateView";
 import { useClearButton } from "@shared/ui/use-clear-button";
 import { useTranslation } from "react-i18next";
@@ -12,7 +13,6 @@ import { AssignmentRow } from "./assignments/AssignmentRow";
 import { usePlanInHand } from "./assignments/context";
 import { Fallbacks, numbered } from "./assignments/Fallbacks";
 import { useLine } from "./assignments/use-line";
-import { useReturnFocus } from "./assignments/use-return-focus";
 import { useTakeOut } from "./assignments/use-take-out";
 import { Count, SettingRow } from "./SettingRow";
 
@@ -39,7 +39,7 @@ export const TeamSettings = () => {
   const counting = useActionClick(PLAN_ACTIONS.agent);
   const committing = useActionClick(PLAN_ACTIONS.commits);
   const { write, pending, problem } = useLine(projectId, plan);
-  const { list, askFocus } = useReturnFocus(pending);
+  const { list, askFocus } = useListFocus(pending);
   const clearBuilders = useClearButton({ "aria-label": t("team.builders.label") });
   const { builders } = plan.team;
   const help = helpChosen(builders);

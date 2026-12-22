@@ -16,6 +16,13 @@ pub struct Entry {
     pub project: Option<String>,
 }
 
+/// One file a person can pick.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct File {
+    pub name: String,
+    pub path: String,
+}
+
 /// A folder's subfolders and where to go up.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listing {
@@ -25,6 +32,8 @@ pub struct Listing {
     /// The id of the listed project the folder itself is.
     pub project: Option<String>,
     pub entries: Vec<Entry>,
+    /// Its files; `None` when they were not asked for.
+    pub files: Option<Vec<File>>,
 }
 
 /// A typed or pasted folder with `~` as the person's home; an empty one or one holding a null
@@ -75,34 +84,58 @@ pub fn resolve_in(project: &Path, input: &str, home: &Path) -> Result<PathBuf, S
     Ok(nightshift_infra::paths::tidy(&project.join(folder)))
 }
 
-/// The visible subfolders of `path` (or of the home folder), sorted by name.
+/// The names in `folder` that `wanted` takes, sorted without regard to case.
+fn names(
+    folder: &Path,
+    wanted: impl Fn(&std::fs::DirEntry, &str) -> bool,
+) -> Result<Vec<String>, String> {
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .map_err(|e| format!("the folder {} cannot be read: {e}", folder.display()))?
+        .filter_map(Result::ok)
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            wanted(&e, &name).then_some(name)
+        })
+        .collect();
+    names.sort_by_key(|n| n.to_lowercase());
+    Ok(names)
+}
+
+/// The visible subfolders of `path` (or of the home folder), sorted by name. With `files`, its files
+/// too, and what is hidden of both: a file to pick is often one such as `.env.test`.
 ///
 /// # Errors
 /// The input names no absolute folder, or the folder cannot be read.
-pub fn list(path: Option<&str>, home: &Path) -> Result<Listing, String> {
+pub fn list(path: Option<&str>, files: bool, home: &Path) -> Result<Listing, String> {
     let folder = resolve(path.unwrap_or(&home.display().to_string()), home)?;
-    let mut names: Vec<String> = std::fs::read_dir(&folder)
-        .map_err(|e| format!("the folder {} cannot be read: {e}", folder.display()))?
-        .filter_map(Result::ok)
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| !n.starts_with('.'))
-        .collect();
-    names.sort_by_key(|n| n.to_lowercase());
     let ids = Ids::read();
-    let entries = names
-        .into_iter()
-        .map(|name| {
-            let p = folder.join(&name);
-            let path = p.display().to_string();
-            Entry {
-                has_nightshift: nightshift_infra::workspace::records_folder(&p).is_dir(),
-                project: ids.of_folder(&path),
-                path,
-                name,
-            }
-        })
-        .collect();
+    let entries = names(&folder, |e, name| {
+        (files || !name.starts_with('.')) && e.file_type().is_ok_and(|t| t.is_dir())
+    })?
+    .into_iter()
+    .map(|name| {
+        let p = folder.join(&name);
+        let path = p.display().to_string();
+        Entry {
+            has_nightshift: nightshift_infra::workspace::records_folder(&p).is_dir(),
+            project: ids.of_folder(&path),
+            path,
+            name,
+        }
+    })
+    .collect();
+    let files = files
+        .then(|| names(&folder, |e, _| e.path().is_file()))
+        .transpose()?
+        .map(|names| {
+            names
+                .into_iter()
+                .map(|name| File {
+                    path: folder.join(&name).display().to_string(),
+                    name,
+                })
+                .collect()
+        });
     let parent = folder
         .parent()
         .filter(|p| *p != folder)
@@ -114,6 +147,7 @@ pub fn list(path: Option<&str>, home: &Path) -> Result<Listing, String> {
         parent,
         home: home.display().to_string(),
         entries,
+        files,
     })
 }
 

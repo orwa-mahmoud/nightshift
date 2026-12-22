@@ -114,6 +114,16 @@ pub fn route(call: &Call) -> Option<Answer> {
             })
         });
     }
+    if let Some(h) = path_match(value("CATALOGS_PATHS", "folders"), path) {
+        return get.then(|| {
+            within(project(&h[0]), |folder| {
+                answer(
+                    "reading a catalog's folders",
+                    catalogs::folders(&folder, &h[1]),
+                )
+            })
+        });
+    }
     if let Some((folder, name)) = place("entry", "commonEntry") {
         return get.then(|| {
             let key = query_value(call.url, text("CATALOG_KEY_PARAM")).unwrap_or_default();

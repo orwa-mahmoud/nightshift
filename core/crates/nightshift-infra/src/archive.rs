@@ -13,6 +13,11 @@ use crate::shift_folder::CLAIM;
 use crate::site::Site;
 use crate::write;
 
+/// The folders of records in use, which the archive never shares.
+const LIVE: [&str; 7] = [
+    "receipts", "inbox", "staging", "product", "runtime", "shifts", "plans",
+];
+
 /// The field of a claim that names no shift id: the live shift that made it.
 const CLAIMED_FOR: &str = "shift";
 
@@ -54,21 +59,34 @@ pub fn state_path(ns: &Path, rel: &str) -> Option<PathBuf> {
 /// the state folder.
 #[must_use]
 pub fn root(site: &Site) -> Option<PathBuf> {
-    let mut name = pref(site, "archive", "root");
-    if name.is_empty() {
-        name = site.layout().relative("archive", "")?;
+    root_named(site, &pref(site, "archive", "root")).ok()
+}
+
+/// The archive root an `archive.root` of `named` gives; empty for the layout's own.
+///
+/// # Errors
+/// Nothing can be filed there: why, and which folders can be named.
+pub fn root_named(site: &Site, named: &str) -> Result<PathBuf, String> {
+    let own = site
+        .layout()
+        .relative("archive", "")
+        .ok_or_else(|| root_outside(site))?;
+    let name: &str = if named.is_empty() { &own } else { named };
+    let records = site.records_name();
+    let live = LIVE
+        .into_iter()
+        .filter_map(|key| site.layout().relative(key, ""))
+        .find(|live| name == live || name.starts_with(&format!("{live}/")));
+    if let Some(live) = live {
+        return Err(format!(
+            "archive.root cannot be {name}: {records}/{live}/ holds records in use; name another folder inside {records}/, such as {own}"
+        ));
     }
-    for key in [
-        "receipts", "inbox", "staging", "product", "runtime", "shifts", "plans",
-    ] {
-        let Some(live) = site.layout().relative(key, "") else {
-            continue;
-        };
-        if name == live || name.starts_with(&format!("{live}/")) {
-            return None;
-        }
-    }
-    state_path(site.state().root(), &name)
+    state_path(site.state().root(), name).ok_or_else(|| {
+        format!(
+            "archive.root cannot be {name}: finished shifts are filed inside {records}/; name a folder by its path from there, such as {own}, with no hidden folder, link or file on the way"
+        )
+    })
 }
 
 pub(crate) fn is_link(path: &Path) -> bool {

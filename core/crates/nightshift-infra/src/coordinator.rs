@@ -16,9 +16,9 @@ use crate::state_dir::is_plain_file;
 use crate::{hosts, limits, shift_end::rule, shift_log, watch};
 
 /// Minutes the coordinator waits on a limit before moving, when nothing sets it.
-const WAIT_DEFAULT: i64 = 20;
+pub(crate) const WAIT_DEFAULT: i64 = 20;
 /// Hours a limit's reset may be away before revival is held for the owner, when nothing sets it.
-const MAX_WAIT_HOURS_DEFAULT: i64 = 5;
+pub(crate) const MAX_WAIT_HOURS_DEFAULT: i64 = 5;
 
 /// One fallback destination.
 #[derive(Debug, Clone, PartialEq, Eq)]

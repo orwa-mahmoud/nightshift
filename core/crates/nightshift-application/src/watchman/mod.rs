@@ -78,7 +78,7 @@ pub(crate) trait WatchHost {
     fn stop_clocks_out(&self) -> bool {
         false
     }
-    /// The host's command when the owner named none, and where its records live.
+    /// Find where the host's records live, with nothing seen of them yet.
     fn setup(&mut self, w: &mut Watch);
     /// The site's verdict, and the limit's reset when the verdict waits on one.
     fn verdict(&mut self, w: &Watch, peek: bool) -> (String, Option<i64>);
@@ -133,6 +133,8 @@ pub struct Watch {
     /// The owner's fresh revival prompt as the rules give it, before the handoff is added.
     pub prompt_fresh_base: Prompt,
     pub notify: String,
+    given: start::Given,
+    orders: start::Orders,
     pub tick: PathBuf,
     pub pidfile: PathBuf,
     pub program: PathBuf,
@@ -782,16 +784,14 @@ fn reexec(w: &Watch, root: &Path) -> Option<u8> {
     let mut cmd = std::process::Command::new(&program);
     cmd.args(["watchman", "--host", w.host, "--project"])
         .arg(&w.project)
-        .args([
-            "--interval",
-            &w.interval_min.to_string(),
-            "--max-wakes",
-            &w.max_wakes.to_string(),
-        ])
+        .args(["--max-wakes", &w.max_wakes.to_string()])
         .env("NIGHTSHIFT_WATCH_IMMEDIATE", "1")
         .env("NIGHTSHIFT_PLUGIN_ROOT", root);
-    if !w.agent_is_default {
-        cmd.args(["--agent", &w.agent]);
+    if let Some(interval) = &w.given.interval {
+        cmd.args(["--interval", interval]);
+    }
+    if let Some(agent) = &w.given.agent {
+        cmd.args(["--agent", agent]);
     }
     if let Err(e) = std::fs::remove_file(&w.pidfile) {
         eprintln!("nightshift: {} was not released: {e}", w.pidfile.display());
@@ -893,6 +893,13 @@ fn clock_out(w: &mut Watch, h: &mut dyn WatchHost, why: &str, pace: &mut Pace) -
 fn wake(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace) -> Wake {
     if let Some(done) = stand_downs(w, h) {
         return done;
+    }
+    let looked_every = w.interval_min;
+    if !start::follow_rules(w) {
+        return Wake::Exit(0);
+    }
+    if w.interval_min != looked_every {
+        pace.wait_min = w.interval_min;
     }
     match settle(w, pace) {
         Ok(()) => {}

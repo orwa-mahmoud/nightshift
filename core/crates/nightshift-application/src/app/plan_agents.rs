@@ -167,7 +167,7 @@ pub fn coordinator(project: &Path, key: &str) -> Result<Option<HostSeat>, String
     let site = Site::open(project, None)
         .map_err(|e| format!("the layout table: {e:?}"))?
         .for_shift("");
-    let (seen, _) = casting::all(&site, &text, None)?;
+    let (seen, _) = casting::all(&site, Some(key), &text, None)?;
     Ok(seen
         .iter()
         .find(|s| s.place.place == Place::Coordinator)
@@ -188,7 +188,8 @@ pub fn of(project: &Path, key: &str, asked: Option<&HostSeat>) -> Result<Value, 
     let site = Site::open(project, None)
         .map_err(|e| PlansError::Unreadable(format!("the layout table: {e:?}")))?
         .for_shift("");
-    let (seen, misread) = casting::all(&site, &text, asked).map_err(PlansError::Unreadable)?;
+    let (seen, misread) =
+        casting::all(&site, Some(key), &text, asked).map_err(PlansError::Unreadable)?;
     let of_shift = shift_choices::unread(&text)
         .into_iter()
         .map(|(line, words)| {

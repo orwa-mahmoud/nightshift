@@ -46,7 +46,6 @@ import { ProjectDefaults } from "./ProjectDefaults";
 import { PlanLacks, type PlanPart } from "./PlanLacks";
 import { GATES_HEADING, TextEditor } from "./TextEditor";
 import { RuleSettings } from "@shared/settings/RuleSettings";
-import { ShiftSettings } from "./ShiftSettings";
 import { StartDialog } from "./StartDialog";
 import { StartedUnwatched, type UnwatchedStart } from "./StartedUnwatched";
 import { WhoWorks } from "./WhoWorks";
@@ -315,12 +314,7 @@ export const PlanPage = () => {
                 </Group>
               )}
             </Section>
-            {plan.data.plan.shift !== null && (
-              <Section title={t("shift.label")}>
-                <ShiftSettings projectId={projectId} planKey={planKey} shift={plan.data.plan.shift} />
-              </Section>
-            )}
-            <Section title={t("rules.label")}>
+            <Section title={t("shift.label")}>
               <RuleSettings projectId={projectId} place={{ kind: "plan", planKey }} />
             </Section>
           </Part>

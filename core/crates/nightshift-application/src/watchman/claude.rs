@@ -285,9 +285,6 @@ fn newer(file: &Path, than: &Path) -> bool {
 
 impl WatchHost for Claude {
     fn setup(&mut self, w: &mut Watch) {
-        if w.agent_is_default {
-            "claude --continue -p".clone_into(&mut w.agent);
-        }
         w.transcripts = std::env::var("NIGHTSHIFT_WATCH_TRANSCRIPTS")
             .ok()
             .filter(|t| !t.is_empty())

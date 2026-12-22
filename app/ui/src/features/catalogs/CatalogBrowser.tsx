@@ -10,6 +10,7 @@ import { Refusal } from "@shared/catalogs/Refusal";
 import { type CatalogPlace, DEFAULT_SCOPE, scopesFor } from "@shared/catalogs/scopes";
 import { useCatalogActions } from "@shared/catalogs/use-catalog-actions";
 import { isCatalogName, useCatalogTitle } from "@shared/catalogs/words";
+import { YourFolders } from "@shared/catalogs/YourFolders";
 import type { RecordEntry } from "@shared/records/RecordReader";
 import { RecordReader, READER_SURFACES } from "@shared/records/RecordReader";
 import { FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
@@ -27,6 +28,7 @@ import { Taken, type TakenBy } from "./Taken";
 import type { TreeFilter } from "./tree";
 import { buildTree, entriesUnder, parentOf } from "./tree";
 import { CardGrid, FolderBody, type MoveEntry, type Sort, SORTS } from "./CatalogTree";
+import { ProjectSelect, useChosenProject } from "./ProjectSelect";
 
 /** The sources the filter offers, in the order it lists them; a folder a project's rules add shows as its own badge, not here. */
 const FILTER_SOURCES = [CATALOG_SOURCES.shipped, CATALOG_SOURCES.team, CATALOG_SOURCES.person] as const;
@@ -71,6 +73,8 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
   const typed = useRef<{ readonly key: string; readonly draft: EntryDraft } | null>(null);
   /** Where the person was going when typed words would have been lost: another entry's key, or null for the page. */
   const [leaving, setLeaving] = useState<{ readonly to: string | null } | null>(null);
+  /** The project whose own folders are shown. */
+  const chosen = useChosenProject(place);
   const send = useCatalogChange(place, name);
   const scopes = scopesFor(place);
   const present = useMemo(() => sourcesIn(catalogs), [catalogs]);
@@ -232,6 +236,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
         root !== null && (
           <Stack gap="lg" data-testid="catalog-tree" data-catalog={catalog.name}>
             {isCatalogName(catalog.name) && <Text size="sm">{t(`about.${catalog.name}`)}</Text>}
+            <YourFolders catalog={catalog.name} projectId={chosen.projectId} project={<ProjectSelect label={t("dialog.project")} chosen={chosen} />} />
             <Problems problems={catalog.problems} onOpen={(key) => { openNow({ catalog: catalog.name, key }); }} />
             {root.entries.length === 0 && root.folders.length === 0 ? (
               <StateView state={nothingShown(catalog)} />

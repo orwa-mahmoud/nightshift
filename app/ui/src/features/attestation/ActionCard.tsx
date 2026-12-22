@@ -1,6 +1,7 @@
 import type { Verification, VerifiedAction } from "@contracts/attestation";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Button, Code, Group, Paper, Stack, Text, Tooltip } from "@mantine/core";
+import { useActionName } from "@shared/attestation/action-names";
 import { useFormat } from "@shared/format";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { useWho } from "@shared/who";

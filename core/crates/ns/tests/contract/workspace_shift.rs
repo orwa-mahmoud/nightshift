@@ -253,6 +253,27 @@ fn a_base_that_is_not_known_is_named_before_anything_is_made() {
 }
 
 #[test]
+fn a_file_to_copy_is_found_by_the_folder_of_its_repository() {
+    let (f, _) = planned("shift-copies", ITEMS);
+    known(&f);
+    let rules = fs::read_to_string(f.project.join(".nightshift/rules.json")).expect("the rules");
+    let named = rules.replace("\"copyIn\": []", "\"copyIn\": [\"web app/mine.txt\"]");
+    assert_ne!(named, rules, "the rules name no file to copy");
+    f.file("rules.json", &named);
+    let (said, code) = start(&f);
+    assert_eq!(code, 0, "{said}");
+    // The repository in the folder `web app` is called `web`.
+    assert_eq!(
+        fs::read_to_string(place(&f, "", "web").join("mine.txt"))
+            .ok()
+            .as_deref(),
+        Some("unsaved\n"),
+        "{said}"
+    );
+    assert!(!place(&f, "", "api").join("mine.txt").exists(), "{said}");
+}
+
+#[test]
 fn the_shift_and_its_builders_work_in_worktrees_of_the_repositories_in_scope() {
     let f = started("shift-worktrees", ITEMS);
     assert_eq!(repositories(&f, ""), ["api", "web"]);

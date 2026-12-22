@@ -16,6 +16,7 @@ use nightshift_domain::person::Actor;
 use nightshift_domain::plan::owner_template;
 use nightshift_domain::plan_records::HostSeat;
 use nightshift_domain::punch::{shift_name, ItemState};
+use nightshift_domain::rule_effect;
 use nightshift_domain::shift_choices::Choices;
 use nightshift_domain::worker_choice::launch_choice;
 use nightshift_infra::branches::Branches;
@@ -568,9 +569,9 @@ fn start_lock(site: &Site) -> Result<Held, u8> {
 }
 
 /// Refuses, before anything moves, a background start on an agent that cannot be started, and says
-/// what of the plan `list` cannot work as it is written: a Builder, Reviewer or Judge whose agent
-/// cannot run, a line nobody can read, a way of finding a winner that finds none.
-fn agents_ready(site: &Site, o: &Opts, list: &str) -> Result<(), u8> {
+/// what of the plan `w`, whose text is `list`, cannot work as it is written: a Builder, Reviewer or
+/// Judge whose agent cannot run, a line nobody can read, a way of finding a winner that finds none.
+fn agents_ready(site: &Site, o: &Opts, w: &Waiting, list: &str) -> Result<(), u8> {
     if o.background {
         super::host_ready(
             site,
@@ -578,7 +579,7 @@ fn agents_ready(site: &Site, o: &Opts, list: &str) -> Result<(), u8> {
             "then run this again; the plan stays where it waits",
         )?;
     }
-    for why in casting::ahead(site, list, &asked(o)).map_err(|why| unread(&why))? {
+    for why in casting::ahead(site, &w.key, list, &asked(o)).map_err(|why| unread(&why))? {
         warn(&format!("plan {why}"));
     }
     Ok(())
@@ -635,7 +636,7 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<Option<Begun>, u8> {
         ));
     }
     worktree_ready(site, o, &snapshot)?;
-    agents_ready(&site.for_shift(""), o, &snapshot)?;
+    agents_ready(&site.for_shift(""), o, w, &snapshot)?;
     let name = shift_name(&snapshot);
     let name = if name.is_empty() { w.key.clone() } else { name };
     let (_, shift) = free_folder(site, &name)?;
@@ -1188,7 +1189,7 @@ fn own_rules(r: &Run, text: &str) -> Result<(), u8> {
     if work_target::work_mode(&r.site) != Some(WorkMode::Artifact) {
         rules.insert(
             "shift".to_owned(),
-            serde_json::json!({ "isolation": "worktree" }),
+            serde_json::json!({ "isolation": rule_effect::of_a_plan("shift.isolation") }),
         );
     }
     choices.into_rules(&mut rules);

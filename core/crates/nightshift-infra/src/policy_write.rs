@@ -269,7 +269,7 @@ fn following(site: &Site, rule: &Rule) -> Result<Option<Next>, String> {
             freeze(Some(&rows), block).and_then(|f| serde_json::from_str(&f).ok());
         let fresh = Map::from_iter(frozen.map(|f| (block.to_owned(), f)));
         if let Some(value) = rule.of(&fresh) {
-            rule.put(&mut next, Some(value))?;
+            rule.put(&mut next, Some(&value))?;
         }
         if block == "shift" {
             take_choices(&fresh, &mut next);

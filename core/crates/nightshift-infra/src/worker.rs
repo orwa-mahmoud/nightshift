@@ -808,6 +808,20 @@ pub fn custom_names(rules: &Rules) -> Vec<String> {
     names
 }
 
+/// What keeps `command` from being a custom agent's template: a placeholder it lacks, or no program
+/// at its front.
+#[must_use]
+pub fn template_problem(command: &str) -> Option<&'static str> {
+    if !command.contains("{prompt}") {
+        return Some("has no {prompt} placeholder");
+    }
+    if !command.contains("{workdir}") {
+        return Some("has no {workdir} placeholder");
+    }
+    let program = command.split_whitespace().next().unwrap_or("");
+    (program.is_empty() || program.contains('{')).then_some("does not start with a program")
+}
+
 /// Read the custom agent `name` from the rules.
 ///
 /// # Errors
@@ -843,22 +857,10 @@ pub fn custom_load(site: &Site, name: &str) -> Result<Custom, String> {
     if command.is_empty() {
         return Err(format!("custom agent {name} is not defined in rules.json"));
     }
-    if !command.contains("{prompt}") {
-        return Err(format!(
-            "custom agent {name} command has no {{prompt}} placeholder"
-        ));
-    }
-    if !command.contains("{workdir}") {
-        return Err(format!(
-            "custom agent {name} command has no {{workdir}} placeholder"
-        ));
+    if let Some(why) = template_problem(&command) {
+        return Err(format!("custom agent {name} command {why}"));
     }
     let bin = command.split_whitespace().next().unwrap_or("").to_owned();
-    if bin.contains('{') {
-        return Err(format!(
-            "custom agent {name} command does not start with a program"
-        ));
-    }
     if crate::hosts::on_path(&bin).is_none() {
         return Err(format!(
             "custom agent {bin} is not installed or not on PATH"

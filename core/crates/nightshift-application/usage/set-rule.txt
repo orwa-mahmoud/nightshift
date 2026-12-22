@@ -1,19 +1,30 @@
-ns set-rule — set one rule of rules.json, for one shift or for the project.
+ns set-rule — set one rule of rules.json, for one shift, for a plan that waits or for the project.
 
   ns set-rule RULE VALUE --scope shift|project [--shift NAME] [--project DIR]
-  ns set-rule RULE --unset --scope shift|project [--shift NAME] [--project DIR]
+  ns set-rule RULE VALUE --scope plan --plan NAME [--project DIR]
+  ns set-rule RULE --unset --scope shift|plan|project [--shift NAME | --plan NAME] [--project DIR]
 
 RULE is the rule's full name, its keys joined with dots: elevation.daemons.policy,
 forbiddenCommands, protectedDirs, toolDeny.WebSearch, stallMax. VALUE is the text itself for a rule
-that takes words, and JSON for a number, true or false, or a list. --unset takes the value out, so
-the next file or the built-in answers again. A name or a value the rules do not take is refused,
-with the ones like it or the ones that fit.
+that takes words, and JSON for a number, true or false, or a list. An agent is set whole:
+agents.builder takes {"host": "cursor", "model": "", "effort": ""}. --unset takes the value out, so
+the next file or the built-in answers again. A name the rules do not have is refused with the ones
+that come closest, and a value they do not take with what is wrong in it. Every rule is listed in the
+project's settings in the app, and in
+https://github.com/orwa-mahmoud/nightshift/blob/main/docs/knobs.md.
 
 --scope shift keeps the value in that shift's own rules file: it holds for the shift and the agents
-of its items, and no other shift sees it. --scope project writes the shared rules file: it holds
+of its items, and no other shift sees it. --scope plan keeps it in the waiting plan's own, which
+become its shift's when the plan starts. --scope project writes the shared rules file: it holds
 for every shift without a value of its own, and after this one ends. The guards read the rules at
 each call, so a change holds from the next one, in the conversation and in every agent of the
-shift. A rule the watchman reads as it starts, such as watchMinutes, holds from its next start.
+shift. The watchman reads its own, such as watchMinutes, each time it looks at the shift; 0 ends its
+watch, and ns start-watchman starts one again.
+
+A value is refused where nothing would read it, with where it belongs: the project's catalogs and
+retention count for the project alone, and what a shift reads as it starts, such as shift.prepare,
+is no longer a running shift's to change. A value a rules file holds already stays there, and
+--unset takes it out.
 
 While a shift the change reaches is armed, only the owner's own request makes it: their latest
 message in this conversation, a click in the app, or the command typed in a terminal no agent runs

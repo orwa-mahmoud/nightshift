@@ -262,6 +262,25 @@ impl Effective {
         }
     }
 
+    /// As it reads when the plan's own rules, not the project's, name the role's default agent.
+    #[must_use]
+    pub fn with_default_of_plan(mut self) -> Self {
+        let parts = [&mut self.host, &mut self.model, &mut self.effort];
+        let named = parts.into_iter().flatten().map(|part| &mut part.from);
+        let stopped = self.problems.iter_mut().filter_map(|p| match p {
+            Problem::HostUnavailable { from, .. } | Problem::ModelUnavailable { from, .. } => {
+                Some(from)
+            }
+            _ => None,
+        });
+        for from in named.chain(stopped) {
+            if *from == Origin::Project {
+                *from = Origin::Plan;
+            }
+        }
+        self
+    }
+
     /// The problems with the character and its skills. The others are the agent's own to report
     /// when it is launched.
     pub fn character_problems(&self) -> impl Iterator<Item = &Problem> {

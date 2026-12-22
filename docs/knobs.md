@@ -77,7 +77,25 @@ An edit to the rules file applies from the next tool call; the hooks read it eve
 snapshot is frozen for the night. To change your mind during a shift, ask for
 [more time](shift-lifecycle.md#give-a-running-shift-more-time) or
 [another rule](shift-lifecycle.md#change-a-rule-during-a-shift): `ns extend` and `ns set-rule` change the
-snapshot with it.
+snapshot with it. The watchman reads its settings each time it looks at the shift, and `watchMinutes` at
+`0` ends its watch.
+
+### Where a setting counts
+
+A setting can be given to the project, to one plan that waits, or to one running shift, wherever something
+reads it there. The app offers it in those places alone, and `ns set-rule` refuses it in the others and says
+where it belongs.
+
+| It counts for | Settings |
+|---|---|
+| The project alone | `archive.historyTemplatePath`, `archive.root`, `catalogs`, `edgeCases`, `gates`, `planRoom`, `receipts.evidence.kindTemplatePath`, `receipts.evidence.kindsPaths`, `retention`, `schedule`, `shift.execution`, `shifts`, `signing`, and the `host`, `model` and `effort` of `agents.coordinator` |
+| The project, and a plan that waits | `baselineGates`, `shift.hours`, `shift.isolation`, `shift.prepare` |
+| The project, a plan and a running shift | Every other setting of this page |
+
+A plan's own value holds for its shift once it starts. A plan that names no `shift.hours` has no deadline,
+and its shift works in a worktree unless the plan sets `shift.isolation` to `none`: the project's values of
+these two are for shifts composed in a conversation. A value your files already hold stays as it is, and
+`--unset` takes it out.
 
 ## Editor schema
 
@@ -443,11 +461,11 @@ the default in the table.
 | `execution` | `run-direct` | `review-first` shows the composed shift before it runs; `run-direct` starts it. Neither widens what the shift may do |
 | `toolingPolicy` | `auto-add` | `existing-tools`, `review-missing`, or `auto-add`. Artifact mode is always `existing-tools` |
 | `itemBudget` | `""` | The budget every item gets when it names none of its own, in the words of an item's `Budget:` line. Empty means no limit |
-| `isolation` | `none` | For a shift composed in a conversation; one started from a plan has a worktree of its own either way. `none` works in the work target itself, and Start warns when that work target has uncommitted changes. `worktree` gives each shift its own git worktree and branch: the owner's checkout, index and uncommitted edits stay untouched, and ignored files such as `.env` are absent unless listed in `copyIn`. Artifact mode ignores it |
+| `isolation` | `none` | For a shift composed in a conversation; one started from a plan has a worktree of its own unless the plan's own settings say `none`. `none` works in the work target itself, and Start warns when that work target has uncommitted changes. `worktree` gives each shift its own git worktree and branch: the owner's checkout, index and uncommitted edits stay untouched, and ignored files such as `.env` are absent unless listed in `copyIn`. Artifact mode ignores it |
 | `prepare` | `""` | One command run in a new shift worktree before the first item, such as `pnpm install --frozen-lockfile`. A failure stops Start and arms nothing |
 | `prepareBuilder` | `""` | One command run in each Builder's worktree in place of `prepare`. Both run with `NIGHTSHIFT_BUILDER_INDEX` (0 for the Coordinator, a number of its own for each Builder), `NIGHTSHIFT_ASSIGNMENT`, `NIGHTSHIFT_ITEM` and `NIGHTSHIFT_REPOSITORY`, so each can have its own ports, databases and caches, and may name what they made in the file `NIGHTSHIFT_RESOURCES` names, a line for each |
 | `teardown` | `""` | One command that takes away what the preparation made, in the same worktree with the same variables: when the work is integrated, when the shift ends, stops or is archived, and when a start fails part way |
-| `copyIn` | `[]` | Ignored files, relative to the work target, copied into a new shift worktree, such as `.env.test`. Nothing else ignored is copied |
+| `copyIn` | `[]` | Ignored files, relative to the work target, copied into a new shift worktree, such as `.env.test`. Nothing else ignored is copied. Where a shift works in several repositories, a path that starts with a repository's name or folder is that repository's file, and any other is copied in each repository that has it |
 | `commit` | `true` | `true`: the agent commits its work, as many commits as it judges unless the contract says. `false` leaves every change uncommitted in the work tree for you to review |
 | `push` | `false` | `false` keeps every commit local; the agent pushes only where an item says to. `true` pushes the shift's commits to the branch's remote as they are made, never with force |
 | `autoRemoveMergedWorktrees` | `true` | `true` removes a Builder's worktree by itself once its item is ticked, its work is reviewed, merged in every repository and checked, and nobody uses it. `false` keeps every Builder's worktree, also at Archive. Branches, commits, receipts, reviews and votes stay either way, and `teardown` runs either way |
@@ -484,11 +502,13 @@ deadline. The same file records the plan contract and plan item template the pla
 ```
 
 Every setting of this page has a screen in the app: the project's under its Settings tab, a plan's
-in its Checks and settings part, and a shift's in its Settings section. Each lists every setting with
-its value, whose value it is and a way back to the project's or the built-in one; a plan or a shift
-starts from the project's settings, keeps a change for itself alone, and shows which ones differ. A
-running shift takes a change from its next step on; its length is its deadline, moved where the
-deadline is shown or with `ns extend`.
+in its Checks and settings part, and a shift's in its Settings section. Each offers the
+settings that have an effect there, the ones people change most first and the others under More
+settings. One that counts only with a choice shows under it while that choice is made. A setting
+shows its value, whose value it is and a way back to the project's or the built-in one; a plan or a
+shift starts from the project's settings, keeps a change for itself alone, and shows which ones
+differ. A running shift takes a change from its next step on; its length is its deadline, moved where
+the deadline is shown or with `ns extend`. A shift that has ended shows the values it worked by.
 
 While the shift works, the agent is told the settings in force, read from the rules and the deadline
 at that moment, Commit and Push among them: with each item, as `ns punch-list next` prints them, when its work on the shift
@@ -559,7 +579,7 @@ failure of the night's work. The shift still arms.
 
 ### Shift worktrees
 
-With `isolation` set to `worktree`, and for every shift started from a plan, Start adds `<worktreeRoot>/<shift-id>` on a branch named
+With `isolation` set to `worktree`, and for every plan that does not set it to `none`, Start adds `<worktreeRoot>/<shift-id>` on a branch named
 `shift/<date>-<shift name>` from the work target's current commit, copies the `copyIn` files, runs
 `prepare` there, and records the worktree as the shift's work target, so hooks, gates, receipts,
 Status and a revived session all follow it. A session that already runs in a linked worktree of the
@@ -745,6 +765,9 @@ of this with the same command: profiles in Settings, every other catalog on the 
 | `catalogs.<catalog>.paths` | `[]` | More folders of entries. Each entry is a path relative to the workspace, an absolute path, or a path starting with `~`. Empty means none. The first folder wins when two of them hold the same key |
 | `catalogs.<catalog>.template` | `""` | The owner's template for a new entry, the same kinds of path. Empty uses the shipped template |
 
+The Catalogs page of the app sets both for a project under Your folders: a folder is added by picking
+it, shows the entries it brings or why it brings none, and is taken off again.
+
 `<catalog>` is `shifts`, `evidence`, `gates`, `edge-cases`, or `receipts`. The keys and folders an earlier
 version read — `receipts.evidence.kindsPaths` and `kindTemplatePath`, `gates.stacksPaths` and
 `stackTemplatePath`, `edgeCases.packsPaths` and `packTemplatePath`, and `.nightshift/evidence/kinds/`,
@@ -822,10 +845,10 @@ history, after previewing the exact paths and asking. See [Archive and continue]
 | Key | Default | Values |
 |---|---|---|
 | `automatic` | `false` | `true` files a finished shift when it ends; a paused one stays. It never implies pruning |
-| `root` | `archive` | Directory the shift folders live in, relative to `.nightshift/`. The name is yours; where it sits is not — an absolute path, a path containing `..`, or a symlink is refused rather than followed, and Archive says so. Writing outside the state area is an unsupported request, not a setting |
+| `root` | `archive` | Directory the shift folders live in, relative to `.nightshift/`. The name is yours; where it sits is not — an absolute path, a path containing `..`, or a symlink is refused when it is set, and Archive refuses one a rules file already holds. So is a folder of records in use, such as `shifts`. Writing outside the state area is an unsupported request, not a setting |
 | `layout` | `name` | `name` uses the name on the punch list's title line (`# Punch List — Archive follow-ups` files under `archive-follow-ups`); `date` files the first shift of a day under `YYYY-MM-DD` and each later one under `YYYY-MM-DD-shift-2`, `-shift-3` and so on; `shift` gives each shift a `shift-<id>` directory; `date-name` uses both (`YYYY-MM-DD-archive-follow-ups`). A shift with no name files by date, and a name another shift holds takes `-shift-2`, `-shift-3`. Every way, the shift's whole folder moves in, its punch list, receipts, agents and runtime files directly inside, and filing a shift again returns to the folder its id claimed |
 | `templatePath` | `""` | A Markdown template for the summary Archive prints: wording and layout only, on the same terms as the handoff template |
-| `historyTemplatePath` | `""` | A Markdown file saying what `/nightshift:organize-history` and `/nightshift:history-cleanup` keep and drop, relative to the workspace. Empty uses the plugin's [`keep-drop.md`](../plugins/nightshift/skills/nightshift/references/history/keep-drop.md). Read the rules in use, change them or go back to the built-in ones in the app's Settings, or with `ns history-rules`; the first change makes your copy, `.nightshift/settings/history-rules.md`, and sets this. Extra rules on top of them need no setting: they are in `.nightshift/settings/extra-history-rules.md`, written in Settings or with `ns history-rules save-extra`, and win where the two disagree. All of them shape the condensed history, never authorize a deletion and never drop a `Removed:` line |
+| `historyTemplatePath` | `""` | A Markdown file saying what `/nightshift:organize-history` and `/nightshift:history-cleanup` keep and drop, relative to the workspace. It is read only from inside the project, so a path anywhere else is refused. Empty uses the plugin's [`keep-drop.md`](../plugins/nightshift/skills/nightshift/references/history/keep-drop.md). Read the rules in use, change them or go back to the built-in ones in the app's Settings, or with `ns history-rules`; the first change makes your copy, `.nightshift/settings/history-rules.md`, and sets this. Extra rules on top of them need no setting: they are in `.nightshift/settings/extra-history-rules.md`, written in Settings or with `ns history-rules save-extra`, and win where the two disagree. All of them shape the condensed history, never authorize a deletion and never drop a `Removed:` line |
 
 A template copied from a plugin file opens with a marker line naming the file, the plugin version
 and a SHA-256 digest of the plugin's copy. `ns templates` compares it with the plugin's file now and

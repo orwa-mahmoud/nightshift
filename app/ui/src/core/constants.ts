@@ -62,6 +62,7 @@ export const QUERY_KEYS = {
   allCatalogs: ["catalogs"],
   catalogs: (place: string) => ["catalogs", place] as const,
   catalogEntry: (place: string, catalog: string, key: string) => ["catalogs", place, catalog, key] as const,
+  catalogFolders: (projectId: string, catalog: string) => ["catalogs", "folders", projectId, catalog] as const,
   /** Under the catalogs, so a change to any catalog reads again which profile each project uses. */
   profileUses: ["catalogs", "profile-uses"] as const,
   usage: ["usage"],
@@ -72,7 +73,7 @@ export const QUERY_KEYS = {
   chatSessions: ["chat", "sessions"],
   /** Every folder read so far, which says of each whether it is on the list. */
   everyFolder: ["folders"],
-  folders: (path: string | null) => ["folders", path ?? "~"] as const,
+  folders: (path: string | null, files = false) => ["folders", path ?? "~", files] as const,
   foundProjects: ["projects", "found"],
   chatSession: (sessionId: string) => ["chat", "sessions", sessionId] as const,
   characters: ["characters"],

@@ -19,7 +19,8 @@ Add `--shift <name>` when the project has several. `ns extend` adds to the curre
 shortens it; a shift with no deadline has nothing to extend. `ns set-rule` takes any rule of the rules
 file by its full name, or `--unset`, for this shift (`--scope shift`) or for the project from now on
 (`--scope project`). Take `shift` when they did not say. It holds from the next call, in every agent of
-the shift.
+the shift. A rule a running shift does not read is refused with where it belongs: tell the owner that, and
+set it there only if they ask for it there.
 
 Nightshift proves the request from the owner's own message. When the whole of it asks for exactly this
 change ("two more hours", "allow daemons for this shift"), the command makes it. Otherwise the refusal

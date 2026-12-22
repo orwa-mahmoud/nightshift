@@ -222,6 +222,33 @@ pub fn layers(site: &Site) -> Result<Vec<PathBuf>, String> {
         .collect())
 }
 
+/// The rules files a shift worked by, as its folder kept them.
+pub struct Kept {
+    /// The shift's own, when it had any.
+    pub own: Option<PathBuf>,
+    /// The member settings it selected.
+    pub member: Option<PathBuf>,
+    /// The project's as they last read while it ran; `None` once the shift is filed, which leaves
+    /// that copy behind.
+    pub project: Option<PathBuf>,
+}
+
+/// The rules the shift whose folder is `dir` worked by, for one that is done or filed.
+#[must_use]
+pub fn kept(site: &Site, dir: &Path) -> Kept {
+    let runtime = dir.join(nightshift_domain::layout::RUNTIME_FOLDER);
+    let copy = |name: &str| Some(runtime.join(name)).filter(|f| is_plain_file(f));
+    let beside = || {
+        let rules = site.table().path_at(LAYOUT_VERSION, "rules")?;
+        Some(dir.join(rules)).filter(|f| is_plain_file(f))
+    };
+    Kept {
+        own: copy(LAST_SHIFT).or_else(beside),
+        member: copy(LAST_MEMBER),
+        project: copy(LAST),
+    }
+}
+
 /// The shift folder that keeps the last rules that read: the armed marker's `run/` folder, for the
 /// shared rules file.
 fn copy_dir(site: &Site, shared: &Path) -> Option<PathBuf> {

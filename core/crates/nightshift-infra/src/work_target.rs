@@ -44,6 +44,13 @@ pub fn work_mode(site: &Site) -> Option<WorkMode> {
     WorkMode::parse(&records::first_line(&record)?)
 }
 
+/// Whether the project's work is files outside any Git repository, so nothing of it is committed and
+/// no worktree is made.
+#[must_use]
+pub fn outside_git(site: &Site) -> bool {
+    work_mode(site) == Some(WorkMode::Artifact)
+}
+
 /// The current shift's id: its snapshot's, when the snapshot is valid.
 #[must_use]
 pub fn policy_shift_id(site: &Site) -> Option<String> {

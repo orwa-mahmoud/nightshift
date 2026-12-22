@@ -68,6 +68,7 @@ export interface ProjectSummary {
 
 /** Paths the projects area serves besides the list itself. */
 export const PROJECT_PATHS = {
+  /** GET a `FolderListing` of `?path=`, or of the person's home; `?files=1` lists its files too. */
   folders: "/api/projects/folders",
   add: "/api/projects/add",
   remove: "/api/projects/remove",
@@ -230,7 +231,7 @@ export interface AcceptLinkResponse {
   readonly project: ProjectSummary;
 }
 
-/** One folder a person can pick as a project. */
+/** One folder a person can pick. */
 export interface FolderEntry {
   readonly name: string;
   readonly path: string;
@@ -240,7 +241,10 @@ export interface FolderEntry {
   readonly projectId?: string | null;
 }
 
-/** A folder's subfolders, where to go up, and the person's projects to jump to. */
+/** The query parameter that has a folder's files listed too, and what is hidden of both, such as `.env.test`. */
+export const FOLDER_FILES_PARAM = "files" as const;
+
+/** A folder's subfolders, where to go up, and the person's home to jump to. */
 export interface FolderListing {
   readonly path: string;
   readonly parent: string | null;
@@ -248,6 +252,8 @@ export interface FolderListing {
   /** The id of the listed project the folder itself is, as an entry's. */
   readonly projectId?: string | null;
   readonly entries: readonly FolderEntry[];
+  /** Its files; left out unless they were asked for. */
+  readonly files?: readonly Pick<FolderEntry, "name" | "path">[];
 }
 
 /** What adding a folder came to. */

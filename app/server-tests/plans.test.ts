@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { chmod, cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -235,6 +235,12 @@ describe("plans and decisions", () => {
     expect(reviewer?.problems.filter((problem) => !("host" in problem))).toEqual([]);
     const candidate = (await who()).find((agent) => agent.place === PLAN_PLACES.candidate && agent.number === 2);
     expect(candidate).toMatchObject({ item: 2, model: { value: "opus", from: "character" }, skills: [] });
+    // What the plan's lines leave open is built by the default agent of its own settings.
+    const planSettings = `/api/projects/${projectId}/settings?plan=alpha`;
+    expect((await call("POST", planSettings, { name: "agents.builder", value: { host: "claude", model: "haiku", effort: "" } })).status).toBe(200);
+    const open = (await who()).find((agent) => agent.place === PLAN_PLACES.candidate && agent.number === 1);
+    expect(open).toMatchObject({ item: 2, host: { value: "claude", from: "plan" }, model: { value: "haiku", from: "plan" } });
+    expect((await call("POST", planSettings, { name: "agents.builder", reset: true })).status).toBe(200);
     const { stdout } = await ns("agents", project, ["--plan", "Alpha", "--item", "aa11"]);
     expect(stdout).toContain(`review codex model gpt-5 as "Ada" (${ada.id}) with personal/charts`);
 
@@ -385,7 +391,7 @@ describe("plans and decisions", () => {
       push: { value: false, source: "built-in" },
     });
 
-    // Every setting of the plan starts from the project's; one of its own holds for it alone and says it differs.
+    // A setting of the plan starts from the project's; one of its own holds for it alone and says it differs.
     const settingsOf = async (query: string) => {
       const answer = await call("GET", `/api/projects/${projectId}/settings${query}`);
       expect(answer.status).toBe(200);
@@ -406,6 +412,29 @@ describe("plans and decisions", () => {
     expect((await call("POST", `${projectSettings}?plan=delta`, { name: "shift.isolation", value: "sideways" })).status).toBe(409);
     expect((await call("POST", projectSettings, { name: "shift.push", reset: true })).status).toBe(200);
 
+    // What has no effect for one plan is not offered there, and setting it there says where it belongs.
+    expect((await settingsOf(""))("catalogs.gates.paths")).toMatchObject({ kind: "paths", path: "folder", ordered: true, value: [] });
+    expect(ofPlan("catalogs.gates.paths")).toBeUndefined();
+    const elsewhere = await call("POST", `${projectSettings}?plan=delta`, { name: "catalogs.gates.paths", value: ["gates"] });
+    expect(elsewhere.status).toBe(409);
+    expect(await elsewhere.text()).toContain("for the project");
+
+    // An agent is given with its model and effort together, and a list names the entry it refuses.
+    const seat = { host: "claude", model: "opus", effort: "" };
+    expect((await call("POST", `${projectSettings}?plan=delta`, { name: "agents.builder", value: seat })).status).toBe(200);
+    expect((await settingsOf("?plan=delta"))("agents.builder")).toMatchObject({ kind: "seat", value: seat, source: "own" });
+    const copied = await call("POST", `${projectSettings}?plan=delta`, { name: "shift.copyIn", value: [".env", "../secret"] });
+    expect(copied.status).toBe(409);
+    expect(await copied.text()).toContain("entry 2");
+
+    // A setting that depends on another says so, and counts once that choice is made.
+    expect((await settingsOf("?plan=delta"))("receipts.progressTokens")).toMatchObject({ counts: false, needs: [{ name: "receipts.progressMode", values: ["tokens", "either"], except: false }] });
+    expect((await call("POST", `${projectSettings}?plan=delta`, { name: "receipts.progressMode", value: "either" })).status).toBe(200);
+    expect((await settingsOf("?plan=delta"))("receipts.progressTokens")).toMatchObject({ counts: true });
+    for (const name of ["agents.builder", "receipts.progressMode"]) {
+      expect((await call("POST", `${projectSettings}?plan=delta`, { name, reset: true })).status).toBe(200);
+    }
+
     // A plan written earlier says them in lines of its own: they are read, and leave its text once it is changed.
     const alpha = join(project, ".nightshift/plans/alpha/punch-list.md");
     const older = ALPHA.replace("## Items", "## Shift\n\n- Checks: never\n- Length: 2 hours\n\n## Items");
@@ -415,6 +444,33 @@ describe("plans and decisions", () => {
     expect((await call("POST", `/api/projects/${projectId}/plans/alpha/edits`, { op: "shift", hours: 4 })).status).toBe(200);
     expect(await readFile(alpha, "utf8")).toBe(ALPHA);
     expect(JSON.parse(await readFile(join(project, ".nightshift/plans/alpha/rules.json"), "utf8"))).toEqual({ shift: { verificationProfile: "fast", verificationEvery: "", hours: 4 } });
+  });
+
+  it("names the folder each setting's paths start from", async () => {
+    // The project's one repository sits in a folder of it.
+    await removeFolder(join(project, ".git"));
+    const code = join(project, "code");
+    await mkdir(code);
+    await run("git", ["init", "-q"], { cwd: code });
+    const path = `/api/projects/${projectId}/settings`;
+    const { settings } = (await (await call("GET", path)).json()) as RuleSettingsResponse;
+    const from = (name: string) => settings.find((setting) => setting.name === name)?.pathFrom;
+    const records = join(project, ".nightshift");
+    for (const [name, folder] of [["shift.copyIn", code], ["archive.root", records], ["handoff.templatePath", project]] as const) {
+      expect(await realpath(from(name) ?? ""), name).toBe(await realpath(folder));
+    }
+    expect(from("shift.push")).toBeNull();
+  });
+
+  it("refuses a folder to file in and a file of history rules that would be passed over", async () => {
+    const set = (name: string, value: string) => call("POST", `/api/projects/${projectId}/settings`, { name, value });
+    // Archive could file no shift there, and the history would be kept by the built-in rules.
+    for (const [name, value] of [["archive.root", join(root, "filed")], ["archive.root", "shifts"], ["archive.historyTemplatePath", join(root, "keep.md")]] as const) {
+      const refused = await set(name, value);
+      expect(refused.status, value).toBe(409);
+      expect(await refused.text(), value).toContain("inside");
+    }
+    expect((await set("archive.root", "filed")).status).toBe(200);
   });
 
   it("reads every plain way of saying how an item is checked, after a save and a reopen, without asking for one", async () => {

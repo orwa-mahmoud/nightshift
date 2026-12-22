@@ -479,6 +479,8 @@ fn owner_command(c: &Call<'_>, site: &Site, workspace: &Path) -> Option<Answer> 
         Shell::Other => return None,
         Shell::Forged => return Some(Answer::Deny(FORGED_DENY.into())),
         Shell::Mixed => return Some(Answer::Deny("BLOCKED: ns extend and ns set-rule change what the owner set for an armed shift, so each runs alone: one command, its values written out, with nothing before or after it. Name the shift with --shift.".into())),
+        // A waiting plan changes under the rules any other command runs under.
+        Shell::Alone(call) if crate::verbs::changes_a_plan(&call) => return None,
         Shell::Alone(call) => call,
     };
     // The command of another project finds no pass there and refuses itself.

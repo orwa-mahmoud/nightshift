@@ -19,7 +19,8 @@ use nightshift_domain::skill::SkillRef;
 use nightshift_domain::worker_choice::launch_choice;
 use nightshift_infra::cast::{self, Kept};
 use nightshift_infra::site::Site;
-use nightshift_infra::{hosts, plugin, shift_records, skills, worker};
+use nightshift_infra::{hosts, plan_choice, plugin, shift_records, skills, worker};
+use serde_json::Map;
 
 use crate::app::skills::{Listing, Skills};
 use crate::app::{characters, settings};
@@ -369,17 +370,21 @@ pub struct Seen {
 }
 
 /// Every agent the punch list `text` names, as each would work: the one answer the command line,
-/// the app and the start itself go by. `site` is the project, or the shift when it has started, and
-/// `asked` the agent the start is asked to run on.
+/// the app and the start itself go by. `site` is the project, or the shift when it has started,
+/// `plan` the folder of the plan `text` is of while it waits, whose own rules go before the
+/// project's, and `asked` the agent the start is asked to run on.
 ///
 /// # Errors
-/// A line names a character or a skill, and the person's cannot be read.
+/// A line names a character or a skill, and the person's cannot be read; or the plan's rules cannot
+/// be read.
 pub fn all(
     site: &Site,
+    plan: Option<&str>,
     text: &str,
     asked: Option<&HostSeat>,
 ) -> Result<(Vec<Seen>, Vec<Misread>), String> {
     let casting = Casting::of(site)?;
+    let own = plan.map_or_else(|| Ok(Map::new()), |key| plan_choice::own_rules(site, key))?;
     let (placed, misread) = cast::places_in(site, text);
     let main = match asked {
         Some(_) => casting.coordinator(&placed, asked),
@@ -402,23 +407,33 @@ pub fn all(
         let who = if place.place == Place::Coordinator {
             main.clone()
         } else {
-            let project = cast::project_seat(site, cast::rules_role(place.place));
-            casting.settled(&place.lines, &project, seat.as_ref())?.who
+            let role = cast::rules_role(place.place);
+            let settled =
+                |default: RoleSeat| casting.settled(&place.lines, &default, seat.as_ref());
+            match cast::plan_seat(site, &own, role) {
+                Some(default) => settled(default)?.who.with_default_of_plan(),
+                None => settled(cast::project_seat(site, role))?.who,
+            }
         };
         seen.push(Seen { place, who });
     }
     Ok((seen, misread))
 }
 
-/// What of the waiting plan `text` cannot work as it is written, a sentence each: an agent that
-/// cannot be started or whose character cannot be used, a line nobody can read, and a way of
-/// finding a winner that finds none. Its Coordinator is not among them: the start itself answers
-/// for that one.
+/// What of the waiting plan in the folder `plan`, whose text is `text`, cannot work as it is
+/// written, a sentence each: an agent that cannot be started or whose character cannot be used, a
+/// line nobody can read, and a way of finding a winner that finds none. Its Coordinator is not among
+/// them: the start itself answers for that one.
 ///
 /// # Errors
 /// As [`all`].
-pub fn ahead(site: &Site, text: &str, asked: &HostSeat) -> Result<Vec<String>, String> {
-    let (seen, misread) = all(site, text, Some(asked))?;
+pub fn ahead(
+    site: &Site,
+    plan: &str,
+    text: &str,
+    asked: &HostSeat,
+) -> Result<Vec<String>, String> {
+    let (seen, misread) = all(site, Some(plan), text, Some(asked))?;
     let mut out: Vec<String> = misread
         .iter()
         .filter(|m| !m.is_coordinators())

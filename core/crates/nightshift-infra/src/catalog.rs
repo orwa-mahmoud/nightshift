@@ -90,6 +90,13 @@ pub fn setting(site: Option<&Site>, name: &str, field: &str) -> Option<(String, 
     (!matches!(v.as_str(), "" | "null" | "[]")).then_some((legacy, v))
 }
 
+/// The setting that holds a catalog's `paths` or `template`: the one in force, else the one a first
+/// value is written to.
+#[must_use]
+pub fn setting_name(site: Option<&Site>, name: &str, field: &str) -> String {
+    setting(site, name, field).map_or_else(|| format!("catalogs.{name}.{field}"), |(key, _)| key)
+}
+
 /// The template in force for a catalog.
 #[must_use]
 pub fn template(plugin: &Path, site: Option<&Site>, name: &str) -> Option<PathBuf> {
@@ -110,6 +117,43 @@ pub struct Source {
     pub check: bool,
     pub report: bool,
     pub owned: bool,
+}
+
+/// How the folder of a [`Source`] stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    /// Its entries can be read.
+    Readable,
+    /// Nothing is there.
+    Missing,
+    /// It is not a folder, or it cannot be opened.
+    Unreadable,
+}
+
+impl Standing {
+    /// Its name, as a report and the app's contract spell it.
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Readable => "readable",
+            Self::Missing => "missing",
+            Self::Unreadable => "unreadable",
+        }
+    }
+}
+
+impl Source {
+    /// How its folder stands now.
+    #[must_use]
+    pub fn standing(&self) -> Standing {
+        if !self.dir.exists() {
+            Standing::Missing
+        } else if !self.dir.is_dir() || fs::read_dir(&self.dir).is_err() {
+            Standing::Unreadable
+        } else {
+            Standing::Readable
+        }
+    }
 }
 
 fn strings(json: &str) -> Option<Vec<String>> {
@@ -475,22 +519,15 @@ fn held(sources: &[Source], rule: &str, say: &mut dyn FnMut(Problem)) -> Vec<Hel
         .iter()
         .map(|s| {
             let mut held = Held::default();
-            if !s.dir.exists() {
-                if s.report {
-                    say(Problem::folder(format!(
-                        "configured folder missing: {}",
-                        s.label
-                    )));
-                }
-            } else if !s.dir.is_dir() || fs::read_dir(&s.dir).is_err() {
-                if s.report {
-                    say(Problem::folder(format!(
-                        "configured folder unreadable: {}",
-                        s.label
-                    )));
-                }
-            } else {
+            let standing = s.standing();
+            if standing == Standing::Readable {
                 scan(s, rule, &s.dir, "", &mut held, say);
+            } else if s.report {
+                say(Problem::folder(format!(
+                    "configured folder {}: {}",
+                    standing.key(),
+                    s.label
+                )));
             }
             held
         })

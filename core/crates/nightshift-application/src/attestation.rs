@@ -1007,7 +1007,7 @@ fn record_lines(site: &Site, filed: &[ShiftAt], signed: &[(Signed, bool)]) -> Ve
             .into_iter()
             .enumerate()
         {
-            let word = format!("plan.{}", line.action);
+            let word = nightshift_infra::plan_record::action_key(&line.action);
             let name = &line.who.person;
             let recorded = signed.iter().any(|(s, _)| {
                 let p = &s.payload;

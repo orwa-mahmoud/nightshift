@@ -69,6 +69,7 @@ const serve = (refuse?: (body: unknown) => Response | null, all: CatalogsRespons
     }
     if (url.endsWith("/catalogs")) return Response.json(all);
     if (url.endsWith("/api/projects")) return Response.json({ listPath: "/list", projects: projects.map((id) => ({ id, name: id === PROJECT ? "harbor" : id, path: `/work/${id}`, state: "ready" })) });
+    if (url.endsWith("/folders")) return Response.json({ setting: "catalogs.gates.paths", from: "/work/harbor", folders: [], template: { setting: "catalogs.gates.template", file: null, found: true } });
     if (url.includes("/entry?")) {
       const key = new URL(url, "http://app").searchParams.get("key") ?? "";
       read.push(key);

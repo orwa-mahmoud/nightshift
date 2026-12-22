@@ -94,7 +94,8 @@ const explained = (error: unknown): unknown => {
 export const PlanActions = () => {
   const client = useQueryClient();
 
-  const changed = (projectId: string, planKey: string) => Promise.all([client.invalidateQueries({ queryKey: QUERY_KEYS.plan(projectId, planKey) }), client.invalidateQueries({ queryKey: QUERY_KEYS.plans(projectId) })]);
+  /** Has a changed plan read again wherever it shows, the settings of its shift with it. */
+  const changed = (projectId: string) => Promise.all([QUERY_KEYS.plans(projectId), QUERY_KEYS.ruleSettingsOf(projectId)].map((queryKey) => client.invalidateQueries({ queryKey })));
 
   const canWork = useCanWork();
   const { agents } = useAgents();
@@ -129,7 +130,7 @@ export const PlanActions = () => {
       const { work } = await changePlanWork(projectId, planKey, change);
       return { projectId, planKey, link: planPagePath(projectId, planKey), order: work.order, suggestions: work.suggestions };
     } finally {
-      await changed(projectId, planKey);
+      await changed(projectId);
     }
   };
 
@@ -155,7 +156,7 @@ export const PlanActions = () => {
           } catch (error) {
             throw explained(error);
           } finally {
-            await changed(projectId, planKey);
+            await changed(projectId);
           }
         },
       }),
@@ -194,7 +195,7 @@ export const PlanActions = () => {
           ...(itemTemplate === null ? {} : { itemTemplate }),
           ...(profile === null ? {} : { profile }),
         });
-        await changed(projectId, plan.key);
+        await changed(projectId);
         return toldOf(projectId, plan);
       },
     }),
@@ -478,7 +479,7 @@ export const PlanActions = () => {
     if (itemId === null) throw new Error(`the item ${String(named)} got no id of its own`);
     const { placed, notes } = placing();
     const { plan: assigned } = await assignItem(projectId, planKey, itemId, await rolesGiven(args, item, placed));
-    await changed(projectId, planKey);
+    await changed(projectId);
     return { ...changedIn(projectId, assigned, itemId), ...noted(notes) };
   };
   useAction(

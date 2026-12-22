@@ -912,7 +912,6 @@
     "council": "一起规划"
   },
   "rules": {
-    "label": "全部设置",
     "intro": {
       "project": "项目的规则，每个计划和班次都从这里开始。此处的更改会作用于所有没有自己取值的计划和班次。",
       "plan": "此计划的班次从项目的设置开始。此处的更改只作用于此计划的班次，并在其开始时随之带入。",
@@ -922,24 +921,24 @@
     "onlyDiffering": "只看与项目不同的 ({{number}})",
     "noneDiffer": "没有与项目不同的设置。",
     "noMatch": "没有匹配的设置。",
-    "general": "常规",
-    "count": "设置：{{number}}",
-    "differingCount": "不同：{{number}}",
     "source": {
       "project": {
         "own": "为项目设置",
         "project": "为项目设置",
-        "built-in": "默认值"
+        "built-in": "默认值",
+        "profile": "来自配置方案"
       },
       "plan": {
         "own": "在此计划中设置",
         "project": "项目的设置",
-        "built-in": "默认值"
+        "built-in": "默认值",
+        "profile": "来自配置方案"
       },
       "shift": {
         "own": "为此班次设置",
         "project": "项目的设置",
-        "built-in": "默认值"
+        "built-in": "默认值",
+        "profile": "来自配置方案"
       }
     },
     "differs": "与项目不同",
@@ -947,13 +946,10 @@
     "defaultSays": "默认值：{{value}}",
     "useProject": "改用项目的设置",
     "useDefault": "改用默认值",
-    "deadlineElsewhere": "进行中班次的时长就是它的截止时间；请在显示班次截止时间的地方更改。",
     "none": "未设置",
     "empty": "空",
     "on": "开",
     "off": "关",
-    "notJson": "这不是有效的 JSON。",
-    "save": "保存",
     "set": {
       "shift": {
         "execution": {
@@ -966,11 +962,11 @@
         },
         "verificationEvery": {
           "name": "自定检查节奏",
-          "hint": "例如 \"3 items\" 或 \"45 minutes\"。选择自定节奏时使用。"
+          "hint": "每隔若干事项、分钟或小时，最后再一次。不填数字则按计划所写。"
         },
         "hours": {
           "name": "时长（小时）",
-          "hint": "编排好的班次可持续多久。留空则在编排时询问。"
+          "hint": "班次可持续多久。留空则做到完成为止，用 Hunt 时会询问你。"
         },
         "itemBudget": {
           "name": "每个事项的预算",
@@ -1006,11 +1002,12 @@
         },
         "copyIn": {
           "name": "要复制的私有文件",
-          "hint": "工作需要的被忽略文件，例如 .env.test。"
+          "hint": "工作需要的被忽略文件，按其在仓库中的路径填写，例如 .env.test。",
+          "empty": "不复制任何私有文件。"
         },
         "worktreeRoot": {
-          "name": "存放它们的文件夹",
-          "hint": "班次自己的文件夹建在哪里。"
+          "name": "班次文件夹的位置",
+          "hint": "在自己文件夹中工作的班次，其文件夹建在这里。"
         },
         "autoRemoveMergedWorktrees": {
           "name": "移除已合并的文件夹",
@@ -1114,7 +1111,13 @@
         },
         "cursorFlags": {
           "name": "Cursor 的权限标志",
-          "hint": "替换启动 Cursor 时的标志。"
+          "hint": "替换启动 Cursor 时的标志。",
+          "empty": "启动 Cursor 时的标志。",
+          "choices": {
+            "--force": "运行命令时不询问 (--force)",
+            "--trust": "信任该文件夹 (--trust)",
+            "--yolo": "--force 的另一名称 (--yolo)"
+          }
         }
       },
       "revivalPrompt": {
@@ -1160,7 +1163,8 @@
       "planRoom": {
         "blockedTools": {
           "name": "计划时关闭的工具",
-          "hint": "工具名，* 匹配任意内容。"
+          "hint": "工具名，* 匹配任意内容。",
+          "empty": "没有关闭任何工具。"
         },
         "blockedCommands": {
           "name": "计划时关闭的命令",
@@ -1170,7 +1174,8 @@
       "signing": {
         "require": {
           "name": "需要签名的操作",
-          "hint": "未签名则拒绝。"
+          "hint": "未签名则拒绝。",
+          "empty": "没有操作需要签名。"
         },
         "warn": {
           "name": "提醒未签名的操作",
@@ -1188,11 +1193,11 @@
         },
         "progressMinutes": {
           "name": "更新间隔（分钟）",
-          "hint": "按时间更新时使用。"
+          "hint": "进行中事项的页面隔多久再更新一次。"
         },
         "progressTokens": {
           "name": "更新间隔（令牌）",
-          "hint": "按令牌更新时使用。"
+          "hint": "进行中事项的页面隔多少令牌再更新一次。"
         },
         "usage": {
           "name": "记录每个事项的用量",
@@ -1230,6 +1235,14 @@
           "architecture": {
             "name": "组成图",
             "hint": "一张班次所涉部分的图，保持最新。"
+          },
+          "kindsPaths": {
+            "name": "证据：旧名称下的文件夹",
+            "hint": "当此目录的新设置为空时读取。"
+          },
+          "kindTemplatePath": {
+            "name": "证据：旧名称下的模板",
+            "hint": "当此目录的新设置为空时读取。"
           }
         }
       },
@@ -1256,7 +1269,22 @@
         },
         "sections": {
           "name": "包含的部分",
-          "hint": "哪些部分、什么顺序。留空则用内置顺序。"
+          "hint": "页面包含哪些部分，按此顺序。",
+          "empty": "内置的部分，按其自身顺序。",
+          "choices": {
+            "shift": "班次",
+            "usage": "令牌与时间",
+            "items": "完成的事项",
+            "review": "需要审阅的内容",
+            "interruptions": "中断",
+            "parked": "等你决定的事项",
+            "snags": "发现的问题",
+            "baseline": "开始前的检查",
+            "changed": "有何变化",
+            "architecture": "组成部分图",
+            "unsupported": "无法显示的内容",
+            "next": "接下来"
+          }
         },
         "templatePath": {
           "name": "页面模板",
@@ -1305,22 +1333,78 @@
           "hint": "0 表示一直保留。"
         },
         "policies": {
-          "name": "更多限制",
-          "hint": "按类别、时间、大小或数量。"
+          "name": "更多保留限制",
+          "hint": "按类别、时间、大小或数量。",
+          "empty": "没有其他限制。",
+          "fields": {
+            "category": {
+              "name": "针对什么",
+              "hint": "此限制针对的记录类型。"
+            },
+            "scope": {
+              "name": "仅限于",
+              "hint": "路径模式，* 匹配任意内容。留空则全部适用。"
+            },
+            "maxAgeDays": {
+              "name": "最长天数",
+              "hint": "更早的会提示删除。0 表示不限时间。"
+            },
+            "maxBytes": {
+              "name": "最大大小（字节）",
+              "hint": "保留最新的，总大小不超过此值。1 GB 为 1000000000。0 表示不限大小。"
+            },
+            "maxCount": {
+              "name": "保留数量",
+              "hint": "保留最新的若干项。0 表示不限数量。"
+            }
+          },
+          "choices": {
+            "filedShifts": "已归档的班次",
+            "runtimeLogs": "定时运行的日志",
+            "evidence": "已归档事项的证据",
+            "receipts": "已归档事项的回执",
+            "historyDetail": "精简历史的详情"
+          }
         },
         "exclude": {
-          "name": "从不考虑",
-          "hint": "{{records}} 内的路径模式。"
+          "name": "清理时跳过",
+          "hint": "清理旧记录时从不查看它们。{{records}} 内的路径模式。",
+          "empty": "没有排除任何内容。"
         },
         "pin": {
           "name": "始终保留",
-          "hint": "{{records}} 内的路径模式。"
+          "hint": "{{records}} 内的路径模式。",
+          "empty": "没有标记要保留的内容。"
         }
       },
       "agents": {
         "custom": {
           "name": "你添加的智能体",
-          "hint": "你自己的命令，每个有一个计划可用的名字。"
+          "hint": "你自己的命令，每个有一个计划可用的名字。",
+          "empty": "没有你自己的智能体。",
+          "fields": {
+            "command": {
+              "name": "命令",
+              "hint": "程序及其参数。{prompt} 会换成任务，{workdir} 会换成文件夹。"
+            },
+            "usage": {
+              "format": {
+                "name": "如何报告令牌",
+                "hint": "留空则不记录令牌。"
+              },
+              "inputTokens": {
+                "name": "输入令牌的位置",
+                "hint": "该行中的名称，例如 usage.input_tokens。"
+              },
+              "outputTokens": {
+                "name": "输出令牌的位置",
+                "hint": "该行中的名称，例如 usage.output_tokens。"
+              }
+            }
+          },
+          "choices": {
+            "json-line": "以 JSON 写在它输出的最后一行"
+          }
         },
         "fallbackAfter": {
           "name": "失败几次后换下一个智能体",
@@ -1331,21 +1415,13 @@
           "hint": "一直失败的智能体要搁置多久。"
         },
         "coordinator": {
-          "host": {
-            "name": "协调者：智能体",
-            "hint": "此角色使用的智能体。"
-          },
-          "model": {
-            "name": "协调者：模型",
-            "hint": "此角色使用的模型。"
-          },
-          "effort": {
-            "name": "协调者：思考强度",
-            "hint": "用智能体自己的说法。"
-          },
+          "name": "协调者",
+          "hint": "向新计划推荐的、负责运行班次的智能体。",
+          "empty": "未设置：班次开始时由你选择。",
           "fallback": {
             "name": "协调者：由谁接手",
-            "hint": "前一个无法继续时按顺序尝试。"
+            "hint": "前一个无法继续时按顺序尝试。",
+            "empty": "无人接手。"
           },
           "waitMinutes": {
             "name": "协调者：更换前的分钟数",
@@ -1353,39 +1429,23 @@
           }
         },
         "builder": {
-          "host": {
-            "name": "构建者：智能体",
-            "hint": "此角色使用的智能体。"
-          },
-          "model": {
-            "name": "构建者：模型",
-            "hint": "此角色使用的模型。"
-          },
-          "effort": {
-            "name": "构建者：思考强度",
-            "hint": "用智能体自己的说法。"
-          },
+          "name": "构建者",
+          "hint": "计划允许协助时，负责完成事项的智能体。",
+          "empty": "未设置：由计划指定，或由协调者选择。",
           "fallback": {
             "name": "构建者：由谁接手",
-            "hint": "前一个无法继续时按顺序尝试。"
+            "hint": "前一个无法继续时按顺序尝试。",
+            "empty": "无人接手。"
           }
         },
         "reviewer": {
-          "host": {
-            "name": "审阅者：智能体",
-            "hint": "此角色使用的智能体。"
-          },
-          "model": {
-            "name": "审阅者：模型",
-            "hint": "此角色使用的模型。"
-          },
-          "effort": {
-            "name": "审阅者：思考强度",
-            "hint": "用智能体自己的说法。"
-          },
+          "name": "审阅者",
+          "hint": "计划要求审阅时，检查成果的智能体。",
+          "empty": "未设置：由计划指定，或由协调者选择。",
           "fallback": {
             "name": "审阅者：由谁接手",
-            "hint": "前一个无法继续时按顺序尝试。"
+            "hint": "前一个无法继续时按顺序尝试。",
+            "empty": "无人接手。"
           }
         }
       },
@@ -1566,7 +1626,28 @@
       "plan": {
         "profile": {
           "name": "配置方案",
-          "hint": "一起选定的计划事项、契约、回执、晨间报告和权限。"
+          "hint": "一起选定的计划事项、契约、回执、晨间报告和权限。",
+          "empty": "无：各目录中推荐的条目"
+        }
+      },
+      "gates": {
+        "stacksPaths": {
+          "name": "检查：旧名称下的文件夹",
+          "hint": "当此目录的新设置为空时读取。"
+        },
+        "stackTemplatePath": {
+          "name": "检查：旧名称下的模板",
+          "hint": "当此目录的新设置为空时读取。"
+        }
+      },
+      "edgeCases": {
+        "packsPaths": {
+          "name": "边界情况：旧名称下的文件夹",
+          "hint": "当此目录的新设置为空时读取。"
+        },
+        "packTemplatePath": {
+          "name": "边界情况：旧名称下的模板",
+          "hint": "当此目录的新设置为空时读取。"
         }
       }
     },
@@ -1627,6 +1708,67 @@
       "inherit-recorded-scope": "与启动时相同",
       "host-grant": "按智能体授予",
       "host-default": "智能体自己的权限"
+    },
+    "more": "更多设置",
+    "ended": "此班次已结束。这些是当时生效的设置，不会再改变。",
+    "profileDecides": "这由项目的配置方案决定。要更改，请选择其他配置方案。",
+    "countsWhen": "仅当“{{name}}”为“{{value}}”时有效。",
+    "countsUnless": "“{{name}}”为“{{value}}”时无效。",
+    "needsNumber": "请输入不小于 {{min}} 的整数。",
+    "groupFor": {
+      "shift": "检查何时运行、可持续多久、成果如何处理。",
+      "questions": "只有你能回答的问题如何送达你。",
+      "place": "工作所在的文件夹，以及先放入的内容。",
+      "watch": "停止、达到用量上限或长时间无响应后如何继续。",
+      "guards": "不让智能体使用的命令、文件夹和权限。",
+      "records": "关于工作会记录什么、写给谁看。",
+      "archive": "已结束的班次放在哪里、保留多久。",
+      "agents": "由谁来做、由谁接手。",
+      "catalogs": "每个目录中你自己的文件夹和模板。"
+    },
+    "cadence": {
+      "unit": "数字的单位",
+      "items": "个事项",
+      "minutes": "分钟",
+      "hours": "小时"
+    },
+    "seat": {
+      "agent": "智能体",
+      "model": "模型",
+      "effort": "投入程度",
+      "agentOf": "智能体：{{name}}",
+      "modelOf": "模型：{{name}}",
+      "effortOf": "投入程度：{{name}}",
+      "cannot": "此智能体不能在班次中工作。请另选一个。",
+      "add": "添加智能体",
+      "addTo": "添加智能体：{{name}}"
+    },
+    "list": {
+      "empty": "列表中没有内容。",
+      "noFolders": "没有你自己的文件夹。",
+      "new": "新条目",
+      "newFor": "新条目：{{name}}",
+      "add": "添加",
+      "pick": "选择要添加的项",
+      "pickFor": "选择要添加的项：{{name}}",
+      "change": "更改",
+      "changeOne": "更改 {{name}}",
+      "remove": "移除 {{name}}",
+      "up": "上移 {{name}}",
+      "down": "下移 {{name}}",
+      "needsWords": "请先填写此项。",
+      "already": "{{name}} 已在列表中。",
+      "name": "名称",
+      "nameHint": "小写字母、数字和连字符。",
+      "addPath": {
+        "folder": "添加文件夹",
+        "file": "添加文件"
+      },
+      "choosePath": {
+        "folder": "选择文件夹",
+        "file": "选择文件"
+      },
+      "pickPath": "从磁盘中选择：{{name}}"
     }
   },
   "historyRules": {

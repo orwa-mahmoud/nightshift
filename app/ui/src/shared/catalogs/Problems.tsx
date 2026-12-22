@@ -33,7 +33,7 @@ export const EntryProblems = ({ problems }: Readonly<{ problems: readonly Catalo
 };
 
 /** The entries the plugin could not read, each with what is wrong and where. */
-export const Problems = ({ problems, onOpen }: Readonly<{ problems: readonly CatalogProblem[]; onOpen: (key: string) => void }>) => {
+export const Problems = ({ problems, onOpen }: Readonly<{ problems: readonly CatalogProblem[]; /** Opens an entry to be fixed; without it, the problems are only named. */ onOpen?: (key: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const wordsOf = useProblemWords();
   const brokenKeys = [...new Set(problems.flatMap((problem) => (problem.key === null ? [] : [problem.key])))];
@@ -47,7 +47,7 @@ export const Problems = ({ problems, onOpen }: Readonly<{ problems: readonly Cat
               <span dir="ltr">{problem.location ?? problem.key ?? ""}</span>
               {problem.line === null ? "" : ` · ${t("problems.line", { line: problem.line })}`}: {wordsOf(problem.text)}
             </Text>
-            {problem.key !== null && (
+            {problem.key !== null && onOpen !== undefined && (
               <Button size="compact-xs" variant="subtle" onClick={() => { if (problem.key !== null) onOpen(problem.key); }}>
                 {t("problems.open")}
               </Button>

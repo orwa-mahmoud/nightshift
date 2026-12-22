@@ -145,6 +145,34 @@ pub fn project_entry(
     Some((key, file))
 }
 
+/// What the profile `key` says of the permission `category`: `allow` or `deny`; `None` when it leaves
+/// it to the project's rules or cannot be read.
+#[must_use]
+pub fn permission(site: &Site, key: &str, category: &str) -> Option<&'static str> {
+    let (_, profile) = read(site, key).ok()?;
+    profile
+        .permissions
+        .iter()
+        .find(|(named, _)| *named == category)
+        .map(|(_, permission)| permission.word())
+}
+
+/// The category whose policy the setting `rule` is.
+#[must_use]
+pub fn category_of(rule: &str) -> Option<&str> {
+    rule.strip_prefix("elevation.")?.strip_suffix(".policy")
+}
+
+/// The project's profile and what it says of the setting `rule`, when that is a permission it
+/// decides, so the project's own value of it does not answer.
+#[must_use]
+pub fn decides(site: &Site, rule: &str) -> Option<(String, &'static str)> {
+    let category = category_of(rule)?;
+    let key = named_in(&crate::settings_view::project_rules(site).ok()?)?;
+    let word = permission(site, &key, category)?;
+    Some((key, word))
+}
+
 /// The rows the permissions of the profile `rows` choose add to the rules, as one `elevation`
 /// block of policies; `None` when the rows choose no profile, it sets no permission, or it cannot
 /// be read, which the next read of the profile reports. A lookup that reads the rules on its way

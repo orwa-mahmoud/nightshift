@@ -1210,6 +1210,9 @@
                   "properties": {
                     "format": {
                       "type": "string",
+                      "enum": [
+                        "json-line"
+                      ],
                       "description": "How tokens are read. json-line reads the last JSON line of the agent's output."
                     },
                     "inputTokens": {

@@ -757,6 +757,16 @@ pub fn introduced(site: &Site, rel: &str) -> BTreeMap<String, Introduced> {
     out
 }
 
+/// The key of every action Nightshift records that can be signed.
+#[must_use]
+pub fn known_actions() -> Vec<String> {
+    let plans = crate::plan_record::ACTIONS.map(crate::plan_record::action_key);
+    plans
+        .into_iter()
+        .chain([nightshift_domain::attestation::DISPUTE.to_owned()])
+        .collect()
+}
+
 /// What the rules ask of signatures.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SigningRules {

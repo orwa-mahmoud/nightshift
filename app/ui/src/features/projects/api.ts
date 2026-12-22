@@ -1,6 +1,6 @@
 import { API_PATHS, HTTP_STATUS } from "@contracts/api";
 import type { PluginStatus } from "@contracts/plugin";
-import type { AddProjectRequest, AddProjectResponse, FolderListing, FoundProjectsResponse, SetupRequest, SetupResponse } from "@contracts/projects";
+import type { AddProjectRequest, AddProjectResponse, FoundProjectsResponse, SetupRequest, SetupResponse } from "@contracts/projects";
 import { PROJECT_PATHS } from "@contracts/projects";
 import { type ProjectRemoval, type PurgeRefused, type PurgeRequest, type PurgeResponse, REMOVAL_PATHS } from "@contracts/removal";
 import { QUERY_KEYS } from "@core/constants";
@@ -12,13 +12,6 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 
 export const usePlugin = () =>
   useQuery({ queryKey: QUERY_KEYS.plugin, queryFn: ({ signal }) => getJson<PluginStatus>(API_PATHS.plugin, signal) });
-
-export const useFolders = (path: string | null, wanted: boolean) =>
-  useQuery({
-    queryKey: QUERY_KEYS.folders(path),
-    queryFn: ({ signal }) => getJson<FolderListing>(path === null ? PROJECT_PATHS.folders : `${PROJECT_PATHS.folders}?path=${encodeURIComponent(path)}`, signal),
-    enabled: wanted,
-  });
 
 /** Nightshift projects the agents have worked in that the list does not hold yet. */
 export const useFoundProjects = (wanted: boolean) =>

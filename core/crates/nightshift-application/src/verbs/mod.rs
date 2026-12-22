@@ -349,6 +349,14 @@ pub fn owner_change(
     }
 }
 
+/// Whether `call`, one of the owner's two commands, changes a plan that waits and nothing of a shift.
+#[must_use]
+pub fn changes_a_plan(call: &[String]) -> bool {
+    use nightshift_domain::owner_request::SET_RULE;
+    call.split_first()
+        .is_some_and(|(verb, args)| verb == SET_RULE && set_rule::of_a_plan(args))
+}
+
 /// The changes a call of `ns ask-owner` with `args` asks for, each as the call of `ns set-rule` that
 /// makes it.
 ///
