@@ -15,7 +15,7 @@ use nightshift_infra::control::{self, Left, Resolved};
 use nightshift_infra::process::{self, pid_alive, recorded, Alive};
 use nightshift_infra::site::Site;
 use nightshift_infra::{
-    gate_usage, lock, resources, shift_history, shift_log, shift_records, usage,
+    gate_usage, lock, resources, shift_history, shift_log, shift_records, shifts, usage,
 };
 
 fn fail(verb: &str, message: &str, code: u8) -> u8 {
@@ -117,6 +117,11 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
         Ok(s) => s,
         Err(why) => return (fail("stop-shift", &why, 1), None),
     };
+    // An order written here would not reach the clone that works it.
+    if let Some(shift) = site.selected_shift().filter(|s| shifts::from_another_clone(&site, s)) {
+        let why = format!("{}; stop it there", shifts::started_elsewhere(&shift));
+        return (fail("stop-shift", &why, 1), None);
+    }
     let mut rc = 0;
     let at = nightshift_infra::clock::epoch_now();
     let Ok(first) = control::write_stop(&site, reason) else {

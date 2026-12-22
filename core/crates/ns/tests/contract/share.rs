@@ -729,7 +729,11 @@ fn a_shift_a_teammate_started_goes_on_only_in_their_clone() {
         let (said, code) = b.start(["--plan", "harbor"]);
         assert_ne!(code, 0, "{kept:?} by its plan: {said}");
         let elsewhere = format!("{shift} was started in another clone");
+        let project = b.project.to_string_lossy().into_owned();
+        let stop = |verb| b.says(&[verb, "--project", &project, "--shift", &shift]);
         for (how, (said, code)) in [
+            ("stopped", stop("stop-shift")),
+            ("reset", stop("reset-shift")),
             ("by its name", b.start(["--shift", &shift])),
             (
                 "as the only one",
