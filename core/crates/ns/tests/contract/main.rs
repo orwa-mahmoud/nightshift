@@ -119,6 +119,7 @@ mod status;
 mod subagent_records;
 mod subagents;
 mod terminal;
+mod tick;
 mod usage;
 mod usage_pauses;
 mod usage_read;

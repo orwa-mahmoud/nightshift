@@ -24,7 +24,7 @@ use crate::state_dir::{is_plain_file, is_plain_folder, version_text};
 use crate::watchman_start::{self, Watching};
 use crate::work_mode::WorkMode;
 use crate::{
-    agents, evidence_compare, installs, lease, plugin, prefs, process, receipts, recovery,
+    agents, closing, evidence_compare, installs, lease, plugin, prefs, process, receipts, recovery,
     rules_check, shift_records, work_target, worker,
 };
 
@@ -312,31 +312,14 @@ pub fn latest_receipt_path(dir: &Path) -> Option<String> {
         .map(|(_, p)| p)
 }
 
-/// The labels of the ticked items whose receipt has no text the model wrote, in list order.
+/// The labels of the ticked items whose receipt has no text the model wrote, in list order: the
+/// receipt half of the closing check.
 #[must_use]
 pub fn missing_model_text_labels(site: &Site) -> Vec<String> {
-    let Some(text) = site
-        .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
-    else {
-        return Vec::new();
-    };
-    if !shift_records::receipts_enabled(site) {
-        return Vec::new();
-    }
-    let dir = receipts::dir(site);
-    nightshift_domain::punch::items(&text)
+    closing::ticked_missing(site)
         .into_iter()
-        .filter(|i| i.state == nightshift_domain::punch::ItemState::Ticked && !i.label.is_empty())
-        .filter(|i| {
-            let id = (!i.id.is_empty()).then_some(i.id.as_str());
-            let file = dir.join(format!("{}.md", receipts::base(site, &i.label, id)));
-            let written = fs::read_to_string(file).unwrap_or_default();
-            !nightshift_domain::receipt_sessions::model_lines(&written)
-                .lines()
-                .any(|l| !l.is_empty())
-        })
-        .map(|i| i.label)
+        .filter(|(_, lacks)| lacks.iter().any(closing::Missing::is_receipt))
+        .map(|(item, _)| item.label)
         .collect()
 }
 

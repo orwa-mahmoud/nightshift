@@ -28,6 +28,7 @@ pub mod catalog_shape;
 pub mod chat_wire;
 pub mod checkouts;
 pub mod clock;
+pub mod closing;
 pub mod commit_credit;
 pub mod competition;
 pub mod control;
