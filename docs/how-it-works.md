@@ -526,9 +526,10 @@ Add the public GitHub repo as a Cursor marketplace source
 marketplace file). The Cursor CLI (`agent`) runs the hooks shipped with an installed plugin. Its
 print mode (`agent -p`) runs the tool and session-end hooks, and neither the stop hook nor the
 prompt hook: the guards, the pulse and the receipts' notices work there, and nothing holds a turn
-that ends with open boxes. The Cursor watchman covers that: it revives a shift whose turn ended
-early, and when every box is ticked, a stop-work order is present, or the deadline has passed, and
-the bound session is gone or idle, it runs the same ending as the stop hook. A conversation held
+that ends with open boxes. A shift with every box ticked is clocked out as the session ends. The
+Cursor watchman covers the rest: it revives a shift whose turn ended early, and when every box is
+ticked, a stop-work order is present, or the deadline has passed, and the bound session is gone or
+idle, it runs the same ending as the stop hook. A conversation held
 over Cursor's Agent Client Protocol server (`agent acp`), as the app's chats are, runs no hook at
 all. A project
 `.cursor/hooks.json` is a separate source and is not required. One that points at

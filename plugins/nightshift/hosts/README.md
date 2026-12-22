@@ -71,6 +71,7 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_CONTEXT`, `NS_HOST_CONTEXT_EVENTS` | The template that hands the model extra context, with `@EVENT@` for the event name, and the events that carry it. |
 | `NS_HOST_SILENT_EVENTS` | Space-separated events whose hook output this host ignores. The pulse for one of them returns once the payload is read and finishes with its streams closed. |
 | `NS_HOST_OWNER_END_REASONS`, `NS_HOST_END_REASON_DEFAULT` | Session-end reasons that are the owner's hand on the door (`*` for every reason), and the reason a payload without one reports. |
+| `NS_HOST_END_REASONS_WITHOUT_STOP` | Session-end reasons before which the host runs no stop hook: a shift with every item ticked is clocked out then. Left out where a stop hook always runs. |
 | `NS_HOST_VOUCHES_ANCESTRY` | `1` when the hook's process ancestry identifies the interactive conversation, so its pid and start time are recorded. |
 | `NS_HOST_USAGE_SOURCE` | `transcript` when token use is read from the transcript the payload names, `payload` when it rides on the payload itself. |
 | `NS_HOST_USAGE_OVERLAP` | What is already counted inside what in the host's token figures, said once in the receipts. |

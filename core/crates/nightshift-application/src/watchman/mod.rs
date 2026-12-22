@@ -12,7 +12,7 @@ mod cursor;
 mod revival;
 mod start;
 
-pub(crate) use cursor::worker_ended;
+pub(crate) use cursor::{session_ended, worker_ended};
 pub use start::run;
 pub(crate) use start::shipped;
 
