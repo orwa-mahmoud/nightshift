@@ -2,16 +2,16 @@ import { type AgentModel, EFFORT_SUPPORT } from "@contracts/agents";
 import type { ChangeSessionRequest } from "@contracts/chat";
 import { MODEL_ROLES, modelConnectionKey } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, Popover, Select, Stack, Text } from "@mantine/core";
+import { Group, Select, Stack, Text } from "@mantine/core";
 import { connectionOf, modelChoiceLabel, useAgentTitle, useAgents } from "@shared/agents/use-agents";
+import { HostMark } from "@shared/agents/HostMark";
 import { ModelFlag } from "@shared/agents/ModelFlag";
 import { pickable } from "@shared/agents/model-choices";
 import { familiesOf, startingMember } from "@shared/agents/model-families";
 import { useModelPreferences } from "@shared/settings/use-settings";
-import { IconChevronDown } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useSessions } from "@shared/chat/api";
-import { RELEASES_FOCUS } from "@shared/ui/releases-focus";
+import { ChoiceMenu } from "./ChoiceMenu";
 
 const WIDTH = 280;
 /** The lists open inside the popover, so choosing in one does not count as a click outside it. */
@@ -78,7 +78,7 @@ const carriedChoices = (models: readonly AgentModel[], seat: ChatSeat): Choices 
  * The agent, model and effort a conversation runs on; changing one moves the conversation, keeping
  * it. The connection is the one Settings names for the agent, and a model left empty is its
  * default. The effort is offered as the model takes it, and where an agent has no way to apply
- * one the picker says so instead. It is one small button that names all three and opens them.
+ * one the picker says so instead. It is the agent's sign, which opens all three.
  */
 export const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatSeat; projectId: string | null; onChange: (change: ChangeSessionRequest) => void }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
@@ -98,51 +98,44 @@ export const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatS
   const runsOn = [title(seat.host), modelName, choices.effort].filter((part): part is string => part !== null && part !== "").join(" · ");
   return (
     <Group gap={4} wrap="nowrap">
-      <Popover position="top-start" shadow="md" width={WIDTH} trapFocus {...RELEASES_FOCUS}>
-        <Popover.Target>
-          <Button size="compact-sm" variant="subtle" color="gray" maw="100%" aria-label={t("runsOn", { seat: runsOn })} rightSection={<IconChevronDown size={14} aria-hidden />} data-testid="chat-seat">
-            <Text span size="xs" truncate>
-              {runsOn}
-            </Text>
-          </Button>
-        </Popover.Target>
-        <Popover.Dropdown>
-          <Stack gap="xs">
-            <Select
-              size="xs"
-              comboboxProps={INSIDE}
-              label={t("host")}
-              data={usable.map((value) => ({ value, label: title(value) }))}
-              value={seat.host}
-              onChange={(value) => { if (value !== null && value !== seat.host) onChange({ host: value }); }}
-              allowDeselect={false}
-            />
-            <Select
-              size="xs"
-              comboboxProps={INSIDE}
-              label={t("model")}
-              placeholder={t("defaultModel")}
-              data={choices.models}
-              value={choices.model}
-              onChange={(value) => { const model = choices.modelFor(value); if (model !== seat.model) onChange({ model }); }}
-              searchable
-              clearable
-            />
-            <Select
-              size="xs"
-              comboboxProps={INSIDE}
-              label={t("effort")}
-              placeholder={effortSupport === EFFORT_SUPPORT.none ? t("effortInModel") : t("defaultEffort")}
-              data={choices.efforts}
-              value={choices.effort}
-              onChange={(value) => { choices.pickEffort(value, onChange); }}
-              disabled={effortSupport === EFFORT_SUPPORT.none}
-              clearable
-            />
-            <Text size="xs" c="dimmed">{t("seatApart", { agent: title(seat.host) })}</Text>
-          </Stack>
-        </Popover.Dropdown>
-      </Popover>
+      <ChoiceMenu sign={<HostMark host={seat.host} />} says={t("runsOn", { seat: runsOn })} width={WIDTH} testId="chat-seat">
+        <Stack gap="xs">
+          <Select
+            size="xs"
+            comboboxProps={INSIDE}
+            label={t("host")}
+            data={usable.map((value) => ({ value, label: title(value) }))}
+            value={seat.host}
+            leftSection={<HostMark host={seat.host} size={16} />}
+            renderOption={({ option }) => <Group gap="xs" wrap="nowrap"><HostMark host={option.value} size={16} />{option.label}</Group>}
+            onChange={(value) => { if (value !== null && value !== seat.host) onChange({ host: value }); }}
+            allowDeselect={false}
+          />
+          <Select
+            size="xs"
+            comboboxProps={INSIDE}
+            label={t("model")}
+            placeholder={t("defaultModel")}
+            data={choices.models}
+            value={choices.model}
+            onChange={(value) => { const model = choices.modelFor(value); if (model !== seat.model) onChange({ model }); }}
+            searchable
+            clearable
+          />
+          <Select
+            size="xs"
+            comboboxProps={INSIDE}
+            label={t("effort")}
+            placeholder={effortSupport === EFFORT_SUPPORT.none ? t("effortInModel") : t("defaultEffort")}
+            data={choices.efforts}
+            value={choices.effort}
+            onChange={(value) => { choices.pickEffort(value, onChange); }}
+            disabled={effortSupport === EFFORT_SUPPORT.none}
+            clearable
+          />
+          <Text size="xs" c="dimmed">{t("seatApart", { agent: title(seat.host) })}</Text>
+        </Stack>
+      </ChoiceMenu>
       <ModelFlag seat={seat.model === null ? null : { host: seat.host, ...(seat.connection === null ? {} : { connection: seat.connection }), model: seat.model }} />
     </Group>
   );

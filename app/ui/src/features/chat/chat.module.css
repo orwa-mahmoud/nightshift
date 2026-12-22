@@ -140,12 +140,23 @@
   list-style: none;
 }
 
-.mode {
-  flex: none;
-  max-width: 100%;
+/* A choice of the conversation in the message box: a sign and a small arrow, as tall as the buttons beside it. */
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 34px;
+  padding-inline: 6px 4px;
+  border-radius: var(--mantine-radius-default);
+  color: var(--mantine-color-gray-light-color);
 }
 
-/* What the conversation runs on and when it asks, side by side, or one above the other where the box is narrow. */
+.choice:hover,
+.choice[aria-expanded="true"] {
+  background: var(--mantine-color-gray-light-hover);
+}
+
+/* What the conversation runs on and when it asks, side by side. */
 .runs {
   flex: 1;
   min-width: 0;

@@ -1,23 +1,27 @@
 import { APPROVAL_POLICIES, type ApprovalPolicy } from "@contracts/catalog";
 import { type Delegation, DELEGATION_LEVELS } from "@contracts/delegation";
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, Popover, Radio, Stack, Text } from "@mantine/core";
+import { Button, Group, Radio, Stack, Text } from "@mantine/core";
 import { useFailureText } from "@shared/api/failure";
 import { reportError } from "@shared/api/report-error";
 import { refreshDelegations, revokeDelegation, useDelegations } from "@shared/delegation/api";
 import { kindOf, useChangeWords } from "@shared/delegation/change-words";
 import { projectById, useProjects } from "@shared/projects/use-projects";
-import { RELEASES_FOCUS } from "@shared/ui/releases-focus";
-import { IconBolt, IconChevronDown, IconShieldCheck, IconShieldHalf } from "@tabler/icons-react";
+import { IconBolt, IconHandStop, IconShieldHalf } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { ChoiceMenu } from "./ChoiceMenu";
 import classes from "./chat.module.css";
 
 const WIDTH = 320;
-const ICON = 14;
 const CHOICES = Object.values(APPROVAL_POLICIES);
-const ICONS = { [APPROVAL_POLICIES.writes]: IconShieldCheck, [APPROVAL_POLICIES.destructive]: IconShieldHalf, [APPROVAL_POLICIES.never]: IconBolt } as const;
+/** A raised hand stops and asks, half a shield asks about what matters, and a bolt goes ahead. */
+const SIGNS = { [APPROVAL_POLICIES.writes]: IconHandStop, [APPROVAL_POLICIES.destructive]: IconShieldHalf, [APPROVAL_POLICIES.never]: IconBolt } as const;
+const Sign = ({ mode }: Readonly<{ mode: ApprovalPolicy }>) => {
+  const Icon = SIGNS[mode];
+  return <Icon size={18} style={{ flex: "none" }} aria-hidden />;
+};
 
 /** One kind of change the person allowed here, and the way to take it back. */
 const Allowed = ({ delegation, onTaken }: Readonly<{ delegation: Delegation; onTaken: () => void }>) => {
@@ -67,41 +71,33 @@ const AllowedHere = ({ sessionId, onTaken }: Readonly<{ sessionId: string | null
 };
 
 /**
- * Whether this conversation's agent asks before it changes Nightshift's records. It says the choice
- * in words and opens the others, with what was allowed here so far. What the agent may do with files
+ * Whether this conversation's agent asks before it changes Nightshift's records. Its sign tells the
+ * choice and opens the others, with what was allowed here so far. What the agent may do with files
  * and commands is the agent's own permission, and is not chosen here.
  */
 export const AskMode = ({ sessionId, mode, agent, onChange }: Readonly<{ sessionId: string | null; mode: ApprovalPolicy; agent: string; onChange: (mode: ApprovalPolicy) => void }>) => {
   const { t } = useTranslation(NAMESPACES.approval);
   const { t: tSettings } = useTranslation(NAMESPACES.settings);
-  const Icon = ICONS[mode];
   /** Takes the focus from a row that is taken back, so the keyboard stays in the menu. */
   const menu = useRef<HTMLDivElement>(null);
   return (
-    <Popover position="top-start" shadow="md" width={WIDTH} trapFocus {...RELEASES_FOCUS}>
-      <Popover.Target>
-        <Button size="compact-sm" variant="subtle" color="gray" className={classes.mode} aria-label={t("mode.label", { mode: t(`mode.${mode}`) })} leftSection={<Icon size={ICON} aria-hidden />} rightSection={<IconChevronDown size={ICON} aria-hidden />} data-testid="chat-mode" data-mode={mode}>
-          <Text span size="xs" truncate>{t(`mode.${mode}`)}</Text>
-        </Button>
-      </Popover.Target>
-      <Popover.Dropdown data-testid="chat-mode-menu">
-        <Stack gap="sm" ref={menu} tabIndex={-1} style={{ outline: "none" }}>
-          <Radio.Group
-            label={t("mode.title")}
-            value={mode}
-            onChange={(value) => {
-              const chosen = CHOICES.find((choice) => choice === value);
-              if (chosen !== undefined && chosen !== mode) onChange(chosen);
-            }}
-          >
-            <Stack gap="xs" mt="xs">
-              {CHOICES.map((choice) => <Radio key={choice} size="xs" value={choice} label={tSettings(`askBefore.${choice}`)} />)}
-            </Stack>
-          </Radio.Group>
-          <Text size="xs" c="dimmed">{t("mode.apart", { agent })}</Text>
-          <AllowedHere sessionId={sessionId} onTaken={() => { menu.current?.focus(); }} />
-        </Stack>
-      </Popover.Dropdown>
-    </Popover>
+    <ChoiceMenu sign={<Sign mode={mode} />} says={t("mode.label", { mode: t(`mode.${mode}`) })} width={WIDTH} testId="chat-mode">
+      <Stack gap="sm" ref={menu} tabIndex={-1} style={{ outline: "none" }}>
+        <Radio.Group
+          label={t("mode.title")}
+          value={mode}
+          onChange={(value) => {
+            const chosen = CHOICES.find((choice) => choice === value);
+            if (chosen !== undefined && chosen !== mode) onChange(chosen);
+          }}
+        >
+          <Stack gap="xs" mt="xs">
+            {CHOICES.map((choice) => <Radio key={choice} size="xs" value={choice} label={<Group gap={6} wrap="nowrap"><Sign mode={choice} />{tSettings(`askBefore.${choice}`)}</Group>} />)}
+          </Stack>
+        </Radio.Group>
+        <Text size="xs" c="dimmed">{t("mode.apart", { agent })}</Text>
+        <AllowedHere sessionId={sessionId} onTaken={() => { menu.current?.focus(); }} />
+      </Stack>
+    </ChoiceMenu>
   );
 };

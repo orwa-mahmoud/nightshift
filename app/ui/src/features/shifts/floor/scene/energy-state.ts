@@ -1,5 +1,6 @@
 import { type Availability, AVAILABILITY } from "@contracts/timeline";
 import { SECOND_MS } from "@core/time";
+import { accentOf } from "@shared/agents/host-look";
 import type { Box, Spot } from "./energy-route";
 
 /** One limit of an allowance, such as five hours or a week, as it stood at its last reading. Times are in milliseconds since the epoch. */
@@ -113,29 +114,6 @@ const SETTLES_MS = 6 * SECOND_MS;
 const settlesOf = ({ settles }: EnergyInput["clock"], from: number): number => settles?.(from) ?? from + SETTLES_MS;
 const PULSE_MS = 0.9 * SECOND_MS;
 const FULL = 100;
-
-const ACCENTS: ReadonlyMap<string, string> = new Map([
-  ["claude", "#ee8434"],
-  ["codex", "#2fa866"],
-  ["cursor", "#3f86e0"],
-  ["antigravity", "#8f63dc"],
-]);
-/** The hues the accents above leave free, each from and to. */
-const FREE_HUES = [[48, 100], [172, 194], [288, 350]] as const;
-
-const hashOf = (text: string): number => Array.from(text).reduce((hash, character) => Math.imul(hash ^ (character.codePointAt(0) ?? 0), 16777619) >>> 0, 2166136261);
-
-/** A provider's colour; one not known in advance gets a hue from its key, the same every time. */
-export const accentOf = (provider: string): string => {
-  const known = ACCENTS.get(provider);
-  if (known !== undefined) return known;
-  let along = hashOf(provider) % FREE_HUES.reduce((sum, [from, to]) => sum + to - from, 0);
-  for (const [from, to] of FREE_HUES) {
-    if (along < to - from) return `hsl(${String(from + along)}, 62%, 46%)`;
-    along -= to - from;
-  }
-  return `hsl(${String(FREE_HUES[0][0])}, 62%, 46%)`;
-};
 
 /** How far a move that takes from `from` to `to` has come, slow at both ends. */
 const eased = (time: number, from: number, to: number): number => {

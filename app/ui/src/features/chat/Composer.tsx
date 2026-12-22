@@ -150,7 +150,7 @@ export const Composer = ({ conversation, onSend, busy, blocked = false, aside, s
           )}
         </FileButton>
         {records}
-        <Group gap={2} className={classes.runs}>
+        <Group gap={2} wrap="nowrap" className={classes.runs}>
           {seat}
           {mode}
         </Group>

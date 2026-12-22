@@ -100,7 +100,7 @@ describe("files and records in a message", () => {
     open(null);
     const box = await screen.findByRole("textbox", { name: "Write a message" });
     // The conversation starts on the first agent the server offers.
-    await waitFor(() => { expect(screen.getByTestId("chat-seat")).toHaveTextContent("Claude Code"); });
+    await waitFor(() => { expect(screen.getByTestId("chat-seat")).toHaveAccessibleName(/Claude Code/); });
     const notes = new File(["the notes"], "notes.txt", { type: "text/plain" });
     fireEvent.drop(screen.getByTestId("chat-composer"), { dataTransfer: { files: [notes], types: ["Files"] } });
 

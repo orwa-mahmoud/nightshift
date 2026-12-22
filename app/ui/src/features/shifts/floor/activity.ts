@@ -1,5 +1,6 @@
 import { AGENT_ROLES } from "@contracts/shifts";
 import { type AllowanceReading, AVAILABILITY, RECORD_KINDS, type RecordStamp, REVIEW_STEPS, type TimelineEvent, TIMELINE_KINDS, type TimelineRecord, type TimelineResponse, type TimelineSeat } from "@contracts/timeline";
+import { lettersOf } from "@shared/agents/host-look";
 import { COORDINATOR, workerId } from "./replay";
 import type { CompetitionRecord, CompetitionStep } from "./scene/competition-state";
 import type { EnergyDispenser, EnergyWindow } from "./scene/energy-state";
@@ -288,7 +289,7 @@ export const energyAt = (activity: FloorActivity, at: number, names: AllowanceNa
     const count = (counts.get(host) ?? 0) + 1;
     counts.set(host, count);
     const number = several.has(host) ? count : null;
-    return { id, provider: host, label: names.allowance(host, number), mark: `${host.slice(0, 1).toUpperCase()}${host.slice(1, 2)}${number === null ? "" : String(number)}`, windows: windowsOf(readings, at, names) };
+    return { id, provider: host, label: names.allowance(host, number), mark: `${lettersOf(host)}${number === null ? "" : String(number)}`, windows: windowsOf(readings, at, names) };
   });
   const draws = new Map<string, Draw>();
   for (const { agentId, source } of past) draws.set(agentId, { dispenserId: source, waitsSince: waitOf(activity, agentId, at) });
