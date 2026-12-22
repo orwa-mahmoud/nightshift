@@ -127,10 +127,12 @@ fn pattern_problem(rows: &[Row]) -> Option<String> {
             !pattern.is_empty() && !valid_ere(&pattern)
         })
         .map(|r| {
-            format!(
-                "elevation.{}.pattern is not a valid extended regular expression",
-                r.p2
-            )
+            crate::elevation::unchecked().unwrap_or_else(|| {
+                format!(
+                    "elevation.{}.pattern is not a valid extended regular expression",
+                    r.p2
+                )
+            })
         })
 }
 

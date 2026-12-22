@@ -7,7 +7,21 @@ use crate::support::{execute, files_under, Fixture};
 
 const PLAN: &str = "# Punch List — Night Work\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n";
 
+/// A project on the layout this release writes.
+fn current(name: &str) -> Fixture {
+    let f = Fixture::new(name);
+    f.file(
+        "state-version",
+        &format!("{}\n", nightshift_domain::layout::LAYOUT_VERSION),
+    );
+    f
+}
+
 fn dispatch(f: &Fixture, args: &[&str]) -> (String, String, i32) {
+    dispatch_with(f, args, &[])
+}
+
+fn dispatch_with(f: &Fixture, args: &[&str], env: &[(&str, &str)]) -> (String, String, i32) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
     command
         .arg("dispatch")
@@ -23,7 +37,8 @@ fn dispatch(f: &Fixture, args: &[&str]) -> (String, String, i32) {
         )
         .env_remove("CLAUDE_PROJECT_DIR")
         .env_remove("CODEX_PROJECT_DIR")
-        .env_remove("CURSOR_PROJECT_DIR");
+        .env_remove("CURSOR_PROJECT_DIR")
+        .envs(env.iter().copied());
     execute(command, None)
 }
 
@@ -74,11 +89,7 @@ fn newer_state_is_read_and_stopped_but_never_written() {
 
 #[test]
 fn current_state_is_written_as_before() {
-    let f = Fixture::new("current-state");
-    f.file(
-        "state-version",
-        &format!("{}\n", nightshift_domain::layout::LAYOUT_VERSION),
-    );
+    let f = current("current-state");
     let (out, err, code) = dispatch(&f, &["plan-new", "--name", "Another"]);
     assert_eq!(code, 0, "{out}{err}");
     assert!(out.contains("wrote "), "{out}{err}");
@@ -87,10 +98,7 @@ fn current_state_is_written_as_before() {
 /// A command run in one project for another names the one it wrote to.
 #[test]
 fn a_command_names_the_project_it_acts_on() {
-    let (f, other) = (Fixture::new("stands-in"), Fixture::new("named"));
-    let current = format!("{}\n", nightshift_domain::layout::LAYOUT_VERSION);
-    f.file("state-version", &current);
-    other.file("state-version", &current);
+    let (f, other) = (current("stands-in"), current("named"));
     let named = other.project.to_string_lossy();
 
     let (out, err, code) = dispatch(&f, &["plan-new", "--name", "Lamps", "--project", &named]);
@@ -98,4 +106,25 @@ fn a_command_names_the_project_it_acts_on() {
     assert_eq!(out.lines().next(), Some(&*format!("workspace {named}")));
     assert!(other.project.join(".nightshift/plans/lamps").is_dir());
     assert!(!f.project.join(".nightshift/plans").exists());
+}
+
+/// A start where nothing can be written in the temporary folder says so, and blames no rule.
+#[cfg(unix)]
+#[test]
+fn a_start_with_no_temporary_folder_names_the_folder() {
+    let f = current("no-temp");
+    let template =
+        include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
+    f.file("rules.json", template);
+    f.file("runtime/work-mode", "artifact\n");
+    let start = ["start-preflight", "--host", "claude"];
+
+    let (out, _, _) = dispatch(&f, &start);
+    assert!(out.contains("ok rules readable"), "{out}");
+    let (out, _, _) = dispatch_with(&f, &start, &[("TMPDIR", "/nonexistent")]);
+    assert!(
+        out.contains("nothing can be written in /nonexistent"),
+        "{out}"
+    );
+    assert!(!out.contains("accepted shape"), "{out}");
 }

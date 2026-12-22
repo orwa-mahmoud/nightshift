@@ -67,6 +67,17 @@ pub fn matches_case(pattern: &str, lines: &[String], insensitive: bool) -> Optio
     Some(hit)
 }
 
+/// Why a refused pattern is not at fault: this system can check none. `None` where it can.
+#[must_use]
+pub fn unchecked() -> Option<String> {
+    matches("x", &[]).is_none().then(|| {
+        format!(
+            "no pattern can be checked: grep does not start, or nothing can be written in {}",
+            std::env::temp_dir().display()
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

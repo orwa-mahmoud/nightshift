@@ -168,9 +168,9 @@ fn usable(rule: &Rule, value: Option<&Value>) -> Result<(), String> {
     let pattern = PATTERNS.contains(&name.as_str())
         || (name.starts_with("elevation.") && name.ends_with(".pattern"));
     match value.and_then(Value::as_str).filter(|_| pattern) {
-        Some(text) if !text.is_empty() && elevation::matches(text, &[]).is_none() => Err(format!(
+        Some(text) if !text.is_empty() && elevation::matches(text, &[]).is_none() => Err(elevation::unchecked().unwrap_or_else(|| format!(
             "{name} is not a valid extended regular expression, so the guard it configures could not run"
-        )),
+        ))),
         _ => Ok(()),
     }
 }

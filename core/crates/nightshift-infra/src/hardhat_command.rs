@@ -54,6 +54,14 @@ fn valid_ere(pattern: &str) -> bool {
     elevation::matches(pattern, &[]).is_some()
 }
 
+/// The refusal of a command while the pattern of `setting`, kept in `place`, cannot be used.
+fn pattern_refused(setting: &str, place: &str) -> String {
+    elevation::unchecked().map_or_else(
+        || format!("BLOCKED: {setting} is not a valid extended regular expression, so the guard it configures cannot run. Fix the pattern in {place}."),
+        |why| format!("BLOCKED: {why}, so the guards cannot run."),
+    )
+}
+
 /// Whether `pattern` matches `subject` the way `grep -E` (or `grep -iE`) matches a text of
 /// several lines: on any of its lines.
 fn ere_match(pattern: &str, subject: &str, insensitive: bool) -> bool {
@@ -627,7 +635,10 @@ fn elevation_reason(site: &Site, scrubbed: &str) -> Option<String> {
             continue;
         }
         if !valid_ere(&pattern) {
-            return Some(format!("BLOCKED: elevation.{category}.pattern is not a valid extended regular expression, so the guard it configures cannot run. Fix the pattern in {}.", site.name("rules")));
+            return Some(pattern_refused(
+                &format!("elevation.{category}.pattern"),
+                &site.name("rules"),
+            ));
         }
         let subject = if category == "containers" {
             &full
@@ -661,7 +672,10 @@ pub fn command_reason(
         ("NEVER_COMMIT_PATTERNS", &k.never_commit),
     ] {
         if !pattern.is_empty() && !valid_ere(pattern) {
-            return Some(format!("BLOCKED: NIGHTSHIFT_{name} is not a valid extended regular expression, so the guard it configures cannot run. Fix the pattern in your session settings."));
+            return Some(pattern_refused(
+                &format!("NIGHTSHIFT_{name}"),
+                "your session settings",
+            ));
         }
     }
     if let Some(r) = protected_reason(site, k, cmd, scrubbed, cwd) {

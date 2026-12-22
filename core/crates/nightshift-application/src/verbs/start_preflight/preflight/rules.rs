@@ -25,13 +25,19 @@ impl Main<'_> {
                 true
             }
             Check::Broken(reason) => {
-                v.refuse(&format!(
-                    "rules rules.json is not the accepted shape: {reason}"
-                ));
-                v.repair(&format!(
-                    "fix that named reason in {} or re-run Setup; never half-apply a broken file",
-                    rules.display()
-                ));
+                // The rules are not at fault where this system can check no pattern in them.
+                if let Some(why) = nightshift_infra::elevation::unchecked() {
+                    v.refuse(&format!("rules {why}"));
+                    v.repair("give this command a temporary folder it can write in, and grep on its PATH, then run it again");
+                } else {
+                    v.refuse(&format!(
+                        "rules rules.json is not the accepted shape: {reason}"
+                    ));
+                    v.repair(&format!(
+                        "fix that named reason in {} or re-run Setup; never half-apply a broken file",
+                        rules.display()
+                    ));
+                }
                 false
             }
             Check::Missing if exists_or_link(&rules) => {
