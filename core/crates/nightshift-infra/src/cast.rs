@@ -322,6 +322,23 @@ pub fn no_agent(site: &Site, name: &str) -> Option<String> {
     Some(fits::AGENT.refusal(name, agents))
 }
 
+/// Why `name` cannot be the project's agent for `role`, a role as the rules call it: as [`no_agent`]
+/// says, and for the Coordinator also that the project added it, since a shift is watched and brought
+/// back only on a host. `None` for an agent that can.
+#[must_use]
+pub fn cannot_be(site: &Site, role: &str, name: &str) -> Option<String> {
+    if role != rules_role(Place::Coordinator) || hosts::known(name) {
+        return no_agent(site, name);
+    }
+    if !agents(site).iter().any(|agent| agent == name) {
+        return Some(hosts::no_host(name));
+    }
+    Some(format!(
+        "{name} is an agent of your own, which works items and cannot coordinate a shift; agents that can: {}",
+        hosts::names().join(", ")
+    ))
+}
+
 /// Why words that name an agent cannot be read in the project: for an agent it does not have, the
 /// ones it has.
 #[must_use]

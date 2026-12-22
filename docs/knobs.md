@@ -651,7 +651,7 @@ is a filled example.
 
 | Key | Default | What it records |
 |---|---|---|
-| `host` | `""` | One of `claude`, `codex`, `cursor`, `antigravity` |
+| `host` | `""` | One of `claude`, `codex`, `cursor`, `antigravity`; for a Builder and a Reviewer also a name under `agents.custom`, with `model` and `effort` left empty |
 | `model` | `""` | A model id from `ns hosts` for that host |
 | `effort` | `""` | An effort, in that host's own spelling |
 | `fallback` | `[]` | Later choices, in order. Each entry has its own `host`, `model` and `effort` |

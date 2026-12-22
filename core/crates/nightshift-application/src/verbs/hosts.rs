@@ -1,10 +1,10 @@
-//! `ns hosts`: which host CLIs are installed, and the models they offer.
+//! `ns hosts`: which host CLIs are installed and the models they offer, and the agents a project adds.
 
 use std::fmt::Write as _;
 
 use nightshift_domain::agent_identity::Config;
 use nightshift_infra::hosts::{names, no_host, on_path};
-use nightshift_infra::worker;
+use nightshift_infra::{cast, worker};
 use serde_json::{json, Value};
 
 use crate::host_registry::report;
@@ -133,16 +133,7 @@ pub fn run(args: &[String]) -> u8 {
             eprintln!("hosts: unknown argument: {first}");
             return 1;
         }
-        let Some(facts) = facts(first, &config) else {
-            eprintln!("hosts: {}", no_host(first));
-            return 1;
-        };
-        if json {
-            println!("{facts}");
-        } else {
-            print!("{}", block(&facts));
-        }
-        return 0;
+        return one(first, &config, json);
     }
     let all: Vec<Value> = names()
         .iter()
@@ -154,49 +145,98 @@ pub fn run(args: &[String]) -> u8 {
     }
     let blocks: Vec<String> = all.iter().map(block).collect();
     print!("{}", blocks.join("\n"));
-    print!("{}", custom_report());
+    let added = project_site().map_or_default(|site| added_to(&site));
+    if !added.is_empty() {
+        println!();
+    }
+    for agent in &added {
+        print!("{}", agent.block());
+    }
     0
 }
 
-/// One block per custom worker the workspace's rules name, after the host blocks.
-fn custom_report() -> String {
-    let project = super::host_project();
-    let Ok(workspace) = workspace_root(&project) else {
-        return String::new();
-    };
-    let Ok(site) = Site::open(&workspace, super::named_shift()) else {
-        return String::new();
-    };
-    let Some(rules) = worker::custom_rules(&site) else {
-        return String::new();
-    };
-    let mut out = String::new();
-    for (i, name) in worker::custom_names(&rules).iter().enumerate() {
-        if i == 0 {
-            out.push('\n');
+/// Prints the one agent `name`: a host, or an agent the project adds.
+fn one(name: &str, config: &Config, json: bool) -> u8 {
+    if let Some(facts) = facts(name, config) {
+        if json {
+            println!("{facts}");
+        } else {
+            print!("{}", block(&facts));
         }
+        return 0;
+    }
+    let site = project_site();
+    let added = site.as_ref().map_or_default(added_to);
+    if let Some(agent) = added.iter().find(|agent| agent.name == name) {
+        if json {
+            println!("{}", agent.facts());
+        } else {
+            print!("{}", agent.block());
+        }
+        return 0;
+    }
+    let why = site.and_then(|site| cast::no_agent(&site, name));
+    eprintln!("hosts: {}", why.unwrap_or_else(|| no_host(name)));
+    1
+}
+
+/// The project the command is run in; `None` outside one.
+fn project_site() -> Option<Site> {
+    let workspace = workspace_root(&super::host_project()).ok()?;
+    Site::open(&workspace, super::named_shift()).ok()
+}
+
+/// An agent CLI that a project's rules add.
+struct Added {
+    name: String,
+    /// The program its command starts with.
+    program: String,
+    installed: bool,
+}
+
+impl Added {
+    /// Its block, as `ns hosts` prints it.
+    fn block(&self) -> String {
+        let Self { name, program, .. } = self;
+        let installed = if self.installed {
+            "yes"
+        } else {
+            "not installed"
+        };
+        format!("custom {name}\ncommand {program}\ninstalled {installed}\n")
+    }
+
+    /// What `ns hosts --json` prints of it.
+    fn facts(&self) -> Value {
+        json!({ "custom": self.name, "command": self.program, "installed": self.installed })
+    }
+}
+
+/// The agents that the rules of `site` add, in name order.
+fn added_to(site: &Site) -> Vec<Added> {
+    let Some(rules) = worker::custom_rules(site) else {
+        return Vec::new();
+    };
+    let added = |name: String| {
         let command = rules
             .get_in(
                 nightshift_domain::rules::AGENTS_BLOCK,
                 &format!("custom.{name}.command"),
             )
             .unwrap_or_default();
-        let bin = command
+        let program = command
             .split(char::is_whitespace)
             .next()
-            .unwrap_or_default();
-        let installed = if on_path(bin).is_some() {
-            "yes"
-        } else {
-            "not installed"
-        };
-        put!(
-            out,
-            "custom {name}
-command {bin}
-installed {installed}
-"
-        );
-    }
-    out
+            .unwrap_or_default()
+            .to_owned();
+        Added {
+            installed: on_path(&program).is_some(),
+            name,
+            program,
+        }
+    };
+    worker::custom_names(&rules)
+        .into_iter()
+        .map(added)
+        .collect()
 }

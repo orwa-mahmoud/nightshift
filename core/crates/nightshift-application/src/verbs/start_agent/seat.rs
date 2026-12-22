@@ -229,5 +229,5 @@ fn take(o: &mut Opts, seat: HostSeat) -> Result<(), u8> {
         return Ok(());
     }
     o.custom = seat.host;
-    super::check_worker(o)
+    super::check_custom(o)
 }

@@ -111,6 +111,20 @@ fn hosts_matches_the_shell_runtime() {
             "ns hosts {args:?}"
         );
     }
+    // An agent the project adds is answered by its name too.
+    let added = |rest: &[&str]| {
+        let mut native = Command::new(env!("CARGO_BIN_EXE_ns"));
+        native.arg("hosts").args(rest);
+        run(native, &path, &project)
+    };
+    let (out, said, code) = added(&["my-cli"]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(out, "custom my-cli\ncommand mycli\ninstalled yes\n");
+    let (out, said, code) = added(&["--json", "gone"]);
+    assert_eq!(code, 0, "{said}");
+    let facts: serde_json::Value = serde_json::from_str(&out).expect("the answer is JSON");
+    assert_eq!(facts["custom"], "gone");
+    assert_eq!(facts["installed"], false);
     crate::support::clean(&root);
 }
 
@@ -170,5 +184,27 @@ fn a_command_says_a_model_is_unlisted_and_refuses_an_effort_the_model_lacks() {
     assert_eq!(code, 0, "{said}");
     assert!(out.contains("model gpt-9"), "{out}");
     assert!(said.contains("codex did not list the model gpt-9"), "{said}");
+    // An agent a plan's line has already stays beside a new one.
+    let plan = project.join(".nightshift/plans/later");
+    std::fs::create_dir_all(&plan).expect("the plan's folder");
+    std::fs::write(
+        plan.join("punch-list.md"),
+        "# Later\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Fallback: codex model gpt-5 effort xhigh\n",
+    )
+    .expect("the plan is written");
+    let fallback = |spec: &str| {
+        ns(&[
+            "agents", "--plan", "later", "--item", "aa11", "--fallback", spec,
+        ])
+    };
+    let (out, said, code) =
+        fallback("codex model gpt-5 effort xhigh; codex model gpt-5 effort low");
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        out.contains("effort xhigh") && out.contains("effort low"),
+        "{out}"
+    );
+    let (_, said, code) = fallback("codex model gpt-5 effort max");
+    assert_eq!(code, 2, "{said}");
     crate::support::clean(&root);
 }
