@@ -44,7 +44,6 @@ const RouteForm = ({ board, proposal, participants, change }: Readonly<{ board: 
           data={STAGES.map((value) => ({ value, label: t(`board.stages.${value}`) }))}
           value={stage}
           onChange={(value) => { setStage(oneOf(STAGES, value)); }}
-          comboboxProps={{ withinPortal: false }}
         />
         <Select
           size="xs"
@@ -54,7 +53,6 @@ const RouteForm = ({ board, proposal, participants, change }: Readonly<{ board: 
           value={mode}
           onChange={(value) => { setMode(oneOf(MODES, value) ?? ROUTE_MODES.independent); }}
           allowDeselect={false}
-          comboboxProps={{ withinPortal: false }}
         />
       </Group>
       <RecipientPicker participants={participants} groups={false} label={t("board.route.to")} description={mode === ROUTE_MODES.ordered ? t("board.route.orderedHint") : undefined} value={picked} onChange={setPicked} />
@@ -132,8 +130,8 @@ export const ProposalCard = ({ board, proposal, participants, change, earlier, l
   return (
     <Paper p="sm" radius="md" className={surfaces.solid} data-testid="board-proposal" data-proposal={proposal.id} data-state={proposal.state} data-flag={parted ? "disagrees" : undefined}>
       <Stack gap="xs">
-        <Group justify="space-between" wrap="nowrap" align="flex-start">
-          <Group gap="xs" wrap="nowrap" align="flex-start" style={{ minInlineSize: 0 }}>
+        <Group justify="space-between" align="flex-start" gap="xs">
+          <Group gap="xs" wrap="nowrap" align="flex-start" style={{ flex: "1 1 12rem", minInlineSize: 0 }}>
             {onSelect !== undefined && <Checkbox aria-label={t("board.combine.pick", place)} checked={selected === true} onChange={(event) => { onSelect(event.currentTarget.checked); }} mt={2} />}
             <Stack gap={2} style={{ minInlineSize: 0 }}>
               <Text fw={600} size="sm" style={{ overflowWrap: "anywhere" }}>
@@ -145,7 +143,7 @@ export const ProposalCard = ({ board, proposal, participants, change, earlier, l
               </Text>
             </Stack>
           </Group>
-          <Group gap={4} wrap="nowrap" style={{ flex: "none" }}>
+          <Group gap={4}>
             {parted && <Badge variant="filled" color="red">{t("board.proposal.disagreement")}</Badge>}
             <Badge variant="light" color="grape">{t(`board.scopes.${proposal.scope}`)}</Badge>
             {proposal.stage !== null && <Badge variant="light">{t(`board.stages.${proposal.stage}`)}</Badge>}

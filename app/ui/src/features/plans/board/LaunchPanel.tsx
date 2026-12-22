@@ -54,7 +54,7 @@ export const LaunchPanel = ({ projectId, board, change, choices }: Readonly<{ pr
       <BoardProblem error={approve.error} />
       {approved !== null && (
         <Group align="flex-end" gap="xs">
-          <Select size="xs" label={t("board.launch.seat")} data={[...choices]} value={seat} onChange={setSeat} searchable comboboxProps={{ withinPortal: false }} style={{ flex: 1, minInlineSize: 200 }} />
+          <Select size="xs" label={t("board.launch.seat")} data={[...choices]} value={seat} onChange={setSeat} searchable style={{ flex: 1, minInlineSize: 200 }} />
           <Button size="xs" disabled={seat === null || planRevision === null} loading={dispatch.pending} onClick={send}>
             {t("board.launch.dispatch")}
           </Button>
