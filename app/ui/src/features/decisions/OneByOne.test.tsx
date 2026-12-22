@@ -114,7 +114,7 @@ describe("going through decisions one by one", () => {
     const third = await say("decision.answer", { projectId: "p1", decisionId: "d4", answer: "later", priority: "High" });
     expect(records.get("d4")?.priority).toBe("high");
     expect(third).toMatchObject({ onThePage: { decisionId: "a1" } });
-    await say("decision.answer", { projectId: "p1", decisionId: "a1", answer: "follow-up", plan: "Evening work" });
+    await say("decision.answer", { projectId: "p1", decisionId: "a1", answer: "follow-up", plan: "Evening work", newPlan: true });
     const done = await say("decision.answer", { projectId: "p1", decisionId: "c3", answer: "answer", note: "use the long one" });
     expect(done).toMatchObject({
       finished: true,

@@ -86,13 +86,13 @@ export const ManagePlan = ({ projectId, plan }: Readonly<{ projectId: string; pl
 };
 
 /** Moves or copies an item into another plan, waiting or new. */
-export const ItemToPlan = ({ projectId, planKey, item, copy, onClose }: Readonly<{ projectId: string; planKey: string; item: PlanItem & { readonly id: string }; copy: boolean; onClose: () => void }>) => {
+export const ItemToPlan = ({ projectId, planKey, item, copy, onClose }: Readonly<{ projectId: string; planKey: string; item: PlanItem; copy: boolean; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const [to, setTo] = useState("");
   const sending = useActionClick(PLAN_ACTIONS.itemToPlan, onClose);
   return (
     <Dialog opened onClose={onClose} title={t(copy ? "manage.item.copy" : "manage.item.move")}>
-      <form onSubmit={(event) => { event.preventDefault(); if (to.trim() !== "") sending.send({ projectId, planKey, item: item.id, to: to.trim(), copy }); }}>
+      <form onSubmit={(event) => { event.preventDefault(); if (to.trim() !== "") sending.send({ projectId, planKey, item: item.id ?? item.number, to: to.trim(), newPlan: true, copy }); }}>
         <Stack gap="md" data-testid="item-to-plan">
           <Text size="sm" fw={600}><InlineText text={item.title} /></Text>
           <PlanPicker projectId={projectId} label={t("manage.item.plan")} value={to} onChange={setTo} except={planKey} />

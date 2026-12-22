@@ -113,7 +113,7 @@ export const AnswerForm = ({ decision, onAnswered, initial = "approve", change =
   const hints = useId();
   const followUp = answer === "follow-up";
   const submission = useMutation({
-    mutationFn: () => catalog.execute(clickCall(ANSWER_ACTION, { projectId: decision.projectId, decisionId: decision.id, answer, note, plan: followUp ? plan.trim() : "", ...(change ? { change } : {}), ...(fields.priority === null ? {} : { priority: fields.priority }) })),
+    mutationFn: () => catalog.execute(clickCall(ANSWER_ACTION, { projectId: decision.projectId, decisionId: decision.id, answer, note, ...(followUp ? { plan: plan.trim(), newPlan: true } : { plan: "" }), ...(change ? { change } : {}), ...(fields.priority === null ? {} : { priority: fields.priority }) })),
     // Told by the save itself, not the form: a list that keeps its answered decisions swaps the form for the answer first.
     onSuccess: (receipt) => { if (receipt.status === RECEIPT_STATUSES.executed) onAnswered(); },
     onError: (error) => { reportError(error, ANSWER_ACTION); },

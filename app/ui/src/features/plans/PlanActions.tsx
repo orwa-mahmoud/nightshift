@@ -1,6 +1,6 @@
 import { ACTION_KINDS, NO_ARGUMENTS, type ActionKind } from "@contracts/catalog";
 import { ERROR_CODES } from "@contracts/api";
-import type { Assignment, CompetitionJudge, ItemAssignment, Plan, PlanEdit, PlanItemParts, PlanItemRef, PlanRoles, PlanWorkChange, ReviewAssignment, ShiftChecks, ShiftQuestions, Seat } from "@contracts/plans";
+import type { Assignment, CompetitionJudge, ItemAssignment, Plan, PlanEdit, PlanItemParts, PlanRoles, PlanWorkChange, ReviewAssignment, ShiftChecks, ShiftQuestions, Seat } from "@contracts/plans";
 import { ASK_TIMEOUTS, CHECK_TIMES, COMMIT_POLICIES, PLAN_PLACES, REVIEW_CHOICES } from "@contracts/plans";
 import { COMPETITION_PACES } from "@contracts/shifts";
 import { STRATEGIES } from "@contracts/timeline";
@@ -15,12 +15,12 @@ import { standingOf, useAgents, useCanWork, useModelChoices } from "@shared/agen
 import { nearestOffered, type Offered, offeredOf, seatOffered } from "@shared/agents/offered-models";
 import { assignItem, assignItemIds, changePlanWork, choiceOfSeat, createPlan, editPlan, readPlan, readPlanAgents, readPlanWork } from "./api";
 import { PLAN_ACTIONS } from "./action-keys";
+import { ITEM, refOf } from "./item-ref";
 import { planPagePath } from "./paths";
 import { ASSIGNMENT_SCHEMA, assignmentGiven, assignmentsGiven, seatGiven } from "./assignment-arguments";
 import { reviewerSaid } from "./assignments/lines";
 
 const PLAN = { type: "string", description: "The plan's key, as its link and the look-ups give it." } as const;
-const ITEM = { type: ["string", "number"], description: "The item: its id, or its place in the list from 1." } as const;
 /** Who builds, reviews and takes over, for one item or for every item. */
 const ROLE_ARGUMENTS = {
   builder: ASSIGNMENT_SCHEMA,
@@ -62,11 +62,6 @@ const toldOf = (projectId: string, plan: Plan) => ({
 const changedIn = (projectId: string, plan: Plan, itemId: string | null) => {
   const changed = plan.items.find((item) => itemId !== null && item.id === itemId);
   return { ...namedAs(projectId, plan), ...(changed === undefined ? {} : { changed: itemTold(changed) }), items: plan.items.map(({ number, id, title }) => ({ number, id, title })), gates: plan.gates, lacks: plan.lacks, shift: shiftTold(plan.shift), team: plan.team, roles: plan.roles };
-};
-
-const refOf = (value: unknown): PlanItemRef => {
-  if (typeof value === "number" || (typeof value === "string" && value !== "")) return value;
-  throw new Error("item must be an item's id or its place");
 };
 
 const PART_NAMES = ["title", "what", "verify", "evidence", "commit"] as const;

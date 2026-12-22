@@ -4,6 +4,7 @@ import { CATALOG_ACTIONS } from "@contracts/catalogs";
 import { enumOf, projectIdField, textArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useQueryClient } from "@tanstack/react-query";
+import { NEW_PLAN_ARGUMENT, planMeant } from "../plans/plan-argument";
 import { changeCatalog, refreshAfter } from "./api";
 import { type CatalogPlace, scopesFor } from "./scopes";
 
@@ -73,7 +74,7 @@ export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalo
         key: "catalogs.change",
         kind: ACTION_KINDS.write,
         description:
-          "Change a catalog of the open page through ns catalog: make a folder, move or rename an entry or a folder, copy the entry in force into the team's or the person's catalog, start a new entry from the template, save an entry's text (checked first), hide or show an entry, put the priorities or the tags in order, or put a shift entry's ready item into a plan (use).",
+          "Change a catalog of the open page through ns catalog: make a folder, move or rename an entry or a folder, copy the entry in force into the team's or the person's catalog, start a new entry from the template, save an entry's text (checked first), hide or show an entry, put the priorities or the tags in order, or put a shift entry's ready item into a plan that waits, or with newPlan into a new one (use).",
         arguments: {
           type: "object",
           properties: {
@@ -87,7 +88,8 @@ export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalo
             description: { type: "string", description: "folder, new, copy, save: the words after the title." },
             text: { type: "string", description: "save: the entry's whole Markdown text." },
             keys: { type: "string", description: "order: every key, first to last, between commas." },
-            plan: { type: "string", description: "use: the plan that takes the item, by its name. A name no waiting plan has starts a new plan." },
+            plan: { type: "string", description: "use: the plan that takes the item, by its name." },
+            newPlan: NEW_PLAN_ARGUMENT,
             projectId: { ...projectIdField(), description: "use: the project whose plan takes the item. Needed on the page of the catalogs every project reads." },
           },
           required: ["catalog", "action", "scope"],
@@ -95,7 +97,7 @@ export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalo
         },
       },
       isAvailable: () => names.length > 0,
-      run: (args) => {
+      run: async (args) => {
         const action = Object.values(CATALOG_ACTIONS).find((candidate) => candidate === args.action && candidate !== CATALOG_ACTIONS.remove);
         const scope = scopes.find((candidate) => candidate === args.scope);
         if (action === undefined || scope === undefined) throw new Error("the change names no action or scope this catalog takes");
@@ -103,6 +105,7 @@ export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalo
         if (action !== CATALOG_ACTIONS.order && key === "") throw new Error(`${action} needs the key of the entry or the folder`);
         const project = action === CATALOG_ACTIONS.use && textArgument(args.projectId) !== "" ? textArgument(args.projectId) : place;
         if (action === CATALOG_ACTIONS.use && project === null) throw new Error("use needs the projectId of the project whose plan takes the item");
+        const plan = action === CATALOG_ACTIONS.use && project !== null ? await planMeant(queryClient, project, textArgument(args.plan), args.newPlan) : null;
         return run(textArgument(args.catalog), {
           action,
           scope,
@@ -111,7 +114,7 @@ export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalo
           ...optional(args, "title"),
           ...optional(args, "description"),
           ...optional(args, "text"),
-          ...optional(args, "plan"),
+          ...(plan === null ? {} : { plan }),
           ...(typeof args.keys === "string" ? { keys: args.keys.split(",").map((key) => key.trim()).filter((key) => key !== "") } : {}),
           ...(args.folder === true ? { folder: true } : {}),
         }, project);

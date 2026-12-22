@@ -6,7 +6,7 @@ import { ActionIcon, Group, List, Stack, Text } from "@mantine/core";
 import { StateView } from "@shared/ui/StateView";
 import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import { numberedTitle } from "../item-title";
+import { numberedTitle, titleText } from "../item-title";
 import { BoardProblem } from "./BoardProblem";
 import type { BoardChanger } from "./use-board";
 import { InlineText } from "@shared/markdown/InlineText";
@@ -27,10 +27,10 @@ const WrittenOrder = ({ items, planRevision, change }: Readonly<{ items: readonl
       <Text size="xs" c="dimmed">{t("board.sequence.written")}</Text>
       {open.map((item, place) => (
         <Group key={item.id} gap="xs" wrap="nowrap" data-testid="board-written-item" data-item={item.id}>
-          <ActionIcon size="sm" variant="subtle" aria-label={t("board.sequence.earlier", { title: item.title })} disabled={place === 0 || move.pending} onClick={() => { to(item.id, place - 1); }}>
+          <ActionIcon size="sm" variant="subtle" aria-label={t("board.sequence.earlier", { title: titleText(item.title) })} disabled={place === 0 || move.pending} onClick={() => { to(item.id, place - 1); }}>
             <IconArrowUp size={14} />
           </ActionIcon>
-          <ActionIcon size="sm" variant="subtle" aria-label={t("board.sequence.later", { title: item.title })} disabled={place === open.length - 1 || move.pending} onClick={() => { to(item.id, place + 1); }}>
+          <ActionIcon size="sm" variant="subtle" aria-label={t("board.sequence.later", { title: titleText(item.title) })} disabled={place === open.length - 1 || move.pending} onClick={() => { to(item.id, place + 1); }}>
             <IconArrowDown size={14} />
           </ActionIcon>
           <Text size="sm"><InlineText text={numberedTitle(item)} /></Text>

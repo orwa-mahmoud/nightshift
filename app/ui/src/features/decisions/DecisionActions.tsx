@@ -11,6 +11,7 @@ import { type Answer, answerDecision, type AnswerFields, ANSWERS, decisionKey, i
 import { LABEL_ACTION } from "@shared/decisions/DecisionLabels";
 import { refreshDecisions } from "@shared/decisions/refresh";
 import { labelKeyOf, labelsQuery, priorityRank } from "@shared/labels/use-labels";
+import { NEW_PLAN_ARGUMENT, planMeant } from "@shared/plans/plan-argument";
 import { projectById, projectsQuery } from "@shared/projects/use-projects";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
@@ -30,7 +31,7 @@ const DECISION = { type: "string", description: "The decision's id, as the look-
 const FIELDS = {
   answer: { type: "string", enum: [...ANSWERS], description: "approve keeps the default; reject undoes it and needs the reason in note; answer is the person's own words in note; later puts it into a draft, its default in force; follow-up adds it to plan; ignore closes it." },
   note: { type: "string", description: "The person's words: a reason, an answer or a note." },
-  plan: { type: "string", description: "For a follow-up: the plan it joins by name, or the name of a new one." },
+  plan: { type: "string", description: "For a follow-up: the plan it joins, by name." },
   priority: { type: "string", description: "Its priority by name, such as Low; empty takes it off. A draft made by later carries it." },
 } as const;
 
@@ -85,14 +86,15 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
         kind: ACTION_KINDS.write,
         description: "Answer a parked decision with what the person said, on any page. While going one by one it shows the result and opens the next.",
         projectArgument: "projectId",
-        arguments: { type: "object", properties: { projectId: projectIdField(), decisionId: DECISION, ...FIELDS, change: { type: "boolean", description: "true gives an answered decision another answer; the earlier one stays in its record. Only when the person asks to change it." } }, required: ["projectId", "decisionId", "answer"], additionalProperties: false },
+        arguments: { type: "object", properties: { projectId: projectIdField(), decisionId: DECISION, ...FIELDS, newPlan: NEW_PLAN_ARGUMENT, change: { type: "boolean", description: "true gives an answered decision another answer; the earlier one stays in its record. Only when the person asks to change it." } }, required: ["projectId", "decisionId", "answer"], additionalProperties: false },
       },
       run: async (args, signal, onBehalf) => {
         const projectId = requiredTextArgument(args, "projectId");
         const decisionId = requiredTextArgument(args, "decisionId");
         const key = `${projectId}-${decisionId}`;
         const priority = args.priority === undefined ? null : labelKeyOf((await labelsOf(client, projectId)).priorities, textArgument(args.priority), "priority", [(await decisionOf(client, projectId, decisionId))?.priority ?? null]);
-        const fields: AnswerFields = { answer: args.answer as Answer, note: textArgument(args.note), plan: textArgument(args.plan), priority };
+        const plan = args.answer === "follow-up" ? await planMeant(client, projectId, textArgument(args.plan), args.newPlan) : "";
+        const fields: AnswerFields = { answer: args.answer as Answer, note: textArgument(args.note), plan, priority };
         const before = walkNow();
         if (onBehalf.agent !== null && before?.at === key) {
           keepWalk({ ...before, forms: { ...before.forms, [key]: fields } });

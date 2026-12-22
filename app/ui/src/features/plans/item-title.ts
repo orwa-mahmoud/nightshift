@@ -7,8 +7,11 @@ const NUMBER = /^\d+[.)]\s+/;
 export const numberedTitle = (item: Readonly<{ title: string; number: number }>): string =>
   NUMBER.test(item.title) ? item.title : `${String(item.number)}. ${item.title}`;
 
-/** The same where a line holds plain text only, such as one of a list to pick from. */
-export const itemLabel = (item: Readonly<{ title: string; number: number }>): string => plainText(parseInline(numberedTitle(item)));
+/** A title where only plain text can stand, such as a button's name for a screen reader. */
+export const titleText = (title: string): string => plainText(parseInline(title));
+
+/** An item's title with its number, as plain text, such as in a list to pick from. */
+export const itemLabel = (item: Readonly<{ title: string; number: number }>): string => titleText(numberedTitle(item));
 
 /** An item's title without the number it opens with. */
 export const plainTitle = (title: string): string => title.replace(NUMBER, "");

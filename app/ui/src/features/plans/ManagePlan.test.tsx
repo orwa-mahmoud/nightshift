@@ -1,11 +1,15 @@
-import type { Plan } from "@contracts/plans";
+import type { Plan, PlanItem } from "@contracts/plans";
 import { ITEM_STATES } from "@contracts/plans";
+import { RECEIPT_STATUSES } from "@contracts/catalog";
+import { ActionCatalog } from "@shared/catalog/catalog";
+import { clickCall } from "@shared/catalog/context";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
-import { ManagePlan } from "./ManagePlan";
+import { PLAN_ACTIONS } from "./action-keys";
+import { ItemToPlan, ManagePlan } from "./ManagePlan";
 import { ManagePlanActions } from "./ManagePlanActions";
 import { planPagePath } from "./paths";
 
@@ -15,17 +19,18 @@ const PLAN = { key: "later", name: "Later", items: [item(1, "Lamp", ITEM_STATES.
 describe("a waiting plan's own menu", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  const show = () => {
+  const show = (screenPart = <ManagePlan projectId="p1" plan={PLAN} />) => {
     const sent: unknown[] = [];
+    const catalog = new ActionCatalog();
     stubFetch(({ url, body, method }) => {
       if (method === "GET") return Response.json({ plans: [PLAN, { ...PLAN, key: "bright-house", name: "Bright house" }] });
       sent.push({ url, body });
       const { op } = body as { op: string };
       return Response.json({ planKey: op === "delete" ? null : "bright-garden", drafts: [] });
     });
-    const router = createMemoryRouter([{ path: "*", element: <><ManagePlanActions /><ManagePlan projectId="p1" plan={PLAN} /></> }], { initialEntries: [planPagePath("p1", "later")] });
-    renderWithProviders(<RouterProvider router={router} />);
-    return { sent, router };
+    const router = createMemoryRouter([{ path: "*", element: <><ManagePlanActions />{screenPart}</> }], { initialEntries: [planPagePath("p1", "later")] });
+    renderWithProviders(<RouterProvider router={router} />, { catalog });
+    return { sent, router, catalog };
   };
 
   it("renames the plan to a name no other one has, and its page follows it", async () => {
@@ -50,5 +55,24 @@ describe("a waiting plan's own menu", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Delete" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/plans/later/manage", body: { op: "delete", keepItems: true } }]); });
     await waitFor(() => { expect(router.state.location.search).toBe("?tab=plans"); });
+  });
+
+  it("moves an item its writer gave no id by its place in the list", async () => {
+    const { sent } = show(<ItemToPlan projectId="p1" planKey="later" item={{ ...item(1, "Lamp", ITEM_STATES.open), id: null } as unknown as PlanItem} copy={false} onClose={() => undefined} />);
+    fireEvent.click(await screen.findByRole("combobox", { name: "Plan" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Bright house" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move it" }));
+    await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/plans/later/manage", body: { op: "item", item: 1, to: "Bright house", copy: false } }]); });
+  });
+
+  it("never starts a plan by a name an agent misspelled, and says which plans wait", async () => {
+    const { sent, catalog } = show();
+    await screen.findByRole("button", { name: "Rename" });
+    const move = (to: string, more = {}) => catalog.execute(clickCall(PLAN_ACTIONS.itemToPlan, { projectId: "p1", planKey: "later", item: "i1", to, ...more }));
+    expect(await move("Brihgt house")).toMatchObject({ status: RECEIPT_STATUSES.failed, detail: expect.stringContaining("Later, Bright house") as unknown });
+    expect(sent).toEqual([]);
+    await move("bright-house");
+    await move("Harbour", { newPlan: true });
+    expect(sent.map((each) => (each as { body: { to: string } }).body.to)).toEqual(["Bright house", "Harbour"]);
   });
 });

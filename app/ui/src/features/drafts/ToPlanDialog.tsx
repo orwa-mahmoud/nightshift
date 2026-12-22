@@ -42,7 +42,7 @@ export const ToPlanDialog = ({ projectId, chosen, drafts, onClose, onDone }: Rea
           <Button variant="default" onClick={onClose} disabled={adding.pending}>
             {tCommon("actions.cancel")}
           </Button>
-          <Button loading={adding.pending} disabled={plan.trim() === ""} onClick={() => { adding.send({ projectId, drafts: ids, plan: plan.trim() }); }}>
+          <Button loading={adding.pending} disabled={plan.trim() === ""} onClick={() => { adding.send({ projectId, drafts: ids, plan: plan.trim(), newPlan: true }); }}>
             {t("toPlan.add")}
           </Button>
         </Group>

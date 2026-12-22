@@ -6372,5 +6372,18 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
     ] {
         assert!(edit(&project, "evening-work", &wrong).is_err(), "{wrong}");
     }
+    // An item its writer gave no id goes to another plan by its place.
+    let left = plans::plan(&project, "evening-work").unwrap().items;
+    let mark = format!(
+        " <!-- id: {} -->",
+        left[0].id.as_deref().expect("it has an id")
+    );
+    let listed = std::fs::read_to_string(&file).unwrap();
+    assert!(listed.contains(&mark), "{listed}");
+    std::fs::write(&file, listed.replace(&mark, "")).unwrap();
+    let to_harbour = json!({ "op": "item", "item": 1, "to": "Harbour" });
+    let moved = plans::manage(&project, "evening-work", &to_harbour).expect("it moves");
+    assert_eq!(moved, plans::Managed::Item("harbour".into()));
+    assert_eq!(plans::plan(&project, "harbour").unwrap().items.len(), 1);
     std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
 }

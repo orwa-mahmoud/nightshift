@@ -643,9 +643,10 @@ pub fn manage(project: &Path, key: &str, body: &Value) -> Result<Managed, PlansE
             Ok(Managed::Deleted(kept))
         }
         "item" => {
+            let item = plan_edits::item(f, &assign_ids(project, key)?)?;
             let to = destination(project, &word("to")?)?;
             let mut args = base("plan-item", project);
-            args.extend([word("item")?, "--from".to_owned(), key.to_owned()]);
+            args.extend([item, "--from".to_owned(), key.to_owned()]);
             args.extend(["--to".to_owned(), to.clone()]);
             if flag("copy") {
                 args.push("--copy".to_owned());

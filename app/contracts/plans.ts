@@ -736,8 +736,8 @@ export type PlanManageRequest =
   | { readonly op: "rename" | "duplicate"; readonly name: string }
   /** `keepItems` makes a draft of each open item first. */
   | { readonly op: "delete"; readonly keepItems: boolean }
-  /** `item` by its id; `to` is a plan's name, started when it is not there. */
-  | { readonly op: "item"; readonly item: string; readonly to: string; readonly copy: boolean };
+  /** `to` is a plan's name, started when it is not there. */
+  | { readonly op: "item"; readonly item: PlanItemRef; readonly to: string; readonly copy: boolean };
 
 export interface PlanManaged {
   /** The plan it is now, the copy, or the plan the item is in; null for one that was deleted. */

@@ -87,7 +87,7 @@ fn parts(f: &Map<String, Value>) -> Result<Parts, PlansError> {
 }
 
 /// The id of the item the request names, by its id or by its place in the list.
-fn item(f: &Map<String, Value>, plan: &Plan) -> Result<String, PlansError> {
+pub(super) fn item(f: &Map<String, Value>, plan: &Plan) -> Result<String, PlansError> {
     let id = match f.get("item") {
         Some(Value::String(id)) => Some(id.clone()),
         Some(Value::Number(n)) => plan

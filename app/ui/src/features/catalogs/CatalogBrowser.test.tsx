@@ -438,7 +438,7 @@ describe("the catalogs page", () => {
     expect(sent).toEqual([{ action: "copy", scope: CATALOG_SCOPES.person, key: "languages/go" }]);
     // An item goes into a project's plan, which the page of the catalogs every project reads cannot tell by itself.
     const use = (args: Record<string, unknown>, id: string) => catalog.execute({ key: "catalogs.change", args: { catalog: "shifts", action: "use", scope: "me", key: "tidy", plan: "Spring clean", ...args }, idempotencyKey: id, byPerson: true });
-    await use({ projectId: PROJECT }, "t2");
+    await use({ projectId: PROJECT, newPlan: true }, "t2");
     expect(sent.at(-1)).toEqual({ action: "use", scope: CATALOG_SCOPES.person, key: "tidy", plan: "Spring clean" });
     expect(sent).toHaveLength(2);
   });
