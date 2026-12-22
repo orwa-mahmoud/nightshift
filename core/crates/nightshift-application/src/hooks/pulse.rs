@@ -7,8 +7,8 @@ use std::path::Path;
 use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::site::Site;
 use nightshift_infra::{
-    agent_edits, allowance, hook_io, hosts, open_calls, process, pulse, state_dir, subagent_work,
-    usage, worktree_cleanup,
+    agent_edits, allowance, hook_io, hosts, open_calls, plan_room, process, pulse, state_dir,
+    subagent_work, usage, worktree_cleanup,
 };
 
 use super::Hook;
@@ -110,6 +110,7 @@ pub fn run(hook: &Hook) -> u8 {
     }
     super::note_copy(hook, &site);
     let ran = ended_call(hook, &site);
+    bind_plan_room(hook, &site);
     match subagent(hook, &site) {
         Caller::Session => tick(hook, &site, session, ran),
         Caller::Agent(its) => tick(&its.0, &its.1, session, ran),
@@ -129,6 +130,20 @@ fn ended_call(hook: &Hook, site: &Site) -> bool {
         eprintln!("nightshift: the end of this call was not recorded: {e}");
         false
     })
+}
+
+/// Binds the plan room this conversation's own command just opened to the conversation.
+fn bind_plan_room(hook: &Hook, site: &Site) {
+    let input = &hook.input;
+    if input.agent_id.is_empty()
+        && plan_room::is_open(site)
+        && plan_room::bound(site).is_empty()
+        && super::hardhat::enters_plan_room(hook.host, &input.tool, &input.command)
+        && !super::hardhat::works_shift(site, &input.session_id)
+        && !plan_room::bind(site, &input.session_id, hook.host)
+    {
+        eprintln!("nightshift: the plan room was not bound to this conversation");
+    }
 }
 
 /// Whose tool call the hook fired for.

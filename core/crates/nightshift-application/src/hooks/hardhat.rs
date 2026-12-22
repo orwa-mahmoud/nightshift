@@ -212,26 +212,39 @@ fn block_message(site: &Site, list: &str, entry: &str) -> String {
     format!("BLOCKED: the plan room blocks this: it matches `{entry}` in planRoom.{list}, the owner's list in {}. The change was not made. Keep planning; the owner edits that list to allow it.", site.name("rules"))
 }
 
+/// Whether the call opens the plan room, or finds it open. The room binds to the conversation once
+/// the command has run.
+pub(super) fn enters_plan_room(host: &str, tool: &str, cmd: &str) -> bool {
+    let verb = "plan-enter";
+    shell_tool(host, tool) && cmd.contains(verb) && owner_request::runs(&scrub(cmd), verb)
+}
+
+/// Whether the conversation `session` is working the armed shift, so no plan room may hold it.
+pub(super) fn works_shift(site: &Site, session: &str) -> bool {
+    !session.is_empty() && active(site) && session == shift_records::session_line(site, 1)
+}
+
 /// What the plan room says to this call: `Some(Deny)`, `Some(Allow)` for a probe that bound the
 /// room, `None` to carry on. The room holds whether or not a shift is armed.
 fn plan_room(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Option<Answer> {
-    if !plan_room::is_open(site) {
-        return None;
-    }
     let host = c.hook.host;
-    if plan_probe(host, c.tool, c.cmd) {
-        if !c.session.is_empty()
-            && plan_room::bound(site).is_empty()
-            && active(site)
-            && c.session == shift_records::session_line(site, 1)
-        {
+    let open = plan_room::is_open(site);
+    let enters = enters_plan_room(host, c.tool, c.cmd);
+    let probe = open && plan_probe(host, c.tool, c.cmd);
+    if (enters || probe) && plan_room::bound(site).is_empty() && works_shift(site, c.session) {
+        if open {
             if let Err(e) = plan_room::withdraw(site, c.session) {
                 eprintln!("nightshift: the plan room was not withdrawn: {e}");
             }
-            return Some(Answer::Deny("BLOCKED: this conversation is working the shift, so it cannot enter the plan room, and the plan room was not opened. Plan in another conversation, or stop the shift first.".into()));
         }
+        return Some(Answer::Deny("BLOCKED: this conversation is working the shift, so it cannot enter the plan room, and the plan room was not opened. Plan in another conversation, or stop the shift first.".into()));
+    }
+    if !open {
+        return None;
+    }
+    if enters || probe {
         if plan_room::bind(site, c.session, host) {
-            return Some(Answer::Allow);
+            return probe.then_some(Answer::Allow);
         }
         return Some(Answer::Deny(format!("BLOCKED: the plan room is bound to another conversation. Open that conversation to plan, or the owner leaves the plan room with {}.", hosts::typed_skill(host, "plan-exit"))));
     }

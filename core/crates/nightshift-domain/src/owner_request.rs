@@ -528,8 +528,8 @@ pub fn in_shell(cmd: &str) -> Shell {
     if feeds_hook(&words) || texts.iter().any(|t| feeds_hook(t)) {
         return Shell::Forged;
     }
-    let inner = texts.iter().any(|t| calls(t).is_some());
-    let Some(at) = calls(&words) else {
+    let inner = texts.iter().any(|t| calls(t, &VERBS).is_some());
+    let Some(at) = calls(&words, &VERBS) else {
         return if inner { Shell::Mixed } else { Shell::Other };
     };
     let opens = matches!(
@@ -594,9 +594,20 @@ pub fn launches_hook(line: &str, host: &str, hook: &str, encoded: bool) -> bool 
                 .is_some_and(|(before, _)| before.ends_with(" -EncodedCommand")))
 }
 
-/// Where the verb of an owner command stands among `words`, after its launcher.
-fn calls(words: &[&str]) -> Option<usize> {
-    (1..words.len()).find(|&i| VERBS.contains(&words[i]) && launcher(words[i - 1]))
+/// Where one of `verbs` stands among `words`, after the launcher.
+fn calls(words: &[&str], verbs: &[&str]) -> Option<usize> {
+    (1..words.len()).find(|&i| verbs.contains(&words[i]) && launcher(words[i - 1]))
+}
+
+/// Whether the shell command `cmd` runs the launcher's `verb`, alone or among other commands.
+#[must_use]
+pub fn runs(cmd: &str, verb: &str) -> bool {
+    let words = crate::hardhat_text::split_tokens(cmd).unwrap_or_default();
+    let words: Vec<&str> = words
+        .iter()
+        .map(|w| w.trim_end_matches([';', '&', '|', ')']))
+        .collect();
+    calls(&words, &[verb]).is_some() && !crate::hardhat_text::only_reads(cmd)
 }
 
 /// Whether a shell would do more with `cmd` than run its words: an operator or a line break outside

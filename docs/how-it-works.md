@@ -229,10 +229,10 @@ hooks rather than with a prompt, so it holds however the request is worded and h
 conversation runs.
 
 **State.** `/nightshift:plan` runs `ns plan-enter`, which writes `.nightshift/runtime/plan-room`. The
-agent's very next tool call is a probe that binds the room to that conversation, by the same rule
-that binds a shift to its session. Only the bound conversation is fenced; every other conversation in
-the project works normally. The conversation working an armed shift cannot bind it: the probe takes
-the room back and says why, because a fenced shift could neither work nor clock out.
+hook that runs after that command binds the room to the conversation that ran it. Only the bound
+conversation is fenced; every other conversation in the project works normally, and one that tries to
+enter is refused. The conversation working an armed shift cannot enter either: the command is refused
+and says why, because a fenced shift could neither work nor clock out.
 
 **Reminder and limits.** While the room binds a conversation, each message you send carries a
 planning reminder on Claude Code and Codex. The edit tools write only the plan's own folder and the

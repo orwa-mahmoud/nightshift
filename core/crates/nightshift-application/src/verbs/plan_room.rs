@@ -190,7 +190,7 @@ pub fn run_enter(args: &[String]) -> u8 {
     if plan_room::is_open(&site) {
         let bound = plan_room::bound(&site);
         if bound.is_empty() {
-            println!("plan room already open, waiting for its conversation: run : nightshift-plan-probe next");
+            println!("plan room already open, bound to no conversation yet");
         } else {
             println!("plan room already open, bound to conversation {bound}");
         }
@@ -207,7 +207,7 @@ pub fn run_enter(args: &[String]) -> u8 {
     if let Err(e) = shift_log::append(&site, &format!("plan room opened ({host})")) {
         eprintln!("plan-enter: the shift log was not written: {e}");
     }
-    println!("plan room open: run : nightshift-plan-probe as the next tool call to bind it to this conversation");
+    println!("plan room open");
     println!("plan goes in {}", plan_room::place_name(&site));
     record(&site);
     0
