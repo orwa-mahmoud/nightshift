@@ -3,6 +3,7 @@ import { CHAT_PATHS, CONTEXT_PARTS } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
 import { Button, Popover, RingProgress, Stack, Text, UnstyledButton } from "@mantine/core";
 import { sendJson } from "@shared/api/client";
+import { useFailureText } from "@shared/api/failure";
 import type { ContextState, WindowOf } from "@shared/chat/context";
 import { RING_TONES, shareOf, sizeLabel, toneOf } from "@shared/chat/context";
 import { useFormat } from "@shared/format";
@@ -59,6 +60,7 @@ const windowText = (t: ChatT, format: Format, window: WindowOf | null, agent: st
 /** The way to compact the conversation where the agent has one, or that it has none. */
 const Compact = ({ compact, agent, canCompact }: Readonly<{ compact: UseMutationResult<undefined, Error, void>; agent: string; canCompact: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
+  const failure = useFailureText();
   if (!canCompact) {
     return (
       <Text size="xs" c="dimmed">
@@ -71,9 +73,14 @@ const Compact = ({ compact, agent, canCompact }: Readonly<{ compact: UseMutation
       <Button size="compact-sm" variant="light" loading={compact.isPending} onClick={() => { compact.mutate(); }}>
         {t("context.compact")}
       </Button>
-      <Text size="xs" c={compact.isError ? "red" : "dimmed"} role={compact.isError || compact.isSuccess ? "status" : undefined}>
+      <Text size="xs" c="dimmed" role={compact.isSuccess ? "status" : undefined}>
         {compact.isSuccess ? t("context.compactAsked", { agent }) : t("context.compactHint", { agent })}
       </Text>
+      {compact.isError && (
+        <Text size="xs" c="red" role="alert">
+          {failure(compact.error)}
+        </Text>
+      )}
     </>
   );
 };
